@@ -1,0 +1,73 @@
+# Third-party code
+
+Policy: permissive licences only (MIT, BSD, Apache-2.0, ISC, and MPL-2.0 for unmodified libraries). No GPL, AGPL or source-available code. No code copied from Nmap, OpenVAS, Wazuh or Nuclei. No Tenable, Qualys, Rapid7 or Greenbone content of any kind.
+
+Every licence below was read from the LICENSE file of the module version in the Go module cache on 2026-12-24, not taken from memory or from a registry page.
+
+## Go modules used directly
+
+These are imported by vscan code. `internal/deps/deps.go` blank-imports them so they stay in `go.mod` until the packages that use them exist.
+
+| Module | Version | Licence | Used for |
+| --- | --- | --- | --- |
+| github.com/google/cel-go | v0.31.0 | Apache-2.0 (one file carries a BSD-3-Clause notice from the Go authors) | CEL expressions for exposure and mitigation logic (`internal/eval`) |
+| github.com/knqyf263/go-deb-version | v0.0.0-20241115132648-6f4aee6ccd23 | MIT | Debian version comparison (`internal/vercmp`) |
+| github.com/knqyf263/go-rpm-version | v0.0.0-20260811110310-1815e1f1b790 | MIT | RPM version comparison (`internal/vercmp`) |
+| github.com/knqyf263/go-apk-version | v0.0.0-20200609155635-041fdbb8563f | Apache-2.0 | Alpine version comparison (`internal/vercmp`) |
+| github.com/knqyf263/go-rpmdb | v0.1.1 | MIT | Reading the rpm database: bdb, ndb, sqlite (`internal/collect`) |
+| github.com/glebarez/go-sqlite | v1.23.0 | BSD-3-Clause | Pure Go `database/sql` driver named `sqlite`, needed by go-rpmdb for the sqlite rpm database |
+| github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 | JSON Schema draft 2020-12 validation (`schema`) |
+| golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`) |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause | Message printer for schema error text (`schema`) |
+| gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 (dual notice in LICENSE, plus NOTICE) | `vscan run` configuration file |
+
+## Go modules compiled in indirectly
+
+Pulled in by the modules above. Listed because they end up in the binary.
+
+| Module | Version | Licence | Required by |
+| --- | --- | --- | --- |
+| cel.dev/expr | v0.25.1 | Apache-2.0 | cel-go |
+| github.com/antlr4-go/antlr/v4 | v4.13.1 | BSD-3-Clause | cel-go |
+| go.yaml.in/yaml/v3 | v3.0.4 | MIT and Apache-2.0 | cel-go |
+| golang.org/x/exp | v0.0.0-20240823005443-9b4947da3948 | BSD-3-Clause | cel-go |
+| google.golang.org/genproto/googleapis/api | v0.0.0-20240826202546-f6391c0de4c7 | Apache-2.0 | cel-go |
+| google.golang.org/genproto/googleapis/rpc | v0.0.0-20240826202546-f6391c0de4c7 | Apache-2.0 | cel-go |
+| google.golang.org/protobuf | v1.36.10 | BSD-3-Clause | cel-go |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause | x/crypto, sqlite driver |
+| golang.org/x/xerrors | v0.0.0-20200804184101-5ec99f83aff1 | BSD-3-Clause | go-rpmdb |
+| github.com/dustin/go-humanize | v1.0.1 | MIT | sqlite driver |
+| github.com/google/uuid | v1.6.0 | BSD-3-Clause | sqlite driver |
+| github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | sqlite driver |
+| modernc.org/sqlite | v1.55.0 | BSD-3-Clause (SQLite itself is public domain) | go-sqlite |
+| modernc.org/libc | v1.74.1 | BSD-3-Clause (bundles musl libc code under MIT and Go code under BSD-3-Clause, see its LICENSE-3RD-PARTY.md) | modernc.org/sqlite |
+| modernc.org/mathutil | v1.7.1 | BSD-3-Clause | modernc.org/sqlite |
+| modernc.org/memory | v1.11.0 | BSD-3-Clause (bundles mmap-go under BSD-3-Clause) | modernc.org/sqlite |
+
+Nothing on either list is GPL, AGPL, LGPL, MPL or source-available, so nothing was dropped or replaced.
+
+## Decisions
+
+- **cel-go is pinned to v0.31.0.** From v0.32.0 the module declares its path as `cel.dev/cel-go`, so `github.com/google/cel-go@latest` no longer resolves. v0.31.0 is the newest release that still uses the `github.com/google/cel-go` import path. Moving to `cel.dev/cel-go` later is an import path change and nothing else.
+- **A sqlite driver was added.** go-rpmdb opens the sqlite rpm database (RHEL 9 and later, Fedora) with `sql.Open("sqlite", ...)` and ships no driver. `github.com/glebarez/go-sqlite` is the driver go-rpmdb's own tests use. It is pure Go, so the scanner still builds with `CGO_ENABLED=0`.
+- **Modules in the dependency graph that are not compiled** (test dependencies of dependencies, for example `github.com/stretchr/testify`) are not listed. They are not part of the binary or the image.
+
+## How to check this list
+
+```sh
+# modules that are compiled into the build and the tests
+go list -deps -test -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./... | sort -u | grep -v '^vscan '
+
+# where a module's licence file is
+ls "$(go list -m -f '{{.Dir}}' github.com/google/cel-go)" | grep -i -E 'licen|notice|copying'
+```
+
+A new dependency needs a row here, with the licence read from the module's own LICENSE file, in the same commit that adds it.
+
+## Python
+
+The pipeline records its own dependencies in `pipeline/pyproject.toml`. `schema/check.py` is a development tool only. It uses `jsonschema` 4.26.0 and `referencing` 0.37.0, both MIT according to their installed package metadata.
+
+## Data sources
+
+Licences and terms of the vulnerability data feeds are not software licences and are not covered here. Each applicability row records its feed and a licence note in `source`.

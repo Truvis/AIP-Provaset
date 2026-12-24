@@ -1,0 +1,14 @@
+# Generated development keys. Never commit a private key.
+.dev-keys/
+
+# Build and pipeline output
+bin/
+work/
+dist/
+lab/.out/
+
+# Python
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/

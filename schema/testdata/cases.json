@@ -1,0 +1,3666 @@
+[
+ {
+  "name": "request ok: {\"fact\": \"unit\", \"name\": \"cups-browsed.service\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "unit",
+   "name": "cups-browsed.service"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"unit\", \"name\": \"getty@tty1.service\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "unit",
+   "name": "getty@tty1.service"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"listeners\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "listeners"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"sshd\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "sshd"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"nginx\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "nginx"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"kv\", \"format\": \"space\", \"path\": \"/etc/cups/cups-browsed.conf\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "kv",
+   "path": "/etc/cups/cups-browsed.conf",
+   "format": "space"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"kv\", \"format\": \"equals\", \"path\": \"/etc/default/ssh\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "kv",
+   "path": "/etc/default/ssh",
+   "format": "equals"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"file\", \"path\": \"/etc/ssh/sshd_config\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/ssh/sshd_config"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"file\", \"path\": \"/usr/lib/systemd/system/cups.service\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "file",
+   "path": "/usr/lib/systemd/system/cups.service"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"file\", \"path\": \"/lib/systemd/system/ssh.service\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "file",
+   "path": "/lib/systemd/system/ssh.service"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"file\", \"path\": \"/usr/local/etc/nginx/nginx.conf\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "file",
+   "path": "/usr/local/etc/nginx/nginx.conf"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"file\", \"path\": \"/opt/app/conf/app.conf\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "file",
+   "path": "/opt/app/conf/app.conf"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"file\", \"path\": \"/proc/sys/kernel/randomize_va_space\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "file",
+   "path": "/proc/sys/kernel/randomize_va_space"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"file\", \"path\": \"/etc/ssh/ssh_host_rsa_key.pub\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/ssh/ssh_host_rsa_key.pub"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"sysctl\", \"key\": \"kernel.unprivileged_userns_clone\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "sysctl",
+   "key": "kernel.unprivileged_userns_clone"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"proc\", \"name\": \"cups-browsed\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "proc",
+   "name": "cups-browsed"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"product\", \"name\": \"nginx\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "product",
+   "name": "nginx"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"product\", \"name\": \"openssh\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "product",
+   "name": "openssh"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"product\", \"name\": \"httpd\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "product",
+   "name": "httpd"
+  }
+ },
+ {
+  "name": "request rejected: os cannot be requested",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "os"
+  }
+ },
+ {
+  "name": "request rejected: pkg cannot be requested",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "pkg"
+  }
+ },
+ {
+  "name": "request rejected: fact outside the catalogue",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "exec",
+   "name": "id"
+  }
+ },
+ {
+  "name": "request rejected: no fact",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {}
+ },
+ {
+  "name": "request rejected: unit without name",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "unit"
+  }
+ },
+ {
+  "name": "request rejected: name with a space",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "unit",
+   "name": "a b.service"
+  }
+ },
+ {
+  "name": "request rejected: name with a semicolon",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "unit",
+   "name": "a;id.service"
+  }
+ },
+ {
+  "name": "request rejected: name with command substitution",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "unit",
+   "name": "$(id).service"
+  }
+ },
+ {
+  "name": "request rejected: name with a backtick",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "proc",
+   "name": "`id`"
+  }
+ },
+ {
+  "name": "request rejected: name with a slash",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "unit",
+   "name": "a/b.service"
+  }
+ },
+ {
+  "name": "request rejected: name with dot dot",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "unit",
+   "name": "a..service"
+  }
+ },
+ {
+  "name": "request rejected: name that looks like an option",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "unit",
+   "name": "-h"
+  }
+ },
+ {
+  "name": "request rejected: name of 201 characters",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "proc",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+ },
+ {
+  "name": "request rejected: empty name",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "proc",
+   "name": ""
+  }
+ },
+ {
+  "name": "request rejected: listeners takes no parameter",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "listeners",
+   "name": "x"
+  }
+ },
+ {
+  "name": "request rejected: sshd takes no parameter",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "sshd",
+   "path": "/etc/ssh/sshd_config"
+  }
+ },
+ {
+  "name": "request rejected: kv without format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kv",
+   "path": "/etc/x.conf"
+  }
+ },
+ {
+  "name": "request rejected: kv with unknown format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kv",
+   "path": "/etc/x.conf",
+   "format": "ini"
+  }
+ },
+ {
+  "name": "request rejected: kv without path",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kv",
+   "format": "space"
+  }
+ },
+ {
+  "name": "request rejected: relative path",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "etc/x.conf"
+  }
+ },
+ {
+  "name": "request rejected: path with dot dot",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/../root/.ssh/id_rsa"
+  }
+ },
+ {
+  "name": "request rejected: path outside the allowlist: /root",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/root/.bashrc"
+  }
+ },
+ {
+  "name": "request rejected: path outside the allowlist: /home",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/home/user/.ssh/config"
+  }
+ },
+ {
+  "name": "request rejected: path outside the allowlist: /var",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/var/log/auth.log"
+  }
+ },
+ {
+  "name": "request rejected: path outside the allowlist: /proc/1",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/proc/1/environ"
+  }
+ },
+ {
+  "name": "request rejected: allowlist prefix only",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/"
+  }
+ },
+ {
+  "name": "request rejected: allowlist directory without slash",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc"
+  }
+ },
+ {
+  "name": "request rejected: prefix that only looks allowed",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etcetera/x"
+  }
+ },
+ {
+  "name": "request rejected: trailing slash",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/ssh/"
+  }
+ },
+ {
+  "name": "request rejected: denied: /etc/shadow",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/shadow"
+  }
+ },
+ {
+  "name": "request rejected: denied: /etc/gshadow",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kv",
+   "path": "/etc/gshadow",
+   "format": "equals"
+  }
+ },
+ {
+  "name": "request rejected: denied: /etc/shadow-",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/shadow-"
+  }
+ },
+ {
+  "name": "request rejected: denied via double slash",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc//shadow"
+  }
+ },
+ {
+  "name": "request rejected: denied via dot segment",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/./shadow"
+  }
+ },
+ {
+  "name": "request rejected: denied: ssh host private key",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/ssh/ssh_host_ed25519_key"
+  }
+ },
+ {
+  "name": "request rejected: denied: ssh host private key in a subdirectory",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/ssh/keys/ssh_host_rsa_key"
+  }
+ },
+ {
+  "name": "request rejected: denied: .key",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/ssl/private/server.key"
+  }
+ },
+ {
+  "name": "request rejected: denied: .pem",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kv",
+   "path": "/etc/ssl/cert.pem",
+   "format": "space"
+  }
+ },
+ {
+  "name": "request rejected: denied: .PEM",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/ssl/CERT.PEM"
+  }
+ },
+ {
+  "name": "request rejected: path with a space",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/foo bar"
+  }
+ },
+ {
+  "name": "request rejected: path with a newline",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/foo\nbar"
+  }
+ },
+ {
+  "name": "request rejected: path with a glob",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/*.conf"
+  }
+ },
+ {
+  "name": "request rejected: path of 201 characters",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+ },
+ {
+  "name": "request rejected: file with a format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/x",
+   "format": "space"
+  }
+ },
+ {
+  "name": "request rejected: extra property",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/x",
+   "command": "cat"
+  }
+ },
+ {
+  "name": "request rejected: sysctl key with a slash",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "sysctl",
+   "key": "kernel/x"
+  }
+ },
+ {
+  "name": "request rejected: sysctl key with an empty segment",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "sysctl",
+   "key": "kernel..x"
+  }
+ },
+ {
+  "name": "request rejected: sysctl key with a leading dot",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "sysctl",
+   "key": ".kernel.x"
+  }
+ },
+ {
+  "name": "request rejected: sysctl key with a trailing dot",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "sysctl",
+   "key": "kernel.x."
+  }
+ },
+ {
+  "name": "request rejected: sysctl with name instead of key",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "sysctl",
+   "name": "kernel.x"
+  }
+ },
+ {
+  "name": "request rejected: product outside the known list",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "product",
+   "name": "bash"
+  }
+ },
+ {
+  "name": "request rejected: product without name",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "product"
+  }
+ },
+ {
+  "name": "path of exactly 200 characters",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "file",
+   "path": "/etc/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+ },
+ {
+  "name": "unknown path ok: os",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "os"
+ },
+ {
+  "name": "unknown path ok: pkg",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "pkg"
+ },
+ {
+  "name": "unknown path ok: listeners",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "listeners"
+ },
+ {
+  "name": "unknown path ok: sshd",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "sshd"
+ },
+ {
+  "name": "unknown path ok: nginx",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "nginx"
+ },
+ {
+  "name": "unknown path ok: nginx.version",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "nginx.version"
+ },
+ {
+  "name": "unknown path ok: nginx.modules",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "nginx.modules"
+ },
+ {
+  "name": "unknown path ok: unit.cups-browsed.service.active",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "unit.cups-browsed.service.active"
+ },
+ {
+  "name": "unknown path ok: unit.cups-browsed.service.enabled",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "unit.cups-browsed.service.enabled"
+ },
+ {
+  "name": "unknown path ok: kv./etc/cups/cups-browsed.conf",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "kv./etc/cups/cups-browsed.conf"
+ },
+ {
+  "name": "unknown path ok: file./etc/ssh/sshd_config",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "file./etc/ssh/sshd_config"
+ },
+ {
+  "name": "unknown path ok: sysctl.kernel.unprivileged_userns_clone",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "sysctl.kernel.unprivileged_userns_clone"
+ },
+ {
+  "name": "unknown path ok: proc.cups-browsed",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "proc.cups-browsed"
+ },
+ {
+  "name": "unknown path ok: product.nginx",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "product.nginx"
+ },
+ {
+  "name": "unknown path rejected: ''",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": ""
+ },
+ {
+  "name": "unknown path rejected: 'unit'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "unit"
+ },
+ {
+  "name": "unknown path rejected: 'unit.cups-browsed.service'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "unit.cups-browsed.service"
+ },
+ {
+  "name": "unknown path rejected: 'unit.cups-browsed.service.masked'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "unit.cups-browsed.service.masked"
+ },
+ {
+  "name": "unknown path rejected: 'kv.etc/x.conf'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "kv.etc/x.conf"
+ },
+ {
+  "name": "unknown path rejected: 'kv'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "kv"
+ },
+ {
+  "name": "unknown path rejected: 'file.'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "file."
+ },
+ {
+  "name": "unknown path rejected: 'listeners.udp'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "listeners.udp"
+ },
+ {
+  "name": "unknown path rejected: 'nginx.directives'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "nginx.directives"
+ },
+ {
+  "name": "unknown path rejected: 'proc.'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "proc."
+ },
+ {
+  "name": "unknown path rejected: 'packages'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "packages"
+ },
+ {
+  "name": "unknown path rejected: 'sysctl'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "sysctl"
+ },
+ {
+  "name": "unknown path rejected: 'os.id'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "os.id"
+ },
+ {
+  "name": "unknown path rejected: ' os'",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": " os"
+ },
+ {
+  "name": "id ok: CVE-2024-47176",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": true,
+  "doc": "CVE-2024-47176"
+ },
+ {
+  "name": "id ok: CVE-2024-1234",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": true,
+  "doc": "CVE-2024-1234"
+ },
+ {
+  "name": "id ok: CVE-2026-1234567",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": true,
+  "doc": "CVE-2026-1234567"
+ },
+ {
+  "name": "id ok: GHSA-abcd-1234-wxyz",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": true,
+  "doc": "GHSA-abcd-1234-wxyz"
+ },
+ {
+  "name": "id ok: VSCAN-2026-0001",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": true,
+  "doc": "VSCAN-2026-0001"
+ },
+ {
+  "name": "id ok: DSA-5678-1",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": true,
+  "doc": "DSA-5678-1"
+ },
+ {
+  "name": "id rejected: ''",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": ""
+ },
+ {
+  "name": "id rejected: 'CVE-2024-123'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "CVE-2024-123"
+ },
+ {
+  "name": "id rejected: 'CVE-24-1234'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "CVE-24-1234"
+ },
+ {
+  "name": "id rejected: 'cve-2024-1234'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "cve-2024-1234"
+ },
+ {
+  "name": "id rejected: 'CVE-2024-1234.json'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "CVE-2024-1234.json"
+ },
+ {
+  "name": "id rejected: 'CVE-2024-1234/../x'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "CVE-2024-1234/../x"
+ },
+ {
+  "name": "id rejected: 'CVE-ABCD-1234'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "CVE-ABCD-1234"
+ },
+ {
+  "name": "id rejected: 'CVE-2024-1234 '",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "CVE-2024-1234 "
+ },
+ {
+  "name": "id rejected: 'CVE-2024'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "CVE-2024"
+ },
+ {
+  "name": "id rejected: '../CVE-2024-1234'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "../CVE-2024-1234"
+ },
+ {
+  "name": "id rejected: 'X-1'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "X-1"
+ },
+ {
+  "name": "id rejected: 'CVE-2024-1234-extra'",
+  "ref": "detection.schema.json#/$defs/id",
+  "valid": false,
+  "doc": "CVE-2024-1234-extra"
+ },
+ {
+  "name": "row ok: deb, as in the SPEC",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row ok: rpm with epoch and caret",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "rhel-9",
+   "ecosystem": "rpm",
+   "distro": "rhel",
+   "release": "9",
+   "package": "cups-filters",
+   "package_kind": "binary",
+   "introduced": null,
+   "fixed": "1:1.28.7-17.el9_4^1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row ok: apk",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "alpine-3.19",
+   "ecosystem": "apk",
+   "distro": "alpine",
+   "release": "3.19",
+   "package": "nginx",
+   "package_kind": "binary",
+   "introduced": null,
+   "fixed": "1.24.0-r16",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row ok: ubuntu with tilde",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "ubuntu-22.04",
+   "ecosystem": "deb",
+   "distro": "ubuntu",
+   "release": "22.04",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.15-0ubuntu1.3~esm1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row ok: product with nulls",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "nginx-upstream",
+   "ecosystem": "product",
+   "distro": null,
+   "release": null,
+   "package": "nginx",
+   "package_kind": null,
+   "introduced": "0.6.18",
+   "fixed": "1.20.1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row ok: product with the null fields left out",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "nginx-upstream",
+   "ecosystem": "product",
+   "package": "nginx",
+   "introduced": "0.6.18",
+   "fixed": "1.20.1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row ok: unfixed with fixed null",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": null,
+   "status": "unfixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row ok: unfixed with fixed left out",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "status": "unfixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row ok: not_affected",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": true,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": null,
+   "status": "not_affected",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: unknown ecosystem",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "npm",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: deb row without distro",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: deb row with distro null",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": null,
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: deb row without release",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": null,
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: deb row without package_kind",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": null,
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: unknown package_kind",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "src",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: product row with a distro",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "p",
+   "ecosystem": "product",
+   "distro": "debian",
+   "release": null,
+   "package": "nginx",
+   "fixed": "1.20.1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: product row for an unknown product",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "p",
+   "ecosystem": "product",
+   "package": "bash",
+   "fixed": "5.2",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: status fixed with fixed null",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": null,
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: status fixed with fixed left out",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: status unfixed with a fixed version",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "unfixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: unknown status",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "wontfix",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: version with a space",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.0 beta",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: version with a shell character",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.0;id",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: empty version",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: row without source",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed"
+  }
+ },
+ {
+  "name": "row rejected: source without licence",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "x",
+    "url": "https://example.com/"
+   }
+  }
+ },
+ {
+  "name": "row rejected: source url that is not http",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "file:///etc/passwd",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: row id with upper case",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "Debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   }
+  }
+ },
+ {
+  "name": "row rejected: extra property",
+  "ref": "detection.schema.json#/$defs/row",
+  "valid": false,
+  "doc": {
+   "id": "debian-12",
+   "ecosystem": "deb",
+   "distro": "debian",
+   "release": "12",
+   "package": "cups-filters",
+   "package_kind": "source",
+   "introduced": null,
+   "fixed": "1.28.17-3+deb12u1",
+   "status": "fixed",
+   "source": {
+    "name": "debian-security-tracker",
+    "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+    "licence": "unstated"
+   },
+   "cpe": "cpe:2.3:a:x"
+  }
+ },
+ {
+  "name": "validation ok: T3",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": true,
+  "doc": {
+   "tier": "T3",
+   "may_lower": false,
+   "fixtures": [],
+   "approved_by": []
+  }
+ },
+ {
+  "name": "validation ok: T2 minimal",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": true,
+  "doc": {
+   "tier": "T2",
+   "may_lower": false
+  }
+ },
+ {
+  "name": "validation ok: draft",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": true,
+  "doc": {
+   "tier": "draft",
+   "may_lower": false
+  }
+ },
+ {
+  "name": "validation ok: T1 with fixtures",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": true,
+  "doc": {
+   "tier": "T1",
+   "may_lower": false,
+   "fixtures": [
+    "lab/cups-browsed/vulnerable"
+   ],
+   "approved_by": []
+  }
+ },
+ {
+  "name": "validation ok: T1 may_lower with approver",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": true,
+  "doc": {
+   "tier": "T1",
+   "may_lower": true,
+   "fixtures": [
+    "lab/cups-browsed/vulnerable"
+   ],
+   "approved_by": [
+    "reviewer-a"
+   ]
+  }
+ },
+ {
+  "name": "validation rejected: may_lower on T3",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": false,
+  "doc": {
+   "tier": "T3",
+   "may_lower": true,
+   "fixtures": [
+    "f"
+   ],
+   "approved_by": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "validation rejected: may_lower on T2",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": false,
+  "doc": {
+   "tier": "T2",
+   "may_lower": true,
+   "approved_by": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "validation rejected: may_lower with empty approved_by",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": false,
+  "doc": {
+   "tier": "T1",
+   "may_lower": true,
+   "fixtures": [
+    "f"
+   ],
+   "approved_by": []
+  }
+ },
+ {
+  "name": "validation rejected: may_lower without approved_by",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": false,
+  "doc": {
+   "tier": "T1",
+   "may_lower": true,
+   "fixtures": [
+    "f"
+   ]
+  }
+ },
+ {
+  "name": "validation rejected: T1 without fixtures",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": false,
+  "doc": {
+   "tier": "T1",
+   "may_lower": false
+  }
+ },
+ {
+  "name": "validation rejected: T1 with empty fixtures",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": false,
+  "doc": {
+   "tier": "T1",
+   "may_lower": false,
+   "fixtures": []
+  }
+ },
+ {
+  "name": "validation rejected: unknown tier",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": false,
+  "doc": {
+   "tier": "T4",
+   "may_lower": false
+  }
+ },
+ {
+  "name": "validation rejected: may_lower missing",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": false,
+  "doc": {
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "validation rejected: may_lower as a string",
+  "ref": "detection.schema.json#/$defs/validation",
+  "valid": false,
+  "doc": {
+   "tier": "T3",
+   "may_lower": "false"
+  }
+ },
+ {
+  "name": "probe ok: as in the SPEC",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": true,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe ok: HEAD",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": true,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "HEAD",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe ok: OPTIONS",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": true,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "OPTIONS",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe ok: no version comparison",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": true,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe ok: query of 100 characters",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": true,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/status?aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe ok: path of 200 characters",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": true,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: POST",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "POST",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: PUT",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "PUT",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: DELETE",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "DELETE",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: lower-case method",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "get",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: request body",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "body": "x=1"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: request headers",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/",
+    "headers": {
+     "X-Forwarded-For": "127.0.0.1"
+    }
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: path with dot dot",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/a/../etc/passwd"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: percent-encoded dot",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/a/%2e%2e/b"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: percent-encoded slash",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/a%2Fb"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: percent-encoded backslash",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/a%5cb"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: path of 201 characters",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: query of 101 characters",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/status?aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: path without leading slash",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "index.html"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: absolute url as path",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "http://other.example/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: path with a space",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/a b"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: path with CR LF",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/a\r\nHost: x"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: protocol tcp",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "tcp",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: result exposed",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "exposed"
+  }
+ },
+ {
+  "name": "probe rejected: result not_affected",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "not_affected"
+  }
+ },
+ {
+  "name": "probe rejected: affected without version_group",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)"
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: version_group zero",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 0
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: header with a colon",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server: x",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: match without regex",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: unknown scheme",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "semver",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential"
+  }
+ },
+ {
+  "name": "probe rejected: extra property",
+  "ref": "detection.schema.json#/$defs/probe",
+  "valid": false,
+  "doc": {
+   "id": "p1",
+   "protocol": "http",
+   "request": {
+    "method": "GET",
+    "path": "/"
+   },
+   "match": {
+    "header": "Server",
+    "regex": "^nginx/([0-9.]+)",
+    "version_group": 1
+   },
+   "affected": {
+    "scheme": "generic",
+    "introduced": "0.6.18",
+    "fixed": "1.20.1"
+   },
+   "result": "potential",
+   "exploit": "true"
+  }
+ },
+ {
+  "name": "severity ok",
+  "ref": "detection.schema.json#/$defs/severity",
+  "valid": true,
+  "doc": {
+   "label": "high",
+   "cvss_v3": 8.3,
+   "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+  }
+ },
+ {
+  "name": "severity ok: nulls",
+  "ref": "detection.schema.json#/$defs/severity",
+  "valid": true,
+  "doc": {
+   "label": "unknown",
+   "cvss_v3": null,
+   "vector": null
+  }
+ },
+ {
+  "name": "severity ok: label only",
+  "ref": "detection.schema.json#/$defs/severity",
+  "valid": true,
+  "doc": {
+   "label": "critical"
+  }
+ },
+ {
+  "name": "severity rejected: unknown label",
+  "ref": "detection.schema.json#/$defs/severity",
+  "valid": false,
+  "doc": {
+   "label": "severe"
+  }
+ },
+ {
+  "name": "severity rejected: score above 10",
+  "ref": "detection.schema.json#/$defs/severity",
+  "valid": false,
+  "doc": {
+   "label": "high",
+   "cvss_v3": 11
+  }
+ },
+ {
+  "name": "severity rejected: no label",
+  "ref": "detection.schema.json#/$defs/severity",
+  "valid": false,
+  "doc": {
+   "cvss_v3": 7.5
+  }
+ },
+ {
+  "name": "severity rejected: vector without prefix",
+  "ref": "detection.schema.json#/$defs/severity",
+  "valid": false,
+  "doc": {
+   "label": "high",
+   "vector": "AV:N/AC:L"
+  }
+ },
+ {
+  "name": "condition ok",
+  "ref": "detection.schema.json#/$defs/condition",
+  "valid": true,
+  "doc": {
+   "expr": "unit[\"cups-browsed.service\"].enabled",
+   "description": "cups-browsed is enabled",
+   "origin": "quoted",
+   "evidence": [
+    {
+     "quote": "verbatim text from the source",
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "condition ok: origin model",
+  "ref": "detection.schema.json#/$defs/condition",
+  "valid": true,
+  "doc": {
+   "expr": "unit[\"cups-browsed.service\"].enabled",
+   "description": "cups-browsed is enabled",
+   "origin": "model",
+   "evidence": [
+    {
+     "quote": "verbatim text from the source",
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "condition rejected: no evidence",
+  "ref": "detection.schema.json#/$defs/condition",
+  "valid": false,
+  "doc": {
+   "expr": "unit[\"cups-browsed.service\"].enabled",
+   "description": "cups-browsed is enabled",
+   "origin": "quoted"
+  }
+ },
+ {
+  "name": "condition rejected: empty evidence",
+  "ref": "detection.schema.json#/$defs/condition",
+  "valid": false,
+  "doc": {
+   "expr": "unit[\"cups-browsed.service\"].enabled",
+   "description": "cups-browsed is enabled",
+   "origin": "quoted",
+   "evidence": []
+  }
+ },
+ {
+  "name": "condition rejected: evidence without url",
+  "ref": "detection.schema.json#/$defs/condition",
+  "valid": false,
+  "doc": {
+   "expr": "unit[\"cups-browsed.service\"].enabled",
+   "description": "cups-browsed is enabled",
+   "origin": "quoted",
+   "evidence": [
+    {
+     "quote": "x"
+    }
+   ]
+  }
+ },
+ {
+  "name": "condition rejected: empty quote",
+  "ref": "detection.schema.json#/$defs/condition",
+  "valid": false,
+  "doc": {
+   "expr": "unit[\"cups-browsed.service\"].enabled",
+   "description": "cups-browsed is enabled",
+   "origin": "quoted",
+   "evidence": [
+    {
+     "quote": "",
+     "url": "https://example.com/"
+    }
+   ]
+  }
+ },
+ {
+  "name": "condition rejected: unknown origin",
+  "ref": "detection.schema.json#/$defs/condition",
+  "valid": false,
+  "doc": {
+   "expr": "unit[\"cups-browsed.service\"].enabled",
+   "description": "cups-browsed is enabled",
+   "origin": "guess",
+   "evidence": [
+    {
+     "quote": "verbatim text from the source",
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "condition rejected: empty expr",
+  "ref": "detection.schema.json#/$defs/condition",
+  "valid": false,
+  "doc": {
+   "expr": "",
+   "description": "cups-browsed is enabled",
+   "origin": "quoted",
+   "evidence": [
+    {
+     "quote": "verbatim text from the source",
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "condition rejected: no origin",
+  "ref": "detection.schema.json#/$defs/condition",
+  "valid": false,
+  "doc": {
+   "expr": "unit[\"cups-browsed.service\"].enabled",
+   "description": "cups-browsed is enabled",
+   "evidence": [
+    {
+     "quote": "verbatim text from the source",
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "test ok: as in the SPEC",
+  "ref": "detection.schema.json#/$defs/test",
+  "valid": true,
+  "doc": {
+   "name": "vulnerable default",
+   "facts": {},
+   "unknown": [],
+   "expect": {
+    "verdict": "exposed"
+   }
+  }
+ },
+ {
+  "name": "test ok: with basis and missing facts",
+  "ref": "detection.schema.json#/$defs/test",
+  "valid": true,
+  "doc": {
+   "name": "offline",
+   "facts": {
+    "os": {
+     "id": "debian",
+     "version_id": "12"
+    }
+   },
+   "unknown": [
+    "listeners"
+   ],
+   "expect": {
+    "verdict": "affected_exposure_unknown",
+    "basis": "exposure_unknown",
+    "priority": "high",
+    "missing_facts": [
+     "listeners"
+    ]
+   }
+  }
+ },
+ {
+  "name": "test ok: not_applicable",
+  "ref": "detection.schema.json#/$defs/test",
+  "valid": true,
+  "doc": {
+   "name": "not installed",
+   "facts": {},
+   "expect": {
+    "verdict": "not_applicable"
+   }
+  }
+ },
+ {
+  "name": "test rejected: potential cannot be expected",
+  "ref": "detection.schema.json#/$defs/test",
+  "valid": false,
+  "doc": {
+   "name": "x",
+   "facts": {},
+   "expect": {
+    "verdict": "potential"
+   }
+  }
+ },
+ {
+  "name": "test rejected: unknown verdict",
+  "ref": "detection.schema.json#/$defs/test",
+  "valid": false,
+  "doc": {
+   "name": "x",
+   "facts": {},
+   "expect": {
+    "verdict": "fixed"
+   }
+  }
+ },
+ {
+  "name": "test rejected: no expect",
+  "ref": "detection.schema.json#/$defs/test",
+  "valid": false,
+  "doc": {
+   "name": "x",
+   "facts": {}
+  }
+ },
+ {
+  "name": "test rejected: no facts",
+  "ref": "detection.schema.json#/$defs/test",
+  "valid": false,
+  "doc": {
+   "name": "x",
+   "expect": {
+    "verdict": "exposed"
+   }
+  }
+ },
+ {
+  "name": "test rejected: unknown path not canonical",
+  "ref": "detection.schema.json#/$defs/test",
+  "valid": false,
+  "doc": {
+   "name": "x",
+   "facts": {},
+   "unknown": [
+    "unit.cups"
+   ],
+   "expect": {
+    "verdict": "exposed"
+   }
+  }
+ },
+ {
+  "name": "test rejected: facts outside the catalogue",
+  "ref": "detection.schema.json#/$defs/test",
+  "valid": false,
+  "doc": {
+   "name": "x",
+   "facts": {
+    "env": {
+     "PATH": "/bin"
+    }
+   },
+   "expect": {
+    "verdict": "exposed"
+   }
+  }
+ },
+ {
+  "name": "entry ok",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": true,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/CVE-2024-47176.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 1234,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry ok: size at the cap",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": true,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/CVE-2024-47176.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 262144,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: draft tier",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/CVE-2024-47176.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 1234,
+   "tier": "draft"
+  }
+ },
+ {
+  "name": "entry rejected: path traversal",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/../../etc/passwd.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 1234,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: path outside detections",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "CVE-2024-47176.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 1234,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: absolute path",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "/detections/CVE-2024-47176.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 1234,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: url as path",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "https://example.com/CVE-2024-47176.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 1234,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: upper-case digest",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/CVE-2024-47176.json",
+   "sha256": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+   "size": 1234,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: short digest",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/CVE-2024-47176.json",
+   "sha256": "ababababababababababababababababababababababababababababababab",
+   "size": 1234,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: size zero",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/CVE-2024-47176.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 0,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: size over the cap",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/CVE-2024-47176.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 262145,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: no sha256",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/CVE-2024-47176.json",
+   "size": 1234,
+   "tier": "T3"
+  }
+ },
+ {
+  "name": "entry rejected: extra property",
+  "ref": "index.schema.json#/$defs/entry",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "path": "detections/CVE-2024-47176.json",
+   "sha256": "abababababababababababababababababababababababababababababababab",
+   "size": 1234,
+   "tier": "T3",
+   "url": "https://example.com/"
+  }
+ },
+ {
+  "name": "signature ok",
+  "ref": "index.schema.json#/$defs/signature",
+  "valid": true,
+  "doc": {
+   "key_id": "dev-1",
+   "algorithm": "ed25519",
+   "signature": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw=="
+  }
+ },
+ {
+  "name": "signature rejected: other algorithm",
+  "ref": "index.schema.json#/$defs/signature",
+  "valid": false,
+  "doc": {
+   "key_id": "dev-1",
+   "algorithm": "rsa",
+   "signature": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw=="
+  }
+ },
+ {
+  "name": "signature rejected: wrong length",
+  "ref": "index.schema.json#/$defs/signature",
+  "valid": false,
+  "doc": {
+   "key_id": "dev-1",
+   "algorithm": "ed25519",
+   "signature": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+  }
+ },
+ {
+  "name": "signature rejected: no key_id",
+  "ref": "index.schema.json#/$defs/signature",
+  "valid": false,
+  "doc": {
+   "algorithm": "ed25519",
+   "signature": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw=="
+  }
+ },
+ {
+  "name": "signature rejected: url-safe base64",
+  "ref": "index.schema.json#/$defs/signature",
+  "valid": false,
+  "doc": {
+   "key_id": "dev-1",
+   "algorithm": "ed25519",
+   "signature": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P_=="
+  }
+ },
+ {
+  "name": "public key ok",
+  "ref": "index.schema.json#/$defs/public_key",
+  "valid": true,
+  "doc": {
+   "key_id": "dev-1",
+   "algorithm": "ed25519",
+   "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+  }
+ },
+ {
+  "name": "public key rejected: wrong length",
+  "ref": "index.schema.json#/$defs/public_key",
+  "valid": false,
+  "doc": {
+   "key_id": "dev-1",
+   "algorithm": "ed25519",
+   "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw=="
+  }
+ },
+ {
+  "name": "public key rejected: carries a private key",
+  "ref": "index.schema.json#/$defs/public_key",
+  "valid": false,
+  "doc": {
+   "key_id": "dev-1",
+   "algorithm": "ed25519",
+   "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+   "private_key": "placeholder, not a key"
+  }
+ },
+ {
+  "name": "public key rejected: key_id with a slash",
+  "ref": "index.schema.json#/$defs/public_key",
+  "valid": false,
+  "doc": {
+   "key_id": "../x",
+   "algorithm": "ed25519",
+   "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+  }
+ },
+ {
+  "name": "finding ok: exposed",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": true,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "exposed",
+   "basis": "condition_met",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding ok: not exposed with lowering note",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": true,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "affected_not_exposed",
+   "basis": "precondition_false",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ],
+   "lowering": "not lowered: tier T3 content may not lower priority"
+  }
+ },
+ {
+  "name": "finding ok: exposure unknown",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": true,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "affected_exposure_unknown",
+   "basis": "exposure_unknown",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [
+    "listeners",
+    "unit.cups-browsed.service.active"
+   ],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding ok: remote banner",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": true,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "potential",
+   "basis": "remote_banner",
+   "confidence": "remote_banner",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "installed_version": "1.28.17-3",
+   "evidence": [
+    {
+     "path": "http.header.server",
+     "value": "nginx/1.18.0"
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding rejected: verdict fixed",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "fixed",
+   "basis": "condition_met",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding rejected: verdict not_exposed",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "not_exposed",
+   "basis": "condition_met",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding rejected: no basis",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "exposed",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding rejected: no priority",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "exposed",
+   "basis": "condition_met",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding rejected: missing_facts not canonical",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "exposed",
+   "basis": "condition_met",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [
+    "the listeners"
+   ],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding rejected: evidence without value",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "exposed",
+   "basis": "condition_met",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "sshd.logingracetime"
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding rejected: unknown confidence",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "exposed",
+   "basis": "condition_met",
+   "confidence": "certain",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "timestamp ok: 2026-12-24T00:00:00Z",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": true,
+  "doc": "2026-12-24T00:00:00Z"
+ },
+ {
+  "name": "timestamp ok: 2026-12-24T00:00:00+00:00",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": true,
+  "doc": "2026-12-24T00:00:00+00:00"
+ },
+ {
+  "name": "timestamp ok: 2026-12-24T01:02:03.123456789Z",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": true,
+  "doc": "2026-12-24T01:02:03.123456789Z"
+ },
+ {
+  "name": "timestamp ok: 2026-12-24T00:00:00-05:30",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": true,
+  "doc": "2026-12-24T00:00:00-05:30"
+ },
+ {
+  "name": "timestamp rejected: ''",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": false,
+  "doc": ""
+ },
+ {
+  "name": "timestamp rejected: '2026-12-24'",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": false,
+  "doc": "2026-12-24"
+ },
+ {
+  "name": "timestamp rejected: '2026-12-24 00:00:00Z'",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": false,
+  "doc": "2026-12-24 00:00:00Z"
+ },
+ {
+  "name": "timestamp rejected: '2026-12-24T00:00:00'",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": false,
+  "doc": "2026-12-24T00:00:00"
+ },
+ {
+  "name": "timestamp rejected: 'next week'",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": false,
+  "doc": "next week"
+ },
+ {
+  "name": "timestamp rejected: '1766534400'",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": false,
+  "doc": "1766534400"
+ },
+ {
+  "name": "timestamp rejected: '2026-12-24T00:00:00z'",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": false,
+  "doc": "2026-12-24T00:00:00z"
+ },
+ {
+  "name": "timestamp rejected: a number",
+  "ref": "facts.schema.json#/$defs/timestamp",
+  "valid": false,
+  "doc": 1766534400
+ }
+]

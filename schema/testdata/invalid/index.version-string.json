@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "content_version": "42",
+  "generated_at": "2026-12-24T00:00:00Z",
+  "expires_at": "2027-01-07T00:00:00Z",
+  "min_engine": "0.1.0",
+  "entries": [
+    {
+      "id": "CVE-2024-47176",
+      "path": "detections/CVE-2024-47176.json",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "size": 1234,
+      "tier": "T3"
+    },
+    {
+      "id": "VSCAN-TEST-0001",
+      "path": "detections/VSCAN-TEST-0001.json",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "size": 1234,
+      "tier": "T1"
+    }
+  ],
+  "revoked": [
+    "CVE-2020-0000"
+  ]
+}

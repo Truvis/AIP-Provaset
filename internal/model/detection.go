@@ -1,0 +1,242 @@
+package model
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+)
+
+// Detection is one detection document (SPEC section 3), validated by
+// schema/detection.schema.json. The file name is <ID>.json.
+type Detection struct {
+	SchemaVersion string            `json:"schema_version"`
+	ID            string            `json:"id"`
+	Aliases       []string          `json:"aliases,omitzero"`
+	Title         string            `json:"title"`
+	Summary       string            `json:"summary"`
+	Severity      Severity          `json:"severity"`
+	KEV           bool              `json:"kev"`
+	References    []Reference       `json:"references"`
+	Applicability ApplicabilityRows `json:"applicability"`
+	// Requires lists fact requests from the closed catalogue. os and pkg are
+	// always collected and are not listed.
+	Requires []FactRequest `json:"requires"`
+	// Exposure is nil when the detection has no exposure condition. Then an
+	// affected package is exposed unconditionally unless a mitigation is true.
+	Exposure    *Condition   `json:"exposure,omitempty"`
+	Mitigations []Mitigation `json:"mitigations,omitzero"`
+	Probes      []Probe      `json:"probes,omitzero"`
+	Validation  Validation   `json:"validation"`
+	Provenance  Provenance   `json:"provenance"`
+	Tests       []Test       `json:"tests"`
+}
+
+// ApplicabilityRows is the "applicability" object of a detection. The first
+// row that matches the target and whose package is installed decides.
+type ApplicabilityRows struct {
+	Rows []Row `json:"rows"`
+}
+
+// Severity is the vendor severity of a detection.
+type Severity struct {
+	Label  Level    `json:"label"`
+	CVSSv3 *float64 `json:"cvss_v3,omitempty"` // nil when no score is assigned
+	Vector string   `json:"vector,omitempty"`
+}
+
+// Reference kinds.
+const (
+	RefAdvisory = "advisory"
+	RefCVE      = "cve"
+	RefTracker  = "tracker"
+	RefVendor   = "vendor"
+	RefPatch    = "patch"
+	RefArticle  = "article"
+	RefOther    = "other"
+)
+
+// Reference is a link shown with a finding.
+type Reference struct {
+	URL  string `json:"url"`
+	Kind string `json:"kind"`
+}
+
+// Row is one applicability row: what one structured feed says about one
+// package on one platform. Rows are generated from feeds, never by a model.
+type Row struct {
+	// ID is unique within the detection, for example "debian-12".
+	ID        string    `json:"id"`
+	Ecosystem Ecosystem `json:"ecosystem"`
+	// Distro is the os-release ID the row applies to. Empty for product rows.
+	Distro string `json:"distro,omitempty"`
+	// Release is a major version ("12", "9") or an exact VERSION_ID for
+	// Ubuntu and Alpine ("22.04", "3.19"). Empty for product rows. See
+	// ReleaseMatches.
+	Release string `json:"release,omitempty"`
+	// Package is a package name, or a name from KnownProducts for product
+	// rows.
+	Package     string      `json:"package"`
+	PackageKind PackageKind `json:"package_kind,omitempty"` // empty for product rows
+	// Introduced is the first affected version. Empty means "from the
+	// beginning".
+	Introduced string `json:"introduced,omitempty"`
+	// Fixed is the first fixed version in the native format. Empty when no
+	// fix exists (status unfixed) or the row is not_affected.
+	Fixed  string    `json:"fixed,omitempty"`
+	Status RowStatus `json:"status"`
+	Source RowSource `json:"source"`
+}
+
+// RowSource names the structured feed a row came from.
+type RowSource struct {
+	Name    string `json:"name"`    // for example "debian-security-tracker"
+	URL     string `json:"url"`     // where the row can be checked
+	Licence string `json:"licence"` // SPDX identifier, a short note, or "unstated"
+}
+
+// Quote is a verbatim piece of a source and where it was read.
+type Quote struct {
+	Quote string `json:"quote"`
+	URL   string `json:"url"`
+}
+
+// Condition is a CEL expression over the fact variables with its origin and
+// evidence. It is the shape of "exposure" and of each mitigation.
+type Condition struct {
+	Expr        string  `json:"expr"`
+	Description string  `json:"description"`
+	Origin      Origin  `json:"origin"`
+	Evidence    []Quote `json:"evidence"`
+}
+
+// Mitigation is a condition that, when true, means the flaw is not reachable
+// even though the package is affected.
+type Mitigation struct {
+	ID string `json:"id"`
+	Condition
+}
+
+// Probe is one declarative HTTP fingerprint (SPEC section 6).
+type Probe struct {
+	ID       string       `json:"id"`
+	Protocol string       `json:"protocol"` // "http"
+	Request  ProbeRequest `json:"request"`
+	Match    ProbeMatch   `json:"match"`
+	// Affected is the version range that makes a match a finding. Nil means
+	// any match is a finding.
+	Affected *ProbeAffected `json:"affected,omitempty"`
+	Result   Verdict        `json:"result"` // always VerdictPotential
+}
+
+// ProbeRequest is the single request a probe sends. No body, no headers.
+type ProbeRequest struct {
+	Method string `json:"method"` // GET, HEAD or OPTIONS
+	Path   string `json:"path"`
+}
+
+// ProbeMatch says which response header to read and how.
+type ProbeMatch struct {
+	Header string `json:"header"`
+	Regex  string `json:"regex"` // RE2 syntax
+	// VersionGroup is the capture group holding the version. 0 means the
+	// probe does not extract a version.
+	VersionGroup int `json:"version_group,omitempty"`
+}
+
+// ProbeAffected is the affected range for a fingerprinted version:
+// Introduced <= version < Fixed, with an empty bound meaning unbounded.
+type ProbeAffected struct {
+	Scheme     string `json:"scheme"` // SchemeGeneric in practice
+	Introduced string `json:"introduced,omitempty"`
+	Fixed      string `json:"fixed,omitempty"`
+}
+
+// Validation records how far a detection has been validated.
+type Validation struct {
+	Tier Tier `json:"tier"`
+	// MayLower allows an affected_not_exposed verdict to lower priority by
+	// one level. Only valid for T1 with a non-empty ApprovedBy.
+	MayLower   bool     `json:"may_lower"`
+	Fixtures   []string `json:"fixtures,omitzero"`
+	ApprovedBy []string `json:"approved_by,omitzero"`
+}
+
+// Authors named in Provenance.AuthoredBy.
+const (
+	AuthorHuman    = "human"
+	AuthorPipeline = "pipeline"
+)
+
+// Provenance records who wrote a detection and from what.
+type Provenance struct {
+	AuthoredBy      string      `json:"authored_by"`
+	PipelineVersion string      `json:"pipeline_version,omitempty"`
+	Model           string      `json:"model,omitempty"`
+	ReviewedBy      []string    `json:"reviewed_by,omitzero"`
+	Sources         []SourceRef `json:"sources"`
+}
+
+// SourceRef is one document the detection was derived from.
+type SourceRef struct {
+	URL       string    `json:"url"`
+	SHA256    string    `json:"sha256,omitempty"`
+	FetchedAt time.Time `json:"fetched_at,omitzero"`
+}
+
+// Test is one embedded test: facts in, expected verdict out.
+type Test struct {
+	Name string `json:"name"`
+	// Facts is a partial facts document.
+	Facts Facts `json:"facts"`
+	// Unknown lists canonical paths to treat as unknown, in addition to
+	// Facts.Unknown.
+	Unknown []string    `json:"unknown,omitzero"`
+	Expect  Expectation `json:"expect"`
+}
+
+// Expectation is what a test asserts about the finding. Only Verdict is
+// mandatory. An empty Basis or Priority is not checked. A nil MissingFacts is
+// not checked, an empty non-nil one asserts that nothing is missing.
+type Expectation struct {
+	Verdict      Verdict  `json:"verdict"`
+	Basis        Basis    `json:"basis,omitempty"`
+	Priority     Level    `json:"priority,omitempty"`
+	MissingFacts []string `json:"missing_facts,omitzero"`
+}
+
+// HasExposureLogic reports whether the detection defines an exposure
+// condition or at least one mitigation. Such detections need tests for
+// affected_not_exposed and affected_exposure_unknown.
+func (d *Detection) HasExposureLogic() bool {
+	return d.Exposure != nil || len(d.Mitigations) > 0
+}
+
+// FileName returns "<ID>.json".
+func (d *Detection) FileName() string { return d.ID + ".json" }
+
+// DecodeStrict decodes exactly one JSON value from data into v. It rejects
+// unknown object fields and anything but white space after the value.
+func DecodeStrict(data []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("unexpected data after the JSON value")
+	}
+	return nil
+}
+
+// ParseDetection decodes a detection strictly. It does not validate it against
+// the schema and does not lint it. That is eval.Lint.
+func ParseDetection(data []byte) (*Detection, error) {
+	var d Detection
+	if err := DecodeStrict(data, &d); err != nil {
+		return nil, fmt.Errorf("parse detection: %w", err)
+	}
+	return &d, nil
+}

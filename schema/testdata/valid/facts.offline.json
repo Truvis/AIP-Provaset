@@ -1,0 +1,61 @@
+{
+  "target": {
+    "id": "/mnt/image",
+    "transport": "rootfs",
+    "collected_at": "2026-12-24T00:00:00Z"
+  },
+  "os": {
+    "id": "alpine",
+    "version_id": "3.19.1",
+    "family": "alpine"
+  },
+  "pkg": {
+    "nginx": {
+      "version": "1.24.0-r15",
+      "source": "nginx",
+      "manager": "apk",
+      "arch": "x86_64"
+    }
+  },
+  "unit": {
+    "nginx.service": {
+      "enabled": false
+    }
+  },
+  "nginx": {
+    "directives": []
+  },
+  "kv": {
+    "/etc/example.conf": {}
+  },
+  "unknown": [
+    {
+      "path": "listeners",
+      "reason": "offline rootfs: no runtime state"
+    },
+    {
+      "path": "unit.nginx.service.active",
+      "reason": "offline rootfs: no runtime state"
+    },
+    {
+      "path": "nginx.version",
+      "reason": "offline rootfs: nginx -V cannot run"
+    },
+    {
+      "path": "nginx.modules",
+      "reason": "offline rootfs: nginx -V cannot run"
+    },
+    {
+      "path": "sysctl.kernel.unprivileged_userns_clone",
+      "reason": "offline rootfs: no runtime state"
+    },
+    {
+      "path": "proc.nginx",
+      "reason": "offline rootfs: no runtime state"
+    },
+    {
+      "path": "product.nginx",
+      "reason": "offline rootfs: version command cannot run"
+    }
+  ]
+}

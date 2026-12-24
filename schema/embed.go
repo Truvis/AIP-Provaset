@@ -1,0 +1,64 @@
+// Package schema embeds the four JSON Schemas (draft 2020-12) that define the
+// vscan document formats, and validates documents against them.
+//
+// The schemas refer to each other by relative $ref (for example the detection
+// schema uses facts.schema.json for embedded test facts), so a validator must
+// register all four under their $id before compiling any of them. Validate and
+// Compiled do that for Go callers. docs/API.md shows the same for Python.
+package schema
+
+import (
+	_ "embed"
+)
+
+// BaseURL is the $id prefix shared by all schemas. The host is under the
+// reserved .example TLD and is never fetched.
+const BaseURL = "https://vscan.example/schema/"
+
+// Schema ids. Pass one of these to Validate.
+const (
+	DetectionID = BaseURL + "detection.schema.json"
+	IndexID     = BaseURL + "index.schema.json"
+	FactsID     = BaseURL + "facts.schema.json"
+	ReportID    = BaseURL + "report.schema.json"
+)
+
+// References to definitions that have no schema file of their own.
+const (
+	SignatureRef   = IndexID + "#/$defs/signature"
+	PublicKeyRef   = IndexID + "#/$defs/public_key"
+	PrivateKeyRef  = IndexID + "#/$defs/private_key"
+	FactRequestRef = FactsID + "#/$defs/fact_request"
+	ProbeRef       = DetectionID + "#/$defs/probe"
+	FindingRef     = ReportID + "#/$defs/finding"
+)
+
+// Detection is schema/detection.schema.json (SPEC section 3 and 6).
+//
+//go:embed detection.schema.json
+var Detection []byte
+
+// Index is schema/index.schema.json (SPEC section 7).
+//
+//go:embed index.schema.json
+var Index []byte
+
+// Facts is schema/facts.schema.json (SPEC section 4).
+//
+//go:embed facts.schema.json
+var Facts []byte
+
+// Report is schema/report.schema.json (SPEC section 8).
+//
+//go:embed report.schema.json
+var Report []byte
+
+// All returns the embedded schemas keyed by $id.
+func All() map[string][]byte {
+	return map[string][]byte{
+		DetectionID: Detection,
+		IndexID:     Index,
+		FactsID:     Facts,
+		ReportID:    Report,
+	}
+}

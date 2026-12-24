@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vscan.example/schema/report.schema.json",
+  "title": "vscan report",
+  "description": "Scan report (SPEC section 8). not_affected and not_applicable results are counted but not listed as findings by default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
+    "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
+    "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
+    "content": {"$ref": "#/$defs/content"},
+    "targets": {"type": "array", "items": {"$ref": "#/$defs/target"}},
+    "summary": {"$ref": "#/$defs/summary"}
+  },
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0},
+    "skipped": {
+      "description": "A detection that was not loaded or not evaluated, and why.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "reason"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "path": {"type": "string", "maxLength": 256},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 2000}
+      }
+    },
+    "content": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["content_version", "verified", "stale", "detections_loaded", "detections_skipped"],
+      "properties": {
+        "content_version": {"description": "0 for an unsigned development directory without an index.", "type": "integer", "minimum": 0},
+        "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "expires_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "age_seconds": {"description": "Report time minus content generated_at.", "type": "integer", "minimum": 0},
+        "verified": {"description": "The index signature verified against a trusted key.", "type": "boolean"},
+        "stale": {"description": "expires_at is in the past. Forces strict mode.", "type": "boolean"},
+        "source": {"type": "string", "maxLength": 2048},
+        "key_id": {"type": "string", "maxLength": 64},
+        "detections_loaded": {"$ref": "#/$defs/count"},
+        "detections_skipped": {"type": "array", "items": {"$ref": "#/$defs/skipped"}}
+      }
+    },
+    "counts": {
+      "description": "Results by verdict.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "exposed", "potential", "affected_exposure_unknown", "affected_not_exposed",
+        "version_unknown", "not_affected", "not_applicable"
+      ],
+      "properties": {
+        "exposed": {"$ref": "#/$defs/count"},
+        "potential": {"$ref": "#/$defs/count"},
+        "affected_exposure_unknown": {"$ref": "#/$defs/count"},
+        "affected_not_exposed": {"$ref": "#/$defs/count"},
+        "version_unknown": {"$ref": "#/$defs/count"},
+        "not_affected": {"$ref": "#/$defs/count"},
+        "not_applicable": {"$ref": "#/$defs/count"}
+      }
+    },
+    "facts_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["packages", "facts", "unknown"],
+      "properties": {
+        "os": {"$ref": "facts.schema.json#/$defs/os"},
+        "packages": {"$ref": "#/$defs/count"},
+        "facts": {
+          "description": "Fact groups present in the collected document.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["os", "pkg", "unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product"]}
+        },
+        "unknown": {"$ref": "#/$defs/count"},
+        "collected_at": {"$ref": "facts.schema.json#/$defs/timestamp"}
+      }
+    },
+    "fact_value": {
+      "description": "One fact the verdict rests on. Parsed values only, never raw file content.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "value"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1, "maxLength": 512},
+        "value": {}
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "title", "verdict", "basis", "confidence", "severity", "priority", "tier",
+        "evidence", "missing_facts", "references"
+      ],
+      "properties": {
+        "id": {"$ref": "detection.schema.json#/$defs/id"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 200},
+        "verdict": {"$ref": "detection.schema.json#/$defs/verdict"},
+        "basis": {"$ref": "detection.schema.json#/$defs/basis"},
+        "confidence": {"enum": ["local", "remote_banner"]},
+        "severity": {"$ref": "detection.schema.json#/$defs/severity"},
+        "priority": {"$ref": "detection.schema.json#/$defs/level"},
+        "lowering": {"description": "Why the priority was lowered, or why lowering was not applied.", "type": "string", "maxLength": 500},
+        "tier": {"$ref": "detection.schema.json#/$defs/tier"},
+        "kev": {"type": "boolean"},
+        "matched_row": {"$ref": "detection.schema.json#/$defs/row"},
+        "package": {"description": "Installed binary package or product the row matched.", "type": "string", "maxLength": 256},
+        "installed_version": {"type": "string", "maxLength": 256},
+        "fixed_version": {"type": "string", "maxLength": 256},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/fact_value"}},
+        "missing_facts": {
+          "description": "Unknown paths the verdict depended on.",
+          "type": "array",
+          "items": {"$ref": "facts.schema.json#/$defs/unknown_path"}
+        },
+        "mitigations_applied": {"type": "array", "items": {"type": "string"}},
+        "notes": {"type": "array", "items": {"type": "string", "maxLength": 1000}},
+        "references": {"type": "array", "items": {"$ref": "detection.schema.json#/$defs/reference"}}
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "transport", "unknown", "findings", "counts", "detections_evaluated", "detections_failed"],
+      "properties": {
+        "target": {"description": "The target as given on the command line. Never contains a secret.", "type": "string", "minLength": 1, "maxLength": 2048},
+        "id": {"type": "string", "maxLength": 256},
+        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "http"]},
+        "error": {"description": "Set when the target could not be scanned at all.", "type": "string", "maxLength": 2000},
+        "facts_summary": {"$ref": "#/$defs/facts_summary"},
+        "unknown": {"type": "array", "items": {"$ref": "facts.schema.json#/$defs/unknown_item"}},
+        "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+        "counts": {"$ref": "#/$defs/counts"},
+        "detections_evaluated": {"$ref": "#/$defs/count"},
+        "detections_failed": {
+          "description": "Detections whose evaluation returned an error on this target.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/skipped"}
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targets", "targets_failed", "counts"],
+      "properties": {
+        "targets": {"$ref": "#/$defs/count"},
+        "targets_failed": {"$ref": "#/$defs/count"},
+        "counts": {"$ref": "#/$defs/counts"}
+      }
+    }
+  }
+}

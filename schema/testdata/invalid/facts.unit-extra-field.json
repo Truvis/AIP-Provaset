@@ -1,0 +1,100 @@
+{
+  "target": {
+    "id": "host1",
+    "transport": "ssh",
+    "collected_at": "2026-12-24T00:00:00Z"
+  },
+  "os": {
+    "id": "debian",
+    "version_id": "12",
+    "family": "debian",
+    "pretty_name": "Debian GNU/Linux 12"
+  },
+  "pkg": {
+    "cups-browsed": {
+      "version": "1.28.17-3",
+      "source": "cups-filters",
+      "source_version": "1.28.17-3",
+      "manager": "dpkg",
+      "arch": "amd64"
+    },
+    "libc6": {
+      "version": "2.36-9+deb12u9",
+      "source": "glibc",
+      "manager": "dpkg",
+      "arch": "amd64"
+    }
+  },
+  "unit": {
+    "cups-browsed.service": {
+      "enabled": true,
+      "active": true,
+      "exec_start": "/usr/sbin/cups-browsed"
+    }
+  },
+  "listeners": [
+    {
+      "proto": "udp",
+      "address": "0.0.0.0",
+      "port": 631,
+      "process": "cups-browsed"
+    },
+    {
+      "proto": "tcp",
+      "address": "::",
+      "port": 22
+    }
+  ],
+  "sshd": {
+    "logingracetime": "120",
+    "permitrootlogin": "without-password"
+  },
+  "nginx": {
+    "version": "1.20.0",
+    "modules": [
+      "http_ssl_module"
+    ],
+    "directives": [
+      {
+        "name": "resolver",
+        "args": [
+          "127.0.0.11"
+        ],
+        "context": "http/server"
+      }
+    ]
+  },
+  "kv": {
+    "/etc/cups/cups-browsed.conf": {
+      "browseremoteprotocols": [
+        "dnssd",
+        "cups"
+      ]
+    }
+  },
+  "file": {
+    "/etc/ssh/sshd_config": {
+      "exists": true,
+      "mode": "0644",
+      "size": 3200
+    },
+    "/etc/nologin": {
+      "exists": false,
+      "size": 0
+    }
+  },
+  "sysctl": {
+    "kernel.unprivileged_userns_clone": "1"
+  },
+  "proc": {
+    "cups-browsed": {
+      "running": true
+    }
+  },
+  "product": {
+    "nginx": {
+      "version": "1.20.0"
+    }
+  },
+  "unknown": []
+}

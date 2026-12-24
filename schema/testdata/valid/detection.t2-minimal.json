@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0",
+  "id": "VSCAN-TEST-0002",
+  "title": "Synthetic fixture: version-only detection",
+  "summary": "Synthetic T2 detection with rows only. It does not describe a real vulnerability.",
+  "severity": {
+    "label": "medium"
+  },
+  "references": [
+    {
+      "url": "https://example.com/tracker/0002",
+      "kind": "tracker"
+    }
+  ],
+  "applicability": {
+    "rows": [
+      {
+        "id": "debian-12",
+        "ecosystem": "deb",
+        "distro": "debian",
+        "release": "12",
+        "package": "example",
+        "package_kind": "source",
+        "introduced": null,
+        "fixed": "1.2.3-1+deb12u1",
+        "status": "fixed",
+        "source": {
+          "name": "example-tracker",
+          "url": "https://example.com/tracker/0001",
+          "licence": "unstated"
+        }
+      }
+    ]
+  },
+  "requires": [],
+  "validation": {
+    "tier": "T2",
+    "may_lower": false
+  },
+  "provenance": {
+    "authored_by": "pipeline",
+    "pipeline_version": "0.1.0",
+    "model": null,
+    "sources": [
+      {
+        "url": "https://example.com/tracker/0002"
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "old package",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian",
+          "pretty_name": "Debian GNU/Linux 12 (bookworm)"
+        },
+        "pkg": {
+          "example-daemon": {
+            "version": "1.2.3-1",
+            "source": "example",
+            "source_version": "1.2.3-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        }
+      },
+      "expect": {
+        "verdict": "exposed",
+        "basis": "unconditional"
+      }
+    },
+    {
+      "name": "fixed package",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian",
+          "pretty_name": "Debian GNU/Linux 12 (bookworm)"
+        },
+        "pkg": {
+          "example-daemon": {
+            "version": "1.2.3-1+deb12u1",
+            "source": "example"
+          }
+        }
+      },
+      "expect": {
+        "verdict": "not_affected"
+      }
+    }
+  ]
+}

@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vscan.example/schema/facts.schema.json",
+  "title": "vscan facts",
+  "description": "Typed facts collected from one target (SPEC section 4). Every property is optional so that detection tests can supply partial facts. A property that is absent was not collected. A fact that was requested but could not be collected is listed in unknown and is never reported as empty.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "target": {"$ref": "#/$defs/target"},
+    "os": {"$ref": "#/$defs/os"},
+    "pkg": {
+      "description": "Installed packages keyed by binary package name.",
+      "type": "object",
+      "propertyNames": {"minLength": 1, "maxLength": 256},
+      "additionalProperties": {"$ref": "#/$defs/pkg"}
+    },
+    "unit": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {"$ref": "#/$defs/unit"}
+    },
+    "listeners": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/listener"}
+    },
+    "sshd": {
+      "description": "Effective sshd configuration. Keys are lower-case keywords.",
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9]{1,64}$"},
+      "additionalProperties": {"type": "string"}
+    },
+    "nginx": {"$ref": "#/$defs/nginx"},
+    "kv": {
+      "description": "Parsed key and token lists per requested file. Keys are lower-case. Never raw file content.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/path"},
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {"pattern": "^[^A-Z]+$", "maxLength": 256},
+        "additionalProperties": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "file": {
+      "description": "File metadata per requested path. Never file content.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/path"},
+      "additionalProperties": {"$ref": "#/$defs/file"}
+    },
+    "sysctl": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/sysctl_key"},
+      "additionalProperties": {"type": "string"}
+    },
+    "proc": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {"$ref": "#/$defs/proc"}
+    },
+    "product": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/product_name"},
+      "additionalProperties": {"$ref": "#/$defs/product"}
+    },
+    "unknown": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/unknown_item"}
+    }
+  },
+  "$defs": {
+    "timestamp": {
+      "description": "RFC 3339 timestamp.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "param": {
+      "description": "Base rule for every fact request parameter (SPEC section 4).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.@:+/-]{1,200}$"
+    },
+    "name": {
+      "description": "Unit, process or product name. A parameter with no slash, no '..', starting with a letter, digit or underscore so it can never be read as a command option.",
+      "allOf": [
+        {"$ref": "#/$defs/param"},
+        {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.@:+-]*$"},
+        {"not": {"type": "string", "pattern": "\\.\\."}}
+      ]
+    },
+    "sysctl_key": {
+      "description": "Dotted sysctl key such as kernel.unprivileged_userns_clone. No slash, no empty segment.",
+      "allOf": [
+        {"$ref": "#/$defs/param"},
+        {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_@:+-]*(\\.[A-Za-z0-9_@:+-]+)*$"}
+      ]
+    },
+    "product_name": {
+      "description": "Products with a known, fixed version command in the engine.",
+      "enum": ["nginx", "openssh", "httpd"]
+    },
+    "path": {
+      "description": "Absolute, clean path inside the engine allowlist and outside the deny list (SPEC section 4).",
+      "allOf": [
+        {"$ref": "#/$defs/param"},
+        {"type": "string", "pattern": "^/(etc|usr/lib/systemd|lib/systemd|usr/local/etc|opt|proc/sys)/[^/]"},
+        {"not": {"type": "string", "pattern": "\\.\\."}},
+        {"not": {"type": "string", "pattern": "//"}},
+        {"not": {"type": "string", "pattern": "/\\.(/|$)"}},
+        {"not": {"type": "string", "pattern": "/$"}},
+        {"not": {"type": "string", "pattern": "^/etc/g?shadow-?$"}},
+        {"not": {"type": "string", "pattern": "^/etc/ssh/([^/]+/)*ssh_host_[^/]*_key$"}},
+        {"not": {"type": "string", "pattern": "\\.([kK][eE][yY]|[pP][eE][mM])$"}}
+      ]
+    },
+    "fact_request": {
+      "description": "One entry of the closed fact catalogue. os and pkg are always collected and cannot be requested.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact"],
+      "properties": {
+        "fact": {"enum": ["unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product"]},
+        "name": {"$ref": "#/$defs/name"},
+        "path": {"$ref": "#/$defs/path"},
+        "format": {"enum": ["space", "equals"]},
+        "key": {"$ref": "#/$defs/sysctl_key"}
+      },
+      "allOf": [
+        {
+          "if": {"required": ["fact"], "properties": {"fact": {"enum": ["unit", "proc"]}}},
+          "then": {"required": ["name"], "properties": {"path": false, "format": false, "key": false}}
+        },
+        {
+          "if": {"required": ["fact"], "properties": {"fact": {"const": "product"}}},
+          "then": {
+            "required": ["name"],
+            "properties": {"name": {"$ref": "#/$defs/product_name"}, "path": false, "format": false, "key": false}
+          }
+        },
+        {
+          "if": {"required": ["fact"], "properties": {"fact": {"enum": ["listeners", "sshd", "nginx"]}}},
+          "then": {"properties": {"name": false, "path": false, "format": false, "key": false}}
+        },
+        {
+          "if": {"required": ["fact"], "properties": {"fact": {"const": "kv"}}},
+          "then": {"required": ["path", "format"], "properties": {"name": false, "key": false}}
+        },
+        {
+          "if": {"required": ["fact"], "properties": {"fact": {"const": "file"}}},
+          "then": {"required": ["path"], "properties": {"name": false, "format": false, "key": false}}
+        },
+        {
+          "if": {"required": ["fact"], "properties": {"fact": {"const": "sysctl"}}},
+          "then": {"required": ["key"], "properties": {"name": false, "path": false, "format": false}}
+        }
+      ]
+    },
+    "unknown_path": {
+      "description": "Canonical path of a fact that could not be collected.",
+      "type": "string",
+      "maxLength": 220,
+      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*)$"
+    },
+    "unknown_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "reason"],
+      "properties": {
+        "path": {"$ref": "#/$defs/unknown_path"},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "transport"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "transport": {"enum": ["local", "rootfs", "ssh", "docker"]},
+        "collected_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "os": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {"description": "os-release ID, lower case.", "type": "string", "minLength": 1, "maxLength": 64},
+        "version_id": {"description": "os-release VERSION_ID. Absent on rolling releases.", "type": "string", "maxLength": 64},
+        "family": {"description": "debian, rhel, alpine, suse or empty when not recognised.", "type": "string", "maxLength": 64},
+        "pretty_name": {"type": "string", "maxLength": 256}
+      }
+    },
+    "pkg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": {"description": "Installed version in the native format, epoch included.", "type": "string", "minLength": 1, "maxLength": 256},
+        "source": {"description": "Source package name. Equal to the binary name when the package manager records none.", "type": "string", "maxLength": 256},
+        "source_version": {"description": "Source package version when it differs from version.", "type": "string", "maxLength": 256},
+        "manager": {"enum": ["dpkg", "rpm", "apk"]},
+        "arch": {"type": "string", "maxLength": 64}
+      }
+    },
+    "unit": {
+      "description": "A field that is absent is listed in unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "active": {"type": "boolean"}
+      }
+    },
+    "listener": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proto", "address", "port"],
+      "properties": {
+        "proto": {"enum": ["tcp", "udp"]},
+        "address": {"type": "string", "minLength": 1, "maxLength": 128},
+        "port": {"type": "integer", "minimum": 0, "maximum": 65535},
+        "process": {"type": "string", "maxLength": 256}
+      }
+    },
+    "nginx": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "modules": {"type": "array", "items": {"type": "string"}},
+        "directives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "args", "context"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1, "maxLength": 128},
+              "args": {"type": "array", "items": {"type": "string"}},
+              "context": {"description": "Enclosing blocks joined by '/', for example http/server. 'main' at top level.", "type": "string", "maxLength": 256}
+            }
+          }
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exists"],
+      "properties": {
+        "exists": {"type": "boolean"},
+        "mode": {"description": "Four octal digits, for example 0644.", "type": "string", "pattern": "^[0-7]{4}$"},
+        "size": {"type": "integer", "minimum": 0}
+      }
+    },
+    "proc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["running"],
+      "properties": {"running": {"type": "boolean"}}
+    },
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {"version": {"type": "string", "minLength": 1, "maxLength": 64}}
+    }
+  }
+}

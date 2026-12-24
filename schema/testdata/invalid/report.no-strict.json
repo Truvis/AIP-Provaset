@@ -1,0 +1,230 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "generated_at": "2026-12-24T01:00:00Z",
+  "content": {
+    "content_version": 42,
+    "generated_at": "2026-12-24T00:00:00Z",
+    "expires_at": "2027-01-07T00:00:00Z",
+    "age_seconds": 3600,
+    "verified": true,
+    "stale": false,
+    "source": "https://raw.githubusercontent.com/example/vscan/main/content",
+    "key_id": "dev-1",
+    "detections_loaded": 12,
+    "detections_skipped": [
+      {
+        "id": "VSCAN-TEST-0009",
+        "path": "detections/VSCAN-TEST-0009.json",
+        "reason": "lint: embedded test failed"
+      }
+    ]
+  },
+  "targets": [
+    {
+      "target": "ssh://scan@host1",
+      "id": "host1",
+      "transport": "ssh",
+      "facts_summary": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian",
+          "pretty_name": "Debian GNU/Linux 12"
+        },
+        "packages": 412,
+        "facts": [
+          "os",
+          "pkg",
+          "unit",
+          "listeners",
+          "kv"
+        ],
+        "unknown": 1,
+        "collected_at": "2026-12-24T00:00:00Z"
+      },
+      "unknown": [
+        {
+          "path": "sshd",
+          "reason": "sshd -T failed: permission denied"
+        }
+      ],
+      "findings": [
+        {
+          "id": "CVE-2024-47176",
+          "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+          "verdict": "exposed",
+          "basis": "condition_met",
+          "confidence": "local",
+          "severity": {
+            "label": "high",
+            "cvss_v3": 8.3,
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+          },
+          "priority": "high",
+          "tier": "T3",
+          "kev": false,
+          "matched_row": {
+            "id": "debian-12",
+            "ecosystem": "deb",
+            "distro": "debian",
+            "release": "12",
+            "package": "cups-filters",
+            "package_kind": "source",
+            "introduced": null,
+            "fixed": "1.28.17-3+deb12u1",
+            "status": "fixed",
+            "source": {
+              "name": "debian-security-tracker",
+              "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+              "licence": "unstated"
+            }
+          },
+          "package": "cups-browsed",
+          "installed_version": "1.28.17-3",
+          "fixed_version": "1.28.17-3+deb12u1",
+          "evidence": [
+            {
+              "path": "unit.cups-browsed.service.enabled",
+              "value": true
+            },
+            {
+              "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+              "value": [
+                "dnssd",
+                "cups"
+              ]
+            }
+          ],
+          "missing_facts": [],
+          "references": [
+            {
+              "url": "https://example.com/advisory",
+              "kind": "advisory"
+            }
+          ]
+        },
+        {
+          "id": "VSCAN-TEST-0001",
+          "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+          "verdict": "affected_not_exposed",
+          "basis": "mitigation_applied",
+          "confidence": "local",
+          "severity": {
+            "label": "high",
+            "cvss_v3": 8.3,
+            "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+          },
+          "priority": "high",
+          "tier": "T3",
+          "kev": false,
+          "matched_row": {
+            "id": "debian-12",
+            "ecosystem": "deb",
+            "distro": "debian",
+            "release": "12",
+            "package": "cups-filters",
+            "package_kind": "source",
+            "introduced": null,
+            "fixed": "1.28.17-3+deb12u1",
+            "status": "fixed",
+            "source": {
+              "name": "debian-security-tracker",
+              "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+              "licence": "unstated"
+            }
+          },
+          "package": "cups-browsed",
+          "installed_version": "1.28.17-3",
+          "fixed_version": "1.28.17-3+deb12u1",
+          "evidence": [
+            {
+              "path": "unit.cups-browsed.service.enabled",
+              "value": true
+            },
+            {
+              "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+              "value": [
+                "dnssd",
+                "cups"
+              ]
+            }
+          ],
+          "missing_facts": [],
+          "references": [
+            {
+              "url": "https://example.com/advisory",
+              "kind": "advisory"
+            }
+          ],
+          "lowering": "not lowered: tier T3 content may not lower priority",
+          "mitigations_applied": [
+            "m1"
+          ],
+          "notes": [
+            "mitigation m1 is true"
+          ]
+        }
+      ],
+      "counts": {
+        "exposed": 1,
+        "potential": 0,
+        "affected_exposure_unknown": 0,
+        "affected_not_exposed": 1,
+        "version_unknown": 0,
+        "not_affected": 7,
+        "not_applicable": 3
+      },
+      "detections_evaluated": 12,
+      "detections_failed": []
+    },
+    {
+      "target": "http://127.0.0.1:8080",
+      "transport": "http",
+      "unknown": [],
+      "findings": [],
+      "counts": {
+        "exposed": 0,
+        "potential": 0,
+        "affected_exposure_unknown": 0,
+        "affected_not_exposed": 0,
+        "version_unknown": 0,
+        "not_affected": 0,
+        "not_applicable": 0
+      },
+      "detections_evaluated": 1,
+      "detections_failed": []
+    },
+    {
+      "target": "ssh://scan@host2",
+      "transport": "ssh",
+      "error": "ssh: connection refused",
+      "unknown": [],
+      "findings": [],
+      "counts": {
+        "exposed": 0,
+        "potential": 0,
+        "affected_exposure_unknown": 0,
+        "affected_not_exposed": 0,
+        "version_unknown": 0,
+        "not_affected": 0,
+        "not_applicable": 0
+      },
+      "detections_evaluated": 0,
+      "detections_failed": []
+    }
+  ],
+  "summary": {
+    "targets": 3,
+    "targets_failed": 1,
+    "counts": {
+      "exposed": 1,
+      "potential": 0,
+      "affected_exposure_unknown": 0,
+      "affected_not_exposed": 1,
+      "version_unknown": 0,
+      "not_affected": 7,
+      "not_applicable": 3
+    }
+  }
+}

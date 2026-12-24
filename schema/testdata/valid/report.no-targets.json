@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "generated_at": "2026-12-24T01:00:00Z",
+  "strict": false,
+  "content": {
+    "content_version": 42,
+    "generated_at": "2026-12-24T00:00:00Z",
+    "expires_at": "2027-01-07T00:00:00Z",
+    "age_seconds": 3600,
+    "verified": true,
+    "stale": false,
+    "source": "https://raw.githubusercontent.com/example/vscan/main/content",
+    "key_id": "dev-1",
+    "detections_loaded": 12,
+    "detections_skipped": [
+      {
+        "id": "VSCAN-TEST-0009",
+        "path": "detections/VSCAN-TEST-0009.json",
+        "reason": "lint: embedded test failed"
+      }
+    ]
+  },
+  "targets": [],
+  "summary": {
+    "targets": 0,
+    "targets_failed": 0,
+    "counts": {
+      "exposed": 0,
+      "potential": 0,
+      "affected_exposure_unknown": 0,
+      "affected_not_exposed": 0,
+      "version_unknown": 0,
+      "not_affected": 0,
+      "not_applicable": 0
+    }
+  }
+}

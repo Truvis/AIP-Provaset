@@ -1,0 +1,379 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vscan.example/schema/detection.schema.json",
+  "title": "vscan detection",
+  "description": "One detection document (SPEC section 3). The file name is <id>.json. Rules that need the evaluator (CEL type-check, mandatory test coverage, embedded tests) are lint rules and are not expressed here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "id", "title", "summary", "severity", "references",
+    "applicability", "requires", "validation", "provenance", "tests"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"$ref": "#/$defs/id"},
+    "aliases": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"}
+    },
+    "title": {"type": "string", "minLength": 1, "maxLength": 200},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "severity": {"$ref": "#/$defs/severity"},
+    "kev": {"description": "Listed in the CISA Known Exploited Vulnerabilities catalogue.", "type": "boolean"},
+    "references": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {"$ref": "#/$defs/reference"}
+    },
+    "applicability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows"],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 512,
+          "items": {"$ref": "#/$defs/row"}
+        }
+      }
+    },
+    "requires": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {"$ref": "facts.schema.json#/$defs/fact_request"}
+    },
+    "exposure": {
+      "description": "Absent or null when the detection has no exposure logic.",
+      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/condition"}]
+    },
+    "mitigations": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {"$ref": "#/$defs/mitigation"}
+    },
+    "probes": {
+      "description": "At most 3 requests per detection (SPEC section 6).",
+      "type": "array",
+      "maxItems": 3,
+      "items": {"$ref": "#/$defs/probe"}
+    },
+    "validation": {"$ref": "#/$defs/validation"},
+    "provenance": {"$ref": "#/$defs/provenance"},
+    "tests": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {"$ref": "#/$defs/test"}
+    }
+  },
+  "allOf": [
+    {
+      "description": "T2 is structured data only: no exposure logic.",
+      "if": {
+        "required": ["validation"],
+        "properties": {"validation": {"required": ["tier"], "properties": {"tier": {"const": "T2"}}}}
+      },
+      "then": {
+        "properties": {
+          "exposure": {"type": "null"},
+          "mitigations": {"maxItems": 0}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "description": "CVE-YYYY-NNNN+ or another stable identifier that is safe as a file name.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$",
+      "if": {"pattern": "^CVE-"},
+      "then": {"pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"}
+    },
+    "url": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https?://[^\\s]+$"
+    },
+    "level": {
+      "description": "Shared scale for severity labels and priorities.",
+      "enum": ["critical", "high", "medium", "low", "info", "unknown"]
+    },
+    "tier": {"enum": ["T1", "T2", "T3", "draft"]},
+    "released_tier": {"description": "draft is never released.", "enum": ["T1", "T2", "T3"]},
+    "ecosystem": {"enum": ["deb", "rpm", "apk", "product"]},
+    "scheme": {"description": "Version comparison scheme.", "enum": ["deb", "rpm", "apk", "generic"]},
+    "verdict": {
+      "enum": [
+        "exposed", "potential", "affected_exposure_unknown", "affected_not_exposed",
+        "version_unknown", "not_affected", "not_applicable"
+      ]
+    },
+    "test_verdict": {
+      "description": "Verdicts an embedded test can expect. potential comes from probes only.",
+      "enum": [
+        "exposed", "affected_exposure_unknown", "affected_not_exposed",
+        "version_unknown", "not_affected", "not_applicable"
+      ]
+    },
+    "basis": {
+      "enum": [
+        "version", "no_row_for_platform", "unconditional", "condition_met", "precondition_false",
+        "mitigation_applied", "exposure_unknown", "not_installed", "remote_banner"
+      ]
+    },
+    "version": {
+      "description": "A version in the native format of its ecosystem.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9.+:~^_-]{1,128}$"
+    },
+    "nullable_version": {
+      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/version"}]
+    },
+    "severity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": {"$ref": "#/$defs/level"},
+        "cvss_v3": {"type": ["number", "null"], "minimum": 0, "maximum": 10},
+        "vector": {"type": ["string", "null"], "maxLength": 256, "pattern": "^CVSS:[0-9]+\\.[0-9]+/"}
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "kind"],
+      "properties": {
+        "url": {"$ref": "#/$defs/url"},
+        "kind": {"enum": ["advisory", "cve", "tracker", "vendor", "patch", "article", "other"]}
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ecosystem", "package", "status", "source"],
+      "properties": {
+        "id": {"description": "Unique within the detection.", "type": "string", "pattern": "^[a-z0-9][a-z0-9._+-]{0,63}$"},
+        "ecosystem": {"$ref": "#/$defs/ecosystem"},
+        "distro": {"description": "os-release ID. Null for product rows.", "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9._-]{0,31}$"},
+        "release": {"description": "Major version, or exact VERSION_ID for Ubuntu and Alpine. Null for product rows.", "type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"},
+        "package": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$"},
+        "package_kind": {"enum": ["binary", "source", null]},
+        "introduced": {"description": "First affected version, or null.", "$ref": "#/$defs/nullable_version"},
+        "fixed": {"description": "First fixed version, or null.", "$ref": "#/$defs/nullable_version"},
+        "status": {"enum": ["fixed", "unfixed", "not_affected"]},
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "url", "licence"],
+          "properties": {
+            "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+            "url": {"$ref": "#/$defs/url"},
+            "licence": {"description": "SPDX identifier, a short note, or unstated.", "type": "string", "minLength": 1, "maxLength": 200}
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"required": ["ecosystem"], "properties": {"ecosystem": {"const": "product"}}},
+          "then": {
+            "properties": {
+              "distro": {"type": "null"},
+              "release": {"type": "null"},
+              "package_kind": {"type": "null"},
+              "package": {"$ref": "facts.schema.json#/$defs/product_name"}
+            }
+          },
+          "else": {
+            "required": ["distro", "release", "package_kind"],
+            "properties": {
+              "distro": {"type": "string"},
+              "release": {"type": "string"},
+              "package_kind": {"type": "string"}
+            }
+          }
+        },
+        {
+          "if": {"required": ["status"], "properties": {"status": {"const": "fixed"}}},
+          "then": {"required": ["fixed"], "properties": {"fixed": {"type": "string"}}}
+        },
+        {
+          "if": {"required": ["status"], "properties": {"status": {"const": "unfixed"}}},
+          "then": {"properties": {"fixed": {"type": "null"}}}
+        }
+      ]
+    },
+    "evidence": {
+      "description": "A verbatim quote and where it was read.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quote", "url"],
+      "properties": {
+        "quote": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "url": {"$ref": "#/$defs/url"}
+      }
+    },
+    "condition": {
+      "description": "A CEL expression over the fact variables, with its origin and evidence.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expr", "description", "origin", "evidence"],
+      "properties": {
+        "expr": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "description": {"type": "string", "minLength": 1, "maxLength": 500},
+        "origin": {"description": "quoted: the observable is stated by the vendor. model: supplied by the author or model.", "enum": ["quoted", "model"]},
+        "evidence": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "mitigation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "expr", "description", "origin", "evidence"],
+      "properties": {
+        "id": {"description": "Unique within the detection.", "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
+        "expr": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "description": {"type": "string", "minLength": 1, "maxLength": 500},
+        "origin": {"enum": ["quoted", "model"]},
+        "evidence": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "probe": {
+      "description": "Declarative HTTP fingerprint (SPEC section 6). The safe-check limits are repeated in the probe lint.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "protocol", "request", "match", "result"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
+        "protocol": {"const": "http"},
+        "request": {
+          "description": "No body, no custom headers.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path"],
+          "properties": {
+            "method": {"enum": ["GET", "HEAD", "OPTIONS"]},
+            "path": {
+              "allOf": [
+                {"type": "string", "maxLength": 200, "pattern": "^/[A-Za-z0-9._~!$&'()*+,;=:@/?%-]*$"},
+                {"not": {"type": "string", "pattern": "\\.\\."}},
+                {"not": {"type": "string", "pattern": "%(2[eEfF]|5[cC])"}},
+                {"type": "string", "pattern": "^[^?]*(\\?[^?]{0,100})?$"}
+              ]
+            }
+          }
+        },
+        "match": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["header", "regex"],
+          "properties": {
+            "header": {"type": "string", "pattern": "^[A-Za-z0-9-]{1,64}$"},
+            "regex": {"description": "RE2 syntax.", "type": "string", "minLength": 1, "maxLength": 500},
+            "version_group": {"type": "integer", "minimum": 1, "maximum": 9}
+          }
+        },
+        "affected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scheme"],
+          "properties": {
+            "scheme": {"$ref": "#/$defs/scheme"},
+            "introduced": {"$ref": "#/$defs/nullable_version"},
+            "fixed": {"$ref": "#/$defs/nullable_version"}
+          }
+        },
+        "result": {"const": "potential"}
+      },
+      "dependentSchemas": {
+        "affected": {"properties": {"match": {"required": ["version_group"]}}}
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "may_lower"],
+      "properties": {
+        "tier": {"$ref": "#/$defs/tier"},
+        "may_lower": {"type": "boolean"},
+        "fixtures": {"type": "array", "maxItems": 64, "items": {"type": "string", "minLength": 1, "maxLength": 200}},
+        "approved_by": {"type": "array", "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 200}}
+      },
+      "allOf": [
+        {
+          "description": "may_lower needs T1 and a named approver.",
+          "if": {"required": ["may_lower"], "properties": {"may_lower": {"const": true}}},
+          "then": {
+            "required": ["approved_by"],
+            "properties": {"tier": {"const": "T1"}, "approved_by": {"minItems": 1}}
+          }
+        },
+        {
+          "description": "T1 names the fixtures it was validated on.",
+          "if": {"required": ["tier"], "properties": {"tier": {"const": "T1"}}},
+          "then": {"required": ["fixtures"], "properties": {"fixtures": {"minItems": 1}}}
+        }
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["authored_by", "sources"],
+      "properties": {
+        "authored_by": {"enum": ["human", "pipeline"]},
+        "pipeline_version": {"type": ["string", "null"], "maxLength": 64},
+        "model": {"type": ["string", "null"], "maxLength": 128},
+        "reviewed_by": {"type": "array", "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 200}},
+        "sources": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url"],
+            "properties": {
+              "url": {"$ref": "#/$defs/url"},
+              "sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+              "fetched_at": {"oneOf": [{"type": "null"}, {"$ref": "facts.schema.json#/$defs/timestamp"}]}
+            }
+          }
+        }
+      }
+    },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "facts", "expect"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "facts": {"$ref": "facts.schema.json"},
+        "unknown": {
+          "description": "Canonical paths treated as unknown, in addition to facts.unknown.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "facts.schema.json#/$defs/unknown_path"}
+        },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["verdict"],
+          "properties": {
+            "verdict": {"$ref": "#/$defs/test_verdict"},
+            "basis": {"$ref": "#/$defs/basis"},
+            "priority": {"$ref": "#/$defs/level"},
+            "missing_facts": {
+              "description": "When present, the finding's missing_facts must equal this set.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"$ref": "facts.schema.json#/$defs/unknown_path"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

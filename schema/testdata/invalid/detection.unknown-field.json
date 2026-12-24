@@ -1,0 +1,382 @@
+{
+  "schema_version": "1.0",
+  "id": "VSCAN-TEST-0001",
+  "aliases": [
+    "EXAMPLE-ALIAS-1"
+  ],
+  "title": "Synthetic fixture: example-daemon trusts packets from any source",
+  "summary": "Synthetic detection used by schema and model tests. It does not describe a real vulnerability.",
+  "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+  },
+  "kev": false,
+  "references": [
+    {
+      "url": "https://example.com/advisories/0001",
+      "kind": "advisory"
+    },
+    {
+      "url": "https://example.com/tracker/0001",
+      "kind": "tracker"
+    }
+  ],
+  "applicability": {
+    "rows": [
+      {
+        "id": "debian-12",
+        "ecosystem": "deb",
+        "distro": "debian",
+        "release": "12",
+        "package": "example",
+        "package_kind": "source",
+        "introduced": null,
+        "fixed": "1.2.3-1+deb12u1",
+        "status": "fixed",
+        "source": {
+          "name": "example-tracker",
+          "url": "https://example.com/tracker/0001",
+          "licence": "unstated"
+        }
+      },
+      {
+        "id": "rhel-9",
+        "ecosystem": "rpm",
+        "distro": "rhel",
+        "release": "9",
+        "package": "example-daemon",
+        "package_kind": "binary",
+        "introduced": null,
+        "fixed": null,
+        "status": "unfixed",
+        "source": {
+          "name": "example-tracker",
+          "url": "https://example.com/tracker/0001",
+          "licence": "unstated"
+        }
+      },
+      {
+        "id": "alpine-3.19",
+        "ecosystem": "apk",
+        "distro": "alpine",
+        "release": "3.19",
+        "package": "example-daemon",
+        "package_kind": "binary",
+        "introduced": null,
+        "fixed": null,
+        "status": "not_affected",
+        "source": {
+          "name": "example-tracker",
+          "url": "https://example.com/tracker/0001",
+          "licence": "unstated"
+        }
+      },
+      {
+        "id": "nginx-upstream",
+        "ecosystem": "product",
+        "distro": null,
+        "release": null,
+        "package": "nginx",
+        "package_kind": null,
+        "introduced": "0.6.18",
+        "fixed": "1.20.1",
+        "status": "fixed",
+        "source": {
+          "name": "example-vendor",
+          "url": "https://example.com/vendor/0001",
+          "licence": "unstated"
+        }
+      }
+    ]
+  },
+  "requires": [
+    {
+      "fact": "unit",
+      "name": "example-daemon.service"
+    },
+    {
+      "fact": "kv",
+      "path": "/etc/example/daemon.conf",
+      "format": "space"
+    },
+    {
+      "fact": "listeners"
+    },
+    {
+      "fact": "product",
+      "name": "nginx"
+    }
+  ],
+  "exposure": {
+    "expr": "unit[\"example-daemon.service\"].enabled && \"legacy\" in kv[\"/etc/example/daemon.conf\"][\"remoteprotocols\"]",
+    "description": "example-daemon is enabled and RemoteProtocols includes legacy",
+    "origin": "quoted",
+    "evidence": [
+      {
+        "quote": "The issue is only reachable when RemoteProtocols includes legacy.",
+        "url": "https://example.com/advisories/0001"
+      }
+    ]
+  },
+  "mitigations": [
+    {
+      "id": "m1",
+      "expr": "!listening(\"udp\", 9631)",
+      "description": "Nothing listens on UDP 9631",
+      "origin": "model",
+      "evidence": [
+        {
+          "quote": "Block or disable the UDP 9631 listener.",
+          "url": "https://example.com/advisories/0001"
+        }
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "id": "p1",
+      "protocol": "http",
+      "request": {
+        "method": "GET",
+        "path": "/"
+      },
+      "match": {
+        "header": "Server",
+        "regex": "^nginx/([0-9.]+)",
+        "version_group": 1
+      },
+      "affected": {
+        "scheme": "generic",
+        "introduced": "0.6.18",
+        "fixed": "1.20.1"
+      },
+      "result": "potential"
+    }
+  ],
+  "validation": {
+    "tier": "T3",
+    "may_lower": false,
+    "fixtures": [],
+    "approved_by": []
+  },
+  "provenance": {
+    "authored_by": "human",
+    "pipeline_version": null,
+    "model": null,
+    "reviewed_by": [
+      "reviewer-a"
+    ],
+    "sources": [
+      {
+        "url": "https://example.com/advisories/0001",
+        "sha256": null,
+        "fetched_at": null
+      },
+      {
+        "url": "https://example.com/tracker/0001",
+        "sha256": "abababababababababababababababababababababababababababababababab",
+        "fetched_at": "2026-12-24T00:00:00Z"
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "vulnerable default",
+      "facts": {
+        "target": {
+          "id": "fixture-debian12",
+          "transport": "docker",
+          "collected_at": "2026-12-24T00:00:00Z"
+        },
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian",
+          "pretty_name": "Debian GNU/Linux 12 (bookworm)"
+        },
+        "pkg": {
+          "example-daemon": {
+            "version": "1.2.3-1",
+            "source": "example",
+            "source_version": "1.2.3-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "unit": {
+          "example-daemon.service": {
+            "enabled": true,
+            "active": true
+          }
+        },
+        "listeners": [
+          {
+            "proto": "udp",
+            "address": "0.0.0.0",
+            "port": 9631,
+            "process": "example-daemon"
+          }
+        ],
+        "kv": {
+          "/etc/example/daemon.conf": {
+            "remoteprotocols": [
+              "dnssd",
+              "legacy"
+            ]
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "exposed",
+        "basis": "condition_met"
+      }
+    },
+    {
+      "name": "fixed package",
+      "facts": {
+        "target": {
+          "id": "fixture-debian12",
+          "transport": "docker",
+          "collected_at": "2026-12-24T00:00:00Z"
+        },
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian",
+          "pretty_name": "Debian GNU/Linux 12 (bookworm)"
+        },
+        "pkg": {
+          "example-daemon": {
+            "version": "1.2.3-1+deb12u1",
+            "source": "example",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "unit": {
+          "example-daemon.service": {
+            "enabled": true,
+            "active": true
+          }
+        },
+        "listeners": [
+          {
+            "proto": "udp",
+            "address": "0.0.0.0",
+            "port": 9631,
+            "process": "example-daemon"
+          }
+        ],
+        "kv": {
+          "/etc/example/daemon.conf": {
+            "remoteprotocols": [
+              "dnssd",
+              "legacy"
+            ]
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "not_affected"
+      }
+    },
+    {
+      "name": "legacy protocol off",
+      "facts": {
+        "target": {
+          "id": "fixture-debian12",
+          "transport": "docker",
+          "collected_at": "2026-12-24T00:00:00Z"
+        },
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian",
+          "pretty_name": "Debian GNU/Linux 12 (bookworm)"
+        },
+        "pkg": {
+          "example-daemon": {
+            "version": "1.2.3-1",
+            "source": "example",
+            "source_version": "1.2.3-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "unit": {
+          "example-daemon.service": {
+            "enabled": true,
+            "active": true
+          }
+        },
+        "listeners": [
+          {
+            "proto": "udp",
+            "address": "0.0.0.0",
+            "port": 9631,
+            "process": "example-daemon"
+          }
+        ],
+        "kv": {
+          "/etc/example/daemon.conf": {
+            "remoteprotocols": [
+              "dnssd"
+            ]
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "affected_not_exposed"
+      }
+    },
+    {
+      "name": "offline image",
+      "facts": {
+        "target": {
+          "id": "fixture-debian12",
+          "transport": "docker",
+          "collected_at": "2026-12-24T00:00:00Z"
+        },
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian",
+          "pretty_name": "Debian GNU/Linux 12 (bookworm)"
+        },
+        "pkg": {
+          "example-daemon": {
+            "version": "1.2.3-1",
+            "source": "example",
+            "source_version": "1.2.3-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "kv": {
+          "/etc/example/daemon.conf": {
+            "remoteprotocols": [
+              "dnssd",
+              "legacy"
+            ]
+          }
+        }
+      },
+      "unknown": [
+        "listeners",
+        "unit.example-daemon.service.enabled",
+        "unit.example-daemon.service.active"
+      ],
+      "expect": {
+        "verdict": "affected_exposure_unknown",
+        "missing_facts": [
+          "unit.example-daemon.service.enabled"
+        ]
+      }
+    }
+  ],
+  "script": "id"
+}

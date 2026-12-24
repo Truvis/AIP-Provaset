@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vscan.example/schema/index.schema.json",
+  "title": "vscan content index",
+  "description": "content/index.json (SPEC section 7). The detached signature and the key files are described under $defs. The signature covers the exact bytes of index.json and is verified before the index is parsed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "content_version", "generated_at", "expires_at", "min_engine", "entries", "revoked"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "content_version": {
+      "description": "Monotonic. A lower value than the last accepted one is a rollback.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
+    "expires_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
+    "min_engine": {"$ref": "#/$defs/engine_version"},
+    "entries": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {"$ref": "#/$defs/entry"}
+    },
+    "revoked": {
+      "description": "Detection ids that must not be loaded, even from an older set.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"$ref": "detection.schema.json#/$defs/id"}
+    }
+  },
+  "$defs": {
+    "engine_version": {
+      "description": "major.minor.patch",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$"
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "sha256", "size", "tier"],
+      "properties": {
+        "id": {"$ref": "detection.schema.json#/$defs/id"},
+        "path": {
+          "description": "Relative to the content base. Always detections/<id>.json.",
+          "type": "string",
+          "pattern": "^detections/[A-Z][A-Za-z0-9-]{1,63}\\.json$"
+        },
+        "sha256": {"description": "Lower-case hex digest of the file bytes.", "type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "size": {"description": "File size in bytes. The cap is 256 KB.", "type": "integer", "minimum": 1, "maximum": 262144},
+        "tier": {"$ref": "detection.schema.json#/$defs/released_tier"}
+      }
+    },
+    "key_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+    "signature": {
+      "description": "content/index.json.sig",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key_id", "algorithm", "signature"],
+      "properties": {
+        "key_id": {"$ref": "#/$defs/key_id"},
+        "algorithm": {"const": "ed25519"},
+        "signature": {"description": "Standard base64 of the 64 signature bytes.", "type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$"}
+      }
+    },
+    "public_key": {
+      "description": "A file in content/keys/ or in the scanner's trust directory.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key_id", "algorithm", "public_key"],
+      "properties": {
+        "key_id": {"$ref": "#/$defs/key_id"},
+        "algorithm": {"const": "ed25519"},
+        "public_key": {"description": "Standard base64 of the 32 raw bytes.", "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$"}
+      }
+    },
+    "private_key": {
+      "description": "Signing key file. Never stored in the repository. Development keys live under .dev-keys/.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key_id", "algorithm", "private_key"],
+      "properties": {
+        "key_id": {"$ref": "#/$defs/key_id"},
+        "algorithm": {"const": "ed25519"},
+        "private_key": {"description": "Standard base64 of the 32 byte seed.", "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$"}
+      }
+    }
+  }
+}
