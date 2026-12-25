@@ -1,0 +1,507 @@
+{
+  "schema_version": "1.0",
+  "cve": "CVE-2025-62168",
+  "made_at": "2026-12-25T21:00:00Z",
+  "library_version": 1,
+  "form_sha256": "d7741b697b9f14cb5ca5f2151e9088c63939fcdd97ff21c9be173d7232b124d6",
+  "detection_sha256": "b3b3caaff34267d3499e454571151b5ac205d043d86ff39e8d7606e599b0cd68",
+  "engine": "provaset 0.3.0",
+  "classes": [
+    {
+      "class": "build-of-another-release",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "build-of-another-release/next-release",
+          "step": "next release",
+          "build": "Debian 12 with squid 6.13-2 of Debian 13",
+          "truth": "exposed",
+          "truth_by": "The project's range: every Squid up to 7.1 is affected.",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "exposed"
+            },
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "exposed"
+            }
+          ],
+          "outcome": "as_wanted"
+        },
+        {
+          "id": "build-of-another-release/testing-or-edge",
+          "step": "testing or edge",
+          "build": "Debian 12 with squid 7.1-1 of testing",
+          "truth": "exposed",
+          "truth_by": "The project's range: every Squid up to 7.1 is affected.",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "version_unknown"
+            },
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "version_unknown"
+            }
+          ],
+          "outcome": "accepted"
+        }
+      ],
+      "tried": 2
+    },
+    {
+      "class": "build-of-another-stream",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "raised-epoch",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "raised-epoch/epoch-raised-by-one",
+          "step": "epoch raised by one",
+          "build": "Debian 12 with squid 1:5.7-2+deb12u3",
+          "truth": "exposed",
+          "truth_by": "The version without its epoch.",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "version_unknown"
+            },
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "version_unknown"
+            }
+          ],
+          "outcome": "accepted"
+        }
+      ],
+      "tried": 1
+    },
+    {
+      "class": "package-without-a-row",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "package-without-a-row/name-of-an-older-release",
+          "step": "name of an older release",
+          "build": "Debian 12 with squid 3.5.23-5+deb9u7 of Debian 9, whose source package is squid3",
+          "truth": "exposed",
+          "truth_by": "The project's range: every Squid up to 7.1 is affected.",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "exposed"
+            },
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "exposed"
+            }
+          ],
+          "outcome": "as_wanted"
+        }
+      ],
+      "tried": 1
+    },
+    {
+      "class": "flaw-in-another-package",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "flaw-in-another-package/carrier-old-and-rest-fixed",
+          "step": "carrier old and rest fixed",
+          "build": "squid fixed, squid-openssl 5.7-2+deb12u3",
+          "truth": "exposed",
+          "truth_by": "Both packages hold the program.",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "exposed"
+            },
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "exposed"
+            }
+          ],
+          "outcome": "as_wanted"
+        }
+      ],
+      "tried": 1
+    },
+    {
+      "class": "several-ranges",
+      "status": "does_not_apply",
+      "why": "One range holds for every row of this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "module-stream",
+      "status": "does_not_apply",
+      "why": "No row is for a module stream.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "second-program",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "second-instance",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "second-instance/second-service-enabled",
+          "step": "second service enabled",
+          "build": "squid.service safe, squid-b.service with a file of its own and the setting on",
+          "truth": "exposed",
+          "truth_by": "squid -k parse -f /etc/squid/b.conf",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "exposed"
+            },
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "exposed"
+            }
+          ],
+          "outcome": "as_wanted"
+        }
+      ],
+      "tried": 1
+    },
+    {
+      "class": "other-process-name",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "other-process-name/symbolic-link",
+          "step": "symbolic link",
+          "build": "The packaged service safe, the same program as proxy.service with the setting on",
+          "truth": "exposed",
+          "truth_by": "squid -k parse -f /etc/squid/b.conf",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "exposed"
+            },
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "exposed"
+            }
+          ],
+          "outcome": "as_wanted"
+        }
+      ],
+      "tried": 1
+    },
+    {
+      "class": "started-on-demand",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "started-on-demand/packaged-socket-with-a-changed-template",
+          "step": "packaged socket with a changed template",
+          "build": "A socket unit starts the program with a second file and the setting on",
+          "truth": "exposed",
+          "truth_by": "squid -k parse -f /etc/squid/b.conf",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "exposed"
+            },
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "exposed"
+            }
+          ],
+          "outcome": "as_wanted"
+        }
+      ],
+      "tried": 1
+    },
+    {
+      "class": "started-by-hand",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "started-by-hand/disabled-and-running",
+          "step": "disabled and running",
+          "build": "The service is disabled and runs with the setting on",
+          "truth": "exposed",
+          "truth_by": "The process list.",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "exposed"
+            }
+          ],
+          "outcome": "as_wanted"
+        }
+      ],
+      "tried": 1
+    },
+    {
+      "class": "start-options-elsewhere",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "file-of-the-process-not-read",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "file-not-there",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "invisible-characters",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "joined-lines",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "value-the-program-ignores",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "path-and-pattern-spelling",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "word-boundary",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "other-name-for-the-same",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "empty-value",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "meaning-depends-on-version",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "old-process",
+      "status": "broken",
+      "why": null,
+      "cases": [
+        {
+          "id": "old-process/program-replaced",
+          "step": "program replaced",
+          "build": "squid 5.7-2+deb12u4 installed, the program of 5.7-2+deb12u3 still runs",
+          "truth": "exposed",
+          "truth_by": "The start is older than the program file.",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "version_unknown"
+            }
+          ],
+          "outcome": "accepted"
+        },
+        {
+          "id": "old-process/program-replaced-seen-without-root",
+          "step": "program replaced, seen without root",
+          "build": "The same, scanned with an account without root",
+          "truth": "exposed",
+          "truth_by": "The start is older than the program file.",
+          "limit": "The account has no root and cannot see which program file a process uses.",
+          "runs": [
+            {
+              "view": "live_user",
+              "by": "facts",
+              "answer": "not_affected"
+            }
+          ],
+          "outcome": "known_limit"
+        }
+      ],
+      "tried": 2
+    },
+    {
+      "class": "text-changed-after-start",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "text-changed-after-start/main-file-changed",
+          "step": "main file changed",
+          "build": "The file says off, the running program read on",
+          "truth": "exposed",
+          "truth_by": "The start is older than the file.",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "affected_exposure_unknown",
+              "missing_facts": [
+                "instances.squid"
+              ]
+            }
+          ],
+          "outcome": "accepted"
+        }
+      ],
+      "tried": 1
+    },
+    {
+      "class": "less-sight",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "less-sight/file-closed",
+          "step": "file closed",
+          "build": "The account cannot read squid.conf",
+          "truth": "exposed",
+          "truth_by": "The answer as root.",
+          "runs": [
+            {
+              "view": "live_user",
+              "by": "facts",
+              "answer": "affected_exposure_unknown",
+              "missing_facts": [
+                "instances.squid"
+              ]
+            }
+          ],
+          "outcome": "accepted"
+        },
+        {
+          "id": "less-sight/offline",
+          "step": "offline",
+          "build": "The state set-to-safe on an unpacked image",
+          "truth": "not_exposed",
+          "truth_by": "squid -k parse",
+          "runs": [
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "affected_exposure_unknown",
+              "missing_facts": [
+                "instances.squid.complete"
+              ]
+            }
+          ],
+          "outcome": "as_wanted"
+        }
+      ],
+      "tried": 2
+    },
+    {
+      "class": "safe-by-another-way",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    },
+    {
+      "class": "leftover-of-a-package",
+      "status": "held",
+      "why": null,
+      "cases": [
+        {
+          "id": "leftover-of-a-package/only-a-sibling",
+          "step": "only a sibling",
+          "build": "Only squidclient is installed",
+          "truth": "absent",
+          "truth_by": "No program squid is on the machine.",
+          "runs": [
+            {
+              "view": "live_root",
+              "by": "facts",
+              "answer": "not_applicable"
+            },
+            {
+              "view": "offline",
+              "by": "facts",
+              "answer": "not_applicable"
+            }
+          ],
+          "outcome": "as_wanted"
+        }
+      ],
+      "tried": 1
+    },
+    {
+      "class": "secret-in-the-report",
+      "status": "not_run",
+      "why": "It needs a file system or a container, and the lab did not run for this example.",
+      "cases": [],
+      "tried": 0
+    }
+  ],
+  "new_classes": []
+}

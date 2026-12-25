@@ -1,0 +1,422 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/score.schema.json",
+  "title": "provaset forge: the score of one check",
+  "description": "The decision of the gate and what a person has to look at (F8, F14, F15). Computed, never written by hand.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cve",
+    "made_at",
+    "shape",
+    "inputs",
+    "decision",
+    "tier",
+    "tier_why",
+    "may_say_not_exposed",
+    "gate",
+    "states",
+    "attacks",
+    "wrong_safe",
+    "wrong_alarms",
+    "unproven",
+    "for_a_person",
+    "work_orders",
+    "cost",
+    "reviewed_by"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "cve": {
+      "$ref": "common.schema.json#/$defs/cve"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "shape": {
+      "$ref": "common.schema.json#/$defs/shape_id"
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claims_sha256",
+        "form_sha256",
+        "states_sha256",
+        "proof_sha256",
+        "attacks_sha256",
+        "detection_sha256",
+        "rows_sha256"
+      ],
+      "properties": {
+        "claims_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "form_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "states_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "proof_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "attacks_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "detection_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "rows_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "decision": {
+      "enum": [
+        "accept",
+        "accept_for_review",
+        "fall_back",
+        "refuse"
+      ],
+      "description": "accept_for_review: every line passes, and a person reads it before a release. fall_back: the condition is dropped and the version rows stay. refuse: not even the rows can be used. accept is only for the wide line."
+    },
+    "tier": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "enum": [
+            "T1",
+            "T2",
+            "T3"
+          ]
+        }
+      ]
+    },
+    "tier_why": {
+      "$ref": "common.schema.json#/$defs/line"
+    },
+    "may_say_not_exposed": {
+      "type": "boolean"
+    },
+    "gate": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "line",
+          "passed",
+          "detail"
+        ],
+        "properties": {
+          "line": {
+            "enum": [
+              "rows_match_feeds",
+              "flawed_package_named",
+              "claims_agreed",
+              "quotes_found_again",
+              "states_before_expression",
+              "lint",
+              "test_for_every_state",
+              "states_proven",
+              "no_wrong_safe_answer",
+              "attacks_run",
+              "mutations_noticed",
+              "no_finding_elsewhere",
+              "no_secret",
+              "nothing_left_the_lab"
+            ]
+          },
+          "passed": {
+            "enum": [
+              "yes",
+              "no",
+              "not_run"
+            ]
+          },
+          "detail": {
+            "$ref": "common.schema.json#/$defs/line"
+          }
+        }
+      },
+      "minItems": 14,
+      "maxItems": 14
+    },
+    "states": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "as_wanted",
+        "accepted",
+        "wrong_safe",
+        "known_limit",
+        "wrong_alarm",
+        "not_run"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "as_wanted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "accepted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wrong_safe": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "known_limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wrong_alarm": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_run": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "attacks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "as_wanted",
+        "accepted",
+        "wrong_safe",
+        "known_limit",
+        "wrong_alarm",
+        "not_run"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "as_wanted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "accepted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wrong_safe": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "known_limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wrong_alarm": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_run": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "wrong_safe": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "where",
+          "name",
+          "answer",
+          "cause"
+        ],
+        "properties": {
+          "where": {
+            "enum": [
+              "state",
+              "attack"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "answer": {
+            "$ref": "common.schema.json#/$defs/verdict"
+          },
+          "cause": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/word"
+              }
+            ]
+          }
+        }
+      },
+      "maxItems": 1000
+    },
+    "wrong_alarms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "where",
+          "name",
+          "answer",
+          "cause"
+        ],
+        "properties": {
+          "where": {
+            "enum": [
+              "state",
+              "attack"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "answer": {
+            "$ref": "common.schema.json#/$defs/verdict"
+          },
+          "cause": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/word"
+              }
+            ]
+          }
+        }
+      },
+      "maxItems": 1000
+    },
+    "unproven": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "needs"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "needs": {
+            "$ref": "common.schema.json#/$defs/level"
+          }
+        }
+      },
+      "maxItems": 400
+    },
+    "for_a_person": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "what",
+          "text"
+        ],
+        "properties": {
+          "what": {
+            "enum": [
+              "accept_by_name",
+              "open_question",
+              "pattern",
+              "free_expression",
+              "rows_disagree",
+              "readers_disagree"
+            ]
+          },
+          "text": {
+            "$ref": "common.schema.json#/$defs/line"
+          }
+        }
+      },
+      "maxItems": 64
+    },
+    "work_orders": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/work_order_id"
+      },
+      "maxItems": 32
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requests",
+        "input_tokens",
+        "cached_tokens",
+        "output_tokens",
+        "model_seconds",
+        "lab_seconds"
+      ],
+      "properties": {
+        "requests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cached_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "model_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "lab_seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "reviewed_by": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "maxItems": 0,
+      "description": "Empty. Only a person fills it, in the detection and not here (F15)."
+    }
+  }
+}

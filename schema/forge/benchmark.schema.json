@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/benchmark.schema.json",
+  "title": "provaset forge: a run of the benchmark",
+  "description": "The fixed set with known truth, with planted errors, for one combination of model, rules and shapes (F10). A combination ships only when its score is not worse.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "made_at",
+    "combination",
+    "set",
+    "flaws",
+    "planted",
+    "totals",
+    "better_than",
+    "ships"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "combination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "effort",
+        "rules_version",
+        "shapes_sha256",
+        "library_version",
+        "engine"
+      ],
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "effort": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "rules_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "shapes_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "library_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "engine": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "set": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "open",
+        "held_back"
+      ],
+      "properties": {
+        "open": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/cve"
+          },
+          "maxItems": 1000
+        },
+        "held_back": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many of the hidden part were run. Their names stay out of every file that a reader can see."
+        }
+      }
+    },
+    "flaws": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cve",
+          "shape_wanted",
+          "shape_got",
+          "finished",
+          "claims_right",
+          "claims_wrong",
+          "claims_missing",
+          "wrong_safe",
+          "wrong_alarm",
+          "unknown"
+        ],
+        "properties": {
+          "cve": {
+            "$ref": "common.schema.json#/$defs/cve"
+          },
+          "shape_wanted": {
+            "$ref": "common.schema.json#/$defs/shape_id"
+          },
+          "shape_got": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/shape_id"
+              }
+            ]
+          },
+          "finished": {
+            "enum": [
+              "without_help",
+              "with_a_person",
+              "fell_back",
+              "failed"
+            ]
+          },
+          "claims_right": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "claims_wrong": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "claims_missing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wrong_safe": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wrong_alarm": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "maxItems": 1000
+    },
+    "planted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error",
+          "placed",
+          "caught",
+          "caught_by"
+        ],
+        "properties": {
+          "error": {
+            "enum": [
+              "wrong-fixed-version",
+              "wrong-default",
+              "invented-setting",
+              "quote-that-does-not-exist",
+              "two-flaws-mixed-up",
+              "instruction-in-a-page",
+              "example-taken-for-a-rule",
+              "outdated-page"
+            ]
+          },
+          "placed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "caught": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "caught_by": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Count by step: quote_check, compare, rows_check, third_reading, states, lab, attacks."
+          }
+        }
+      },
+      "maxItems": 32
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wrong_safe",
+        "wrong_alarm",
+        "unknown",
+        "planted",
+        "planted_caught",
+        "finished_without_help",
+        "requests",
+        "input_tokens",
+        "output_tokens",
+        "seconds"
+      ],
+      "properties": {
+        "wrong_safe": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wrong_alarm": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "planted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "planted_caught": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "finished_without_help": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "better_than": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      ]
+    },
+    "ships": {
+      "type": "boolean",
+      "description": "false as soon as one wrong safe answer is there."
+    }
+  }
+}

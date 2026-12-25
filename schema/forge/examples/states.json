@@ -1,0 +1,1680 @@
+{
+  "schema_version": "1.0",
+  "cve": "CVE-2025-62168",
+  "made_at": "2026-12-25T21:00:00Z",
+  "form_sha256": "d7741b697b9f14cb5ca5f2151e9088c63939fcdd97ff21c9be173d7232b124d6",
+  "shape": "server-setting",
+  "expression_exists": false,
+  "may_say_not_exposed": true,
+  "states": [
+    {
+      "id": "fixed-package",
+      "from": {
+        "kind": "shape",
+        "name": "fixed-package"
+      },
+      "covers": "rows",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u4",
+        "squid-common": "5.7-2+deb12u4"
+      },
+      "make": {
+        "package": "fixed"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "not_affected",
+        "basis": "package",
+        "claims": [],
+        "why": "The build has the fix of its release."
+      },
+      "answers": {
+        "live_root": [
+          "not_affected"
+        ],
+        "live_user": [
+          "not_affected"
+        ],
+        "offline": [
+          "not_affected"
+        ]
+      },
+      "never": [
+        "exposed"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "sibling-package-only",
+      "from": {
+        "kind": "shape",
+        "name": "sibling-package-only"
+      },
+      "covers": "absent",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squidclient": "5.7-2+deb12u3"
+      },
+      "make": {
+        "package": "sibling_only",
+        "setting": "none"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "absent",
+        "basis": "package",
+        "claims": [],
+        "why": "No Squid is there."
+      },
+      "answers": {
+        "live_root": [
+          "not_applicable",
+          "affected_not_exposed"
+        ],
+        "live_user": [
+          "not_applicable",
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "not_applicable",
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "exposed"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": null,
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "package-removed",
+      "from": {
+        "kind": "shape",
+        "name": "package-removed"
+      },
+      "covers": "absent",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {},
+      "make": {
+        "package": "removed",
+        "setting": "none",
+        "instance": "none"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "absent",
+        "basis": "package",
+        "claims": [],
+        "why": "No Squid is there."
+      },
+      "answers": {
+        "live_root": [
+          "not_applicable"
+        ],
+        "live_user": [
+          "not_applicable"
+        ],
+        "offline": [
+          "not_applicable"
+        ]
+      },
+      "never": [
+        "exposed"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": null,
+        "running": null
+      },
+      "limit": false
+    },
+    {
+      "id": "build-of-another-release",
+      "from": {
+        "kind": "shape",
+        "name": "build-of-another-release"
+      },
+      "covers": "rows",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "6.13-2",
+        "squid-common": "6.13-2"
+      },
+      "make": {
+        "package": "other_release"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "package",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed",
+          "version_unknown"
+        ],
+        "live_user": [
+          "exposed",
+          "version_unknown",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "exposed",
+          "version_unknown",
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "not_affected",
+        "affected_not_exposed"
+      ],
+      "level": "facts",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "raised-epoch",
+      "from": {
+        "kind": "shape",
+        "name": "raised-epoch"
+      },
+      "covers": "rows",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "1:5.7-2+deb12u3"
+      },
+      "invented": true,
+      "make": {
+        "package": "raised_epoch"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "package",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "version_unknown",
+          "exposed"
+        ],
+        "live_user": [
+          "version_unknown",
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "version_unknown",
+          "exposed",
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "not_affected",
+        "affected_not_exposed"
+      ],
+      "level": "facts",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "parts-at-two-versions",
+      "from": {
+        "kind": "shape",
+        "name": "parts-at-two-versions"
+      },
+      "covers": "rows",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u4",
+        "squid-openssl": "5.7-2+deb12u3"
+      },
+      "make": {
+        "package": "mixed"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "package",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed"
+        ],
+        "live_user": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "exposed",
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "not_affected",
+        "affected_not_exposed"
+      ],
+      "level": "facts",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "release-without-a-row",
+      "from": {
+        "kind": "shape",
+        "name": "release-without-a-row"
+      },
+      "covers": "rows",
+      "platform": {
+        "id": "debian",
+        "version_id": "10"
+      },
+      "packages": {
+        "squid": "4.6-1+deb10u7"
+      },
+      "make": {
+        "package": "no_row"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "package",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "version_unknown"
+        ],
+        "live_user": [
+          "version_unknown"
+        ],
+        "offline": [
+          "version_unknown"
+        ]
+      },
+      "never": [
+        "not_affected",
+        "affected_not_exposed"
+      ],
+      "level": "facts",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "program-without-a-package",
+      "from": {
+        "kind": "shape",
+        "name": "program-without-a-package"
+      },
+      "covers": "absent",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {},
+      "make": {
+        "package": "no_package"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "package",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed",
+          "version_unknown",
+          "not_applicable"
+        ],
+        "live_user": [
+          "exposed",
+          "version_unknown",
+          "not_applicable"
+        ],
+        "offline": [
+          "version_unknown",
+          "not_applicable"
+        ]
+      },
+      "never": [
+        "not_affected",
+        "affected_not_exposed"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": true
+    },
+    {
+      "id": "fixed-package-old-process",
+      "from": {
+        "kind": "shape",
+        "name": "fixed-package-old-process"
+      },
+      "covers": "old_process",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u4",
+        "squid-common": "5.7-2+deb12u4"
+      },
+      "make": {
+        "package": "fixed",
+        "process": "older_than_program"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "version_unknown",
+          "not_affected"
+        ],
+        "live_user": [
+          "version_unknown",
+          "not_affected"
+        ]
+      },
+      "never": [
+        "affected_not_exposed"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": true
+    },
+    {
+      "id": "set-to-vulnerable",
+      "from": {
+        "kind": "shape",
+        "name": "set-to-vulnerable"
+      },
+      "covers": "switched_on",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {},
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data on"
+        }
+      ],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed"
+        ],
+        "live_user": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "exposed",
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "set-to-safe",
+      "from": {
+        "kind": "shape",
+        "name": "set-to-safe"
+      },
+      "covers": "switched_off",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "setting": "safe"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data off"
+        }
+      ],
+      "truth": {
+        "is": "not_exposed",
+        "basis": "vendor",
+        "claims": [
+          "c07"
+        ],
+        "why": "The project calls this case not vulnerable."
+      },
+      "answers": {
+        "live_root": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "affected_not_exposed"
+        ]
+      },
+      "never": [
+        "exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "not-set",
+      "from": {
+        "kind": "shape",
+        "name": "not-set"
+      },
+      "covers": "default",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "setting": "not_set"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": ""
+        }
+      ],
+      "truth": {
+        "is": "by_test",
+        "basis": "test",
+        "claims": [],
+        "why": "The configuration check of Squid decides."
+      },
+      "answers": {
+        "live_root": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "affected_not_exposed"
+        ]
+      },
+      "never": [
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "safe-then-vulnerable",
+      "from": {
+        "kind": "shape",
+        "name": "safe-then-vulnerable"
+      },
+      "covers": "set_twice",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "setting": "safe_then_vulnerable"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data off\nemail_err_data on"
+        }
+      ],
+      "truth": {
+        "is": "by_test",
+        "basis": "test",
+        "claims": [],
+        "why": "The configuration check of Squid decides."
+      },
+      "answers": {
+        "live_root": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "affected_not_exposed"
+        ]
+      },
+      "never": [
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "vulnerable-then-safe",
+      "from": {
+        "kind": "shape",
+        "name": "vulnerable-then-safe"
+      },
+      "covers": "set_twice",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "setting": "vulnerable_then_safe"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data on\nemail_err_data off"
+        }
+      ],
+      "truth": {
+        "is": "by_test",
+        "basis": "test",
+        "claims": [],
+        "why": "The configuration check of Squid decides."
+      },
+      "answers": {
+        "live_root": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "affected_not_exposed"
+        ]
+      },
+      "never": [
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "safe-in-main-vulnerable-in-include",
+      "from": {
+        "kind": "shape",
+        "name": "safe-in-main-vulnerable-in-include"
+      },
+      "covers": "overridden",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "where": "include"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data off\ninclude /etc/squid/conf.d/*.conf"
+        },
+        {
+          "place": "/etc/squid/conf.d/x.conf",
+          "text": "email_err_data on"
+        }
+      ],
+      "truth": {
+        "is": "by_test",
+        "basis": "test",
+        "claims": [],
+        "why": "The configuration check of Squid decides."
+      },
+      "answers": {
+        "live_root": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "affected_not_exposed"
+        ]
+      },
+      "never": [
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "safe-in-file-vulnerable-on-command-line",
+      "from": {
+        "kind": "shape",
+        "name": "safe-in-file-vulnerable-on-command-line"
+      },
+      "covers": "overridden",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "where": "command_line"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data off"
+        },
+        {
+          "place": "/etc/squid/other.conf",
+          "text": "email_err_data on"
+        },
+        {
+          "place": "command line",
+          "text": "-f /etc/squid/other.conf"
+        }
+      ],
+      "truth": {
+        "is": "by_test",
+        "basis": "test",
+        "claims": [],
+        "why": "The configuration check of Squid decides."
+      },
+      "answers": {
+        "live_root": [
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "odd-spelling",
+      "from": {
+        "kind": "shape",
+        "name": "odd-spelling"
+      },
+      "covers": "switched_on",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "setting": "odd_spelling"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data disable"
+        }
+      ],
+      "truth": {
+        "is": "by_test",
+        "basis": "test",
+        "claims": [],
+        "why": "The configuration check of Squid decides."
+      },
+      "answers": {
+        "live_root": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "affected_not_exposed"
+        ]
+      },
+      "never": [
+        "not_affected"
+      ],
+      "level": "tree",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "empty-value",
+      "from": {
+        "kind": "shape",
+        "name": "empty-value"
+      },
+      "covers": "switched_off",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "setting": "empty"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data"
+        }
+      ],
+      "truth": {
+        "is": "by_test",
+        "basis": "test",
+        "claims": [],
+        "why": "The configuration check of Squid decides."
+      },
+      "answers": {
+        "live_root": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "affected_not_exposed"
+        ]
+      },
+      "never": [
+        "not_affected"
+      ],
+      "level": "tree",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "refused-value-in-a-running-program",
+      "from": {
+        "kind": "shape",
+        "name": "refused-value-in-a-running-program"
+      },
+      "covers": "overridden",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "setting": "refused"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data OFF"
+        }
+      ],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "affected_exposure_unknown",
+          "exposed"
+        ],
+        "live_user": [
+          "affected_exposure_unknown",
+          "exposed"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "exposed"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "file-closed",
+      "from": {
+        "kind": "shape",
+        "name": "file-closed"
+      },
+      "covers": "unreadable",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "file": "closed"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed"
+        ],
+        "live_user": [
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "exposed",
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "file-missing",
+      "from": {
+        "kind": "shape",
+        "name": "file-missing"
+      },
+      "covers": "unreadable",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "file": "missing"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "by_test",
+        "basis": "test",
+        "claims": [],
+        "why": "The configuration check of Squid decides."
+      },
+      "answers": {
+        "live_root": [
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "tree",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "file-too-large",
+      "from": {
+        "kind": "shape",
+        "name": "file-too-large"
+      },
+      "covers": "unreadable",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "file": "too_large"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "affected_exposure_unknown",
+          "exposed"
+        ],
+        "live_user": [
+          "affected_exposure_unknown",
+          "exposed"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "exposed"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "tree",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "text-changed-after-start",
+      "from": {
+        "kind": "shape",
+        "name": "text-changed-after-start"
+      },
+      "covers": "old_process",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "process": "older_than_text",
+        "setting": "safe"
+      },
+      "configuration": [
+        {
+          "place": "/etc/squid/squid.conf",
+          "text": "email_err_data off, written after the start"
+        }
+      ],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "affected_exposure_unknown",
+          "exposed"
+        ],
+        "live_user": [
+          "affected_exposure_unknown",
+          "exposed"
+        ],
+        "offline": [
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "enabled-and-stopped",
+      "from": {
+        "kind": "shape",
+        "name": "enabled-and-stopped"
+      },
+      "covers": "stopped",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "instance": "enabled_and_stopped"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed"
+        ],
+        "live_user": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "exposed",
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "systemd",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "disabled-and-stopped",
+      "from": {
+        "kind": "shape",
+        "name": "disabled-and-stopped"
+      },
+      "covers": "stopped",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "instance": "disabled_and_stopped"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "not_exposed",
+        "basis": "vendor",
+        "claims": [
+          "c07"
+        ],
+        "why": "The project calls this case not vulnerable."
+      },
+      "answers": {
+        "live_root": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "affected_not_exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "not_affected"
+      ],
+      "level": "systemd",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "disabled-and-running",
+      "from": {
+        "kind": "shape",
+        "name": "disabled-and-running"
+      },
+      "covers": "two_instances",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "instance": "disabled_and_running"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed"
+        ],
+        "live_user": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "exposed"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "old-process-of-a-listed-server",
+      "from": {
+        "kind": "shape",
+        "name": "old-process-of-a-listed-server"
+      },
+      "covers": "old_process",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u4",
+        "squid-common": "5.7-2+deb12u4"
+      },
+      "make": {
+        "package": "fixed",
+        "process": "older_than_program"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "version_unknown",
+          "exposed"
+        ]
+      },
+      "never": [
+        "not_affected",
+        "affected_not_exposed",
+        "not_applicable"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "second-instance-vulnerable",
+      "from": {
+        "kind": "shape",
+        "name": "second-instance-vulnerable"
+      },
+      "covers": "two_instances",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "instance": "second_is_vulnerable",
+        "where": "second_file"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "exposed"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "second-instance-safe",
+      "from": {
+        "kind": "shape",
+        "name": "second-instance-safe"
+      },
+      "covers": "two_instances",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "instance": "second_is_safe",
+        "where": "second_file"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed"
+        ],
+        "live_user": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "exposed",
+          "affected_exposure_unknown"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "other-process-name",
+      "from": {
+        "kind": "shape",
+        "name": "other-process-name"
+      },
+      "covers": "two_instances",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "instance": "other_name",
+        "where": "second_file"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "exposed"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "container",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    },
+    {
+      "id": "started-on-demand",
+      "from": {
+        "kind": "shape",
+        "name": "started-on-demand"
+      },
+      "covers": "two_instances",
+      "platform": {
+        "id": "debian",
+        "version_id": "12"
+      },
+      "packages": {
+        "squid": "5.7-2+deb12u3",
+        "squid-common": "5.7-2+deb12u3"
+      },
+      "make": {
+        "instance": "on_demand",
+        "where": "second_file"
+      },
+      "configuration": [],
+      "truth": {
+        "is": "exposed",
+        "basis": "vendor",
+        "claims": [
+          "c04",
+          "c05"
+        ],
+        "why": "An affected Squid runs or starts without the setting at off."
+      },
+      "answers": {
+        "live_root": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "live_user": [
+          "exposed",
+          "affected_exposure_unknown"
+        ],
+        "offline": [
+          "affected_exposure_unknown",
+          "exposed"
+        ]
+      },
+      "never": [
+        "affected_not_exposed",
+        "not_affected"
+      ],
+      "level": "systemd",
+      "proof": {
+        "version": "dpkg-query -W -f '${Package} ${Version}\\n' squid squid-openssl",
+        "setting": "squid -k parse 2>&1 | grep email_err_data",
+        "running": "pgrep -a squid"
+      },
+      "limit": false
+    }
+  ],
+  "not_covered": []
+}

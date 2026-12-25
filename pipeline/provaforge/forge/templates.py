@@ -529,7 +529,10 @@ def render(shape_id: str, slots: dict[str, Any], *, complete_statement: bool, fl
     if entry["status"] == "planned":
         raise TemplateError(f"the shape {shape_id!r} is only planned")
     if entry["expression"] is None:
-        return Rendered(None, [], False, {"met": None, "not_met": None, "description": None})
+        # Without a condition the check still asks for its server program: the engine
+        # then notices a process from before the update (internal/eval/running.go).
+        asks = [{"fact": "instances", "name": slots["program"]}] if slots.get("program") else []
+        return Rendered(None, asks, False, {"met": None, "not_met": None, "description": None})
     slots = {name: value for name, value in slots.items() if value is not None}
     carriers = slots.get("carriers") or []
     role = _role(entry, slots)

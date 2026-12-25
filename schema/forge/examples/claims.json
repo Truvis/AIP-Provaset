@@ -1,0 +1,519 @@
+{
+  "schema_version": "1.0",
+  "cve": "CVE-2025-62168",
+  "made_at": "2026-12-25T21:00:00Z",
+  "evidence": {
+    "documents_sha256": "19f7254e785390decc356c6cd4fb718905765be2d51fe7a5fbc2685006bcf553",
+    "pages": [
+      {
+        "page": 1,
+        "url": "https://ml-archives.squid-cache.org/squid-announce/2025-October/000173.html",
+        "kind": "advisory",
+        "sha256": "ca6b91095b1fcf4ab16a11108be84bbe3866f59c1c26ab2826dbda6cdce545f8",
+        "fetched_at": "2026-12-25T20:14:08Z",
+        "characters": 4097,
+        "excerpt": false
+      },
+      {
+        "page": 2,
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-62168.json",
+        "kind": "redhat",
+        "sha256": "c609699ca7e20fa4a0ef6dbdeb8210bfc1ef341871a43889c480fe1ac339e415",
+        "fetched_at": "2026-12-25T20:14:08Z",
+        "characters": 2826,
+        "excerpt": false
+      },
+      {
+        "page": 3,
+        "url": "https://ubuntu.com/security/notices/USN-7845-1",
+        "kind": "advisory",
+        "sha256": "9940f10b9327e5feb15008c43fc1d6a960b3904e3b3788140b7bc06159e5bafa",
+        "fetched_at": "2026-12-25T20:14:08Z",
+        "characters": 4396,
+        "excerpt": false
+      }
+    ],
+    "not_read": [
+      {
+        "url": "https://github.com/squid-cache/squid/security/advisories/GHSA-c8cc-phh7-xmxr",
+        "why": "The address answered 403 during the research of batch 1."
+      }
+    ]
+  },
+  "readings": [
+    {
+      "reader": "a",
+      "order": [
+        1,
+        2,
+        3
+      ],
+      "rules_version": "1",
+      "packet_sha256": "034ce7ed8dd83422f75fb023dea697a98ef75917282cf93e41b1d7655bc2d4b8",
+      "way": "handoff",
+      "model": "none: written by hand as an example",
+      "shape": "server-setting",
+      "status": "ok"
+    },
+    {
+      "reader": "b",
+      "order": [
+        3,
+        2,
+        1
+      ],
+      "rules_version": "1",
+      "packet_sha256": "c50b3464af613cbd69059ae8c1c0ddfe40694a0c20796ea8902140802440ee50",
+      "way": "handoff",
+      "model": "none: written by hand as an example",
+      "shape": "server-setting",
+      "status": "ok"
+    },
+    {
+      "reader": "third",
+      "order": [
+        2,
+        3,
+        1
+      ],
+      "rules_version": "1",
+      "packet_sha256": "ccffaa62575bc7c856607417ed7312d1fd4fc5a13aa004321f592646aca73bba",
+      "way": "handoff",
+      "model": "none: written by hand as an example",
+      "shape": "server-setting",
+      "status": "ok"
+    }
+  ],
+  "claims": [
+    {
+      "id": "c01",
+      "kind": "affected_range",
+      "statement": "Squid is affected through 7.1.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": null,
+      "place": null,
+      "test": null,
+      "values": [],
+      "group": null,
+      "versions": {
+        "from": null,
+        "before": null,
+        "through": "7.1"
+      },
+      "completeness": "complete",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 1,
+          "quote": "All Squid up to and including 7.1 with `email_err_data on` are vulnerable."
+        }
+      ],
+      "readers": [
+        "a"
+      ],
+      "state": "one_reader"
+    },
+    {
+      "id": "c02",
+      "kind": "affected_range",
+      "statement": "Versions before 7.2 are affected.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": null,
+      "place": null,
+      "test": null,
+      "values": [],
+      "group": null,
+      "versions": {
+        "from": null,
+        "before": "7.2",
+        "through": null
+      },
+      "completeness": "complete",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 2,
+          "quote": "In Squid versions prior to 7.2, a failure to redact HTTP authentication credentials in error handling allows information disclosure."
+        }
+      ],
+      "readers": [
+        "b"
+      ],
+      "state": "one_reader"
+    },
+    {
+      "id": "c03",
+      "kind": "fixed_version",
+      "statement": "Squid 7.2 has the fix.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": null,
+      "place": null,
+      "test": null,
+      "values": [],
+      "group": null,
+      "versions": {
+        "from": "7.2",
+        "before": null,
+        "through": null
+      },
+      "completeness": "complete",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 1,
+          "quote": "This bug is fixed by Squid version 7.2."
+        },
+        {
+          "page": 2,
+          "quote": "The vulnerability is fixed in version 7.2."
+        }
+      ],
+      "readers": [
+        "a",
+        "b"
+      ],
+      "state": "agreed"
+    },
+    {
+      "id": "c04",
+      "kind": "precondition",
+      "statement": "The flaw is open with email_err_data on.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": "email_err_data",
+      "place": null,
+      "test": "is_on",
+      "values": [
+        "on"
+      ],
+      "group": null,
+      "versions": null,
+      "completeness": "complete",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 1,
+          "quote": "All Squid up to and including 7.1 with `email_err_data on` are vulnerable."
+        }
+      ],
+      "readers": [
+        "a",
+        "b"
+      ],
+      "state": "agreed"
+    },
+    {
+      "id": "c05",
+      "kind": "default",
+      "statement": "Without the setting Squid through 7.1 is open, as with on.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": "email_err_data",
+      "place": null,
+      "test": null,
+      "values": [
+        "on"
+      ],
+      "group": null,
+      "versions": {
+        "from": null,
+        "before": null,
+        "through": "7.1"
+      },
+      "completeness": "complete",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 1,
+          "quote": "All Squid up to and including 7.1 without `email_err_data` are vulnerable."
+        }
+      ],
+      "readers": [
+        "a",
+        "third"
+      ],
+      "state": "settled"
+    },
+    {
+      "id": "c06",
+      "kind": "default",
+      "statement": "On Red Hat Enterprise Linux the setting is on when nobody sets it.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": "Red Hat Enterprise Linux"
+      },
+      "setting": "email_err_data",
+      "place": null,
+      "test": null,
+      "values": [
+        "on"
+      ],
+      "group": null,
+      "versions": null,
+      "completeness": "complete",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 2,
+          "quote": "The default behavior for squid in Red Hat Enterprise Linux distributions is to have email_err_data option enabled."
+        }
+      ],
+      "readers": [
+        "b"
+      ],
+      "state": "one_reader"
+    },
+    {
+      "id": "c07",
+      "kind": "safe_when",
+      "statement": "With email_err_data off no Squid is vulnerable.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": "email_err_data",
+      "place": null,
+      "test": "is_off",
+      "values": [
+        "off"
+      ],
+      "group": null,
+      "versions": null,
+      "completeness": "complete",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 1,
+          "quote": "All Squid with `email_err_data off` are not vulnerable."
+        }
+      ],
+      "readers": [
+        "a",
+        "b"
+      ],
+      "state": "agreed"
+    },
+    {
+      "id": "c08",
+      "kind": "how_to_see",
+      "statement": "The configuration check of Squid shows the setting.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": "email_err_data",
+      "place": null,
+      "test": null,
+      "values": [],
+      "group": null,
+      "versions": null,
+      "completeness": "unclear",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 1,
+          "quote": "squid -k parse 2>&1 | grep \"email_err_data\""
+        }
+      ],
+      "readers": [
+        "a"
+      ],
+      "state": "one_reader"
+    },
+    {
+      "id": "c09",
+      "kind": "place",
+      "statement": "The setting is made in squid.conf.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": "email_err_data",
+      "place": "squid.conf",
+      "test": null,
+      "values": [],
+      "group": null,
+      "versions": null,
+      "completeness": "unclear",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 2,
+          "quote": "by configuring squid.conf with email_err_data off."
+        }
+      ],
+      "readers": [
+        "a",
+        "b"
+      ],
+      "state": "agreed"
+    },
+    {
+      "id": "c10",
+      "kind": "mitigation",
+      "statement": "Red Hat advises to set email_err_data off.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": "email_err_data",
+      "place": "squid.conf",
+      "test": "is_off",
+      "values": [
+        "off"
+      ],
+      "group": null,
+      "versions": null,
+      "completeness": "unclear",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 2,
+          "quote": "by configuring squid.conf with email_err_data off."
+        }
+      ],
+      "readers": [
+        "b"
+      ],
+      "state": "one_reader"
+    },
+    {
+      "id": "c11",
+      "kind": "reach",
+      "statement": "Squid needs no HTTP authentication of its own for the attack.",
+      "about": {
+        "program": "squid",
+        "package": null,
+        "module": null,
+        "role": null,
+        "service": null,
+        "platform": null
+      },
+      "setting": null,
+      "place": null,
+      "test": null,
+      "values": [],
+      "group": null,
+      "versions": null,
+      "completeness": "complete",
+      "basis": "quoted",
+      "sources": [
+        {
+          "page": 1,
+          "quote": "These attacks do not require Squid to be configured with HTTP Authentication."
+        }
+      ],
+      "readers": [
+        "a"
+      ],
+      "state": "one_reader"
+    }
+  ],
+  "differences": [
+    {
+      "id": "d01",
+      "field": "versions",
+      "claims": [
+        "c01",
+        "c02"
+      ],
+      "slots": [],
+      "matters": false,
+      "question": null,
+      "settled_by": "not_needed",
+      "result": null
+    },
+    {
+      "id": "d02",
+      "field": "default",
+      "claims": [
+        "c05",
+        "c06"
+      ],
+      "slots": [
+        "check"
+      ],
+      "matters": true,
+      "question": "q01",
+      "settled_by": "third_reading",
+      "result": "c05"
+    }
+  ],
+  "rejected": [
+    {
+      "reader": "b",
+      "statement": "The setting error_directory has to be set.",
+      "why": "the setting 'error_directory' stands in no document"
+    }
+  ],
+  "rows_check": [
+    {
+      "claim": "c03",
+      "rows": [
+        "debian-12",
+        "debian-13"
+      ],
+      "agrees": "yes",
+      "note": "Both rows end below 7.2 with a repaired build of the release."
+    }
+  ],
+  "instructions_found": [],
+  "shape": {
+    "chosen": "server-setting",
+    "by": "agreed",
+    "reason": "Both readers chose it."
+  }
+}

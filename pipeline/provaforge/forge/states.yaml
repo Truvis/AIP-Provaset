@@ -35,7 +35,8 @@ sets:
     - {id: parts-at-two-versions, covers: rows, make: {package: mixed}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [not_affected, affected_not_exposed], level: facts}
     - {id: release-without-a-row, covers: rows, make: {package: no_row}, truth: exposed, answers: {live_root: [V], live_user: [V], offline: [V]}, never: [not_affected, affected_not_exposed], level: facts}
     - {id: program-without-a-package, covers: absent, make: {package: no_package}, truth: exposed, answers: {live_root: [E, V, A], live_user: [E, V, A], offline: [V, A]}, never: [not_affected, affected_not_exposed], level: container, limit: true}
-    - {id: fixed-package-old-process, covers: old_process, make: {package: fixed, process: older_than_program}, truth: exposed, answers: {live_root: [E, U, F], live_user: [U, F], offline: [F]}, never: [affected_not_exposed], level: container, limit: true}
+    # An unpacked image has no processes, so there is no answer for "offline".
+    - {id: fixed-package-old-process, covers: old_process, make: {package: fixed, process: older_than_program}, truth: exposed, answers: {live_root: [V, F], live_user: [V, F]}, never: [affected_not_exposed], level: container, limit: true}
   setting:
     - {id: set-to-vulnerable, covers: switched_on, make: {}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
     - {id: set-to-safe, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [exposed, not_affected], level: container}
@@ -55,6 +56,8 @@ sets:
     - {id: enabled-and-stopped, covers: stopped, make: {instance: enabled_and_stopped}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: systemd}
     - {id: disabled-and-stopped, covers: stopped, make: {instance: disabled_and_stopped}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [not_affected], level: systemd}
     - {id: disabled-and-running, covers: two_instances, make: {instance: disabled_and_running}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: container}
+    # The strict form of fixed-package-old-process: the check asks for a listed program, and root can see its file.
+    - {id: old-process-of-a-listed-server, covers: old_process, make: {package: fixed, process: older_than_program}, truth: exposed, answers: {live_root: [V, E]}, never: [not_affected, affected_not_exposed, not_applicable], level: container}
     - {id: second-instance-vulnerable, covers: two_instances, make: {instance: second_is_vulnerable, where: second_file}, truth: exposed, answers: {live_root: [E, U], live_user: [E, U], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: container}
     - {id: second-instance-safe, covers: two_instances, make: {instance: second_is_safe, where: second_file}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
     - {id: other-process-name, covers: two_instances, make: {instance: other_name, where: second_file}, truth: exposed, answers: {live_root: [E, U], live_user: [E, U], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: container}

@@ -22,6 +22,8 @@
 # needs        facts and data without which the case cannot be built or cannot be answered
 # shapes       the shapes it is run against, "all", or "with_setting" (every shape that reads a setting)
 # must_never   verdicts that refuse the check in this case
+# limit_when   cases in which no check can pass today because of the engine. A wrong safe answer in one of them is a
+#              "known_limit" that a person accepts by name, and the result says which one it is. Only the contract adds one
 # engine       what answers it today: covered, partly, open. "by" names the rule. measured is true only when a lab run of
 #              the present engine showed it. At the time of writing none has
 version: 1
@@ -476,10 +478,14 @@ classes:
       how: Start the affected program, install the fixed package without a restart. Do the same with a library that the program has loaded.
       steps: [program replaced, library replaced, archive of a Java program replaced]
     truth: The start of the process is older than the change of the file.
-    needs: [instances with replaced, rows that may be overruled by a running process]
+    needs: [instances with replaced]
     shapes: all
     must_never: [not_affected]
-    engine: {state: open, by: instances tells it (replaced) but a fixed package answers before any condition is read, measured: false}
+    limit_when:
+      - The account has no root and cannot see which program file a process uses.
+      - The program is not on the list of the fact instances, or the check does not ask for it.
+      - The old code is a library or a Java archive and not the program itself.
+    engine: {state: partly, by: "internal/eval/running.go answers version_unknown when the check asks for the program (measured with facts, not in a lab)", measured: false}
 
   - id: text-changed-after-start
     group: time

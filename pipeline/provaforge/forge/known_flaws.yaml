@@ -24,7 +24,6 @@ gaps:
   library-of-a-program: which library a program loads, and its version
   perl-config: the settings of needrestart, whose configuration is a Perl program
   jar: the version and the classes of a Java archive inside a package or a directory
-  old-process-rule: a rule by which a running old program overrules the fixed package on disk
 flaws:
   - {cve: CVE-2024-6387, set: samples, tier: T1, shape: server-setting}
   - {cve: CVE-2021-23017, set: samples, tier: T1, shape: server-setting}

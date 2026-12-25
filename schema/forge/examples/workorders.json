@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "made_at": "2026-12-25T21:00:00Z",
+  "orders": [
+    {
+      "id": "wo-saved-sysctl",
+      "kind": "fact",
+      "title": "The kernel settings that the files of the system bring back at the next start",
+      "wanted": "For a named kernel setting the value that /etc/sysctl.conf and the files *.conf in /etc/sysctl.d, /run/sysctl.d, /usr/local/lib/sysctl.d and /usr/lib/sysctl.d give it, in the order of systemd-sysctl: files of the same name replace each other by directory, the rest is read by name, the last line counts. Next to the live value that the fact sysctl gives.",
+      "unknown_when": [
+        "One of the directories exists and cannot be listed or a file in it cannot be read.",
+        "A line uses a pattern or a leading minus that the reader does not know.",
+        "The boot line sets a sysctl.",
+        "The system does not use systemd or procps to load the files."
+      ],
+      "truth": "systemd-sysctl --cat-config, and sysctl -n after a start of a virtual machine",
+      "asked_by": [
+        {
+          "cve": "CVE-2025-4598",
+          "claims": [],
+          "slot": "key",
+          "gives": "a_check"
+        }
+      ],
+      "opens": {
+        "checks": 1,
+        "not_exposed": 0,
+        "known_exploited": 0
+      },
+      "still_blocked_by": [
+        "A container can have a value of its own.",
+        "A program can change the value after the start."
+      ],
+      "status": "open"
+    }
+  ]
+}
