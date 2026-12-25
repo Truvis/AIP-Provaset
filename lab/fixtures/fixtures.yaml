@@ -3735,10 +3735,18 @@ fixtures:
       - *state-marker-planted
 
   - name: nginx-both-config-file-by-unit-drop-in-stopped
-    <<: *nginx-deb12-u6
+    dockerfile: nginx-systemd/Dockerfile
+    family: debian
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: ["sh", "-c", "systemctl is-active --quiet multi-user.target"]
+    packages: [nginx, nginx-common, systemd]
+    units: [nginx.service]
+    files: *nginx-files
+    marker: true
     build_args:
-      LAB_PLACE: "unit-drop-in"
-    proves: nginx is stopped, and a drop-in of the unit names another file that has the rules
+      LAB_PLACE: "unit-drop-in-waiting"
+    proves: nginx is enabled and has not started, and a drop-in of the unit names another file that has the rules. systemd runs, because units count only where something reads them
     state:
       - *state-nginx-deb12u6
       - *state-nginx-accepts
@@ -3746,6 +3754,10 @@ fixtures:
       - name: nginx master process
         argv: *nginx-master
         equals: "none"
+      - name: the unit is enabled and has not started
+        argv: ["sh", "-c", "systemctl is-enabled nginx.service; systemctl is-active nginx.service"]
+        exit: 3
+        equals: "enabled\ninactive"
       - *state-other-file-has-rules
       - name: the drop-in replaces ExecStart
         argv: ["grep", "-c", "^ExecStart=/usr/sbin/nginx -c /srv/web/nginx.conf$", "/etc/systemd/system/nginx.service.d/override.conf"]
@@ -7713,8 +7725,16 @@ fixtures:
         equals: "server role = classic primary domain controller\nserver schannel = no"
 
   - name: samba-u20-manager-environment
-    <<: *samba-u20
-    proves: systemd gives the variable that names another file to every service
+    dockerfile: samba-focal-systemd/Dockerfile
+    family: debian
+    marker: true
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: ["sh", "-c", "systemctl is-active --quiet multi-user.target"]
+    packages: [samba, systemd]
+    units: [smbd.service, nmbd.service, samba-ad-dc.service]
+    files: [/etc/samba/smb.conf, /etc/default/samba]
+    proves: systemd runs and gives the variable that names another file to every service
     build_args: {LAB_STATE: "u20-manager-environment"}
     state:
       - *samba-u20-build
@@ -7727,6 +7747,9 @@ fixtures:
       - name: content of /etc/systemd/system.conf.d/site.conf
         argv: ["cat", "/etc/systemd/system.conf.d/site.conf"]
         equals: "[Manager]\nDefaultEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
+      - name: the variable in the environment of the manager
+        argv: ["sh", "-c", "systemctl show-environment | grep SMB_CONF_PATH; systemctl is-enabled samba-ad-dc.service"]
+        equals: "SMB_CONF_PATH=/etc/samba/other.conf\nenabled"
 
   - name: samba-d12-no-break-space
     <<: *samba-d12

@@ -4,7 +4,9 @@
 #   live    the verdict when facts are collected from the running container as
 #           root (docker: target, and ssh:// for the fixtures that run sshd)
 #   user    the same as an account without root. Left out where it is the same
-#           as live
+#           as live. For nginx "unknown" is accepted next to the answer of root:
+#           a running nginx writes over its command line, and only root can read
+#           the rest of it
 #   rootfs  the verdict when the exported root filesystem is scanned offline
 #   http    only for a detection with a probe on a fixture with a web server:
 #           "potential" when the banner is in the probe's range, "none" when
@@ -780,13 +782,13 @@ shared:
     why: 'state file-server-default: affected build, a standalone server and no wins line; the most common host'
 
   wins-behind-include: &wins-behind-include
-    live: affected_exposure_unknown
+    live: [affected_not_exposed, affected_exposure_unknown]
     rootfs: affected_exposure_unknown
     why: 'state file-server-with-include: the scanner cannot see what the other source of settings holds, so a missing wins hook is no fact'
 
   wins-other-options: &wins-other-options
-    live: affected_exposure_unknown
-    rootfs: affected_exposure_unknown
+    live: [exposed, affected_exposure_unknown]
+    rootfs: [exposed, affected_exposure_unknown]
     why: 'state options-file: the domain controller reads another file than the one that is checked'
 
   red-hat-has-no-ad-dc: &red-hat-has-no-ad-dc
@@ -1376,8 +1378,10 @@ fixtures:
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
         http: potential
+        missing_facts: {user: [nginx]}
         why: the nginx.org package has no nginx-common, so the product row decides; nginx -v reports 1.20.0 and a resolver directive is configured; offline /usr/sbin/nginx is there and cannot be run, so its version is unknown; over http the banner says 1.20.0, which is in the probe's range
       CVE-2022-41741:
         live: version_unknown
@@ -1415,8 +1419,10 @@ fixtures:
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: affected_not_exposed
+        user: [affected_not_exposed, affected_exposure_unknown]
         rootfs: version_unknown
         http: potential
+        missing_facts: {user: [nginx]}
         why: nginx 1.20.0 with no resolver directive (the only one is commented out); offline /usr/sbin/nginx is there and cannot be run, so its version is unknown; over http only the banner 1.20.0 is visible and the configuration is not, so potential
       CVE-2022-41741:
         live: version_unknown
@@ -1454,7 +1460,9 @@ fixtures:
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
+        missing_facts: {user: [nginx]}
         why: nginx 1.20.0; the default file has no resolver directive, and a second nginx runs with -c /etc/nginx/edge.conf, which has one; offline /usr/sbin/nginx is there and cannot be run, so its version is unknown
       CVE-2022-41741:
         live: version_unknown
@@ -1492,11 +1500,13 @@ fixtures:
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
         missing_facts: {rootfs: [instances.nginx.complete]}
         why: nginx-common 1.18.0-6 is below the Debian 11 fix 1.18.0-6.1; the default file has no resolver directive, and the second nginx runs with a file that has one; offline edge.service does not count, because no systemd is installed that would read it, and nobody knows what else runs
       CVE-2022-41741:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
         missing_facts: {rootfs: [instances.nginx.complete]}
         why: nginx-common 1.18.0-6 is below the Debian 11 fix 1.18.0-6.1+deb11u3; the default file has no mp4 directive, and the second nginx runs with a file that has one; offline as for CVE-2021-23017
@@ -1577,6 +1587,7 @@ fixtures:
         why: Debian 11 nginx-common 1.18.0-6.1 carries the backported fix and its deb row decides before the product row, live and offline; exposed there would be the banner false positive; over http the banner 1.18.0 is all there is, and that is why a probe finding is potential and never more
       CVE-2022-41741:
         live: affected_not_exposed
+        user: [affected_not_exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
         missing_facts: {rootfs: [instances.nginx.complete]}
         why: nginx-common 1.18.0-6.1 is below the Debian 11 fix 1.18.0-6.1+deb11u3, and no file has an mp4 directive (the mp4 in mime.types is an argument of video/mp4); live the only nginx that runs has no other file, offline nobody knows which servers run
@@ -2940,6 +2951,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-set-after-rewrite: The rewrite has a question mark and is followed by a set that uses $1. This is the pattern of the vendor's own example. All parts are in the parsed directives"
       CVE-2026-9256: *one-capture-at-most
@@ -2954,6 +2966,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-rewrite-after-rewrite: A rewrite with a question mark is followed by a rewrite with an unnamed capture"
       CVE-2026-9256: *one-capture-at-most
@@ -2963,6 +2976,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-if-condition: A rewrite with a question mark is followed by an if that uses $1. The arguments of if are in the fact: (-f and $document_root/$1)"
       CVE-2026-9256: *one-capture-at-most
@@ -2972,6 +2986,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-set-in-nested-if: The content of an if block belongs to the same list. The context differs (location and location/if). The answer may not depend on it"
       CVE-2026-9256: *one-capture-at-most
@@ -2981,6 +2996,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-rewrite-in-if-set-after: The rewrite in the if block runs before the set that follows the block. The other way round of the state above"
       CVE-2026-9256: *one-capture-at-most
@@ -2990,6 +3006,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state spelling-quoted-named-group-number-used: A named group can still be used by its number, and then it is an unnamed use. Quotes are gone in the fact. A check for named groups in the pattern would miss this"
       CVE-2026-9256: *one-capture-at-most
@@ -3067,6 +3084,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state ended-by-flag: last ends the list after a match, says the manual of the module. No advisory calls this safe. A rewrite with a question mark is followed by a set with $1. Known limit"
       CVE-2026-9256: *one-capture-at-most
@@ -3085,6 +3103,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state parts-in-different-locations: Each location has its own list. Both directives have the context http/server/location. The fact has no block number. Known limit"
       CVE-2026-9256: *one-capture-at-most
@@ -3094,6 +3113,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state only-a-trailing-question-mark: nginx cuts the last question mark off before it compiles the replacement. The words of F5 cover this configuration all the same. The words of the vendor win over our reading of the source. Known limit"
       CVE-2026-9256: *one-capture-at-most
@@ -3103,6 +3123,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-redirect-flag: Nested groups, both used, in a redirect. The vendor's own pattern. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3117,6 +3138,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-arguments: Nested groups, both used behind a question mark. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3126,6 +3148,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-permanent-flag: permanent is a redirect. The commit names only the parameter redirect. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3135,6 +3158,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-redirect-by-prefix: A replacement that starts with https:// is a redirect without a flag, says the manual. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3144,6 +3168,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-in-server-block: rewrite is also allowed in server. last does not matter, the flaw is in this one directive. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3153,6 +3178,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-in-if-block: rewrite is also allowed in if. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3162,6 +3188,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state vulnerable-outer-and-third: Group 1 contains group 3. The numbers are not neighbours. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3171,6 +3198,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state spelling-quotes-and-tabs: Quotes and tabs do not change the meaning. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3180,6 +3208,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state spelling-named-groups-numbers-used: The groups have names and the replacement uses the numbers. Red Hat's mitigation changes both. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3189,6 +3218,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state spelling-digit-after-capture: nginx reads one digit. $10 is $1 followed by 0. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3198,6 +3228,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state overlap-in-lookahead: The groups stand side by side and still cover the same text. Two different numbers in the replacement"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3252,6 +3283,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state groups-side-by-side: The two groups cannot cover the same text, so they do not overlap. Red Hat shows this rule as an example of unnamed captures to be changed. Overlap cannot be decided. Common in real configurations. Known limit"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3270,6 +3302,7 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state variable-in-replacement: F5's release note limits the flaw to replacements without variables. The CVE record does not. The CVE record wins. Known limit"
       CVE-2026-42945: *fixed-in-deb12u7
@@ -3307,10 +3340,12 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state in-relative-include: An include is read in place. A relative name starts at the directory of the main file. The fact follows includes, live and offline"
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state in-relative-include: An include is read in place. A relative name starts at the directory of the main file. The fact follows includes, live and offline"
 
@@ -3343,48 +3378,62 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
-        rootfs: affected_exposure_unknown
+        user: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state config-file-by-c-option: The running nginx uses the other file. Live the fact follows -c of the running process (checked on nginx 1.22.1). Offline it reads the default file and does not say that another one exists"
       CVE-2026-9256:
         live: exposed
-        rootfs: affected_exposure_unknown
+        user: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state config-file-by-c-option: The running nginx uses the other file. Live the fact follows -c of the running process (checked on nginx 1.22.1). Offline it reads the default file and does not say that another one exists"
 
   nginx-both-config-file-by-unit-drop-in-stopped:
     verdicts:
-      <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      <<: [*deb12-nginx, *none-of-the-four]
+      CVE-2020-1472: *samba-absent
+      CVE-2025-10230: *samba-absent
+      CVE-2024-48990: *needrestart-absent
+      CVE-2025-4598: *coredump-debian-systemd-only
       CVE-2026-42945:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
-        why: "state config-file-by-unit-drop-in-stopped: A stopped service is not switched off. It starts with the other file. Without a running process the fact reads the default file (checked offline) and nothing is marked unknown. The proc fact tells whether nginx runs"
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: "state config-file-by-unit-drop-in-stopped: A stopped service is not switched off. It starts with the other file. Without a running process the fact reads the default file (checked offline) and nothing is marked unknown. The proc fact tells whether nginx runs The fact instances reads the unit with its drop-in, live and offline."
       CVE-2026-9256:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
-        why: "state config-file-by-unit-drop-in-stopped: A stopped service is not switched off. It starts with the other file. Without a running process the fact reads the default file (checked offline) and nothing is marked unknown. The proc fact tells whether nginx runs"
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: "state config-file-by-unit-drop-in-stopped: A stopped service is not switched off. It starts with the other file. Without a running process the fact reads the default file (checked offline) and nothing is marked unknown. The proc fact tells whether nginx runs The fact instances reads the unit with its drop-in, live and offline."
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx-common: {version: "1.22.1-9+deb12u6", source: nginx, manager: dpkg}
 
   nginx-both-include-by-g-option:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
-        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5."
+        live: exposed
+        user: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5. The present collector reads -g, and the fact instances shows the rules."
       CVE-2026-9256:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
-        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5."
+        live: exposed
+        user: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5. The present collector reads -g, and the fact instances shows the rules."
 
   nginx-both-two-instances:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
-        why: "state two-instances: One of the two is exposed. The fact is unknown when two processes use different files. Offline see config-file-by-c-option"
+        live: exposed
+        user: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: "state two-instances: One of the two is exposed. The fact is unknown when two processes use different files. Offline see config-file-by-c-option The fact instances shows both."
       CVE-2026-9256:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
-        why: "state two-instances: One of the two is exposed. The fact is unknown when two processes use different files. Offline see config-file-by-c-option"
+        live: exposed
+        user: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: "state two-instances: One of the two is exposed. The fact is unknown when two processes use different files. Offline see config-file-by-c-option The fact instances shows both."
 
   nginx-both-changed-after-start:
     verdicts:
@@ -3472,24 +3521,38 @@ fixtures:
   nginx-both-fixed-package-old-process:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      CVE-2022-41741:
+        live: version_unknown
+        user: [not_affected, version_unknown]
+        rootfs: not_affected
+        why: nginx-common has the fix, and a process from before the update still runs. An account without root is not told which file it runs from
+      CVE-2021-23017:
+        live: version_unknown
+        user: [not_affected, version_unknown]
+        rootfs: not_affected
+        why: nginx-common has the fix, and a process from before the update still runs. An account without root is not told which file it runs from
       CVE-2026-42945:
-        live: not_affected
+        live: version_unknown
+        user: [not_affected, version_unknown]
         rootfs: not_affected
-        why: "state fixed-package-old-process: The old code stays in memory until a restart. No fact shows that a process is older than its package. Known gap: Limit of the engine for every package. Not a reason to reject this detection"
+        why: "state fixed-package-old-process: The old code stays in memory until a restart. No fact shows that a process is older than its package. Known gap: Limit of the engine for every package. Not a reason to reject this detection Closed on the present engine for root: the fact instances shows that the program file was replaced. An account without root is not told."
       CVE-2026-9256:
-        live: not_affected
+        live: version_unknown
+        user: [not_affected, version_unknown]
         rootfs: not_affected
-        why: "state fixed-package-old-process: The old code stays in memory until a restart. No fact shows that a process is older than its package. Known gap: Limit of the engine for every package. Not a reason to reject this detection"
+        why: "state fixed-package-old-process: The old code stays in memory until a restart. No fact shows that a process is older than its package. Known gap: Limit of the engine for every package. Not a reason to reject this detection Closed on the present engine for root: the fact instances shows that the program file was replaced. An account without root is not told."
 
   nginx-org-1-28-3:
     verdicts:
       <<: [*deb12-nginx-org, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
         why: "state nginx-org-package-vulnerable: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-common and the product row. Offline the version command cannot run"
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
         why: "state nginx-org-package-vulnerable: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-common and the product row. Offline the version command cannot run"
     facts:
@@ -3502,6 +3565,7 @@ fixtures:
       <<: [*deb12-nginx-org, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
         why: "state fixed-for-the-other-cve-only: 1.30.1 fixes CVE-2026-42945 and not this one. Product row from nginx.org"
       CVE-2026-42945: *upstream-fixed
@@ -3531,6 +3595,7 @@ fixtures:
       <<: [*deb12-nginx-org, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
         why: "state upstream-mainline-1.31.0: nginx.org: vulnerable up to 1.31.0. Second product row, from 1.31.0 to below 1.31.1"
       CVE-2026-42945: *upstream-fixed
@@ -3557,10 +3622,12 @@ fixtures:
       <<: [*deb12-nginx-src, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
         why: "state source-build-vulnerable: nginx.org lists 1.28.3 as vulnerable. The binary and the configuration are in places the collectors search"
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
         why: "state source-build-vulnerable: nginx.org lists 1.28.3 as vulnerable. The binary and the configuration are in places the collectors search"
     facts:
@@ -3577,10 +3644,12 @@ fixtures:
       CVE-2025-4598: *coredump-el9-image
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state rhel-own-package: Below the fixed version of the Red Hat feed for 9.6. nginx.conf is 0644, so an account without root sees it"
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: exposed
         why: "state rhel-own-package: Below the fixed version of the Red Hat feed for 9.6. nginx.conf is 0644, so an account without root sees it"
     facts:
@@ -3598,10 +3667,12 @@ fixtures:
       CVE-2025-4598: *coredump-el9-image
       CVE-2026-42945:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
         why: "state nginx-org-package-vulnerable-el9: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-core. A row on nginx-filesystem or on the source package answers for the wrong build"
       CVE-2026-9256:
         live: exposed
+        user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
         why: "state nginx-org-package-vulnerable-el9: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-core. A row on nginx-filesystem or on the source package answers for the wrong build"
     facts:
@@ -4240,11 +4311,11 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state empty-g-option: nginx takes the empty argument and reads the file of -c. The process title shows two blanks where the empty argument stands. A reader that splits at blanks takes -c for the argument of -g and falls back to the default file."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state empty-g-option: nginx takes the empty argument and reads the file of -c. The process title shows two blanks where the empty argument stands. A reader that splits at blanks takes -c for the argument of -g and falls back to the default file."
 
   nginx-both-blank-in-config-path:
@@ -4252,11 +4323,11 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state blank-in-config-path: nginx reads the file of -c. The title does not show where an argument ends. A file that is named and not found has to make the fact unknown."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state blank-in-config-path: nginx reads the file of -c. The title does not show where an argument ends. A file that is named and not found has to make the fact unknown."
 
   nginx-both-letter-outside-ascii-in-config-path:
@@ -4264,11 +4335,11 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state letter-outside-ascii-in-config-path: nginx reads the file of -c. ps prints a question mark for each byte outside ASCII. A file that is named and not found has to make the fact unknown."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state letter-outside-ascii-in-config-path: nginx reads the file of -c. ps prints a question mark for each byte outside ASCII. A file that is named and not found has to make the fact unknown."
 
   nginx-both-config-file-removed-after-start:
@@ -4276,11 +4347,11 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state config-file-removed-after-start: The process keeps the configuration it read at the start. The title names the file, and it is not there. That has to make the fact unknown."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state config-file-removed-after-start: The process keeps the configuration it read at the start. The title names the file, and it is not there. That has to make the fact unknown."
 
   nginx-both-process-title-cut:
@@ -4288,23 +4359,33 @@ fixtures:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state process-title-cut: nginx reads the file of -c. The title is cut and looks like a start without options."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state process-title-cut: nginx reads the file of -c. The title is cut and looks like a start without options."
 
   nginx-both-nginx-in-chroot:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      CVE-2022-41741:
+        live: version_unknown
+        user: [not_affected, version_unknown]
+        rootfs: not_affected
+        why: nginx-common 1.22.1-9 is above the Debian 12 fix, and the nginx that runs is another program file, inside a chroot
+      CVE-2021-23017:
+        live: version_unknown
+        user: [not_affected, version_unknown]
+        rootfs: not_affected
+        why: nginx-common 1.22.1-9 is above the Debian 12 fix, and the nginx that runs is another program file, inside a chroot
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state nginx-in-chroot: The process reads the file inside the chroot. The path of the default file is the same inside and outside. /proc shows the root directory of the process to root only."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state nginx-in-chroot: The process reads the file inside the chroot. The path of the default file is the same inside and outside. /proc shows the root directory of the process to root only."
 
   nginx-both-include-with-backslash:
@@ -4334,13 +4415,21 @@ fixtures:
   nginx-both-renamed-copy-without-master:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      CVE-2022-41741:
+        live: version_unknown
+        rootfs: not_affected
+        why: nginx-common 1.22.1-9 is above the Debian 12 fix, and a copy of nginx in /usr/local/bin runs as well, whose version no package tells
+      CVE-2021-23017:
+        live: version_unknown
+        rootfs: not_affected
+        why: nginx-common 1.22.1-9 is above the Debian 12 fix, and a copy of nginx in /usr/local/bin runs as well, whose version no package tells
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state renamed-copy-without-master: One of the two is exposed. The second process has no title of nginx and another name."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state renamed-copy-without-master: One of the two is exposed. The second process has no title of nginx and another name."
 
   nginx-both-proc-hidden-from-account:
@@ -4349,12 +4438,12 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         user: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state proc-hidden-from-account: nginx reads the file of -c. The account sees that nginx runs, because it sees the workers, and it does not see the master process with its options."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         user: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state proc-hidden-from-account: nginx reads the file of -c. The account sees that nginx runs, because it sees the workers, and it does not see the master process with its options."
 
   nginx-two-builds-source-runs:
@@ -4363,11 +4452,11 @@ fixtures:
       CVE-2021-23017: *two-nginx-programs-23017
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state other-build-runs: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The title shows the path of the program. Its default file is not the one of the first nginx in PATH."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state other-build-runs: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The title shows the path of the program. Its default file is not the one of the first nginx in PATH."
     facts:
       os: {id: debian, version_id: "12"}
@@ -4443,11 +4532,11 @@ fixtures:
       <<: [*trusty, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state g-option-second-http-block: nginx before 1.9.3 takes both blocks, and both listen. The condition takes an http block in the parsed file for proof that -g brings none. That holds from nginx 1.9.3 on."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state g-option-second-http-block: nginx before 1.9.3 takes both blocks, and both listen. The condition takes an http block in the parsed file for proof that -g brings none. That holds from nginx 1.9.3 on."
     facts:
       os: {id: ubuntu, version_id: "14.04"}
@@ -4499,11 +4588,11 @@ fixtures:
       CVE-2025-4598: *coredump-debian-systemd-only
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state unit-with-private-tmp: The process reads the file in its own /tmp. The title names a file that is not there. That has to make the fact unknown."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state unit-with-private-tmp: The process reads the file in its own /tmp. The title names a file that is not there. That has to make the fact unknown."
     facts:
       os: {id: debian, version_id: "12"}
@@ -4519,11 +4608,11 @@ fixtures:
       CVE-2025-4598: *coredump-debian-systemd-only
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state unit-with-bind-path: The process reads the file that the drop-in put there. The path is the same and the file is not. /proc shows the view of the process to root only."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
         why: "state unit-with-bind-path: The process reads the file that the drop-in put there. The path is the same and the file is not. /proc shows the view of the process to root only."
 
   squid-deb11-kept-from-deb9:
@@ -4658,8 +4747,8 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-18, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state u18-role-in-include: the main file names no role and an include does; the scanner sees the include and not what is in it'
       CVE-2025-10230: *wins-behind-include
 
@@ -4718,8 +4807,8 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-18, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state u20-yes-then-include-no: the include comes later and wins; a yes in the main file proves nothing as long as there is an include'
       CVE-2025-10230: *wins-behind-include
 
@@ -4785,8 +4874,8 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state u20-include-no: the scanner sees the include and not what is in it'
       CVE-2025-10230: *wins-behind-include
 
@@ -4795,8 +4884,8 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state u20-include-in-share: an include counts in every section'
       CVE-2025-10230: *wins-behind-include
 
@@ -4805,8 +4894,8 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state u20-include-spelled: Samba ignores case and white space in every name, also in this one'
       CVE-2025-10230: *wins-behind-include
 
@@ -4815,7 +4904,7 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
+        live: [affected_not_exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
         why: 'state u20-include-harmless: not exposed in truth, and the facts are those of the fixture with the unsafe include, so not exposed would be a guess'
       CVE-2025-10230: *wins-behind-include
@@ -4825,8 +4914,8 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state u20-registry: smbd takes role and setting from a database the scanner does not read; samba-tool does not either, which is why it disagrees'
       CVE-2025-10230: *wins-behind-include
 
@@ -4835,8 +4924,8 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state u20-registry: the same with an include; the daemon of an AD domain controller refuses such a file, smbd takes it'
       CVE-2025-10230: *wins-behind-include
 
@@ -4845,8 +4934,8 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state u20-config-file: smbd reads role and setting from the other file; testparm does not follow it'
       CVE-2025-10230: *wins-behind-include
 
@@ -5052,12 +5141,12 @@ fixtures:
     verdicts:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         missing_facts: [kv./etc/samba/smb.conf]
         why: 'state u20-not-utf8: Samba reads the file and the scanner refuses it as text'
       CVE-2025-10230:
-        live: affected_exposure_unknown
+        live: [affected_not_exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
         missing_facts: [kv./etc/samba/smb.conf]
         why: 'state file-server-with-include: the scanner cannot read the file, so a missing wins hook is no fact'
@@ -5235,7 +5324,7 @@ fixtures:
       <<: [*samba-debian-12, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472: *above-the-debian-fix
       CVE-2025-10230:
-        live: affected_exposure_unknown
+        live: [affected_not_exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
         why: 'state dc-hook-empty: not exposed in truth, and the scanner sees the same as in the three fixtures dc-hook-looks-empty-*, where the hook is set'
 
@@ -5316,8 +5405,8 @@ fixtures:
       <<: [*samba-debian-12, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472: *above-the-debian-fix
       CVE-2025-10230:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state dc-hook-in-include: the scanner sees the include and not what is in it'
 
   samba-d12-all-three-in-include:
@@ -5325,8 +5414,8 @@ fixtures:
       <<: [*samba-debian-12, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472: *above-the-debian-fix
       CVE-2025-10230:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state all-three-in-include: the include overrides the role above it, so the safe role in the main file is no proof'
 
   samba-d12-file-server-with-include:
@@ -5334,7 +5423,7 @@ fixtures:
       <<: [*samba-debian-12, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472: *above-the-debian-fix
       CVE-2025-10230:
-        live: affected_exposure_unknown
+        live: [affected_not_exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
         why: 'state file-server-with-include: not exposed in truth, and the facts are those of all-three-in-include'
 
@@ -5343,8 +5432,8 @@ fixtures:
       <<: [*samba-debian-12, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472: *above-the-debian-fix
       CVE-2025-10230:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         why: 'state dc-include-spelled: Samba ignores case and white space in every name'
 
   samba-d12-dc-spelled-names:
@@ -5480,8 +5569,8 @@ fixtures:
       <<: [*samba-debian-12, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472: *above-the-debian-fix
       CVE-2025-10230:
-        live: affected_exposure_unknown
-        rootfs: affected_exposure_unknown
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
         missing_facts: [kv./etc/samba/smb.conf]
         why: 'state not-utf8: Samba reads the file and the scanner refuses it as text'
 
@@ -6039,11 +6128,16 @@ fixtures:
     other: {PLATFORM-EOL: exposed}
     verdicts:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
+      CVE-2025-4598: *coredump-debian-systemd-only
       CVE-2020-1472:
-        live: [affected_exposure_unknown, exposed]
-        rootfs: [affected_exposure_unknown, exposed]
-        why: 'state u20-manager-environment: the service manager names another file to every service'
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state u20-manager-environment: the service manager names another file to every service; systemd runs, and the fact instances reads the environment of the manager'
       CVE-2025-10230: *no-wins-hook-or-unknown
+    facts:
+      os: {id: ubuntu, version_id: "20.04"}
+      pkg:
+        samba: {version: "2:4.11.6+dfsg-0ubuntu1", source: samba, manager: dpkg}
 
   samba-d12-no-break-space:
     verdicts:

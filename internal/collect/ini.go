@@ -408,7 +408,7 @@ func sambaLines(text string) ([]string, error) {
 
 func (p *sambaParser) section(name string) error {
 	lower := strings.ToLower(name)
-	if isSambaGlobal(lower) {
+	if isSambaGlobal(sambaName(name)) { // [ Glo bal ] is [global] too, and [my share] is not [myshare]
 		p.current = p.services[0]
 		return nil
 	}

@@ -15,6 +15,7 @@
 #   unit-drop-in   the same file named in a drop-in of the unit, nginx stopped
 #   g-option       rules in a file that -g "include ...;" brings in
 #   two-instances  one nginx with the packaged file, one with the other file
+#   unit-drop-in-waiting  the same where systemd runs and has not started it
 #   changed        nginx starts with the rules, then the file loses them
 #   main-0600      rules in nginx.conf, which only root can read
 #   include-0600   rules in a conf.d file that only root can read
@@ -150,6 +151,13 @@ case $place in
         printf '%s\n' '[Service]' 'ExecStart=' "ExecStart=/usr/sbin/nginx -c $other" \
             > /etc/systemd/system/nginx.service.d/override.conf
         ;;
+    unit-drop-in-waiting)
+        # The same under systemd: enabled, and not started yet.
+        main_file > "$other"
+        mkdir -p /etc/systemd/system/nginx.service.d
+        printf '%s\n' '[Unit]' 'ConditionPathExists=/run/lab-go' '[Service]' 'ExecStart=' "ExecStart=/usr/sbin/nginx -c $other" \
+            > /etc/systemd/system/nginx.service.d/override.conf
+        ;;
     g-option)
         echo 'events {}' > "$conf/min.conf"
         { echo "http {"; server_block; cat "$marker"; echo "}"; } > /srv/web/http.conf
@@ -161,7 +169,8 @@ case $place in
         ;;
     changed)
         # The image at rest has the file without the rules. The entry point
-        # puts them in, starts nginx and takes them out again.
+        # puts them in, starts nginx and takes them out again. The pause is
+        # there because the scanner knows the start of a process to two seconds.
         without_packaged_site
         cp "$marker" "$conf/conf.d/marker.conf"
         server_block > "$lab/with-rules.conf"
@@ -169,6 +178,7 @@ case $place in
         cp "$conf/conf.d/lab.conf" "$lab/without-rules.conf"
         start "cp $lab/with-rules.conf $conf/conf.d/lab.conf" \
               "$packaged_start" \
+              "sleep 4" \
               "cp $lab/without-rules.conf $conf/conf.d/lab.conf"
         ;;
     main-0600)
