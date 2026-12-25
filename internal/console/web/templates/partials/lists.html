@@ -19,7 +19,8 @@
 {{define "pager"}}<div class="pager"><span>{{if .To}}{{num .From}} to {{num .To}}{{with .Of}} of {{.}}{{end}}.{{end}}{{if not .Next}} End of the list.{{end}}</span>{{if or .First .Next}}<nav aria-label="Pages">{{with .First}}<a href="{{.}}">First page</a>{{end}}{{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}</nav>{{end}}</div>{{end}}
 
 {{/* The actions for a selection: Bulk. */}}
-{{define "bulk"}}<div class="bulk" role="region" aria-label="Actions for the selection"><p data-count aria-live="polite">With the selected {{.Many}}</p><button class="btn btn-text btn-s js-only" type="button" data-clear>Clear</button>{{if .All}}<a href="{{.All}}">{{.AllText}}</a>{{end}}<div class="acts">{{range $i, $a := .Actions}}<button class="btn btn-s{{if not $i}} btn-main{{end}}" type="submit" name="do" value="{{$a.Value}}">{{if eq $a.Value "again"}}{{template "i-again"}}{{end}}{{$a.Text}}</button>{{end}}</div></div>{{end}}
+{{define "bulk"}}<div class="bulk" role="region" aria-label="Actions for the selection"><p data-count aria-live="polite">With the selected {{.Many}}</p><button class="btn btn-text btn-s js-only" type="button" data-clear>Clear</button>{{if .All}}<a href="{{.All}}">{{.AllText}}</a>{{end}}<div class="acts">{{range $i, $a := .Actions}}<button class="btn btn-s{{if not $i}} btn-main{{end}}" type="submit" name="do" value="{{$a.Value}}">{{if eq $a.Value "again"}}{{template "i-again"}}{{end}}{{$a.Text}}</button>{{end}}
+{{- with .More}}<details class="menu up"><summary class="btn btn-s">More{{template "i-chevron"}}</summary><div class="pop">{{range .}}<button class="btn btn-text" type="submit" name="do" value="{{.Value}}">{{.Text}}</button>{{end}}</div></details>{{end}}</div></div>{{end}}
 
 {{define "pick-all"}}<label class="pick"><input type="checkbox" data-all><span class="vh">{{.}}</span></label>{{end}}
 

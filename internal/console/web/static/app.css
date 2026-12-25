@@ -1073,3 +1073,5 @@ td > .links { row-gap: 4px; }
 .list.many { table-layout: auto; } .list.many td.name { overflow-wrap: break-word; }
 /* The names of the destinations are typed by people. */
 .tbl.sends thead th { white-space: normal; overflow-wrap: anywhere; }
+/* Names in a row are links to machines. A finger needs 24 px. */
+.names .main { display: inline-block; padding: 4px 0; }

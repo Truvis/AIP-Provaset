@@ -1,7 +1,7 @@
 {{/* Components that a few pages have. The types are in parts.go. */}}
 
 {{/* The parts of one thing, each with its own address: Tabs. */}}
-{{define "tabs"}}<nav class="tabs" aria-label="{{.Label}}">{{range .Items}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}{{if .N}}<span class="n">{{num .N}}</span>{{end}}</a>{{end}}</nav>{{end}}
+{{define "tabs"}}<nav class="tabs" aria-label="{{.Label}}">{{range .Items}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}{{if or .N .Zero}}<span class="n">{{num .N}}</span>{{end}}{{with .Attend}}<span class="n attend">{{template "i-no-read"}}<span>{{.}}</span></span>{{end}}</a>{{end}}</nav>{{end}}
 
 {{/* The steps of a way: []Step. The page puts them into <div class="wiz"> with <div class="wiz-body"> beside them. */}}
 {{define "steps"}}<ol class="steps" aria-label="Steps">{{range .}}<li{{if .Done}} class="done"{{end}}{{if .Current}} aria-current="step"{{end}}><b>{{if and .Done .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</b><span class="sub">{{.Sub}}{{if .Done}}<span class="vh">, done</span>{{end}}</span></li>{{end}}</ol>{{end}}

@@ -39,6 +39,11 @@ type Pair struct {
 	// Away is set for a link to another host, Late for ochre, None for a value
 	// that is not there.
 	Away, Late, None bool
+	// SubHref makes a link of Sub.
+	SubHref string
+	// Mono is set for a value that was read from a machine or stands in a
+	// command.
+	Mono bool
 }
 
 // Working is work that goes on. The page asks for it again while Running.
@@ -93,6 +98,8 @@ type Bulk struct {
 	// All is the address of "select all that match the filter".
 	All, AllText string
 	Actions      []Option
+	// More are actions that are needed less often. They stand in a menu.
+	More []Option
 }
 
 // Pager says where a page of a list is. Of is the length of the list with its

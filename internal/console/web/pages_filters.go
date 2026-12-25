@@ -44,7 +44,7 @@ func (p filterPage) Place() string {
 
 // filterLists are the lists whose filters can be saved here, with their name
 // for people.
-var filterLists = map[core.FilterPage]string{core.FilterFindings: "Findings", core.FilterFixes: "Fixes"}
+var filterLists = map[core.FilterPage]string{core.FilterFindings: "Findings", core.FilterFixes: "Fixes", core.FilterMachines: "Machines"}
 
 // filterNew is the form that saves the filter of a list. The query is the
 // filter itself, and the address says which list it is.
@@ -53,6 +53,8 @@ func (s *Server) filterNew(w http.ResponseWriter, r *Request) error {
 	switch r.URL.Path {
 	case "/fixes/save-filter":
 		list = core.FilterFixes
+	case "/machines/save-filter":
+		list = core.FilterMachines
 	}
 	return s.filterForm(w, r, http.StatusOK, NewForm(url.Values{"page": {string(list)}, "query": {r.URL.Query().Encode()}, "overview": {"yes"}}))
 }
@@ -64,7 +66,12 @@ func (s *Server) filterForm(w http.ResponseWriter, r *Request, status int, form 
 		return core.Invalidf("query", "The filter cannot be read.")
 	}
 	page := filterPage{Form: form, List: core.FilterPage(form.Get("page")), Show: form.Is("overview", "yes"), CanShow: r.Principal.Roles.Has(core.RoleOperator)}
-	if err = s.findingFilterFacts(r, &page, values); err != nil {
+	if page.List == core.FilterMachines {
+		err = s.machineFilterFacts(r, &page, values)
+	} else {
+		err = s.findingFilterFacts(r, &page, values)
+	}
+	if err != nil {
 		return err
 	}
 	form.Name("name", "name", "the name")
@@ -111,6 +118,24 @@ func (s *Server) findingFilterFacts(r *Request, page *filterPage, values url.Val
 	return nil
 }
 
+// machineFilterFacts says what a filter of machines finds.
+func (s *Server) machineFilterFacts(r *Request, page *filterPage, values url.Values) error {
+	q, err := readMachineQuery(values)
+	if err != nil {
+		return err
+	}
+	keys, err := s.credentialList(r.Context(), r)
+	if err != nil {
+		return err
+	}
+	list, err := s.opts.Services.Machines.Count(r.Context(), r.Principal, q.filter, core.GroupNothing)
+	if err != nil {
+		return err
+	}
+	page.facts(machineTokens(q, keys), q.encoded(), "/machines", count(oneCount(list).Machines, "machine", "machines"))
+	return nil
+}
+
 func (p *filterPage) facts(tokens []Token, q url.Values, path, matches string) {
 	p.Query, p.Back, p.ListName = q.Encode(), address(path, q), filterLists[p.List]
 	p.Facts = []Pair{{Name: "List", Text: p.ListName}}
@@ -124,7 +149,7 @@ func (p *filterPage) facts(tokens []Token, q url.Values, path, matches string) {
 // savedFilters are those that somebody made, with their numbers.
 func (s *Server) savedFilters(r *Request) ([]savedRow, error) {
 	var out []savedRow
-	for _, list := range []core.FilterPage{core.FilterFindings, core.FilterFixes} {
+	for _, list := range []core.FilterPage{core.FilterFindings, core.FilterFixes, core.FilterMachines} {
 		saved, err := s.opts.Services.SavedFilters.Counts(r.Context(), r.Principal, list)
 		if err != nil {
 			return nil, err

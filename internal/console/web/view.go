@@ -34,9 +34,16 @@ func (s *Server) functions() template.FuncMap {
 		"num":    num,   // 3,258
 		"count":  count, // {{count 3 "finding" "findings"}} is "3 findings"
 		"add":    func(a, b int) int { return a + b },
+		"sub":    func(a, b int) int { return a - b },
 		"points": points,
 		"list":   func(v ...any) []any { return v },
 		"lower":  strings.ToLower,
+		"lowerfirst": func(s string) string { // in the middle of a sentence
+			if s == "" {
+				return s
+			}
+			return strings.ToLower(s[:1]) + s[1:]
+		},
 		"firstname": func(name string) string { // of a machine: the part before the first dot
 			short, _, _ := strings.Cut(name, ".")
 			return core.Visible(short, 60)
@@ -63,6 +70,8 @@ func (s *Server) functions() template.FuncMap {
 		"exception":  core.ExceptionKindLabel,
 		"fault":      core.FaultLabel,
 		"endreason":  core.EndReasonLabel,
+		"importance": importanceLabel,
+		"internet":   internetLabel,
 		"access":     core.AccessLabel,
 		"errorkind":  core.ErrorKindLabel,
 		"trouble":    core.TroubleLabel,

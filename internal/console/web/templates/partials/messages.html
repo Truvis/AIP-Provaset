@@ -16,7 +16,7 @@
 {{/* A list of names and values: []Pair. "facts" is the same in columns. */}}
 {{define "kv"}}<dl class="kv">{{range .}}<div><dt>{{.Name}}</dt><dd>{{template "pair-value" .}}</dd></div>{{end}}</dl>{{end}}
 {{define "facts"}}<dl class="facts">{{range .}}<div><dt>{{.Name}}</dt><dd>{{template "pair-value" .}}</dd></div>{{end}}</dl>{{end}}
-{{define "pair-value"}}{{if .Late}}<span class="late">{{.Text}}</span>{{else if .None}}<span class="none">{{.Text}}</span>{{else if .Href}}<a href="{{.Href}}"{{if .Away}} rel="noreferrer"{{end}}>{{.Text}}</a>{{else}}{{.Text}}{{end}}{{with .Sub}}<span class="sub">{{.}}</span>{{end}}{{end}}
+{{define "pair-value"}}{{if .Late}}<span class="late">{{.Text}}</span>{{else if .None}}<span class="none">{{.Text}}</span>{{else if .Href}}<a href="{{.Href}}"{{if .Away}} rel="noreferrer"{{end}}>{{.Text}}</a>{{else if .Mono}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{if .SubHref}}<span class="sub"><a href="{{.SubHref}}">{{.Sub}}</a></span>{{else if .Sub}}<span class="sub">{{.Sub}}</span>{{end}}{{end}}
 
 {{/* Work that goes on: Working. The page asks for this part again until it comes without data-poll. */}}
 {{define "working"}}<div class="flash" id="{{.ID}}"{{if .Running}} data-poll{{end}} role="status">{{if .Running}}{{template "i-again"}}{{else}}{{template "i-check"}}{{end}}<p><b>{{.Lead}}</b> {{.Text}}</p>{{if .Href}}<div class="actions"><a class="btn btn-s" href="{{.Href}}">{{.Link}}</a></div>{{end}}</div>{{end}}

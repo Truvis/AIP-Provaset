@@ -16,8 +16,12 @@ import (
 type Tab struct {
 	Text, Href string
 	Current    bool
-	// N is a number of things that are open there. 0 shows nothing.
-	N int
+	// N is a number of things that are open there. 0 shows nothing, except
+	// with Zero.
+	N    int
+	Zero bool
+	// Attend are words in ochre about something that is wrong there.
+	Attend string
 }
 
 // Tabs is the row of them. Label is for a reader: "Parts of this machine".
