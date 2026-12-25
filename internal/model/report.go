@@ -137,7 +137,8 @@ type ThreatReport struct {
 	// Activity is ActivityExploited or, for a link that a person confirmed,
 	// ActivityObserved.
 	Activity string `json:"activity"`
-	// LastReported is YYYY-MM-DD, or YYYY-MM when the report names no day.
+	// LastReported is the latest activity that the report knows, for all CVEs
+	// it names together: YYYY-MM-DD, or YYYY-MM when the report names no day.
 	// Empty when the report calls the latest activity undated.
 	LastReported string `json:"last_reported,omitempty"`
 	AsOf         string `json:"as_of"` // YYYY-MM-DD, the day the report speaks of
@@ -160,8 +161,10 @@ const (
 )
 
 // Statement says in one sentence what the report says, when, and who says so:
-// "Exploited in the wild, last reported 2 November 2026, as of 24 December
-// 2026. TRUV.IS TT-20261021-129".
+// "Exploited in the wild, latest activity in the report 2 November 2026, as of
+// 24 December 2026. TRUV.IS TT-20261021-129". The date belongs to the report. A
+// report that names several CVEs has one date for all of them, so it must not
+// read as if this CVE was used on that day.
 func (t ThreatReport) Statement() string {
 	activity := t.Activity
 	if activity != "" {
@@ -169,7 +172,7 @@ func (t ThreatReport) Statement() string {
 	}
 	last := "date of the last activity not given"
 	if t.LastReported != "" {
-		last = "last reported " + longDate(t.LastReported)
+		last = "latest activity in the report " + longDate(t.LastReported)
 	}
 	return activity + ", " + last + ", as of " + longDate(t.AsOf) + ". " + t.Publisher + " " + t.Report
 }

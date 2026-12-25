@@ -39,9 +39,9 @@ target ssh://scan@deb (ssh, id deb)
 
   The table shows one line per update. Use --all, or the JSON report, for every CVE.
   exploitation: threat reports prove it for 1 finding
-    CVE-2099-0001  Exploited in the wild, last reported 2 January 2099, as of 3 January 2099. TRUV.IS TT-20990101-1
+    CVE-2099-0001  Exploited in the wild, latest activity in the report 2 January 2099, as of 3 January 2099. TRUV.IS TT-20990101-1
       https://tti.truv.is/reports/TT-20990101-1-example.html
-    CVE-2099-0001  Observed in the wild, last reported January 2099, as of 3 January 2099. TRUV.IS TT-20990101-2
+    CVE-2099-0001  Observed in the wild, latest activity in the report January 2099, as of 3 January 2099. TRUV.IS TT-20990101-2
       https://tti.truv.is/reports/TT-20990101-2-example.html
       CISA list of known exploited vulnerabilities: added 2099-01-02
 

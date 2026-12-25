@@ -45,7 +45,7 @@
         "title": {"$ref": "#/$defs/line"},
         "url": {"$ref": "#/$defs/page"},
         "activity": {"$ref": "#/$defs/activity"},
-        "last_reported": {"description": "Absent when the report calls the latest activity undated.", "$ref": "#/$defs/month_or_day"},
+        "last_reported": {"description": "The latest activity that the report knows, one day for all CVEs it names. Absent when the report calls it undated.", "$ref": "#/$defs/month_or_day"},
         "as_of": {"description": "The day for which the report makes its statement.", "$ref": "index.schema.json#/$defs/date"},
         "proofs": {"$ref": "#/$defs/proofs"},
         "made_by": {
@@ -78,7 +78,7 @@
               "report": {"$ref": "#/$defs/report_id"},
               "cve": {"$ref": "index.schema.json#/$defs/cve_id"},
               "statement": {
-                "description": "From the change report: digest of the CVEs line, the words of the activity and the status that the person read.",
+                "description": "From the change report: digest of the CVEs line, the words of the activity with what follows its dates, and the status that the person read.",
                 "type": "string",
                 "pattern": "^[0-9a-f]{64}$"
               },

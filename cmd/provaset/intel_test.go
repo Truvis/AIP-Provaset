@@ -62,5 +62,5 @@ func TestScanWithThreatReports(t *testing.T) {
 		}
 	}
 	provaset(t, "scan", "--target", target, "--state", state, "--format", "table").want(t, model.ExitFindings,
-		"Exploited in the wild, last reported 2 January 2099, as of 3 January 2099. TRUV.IS TT-20990101-1", "")
+		"Exploited in the wild, latest activity in the report 2 January 2099, as of 3 January 2099. TRUV.IS TT-20990101-1", "")
 }

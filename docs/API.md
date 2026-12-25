@@ -350,7 +350,7 @@ type ThreatReport struct {
     LinkedBy string                  // LinkedByRule or LinkedByPerson
     ConfirmedBy, ConfirmedOn string; ReadAt time.Time
 }
-func (ThreatReport) Statement() string   // "Exploited in the wild, last reported 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129"
+func (ThreatReport) Statement() string   // "Exploited in the wild, latest activity in the report 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129"
 func (*Finding) KnownExploited() bool    // anybody says so. For the order of work
 type FactValue struct { Path string; Value any }
 type Counts struct { Exposed, Potential, AffectedExposureUnknown, AffectedNotExposed, VersionUnknown, NotAffected, NotApplicable int }

@@ -476,7 +476,7 @@ def coverage_list(raw: bytes) -> str:
         out += _table(
             ["CVE", "Report", "What it says", "Own check", "Data of the distributions"],
             (
-                [item["id"], f"[{_text(r['report'])}]({r['url']})", f"{r['activity']}, last reported {r.get('last_reported', 'without a date')}, as of {r['as_of']}", ", ".join(item["checks"]) or "no", in_feeds[item["in_feeds"]]]
+                [item["id"], f"[{_text(r['report'])}]({r['url']})", f"{r['activity']}, {'latest activity in the report ' + r['last_reported'] if 'last_reported' in r else 'date of the last activity not given'}, as of {r['as_of']}", ", ".join(item["checks"]) or "no", in_feeds[item["in_feeds"]]]
                 for item in threats["cves"]
                 for r in item["reports"]
             ),

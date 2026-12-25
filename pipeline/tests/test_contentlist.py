@@ -337,7 +337,7 @@ def test_the_catalogue_says_who_answers_for_an_exploited_cve(content, bundles): 
     assert schemas.schema_errors(schemas.BASE_URL + "catalogue.schema.json", json.loads(raw)) == []
     page = coverage_list(raw)
     assert "**3 CVEs that a report of TRUV.IS proves to be exploited**" in page and "1 of them have an own check" in page
-    assert "| CVE-2099-0001 | [TT-20261201-1](https://tti.truv.is/reports/TT-20261201-1-first.html) | exploited in the wild, last reported without a date, as of 2026-12-24 | no | yes |" in page
+    assert "| CVE-2099-0001 | [TT-20261201-1](https://tti.truv.is/reports/TT-20261201-1-first.html) | exploited in the wild, date of the last activity not given, as of 2026-12-24 | no | yes |" in page
     assert make(check(content), bundles=bundles, content=content) == raw
     assert catalogue_of(content, content=content)["threat_reports"]["cves"][0]["in_feeds"] is None
 

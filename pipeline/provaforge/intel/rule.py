@@ -182,6 +182,17 @@ def _guesses(text: str) -> bool:
     return any(kind != "VERIFIED" for kind, _ in _TAG_RE.findall(text))
 
 
+def _sources(cve: str, sentences: list[str]) -> tuple[list[str], int]:
+    """verified_in for what the CVEs line says about one CVE.
+
+    When the line names no other CVE, all of it is about this one, but a sentence that takes
+    something back ("CISA does not list it") gives no source for a use.
+    """
+    alone = {found for s in sentences for found in cves_in(without_tags(s))} == {cve}
+    about = [s for s in sentences if cve in cves_in(without_tags(s)) or (alone and not _DOUBT_RE.search(without_set_phrases(without_tags(s))))]
+    return verified_in(" ".join(about))
+
+
 def unreadable_ids(head: Head, read_on: date) -> bool:
     """True when the CVEs line holds something like a CVE id that is none."""
     text = without_tags(head.lines.get(CVES, ""))
@@ -259,8 +270,13 @@ def decide(head: Head, read_on: date) -> list[Decision]:
         else:
             answer, reason = WAITS, "the rule has no answer for this report"
         if answer == WAITS:
-            # A person confirms the sentence, so its sources go first.
-            own, own_not_cited = verified_in(" ".join(about))
-            proofs, not_cited = list(dict.fromkeys(own + activity_proofs)), own_not_cited + activity_not_cited
+            # A person confirms what the line says, so its sources are the proof. Those of the
+            # Activity line are about the attack as a whole. "Observed in the wild" there does
+            # not prove the use of the CVE, so they stand in only when the line has none at all.
+            own, own_not_cited = _sources(cve, sentences)
+            if activity.words == EXPLOITED:
+                proofs, not_cited = list(dict.fromkeys(own + activity_proofs)), own_not_cited + activity_not_cited
+            elif own or own_not_cited:
+                proofs, not_cited = own, own_not_cited
         out.append(Decision(cve, answer, reason, _clip(plain), _clip(activity_said(activity)), statement, activity, tuple(proofs[:MAX_PROOFS]), not_cited))
     return out

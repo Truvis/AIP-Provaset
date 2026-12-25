@@ -82,14 +82,14 @@ func TestThreatReports(t *testing.T) {
 		t.Errorf("got  %+v\nwant %+v", first, want)
 	}
 	for i, want := range []string{
-		"Exploited in the wild, last reported 2 November 2026, as of 22 December 2026. TRUV.IS TT-20990101-1",
+		"Exploited in the wild, latest activity in the report 2 November 2026, as of 22 December 2026. TRUV.IS TT-20990101-1",
 		"Observed in the wild, date of the last activity not given, as of 22 December 2026. TRUV.IS TT-20990101-2",
 	} {
 		if got[i].Statement() != want {
 			t.Errorf("%q, want %q", got[i].Statement(), want)
 		}
 	}
-	if s := d.ThreatReports("CVE-2099-0002")[0].Statement(); !strings.Contains(s, "last reported November 2026,") {
+	if s := d.ThreatReports("CVE-2099-0002")[0].Statement(); !strings.Contains(s, "latest activity in the report November 2026,") {
 		t.Errorf("%q", s)
 	}
 	if got[1].ConfirmedBy != "Jane Example" || got[1].ConfirmedOn != "2026-12-23" {

@@ -20,7 +20,12 @@ from provaforge.intel.site import Site
 
 import httpx
 
-HEADS = json.loads((Path(__file__).resolve().parent / "fixtures" / "intel" / "heads.json").read_text(encoding="utf-8"))
+# In the tests the stand-in is an address of such a vendor again, so that the rule meets
+# what the site has. The names stand in config.py and nowhere else.
+HEADS = json.loads(
+    (Path(__file__).resolve().parent / "fixtures" / "intel" / "heads.json").read_text(encoding="utf-8")
+    .replace("https://not-cited.example/", f"https://www.{config.DENIED_HOST_SUFFIXES[0]}/")
+)
 URL = config.TTI_URL
 BUILT = "Fri, 25 Dec 2026 00:00:00 +0000"
 NOW = datetime(2026, 12, 25, 12, 0, 0, tzinfo=timezone.utc)

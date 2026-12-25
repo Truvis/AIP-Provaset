@@ -100,7 +100,9 @@ def make(state: dict[str, Any]) -> bytes:
             if item["activity_said"]:
                 out += ["Behind the dates of its Activity line the report says:", "", _quote(item["activity_said"]), ""]
             if item["proofs"]:
-                out += ["Addresses given as proof: " + ", ".join(f"<{p}>" for p in item["proofs"]) + (". One more is from a publisher that Provaset does not name." if item["not_cited"] else "."), ""]
+                out += ["A link would name as proof: " + ", ".join(f"<{p}>" for p in item["proofs"]) + (". One more is from a publisher that Provaset does not name." if item["not_cited"] else "."), ""]
+            else:
+                out += [("The report gives a proof for this CVE only from a publisher that Provaset does not name" if item["not_cited"] else "The report gives no address as proof for this CVE") + ". So a confirmation makes no link.", ""]
             if item["also"]:
                 out += [f"This CVE is linked already through {', '.join(item['also'])}.", ""]
             out += ["```yaml", f"  - report: {item['report']}", f"    cve: {item['cve']}", f"    statement: \"{item['statement']}\"", "    confirmed_by: ", "    confirmed_on: ", "```", ""]

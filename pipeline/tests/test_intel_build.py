@@ -383,7 +383,7 @@ def test_a_person_confirms_a_link(run):
     summary = run(tti)
     link = run.links()[("CVE-2026-0002", "TT-20261202-2")]
     assert (link["activity"], link["made_by"], link["confirmed_by"], link["confirmed_on"]) == ("observed in the wild", "person", "Jane Example", "2026-12-25")
-    assert link["proofs"] == ["https://example.org/used", "https://example.org/campaign"]  # the source of the sentence goes first
+    assert link["proofs"] == ["https://example.org/used"]  # and not the address about the campaign
     assert summary["waiting"] == [] and "1 of the 2 links were confirmed by a person" in run.report()
     # New dates do not end a confirmation. New words do.
     tti.reports[TWO] = text_of("The second", USED, OBSERVED.replace("2026-12-01", "2026-12-20"))
@@ -411,6 +411,17 @@ def test_a_confirmation_without_a_proof_waits(run):
     run(tti)
     run.decide(confirm(run.statement()))
     assert run(tti)["linked"] == [] and "no address as proof" in run.report()
+
+
+def test_the_campaign_is_no_proof_when_the_source_of_the_use_cannot_be_named(run):
+    from provaforge.config import DENIED_HOST_SUFFIXES
+
+    line = f"CVE-2026-0002, used in one case [VERIFIED: https://www.{DENIED_HOST_SUFFIXES[0]}/blog]"
+    tti = Tti({TWO: text_of("The second", line, OBSERVED)})
+    run(tti)
+    assert "a confirmation makes no link" in run.report() and DENIED_HOST_SUFFIXES[0] not in run.report()
+    run.decide(confirm(run.statement()))
+    assert run(tti)["linked"] == [] and "https://example.org/campaign" not in json.dumps(list(run.links().values()))
 
 
 def test_a_person_refuses_a_link_of_the_rule(run):

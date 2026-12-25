@@ -4,7 +4,9 @@
 # exploitation. Everything else waits here. The change report in work/intel/report.md
 # lists what waits, with the line to judge and with the entry to copy.
 #
-# confirmed: you read the line, and it says that the CVE was used in a real attack.
+# confirmed: you read the line and the page, and the report says that the CVE was used in
+# a real attack. The line alone can mislead: it can say "used" where the text says
+# "attempted".
 #
 #   - report: TT-20990101-1
 #     cve: CVE-2099-0001

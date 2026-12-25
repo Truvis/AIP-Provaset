@@ -268,7 +268,7 @@ func TestTableThreatReports(t *testing.T) {
 	text := out.String()
 	for _, want := range []string{
 		"  exploitation: threat reports prove it for 3 findings\n",
-		"    CVE-2099-0002  Exploited in the wild, last reported 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129\n      https://tti.truv.is/reports/TT-20261021-129-a.html\n",
+		"    CVE-2099-0002  Exploited in the wild, latest activity in the report 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129\n      https://tti.truv.is/reports/TT-20261021-129-a.html\n",
 		"      CISA list of known exploited vulnerabilities: added 2026-10-26\n",
 		"CVE-2099-0002  2  TT-20261021-129  Title", "CVE-2099-0003  2  KEV  TT-20261021-129  Title", "CVE-2099-0001  2  Title",
 	} {

@@ -330,6 +330,21 @@ def test_the_statement_is_what_was_said_and_not_when():
     assert digest(activity=observed + " [VERIFIED: https://example.org/more]") == same
 
 
+def test_the_proof_of_a_waiting_link_is_about_the_cve():
+    """What a person confirms is shown to customers as the proof. An address about the campaign is none."""
+    # The one source of the use is a vendor that Provaset does not name.
+    alone = decide(real("TT-20260927-38"), DAY)[0]
+    assert (alone.answer, alone.proofs, alone.not_cited) == (WAITS, (), 1)
+    # The source stands in the sentence behind the one with the CVE, and CISA's list "does not list it".
+    assert decide(real("TT-20261011-81"), DAY)[0].proofs == ("https://blog.talosintelligence.com/byovd-loader-deadlock-ransomware/",)
+    # Without any address in the line, the one of the Activity line stands in, and the person sees it.
+    bare = decide(head(cves="CVE-2026-0001, used later", activity=GOOD.replace("exploited", "observed")), DAY)[0]
+    assert bare.proofs == ("https://example.org/proof",)
+    # With two CVEs, a sentence without a CVE could be about either.
+    two = decide(head(cves="CVE-2026-0001 and CVE-2026-0002, used later. It ends the EDR " + PROOF, activity=GOOD.replace("exploited", "observed").replace("/proof", "/campaign")), DAY)
+    assert {d.proofs for d in two} == {("https://example.org/campaign",)}
+
+
 def test_a_person_sees_what_the_activity_line_adds():
     """In this report the doubt stands behind the dates of the Activity line, and the CVEs line has none."""
     waiting = decide(real("TT-20261220-388"), DAY)[0]
