@@ -530,7 +530,20 @@ func TestEveryRoute(t *testing.T) {
 	}
 
 	// Findings, from the list to the chain of checks.
-	c.want("/")
+	marks := map[string]string{}
+	for _, m := range at(c.want("/"), "strip.machines").([]any) {
+		marks[text(m, "name")] = text(m, "mark")
+	}
+	if marks["web-01"] != "x" || marks["edge-01"] != "u" || marks["db-replica-03"] != "n" || marks["mail-01"] != "n" {
+		t.Errorf("the strip of machines: %v", marks)
+	}
+	// A mistyped filter never shows everything.
+	for _, path := range []string{"/scans?stat=failed", "/exceptions?kin=x", "/detections?platfrom=x", "/settings/audit?out=denied", "/findings?verdit=exposed", "/machines?tga=web", "/scans?state=broken", "/findings?sort=size", "/findings?group=owner", "/findings?order=up",
+		"/api/v1/scans?stat=failed", "/api/v1/trend?tga=web", "/api/v1/detections/counts?found=perhaps", "/api/v1/reports?state=ready"} {
+		if a := c.get(path); a.status != 400 {
+			t.Errorf("GET %s: %d", path, a.status)
+		}
+	}
 	for _, q := range []string{"", "?group=machine", "?group=none&sort=priority&columns=verdict&columns=work", "?state=open&state=resolved&kev=false&owner="} {
 		if f := c.want("/findings" + q); at(f, "filter.state") == nil {
 			t.Errorf("/findings%s does not say which states it shows: %v", q, at(f, "filter"))
@@ -598,7 +611,9 @@ func TestEveryRoute(t *testing.T) {
 	c.post("/findings/selection", url.Values{"ids": {id, alpine}, "do": {"owner"}, "next": {"/findings?group=machine"}}, 200, "")
 	c.post("/findings/change", url.Values{"ids": {id, alpine}, "do": {"due"}, "due": {"tomorrow"}}, 400, "")
 	c.example("findings-confirm", "findings-confirm.error")
-	c.post("/findings/selection", url.Values{"all": {"1"}, "filter": {"state=open"}, "do": {"owner"}, "next": {"//evil.example.com/"}}, 200, "")
+	if a = c.post("/findings/selection", url.Values{"all": {"1"}, "filter": {"state=open"}, "do": {"owner"}, "next": {"//evil.example.com/"}}, 200, ""); text(a.data, "form.next") != "/findings" || at(a.data, "preview.findings") == 0.0 {
+		t.Errorf("the page before a change of everything: %s", a.body)
+	}
 	c.post("/findings/change", url.Values{"ids": {id, alpine}, "do": {"owner"}, "owner": {"Platform"}, "next": {"/findings?group=machine"}}, 303, regexp.QuoteMeta("/findings?group=machine"))
 	c.want("/findings/save-filter?page=findings&query=" + url.QueryEscape("kev=true"))
 	c.post("/filters", url.Values{"page": {"findings"}, "query": {"kev=true&sort=due"}}, 400, "")
@@ -838,6 +853,9 @@ func changedHostKey(t *testing.T, c *client, target *fakeSSH, machine string) {
 	target.change()
 	c.post("/machines/"+machine+"/check", url.Values{"do": {"access"}, "next": {"/machines/" + machine}}, 303, "/machines/"+machine)
 	eventually(t, "the refused login", func() bool { return text(c.want("/machines/"+machine), "machine.access.error_kind") == "host_key" })
+	if s := c.want("/scans/" + text(c.want("/api/v1/scans?machine="+machine), "items.0.id")); text(s, "not_checked.0.error_kind") != "host_key" || len(at(s, "checked").([]any)) != 0 || at(s, "changes") != nil {
+		t.Errorf("the page of a refused access check: %v", s)
+	}
 	c.want("/access")
 	c.want("/")
 	page := c.want("/host-keys")
@@ -1167,6 +1185,10 @@ func settingsAndPeople(t *testing.T, c *client, password string) {
 	// The audit log knows about it, and has no secret.
 	if l := c.want("/settings/audit?area=settings&outcome=ok&from=2026-01-01"); at(l, "entries.0") == nil {
 		t.Errorf("the audit log: %v", l)
+	}
+	today := time.Now().UTC().Format(time.DateOnly)
+	if l := c.want("/settings/audit?from=" + today + "&to=" + today); at(l, "total") == 0.0 {
+		t.Error("the last day of the filter is not part of it")
 	}
 	c.want("/settings/audit?q=nothing-like-this")
 	c.example("settings-audit", "settings-audit.empty")

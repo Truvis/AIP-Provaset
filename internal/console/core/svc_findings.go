@@ -81,6 +81,24 @@ func openOnly(f FindingFilter) FindingFilter {
 	return f
 }
 
+// First returns the most urgent findings of many groups.
+func (s *FindingService) First(ctx context.Context, p Principal, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return nil, err
+	}
+	switch {
+	case by != GroupDetection && by != GroupMachine:
+		return nil, Invalidf("group", "Findings are grouped by detection or by machine.")
+	case len(ids) > MaxPageSize || each < 1 || each > MaxPageSize:
+		return nil, Invalidf("ids", "At most %d groups can be read in one call.", MaxPageSize)
+	case len(ids) == 0:
+		return map[string][]Finding{}, nil
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (map[string][]Finding, error) {
+		return r.FirstFindings(ctx, f, by, ids, each)
+	})
+}
+
 func (s *FindingService) Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error) {
 	if err := p.Require(RoleViewer); err != nil {
 		return List[FixGroup]{}, err

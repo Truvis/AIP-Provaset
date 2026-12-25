@@ -2,21 +2,21 @@
  "data": {
   "credentials": [
    {
-    "created_at": "2026-12-25T11:05:14.726Z",
+    "created_at": "2026-12-25T11:52:42.623Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "fingerprint": "SHA256:qu87oDdPRlkngttaQxH20HEfiUHQigqO7mmsG4ZVtxQ",
+    "fingerprint": "SHA256:02HKxmmc3A4HBDsV4O1gepBZH21gBqSbQJPSoPg6HQc",
     "generated": true,
     "has_passphrase": false,
-    "id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "id": "lqrxeubcuc5fwrbqap3obyoyqw",
     "kind": "ssh_key",
     "machines": 0,
     "name": "fleet",
-    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILH40E3j1rK+VnkApxxM5Sz6ULYYWE8YvtVbxlAom44h provaset-fleet"
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILxA2CthRw+m27kW7gV+ZrHFn1W+DbyWbdZUBbnzniKE provaset-fleet"
    }
   ],
   "form": {

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"time"
 
@@ -196,6 +197,19 @@ const (
 	MarkRunning    Mark = 'r'
 	MarkWaiting    Mark = 'w'
 )
+
+func (m Mark) String() string { return string(rune(m)) }
+
+// MarshalText writes the letter, UnmarshalText reads it.
+func (m Mark) MarshalText() ([]byte, error) { return []byte{byte(m)}, nil }
+
+func (m *Mark) UnmarshalText(text []byte) error {
+	if len(text) != 1 {
+		return fmt.Errorf("%q is no mark", text)
+	}
+	*m = Mark(text[0])
+	return nil
+}
 
 // Mark is the letter of the machine. The worst finding decides. A machine that
 // was not read never has the letter of one without findings.

@@ -323,8 +323,8 @@ func (c *Console) announce(ctx context.Context, addr net.Addr) error {
 	case token != "":
 		notice("This console has no user yet. Open %s/setup and enter this one-time setup token:\n  %s", c.cfg.Server.PublicURL, token)
 	}
-	if missing := c.parts.notBuilt(); len(missing) > 0 {
-		c.log.Warn("this build is not complete. These parts answer with an error", "parts", strings.Join(missing, ", "), "routes", len(c.web.NotBuilt()))
+	if parts, pages := c.parts.notBuilt(), c.web.NotBuilt(); len(parts)+len(pages) > 0 {
+		c.log.Warn("this build is not complete. These parts and pages answer with an error", "parts", strings.Join(parts, ", "), "pages", len(pages))
 	}
 	return nil
 }

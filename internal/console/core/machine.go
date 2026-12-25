@@ -295,6 +295,8 @@ type Machines interface {
 	// Mounts lists the names of the offline mounts of the configuration, for
 	// NewMachine.Mount. Needs operator.
 	Mounts(ctx context.Context, p Principal) ([]string, error)
+	// Strip has one letter for each machine that is switched on. Needs viewer.
+	Strip(ctx context.Context, p Principal) (MachineStrip, error)
 	// Health counts machines by what is wrong with them. Needs viewer.
 	Health(ctx context.Context, p Principal) (MachineHealth, error)
 	// Preview says what a selection covers, before something is done to it.
@@ -349,29 +351,65 @@ type MachinePreview struct {
 	Examples []Machine `json:"examples"`
 }
 
-// MarkOf is the letter of a machine in a strip of many: what is known about
-// it now. open has the number of open findings by shown verdict. A machine
-// without a current answer is "not checked", whatever was found before: its
-// last scan failed, is older than FreshDays, or there was none.
-func (m Machine) MarkOf(open map[model.Verdict]int, now time.Time) Mark {
-	if m.LastError != "" || m.LastGoodScanAt.IsZero() || now.Sub(m.LastGoodScanAt) > FreshDays*24*time.Hour {
-		return MarkNotChecked
-	}
-	other := 0
-	for v, n := range open {
-		if v != model.VerdictExposed && v != ExposedByVersion {
-			other += n
-		}
-	}
+// MachineMark is one machine in a strip of many: what is known about it now.
+type MachineMark struct {
+	MachineRef
+	Mark Mark `json:"mark"`
+}
+
+// MachineStrip has a mark for each machine that is switched on, by name.
+type MachineStrip struct {
+	Machines []MachineMark `json:"machines"`
+	// More is how many machines are not in the strip.
+	More int `json:"more"`
+}
+
+// MaxStrip is the largest number of marks in a strip.
+const MaxStrip = 1000
+
+// MachineNow is what decides about the mark of a machine: its last scans, and
+// its open findings.
+type MachineNow struct {
+	MachineRef
+	Failed         bool
+	LastGoodScanAt time.Time
+	Exposed        int
+	ByVersion      int
+	Other          int
+}
+
+// Mark says what is known about the machine. One without a current answer is
+// "not checked", whatever was found before: its last scan failed, the last good
+// one is older than FreshDays, or there was none.
+func (m MachineNow) Mark(now time.Time) Mark {
 	switch {
-	case open[model.VerdictExposed] > 0:
+	case m.Failed || m.LastGoodScanAt.IsZero() || now.Sub(m.LastGoodScanAt) > FreshDays*24*time.Hour:
+		return MarkNotChecked
+	case m.Exposed > 0:
 		return MarkExposed
-	case open[ExposedByVersion] > 0:
+	case m.ByVersion > 0:
 		return MarkByVersion
-	case other > 0:
+	case m.Other > 0:
 		return MarkOther
 	}
 	return MarkNone
+}
+
+// Now sums a machine up. open has the number of its open findings by shown
+// verdict.
+func (m Machine) Now(open map[model.Verdict]int) MachineNow {
+	out := MachineNow{MachineRef: m.Ref(), Failed: m.LastError != "", LastGoodScanAt: m.LastGoodScanAt}
+	for v, n := range open {
+		switch v {
+		case model.VerdictExposed:
+			out.Exposed += n
+		case ExposedByVersion:
+			out.ByVersion += n
+		default:
+			out.Other += n
+		}
+	}
+	return out
 }
 
 // TagCount is a tag with the number of machines that have it.
@@ -406,6 +444,9 @@ type MachineReader interface {
 	SelectedMachines(ctx context.Context, sel MachineSelection) ([]Machine, error)
 	MachineTags(ctx context.Context) ([]TagCount, error)
 	MachineHealth(ctx context.Context) (MachineHealth, error)
+	// MachinesNow returns the machines that are switched on with the numbers of
+	// their open findings, by name, at most limit.
+	MachinesNow(ctx context.Context, limit int) ([]MachineNow, error)
 	AccessResult(ctx context.Context, machineID string) (AccessResult, error)
 }
 

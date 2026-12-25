@@ -290,7 +290,24 @@ func webPages(machines []core.Machine) []webPage {
 			return r.Trend(ctx, f, core.DayOf(now.Add(-time.Duration(days)*24*time.Hour)), core.DayOf(now), core.FreshDays)
 		})}
 	}
+	groups := func(f core.FindingFilter) query {
+		return query{"rows of the groups", plain(func(r core.Reader) (int, error) {
+			page, err := r.FindingsByDetection(ctx, f, core.Page{Limit: 25})
+			if err != nil {
+				return 0, err
+			}
+			var ids []string
+			for _, g := range page.Items {
+				ids = append(ids, g.DetectionID)
+			}
+			first, err := r.FirstFindings(ctx, f, core.GroupDetection, ids, 10)
+			return len(first), err
+		})}
+	}
 	return []webPage{
+		{"findings grouped, with rows", []query{groups(core.FindingFilter{States: open}), counts(core.FindingFilter{States: open})}},
+		{"findings of an owner grouped, with rows", []query{groups(core.FindingFilter{States: open, Owners: []string{"Platform"}})}},
+		{"strip of machines", []query{{"machines now", plain(func(r core.Reader) ([]core.MachineNow, error) { return r.MachinesNow(ctx, core.MaxStrip) })}}},
 		{"dashboard", []query{counts(core.FindingFilter{States: []core.FindingState{core.FindingOpen, core.FindingAccepted}}), fixes(core.FindingFilter{}),
 			{"overdue", plain(func(r core.Reader) (core.FindingTotal, error) {
 				return r.TotalFindings(ctx, core.FindingFilter{Overdue: true}, core.MaxTotal)

@@ -3,19 +3,19 @@
   "form": {
    "by_hand": true,
    "keys": [
-    "bsiftmhacx7gduzq722hax4plv SHA256:IrSeHjvqm4CU4ZLV/EBNgnl4SJsUVq9mtV0onFfjM+g"
+    "lvuqkm7zeogfh7hglapk2uy2xr SHA256:kDyHkBs30FT3sQBnRGHNXpv8vaDJTLQtkkYEYnMHXHM"
    ],
    "reason": ""
   },
   "keys": [
    {
-    "fingerprint": "SHA256:IrSeHjvqm4CU4ZLV/EBNgnl4SJsUVq9mtV0onFfjM+g",
-    "first_seen_at": "2026-12-25T11:05:15.515Z",
-    "id": "bsiftmhacx7gduzq722hax4plv",
-    "key": "AAAAC3NzaC1lZDI1NTE5AAAAIFEDnyMdMoWZA/39csu9nx+w4q0Z26+GedR60Y9Vsbdr",
-    "last_seen_at": "2026-12-25T11:05:15.515Z",
+    "fingerprint": "SHA256:kDyHkBs30FT3sQBnRGHNXpv8vaDJTLQtkkYEYnMHXHM",
+    "first_seen_at": "2026-12-25T11:52:43.671Z",
+    "id": "lvuqkm7zeogfh7hglapk2uy2xr",
+    "key": "AAAAC3NzaC1lZDI1NTE5AAAAIK97O1psdhHmf5qmot32FaStzCo/muZx4ORskgmmI4J8",
+    "last_seen_at": "2026-12-25T11:52:43.671Z",
     "machine": {
-     "id": "jvfoof7slrmj6v33d2veosqrdl",
+     "id": "kqyvxn6coxl774tuvm5rxrke6c",
      "name": "db-replica-03"
     },
     "state": "pending",

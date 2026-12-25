@@ -3,14 +3,14 @@
   "account": {
    "codes_required": false,
    "user": {
-    "created_at": "2026-12-25T11:05:14.716Z",
+    "created_at": "2026-12-25T11:52:42.611Z",
     "disabled": false,
     "display_name": "Anna Example",
-    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
-    "last_login_at": "2026-12-25T11:05:25.17Z",
+    "id": "z3bfb6pbadhoaftwokx2tnij4s",
+    "last_login_at": "2026-12-25T11:52:54.89Z",
     "must_change_password": false,
     "name": "anna",
-    "password_changed_at": "2026-12-25T11:05:25.09Z",
+    "password_changed_at": "2026-12-25T11:52:54.715Z",
     "recovery_codes_left": 0,
     "roles": [
      "admin"
@@ -22,11 +22,11 @@
   "sessions": [
    {
     "address": "127.0.0.1",
-    "created_at": "2026-12-25T11:05:25.09Z",
+    "created_at": "2026-12-25T11:52:54.715Z",
     "current": true,
-    "expires_at": "2026-12-25T11:35:25.09Z",
-    "id": "nns2sfu23fafiw3brds2yz434i",
-    "last_seen_at": "2026-12-25T11:05:25.09Z",
+    "expires_at": "2026-12-25T12:22:54.715Z",
+    "id": "hvoffjknbf32wxhw4iv5lkd3ze",
+    "last_seen_at": "2026-12-25T11:52:54.715Z",
     "user_agent": "Go-http-client/2.0"
    }
   ]

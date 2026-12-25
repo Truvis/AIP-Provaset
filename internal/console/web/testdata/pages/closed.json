@@ -35,10 +35,10 @@
   "findings": [
    {
     "basis": "precondition_false",
-    "closed_at": "2026-12-25T11:05:15.071Z",
+    "closed_at": "2026-12-25T11:52:43.166Z",
     "detection_id": "CVE-2025-26465",
     "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
-    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "first_seen_at": "2026-12-25T11:52:42.809Z",
     "fix": {
      "distro": "debian",
      "ecosystem": "deb",
@@ -47,17 +47,17 @@
      "release": "12"
     },
     "fixed_version": "1:9.2p1-2+deb12u5",
-    "id": "qndk7n6ya6yh567ijqpdnzokdt",
+    "id": "jyjzhvnr3cdw37afpavti3ejgi",
     "installed_version": "1:9.2p1-2+deb12u2",
     "kev": false,
-    "last_scan_id": "agoa4pjef54m43xyzoet3av7aw",
-    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "last_scan_id": "z47w2eldbga64dnjf6cllwhwfb",
+    "last_seen_at": "2026-12-25T11:52:42.809Z",
     "machine": {
-     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "id": "rfn7vdlyn2rnj5titx4dx3ityy",
      "name": "web-01"
     },
     "not_checked": false,
-    "opened_at": "2026-12-25T11:05:14.848Z",
+    "opened_at": "2026-12-25T11:52:42.809Z",
     "origin": "detection",
     "owner": "Platform",
     "package": "openssh-server",
@@ -76,12 +76,12 @@
    },
    {
     "basis": "condition_met",
-    "closed_at": "2026-12-25T11:05:15.071Z",
+    "closed_at": "2026-12-25T11:52:43.166Z",
     "detection_id": "CVE-2024-6387",
     "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
     "due_at": "2027-04-01T23:59:59Z",
     "due_rule": "person",
-    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "first_seen_at": "2026-12-25T11:52:42.809Z",
     "fix": {
      "distro": "debian",
      "ecosystem": "deb",
@@ -90,17 +90,17 @@
      "release": "12"
     },
     "fixed_version": "1:9.2p1-2+deb12u3",
-    "id": "uxja5ba4izpqxs7o7d56xpp7cg",
+    "id": "ucuoiw4hiepo6mosc462p5yd7f",
     "installed_version": "1:9.2p1-2+deb12u2",
     "kev": false,
-    "last_scan_id": "agoa4pjef54m43xyzoet3av7aw",
-    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "last_scan_id": "z47w2eldbga64dnjf6cllwhwfb",
+    "last_seen_at": "2026-12-25T11:52:42.809Z",
     "machine": {
-     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "id": "rfn7vdlyn2rnj5titx4dx3ityy",
      "name": "web-01"
     },
     "not_checked": false,
-    "opened_at": "2026-12-25T11:05:14.848Z",
+    "opened_at": "2026-12-25T11:52:42.809Z",
     "origin": "detection",
     "owner": "Platform",
     "package": "openssh-server",

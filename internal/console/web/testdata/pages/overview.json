@@ -7,7 +7,7 @@
     {
      "error_kind": "host_key",
      "machines": 1,
-     "since": "2026-12-25T11:05:15.517Z"
+     "since": "2026-12-25T11:52:43.681Z"
     }
    ],
    "never": 0,
@@ -18,37 +18,37 @@
     {
      "fact": "listeners",
      "machines": 1,
-     "since": "2026-12-25T11:05:14.848Z"
+     "since": "2026-12-25T11:52:42.809Z"
     },
     {
      "fact": "proc.sshd",
      "machines": 1,
-     "since": "2026-12-25T11:05:14.84Z"
+     "since": "2026-12-25T11:52:42.834Z"
     },
     {
      "fact": "unit.cups-browsed.service.active",
      "machines": 1,
-     "since": "2026-12-25T11:05:14.848Z"
+     "since": "2026-12-25T11:52:42.809Z"
     },
     {
      "fact": "unit.ssh.service.active",
      "machines": 1,
-     "since": "2026-12-25T11:05:14.84Z"
+     "since": "2026-12-25T11:52:42.834Z"
     },
     {
      "fact": "unit.ssh.socket.active",
      "machines": 1,
-     "since": "2026-12-25T11:05:14.84Z"
+     "since": "2026-12-25T11:52:42.834Z"
     },
     {
      "fact": "unit.sshd.service.active",
      "machines": 1,
-     "since": "2026-12-25T11:05:14.84Z"
+     "since": "2026-12-25T11:52:42.834Z"
     },
     {
      "fact": "unit.sshd.socket.active",
      "machines": 1,
-     "since": "2026-12-25T11:05:14.84Z"
+     "since": "2026-12-25T11:52:42.834Z"
     }
    ]
   },
@@ -61,8 +61,8 @@
     "content_version": 1,
     "detections_loaded": 7,
     "detections_skipped": [],
-    "expires_at": "2027-01-08T11:05:14.410034566Z",
-    "generated_at": "2026-12-25T10:05:14.410034299Z",
+    "expires_at": "2027-01-08T11:52:42.042350786Z",
+    "generated_at": "2026-12-25T10:52:42.042349924Z",
     "key_id": "test-1",
     "source": "/data/content",
     "stale": false,
@@ -70,14 +70,14 @@
    },
    "keys": [
     {
-     "fingerprint": "SHA256:gfvbi4hU0Kv4AQwtaDZsHvvqpROMGnYFW7ImQl5b6xk",
+     "fingerprint": "SHA256:XCOY1TSU939DxUNLQhhSGayPyJ6kvUiNiAU6+2nzkNE",
      "id": "test-1"
     }
    ],
-   "last_attempt_at": "2026-12-25T11:05:14.617500924Z",
+   "last_attempt_at": "2026-12-25T11:52:42.438351173Z",
    "loading": false,
-   "next_pull_at": "2026-12-25T12:09:36.22811704Z",
-   "pulled_at": "2026-12-25T11:05:14.472224811Z",
+   "next_pull_at": "2026-12-25T12:58:22.956815842Z",
+   "pulled_at": "2026-12-25T11:52:42.231607769Z",
    "refused": false,
    "revoked": [],
    "source": "/data/content"
@@ -160,7 +160,7 @@
   "issues": [
    {
     "machine": {
-     "id": "jvfoof7slrmj6v33d2veosqrdl",
+     "id": "kqyvxn6coxl774tuvm5rxrke6c",
      "name": "db-replica-03"
     },
     "reason": "It shows another host key than the approved one"
@@ -179,24 +179,26 @@
   "other": 2,
   "overdue": 0,
   "running": [],
-  "strip": [
-   {
-    "id": "jvfoof7slrmj6v33d2veosqrdl",
-    "mark": "n",
-    "name": "db-replica-03"
-   },
-   {
-    "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
-    "mark": "u",
-    "name": "edge-01"
-   },
-   {
-    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
-    "mark": "x",
-    "name": "web-01"
-   }
-  ],
-  "strip_more": 0,
+  "strip": {
+   "machines": [
+    {
+     "id": "kqyvxn6coxl774tuvm5rxrke6c",
+     "mark": "n",
+     "name": "db-replica-03"
+    },
+    {
+     "id": "xyc4x73jbarlatsojjgzyd5y7a",
+     "mark": "u",
+     "name": "edge-01"
+    },
+    {
+     "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+     "mark": "x",
+     "name": "web-01"
+    }
+   ],
+   "more": 0
+  },
   "trend": [
    {
     "accepted": 0,

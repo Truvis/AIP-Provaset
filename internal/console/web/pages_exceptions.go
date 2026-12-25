@@ -414,30 +414,18 @@ type OverviewPage struct {
 	Accepted    int               `json:"accepted"`
 	FalseAlarms int               `json:"false_alarms"`
 	Trend       []core.TrendPoint `json:"trend"`
-	// Strip has one letter for each machine that is switched on, by name:
-	// see core.Mark. It has the first 1000. StripMore is how many more there
-	// are.
-	Strip     []MachineMark `json:"strip"`
-	StripMore int           `json:"strip_more"`
+	// Strip has one letter for each machine that is switched on, by name.
+	Strip core.MachineStrip `json:"strip"`
 }
 
-// MachineMark is one machine of the strip.
-type MachineMark struct {
-	core.MachineRef
-	Mark string `json:"mark"`
-}
-
-const (
-	trendDays = 30
-	stripSize = 1000
-)
+const trendDays = 30
 
 func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 	o, err := s.opts.Services.Dashboard.Overview(r.Context(), r.Principal)
 	if err != nil {
 		return err
 	}
-	data := OverviewPage{Overview: o, Strip: []MachineMark{}}
+	data := OverviewPage{Overview: o}
 	for _, c := range o.Counts {
 		switch {
 		case c.Status == core.FindingAccepted:
@@ -463,25 +451,9 @@ func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 	if data.Trend, err = s.opts.Services.Dashboard.Trend(r.Context(), r.Principal, core.SpanFilter{}, core.DayOf(r.Now.AddDate(0, 0, 1-trendDays)), to); err != nil {
 		return err
 	}
-	yes := true
-	page := core.Page{Limit: core.MaxPageSize}
-	for len(data.Strip) < stripSize {
-		list, err := s.opts.Services.Machines.List(r.Context(), r.Principal, core.MachineFilter{Enabled: &yes}, core.SortMachineName, core.Ascending, page)
-		if err != nil {
-			return err
-		}
-		rows, err := s.machineRows(r, list.Items)
-		if err != nil {
-			return err
-		}
-		for _, m := range rows {
-			data.Strip = append(data.Strip, MachineMark{m.Machine.Ref(), m.Mark})
-		}
-		if page.Cursor = list.Next; page.Cursor == "" {
-			break
-		}
+	if data.Strip, err = s.opts.Services.Machines.Strip(r.Context(), r.Principal); err != nil {
+		return err
 	}
-	data.StripMore = max(0, o.Machines.Enabled-len(data.Strip))
 	return s.Render(w, r, http.StatusOK, "overview", overviewTitle(data), data)
 }
 

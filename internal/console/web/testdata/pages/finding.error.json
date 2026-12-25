@@ -1404,7 +1404,7 @@
    "basis": "condition_met",
    "detection_id": "CVE-2024-6387",
    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-   "first_seen_at": "2026-12-25T11:05:14.848Z",
+   "first_seen_at": "2026-12-25T11:52:42.809Z",
    "fix": {
     "distro": "debian",
     "ecosystem": "deb",
@@ -1413,17 +1413,17 @@
     "release": "12"
    },
    "fixed_version": "1:9.2p1-2+deb12u3",
-   "id": "uxja5ba4izpqxs7o7d56xpp7cg",
+   "id": "ucuoiw4hiepo6mosc462p5yd7f",
    "installed_version": "1:9.2p1-2+deb12u2",
    "kev": false,
-   "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
-   "last_seen_at": "2026-12-25T11:05:14.848Z",
+   "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
+   "last_seen_at": "2026-12-25T11:52:42.809Z",
    "machine": {
-    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+    "id": "rfn7vdlyn2rnj5titx4dx3ityy",
     "name": "web-01"
    },
    "not_checked": false,
-   "opened_at": "2026-12-25T11:05:14.848Z",
+   "opened_at": "2026-12-25T11:52:42.809Z",
    "origin": "detection",
    "owner": "Platform",
    "package": "openssh-server",
@@ -1458,13 +1458,13 @@
      "state": "open",
      "verdict": "exposed"
     },
-    "at": "2026-12-25T11:05:14.848Z",
+    "at": "2026-12-25T11:52:42.809Z",
     "cause": "machine",
     "content_version": 1,
-    "finding_id": "uxja5ba4izpqxs7o7d56xpp7cg",
+    "finding_id": "ucuoiw4hiepo6mosc462p5yd7f",
     "kind": "opened",
     "reason": "first_scan",
-    "scan_id": "6doaltfgrnany5pkfgmea4kj6a"
+    "scan_id": "yvldtrg7it6lu7hrydlb4osrya"
    }
   ],
   "machine": {
@@ -1477,7 +1477,7 @@
      "kv"
     ],
     "level": "reduced",
-    "since": "2026-12-25T11:05:14.848Z",
+    "since": "2026-12-25T11:52:42.809Z",
     "unknown": [
      "listeners",
      "proc.sshd",
@@ -1488,21 +1488,21 @@
      "unit.sshd.socket.active"
     ]
    },
-   "created_at": "2026-12-25T11:05:14.81Z",
+   "created_at": "2026-12-25T11:52:42.749Z",
    "created_by": {
     "display_name": "Anna Example",
-    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "id": "z3bfb6pbadhoaftwokx2tnij4s",
     "kind": "user",
     "name": "anna"
    },
    "enabled": true,
    "host_key": "none",
-   "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+   "id": "rfn7vdlyn2rnj5titx4dx3ityy",
    "importance": "normal",
    "internet": "yes",
    "kind": "rootfs",
-   "last_good_scan_at": "2026-12-25T11:05:14.848Z",
-   "last_scan_at": "2026-12-25T11:05:14.848Z",
+   "last_good_scan_at": "2026-12-25T11:52:42.809Z",
+   "last_scan_at": "2026-12-25T11:52:42.809Z",
    "name": "web-01",
    "os": "Debian GNU/Linux 12 (bookworm)",
    "owner": "Platform",

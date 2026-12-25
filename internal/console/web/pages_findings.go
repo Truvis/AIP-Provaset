@@ -103,16 +103,18 @@ func (s *Server) fix(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	data.Next = next(r, machines.Next)
+	ids := make([]string, len(machines.Items))
+	for i, m := range machines.Items {
+		ids[i] = m.Machine.ID
+	}
+	worst, err := findings.First(r.Context(), r.Principal, f, core.GroupMachine, ids, 1)
+	if err != nil {
+		return err
+	}
 	for _, m := range machines.Items {
-		one := f
-		one.Machines = []string{m.Machine.ID}
-		worst, err := findings.List(r.Context(), r.Principal, one, core.SortFindingUrgency, core.Descending, core.Page{Limit: 1})
-		if err != nil {
-			return err
-		}
 		row := FixMachine{MachineGroup: m}
-		if len(worst.Items) > 0 {
-			row.Worst = worst.Items[0]
+		if list := worst[m.Machine.ID]; len(list) > 0 {
+			row.Worst = list[0]
 		}
 		data.Machines = append(data.Machines, row)
 	}
@@ -122,7 +124,8 @@ func (s *Server) fix(w http.ResponseWriter, r *Request) error {
 // FindingsPage is the list of findings. Without a state in the address it
 // shows open ones, and Filter then says so. Group is "detection" (the usual
 // one), "machine" or "none". Groups is set for the first two, Findings for the
-// last.
+// last. Sort and Desc are for the group "none": in a group the most urgent
+// finding is the first one.
 type FindingsPage struct {
 	Filter   Query               `json:"filter"`
 	Group    string              `json:"group"`
@@ -207,30 +210,32 @@ func (s *Server) findings(w http.ResponseWriter, r *Request) error {
 		if err != nil {
 			return err
 		}
-		data.Groups, data.Next = []FindingGroup{}, next(r, list.Next)
-		for _, d := range list.Items {
+		data.Next = next(r, list.Next)
+		ids := make([]string, len(list.Items))
+		groups := make([]FindingGroup, len(list.Items))
+		for i, d := range list.Items {
 			one := f
 			one.DetectionID = d.DetectionID
-			g := FindingGroup{Detection: &d}
-			if err := s.fillGroup(r, &g, one, data.Sort, order); err != nil {
-				return err
-			}
-			data.Groups = append(data.Groups, g)
+			ids[i], groups[i] = d.DetectionID, FindingGroup{Detection: &d, Filter: core.EncodeFindingFilter(one).Encode()}
+		}
+		if data.Groups, err = s.fillGroups(r, f, core.GroupDetection, ids, groups); err != nil {
+			return err
 		}
 	case "machine":
 		list, err := findings.ByMachine(r.Context(), r.Principal, f, page)
 		if err != nil {
 			return err
 		}
-		data.Groups, data.Next = []FindingGroup{}, next(r, list.Next)
-		for _, m := range list.Items {
+		data.Next = next(r, list.Next)
+		ids := make([]string, len(list.Items))
+		groups := make([]FindingGroup, len(list.Items))
+		for i, m := range list.Items {
 			one := f
 			one.Machines = []string{m.Machine.ID}
-			g := FindingGroup{Machine: &m}
-			if err := s.fillGroup(r, &g, one, data.Sort, order); err != nil {
-				return err
-			}
-			data.Groups = append(data.Groups, g)
+			ids[i], groups[i] = m.Machine.ID, FindingGroup{Machine: &m, Filter: core.EncodeFindingFilter(one).Encode()}
+		}
+		if data.Groups, err = s.fillGroups(r, f, core.GroupMachine, ids, groups); err != nil {
+			return err
 		}
 	}
 	if data.Counts, err = findings.Count(r.Context(), r.Principal, f); err != nil {
@@ -245,24 +250,29 @@ func (s *Server) findings(w http.ResponseWriter, r *Request) error {
 	return s.Render(w, r, http.StatusOK, "findings", "Findings", data)
 }
 
-func (s *Server) fillGroup(r *Request, g *FindingGroup, f core.FindingFilter, sort core.FindingSort, order core.Order) error {
-	g.Filter = core.EncodeFindingFilter(f).Encode()
-	list, err := s.opts.Services.Findings.List(r.Context(), r.Principal, f, sort, order, core.Page{Limit: findingsOfGroup})
+// fillGroups adds the first findings to each group, all of them with one
+// question to the store.
+func (s *Server) fillGroups(r *Request, f core.FindingFilter, by core.FindingGroup, ids []string, groups []FindingGroup) ([]FindingGroup, error) {
+	first, err := s.opts.Services.Findings.First(r.Context(), r.Principal, f, by, ids, findingsOfGroup)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	g.Findings = list.Items
-	verdicts := map[model.Verdict]int{}
-	if g.Detection != nil {
-		verdicts = g.Detection.Verdicts
-	} else if g.Machine != nil {
-		verdicts = g.Machine.Verdicts
+	for i, id := range ids {
+		g := &groups[i]
+		if g.Findings = first[id]; g.Findings == nil {
+			g.Findings = []core.Finding{}
+		}
+		n := 0
+		if g.Detection != nil {
+			for _, x := range g.Detection.Verdicts {
+				n += x
+			}
+		} else {
+			n = g.Machine.Findings
+		}
+		g.More = max(0, n-len(g.Findings))
 	}
-	for _, n := range verdicts {
-		g.More += n
-	}
-	g.More = max(0, g.More-len(g.Findings))
-	return nil
+	return groups, nil
 }
 
 // ClosedPage lists findings that a scan closed, the last one first. Not

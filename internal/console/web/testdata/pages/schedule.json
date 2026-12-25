@@ -27,25 +27,25 @@
     "access": {
      "error_kind": "host_key",
      "level": "none",
-     "since": "2026-12-25T11:05:15.612Z"
+     "since": "2026-12-25T11:52:43.81Z"
     },
-    "created_at": "2026-12-25T11:05:15.597Z",
+    "created_at": "2026-12-25T11:52:43.784Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
     "credential_name": "fleet",
     "enabled": true,
     "host_key": "approved",
-    "id": "36oqfkmuuj72f7hwpgz3wgdr2k",
+    "id": "pugmbsqxkbrkl3a6qbruhbicob",
     "importance": "high",
     "internet": "no",
     "kind": "ssh",
     "last_error": "The machine shows another host key than the approved one. It may have been reinstalled, or somebody is in between.",
-    "last_scan_at": "2026-12-25T11:05:15.612Z",
+    "last_scan_at": "2026-12-25T11:52:43.81Z",
     "name": "db-replica-03",
     "owner": "Data",
     "tags": [
@@ -64,7 +64,7 @@
       "sshd"
      ],
      "level": "reduced",
-     "since": "2026-12-25T11:05:14.84Z",
+     "since": "2026-12-25T11:52:42.834Z",
      "unknown": [
       "proc.sshd",
       "unit.ssh.service.active",
@@ -73,21 +73,21 @@
       "unit.sshd.socket.active"
      ]
     },
-    "created_at": "2026-12-25T11:05:14.816Z",
+    "created_at": "2026-12-25T11:52:42.757Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+    "id": "xyc4x73jbarlatsojjgzyd5y7a",
     "importance": "normal",
     "internet": "yes",
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:05:15.308Z",
-    "last_scan_at": "2026-12-25T11:05:15.308Z",
+    "last_good_scan_at": "2026-12-25T11:52:43.423Z",
+    "last_scan_at": "2026-12-25T11:52:43.423Z",
     "name": "edge-01",
     "os": "Alpine Linux v3.19",
     "owner": "Platform",
@@ -106,27 +106,27 @@
       "kv"
      ],
      "level": "reduced",
-     "since": "2026-12-25T11:05:14.848Z",
+     "since": "2026-12-25T11:52:42.809Z",
      "unknown": [
       "listeners",
       "unit.cups-browsed.service.active"
      ]
     },
-    "created_at": "2026-12-25T11:05:14.81Z",
+    "created_at": "2026-12-25T11:52:42.749Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+    "id": "rfn7vdlyn2rnj5titx4dx3ityy",
     "importance": "high",
     "internet": "yes",
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:05:15.31Z",
-    "last_scan_at": "2026-12-25T11:05:15.31Z",
+    "last_good_scan_at": "2026-12-25T11:52:43.438Z",
+    "last_scan_at": "2026-12-25T11:52:43.438Z",
     "name": "web-01",
     "notes": "in the first rack",
     "os": "Debian GNU/Linux 12 (bookworm)",
@@ -159,15 +159,15 @@
     ],
     "zone": "Europe/Berlin"
    },
-   "created_at": "2026-12-25T11:05:15.672Z",
+   "created_at": "2026-12-25T11:52:43.865Z",
    "created_by": {
     "display_name": "Anna Example",
-    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "id": "z3bfb6pbadhoaftwokx2tnij4s",
     "kind": "user",
     "name": "anna"
    },
    "enabled": true,
-   "id": "3d67ik3slmwya36aaml3tizz47",
+   "id": "56owi6rqljfvcaayqppxql44iz",
    "latest_start": {
     "hour": 6,
     "minute": 0

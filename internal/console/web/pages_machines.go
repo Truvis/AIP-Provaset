@@ -21,7 +21,7 @@ type MachineRow struct {
 	KEV      int                   `json:"kev"`
 	Verdicts map[model.Verdict]int `json:"verdicts"`
 	Priority model.Level           `json:"priority,omitempty"`
-	Mark     string                `json:"mark"`
+	Mark     core.Mark             `json:"mark"`
 }
 
 // machineRows adds the open findings to a page of machines.
@@ -54,7 +54,7 @@ func (s *Server) machineRows(r *Request, machines []core.Machine) ([]MachineRow,
 		if g.Verdicts == nil {
 			g.Verdicts = map[model.Verdict]int{}
 		}
-		out[i] = MachineRow{Machine: m, Open: g.Findings, KEV: g.KEV, Verdicts: g.Verdicts, Priority: g.Priority, Mark: string(rune(m.MarkOf(g.Verdicts, r.Now)))}
+		out[i] = MachineRow{Machine: m, Open: g.Findings, KEV: g.KEV, Verdicts: g.Verdicts, Priority: g.Priority, Mark: m.Now(g.Verdicts).Mark(r.Now)}
 	}
 	return out, nil
 }

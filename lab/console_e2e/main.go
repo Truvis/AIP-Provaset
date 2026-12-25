@@ -404,7 +404,7 @@ func (r *run) scan() {
 	}
 	check(found, "no update for openssh: %v", fixes)
 	overview := r.admin.get("/")
-	check(number(overview, "exposed") >= 2 && at(overview, "clean") == false && len(list(overview, "strip")) == 2 && text(overview, "strip.0.mark") == "x", "the overview: %v", at(overview, "strip"))
+	check(number(overview, "exposed") >= 2 && at(overview, "clean") == false && len(list(overview, "strip.machines")) == 2 && text(overview, "strip.machines.0.mark") == "x", "the overview: %v", at(overview, "strip"))
 	a := r.api.do("GET", "/api/v1/findings/export?state=open&columns=machine,detection_id,verdict", "", nil)
 	rows, _ := strconv.Atoi(a.header.Get("Provaset-Rows"))
 	check(rows > 0 && strings.Count(string(a.body), "\n") == rows+1, "the export says %d rows: %s", rows, a.body)
@@ -446,7 +446,7 @@ func (r *run) stopped() {
 	check(text(m, "last_error") != "" && text(m, "access.error_kind") == "unreachable" && text(m, "last_good_scan_at") != "", "the machine: %v", m)
 	groups := fmt.Sprint(at(r.admin.get("/access"), "groups"))
 	check(strings.Contains(groups, "unreachable") && strings.Contains(groups, r.stays.id), "the access page: %s", groups)
-	strip := fmt.Sprint(at(r.admin.get("/"), "strip"))
+	strip := fmt.Sprint(at(r.admin.get("/"), "strip.machines"))
 	check(strings.Contains(strip, "mark:n"), "the overview shows a machine that is off as checked: %s", strip)
 	r.hook.expect("machine.unreachable")
 }
@@ -593,6 +593,7 @@ func (r *run) slowScan() string {
 		p := r.api.get("/api/v1/scans/" + id + "/progress")
 		return text(p, "state") == "running" && number(p, "done") == 1 && number(p, "counts.running") == 1
 	})
+	check(text(r.admin.get("/machines/"+r.stays.id), "checking") == id, "the page of a machine does not say that it is being checked")
 	return id
 }
 

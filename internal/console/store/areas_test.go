@@ -1126,6 +1126,38 @@ func TestFindingGroups(t *testing.T) {
 		return err
 	}), core.CodeNotFound)
 
+	// The first findings of many groups are those that a list of each group
+	// has, for filters that a small index can answer and for others.
+	for name, f := range map[string]core.FindingFilter{"open": open, "every state": {}, "resolved": {States: []core.FindingState{core.FindingResolved}}, "text": {Query: "openssl"}, "one machine": {Machines: []string{b.ID}},
+		"no owner": {States: []core.FindingState{core.FindingOpen}, NoOwner: true}, "one fix": {States: []core.FindingState{core.FindingOpen}, FixKey: x.Fix.Key()}, "known exploited": {States: []core.FindingState{core.FindingOpen}, KEV: new(bool)}} {
+		for by, ids := range map[core.FindingGroup][]string{core.GroupMachine: {a.ID, b.ID, core.NewID()}, core.GroupDetection: {"CVE-1", "CVE-2", "CVE-3", "CVE-4", "CVE-5", "CVE-6"}} {
+			for _, each := range []int{1, 2, 10} {
+				want := map[string][]core.Finding{}
+				for _, id := range ids {
+					one := f
+					if by == core.GroupDetection {
+						one.DetectionID = id
+					} else if len(f.Machines) > 0 && !slices.Contains(f.Machines, id) {
+						continue
+					} else {
+						one.Machines = []string{id}
+					}
+					if list := get(t, s, func(r core.Reader) (core.List[core.Finding], error) {
+						return r.Findings(ctx, one, core.SortFindingUrgency, core.Descending, core.Page{Limit: each})
+					}); len(list.Items) > 0 {
+						want[id] = list.Items
+					}
+				}
+				same(t, fmt.Sprintf("the first %d of each %s, %s", each, by, name), get(t, s, func(r core.Reader) (map[string][]core.Finding, error) {
+					return r.FirstFindings(ctx, f, by, ids, each)
+				}), want)
+			}
+		}
+	}
+	same(t, "machines now", get(t, s, func(r core.Reader) ([]core.MachineNow, error) { return r.MachinesNow(ctx, 10) }), []core.MachineNow{
+		{MachineRef: a.Ref(), LastGoodScanAt: a.LastGoodScanAt, Exposed: 1, Other: 2}, {MachineRef: b.Ref(), LastGoodScanAt: b.LastGoodScanAt, Exposed: 1, Other: 2}})
+	same(t, "one machine now", len(get(t, s, func(r core.Reader) ([]core.MachineNow, error) { return r.MachinesNow(ctx, 1) })), 1)
+
 	same(t, "open by detection", get(t, s, func(r core.Reader) (map[string]int, error) {
 		return r.OpenByDetection(ctx, []string{"CVE-1", "CVE-3", "CVE-5", "CVE-6"})
 	}), map[string]int{"CVE-1": 2, "CVE-3": 1})

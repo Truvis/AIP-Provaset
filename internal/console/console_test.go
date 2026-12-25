@@ -99,7 +99,7 @@ func run(t *testing.T, cfg *Config, change func(*parts)) *running {
 		case <-time.After(10 * time.Second):
 		}
 	})
-	for range 200 {
+	for range 6000 { // a large database needs some seconds after a copy
 		if resp, err := r.get("/healthz"); err == nil {
 			resp.Body.Close()
 			return r
@@ -174,7 +174,7 @@ func TestServe(t *testing.T) {
 	if n := r.notice.String(); !strings.Contains(n, "Provaset") || !strings.Contains(n, "https://localhost:8443") || !strings.Contains(n, fingerprint(*r.cert)) {
 		t.Errorf("notice: %s", n)
 	}
-	if missing := r.parts.notBuilt(); strings.Contains(r.log.String(), "this build is not complete") != (len(missing) > 0) {
+	if missing := append(r.parts.notBuilt(), r.web.NotBuilt()...); strings.Contains(r.log.String(), "this build is not complete") != (len(missing) > 0) {
 		t.Errorf("the log does not say the truth about the missing parts %v", missing)
 	}
 

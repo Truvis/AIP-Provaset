@@ -19,8 +19,8 @@
     "content_version": 1,
     "detections_loaded": 7,
     "detections_skipped": [],
-    "expires_at": "2027-01-08T11:05:14.410034566Z",
-    "generated_at": "2026-12-25T10:05:14.410034299Z",
+    "expires_at": "2027-01-08T11:52:42.042350786Z",
+    "generated_at": "2026-12-25T10:52:42.042349924Z",
     "key_id": "test-1",
     "source": "/data/content",
     "stale": false,
@@ -28,14 +28,14 @@
    },
    "keys": [
     {
-     "fingerprint": "SHA256:gfvbi4hU0Kv4AQwtaDZsHvvqpROMGnYFW7ImQl5b6xk",
+     "fingerprint": "SHA256:XCOY1TSU939DxUNLQhhSGayPyJ6kvUiNiAU6+2nzkNE",
      "id": "test-1"
     }
    ],
-   "last_attempt_at": "2026-12-25T11:05:14.617500924Z",
+   "last_attempt_at": "2026-12-25T11:52:42.438351173Z",
    "loading": false,
-   "next_pull_at": "2026-12-25T12:09:36.22811704Z",
-   "pulled_at": "2026-12-25T11:05:14.472224811Z",
+   "next_pull_at": "2026-12-25T12:58:22.956815842Z",
+   "pulled_at": "2026-12-25T11:52:42.231607769Z",
    "refused": false,
    "revoked": [],
    "source": "/data/content"
@@ -60,8 +60,10 @@
   "other": 0,
   "overdue": 0,
   "running": [],
-  "strip": [],
-  "strip_more": 0,
+  "strip": {
+   "machines": [],
+   "more": 0
+  },
   "trend": [
    {
     "accepted": 0,

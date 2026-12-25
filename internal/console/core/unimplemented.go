@@ -419,6 +419,11 @@ func (UnimplementedFindings) ByMachine(context.Context, Principal, FindingFilter
 	return
 }
 
+func (UnimplementedFindings) First(context.Context, Principal, FindingFilter, FindingGroup, []string, int) (_ map[string][]Finding, err error) {
+	err = NotImplemented("Findings.First")
+	return
+}
+
 func (UnimplementedFindings) Fixes(context.Context, Principal, FindingFilter, Page) (_ List[FixGroup], err error) {
 	err = NotImplemented("Findings.Fixes")
 	return
@@ -563,6 +568,11 @@ func (UnimplementedMachines) Update(context.Context, Principal, string, MachineC
 
 func (UnimplementedMachines) Mounts(context.Context, Principal) (_ []string, err error) {
 	err = NotImplemented("Machines.Mounts")
+	return
+}
+
+func (UnimplementedMachines) Strip(context.Context, Principal) (_ MachineStrip, err error) {
+	err = NotImplemented("Machines.Strip")
 	return
 }
 

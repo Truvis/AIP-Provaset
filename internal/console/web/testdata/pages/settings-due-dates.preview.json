@@ -25,13 +25,13 @@
    "earlier": 0,
    "examples": [
     {
-     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_at": "2027-01-01T11:52:43.147385224Z",
      "due_rule": "High, reachable from the internet",
      "finding": {
       "basis": "exposure_unknown",
       "detection_id": "CVE-2024-6387",
       "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-      "first_seen_at": "2026-12-25T11:05:14.84Z",
+      "first_seen_at": "2026-12-25T11:52:42.834Z",
       "fix": {
        "distro": "alpine",
        "ecosystem": "apk",
@@ -40,20 +40,20 @@
        "release": "3.19"
       },
       "fixed_version": "9.6_p1-r1",
-      "id": "n2dml6d3ublds3k7ci44yrax6u",
+      "id": "xgqhiyyysgynsvqzcfktvqgrc2",
       "installed_version": "9.6_p1-r0",
       "kev": false,
-      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
-      "last_seen_at": "2026-12-25T11:05:14.84Z",
+      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
+      "last_seen_at": "2026-12-25T11:52:42.834Z",
       "machine": {
-       "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+       "id": "xyc4x73jbarlatsojjgzyd5y7a",
        "name": "edge-01"
       },
       "missing_facts": [
        "proc.sshd"
       ],
       "not_checked": false,
-      "opened_at": "2026-12-25T11:05:14.84Z",
+      "opened_at": "2026-12-25T11:52:42.834Z",
       "origin": "detection",
       "owner": "Platform",
       "package": "openssh-server",
@@ -72,27 +72,27 @@
      }
     },
     {
-     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_at": "2027-01-01T11:52:43.147385224Z",
      "due_rule": "High, reachable from the internet",
      "finding": {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2023-4911",
       "detection_sha256": "2e8a60515bd3878e3025ed6373c4ba314f2a0a9d44f83b4986e4c3cf3cf47fc5",
-      "first_seen_at": "2026-12-25T11:05:14.863Z",
+      "first_seen_at": "2026-12-25T11:52:42.856Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "5wyqt5feqrkhb2v7nnavbkiazf",
+      "id": "rzffjsdx5kvwjsgjsykhw4ghd6",
       "installed_version": "2.34-100.el9_4.2",
       "kev": true,
-      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
-      "last_seen_at": "2026-12-25T11:05:14.863Z",
+      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
+      "last_seen_at": "2026-12-25T11:52:42.856Z",
       "machine": {
-       "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+       "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
        "name": "build-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:05:14.863Z",
+      "opened_at": "2026-12-25T11:52:42.856Z",
       "origin": "detection",
       "owner": "Build",
       "package": "glibc",
@@ -111,27 +111,27 @@
      }
     },
     {
-     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_at": "2027-01-01T11:52:43.147385224Z",
      "due_rule": "High, reachable from the internet",
      "finding": {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2021-23017",
       "detection_sha256": "ad6ed474f9ba6b96425d2d634616498fc9c99917c29c40efe96217607fe76018",
-      "first_seen_at": "2026-12-25T11:05:14.863Z",
+      "first_seen_at": "2026-12-25T11:52:42.856Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "mzi4s7drzklyipbkl7kqajivl2",
+      "id": "mlhxdnz4w2qm2tt6tjlx5adh46",
       "installed_version": "1:1.20.1-14.el9_2.1",
       "kev": false,
-      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
-      "last_seen_at": "2026-12-25T11:05:14.863Z",
+      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
+      "last_seen_at": "2026-12-25T11:52:42.856Z",
       "machine": {
-       "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+       "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
        "name": "build-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:05:14.863Z",
+      "opened_at": "2026-12-25T11:52:42.856Z",
       "origin": "detection",
       "owner": "Build",
       "package": "nginx-core",
@@ -150,27 +150,27 @@
      }
     },
     {
-     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_at": "2027-01-01T11:52:43.147385224Z",
      "due_rule": "High, reachable from the internet",
      "finding": {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2022-41741",
       "detection_sha256": "fe4399896f9f8145eeb455c1943fd25d381f2eb42b50d5c5bcbeb773db4e4025",
-      "first_seen_at": "2026-12-25T11:05:14.863Z",
+      "first_seen_at": "2026-12-25T11:52:42.856Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "whq2wxotg5c2stoyxe6rk34gty",
+      "id": "4lynaoep5bbneyo6xxmwz26bkd",
       "installed_version": "1:1.20.1-14.el9_2.1",
       "kev": false,
-      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
-      "last_seen_at": "2026-12-25T11:05:14.863Z",
+      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
+      "last_seen_at": "2026-12-25T11:52:42.856Z",
       "machine": {
-       "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+       "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
        "name": "build-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:05:14.863Z",
+      "opened_at": "2026-12-25T11:52:42.856Z",
       "origin": "detection",
       "owner": "Build",
       "package": "nginx-core",
@@ -189,27 +189,27 @@
      }
     },
     {
-     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_at": "2027-01-01T11:52:43.147385224Z",
      "due_rule": "High, reachable from the internet",
      "finding": {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2024-6387",
       "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-      "first_seen_at": "2026-12-25T11:05:14.863Z",
+      "first_seen_at": "2026-12-25T11:52:42.856Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "c22l2rjgimbs5euteebknp4ney",
+      "id": "7q26lcnzmbzp4hfv5aum45z7zs",
       "installed_version": "8.7p1-38.el9",
       "kev": false,
-      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
-      "last_seen_at": "2026-12-25T11:05:14.863Z",
+      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
+      "last_seen_at": "2026-12-25T11:52:42.856Z",
       "machine": {
-       "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+       "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
        "name": "build-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:05:14.863Z",
+      "opened_at": "2026-12-25T11:52:42.856Z",
       "origin": "detection",
       "owner": "Build",
       "package": "openssh",

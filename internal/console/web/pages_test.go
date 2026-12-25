@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -273,8 +274,11 @@ func TestSelections(t *testing.T) {
 	if _, err := (Selection{}).findings(); err == nil {
 		t.Error("an empty selection of findings is accepted")
 	}
-	if _, err := (Selection{Filter: "state=open"}).machines(); err == nil {
-		t.Error("a filter without the choice \"all\" is accepted")
+	if _, err := (Selection{Filter: "tag=web"}).machines(); err == nil {
+		t.Error("a filter of machines without the choice \"all\" is accepted")
+	}
+	if _, err := (Selection{Filter: "state=open"}).findings(); err == nil {
+		t.Error("a filter of findings without the choice \"all\" is accepted")
 	}
 	if sel, err := (Selection{All: true}).findings(); err != nil || sel.Filter == nil {
 		t.Errorf("%+v, %v", sel, err)
@@ -397,6 +401,13 @@ func TestRender(t *testing.T) {
 	if err := f.Render(w, r, 200, "scans", "t", ScansPage{Scans: []core.Scan{}}); err != nil || w.Body.String() != `{"page":"scans","title":"t","data":{"filter":null,"scans":[]}}`+"\n" {
 		t.Errorf("%s, %v", w.Body, err)
 	}
+	// A browser says what it likes, and still gets a page.
+	for _, accept := range []string{"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "*/*", "application/json", ""} {
+		r.Header.Set("Accept", accept)
+		if err := f.Render(httptest.NewRecorder(), r, 200, "scans", "t", ScansPage{}); err == nil { // without a template it is an error
+			t.Errorf("Accept: %s gets the data of the page", accept)
+		}
+	}
 	f = newServer(t, nil)
 	resp := f.do(req{path: "/machines", header: map[string]string{"Accept": PageDataType}})
 	if resp.StatusCode != 401 || resp.Header.Get("Content-Type") != "application/json" {
@@ -404,6 +415,49 @@ func TestRender(t *testing.T) {
 	}
 	if resp = f.do(req{path: "/settings/users", session: "viewer", header: map[string]string{"Accept": PageDataType}}); resp.StatusCode != 403 {
 		t.Errorf("without the role: %d", resp.StatusCode)
+	}
+}
+
+// TestFailedDownload: a download that did not begin is an error page and not a
+// file with an error page in it.
+func TestFailedDownload(t *testing.T) {
+	var f *fixture
+	f = failing(t, func(w http.ResponseWriter, r *Request) error {
+		f.download(w, "audit.csv", "text/csv")
+		return core.Internal(errors.New("no disk"))
+	})
+	resp := f.do(req{path: "/", session: "viewer"})
+	if resp.StatusCode != 500 || resp.Header.Get("Content-Disposition") != "" || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		t.Errorf("%d %v", resp.StatusCode, resp.Header)
+	}
+}
+
+// TestReportForm: a definition survives the way through the form, and the last
+// day that somebody picks is part of the period.
+func TestReportForm(t *testing.T) {
+	f := ReportDefinitionForm{Type: "changes", Title: " Month ", Covers: "tags", Tags: []string{"web"}, Machines: []string{"left over"}, Period: "dates", From: "2026-12-01", To: "2026-12-24", Days: 9, Formats: []string{"pdf"}, Zone: "UTC"}
+	d, err := f.definition()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Title != "Month" || d.Scope.Machines != nil || !slices.Equal(d.Scope.Tags, []string{"web"}) || d.Period.Days != 0 || d.Period.From.Format(time.RFC3339) != "2026-12-01T00:00:00Z" || d.Period.To.Format(time.RFC3339) != "2026-12-25T00:00:00Z" {
+		t.Errorf("%+v", d)
+	}
+	back := definitionForm(d)
+	if back.From != "2026-12-01" || back.To != "2026-12-24" || back.Covers != "tags" {
+		t.Errorf("%+v", back)
+	}
+	if again, err := back.definition(); err != nil || !reflect.DeepEqual(again, d) {
+		t.Errorf("%+v, %v", again, err)
+	}
+	for _, covers := range []string{"machines", "owners", "everything"} {
+		f.Covers = covers
+		if f.Machines = nil; covers == "everything" {
+			f.Machines = []string{"x"}
+		}
+		if _, err := f.definition(); core.AsError(err) == nil || core.AsError(err).Field != "covers" {
+			t.Errorf("a report that covers %q and names nothing: %v", covers, err)
+		}
 	}
 }
 

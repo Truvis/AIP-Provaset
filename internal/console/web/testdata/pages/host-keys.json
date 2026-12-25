@@ -2,13 +2,13 @@
  "data": {
   "changed": [
    {
-    "fingerprint": "SHA256:ZJLTy8VPeDfru23EBWqX6Sca8iP1AkoKGReB+IBS2gI",
-    "first_seen_at": "2026-12-25T11:05:15.611Z",
-    "id": "7styn22i2whca27kiw7m2634fw",
-    "key": "AAAAC3NzaC1lZDI1NTE5AAAAINmD88c1KUNYkupejlu2CmmO9PJ1o+SvSXhXFer7IgG8",
-    "last_seen_at": "2026-12-25T11:05:15.611Z",
+    "fingerprint": "SHA256:AvTFntF8ZpXeusUEPC3Mp2sLMdGo/3t9xwC4bjjVeGQ",
+    "first_seen_at": "2026-12-25T11:52:43.804Z",
+    "id": "kr6j5v2jg7gq4akulmgcvsc2jj",
+    "key": "AAAAC3NzaC1lZDI1NTE5AAAAIF2l6O9p0M0KEwuewKXjEZR0vJJhR0P1ge37EgqaOH23",
+    "last_seen_at": "2026-12-25T11:52:43.804Z",
     "machine": {
-     "id": "36oqfkmuuj72f7hwpgz3wgdr2k",
+     "id": "pugmbsqxkbrkl3a6qbruhbicob",
      "name": "db-replica-03"
     },
     "state": "pending",

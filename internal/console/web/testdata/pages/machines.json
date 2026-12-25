@@ -2,21 +2,21 @@
  "data": {
   "credentials": [
    {
-    "created_at": "2026-12-25T11:05:14.726Z",
+    "created_at": "2026-12-25T11:52:42.623Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "fingerprint": "SHA256:qu87oDdPRlkngttaQxH20HEfiUHQigqO7mmsG4ZVtxQ",
+    "fingerprint": "SHA256:02HKxmmc3A4HBDsV4O1gepBZH21gBqSbQJPSoPg6HQc",
     "generated": true,
     "has_passphrase": false,
-    "id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "id": "lqrxeubcuc5fwrbqap3obyoyqw",
     "kind": "ssh_key",
     "machines": 2,
     "name": "fleet",
-    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILH40E3j1rK+VnkApxxM5Sz6ULYYWE8YvtVbxlAom44h provaset-fleet"
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILxA2CthRw+m27kW7gV+ZrHFn1W+DbyWbdZUBbnzniKE provaset-fleet"
    }
   ],
   "desc": false,
@@ -39,24 +39,24 @@
       "product"
      ],
      "level": "full",
-     "since": "2026-12-25T11:05:14.863Z"
+     "since": "2026-12-25T11:52:42.856Z"
     },
-    "created_at": "2026-12-25T11:05:14.815Z",
+    "created_at": "2026-12-25T11:52:42.751Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+    "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
     "importance": "normal",
     "internet": "yes",
     "kev": 1,
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:05:14.863Z",
-    "last_scan_at": "2026-12-25T11:05:14.863Z",
+    "last_good_scan_at": "2026-12-25T11:52:42.856Z",
+    "last_scan_at": "2026-12-25T11:52:42.856Z",
     "mark": "u",
     "name": "build-01",
     "open": 5,
@@ -75,21 +75,21 @@
     "access": {
      "error_kind": "login",
      "level": "none",
-     "since": "2026-12-25T11:05:14.758Z"
+     "since": "2026-12-25T11:52:42.683Z"
     },
-    "access_checked_at": "2026-12-25T11:05:14.758Z",
-    "created_at": "2026-12-25T11:05:14.733Z",
+    "access_checked_at": "2026-12-25T11:52:42.683Z",
+    "created_at": "2026-12-25T11:52:42.638Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
     "credential_name": "fleet",
     "enabled": true,
     "host_key": "approved",
-    "id": "jvfoof7slrmj6v33d2veosqrdl",
+    "id": "kqyvxn6coxl774tuvm5rxrke6c",
     "importance": "high",
     "internet": "no",
     "kev": 0,
@@ -114,7 +114,7 @@
       "sshd"
      ],
      "level": "reduced",
-     "since": "2026-12-25T11:05:14.84Z",
+     "since": "2026-12-25T11:52:42.834Z",
      "unknown": [
       "proc.sshd",
       "unit.ssh.service.active",
@@ -123,22 +123,22 @@
       "unit.sshd.socket.active"
      ]
     },
-    "created_at": "2026-12-25T11:05:14.816Z",
+    "created_at": "2026-12-25T11:52:42.757Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+    "id": "xyc4x73jbarlatsojjgzyd5y7a",
     "importance": "normal",
     "internet": "yes",
     "kev": 0,
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:05:15.208Z",
-    "last_scan_at": "2026-12-25T11:05:15.208Z",
+    "last_good_scan_at": "2026-12-25T11:52:43.315Z",
+    "last_scan_at": "2026-12-25T11:52:43.315Z",
     "mark": "u",
     "name": "edge-01",
     "open": 2,
@@ -158,20 +158,20 @@
     "access": {
      "error_kind": "unreachable",
      "level": "none",
-     "since": "2026-12-25T11:05:14.823Z"
+     "since": "2026-12-25T11:52:42.78Z"
     },
-    "created_at": "2026-12-25T11:05:14.822Z",
+    "created_at": "2026-12-25T11:52:42.773Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
     "credential_name": "fleet",
     "enabled": true,
     "host_key": "none",
-    "id": "fjrolb2zpqrnzpbw4yd6q6udur",
+    "id": "dxmyerjql6klbnbtnngrufxhb7",
     "importance": "normal",
     "internet": "unknown",
     "kev": 0,
@@ -195,28 +195,28 @@
       "kv"
      ],
      "level": "reduced",
-     "since": "2026-12-25T11:05:14.848Z",
+     "since": "2026-12-25T11:52:42.809Z",
      "unknown": [
       "listeners",
       "unit.cups-browsed.service.active"
      ]
     },
-    "created_at": "2026-12-25T11:05:14.81Z",
+    "created_at": "2026-12-25T11:52:42.749Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+    "id": "rfn7vdlyn2rnj5titx4dx3ityy",
     "importance": "normal",
     "internet": "yes",
     "kev": 0,
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:05:15.071Z",
-    "last_scan_at": "2026-12-25T11:05:15.071Z",
+    "last_good_scan_at": "2026-12-25T11:52:43.166Z",
+    "last_scan_at": "2026-12-25T11:52:43.166Z",
     "mark": "x",
     "name": "web-01",
     "open": 1,

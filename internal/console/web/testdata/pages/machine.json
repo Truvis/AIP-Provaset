@@ -6,13 +6,13 @@
   "fixes": [],
   "host_keys": [
    {
-    "fingerprint": "SHA256:IrSeHjvqm4CU4ZLV/EBNgnl4SJsUVq9mtV0onFfjM+g",
-    "first_seen_at": "2026-12-25T11:05:15.515Z",
-    "id": "bsiftmhacx7gduzq722hax4plv",
-    "key": "AAAAC3NzaC1lZDI1NTE5AAAAIFEDnyMdMoWZA/39csu9nx+w4q0Z26+GedR60Y9Vsbdr",
-    "last_seen_at": "2026-12-25T11:05:15.515Z",
+    "fingerprint": "SHA256:kDyHkBs30FT3sQBnRGHNXpv8vaDJTLQtkkYEYnMHXHM",
+    "first_seen_at": "2026-12-25T11:52:43.671Z",
+    "id": "lvuqkm7zeogfh7hglapk2uy2xr",
+    "key": "AAAAC3NzaC1lZDI1NTE5AAAAIK97O1psdhHmf5qmot32FaStzCo/muZx4ORskgmmI4J8",
+    "last_seen_at": "2026-12-25T11:52:43.671Z",
     "machine": {
-     "id": "jvfoof7slrmj6v33d2veosqrdl",
+     "id": "kqyvxn6coxl774tuvm5rxrke6c",
      "name": "db-replica-03"
     },
     "state": "pending",
@@ -20,30 +20,30 @@
    },
    {
     "compared": {
-     "at": "2026-12-25T11:05:14.748050987Z",
+     "at": "2026-12-25T11:52:42.669502123Z",
      "by": {
       "display_name": "Anna Example",
-      "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+      "id": "z3bfb6pbadhoaftwokx2tnij4s",
       "kind": "user",
       "name": "anna"
      },
-     "fingerprint": "SHA256:076VRIskKHpmb2OhyOHP6Uyxke3HMzrqRCwDjCYcwMM",
+     "fingerprint": "SHA256:1ng1YclFXwrJ4feLf6HZOCziC7kIOYkRSpcknkzYWpk",
      "match": true
     },
-    "decided_at": "2026-12-25T11:05:14.749Z",
+    "decided_at": "2026-12-25T11:52:42.671Z",
     "decided_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "fingerprint": "SHA256:076VRIskKHpmb2OhyOHP6Uyxke3HMzrqRCwDjCYcwMM",
-    "first_seen_at": "2026-12-25T11:05:14.74Z",
-    "id": "s6biaf66n4343kw57ieqdizfhn",
-    "key": "AAAAC3NzaC1lZDI1NTE5AAAAIMnUehR6WfIo6wXkWXX+s0uuo18n4b3I9rVpNJWK6ADp",
-    "last_seen_at": "2026-12-25T11:05:14.74Z",
+    "fingerprint": "SHA256:1ng1YclFXwrJ4feLf6HZOCziC7kIOYkRSpcknkzYWpk",
+    "first_seen_at": "2026-12-25T11:52:42.648Z",
+    "id": "clycx6dgw2cdzz5fdhdres4dkx",
+    "key": "AAAAC3NzaC1lZDI1NTE5AAAAIIFMF1r+aYN4xI+EWO6tlsCjx5jZlLkBNOi928n2+/KE",
+    "last_seen_at": "2026-12-25T11:52:42.648Z",
     "machine": {
-     "id": "jvfoof7slrmj6v33d2veosqrdl",
+     "id": "kqyvxn6coxl774tuvm5rxrke6c",
      "name": "db-replica-03"
     },
     "state": "trusted",
@@ -64,12 +64,12 @@
      "potential": 0,
      "version_unknown": 0
     },
-    "created_at": "2026-12-25T11:05:15.504Z",
+    "created_at": "2026-12-25T11:52:43.66Z",
     "error": "None of the machines could be checked.",
     "exposed_by_version": 0,
-    "finished_at": "2026-12-25T11:05:15.521Z",
+    "finished_at": "2026-12-25T11:52:43.682Z",
     "has_report": false,
-    "id": "s3ij6fh2okqroojnq3kslfg2on",
+    "id": "ur7uckj6sqm6u5nfx6gc4fu4ye",
     "kind": "access",
     "machines": 1,
     "machines_failed": 1,
@@ -78,11 +78,11 @@
     "new_known_exploited": 0,
     "requested_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "started_at": "2026-12-25T11:05:15.507Z",
+    "started_at": "2026-12-25T11:52:43.664Z",
     "state": "failed",
     "strict": false,
     "trigger": "manual"
@@ -100,12 +100,12 @@
      "potential": 0,
      "version_unknown": 0
     },
-    "created_at": "2026-12-25T11:05:15.418Z",
+    "created_at": "2026-12-25T11:52:43.583Z",
     "error": "None of the machines could be checked.",
     "exposed_by_version": 0,
-    "finished_at": "2026-12-25T11:05:15.425Z",
+    "finished_at": "2026-12-25T11:52:43.598Z",
     "has_report": false,
-    "id": "hyl3mabbb3gota6batqxvdn3gc",
+    "id": "t4ncne5r6i22ui2vq5okpvtirf",
     "kind": "access",
     "machines": 1,
     "machines_failed": 1,
@@ -114,11 +114,11 @@
     "new_known_exploited": 0,
     "requested_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "started_at": "2026-12-25T11:05:15.419Z",
+    "started_at": "2026-12-25T11:52:43.584Z",
     "state": "failed",
     "strict": false,
     "trigger": "manual"
@@ -136,12 +136,12 @@
      "potential": 0,
      "version_unknown": 0
     },
-    "created_at": "2026-12-25T11:05:15.36Z",
+    "created_at": "2026-12-25T11:52:43.522Z",
     "error": "None of the machines could be checked.",
     "exposed_by_version": 0,
-    "finished_at": "2026-12-25T11:05:15.367Z",
+    "finished_at": "2026-12-25T11:52:43.545Z",
     "has_report": false,
-    "id": "vb36unjyswk2dm746nwatwi4ga",
+    "id": "axo6f5rmlrsmb2lbk2qnlc4gn6",
     "kind": "access",
     "machines": 1,
     "machines_failed": 1,
@@ -150,11 +150,11 @@
     "new_known_exploited": 0,
     "requested_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "started_at": "2026-12-25T11:05:15.362Z",
+    "started_at": "2026-12-25T11:52:43.527Z",
     "state": "failed",
     "strict": false,
     "trigger": "manual"
@@ -172,12 +172,12 @@
      "potential": 0,
      "version_unknown": 0
     },
-    "created_at": "2026-12-25T11:05:14.751Z",
+    "created_at": "2026-12-25T11:52:42.673Z",
     "error": "None of the machines could be checked.",
     "exposed_by_version": 0,
-    "finished_at": "2026-12-25T11:05:14.76Z",
+    "finished_at": "2026-12-25T11:52:42.685Z",
     "has_report": false,
-    "id": "kay2hznsidefb5dtorbhykgsgr",
+    "id": "3jw3ta245ztonivf6y3vqasurx",
     "kind": "access",
     "machines": 1,
     "machines_failed": 1,
@@ -186,11 +186,11 @@
     "new_known_exploited": 0,
     "requested_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "started_at": "2026-12-25T11:05:14.752Z",
+    "started_at": "2026-12-25T11:52:42.674Z",
     "state": "failed",
     "strict": false,
     "trigger": "manual"
@@ -200,21 +200,21 @@
    "access": {
     "error_kind": "host_key",
     "level": "none",
-    "since": "2026-12-25T11:05:15.517Z"
+    "since": "2026-12-25T11:52:43.681Z"
    },
-   "access_checked_at": "2026-12-25T11:05:15.517Z",
-   "created_at": "2026-12-25T11:05:14.733Z",
+   "access_checked_at": "2026-12-25T11:52:43.681Z",
+   "created_at": "2026-12-25T11:52:42.638Z",
    "created_by": {
     "display_name": "Anna Example",
-    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "id": "z3bfb6pbadhoaftwokx2tnij4s",
     "kind": "user",
     "name": "anna"
    },
-   "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+   "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
    "credential_name": "fleet",
    "enabled": true,
    "host_key": "changed",
-   "id": "jvfoof7slrmj6v33d2veosqrdl",
+   "id": "kqyvxn6coxl774tuvm5rxrke6c",
    "importance": "high",
    "internet": "no",
    "kev": 0,

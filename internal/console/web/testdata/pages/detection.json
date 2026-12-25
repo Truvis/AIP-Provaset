@@ -1338,7 +1338,7 @@
     "basis": "exposure_unknown",
     "detection_id": "CVE-2024-6387",
     "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-    "first_seen_at": "2026-12-25T11:05:14.84Z",
+    "first_seen_at": "2026-12-25T11:52:42.834Z",
     "fix": {
      "distro": "alpine",
      "ecosystem": "apk",
@@ -1347,20 +1347,20 @@
      "release": "3.19"
     },
     "fixed_version": "9.6_p1-r1",
-    "id": "n2dml6d3ublds3k7ci44yrax6u",
+    "id": "xgqhiyyysgynsvqzcfktvqgrc2",
     "installed_version": "9.6_p1-r0",
     "kev": false,
-    "last_scan_id": "ssuu6eqp5gzbv5xgxpdzoxgpbv",
-    "last_seen_at": "2026-12-25T11:05:15.762Z",
+    "last_scan_id": "zy6no45fgvduwbngnzjkpnhrzd",
+    "last_seen_at": "2026-12-25T11:52:43.965Z",
     "machine": {
-     "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+     "id": "xyc4x73jbarlatsojjgzyd5y7a",
      "name": "edge-01"
     },
     "missing_facts": [
      "proc.sshd"
     ],
     "not_checked": false,
-    "opened_at": "2026-12-25T11:05:14.84Z",
+    "opened_at": "2026-12-25T11:52:42.834Z",
     "origin": "detection",
     "owner": "Platform",
     "package": "openssh-server",

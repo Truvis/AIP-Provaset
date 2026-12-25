@@ -19,11 +19,11 @@
      "potential": 0,
      "version_unknown": 6
     },
-    "created_at": "2026-12-25T11:05:14.829Z",
+    "created_at": "2026-12-25T11:52:42.79Z",
     "exposed_by_version": 0,
-    "finished_at": "2026-12-25T11:05:14.869Z",
+    "finished_at": "2026-12-25T11:52:42.873Z",
     "has_report": true,
-    "id": "6doaltfgrnany5pkfgmea4kj6a",
+    "id": "yvldtrg7it6lu7hrydlb4osrya",
     "kind": "scan",
     "machines": 3,
     "machines_failed": 0,
@@ -32,11 +32,11 @@
     "new_known_exploited": 1,
     "requested_by": {
      "display_name": "Anna Example",
-     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "id": "z3bfb6pbadhoaftwokx2tnij4s",
      "kind": "user",
      "name": "anna"
     },
-    "started_at": "2026-12-25T11:05:14.831Z",
+    "started_at": "2026-12-25T11:52:42.796Z",
     "state": "completed",
     "strict": false,
     "trigger": "manual"

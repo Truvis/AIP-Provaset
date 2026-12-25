@@ -9,6 +9,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -705,6 +706,50 @@ func (t *tx) FindingsByMachine(ctx context.Context, f core.FindingFilter, page c
 	details, err := t.groupDetails(ctx, f, "machine", "name", groups.Items)
 	for _, g := range details {
 		out.Items = append(out.Items, core.MachineGroup{Machine: core.MachineRef{ID: g.id, Name: g.name}, KEV: g.kev, Findings: g.n, Priority: g.priority, Verdicts: g.verdicts})
+	}
+	return out, err
+}
+
+// FirstFindings returns the most urgent findings of many groups with one query.
+// Without it a page asks once for each of its groups.
+func (t *tx) FirstFindings(ctx context.Context, f core.FindingFilter, by core.FindingGroup, ids []string, each int) (map[string][]core.Finding, error) {
+	out := map[string][]core.Finding{}
+	group := string(by)
+	groups, err := all(ctx, t, func(row scanner) (n int64, err error) { return n, row.Scan(&n) }, "SELECT seq FROM "+group+"s WHERE id IN (SELECT value FROM json_each(?))", asJSON{notNil(ids)})
+	if err != nil || len(groups) == 0 {
+		return out, err
+	}
+	parts, err := t.findingParts(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	var first string
+	var args []any
+	if len(parts) == 1 && parts[0].index == "findings_open" && aboutMachines(f) {
+		// An index has the open findings of each group in this order, so every
+		// group is read until it has enough.
+		var queries []string
+		for _, g := range groups {
+			queries = append(queries, "SELECT * FROM (SELECT f."+group+" AS g, f.urgency AS k, f.seq FROM findings f INDEXED BY findings_open_"+group+parts[0].where.where()+
+				" AND f."+group+" = "+strconv.FormatInt(g, 10)+" ORDER BY f.urgency DESC, f.seq DESC LIMIT "+strconv.Itoa(each)+")")
+			args = append(args, parts[0].where.args...)
+		}
+		first = strings.Join(queries, " UNION ALL ")
+	} else {
+		from, fromArgs, err := t.findingRows(ctx, f, "f."+group+" AS g, f.urgency AS k, f.seq", " AND f."+group+" IN "+numberList(groups), "findings_open_"+group)
+		if err != nil {
+			return nil, err
+		}
+		first, args = "SELECT f.g, f.k, f.seq FROM (SELECT f.*, row_number() OVER (PARTITION BY f.g ORDER BY f.k DESC, f.seq DESC) AS place FROM "+from+") f WHERE f.place <= "+strconv.Itoa(each), fromArgs
+	}
+	list, err := all(ctx, t, t.scanFinding, "SELECT "+findingColumns+" FROM ("+first+") p CROSS JOIN "+strings.Replace(findingFrom, "findings f JOIN", "findings f ON f.seq = p.seq JOIN", 1)+
+		" ORDER BY p.g, p.k DESC, p.seq DESC", args...)
+	for _, x := range list {
+		id := x.DetectionID
+		if by == core.GroupMachine {
+			id = x.Machine.ID
+		}
+		out[id] = append(out[id], x)
 	}
 	return out, err
 }

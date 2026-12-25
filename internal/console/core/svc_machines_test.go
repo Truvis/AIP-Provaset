@@ -383,6 +383,7 @@ func TestInventoryRoles(t *testing.T) {
 		{"Machines.Access", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.Access(bg, p); return err }},
 		{"Machines.AccessResult", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.AccessResult(bg, p, m.ID); return err }},
 		{"Machines.Health", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.Health(bg, p); return err }},
+		{"Machines.Strip", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.Strip(bg, p); return err }},
 		{"Machines.Preview", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.Preview(bg, p, sel); return err }},
 		{"Machines.CreateMany", core.RoleOperator, false, func(p core.Principal) error { _, err := v.machines.CreateMany(bg, p, nil); return err }},
 		{"HostKeys.Get", core.RoleViewer, false, func(p core.Principal) error { _, err := v.hostKeys.Get(bg, p, k.ID); return err }},
@@ -531,6 +532,10 @@ func TestPreviewMachines(t *testing.T) {
 	}
 	_, err = v.machines.Preview(bg, viewer, core.MachineSelection{})
 	wantError(t, err, core.CodeInvalid)
+	strip, err := v.machines.Strip(bg, viewer) // b is switched off, c was never scanned
+	if err != nil || strip.More != 0 || len(strip.Machines) != 2 || strip.Machines[0] != (core.MachineMark{MachineRef: a.Ref(), Mark: core.MarkExposed}) || strip.Machines[1] != (core.MachineMark{MachineRef: web.Ref(), Mark: core.MarkNotChecked}) {
+		t.Errorf("%+v, %v", strip, err)
+	}
 	h, err := v.machines.Health(bg, viewer)
 	if err != nil || h.Enabled != 2 || h.Disabled != 1 {
 		t.Errorf("%+v, %v", h, err)
@@ -555,7 +560,7 @@ func TestMarkOfAMachine(t *testing.T) {
 		{good, map[model.Verdict]int{model.VerdictVersionUnknown: 2}, core.MarkOther}, {good, map[model.Verdict]int{model.VerdictExposed: 0}, core.MarkNone},
 		{core.Machine{}, nil, core.MarkNotChecked}, {failed, nil, core.MarkNotChecked}, {failed, exposed, core.MarkNotChecked}, {old, nil, core.MarkNotChecked},
 	} {
-		if got := c.m.MarkOf(c.open, now); got != c.want {
+		if got := c.m.Now(c.open).Mark(now); got != c.want {
 			t.Errorf("%d: %c, want %c", i, got, c.want)
 		}
 	}

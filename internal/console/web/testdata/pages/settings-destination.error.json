@@ -73,8 +73,9 @@
   "on": true,
   "problems": {
    "fields": {
-    "address": "Write an address that begins with https://, without a user name in it.",
-    "secret": "Write a secret that this console and the receiver share. It signs every message."
+    "host": "Write an address that begins with https://, without a user name in it.",
+    "secret": "Write a secret that this console and the receiver share. It signs every message.",
+    "url": "Write an address that begins with https://, without a user name in it."
    },
    "message": "Write an address that begins with https://, without a user name in it."
   }

@@ -403,6 +403,14 @@ func FindingSorts() []FindingSort {
 		SortFindingClosed, SortFindingDetection, SortFindingMachine}
 }
 
+// FindingGroup is what findings are grouped by.
+type FindingGroup string
+
+const (
+	GroupDetection FindingGroup = "detection"
+	GroupMachine   FindingGroup = "machine"
+)
+
 // DetectionGroup is one detection with the findings a filter leaves of it.
 type DetectionGroup struct {
 	DetectionID string      `json:"detection_id"`
@@ -496,6 +504,10 @@ type Findings interface {
 	List(ctx context.Context, p Principal, f FindingFilter, sort FindingSort, order Order, page Page) (List[Finding], error)
 	ByDetection(ctx context.Context, p Principal, f FindingFilter, page Page) (List[DetectionGroup], error)
 	ByMachine(ctx context.Context, p Principal, f FindingFilter, page Page) (List[MachineGroup], error)
+	// First returns the most urgent findings for each of some machines or
+	// detections, for example those of one page of ByMachine. It takes at most
+	// MaxPageSize ids and one question to the store for all of them.
+	First(ctx context.Context, p Principal, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	// Fixes groups the findings by the update that ends them, the most urgent
 	// one first. A filter without states means open. Fix is one group.
 	Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
@@ -539,6 +551,9 @@ type FindingReader interface {
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
+	// FirstFindings returns the most urgent findings of a filter for each of
+	// some machines or detections, at most each of them.
+	FirstFindings(ctx context.Context, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)
 	// TotalFindings counts matches up to limit.
 	TotalFindings(ctx context.Context, f FindingFilter, limit int) (FindingTotal, error)

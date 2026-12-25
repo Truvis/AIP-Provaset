@@ -537,3 +537,17 @@ func (t *tx) sumHostKeys(ctx context.Context, machineID string) error {
 			END FROM host_keys WHERE machine_id = machines.id)
 		WHERE id = ?`, machineID)
 }
+
+// MachinesNow reads the open findings of all machines from the index that has
+// them in the order of the machines.
+func (t *tx) MachinesNow(ctx context.Context, limit int) ([]core.MachineNow, error) {
+	from, args, err := t.findingRows(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, "f.machine, f.facet", "", "findings_open_machine")
+	if err != nil {
+		return nil, err
+	}
+	return all(ctx, t, func(row scanner) (m core.MachineNow, err error) {
+		return m, row.Scan(&m.ID, &m.Name, &m.Failed, at{&m.LastGoodScanAt}, &m.Exposed, &m.ByVersion, &m.Other)
+	}, `SELECT m.id, m.name, m.last_error != '', m.last_good_scan_at, coalesce(n.exposed, 0), coalesce(n.version, 0), coalesce(n.found - n.exposed - n.version, 0) FROM machines m
+		LEFT JOIN (SELECT f.machine, count(*) AS found, count(*) FILTER (WHERE `+exposedFacet+`) AS exposed, count(*) FILTER (WHERE `+versionFacet+`) AS version FROM `+from+` GROUP BY f.machine) n ON n.machine = m.seq
+		WHERE m.enabled AND m.removed_at = 0 ORDER BY m.name COLLATE NOCASE, m.seq LIMIT ?`, append(args, limit)...)
+}

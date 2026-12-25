@@ -476,6 +476,27 @@ func (s *MachineService) Delete(ctx context.Context, p Principal, sel MachineSel
 	})
 }
 
+// Strip gives every machine its mark.
+func (s *MachineService) Strip(ctx context.Context, p Principal) (MachineStrip, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return MachineStrip{}, err
+	}
+	now := s.now()
+	return query(ctx, s.Store, func(ctx context.Context, r Reader) (MachineStrip, error) {
+		out := MachineStrip{Machines: []MachineMark{}}
+		list, err := r.MachinesNow(ctx, MaxStrip)
+		if err != nil {
+			return out, err
+		}
+		for _, m := range list {
+			out.Machines = append(out.Machines, MachineMark{m.MachineRef, m.Mark(now)})
+		}
+		health, err := r.MachineHealth(ctx)
+		out.More = max(0, health.Enabled-len(list))
+		return out, err
+	})
+}
+
 // Health counts the machines of the inventory.
 func (s *MachineService) Health(ctx context.Context, p Principal) (MachineHealth, error) {
 	if err := p.Require(RoleViewer); err != nil {

@@ -355,6 +355,7 @@ type Findings interface {
 	List(ctx context.Context, p Principal, f FindingFilter, sort FindingSort, order Order, page Page) (List[Finding], error)
 	ByDetection(ctx context.Context, p Principal, f FindingFilter, page Page) (List[DetectionGroup], error)
 	ByMachine(ctx context.Context, p Principal, f FindingFilter, page Page) (List[MachineGroup], error)
+	First(ctx context.Context, p Principal, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
 	Fix(ctx context.Context, p Principal, key string) (FixGroup, error)
 	Count(ctx context.Context, p Principal, f FindingFilter) ([]FindingCount, error)
@@ -376,6 +377,7 @@ type FindingReader interface {
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
+	FirstFindings(ctx context.Context, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)
 	TotalFindings(ctx context.Context, f FindingFilter, limit int) (FindingTotal, error)
 	FindingNeighbours(ctx context.Context, id string, f FindingFilter, sort FindingSort, order Order) (Neighbours, error)
@@ -433,6 +435,7 @@ type Machines interface {
 	Create(ctx context.Context, p Principal, in NewMachine) (Machine, error)
 	Update(ctx context.Context, p Principal, id string, in MachineChange) (Machine, error)
 	Mounts(ctx context.Context, p Principal) ([]string, error)
+	Strip(ctx context.Context, p Principal) (MachineStrip, error)
 	Health(ctx context.Context, p Principal) (MachineHealth, error)
 	Preview(ctx context.Context, p Principal, sel MachineSelection) (MachinePreview, error)
 	Delete(ctx context.Context, p Principal, sel MachineSelection, reason string) (int, error)
@@ -455,6 +458,7 @@ type MachineReader interface {
 	SelectedMachines(ctx context.Context, sel MachineSelection) ([]Machine, error)
 	MachineTags(ctx context.Context) ([]TagCount, error)
 	MachineHealth(ctx context.Context) (MachineHealth, error)
+	MachinesNow(ctx context.Context, limit int) ([]MachineNow, error)
 	AccessResult(ctx context.Context, machineID string) (AccessResult, error)
 }
 
@@ -1000,6 +1004,31 @@ What to know about these numbers:
 
 Other work, in processor time, measured before the last changes to the indexes: a new target policy for 50,000 open findings 0.9 s, a new owner for 5,000 findings 1.4 s and for 45,000 findings 13 s, deleting a machine 0.2 s, computing all spans again 45 s. With the race detector the driver, which is C translated to Go, is about 30 times slower.
 
+### 7.2 Whole pages
+
+The table above has the queries. `TestTimesOfThePages` measures the handlers of the pages with everything in front of them, on the same database:
+
+```
+PROVASET_PAGE_TIMING=/path/to/keep.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
+```
+
+Its limit of 300 ms is on processor time, which other programs change less than the time on the clock. Results of 25 December 2026, one user, while other programs kept a load of about 18 on the 4 cores, in milliseconds:
+
+| Page | Processor | 50% | 95% |
+| --- | --- | --- | --- |
+| overview | 120 | 160 | 300 |
+| findings, grouped by detection with their rows | 105 | 98 | 251 |
+| search for "CVE-2024" | 86 | 100 | 152 |
+| machines, 200 on a page | 74 | 75 | 127 |
+| one fix with its machines | 62 | 65 | 102 |
+| findings, grouped by machine | 53 | 54 | 83 |
+| fixes | 30 | 40 | 56 |
+| one finding, opened from a list | 17 | 16 | 57 |
+
+The other pages need less. Ten users at once were not measured for whole pages, only for the queries (section 7.1). A template adds its own time.
+
+**A page never asks the store once for each of its rows.** The first version of the overview needed 413 ms, the one of a fix 259 ms, because they did. `Findings.First` returns the first findings of many groups with one query, and `Machines.Strip` the marks of all machines.
+
 ## 8. The rules that need nothing but data
 
 They are pure functions in `core`, so a test can go through every case, and the store and the reports use the same ones.
@@ -1367,7 +1396,7 @@ The examples have JSON names, a template uses the names of the Go fields: `{{ran
 - **`next`** is the page to come back to, for example the list with its filter. Addresses that are not of this console are ignored.
 - **A selection** sends `ids` for single rows, or `all=1` with `filter` for everything that matches. "Select all N that match" is a choice of its own. The list posts to `/findings/selection` or `/machines/selection` with `do`. That page shows number and effect, asks for the value, and posts the same fields to `/findings/change`, `/findings/check`, `/machines/change` or `/exceptions`. Nothing is changed before that.
 - **An exception** is for one detection. `/findings/selection` with `do=exception` answers with the page `exception-new`. When `Preview.Detections` is not 1, the page asks to filter first and has no form (decision U2).
-- **Import** (`/machines/import`): the first form sends `file` or `csv` and `do=preview`. The page with the preview sends `csv` again in a hidden field, `do=import`, `expect` with `Preview.Good`, and `skip_bad=1` when lines are left out. Nothing is stored in between.
+- **Import** (`/machines/import`): the first form sends `file` or `csv` and `do=preview`. The page with the preview sends `csv` again in a hidden field, `do=import`, `expect` with `Preview.Good`, and `skip_bad=1` when lines are left out. Nothing is stored in between. Both forms have to be `multipart/form-data`: the other encoding makes a long list larger than the limit of 5 MiB.
 - **Host keys:** a value of `keys` is the id, a space and the fingerprint that the page shows. Without a comparison the answer is the page `host-keys-confirm` with status 400, which asks for `by_hand` or a `reason`.
 - Pages that show a secret once (`settings-token`, `settings-password`, `account-recovery`) are the answer to a POST. They have one way on and must not be loaded again.
 
@@ -1569,17 +1598,8 @@ type OverviewPage struct {
 	Accepted    int               `json:"accepted"`
 	FalseAlarms int               `json:"false_alarms"`
 	Trend       []core.TrendPoint `json:"trend"`
-	// Strip has one letter for each machine that is switched on, by name:
-	// see core.Mark. It has the first 1000. StripMore is how many more there
-	// are.
-	Strip     []MachineMark `json:"strip"`
-	StripMore int           `json:"strip_more"`
-}
-
-// MachineMark is one machine of the strip.
-type MachineMark struct {
-	core.MachineRef
-	Mark string `json:"mark"`
+	// Strip has one letter for each machine that is switched on, by name.
+	Strip core.MachineStrip `json:"strip"`
 }
 ```
 
@@ -1670,7 +1690,8 @@ Examples: `findings.json`, `findings.machine.json`
 // FindingsPage is the list of findings. Without a state in the address it
 // shows open ones, and Filter then says so. Group is "detection" (the usual
 // one), "machine" or "none". Groups is set for the first two, Findings for the
-// last.
+// last. Sort and Desc are for the group "none": in a group the most urgent
+// finding is the first one.
 type FindingsPage struct {
 	Filter   Query               `json:"filter"`
 	Group    string              `json:"group"`
@@ -1961,7 +1982,7 @@ type MachineRow struct {
 	KEV      int                   `json:"kev"`
 	Verdicts map[model.Verdict]int `json:"verdicts"`
 	Priority model.Level           `json:"priority,omitempty"`
-	Mark     string                `json:"mark"`
+	Mark     core.Mark             `json:"mark"`
 }
 ```
 
