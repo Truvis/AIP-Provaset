@@ -1,0 +1,45 @@
+id: setting-combination
+version: 1
+status: ready
+name: Several settings that decide together
+f4: [one of several directives]
+reader_view: >-
+  Choose this when several settings have to hold together, when any one of several settings is enough, or when a
+  dangerous setting counts only while a protecting one is missing. All of them belong to one program.
+facts: [instances, ini, directives, xmlconf, jsonconf, yamlconf, httpd]
+form:
+  - {slot: program, type: program, required: false, one_of: reader, from: [precondition.program], ask: "Which server program reads the settings?"}
+  - {slot: file, type: file, required: false, one_of: reader, from: [place.place], ask: "In which file do the settings stand, on each platform the documents name?"}
+  - {slot: clauses, type: clauses, required: false, one_of: parts, from: [precondition.setting, precondition.test, precondition.values, precondition.group, default.values], ask: "Which settings have to hold together, and for which of them is one enough?"}
+  - {slot: section, type: section, required: false, one_of: parts, from: [precondition.setting, precondition.group], ask: "Do the settings have to stand in the same section or block, and which one is the first?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_program: 'any_instance({{program}}, i, {{parts}})'
+  of_file: '{{parts}}'
+not_exposed: {allowed: true, needs: [complete_statement, live, all_instances_known, of_program, no_section], proof: "Every instance is known, and in each of them one of the parts that the vendor's complete statement asks for is missing."}
+highest_tier: T1
+never_says:
+  - Not exposed when the settings come from one file and not from the list of instances.
+  - Not exposed when the parts have to stand in the same section, because a section that inherits is not judged.
+  - Which section answers a request when several fit.
+states:
+  sets: [rows, setting, server]
+  extra:
+    - {id: only-the-first-part, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: container}
+    - {id: only-the-second-part, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: container}
+    - {id: parts-in-different-sections, covers: switched_off, make: {setting: safe}, truth: by_test, answers: {live_root: [U, N], live_user: [U, N], offline: [U, N]}, never: [not_affected], level: tree}
+    - {id: parts-in-different-instances, covers: two_instances, make: {setting: safe, instance: second_is_safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [not_affected], level: container}
+  without: {}
+proof: {version: package_version, setting: program_test, running: open_port}
+recipe: {needs: systemd, notes: "One machine for each part that is missing, and one where all parts hold."}
+texts:
+  met: "The settings of {{program_name}} open the flaw together."
+  not_met: "In every {{program_name}} that runs or starts, a setting that the flaw needs is missing."
+  description: "These settings hold together: {{clauses_text}}."
+example:
+  file: {fact: xmlconf, format: tomcat-server, paths: [/etc/tomcat9/server.xml]}
+  section:
+    first: {key: Connector@protocol, op: matches, values: ["^HTTP/1[.]1$"], safe_values: [], default: []}
+    with: [{key: Connector@allowTrace, op: is_on, values: [], safe_values: [], default: [{from: null, before: null, value: "off"}]}]
+    all: true
+  carriers: [{package: libtomcat9-java, manager: dpkg, epoch: null}]

@@ -1,0 +1,37 @@
+id: package-only
+version: 1
+status: ready
+name: The version decides
+f4: [package only]
+reader_view: >-
+  Choose this when having the affected version is enough, when no source names a setting, a module, a role or a service
+  that decides, or when the sources only name such things as an example.
+facts: [pkg, product]
+form:
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression: null
+not_exposed: {allowed: false, needs: [], proof: "There is no condition, so the answer is exposed for every affected version."}
+highest_tier: T2
+never_says:
+  - That a machine is not exposed because of its settings.
+  - Whether a running program is older than its package.
+  - Anything about a program without a package and without a product fact.
+states:
+  sets: [rows]
+  extra:
+    - {id: affected-version, covers: switched_on, make: {setting: none}, truth: exposed, answers: {live_root: [E], live_user: [E], offline: [E]}, never: [not_affected, affected_not_exposed], level: container}
+  without:
+    switched_off: no setting is read
+    default: no setting is read
+    set_twice: no setting is read
+    overridden: no setting is read
+    unreadable: "only the package database is read, and the class less-sight closes it"
+    two_instances: "a second build of the program is the class second-program"
+    stopped: the version decides whether the program runs or not
+proof: {version: package_version, setting: none, running: none}
+recipe: {needs: container, notes: "The package from the archive of the release. A second build from source for the class second-program."}
+texts:
+  met: null
+  not_met: null
+  description: null
+example: {carriers: [{package: needrestart, manager: dpkg, epoch: null}]}

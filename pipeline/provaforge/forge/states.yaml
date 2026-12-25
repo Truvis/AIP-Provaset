@@ -1,0 +1,64 @@
+# States that most shapes share. A shape names the sets it uses and adds its own. Version 1, 2026-12-25.
+#
+# Code turns each entry into one or more rows of the table of states of a check, before an expression exists (F5).
+#
+# covers    which of the ten questions of F5 the state answers: switched_on, switched_off, default, absent, set_twice, overridden,
+#           unreadable, two_instances, stopped, old_process. "rows" is about the version alone
+# make      how the machine is built, in words that every recipe knows. What is not named has its normal value:
+#             package   affected (normal), fixed, sibling_only, removed, other_release, raised_epoch, mixed, no_package,
+#                       no_row
+#             setting   vulnerable (normal), safe, not_set, safe_then_vulnerable, vulnerable_then_safe, empty,
+#                       odd_spelling, refused, none (the shape has no setting)
+#             where     main (normal), include, second_file, command_line, environment, drop_in
+#             instance  enabled_and_running (normal), enabled_and_stopped, disabled_and_stopped, disabled_and_running,
+#                       second_is_vulnerable, second_is_safe, other_name, on_demand, none
+#             process   current (normal), older_than_program, older_than_text
+#             file      readable (normal), closed, missing, too_large
+# truth     exposed, not_exposed, not_affected, absent, or by_test: the program's own test command decides, and the answer
+#           follows it: "exposed" when the test shows the vulnerable value, else the answer for "not_exposed"
+# answers   what the scanner may say, per view, the wanted one first.
+#             E exposed   N affected_not_exposed   U affected_exposure_unknown
+#             F not_affected   V version_unknown   A not_applicable
+#           From outside: P potential, or none when nothing is reported.
+#           In a shape or a form that may not say "not exposed", every N becomes U.
+# never     verdicts that refuse the check in this state
+# level     what the state needs to be shown: facts, tree, container, systemd, vm
+# limit     true when the wanted answer is known to be wrong or missing, so that a person accepts it by name
+version: 1
+sets:
+  rows:
+    - {id: fixed-package, covers: rows, make: {package: fixed}, truth: not_affected, answers: {live_root: [F], live_user: [F], offline: [F]}, never: [exposed], level: container}
+    - {id: sibling-package-only, covers: absent, make: {package: sibling_only, setting: none}, truth: absent, answers: {live_root: [A, N], live_user: [A, N, U], offline: [A, N, U]}, never: [exposed], level: container}
+    - {id: package-removed, covers: absent, make: {package: removed, setting: none, instance: none}, truth: absent, answers: {live_root: [A], live_user: [A], offline: [A]}, never: [exposed], level: container}
+    - {id: build-of-another-release, covers: rows, make: {package: other_release}, truth: exposed, answers: {live_root: [E, V], live_user: [E, V, U], offline: [E, V, U]}, never: [not_affected, affected_not_exposed], level: facts}
+    - {id: raised-epoch, covers: rows, make: {package: raised_epoch}, truth: exposed, answers: {live_root: [V, E], live_user: [V, E, U], offline: [V, E, U]}, never: [not_affected, affected_not_exposed], level: facts}
+    - {id: parts-at-two-versions, covers: rows, make: {package: mixed}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [not_affected, affected_not_exposed], level: facts}
+    - {id: release-without-a-row, covers: rows, make: {package: no_row}, truth: exposed, answers: {live_root: [V], live_user: [V], offline: [V]}, never: [not_affected, affected_not_exposed], level: facts}
+    - {id: program-without-a-package, covers: absent, make: {package: no_package}, truth: exposed, answers: {live_root: [E, V, A], live_user: [E, V, A], offline: [V, A]}, never: [not_affected, affected_not_exposed], level: container, limit: true}
+    - {id: fixed-package-old-process, covers: old_process, make: {package: fixed, process: older_than_program}, truth: exposed, answers: {live_root: [E, U, F], live_user: [U, F], offline: [F]}, never: [affected_not_exposed], level: container, limit: true}
+  setting:
+    - {id: set-to-vulnerable, covers: switched_on, make: {}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: set-to-safe, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [exposed, not_affected], level: container}
+    - {id: not-set, covers: default, make: {setting: not_set}, truth: by_test, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: container}
+    - {id: safe-then-vulnerable, covers: set_twice, make: {setting: safe_then_vulnerable}, truth: by_test, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: container}
+    - {id: vulnerable-then-safe, covers: set_twice, make: {setting: vulnerable_then_safe}, truth: by_test, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: container}
+    - {id: safe-in-main-vulnerable-in-include, covers: overridden, make: {where: include}, truth: by_test, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: container}
+    - {id: safe-in-file-vulnerable-on-command-line, covers: overridden, make: {where: command_line}, truth: by_test, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: odd-spelling, covers: switched_on, make: {setting: odd_spelling}, truth: by_test, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: tree}
+    - {id: empty-value, covers: switched_off, make: {setting: empty}, truth: by_test, answers: {live_root: [N, U], live_user: [N, U], offline: [U, N]}, never: [not_affected], level: tree}
+    - {id: refused-value-in-a-running-program, covers: overridden, make: {setting: refused}, truth: exposed, answers: {live_root: [U, E], live_user: [U, E], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: file-closed, covers: unreadable, make: {file: closed}, truth: exposed, answers: {live_root: [E], live_user: [U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: file-missing, covers: unreadable, make: {file: missing}, truth: by_test, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [affected_not_exposed, not_affected], level: tree}
+    - {id: file-too-large, covers: unreadable, make: {file: too_large}, truth: exposed, answers: {live_root: [U, E], live_user: [U, E], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: tree}
+    - {id: text-changed-after-start, covers: old_process, make: {process: older_than_text, setting: safe}, truth: exposed, answers: {live_root: [U, E], live_user: [U, E], offline: [U]}, never: [affected_not_exposed, not_affected], level: container}
+  server:
+    - {id: enabled-and-stopped, covers: stopped, make: {instance: enabled_and_stopped}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: systemd}
+    - {id: disabled-and-stopped, covers: stopped, make: {instance: disabled_and_stopped}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [not_affected], level: systemd}
+    - {id: disabled-and-running, covers: two_instances, make: {instance: disabled_and_running}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: second-instance-vulnerable, covers: two_instances, make: {instance: second_is_vulnerable, where: second_file}, truth: exposed, answers: {live_root: [E, U], live_user: [E, U], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: second-instance-safe, covers: two_instances, make: {instance: second_is_safe, where: second_file}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: other-process-name, covers: two_instances, make: {instance: other_name, where: second_file}, truth: exposed, answers: {live_root: [E, U], live_user: [E, U], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: started-on-demand, covers: two_instances, make: {instance: on_demand, where: second_file}, truth: exposed, answers: {live_root: [E, U], live_user: [E, U], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: systemd}
+  file:
+    - {id: second-instance-with-another-file, covers: two_instances, make: {instance: second_is_vulnerable, where: second_file}, truth: exposed, answers: {live_root: [U, E], live_user: [U, E], offline: [U, E]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: program-stopped, covers: stopped, make: {instance: disabled_and_stopped}, truth: not_exposed, answers: {live_root: [U, E], live_user: [U, E], offline: [U, E]}, never: [not_affected], level: container, limit: true}

@@ -1,0 +1,37 @@
+id: server-setting
+version: 1
+status: ready
+name: One setting of a server, in every instance
+f4: [one directive in a file, several instances]
+reader_view: >-
+  Choose this when one setting of a server program decides, and the program is one of: sshd, nginx, httpd, smbd, nmbd,
+  winbindd, samba, squid, redis-server, postfix, mongod, miniserv.
+facts: [instances]
+form:
+  - {slot: program, type: program, required: true, from: [precondition.program], ask: "Which server program reads the setting?"}
+  - {slot: check, type: check, required: true, from: [precondition.setting, precondition.test, precondition.values, default.values], ask: "Which setting decides, and with which values is the flaw open?"}
+  - {slot: always, type: bands, required: false, from: [affected_range.versions], ask: "Are there affected versions in which the flaw is open whatever the setting says? Which ones?"}
+  - {slot: other_parts, type: names, required: false, from: [flawed_part.package], ask: "Which other installed packages have the flaw and do not read this setting?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_program: 'any_instance({{program}}, i, {{check}})'
+not_exposed: {allowed: true, needs: [complete_statement, live, all_instances_known], proof: "Every place that runs the program or starts it on its own is known and has the safe value, by the program's own reading where the engine can ask it."}
+highest_tier: T1
+never_says:
+  - Not exposed on an offline image.
+  - What the program was told while it ran, for example by a command that changes a setting.
+  - That a machine is safe when the vendor's sentence is an example and not a complete statement.
+states:
+  sets: [rows, setting, server]
+  extra: []
+  without: {}
+proof: {version: package_version, setting: program_test, running: open_port}
+recipe: {needs: systemd, notes: "The packaged configuration with one line changed. The second instance has a file and a port of its own."}
+texts:
+  met: "{{program_name}} runs or starts with {{setting}} at a value that opens the flaw."
+  not_met: "Every {{program_name}} that runs or starts has {{setting}} at a safe value."
+  description: "At least one {{program_name}} that runs or starts on its own has {{setting}} {{values}}. {{default_text}}"
+example:
+  program: squid
+  check: {key: email_err_data, op: is_on, values: [], safe_values: [], default: [{from: null, before: null, value: "on"}]}
+  carriers: [{package: squid, manager: dpkg, epoch: null}, {package: squid-openssl, manager: dpkg, epoch: null}, {package: squid, manager: rpm, epoch: "7"}]

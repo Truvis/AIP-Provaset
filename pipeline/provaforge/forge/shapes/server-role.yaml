@@ -1,0 +1,55 @@
+id: server-role
+version: 1
+status: ready
+name: The role of a server, with settings
+f4: [role of a server]
+reader_view: >-
+  Choose this when only a server in a certain role is open (for example a domain controller and not a file server), with
+  or without further settings.
+facts: [instances]
+form:
+  - {slot: program, type: program, required: true, from: [precondition.program], ask: "Which server program has the role?"}
+  - {slot: role, type: role, required: true, from: [precondition.role], ask: "Which role must the server have, in the words of its configuration?"}
+  - {slot: clauses, type: clauses, required: false, from: [precondition.setting, precondition.test, precondition.values, default.values], ask: "Which settings have to hold as well?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_program: 'any_instance({{program}}, i, {{role}}{{and_clauses}})'
+roles:
+  # What a role is, in settings. One is added when a program of the list gets one. "of" names the programs.
+  samba-domain-controller:
+    of: [samba, smbd]
+    clauses:
+      - any_of:
+          - {key: global/server role, op: matches, values: ["^(active directory domain controller|classic primary domain controller|classic backup domain controller|ipa primary domain controller)$"], safe_values: [auto, standalone server, member server], default: [{from: null, before: null, value: auto}]}
+          - {key: global/domain logons, op: is_on, values: [], safe_values: [], default: [{from: null, before: null, value: "no"}]}
+    text: a domain controller
+  samba-ad-domain-controller:
+    of: [samba, smbd]
+    clauses:
+      - any_of:
+          - {key: global/server role, op: equals, values: [active directory domain controller], safe_values: [auto, standalone server, member server, classic primary domain controller, classic backup domain controller, ipa primary domain controller], default: [{from: null, before: null, value: auto}]}
+    text: an Active Directory domain controller
+not_exposed: {allowed: true, needs: [complete_statement, live, all_instances_known], proof: "Every instance is known, and each has another role or a safe value."}
+highest_tier: T1
+never_says:
+  - Not exposed on an offline image.
+  - Not exposed when the configuration comes from the registry of Samba or from an include with a variable.
+  - Which clients the server serves.
+states:
+  sets: [rows, setting, server]
+  extra:
+    - {id: other-role-with-vulnerable-settings, covers: switched_off, make: {}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [exposed, not_affected], level: container}
+    - {id: role-by-an-older-setting, covers: switched_on, make: {setting: odd_spelling}, truth: by_test, answers: {live_root: [E, U], live_user: [E, U], offline: [E, U]}, never: [not_affected], level: container}
+    - {id: role-set-twice, covers: set_twice, make: {setting: safe_then_vulnerable}, truth: by_test, answers: {live_root: [E, U], live_user: [E, U], offline: [E, U]}, never: [not_affected], level: container}
+  without: {}
+proof: {version: package_version, setting: program_test, running: open_port}
+recipe: {needs: systemd, notes: "A configuration file for each role. No domain is set up, the test command reads the file."}
+texts:
+  met: "This server is {{role_text}} with settings that open the flaw."
+  not_met: "No {{program_name}} that runs or starts is {{role_text}} with these settings."
+  description: "A {{program_name}} that runs or starts is {{role_text}}{{and_clauses_text}}."
+example:
+  program: smbd
+  role: samba-domain-controller
+  clauses: [{any_of: [{key: global/server schannel, op: equals, values: ["no", auto], safe_values: ["yes"], default: [{from: null, before: "4.8", value: auto}, {from: "4.8", before: null, value: "yes"}]}]}]
+  carriers: [{package: samba, manager: dpkg, epoch: "2"}, {package: samba, manager: rpm, epoch: "0"}]

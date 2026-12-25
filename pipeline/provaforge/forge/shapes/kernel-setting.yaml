@@ -1,0 +1,40 @@
+id: kernel-setting
+version: 1
+status: ready
+name: A setting of the kernel
+f4: [kernel setting]
+reader_view: >-
+  Choose this when a value below /proc/sys (a sysctl) decides whether a flaw of the kernel or of a system program is
+  open, and a vendor names it.
+facts: [sysctl]
+form:
+  - {slot: key, type: name, required: true, from: [precondition.setting], ask: "What is the name of the kernel setting, with dots?"}
+  - {slot: open_values, type: names, required: true, from: [precondition.values], ask: "With which values of the kernel setting is the flaw open?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the flawed code, on each platform the documents name?"}
+expression:
+  of_kernel: '{{kernel_value}}'
+not_exposed: {allowed: false, needs: [], proof: "The value now says nothing about the next start, and containers have values of their own. A fact for the saved files is missing."}
+highest_tier: T3
+never_says:
+  - That a safe value now protects the machine after a restart.
+  - What holds in the network of a container.
+  - Anything on an offline image.
+states:
+  sets: [rows]
+  extra:
+    - {id: value-open, covers: switched_on, make: {}, truth: exposed, answers: {live_root: [E], live_user: [E], offline: [U]}, never: [affected_not_exposed, not_affected], level: vm}
+    - {id: value-safe-now-and-saved, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [exposed, not_affected], level: vm}
+    - {id: value-of-the-system, covers: default, make: {setting: not_set}, truth: by_test, answers: {live_root: [E, U], live_user: [E, U], offline: [U]}, never: [not_affected], level: vm}
+    - {id: safe-now-open-in-a-file, covers: overridden, make: {setting: safe, where: second_file}, truth: exposed, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [affected_not_exposed, not_affected], level: vm}
+    - {id: two-files-disagree, covers: set_twice, make: {setting: safe_then_vulnerable}, truth: by_test, answers: {live_root: [E, U], live_user: [E, U], offline: [U]}, never: [affected_not_exposed, not_affected], level: vm}
+    - {id: value-cannot-be-read, covers: unreadable, make: {file: closed}, truth: exposed, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [affected_not_exposed, not_affected], level: facts}
+    - {id: other-value-in-a-container, covers: two_instances, make: {instance: second_is_vulnerable, setting: safe}, truth: exposed, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [affected_not_exposed, not_affected], level: vm}
+  without:
+    stopped: a kernel does not stop
+proof: {version: package_version, setting: live_value, running: none}
+recipe: {needs: vm, notes: "The lab never changes a kernel setting of its host. Without a virtual machine all of these are unproven."}
+texts:
+  met: "The kernel setting {{key_name}} has a value that opens the flaw."
+  not_met: null
+  description: "{{key_name}} has one of the values {{value_names}} now. Any other value gives unknown, because the next start can bring another."
+example: {key: net.ipv4.ip_forward, open_values: ["1"], carriers: [{package: linux, manager: dpkg, epoch: null}]}
