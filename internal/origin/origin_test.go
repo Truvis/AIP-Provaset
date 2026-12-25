@@ -55,6 +55,8 @@ func TestCounterexamples(t *testing.T) {
 			fixed(d12, Clean, "3.6-4+deb12u2"), nil, Undetermined, "newer than 3.6-4+deb12u4"},
 		{"the same without any feed data", "debian", "12", deb("needrestart", "3.7-3"),
 			fixed(Release{Name: "12"}, Clean, "3.6-4+deb12u2"), nil, Undetermined, "deb12u"},
+		{"nginx of Debian 10 packed again with a raised epoch, and two releases with one fix (CVE-2021-23017)", "debian", "12", deb("nginx", "1:1.14.2-2+x1"),
+			fixed(Release{Name: "12"}, Clean, "1.18.0-6.1"), []Claim{fixed(Release{Name: "13"}, Clean, "1.18.0-6.1")}, Undetermined, "another epoch"},
 		{"needrestart of Ubuntu 24.04 on 22.04", "ubuntu", "22.04", deb("needrestart", "3.6-7ubuntu4"),
 			fixed(jammy, Clean, "3.5-5ubuntu2.2"), []Claim{fixed(noble, Affected, "3.6-7ubuntu4.3")}, Affected, "Ubuntu 24.04"},
 		{"openssh of trixie on Debian 12 (CVE-2023-48795)", "debian", "12", deb("openssh", "1:9.4p1-1"),

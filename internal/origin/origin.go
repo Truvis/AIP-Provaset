@@ -225,7 +225,7 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 			// build of RHEL 9.5 can have a lower one than the fix for 9.4.
 			return Answer{State: Affected, By: -1}
 		}
-	} else if a.State == Undetermined && a.By < 0 && o.Kind != Foreign &&
+	} else if a.State == Undetermined && a.By < 0 && o.Kind != Foreign && (here.Bound == "" || w.sameEpoch(p, here.Bound)) &&
 		(w.mainLine(p, here.Release, here.Bound) || slices.ContainsFunc(others, func(c Claim) bool {
 			// Two releases with one fixed version took it from the same line.
 			return here.Bound != "" && c.Bound == here.Bound && w.follows(p, c.Bound) || c.State == Clean && w.mainLine(p, c.Release, c.Bound)
