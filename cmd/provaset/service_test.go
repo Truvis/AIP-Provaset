@@ -167,7 +167,7 @@ func TestServiceSchedule(t *testing.T) {
 			t.Errorf("%s does not validate: %v", name, err)
 		}
 	}
-	c.wantLog(t, "2026-12-24T01:00:00Z provaset 0.1.0 started", "content version 7 is active, signed by test-1", "scan round finished: 1 target(s), 0 not scanned")
+	c.wantLog(t, "2026-12-24T01:00:00Z provaset "+model.EngineVersion+" started", "content version 7 is active, signed by test-1", "scan round finished: 1 target(s), 0 not scanned")
 }
 
 func TestServiceIntervalCountsFromTheEndOfARound(t *testing.T) {

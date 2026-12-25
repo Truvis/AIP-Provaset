@@ -71,7 +71,7 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"basis", schema.Detection, "/$defs/basis/enum", strs(
 			model.BasisVersion, model.BasisNoRow, model.BasisUnconditional, model.BasisConditionMet,
 			model.BasisPreconditionFalse, model.BasisMitigationApplied, model.BasisExposureUnknown,
-			model.BasisNotInstalled, model.BasisRemoteBanner)},
+			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL)},
 		{"level", schema.Detection, "/$defs/level/enum", strs(model.Levels()...)},
 		{"tier", schema.Detection, "/$defs/tier/enum", strs(model.TierT1, model.TierT2, model.TierT3, model.TierDraft)},
 		{"released tier", schema.Detection, "/$defs/released_tier/enum", strs(model.TierT1, model.TierT2, model.TierT3)},
@@ -100,6 +100,16 @@ func TestEnumsMatchSchemas(t *testing.T) {
 			model.ConfidenceLocal, model.ConfidenceRemoteBanner)},
 		{"fact group", schema.Report, "/$defs/facts_summary/properties/facts/items/enum", model.FactNames()},
 		{"counts", schema.Report, "/$defs/counts/required", strs(model.Verdicts()...)},
+		{"finding kind", schema.Report, "/$defs/finding/properties/kind/enum", strs(
+			model.FindingDetection, model.FindingRows, model.FindingPlatform)},
+		{"bundle kind in the report", schema.Report, "/$defs/bundle/properties/kind/enum", strs(
+			model.BundleRows, model.BundleMeta, model.BundleSignals)},
+		{"bundle kind", schema.Index, "/$defs/bundle/properties/kind/enum", strs(
+			model.BundleRows, model.BundleMeta, model.BundleSignals)},
+		{"bundle status", schema.Report, "/$defs/bundle/properties/status/enum", strs(
+			model.BundleCurrent, model.BundleLastGood, model.BundleMissing)},
+		{"bundle ecosystem", schema.Bundle, "/$defs/rows_header/properties/ecosystem/enum", strs(
+			model.EcosystemDeb, model.EcosystemRPM, model.EcosystemAPK)},
 	}
 	for _, c := range cases {
 		got := schemaEnum(t, c.raw, c.pointer)

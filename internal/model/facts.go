@@ -102,6 +102,10 @@ type PkgFact struct {
 	SourceVersion string `json:"source_version,omitempty"`
 	Manager       string `json:"manager,omitempty"` // ManagerDpkg, ManagerRPM or ManagerAPK
 	Arch          string `json:"arch,omitempty"`
+	// Module is the module stream an rpm was built for, as "name:stream":
+	// the first two parts of its MODULARITYLABEL. Empty for every other
+	// package. Rows of a module stream hold only for packages of the stream.
+	Module string `json:"module,omitempty"`
 }
 
 // EffectiveSource returns the source package name, falling back to the given

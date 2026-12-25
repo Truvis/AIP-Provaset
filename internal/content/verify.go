@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"provaset/internal/model"
 	"provaset/schema"
@@ -230,8 +232,19 @@ func parsePublicKey(data []byte) (model.PublicKey, error) {
 
 // parseIndex schema-validates and decodes index bytes whose signature (or
 // stored digest) has already been checked, then applies the rules the schema
-// cannot express. Every failure is ErrInvalidIndex.
-func parseIndex(indexBytes []byte) (*model.Index, error) {
+// cannot express. A failure is ErrInvalidIndex, or ErrEngineTooOld when the
+// index asks for a newer engine: that is looked at first, because a newer
+// index may have fields this engine does not know, and "the index is not
+// valid" would send its reader the wrong way.
+func parseIndex(indexBytes []byte, engine string) (*model.Index, error) {
+	var peek struct {
+		MinEngine string `json:"min_engine"`
+	}
+	if json.Unmarshal(indexBytes, &peek) == nil {
+		if cmp, err := model.CompareEngineVersions(peek.MinEngine, engine); err == nil && cmp > 0 {
+			return nil, fmt.Errorf("%w: the index needs engine %s, this is %s", ErrEngineTooOld, peek.MinEngine, engine)
+		}
+	}
 	if err := schema.Validate(schema.IndexID, indexBytes); err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidIndex, clip(err.Error(), 500))
 	}
@@ -281,6 +294,58 @@ func checkIndex(idx *model.Index) error {
 		}
 		if !e.Tier.Released() {
 			return fmt.Errorf("%w: entry %d: tier %q is not a released tier", ErrInvalidIndex, i, clip(string(e.Tier), 20))
+		}
+	}
+	return checkBundles(idx)
+}
+
+// checkBundles holds the rules for what schema version 1.1 added: the version
+// and min_engine fit, every path follows from the entry and stands once, the
+// sizes are within their caps, also together, and the table of platforms does
+// not contradict itself.
+func checkBundles(idx *model.Index) error {
+	if idx.SchemaVersion == model.IndexSchema10 {
+		if len(idx.Bundles)+len(idx.RevokedRows)+len(idx.Platforms) > 0 {
+			return fmt.Errorf("%w: bundles, revoked_rows and platforms need schema_version %s", ErrInvalidIndex, model.IndexSchema11)
+		}
+		return nil
+	}
+	if cmp, err := model.CompareEngineVersions(idx.MinEngine, model.IndexMinEngine11); err != nil || cmp < 0 {
+		return fmt.Errorf("%w: min_engine %s: an index of version %s needs %s or later", ErrInvalidIndex, clip(idx.MinEngine, 40), model.IndexSchema11, model.IndexMinEngine11)
+	}
+	paths := map[string]bool{}
+	var total int64
+	for i, b := range idx.Bundles {
+		if !safeRelPath(b.Path) {
+			return fmt.Errorf("%w: bundle %d: path %q leaves the content base", ErrInvalidIndex, i, clip(b.Path, 120))
+		}
+		if want := model.BundlePath(b); b.Path != want {
+			return fmt.Errorf("%w: bundle %d: path %q is not %q", ErrInvalidIndex, i, clip(b.Path, 120), clip(want, 120))
+		}
+		if paths[b.Path] {
+			return fmt.Errorf("%w: bundle %d: path %q is listed twice", ErrInvalidIndex, i, clip(b.Path, 120))
+		}
+		paths[b.Path] = true
+		if b.Size < 1 || b.Size > model.MaxBundleBytes || b.RawSize < 1 || b.RawSize > model.MaxBundleRawBytes {
+			return fmt.Errorf("%w: bundle %d: size %d or raw_size %d is outside its cap", ErrInvalidIndex, i, b.Size, b.RawSize)
+		}
+		total += b.RawSize
+		if b.FeedTime.IsZero() {
+			return fmt.Errorf("%w: bundle %d has no feed_time", ErrInvalidIndex, i)
+		}
+	}
+	if total > model.MaxBundlesRawBytes {
+		return fmt.Errorf("%w: the bundles unpack to %d bytes together, the cap is %d", ErrInvalidIndex, total, model.MaxBundlesRawBytes)
+	}
+	platforms := map[[2]string]bool{}
+	for i, p := range idx.Platforms {
+		key := [2]string{p.Distro, p.Release}
+		if platforms[key] {
+			return fmt.Errorf("%w: platform %d: %s %s is listed twice", ErrInvalidIndex, i, p.Distro, p.Release)
+		}
+		platforms[key] = true
+		if _, err := time.Parse(time.DateOnly, p.EndOfSupport); err != nil {
+			return fmt.Errorf("%w: platform %d: end_of_support %q is not a day", ErrInvalidIndex, i, clip(p.EndOfSupport, 40))
 		}
 	}
 	return nil

@@ -1,0 +1,452 @@
+package rows
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"provaset/internal/model"
+)
+
+func TestVersionsDecide(t *testing.T) {
+	d := data(nil, parseRows(t, "debian", "12",
+		`{"package":"openssl","fixed":{"3.0.11-1~deb12u2":["2099-0001"],"3.0.13-1~deb12u1":["2099-0002"]},"fixed_subscription":{"3.0.14-1":["2099-0003"]},"unfixed":["2099-0004"],"not_affected":["2099-0005"],"ranges":[{"introduced":"3.0.12-1","fixed":"3.0.14-1","ids":["2099-0006"]},{"introduced":"3.0.1-1","fixed":"3.0.9-1","ids":["2099-0006"]},{"introduced":"3.0.11-1","ids":["2099-0007"]}]}`))
+	for _, c := range []struct{ installed, affected, clean string }{
+		{"3.0.10-1", "2099-0001 2099-0002 2099-0003 2099-0004", "2099-0005 2099-0006 2099-0007"},
+		{"3.0.11-1~deb12u1", "2099-0001 2099-0002 2099-0003 2099-0004", "2099-0005 2099-0006 2099-0007"},
+		{"3.0.11-1~deb12u2", "2099-0002 2099-0003 2099-0004", "2099-0001 2099-0005 2099-0006 2099-0007"},
+		{"3.0.13-1~deb12u1", "2099-0003 2099-0004 2099-0006 2099-0007", "2099-0001 2099-0002 2099-0005"},
+		{"3.0.5-1", "2099-0001 2099-0002 2099-0003 2099-0004 2099-0006", "2099-0005 2099-0007"},
+		{"3.1-1", "2099-0004 2099-0007", "2099-0001 2099-0002 2099-0003 2099-0005 2099-0006"},
+	} {
+		t.Run(c.installed, func(t *testing.T) {
+			r := d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"libssl3": pkg(c.installed, "openssl", ""), "vim": pkg("1", "vim", "")}))
+			expect(t, r, c.affected, c.clean, "")
+			if len(r.Incomplete)+len(r.NotChecked) != 0 || r.Packages != 2 {
+				t.Errorf("incomplete %q, not checked %v, %d packages", r.Incomplete, r.NotChecked, r.Packages)
+			}
+		})
+	}
+	// Two ranges that both hold are one statement.
+	twice := data(nil, parseRows(t, "debian", "12", `{"package":"openssl","ranges":[{"introduced":"1.0-1","fixed":"3.5-1","ids":["2099-0001"]},{"introduced":"2.0-1","ids":["2099-0001"]}]}`))
+	r := twice.Host(hostFacts("debian", "12", map[string]model.PkgFact{"libssl3": pkg("3.0-1", "openssl", "")}))
+	if f := twice.Finding(r, "CVE-2099-0001", nil); len(f.Affected) != 1 {
+		t.Errorf("affected: %+v", f.Affected)
+	}
+	// Nothing installed that a row names: nothing to say.
+	expect(t, d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"vim": pkg("1", "vim", "")})), "", "", "")
+}
+
+// Defect A6 number 3, with the real case: brotli is fixed on the host and the
+// installed nodejs carries the same flaw and is not. Every package is
+// decided, and one that is fixed hides nothing.
+func TestFixedPackageHidesNothing(t *testing.T) {
+	d := data(nil, parseRows(t, "debian", "12",
+		`{"package":"brotli","fixed":{"1.0.9-2+deb12u1":["2026-111497"]}}`,
+		`{"package":"nodejs","fixed":{"18.20.4+dfsg-1~deb12u3":["2026-111497"]}}`))
+	pkgs := func(brotli, node string) *model.Facts {
+		return hostFacts("debian", "12", map[string]model.PkgFact{"libbrotli1": pkg(brotli, "brotli", ""), "nodejs": pkg(node, "nodejs", "")})
+	}
+	r := d.Host(pkgs("1.0.9-2+deb12u1", "18.20.4+dfsg-1~deb12u1"))
+	expect(t, r, "2026-111497", "", "")
+	f := d.Finding(r, "CVE-2026-111497", nil)
+	if len(f.Affected) != 1 || f.Affected[0].Source != "nodejs" || f.Package != "nodejs" {
+		t.Errorf("affected: %+v", f.Affected)
+	}
+	r = d.Host(pkgs("1.0.9-2", "18.20.4+dfsg-1~deb12u1"))
+	f = d.Finding(r, "CVE-2026-111497", nil)
+	if len(f.Affected) != 2 || f.Affected[0].Source != "brotli" || f.Affected[1].Source != "nodejs" ||
+		f.Affected[1].FixedVersion != "18.20.4+dfsg-1~deb12u3" || f.Affected[1].InstalledVersion != "18.20.4+dfsg-1~deb12u1" {
+		t.Errorf("affected: %+v", f.Affected)
+	}
+	expect(t, d.Host(pkgs("1.0.9-2+deb12u1", "18.20.4+dfsg-1~deb12u3")), "", "2026-111497", "")
+}
+
+func boolean(b bool) *bool { return &b }
+
+// Defect A6 number 1: the image packages of Debian come from
+// linux-signed-amd64, whose version is written 6.1.195+1, and the tracker
+// names linux and 6.1.195-1.
+func TestSignedKernels(t *testing.T) {
+	deb := data(nil, parseRows(t, "debian", "12", `{"package":"linux","fixed":{"6.1.140-1":["2099-0001"],"6.1.195-1":["2099-0002"]}}`))
+	ubu := data(nil, parseRows(t, "ubuntu", "22.04",
+		`{"package":"linux","fixed":{"5.15.0-100.110":["2099-0001"]}}`,
+		`{"package":"linux-aws","fixed":{"5.15.0-1050.55":["2099-0001"]}}`,
+		`{"package":"linux-firmware","fixed":{"20220329.git681281e4-0ubuntu3.10":["2099-0003"]}}`,
+		`{"package":"linux-hwe-6.8","fixed":{"6.8.0-50.51~22.04.1":["2099-0001"]}}`))
+	rhel := data(nil, parseRows(t, "rhel", "9", `{"package":"kernel","fixed":{"0:5.14.0-427.13.1.el9_4":["2099-0001"]}}`))
+	image := func(v string) model.PkgFact { return pkg(v, "linux-signed-amd64", strings.Replace(v, "-", "+", 1)) }
+	cases := []struct {
+		name            string
+		d               *Data
+		distro, release string
+		pkgs            map[string]model.PkgFact
+		kernel          *model.KernelFact
+		affected, clean string
+		note            string
+	}{
+		{"old image", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": image("6.1.76-1")}, nil, "2099-0001 2099-0002", "", "not known whether this kernel is the one that runs"},
+		{"the last build", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-48-amd64": image("6.1.195-1")}, nil, "", "2099-0001 2099-0002", ""},
+		{"between", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-37-amd64": image("6.1.140-1")}, nil, "2099-0002", "2099-0001", ""},
+		{"headers and tools only, as in a container", deb, "debian", "12", map[string]model.PkgFact{
+			"linux-libc-dev": pkg("6.1.76-1", "linux", ""), "linux-perf": pkg("6.1.76-1", "linux", ""), "linux-headers-6.1.0-18-amd64": pkg("6.1.76-1", "linux", "")}, nil, "", "", ""},
+		{"the meta package alone is no kernel", deb, "debian", "12", map[string]model.PkgFact{"linux-image-amd64": image("6.1.76-1")}, nil, "", "", ""},
+		{"two kernels, nothing known about the running one", deb, "debian", "12", map[string]model.PkgFact{
+			"linux-image-6.1.0-18-amd64": image("6.1.76-1"), "linux-image-6.1.0-48-amd64": image("6.1.195-1")}, nil, "2099-0001 2099-0002", "", "2 kernels are installed"},
+		{"the new one runs", deb, "debian", "12", map[string]model.PkgFact{
+			"linux-image-6.1.0-18-amd64": image("6.1.76-1"), "linux-image-6.1.0-48-amd64": image("6.1.195-1")},
+			&model.KernelFact{Release: "6.1.0-48-amd64", Package: "linux-image-6.1.0-48-amd64", PackageVersion: "6.1.195-1", NewerInstalled: boolean(false)}, "", "2099-0001 2099-0002", ""},
+		{"the old one runs", deb, "debian", "12", map[string]model.PkgFact{
+			"linux-image-6.1.0-18-amd64": image("6.1.76-1"), "linux-image-6.1.0-48-amd64": image("6.1.195-1")},
+			&model.KernelFact{Release: "6.1.0-18-amd64", Package: "linux-image-6.1.0-18-amd64", PackageVersion: "6.1.76-1", NewerInstalled: boolean(true)}, "2099-0001 2099-0002", "", "waits for a restart"},
+		{"the package was replaced by a newer build of the same name", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-48-amd64": image("6.1.195-1")},
+			&model.KernelFact{Release: "6.1.0-48-amd64", Package: "linux-image-6.1.0-48-amd64", PackageVersion: "6.1.190-1", NewerInstalled: boolean(true)}, "2099-0002", "2099-0001", "waits for a restart"},
+		{"the running kernel is not in the package list", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": image("6.1.76-1")},
+			&model.KernelFact{Release: "6.9.0-custom"}, "2099-0001 2099-0002", "", "not known"},
+		{"Ubuntu", ubu, "ubuntu", "22.04", map[string]model.PkgFact{"linux-image-5.15.0-91-generic": pkg("5.15.0-91.101", "linux-signed", "")}, nil, "2099-0001", "", ""},
+		{"Ubuntu, a flavour", ubu, "ubuntu", "22.04", map[string]model.PkgFact{"linux-image-5.15.0-1051-aws": pkg("5.15.0-1051.56", "linux-signed-aws", "")}, nil, "", "2099-0001", ""},
+		{"Ubuntu, a flavour with its modules", ubu, "ubuntu", "22.04", map[string]model.PkgFact{
+			"linux-image-6.8.0-40-generic": pkg("6.8.0-40.40~22.04.3", "linux-signed-hwe-6.8", ""), "linux-modules-6.8.0-40-generic": pkg("6.8.0-40.40~22.04.3", "linux-hwe-6.8", "")}, nil, "2099-0001", "", ""},
+		{"firmware is no kernel", ubu, "ubuntu", "22.04", map[string]model.PkgFact{"linux-firmware": pkg("20220329.git681281e4-0ubuntu3.9", "linux-firmware", "")}, nil, "2099-0003", "", ""},
+		{"RHEL", rhel, "rhel", "9.4", map[string]model.PkgFact{"kernel-core": pkg("5.14.0-427.el9", "kernel", ""), "kernel-tools": pkg("5.14.0-500.el9", "kernel", "")}, nil, "2099-0001", "", ""},
+		{"RHEL, headers in a container", rhel, "rhel", "9.4", map[string]model.PkgFact{"kernel-headers": pkg("5.14.0-427.el9", "kernel", "")}, nil, "", "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			facts := hostFacts(c.distro, c.release, c.pkgs)
+			facts.Kernel = c.kernel
+			r := c.d.Host(facts)
+			expect(t, r, c.affected, c.clean, "")
+			if c.note != "" {
+				f := c.d.Finding(r, "CVE-"+strings.Fields(c.affected)[0], nil)
+				contains(t, "notes", strings.Join(f.Notes, "\n"), c.note)
+			}
+		})
+	}
+}
+
+// Defect A6 number 6: a module stream has fixed versions of its own.
+func TestModuleStreams(t *testing.T) {
+	d := data(nil, parseRows(t, "rhel", "8",
+		`{"package":"nodejs","unfixed":["2099-0009"]}`,
+		`{"package":"nodejs","module":"nodejs:18","fixed":{"1:18.20.4-1.module+el8.10.0+22195+c221878e":["2099-0001"]}}`,
+		`{"package":"nodejs","module":"nodejs:20","fixed":{"1:20.16.0-1.module+el8.10.0+22202+761b9a65":["2099-0001"]}}`,
+		`{"package":"openssl","fixed":{"1:1.1.1k-14.el8_6":["2099-0002"]}}`))
+	node := func(version, module string) *model.Facts {
+		p := pkg(version, "nodejs", "")
+		p.Module = module
+		return hostFacts("rhel", "8.10", map[string]model.PkgFact{"nodejs": p})
+	}
+	expect(t, d.Host(node("1:18.20.2-1.module+el8.9.0+21536+8d8c8d8c", "nodejs:18")), "2099-0001", "", "2099-0009")
+	expect(t, d.Host(node("1:18.20.4-1.module+el8.10.0+22195+c221878e", "nodejs:18")), "", "2099-0001", "2099-0009")
+	// 18.20.4 is below the fixed version of stream 20 and is not part of it.
+	expect(t, d.Host(node("1:20.15.1-1.module+el8.10.0+1+1", "nodejs:20")), "2099-0001", "", "2099-0009")
+	// A stream without a line gets no answer from the lines of others.
+	expect(t, d.Host(node("1:16.20.2-1.module+el8.9.0+1+1", "nodejs:16")), "", "", "2099-0001 2099-0009")
+	// The line without a module is for packages without one.
+	expect(t, d.Host(node("1:22.1.0-1.el8", "")), "2099-0009", "", "2099-0001")
+	// A module build whose stream the collector did not learn.
+	r := d.Host(node("1:18.20.2-1.module+el8.9.0+21536+8d8c8d8c", ""))
+	expect(t, r, "", "", "")
+	if len(r.NotChecked) != 1 || r.NotChecked[0].Package != "nodejs" || len(r.Incomplete) != 1 {
+		t.Fatalf("not checked %+v, incomplete %q", r.NotChecked, r.Incomplete)
+	}
+	contains(t, "reason", r.NotChecked[0].Reason, "module stream is not known")
+
+	f := d.Finding(d.Host(node("1:18.20.2-1.module+el8.9.0+21536+8d8c8d8c", "nodejs:18")), "CVE-2099-0001", nil)
+	if f.Affected[0].Module != "nodejs:18" || f.MatchedRow.Module != "nodejs:18" {
+		t.Errorf("the finding does not name the module: %+v", f.Affected)
+	}
+}
+
+// A host on 9.2 with extended support has fixed versions of its own. The rows
+// of 9.2 go before those of 9, and what they do not mention is decided by 9.
+func TestMinorReleaseRows(t *testing.T) {
+	minor := rowsEntry("rhel", "9.2", 1)
+	no := false
+	minor.Complete = &no
+	f, err := Parse(minor, []byte(rowsText("rhel", "9.2", `{"package":"openssl","fixed":{"1:3.0.7-18.el9_2":["2099-0001"]},"not_affected":["2099-0003"]}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := data(nil, parseRows(t, "rhel", "9", `{"package":"openssl","fixed":{"1:3.0.7-27.el9":["2099-0001","2099-0002","2099-0003"]}}`), f)
+	host := func(release, version string) *HostResult {
+		return d.Host(hostFacts("rhel", release, map[string]model.PkgFact{"openssl-libs": pkg(version, "openssl", "")}))
+	}
+	expect(t, host("9.2", "1:3.0.7-18.el9_2"), "2099-0002", "2099-0001 2099-0003", "")
+	expect(t, host("9.2", "1:3.0.7-17.el9_2"), "2099-0001 2099-0002", "2099-0003", "")
+	expect(t, host("9.4", "1:3.0.7-18.el9_2"), "2099-0001 2099-0002 2099-0003", "", "")
+	r := host("9.2", "1:3.0.7-17.el9_2")
+	if strings.Join(r.Files, " ") != "rows/rhel-9.2.jsonl.gz rows/rhel-9.jsonl.gz" || len(r.Incomplete) != 0 {
+		t.Errorf("files %v, incomplete %q", r.Files, r.Incomplete)
+	}
+	if f := d.Finding(r, "CVE-2099-0001", nil); f.FixedVersion != "1:3.0.7-18.el9_2" || f.MatchedRow.Release != "9.2" {
+		t.Errorf("fixed %s from row %+v", f.FixedVersion, f.MatchedRow)
+	}
+	if n := len(d.tablesFor(&model.OSFact{ID: "rhel", VersionID: "9.20"})); n != 1 {
+		t.Errorf("9.20 matches %d files, want only the one of 9", n)
+	}
+}
+
+// Defect A6 number 4: a complete feed without a row is counted, not listed.
+func TestWithoutRow(t *testing.T) {
+	deb := parseRows(t, "debian", "12", `{"package":"openssl","unfixed":["2099-0001","2099-0002","2099-0003"]}`, `{"package":"zlib","unfixed":["2099-0004"],"not_affected":["2099-0005"]}`)
+	ubu := parseRows(t, "ubuntu", "24.04", `{"package":"openssl","unfixed":["2099-0002"]}`, `{"package":"vim","not_affected":["2099-0003"]}`)
+	d := data(nil, deb, ubu)
+	r := d.Host(hostFacts("ubuntu", "24.04", map[string]model.PkgFact{"openssl": pkg("3-1", "openssl", ""), "zlib1g": pkg("1-1", "zlib", ""), "vim": pkg("1-1", "vim", "")}))
+	// 0005 is nowhere affected. 0003 has a row here, for vim.
+	expect(t, r, "2099-0002", "2099-0003", "2099-0001 2099-0004")
+	if a, n, w := r.Counts(); a != 1 || n != 1 || w != 2 {
+		t.Errorf("counts %d %d %d", a, n, w)
+	}
+	if !r.WithoutRow("CVE-2099-0001") || r.WithoutRow("CVE-2099-0002") || r.WithoutRow("other") {
+		t.Error("WithoutRow")
+	}
+	if len(r.Incomplete) != 0 {
+		t.Errorf("a complete feed is complete: %q", r.Incomplete)
+	}
+	no := false
+	ubu.Entry.Complete = &no
+	r = d.Host(hostFacts("ubuntu", "24.04", map[string]model.PkgFact{"openssl": pkg("3-1", "openssl", "")}))
+	if len(r.Incomplete) != 1 {
+		t.Fatalf("incomplete %q", r.Incomplete)
+	}
+	contains(t, "incomplete", r.Incomplete[0], "not read in full")
+}
+
+// Whatever keeps a host from being checked in full is said.
+func TestIncomplete(t *testing.T) {
+	good := parseRows(t, "debian", "12", `{"package":"openssl","unfixed":["2099-0001"]}`)
+	skipped := parseRows(t, "debian", "13", `{"package":"bash","unfixed":["2099-0001"]}`, `not json`, `{"package":"openssl","unfixed":["2099-0001"],"x":1}`)
+	entry := rowsEntry("alpine", "3.22", 1)
+	old := parseRows(t, "ubuntu", "24.04", `{"package":"openssl","unfixed":["2099-0001"]}`)
+	d := New([]Loaded{
+		{Entry: good.Entry, File: good, Status: model.BundleCurrent},
+		{Entry: skipped.Entry, File: skipped, Status: model.BundleCurrent},
+		{Entry: entry, Status: model.BundleMissing, Reason: "sha256 mismatch"},
+		{Entry: old.Entry, File: old, Status: model.BundleLastGood, Reason: "size mismatch"},
+	}, nil)
+	openssl := map[string]model.PkgFact{"openssl": pkg("3-1", "openssl", "")}
+	check := func(name string, facts *model.Facts, want ...string) {
+		t.Helper()
+		r := d.Host(facts)
+		if len(r.Incomplete) != len(want) {
+			t.Errorf("%s: %q, want %d sentences", name, r.Incomplete, len(want))
+			return
+		}
+		contains(t, name, strings.Join(r.Incomplete, "\n"), want...)
+	}
+	check("good", hostFacts("debian", "12", openssl))
+	check("a skipped line about an installed package", hostFacts("debian", "13", openssl), "1 line(s) of rows/debian-13.jsonl.gz", "1 installed package(s)")
+	check("a skipped line about something else", hostFacts("debian", "13", map[string]model.PkgFact{"bash": pkg("5", "bash", "")}), "1 line(s)")
+	check("no copy of the file", hostFacts("alpine", "3.22.1", openssl), "rows/alpine-3.22.jsonl.gz is not usable: sha256 mismatch", "no row data for alpine 3.22.1")
+	check("last good copy", hostFacts("ubuntu", "24.04", openssl), "is from 2026-12-23T18:00:00Z, because the newer file was refused: size mismatch")
+	check("a rebuild of RHEL", hostFacts("rocky", "9.4", openssl), "no row data for rocky 9.4: only single detections were checked")
+	check("other release", hostFacts("debian", "11", openssl), "no row data for debian 11")
+	check("rolling release", hostFacts("arch", "", openssl), "no row data for arch:")
+	noOS := hostFacts("debian", "12", openssl)
+	noOS.OS = nil
+	check("no distribution", noOS, "the distribution is unknown")
+	noPkg := hostFacts("debian", "12", openssl)
+	noPkg.Pkg = nil
+	check("no packages", noPkg, "installed packages is unknown")
+	if r := d.Host(hostFacts("debian", "13", openssl)); len(r.NotChecked) != 1 || r.NotChecked[0].Package != "openssl" || r.State("CVE-2099-0001", nil) != NoRow {
+		t.Errorf("a skipped package: %+v", r.NotChecked)
+	}
+	// Content without any bundle.
+	contains(t, "no bundles", strings.Join(New(nil, nil).Host(hostFacts("debian", "12", openssl)).Incomplete, "\n"), "no row data for debian 12")
+}
+
+// A version that cannot be compared is never "not affected".
+func TestNotComparable(t *testing.T) {
+	d := data(nil, parseRows(t, "debian", "12", `{"package":"openssl","fixed":{"3.0-1":["2099-0001"]}}`))
+	r := d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"openssl": pkg("a:b", "openssl", ""), "tool": pkg("x y", "tool", "")}))
+	expect(t, r, "", "", "")
+	if len(r.NotChecked) != 1 || r.NotChecked[0].Package != "openssl" {
+		t.Errorf("not checked: %+v", r.NotChecked)
+	}
+	// The rows of a release say nothing about its backports archive.
+	r = d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"openssl": pkg("3.5.1-1~bpo12+1", "openssl", ""), "tool": pkg("2~bpo12+1", "tool", "")}))
+	expect(t, r, "", "", "")
+	if len(r.NotChecked) != 1 {
+		t.Fatalf("not checked: %+v", r.NotChecked)
+	}
+	contains(t, "reason", r.NotChecked[0].Reason, "backports")
+}
+
+// The name of a source rpm has no epoch.
+func TestUnknownEpoch(t *testing.T) {
+	d := data(nil, parseRows(t, "rhel", "9",
+		`{"package":"kernel-x","fixed":{"0:5.14.0-500.el9":["2099-0002"]}}`,
+		`{"package":"perl","fixed":{"4:5.32.1-481.1.el9_6":["2099-0001"]},"unfixed":["2099-0003"]}`))
+	host := func(pkgs map[string]model.PkgFact) *HostResult { return d.Host(hostFacts("rhel", "9.4", pkgs)) }
+	// Below the bound, whatever the epoch is.
+	expect(t, host(map[string]model.PkgFact{"perl-Errno": pkg("1.30-481.el9", "perl", "5.32.1-481.el9")}), "2099-0001 2099-0003", "", "")
+	// At the bound only if the epoch is the same, which nobody knows.
+	r := host(map[string]model.PkgFact{"perl-Errno": pkg("1.30-481.1.el9_6", "perl", "5.32.1-481.1.el9_6")})
+	expect(t, r, "2099-0003", "", "")
+	if len(r.NotChecked) != 1 {
+		t.Fatalf("not checked: %+v", r.NotChecked)
+	}
+	contains(t, "reason", r.NotChecked[0].Reason, "epoch is not known")
+	// Another package of the same source knows it.
+	expect(t, host(map[string]model.PkgFact{
+		"perl-Errno": pkg("1.30-481.1.el9_6", "perl", "5.32.1-481.1.el9_6"), "perl-libs": pkg("4:5.32.1-481.1.el9_6", "perl", "")}), "2099-0003", "2099-0001", "")
+	expect(t, host(map[string]model.PkgFact{
+		"perl-Errno": pkg("1.30-481.1.el9_6", "perl", "5.32.1-481.1.el9_6"), "perl-libs": pkg("4:5.32.1-481.el9", "perl", "")}), "2099-0001 2099-0003", "", "")
+	// Epoch 0 is the epoch of a version that has none.
+	expect(t, host(map[string]model.PkgFact{"bpftool": pkg("7.3.0-500.el9", "kernel-x", "5.14.0-500.el9")}), "", "2099-0002", "")
+}
+
+// The package with the lowest version decides, and the others are named.
+func TestHalfFinishedUpgrade(t *testing.T) {
+	d := data(nil, parseRows(t, "debian", "12", `{"package":"openssl","fixed":{"3.0.13-1":["2099-0001"]}}`))
+	r := d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"libssl3": pkg("3.0.11-1", "openssl", ""), "openssl": pkg("3.0.13-1", "openssl", "")}))
+	f := d.Finding(r, "CVE-2099-0001", nil)
+	if f.Package != "libssl3" || f.InstalledVersion != "3.0.11-1" {
+		t.Errorf("%s %s", f.Package, f.InstalledVersion)
+	}
+	contains(t, "notes", strings.Join(f.Notes, "\n"), "openssl has the fix and libssl3")
+}
+
+func TestRevocation(t *testing.T) {
+	idx := &model.Index{
+		Revoked: []string{"CVE-2099-0001", "PROVASET-TEST-0001"},
+		RevokedRows: []model.RevokedRow{
+			{ID: "CVE-2099-0002", Distro: "debian", Release: "12", Package: "openssl"},
+			{ID: "CVE-2099-0003", Distro: "rhel", Release: "8", Package: "nodejs", Module: "nodejs:18"},
+		},
+	}
+	line := `{"package":"openssl","fixed":{"3.0-2":["2099-0001","2099-0002","2099-0003"]}}`
+	d := data(idx,
+		parseRows(t, "debian", "12", line, `{"package":"zlib","unfixed":["2099-0002"]}`),
+		parseRows(t, "debian", "13", line),
+		parseRows(t, "rhel", "8",
+			`{"package":"nodejs","module":"nodejs:18","unfixed":["2099-0003"]}`, `{"package":"nodejs","module":"nodejs:20","unfixed":["2099-0003"]}`))
+	openssl := map[string]model.PkgFact{"openssl": pkg("3.0-1", "openssl", "")}
+	// The revoked row counts as a CVE the feed makes no statement about.
+	expect(t, d.Host(hostFacts("debian", "12", openssl)), "2099-0003", "", "2099-0002")
+	// The CVE keeps its rows for another package and another release.
+	expect(t, d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"zlib1g": pkg("1", "zlib", "")})), "2099-0002", "", "")
+	expect(t, d.Host(hostFacts("debian", "13", openssl)), "2099-0002 2099-0003", "", "")
+	for _, c := range [][2]string{{"nodejs:18", ""}, {"nodejs:20", "2099-0003"}} {
+		p := pkg("1:18.0-1.module+el8+1+1", "nodejs", "")
+		p.Module = c[0]
+		r := d.Host(hostFacts("rhel", "8.10", map[string]model.PkgFact{"nodejs": p}))
+		if got := strings.TrimPrefix(strings.Join(r.IDs(), " "), "CVE-"); got != c[1] {
+			t.Errorf("%s: affected %q, want %q", c[0], got, c[1])
+		}
+	}
+	if rows := d.Bundles()[0].Rows; rows != 2 {
+		t.Errorf("the report counts %d rows of debian 12, want 2", rows)
+	}
+}
+
+// A single detection decides about the packages it has rows for.
+func TestExcept(t *testing.T) {
+	d := data(nil, parseRows(t, "debian", "12", `{"package":"brotli","unfixed":["2099-0001"]}`, `{"package":"nodejs","unfixed":["2099-0001"]}`))
+	r := d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"brotli": pkg("1", "brotli", ""), "nodejs": pkg("1", "nodejs", "")}))
+	brotli := map[string]bool{"brotli": true}
+	both := map[string]bool{"brotli": true, "nodejs": true}
+	if r.State("CVE-2099-0001", nil) != Affected || r.State("CVE-2099-0001", brotli) != Affected || r.State("CVE-2099-0001", both) == Affected {
+		t.Error("State ignores the exceptions")
+	}
+	if f := d.Finding(r, "CVE-2099-0001", brotli); len(f.Affected) != 1 || f.Affected[0].Source != "nodejs" {
+		t.Errorf("affected: %+v", f.Affected)
+	}
+	if d.Finding(r, "CVE-2099-0001", both) != nil || d.Finding(r, "CVE-2099-0002", nil) != nil || d.Finding(r, "PLATFORM-EOL", nil) != nil {
+		t.Error("a finding without a row")
+	}
+}
+
+func TestExampleFinding(t *testing.T) {
+	_, d := example(t)
+	r := d.Host(hostFacts("debian", "12", map[string]model.PkgFact{
+		"libssl3": pkg("3.0.11-1~deb12u1", "openssl", ""), "libbrotli1": pkg("1.0.9-2", "brotli", "")}))
+	expect(t, r, "2099-0001 2099-0002 2099-0003 2099-0005", "2099-0006", "2099-0004 2099-0007")
+	f := d.Finding(r, "CVE-2099-0001", nil)
+	if f.Verdict != model.VerdictExposed || f.Basis != model.BasisUnconditional || f.Tier != model.TierT2 || f.Kind != model.FindingRows ||
+		f.Severity.Label != model.LevelHigh || f.Priority != model.LevelHigh || !f.KEV || f.Exploited == nil || !f.Exploited.Ransomware || f.Reviewed {
+		t.Errorf("finding %+v", f)
+	}
+	if f.Review != "feed data, batch review by Jane Example" {
+		t.Errorf("review %q", f.Review)
+	}
+	if f.MatchedRow.Source.URL != "https://security-tracker.debian.org/tracker/CVE-2099-0001" || f.References[0].URL != f.MatchedRow.Source.URL || len(f.References) != 2 {
+		t.Errorf("source %+v, references %+v", f.MatchedRow.Source, f.References)
+	}
+	// No title and no severity in the content.
+	f = d.Finding(r, "CVE-2099-0005", nil)
+	if f.Title != "CVE-2099-0005" || f.Severity.Label != model.LevelUnknown || f.FixedVersion != "" || f.MatchedRow.Status != model.StatusUnfixed {
+		t.Errorf("finding %+v", f)
+	}
+	// A fix that needs a contract, and a batch nobody approved.
+	r = d.Host(hostFacts("ubuntu", "22.04", map[string]model.PkgFact{"libbrotli1": pkg("1.0.9-2build6", "brotli", "")}))
+	f = d.Finding(r, "CVE-2099-0003", nil)
+	if f.Affected[0].Subscription != "Ubuntu Pro" || f.Affected[0].FixedVersion != "1.0.9-2build6+esm1" || f.Review != "feed data, no one approved the batch" {
+		t.Errorf("affected %+v, review %q", f.Affected, f.Review)
+	}
+	contains(t, "notes", strings.Join(f.Notes, "\n"), "only for Ubuntu Pro")
+	// CVE-2099-0010 is revoked in the index.
+	r = d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": pkg("6.1.76-1", "linux-signed-amd64", "6.1.76+1")}))
+	expect(t, r, "2099-0008 2099-0009 2099-0011", "", "")
+}
+
+func TestPlatformFinding(t *testing.T) {
+	d := New(nil, &model.Index{Platforms: []model.PlatformSupport{
+		{Distro: "debian", Release: "11", EndOfSupport: "2026-08-31", URL: "https://a.example/"},
+		{Distro: "rhel", Release: "9", EndOfSupport: "2032-05-31", URL: "https://b.example/"},
+		{Distro: "rhel", Release: "9.2", EndOfSupport: "2025-05-31", URL: "https://c.example/"},
+		{Distro: "rhel", Release: "8.6", EndOfSupport: "2024-05-31", URL: "https://d.example/"},
+		{Distro: "rhel", Release: "8", EndOfSupport: "2029-05-31", URL: "https://e.example/"},
+	}})
+	at := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, c := range []struct {
+		distro, version, now string
+		want                 bool
+	}{
+		{"debian", "11", "2026-08-31T23:59:59Z", false},
+		{"debian", "11", "2026-09-01T00:00:00Z", true},
+		{"debian", "11", "2026-08-31T23:30:00-05:00", true}, // September in UTC
+		{"debian", "12", "2030-01-01T00:00:00Z", false},     // not in the table
+		{"rhel", "9.4", "2026-01-01T00:00:00Z", false},
+		{"rhel", "9.2", "2026-01-01T00:00:00Z", true},
+		{"rhel", "8.6", "2026-01-01T00:00:00Z", true},
+		{"rhel", "8.10", "2026-01-01T00:00:00Z", false},
+	} {
+		facts := hostFacts(c.distro, c.version, nil)
+		f := d.PlatformFinding(facts, at(c.now))
+		if (f != nil) != c.want {
+			t.Errorf("%s %s at %s: %v", c.distro, c.version, c.now, f)
+			continue
+		}
+		if f != nil && (f.ID != "PLATFORM-EOL" || f.Basis != "platform_eol" || f.Verdict != model.VerdictExposed || !strings.Contains(f.Title, c.distro+" "+c.version)) {
+			t.Errorf("finding %+v", f)
+		}
+	}
+	if d.PlatformFinding(&model.Facts{}, at("2030-01-01T00:00:00Z")) != nil {
+		t.Error("a finding for an unknown distribution")
+	}
+}
+
+func TestMark(t *testing.T) {
+	_, d := example(t)
+	f := &model.Finding{ID: "CVE-2099-0009"}
+	d.Mark(f)
+	if !f.KEV || f.Exploited == nil || f.Exploited.Added != "2099-02-03" || f.Exploited.Ransomware {
+		t.Errorf("%+v", f)
+	}
+	f = &model.Finding{ID: "CVE-2099-0002", KEV: true}
+	d.Mark(f)
+	if !f.KEV || f.Exploited != nil {
+		t.Error("the catalogue took back what the detection says")
+	}
+	var none *Data
+	none.Mark(f)
+}

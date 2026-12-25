@@ -319,7 +319,8 @@
         "source": {"description": "Source package name. Equal to the binary name when the package manager records none.", "type": "string", "maxLength": 256},
         "source_version": {"description": "Source package version when it differs from version.", "type": "string", "maxLength": 256},
         "manager": {"enum": ["dpkg", "rpm", "apk"]},
-        "arch": {"type": "string", "maxLength": 64}
+        "arch": {"type": "string", "maxLength": 64},
+        "module": {"description": "Module stream an rpm was built for, name:stream. Absent for every other package.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"}
       }
     },
     "unit": {

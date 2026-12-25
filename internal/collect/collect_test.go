@@ -731,7 +731,7 @@ func TestCollectRockyLiveUsesRPMQuery(t *testing.T) {
 		got, _ := json.MarshalIndent(facts.Pkg, "", " ")
 		t.Errorf("pkg from rpm -qa = %s", got)
 	}
-	if want := `rpm -qa --qf %{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\n`; rpmLine != want {
+	if want := `rpm -qa --qf %{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n`; rpmLine != want {
 		t.Errorf("rpm argv = %q, want %q", rpmLine, want)
 	}
 	wantProduct := map[string]model.ProductFact{

@@ -36,6 +36,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
 		tr.Error = "nothing on the target could be identified: " + reasons(facts, model.UnknownOS, model.UnknownPkg)
 		return
 	}
+	results := newResults(s.data, facts)
 	for _, det := range s.dets {
 		finding, err := evaluate(ctx, det, facts, s.eval)
 		if err != nil {
@@ -43,11 +44,9 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
 			continue
 		}
 		tr.DetectionsEvaluated++
-		tr.Counts.Add(finding.Verdict)
-		if finding.Verdict.Listed() {
-			tr.Findings = append(tr.Findings, *finding)
-		}
+		results.detection(det, finding)
 	}
+	results.finish(tr, s.started)
 }
 
 // open opens a transport and gives up when ctx ends. collect.Open has its own
@@ -127,11 +126,13 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 }
 
 // collect gathers what the detections need from one target and nothing else,
-// in three steps:
+// in steps:
 //
 //  1. os and pkg, which every detection needs;
-//  2. the products of detections whose rows cannot be decided without them;
-//  3. the remaining requests of detections whose rows say "affected".
+//  2. the kernel fact, when a kernel is installed and rows name one: which
+//     of the installed kernels runs decides about its versions;
+//  3. the products of detections whose rows cannot be decided without them;
+//  4. the remaining requests of detections whose rows say "affected".
 //
 // The conditions of a detection are looked at only when the target is
 // affected by version, so the facts of all other detections would be read
@@ -141,6 +142,11 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 	facts, err := collect.Collect(ctx, t, nil)
 	if err != nil {
 		return nil, err
+	}
+	if s.kernelMatters(facts) {
+		if err := collect.Extend(ctx, t, facts, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {
+			return nil, err
+		}
 	}
 	asked := map[string]bool{}
 	var products []model.FactRequest

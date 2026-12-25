@@ -28,12 +28,15 @@ internal/model/            shared types: Facts, Detection, Index, Verdict, Repor
 internal/vercmp/           version comparators: deb, rpm, apk, semver-like "generic"
 internal/eval/             CEL environment, three-valued evaluation, verdict function, lint rules
 internal/collect/          transports (local, rootfs, ssh, docker) and fact collectors
+internal/rows/             bundles: reading, lookup by release and package, decision for one host
+internal/kernels/          how distributions package the kernel: signed images, which one runs
 internal/content/          content source, signature and hash verification, rollback and freshness, state
 internal/probe/            declarative HTTP fingerprint probes and their safe-check lint
 internal/report/           report model renderers (json, table)
 internal/scan/             orchestration: plan facts, collect, evaluate, report
-schema/                    JSON Schemas: detection, index, facts, report (draft 2020-12)
+schema/                    JSON Schemas: detection, index, bundle, facts, report (draft 2020-12)
 content/detections/        one JSON file per detection, named <ID>.json
+content/rows/, meta/, signals.json.gz   bundles of feed data (section 7.1)
 content/index.json         signed index; content/index.json.sig detached signature
 content/keys/              public keys only
 pipeline/                  Python package provaforge, pyproject.toml, tests
@@ -96,7 +99,7 @@ Field rules:
 
 - `id`: `CVE-YYYY-NNNN+` or another stable identifier. File name is `<id>.json`.
 - `applicability.rows[].ecosystem`: `deb`, `rpm`, `apk` or `product`.
-  - `deb`, `rpm`, `apk`: `distro` (os-release `ID`), `release` (major version, or exact `VERSION_ID` for Ubuntu and Alpine such as `22.04`, `3.19`), `package`, `package_kind` (`binary` or `source`), `fixed` (first fixed version in the native format, or null), `introduced` (first affected version or null), `status` (`fixed`, `unfixed`, `not_affected`). A `source` row may list `binaries`, the binary packages that carry the flaw. Null or absent means all of them.
+  - `deb`, `rpm`, `apk`: `distro` (os-release `ID`), `release` (major version, or exact `VERSION_ID` for Ubuntu and Alpine such as `22.04`, `3.19`), `package`, `package_kind` (`binary` or `source`), `fixed` (first fixed version in the native format, or null), `introduced` (first affected version or null), `status` (`fixed`, `unfixed`, `not_affected`). A `source` row may list `binaries`, the binary packages that carry the flaw. Null or absent means all of them. An `rpm` row may name a Red Hat module stream in `module`, as `name:stream` (`nodejs:18`).
   - `product`: `package` is a product name from the `product` fact (for example `nginx`), versions compared with the `generic` comparator; `distro` and `release` are null.
 - `requires`: fact requests from the closed catalogue in section 4. `os` and `pkg` are always collected and are not listed.
 - `exposure` and `mitigations[]`: CEL expressions over the variables in section 4. `origin` is `quoted` (the observable is stated by the vendor) or `model` (the observable was supplied by the author or model). Every item needs at least one evidence quote with its URL.
@@ -184,10 +187,12 @@ Rules:
 Applicability for one detection on one target. A row matches when its `ecosystem`, `distro` and `release` match the target and its package is installed. A matching row says `affected` when `status` is `unfixed`, or the installed version is below `fixed` (and at or above `introduced` when set). It says `not_affected` when the version is at or above `fixed` or below `introduced`, or `status` is `not_affected`.
 
 - **Every package is decided, and the worst answer counts:** `affected`, then `version_unknown`, then `not_affected`. One flaw can sit in several packages, and a fixed one says nothing about the next. A finding names the first affected package in row order and lists the others in a note.
-- **Among rows for the same package** (same `ecosystem`, `package_kind` and `package`) the first matching row decides. A row for release `9.2` goes before the row for `9`.
+- **Among rows for the same package** (same `ecosystem`, `package_kind`, `package` and `module`) the first matching row decides. A row for release `9.2` goes before the row for `9`.
 - **A source row** compares every installed binary package built from that source, or only those in `binaries`, and the lowest version decides. When other packages of the source have the fix, a note names the one that does not, because an old release may have left it behind.
-- **`version_unknown`** is the answer when no package is affected and an installed package that a row names has no matching row for the target's distribution and release, a fact a row needs is unknown (listed in `missing_facts`), the package is an rpm module build (its release contains `.module`; rows do not model module streams), or the version of an rpm's source package is known without its epoch and the bound has one.
+- **`version_unknown`** is the answer when no package is affected and an installed package that a row names has no matching row for the target's distribution and release, a fact a row needs is unknown (listed in `missing_facts`), the package is an rpm module build and no row is for its stream, or the version of an rpm's source package is known without its epoch and the bound has one.
 - **A product row** is read after the package rows, wherever it stands. When a package row covers the build that ships the product, the product row is not used: a distribution fixes flaws without changing the version the program prints. For the same reason it may say `affected` only about a build that is not the distribution's: no installed package ships the product, or a row for this platform names a distribution package of the product that is not installed (a package from nginx.org looks like that). Otherwise the answer is `version_unknown`. "Not affected" from a product row always holds, also for a package of the product that no row covers. Several rows for one product are several version ranges.
+- **A module stream** has fixed versions of its own. A row with a `module` is compared only with packages of that stream (the `module` of the package fact, from the `MODULARITYLABEL` of the rpm), and a row without one never with a module build, which is a package whose stream is known or whose release contains `.module`.
+- **A kernel** is compared by its image packages. Headers, tools and libraries from the same source do not run and never match, so a container without a kernel has no kernel findings. Signed images come from a source package of their own: `linux-signed-<arch>` of Debian counts as `linux`, with `6.1.195+1` read as `6.1.195-1`, and `linux-signed` and `linux-signed-<flavour>` of Ubuntu as `linux` and `linux-<flavour>`. When the `kernel` fact names the running build, only that one is compared: a fixed kernel on disk does not make an old running one fixed, and an old one on disk does no harm. Otherwise the oldest installed image decides and a note says that it is not known which one runs. The scanner reads the `kernel` fact on its own when rows name a kernel and one is installed.
 - Nothing that a row names is installed: `not_applicable`, no finding.
 
 | Applicability | Exposure | Any mitigation true | Verdict | Basis |
@@ -202,9 +207,25 @@ Applicability for one detection on one target. A row matches when its `ecosystem
 
 `missing_facts` of an `affected_exposure_unknown` finding is never empty: it names the unknown facts the condition depended on or, when the condition failed at run time, the fact the failing part read, with the error in `notes`. A condition that fails without reading any fact is an evaluation error, reported under `detections_failed`.
 
+Every affected package is listed in `affected` of the finding with its source package, installed and fixed version, so that findings can be grouped by the update that ends them.
+
 This table is total and must be covered by a truth-table test. Priority: equals severity for every affected verdict, except that `affected_not_exposed` is lowered one level only when the detection is `T1` with `may_lower`, the scan is not in `--strict` mode and the content is not older than its expiry. Otherwise the report says why lowering was not applied. `not_affected` and `not_applicable` are omitted from the default report and counted in the summary.
 
 Lint rules (errors): schema violation; CEL that fails type-check or exceeds the cost limit; a `requires` entry outside the catalogue or allowlist; a variable used in an expression with no matching `requires`; missing mandatory tests; a failing embedded test; `may_lower` without `T1` and approver; evidence missing; a version bound that does not parse under the row's comparator, or an `introduced` that is not below `fixed`; an Ubuntu or Alpine row whose release is not the two-part `VERSION_ID`; a `matches()` pattern that is not a literal or compiles to more than 1000 instructions. Lint warnings: an exposure expression that references only runtime facts (`unit[].active`, `listeners`, `proc`) and no persisted fact; a row that an earlier row for the same package makes unreachable, or whose fixed version is a module build.
+
+### 5.1 Rows from bundles
+
+The rows of the bundles (section 7.1) are decided for the packages a host has, and for nothing else. The rules are those above, with these additions:
+
+- **Which files.** All files of the host's distribution whose `release` matches the host's `VERSION_ID`. The rows of a minor release go before those of the major one, per CVE and package.
+- **One finding per CVE and host**, only when a package is affected: verdict `exposed`, basis `unconditional`, tier `T2`, `kind` `rows`, title and severity from the `meta` files. All affected packages are in `affected`. When the fix is published for subscribers only, `affected[].subscription` names the service.
+- **Review.** Nobody reads single rows. `reviewed` is false and `review` says "feed data, batch review by <name>", or "feed data, no one approved the batch".
+- **A single detection wins** for the packages it has rows for on that release. A CVE that is affected in another package too gives one finding, the more urgent of the two answers, with all packages. On a release for which the detection has no row, the rows of the bundles decide.
+- **No row in a complete feed is no statement.** A CVE that a row of another release names for an installed package, and that has no row here, is counted in `row_data.cves_without_row` and not listed. That holds for single detections too: "no row for this release" is `version_unknown` only while there is no complete feed for the release. Any other reason for `version_unknown` is listed as before.
+- **What could not be compared** is in `row_data.not_checked`, per package: a line that was skipped, a version that does not parse, a module build whose stream is not known, a package from the backports archive of Debian (`~bpo`), an rpm whose source version is known only without its epoch and does not sort below the fixed version.
+- **Incomplete.** `incomplete` of the target says in sentences what the version checks do not cover: no row data for the release, an older copy of it, a feed that was not read in full, lines or packages that were not used, a release without support. A host without row data therefore never looks like a clean one.
+- **A release without support** gives the finding `PLATFORM-EOL`, `kind` `platform`, basis `platform_eol`, verdict `exposed`, severity `high`, from the table of section 7.2. It says that no fixes are published any more. The day in the table still counts as supported, in UTC.
+- **Known exploited.** The `signals` file marks findings of both kinds: `kev`, and `exploited` with the day it was added, the due day and the ransomware flag.
 
 ## 6. Probes (remote, unauthenticated)
 
@@ -226,11 +247,28 @@ TLS certificates are verified. `provaset scan --probe-insecure-tls` switches tha
 `content/index.json` (validated by `schema/index.schema.json`):
 
 ```json
-{"schema_version": "1.0", "content_version": 42, "generated_at": "2026-12-24T00:00:00Z",
- "expires_at": "2027-01-07T00:00:00Z", "min_engine": "0.1.0",
+{"schema_version": "1.1", "content_version": 42, "generated_at": "2026-12-24T00:00:00Z",
+ "expires_at": "2027-01-07T00:00:00Z", "min_engine": "0.2.0",
  "entries": [{"id": "CVE-2024-47176", "path": "detections/CVE-2024-47176.json", "sha256": "<hex>", "size": 1234, "tier": "T3"}],
- "revoked": ["CVE-2020-0000"]}
+ "bundles": [
+   {"path": "rows/debian-12.jsonl.gz", "kind": "rows", "sha256": "<hex>", "size": 284550, "raw_size": 1210795, "records": 3152,
+    "distro": "debian", "release": "12", "complete": true,
+    "feed": "debian-security-tracker", "feed_time": "2026-12-23T18:00:00Z",
+    "url": "https://security-tracker.debian.org/tracker/{id}", "licence": "unstated",
+    "batch": {"approved_by": "Jane Example", "report_sha256": "<hex>"}},
+   {"path": "meta/2024.jsonl.gz", "kind": "meta", "sha256": "<hex>", "size": 410233, "raw_size": 1902211, "records": 6120,
+    "year": "2024", "feed": "cve-list", "feed_time": "2026-12-23T18:00:00Z",
+    "url": "https://www.cve.org/CVERecord?id={id}", "licence": "CVE Terms of Use"},
+   {"path": "signals.json.gz", "kind": "signals", "sha256": "<hex>", "size": 21000, "raw_size": 190000, "records": 1867,
+    "feed": "cisa-kev", "feed_time": "2026-12-23T18:00:00Z",
+    "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "see the catalogue page"}
+ ],
+ "revoked": ["CVE-2020-0000"],
+ "revoked_rows": [{"id": "CVE-2020-0001", "distro": "debian", "release": "12", "package": "openssl"}],
+ "platforms": [{"distro": "debian", "release": "11", "end_of_support": "2026-08-31", "url": "https://www.debian.org/releases/"}]}
 ```
+
+`bundles`, `revoked_rows` and `platforms` belong to schema version 1.1. Each may be left out there and then counts as empty. An index of version 1.0 has none of them and stays valid. An index of version 1.1 needs `min_engine` 0.2.0 or later. Section 7.1 describes the bundle files, section 7.2 the tables.
 
 `content/index.json.sig` is JSON: `{"key_id": "<id>", "algorithm": "ed25519", "signature": "<base64 over the exact bytes of index.json>"}`. Public keys are JSON files: `{"key_id": "...", "algorithm": "ed25519", "public_key": "<base64 of the 32 raw bytes>"}`.
 
@@ -243,11 +281,90 @@ Scanner rules, in this order, each with a negative test:
 5. Run every detection's embedded tests in the new set (self-test). Activate the new set atomically only if the index verified; keep the previous set as last known good and fall back to it only when activation of the new set fails.
 6. Record content version and content age in every report, plus detections loaded, evaluated and skipped (result completeness).
 
-Sources: `file://` or a plain directory path, and `https://` base URLs (for example a GitHub raw URL ending in `/content`). An optional bearer token is read from the `PROVASET_CONTENT_TOKEN` environment variable. Size caps: index 5 MB, detection 256 KB.
+Rules for the bundles of an index follow in section 7.1. The rules above are the same with and without bundles.
+
+Sources: `file://` or a plain directory path, and `https://` base URLs (for example a GitHub raw URL ending in `/content`). An optional bearer token is read from the `PROVASET_CONTENT_TOKEN` environment variable. Size caps: index 5 MB, detection 256 KB, bundle 32 MB compressed and 64 MB unpacked, all bundles of one index together 512 MB unpacked.
 
 `provaset scan --content <dir>` reads a signed directory without a state directory. The signature is then checked against the keys in `<dir>/keys`, which shows that the directory is intact and not who made it, or against `--trust <dir>`. A directory without a signed index is refused. `--allow-unsigned` accepts one for development only: it prints a warning, the report says `"verified": false` with content version 0, and there is no such setting for `provaset run`. A signature that does not verify is always an error, with or without that flag.
 
 This is a single-key scheme for the prototype. `docs/SECURITY.md` must state what a production scheme adds (TUF roles and thresholds, offline root, key rotation, transparency log).
+
+### 7.1 Bundles
+
+A bundle is a file of facts from one public feed, made by code and without a model. It holds many rows, titles or signals. A detection with a condition, a probe or a text of its own is never in a bundle: it stays a single file. `schema/testdata/bundles/` holds a complete small example with invented CVE ids, and `make.py` there builds the compressed files and the index from the readable ones.
+
+| Kind | Path | Holds |
+| --- | --- | --- |
+| `rows` | `rows/<distro>-<release>.jsonl.gz` | which versions of which packages of one release have which CVE. One file per release, from one feed |
+| `meta` | `meta/<year>.jsonl.gz` | title, severity and references per CVE of one CVE year |
+| `signals` | `signals.json.gz` | the CISA KEV catalogue: date added, due date, ransomware flag |
+
+**Index entry** (`$defs/bundle` in `schema/index.schema.json`):
+
+| Field | Meaning |
+| --- | --- |
+| `path`, `kind` | As in the table above. The path follows from the other fields and is listed once |
+| `sha256`, `size` | Of the compressed file |
+| `raw_size` | Exact number of bytes after unpacking, at most 64 MB |
+| `records` | `rows` and `meta`: number of lines after the header line. `signals`: number of `kev` entries |
+| `distro`, `release` | `rows` only. The os-release `ID`, and a release as in section 3: `12`, `22.04`, `3.22`, `9` or, for rows of one minor release, `9.4` |
+| `complete` | `rows` only. `true` means that the feed was read in full for this release: a CVE without a row is one the feed makes no statement about |
+| `year` | `meta` only |
+| `feed`, `feed_time`, `url`, `licence` | Where the data comes from, how old it is, where it can be checked and under which terms. In `url` the text `{id}` stands for the CVE id |
+| `batch` | Who approved the batch, on the change report with this sha256. Absent when nobody did |
+
+**File format.** One gzip member with nothing after it. Inside: UTF-8, one JSON object per line, every line ends with a line feed, no empty line. Unknown keys and repeated keys are errors. CVE ids are written without `CVE-`: `2023-5363`. All lists of ids and all lines are in ascending byte order, so that the same data gives the same file (`provaforge` writes compact JSON with the keys in the order shown here and a gzip header without a time or a name). A line has at most 4 MB.
+
+`rows/debian-12.jsonl.gz`, header and two packages:
+
+```jsonl
+{"kind":"rows","schema_version":"1.0","distro":"debian","release":"12","ecosystem":"deb","package_kind":"source","feed":"debian-security-tracker","feed_time":"2026-12-23T18:00:00Z","url":"https://security-tracker.debian.org/tracker/{id}","licence":"unstated"}
+{"package":"brotli","unfixed":["2099-0003"]}
+{"package":"openssl","fixed":{"3.0.11-1~deb12u2":["2099-0001"],"3.0.13-1~deb12u1":["2099-0002","2099-0004"]},"unfixed":["2099-0005"],"not_affected":["2099-0006"]}
+```
+
+- Header: `kind`, `distro`, `release`, `feed`, `feed_time`, `url` and `licence` equal the index entry. `ecosystem` is `deb`, `rpm` or `apk` and selects the version comparison. `package_kind` is `source` or `binary` and holds for the whole file. `subscription` names the paid service that `fixed_subscription` refers to, for example `Ubuntu Pro`.
+- Package line: `package`, and at least one of
+  - `fixed`: fixed version to ids. Installed versions below it are affected.
+  - `fixed_subscription`: the same shape, for fixes that only subscribers get.
+  - `unfixed`: affected, and no fixed version exists.
+  - `not_affected`: the feed says that this package never had the flaw. For Debian, `unimportant` entries belong here or are left out.
+  - `ranges`: `[{"introduced": "1.2-1", "fixed": "1.4-3", "ids": ["2099-0007"]}]` for rows with a first affected version. Without `fixed` the range is open.
+- An id stands once in a line. Only `ranges` may name one several times, for several ranges. The package is then affected when it is in any of them.
+- `module` names a Red Hat module stream as `name:stream`, for example `nodejs:18`. The line then holds only for packages of that stream, and a line without `module` never holds for a module build. Lines are sorted by package and then by module, the line without a module first.
+- Kernels are written under the name of the feed (`linux`). The engine maps the packages that hold a signed kernel to it (section 5.1).
+
+`meta/2099.jsonl.gz`:
+
+```jsonl
+{"kind":"meta","schema_version":"1.0","year":"2099","feed":"cve-list","feed_time":"2026-12-23T18:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use"}
+{"id":"2099-0001","title":"Example of a flaw in openssl","severity":"high","cvss_v3":7.5,"vector":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H","references":[{"url":"https://example.org/advisory/1","kind":"advisory"}]}
+```
+
+`title` is one line of at most 200 characters without control or format characters. `severity` (a label of section 3), `cvss_v3`, `vector` and `references` (at most 8) may be absent. A CVE that has rows and no meta line is reported with its id as the title and severity `unknown`.
+
+`signals.json.gz` is one JSON object and not JSON lines:
+
+```jsonl
+{"kind":"signals","schema_version":"1.0","feed":"cisa-kev","feed_time":"2026-12-23T18:00:00Z","url":"https://www.cisa.gov/known-exploited-vulnerabilities-catalog","licence":"see the catalogue page","kev":[{"id":"2099-0001","added":"2099-01-02","due":"2099-01-23","ransomware":true}]}
+```
+
+`due` may be absent. The signals hold for single detections too: a finding is marked as known exploited when its detection or the signals say so.
+
+**Loader rules**, each with a negative test:
+
+1. Size and sha256 are checked on the compressed bytes before anything is unpacked. Unpacking stops one byte after `raw_size`, and another length is an error.
+2. A file is a **bad file** when it cannot be fetched, when a check of rule 1 fails, when it is no single gzip member, when its header does not equal the index entry, when `records` is not the number of lines, when its lines are not in ascending order or a package is repeated, when no line is usable, or when more than 100 lines are bad.
+3. A **bad line** is one that is not valid JSON of the described form, that is too long, that repeats an id, or that has a version which does not pass rule 5. It is skipped, named with its line number, package and reason, and the rest of the file is used. A host that has a skipped package installed says so in its report.
+4. A bad file never replaces a good one. The last good copy of that path in the state directory stays in use, and every report on a host of that platform says from when the data is and why the newer file was refused. Without a last good copy the platform has no row data, and the report says that. The rest of the set is activated. A path that the index no longer lists is dropped, also from the state directory: that is how a feed is taken out.
+5. For every distinct fixed and introduced version the engine makes the two boundary tests a hand-written detection would have: the version equals itself, and a version just below it sorts below it. They run when a set is loaded.
+6. `feed_time` of a path must not be earlier than that of the copy in the state directory. A file that goes back is a bad file.
+7. `revoked` holds for ids in bundles, in last good copies too. `revoked_rows` takes back the row of one CVE for one package of one release: the scanner then acts as if the feed made no statement there.
+8. `provaset scan --content <dir>` has no state directory and so no last good copy. Everything else is the same.
+
+### 7.2 Tables in the index
+
+`platforms` says when a release stops getting fixes: `distro` and `release` as in a rows bundle, `end_of_support` as the last day on which the distribution publishes security fixes for everybody without a contract, and the `url` that says so. Releases that are still supported are listed with their future date. After that day a host of the release gets the finding `PLATFORM-EOL` (section 5.1).
 
 ## 8. Scanner CLI
 
@@ -260,7 +377,7 @@ provaset test  <detection.json>...                 # run embedded tests only
 provaset eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
 provaset facts --target <target> [--for <detection.json>...] [ssh options]   # dump collected facts as JSON
 provaset scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
-            [--strict] [--max-content-age <duration>] [--format json|table] [--output <file>]
+            [--strict] [--max-content-age <duration>] [--format json|table] [--all] [--output <file>]
             [ssh options] [--probe-insecure-tls]
 provaset run   --config <file>                     # loop: pull on an interval with jitter, scan targets on a schedule, write reports
 
@@ -282,9 +399,11 @@ From one target the scanner reads `os` and `pkg` first, then the products that a
 | 2 | Usage or runtime error. `scan`: no exposed or potential finding, and at least one target could not be scanned. `content status`: no active set |
 | 3 | Content verification failure |
 
+`--format table` shows findings from version rows grouped by the update that ends them, one line per source package with the lowest version that ends them all, and separate groups for fixes that need a subscription and for packages without a fix. `--all` lists every CVE under its update. The JSON report always has every finding.
+
 `provaset content status` prints the active set and the last known good set as JSON and exits 0 when a set is active. `provaset run` exits 0 when it is stopped by SIGINT or SIGTERM and 2 when it cannot start.
 
-A target could not be scanned when it cannot be reached or opened, when it is not finished within 15 minutes, when neither its distribution, nor its package list, nor any product can be identified (an empty mount point looks like that), or when it is an http target and no loaded detection has a probe. Such a target is never reported as clean: it has an `error`, no findings and no counts. The JSON report, the table and standard error all name it. A scan whose content has no usable detection writes its report and exits 2.
+A target could not be scanned when it cannot be reached or opened, when it is not finished within 15 minutes, when neither its distribution, nor its package list, nor any product can be identified (an empty mount point looks like that), or when it is an http target and no loaded detection has a probe. Such a target is never reported as clean: it has an `error`, no findings and no counts. The JSON report, the table and standard error all name it. A scan whose content has no usable detection and no version rows writes its report and exits 2.
 
 `provaset scan --output` checks before the scan that the file can be written. All JSON output escapes control and format characters that came from a target.
 
@@ -292,7 +411,9 @@ A target could not be scanned when it cannot be reached or opened, when it is no
 
 Validated by `schema/report.schema.json`: scanner version, content version and age, whether the content was verified and whether it is stale, detections loaded and skipped with the reason, strict flag, per target: facts summary, unknown facts, findings (`id`, `title`, `verdict`, `basis`, `severity`, `priority`, `lowering` note, `tier`, `reviewed`, matched row, installed and fixed versions, evidence list of fact paths and values, missing facts, references), counts by verdict, and the detections evaluated, failed with the reason, and, for http targets, not run because they carry no probe. Those three numbers add up to the detections loaded. Findings are in detection id order.
 
-`reviewed` is true when the detection's `provenance.reviewed_by` names somebody. The table marks every other finding with `NO` in its REVIEWED column and says at the top how many there are.
+`reviewed` is true when the detection's `provenance.reviewed_by` names somebody. The table marks every other finding with `NO` in its REVIEWED column and says at the top how many there are. Findings from version rows are counted apart, with who approved the batch.
+
+Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable.
 
 ### 8.3 `provaset run`
 
@@ -322,8 +443,9 @@ Model calls go through one interface with three backends: `anthropic` (the offic
 ## 10. Quality bar
 
 - `go build ./...`, `go vet ./...` and `go test ./...` pass. `pytest` passes in `pipeline/` without network access or an API key.
+- Loading the rows of all feeds (2 million rows, 12 releases) takes under 2 s and deciding one host under 50 ms on the build machine: `go test ./internal/rows -run xxx -bench .`
 - Version comparators are tested with published edge cases (epochs, tildes, carets, letters versus digits, missing revision).
-- The verdict table has a complete truth-table test. Content verification has negative tests for: tampered index, tampered detection, wrong key, missing signature, rollback, expired content, oversized file.
+- The verdict table has a complete truth-table test. Content verification has negative tests for: tampered index, tampered detection, wrong key, missing signature, rollback, expired content, oversized file. So have the bundles for every loader rule of section 7.1.
 - Collectors are tested against fixture directory trees and recorded command output, with no network.
 - The lab harness proves each sample detection end to end on vulnerable, fixed and feature-off targets, in live mode and in offline rootfs mode.
 - No secrets, private keys or tokens in the repository. `.dev-keys/` is git-ignored.

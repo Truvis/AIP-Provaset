@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -59,6 +58,8 @@ not be scanned. Otherwise a target that could not be scanned gives 2.
                             ago than this
   --strict                  never lower the priority of a finding
   --format json|table       report format, default json
+  --all                     with --format table: list every CVE of the version rows and
+                            not only one line per update
   --output <file>           write the report to a file instead of standard output
 
 ` + targetUsage + `  http://host[:port]        probes only, also https://
@@ -151,6 +152,7 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	fs.Var(&maxAge, "max-content-age", "")
 	fs.BoolVar(&opts.Strict, "strict", false, "")
 	format := fs.String("format", formatJSON, "")
+	all := fs.Bool("all", false, "")
 	output := fs.String("output", "", "")
 	fs.BoolVar(&opts.ProbeInsecureTLS, "probe-insecure-tls", false, "")
 	sshFlags(fs, &opts.Open)
@@ -174,6 +176,8 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 		return 0, usagef("--trust and --allow-unsigned exclude each other")
 	case *format != formatJSON && *format != formatTable:
 		return 0, usagef("--format must be json or table")
+	case *all && *format != formatTable:
+		return 0, usagef("--all goes with --format table. The json report always has every finding")
 	case fs.given("output") && *output == "":
 		return 0, usagef("--output needs a file name")
 	}
@@ -200,7 +204,7 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	data, err := render(rep, *format)
+	data, err := render(rep, *format, *all)
 	if err != nil {
 		return 0, err
 	}
@@ -219,8 +223,8 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	if *format != formatTable || *output != "" {
 		a.reportWarnings(rep)
 	}
-	if len(set.Detections) == 0 {
-		return 0, errors.New("the content has no usable detection, so nothing was checked")
+	if set.Empty() {
+		return 0, errors.New("the content has no usable detection and no version rows, so nothing was checked")
 	}
 	return report.ExitCode(rep), nil
 }
@@ -264,9 +268,17 @@ func (a *app) reportWarnings(rep *model.Report) {
 	if n := len(rep.Content.DetectionsSkipped); n > 0 {
 		a.warnf("%d detection(s) were skipped when the content was loaded. The report says which and why.", n)
 	}
+	for _, b := range rep.Content.Bundles {
+		if b.Status != model.BundleCurrent {
+			a.warnf("%s: %s", b.Path, bundleTrouble(b))
+		}
+	}
 	for _, tr := range rep.Targets {
 		if tr.Error != "" {
 			a.warnf("target %s was not scanned: %s", tr.Target, tr.Error)
+		}
+		for _, s := range tr.Incomplete {
+			a.warnf("target %s, incomplete: %s", tr.Target, s)
 		}
 	}
 }
@@ -277,13 +289,17 @@ const (
 	formatTable = "table"
 )
 
-func render(rep *model.Report, format string) ([]byte, error) {
+// render writes a report in one of the formats. all makes the table list
+// every CVE.
+func render(rep *model.Report, format string, all bool) ([]byte, error) {
 	var buf bytes.Buffer
-	write := func(w io.Writer, r *model.Report) error { return report.WriteJSON(w, r) }
+	var err error
 	if format == formatTable {
-		write = report.WriteTable
+		err = report.WriteTableWith(&buf, rep, report.TableOptions{All: all})
+	} else {
+		err = report.WriteJSON(&buf, rep)
 	}
-	if err := write(&buf, rep); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

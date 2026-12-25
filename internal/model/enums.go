@@ -91,6 +91,7 @@ const (
 	BasisExposureUnknown   Basis = "exposure_unknown"    // affected_exposure_unknown: lists missing facts
 	BasisNotInstalled      Basis = "not_installed"       // not_applicable
 	BasisRemoteBanner      Basis = "remote_banner"       // potential: a probe matched
+	BasisPlatformEOL       Basis = "platform_eol"        // exposed: the release gets no security fixes any more
 )
 
 // Confidence says what kind of observation a finding rests on.

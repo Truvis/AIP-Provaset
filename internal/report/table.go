@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,7 +23,19 @@ const (
 	tableEvidenceMax = 8   // evidence lines per finding
 )
 
+var (
+	updateColumns = []string{"PRIORITY", "PACKAGE", "INSTALLED", "UPDATE TO", "FINDINGS", "KEV"}
+	openColumns   = []string{"PRIORITY", "PACKAGE", "INSTALLED", "FINDINGS", "KEV"}
+)
+
 var findingColumns = []string{"PRIORITY", "ID", "VERDICT", "BASIS", "PACKAGE", "INSTALLED", "FIXED", "TIER", "KEV", "REVIEWED"}
+
+// TableOptions changes what the table lists.
+type TableOptions struct {
+	// All lists every finding from version rows under its update. Without
+	// it there is one line per update.
+	All bool
+}
 
 // WriteTable writes the report as fixed-width text for people.
 //
@@ -42,6 +55,17 @@ var findingColumns = []string{"PRIORITY", "ID", "VERDICT", "BASIS", "PACKAGE", "
 // could not be scanned and the detections that were skipped when the content
 // was loaded.
 //
+// Findings from version rows are not in the table of findings. There can be
+// thousands of them, and what ends them is an update of a package. They are
+// grouped by it, together with the findings of detections that the same update
+// ends: one line per update, then one per package whose fix needs a
+// subscription, then one per package without a fix. TableOptions.All adds one
+// line per finding.
+//
+// A target whose version checks do not cover everything has INCOMPLETE lines,
+// and the header counts such targets. A bundle of feed data that is not the
+// one the index lists gets a WARNING line.
+//
 // Counts include not_affected and not_applicable, which are never listed as
 // rows. Totals are computed from the targets, so the table is consistent
 // even when Report.Tally was not called.
@@ -50,11 +74,14 @@ var findingColumns = []string{"PRIORITY", "ID", "VERDICT", "BASIS", "PACKAGE", "
 // UTF-8 and invisible formatting characters become "?", so nothing a
 // scanned host sent can drive a terminal. The table is built completely
 // before anything is written. r is not changed.
-func WriteTable(w io.Writer, r *model.Report) error {
+func WriteTable(w io.Writer, r *model.Report) error { return WriteTableWith(w, r, TableOptions{}) }
+
+// WriteTableWith is WriteTable with options.
+func WriteTableWith(w io.Writer, r *model.Report, opts TableOptions) error {
 	if r == nil {
 		return errors.New("report.WriteTable: nil report")
 	}
-	var t table
+	t := table{opts: opts}
 	t.header(r)
 	widths := columnWidths(r)
 	for i := range r.Targets {
@@ -67,7 +94,10 @@ func WriteTable(w io.Writer, r *model.Report) error {
 	return nil
 }
 
-type table struct{ b strings.Builder }
+type table struct {
+	b    strings.Builder
+	opts TableOptions
+}
 
 // line writes one line without trailing white space.
 func (t *table) line(format string, args ...any) {
@@ -106,19 +136,38 @@ func (t *table) header(r *model.Report) {
 	}
 	t.line("  loaded     %s, %d skipped", plural(c.DetectionsLoaded, "detection"), len(c.DetectionsSkipped))
 
-	failed, findings, unreviewed := 0, 0, 0
+	t.feeds(c.Bundles)
+
+	failed, incomplete, findings, unreviewed, feed := 0, 0, 0, 0, 0
+	reviews := map[string]int{}
 	for i := range r.Targets {
 		if r.Targets[i].Error != "" {
 			failed++
 		}
+		if len(r.Targets[i].Incomplete) > 0 {
+			incomplete++
+		}
 		for j := range r.Targets[i].Findings {
-			findings++
-			if !r.Targets[i].Findings[j].Reviewed {
-				unreviewed++
+			switch f := &r.Targets[i].Findings[j]; f.Kind {
+			case model.FindingRows:
+				feed++
+				reviews[f.Review]++
+			case model.FindingPlatform:
+			default:
+				findings++
+				if !f.Reviewed {
+					unreviewed++
+				}
 			}
 		}
 	}
-	if c.Stale || !c.Verified || failed > 0 || unreviewed > 0 {
+	bad := 0
+	for _, b := range c.Bundles {
+		if b.Status != model.BundleCurrent || len(b.Skipped) > 0 {
+			bad++
+		}
+	}
+	if c.Stale || !c.Verified || failed+unreviewed+incomplete+feed+bad > 0 {
 		t.blank()
 	}
 	if c.Stale {
@@ -131,7 +180,53 @@ func (t *table) header(r *model.Report) {
 		t.line("WARNING: %d of %s could not be scanned. This report says nothing about them.", failed, plural(len(r.Targets), "target"))
 	}
 	if unreviewed > 0 {
-		t.line("WARNING: %d of %s come from detections that no person has reviewed. They say NO in the REVIEWED column.", unreviewed, plural(findings, "finding"))
+		what := plural(findings, "finding")
+		if feed > 0 {
+			what += " of detections"
+		}
+		t.line("WARNING: %d of %s come from detections that no person has reviewed. They say NO in the REVIEWED column.", unreviewed, what)
+	}
+	if incomplete > 0 {
+		t.line("WARNING: the version checks of %d of %s are incomplete. The INCOMPLETE lines say why.", incomplete, plural(len(r.Targets), "target"))
+	}
+	for _, b := range c.Bundles {
+		path := clean(b.Path, 256)
+		switch {
+		case b.Status == model.BundleLastGood:
+			t.line("WARNING: %s is an older copy from %s. The newer file was refused: %s", path, stamp(b.FeedTime), clean(b.Reason, tableTextMax))
+		case b.Status == model.BundleMissing:
+			t.line("WARNING: %s could not be used: %s", path, clean(b.Reason, tableTextMax))
+		}
+		if n := len(b.Skipped); n > 0 {
+			t.line("WARNING: %s of %s could not be used. They are listed at the end.", plural(n, "line"), path)
+		}
+	}
+	texts := make([]string, 0, len(reviews))
+	for s := range reviews {
+		texts = append(texts, s)
+	}
+	sort.Strings(texts)
+	for _, s := range texts {
+		t.line("NOTE: %s: %s. Nobody has reviewed the single rows.", plural(reviews[s], "finding"), dash(clean(s, tableTextMax)))
+	}
+}
+
+// feeds sums the bundles up in two lines: what there is and how old it is.
+func (t *table) feeds(bundles []model.BundleInfo) {
+	releases, rows := 0, 0
+	var oldest time.Time
+	for _, b := range bundles {
+		if b.Kind != model.BundleRows || b.Status == model.BundleMissing {
+			continue
+		}
+		releases++
+		rows += b.Rows
+		if oldest.IsZero() || b.FeedTime.Before(oldest) {
+			oldest = b.FeedTime
+		}
+	}
+	if releases > 0 {
+		t.line("  feed data  %s for %s, the oldest from %s", plural(rows, "version row"), plural(releases, "release"), stamp(oldest))
 	}
 }
 
@@ -172,6 +267,19 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		}
 		t.line("  detections: %d evaluated, %d failed%s", tr.DetectionsEvaluated, len(tr.DetectionsFailed), without)
 	}
+	if d := tr.RowData; d != nil && len(d.Files) > 0 {
+		t.line("  feed data: %s, %s compared, CVEs: %d affected, %d not affected, %d without a row for this release",
+			clean(strings.Join(d.Files, " "), tableTextMax), plural(d.Packages, "source package"), d.CVEsAffected, d.CVEsNotAffected, d.CVEsWithoutRow)
+	}
+	for _, s := range tr.Incomplete {
+		t.line("  INCOMPLETE: %s", clean(s, tableTextMax))
+	}
+	if d := tr.RowData; d != nil && len(d.NotChecked) > 0 {
+		t.line("  not compared: %s", plural(len(d.NotChecked), "package"))
+		for _, n := range d.NotChecked {
+			t.line("    %s  %s", clean(n.Package, 128), clean(n.Reason, tableTextMax))
+		}
+	}
 	if n := len(tr.Unknown); n > 0 {
 		t.line("  not collected: %s", plural(n, "fact"))
 		pathWidth := 0
@@ -187,7 +295,7 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		t.skipped("    ", tr.DetectionsFailed)
 	}
 
-	listed := sortedFindings(tr.Findings)
+	listed := slices.DeleteFunc(sortedFindings(tr.Findings), func(f *model.Finding) bool { return f.Kind == model.FindingRows })
 	switch {
 	case len(listed) > 0:
 		t.blank()
@@ -199,11 +307,105 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		t.blank()
 	case tr.Error != "":
 		t.line("  findings: none, because the target was not scanned")
+	case len(tr.Findings) > 0: // all of them are below
 	default:
 		t.line("  findings: none listed")
 	}
+	if len(listed) < len(tr.Findings) {
+		if len(listed) == 0 {
+			t.blank()
+		}
+		t.updates(Updates(tr.Findings))
+	}
 	if tr.Error == "" || tr.Counts.Total() > 0 {
 		t.line("  counts: %s", counts(tr.Counts))
+	}
+}
+
+// updates writes the findings grouped by what ends them.
+func (t *table) updates(groups []*Update) {
+	for _, class := range []FixClass{FixUpdate, FixSubscription, FixNone} {
+		var list []*Update
+		ids := map[string]bool{}
+		services := map[string]bool{}
+		for _, u := range groups {
+			if u.Class != class {
+				continue
+			}
+			list = append(list, u)
+			for _, f := range u.Findings {
+				ids[f.ID] = true
+			}
+			services[clean(u.Subscription, 64)] = true
+		}
+		if len(list) == 0 {
+			continue
+		}
+		columns := updateColumns
+		switch class {
+		case FixUpdate:
+			t.line("  updates: %s would end %s", plural(len(list), "update"), plural(len(ids), "finding"))
+		case FixSubscription:
+			names := make([]string, 0, len(services))
+			for s := range services {
+				names = append(names, s)
+			}
+			sort.Strings(names)
+			t.line("  only with a subscription (%s): %s in %s", strings.Join(names, ", "), plural(len(ids), "finding"), plural(len(list), "package"))
+		case FixNone:
+			columns = openColumns
+			t.line("  no fix published: %s in %s", plural(len(ids), "finding"), plural(len(list), "package"))
+		}
+		rows := [][]string{columns}
+		for _, u := range list {
+			name := clean(u.Source, 128)
+			if u.Module != "" {
+				name += " (" + clean(u.Module, 129) + ")"
+			}
+			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), dash(clean(u.FixedVersion, 64)), fmt.Sprint(len(u.Findings)), fmt.Sprint(u.Exploited)}
+			if class == FixNone {
+				cells = append(cells[:3], cells[4:]...)
+			}
+			rows = append(rows, cells)
+		}
+		widths := make([]int, len(columns))
+		for _, cells := range rows {
+			for i, c := range cells {
+				widths[i] = max(widths[i], width(c))
+			}
+		}
+		for i, cells := range rows {
+			t.row(cells, widths)
+			if t.opts.All && i > 0 {
+				t.members(list[i-1])
+			}
+		}
+		t.blank()
+	}
+	if !t.opts.All {
+		t.line("  The table shows one line per update. Use --all, or the JSON report, for every CVE.")
+	}
+}
+
+// members writes one line per finding of an update.
+func (t *table) members(u *Update) {
+	idWidth, fixWidth := 0, 0
+	for _, f := range u.Findings {
+		idWidth = max(idWidth, width(clean(f.ID, 64)))
+		fixWidth = max(fixWidth, width(clean(u.Fixed(f), 64)))
+	}
+	for _, f := range u.Findings {
+		text := pad(clean(string(f.Priority), 32), 8) + "  " + pad(clean(f.ID, 64), idWidth)
+		if u.Class != FixNone {
+			text += "  " + pad(clean(u.Fixed(f), 64), fixWidth)
+		}
+		if f.KEV {
+			text += "  KEV"
+		}
+		if f.Verdict != model.VerdictExposed {
+			text += "  " + clean(string(f.Verdict), 32)
+		}
+		t.line("      %s  %s", text, clean(f.Title, tableTextMax))
 	}
 }
 
@@ -227,6 +429,14 @@ func (t *table) footer(r *model.Report) {
 	if n := len(r.Content.DetectionsSkipped); n > 0 {
 		t.line("skipped: %s could not be loaded from the content", plural(n, "detection"))
 		t.skipped("  ", r.Content.DetectionsSkipped)
+	}
+	for _, b := range r.Content.Bundles {
+		if n := len(b.Skipped); n > 0 {
+			t.line("skipped: %s of %s", plural(n, "line"), clean(b.Path, 256))
+			for _, l := range b.Skipped {
+				t.line("  line %d  %s  %s", l.Line, dash(clean(l.Name, 128)), clean(orNoReason(l.Reason), tableTextMax))
+			}
+		}
 	}
 }
 
@@ -299,8 +509,11 @@ func findingCells(f *model.Finding) []string {
 	if f.KEV {
 		kev = "yes"
 	}
-	if f.Reviewed {
+	switch {
+	case f.Reviewed:
 		reviewed = "yes"
+	case f.Kind == model.FindingPlatform:
+		reviewed = "-" // a table of dates, there is nothing to review
 	}
 	return []string{
 		dash(clean(string(f.Priority), 32)),
@@ -325,6 +538,9 @@ func columnWidths(r *model.Report) []int {
 	}
 	for i := range r.Targets {
 		for j := range r.Targets[i].Findings {
+			if r.Targets[i].Findings[j].Kind == model.FindingRows {
+				continue
+			}
 			for k, c := range findingCells(&r.Targets[i].Findings[j]) {
 				widths[k] = max(widths[k], width(c))
 			}

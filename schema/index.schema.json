@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "content_version", "generated_at", "expires_at", "min_engine", "entries", "revoked"],
   "properties": {
-    "schema_version": {"const": "1.0"},
+    "schema_version": {"description": "1.1 adds bundles, revoked_rows and platforms. An index of version 1.0 has none of them.", "enum": ["1.0", "1.1"]},
     "content_version": {
       "description": "Monotonic. A lower value than the last accepted one is a rollback.",
       "type": "integer",
@@ -22,13 +22,38 @@
       "maxItems": 100000,
       "items": {"$ref": "#/$defs/entry"}
     },
+    "bundles": {
+      "description": "Files with rows, titles and signals from public feeds (SPEC section 7.1). Absent means none.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {"$ref": "#/$defs/bundle"}
+    },
     "revoked": {
-      "description": "Detection ids that must not be loaded, even from an older set.",
+      "description": "Detection ids that must not be loaded, even from an older set. They hold for rows in bundles too.",
       "type": "array",
       "uniqueItems": true,
       "items": {"$ref": "detection.schema.json#/$defs/id"}
+    },
+    "revoked_rows": {
+      "description": "Single rows of bundles that are taken back.",
+      "type": "array",
+      "maxItems": 20000,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/revoked_row"}
+    },
+    "platforms": {
+      "description": "When a release stops getting security fixes (SPEC section 7.2).",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {"$ref": "#/$defs/platform"}
     }
   },
+  "allOf": [
+    {
+      "if": {"required": ["schema_version"], "properties": {"schema_version": {"const": "1.0"}}},
+      "then": {"properties": {"bundles": false, "revoked_rows": false, "platforms": false}}
+    }
+  ],
   "$defs": {
     "engine_version": {
       "description": "major.minor.patch",
@@ -49,6 +74,83 @@
         "sha256": {"description": "Lower-case hex digest of the file bytes.", "type": "string", "pattern": "^[0-9a-f]{64}$"},
         "size": {"description": "File size in bytes. The cap is 256 KB.", "type": "integer", "minimum": 1, "maximum": 262144},
         "tier": {"$ref": "detection.schema.json#/$defs/released_tier"}
+      }
+    },
+    "date": {"description": "A calendar day.", "type": "string", "format": "date", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
+    "distro": {"description": "os-release ID.", "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,31}$"},
+    "release": {"description": "Major version, or exact VERSION_ID for Ubuntu and Alpine, or a minor version for rows of one minor release.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"},
+    "feed": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+    "module": {"description": "A Red Hat module stream, name:stream.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"},
+    "person": {"description": "Name of a person, on one line.", "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"},
+    "bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind", "sha256", "size", "raw_size", "records", "feed", "feed_time", "url", "licence"],
+      "properties": {
+        "path": {"description": "Relative to the content base. It follows from kind, distro, release and year.", "type": "string", "pattern": "^(rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\\.jsonl\\.gz|meta/[0-9]{4}\\.jsonl\\.gz|signals\\.json\\.gz)$"},
+        "kind": {"enum": ["rows", "meta", "signals"]},
+        "sha256": {"description": "Lower-case hex digest of the compressed bytes.", "type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "size": {"description": "Size of the compressed file in bytes. The cap is 32 MB.", "type": "integer", "minimum": 1, "maximum": 33554432},
+        "raw_size": {"description": "Exact size after unpacking in bytes. The cap is 64 MB.", "type": "integer", "minimum": 1, "maximum": 67108864},
+        "records": {"description": "Lines after the header line, or kev entries.", "type": "integer", "minimum": 1, "maximum": 10000000},
+        "distro": {"$ref": "#/$defs/distro"},
+        "release": {"$ref": "#/$defs/release"},
+        "complete": {"description": "The feed was read in full for this release: no row means that the feed makes no statement.", "type": "boolean"},
+        "year": {"description": "CVE year of a meta file.", "type": "string", "pattern": "^[0-9]{4}$"},
+        "feed": {"$ref": "#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"description": "Where the data can be checked. {id} stands for the CVE id.", "$ref": "detection.schema.json#/$defs/url"},
+        "licence": {"description": "SPDX identifier, a short note, or unstated.", "type": "string", "minLength": 1, "maxLength": 200},
+        "batch": {
+          "description": "The person who approved the batch on the change report with this digest. Absent when nobody did.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["approved_by", "report_sha256"],
+          "properties": {
+            "approved_by": {"$ref": "#/$defs/person"},
+            "report_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "rows"}}},
+          "then": {"required": ["distro", "release", "complete"], "properties": {"path": {"pattern": "^rows/"}}},
+          "else": {"properties": {"distro": false, "release": false, "complete": false}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "meta"}}},
+          "then": {"required": ["year"], "properties": {"path": {"pattern": "^meta/"}}},
+          "else": {"properties": {"year": false}}
+        },
+        {
+          "if": {"required": ["kind"], "properties": {"kind": {"const": "signals"}}},
+          "then": {"properties": {"path": {"pattern": "^signals"}}}
+        }
+      ]
+    },
+    "revoked_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "distro", "release", "package"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve_id"},
+        "distro": {"$ref": "#/$defs/distro"},
+        "release": {"$ref": "#/$defs/release"},
+        "package": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$"},
+        "module": {"$ref": "#/$defs/module"}
+      }
+    },
+    "cve_id": {"type": "string", "pattern": "^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"},
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["distro", "release", "end_of_support", "url"],
+      "properties": {
+        "distro": {"$ref": "#/$defs/distro"},
+        "release": {"$ref": "#/$defs/release"},
+        "end_of_support": {"description": "The last day on which security fixes are published for everybody without a contract.", "$ref": "#/$defs/date"},
+        "url": {"$ref": "detection.schema.json#/$defs/url"}
       }
     },
     "key_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},

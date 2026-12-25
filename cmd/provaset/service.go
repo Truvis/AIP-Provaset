@@ -187,6 +187,14 @@ func (s *service) pullOnce(ctx context.Context) bool {
 	for _, sk := range set.Skipped {
 		s.log.printf("detection %s was skipped: %s", sk.ID, sk.Reason)
 	}
+	for _, b := range set.Rows.Bundles() {
+		if b.Status != model.BundleCurrent {
+			s.log.printf("%s: %s", b.Path, bundleTrouble(b))
+		}
+		if n := len(b.Skipped); n > 0 {
+			s.log.printf("%s: %d line(s) could not be used, the first is line %d %s: %s", b.Path, n, b.Skipped[0].Line, b.Skipped[0].Name, b.Skipped[0].Reason)
+		}
+	}
 	return true
 }
 
@@ -202,8 +210,8 @@ func (s *service) round(ctx context.Context) {
 		s.log.printf("scan round skipped until newer content arrives: %v", err)
 		return
 	}
-	if len(s.set.Detections) == 0 {
-		s.log.printf("the content has no usable detection: this round checks nothing")
+	if s.set.Empty() {
+		s.log.printf("the content has no usable detection and no version rows: this round checks nothing")
 	}
 	rep, err := s.scan(ctx, s.set)
 	if ctx.Err() != nil {
@@ -217,6 +225,9 @@ func (s *service) round(ctx context.Context) {
 	for _, tr := range rep.Targets {
 		if tr.Error != "" {
 			s.log.printf("target %s was not scanned: %s", tr.Target, tr.Error)
+		}
+		if n := len(tr.Incomplete); n > 0 {
+			s.log.printf("target %s: the version checks are incomplete for %d reason(s), the first: %s", tr.Target, n, tr.Incomplete[0])
 		}
 	}
 	path, err := s.save(rep, started)
@@ -233,7 +244,7 @@ func (s *service) round(ctx context.Context) {
 // report-<UTC start>.json, or .txt for a table. A second round in the same
 // second gets a number: no report is ever replaced.
 func (s *service) save(rep *model.Report, started time.Time) (string, error) {
-	data, err := render(rep, s.cfg.Report.Format)
+	data, err := render(rep, s.cfg.Report.Format, false)
 	if err != nil {
 		return "", err
 	}

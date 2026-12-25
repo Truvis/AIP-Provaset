@@ -32,7 +32,11 @@ import (
 // and returns a set with Verified false, an empty KeyID and a nil Index, so
 // a report made from it says the content was not verified. Unsigned loading
 // is for development only. It checks size, schema and file name, has no
-// revocation list and no expiry, and accepts tier draft.
+// revocation list and no expiry, and accepts tier draft. Bundles are not
+// loaded: only an index says what they are.
+//
+// A bundle that cannot be used has no last good copy here, because there is
+// no state directory. The set is loaded without it, and Set.Rows says so.
 //
 // LoadDir does not lint: call Set.Revalidate. There is no rollback check
 // because there is no state. Set.Stale is decided against the current time.
@@ -102,7 +106,7 @@ func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, err
 	if err != nil {
 		return nil, fmt.Errorf("content directory %s: %w", src, err)
 	}
-	idx, err := parseIndex(indexBytes)
+	idx, err := parseIndex(indexBytes, model.EngineVersion)
 	if err != nil {
 		return nil, fmt.Errorf("content directory %s: %w", src, err)
 	}
@@ -119,11 +123,20 @@ func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, err
 	if err != nil {
 		return nil, fmt.Errorf("content directory %s: %w", src, err)
 	}
+	bl := &bundleLoader{
+		idx:  idx,
+		read: func(b model.Bundle) ([]byte, error) { return readRootFile(src.root, b.Path, model.MaxBundleBytes) },
+	}
+	bundles, err := bl.load(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("content directory %s: %w", src, err)
+	}
 	set := &Set{
 		Index:      idx,
 		Detections: out.dets,
 		Raw:        out.raw,
 		Skipped:    out.skipped,
+		Rows:       bundles.data,
 		Source:     src.String(),
 		KeyID:      keyID,
 		Verified:   true,

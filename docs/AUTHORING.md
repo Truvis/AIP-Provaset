@@ -113,18 +113,23 @@ How rows are read: a row matches when its `ecosystem`, `distro` and `release` ma
 | `release` | The major version, or the exact `VERSION_ID` for Ubuntu and Alpine such as `22.04` or `3.19`. `9` matches `9.4`. `3.19` matches `3.19.1`. `1` does not match `12` |
 | `package`, `package_kind` | A binary package name, or a source package name with `"package_kind": "source"`. Distribution trackers usually publish source package names. A source row matches every installed binary built from that source and compares the source version |
 | `binaries` | Optional, only for source rows: the binary packages that carry the flaw, for example `["libc6"]` for a flaw in the loader of glibc. Without it one old binary of the source makes the host affected, also an empty one that an earlier release left behind. List every package that ships the code, or leave the field out |
+| `module` | Optional, only for `rpm` rows: the module stream the row holds for, as `name:stream`, for example `nodejs:18`. Such a row is compared only with packages of that stream. A row without it is never compared with a module build |
 | `fixed` | The first fixed version in the native format, epoch included. Required when `status` is `fixed` |
 | `introduced` | The first affected version, or null when every earlier version is affected |
 | `status` | `fixed`: affected below `fixed`. `unfixed`: affected at any version, `fixed` must be null. `not_affected`: this release is not affected |
 | `source` | The feed the row came from, its URL and a licence note. See `docs/LIMITS.md` section 3 for why the licence note matters |
 
-A `product` row has `distro`, `release` and `package_kind` set to null. Its `package` is one of the known products (`nginx`, `openssh`, `httpd`), versions are compared with the `generic` comparator, and `requires` must hold the matching `{"fact": "product", "name": ...}` request. Use a product row for software installed outside the package manager. It is read last. The scanner does not let it say "affected" about a distribution's own build, because distributions backport fixes without changing the upstream version. It tells such a build from a third-party one by the package rows, so name the distribution's package in them. Write one product row per version range when the fix exists on several upstream branches.
+A `product` row has `distro`, `release` and `package_kind` set to null. Its `package` is one of the known products (`nginx`, `openssh`, `httpd`, `tomcat`), versions are compared with the `generic` comparator, and `requires` must hold the matching `{"fact": "product", "name": ...}` request. Use a product row for software installed outside the package manager. It is read last. The scanner does not let it say "affected" about a distribution's own build, because distributions backport fixes without changing the upstream version. It tells such a build from a third-party one by the package rows, so name the distribution's package in them. Write one product row per version range when the fix exists on several upstream branches.
+
+Versions without a condition do not need a detection. The feeds of the distributions come as bundles of rows (`docs/SPEC.md` section 7.1). A detection decides about the packages and releases it has rows for, and the bundles about all others. So write the rows for every release you checked the condition on, and none for a release you did not look at: there the bundle reports the CVE without a condition.
+
+For a kernel name the source package of the feed (`linux`, `linux-aws`, `kernel`). The scanner matches the signed images to it and compares the kernel that runs.
 
 Results that do not need exposure logic:
 
 - Package not installed for any row: `not_applicable`. Nothing is listed.
-- Package installed, no row for this distribution and release: `version_unknown`. It is listed, because the scanner cannot say the host is safe.
-- An rpm module build (`.module` in its release): `version_unknown`. Module streams have their own fixed versions and rows cannot name a stream.
+- Package installed, no row for this distribution and release: `version_unknown`. It is listed, because the scanner cannot say the host is safe. When the content has a complete feed for the release, that feed decides, and a CVE it has no row for is counted and not listed.
+- An rpm module build without a row for its stream: `version_unknown`. Module streams have their own fixed versions. `module` names the stream.
 - Installed version at or above `fixed`, below `introduced`, or status `not_affected`: `not_affected`.
 
 ### 2.3 Fact requests

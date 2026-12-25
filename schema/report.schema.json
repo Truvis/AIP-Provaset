@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"const": "1.0"},
+    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data and incomplete to targets. A report of version 1.0 has none of them.", "enum": ["1.0", "1.1"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -15,6 +15,24 @@
     "targets": {"type": "array", "items": {"$ref": "#/$defs/target"}},
     "summary": {"$ref": "#/$defs/summary"}
   },
+  "allOf": [
+    {
+      "if": {"required": ["schema_version"], "properties": {"schema_version": {"const": "1.0"}}},
+      "then": {
+        "properties": {
+          "content": {"properties": {"bundles": false}},
+          "targets": {"items": {"properties": {
+            "row_data": false,
+            "incomplete": false,
+            "findings": {"items": {"properties": {"kind": false, "review": false, "exploited": false, "affected": false}}}
+          }}}
+        }
+      },
+      "else": {
+        "properties": {"targets": {"items": {"properties": {"findings": {"items": {"required": ["kind"]}}}}}}
+      }
+    }
+  ],
   "$defs": {
     "count": {"type": "integer", "minimum": 0},
     "skipped": {
@@ -42,7 +60,45 @@
         "source": {"type": "string", "maxLength": 2048},
         "key_id": {"type": "string", "maxLength": 64},
         "detections_loaded": {"$ref": "#/$defs/count"},
-        "detections_skipped": {"type": "array", "items": {"$ref": "#/$defs/skipped"}}
+        "detections_skipped": {"type": "array", "items": {"$ref": "#/$defs/skipped"}},
+        "bundles": {"description": "Every bundle the index lists.", "type": "array", "items": {"$ref": "#/$defs/bundle"}}
+      }
+    },
+    "bundle": {
+      "description": "One bundle of feed data. With status last_good the fields describe the older copy that is in use, and reason says why the newer file was refused.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind", "status", "feed", "feed_time", "url", "licence", "records"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1, "maxLength": 256},
+        "kind": {"enum": ["rows", "meta", "signals"]},
+        "status": {"enum": ["current", "last_good", "missing"]},
+        "reason": {"type": "string", "maxLength": 2000},
+        "distro": {"$ref": "index.schema.json#/$defs/distro"},
+        "release": {"$ref": "index.schema.json#/$defs/release"},
+        "complete": {"description": "The feed was read in full for the release.", "type": "boolean"},
+        "year": {"type": "string", "pattern": "^[0-9]{4}$"},
+        "feed": {"$ref": "index.schema.json#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"type": "string", "maxLength": 2048},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "approved_by": {"description": "Who approved the batch. Absent when nobody did.", "type": "string", "maxLength": 100},
+        "records": {"description": "Usable lines or entries.", "$ref": "#/$defs/count"},
+        "rows": {"description": "Statements about one CVE in one package.", "$ref": "#/$defs/count"},
+        "skipped": {
+          "description": "Lines that could not be used.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["line", "reason"],
+            "properties": {
+              "line": {"type": "integer", "minimum": 1},
+              "name": {"description": "Package or CVE id, when the line tells.", "type": "string", "maxLength": 256},
+              "reason": {"type": "string", "minLength": 1, "maxLength": 2000}
+            }
+          }
+        }
       }
     },
     "counts": {
@@ -99,6 +155,7 @@
       ],
       "properties": {
         "id": {"$ref": "detection.schema.json#/$defs/id"},
+        "kind": {"description": "detection: a single detection. rows: version rows of a feed. platform: the table of releases without support.", "enum": ["detection", "rows", "platform"]},
         "title": {"type": "string", "minLength": 1, "maxLength": 200},
         "verdict": {"$ref": "detection.schema.json#/$defs/verdict"},
         "basis": {"$ref": "detection.schema.json#/$defs/basis"},
@@ -109,6 +166,23 @@
         "tier": {"$ref": "detection.schema.json#/$defs/tier"},
         "kev": {"type": "boolean"},
         "reviewed": {"description": "The detection names at least one person in provenance.reviewed_by.", "type": "boolean"},
+        "review": {"description": "For feed data: who approved the batch, or that nobody did. Such a finding is never reviewed one by one.", "type": "string", "maxLength": 300},
+        "exploited": {
+          "description": "The entry in the CISA catalogue of known exploited vulnerabilities.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["added", "ransomware"],
+          "properties": {
+            "added": {"$ref": "index.schema.json#/$defs/date"},
+            "due": {"description": "For United States federal agencies.", "$ref": "index.schema.json#/$defs/date"},
+            "ransomware": {"type": "boolean"}
+          }
+        },
+        "affected": {
+          "description": "Every affected package on the target. Reports group findings by it.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/affected_package"}
+        },
         "matched_row": {"$ref": "detection.schema.json#/$defs/row"},
         "package": {"description": "Installed binary package or product the row matched.", "type": "string", "maxLength": 256},
         "installed_version": {"type": "string", "maxLength": 256},
@@ -124,6 +198,45 @@
         "references": {"type": "array", "items": {"$ref": "detection.schema.json#/$defs/reference"}}
       }
     },
+    "affected_package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "package", "installed_version"],
+      "properties": {
+        "source": {"description": "Source package, which is what an update replaces.", "type": "string", "minLength": 1, "maxLength": 256},
+        "module": {"description": "Red Hat module stream, name:stream.", "type": "string", "maxLength": 129},
+        "package": {"description": "The installed binary package with the lowest version.", "type": "string", "minLength": 1, "maxLength": 256},
+        "installed_version": {"type": "string", "minLength": 1, "maxLength": 256},
+        "fixed_version": {"description": "Absent when no fixed version exists.", "type": "string", "minLength": 1, "maxLength": 256},
+        "subscription": {"description": "The paid service that publishes the fixed version. Absent when everybody gets it.", "type": "string", "maxLength": 64}
+      }
+    },
+    "row_data": {
+      "description": "What version rows said about the target.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files", "packages", "cves_affected", "cves_not_affected", "cves_without_row", "not_checked"],
+      "properties": {
+        "files": {"description": "Paths of the bundles that were used, see content.bundles. Empty when there is no row data for the release.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 256}},
+        "packages": {"description": "Installed source packages that were looked up.", "$ref": "#/$defs/count"},
+        "cves_affected": {"$ref": "#/$defs/count"},
+        "cves_not_affected": {"$ref": "#/$defs/count"},
+        "cves_without_row": {"description": "CVEs that a row of another release names for an installed package and about which the feed of this release makes no statement. Counted and not listed.", "$ref": "#/$defs/count"},
+        "not_checked": {
+          "description": "Installed packages that could not be compared.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["package", "reason"],
+            "properties": {
+              "package": {"type": "string", "minLength": 1, "maxLength": 256},
+              "reason": {"type": "string", "minLength": 1, "maxLength": 2000}
+            }
+          }
+        }
+      }
+    },
     "target": {
       "type": "object",
       "additionalProperties": false,
@@ -136,7 +249,9 @@
         "facts_summary": {"$ref": "#/$defs/facts_summary"},
         "unknown": {"type": "array", "items": {"$ref": "facts.schema.json#/$defs/unknown_item"}},
         "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
-        "counts": {"$ref": "#/$defs/counts"},
+        "counts": {"description": "Every evaluated detection, every CVE that version rows decided, and the finding about the release. One CVE counts once.", "$ref": "#/$defs/counts"},
+        "row_data": {"$ref": "#/$defs/row_data"},
+        "incomplete": {"description": "Why the version checks do not cover everything on this target.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 2000}},
         "detections_evaluated": {"$ref": "#/$defs/count"},
         "detections_failed": {
           "description": "Detections whose evaluation returned an error on this target.",

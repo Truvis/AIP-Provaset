@@ -35,8 +35,9 @@
 //	                        kv[path]["k"] is a run-time error. An expression
 //	                        that cares about a default must test for the key.
 //
-// eval imports vercmp for the default comparator and model for every type in
-// its signatures. It imports no other provaset package apart from schema.
+// eval imports vercmp for the default comparator, kernels for the names of
+// kernel packages and model for every type in its signatures. It imports no
+// other provaset package apart from schema.
 package eval
 
 import (
@@ -208,6 +209,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 
 	finding := &model.Finding{
 		ID:               det.ID,
+		Kind:             model.FindingDetection,
 		Title:            det.Title,
 		Confidence:       model.ConfidenceLocal,
 		Severity:         det.Severity,
@@ -217,6 +219,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 		Reviewed:         det.Provenance.Reviewed(),
 		Package:          decision.pkg,
 		InstalledVersion: decision.installed,
+		Affected:         decision.affected,
 		Evidence:         decision.evidence,
 		Notes:            decision.notes,
 		References:       append([]model.Reference(nil), det.References...),
@@ -281,6 +284,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 	}
 	if decision.state == model.ApplicabilityVersionUnknown {
 		finding.MissingFacts = decision.missing
+		finding.NoStatement = decision.noStatement
 	}
 
 	finding.Verdict, finding.Basis = verdictFor(decision.state, exposure, mitigated)

@@ -53,7 +53,7 @@ import (
 //
 //	row_unreachable     an earlier row for the same package covers every
 //	                    release of this row, or the row's fixed version is a
-//	                    module build, which the engine never compares
+//	                    module build and the row has no module
 //	redacted_value      an expression reads the value of a kv key that names a
 //	                    secret. Collectors replace the value unless it is a
 //	                    plain setting, and a comparison is then false whatever
@@ -308,9 +308,9 @@ func lintRows(rows []model.Row) []Issue {
 			add(model.SeverityError, model.IssueRowRelease, i, "release",
 				"row %q: %s rows need the exact release, such as 24.04 or 3.19, not %q", row.ID, row.Distro, row.Release)
 		}
-		if row.Ecosystem == model.EcosystemRPM && moduleBuildRE.MatchString(row.Fixed) {
+		if row.Ecosystem == model.EcosystemRPM && row.Module == "" && moduleBuildRE.MatchString(row.Fixed) {
 			add(model.SeverityWarning, model.IssueRowUnreachable, i, "fixed",
-				"row %q: the fixed version is a module build. Module builds are never compared, so the row decides nothing", row.ID)
+				"row %q: the fixed version is a module build. A row without a module is never compared with one, so the row decides nothing", row.ID)
 		}
 		if row.Ecosystem == model.EcosystemProduct {
 			continue // several product rows are several ranges
@@ -331,7 +331,7 @@ func lintRows(rows []model.Row) []Issue {
 // is for.
 func hides(earlier, later *model.Row) bool {
 	if earlier.Ecosystem != later.Ecosystem || earlier.PackageKind != later.PackageKind ||
-		earlier.Package != later.Package || earlier.Distro != later.Distro ||
+		earlier.Package != later.Package || earlier.Module != later.Module || earlier.Distro != later.Distro ||
 		!model.ReleaseMatches(earlier.Release, later.Release) {
 		return false
 	}

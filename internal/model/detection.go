@@ -86,6 +86,10 @@ type Row struct {
 	// package left over from an older release is then not mistaken for the
 	// vulnerable one.
 	Binaries []string `json:"binaries,omitempty"`
+	// Module is the module stream an rpm row holds for, as "name:stream".
+	// Such a row is compared only with packages of that stream, and a row
+	// without a module never with a module build.
+	Module string `json:"module,omitempty"`
 	// Introduced is the first affected version. Empty means "from the
 	// beginning".
 	Introduced string `json:"introduced,omitempty"`

@@ -10,9 +10,11 @@ import (
 	"provaset/internal/collect"
 	"provaset/internal/content"
 	"provaset/internal/eval"
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/probe"
 	"provaset/internal/report"
+	"provaset/internal/rows"
 	"provaset/internal/scan"
 	"provaset/internal/vercmp"
 	"provaset/schema"
@@ -64,6 +66,7 @@ var (
 	_ func(*content.Set, time.Time) model.ContentInfo                              = (*content.Set).Info
 	_ func(*content.Set, content.Validator) error                                  = (*content.Set).Revalidate
 	_ func(*content.Set, time.Time, time.Duration) error                           = (*content.Set).CheckAge
+	_ func(*content.Set) bool                                                      = (*content.Set).Empty
 
 	// The injected functions fit without an adapter.
 	_ content.Validator  = eval.Lint
@@ -80,6 +83,38 @@ var (
 	_ func(io.Writer, *model.Report) error = report.WriteJSON
 	_ func(io.Writer, *model.Report) error = report.WriteTable
 	_ func(*model.Report) int              = report.ExitCode
+
+	_ func(io.Writer, *model.Report, report.TableOptions) error = report.WriteTableWith
+	_ func([]model.Finding) []*report.Update                    = report.Updates
+	_ func(*report.Update, *model.Finding) string               = (*report.Update).Fixed
+
+	// internal/rows and internal/kernels
+	_ func([]byte, int64) ([]byte, error)                                        = rows.Unpack
+	_ func(model.Bundle, []byte) (*rows.File, error)                             = rows.Parse
+	_ func([]rows.Loaded, *model.Index) *rows.Data                               = rows.New
+	_ func(*rows.Data) []model.BundleInfo                                        = (*rows.Data).Bundles
+	_ func(*rows.Data) bool                                                      = (*rows.Data).HasRows
+	_ func(*rows.Data, *model.OSFact) bool                                       = (*rows.Data).Covers
+	_ func(*rows.Data, *model.OSFact) bool                                       = (*rows.Data).Complete
+	_ func(*rows.Data, string) (rows.KEV, bool)                                  = (*rows.Data).KEV
+	_ func(*rows.Data, *model.Finding)                                           = (*rows.Data).Mark
+	_ func(*rows.Data, *model.OSFact) (model.PlatformSupport, bool)              = (*rows.Data).Support
+	_ func(model.PlatformSupport, time.Time) bool                                = rows.Ended
+	_ func(*rows.Data, *model.Facts, time.Time) *model.Finding                   = (*rows.Data).PlatformFinding
+	_ func(*rows.Data, *model.Facts) *rows.HostResult                            = (*rows.Data).Host
+	_ func(*rows.Data, *rows.HostResult, string, map[string]bool) *model.Finding = (*rows.Data).Finding
+	_ func(*rows.HostResult) []string                                            = (*rows.HostResult).IDs
+	_ func(*rows.HostResult) []string                                            = (*rows.HostResult).Clean
+	_ func(*rows.HostResult, string, map[string]bool) rows.State                 = (*rows.HostResult).State
+	_ func(*rows.HostResult, string) bool                                        = (*rows.HostResult).WithoutRow
+	_ func(*rows.HostResult) (int, int, int)                                     = (*rows.HostResult).Counts
+	_ func(string) (rows.ID, bool)                                               = rows.ParseCVE
+	_ func(string, string) (string, string)                                      = kernels.Alias
+	_ func(model.Ecosystem, string) bool                                         = kernels.IsSource
+	_ func(model.Ecosystem, string) bool                                         = kernels.IsImage
+	_ func(map[string]model.PkgFact) bool                                        = kernels.Installed
+	_ func(*model.Facts) (string, string, bool)                                  = kernels.Running
+	_ func(*model.Facts, string, int) string                                     = kernels.Note
 
 	// scan
 	_ func(context.Context, *content.Set, []string, scan.Options) (*model.Report, error)    = scan.Run

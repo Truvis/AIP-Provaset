@@ -9,11 +9,14 @@ import (
 // not_affected and not_applicable. Only verdicts for which Verdict.Listed is
 // true are written into a report by default.
 type Finding struct {
-	ID         string     `json:"id"`
-	Title      string     `json:"title"`
-	Verdict    Verdict    `json:"verdict"`
-	Basis      Basis      `json:"basis"`
-	Confidence Confidence `json:"confidence"`
+	ID string `json:"id"`
+	// Kind says what the finding comes from. Empty in a report of schema
+	// version 1.0, where every finding came from a detection.
+	Kind       FindingKind `json:"kind,omitempty"`
+	Title      string      `json:"title"`
+	Verdict    Verdict     `json:"verdict"`
+	Basis      Basis       `json:"basis"`
+	Confidence Confidence  `json:"confidence"`
 	// Severity is the vendor severity, copied from the detection.
 	Severity Severity `json:"severity"`
 	// Priority equals Severity.Label unless the lowering rule applied.
@@ -27,6 +30,14 @@ type Finding struct {
 	// Reviewed is true when the detection names at least one person in
 	// provenance.reviewed_by. The table marks findings where it is false.
 	Reviewed bool `json:"reviewed"`
+	// Review is set for findings that no person could review one by one: it
+	// says that the row is feed data and who approved the batch, if anybody
+	// did.
+	Review string `json:"review,omitempty"`
+	// Exploited is the entry of the CISA catalogue of known exploited
+	// vulnerabilities. Nil when the content has none, also when KEV is true
+	// because the detection says so.
+	Exploited *Exploited `json:"exploited,omitempty"`
 	// MatchedRow is the applicability row that decided. Nil when no row
 	// matched (version_unknown, not_applicable) and for probe findings.
 	MatchedRow *Row `json:"matched_row,omitempty"`
@@ -35,6 +46,12 @@ type Finding struct {
 	Package          string `json:"package,omitempty"`
 	InstalledVersion string `json:"installed_version,omitempty"`
 	FixedVersion     string `json:"fixed_version,omitempty"`
+	// Affected names every affected package on the target with the version
+	// that fixes it. A report groups findings by it, because people install
+	// updates of packages and not of CVEs. The first entry is the package
+	// above. Empty for verdicts that are not Affected and for products that
+	// were not installed from a package.
+	Affected []AffectedPackage `json:"affected,omitempty"`
 	// Evidence lists the facts the verdict rests on: canonical-style paths
 	// and parsed values. Never raw file content.
 	Evidence []FactValue `json:"evidence"`
@@ -49,6 +66,49 @@ type Finding struct {
 	// that could not be evaluated.
 	Notes      []string    `json:"notes,omitzero"`
 	References []Reference `json:"references"`
+	// NoStatement is true for version_unknown when the only reason is that no
+	// row is for the distribution and release of the target. A scan with a
+	// complete feed for the release counts such a CVE and does not list it.
+	// It is not part of a report.
+	NoStatement bool `json:"-"`
+}
+
+// FindingKind says what a finding comes from.
+type FindingKind string
+
+const (
+	FindingDetection FindingKind = "detection" // a single detection file
+	FindingRows      FindingKind = "rows"      // version rows from a feed
+	FindingPlatform  FindingKind = "platform"  // the table of releases without support
+)
+
+// PlatformEOLID is the id of the finding for a release that gets no security
+// fixes any more.
+const PlatformEOLID = "PLATFORM-EOL"
+
+// AffectedPackage is one package that has to be updated for a finding to go
+// away.
+type AffectedPackage struct {
+	// Source is the source package, which is what an update replaces.
+	Source string `json:"source"`
+	// Module is the module stream on Red Hat systems, as "name:stream".
+	Module string `json:"module,omitempty"`
+	// Package is the installed binary package with the lowest version.
+	Package          string `json:"package"`
+	InstalledVersion string `json:"installed_version"`
+	// FixedVersion is empty when no fixed version exists.
+	FixedVersion string `json:"fixed_version,omitempty"`
+	// Subscription names the paid service that publishes the fixed version.
+	// Empty when everybody gets it.
+	Subscription string `json:"subscription,omitempty"`
+}
+
+// Exploited is an entry of the CISA catalogue of known exploited
+// vulnerabilities. Dates are YYYY-MM-DD.
+type Exploited struct {
+	Added      string `json:"added"`
+	Due        string `json:"due,omitempty"` // for United States federal agencies
+	Ransomware bool   `json:"ransomware"`
 }
 
 // FactValue is one observed fact in a finding's evidence.
@@ -165,6 +225,73 @@ type ContentInfo struct {
 	KeyID             string             `json:"key_id,omitempty"`
 	DetectionsLoaded  int                `json:"detections_loaded"`
 	DetectionsSkipped []SkippedDetection `json:"detections_skipped"`
+	// Bundles describes every bundle the index lists, with its feed, its age
+	// and what could not be used of it.
+	Bundles []BundleInfo `json:"bundles,omitempty"`
+}
+
+// BundleStatus says which copy of a bundle is in use.
+type BundleStatus string
+
+const (
+	BundleCurrent  BundleStatus = "current"   // the file the index lists
+	BundleLastGood BundleStatus = "last_good" // an older copy, because that file is bad
+	BundleMissing  BundleStatus = "missing"   // none
+)
+
+// BundleInfo describes one bundle in a report. For BundleLastGood the fields
+// describe the older copy, and Reason says why the newer one was refused.
+type BundleInfo struct {
+	Path       string       `json:"path"`
+	Kind       BundleKind   `json:"kind"`
+	Status     BundleStatus `json:"status"`
+	Reason     string       `json:"reason,omitempty"`
+	Distro     string       `json:"distro,omitempty"`
+	Release    string       `json:"release,omitempty"`
+	Complete   *bool        `json:"complete,omitempty"`
+	Year       string       `json:"year,omitempty"`
+	Feed       string       `json:"feed"`
+	FeedTime   time.Time    `json:"feed_time"`
+	URL        string       `json:"url"`
+	Licence    string       `json:"licence"`
+	ApprovedBy string       `json:"approved_by,omitempty"` // who approved the batch. Empty when nobody did
+	Records    int          `json:"records"`               // usable lines or entries
+	Rows       int          `json:"rows,omitempty"`        // statements about one CVE in one package
+	// Skipped lists the lines that could not be used.
+	Skipped []SkippedLine `json:"skipped,omitempty"`
+}
+
+// SkippedLine is one line of a bundle that could not be used.
+type SkippedLine struct {
+	Line   int    `json:"line"`
+	Name   string `json:"name,omitempty"` // package or CVE id, when the line tells
+	Reason string `json:"reason"`
+}
+
+// NotChecked is an installed package that could not be compared with the row
+// data.
+type NotChecked struct {
+	Package string `json:"package"`
+	Reason  string `json:"reason"`
+}
+
+// RowData sums up what version rows said about one target.
+type RowData struct {
+	// Files lists the bundles that were used, the most specific release
+	// first. Empty when there is no row data for the release.
+	Files []string `json:"files"`
+	// Packages is the number of installed source packages that were looked
+	// up.
+	Packages int `json:"packages"`
+	// CVEsAffected and CVEsNotAffected count the CVEs the rows decided.
+	CVEsAffected    int `json:"cves_affected"`
+	CVEsNotAffected int `json:"cves_not_affected"`
+	// CVEsWithoutRow counts CVEs that a row of another release names for an
+	// installed package while the feed of this release makes no statement.
+	// They are not listed.
+	CVEsWithoutRow int `json:"cves_without_row"`
+	// NotChecked lists installed packages that could not be compared.
+	NotChecked []NotChecked `json:"not_checked"`
 }
 
 // FactsSummary is the short view of a target's facts that a report carries
@@ -215,8 +342,18 @@ type TargetReport struct {
 	// Findings holds the listed results: every verdict except not_affected
 	// and not_applicable.
 	Findings []Finding `json:"findings"`
-	// Counts covers every evaluated detection, listed or not.
+	// Counts covers every evaluated detection, listed or not, every CVE that
+	// version rows decided, and the finding about the release itself. One CVE
+	// counts once.
 	Counts Counts `json:"counts"`
+	// RowData is nil for http targets, for targets that were not scanned and
+	// in reports of schema version 1.0.
+	RowData *RowData `json:"row_data,omitempty"`
+	// Incomplete says in sentences why the version checks of this target do
+	// not cover everything: no row data for the release, an old copy of it,
+	// a package that could not be compared, a release without support. A
+	// target with an entry here is never a clean one.
+	Incomplete []string `json:"incomplete,omitempty"`
 	// DetectionsEvaluated is the number of detections that produced a
 	// result on this target.
 	DetectionsEvaluated int `json:"detections_evaluated"`
@@ -236,6 +373,15 @@ type Summary struct {
 	Counts        Counts `json:"counts"`
 }
 
+// ReportSchemaVersion is the schema_version of the reports this engine
+// writes. Version 1.1 added kind, review, exploited and affected to findings,
+// bundles to the content block, and row_data and incomplete to targets. A
+// report of version 1.0 has none of them and is still valid.
+const ReportSchemaVersion = "1.1"
+
+// reportSchema10 is the version before that.
+const reportSchema10 = "1.0"
+
 // Report is the output of a scan (SPEC section 8), validated by
 // schema/report.schema.json.
 type Report struct {
@@ -254,7 +400,7 @@ type Report struct {
 // finding. It does not compute counts. That is Tally.
 func (r *Report) Normalize() {
 	if r.SchemaVersion == "" {
-		r.SchemaVersion = SchemaVersion
+		r.SchemaVersion = ReportSchemaVersion
 	}
 	if r.Content.DetectionsSkipped == nil {
 		r.Content.DetectionsSkipped = []SkippedDetection{}
@@ -276,8 +422,17 @@ func (r *Report) Normalize() {
 		if t.FactsSummary != nil && t.FactsSummary.Facts == nil {
 			t.FactsSummary.Facts = []string{}
 		}
+		if t.RowData != nil && t.RowData.Files == nil {
+			t.RowData.Files = []string{}
+		}
+		if t.RowData != nil && t.RowData.NotChecked == nil {
+			t.RowData.NotChecked = []NotChecked{}
+		}
 		for j := range t.Findings {
 			t.Findings[j].Normalize()
+			if t.Findings[j].Kind == "" && r.SchemaVersion != reportSchema10 {
+				t.Findings[j].Kind = FindingDetection
+			}
 		}
 	}
 }

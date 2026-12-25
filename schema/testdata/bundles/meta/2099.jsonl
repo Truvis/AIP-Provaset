@@ -1,0 +1,5 @@
+{"kind":"meta","schema_version":"1.0","year":"2099","feed":"cve-list","feed_time":"2026-12-23T18:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use"}
+{"id":"2099-0001","title":"Example of a flaw in openssl","severity":"high","cvss_v3":7.5,"vector":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H","references":[{"url":"https://example.org/advisory/1","kind":"advisory"}]}
+{"id":"2099-0002","title":"Another example in openssl","severity":"medium"}
+{"id":"2099-0003","title":"Example of a flaw in a library that nodejs also carries","severity":"critical","cvss_v3":9.8}
+{"id":"2099-0009","title":"Example of a kernel flaw","severity":"high","cvss_v3":7.8}

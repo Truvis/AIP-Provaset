@@ -1,0 +1,204 @@
+package report
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"provaset/internal/model"
+	"provaset/internal/spectest"
+)
+
+func rowFinding(id string, priority model.Level, kev bool, affected ...model.AffectedPackage) model.Finding {
+	f := model.Finding{
+		ID: id, Kind: model.FindingRows, Title: "Synthetic " + id, Verdict: model.VerdictExposed, Basis: model.BasisUnconditional,
+		Confidence: model.ConfidenceLocal, Severity: model.Severity{Label: priority}, Priority: priority, Tier: model.TierT2, KEV: kev,
+		Review: "feed data, no one approved the batch", Affected: affected,
+		MatchedRow: &model.Row{ID: "debian-12", Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: affected[0].Source,
+			PackageKind: model.PackageSource, Status: model.StatusUnfixed, Source: model.RowSource{Name: "test-feed", URL: "https://feed.example/", Licence: "CC0-1.0"}},
+	}
+	f.Normalize()
+	return f
+}
+
+func affected(source, installed, fixed string) model.AffectedPackage {
+	return model.AffectedPackage{Source: source, Package: "lib" + source, InstalledVersion: installed, FixedVersion: fixed}
+}
+
+func TestUpdates(t *testing.T) {
+	sub := affected("brotli", "1.0-1", "1.0-1+esm1")
+	sub.Subscription = "Example Pro"
+	module := affected("nodejs", "18-1", "18-2")
+	module.Module = "nodejs:18"
+	settled := rowFinding("CVE-2099-0099", model.LevelCritical, false, affected("openssl", "3.0.9-1", "9-1"))
+	settled.Verdict = model.VerdictVersionUnknown
+	findings := []model.Finding{
+		// 3.0.10 is above 3.0.9, although it is not above it as text.
+		rowFinding("CVE-2099-0001", model.LevelLow, false, affected("openssl", "3.0.1-1", "3.0.9-1")),
+		rowFinding("CVE-2099-0002", model.LevelMedium, true, affected("openssl", "3.0.1-1", "3.0.10-1")),
+		rowFinding("CVE-2099-0003", model.LevelHigh, false, affected("openssl", "3.0.1-1", "")),
+		rowFinding("CVE-2099-0004", model.LevelCritical, false, affected("zlib", "1-1", "1-2"), affected("openssl", "3.0.1-1", "3.0.2-1")),
+		rowFinding("CVE-2099-0005", model.LevelHigh, false, sub),
+		// One package twice in a finding, as two rows of a detection give it.
+		rowFinding("CVE-2099-0006", model.LevelUnknown, false, module, module),
+		settled,
+	}
+	var got []string
+	for _, u := range Updates(findings) {
+		var ids []string
+		for _, f := range u.Findings {
+			ids = append(ids, strings.TrimPrefix(f.ID, "CVE-2099-000")+"="+u.Fixed(f))
+		}
+		got = append(got, fmt.Sprintf("%s %s%s %s>%s %s kev%d [%s]", u.Class, u.Source, u.Module, u.InstalledVersion, u.FixedVersion, u.Priority, u.Exploited, strings.Join(ids, " ")))
+	}
+	want := []string{
+		"update openssl 3.0.1-1>3.0.10-1 critical kev1 [4=3.0.2-1 2=3.0.10-1 1=3.0.9-1]",
+		"update zlib 1-1>1-2 critical kev0 [4=1-2]",
+		"update nodejsnodejs:18 18-1>18-2 unknown kev0 [6=18-2]",
+		"subscription brotli 1.0-1>1.0-1+esm1 high kev0 [5=1.0-1+esm1]",
+		"none openssl 3.0.1-1> high kev0 [3=]",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if Updates(nil) != nil {
+		t.Error("groups without findings")
+	}
+}
+
+func rowsReport(findings ...model.Finding) *model.Report {
+	r := &model.Report{ScannerVersion: "0.2.0", GeneratedAt: time.Unix(0, 0).UTC(), Content: model.ContentInfo{Verified: true, ContentVersion: 1},
+		Targets: []model.TargetReport{{Target: "local:", Transport: model.TransportLocal, Findings: findings,
+			RowData: &model.RowData{Files: []string{"rows/debian-12.jsonl.gz"}}}}}
+	r.Normalize()
+	r.Tally()
+	return r
+}
+
+// Thousands of CVEs are one line per update, and --all lists every one.
+func TestTableGroupsByUpdate(t *testing.T) {
+	var findings []model.Finding
+	for i := range 3000 {
+		findings = append(findings, rowFinding(fmt.Sprintf("CVE-2099-%d", 10000+i), model.LevelMedium, i == 7, affected("linux", "6.1.55-1", fmt.Sprintf("6.1.%d-1", 60+i%100))))
+	}
+	r := rowsReport(findings...)
+	out := render(t, r)
+	if n := strings.Count(out, "\n"); n > 40 {
+		t.Errorf("the table has %d lines for one update", n)
+	}
+	for _, want := range []string{"1 update would end 3000 findings", "medium    linux    6.1.55-1   6.1.159-1  3000      1", "--all"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the table lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "CVE-2099-10000") {
+		t.Error("the short table lists a CVE")
+	}
+	var all bytes.Buffer
+	if err := WriteTableWith(&all, r, TableOptions{All: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range findings {
+		if strings.Count(all.String(), " "+f.ID+" ") != 1 {
+			t.Fatalf("--all does not list %s once", f.ID)
+		}
+	}
+	if !strings.Contains(all.String(), "medium    CVE-2099-10007  6.1.67-1   KEV  Synthetic CVE-2099-10007") {
+		t.Error("--all lacks the line of the exploited CVE")
+	}
+}
+
+// Text of a host or a feed cannot leave its line or drive the terminal.
+func TestTableWithHostileRows(t *testing.T) {
+	const bad = "x\x1b[2J\u202e\nWARNING: y"
+	f := rowFinding("CVE-2099-0001", model.LevelHigh, false, model.AffectedPackage{Source: bad, Module: bad, Package: bad, InstalledVersion: bad, FixedVersion: bad, Subscription: bad})
+	f.Title, f.Review = bad, bad
+	r := rowsReport(f)
+	r.Targets[0].Incomplete = []string{bad}
+	r.Targets[0].RowData.NotChecked = []model.NotChecked{{Package: bad, Reason: bad}}
+	r.Targets[0].RowData.Files = []string{bad}
+	r.Content.Bundles = []model.BundleInfo{
+		{Path: bad, Kind: model.BundleRows, Status: model.BundleLastGood, Reason: bad, Skipped: []model.SkippedLine{{Line: 2, Name: bad, Reason: bad}}},
+		{Path: bad, Kind: model.BundleRows, Status: model.BundleMissing, Reason: bad},
+	}
+	for _, all := range []bool{false, true} {
+		var buf bytes.Buffer
+		if err := WriteTableWith(&buf, r, TableOptions{All: all}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsAny(buf.String(), "\x1b\u202e") {
+			t.Errorf("all %v: a control character reached the table", all)
+		}
+		for _, line := range strings.Split(buf.String(), "\n") {
+			if strings.HasPrefix(line, "WARNING: y") {
+				t.Errorf("all %v: text made a line of its own", all)
+			}
+		}
+	}
+}
+
+// The header tells feed data apart from detections that nobody reviewed.
+func TestTableReviewLines(t *testing.T) {
+	det := rowFinding("CVE-2099-0001", model.LevelHigh, false, affected("openssl", "1-1", "2-1"))
+	det.Kind, det.Review = model.FindingDetection, ""
+	batch := rowFinding("CVE-2099-0002", model.LevelHigh, false, affected("openssl", "1-1", "2-1"))
+	batch.Review = "feed data, batch review by Jane Example"
+	out := render(t, rowsReport(det, batch, rowFinding("CVE-2099-0003", model.LevelHigh, false, affected("openssl", "1-1", "2-1"))))
+	for _, want := range []string{
+		"WARNING: 1 of 1 finding of detections come from detections that no person has reviewed.",
+		"NOTE: 1 finding: feed data, batch review by Jane Example. Nobody has reviewed the single rows.",
+		"NOTE: 1 finding: feed data, no one approved the batch. Nobody has reviewed the single rows.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the table lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// Long text is cut to what the schema allows.
+func TestWriteJSONFitsRowData(t *testing.T) {
+	long := strings.Repeat("ä", 5000)
+	f := rowFinding("CVE-2099-0001", model.LevelHigh, false, affected("openssl", "1-1", "2-1"))
+	f.Review = long
+	r := rowsReport(f)
+	r.Targets[0].Incomplete = []string{long, ""}
+	r.Targets[0].RowData.NotChecked = []model.NotChecked{{Package: "openssl", Reason: long}, {Package: "zlib"}}
+	r.Content.Bundles = []model.BundleInfo{{
+		Path: "rows/debian-12.jsonl.gz", Kind: model.BundleRows, Status: model.BundleLastGood, Reason: long, Distro: "debian", Release: "12",
+		Feed: "test-feed", FeedTime: time.Unix(0, 0).UTC(), URL: "https://feed.example/{id}", Licence: "CC0-1.0", Skipped: []model.SkippedLine{{Line: 2, Reason: long}, {Line: 3}},
+	}}
+	var buf bytes.Buffer
+	if err := WriteJSON(&buf, r); err != nil {
+		t.Fatal(err)
+	}
+	mustValidate(t, buf.Bytes())
+	if r.Targets[0].Incomplete[0] != long || r.Content.Bundles[0].Skipped[0].Reason != long || r.Targets[0].RowData.NotChecked[0].Reason != long {
+		t.Error("WriteJSON changed the report it was given")
+	}
+}
+
+// A report of version 1.0 is still read, written and shown, and it does not
+// turn into one of version 1.1 on the way.
+func TestOldReportStaysReadable(t *testing.T) {
+	for _, fx := range spectest.ValidFixtures(t, "report") {
+		if !bytes.Contains(fx.Data, []byte(`"schema_version": "1.0"`)) {
+			continue
+		}
+		r := decode(t, fx.Data)
+		render(t, r)
+		var buf bytes.Buffer
+		if err := WriteJSON(&buf, r); err != nil {
+			t.Fatal(err)
+		}
+		mustValidate(t, buf.Bytes())
+		want, err := spectest.StripNulls(fx.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if equal, diff := spectest.JSONEqual(want, buf.Bytes()); !equal {
+			t.Errorf("%s changed: %s", fx.Name, diff)
+		}
+	}
+}

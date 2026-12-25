@@ -101,12 +101,12 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 | | Threat | Control | Gap |
 | --- | --- | --- | --- |
 | S | A scanner is pointed at a false origin, or TLS is intercepted | TLS is not the trust anchor. The index signature is checked against local public keys before the index is parsed | |
-| T | The index or a detection is changed in transit | Signature over the exact index bytes. Size and sha256 of every detection are checked before parsing | |
-| T | An old, validly signed index is replayed (rollback) | A `content_version` lower than the last accepted version is rejected, and so is another index with the same version | A new state directory has no floor. Serving the same old index for ever (freeze) is bounded only by `expires_at` |
+| T | The index or a detection is changed in transit | Signature over the exact index bytes. Size and sha256 of every detection and of every bundle are checked before parsing, and those of a bundle before it is unpacked | |
+| T | An old, validly signed index is replayed (rollback) | A `content_version` lower than the last accepted version is rejected, and so is another index with the same version. A bundle whose `feed_time` goes back is refused, and the newer copy stays | A new state directory has no floor. Serving the same old index for ever (freeze) is bounded only by `expires_at` |
 | R | None of note | | |
 | I | The content token leaks | Read from `PROVASET_CONTENT_TOKEN` only, sent only to the source host, never written to state, a report or a log. Redirects to another host are not followed | |
-| D | The origin is down, slow or serves huge files | Size caps (index 5 MB, signature 16 KB, detection 256 KB) and timeouts. A failed pull changes nothing in the state directory | One origin. No offline bundle format |
-| E | Malformed content attacks the parser or the evaluator | Verify before parse. Schema validation and strict decoding. CEL has no I/O and an enforced cost limit. Every new set runs its embedded tests before activation. A failing detection is skipped and reported | |
+| D | The origin is down, slow or serves huge files | Size caps (index 5 MB, signature 16 KB, detection 256 KB, bundle 32 MB) and timeouts. Unpacking a bundle stops at the size in the signed index, at most 64 MB, and all bundles of an index together may not say more than 512 MB. Whoever controls the origin can withhold a bundle: the last good copy stays, and every report on such a host says how old it is and why. A failed pull changes nothing in the state directory | One origin. No offline bundle format |
+| E | Malformed content attacks the parser or the evaluator | Verify before parse. Schema validation and strict decoding. CEL has no I/O and an enforced cost limit. Every new set runs its embedded tests before activation. A failing detection is skipped and reported. Lines of bundles are read by a strict parser of their own that accepts package names, versions, CVE ids, dates, titles without control characters and web addresses, and nothing else. A bundle can name no command, path or request | |
 
 ### 2.6 Scanner
 
