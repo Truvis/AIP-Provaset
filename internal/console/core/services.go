@@ -1,0 +1,51 @@
+package core
+
+// Services is everything the pages and the JSON API can call. The console
+// fills it in internal/console/wire.go. docs/CONSOLE_API.md says who
+// implements which field.
+type Services struct {
+	Setup        Setup
+	Auth         Auth
+	Users        Users
+	Tokens       Tokens
+	Machines     Machines
+	Credentials  Credentials
+	HostKeys     HostKeys
+	Scans        Scans
+	Schedules    Schedules
+	Findings     Findings
+	Exceptions   Exceptions
+	Content      Content
+	Reviews      Reviews
+	Reports      Reports
+	Discoveries  Discoveries
+	Destinations Destinations
+	Audit        Audit
+	Dashboard    Dashboard
+}
+
+// NewUnimplementedServices returns services that all answer with an error of
+// code not_implemented. The console starts from it and replaces what is
+// built.
+func NewUnimplementedServices() Services {
+	return Services{
+		Setup:        UnimplementedSetup{},
+		Auth:         UnimplementedAuth{},
+		Users:        UnimplementedUsers{},
+		Tokens:       UnimplementedTokens{},
+		Machines:     UnimplementedMachines{},
+		Credentials:  UnimplementedCredentials{},
+		HostKeys:     UnimplementedHostKeys{},
+		Scans:        UnimplementedScans{},
+		Schedules:    UnimplementedSchedules{},
+		Findings:     UnimplementedFindings{},
+		Exceptions:   UnimplementedExceptions{},
+		Content:      UnimplementedContent{},
+		Reviews:      UnimplementedReviews{},
+		Reports:      UnimplementedReports{},
+		Discoveries:  UnimplementedDiscoveries{},
+		Destinations: UnimplementedDestinations{},
+		Audit:        UnimplementedAudit{},
+		Dashboard:    UnimplementedDashboard{},
+	}
+}

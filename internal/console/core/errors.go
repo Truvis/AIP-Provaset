@@ -1,0 +1,146 @@
+package core
+
+import (
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Code says what kind of problem an Error is. The JSON API sends it as
+// error.code, so a value never changes its meaning once it was released.
+type Code string
+
+const (
+	// CodeInvalid: the input is wrong. Field names the part, when there is one.
+	CodeInvalid Code = "invalid"
+	// CodeNotFound: there is no such object, or the principal may not know
+	// that there is one.
+	CodeNotFound Code = "not_found"
+	// CodeConflict: the input is fine and the state of the system does not
+	// allow it: a name is taken, a credential is in use, a scan has ended.
+	CodeConflict Code = "conflict"
+	// CodeUnauthenticated: no session or token, or one that is no longer good.
+	CodeUnauthenticated Code = "unauthenticated"
+	// CodeCodeRequired: the password was right and the one-time code is missing.
+	CodeCodeRequired Code = "code_required"
+	// CodeAccountIncomplete: the user has to set a new password or set up
+	// one-time codes before anything else.
+	CodeAccountIncomplete Code = "account_incomplete"
+	// CodeForbidden: the principal is known and lacks the role.
+	CodeForbidden Code = "forbidden"
+	// CodeProofRequired: the action asks for a fresh proof of identity.
+	CodeProofRequired Code = "proof_required"
+	// CodeSetupRequired: the console has no user yet.
+	CodeSetupRequired Code = "setup_required"
+	// CodeTooMany: slow down. RetryAfter says for how long.
+	CodeTooMany Code = "too_many_requests"
+	// CodeTooLarge: the input is over a size limit.
+	CodeTooLarge Code = "too_large"
+	// CodeUnavailable: a part the action needs does not answer right now.
+	CodeUnavailable Code = "unavailable"
+	// CodeNotImplemented: this part of the console is not built yet, or is
+	// switched off in the configuration.
+	CodeNotImplemented Code = "not_implemented"
+	// CodeInternal: a defect or a failure of the console itself.
+	CodeInternal Code = "internal"
+)
+
+// Codes returns every code. The API description and the tests use it.
+func Codes() []Code {
+	return []Code{
+		CodeInvalid, CodeNotFound, CodeConflict, CodeUnauthenticated, CodeCodeRequired,
+		CodeAccountIncomplete, CodeForbidden, CodeProofRequired, CodeSetupRequired,
+		CodeTooMany, CodeTooLarge, CodeUnavailable, CodeNotImplemented, CodeInternal,
+	}
+}
+
+// Error is an error that a user may read. Message says what happened and what
+// to do, without a secret and without internals. Err is the cause for the
+// log. It is never shown.
+type Error struct {
+	Code    Code
+	Message string
+	// Field is the input field the problem is in, by the name it has in the
+	// form and in the API. Empty when it is not about one field.
+	Field string
+	// RetryAfter is set with CodeTooMany.
+	RetryAfter time.Duration
+	Err        error
+}
+
+// Error is the text for a log line. A page or an API answer shows Message.
+func (e *Error) Error() string {
+	s := string(e.Code) + ": " + e.Message
+	if e.Field != "" {
+		s = string(e.Code) + " (" + e.Field + "): " + e.Message
+	}
+	if e.Err != nil {
+		s += ": " + e.Err.Error()
+	}
+	return s
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// Is makes errors.Is(err, core.ErrNotFound) true for every error of that
+// code. A target with a message or a field matches only itself.
+func (e *Error) Is(target error) bool {
+	t, ok := target.(*Error)
+	return ok && t.Code == e.Code && t.Message == "" && t.Field == ""
+}
+
+// Targets for errors.Is, one per code that callers branch on.
+var (
+	ErrInvalid         = &Error{Code: CodeInvalid}
+	ErrNotFound        = &Error{Code: CodeNotFound}
+	ErrConflict        = &Error{Code: CodeConflict}
+	ErrUnauthenticated = &Error{Code: CodeUnauthenticated}
+	ErrForbidden       = &Error{Code: CodeForbidden}
+	ErrProofRequired   = &Error{Code: CodeProofRequired}
+	ErrUnavailable     = &Error{Code: CodeUnavailable}
+	ErrNotImplemented  = &Error{Code: CodeNotImplemented}
+)
+
+// Invalidf is a problem with the input. field may be empty.
+func Invalidf(field, format string, args ...any) *Error {
+	return &Error{Code: CodeInvalid, Field: field, Message: fmt.Sprintf(format, args...)}
+}
+
+// NotFoundf says that something does not exist.
+func NotFoundf(format string, args ...any) *Error {
+	return &Error{Code: CodeNotFound, Message: fmt.Sprintf(format, args...)}
+}
+
+// Conflictf says that the state of the system does not allow the action.
+func Conflictf(format string, args ...any) *Error {
+	return &Error{Code: CodeConflict, Message: fmt.Sprintf(format, args...)}
+}
+
+// NotImplemented names a part that is not built yet.
+func NotImplemented(part string) *Error {
+	return &Error{Code: CodeNotImplemented, Message: part + " is not available in this build."}
+}
+
+// Internal wraps a failure that the user can do nothing about. The cause goes
+// to the log only.
+func Internal(err error) *Error {
+	return &Error{
+		Code:    CodeInternal,
+		Message: "Something went wrong inside the console. The log of the console has the details.",
+		Err:     err,
+	}
+}
+
+// AsError returns err as an *Error. An error of any other type becomes an
+// internal one, so that its text cannot reach a user by accident. It returns
+// nil for nil.
+func AsError(err error) *Error {
+	if err == nil {
+		return nil
+	}
+	var e *Error
+	if errors.As(err, &e) {
+		return e
+	}
+	return Internal(err)
+}
