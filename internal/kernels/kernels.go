@@ -65,11 +65,11 @@ var (
 	debSource = regexp.MustCompile(`^(linux(-(` + kernelFamilies + `)(-[a-z0-9.+-]+)?)?|(proxmox|pve)-kernel(-signed)?(-[0-9]+\.[0-9]+)?)$`)
 	// Proxmox builds kernels of its own for Debian and names them in its own way.
 	debImage  = regexp.MustCompile(`^(linux-image-(unsigned-|uc-)?[0-9]|(proxmox|pve)-kernel-[0-9].*-pve(-signed)?$)`)
-	rpmSource = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml)?$`)
+	rpmSource = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml)?$|` + moreSources)
 	// The unified kernel image (kernel-uki-virt) holds the same kernel as
 	// kernel-core. Virtual and confidential machines boot it, and it does not
 	// need kernel-core. kernel-uki-virt-addons holds no kernel.
-	rpmImage  = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml|-zfcpdump|-debug)*(-core|-uki-virt|-uki-dtbloader)?$`)
+	rpmImage  = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml|-zfcpdump|-debug)*(-core|-uki-virt|-uki-dtbloader)?$|` + moreImages)
 	apkSource = regexp.MustCompile(`^linux-(lts|virt|edge|stable|rpi[0-9]*|openpax|asahi)$`)
 
 	debModules = regexp.MustCompile(`^linux-modules-[0-9]`)

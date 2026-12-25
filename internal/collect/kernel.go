@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 )
 
@@ -205,6 +206,7 @@ func rpmKernel(release string, out []byte) (*kernelID, error) {
 	base, variant, _ := strings.Cut(release, "+")
 	type image struct{ name, kind, version string }
 	var images []image
+	var flavoured []installedKernel
 	var match *image
 	better := func(a, b *image) bool { // a is the better match
 		if (a.kind == variant) != (b.kind == variant) {
@@ -220,17 +222,23 @@ func rpmKernel(release string, out []byte) (*kernelID, error) {
 		if len(f) != 6 {
 			return nil, fmt.Errorf("rpm printed a line with %d fields, expected 6: %w", len(f), errKernelPackage)
 		}
+		if kernels.IsFlavoured(f[0]) {
+			flavoured = append(flavoured, installedKernel{name: f[0], version: f[2] + "-" + f[3]})
+		}
 		m := rpmImageRE.FindStringSubmatch(f[0])
 		if m == nil {
 			continue
 		}
 		img := image{name: f[0], kind: strings.ReplaceAll(m[1], "-", "+"), version: f[2] + "-" + f[3]}
 		images = append(images, img)
-		if img.version+"."+f[4] == base && (variant == "" || img.kind == variant) && (match == nil || better(&img, match)) {
+		if (img.version+"."+f[4] == base || img.version == base) && (variant == "" || img.kind == variant) && (match == nil || better(&img, match)) {
 			match = &img
 		}
 	}
-	if match == nil || !validPkgToken(match.version) {
+	if match == nil {
+		return flavouredKernel(release, flavoured)
+	}
+	if !validPkgToken(match.version) {
 		return nil, noKernelPackage(release)
 	}
 	id := &kernelID{name: match.name, version: match.version}
