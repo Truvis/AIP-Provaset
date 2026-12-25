@@ -364,7 +364,8 @@
         "source_version": {"description": "Source package version when it differs from version.", "type": "string", "maxLength": 256},
         "manager": {"enum": ["dpkg", "rpm", "apk"]},
         "arch": {"type": "string", "maxLength": 64},
-        "module": {"description": "Module stream an rpm was built for, name:stream. Absent for every other package.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"}
+        "module": {"description": "Module stream an rpm was built for, name:stream. Absent for every other package.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"},
+        "vendor": {"description": "Who built the package: VENDOR of an rpm, Origin of a deb. (none) for an rpm that names nobody and for an apk without the commit of a package tree. Absent when it is not known.", "type": "string", "minLength": 1, "maxLength": 128}
       }
     },
     "unit": {

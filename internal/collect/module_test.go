@@ -31,23 +31,50 @@ func TestModuleStreamFromRPM(t *testing.T) {
 	host := func(cmds map[string]fakeCmd) *model.Facts {
 		return collectOK(t, liveFixture(t, "rocky9", cmds))
 	}
-	withLabel := host(map[string]fakeCmd{strings.Join(rpmQueryArgv, " "): {stdout: node + "\tnodejs:18:9070020251119205404:rhel9\n" + bash + "\t(none)\n"}})
-	if got := withLabel.Pkg["nodejs"]; got.Module != "nodejs:18" || got.Version != "1:18.20.8-1.module+el9.7.0+40022+9ecc286c" {
+	withLabel := host(map[string]fakeCmd{strings.Join(rpmQueryArgv, " "): {stdout: node + "\tnodejs:18:9070020251119205404:rhel9\tRocky Enterprise Software Foundation\n" + bash + "\t(none)\t(none)\n"}})
+	if got := withLabel.Pkg["nodejs"]; got.Module != "nodejs:18" || got.Vendor != "Rocky Enterprise Software Foundation" || got.Version != "1:18.20.8-1.module+el9.7.0+40022+9ecc286c" {
 		t.Errorf("nodejs %+v", got)
 	}
-	if got := withLabel.Pkg["bash"]; got.Module != "" || got.Version != "5.1.8-6.el9_1" {
+	if got := withLabel.Pkg["bash"]; got.Module != "" || got.Vendor != model.NoVendor || got.Version != "5.1.8-6.el9_1" {
 		t.Errorf("bash %+v", got)
 	}
 	old := host(map[string]fakeCmd{
 		strings.Join(rpmQueryArgv, " "): {stderr: strings.Repeat("error: incorrect format: unknown tag: \"MODULARITYLABEL\"\n", 2)},
-		strings.Join(rpmPlainArgv, " "): {stdout: bash + "\n"},
+		strings.Join(rpmPlainArgv, " "): {stdout: bash + "\t\tRocky Enterprise Software Foundation\n"},
 	})
-	if got := old.Pkg["bash"]; got.Version != "5.1.8-6.el9_1" {
+	if got := old.Pkg["bash"]; got.Module != "" || got.Vendor != "Rocky Enterprise Software Foundation" || got.Version != "5.1.8-6.el9_1" {
 		t.Errorf("an old rpm: %+v, unknown %+v", got, old.Unknown)
 	}
 	// Any other error still makes the list unusable.
 	broken := host(map[string]fakeCmd{strings.Join(rpmQueryArgv, " "): {stdout: bash + "\t(none)\n", stderr: "error: rpmdb: damaged header\n"}})
 	if broken.Pkg != nil {
 		t.Errorf("a damaged database gave %d packages", len(broken.Pkg))
+	}
+}
+
+// Who built a package. The Origin of a deb stands in the control data of
+// Ubuntu's own packages on some releases and of derived distributions. An
+// address is cut off: it can be the one of a person.
+func TestVendorOfPackages(t *testing.T) {
+	pkgs := map[string]model.PkgFact{}
+	status := "Package: a\nStatus: install ok installed\nVersion: 1\nOrigin: Example <someone@example.org>\n\nPackage: b\nStatus: install ok installed\nVersion: 1\nMaintainer: Someone <someone@example.org>\n"
+	if err := parseDpkgStatus(strings.NewReader(status), pkgs); err != nil {
+		t.Fatal(err)
+	}
+	if err := parseAPKInstalled(strings.NewReader("P:c\nV:1-r0\nc:00ff\n\nP:d\nV:1-r0\nm:Someone <someone@example.org>\n"), pkgs); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"a": "Example", "b": "", "c": "", "d": model.NoVendor} {
+		if got := pkgs[name].Vendor; got != want {
+			t.Errorf("%s: vendor %q, want %q", name, got, want)
+		}
+	}
+	for in, want := range map[string]string{
+		"": "", "(none)": model.NoVendor, "Red Hat, Inc.": "Red Hat, Inc.", "NGINX Packaging <nginx-packaging@f5.com>": "NGINX Packaging",
+		"two\nlines\x1b[1m": "two lines?[1m", "<only@example.org>": "", strings.Repeat("x", 500): strings.Repeat("x", 120),
+	} {
+		if got := vendorText(in); got != want {
+			t.Errorf("vendorText(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

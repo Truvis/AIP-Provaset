@@ -110,7 +110,16 @@ type PkgFact struct {
 	// the first two parts of its MODULARITYLABEL. Empty for every other
 	// package. Rows of a module stream hold only for packages of the stream.
 	Module string `json:"module,omitempty"`
+	// Vendor says who built the package, as far as its database tells: the
+	// VENDOR of an rpm, the Origin of a deb. NoVendor is an rpm without one,
+	// and an apk that names no commit of a package tree, which every package
+	// that Alpine built does. Empty means that nobody asked or that a deb has
+	// no such field, as those of Debian and Ubuntu.
+	Vendor string `json:"vendor,omitempty"`
 }
+
+// NoVendor is the Vendor of a package that names nobody.
+const NoVendor = "(none)"
 
 // EffectiveSource returns the source package name, falling back to the given
 // binary name when Source is empty.
