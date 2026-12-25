@@ -1431,14 +1431,17 @@ func (t *tx) FindingsWithoutUpdate(ctx context.Context, f core.FindingFilter, li
 		if x.Fix, _ = core.FixFromStored(fix); potential {
 			x.Verdict = model.VerdictPotential
 		}
+		if x.Fix.Package != "" {
+			u.Package, u.Key = x.Fix.Package, x.Fix.Key()
+		}
 		u.Why, _ = core.WhyUnfixedOf(x)
 		if u.Machines == 1 {
 			u.Machine = &m
 		}
 		return u, nil
-	}, fmt.Sprintf(`SELECT p.name, CASE WHEN f.facet / 72 = %d THEN '' ELSE m.os END AS system, fx.fix, f.facet / 72 = %[1]d AS potential, count(DISTINCT f.machine), count(*) AS n, m.id, m.name
+	}, fmt.Sprintf(`SELECT CASE WHEN fx.fix LIKE '%%|' THEN p.name ELSE '' END AS package, CASE WHEN f.facet / 72 = %d THEN '' ELSE m.os END AS system, fx.fix, f.facet / 72 = %[1]d AS potential, count(DISTINCT f.machine), count(*) AS n, m.id, m.name
 		FROM `, slices.Index(facetVerdicts, model.VerdictPotential))+from+` JOIN machines m ON m.seq = f.machine JOIN packages p ON p.seq = f.package JOIN fixes fx ON fx.seq = f.fix
-		GROUP BY p.name, system, fx.fix, potential ORDER BY potential, n DESC, p.name, system LIMIT ?`, append(args, limit)...)
+		GROUP BY package, system, fx.fix, potential ORDER BY potential, n DESC, min(p.name), system LIMIT ?`, append(args, limit)...)
 	return out, total.N, err
 }
 

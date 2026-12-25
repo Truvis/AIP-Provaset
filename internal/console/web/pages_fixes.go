@@ -270,6 +270,12 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 			row.On = core.Visible(u.Machine.Name, 200)
 		}
 		one := with(base, "q", u.Package, "group", byNothing)
+		if u.Key != "" {
+			one = with(base, "fix", u.Key, "group", byNothing)
+		}
+		if row.Package == "" {
+			row.Package = "Web server"
+		}
 		switch u.Why {
 		case core.UnfixedBuild:
 			one = with(one, "fix_kind", string(core.FixBuild))
