@@ -5844,12 +5844,16 @@ fixtures:
   samba-r9-own:
     verdicts:
       <<: [*samba-rhel-9, *none-of-the-four, *no-web-or-proxy]
+      CVE-2023-4911:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'glibc 2.34-168.el9_6 and later are above the RHEL 9 fix 2.34-60.el9_2.7. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2025-4598: *coredump-el9-image
       CVE-2020-1472: *no-row-rhel-9
       CVE-2025-10230:
-        live: not_affected
-        rootfs: not_affected
-        why: 'state rhel9-own: Red Hat states that its packages are not affected'
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel9-own: Red Hat states that its packages are not affected. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
     facts:
       os: {id: rhel, version_id: "9.6"}
       pkg:
@@ -5858,6 +5862,10 @@ fixtures:
   samba-r9-third-party-dc:
     verdicts:
       <<: [*samba-rhel-9, *none-of-the-four, *no-web-or-proxy]
+      CVE-2023-4911:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'glibc 2.34-168.el9_6 and later are above the RHEL 9 fix 2.34-60.el9_2.7. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *no-row-rhel-9
       CVE-2025-10230:
         live: [exposed, version_unknown]
@@ -6165,9 +6173,9 @@ fixtures:
     verdicts:
       <<: [*coredump-rhel-97, *none-of-the-four, *no-web-or-proxy]
       CVE-2025-4598:
-        live: not_affected
-        rootfs: not_affected
-        why: 'state fixed: 252-55.el9_7.7.rocky.0.1 is not below the fixed version of the row, 0:252-55.el9_7.7'
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state fixed: 252-55.el9_7.7.rocky.0.1 is not below the fixed version of the row, 0:252-55.el9_7.7. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
     facts:
       os: {id: rhel, version_id: "9.7"}
       pkg:

@@ -14,9 +14,11 @@ The results of 25 December 2026 are in content/dossiers/<ID>/break.md.
     lab/tools/attempts.py --list
 
 The images come from lab/e2e.py, which builds them. --image-prefix is the same
-option as there. Nothing is compared with an expectation: an attempt that
-gives a wrong answer belongs into lab/fixtures. Exit status: 0 all ran, 1 a
-state could not be made or a marker string is in a report, 2 usage.
+option as there. --inside runs the scanner in the container and is much faster.
+A machine that is exposed and that a view calls safe is marked WRONG: such an
+attempt belongs into lab/fixtures. Other answers are for a person to read. Exit
+status: 0 all ran, 1 a state could not be made, a marker string is in a report
+or an answer is WRONG, 2 usage.
 """
 
 from __future__ import annotations
@@ -101,7 +103,7 @@ def attempt(args, entry: dict) -> tuple[str, bool]:
         results["offline"] = scan(args, f"rootfs:{root}", entry["cves"], dict(os.environ))
         for view, result in results.items():
             lines.append(f"   {view:8}" + "  ".join(f"{c}: {v}" for c, v in result["verdicts"].items()))
-            hidden = [c for c, v in result["verdicts"].items() if v in ("affected_not_exposed", "not_affected", "not_applicable")]
+            hidden = [c for c, v in result["verdicts"].items() if c in entry.get("about", entry["cves"]) and v in ("affected_not_exposed", "not_affected", "not_applicable")]
             if hidden and str(entry["truth"]).startswith("exposed"):
                 ok = False
                 lines.append(f"   {view}: WRONG, the machine is exposed: {', '.join(hidden)}")
