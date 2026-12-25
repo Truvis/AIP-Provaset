@@ -1,0 +1,623 @@
+package demo
+
+import (
+	"cmp"
+	"context"
+	"encoding/csv"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"provaset/internal/console/core"
+)
+
+// What signs a person in to the sample. These are not secrets: the sample
+// holds nothing that is worth one.
+const (
+	Password   = "sample password 41"
+	Code       = "123456"
+	SetupToken = "sample-setup-token"
+)
+
+type user struct {
+	core.User
+	enrolling bool
+}
+
+// session is one sign-in.
+type session struct {
+	user    *user
+	made    time.Time
+	proof   time.Time
+	pending core.Pending
+	ended   bool
+}
+
+func (w *World) addPeople() {
+	add := func(name, display string, roles core.Roles, code bool, last time.Time) *user {
+		u := &user{User: core.User{ID: ID("user", name), Name: name, DisplayName: display, Roles: roles, TOTPEnabled: code, CreatedAt: begin, PasswordChangedAt: begin, LastLoginAt: last}}
+		if code {
+			u.RecoveryCodesLeft = 10
+		}
+		w.users = append(w.users, u)
+		return u
+	}
+	const viewer, operator, reviewer, admin = core.RoleViewer, core.RoleOperator, core.RoleReviewer, core.RoleAdmin
+	add("m.okafor", "M. Okafor", core.Roles{admin}, true, at(2026, 12, 25, 7, 12))
+	add("t.brandt", "T. Brandt", core.Roles{admin}, true, at(2026, 12, 21, 9, 20))
+	add("j.hale", "J. Hale", core.Roles{operator}, true, at(2026, 12, 25, 6, 48))
+	add("s.iyer", "S. Iyer", core.Roles{operator}, false, at(2026, 12, 25, 5, 50))
+	add("r.lindqvist", "R. Lindqvist", core.Roles{reviewer}, true, at(2026, 12, 24, 15, 2))
+	add("a.moreau", "A. Moreau", core.Roles{reviewer, viewer}, true, at(2026, 12, 23, 10, 41))
+	add("l.costa", "L. Costa", core.Roles{viewer}, false, at(2026, 12, 18, 13, 7))
+	add("d.park", "D. Park", core.Roles{viewer}, false, time.Time{}).MustChangePassword = true
+	add("audit-2026", "External audit 2026", core.Roles{viewer}, false, at(2026, 11, 2, 8, 15))
+	k := add("k.novak", "K. Novak", core.Roles{operator}, false, at(2026, 11, 30, 16, 22))
+	k.Disabled = true
+	okafor, hale := w.users[0], w.users[2]
+	token := func(name, prefix string, roles core.Roles, by *user, used, ends time.Time) *core.APIToken {
+		w.tokens = append(w.tokens, core.APIToken{ID: ID("token", name), Name: name, Prefix: prefix, Roles: roles, UserID: by.ID, UserName: by.Name, CreatedAt: ends.AddDate(0, 0, -365), ExpiresAt: ends, LastUsedAt: used})
+		return &w.tokens[len(w.tokens)-1]
+	}
+	token("Data warehouse", "Zx91kT", core.Roles{viewer}, okafor, at(2026, 12, 25, 5, 30), at(2027, 6, 30, 0, 0))
+	token("Monitoring", "b4TnQe", core.Roles{viewer}, hale, at(2026, 12, 25, 7, 35), at(2027, 1, 3, 0, 0))
+	token("Ticket sync", "7Kq2Wd", core.Roles{operator}, okafor, at(2026, 12, 25, 7, 38), at(2027, 3, 31, 0, 0))
+	token("Import test", "mP0sVa", core.Roles{operator}, w.users[1], time.Time{}, at(2027, 3, 20, 0, 0))
+	token("Old build job", "cc8LrY", core.Roles{viewer}, k, at(2026, 11, 30, 2, 14), at(2027, 2, 1, 0, 0)).RevokedAt = at(2026, 12, 1, 8, 0)
+}
+
+// person is a user as a record names one.
+func (w *World) person(name string) core.Actor {
+	for _, u := range w.users {
+		if u.Name == name {
+			return core.Actor{Kind: core.KindUser, ID: u.ID, Name: u.Name, DisplayName: u.DisplayName}
+		}
+	}
+	return core.Actor{Kind: core.KindUser, ID: ID("user", name), Name: name}
+}
+
+func (w *World) user(id string) (*user, error) {
+	i, err := find(w.users, "user", func(u *user) bool { return u.ID == id || u.Name == id })
+	if err != nil {
+		return nil, err
+	}
+	return w.users[i], nil
+}
+
+// SignIn makes a session for a user of the sample without a password, for the
+// page that opens an estate and for tests. The value goes into the cookie.
+func (w *World) SignIn(name string) (string, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	u, err := w.user(name)
+	if err != nil {
+		return "", err
+	}
+	return w.newSession(u, core.PendingNothing).Value, nil
+}
+
+// EndSessions ends every session, as when the time is over.
+func (w *World) EndSessions() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, s := range w.sessions {
+		s.ended = true
+	}
+}
+
+// AgeProof makes every proof of identity older than it may be.
+func (w *World) AgeProof() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, s := range w.sessions {
+		s.proof = s.proof.Add(-28 * time.Minute)
+	}
+}
+
+func (w *World) newSession(u *user, pending core.Pending) core.SignIn {
+	if pending == core.PendingNothing && u.MustChangePassword {
+		pending = core.PendingPassword
+	}
+	value := core.NewID() + core.NewID()
+	w.sessions[value] = &session{user: u, made: w.now(), proof: w.now(), pending: pending}
+	return core.SignIn{Value: value, ExpiresAt: time.Now().Add(8 * time.Hour), Principal: w.principal(value, core.Client{})}
+}
+
+func (w *World) principal(value string, c core.Client) core.Principal {
+	s := w.sessions[value]
+	return core.Principal{Kind: core.KindUser, ID: s.user.ID, Name: s.user.Name, DisplayName: s.user.DisplayName, Roles: s.user.Roles, UserID: s.user.ID, SessionHash: digest(value), Address: c.Address, ProofAt: s.proof, Pending: s.pending}
+}
+
+type setup struct {
+	core.UnimplementedSetup
+	services
+}
+
+func (s setup) Needed(ctx context.Context) (bool, error) {
+	w, done := s.open(ctx)
+	defer done()
+	return len(w.users) == 0, nil
+}
+
+func (s setup) Begin(ctx context.Context) (string, error) { return "", nil }
+
+func (s setup) CreateAdmin(ctx context.Context, in core.SetupRequest, c core.Client) (core.SignIn, error) {
+	w, done := s.open(ctx)
+	defer done()
+	var p core.Problems
+	if in.Token != SetupToken {
+		p.Addf("token", "This is not the token. It stands in the log of the console, and a restart makes a new one.")
+	}
+	p.Add(core.CheckUserName(in.Name))
+	_, err := core.CheckDisplayName(in.DisplayName, in.Name)
+	p.Add(err)
+	p.Add(checkPassword(in.Password, in.Name))
+	if err := p.Err(); err != nil {
+		return core.SignIn{}, err
+	}
+	u := &user{User: core.User{ID: core.NewID(), Name: in.Name, DisplayName: in.DisplayName, Roles: core.Roles{core.RoleAdmin}, CreatedAt: w.now(), PasswordChangedAt: w.now(), LastLoginAt: w.now()}}
+	w.users = append(w.users, u)
+	w.addKeys()
+	return w.newSession(u, core.PendingNothing), nil
+}
+
+func checkPassword(password, name string) error {
+	if len([]rune(password)) < 12 {
+		return core.Invalidf("password", "A password has at least 12 characters.")
+	}
+	if fold(password, name) == 0 {
+		return core.Invalidf("password", "The password must not be the user name.")
+	}
+	return nil
+}
+
+type auth struct {
+	core.UnimplementedAuth
+	services
+}
+
+func unauthenticated(text string) error {
+	return &core.Error{Code: core.CodeUnauthenticated, Message: text}
+}
+
+func (s auth) Login(ctx context.Context, name, password string, c core.Client) (core.SignIn, error) {
+	w, done := s.open(ctx)
+	defer done()
+	u, err := w.user(name)
+	if err != nil || password != Password || u.Disabled {
+		return core.SignIn{}, unauthenticated("The name or the password is wrong.")
+	}
+	u.LastLoginAt = w.now()
+	if u.TOTPEnabled {
+		return w.newSession(u, core.PendingCode), nil
+	}
+	return w.newSession(u, core.PendingNothing), nil
+}
+
+func (w *World) sessionOf(p core.Principal) (string, *session, error) {
+	for value, s := range w.sessions {
+		if digest(value) == p.SessionHash {
+			return value, s, nil
+		}
+	}
+	return "", nil, unauthenticated("Your session has ended. Sign in again.")
+}
+
+func (s auth) LoginCode(ctx context.Context, p core.Principal, code string, c core.Client) (core.SignIn, error) {
+	w, done := s.open(ctx)
+	defer done()
+	old, x, err := w.sessionOf(p)
+	if err != nil {
+		return core.SignIn{}, err
+	}
+	if strings.ReplaceAll(code, " ", "") != Code {
+		return core.SignIn{}, core.Invalidf("code", "This code is wrong or too old. Take the one that the app shows now.")
+	}
+	delete(w.sessions, old)
+	return w.newSession(x.user, core.PendingNothing), nil
+}
+
+func (s auth) Logout(ctx context.Context, p core.Principal) error {
+	w, done := s.open(ctx)
+	defer done()
+	value, _, err := w.sessionOf(p)
+	if err == nil {
+		delete(w.sessions, value)
+	}
+	return nil
+}
+
+func (s auth) SignOutEverywhere(ctx context.Context, p core.Principal) error {
+	w, done := s.open(ctx)
+	defer done()
+	for value, x := range w.sessions {
+		if x.user.ID == p.UserID {
+			delete(w.sessions, value)
+		}
+	}
+	return nil
+}
+
+func (s auth) Session(ctx context.Context, value string, c core.Client, extend bool) (core.Principal, error) {
+	w, done := s.open(ctx)
+	defer done()
+	x := w.sessions[value]
+	if x == nil || x.ended || x.user.Disabled {
+		return core.Principal{}, unauthenticated("Your session has ended. Sign in again.")
+	}
+	return w.principal(value, c), nil
+}
+
+// Token accepts the prefix of a token of the sample as the whole token.
+func (s auth) Token(ctx context.Context, value string, c core.Client) (core.Principal, error) {
+	w, done := s.open(ctx)
+	defer done()
+	for i := range w.tokens {
+		t := &w.tokens[i]
+		if u, err := w.user(t.UserID); err == nil && t.Prefix == value && t.RevokedAt.IsZero() && !u.Disabled {
+			t.LastUsedAt = w.now()
+			return core.Principal{Kind: core.KindToken, ID: t.ID, Name: t.Name, Roles: t.Roles.Intersect(u.Roles), UserID: t.UserID, Address: c.Address}, nil
+		}
+	}
+	return core.Principal{}, unauthenticated("This token is not valid, or no longer.")
+}
+
+func (s auth) Prove(ctx context.Context, p core.Principal, password string) (core.Principal, error) {
+	w, done := s.open(ctx)
+	defer done()
+	_, x, err := w.sessionOf(p)
+	if err != nil {
+		return p, err
+	}
+	if password != Password {
+		return p, core.Invalidf("password", "The password is wrong. Nothing was changed.")
+	}
+	x.proof = w.now()
+	p.ProofAt = x.proof
+	return p, nil
+}
+
+func (s auth) ChangePassword(ctx context.Context, p core.Principal, current, next string, c core.Client) (core.SignIn, error) {
+	w, done := s.open(ctx)
+	defer done()
+	_, x, err := w.sessionOf(p)
+	if err != nil {
+		return core.SignIn{}, err
+	}
+	var problems core.Problems
+	if current != Password {
+		problems.Addf("current", "This is not your password.")
+	}
+	problems.Add(checkPassword(next, p.Name))
+	if err := problems.Err(); err != nil {
+		return core.SignIn{}, err
+	}
+	x.user.MustChangePassword, x.user.PasswordChangedAt = false, w.now()
+	for value, y := range w.sessions {
+		if y.user == x.user {
+			delete(w.sessions, value)
+		}
+	}
+	return w.newSession(x.user, core.PendingNothing), nil
+}
+
+func (s auth) BeginTOTP(ctx context.Context, p core.Principal) (core.TOTPEnrolment, error) {
+	w, done := s.open(ctx)
+	defer done()
+	_, x, err := w.sessionOf(p)
+	if err != nil {
+		return core.TOTPEnrolment{}, err
+	}
+	x.user.enrolling = true
+	const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+	return core.TOTPEnrolment{Secret: secret, URL: "otpauth://totp/Provaset:" + p.Name + "?secret=" + secret + "&issuer=Provaset"}, nil
+}
+
+func recoveryCodes() []string {
+	var out []string
+	for range 10 {
+		id := core.NewID()
+		out = append(out, id[:5]+"-"+id[5:10])
+	}
+	return out
+}
+
+func (s auth) ConfirmTOTP(ctx context.Context, p core.Principal, code string) ([]string, error) {
+	w, done := s.open(ctx)
+	defer done()
+	_, x, err := w.sessionOf(p)
+	if err != nil {
+		return nil, err
+	}
+	if !x.user.enrolling {
+		return nil, core.Conflictf("Begin again: the secret was not made yet, or too long ago.")
+	}
+	if code != Code {
+		return nil, core.Invalidf("code", "This code does not fit. Take the one that the app shows now, and check the clock of the phone.")
+	}
+	x.user.enrolling, x.user.TOTPEnabled, x.user.RecoveryCodesLeft, x.pending = false, true, 10, core.PendingNothing
+	return recoveryCodes(), nil
+}
+
+func (s auth) DisableTOTP(ctx context.Context, p core.Principal) error {
+	w, done := s.open(ctx)
+	defer done()
+	_, x, err := w.sessionOf(p)
+	if err = cmp.Or(p.RequireProof(w.now()), err); err != nil {
+		return err
+	}
+	x.user.TOTPEnabled, x.user.RecoveryCodesLeft = false, 0
+	return nil
+}
+
+func (s auth) NewRecoveryCodes(ctx context.Context, p core.Principal) ([]string, error) {
+	w, done := s.open(ctx)
+	defer done()
+	return recoveryCodes(), p.RequireProof(w.now())
+}
+
+// ---------- users and tokens ----------
+
+type users struct {
+	core.UnimplementedUsers
+	services
+}
+
+func (s users) List(ctx context.Context, p core.Principal, pg core.Page) (core.List[core.User], error) {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleAdmin); err != nil {
+		return core.List[core.User]{}, err
+	}
+	var out []core.User
+	for _, u := range w.users {
+		out = append(out, u.User)
+	}
+	return page("users", out, pg)
+}
+
+func (s users) Get(ctx context.Context, p core.Principal, id string) (core.User, error) {
+	w, done := s.open(ctx)
+	defer done()
+	u, err := w.user(id)
+	if err = cmp.Or(p.Require(core.RoleAdmin), err); err != nil {
+		return core.User{}, err
+	}
+	return u.User, nil
+}
+
+func (s users) Create(ctx context.Context, p core.Principal, in core.NewUser) (core.User, string, error) {
+	w, done := s.open(ctx)
+	defer done()
+	if err := cmp.Or(p.Require(core.RoleAdmin), p.RequireProof(w.now())); err != nil {
+		return core.User{}, "", err
+	}
+	var problems core.Problems
+	problems.Add(core.CheckUserName(in.Name))
+	display, err := core.CheckDisplayName(in.DisplayName, in.Name)
+	problems.Add(err)
+	if len(in.Roles) == 0 {
+		problems.Addf("roles", "Choose at least one role.")
+	}
+	if _, err := w.user(in.Name); err == nil {
+		problems.Addf("name", "There is a user with this name already.")
+	}
+	if err := problems.Err(); err != nil {
+		return core.User{}, "", err
+	}
+	u := &user{User: core.User{ID: core.NewID(), Name: in.Name, DisplayName: display, Roles: in.Roles, MustChangePassword: true, CreatedAt: w.now(), PasswordChangedAt: w.now()}}
+	w.users = append(w.users, u)
+	w.record(p, "user.create", "user", u.ID, u.Name, nil)
+	return u.User, "one-time-" + core.NewID()[:12], nil
+}
+
+// lastAdmin refuses to leave the console without an admin.
+func (w *World) lastAdmin(u *user) error {
+	for _, x := range w.users {
+		if x != u && !x.Disabled && x.Roles.Has(core.RoleAdmin) {
+			return nil
+		}
+	}
+	return core.Conflictf("%s is the last admin who can sign in. Give the role to somebody else first.", u.Name)
+}
+
+func (s users) Update(ctx context.Context, p core.Principal, id string, in core.UserChange) (core.User, error) {
+	w, done := s.open(ctx)
+	defer done()
+	u, err := w.user(id)
+	if err = cmp.Or(p.Require(core.RoleAdmin), p.RequireProof(w.now()), err); err != nil {
+		return core.User{}, err
+	}
+	if in.Disabled != nil && *in.Disabled || in.Roles != nil && !in.Roles.Has(core.RoleAdmin) {
+		if u.Roles.Has(core.RoleAdmin) {
+			if err := w.lastAdmin(u); err != nil {
+				return core.User{}, err
+			}
+		}
+	}
+	if in.DisplayName != nil {
+		if u.DisplayName, err = core.CheckDisplayName(*in.DisplayName, u.Name); err != nil {
+			return core.User{}, err
+		}
+	}
+	u.Roles, u.Disabled = deref(in.Roles, u.Roles), deref(in.Disabled, u.Disabled)
+	w.record(p, "user.change", "user", u.ID, u.Name, nil)
+	return u.User, nil
+}
+
+func (s users) Delete(ctx context.Context, p core.Principal, id string) error {
+	w, done := s.open(ctx)
+	defer done()
+	u, err := w.user(id)
+	if err = cmp.Or(p.Require(core.RoleAdmin), p.RequireProof(w.now()), err); err != nil {
+		return err
+	}
+	if u.Roles.Has(core.RoleAdmin) {
+		if err := w.lastAdmin(u); err != nil {
+			return err
+		}
+	}
+	w.users = slices.DeleteFunc(w.users, func(x *user) bool { return x == u })
+	w.record(p, "user.delete", "user", u.ID, u.Name, nil)
+	return nil
+}
+
+func (s users) ResetPassword(ctx context.Context, p core.Principal, name string) (string, error) {
+	w, done := s.open(ctx)
+	defer done()
+	u, err := w.user(name)
+	if err = cmp.Or(p.Require(core.RoleAdmin), p.RequireProof(w.now()), err); err != nil {
+		return "", err
+	}
+	u.MustChangePassword = true
+	w.record(p, "user.reset_password", "user", u.ID, u.Name, nil)
+	return "one-time-" + core.NewID()[:12], nil
+}
+
+func (s users) ResetTOTP(ctx context.Context, p core.Principal, id string) error {
+	w, done := s.open(ctx)
+	defer done()
+	u, err := w.user(id)
+	if err = cmp.Or(p.Require(core.RoleAdmin), p.RequireProof(w.now()), err); err != nil {
+		return err
+	}
+	u.TOTPEnabled, u.RecoveryCodesLeft = false, 0
+	w.record(p, "user.reset_totp", "user", u.ID, u.Name, nil)
+	return nil
+}
+
+type tokens struct {
+	core.UnimplementedTokens
+	services
+}
+
+func (s tokens) List(ctx context.Context, p core.Principal, pg core.Page) (core.List[core.APIToken], error) {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleAdmin); err != nil {
+		return core.List[core.APIToken]{}, err
+	}
+	return page("tokens", w.tokens, pg)
+}
+
+func (s tokens) Create(ctx context.Context, p core.Principal, in core.NewToken) (core.APIToken, string, error) {
+	w, done := s.open(ctx)
+	defer done()
+	if err := cmp.Or(p.Require(core.RoleAdmin), p.RequireProof(w.now())); err != nil {
+		return core.APIToken{}, "", err
+	}
+	var problems core.Problems
+	if n := len([]rune(strings.TrimSpace(in.Name))); n == 0 || n > core.MaxMachineName {
+		problems.Addf("name", "A token needs a name with at most %d characters.", core.MaxMachineName)
+	}
+	if len(in.Roles) == 0 || len(in.Roles.Intersect(p.Roles)) != len(in.Roles) {
+		problems.Addf("roles", "Choose a role that you have yourself.")
+	}
+	if !in.ExpiresAt.After(w.now()) || in.ExpiresAt.After(w.now().AddDate(1, 0, 1)) {
+		problems.Addf("expires_at", "A token ends within a year.")
+	}
+	if err := problems.Err(); err != nil {
+		return core.APIToken{}, "", err
+	}
+	text := core.NewID() + core.NewID()
+	t := core.APIToken{ID: core.NewID(), Name: strings.TrimSpace(in.Name), Prefix: text[:6], Roles: in.Roles, UserID: p.UserID, UserName: p.Name, CreatedAt: w.now(), ExpiresAt: in.ExpiresAt}
+	w.tokens = append(w.tokens, t)
+	w.record(p, "token.create", "token", t.ID, t.Name, nil)
+	return t, text, nil
+}
+
+func (s tokens) Revoke(ctx context.Context, p core.Principal, id string) error {
+	w, done := s.open(ctx)
+	defer done()
+	i, err := find(w.tokens, "token", func(t core.APIToken) bool { return t.ID == id })
+	if err = cmp.Or(p.Require(core.RoleAdmin), err); err != nil {
+		return err
+	}
+	if !w.tokens[i].RevokedAt.IsZero() {
+		return core.Conflictf("This token was revoked already.")
+	}
+	w.tokens[i].RevokedAt = w.now()
+	w.record(p, "token.revoke", "token", id, w.tokens[i].Name, nil)
+	return nil
+}
+
+// ---------- audit log ----------
+
+type audit struct {
+	core.UnimplementedAudit
+	services
+}
+
+func (w *World) addAudit() {
+	add := func(t time.Time, by core.Actor, address string, action core.Action, kind, name string, outcome core.Outcome, details map[string]string) {
+		w.audit = append(w.audit, core.AuditEntry{At: t, By: by, Address: address, Action: action, Object: core.Object{Kind: kind, ID: ID(kind, name), Name: name}, Outcome: outcome, Details: details})
+	}
+	clock := func(day, h, m, s int) time.Time { return time.Date(2026, 12, day, h, m, s, 0, time.UTC) }
+	okafor, hale, iyer, system := w.person("m.okafor"), w.person("j.hale"), w.person("s.iyer"), core.System("engine").Actor()
+	const ok, denied, failed = core.OutcomeOK, core.OutcomeDenied, core.OutcomeFailed
+	add(clock(25, 7, 39, 2), hale, "10.10.4.17", "report.create", "report", "Findings of the web machines", ok, nil)
+	add(clock(25, 7, 31, 44), iyer, "10.10.4.31", core.ActionDenied, "route", "POST /host-keys/{id}/approve-changed", denied, nil)
+	add(clock(25, 7, 20, 15), hale, "10.10.4.17", "host_key.compare", "machine", "legacy-billing-02", ok, map[string]string{"match": "yes"})
+	add(clock(25, 7, 12, 8), okafor, "10.10.4.9", core.ActionLogin, "user", "m.okafor", ok, map[string]string{"code": "yes"})
+	add(clock(25, 7, 11, 51), okafor, "10.10.4.9", core.ActionLoginFailed, "user", "m.okafor", failed, map[string]string{"reason": "wrong one-time code"})
+	add(clock(25, 7, 0, 3), system, "", "report.send", "report", "Vulnerability summary for management", ok, map[string]string{"mails": "1"})
+	add(clock(25, 6, 58, 30), core.Actor{Kind: core.KindToken, ID: ID("token", "Ticket sync"), Name: "Ticket sync"}, "10.10.0.91", "finding.change", "finding", "", ok, map[string]string{"findings": "3"})
+	add(clock(25, 6, 48, 12), hale, "10.10.4.17", core.ActionLogin, "user", "j.hale", ok, map[string]string{"code": "yes"})
+	add(clock(25, 6, 2, 37), core.Actor{}, "198.51.100.23", core.ActionLoginFailed, "user", "", failed, map[string]string{"reason": "unknown name", "tries": "4"})
+	add(clock(25, 5, 12, 40), system, "", "scan.finish", "scan", "nightly 25", ok, map[string]string{"machines": itoa(len(w.machines))})
+	add(clock(25, 5, 0, 0), system, "", "scan.start", "scan", "nightly 25", ok, nil)
+	add(clock(24, 15, 7, 33), w.person("r.lindqvist"), "10.10.4.40", "review.approve", "detection", "CVE-2024-47176", ok, nil)
+	add(clock(24, 14, 5, 10), system, "", "content.pull", "content", "Version 42", ok, map[string]string{"key": "provaset-2026"})
+	add(clock(24, 10, 22, 51), okafor, "10.10.4.9", "audit.export", "audit", "", ok, map[string]string{"rows": "1204"})
+	add(clock(24, 9, 40, 2), w.person("t.brandt"), "10.10.7.2", "token.revoke", "token", "Old build job", ok, nil)
+	for d := 23; d > 2; d-- {
+		add(clock(d, 5, 11, 20), system, "", "scan.finish", "scan", "of "+clock(d, 0, 0, 0).Format(time.DateOnly), ok, nil)
+		add(clock(d, 5, 0, 0), system, "", "scan.start", "scan", "of "+clock(d, 0, 0, 0).Format(time.DateOnly), ok, nil)
+		add(clock(d, 6, 50, d), hale, "10.10.4.17", core.ActionLogin, "user", "j.hale", ok, map[string]string{"code": "yes"})
+	}
+}
+
+func (w *World) entries(f core.AuditFilter) []core.AuditEntry {
+	var out []core.AuditEntry
+	for _, e := range w.audit {
+		area, whole := strings.CutSuffix(string(f.Action), ".")
+		if (f.Action == "" || e.Action == f.Action || whole && strings.HasPrefix(string(e.Action), area+".")) && (f.ActorID == "" || f.ActorID == e.By.ID) && (f.ObjectID == "" || f.ObjectID == e.Object.ID) &&
+			(f.Outcome == "" || f.Outcome == e.Outcome) && !e.At.Before(f.From) && (f.To.IsZero() || e.At.Before(f.To)) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (s audit) List(ctx context.Context, p core.Principal, f core.AuditFilter, pg core.Page) (core.List[core.AuditEntry], error) {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleAdmin); err != nil {
+		return core.List[core.AuditEntry]{}, err
+	}
+	return page("audit", w.entries(f), pg)
+}
+
+func (s audit) Export(ctx context.Context, p core.Principal, f core.AuditFilter, out io.Writer) error {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleAdmin); err != nil {
+		return err
+	}
+	c := csv.NewWriter(out)
+	c.Write([]string{"time", "who", "address", "action", "object", "outcome"})
+	for _, e := range w.entries(f) {
+		c.Write([]string{e.At.Format(time.RFC3339), e.By.Name, e.Address, string(e.Action), e.Object.Name, string(e.Outcome)})
+	}
+	c.Flush()
+	w.record(p, "audit.export", "audit", "", "", nil)
+	return c.Error()
+}
+
+func (s audit) Record(ctx context.Context, e core.AuditEntry) error {
+	w, done := s.open(ctx)
+	defer done()
+	w.audit = append([]core.AuditEntry{e}, w.audit...)
+	return nil
+}
