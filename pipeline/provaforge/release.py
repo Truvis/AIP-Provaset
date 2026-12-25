@@ -342,7 +342,7 @@ def _check_terms(content: Path, listed: list[dict[str, Any]], key_id: str) -> No
             problems.append(f"{entry['path']}: {exc}")
     open_terms: dict[str, set[str]] = {}
     directory = content / "detections"
-    for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
+    for path in sorted(directory.rglob("*.json")) if directory.is_dir() else []:
         for row in parse_json(path.read_bytes())["applicability"]["rows"]:
             try:
                 source = known.of_feed(row["source"]["name"])

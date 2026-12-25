@@ -193,6 +193,26 @@ The name goes into the index and into the reports of every scanner. The digest m
 
 `content/platforms.json` is maintained by hand from the pages of the distributions (`content/README.md`). Look at those pages twice a year, after the Alpine and Ubuntu releases in spring and autumn, and when `provaforge bundle` warns about the table. Change it by pull request and give the address of the page. The next release takes it over, with any key.
 
+### 3.6 Sources and lists
+
+Once a month, and before a release for customers:
+
+```sh
+make sources-check                     # needs the network, about three minutes
+```
+
+It ends with status 1 when a source has to be looked at. The report names each one under `to_look_at`:
+
+| It says | What to do |
+| --- | --- |
+| `terms changed` | Open the page. When the words only moved, correct `licence.sentence` or `licence.address` in `sources/register.yaml`. When the meaning changed, change the colour and the state. The pipeline stops using the source at once |
+| `list changed` | The file has another form. The reader needs work, and the old bundle or list stays until then |
+| `gone` | The address answers 404. Look for the new one on the page of the publisher |
+| `shut` | The site or its robots.txt refuses programs. Do not look for a way around it. Write to the publisher |
+| `failed` | No answer today. Run it again tomorrow |
+
+After a change of the register run `make sources-doc`. `make content-lists` makes the lists in `dist/lists`, and `report.md` there says what is new (`pipeline/README.md`, section "Lists").
+
 ## 4. Rotating a key
 
 ### 4.1 Planned rotation

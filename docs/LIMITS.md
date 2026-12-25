@@ -34,18 +34,31 @@ Limits inside that scope:
 
 Version rows are generated from structured feeds. The licence terms of some of those feeds are not settled for a commercial product that redistributes derived data. Every row carries its feed and a licence note in `source`, so content from one feed can be found and removed.
 
+`sources/register.yaml` holds the terms of all 320 sources that were looked at, with the sentence that decides, and `docs/SOURCES.md` is the same for reading. The pipeline refuses what the register does not allow. The table below names the ones that matter for a release.
+
 | Source | Used for | Licence status | What that means here |
 | --- | --- | --- | --- |
-| Debian security tracker | Debian rows | No licence is stated | Unresolved. Rows carry `"licence": "unstated"`. Get a written position before shipping them commercially |
+| Debian security tracker | Debian rows | No licence is stated on the tracker. The pages of www.debian.org are under MIT or GPL | Unresolved. Rows carry `"licence": "unstated"`. `release` refuses the Debian bundles for every key that is not a development key. A letter is drafted (`docs/research/sources/letters.md`, A7) |
 | Ubuntu data (read through OSV) | Ubuntu rows | CC BY-SA 4.0 | Share-alike. The study's recommendation is to ship share-alike data as separate open files with attribution, apart from proprietary content |
 | Alpine secdb | Alpine rows | CC BY-SA 4.0 | Same as Ubuntu |
 | OSV as an aggregate | Transport for Ubuntu data | Each record keeps the licence of its source | Check the licence per source, not for the aggregate |
-| Microsoft security data | Not used yet | Reuse terms unresolved | No Windows content exists. Do not add any until the terms are settled |
+| Microsoft security data (MSRC, release health) | Not used yet | Reuse terms unresolved | KB numbers and builds of Windows Server 2016 to 2025 come from three other publications of Microsoft under CC BY 4.0 and MIT (list `windows-updates`). Windows 11, hotpatches and Microsoft 365 Apps still wait for an answer |
 | Red Hat Security Data | RHEL family rows | Listed as clear to use with attribution in the study | Attribution is carried per row |
 | CVE List, CISA KEV | Discovery and the `kev` flag | Listed as clear to use in the study | |
 | Vendor advisory text | Evidence quotes | Mostly all rights reserved | Detections store short verbatim quotes and a link. Keep a quote to the sentence that states the condition. Get counsel's view on quoting before commercial release |
 
 Also excluded on purpose: no content, output or site text from Tenable, Qualys, Rapid7 or Greenbone is used anywhere, and no code is copied from Nmap, OpenVAS, Wazuh or Nuclei. Third-party code licences are listed in `docs/THIRD_PARTY.md`.
+
+Limits of the register and the lists:
+
+- The colours are a reading by people and programs, not legal advice. 111 of 143 entries that were called free were read a second time on 2026-12-25, and four of them were not.
+- `provaforge sources check` finds a sentence that is gone. It does not find a sentence that was added.
+- No scanner reads the lists yet. They are not signed and not in the index. Before that, the index needs a place for them, and three branches change the index at the same time.
+- A fixed version in `libraries` or `server-software` is what the publisher says. None was checked against a real installation. Two lists that agree can have the same origin.
+- `windows-updates` names a build for 53 of 84 cumulative updates of Server 2019, 42 of 54 of Server 2022, all 12 of 2026 for Server 2025 and none for Server 2016. The page behind most KB numbers may end with its service on 2027-03-31.
+- `settings-windows` and `settings-linux` are material for policy checks and no checks. PowerSTIG's last edition is of June 2026, older than the STIGs of October. For PowerShell transcripts Microsoft's baseline and the STIG ask for the opposite, and the list says so.
+- `malicious-packages` needs a reader of installed libraries, which the scanner does not have.
+- `end-of-support` is kept by volunteers. For nine Ubuntu releases its last day differs from `content/platforms.json` by up to four weeks, never with another answer today.
 
 Before a commercial release: written positions from counsel, and from the data owner where needed, for every row marked unresolved or share-alike above.
 

@@ -1,0 +1,676 @@
+{
+ "schema_version": "1.2.1",
+ "generated_at": "2026-12-25T16:53:57+00:00",
+ "total": 5,
+ "result": [
+  {
+   "name": "debian",
+   "aliases": [],
+   "label": "Debian",
+   "category": "os",
+   "tags": [
+    "linux-distribution",
+    "os"
+   ],
+   "versionCommand": "cat /etc/os-release",
+   "identifiers": [
+    {
+     "type": "cpe",
+     "id": "cpe:2.3:o:debian:debian_linux"
+    },
+    {
+     "type": "cpe",
+     "id": "cpe:/o:debian:debian_linux"
+    }
+   ],
+   "labels": {
+    "eoas": "Debian Security Support",
+    "discontinued": null,
+    "eol": "Debian LTS",
+    "eoes": "ELTS"
+   },
+   "links": {
+    "icon": "https://cdn.jsdelivr.net/npm/simple-icons/icons/debian.svg",
+    "html": "https://endoflife.date/debian",
+    "releasePolicy": "https://wiki.debian.org/DebianReleases"
+   },
+   "releases": [
+    {
+     "name": "13",
+     "codename": "Trixie",
+     "label": "13 (Trixie)",
+     "releaseDate": "2025-08-09",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": false,
+     "eoasFrom": "2028-08-09",
+     "isEol": false,
+     "eolFrom": "2030-06-30",
+     "isEoes": false,
+     "eoesFrom": "2035-06-30",
+     "isMaintained": true,
+     "latest": {
+      "name": "13.8",
+      "date": "2026-11-21",
+      "link": "https://www.debian.org/News/2026/20261121"
+     },
+     "custom": null
+    },
+    {
+     "name": "12",
+     "codename": "Bookworm",
+     "label": "12 (Bookworm)",
+     "releaseDate": "2023-06-10",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2026-07-11",
+     "isEol": false,
+     "eolFrom": "2028-06-30",
+     "isEoes": false,
+     "eoesFrom": "2033-06-30",
+     "isMaintained": true,
+     "latest": {
+      "name": "12.15",
+      "date": "2026-07-11",
+      "link": "https://www.debian.org/News/2026/2026071102"
+     },
+     "custom": null
+    },
+    {
+     "name": "11",
+     "codename": "Bullseye",
+     "label": "11 (Bullseye)",
+     "releaseDate": "2021-08-14",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2024-08-14",
+     "isEol": true,
+     "eolFrom": "2026-08-31",
+     "isEoes": false,
+     "eoesFrom": "2031-06-30",
+     "isMaintained": true,
+     "latest": {
+      "name": "11.11",
+      "date": "2024-08-31",
+      "link": "https://lists.debian.org/debian-release/2024/06/msg00700.html"
+     },
+     "custom": null
+    },
+    {
+     "name": "10",
+     "codename": "Buster",
+     "label": "10 (Buster)",
+     "releaseDate": "2019-07-06",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2022-09-10",
+     "isEol": true,
+     "eolFrom": "2024-06-30",
+     "isEoes": false,
+     "eoesFrom": "2029-06-30",
+     "isMaintained": true,
+     "latest": {
+      "name": "10.13",
+      "date": "2022-09-10",
+      "link": "https://www.debian.org/News/2022/20220910"
+     },
+     "custom": null
+    },
+    {
+     "name": "9",
+     "codename": "Stretch",
+     "label": "9 (Stretch)",
+     "releaseDate": "2017-06-17",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2020-07-18",
+     "isEol": true,
+     "eolFrom": "2022-07-01",
+     "isEoes": false,
+     "eoesFrom": "2027-06-30",
+     "isMaintained": true,
+     "latest": {
+      "name": "9.13",
+      "date": "2020-07-18",
+      "link": "https://lists.debian.org/debian-announce/2017/msg00003.html"
+     },
+     "custom": null
+    },
+    {
+     "name": "8",
+     "codename": "Jessie",
+     "label": "8 (Jessie)",
+     "releaseDate": "2015-04-25",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2018-06-17",
+     "isEol": true,
+     "eolFrom": "2020-06-30",
+     "isEoes": true,
+     "eoesFrom": "2025-06-30",
+     "isMaintained": false,
+     "latest": {
+      "name": "8.11",
+      "date": "2018-06-23",
+      "link": "https://lists.debian.org/debian-announce/2015/msg00001.html"
+     },
+     "custom": null
+    }
+   ]
+  },
+  {
+   "name": "fortios",
+   "aliases": [],
+   "label": "FortiOS",
+   "category": "os",
+   "tags": [
+    "fortinet",
+    "os"
+   ],
+   "versionCommand": "get system status",
+   "identifiers": [
+    {
+     "type": "cpe",
+     "id": "cpe:2.3:o:fortinet:fortios"
+    }
+   ],
+   "labels": {
+    "eoas": "End of Engineering Support",
+    "discontinued": null,
+    "eol": "End of Support",
+    "eoes": null
+   },
+   "links": {
+    "icon": "https://cdn.jsdelivr.net/npm/simple-icons/icons/fortinet.svg",
+    "html": "https://endoflife.date/fortios",
+    "releasePolicy": null
+   },
+   "releases": [
+    {
+     "name": "8.0",
+     "codename": null,
+     "label": "8.0",
+     "releaseDate": "2026-04-21",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": false,
+     "eoasFrom": "2029-04-21",
+     "isEol": false,
+     "eolFrom": "2030-10-21",
+     "isMaintained": true,
+     "latest": null,
+     "custom": null
+    },
+    {
+     "name": "7.6",
+     "codename": null,
+     "label": "7.6",
+     "releaseDate": "2024-07-25",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": false,
+     "eoasFrom": "2028-07-25",
+     "isEol": false,
+     "eolFrom": "2030-01-25",
+     "isMaintained": true,
+     "latest": null,
+     "custom": null
+    },
+    {
+     "name": "7.4",
+     "codename": null,
+     "label": "7.4",
+     "releaseDate": "2023-05-11",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": false,
+     "eoasFrom": "2027-05-11",
+     "isEol": false,
+     "eolFrom": "2028-11-11",
+     "isMaintained": true,
+     "latest": null,
+     "custom": null
+    }
+   ]
+  },
+  {
+   "name": "postgresql",
+   "aliases": [
+    "postgres",
+    "pg",
+    "psql",
+    "pgsql"
+   ],
+   "label": "PostgreSQL",
+   "category": "database",
+   "tags": [
+    "database"
+   ],
+   "versionCommand": "psql -c \"SELECT version();\"",
+   "identifiers": [
+    {
+     "type": "repology",
+     "id": "postgresql"
+    },
+    {
+     "type": "purl",
+     "id": "pkg:generic/postgresql"
+    },
+    {
+     "type": "purl",
+     "id": "pkg:docker/library/postgres"
+    },
+    {
+     "type": "purl",
+     "id": "pkg:deb/ubuntu/postgresql"
+    },
+    {
+     "type": "purl",
+     "id": "pkg:github/postgres/postgres"
+    },
+    {
+     "type": "cpe",
+     "id": "cpe:2.3:a:postgresql:postgresql"
+    },
+    {
+     "type": "cpe",
+     "id": "cpe:/a:postgresql:postgresql"
+    }
+   ],
+   "labels": {
+    "eoas": null,
+    "discontinued": null,
+    "eol": "Support Status",
+    "eoes": null
+   },
+   "links": {
+    "icon": "https://cdn.jsdelivr.net/npm/simple-icons/icons/postgresql.svg",
+    "html": "https://endoflife.date/postgresql",
+    "releasePolicy": "https://www.postgresql.org/support/versioning/"
+   },
+   "releases": [
+    {
+     "name": "19",
+     "codename": null,
+     "label": "19",
+     "releaseDate": "2026-11-19",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEol": false,
+     "eolFrom": "2031-11-19",
+     "isMaintained": true,
+     "latest": {
+      "name": "19.0",
+      "date": "2026-11-16",
+      "link": "https://www.postgresql.org/docs/release/19.0/"
+     },
+     "custom": null
+    },
+    {
+     "name": "18",
+     "codename": null,
+     "label": "18",
+     "releaseDate": "2025-09-25",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEol": false,
+     "eolFrom": "2030-11-14",
+     "isMaintained": true,
+     "latest": {
+      "name": "18.7",
+      "date": "2026-11-09",
+      "link": "https://www.postgresql.org/docs/release/18.7/"
+     },
+     "custom": null
+    },
+    {
+     "name": "17",
+     "codename": null,
+     "label": "17",
+     "releaseDate": "2024-09-26",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEol": false,
+     "eolFrom": "2029-11-08",
+     "isMaintained": true,
+     "latest": {
+      "name": "17.12",
+      "date": "2026-11-09",
+      "link": "https://www.postgresql.org/docs/release/17.12/"
+     },
+     "custom": null
+    },
+    {
+     "name": "16",
+     "codename": null,
+     "label": "16",
+     "releaseDate": "2023-09-14",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEol": false,
+     "eolFrom": "2028-11-09",
+     "isMaintained": true,
+     "latest": {
+      "name": "16.16",
+      "date": "2026-11-09",
+      "link": "https://www.postgresql.org/docs/release/16.16/"
+     },
+     "custom": null
+    },
+    {
+     "name": "15",
+     "codename": null,
+     "label": "15",
+     "releaseDate": "2022-10-13",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEol": false,
+     "eolFrom": "2027-11-11",
+     "isMaintained": true,
+     "latest": {
+      "name": "15.20",
+      "date": "2026-11-09",
+      "link": "https://www.postgresql.org/docs/release/15.20/"
+     },
+     "custom": null
+    },
+    {
+     "name": "14",
+     "codename": null,
+     "label": "14",
+     "releaseDate": "2021-09-30",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEol": true,
+     "eolFrom": "2026-11-12",
+     "isMaintained": false,
+     "latest": {
+      "name": "14.25",
+      "date": "2026-11-09",
+      "link": "https://www.postgresql.org/docs/release/14.25/"
+     },
+     "custom": null
+    }
+   ]
+  },
+  {
+   "name": "ubuntu",
+   "aliases": [
+    "ubuntu-linux"
+   ],
+   "label": "Ubuntu",
+   "category": "os",
+   "tags": [
+    "linux-distribution",
+    "os"
+   ],
+   "versionCommand": "cat /etc/os-release",
+   "identifiers": [
+    {
+     "type": "cpe",
+     "id": "cpe:2.3:o:canonical:ubuntu_linux"
+    },
+    {
+     "type": "cpe",
+     "id": "cpe:/o:canonical:ubuntu_linux"
+    }
+   ],
+   "labels": {
+    "eoas": "Hardware & Maintenance",
+    "discontinued": null,
+    "eol": "Maintenance & Security Support",
+    "eoes": "Expanded Security Maintenance"
+   },
+   "links": {
+    "icon": "https://cdn.jsdelivr.net/npm/simple-icons/icons/ubuntu.svg",
+    "html": "https://endoflife.date/ubuntu",
+    "releasePolicy": "https://ubuntu.com/project/docs/release-team/list-of-releases/"
+   },
+   "releases": [
+    {
+     "name": "26.10",
+     "codename": "Stonking Stingray",
+     "label": "26.10 'Stonking Stingray'",
+     "releaseDate": "2026-10-15",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": false,
+     "eoasFrom": "2027-07-15",
+     "isEol": false,
+     "eolFrom": "2027-07-15",
+     "isEoes": null,
+     "eoesFrom": null,
+     "isMaintained": true,
+     "latest": {
+      "name": "26.10",
+      "date": "2026-10-15",
+      "link": "https://wiki.ubuntu.com/StonkingStingray/ReleaseNotes/"
+     },
+     "custom": null
+    },
+    {
+     "name": "26.04",
+     "codename": "Resolute Raccoon",
+     "label": "26.04 'Resolute Raccoon' (LTS)",
+     "releaseDate": "2026-04-23",
+     "isLts": true,
+     "ltsFrom": null,
+     "isEoas": false,
+     "eoasFrom": "2031-05-29",
+     "isEol": false,
+     "eolFrom": "2031-05-29",
+     "isEoes": false,
+     "eoesFrom": "2036-04-23",
+     "isMaintained": true,
+     "latest": {
+      "name": "26.04.1",
+      "date": "2026-08-27",
+      "link": "https://wiki.ubuntu.com/ResoluteRaccoon/ReleaseNotes/"
+     },
+     "custom": null
+    },
+    {
+     "name": "25.10",
+     "codename": "Questing Quokka",
+     "label": "25.10 'Questing Quokka'",
+     "releaseDate": "2025-10-09",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2026-07-09",
+     "isEol": true,
+     "eolFrom": "2026-07-09",
+     "isEoes": null,
+     "eoesFrom": null,
+     "isMaintained": false,
+     "latest": {
+      "name": "25.10",
+      "date": "2025-10-09",
+      "link": "https://wiki.ubuntu.com/QuestingQuokka/ReleaseNotes/"
+     },
+     "custom": null
+    },
+    {
+     "name": "25.04",
+     "codename": "Plucky Puffin",
+     "label": "25.04 'Plucky Puffin'",
+     "releaseDate": "2025-04-17",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2026-01-15",
+     "isEol": true,
+     "eolFrom": "2026-01-15",
+     "isEoes": null,
+     "eoesFrom": null,
+     "isMaintained": false,
+     "latest": {
+      "name": "25.04",
+      "date": "2025-04-17",
+      "link": "https://wiki.ubuntu.com/PluckyPuffin/ReleaseNotes/"
+     },
+     "custom": null
+    },
+    {
+     "name": "24.10",
+     "codename": "Oracular Oriole",
+     "label": "24.10 'Oracular Oriole'",
+     "releaseDate": "2024-10-10",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2025-07-10",
+     "isEol": true,
+     "eolFrom": "2025-07-10",
+     "isEoes": null,
+     "eoesFrom": null,
+     "isMaintained": false,
+     "latest": {
+      "name": "24.10",
+      "date": "2024-10-10",
+      "link": "https://wiki.ubuntu.com/OracularOriole/ReleaseNotes/"
+     },
+     "custom": null
+    },
+    {
+     "name": "24.04",
+     "codename": "Noble Numbat",
+     "label": "24.04 'Noble Numbat' (LTS)",
+     "releaseDate": "2024-04-25",
+     "isLts": true,
+     "ltsFrom": null,
+     "isEoas": false,
+     "eoasFrom": "2029-05-31",
+     "isEol": false,
+     "eolFrom": "2029-05-31",
+     "isEoes": false,
+     "eoesFrom": "2034-04-25",
+     "isMaintained": true,
+     "latest": {
+      "name": "24.04.5",
+      "date": "2026-09-10",
+      "link": "https://wiki.ubuntu.com/NobleNumbat/ReleaseNotes/"
+     },
+     "custom": null
+    }
+   ]
+  },
+  {
+   "name": "windows-server",
+   "aliases": [
+    "windowsserver"
+   ],
+   "label": "Microsoft Windows Server",
+   "category": "os",
+   "tags": [
+    "microsoft",
+    "os",
+    "windows"
+   ],
+   "versionCommand": "winver",
+   "identifiers": [],
+   "labels": {
+    "eoas": "Active Support",
+    "discontinued": null,
+    "eol": "Security Support",
+    "eoes": "Extended Security Updates"
+   },
+   "links": {
+    "icon": null,
+    "html": "https://endoflife.date/windows-server",
+    "releasePolicy": "https://learn.microsoft.com/lifecycle/products/?terms=Windows%20Server"
+   },
+   "releases": [
+    {
+     "name": "2025",
+     "codename": null,
+     "label": "Windows Server 2025 (LTSC)",
+     "releaseDate": "2024-11-01",
+     "isLts": true,
+     "ltsFrom": null,
+     "isEoas": false,
+     "eoasFrom": "2029-11-13",
+     "isEol": false,
+     "eolFrom": "2034-11-14",
+     "isEoes": null,
+     "eoesFrom": null,
+     "isMaintained": true,
+     "latest": {
+      "name": "10.0.26100",
+      "date": null,
+      "link": "https://learn.microsoft.com/windows/release-health/windows-server-release-info"
+     },
+     "custom": null
+    },
+    {
+     "name": "23h2-ac",
+     "codename": null,
+     "label": "Windows Server 23H2 AC",
+     "releaseDate": "2023-10-24",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2026-05-12",
+     "isEol": true,
+     "eolFrom": "2026-05-12",
+     "isEoes": null,
+     "eoesFrom": null,
+     "isMaintained": false,
+     "latest": {
+      "name": "10.0.25398",
+      "date": null,
+      "link": "https://support.microsoft.com/servicing/os/windows-server/2026/05/end-of-updates-statement"
+     },
+     "custom": null
+    },
+    {
+     "name": "2022",
+     "codename": null,
+     "label": "Windows Server 2022 (LTSC)",
+     "releaseDate": "2021-08-18",
+     "isLts": true,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2026-10-13",
+     "isEol": false,
+     "eolFrom": "2031-10-14",
+     "isEoes": null,
+     "eoesFrom": null,
+     "isMaintained": true,
+     "latest": {
+      "name": "10.0.20348",
+      "date": null,
+      "link": "https://learn.microsoft.com/windows/release-health/windows-server-release-info"
+     },
+     "custom": null
+    },
+    {
+     "name": "20h2-sac",
+     "codename": null,
+     "label": "Windows Server 20H2 SAC",
+     "releaseDate": "2020-10-20",
+     "isLts": false,
+     "ltsFrom": null,
+     "isEoas": true,
+     "eoasFrom": "2022-08-09",
+     "isEol": true,
+     "eolFrom": "2022-08-09",
+     "isEoes": null,
+     "eoesFrom": null,
+     "isMaintained": false,
+     "latest": {
+      "name": "10.0.19042",
+      "date": null,
+      "link": "https://learn.microsoft.com/lifecycle/announcements/windows-server-20h2-retiring"
+     },
+     "custom": null
+    }
+   ]
+  }
+ ]
+}

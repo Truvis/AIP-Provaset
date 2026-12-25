@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import re
 from pathlib import Path
 
@@ -217,3 +218,39 @@ def test_the_schema_is_a_schema():
     from jsonschema import Draft202012Validator
 
     Draft202012Validator.check_schema(schemas.load_schema("sources.schema.json", Path(REPO_ROOT / "schema")))
+
+
+# --- the release ------------------------------------------------------------------------
+
+
+def test_a_release_holds_every_bundle_and_row_against_the_register(tmp_path, capsys):
+    from provaforge.release import _check_terms
+
+    def detection(name: str, *feeds: str) -> None:
+        directory = tmp_path / "detections"
+        directory.mkdir(exist_ok=True)
+        rows = [{"source": {"name": feed, "url": "https://example.org/", "licence": "x"}} for feed in feeds]
+        (directory / f"{name}.json").write_text(json.dumps({"applicability": {"rows": rows}}), encoding="utf-8")
+
+    ubuntu, debian = {"path": "rows/ubuntu-24.04.jsonl.gz", "feed": "ubuntu-osv"}, {"path": "rows/debian-12.jsonl.gz", "feed": "debian-security-tracker"}
+    detection("CVE-2024-0001", "ubuntu-osv", "nginx-security-advisory")  # a page that a person quoted needs no entry
+    _check_terms(tmp_path, [ubuntu], "prod-1")
+    _check_terms(tmp_path, [ubuntu, debian], "dev-1")
+    capsys.readouterr()
+    # Debian has not answered: no bundle for customers, and a loud word about single rows.
+    with pytest.raises(PipelineError, match="debian-12.*development key"):
+        _check_terms(tmp_path, [ubuntu, debian], "prod-1")
+    detection("CVE-2024-0002", "debian-security-tracker")
+    _check_terms(tmp_path, [ubuntu], "prod-1")
+    assert "debian-tracker" in capsys.readouterr().err
+    with pytest.raises(PipelineError, match="somebodys-feed"):
+        _check_terms(tmp_path, [{"path": "rows/x-1.jsonl.gz", "feed": "somebodys-feed"}], "dev-1")
+    detection("CVE-2024-0003", "suse-oval", "almalinux-errata")
+    _check_terms(tmp_path, [], "dev-1")
+
+
+def test_what_waits_for_an_answer_is_not_fetched():
+    # robots.txt of the site refuses programs. Until SUSE says yes, the register does too.
+    for url in ("https://ftp.suse.com/pub/projects/security/oval/suse.linux.enterprise.server.15-affected.xml.bz2", "https://psirtapi.global.sonicwall.com/api/v1/vulnsummary/"):
+        with pytest.raises(register.NotAllowed):
+            KNOWN.check_fetch(url)

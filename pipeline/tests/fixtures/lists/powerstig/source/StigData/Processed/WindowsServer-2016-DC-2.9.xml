@@ -1,0 +1,94 @@
+<DISASTIG version="2" stigid="Windows_Server_2016_DC_STIG" fullversion="2.9">
+  <AccountPolicyRule>
+    <Rule id="V-224965" severity="medium" dscresource="AccountPolicy">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </AccountPolicyRule>
+  <AuditPolicyRule>
+    <Rule id="V-224890" severity="medium" dscresource="AuditPolicySubcategory">
+      <Ensure>Present</Ensure>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Subcategory>Account Lockout</Subcategory>
+      <AuditFlag>Failure</AuditFlag>
+    </Rule>
+  </AuditPolicyRule>
+  <AuditSettingRule>
+    <Rule id="V-224828" severity="high" dscresource="AuditSetting">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </AuditSettingRule>
+  <DocumentRule>
+    <Rule id="V-224825" severity="medium" dscresource="None">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </DocumentRule>
+  <ManualRule />
+  <PermissionRule>
+    <Rule id="V-224832" severity="medium" dscresource="NTFSAccessEntry">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Force>True</Force>
+    </Rule>
+    <Rule id="V-224835.a" severity="medium" dscresource="RegistryAccessEntry">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Force>True</Force>
+    </Rule>
+  </PermissionRule>
+  <RegistryRule>
+    <Rule id="V-224857" severity="medium" dscresource="RegistryPolicyFile">
+      <Ensure>Present</Ensure>
+      <Key>HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters</Key>
+      <ValueName>SMB1</ValueName>
+      <ValueData>0</ValueData>
+      <ValueType>Dword</ValueType>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+    <Rule id="V-225036" severity="medium" dscresource="Registry">
+      <Ensure>Present</Ensure>
+      <Key>HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System</Key>
+      <ValueName>LegalNoticeText</ValueName>
+      <ValueData />
+      <ValueType>String</ValueType>
+      <OrganizationValueRequired>True</OrganizationValueRequired>
+    </Rule>
+    <Rule id="V-225050" severity="medium" dscresource="Registry">
+      <Ensure>Present</Ensure>
+      <Key>HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\LSA\MSV1_0</Key>
+      <ValueName>allownullsessionfallback</ValueName>
+      <ValueData>0</ValueData>
+      <ValueType>Dword</ValueType>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+    <Rule id="V-257502" severity="medium" dscresource="RegistryPolicyFile">
+      <Ensure>Present</Ensure>
+      <Key>HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription</Key>
+      <ValueName>EnableTranscripting</ValueName>
+      <ValueData>1</ValueData>
+      <ValueType>Dword</ValueType>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </RegistryRule>
+  <RootCertificateRule>
+    <Rule id="V-225021.a" severity="medium" dscresource="CertificateDSC">
+      <OrganizationValueRequired>True</OrganizationValueRequired>
+    </Rule>
+  </RootCertificateRule>
+  <SecurityOptionRule>
+    <Rule id="V-225024" severity="medium" dscresource="SecurityOption">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </SecurityOptionRule>
+  <UserRightRule>
+    <Rule id="V-225071" severity="high" dscresource="UserRightsAssignment">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Constant>SeTcbPrivilege</Constant>
+      <Identity>NULL</Identity>
+      <Force>True</Force>
+    </Rule>
+  </UserRightRule>
+  <WindowsFeatureRule>
+    <Rule id="V-224850" severity="medium" dscresource="WindowsFeature">
+      <Ensure>Absent</Ensure>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </WindowsFeatureRule>
+</DISASTIG>

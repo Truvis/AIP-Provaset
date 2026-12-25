@@ -3,7 +3,7 @@
 
 Run from anywhere:  python3 schema/check.py
 
-It does five things and exits non-zero if any of them fails:
+It does six things and exits non-zero if any of them fails:
   1. Checks each schema against the draft 2020-12 metaschema.
   2. Validates the example documents in docs/SPEC.md (sections 3, 4, 6, 7).
   3. Validates schema/testdata/valid/*.json and expects every file under
@@ -13,6 +13,8 @@ It does five things and exits non-zero if any of them fails:
      definition each, with the expected outcome.
   5. Validates every line of the bundle example in schema/testdata/bundles and
      its index, and checks that the compressed files are what make.py builds.
+  6. Checks the two schemas that only the pipeline uses (sources, list), and
+     sources/register.yaml against the first. Needs PyYAML.
 
 The Go test in this directory runs the same fixtures through the Go
 validator, so both implementations are known to agree on them.
@@ -23,6 +25,7 @@ import pathlib
 import re
 import sys
 
+import yaml
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
@@ -30,6 +33,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 BASE = "https://provaset.example/schema/"
 NAMES = ["detection", "index", "facts", "report", "bundle"]
+# Not part of the scanner, so the Go package does not hold them.
+PIPELINE_NAMES = ["sources", "list"]
 # The SPEC examples use two placeholders that cannot satisfy a pattern:
 # "<hex>" where a digest goes and "..." where a mitigation evidence URL goes.
 # They are replaced before validation. Nothing else is changed.
@@ -152,6 +157,17 @@ def main():
             checked += 1
             if errs:
                 failures.append(f"bundles/{name} line {number} rejected: {errs}")
+
+    own = {n: json.loads((HERE / f"{n}.schema.json").read_text()) for n in PIPELINE_NAMES}
+    for name, s in own.items():
+        Draft202012Validator.check_schema(s)
+        if s.get("$id") != f"{BASE}{name}.schema.json":
+            failures.append(f"{name}: unexpected $id {s.get('$id')!r}")
+        checked += 1
+    register = yaml.safe_load((ROOT / "sources" / "register.yaml").read_text(encoding="utf-8"))
+    errs = errors(make_registry(own), "sources.schema.json", register)
+    checked += len(register["sources"])
+    failures.extend(f"sources/register.yaml rejected: {e}" for e in errs)
 
     for f in failures:
         print("FAIL", f)

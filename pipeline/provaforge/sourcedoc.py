@@ -19,7 +19,7 @@ COLOURS = {
 STATES = {
     USED: "Provaset uses it today.",
     CONNECTED: "A program reads it already. What it gives is not yet part of the product, or it is part of another branch of the work.",
-    CANDIDATE: "Allowed, and nobody has connected it yet.",
+    CANDIDATE: "Nobody has connected it yet. The colour says what would be allowed.",
     WAITING: "Not used before the publisher has answered. The number of a letter names the draft in docs/research/sources/letters.md. No letter has been sent yet.",
     REFUSED: "Not used.",
 }

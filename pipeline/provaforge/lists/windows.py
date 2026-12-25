@@ -29,6 +29,8 @@ GUEST, NODES, LOCAL = "azure-guestos-kb", "aks-windows-vhd", "azure-local-update
 # Family of the Azure Guest OS -> release and first number of its build. Older families are not judged by Provaset.
 FAMILIES = {"5": "2016", "6": "2019", "7": "2022"}
 BRANCHES = {"14393": "2016", "17763": "2019", "20348": "2022", "25398": "23h2", "26100": "2025"}
+# Fewer entries than this mean that a page has another structure.
+LEAST = {GUEST: 300, NODES: 100, LOCAL: 5}
 CUMULATIVE, STACK, DOTNET = "cumulative", "servicing stack", ".net framework"
 
 _CELL = re.compile(r"\s*\|\s*")
@@ -169,9 +171,9 @@ def read(guest: Path, nodes: Path, local: Path) -> Made:
             made.unusable.add("Azure Local: a build or a day that cannot be read", f"{branch}.{revision} {words}")
             continue
         listed.append((BRANCHES[branch], f"{branch}.{revision}", day, kb))
-    for name, found, least in (("Azure Guest OS", tables, 300), ("AKS node images", images, 100), ("Azure Local", listed, 5)):
-        if len(found) < least:
-            raise FeedError(f"windows-updates: {name} gave only {len(found)} entries, at least {least} are expected. The page has another structure")
+    for name, found in ((GUEST, tables), (NODES, images), (LOCAL, listed)):
+        if len(found) < LEAST[name]:
+            raise FeedError(f"windows-updates: {name} gave only {len(found)} entries, at least {LEAST[name]} are expected. The page has another structure")
     join(tables, images, listed, made)
     return made
 
