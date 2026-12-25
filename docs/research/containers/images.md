@@ -7,7 +7,7 @@ Marks: **[M]** measured here today, **[R]** read in our code or contracts, **[C]
 ## 0. For the owner
 
 1. **An image can be read without running it and without touching the machine it runs on.** Five public official images, 365 MB to download, were read in 17 seconds with one processor and at most 33 MB of memory. Of 1,048 MB of content about 7 MB have to be kept [M]. The load falls on the registry and on our engine, never on production.
-2. **The package list is only half of an image.** In four of five images the program for which the image exists (Node.js, Tomcat, Python, Traefik) belongs to no package [M]. Today we say nothing about it. The worst case: the image of CoreDNS 1.12.1 gives "findings: none", exit code 0 and no warning, while public Go data name 124 flaws in what it is built from [M]. **That is an answer that looks safe and is not. It has to be repaired before anybody scans images with Provaset** (section 5).
+2. **The package list is only half of an image.** In four of five images the program for which the image exists (Node.js, Tomcat, Python, Traefik) belongs to no package [M]. Our reports of today do not mention it. The worst case: the image of CoreDNS 1.12.1 gives "findings: none", exit code 0 and no warning, while public Go data name 124 flaws in what it is built from [M]. **That is an answer that looks safe and is not. It has to be repaired before anybody scans images with Provaset** (section 5).
 3. **"What do I do now" is the product, not the list.** 386 flaws of system packages in five images, 305 of them have no fix anywhere [M]. The 85 flaws of `traefik:v3.6` become 4 with the maker's current line, `v3.7`. Building again on the newest base would end 12 [M]. Provaset can work this out, because it can read the candidate too.
 4. **One finding for each image and flaw, with its places.** Never `apt upgrade` in a container. The remedy is one of seven sentences (section 4).
 5. **A finding belongs to the line of an image and not to its digest.** Each build has a new digest. If the digest were the key, every nightly build would close and open everything, and no due date would ever be reached.
@@ -158,7 +158,9 @@ The engine reads the candidate (newest base, newest image of the same tag, next 
 | R6 | An own library | "Raise `tar` from 7.5.22 in the lock file, then build" | Developers |
 | R7 | No newer image has it | "Wait for the publisher: Traefik" | Publisher |
 
-**Never:** "run `apt upgrade` in the container". The change is gone with the next start, and the running container no longer matches its digest. When a flaw is attacked and nobody has a fix, the page offers what does help: switch the function off, close the way to it, stop it.
+What the table says about the build cache is [A], from general knowledge of the build tool, and has to be tried in step 4 of section 13.
+
+**Never:** "run `apt upgrade` in the container". The change is gone as soon as the container is made anew, which Kubernetes does at every restart [A], and until then the running container no longer matches its digest. When a flaw is attacked and nobody has a fix, the page offers what does help: switch the function off, close the way to it, stop it.
 
 ## 5. Images without a package manager
 
@@ -168,7 +170,7 @@ The engine reads the candidate (newest base, newest image of the same tag, next 
 | Chiselled Ubuntu | A list `manifest.wall`, packed with zstd. It "may be generated anywhere" in the image, the publisher chooses the place [C11] | New reader. Partial packages: a flaw counts only when a file of the affected part is there, else unknown | Nothing [A] |
 | Static Go program | Build information in the program: "the Go toolchain version, and the set of modules used" [C12] | `parts` with the kind `go`: Go's library and each module. Read from the file, never started | **Nothing, and nothing is said** |
 | Only a program (`scratch`, `busybox`) | No `os-release`, no package list | Go, Rust and jars as above. Else "not known" | "Not scanned", exit code 2 [M]. Right |
-| Java | Jars, jars in jars: `pom.properties`, else the manifest file | `parts` with `maven`. 38 of 41 jars of `tomcat` had a name [M]. A shaded jar can hide others: "at least these" | Tomcat's own version only |
+| Java | Jars, jars in jars: `pom.properties`, else the manifest file | `parts` with `maven`. 38 of 41 jars of `tomcat` had a name [M]. A shaded jar can hide others: "at least these" | Tomcat's own version, and only when a check asks for it [R] |
 | npm | `package.json` below `node_modules` | 194 packages in `node`, 53 flaws, all in the tools `npm` and `corepack` [M]. **Tools of the base are shown apart from the own program** | Nothing |
 | Python | `*.dist-info/METADATA` | Yes. Libraries that a package carries inside of itself stay unseen | Nothing |
 | Node.js, Python, OpenJDK outside of packages | Program and version file in fixed places (`include/node/node_version.h`, `release` of a JDK) | Closed table, as `product` is today. 125 MB of `node` belong to no package [M] | Nothing |
