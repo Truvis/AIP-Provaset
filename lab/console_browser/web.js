@@ -125,6 +125,17 @@ class Person {
     await file.saveAs(to);
     return to;
   }
+  /* A file behind a link, by way of the page, so that the browser checks the
+     certificate and sends the session. */
+  async file(href) {
+    const r = await this.tab.evaluate(async (at) => {
+      const res = await fetch(at, { credentials: "same-origin" }), bytes = new Uint8Array(await res.arrayBuffer());
+      let text = "";
+      for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      return { status: res.status, name: /filename="?([^";]+)/.exec(res.headers.get("content-disposition") || "")?.[1], data: btoa(text) };
+    }, href);
+    return { ...r, data: Buffer.from(r.data, "base64") };
+  }
   close() { return this.context.close(); }
 }
 
