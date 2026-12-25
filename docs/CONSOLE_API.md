@@ -1069,7 +1069,7 @@ The test invents 500 machines on 6 releases with 2,510 to 15,910 findings each, 
 
 - **What holds the limit of 300 ms** even then: the overview, the updates, one update with its machines, all lists, one machine (also the largest), the search box.
 - **What does not hold it in company, and does alone:** the updates of one tag or owner, the detections of one tag, and a text in the name of a package. The first three count the different flaws of some machines, and no table has that number: they read the findings of these machines from an index. For a tag with a third of all machines the list of updates takes 0.35 s alone.
-- **One scan write**, on the clock: a repeated scan 0.3 s for 3,900 findings and 1.1 s for 15,900, an update of every package 0.7 s for 2,500 findings. The first scan of a machine writes 0.2 to 0.3 ms per finding: 1.5 s for a machine of the middle, 6.7 s at most. Readers do not wait for it. Other writes do, up to 10 s.
+- **One scan write**, on the clock: a repeated scan 0.3 s for 3,900 findings and 1.1 s for 15,900, an update of every package 0.7 s for 2,500 findings. The first scan of a machine writes 0.2 to 0.3 ms per finding: 1.5 s for a machine of the middle, 6.7 s at most. Readers do not wait for it, other writes do.
 - Reports with all 2.7 million findings: executive 51 s, remediation 18 s, technical 20 s, coverage 48 s, with at most 700 MB of memory (section 10.3 says how).
 - Some filters that no table and no index fits still read every open finding: by last seen, and combinations such as work state with text. They take seconds at this size and end with the time limit of a list.
 
