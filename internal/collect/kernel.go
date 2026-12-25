@@ -53,6 +53,9 @@ func (c *collector) collectKernel(ctx context.Context, r model.FactRequest) erro
 	id, err := c.identifyKernel(ctx, release)
 	if err != nil {
 		reason := why(err)
+		if absent := absentKernel(""); errors.As(err, &absent) && c.hasModulesOf(ctx, release) {
+			reason = kernels.ByHand
+		}
 		c.unknown(model.UnknownKernelPackage, reason)
 		c.unknown(model.UnknownKernelVersion, reason)
 		c.unknown(model.UnknownKernelNewer, reason)
@@ -77,6 +80,21 @@ func (c *collector) collectKernel(ctx context.Context, r model.FactRequest) erro
 	return nil
 }
 
+// hasModulesOf reports whether the modules of the running kernel are here. That
+// tells a machine whose kernel came without a package from a container, which has
+// none and runs the kernel of its host.
+func (c *collector) hasModulesOf(ctx context.Context, release string) bool {
+	if strings.Contains(release, "/") || strings.HasPrefix(release, ".") {
+		return false
+	}
+	for _, dir := range []string{"/lib/modules/", "/usr/lib/modules/"} {
+		if found, isDir, err := c.exists(ctx, dir+release); err == nil && found && isDir {
+			return true
+		}
+	}
+	return false
+}
+
 // kernelID is what is known about the package of the running kernel.
 type kernelID struct {
 	name    string // installed package
@@ -91,9 +109,14 @@ type kernelID struct {
 // for.
 var errKernelPackage = errors.New("the running kernel cannot be matched to an installed package")
 
-func noKernelPackage(release string) error {
+func noKernelPackage(release string) error { return absentKernel(release) }
+
+// absentKernel is the running release that no installed package has.
+type absentKernel string
+
+func (r absentKernel) Error() string {
 	// Shorter than the 200 characters that a reason of a fact has.
-	return fmt.Errorf("no installed package has the running release %s: a container runs the kernel of its host, and the package can have been removed", printable(release, 60))
+	return "no installed package has the running release " + printable(string(r), 60) + ": a container runs the kernel of its host, and the package can have been removed"
 }
 
 // identifyKernel finds the installed package of the running kernel.

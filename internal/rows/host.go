@@ -327,6 +327,9 @@ func (h *host) list() []*installed {
 		return cmp.Or(strings.Compare(a.module, b.module), compareBool(a.binary, b.binary))
 	})
 	if !anyKernel {
+		if kernels.Stray(h.facts) {
+			h.unmatchedKernel(kernels.Which(h.facts))
+		}
 		return out
 	}
 	return h.runningKernel(out)
@@ -366,12 +369,17 @@ func (h *host) runningKernel(list []*installed) []*installed {
 	}
 	switch {
 	case now.State == kernels.Foreign:
-		h.notChecked(theRunningKernel, kernels.ForeignNote(now))
-		h.r.Incomplete = append(h.r.Incomplete, "the kernel that runs was not checked, because it cannot be matched to an installed package")
+		h.unmatchedKernel(now)
 	case !found && !slices.ContainsFunc(h.r.NotChecked, func(n model.NotChecked) bool { return n.Package == now.Package }):
 		h.notChecked(now.Package, "it holds the kernel that runs and cannot be compared with the rows of a kernel")
 	}
 	return out
+}
+
+// unmatchedKernel says that nothing is known about the kernel that runs.
+func (h *host) unmatchedKernel(now kernels.Current) {
+	h.notChecked(theRunningKernel, kernels.ForeignNote(now))
+	h.r.Incomplete = append(h.r.Incomplete, "the kernel that runs was not checked, because it cannot be matched to an installed package")
 }
 
 // linesFor returns the lines about a package in the files of a release, the most

@@ -170,6 +170,9 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 			return nil, err
 		}
 	}
+	if err := s.strayKernel(ctx, t, facts); err != nil {
+		return nil, err
+	}
 	asked := map[string]bool{}
 	var products []model.FactRequest
 	for _, det := range s.dets {

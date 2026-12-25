@@ -244,6 +244,16 @@ func Which(facts *model.Facts) Current {
 	return c
 }
 
+// ByHand is the reason of a fact for a machine whose kernel no package brought. The
+// modules of the kernel are there, so the target is no container.
+const ByHand = "no installed package has the release that runs, and the modules of it are on this machine: the kernel was built or installed by hand, or its package was removed"
+
+// Stray reports whether a target without any kernel package runs a kernel of its
+// own. A container has none either, and says nothing about the kernel of its host.
+func Stray(facts *model.Facts) bool {
+	return !Installed(facts.Pkg) && Which(facts).State == Foreign && Which(facts).Why == ByHand
+}
+
 // ForeignNote says why the installed kernels say nothing about the one that
 // runs. It is for the state Foreign.
 func ForeignNote(c Current) string {

@@ -3,6 +3,9 @@ package collect
 import (
 	"strings"
 	"testing"
+
+	"provaset/internal/kernels"
+	"provaset/internal/model"
 )
 
 func TestKernelPackageOnSUSEAndAzureLinux(t *testing.T) {
@@ -30,5 +33,33 @@ func TestKernelPackageOnSUSEAndAzureLinux(t *testing.T) {
 		tr.overlay["/proc/sys/kernel/osrelease"] = c.release + "\n"
 		tr.overlay["/proc/cmdline"] = "quiet\n"
 		checkKernel(t, c.name, collectOK(t, tr, kernelReq), c.release, c.pkg, c.version, c.newer)
+	}
+}
+
+// Nothing in the packages tells a machine with a kernel of its own from a
+// container. The modules do.
+func TestAKernelThatNobodyPacked(t *testing.T) {
+	files := map[string]string{"/etc/os-release": "ID=debian\nVERSION_ID=12\n", "/var/lib/dpkg/status": "Package: bash\nStatus: install ok installed\nArchitecture: amd64\nVersion: 5.2.15-2\n\n"}
+	with := func(more map[string]string) *model.Facts {
+		tree := map[string]string{}
+		for _, m := range []map[string]string{files, more} {
+			for name, text := range m {
+				tree[name] = text
+			}
+		}
+		tr := liveTree(t, writeTree(t, tree), nil)
+		tr.overlay["/proc/sys/kernel/osrelease"] = "6.9.1-custom\n"
+		tr.overlay["/proc/sys/kernel/version"] = "#1 SMP\n"
+		tr.overlay["/proc/cmdline"] = "quiet\n"
+		return collectOK(t, tr, kernelReq)
+	}
+	if facts := with(map[string]string{"/lib/modules/6.9.1-custom/modules.dep": ""}); !kernels.Stray(facts) {
+		t.Errorf("a machine: %+v", facts.Unknown)
+	}
+	for name, more := range map[string]map[string]string{"a container": nil, "modules of another kernel": {"/lib/modules/6.1.0-9-amd64/modules.dep": ""}} {
+		facts := with(more)
+		if kernels.Stray(facts) || !strings.Contains(reasonOf(facts, model.UnknownKernelPackage), "container") {
+			t.Errorf("%s: %+v", name, facts.Unknown)
+		}
 	}
 }

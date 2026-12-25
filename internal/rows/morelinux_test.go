@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 )
 
@@ -119,4 +120,25 @@ func TestTheRunningKernelOfSUSE(t *testing.T) {
 	expect(t, d.Host(facts), "2099-0002", "2099-0001", "")
 	// Only headers, as in a container for building: no kernel, and no flaw of one.
 	expect(t, d.Host(suseFacts("sles", "15.7", map[string]model.PkgFact{"kernel-default-devel": k("6.4.0-150700.53.3.1")})), "", "", "")
+}
+
+// A machine whose kernel somebody has built looks like a container by its packages.
+// The report must not read as if its kernel had been looked at.
+func TestAKernelWithoutAPackageIsNamed(t *testing.T) {
+	d := data(nil, parseRows(t, "debian", "12", `{"package":"bash","fixed":{"5.2-1":["2099-0001"]}}`, `{"package":"linux","fixed":{"6.1.200-1":["2099-0002"]}}`))
+	host := func(why string) *HostResult {
+		facts := hostFacts("debian", "12", map[string]model.PkgFact{"bash": pkg("5.2-1", "bash", "")})
+		facts.Kernel = &model.KernelFact{Release: "6.9.1-custom"}
+		facts.AddUnknown(model.UnknownKernelPackage, why)
+		return d.Host(facts)
+	}
+	r := host(kernels.ByHand)
+	if len(r.NotChecked) != 1 || r.NotChecked[0].Package != theRunningKernel {
+		t.Errorf("not checked: %+v", r.NotChecked)
+	}
+	contains(t, "the report", strings.Join(r.Incomplete, "\n"), "the kernel that runs was not checked")
+	contains(t, "the reason", r.NotChecked[0].Reason, "6.9.1-custom", "built or installed by hand")
+	if r := host("no installed package has the running release: a container runs the kernel of its host"); len(r.NotChecked)+len(r.Incomplete) != 0 {
+		t.Errorf("a container: %+v %q", r.NotChecked, r.Incomplete)
+	}
 }

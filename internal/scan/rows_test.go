@@ -269,6 +269,12 @@ func TestKernelIsAskedFor(t *testing.T) {
 	if tr := scanOne(t, withRows(t, contentSet(t), nil, line), hostWith(debian12, [3]string{"linux-libc-dev", "6.1.55-1", "linux"})); asked(tr) || len(tr.Findings) != 0 {
 		t.Errorf("a container without a kernel: %+v, findings %+v", tr.Unknown, tr.Findings)
 	}
+	// A machine with a kernel that somebody has built looks the same by its packages. Its modules tell.
+	built := hostWith(debian12, [3]string{"linux-libc-dev", "6.1.55-1", "linux"})
+	built.files["/proc/sys/kernel/osrelease"], built.files["/proc/sys/kernel/version"], built.files["/lib/modules/6.9.1-custom/modules.dep"] = "6.9.1-custom\n", "#1 SMP\n", "x"
+	if tr := scanOne(t, withRows(t, contentSet(t), nil, line), built); !asked(tr) || len(tr.RowData.NotChecked) != 1 || !strings.Contains(strings.Join(tr.Incomplete, " "), "the kernel that runs was not checked") {
+		t.Errorf("a kernel without a package: %+v, %+v, %q", tr.Unknown, tr.RowData, tr.Incomplete)
+	}
 	if tr := scanOne(t, contentSet(t, detection(t, "PROVASET-TEST-0001")), hostWith(debian12, image)); asked(tr) {
 		t.Errorf("nothing names a kernel: %+v", tr.Unknown)
 	}

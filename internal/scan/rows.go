@@ -1,12 +1,14 @@
 package scan
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"provaset/internal/collect"
 	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/rows"
@@ -30,6 +32,26 @@ func (s *scanner) kernelMatters(facts *model.Facts) bool {
 		}
 	}
 	return false
+}
+
+// strayKernel asks a machine without any kernel package which kernel it runs. By its
+// packages it looks like a container, and the report would not say a word about a
+// kernel that somebody has built. What a container says is thrown away: it has none.
+func (s *scanner) strayKernel(ctx context.Context, t collect.Transport, facts *model.Facts) error {
+	if facts.OS == nil || facts.Pkg == nil || facts.Kernel != nil || kernels.Installed(facts.Pkg) || !t.Live() || t.Kind() == model.TransportDocker || !s.data.Covers(facts.OS) {
+		return nil
+	}
+	one := model.Facts{Target: facts.Target, OS: facts.OS, Pkg: facts.Pkg}
+	if err := collect.Extend(ctx, t, &one, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {
+		return err
+	}
+	if kernels.Stray(&one) {
+		facts.Kernel = one.Kernel
+		for _, u := range one.Unknown {
+			facts.AddUnknown(u.Path, u.Reason)
+		}
+	}
+	return nil
 }
 
 // results brings the answers of single detections and of the feed data for
