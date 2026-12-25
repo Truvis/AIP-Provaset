@@ -230,6 +230,7 @@ make lint-intel                             # check what is committed, no networ
 ```
 
 - `intel/rule.py` reads three lines of the head of a report and answers proven, waits or never. In doubt it waits. No model is involved.
+- `intel/words.py` holds the words that may stand beside a CVE that is proven. Any other word makes the link wait. Before you add one, ask whether it can stand in a sentence that takes the use back.
 - `content/intel/tti-review.yaml` holds what people confirmed or refused. The change report has the entry to copy.
 - The reader asks for `robots.txt`, sends one request a second, asks again only for what changed, and keeps head lines and no reports in `work/intel/cache.json`.
 - The same state of the site gives the same bytes. A link that did not change keeps its `read_at`.

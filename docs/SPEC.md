@@ -403,7 +403,7 @@ The path follows from `feed`. The file is **not packed**, so that the bytes a pe
 ```
 
 - `feed_time` is when the publisher built the site. `reports` is the number of reports its index listed.
-- `last_reported` is a day or a month, and is absent when the report calls its latest activity undated. `as_of` is the day the report speaks of. `read_at` is when this state of the report was read.
+- `last_reported` is the latest activity that the report knows, a day or a month, and is absent when the report calls it undated. `last_reported` and `proofs` belong to the report: when it names several CVEs, they are the same for all of them. `as_of` is the day the report speaks of. `read_at` is when this state of the report was read.
 - `made_by` is `rule` or `person`. A person is named in `confirmed_by` and `confirmed_on`. Only a person can make a link with the words "observed in the wild".
 - There is no text of the report but its title.
 

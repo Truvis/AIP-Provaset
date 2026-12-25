@@ -210,10 +210,10 @@ The first run asks for every report, one a second, about six minutes for 351 of 
 
 1. *Look at this first.* Reports that could not be read, decisions without effect, a run that stopped early.
 2. *Taken out.* The reason stands beside each. A report that was corrected is a good reason. Many at once are not: look at the site.
-3. *New links.* Open the page of each and compare the words about the activity. The rule reads the head of the report only.
+3. *New links.* Open the page of each and compare the words about the activity. Look longer at a report that names several CVEs, because its `Activity` line speaks for all of them, and at a CVE that is not on CISA's list. The rule reads the head of the report only.
 4. *Waits for a person.* See below. Nothing here is urgent: a CVE that waits is found and shown like any other, without the link.
 
-**Deciding about what waits.** The report quotes the line. When it says that the CVE was used in a real attack, copy the entry below it into `confirmed` in `content/intel/tti-review.yaml` and add your name and the day. When it does not, for example because an attempt failed, add it to `refused` with a reason, so that nobody has to read it again. Then run `make content-intel` once more: it writes the links. Your name is shipped with a link you confirm. When the report says something else later, the link goes out and waits for you again.
+**Deciding about what waits.** The report quotes the line, and what the report says behind the dates of its `Activity` line. Then open the page and read its summary, the source conflicts and the `Confidence` line: the line can say "used" where the text says "attempted". `docs/INTEL.md` section 3 has what a second reader found on 2026-12-25. When the CVE was used in a real attack, copy the entry below it into `confirmed` in `content/intel/tti-review.yaml` and add your name and the day. When it does not, for example because an attempt failed, or because a tool only carries the exploit, add it to `refused` with a reason, so that nobody has to read it again. Then run `make content-intel` once more: it writes the links. Your name is shipped with a link you confirm. When the report says something else later, the link goes out and waits for you again.
 
 **Taking a link out at once.** Add it to `refused`, run `make content-intel INTEL_ARGS=--offline`, merge both files and release. A link that the rule made is refused in the same way.
 

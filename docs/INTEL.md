@@ -18,18 +18,21 @@ A rule that cannot read a line decides for "waits for a person", never for "prov
 
 The code is `pipeline/provaforge/intel/rule.py`. What it does with cases that the table leaves open:
 
-- **Proven needs a plain line.** The CVE has to stand in the list at the beginning of the `CVEs` line. Any word of doubt in that line or behind the dates of the `Activity` line makes it wait: "not", "only", "attempt", "may", "claims" and many more. "Are not affected", said about fixed versions, is no doubt. So a new way to say "not" makes a link wait and does not make one appear.
+- **Proven needs a plain line.** The CVE has to stand in the list at the beginning of the `CVEs` line, and every other word in that line and behind the dates of the `Activity` line has to be known (`pipeline/provaforge/intel/words.py`). A word that nobody approved makes the link wait. So a new way to say "not", such as "ruled out" or "whose exploit is for sale", makes a link wait and does not make one appear. "1.43.3 and later are not affected" is known, because it names a version.
+- **A remark about one of several CVEs makes all of them wait.** "CVE-1 (way in), CVE-2 (patched in the same release)" tells them apart, and code cannot read how.
+- **The rest of the head can only take trust away.** The rule does not read the report as a whole when its title says that it was taken back, when the `Confidence` or the `Description` line denies the use, or when the head has a line that is not of the form `- **Name**: text`. That is where a site puts a notice. On 2026-12-25 none of the 351 reports had such a line.
 - **Conclusions are no proof.** A line with `[INFERENCE: ...]`, `[ASSUMPTION: ...]` or `[SPECULATION]` waits. So does one with a broken tag, a CVE id in another spelling, a character that is not shown, a day that does not exist or lies ahead, or a `Status` other than Active and Monitoring.
 - **A denial counts for a CVE only when its sentence names no other one.** Otherwise all of them wait.
+- **Where the proof has to be.** It is an `http` or `https` address with a public host name, and not a page of TTI itself, which would be its own witness.
 - **An address of a vendor that Provaset does not name** (`docs/SPEC.md` section 1, clean room) is not stored and is no proof. The change report says that there was one.
-- **A person confirms a statement, not a report.** `content/intel/tti-review.yaml` holds the digest of the `CVEs` line, the words of the activity and the status that the person read. New dates change nothing. New words end the confirmation, and the link waits again. A person can also refuse a link, also one that the rule would make.
+- **A person confirms a statement, not a report.** `content/intel/tti-review.yaml` holds the digest of the `CVEs` line, the words of the activity with what follows its dates, and the status that the person read. New dates change nothing. New words end the confirmation, and the link waits again. A person can also refuse a link, also one that the rule would make. The proof of a confirmed link is the source of the sentence about the CVE. An address that only shows the campaign is not stored in its place. When the one source of the use cannot be named, there is no link.
 - **"None" at the beginning is final.** The rule follows the table to the letter, also where such a line goes on to say that a CVE was used in a later step. On 2026-12-25 that concerned the reports 16, 18, 55 and 160. Section 5 says how the site could make this exact.
 
 ## 2. What is stored and shown
 
 Per link: report number, title, address, the word and date of the activity, "as of" date, the addresses that the report gives as proof, how the link was made (rule or person), and the time it was read. No summary, no detection query and no other text of a report: the terms of TTI ask to cite and link and not to reproduce, and a link leads to the version that gets corrected.
 
-On a page and in a report: "Exploited in the wild, last reported 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129" with the link. The source is always named. The CISA list and TTI are shown side by side, and neither is turned into the other: "known exploited" says who says so. Both raise a finding in the order of work.
+On a page and in a report: "Exploited in the wild, latest activity in the report 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129" with the link. The date and the proofs belong to the report. A report that names several CVEs has one date for all of them: the report dates the use of CVE-2026-46300 to 23 and 24 October, and the wave of 2 November used other CVEs of the same report. So the sentence never says that a CVE was "last reported" on that day. The source is always named. The CISA list and TTI are shown side by side, and neither is turned into the other: "known exploited" says who says so. Both raise a finding in the order of work.
 
 ## 3. How it gets to a console
 
@@ -43,13 +46,31 @@ An organisation can switch TTI links off, and can add links to reports of its ow
 
 **State on 2026-12-25.** 351 reports, 30 of them with a CVE in their `CVEs` line, 46 CVEs. Linked by the rule: 12 CVEs through 6 reports. Waiting: 8 mentions of 8 CVEs in 7 reports, one of these CVEs is linked through another report already. Never linked: 28 mentions in 17 reports.
 
+**Review on 2026-12-25.** A second reader read the head and every passage with the CVE in the 6 reports behind a link and in the 7 that wait, opened each of the 10 proof addresses once, and compared all of them with CISA's list of 2026-12-23.
+
+- All 12 links are right. Every proof address can be read. Each CVE is named, with its exploitation, in at least one of the proofs of its link. 11 of the 12 are on CISA's list. CVE-2025-45737 is not: AhnLab names it and describes how the actor exploited the driver.
+- What a proof covers differs. The page of Check Point says nothing about CVE-2026-46300, CISA's list does. For CVE-2026-111497 the proof shows exploit traffic from a real attacker, and ELLIO says that the last step of that exploit was defective. CISA lists the CVE.
+- Copies of the real reports with changed heads fooled the first rule 44 times in 58. It looked for words of doubt. The rule above replaced it. None of the 58 gets a wrong link any more, nor do 66 others, and the 12 real links stay. Most of them are tests now.
+- What the text says about the 8 mentions that wait, for the person who decides. Nothing was entered for them:
+
+| CVE | Report | What the text of the report says |
+| --- | --- | --- |
+| CVE-2024-51324 | TT-20261011-81 | Used: one intrusion seen by Talos, the loader ended the EDR through the driver |
+| CVE-2023-36036 | TT-20260927-38 | Used in one case. Its only source is a vendor that Provaset does not name, so no link can be made. CISA lists the CVE |
+| CVE-2026-84869 | TT-20261113-199 | An attempt that nobody saw succeed. Linked already through TT-20260913-12 |
+| CVE-2026-54121 | TT-20261121-239 | "Attempted", and the `Confidence` line says that the source does not claim success. The `CVEs` line says "used" |
+| CVE-2020-1337 | TT-20261121-239 | An exploit was among the scripts that ran. Nothing about its result |
+| CVE-2026-36425 | TT-20261126-264 | The dropper carries the driver. How it is loaded is not known |
+| CVE-2023-20598 | TT-20261219-382 | Carried. The source does not say that this build has the flaw |
+| CVE-2025-60349 | TT-20261220-388 | From samples built in the panel of the group. No source saw the encryptor at a victim |
+
 ## 4. Not done
 
 Detection queries of TTI are not imported: the site marks them as drafts, and they are for other systems. No model reads the reports in this step. The rule is code, with the real head lines of today as tests.
 
 ## 5. What the site could add to make this exact
 
-The head of a report is written for people. Two things in it cannot be decided by code: one `Activity` line speaks for several CVEs at once, and a CVE that was used in a later step stands in a line that begins with "none in the way in". One more line in the head of each report would settle both, one entry per CVE:
+The head of a report is written for people. Two things in it cannot be decided by code: one `Activity` line speaks for several CVEs at once, with one date and one list of proofs for all of them, and a CVE that was used in a later step stands in a line that begins with "none in the way in". A third thing is worth a correction: the `CVEs` line of TT-20261121-239 says that two CVEs were "used", and its text says "attempted to exploit" about CVE-2026-54121. One more line in the head of each report would settle the first two, one entry per CVE:
 
 ```
 - **CVE use**: CVE-2026-109618 exploited, way in, 2026-11-02 [VERIFIED: https://example.org/a]; CVE-2026-46300 exploited, later step, 2026-10-24 [VERIFIED: https://example.org/b]; CVE-2020-25213 attempted; CVE-2026-148392 not real
@@ -57,6 +78,7 @@ The head of a report is written for people. Two things in it cannot be decided b
 
 - First word: `exploited`, `attempted`, `carried` (the tool holds it, nobody saw it used), `mentioned`, `not used`, `not real`. Only `exploited` makes a link.
 - Then the step (`way in` or `later step`), the day of the latest use and the proof for this CVE.
+- The rule has to learn to read this line first. Until then it treats a head line about CVEs that it does not know as a problem, and every link through such a report waits. So the order is: rule, release, then the site.
 
 Better still is the same as one file for the whole site, for example `https://tti.truv.is/cves.json`, made when the site is built:
 
