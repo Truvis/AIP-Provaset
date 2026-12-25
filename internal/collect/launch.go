@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -24,7 +25,15 @@ type program struct {
 	names []string // base names of the executable
 	units []string // systemd units and, without ".service", init scripts
 	env   string   // prefix of the environment variables that set something, "" for none
+	vars  []string // more environment variables that set something, by name
 }
+
+// sets reports whether an environment variable is one of the program.
+func (p program) sets(name string) bool {
+	return p.env != "" && strings.HasPrefix(name, p.env) || slices.Contains(p.vars, name)
+}
+
+func (p program) readsEnv() bool { return p.env != "" || len(p.vars) > 0 }
 
 // launch is one way a program is started.
 type launch struct {
@@ -32,13 +41,70 @@ type launch struct {
 	// argv is the command line, the program first. Empty when only text is
 	// known.
 	argv []string
-	// env holds the variables with the prefix of the program.
+	// env holds the variables of the program.
 	env map[string]string
 	// envErr says why the environment is not known.
 	envErr string
 	// text is an init script, or a command line that starts something else
 	// first (a shell). It can only be searched.
 	text string
+	// pids are the running processes with this command line and environment.
+	// Empty for a unit and a script.
+	pids []string
+}
+
+// running reports whether the launch is a process and no unit or script.
+func (l launch) running() bool { return len(l.pids) > 0 }
+
+// anchored reports whether one of the launches comes from somebody who may
+// decide how a service runs: a unit, a script, or a process of the account that
+// process 1 has. That account is root on a machine. In a container it is the
+// one the image was made to run as.
+//
+// Every account can start a process with the name of a server, a command line
+// of its choice and a configuration file in its home directory. Such a process
+// may be a real server, so it counts, but never alone: it can make an answer
+// unknown and cannot put its own file in the place of the one of the service.
+func (c *collector) anchored(ctx context.Context, list []launch) bool {
+	for _, l := range list {
+		if !l.running() {
+			return true
+		}
+		for _, pid := range l.pids {
+			if owner := c.owner(ctx, pid); owner != "" && owner == c.owner(ctx, "1") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// statusUIDRE finds the real, effective, saved and file system user of a
+// process.
+var statusUIDRE = regexp.MustCompile(`(?m)^Uid:\s+([0-9]+)\s+([0-9]+)\s+([0-9]+)\s+([0-9]+)\s*$`)
+
+// owner returns the user a process runs as, "" when that is not known or not
+// one user.
+func (c *collector) owner(ctx context.Context, pid string) string {
+	data, err := c.t.ReadFile(ctx, "/proc/"+pid+"/status", 64<<10)
+	if err != nil {
+		return ""
+	}
+	m := statusUIDRE.FindSubmatch(data)
+	if m == nil || string(m[1]) != string(m[2]) {
+		return ""
+	}
+	return string(m[1])
+}
+
+// starts returns the launches and, when none of them is anchored, the way the
+// program starts by default as well: a command line with nothing but its name.
+func (c *collector) starts(ctx context.Context, p program) ([]launch, error) {
+	list, err := c.launches(ctx, p)
+	if err != nil || len(list) == 0 || c.anchored(ctx, list) {
+		return list, err
+	}
+	return append(list, launch{from: "the default start", argv: []string{p.names[0]}, env: map[string]string{}}), nil
 }
 
 // maxLaunchBytes caps the text of unit files, scripts and environments.
@@ -84,7 +150,7 @@ func (c *collector) processLaunches(ctx context.Context, p program, hasUnit bool
 		return nil, nil
 	}
 	var out []launch
-	seen := map[string]bool{}
+	seen := map[string]int{} // index in out
 	for _, name := range p.names {
 		comm := name
 		if len(comm) > commLen {
@@ -108,14 +174,14 @@ func (c *collector) processLaunches(ctx context.Context, p program, hasUnit bool
 				}
 				return nil, fmt.Errorf("the command line of a running %s: %w", name, err)
 			}
-			l := launch{from: "a running " + name, argv: splitNUL(data)}
-			if p.env != "" {
+			l := launch{from: "a running " + name, argv: splitNUL(data), pids: []string{pid}}
+			if p.readsEnv() {
 				env, err := c.t.ReadFile(ctx, "/proc/"+pid+"/environ", maxLaunchBytes)
 				switch {
 				case err == nil:
 					l.env = map[string]string{}
 					for _, v := range splitNUL(env) {
-						if key, value, ok := strings.Cut(v, "="); ok && strings.HasPrefix(key, p.env) {
+						if key, value, ok := strings.Cut(v, "="); ok && p.sets(key) {
 							l.env[key] = value
 						}
 					}
@@ -128,10 +194,12 @@ func (c *collector) processLaunches(ctx context.Context, p program, hasUnit bool
 				}
 			}
 			id := fmt.Sprint(l.argv, l.env, l.envErr)
-			if !seen[id] {
-				seen[id] = true
-				out = append(out, l)
+			if at, ok := seen[id]; ok {
+				out[at].pids = append(out[at].pids, pid)
+				continue
 			}
+			seen[id] = len(out)
+			out = append(out, l)
 		}
 	}
 	return out, nil
@@ -147,7 +215,7 @@ var psParentsArgv = []string{"ps", "-e", "-o", "pid=,ppid="}
 // server with a process per connection has hundreds of them, all with the
 // command line and environment of the first.
 func (c *collector) masters(ctx context.Context, pids []string) ([]string, error) {
-	if len(pids) > 4 {
+	if len(pids) > 1 {
 		res, err := c.run(ctx, psParentsArgv...)
 		if err != nil && ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -225,7 +293,7 @@ func (c *collector) scriptLaunch(ctx context.Context, unit string) ([]launch, er
 	}
 	var text strings.Builder
 	for _, dir := range []string{openrcInitDir, "/etc/conf.d", "/etc/default", "/etc/sysconfig"} {
-		data, err := c.readFile(ctx, dir+"/"+name, maxLaunchBytes)
+		data, err := c.readCounted(ctx, dir+"/"+name, maxLaunchBytes)
 		if err != nil {
 			if isNotExist(err) || errors.Is(err, errNotRegular) {
 				if dir == openrcInitDir {
@@ -285,7 +353,7 @@ func (c *collector) unitLaunches(ctx context.Context, unit string, p program) ([
 		if target, err := c.t.ReadLink(ctx, dir+"/"+unit); err == nil && target == "/dev/null" {
 			return []launch{}, nil // masked
 		}
-		data, err := c.readFile(ctx, dir+"/"+unit, maxLaunchBytes)
+		data, err := c.readCounted(ctx, dir+"/"+unit, maxLaunchBytes)
 		if err != nil {
 			if isNotExist(err) {
 				continue
@@ -300,23 +368,34 @@ func (c *collector) unitLaunches(ctx context.Context, unit string, p program) ([
 		return nil, nil
 	}
 	dropins := map[string]string{} // file name -> path, the first directory wins
-	for _, sub := range []string{unit + ".d", "service.d"} {
-		for _, dir := range dirs {
-			if all, err := c.readDir(ctx, dir); isNotExist(err) || err == nil && !hasEntry(all, sub) {
-				continue
+	add := func(dir, sub string) error {
+		if all, err := c.readDir(ctx, dir); isNotExist(err) || err == nil && !hasEntry(all, sub) {
+			return nil
+		}
+		entries, err := c.readDir(ctx, dir+"/"+sub)
+		if err != nil {
+			if isNotExist(err) {
+				return nil
 			}
-			entries, err := c.readDir(ctx, dir+"/"+sub)
-			if err != nil {
-				if isNotExist(err) {
-					continue
-				}
-				return nil, fmt.Errorf("%s/%s: %w", dir, sub, err)
+			return fmt.Errorf("%s/%s: %w", dir, sub, err)
+		}
+		for _, e := range entries {
+			if _, hidden := dropins[e.Name]; !hidden && strings.HasSuffix(e.Name, ".conf") {
+				dropins[e.Name] = dir + "/" + sub + "/" + e.Name
 			}
-			for _, e := range entries {
-				if _, hidden := dropins[e.Name]; !hidden && strings.HasSuffix(e.Name, ".conf") {
-					dropins[e.Name] = dir + "/" + sub + "/" + e.Name
-				}
+		}
+		return nil
+	}
+	for _, dir := range dirs {
+		for _, sub := range dropinDirs(unit) {
+			if err := add(dir, sub); err != nil {
+				return nil, err
 			}
+		}
+	}
+	for _, dir := range dirs {
+		if err := add(dir, "service.d"); err != nil {
+			return nil, err
 		}
 	}
 	names := make([]string, 0, len(dropins))
@@ -325,7 +404,7 @@ func (c *collector) unitLaunches(ctx context.Context, unit string, p program) ([
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		data, err := c.readFile(ctx, dropins[name], maxLaunchBytes)
+		data, err := c.readCounted(ctx, dropins[name], maxLaunchBytes)
 		if err != nil {
 			if isNotExist(err) || errors.Is(err, errNotRegular) {
 				continue
@@ -348,7 +427,7 @@ func (c *collector) unitLaunches(ctx context.Context, unit string, p program) ([
 		if strings.ContainsAny(file, "%*?[") {
 			return nil, fmt.Errorf("%s takes its environment from %s, which this engine does not expand", unit, printable(file, 80))
 		}
-		data, err := c.readFile(ctx, file, maxLaunchBytes)
+		data, err := c.readCounted(ctx, file, maxLaunchBytes)
 		if err != nil {
 			if isNotExist(err) {
 				continue
@@ -361,13 +440,16 @@ func (c *collector) unitLaunches(ctx context.Context, unit string, p program) ([
 	}
 	mine := map[string]string{}
 	for key, value := range env {
-		if p.env != "" && strings.HasPrefix(key, p.env) {
+		if p.sets(key) {
 			mine[key] = value
 		}
 	}
 	var out []launch
 	for _, command := range service.execStart {
-		argv := expandCommand(systemdWords(strings.TrimLeft(command, "@-:+!| ")), env)
+		argv, err := c.expandCommand(systemdWords(strings.TrimLeft(command, "@-:+!| ")), env)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", unit, err)
+		}
 		if len(argv) == 0 {
 			continue
 		}
@@ -380,6 +462,55 @@ func (c *collector) unitLaunches(ctx context.Context, unit string, p program) ([
 		out = append(out, l)
 	}
 	return out, nil
+}
+
+// dropinDirs returns the directories with changes to one unit, the most
+// specific first. A name with dashes has more than one: for a-b.service there
+// is "a-.service.d" too (systemd.unit(5)).
+func dropinDirs(unit string) []string {
+	out := []string{unit + ".d"}
+	name, suffix := strings.TrimSuffix(unit, ".service"), ".service"
+	for i := len(name) - 2; i > 0; i-- {
+		if name[i] == '-' {
+			out = append(out, name[:i+1]+suffix+".d")
+		}
+	}
+	return out
+}
+
+// instances returns the names of the units made from a template, such as
+// "redis-server@b.service" for "redis-server@", that the target has or starts.
+func (c *collector) instances(ctx context.Context, template string) ([]string, error) {
+	found := map[string]bool{}
+	look := func(dir string) ([]DirEntry, error) {
+		entries, err := c.readDir(ctx, dir)
+		if err != nil {
+			if isNotExist(err) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("%s: %w", dir, err)
+		}
+		for _, e := range entries {
+			if rest, ok := strings.CutPrefix(e.Name, template); ok && strings.HasSuffix(rest, ".service") && rest != ".service" {
+				found[e.Name] = true
+			}
+		}
+		return entries, nil
+	}
+	for _, dir := range c.unitSearchPath() {
+		entries, err := look(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name, ".wants") || strings.HasSuffix(e.Name, ".requires") {
+				if _, err := look(dir + "/" + e.Name); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return sortedKeys(found), nil
 }
 
 func hasEntry(entries []DirEntry, name string) bool {
@@ -438,29 +569,30 @@ func (u *unitService) parse(text string) {
 // continued line does not end it.
 func systemdLines(text string) []string {
 	var out []string
-	current, continued := "", false
+	var current []byte
+	continued := false
+	flush := func() {
+		if line := strings.TrimSpace(string(current)); line != "" {
+			out = append(out, line)
+		}
+		current, continued = current[:0], false
+	}
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimRight(line, "\r")
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 			continue
 		}
-		if !continued {
-			current = ""
-		}
 		if body, more := strings.CutSuffix(line, "\\"); more {
-			current += body + " "
+			current = append(append(current, body...), ' ')
 			continued = true
 			continue
 		}
-		current += line
-		continued = false
-		if current = strings.TrimSpace(current); current != "" {
-			out = append(out, current)
-		}
+		current = append(current, line...)
+		flush()
 	}
-	if current = strings.TrimSpace(current); continued && current != "" {
-		out = append(out, current)
+	if continued {
+		flush()
 	}
 	return out
 }
@@ -505,20 +637,27 @@ func systemdWords(s string) []string {
 
 // expandCommand puts the environment into a command line. "$NAME" as a word
 // of its own becomes the words of the value, "${NAME}" stays one word.
-func expandCommand(argv []string, env map[string]string) []string {
+func (c *collector) expandCommand(argv []string, env map[string]string) ([]string, error) {
 	var out []string
 	for _, word := range argv {
 		if name, ok := strings.CutPrefix(word, "$"); ok && isEnvName(name) {
+			if err := c.countMade(len(env[name])); err != nil {
+				return nil, err
+			}
 			out = append(out, systemdWords(env[name])...)
 			continue
 		}
-		out = append(out, expandBraces(word, env))
+		word, err := c.expandBraces(word, env)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, word)
 	}
-	return out
+	return out, nil
 }
 
 // expandBraces puts variables into a word. "$$" is a plain "$".
-func expandBraces(word string, env map[string]string) string {
+func (c *collector) expandBraces(word string, env map[string]string) (string, error) {
 	var b strings.Builder
 	for i := 0; i < len(word); i++ {
 		rest := word[i:]
@@ -528,15 +667,21 @@ func expandBraces(word string, env map[string]string) string {
 			continue
 		}
 		if strings.HasPrefix(rest, "${") {
-			if end := strings.IndexByte(rest, '}'); end > 0 && isEnvName(rest[2:end]) {
-				b.WriteString(env[rest[2:end]])
+			// A name is short. Without the limit a word of many "${" would be
+			// searched to its end each time.
+			if end := strings.IndexByte(rest[:min(len(rest), 256)], '}'); end > 0 && isEnvName(rest[2:end]) {
+				value := env[rest[2:end]]
+				if err := c.countMade(len(value)); err != nil {
+					return "", err
+				}
+				b.WriteString(value)
 				i += end
 				continue
 			}
 		}
 		b.WriteByte(word[i])
 	}
-	return b.String()
+	return b.String(), nil
 }
 
 func isEnvName(s string) bool {

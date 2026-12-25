@@ -228,6 +228,18 @@ func (c *collector) nginxRunningConfig(ctx context.Context, build *nginxBuild, d
 			result = file
 		}
 	}
+	// Every account can start a process with this name and a file of its own.
+	// Such a process does not put its file in the place of the default one.
+	if snap := c.processSnapshot(ctx); result != defaultFile && defaultFile != "" && result != "" && snap != nil {
+		var list []launch
+		for _, pid := range snap.pids["nginx"] {
+			list = append(list, launch{pids: []string{pid}})
+		}
+		if !c.anchored(ctx, list) {
+			return "", fmt.Errorf("an nginx with the configuration file %s runs, and it was not started by the account that runs the services, so %s may count as well",
+				printable(result, 80), printable(defaultFile, 80))
+		}
+	}
 	return result, nil
 }
 

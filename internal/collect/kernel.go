@@ -270,6 +270,10 @@ func apkKernel(release string, pkgs map[string]model.PkgFact) (*kernelID, error)
 // separated by spaces, double quotes keep spaces, "-" and "_" are the same in
 // a name, and what follows "--" is for the init process. Only the names of
 // model.KernelArgs are kept, because a boot line can hold passwords.
+//
+// module_blacklist is one variable of the kernel (core_param with a string in
+// kernel/module/main.c), so the last argument with this name replaces those
+// before it. initcall_blacklist adds up.
 func parseBootArgs(line string) map[string][]string {
 	out := map[string][]string{}
 	for _, word := range bootWords(line) {
@@ -282,7 +286,7 @@ func parseBootArgs(line string) map[string][]string {
 			continue
 		}
 		values := out[name]
-		if values == nil {
+		if values == nil || name == "module_blacklist" {
 			values = []string{}
 		}
 		for _, v := range strings.Split(value, ",") {

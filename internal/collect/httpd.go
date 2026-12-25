@@ -38,6 +38,9 @@ var httpdLayouts = []httpdLayout{
 var httpdProgram = program{
 	names: []string{"httpd", "apache2", "apachectl", "apache2ctl"},
 	units: []string{"httpd.service", "apache2.service"},
+	// The first one is for apachectl of Debian. The others tell the PHP inside
+	// the server where its files are.
+	vars: []string{"APACHE_ARGUMENTS", "PHPRC", "PHP_INI_SCAN_DIR"},
 }
 
 // httpdBinaries are tried in order for "-v" and "-l", which print the version
@@ -82,7 +85,7 @@ func (c *collector) collectHTTPD(ctx context.Context, r model.FactRequest) error
 }
 
 func (c *collector) readHTTPD(ctx context.Context, keys []string) (*model.HTTPDFact, map[string]string, error) {
-	launches, err := c.launches(ctx, httpdProgram)
+	launches, err := c.httpdStarts(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -98,7 +101,7 @@ func (c *collector) readHTTPD(ctx context.Context, keys []string) (*model.HTTPDF
 	for _, key := range keys {
 		p.wanted[key] = true
 	}
-	fact := &model.HTTPDFact{}
+	fact := &model.HTTPDFact{Config: layout.config}
 	unknown := map[string]string{}
 
 	// Version and static modules.
@@ -127,7 +130,9 @@ func (c *collector) readHTTPD(ctx context.Context, keys []string) (*model.HTTPDF
 		if err != nil && !isNotExist(err) {
 			return nil, nil, err
 		}
-		p.vars = parseEnvvars(text)
+		if p.vars, err = c.parseEnvvars(text); err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", layout.envvars, err)
+		}
 	}
 	before, after, err := p.options(launches, layout)
 	if err != nil {
@@ -174,8 +179,37 @@ func (c *collector) readHTTPD(ctx context.Context, keys []string) (*model.HTTPDF
 	return fact, unknown, nil
 }
 
+// httpdStarts returns the ways the server is started that count: the running
+// server when there is one and systemd does not run, as in a container whose
+// image has a unit that nothing uses. Else the units count too.
+func (c *collector) httpdStarts(ctx context.Context) ([]launch, error) {
+	list, err := c.starts(ctx, httpdProgram)
+	if err != nil {
+		return nil, err
+	}
+	var running []launch
+	for _, l := range list {
+		if l.running() {
+			running = append(running, l)
+		}
+	}
+	if len(running) == 0 || !c.anchored(ctx, running) {
+		return list, nil
+	}
+	booted, _, err := c.exists(ctx, systemdRunning)
+	if err != nil {
+		return nil, err
+	}
+	if booted {
+		return list, nil
+	}
+	return running, nil
+}
+
 // httpdLayout finds the main configuration file: the one the server is started
-// with, else the only one of the known places that is there.
+// with, or the only one of the known places that is there. A server that is
+// started without the options -f and -d reads the second one. So two ways to
+// start it with different files leave open which one counts.
 func (c *collector) httpdLayout(ctx context.Context, launches []launch) (*httpdLayout, error) {
 	var found []httpdLayout
 	for _, l := range httpdLayouts {
@@ -187,8 +221,13 @@ func (c *collector) httpdLayout(ctx context.Context, launches []launch) (*httpdL
 			found = append(found, l)
 		}
 	}
-	named, root := "", ""
+	type start struct{ file, root string } // empty for the default
+	starts := map[start]bool{}
 	for _, l := range launches {
+		if len(l.argv) == 0 {
+			continue // a script. Its text is looked at for options later
+		}
+		var this start
 		for i := 1; i < len(l.argv); i++ {
 			for _, option := range []string{"-f", "-d"} {
 				value, ok := strings.CutPrefix(l.argv[i], option)
@@ -198,16 +237,24 @@ func (c *collector) httpdLayout(ctx context.Context, launches []launch) (*httpdL
 				if value == "" && i+1 < len(l.argv) {
 					value = l.argv[i+1]
 				}
-				target := &named
-				if option == "-d" {
-					target = &root
+				if option == "-f" {
+					this.file = value
+				} else {
+					this.root = value
 				}
-				if *target != "" && *target != value {
-					return nil, fmt.Errorf("the server is started with two different configurations: %w", errConfSyntax)
-				}
-				*target = value
 			}
 		}
+		if this.root == "" && this.file != "" && len(found) == 1 && c.sameFile(ctx, found[0].config, this.file) {
+			this.file = "" // the default one, by name
+		}
+		starts[this] = true
+	}
+	if len(starts) > 1 {
+		return nil, fmt.Errorf("the server is started with two different configurations: %w", errConfSyntax)
+	}
+	named, root := "", ""
+	for s := range starts {
+		named, root = s.file, s.root
 	}
 	if named != "" || root != "" {
 		if named == "" || !strings.HasPrefix(named, "/") {
@@ -371,7 +418,10 @@ var (
 // parseEnvvars reads the assignments of Debian's envvars file. It is a shell
 // script. Only plain assignments are followed, with the variables set before
 // and $SUFFIX empty, as for the first instance.
-func parseEnvvars(text string) map[string]string {
+//
+// Each value can hold others, so a few lines can stand for any amount of
+// text. The error says that there is too much of it.
+func (c *collector) parseEnvvars(text string) (map[string]string, error) {
 	vars := map[string]string{}
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
@@ -390,11 +440,24 @@ func parseEnvvars(text string) map[string]string {
 		quoted := strings.HasPrefix(value, "'")
 		value = unquoteEnv(value)
 		if !quoted {
-			value = shellVarRE.ReplaceAllStringFunc(value, func(m string) string { return vars[strings.Trim(m, "${}")] })
+			var err error
+			value = shellVarRE.ReplaceAllStringFunc(value, func(m string) string {
+				v := vars[strings.Trim(m, "${}")]
+				if err == nil {
+					err = c.countMade(len(v))
+				}
+				if err != nil {
+					return ""
+				}
+				return v
+			})
+			if err != nil {
+				return nil, err
+			}
 		}
 		vars[name] = value
 	}
-	return vars
+	return vars, nil
 }
 
 var shellVarRE = regexp.MustCompile(`\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
@@ -426,7 +489,10 @@ type httpdParser struct {
 	numbers int
 	files   int
 	bytes   int
-	doubt   string // why the lines being read may not count, "" when they do
+	// failed is the reason to give up that a function without an error found:
+	// variables that make too much text.
+	failed error
+	doubt  string // why the lines being read may not count, "" when they do
 }
 
 type httpdBlock struct {
@@ -447,7 +513,13 @@ func (p *httpdParser) options(launches []launch, layout *httpdLayout) (before, a
 			continue
 		}
 		if base := path.Base(argv[0]); base == "apachectl" || base == "apache2ctl" {
-			argv = append(append([]string{}, argv...), systemdWords(p.vars["APACHE_ARGUMENTS"])...)
+			// The script reads envvars, so what that file sets goes before the
+			// environment the script is started with.
+			more, set := p.vars["APACHE_ARGUMENTS"]
+			if !set {
+				more = l.env["APACHE_ARGUMENTS"]
+			}
+			argv = append(append([]string{}, argv...), systemdWords(more)...)
 		}
 		starts++
 		mine := map[string]bool{}
@@ -496,7 +568,7 @@ func (p *httpdParser) parseFile(ctx context.Context, file string, depth int) err
 	if p.files++; p.files > maxHTTPDFiles || depth > maxHTTPDDepth {
 		return fmt.Errorf("%s: too many included files: %w", file, errConfSyntax)
 	}
-	data, err := p.c.readFile(ctx, file, DefaultMaxFileBytes)
+	data, err := p.c.readCounted(ctx, file, DefaultMaxFileBytes)
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
@@ -510,15 +582,15 @@ func (p *httpdParser) parseFile(ctx context.Context, file string, depth int) err
 }
 
 // httpdLines returns the logical lines: a backslash at the end continues a
-// line, also a comment.
+// line, also a comment, and whatever stands before the backslash. "C:\\dir\\"
+// at the end of a comment makes the next line a part of it.
 func httpdLines(text string) []string {
 	var out []string
 	lines := strings.Split(text, "\n")
 	for i := 0; i < len(lines); i++ {
-		line := strings.TrimSuffix(lines[i], "\r")
-		for strings.HasSuffix(line, "\\") && !strings.HasSuffix(line, "\\\\") && i+1 < len(lines) {
-			i++
-			line = strings.TrimSuffix(line, "\\") + strings.TrimSuffix(lines[i], "\r")
+		line, last, open := joinContinued(lines, i, withoutCR(lines[i]), withoutCR)
+		if i = last; open {
+			line += "\\"
 		}
 		if line = strings.TrimSpace(line); line != "" && line[0] != '#' {
 			out = append(out, line)
@@ -537,6 +609,9 @@ func (p *httpdParser) parseText(ctx context.Context, file, text string, depth in
 	var open []any // condition or nil for a block
 	lines := httpdLines(text)
 	for i := 0; i < len(lines); i++ {
+		if p.failed != nil {
+			return fmt.Errorf("%s: %w", file, p.failed)
+		}
 		name, rest := httpdWord(lines[i])
 		lower := strings.ToLower(name)
 		if !strings.HasPrefix(name, "<") {
@@ -614,6 +689,9 @@ func (p *httpdParser) parseText(ctx context.Context, file, text string, depth in
 		p.blocks = append(p.blocks, httpdBlock{section, p.numbers})
 		open = append(open, nil)
 		p.record(section, p.args(rest), true)
+	}
+	if p.failed != nil {
+		return fmt.Errorf("%s: %w", file, p.failed)
 	}
 	// The server takes the end of a file for the end of a condition.
 	for len(open) > 0 {
@@ -994,7 +1072,7 @@ func (p *httpdParser) record(name string, args []string, opens bool) {
 		s.Block = b.number
 	}
 	s.Context = strings.Join(names, "/")
-	p.places[name] = append(p.places[name], s)
+	p.places[name] = addPlace(p.places[name], s)
 }
 
 // httpdVarRE matches ${NAME}. A name with a colon is a map lookup of
@@ -1002,7 +1080,9 @@ func (p *httpdParser) record(name string, args []string, opens bool) {
 var httpdVarRE = regexp.MustCompile(`\$\{([^}:]+)\}`)
 
 // args splits the arguments of a directive and puts variables into them.
-// A variable that is not defined stays as written, as in the server.
+// A variable that is not defined stays as written, as in the server. One whose
+// name says that it holds a secret is not put in, because the directive it
+// stands in would not show that.
 func (p *httpdParser) args(rest string) []string {
 	out := []string{}
 	for {
@@ -1014,10 +1094,17 @@ func (p *httpdParser) args(rest string) []string {
 		word, rest = httpdWord(rest)
 		word = httpdVarRE.ReplaceAllStringFunc(word, func(m string) string {
 			name := m[2 : len(m)-1]
-			if v, ok := p.vars[name]; ok && !p.maybe[name] {
-				return v
+			v, ok := p.vars[name]
+			if !ok || p.maybe[name] || p.failed != nil {
+				return m
 			}
-			return m
+			if namesSecret(name) && v != "" {
+				return Redacted
+			}
+			if p.failed = p.c.countMade(len(v)); p.failed != nil {
+				return ""
+			}
+			return v
 		})
 		out = append(out, word)
 	}
@@ -1060,21 +1147,60 @@ var httpdNameValue = map[string]bool{
 	"setenvif": true, "setenvifnocase": true, "browsermatch": true, "authnzfcgidefineprovider": true, "sessionheader": true,
 }
 
+var (
+	// httpdNameRE matches what an expression reads: %{HTTP:X-Api-Key} and
+	// req('X-Api-Key').
+	httpdNameRE = regexp.MustCompile(`%\{([^}]*)\}|\b(?:http|req|req_novary|reqenv|env|osenv|note|resp)\s*\(\s*['"]?([^'")]*)['"]?\s*\)`)
+	// httpdLiteralRE matches the text an expression compares with.
+	httpdLiteralRE = regexp.MustCompile(`'[^']*'|"[^"]*"|((?:[=!]=|[=!]~|<=|>=|[<>]|-(?:eq|ne|lt|le|gt|ge|in|strmatch|strcmatch|ipmatch|fnmatch))\s*)[^\s'"%]\S*`)
+)
+
+// comparesSecret reports whether an expression reads a header or a variable
+// whose name says that it holds a secret.
+func comparesSecret(s string) bool {
+	for _, m := range httpdNameRE.FindAllStringSubmatch(s, -1) {
+		if namesSecret(m[1] + m[2]) {
+			return true
+		}
+	}
+	return false
+}
+
 // redactHTTPD removes credentials from the arguments of a directive.
 func redactHTTPD(name string, args []string) []string {
 	out := append([]string{}, args...)
 	for i, a := range out {
-		out[i] = scrubPairs(a)
+		a = scrubPairs(a)
+		// A program that the server starts, with its options.
+		for _, prefix := range []string{"exec:", "prg:", "|", "cmd="} {
+			if command, ok := strings.CutPrefix(a, prefix); ok {
+				program, options, _ := strings.Cut(strings.TrimLeft(command, " "), " ")
+				if a = prefix + program; strings.TrimSpace(options) != "" {
+					a += " " + Redacted
+				}
+			}
+		}
+		if comparesSecret(a) && name != "rewritecond" {
+			a = httpdLiteralRE.ReplaceAllString(a, "${1}"+Redacted)
+		}
+		out[i] = a
 	}
-	if httpdNameValue[name] {
+	from := len(out)
+	switch {
+	case httpdNameValue[name]:
 		for i, a := range out {
 			if namesSecret(a) {
-				for j := i + 1; j < len(out); j++ {
-					out[j] = Redacted
-				}
+				from = i + 1
 				break
 			}
 		}
+	case name == "authbasicfake":
+		from = 1 // user and password
+	case name == "rewritecond" && len(out) > 1 && comparesSecret(out[0]):
+		out[1] = Redacted // what the header is compared with
+	}
+	for i := from; i < len(out); i++ {
+		out[i] = Redacted
 	}
 	return out
 }

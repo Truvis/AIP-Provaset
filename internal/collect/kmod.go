@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"provaset/internal/model"
@@ -23,11 +25,21 @@ const (
 // modprobeDirs are searched by modprobe. A file in an earlier directory hides
 // a file of the same name in a later one.
 var modprobeDirs = []string{
-	"/etc/modprobe.d", "/run/modprobe.d", "/usr/local/lib/modprobe.d", "/usr/lib/modprobe.d", "/lib/modprobe.d",
+	"/etc/modprobe.d", "/run/modprobe.d", modprobeLocalDir, "/usr/lib/modprobe.d", "/lib/modprobe.d",
 }
+
+// modprobeLocalDir is read since version 29 of kmod (its NEWS file). Red Hat
+// Enterprise Linux 9 and Debian 11 have version 28.
+const (
+	modprobeLocalDir   = "/usr/local/lib/modprobe.d"
+	modprobeLocalSince = 29
+)
 
 // kmodState is what one collection read about modules in general.
 type kmodState struct {
+	// wanted holds the modules that are asked for. Nothing else of the module
+	// lists is kept: a target can have many kernels with long ones.
+	wanted  map[string]bool
 	done    bool
 	loaded  map[string]bool
 	loadErr string
@@ -39,6 +51,9 @@ type kmodState struct {
 	kernelErr string
 	config    *modprobeConfig
 	configErr string
+	// without is the configuration without modprobeLocalDir, when that
+	// directory is there and it is not known whether modprobe reads it.
+	without *modprobeConfig
 }
 
 type moduleIndex struct{ builtin, available map[string]bool }
@@ -98,10 +113,12 @@ func (c *collector) collectKmod(ctx context.Context, r model.FactRequest) error 
 	fact.Available = inKernel(model.KmodAvailable, func(k moduleIndex) map[string]bool { return k.available })
 
 	switch {
-	case s.bootErr == "" && matchesModule(s.boot, name):
+	case s.bootErr == "" && slices.Contains(s.boot, name):
 		fact.Blocked = model.Bool(true)
 	case s.configErr != "":
 		unknown(model.KmodBlocked, s.configErr)
+	case s.without != nil && s.config.blocks(name) != s.without.blocks(name):
+		unknown(model.KmodBlocked, localDirUnknown)
 	case s.config.blocks(name):
 		fact.Blocked = model.Bool(true)
 	case s.bootErr != "":
@@ -111,6 +128,8 @@ func (c *collector) collectKmod(ctx context.Context, r model.FactRequest) error 
 	}
 	if s.configErr != "" {
 		unknown(model.KmodBlacklisted, s.configErr)
+	} else if s.without != nil && s.config.blacklist[name] != s.without.blacklist[name] {
+		unknown(model.KmodBlacklisted, localDirUnknown)
 	} else {
 		fact.Blacklisted = model.Bool(s.config.blacklist[name])
 	}
@@ -122,13 +141,17 @@ func (c *collector) collectKmod(ctx context.Context, r model.FactRequest) error 
 	return nil
 }
 
-func matchesModule(list []string, name string) bool {
-	for _, v := range list {
-		if moduleName(v) == name {
-			return true
-		}
+const localDirUnknown = "it depends on a file in " + modprobeLocalDir + ", and whether the installed modprobe reads that directory is not known"
+
+// readsLocalDir reports whether the installed modprobe reads modprobeLocalDir.
+func (c *collector) readsLocalDir() (reads, known bool) {
+	p, ok := c.facts.Pkg["kmod"]
+	if !ok {
+		return false, false
 	}
-	return false
+	major, _, _ := strings.Cut(upstreamVersion(p.Version), ".")
+	n, err := strconv.Atoi(major)
+	return n >= modprobeLocalSince, err == nil
 }
 
 // readModules reads the state that all modules share.
@@ -139,9 +162,10 @@ func (c *collector) readModules(ctx context.Context, s *kmodState) {
 		switch {
 		case err == nil:
 			s.loaded = map[string]bool{}
-			for _, line := range strings.Split(string(data), "\n") {
-				if f := strings.Fields(line); len(f) > 0 {
-					s.loaded[moduleName(f[0])] = true
+			for line := range strings.SplitSeq(string(data), "\n") {
+				word, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+				if name := moduleName(word); s.wanted[name] {
+					s.loaded[name] = true
 				}
 			}
 		case isNotExist(err):
@@ -191,7 +215,11 @@ func (c *collector) readModules(ctx context.Context, s *kmodState) {
 		if s.kernelErr != "" {
 			break
 		}
-		index, err := c.readModuleIndex(ctx, modulesDir+"/"+rel)
+		if ctx.Err() != nil {
+			s.kernelErr = cause(ctx.Err())
+			break
+		}
+		index, err := c.readModuleIndex(ctx, modulesDir+"/"+rel, s.wanted)
 		if err != nil {
 			s.kernelErr = why(err)
 			if isNotExist(err) {
@@ -201,18 +229,24 @@ func (c *collector) readModules(ctx context.Context, s *kmodState) {
 		}
 		s.kernels = append(s.kernels, index)
 	}
-	config, err := c.readModprobeConfig(ctx)
-	if err != nil {
+	reads, known := c.readsLocalDir()
+	var err error
+	if s.config, err = c.readModprobeConfig(ctx, reads || !known); err != nil {
 		s.configErr = why(err)
-	} else {
-		s.config = config
+		return
+	}
+	if there, _, err := c.exists(ctx, modprobeLocalDir); !known && (there || err != nil) {
+		if s.without, err = c.readModprobeConfig(ctx, false); err != nil {
+			s.configErr = why(err)
+		}
 	}
 }
 
 // readModuleIndex reads the lists of built-in and loadable modules of one
 // kernel.
-func (c *collector) readModuleIndex(ctx context.Context, dir string) (moduleIndex, error) {
+func (c *collector) readModuleIndex(ctx context.Context, dir string, wanted map[string]bool) (moduleIndex, error) {
 	var index moduleIndex
+	any := false
 	for _, f := range []struct {
 		name string
 		set  *map[string]bool
@@ -221,26 +255,32 @@ func (c *collector) readModuleIndex(ctx context.Context, dir string) (moduleInde
 		if err != nil {
 			return index, fmt.Errorf("%s/%s: %w", dir, f.name, err)
 		}
-		*f.set = moduleFiles(string(data))
+		found, some := moduleFiles(string(data), wanted)
+		*f.set, any = found, any || some
 	}
-	if len(index.available) == 0 && len(index.builtin) == 0 {
+	if !any {
 		return index, fmt.Errorf("%s: the module index is empty", dir)
 	}
 	return index, nil
 }
 
 // moduleFiles reads the module names from modules.builtin ("kernel/a/b.ko")
-// and modules.dep ("kernel/a/b.ko.xz: kernel/c.ko.xz").
-func moduleFiles(text string) map[string]bool {
-	out := map[string]bool{}
-	for _, line := range strings.Split(text, "\n") {
+// and modules.dep ("kernel/a/b.ko.xz: kernel/c.ko.xz"). It returns those of
+// the wanted ones that are there, and whether the list names any module.
+func moduleFiles(text string, wanted map[string]bool) (found map[string]bool, any bool) {
+	found = map[string]bool{}
+	for line := range strings.SplitSeq(text, "\n") {
 		file, _, _ := strings.Cut(line, ":")
-		name, _, found := strings.Cut(path.Base(strings.TrimSpace(file)), ".ko")
-		if found && name != "" {
-			out[moduleName(name)] = true
+		name, _, isModule := strings.Cut(path.Base(strings.TrimSpace(file)), ".ko")
+		if !isModule || name == "" {
+			continue
+		}
+		any = true
+		if name = moduleName(name); wanted[name] {
+			found[name] = true
 		}
 	}
-	return out
+	return found, any
 }
 
 // modprobeConfig is the part of the modprobe configuration that stops a
@@ -283,9 +323,12 @@ func doesNothing(command string) bool {
 
 // readModprobeConfig reads every *.conf file of the modprobe directories in
 // the order of the file names, whatever directory they are in.
-func (c *collector) readModprobeConfig(ctx context.Context) (*modprobeConfig, error) {
+func (c *collector) readModprobeConfig(ctx context.Context, local bool) (*modprobeConfig, error) {
 	files := map[string]string{} // name -> path
 	for _, dir := range modprobeDirs {
+		if dir == modprobeLocalDir && !local {
+			continue
+		}
 		entries, err := c.readDir(ctx, dir)
 		if err != nil {
 			if isNotExist(err) {
@@ -317,7 +360,7 @@ func (c *collector) readModprobeConfig(ctx context.Context) (*modprobeConfig, er
 	c.prefetch(ctx, paths)
 	config := &modprobeConfig{blacklist: map[string]bool{}}
 	for _, name := range names {
-		data, err := c.readFile(ctx, files[name], DefaultMaxFileBytes)
+		data, err := c.readCounted(ctx, files[name], DefaultMaxFileBytes)
 		if err != nil {
 			if isNotExist(err) || errors.Is(err, errNotRegular) {
 				continue // a link to nothing, or a link to /dev/null

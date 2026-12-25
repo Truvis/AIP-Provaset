@@ -52,14 +52,14 @@ func settingFacts() *model.Facts {
 			"protected-mode": {{Value: "Yes"}},
 			"odd":            {{Value: "maybe"}},
 		}}
-		f.HTTPD = &model.HTTPDFact{Modules: []string{"rewrite_module"}, Directives: model.Settings{
+		f.HTTPD = &model.HTTPDFact{Config: "/srv/web.conf", Modules: []string{"rewrite_module"}, Directives: model.Settings{
 			"rewriterule": {{Value: "^/(.*) /$1", Args: []string{"^/(.*)", "/$1"}, Context: "virtualhost/directory", Block: 7, Blocks: []int{4, 7}}},
 			"directory":   {{Value: "/", Args: []string{"/"}, Block: 2}, {Value: "/srv", Args: []string{"/srv"}, Context: "virtualhost", Block: 7, Blocks: []int{4, 7}}},
 			"virtualhost": {{Value: "*:80", Block: 4}},
 			"proxypass":   {},
 		}}
 		f.PHP = &model.PHPFact{SAPIs: []model.PHPSAPI{
-			{Name: "cli", Version: "8.2", Settings: model.Settings{"memory_limit": {{Value: "-1"}}, "session.upload_progress.enabled": {}}},
+			{Name: "cli", Config: "/etc/php/8.2/cli/php.ini", Version: "8.2", Settings: model.Settings{"memory_limit": {{Value: "-1"}}, "session.upload_progress.enabled": {}}},
 			{Name: "fpm-fcgi", Pool: "www", Version: "8.2", Settings: model.Settings{"memory_limit": {}, "session.upload_progress.enabled": {{Value: "0"}}}},
 		}}
 		f.JSONConf = map[string]model.Settings{"/etc/docker/daemon.json": {"authorization-plugins": {{Value: "opa x", Args: []string{"opa", "x"}}}}}
@@ -308,6 +308,8 @@ func TestSettingEvidence(t *testing.T) {
 		"php.memory_limit (cli 8.2)":                   `[-1]`,
 		"php.memory_limit (fpm-fcgi 8.2 pool www)":     `false`,
 		"httpd.directives.rewriterule":                 `[^/(.*) /$1 [virtualhost/directory]]`,
+		"httpd.config":                                 `/srv/web.conf`,
+		"php.config (cli 8.2)":                         `/etc/php/8.2/cli/php.ini`,
 	}
 	got := map[string]string{}
 	for _, e := range f.Evidence {

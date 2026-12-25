@@ -68,6 +68,9 @@ type collector struct {
 
 	// memo holds the files this collection has read.
 	memo fileMemo
+
+	// spent is what the request that is being served has used up.
+	spent spending
 }
 
 // Collect gathers os and pkg, which are always collected, and every
@@ -154,6 +157,14 @@ func checkCall(caller string, ctx context.Context, t Transport, reqs []model.Fac
 func (c *collector) serve(caller string, ctx context.Context, reqs []model.FactRequest) error {
 	unique, conflict := dedupeRequests(reqs)
 	for _, r := range unique {
+		if r.Fact == model.FactKmod {
+			if c.kmods.wanted == nil {
+				c.kmods.wanted = map[string]bool{}
+			}
+			c.kmods.wanted[moduleName(r.Name)] = true
+		}
+	}
+	for _, r := range unique {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("%s: %w", caller, err)
 		}
@@ -205,6 +216,7 @@ func (c *collector) collectOne(ctx context.Context, r model.FactRequest) error {
 	if err := validateServed(r); err != nil {
 		return err
 	}
+	c.spent = spending{}
 	switch r.Fact {
 	case model.FactUnit:
 		return c.collectUnit(ctx, r)

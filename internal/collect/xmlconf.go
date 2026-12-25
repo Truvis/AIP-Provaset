@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -25,15 +26,27 @@ const (
 
 // xmlNode is one element. Its number is its place in the document.
 type xmlNode struct {
-	name    string
-	number  int
-	parents []int  // numbers of the elements around it, the outermost first
-	path    string // names of these elements and its own, joined by "/"
-	attrs   []xml.Attr
-	text    strings.Builder
-	leaf    bool // no element inside
-	parent  *xmlNode
-	params  map[string]string // text of the simple elements right inside
+	name   string
+	number int
+	attrs  []xml.Attr
+	text   strings.Builder
+	leaf   bool // no element inside
+	parent *xmlNode
+	params map[string]string // text of the simple elements right inside
+}
+
+// place returns the names of the elements around an element and its own,
+// joined by "/", and their numbers. It is worked out for the elements that are
+// returned and not kept for each: the names can be as long as the file.
+func (n *xmlNode) place() (path string, blocks []int) {
+	var names []string
+	for e := n; e != nil; e = e.parent {
+		names = append(names, printable(e.name, maxContextLen))
+		blocks = append(blocks, e.number)
+	}
+	slices.Reverse(names)
+	slices.Reverse(blocks)
+	return strings.Join(names, "/"), blocks
 }
 
 func (n *xmlNode) attr(name string, fold bool) (string, bool) {
@@ -82,12 +95,10 @@ func parseXML(text string) ([]*xmlNode, error) {
 			if len(stack) >= maxXMLDepth || len(nodes) >= maxXMLElements {
 				return nil, fmt.Errorf("the XML document is too large: %w", errConfSyntax)
 			}
-			n := &xmlNode{name: t.Name.Local, number: len(nodes) + 1, path: t.Name.Local, attrs: t.Attr, leaf: true}
+			n := &xmlNode{name: t.Name.Local, number: len(nodes) + 1, attrs: t.Attr, leaf: true}
 			if len(stack) > 0 {
 				n.parent = stack[len(stack)-1]
 				n.parent.leaf = false
-				n.parents = append(append([]int{}, n.parent.parents...), n.parent.number)
-				n.path = n.parent.path + "/" + n.name
 			}
 			nodes = append(nodes, n)
 			stack = append(stack, n)
@@ -109,8 +120,8 @@ func parseXML(text string) ([]*xmlNode, error) {
 
 // placeOf returns a setting that belongs to an element.
 func placeOf(n *xmlNode, value string) model.Setting {
-	return model.Setting{Value: value, Args: []string{value}, Context: n.path, Block: n.number,
-		Blocks: append(append([]int{}, n.parents...), n.number)}
+	path, blocks := n.place()
+	return model.Setting{Value: value, Args: []string{value}, Context: path, Block: n.number, Blocks: blocks}
 }
 
 // answerXML finds the places of every key.
@@ -131,6 +142,9 @@ func answerXML(nodes []*xmlNode, keys []string, fold bool, placeholder *regexp.R
 	same := func(a, b string) bool { return a == b || fold && strings.EqualFold(a, b) }
 	for _, key := range keys {
 		add := func(n *xmlNode, value string) {
+			if len(out.places[key]) > maxSettingPlaces {
+				return // more than a request may return, see cleanPlaces
+			}
 			if placeholder != nil && placeholder.MatchString(value) {
 				out.setUnknown(key, "its value is filled in when the program starts")
 				return
@@ -198,7 +212,7 @@ func pairUp(nodes []*xmlNode) {
 }
 
 func (c *collector) readXML(ctx context.Context, path string) ([]*xmlNode, error) {
-	data, err := c.readFile(ctx, path, DefaultMaxFileBytes)
+	data, err := c.readCounted(ctx, path, DefaultMaxFileBytes)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -218,24 +232,23 @@ var tomcatProgram = program{names: []string{"java", "jsvc"}}
 // property.
 var placeholderRE = regexp.MustCompile(`\$\{[^}]*\}|%\{[^}]*\}`)
 
-// readTomcatXML reads server.xml, context.xml or web.xml of a Tomcat. When a
-// Tomcat runs, the file must be in its configuration directory.
+// readTomcatXML reads server.xml, context.xml or web.xml of a Tomcat. The file
+// must be in the configuration directory of every Tomcat that runs: a second
+// one with a directory of its own can have what this one does not.
 func readTomcatXML(ctx context.Context, c *collector, path string, keys []string) (*confAnswer, error) {
 	launches, err := c.launches(ctx, tomcatProgram)
 	if err != nil {
 		return nil, err
 	}
+	// The files of an application belong to it, whatever Tomcat serves it.
+	ofApplication := strings.Contains(path, "/WEB-INF/") || strings.Contains(path, "/META-INF/")
 	base := path[:strings.LastIndexByte(path, '/')]
-	running, mine := "", false
 	for _, l := range launches {
-		if dir := javaProperty(l.argv, "catalina.base"); dir != "" {
-			running = dir
-			mine = mine || c.sameFile(ctx, dir+"/conf", base) || c.sameFile(ctx, dir, base) ||
-				strings.Contains(path, "/WEB-INF/") || strings.Contains(path, "/META-INF/")
+		dir := javaProperty(l.argv, "catalina.base")
+		if dir == "" || ofApplication || c.sameFile(ctx, dir+"/conf", base) || c.sameFile(ctx, dir, base) {
+			continue
 		}
-	}
-	if running != "" && !mine {
-		return nil, fmt.Errorf("the running Tomcat reads its configuration from %s/conf: %w", printable(running, 100), errConfSyntax)
+		return nil, fmt.Errorf("a running Tomcat reads its configuration from %s/conf: %w", printable(dir, 100), errConfSyntax)
 	}
 	nodes, err := c.readXML(ctx, path)
 	if err != nil {
@@ -273,8 +286,12 @@ var tomcatHomes = []string{
 	"/usr/share/tomcat*", "/usr/local/tomcat*", "/opt/tomcat*", "/opt/apache-tomcat*", "/usr/local/apache-tomcat*", "/srv/tomcat*",
 }
 
-// maxCatalinaJar caps catalina.jar, which has about 2 MB.
-const maxCatalinaJar = 32 << 20
+// Limits on catalina.jar, which has about 2 MB and 1,500 entries. The list of
+// entries is built before any of them is looked at.
+const (
+	maxCatalinaJar     = 8 << 20
+	maxCatalinaEntries = 50000
+)
 
 const serverInfoFile = "org/apache/catalina/util/ServerInfo.properties"
 
@@ -358,22 +375,29 @@ func (c *collector) catalinaVersion(ctx context.Context, jar string) (string, er
 	if err != nil {
 		return "", errors.New("not a jar file")
 	}
+	if len(z.File) > maxCatalinaEntries {
+		return "", fmt.Errorf("the jar file has more than %d entries", maxCatalinaEntries)
+	}
 	for _, f := range z.File {
-		if f.Name != serverInfoFile {
-			continue
+		if f.Name == serverInfoFile {
+			return serverNumber(f) // the first entry with a name is the one Java finds
 		}
-		r, err := f.Open()
-		if err != nil {
-			return "", errors.New("the jar file is damaged")
-		}
-		defer r.Close()
-		text, err := io.ReadAll(io.LimitReader(r, 64<<10))
-		if err != nil {
-			return "", errors.New("the jar file is damaged")
-		}
-		if m := serverNumberRE.FindStringSubmatch(string(text)); m != nil {
-			return m[1] + m[2], nil
-		}
+	}
+	return "", errors.New("the jar file does not tell a version")
+}
+
+func serverNumber(f *zip.File) (string, error) {
+	r, err := f.Open()
+	if err != nil {
+		return "", errors.New("the jar file is damaged")
+	}
+	defer r.Close()
+	text, err := io.ReadAll(io.LimitReader(r, 64<<10))
+	if err != nil {
+		return "", errors.New("the jar file is damaged")
+	}
+	if m := serverNumberRE.FindStringSubmatch(string(text)); m != nil {
+		return m[1] + m[2], nil
 	}
 	return "", errors.New("the jar file does not tell a version")
 }
@@ -400,7 +424,24 @@ func readMagickPolicy(ctx context.Context, c *collector, path string, keys []str
 			return nil, fmt.Errorf("%s includes another policy file: %w", path, errConfSyntax)
 		}
 	}
-	return answerXML(nodes, keys, true, nil), nil
+	out := answerXML(nodes, keys, true, nil)
+	// A policy can hold a password: the one that protects a distributed cache
+	// is the value of the policy with the name shared-secret.
+	secret := map[int]bool{}
+	for _, n := range nodes {
+		if name, _ := n.attr("name", true); namesSecret(name) {
+			secret[n.number] = true
+		}
+	}
+	for key, places := range out.places {
+		if _, attribute, _ := strings.Cut(strings.ToLower(key), "@"); attribute != "value" && attribute != "pattern" {
+			continue
+		}
+		for i := range places {
+			places[i].Redacted = places[i].Redacted || secret[places[i].Block]
+		}
+	}
+	return out, nil
 }
 
 // plainMagickXML removes what ImageMagick skips: comments, up to the first

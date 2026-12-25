@@ -178,9 +178,9 @@ type KernelFact  struct { Release, Package, PackageVersion string; NewerInstalle
 type KmodFact    struct { Loaded, Builtin, Available, Blocked, Blacklisted *bool }   // Field(name) *bool; KmodFields() []string
 type Setting     struct { Value string; Args []string; Context string; Block int; Blocks []int; Redacted bool }
 type Settings    map[string][]Setting                                      // by asked key; empty list = not set, no entry = not asked for
-type HTTPDFact   struct { Version string; Modules []string; Directives Settings }
+type HTTPDFact   struct { Config, Version string; Modules []string; Directives Settings }   // Config: the main file that was read, not for expressions
 type PHPFact     struct { SAPIs []PHPSAPI }
-type PHPSAPI     struct { Name, Pool, Version string; Settings Settings }
+type PHPSAPI     struct { Name, Pool, Version, Config string; Settings Settings }
 // Facts.Ini, Directives, XMLConf, JSONConf and YAMLConf are map[string]Settings by path.
 func (*Facts) ConfByFact(fact string) map[string]Settings
 type UnknownFact struct { Path, Reason string }
@@ -653,6 +653,7 @@ type Options struct {
     Strict           bool
     Concurrency      int                  // 0 means 4
     TargetTimeout    time.Duration        // 0 means 15 minutes
+    Started          func(target string)  // called when the work on a target begins, from several goroutines
     Open             collect.OpenOptions  // Open.Warn is ignored, Warn is used
     ProbeInsecureTLS bool
     Warn             io.Writer            // one line per warning, safe for concurrent targets

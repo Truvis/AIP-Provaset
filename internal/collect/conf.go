@@ -20,6 +20,10 @@ const (
 	maxSettingPlaces = 2000
 	maxSettingLen    = 16 << 10
 	maxSettingArgs   = 1000
+	// maxSettingBytes bounds all places of one setting together.
+	maxSettingBytes = 1 << 20
+	// maxContextLen is what is kept of the place where a setting stands.
+	maxContextLen = 256
 )
 
 // errConfSyntax marks a file that the program itself would refuse, or that the
@@ -41,7 +45,16 @@ func newConfAnswer() *confAnswer {
 	return &confAnswer{places: map[string][]model.Setting{}, unknown: map[string]string{}}
 }
 
-func (a *confAnswer) add(key string, s model.Setting) { a.places[key] = append(a.places[key], s) }
+func (a *confAnswer) add(key string, s model.Setting) { a.places[key] = addPlace(a.places[key], s) }
+
+// addPlace adds a place to a list. It keeps one more than a request may
+// return, which is enough for cleanPlaces to see that there are too many.
+func addPlace(list []model.Setting, s model.Setting) []model.Setting {
+	if len(list) > maxSettingPlaces {
+		return list
+	}
+	return append(list, s)
+}
 
 // setUnknown keeps the first reason.
 func (a *confAnswer) setUnknown(key, reason string) {
@@ -152,8 +165,9 @@ func cleanPlaces(key string, places []model.Setting) ([]model.Setting, string) {
 	}
 	out := make([]model.Setting, 0, len(places))
 	secret := model.SecretSetting(key)
+	total := 0
 	for _, p := range places {
-		p.Context = printable(p.Context, 256)
+		p.Context = printable(p.Context, maxContextLen)
 		if p.Redacted || secret && (p.Value != "" || len(p.Args) > 0) {
 			p.Value, p.Args, p.Redacted = "", nil, true
 			out = append(out, p)
@@ -161,6 +175,9 @@ func cleanPlaces(key string, places []model.Setting) ([]model.Setting, string) {
 		}
 		if len(p.Value) > maxSettingLen || len(p.Args) > maxSettingArgs {
 			return nil, "its value is longer than this engine reads"
+		}
+		if total += len(p.Value); total > maxSettingBytes {
+			return nil, "its values are longer than this engine reads"
 		}
 		if !utf8.ValidString(p.Value) || strings.ContainsRune(p.Value, 0) {
 			return nil, "its value is not text"
@@ -185,11 +202,16 @@ func redactUserInfo(s string) string {
 
 // A value can hold a secret although its key names none: a connection string,
 // the command line of a helper program, a table written into the setting. The
-// expressions below find the secret, and the rest of the value stays.
+// expressions below find the secret, and the rest of the value stays. They are
+// in this order: what a form of text says, whatever the program, and then what
+// only one program means by it.
 var (
 	// secretPairRE matches password=x in "addr=db,password=x" and token=x in
 	// the query of a URL.
-	secretPairRE = regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:pass|passwd|password|passphrase|pwd|secret|token|apikey|api_key|api-key))=("[^"]*"|'[^']*'|[^\s,;&"']+)`)
+	secretPairRE = regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:pass|passwd|password|passphrase|pwd|secret|token|credentials?|(?:api|access|account|client|encryption|private|shared|signing)[._-]?key))=("[^"]*"|'[^']*'|[^\s,;&"']+)`)
+	// secretMemberRE matches "token": "x" in JSON and in the dictionaries of
+	// Python. Whether the name is one of a secret is asked afterwards.
+	secretMemberRE = regexp.MustCompile(`(?:"([^"\\]{1,100})"|'([^'\\]{1,100})')(\s*:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,}\]"']+)`)
 	// placeholdersRE matches a value that is filled in later and is no secret:
 	// "$1" and "%{QUERY_STRING}" in a rewrite rule, a group in its pattern.
 	placeholdersRE = regexp.MustCompile(`^(?:[$%][0-9]|[$%]\{[^{}]*\}|\([^()]*\))+$`)
@@ -198,23 +220,58 @@ var (
 	queryAuthRE = regexp.MustCompile(`(?i)([?&]auth(?:\[[^\]]*\])?=)[^&\s"']+`)
 	// optionRE matches "--password x" and "-password x".
 	optionRE = regexp.MustCompile(`(?i)(^|\s)(--?[a-z0-9_-]*(?:pass|passwd|password|passphrase|secret|token|apikey|api-key))(\s+)("[^"]*"|'[^']*'|[^\s"'-][^\s"']*)`)
+	// dsnRE matches the address of a database without "://", as the Go
+	// programs write it: "user:password@tcp(host:3306)/name".
+	dsnRE = regexp.MustCompile(`[^\s:/@"'(),;=]+:[^\s"']*@([a-zA-Z0-9]*\()`)
+	// userAtRE matches "user:password@host".
+	userAtRE = regexp.MustCompile(`(^|[\s"'=,;(])[^\s:/@"'=,;()]+:[^\s@"'/]+@([A-Za-z0-9\[])`)
+	// schemeRE matches the content of an Authorization header, whatever the
+	// name of the header is.
+	schemeRE = regexp.MustCompile(`(?i)\b(bearer|basic|digest|negotiate|apikey)(\s+)([A-Za-z0-9+/=._~-]{4,})`)
 	// loginRE matches "login=user:password" of a cache_peer line in
 	// squid.conf. A login without a colon is a word such as PASSTHRU.
 	loginRE = regexp.MustCompile(`(?i)\b(login)=[^\s:]*:\S+`)
 	// helperOptionRE matches "-w x", the bind password of the LDAP helpers
 	// of Squid.
 	helperOptionRE = regexp.MustCompile(`(^|\s)(-w)(\s*)([^\s]+)`)
-	// tableRE matches the tables of Postfix that stand in the parameter
-	// itself: "static:user:password" and "inline:{host=user:password}".
-	tableRE = regexp.MustCompile(`(?s)\b(?:(static):\S+|(inline):\s*(?:\{.*\}|\S+))`)
+	// staticRE and inlineRE match the tables of Postfix that stand in the
+	// parameter itself: "static:user:password" and "inline:{host=user:pw}".
+	// "static:" is also used for plain answers such as "static:reject".
+	staticRE = regexp.MustCompile(`\b(static):\S+`)
+	inlineRE = regexp.MustCompile(`(?s)\b(inline):\s*(?:\{.*\}|\S+)`)
 )
 
-// helperDirectives start a helper program with options.
-var helperDirectives = map[string]bool{"auth_param": true, "external_acl_type": true}
+// squidHelper reports whether a directive of Squid starts a helper program
+// with options.
+func squidHelper(name string) bool {
+	return name == "auth_param" || name == "external_acl_type" || strings.HasSuffix(name, "_program")
+}
+
+// commandRE matches the names of settings whose value is a command line: "add
+// user script" and "preexec" of Samba, url_rewrite_program of Squid,
+// mailbox_command of Postfix, sendmail_path of PHP.
+var commandRE = regexp.MustCompile(`(?i)(script|command|program|exec|action|sendmail_path)$`)
+
+// isCommand reports whether the value of a setting is a command line. The
+// commands of Redis are none.
+func isCommand(key string) bool {
+	return commandRE.MatchString(key) && !strings.EqualFold(key, "rename-command")
+}
 
 // scrub removes credentials from inside a value and its parts.
 func scrub(key string, p model.Setting) model.Setting {
+	before := p.Value
 	p.Value = scrubText(key, p.Value)
+	if p.Args == nil {
+		return p
+	}
+	if isCommand(key) {
+		// The words of a command only make sense one after the other.
+		if p.Value != before {
+			p.Args = append([]string{}, strings.Fields(p.Value)...)
+		}
+		return p
+	}
 	args := append([]string(nil), p.Args...)
 	for i, a := range args {
 		args[i] = scrubText(key, a)
@@ -223,9 +280,7 @@ func scrub(key string, p model.Setting) model.Setting {
 			args[i] = Redacted
 		}
 	}
-	if p.Args != nil {
-		p.Args = args
-	}
+	p.Args = args
 	return p
 }
 
@@ -240,20 +295,77 @@ func scrubPairs(s string) string {
 	})
 }
 
+func scrubMembers(s string) string {
+	return secretMemberRE.ReplaceAllStringFunc(s, func(m string) string {
+		g := secretMemberRE.FindStringSubmatch(m)
+		if !namesSecret(g[1] + g[2]) {
+			return m
+		}
+		return m[:len(m)-len(g[4])] + `"` + Redacted + `"`
+	})
+}
+
 func scrubText(key, s string) string {
+	name := strings.ToLower(key)
 	s = redactUserInfo(s)
 	s = scrubPairs(s)
+	s = scrubMembers(s)
 	s = queryAuthRE.ReplaceAllString(s, "${1}"+Redacted)
 	s = optionRE.ReplaceAllString(s, "${1}${2}${3}"+Redacted)
+	s = dsnRE.ReplaceAllString(s, Redacted+"@${1}")
+	s = userAtRE.ReplaceAllString(s, "${1}"+Redacted+"@${2}")
+	if name != "auth_param" { // "auth_param basic program /x" names a scheme and no credential
+		s = schemeRE.ReplaceAllString(s, "${1}${2}"+Redacted)
+	}
 	s = loginRE.ReplaceAllString(s, "${1}="+Redacted)
-	name := strings.ToLower(key)
-	if helperDirectives[name] {
+	if squidHelper(name) {
 		s = helperOptionRE.ReplaceAllString(s, "${1}${2}${3}"+Redacted)
 	}
+	s = inlineRE.ReplaceAllString(s, "${1}:"+Redacted)
 	if strings.Contains(name, "passw") || strings.Contains(name, "secret") {
-		s = tableRE.ReplaceAllString(s, "${1}${2}:"+Redacted)
+		s = staticRE.ReplaceAllString(s, "${1}:"+Redacted)
+	}
+	if isCommand(name) {
+		s = scrubCommand(s)
 	}
 	return s
+}
+
+var (
+	wordRE = regexp.MustCompile(`\S+`)
+	// attachedRE matches an option with its argument in one word, "-pSECRET"
+	// and "-apSECRET" of ssmtp.
+	attachedRE = regexp.MustCompile(`^(-(?:a[up]|[apuwPUW]))\S{2,}$`)
+)
+
+// scrubCommand removes what may be a credential from a command line of a
+// program nobody knows. "-p x" can be a port, a directory or a password, so
+// the argument of an option with one letter goes, unless it is a path or a
+// variable. The program, its other words and the names of all options stay.
+func scrubCommand(s string) string {
+	n, before := 0, ""
+	return wordRE.ReplaceAllStringFunc(s, func(word string) string {
+		n++
+		prev := before
+		before = word
+		plain := strings.Trim(word, `"'`)
+		switch {
+		case n == 1 || plain == Redacted || plain == "":
+			return word
+		case plain[0] == '-':
+			if m := attachedRE.FindStringSubmatch(plain); m != nil {
+				return m[1] + Redacted
+			}
+			return word
+		case strings.IndexByte("/%$", plain[0]) >= 0:
+			return word
+		case len(prev) == 2 && prev[0] == '-' && prev[1] != '-':
+			return Redacted
+		case strings.HasPrefix(prev, "--") && strings.Contains(plain, ":"):
+			return Redacted
+		}
+		return word
+	})
 }
 
 // switchWords are words that some programs read as on or off.
@@ -279,7 +391,7 @@ func wordSet(words ...string) map[string]bool {
 
 // readText reads a configuration file and checks that it is text.
 func (c *collector) readText(ctx context.Context, p string) (string, error) {
-	data, err := c.readFile(ctx, p, DefaultMaxFileBytes)
+	data, err := c.readCounted(ctx, p, DefaultMaxFileBytes)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", p, err)
 	}

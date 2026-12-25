@@ -255,12 +255,55 @@ func TestKmod(t *testing.T) {
 		t.Errorf("modprobe was run %d times", n)
 	}
 
-	// The boot argument blocks on its own.
-	tr = liveModules(t, nil)
-	tr.overlay["/proc/cmdline"] = "module_blacklist=esp4,algif-aead\n"
-	facts = collectOK(t, tr, kmodReq("algif_aead"), kmodReq("esp6"))
-	if !*facts.Kmod["algif_aead"].Blocked || *facts.Kmod["esp6"].Blocked {
-		t.Errorf("module_blacklist: %v", facts.Kmod)
+	// The boot argument blocks on its own. It is one string in the kernel: the
+	// last one replaces the others, and a name is compared byte by byte with
+	// the one the module has, which is written with "_" (blacklisted() in
+	// kernel/module/main.c of 6.1).
+	for line, want := range map[string]string{
+		"module_blacklist=esp4,algif_aead":                     "algif_aead",
+		"module-blacklist=esp6":                                "esp6",
+		"module_blacklist=algif_aead module_blacklist=esp6":    "esp6",
+		"module_blacklist=algif_aead module_blacklist=":        "",
+		"module_blacklist=algif-aead,esp6x":                    "",
+		"initcall_blacklist=esp6 initcall_blacklist=esp6_init": "",
+	} {
+		tr = liveModules(t, nil)
+		tr.overlay["/proc/cmdline"] = line + "\n"
+		facts = collectOK(t, tr, kmodReq("algif_aead"), kmodReq("esp6"))
+		for _, name := range []string{"algif_aead", "esp6"} {
+			if got := *facts.Kmod[name].Blocked; got != (name == want) {
+				t.Errorf("%s: %s blocked=%v", line, name, got)
+			}
+		}
+	}
+}
+
+// kmod reads /usr/local/lib/modprobe.d since version 29. On Rocky Linux 9 and
+// Debian 11, which have 28, "modprobe -c" showed no line of a file there.
+func TestModprobeLocalDirectory(t *testing.T) {
+	const local = "/usr/local/lib/modprobe.d/cis.conf"
+	for _, c := range []struct {
+		name, kmod string
+		files      map[string]string
+		want       string // of esp6: blocked and blacklisted
+	}{
+		{"Debian 12", "kmod=30+20221128-1", map[string]string{local: "install esp6 /bin/false\nblacklist esp6\n"}, "true true"},
+		{"Ubuntu 22.04", "kmod=29-1ubuntu1", map[string]string{local: "install esp6 /bin/false\n"}, "true false"},
+		{"Debian 11", "kmod=28-1", map[string]string{local: "install esp6 /bin/false\nblacklist esp6\n"}, "false false"},
+		{"Debian 11 and a file it does read", "kmod=28-1", map[string]string{"/etc/modprobe.d/cis.conf": "install esp6 /bin/false\n"}, "true false"},
+		{"Debian 11, the file hides nothing", "kmod=28-1", map[string]string{local: "options x y=1\n", "/usr/lib/modprobe.d/cis.conf": "install esp6 /bin/false\n"}, "true false"},
+		{"no kmod in the package list", "", map[string]string{local: "install esp6 /bin/false\nblacklist esp6\n"}, "unknown unknown"},
+		{"no kmod, and the file says nothing about the module", "", map[string]string{local: "install esp4 /bin/false\n"}, "false false"},
+		{"no kmod, and another file says the same", "", map[string]string{local: "install esp6 /bin/false\n", "/etc/modprobe.d/a.conf": "install esp6 /bin/true\n"}, "true false"},
+	} {
+		files := moduleTree(c.files)
+		if c.kmod != "" {
+			files["/var/lib/dpkg/status"] = dpkgEntries(c.kmod)
+		}
+		facts := collectOK(t, openTree(t, writeTree(t, files)), kmodReq("esp6"))
+		if m := facts.Kmod["esp6"]; boolText(m.Blocked)+" "+boolText(m.Blacklisted) != c.want {
+			t.Errorf("%s: blocked=%s blacklisted=%s, want %s", c.name, boolText(m.Blocked), boolText(m.Blacklisted), c.want)
+		}
 	}
 }
 
@@ -337,6 +380,7 @@ func TestModprobeOracle(t *testing.T) {
 	blocked, aliasOff := 0, 0
 	for i, c := range cases {
 		files := baseSystem(c.Files)
+		files["/var/lib/dpkg/status"] = dpkgEntries("kmod=30+20221128-1") // the version that was asked
 		tr := openTree(t, writeTree(t, files))
 		var reqs []model.FactRequest
 		for name := range c.Modprobe {

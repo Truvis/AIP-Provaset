@@ -217,8 +217,10 @@ func TestTomcatRunsElsewhere(t *testing.T) {
 	}
 	wantKnown(t, run(), "xmlconf."+serverXML)
 	wantKnown(t, run("/var/lib/tomcat10"), "xmlconf."+serverXML)
-	wantKnown(t, run("/srv/other", "/var/lib/tomcat10"), "xmlconf."+serverXML)
 	wantUnknown(t, run("/srv/other"), "xmlconf."+serverXML, "/srv/other/conf")
+	// A second Tomcat can have the connector that this file does not have.
+	wantUnknown(t, run("/srv/other", "/var/lib/tomcat10"), "xmlconf."+serverXML, "/srv/other/conf")
+	wantUnknown(t, run("/var/lib/tomcat10", "/srv/other"), "xmlconf."+serverXML, "/srv/other/conf")
 }
 
 func catalinaJar(t *testing.T, number string) string {

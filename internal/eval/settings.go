@@ -649,6 +649,10 @@ func (s *session) settingEvidence(r factRef, add func(path string, value any)) {
 			add("httpd.modules", capList(f.HTTPD.Modules))
 		case "directives":
 			places(model.UnknownHTTPDDirective(field), f.HTTPD.Directives)
+			// Which file was read: a server can be started with another one.
+			if f.HTTPD.Config != "" {
+				add("httpd.config", f.HTTPD.Config)
+			}
 		}
 	case model.FactPHP:
 		if f.PHP == nil || r.settingKey() == "" {
@@ -663,6 +667,9 @@ func (s *session) settingEvidence(r factRef, add func(path string, value any)) {
 				name += " pool " + sapi.Pool
 			}
 			places("php."+r.settingKey()+" ("+name+")", sapi.Settings)
+			if sapi.Config != "" {
+				add("php.config ("+name+")", sapi.Config)
+			}
 		}
 	default:
 		if settings, ok := f.ConfByFact(r.fact)[key]; ok {

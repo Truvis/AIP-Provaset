@@ -332,8 +332,11 @@ Both helpers force you to write the default down. Take it from the documentation
 Rules that protect against a wrong "not exposed":
 
 - A key that is read and not listed in `keys` is a lint error. At run time it is unknown, never "not set".
-- A setting that names a secret (`requirepass`, `password`, `Connector@secret`) tells whether it is set. Its value is never collected, and an expression that reads it is unknown. A secret inside another value (`addr=db,password=x`, `login=user:x`, `static:user:x`, the user information of a URL) is replaced by `<redacted>`, and the rest of the value can be read. Do not compare such a value as a whole.
+- A setting that names a secret (`requirepass`, `password`, `Connector@secret`) tells whether it is set. Its value is never collected, and an expression that reads it is unknown. A secret inside another value (`addr=db,password=x`, `login=user:x`, `static:user:x`, the user information of a URL) is replaced by `<redacted>`, and the rest of the value can be read. Do not compare such a value as a whole. In the command line of a program (`add user script`, `sendmail_path`, `url_rewrite_program`) the argument of an option with one letter is removed too, because nobody can tell a port from a password. A variable whose name says that it holds a secret is not filled in.
 - When an option on the command line, a variable or another file can replace a setting, the engine works it out or reports the setting as unknown with the reason. It looks at the systemd unit with its drop-ins and environment files, at init scripts, and on a live target at the running processes.
+- One fact describes one server. Two starts with different configuration files, or a second instance with a file of its own, make it unknown.
+- Every account can start a process with the name of a server and a file of its own. Such a process can make a fact unknown and cannot put its file in the place of the one the service reads. A process counts in full when it runs as the account of process 1: root on a machine, the account of the image in a container. The evidence of a finding from `httpd` or `php` names the file that was read.
+- A file that is small and stands for a lot (variables that hold others, a file that is included many times) makes the fact unknown: at most 16 MB of text are parsed and 4 MB of values put together for one request.
 - When the main file does not exist, the fact is unknown, because the program is not set up or reads another file. `daemon.json` of Docker is the exception: most hosts have none.
 - `has(...)` cannot be used on settings. Use `in`.
 
@@ -362,8 +365,9 @@ One kernel module.
  "expr": "kmod_usable(\"nf_tables\") && sysctl[\"user.max_user_namespaces\"] != \"0\""}
 ```
 
-`blocked` is true when modprobe is told to run `/bin/true` or `/bin/false` in place of the module (an `install` line, the first match counts), or when the boot argument `module_blacklist` names it. `blacklisted` is a `blacklist` line. That line only stops loading by an alias, such as a device or protocol number. Whoever makes the kernel ask for the module by name still gets it, so never treat `blacklisted` as a mitigation on its own.
+`blocked` is true when modprobe is told to run `/bin/true` or `/bin/false` in place of the module (an `install` line, the first match counts), or when the boot argument `module_blacklist` names it, as the kernel reads it: only the last such argument counts, and the name must be written with `_`. `blacklisted` is a `blacklist` line. That line only stops loading by an alias, such as a device or protocol number. Whoever makes the kernel ask for the module by name still gets it, so never treat `blacklisted` as a mitigation on its own.
 
+- modprobe reads `/usr/local/lib/modprobe.d` since kmod 29. On a system with an older one (Red Hat Enterprise Linux 9, Debian 11) a file there does nothing and is not counted. When the version is not known and only such a file blocks the module, `blocked` is unknown.
 - Limits: a module that is blocked because one of its dependencies is, `alias x off` and `kernel.modules_disabled` are not seen: `blocked` is then false. Offline `loaded` is unknown, a boot argument is not seen, and `builtin` and `available` are known only when all installed kernels agree. In a container `/lib/modules` is usually missing, and `builtin` and `available` are unknown.
 - Without root: everything.
 
@@ -377,9 +381,9 @@ Formats: `samba` (`smb.conf`), `grafana` (`grafana.ini`), `airflow` (`airflow.cf
  "expr": "ini[\"/etc/samba/smb.conf\"][\"*/vfs objects\"].exists(s, \"fruit\" in s.args && !ini[\"/etc/samba/smb.conf\"][\"*/fruit:metadata\"].exists(m, m.block == s.block && m.value == \"stream\"))"}
 ```
 
-- `samba`: names ignore case and white space, and other names of a parameter count (`public` is `guest ok`, `writeable = yes` is `read only = no`). A share has the value it sets, else the one `[global]` set before the share begins. Ask for `*/key` to see shares and `[global]` together. A domain controller has other defaults: `vfs objects` is then `dfs_samba4 acl_xattr`. Unknown: registry configuration, `include` with a `%` variable, `copy`. Shares that users make with `net usershare` are not seen.
+- `samba`: names ignore case and white space, and other names of a parameter count (`public` is `guest ok`, `writeable = yes` is `read only = no`). A share has the value it sets, else the one `[global]` set before the share begins. Ask for `*/key` to see shares and `[global]` together. A domain controller has other defaults: `vfs objects` is then `dfs_samba4 acl_xattr`. Unknown: registry configuration, `include` with a `%` variable, `copy`, another file in `SMB_CONF_PATH`. When accounts have made shares with `net usershare`, or the directory of these shares cannot be listed, every key for all sections (`*/key`) is unknown.
 - `grafana`: the variable `GF_SECTION_KEY` goes before the file, and `cfg:section.key=value` on the command line before both. An empty value counts as not set. A value with `${...}` or `$__file{...}` is unknown.
-- `airflow`: the variable `AIRFLOW__SECTION__KEY` goes before the file. A key that is taken from a command or a secrets backend is unknown.
+- `airflow`: the variable `AIRFLOW__SECTION__KEY` goes before the file. When `AIRFLOW_CONFIG` or `AIRFLOW_HOME` names another file, the fact is unknown. A key that is taken from a command or a secrets backend is unknown.
 - Without root: `smb.conf` can be read. `grafana.ini` is 0640 and unknown. The environment of a process belongs to its owner, so Grafana and Airflow are unknown when no unit tells how they start, as in a container.
 
 #### directives
@@ -392,9 +396,9 @@ Formats: `redis` (also for Valkey), `postfix` (`main.cf`), `squid`. A key is the
  "expr": "setting(directives[\"/etc/postfix/main.cf\"][\"smtpd_forbid_bare_newline\"], \"no\") == \"no\""}
 ```
 
-- `redis`: the last line counts, except for `user`, `rename-command`, `save`, `loadmodule` and `client-output-buffer-limit`, which add up. Older names (`slave-read-only`) and newer ones are the same key. Passwords and hashes in `user` lines and the new name in `rename-command` are replaced by `<redacted>`; an empty new name stays, because it switches the command off. With `aclfile`, the key `user` comes from that file. Without a line for `default`, the user `default` may do everything without a password. Redis writes over its command line, so it is unknown when no systemd unit started it, as in the official container image. In a test container, set `set-proc-title no` or run systemd.
+- `redis`: the last line counts, except for `user`, `rename-command`, `save`, `loadmodule` and `client-output-buffer-limit`, which add up. Older names (`slave-read-only`) and newer ones are the same key. Passwords and hashes in `user` lines the new name in `rename-command`, the password of a `sentinel` line and the arguments of a module are replaced by `<redacted>`; an empty new name stays, because it switches the command off. With `aclfile`, the key `user` comes from that file. Without a line for `default`, the user `default` may do everything without a password. Redis writes over its command line, so it is unknown when no systemd unit started it, as in the official container image. In a test container, set `set-proc-title no` or run systemd. It is also unknown when more servers run than units start, and when a unit made from `redis-server@.service` is there.
 - `postfix`: the last line counts, `$name` is filled in when `main.cf` sets that name, else the setting is unknown. A service in `master.cf` can replace a parameter with `-o`: such a place has the service as its context, for example `submission/inet`, and `setting()` is unknown when it differs from `main.cf`.
-- `squid`: for a directive that takes `on` or `off` the last line counts. Every other directive is returned with all its lines, in order. Anything inside `if ... endif` or with a macro is unknown.
+- `squid`: other names of a directive count (`udp_port` is `icp_port`, `redirect_program` is `url_rewrite_program`). For a directive that takes `on` or `off` the last line counts. Every other directive is returned with all its lines, in order. Anything inside `if ... endif` or with a macro is unknown.
 - Without root: `main.cf` can be read. `redis.conf` is 0640 on Debian and on the Red Hat family, `squid.conf` on the Red Hat family. They are unknown.
 
 #### httpd
@@ -410,7 +414,7 @@ A section is an entry of its own, so `Require all denied` for the root directory
 
 - `IfModule`, `IfDefine`, `IfVersion` and `IfFile` are decided the way the server does while it reads its files. When one cannot be decided, every asked directive inside it is unknown. The same holds inside a `<Macro>`. A file with a `<Perl>` section makes the fact unknown.
 - Every place is returned, also when another section replaces it for some requests. The fact does not merge sections and does not know which one serves a request. `<If>` depends on the request and is a block like any other.
-- Limits: `.htaccess` files are not read. A directive that may stand there can be set for a part of a site whenever `AllowOverride` allows it: ask for `allowoverride` too and count anything but `None` as "may be set". Modules that a build has compiled in are known for live targets and for the packages of Debian and the Red Hat family. The configuration is looked for in `/etc/apache2`, `/etc/httpd` and `/usr/local/apache2`, or where the start options say.
+- Limits: `.htaccess` files are not read. A directive that may stand there can be set for a part of a site whenever `AllowOverride` allows it: ask for `allowoverride` too and count anything but `None` as "may be set". Modules that a build has compiled in are known for live targets and for the packages of Debian and the Red Hat family. The configuration is looked for in `/etc/apache2`, `/etc/httpd` and `/usr/local/apache2`, or where the start options say. In a container that runs Apache, a unit that came with the package does not count.
 - Without root: everything on a default installation.
 
 #### xmlconf
@@ -431,8 +435,8 @@ Formats: `tomcat-server` (`server.xml`, `context.xml`), `tomcat-web` (`web.xml`)
 ```
 
 - An attribute that an element does not have gives no place. To find connectors without a protocol, compare with `Connector@port`, which each of them has.
-- A value with `${...}` is filled in at the start and is unknown. So is a Tomcat switch written as `yes`, `on` or `1`: Tomcat reads only `true` as on. External entities and entities that the file defines are never followed: the fact is unknown.
-- Limits: a web application can replace what `web.xml` and `context.xml` say with files of its own. ImageMagick reads policies from several directories, and the order of the lines matters to it. Paths must be under `/etc/`, `/usr/local/etc/` or `/opt/`, which leaves out `/usr/local/tomcat` of the official image.
+- A value with `${...}` is filled in at the start and is unknown. So is a Tomcat switch written as `yes`, `on` or `1`: Tomcat reads only `true` as on. When a second Tomcat runs from another directory, the files of the first one are unknown, except those of an application. External entities and entities that the file defines are never followed: the fact is unknown.
+- Limits: a web application can replace what `web.xml` and `context.xml` say with files of its own. The value of the policy `shared-secret` is only reported as set. ImageMagick reads policies from several directories, and the order of the lines matters to it. Paths must be under `/etc/`, `/usr/local/etc/` or `/opt/`, which leaves out `/usr/local/tomcat` of the official image.
 - Without root: `policy.xml` and the files of Tomcat on the Red Hat family can be read. On Debian the files of Tomcat are 0640 and unknown.
 
 The product `tomcat` is found in `/usr/share/tomcat*`, `/usr/local/tomcat*`, `/opt/tomcat*`, `/opt/apache-tomcat*`, `/srv/tomcat*` and by the command line of a running Tomcat. Two different versions on one host make it unknown.
@@ -446,9 +450,9 @@ The settings PHP starts with, for every interface that is installed: `apache2han
  "expr": "php.sapis.exists(s, s.name != \"cli\" && setting_on(s.settings[\"session.upload_progress.enabled\"], true))"}
 ```
 
-- `php.ini`, then the files of the scan directory in the order of their names, then the values of the pool. `on`, `yes` and `true` become `1`; `off`, `no`, `false` and `none` become `0`. A value that is a constant or an expression (`E_ALL & ~E_NOTICE`) makes the fact unknown when it is asked for.
-- The fact is unknown when the configuration of Apache sets one of the asked settings, and when a file has a line that PHP cannot read, because PHP drops the rest of that file.
-- Limits: found are the packages of Debian, Ubuntu, the Red Hat family and Alpine, and the official images. `.user.ini`, `.htaccess` and `ini_set()` are not seen. The command line interface has some defaults of its own, such as no time limit.
+- `php.ini`, then the files of the scan directory in the order of their names, then the values of the pool. In a pool `php_admin_value` and `php_admin_flag` go before `php_value` and `php_flag`, and among lines of one kind **the first one counts**, the opposite of `php.ini`. Extensions of a pool are added to the others. `on`, `yes` and `true` become `1`; `off`, `no`, `false` and `none` become `0`. Other words such as `enabled` or `y` are off for PHP and make the fact unknown. A value that is a constant or an expression (`E_ALL & ~E_NOTICE`) makes the fact unknown when it is asked for.
+- The fact is unknown when the configuration of Apache sets one of the asked settings, when `PHPRC` or `PHP_INI_SCAN_DIR` is set for FPM or for Apache (in the unit, in `envvars` or in the running process), and when a file has a line that PHP cannot read, because PHP drops the rest of that file.
+- Limits: found are the packages of Debian, Ubuntu, the Red Hat family and Alpine, the official images, and a build from source below `/usr/local` that reads `/usr/local/lib/php.ini`. When both that file and `/usr/local/etc/php` are there, or neither, the fact is unknown. `.user.ini`, `.htaccess` and `ini_set()` are not seen. The command line interface has some defaults of its own, such as no time limit.
 - Without root: everything on a default installation.
 
 #### jsonconf and yamlconf
@@ -466,7 +470,7 @@ The settings PHP starts with, for every interface that is installed: `apache2han
 ```
 
 - `docker`: an option of `dockerd` counts too and has the context `command line`. Use the name of the key in `daemon.json`, also for an option that has the singular as its name. Rootless Docker keeps its file in a home directory, which is not read.
-- `mongod`: a setting on the command line is unknown, and an option the engine does not know makes the whole fact unknown. So does the older format of the file, `port = 27017`.
+- `mongod`: a setting on the command line is unknown, and an option the engine does not know makes the whole fact unknown. Ask for `net.tls.*`: the older names below `net.ssl` are translated. So does the older format of the file, `port = 27017`.
 - A key that names a group of settings is unknown: ask for its parts.
 - Without root: `mongod.conf` can be read (0644 in the official image). The packages of Docker ship no `daemon.json`, so its mode is that of the administrator.
 

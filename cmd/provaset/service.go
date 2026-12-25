@@ -93,7 +93,8 @@ func newService(cfg *config, stderr io.Writer, now func() time.Time) *service {
 		}
 		return set, set.Revalidate(scan.Validate)
 	}
-	opts := scan.Options{Strict: cfg.Scan.Strict, Warn: s.log, Now: now}
+	opts := scan.Options{Strict: cfg.Scan.Strict, Warn: s.log, Now: now,
+		Started: func(target string) { s.log.printf("scanning %s", target) }}
 	opts.Open.SSHKeyFile = cfg.SSH.KeyFile
 	opts.Open.SSHKnownHostsFile = cfg.SSH.KnownHostsFile
 	s.scan = func(ctx context.Context, set *content.Set) (*model.Report, error) {

@@ -231,6 +231,7 @@ func TestSambaUnknown(t *testing.T) {
 	tr := liveTree(t, writeTree(t, baseSystem(map[string]string{smb: "[global]\n"})), map[string]fakeCmd{
 		"ps -e -o pid=,comm=": {stdout: "    1 init\n   77 smbd\n"},
 	})
+	tr.overlay["/proc/77/environ"] = "HOME=/\x00"
 	tr.overlay["/proc/77/cmdline"] = "/usr/sbin/smbd\x00-D\x00-s\x00/srv/smb.conf\x00"
 	facts := collectOK(t, tr, confReq(model.FactIni, smb, model.IniSamba, "global/server role"))
 	wantUnknown(t, facts, "ini."+smb, "a running smbd reads the configuration file /srv/smb.conf")
@@ -374,6 +375,9 @@ func TestAirflowOracle(t *testing.T) {
 			tr.overlay["/proc/"+pid+"/cmdline"] = "/usr/bin/python\x00/usr/bin/airflow\x00webserver\x00"
 			tr.overlay["/proc/"+pid+"/environ"] = env
 		}
+		for _, pid := range []string{"1", "8", "9"} { // everything in the image runs as one user
+			tr.overlay["/proc/"+pid+"/status"] = statusOf(50000)
+		}
 		facts := collectOK(t, tr, confReq(model.FactIni, path, model.IniAirflow, "core/load_examples", "api/auth_backend"))
 		noMarker(t, facts)
 		settings, known := facts.Ini[path]
@@ -501,5 +505,90 @@ func TestEveryFormatHasAReader(t *testing.T) {
 				t.Errorf("%s has no reader for %s", fact, f)
 			}
 		}
+	}
+}
+
+// smbd serves the shares that accounts made with "net usershare" next to those
+// of smb.conf. One of them took a file without a password in a test with Samba
+// 4.17, and the facts said that no share allows guests.
+func TestSambaUserShares(t *testing.T) {
+	const smb = "/etc/samba/smb.conf"
+	conf := "[global]\nusershare allow guests = yes\n[a]\npath = /a\nguest ok = no\n"
+	keys := []string{"*/guest ok", "a/guest ok", "pub/guest ok", "global/server role"}
+	run := func(more map[string]string, fail string) *model.Facts {
+		files := baseSystem(map[string]string{smb: conf})
+		for p, content := range more {
+			files[p] = content
+		}
+		tr := liveTree(t, writeTree(t, files), nil)
+		if fail != "" {
+			tr.fail[fail] = permissionDenied
+		}
+		return collectOK(t, tr, confReq(model.FactIni, smb, model.IniSamba, keys...))
+	}
+	unknown := func(f *model.Facts) (out string) {
+		for _, key := range keys {
+			if reasonOf(f, "ini."+smb+"#"+key) != "" {
+				out += key + ";"
+			}
+		}
+		return out
+	}
+	share := map[string]string{"/var/lib/samba/usershares/pub": "#VERSION 2\npath=/srv/u\ncomment=c\nusershare_acl=S-1-1-0:F,\nguest_ok=y\nsharename=pub\n"}
+	for _, c := range []struct {
+		name string
+		more map[string]string
+		fail string
+		want string
+	}{
+		{"no such directory", nil, "", ""},
+		{"an empty one", map[string]string{"/var/lib/samba/usershares/": ""}, "", ""},
+		{"a share", share, "", "*/guest ok;pub/guest ok;"},
+		{"a directory that cannot be listed", share, "/var/lib/samba/usershares", "*/guest ok;pub/guest ok;"},
+		{"switched off", map[string]string{"/var/lib/samba/usershares/pub": "x", smb: conf + "[global]\nusershare max shares = 0\n"}, "", ""},
+		{"another directory", map[string]string{"/srv/shares/PUB": "x", smb: conf + "[global]\nusershare path = /srv/shares\n"}, "", "*/guest ok;pub/guest ok;"},
+	} {
+		if got := unknown(run(c.more, c.fail)); got != c.want {
+			t.Errorf("%s: unknown %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := settingText(run(nil, "").Ini[smb]["*/guest ok"]); got != "no@a" {
+		t.Errorf("without such shares: %q", got)
+	}
+}
+
+// The environment can name another file. Samba reads SMB_CONF_PATH, Airflow
+// AIRFLOW_CONFIG and AIRFLOW_HOME.
+func TestConfigurationNamedByTheEnvironment(t *testing.T) {
+	const smb, cfg, ini = "/etc/samba/smb.conf", "/etc/airflow/airflow.cfg", "/etc/grafana/grafana.ini"
+	base := map[string]string{smb: "[global]\n", cfg: "[api]\nauth_backend = x\n", ini: "[auth.anonymous]\nenabled = false\n",
+		"/lib/systemd/system/smbd.service":              "[Service]\nExecStart=/usr/sbin/smbd --foreground\n",
+		"/lib/systemd/system/airflow-webserver.service": "[Service]\nExecStart=/bin/airflow webserver\n",
+		"/lib/systemd/system/grafana-server.service":    "[Service]\nExecStart=/usr/sbin/grafana server --config=/etc/grafana/grafana.ini\n"}
+	reqs := []model.FactRequest{confReq(model.FactIni, smb, model.IniSamba, "global/server role"), confReq(model.FactIni, cfg, model.IniAirflow, "api/auth_backend"),
+		confReq(model.FactIni, ini, model.IniGrafana, "auth.anonymous/enabled")}
+	run := func(path, content string) *model.Facts {
+		files := baseSystem(base)
+		if path != "" {
+			files["/etc/systemd/system/"+path] = "[Service]\nEnvironment=" + content + "\n"
+		}
+		return collectOK(t, openTree(t, writeTree(t, files)), reqs...)
+	}
+	for _, path := range []string{smb, cfg, ini} {
+		wantKnown(t, run("", ""), "ini."+path)
+	}
+	wantUnknown(t, run("smbd.service.d/x.conf", "SMB_CONF_PATH=/srv/alt.conf"), "ini."+smb, "/srv/alt.conf")
+	wantKnown(t, run("smbd.service.d/x.conf", "SMB_CONF_PATH="+smb), "ini."+smb)
+	wantUnknown(t, run("airflow-webserver.service.d/x.conf", "AIRFLOW_CONFIG=/srv/airflow/airflow.cfg"), "ini."+cfg, "/srv/airflow/airflow.cfg")
+	wantUnknown(t, run("airflow-webserver.service.d/x.conf", "AIRFLOW_HOME=/srv/airflow"), "ini."+cfg, "/srv/airflow/airflow.cfg")
+	wantKnown(t, run("airflow-webserver.service.d/x.conf", "AIRFLOW_HOME=/etc/airflow"), "ini."+cfg)
+	// systemd.unit(5): the changes for grafana-server.service are also looked
+	// for in grafana-.service.d.
+	facts := run("grafana-.service.d/env.conf", "GF_AUTH_ANONYMOUS_ENABLED=true")
+	if got := settingText(facts.Ini[ini]["auth.anonymous/enabled"]); got != "true@auth.anonymous" {
+		t.Errorf("a drop-in directory with a shortened name: %q %v", got, facts.Unknown)
+	}
+	if got := strings.Join(dropinDirs("a-b-c.service"), " "); got != "a-b-c.service.d a-b-.service.d a-.service.d" {
+		t.Errorf("drop-in directories: %s", got)
 	}
 }

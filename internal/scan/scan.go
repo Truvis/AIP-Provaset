@@ -91,6 +91,10 @@ type Options struct {
 	ProbeInsecureTLS bool
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
+	// Started is called when the work on a target begins, from several
+	// goroutines. A service writes the target to its log: if a target ever
+	// takes the process down, the log names those that were being scanned.
+	Started func(target string)
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 
@@ -215,6 +219,9 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 			s.warnf("internal error while scanning %s: %v\n%s", target, r, debug.Stack())
 		}
 	}()
+	if s.opts.Started != nil {
+		s.opts.Started(target)
+	}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
 	if tr.Transport == model.TransportHTTP {

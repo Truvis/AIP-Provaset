@@ -116,7 +116,7 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 		select {
 		case r = <-ch:
 		case <-time.After(stopGrace):
-			return nil, fmt.Errorf("the target stopped answering: %w", ctx.Err())
+			return nil, fmt.Errorf("the collection did not end in time, because the target stopped answering or its files take too long to read: %w", ctx.Err())
 		}
 	}
 	if r.panicked != nil {

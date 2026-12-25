@@ -28,5 +28,14 @@
 {"yaml": "setParameter:\n  a: 1\n", "args": [], "ok": false, "output": "{\"t\":{\"$date\":\"2026-12-25T04:16:11.664Z\"},\"s\":\"F\",  \"c\":\"CONTROL\",  \"id\":20574,   \"ctx\":\"main\",\"msg\":\"Error during global initialization\",\"attr\":{\"error\":{\"code\":2,\"codeName\":\"BadValue\",\"errmsg\":\"Unknown --setParameter 'a'\"}}}\n"},
 {"yaml": "net:\n  port: 27017\n  nosuch: 1\n", "args": [], "ok": false, "output": "Unrecognized option: net.nosuch\ntry 'mongod --help' for more information\n"},
 {"yaml": "net:\n  compression:\n    compressors: snappy, zlib\n", "args": [], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  compression:\n    compressors: snappy, zlib\noutputConfig: true\n"},
-{"yaml": "net:\n  compression:\n    compressors: ~\n", "args": [], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  compression:\n    compressors: true\noutputConfig: true\n"}
+{"yaml": "net:\n  compression:\n    compressors: ~\n", "args": [], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  compression:\n    compressors: true\noutputConfig: true\n"},
+{"yaml": "net:\n  compression:\n    compressors: snappy,zstd\n", "args": ["-networkMessageCompressors", "zlib"], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  compression:\n    compressors: zlib\noutputConfig: true\n"},
+{"yaml": "net:\n  compression:\n    compressors: snappy,zstd\n", "args": ["-networkMessageCompressors=zlib"], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  compression:\n    compressors: zlib\noutputConfig: true\n"},
+{"yaml": "net:\n  port: 1\n", "args": ["-vv", "-port", "27018"], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  port: 27018\noutputConfig: true\nsystemLog:\n  verbosity: 2\n"},
+{"yaml": "net:\n  ssl:\n    mode: allowSSL\n    PEMKeyFile: /x\n    allowInvalidCertificates: true\n", "args": [], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  tls:\n    allowInvalidCertificates: true\n    certificateKeyFile: /x\n    mode: allowTLS\noutputConfig: true\n"},
+{"yaml": "net:\n  ssl:\n    mode: requireSSL\n    PEMKeyFile: /x\n", "args": [], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  tls:\n    certificateKeyFile: /x\n    mode: requireTLS\noutputConfig: true\n"},
+{"yaml": "net:\n  ssl:\n    mode: disabled\n", "args": [], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  tls:\n    mode: disabled\noutputConfig: true\n"},
+{"yaml": "net:\n  ssl:\n    mode: disabled\n  tls:\n    mode: allowTLS\n", "args": [], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  tls:\n    mode: disabled\noutputConfig: true\n"},
+{"yaml": "net:\n  ssl:\n    mode: allowTLS\n", "args": [], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  tls:\n    mode: allowTLS\noutputConfig: true\n"},
+{"yaml": "net:\n  tls:\n    mode: allowSSL\n", "args": [], "ok": true, "output": "config: /etc/mongod.conf\nnet:\n  tls:\n    mode: allowSSL\noutputConfig: true\n"}
 ]

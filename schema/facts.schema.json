@@ -461,6 +461,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "config": {"description": "The main configuration file that was read.", "type": "string", "maxLength": 512},
         "version": {"type": "string", "minLength": 1, "maxLength": 64},
         "modules": {"type": "array", "items": {"type": "string", "maxLength": 128}},
         "directives": {"$ref": "#/$defs/settings"}
@@ -481,6 +482,7 @@
               "name": {"enum": ["apache2handler", "fpm-fcgi", "cli", "cgi-fcgi"]},
               "pool": {"type": "string", "maxLength": 128},
               "version": {"type": "string", "maxLength": 32},
+              "config": {"description": "The main configuration file of FPM, or the php.ini of another interface, that was read.", "type": "string", "maxLength": 512},
               "settings": {"$ref": "#/$defs/settings"}
             }
           }

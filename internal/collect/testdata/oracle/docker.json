@@ -18,5 +18,14 @@
 {"json": "{\"max-concurrent-downloads\": 3, \"features\": {\"buildkit\": true}}", "args": [], "ok": true, "message": "configuration OK"},
 {"json": "[1]", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: invalid JSON: json: cannot unmarshal array into Go value of type map[string]interface {}"},
 {"json": "{\"icc\": false} x", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: invalid JSON: invalid character 'x' after top-level value"},
-{"json": " {\n\t\"icc\" : false\n}\n\n", "args": [], "ok": true, "message": "configuration OK"}
+{"json": " {\n\t\"icc\" : false\n}\n\n", "args": [], "ok": true, "message": "configuration OK"},
+{"json": "{}", "args": ["-Htcp://127.0.0.1:2375"], "ok": true, "message": "configuration OK"},
+{"json": "{}", "args": ["-DHtcp://127.0.0.1:2375"], "ok": true, "message": "configuration OK"},
+{"json": "{}", "args": ["-H=tcp://127.0.0.1:2375"], "ok": true, "message": "configuration OK"},
+{"json": "{}", "args": ["-Hbad://x"], "ok": false, "message": "Status: invalid argument \"bad://x\" for \"-H, --host\" flag: invalid bind address (bad://x): unsupported proto 'bad'"},
+{"json": "{}", "args": ["-DHbad://x"], "ok": false, "message": "Status: invalid argument \"bad://x\" for \"-H, --host\" flag: invalid bind address (bad://x): unsupported proto 'bad'"},
+{"json": "{}", "args": ["-Dq"], "ok": false, "message": "Status: unknown shorthand flag: 'q' in -q"},
+{"json": "{}", "args": ["-host", "tcp://127.0.0.1:1"], "ok": false, "message": "Status: unknown shorthand flag: 'o' in -ost"},
+{"json": "{}", "args": ["-D=false"], "ok": true, "message": "configuration OK"},
+{"json": "{}", "args": ["-ldebug"], "ok": true, "message": "configuration OK"}
 ]

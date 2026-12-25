@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -36,12 +37,62 @@ func dockerFlag(key string) string {
 	return key
 }
 
+// dockerShort are the options of dockerd with one letter. An empty name is a
+// switch, which sets nothing of interest.
+var dockerShort = map[byte]string{'H': "host", 'l': "log-level", 'G': "group", 'D': "", 'v': ""}
+
+// dockerOptions reads a command line of dockerd the way its option library
+// does: letters of switches can stand together, and the rest of the word after
+// the letter of an option with a value is that value, with or without "=". So
+// -H tcp://a, -Htcp://a, -H=tcp://a and -DHtcp://a are the same.
+func dockerOptions(l launch) (map[string][]string, error) {
+	out := map[string][]string{}
+	for i := 1; i < len(l.argv); i++ {
+		word := l.argv[i]
+		if long, ok := strings.CutPrefix(word, "--"); ok {
+			name, value, joined := strings.Cut(long, "=")
+			if !joined {
+				value = "true"
+				if i+1 < len(l.argv) && !strings.HasPrefix(l.argv[i+1], "-") {
+					i++
+					value = l.argv[i]
+				}
+			}
+			out[name] = append(out[name], value)
+			continue
+		}
+		if !strings.HasPrefix(word, "-") || word == "-" {
+			continue
+		}
+	letters:
+		for n := 1; n < len(word); n++ {
+			name, known := dockerShort[word[n]]
+			rest := word[n+1:]
+			switch {
+			case !known:
+				return nil, fmt.Errorf("%s starts Docker with the option %s, which this engine does not know: %w", l.from, printable(word, 60), errConfSyntax)
+			case name == "" && strings.HasPrefix(rest, "="):
+				break letters // -D=false
+			case name == "":
+				continue
+			case rest != "":
+				out[name] = append(out[name], strings.TrimPrefix(rest, "="))
+			case i+1 < len(l.argv):
+				i++
+				out[name] = append(out[name], l.argv[i])
+			}
+			break
+		}
+	}
+	return out, nil
+}
+
 // readDocker reads daemon.json. The file is not there on a normal
 // installation, and then only the options of dockerd count. The context of
 // such a setting is "command line". dockerd does not start when an option
 // and the file set the same thing.
 func readDocker(ctx context.Context, c *collector, path string, keys []string) (*confAnswer, error) {
-	launches, err := c.launches(ctx, dockerProgram)
+	launches, err := c.starts(ctx, dockerProgram)
 	if err != nil {
 		return nil, err
 	}
@@ -51,27 +102,14 @@ func readDocker(ctx context.Context, c *collector, path string, keys []string) (
 		if l.argv == nil {
 			return nil, fmt.Errorf("%s starts Docker with a script: %w", l.from, errConfSyntax)
 		}
-		mine := map[string][]string{}
-		for i := 1; i < len(l.argv); i++ {
-			name, value, joined := strings.Cut(l.argv[i], "=")
-			if name == "-H" {
-				name = "--host"
+		mine, err := dockerOptions(l)
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range mine["config-file"] {
+			if !c.sameFile(ctx, file, path) {
+				return nil, otherFile(l, file)
 			}
-			name, isFlag := strings.CutPrefix(name, "--")
-			if !isFlag {
-				continue
-			}
-			if !joined {
-				value = "true"
-				if i+1 < len(l.argv) && !strings.HasPrefix(l.argv[i+1], "-") {
-					i++
-					value = l.argv[i]
-				}
-			}
-			if name == "config-file" && !c.sameFile(ctx, value, path) {
-				return nil, otherFile(l, value)
-			}
-			mine[name] = append(mine[name], value)
 		}
 		if id := fmt.Sprint(mine); n > 0 && id != seen {
 			return nil, fmt.Errorf("Docker is started in two ways, with different options: %w", errConfSyntax)
@@ -82,7 +120,7 @@ func readDocker(ctx context.Context, c *collector, path string, keys []string) (
 	}
 
 	root := map[string]any{}
-	data, err := c.readFile(ctx, path, DefaultMaxFileBytes)
+	data, err := c.readCounted(ctx, path, DefaultMaxFileBytes)
 	switch {
 	case isNotExist(err):
 	case err != nil:
@@ -195,22 +233,30 @@ func readMongod(ctx context.Context, c *collector, path string, keys []string) (
 		}
 		file := ""
 		for i := 1; i < len(l.argv); i++ {
-			name, value, joined := strings.Cut(l.argv[i], "=")
+			word := l.argv[i]
+			name, value, joined := strings.Cut(word, "=")
 			next := ""
 			if i+1 < len(l.argv) {
 				next = l.argv[i+1]
 			}
+			// mongod takes every long option with one dash as well.
+			option := strings.TrimPrefix(strings.TrimPrefix(name, "-"), "-")
+			key, known := mongodFlags[option]
 			switch {
-			case name == "-f" || name == "--config":
+			case !strings.HasPrefix(word, "-"):
+				// the value of the option before it
+			case option == "f" || option == "config":
 				if file = value; !joined {
 					file = next
 				}
-			case strings.HasPrefix(name, "--"):
-				key, known := mongodFlags[name[2:]]
-				if !known {
-					return nil, fmt.Errorf("%s starts mongod with the option %s, which this engine does not know: %w", l.from, printable(name, 60), errConfSyntax)
-				}
+			case known:
 				overridden[key] = l.from
+			case strings.HasPrefix(word, "-f"):
+				file = word[2:]
+			case mongodVerboseRE.MatchString(word):
+				overridden["systemLog.verbosity"] = l.from
+			default:
+				return nil, fmt.Errorf("%s starts mongod with the option %s, which this engine does not know: %w", l.from, printable(name, 60), errConfSyntax)
 			}
 		}
 		if file == "" {
@@ -228,6 +274,7 @@ func readMongod(ctx context.Context, c *collector, path string, keys []string) (
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	newMongodNames(values)
 	out := newConfAnswer()
 	for _, key := range keys {
 		if from, ok := overridden[key]; ok {
@@ -258,6 +305,45 @@ func readMongod(ctx context.Context, c *collector, path string, keys []string) (
 		out.add(key, model.Setting{Value: v.text})
 	}
 	return out, nil
+}
+
+var mongodVerboseRE = regexp.MustCompile(`^(-v+|--?verbose(=v+)?)$`)
+
+// mongodSSL maps the settings below net.ssl, which are the older names of the
+// ones below net.tls, and mongodSSLModes the values of the first one.
+var (
+	mongodSSL = map[string]string{
+		"mode": "mode", "PEMKeyFile": "certificateKeyFile", "PEMKeyPassword": "certificateKeyFilePassword",
+		"clusterFile": "clusterFile", "clusterPassword": "clusterPassword", "CAFile": "CAFile", "clusterCAFile": "clusterCAFile",
+		"CRLFile": "CRLFile", "allowConnectionsWithoutCertificates": "allowConnectionsWithoutCertificates",
+		"allowInvalidCertificates": "allowInvalidCertificates", "allowInvalidHostnames": "allowInvalidHostnames",
+		"disabledProtocols": "disabledProtocols", "FIPSMode": "FIPSMode",
+		"certificateSelector": "certificateSelector", "clusterCertificateSelector": "clusterCertificateSelector",
+	}
+	mongodSSLModes = map[string]string{"disabled": "disabled", "allowSSL": "allowTLS", "preferSSL": "preferTLS", "requireSSL": "requireTLS",
+		"allowTLS": "allowTLS", "preferTLS": "preferTLS", "requireTLS": "requireTLS"}
+)
+
+// newMongodNames adds every setting that has an older name under the name that
+// mongod itself prints. Both names for one thing leave open which one counts.
+func newMongodNames(values map[string]yamlValue) {
+	for old, name := range mongodSSL {
+		v, set := values["net.ssl."+old]
+		if !set {
+			continue
+		}
+		if old == "mode" && v.doubt == "" {
+			if mode, known := mongodSSLModes[v.text]; known {
+				v.text = mode
+			} else {
+				v.doubt = "mongod does not know its value"
+			}
+		}
+		if _, both := values["net.tls."+name]; both {
+			v.doubt = "it is set by its older name too, net.ssl." + old
+		}
+		values["net.tls."+name] = v
+	}
 }
 
 var mongodSwitch = wordSet("true", "false", "enabled", "disabled", "0", "1")

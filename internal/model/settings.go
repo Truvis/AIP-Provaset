@@ -98,6 +98,10 @@ func (k KmodFact) Field(name string) *bool {
 
 // HTTPDFact is the Apache HTTP Server view of a target.
 type HTTPDFact struct {
+	// Config is the main configuration file that was read. An expression
+	// cannot read it. It is in the evidence of a finding, because a server can
+	// be started with another file than the default one.
+	Config  string `json:"config,omitempty"`
 	Version string `json:"version,omitempty"`
 	// Modules holds the identifiers of the loaded modules, static ones
 	// included, for example "rewrite_module".
@@ -113,9 +117,13 @@ type PHPFact struct {
 
 // PHPSAPI is one way PHP runs on a target, with the settings it starts with.
 type PHPSAPI struct {
-	Name     string   `json:"name"` // "apache2handler", "fpm-fcgi", "cli" or "cgi-fcgi", as PHP_SAPI
-	Pool     string   `json:"pool,omitempty"`
-	Version  string   `json:"version,omitempty"` // "8.2", from the directory name
+	Name    string `json:"name"` // "apache2handler", "fpm-fcgi", "cli" or "cgi-fcgi", as PHP_SAPI
+	Pool    string `json:"pool,omitempty"`
+	Version string `json:"version,omitempty"` // "8.2", from the directory name
+	// Config is the main configuration file of FPM, or the php.ini of any
+	// other interface, that was read. Empty when there is none. An expression
+	// cannot read it.
+	Config   string   `json:"config,omitempty"`
 	Settings Settings `json:"settings"`
 }
 
@@ -442,7 +450,7 @@ func UnknownHTTPDDirective(name string) string { return "httpd.directives." + na
 // SecretKey does not know: it was made for the keys of kv files.
 var secretSettings = map[string]bool{
 	"fernet_key": true, "sql_alchemy_conn": true, "tls-key-file-pass": true, "keyfile": false,
-	"default_pw": true, "adminpassword": true, "admin_password_hash": true, "wsrep_sst_auth": true,
+	"default_pw": true, "adminpassword": true, "admin_password_hash": true, "wsrep_sst_auth": true, "userinfo": true,
 	"smbpasswd file": false, "passwd program": false, "passdb backend": false,
 }
 

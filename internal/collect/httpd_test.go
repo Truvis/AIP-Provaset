@@ -194,6 +194,17 @@ func TestHTTPDDoubt(t *testing.T) {
 	if facts.HTTPD == nil || settingText(facts.HTTPD.Directives["alias"]) != "/x /x" {
 		t.Errorf("APACHE_ARGUMENTS: %+v %v", facts.HTTPD, facts.Unknown)
 	}
+	// They can also come from the environment that systemd gives apachectl.
+	dropin := map[string]string{"/etc/systemd/system/apache2.service.d/x.conf": "[Service]\nEnvironment=\"APACHE_ARGUMENTS=-D X\"\n"}
+	facts = offlineHTTPD(t, conf, dropin, "alias")
+	if facts.HTTPD == nil || settingText(facts.HTTPD.Directives["alias"]) != "/x /x" {
+		t.Errorf("APACHE_ARGUMENTS of the unit: %+v %v", facts.HTTPD, facts.Unknown)
+	}
+	dropin["/etc/apache2/envvars"] = "export APACHE_ARGUMENTS=''\n" // read later, so it wins
+	facts = offlineHTTPD(t, conf, dropin, "alias")
+	if facts.HTTPD == nil || settingText(facts.HTTPD.Directives["alias"]) != "" {
+		t.Errorf("APACHE_ARGUMENTS of both: %+v %v", facts.HTTPD, facts.Unknown)
+	}
 	// Directives of the command line.
 	facts = offlineHTTPD(t, "", map[string]string{"/lib/systemd/system/apache2.service": "[Service]\nExecStart=/usr/sbin/apache2 -C 'Define P /p' -c \"Alias $${P} /srv\"\n"}, "alias")
 	if facts.HTTPD == nil || settingText(facts.HTTPD.Directives["alias"]) != "/p /srv" {

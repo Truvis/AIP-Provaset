@@ -280,3 +280,54 @@ func TestSquidOracle(t *testing.T) {
 		t.Errorf("%d unknown settings", unknown)
 	}
 }
+
+// Squid 5.7 takes every one of these names ("squid -k parse"). The pairs stand
+// on the NAME lines of its src/cf.data.pre.
+func TestSquidNames(t *testing.T) {
+	facts := func(conf string, keys ...string) *model.Facts {
+		return collectOK(t, openTree(t, writeTree(t, baseSystem(map[string]string{"/etc/squid/squid.conf": conf}))), confReq(model.FactDirectives, "/etc/squid/squid.conf", model.DirectivesSquid, keys...))
+	}
+	keys := []string{"icp_port", "udp_port", "url_rewrite_program", "url_rewrite_bypass", "cache", "access_log", "http_port", "request_header_replace"}
+	f := facts("http_port 3128\nudp_port 3130\nredirect_program /usr/bin/true\nurl_rewrite_bypass off\nredirector_bypass on\nno_cache deny all\ncache_access_log none\nascii_port 3129\nheader_replace User-Agent x\n", keys...)
+	var got []string
+	for _, key := range keys {
+		got = append(got, settingText(f.Directives["/etc/squid/squid.conf"][key]))
+	}
+	if want := "3130;3130;/usr/bin/true;on;deny all;none;3128 | 3129;User-Agent x"; strings.Join(got, ";") != want {
+		t.Errorf("got  %s\nwant %s\n%v", strings.Join(got, ";"), want, f.Unknown)
+	}
+	wantUnknown(t, facts("if 1 = 1\nudp_port 3130\nendif\n", "icp_port"), "directives./etc/squid/squid.conf#icp_port", "conditional block")
+	wantUnknown(t, facts("redirector_bypass yes\n", "url_rewrite_bypass"), "directives./etc/squid/squid.conf#url_rewrite_bypass", "as a switch")
+}
+
+// A second Redis has a configuration of its own.
+func TestSecondRedis(t *testing.T) {
+	unit := map[string]string{redisConf: "rename-command EVAL \"\"\n", "/run/systemd/system/": "",
+		"/lib/systemd/system/redis-server.service":  "[Service]\nExecStart=/usr/bin/redis-server /etc/redis/redis.conf\n",
+		"/lib/systemd/system/redis-server@.service": "[Service]\nExecStart=/usr/bin/redis-server /etc/redis/redis-%i.conf\n",
+		"/etc/systemd/system/redis.service":         "-> /lib/systemd/system/redis-server.service"}
+	req := confReq(model.FactDirectives, redisConf, model.DirectivesRedis, "rename-command")
+	run := func(more map[string]string, titles ...string) *model.Facts {
+		files := baseSystem(unit)
+		for p, content := range more {
+			files[p] = content
+		}
+		ps := "    1 systemd\n"
+		tr := liveTree(t, writeTree(t, files), nil)
+		for i, title := range titles {
+			ps += "   " + strconv.Itoa(10+i) + " redis-server\n"
+			tr.overlay["/proc/"+strconv.Itoa(10+i)+"/cmdline"] = title
+		}
+		tr.cmds["ps -e -o pid=,comm="] = fakeCmd{stdout: ps}
+		return collectOK(t, tr, req)
+	}
+	first, second := "/usr/bin/redis-server 127.0.0.1:6379\x00\x00", "/usr/bin/redis-server 127.0.0.1:6380\x00\x00"
+	wantKnown(t, run(nil), "directives."+redisConf)
+	wantKnown(t, run(nil, first), "directives."+redisConf)
+	wantUnknown(t, run(nil, first, second), "directives."+redisConf, "more Redis servers run than units account for")
+	wantUnknown(t, run(map[string]string{"/etc/systemd/system/multi-user.target.wants/redis-server@b.service": "-> /lib/systemd/system/redis-server@.service"}, first),
+		"directives."+redisConf, "redis-server@b.service is another Redis")
+	files := baseSystem(unit)
+	files["/etc/systemd/system/redis-server@b.service"] = "[Service]\n"
+	wantUnknown(t, collectOK(t, openTree(t, writeTree(t, files)), req), "directives."+redisConf, "redis-server@b.service is another Redis")
+}

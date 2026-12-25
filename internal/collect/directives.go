@@ -59,18 +59,37 @@ type redisLine struct {
 
 // readRedis reads redis.conf with its includes. Options on the command line go
 // after the file and so replace it.
+//
+// One fact describes one server. When a second one runs or is set up, with a
+// configuration of its own, the fact is unknown.
 func readRedis(ctx context.Context, c *collector, path string, keys []string) (*confAnswer, error) {
-	var lines []redisLine
-	files := 0
-	if err := redisFile(ctx, c, path, &lines, &files, 0); err != nil {
+	r := &redisReader{c: c, wanted: map[string]bool{"aclfile": true}}
+	for _, key := range keys {
+		r.wanted[redisName(key)] = true
+	}
+	lines, err := r.read(ctx, path)
+	if err != nil {
 		return nil, err
 	}
 	launches, err := c.launches(ctx, redisProgram)
 	if err != nil {
 		return nil, err
 	}
+	for _, template := range []string{"redis-server@", "redis@", "valkey-server@", "valkey@"} {
+		more, err := c.instances(ctx, template)
+		if err != nil {
+			return nil, err
+		}
+		if len(more) > 0 {
+			return nil, fmt.Errorf("%s is another Redis with a configuration of its own: %w", printable(more[0], 80), errConfSyntax)
+		}
+	}
 	overridden := map[string]string{}
 	started := false
+	// units holds the commands of the units, once each: redis.service is
+	// another name of redis-server.service. hidden counts the servers that do
+	// not say how they were started.
+	units, hidden := map[string]bool{}, 0
 	for _, l := range launches {
 		if l.argv == nil {
 			if strings.Contains(l.text, "redis-server") && strings.Contains(l.text, " --") && !strings.HasPrefix(l.from, openrcInitDir) {
@@ -88,10 +107,14 @@ func readRedis(ctx context.Context, c *collector, path string, keys []string) (*
 				if !started || err != nil || !booted {
 					return nil, fmt.Errorf("the running Redis hides its command line, which may name another file or replace a setting: %w", errConfSyntax)
 				}
+				if hidden++; hidden > max(len(units), 1) {
+					return nil, fmt.Errorf("more Redis servers run than units account for, and they hide their command lines: %w", errConfSyntax)
+				}
 				continue
 			}
 		} else {
 			started = true
+			units[strings.Join(l.argv, "\x00")] = true
 		}
 		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			if !c.sameFile(ctx, args[0], path) {
@@ -124,8 +147,7 @@ func readRedis(ctx context.Context, c *collector, path string, keys []string) (*
 		}
 		source := lines
 		if name == "user" && acl != "" {
-			source = nil
-			if err := redisFile(ctx, c, cleanAbs(acl), &source, &files, maxDirectiveDepth); err != nil {
+			if source, err = r.read(ctx, cleanAbs(acl)); err != nil {
 				out.setUnknown(key, "the file with the access rules cannot be read: "+confReason(err))
 				continue
 			}
@@ -141,7 +163,7 @@ func readRedis(ctx context.Context, c *collector, path string, keys []string) (*
 				places = nil // save "" drops the lines before it
 			}
 			if redisRepeats[name] {
-				places = append(places, s)
+				places = addPlace(places, s)
 			} else {
 				places = []model.Setting{s}
 			}
@@ -162,8 +184,9 @@ func readRedis(ctx context.Context, c *collector, path string, keys []string) (*
 }
 
 // redactRedis removes what is secret inside the arguments of a directive: the
-// passwords and hashes of an access rule, and the new name of a command that
-// was renamed to hide it.
+// passwords and hashes of an access rule, the new name of a command that was
+// renamed to hide it, the password a sentinel uses for a server, and the
+// arguments of a module, which can be anything.
 func redactRedis(name string, args []string) []string {
 	out := append([]string{}, args...)
 	switch name {
@@ -177,19 +200,46 @@ func redactRedis(name string, args []string) []string {
 		if len(out) == 2 && out[1] != "" {
 			out[1] = Redacted
 		}
+	case "loadmodule":
+		for i := 1; i < len(out); i++ {
+			out[i] = Redacted
+		}
+	case "sentinel":
+		if len(out) > 0 && namesSecret(out[0]) { // auth-pass <name> <password>, sentinel-pass <password>
+			for i := 1; i < len(out); i++ {
+				if i > 1 || len(out) == 2 {
+					out[i] = Redacted
+				}
+			}
+		}
 	}
 	return out
 }
 
-func redisFile(ctx context.Context, c *collector, file string, lines *[]redisLine, files *int, depth int) error {
-	if *files++; *files > maxDirectiveFiles || depth > maxDirectiveDepth {
+// redisReader reads the lines of a file with everything it includes. It keeps
+// those that somebody asked for.
+type redisReader struct {
+	c      *collector
+	wanted map[string]bool // by redisName
+	files  int
+	lines  []redisLine
+}
+
+func (r *redisReader) read(ctx context.Context, file string) ([]redisLine, error) {
+	r.lines = nil
+	err := r.file(ctx, file, 0)
+	return r.lines, err
+}
+
+func (r *redisReader) file(ctx context.Context, file string, depth int) error {
+	if r.files++; r.files > maxDirectiveFiles || depth > maxDirectiveDepth {
 		return fmt.Errorf("%s: too many included files: %w", file, errConfSyntax)
 	}
-	text, err := c.readText(ctx, file)
+	text, err := r.c.readText(ctx, file)
 	if err != nil {
 		return err
 	}
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.Trim(line, " \t\r\n")
 		if line == "" || line[0] == '#' {
 			continue
@@ -203,7 +253,12 @@ func redisFile(ctx context.Context, c *collector, file string, lines *[]redisLin
 		}
 		name := strings.ToLower(args[0])
 		if name != "include" {
-			*lines = append(*lines, redisLine{name, args[1:]})
+			if main := redisName(name); r.wanted[main] {
+				if len(r.lines) > maxSettingPlaces*4 {
+					return fmt.Errorf("%s: more lines than this engine reads: %w", file, ErrTooLarge)
+				}
+				r.lines = append(r.lines, redisLine{name, args[1:]})
+			}
 			continue
 		}
 		if len(args) != 2 || !strings.HasPrefix(args[1], "/") {
@@ -211,12 +266,12 @@ func redisFile(ctx context.Context, c *collector, file string, lines *[]redisLin
 		}
 		included := []string{cleanAbs(args[1])}
 		if hasGlobMeta(args[1]) {
-			if included, err = c.glob(ctx, cleanAbs(args[1])); err != nil {
+			if included, err = r.c.glob(ctx, cleanAbs(args[1])); err != nil {
 				return fmt.Errorf("%s: include: %w", file, err)
 			}
 		}
 		for _, f := range included {
-			if err := redisFile(ctx, c, f, lines, files, depth+1); err != nil {
+			if err := r.file(ctx, f, depth+1); err != nil {
 				return err
 			}
 		}
@@ -333,9 +388,15 @@ func readPostfix(ctx context.Context, c *collector, path string, keys []string) 
 	out := newConfAnswer()
 	for _, key := range keys {
 		add := func(value, context string, block int, own map[string]string) {
-			expanded, ok := expandPostfix(value, params, own, 0)
-			if !ok {
-				out.setUnknown(key, "its value refers to a parameter that main.cf does not set")
+			x := postfixExpansion{params: params, own: own}
+			expanded := x.expand(value, 0)
+			if x.why == "" {
+				if err := c.countMade(len(expanded)); err != nil {
+					x.why = "the values of its parameters are too long"
+				}
+			}
+			if x.why != "" {
+				out.setUnknown(key, x.why)
 				return
 			}
 			if oddSwitch(expanded, func(v string) bool { v = strings.ToLower(v); return v == "yes" || v == "no" || v == "0" || v == "1" }) {
@@ -361,18 +422,25 @@ func readPostfix(ctx context.Context, c *collector, path string, keys []string) 
 // do not end it.
 func postfixLines(text string) []string {
 	var out []string
-	for _, line := range strings.Split(text, "\n") {
+	var current []byte
+	for line := range strings.SplitSeq(text, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || trimmed[0] == '#' {
 			continue
 		}
 		if line[0] == ' ' || line[0] == '\t' {
-			if len(out) > 0 { // else Postfix warns and drops the line
-				out[len(out)-1] += " " + trimmed
+			if current != nil { // else Postfix warns and drops the line
+				current = append(append(current, ' '), trimmed...)
 			}
 			continue
 		}
-		out = append(out, trimmed)
+		if current != nil {
+			out = append(out, string(current))
+		}
+		current = append(current[:0], trimmed...)
+	}
+	if current != nil {
+		out = append(out, string(current))
 	}
 	return out
 }
@@ -449,32 +517,63 @@ func postfixWords(line string) ([]string, bool) {
 
 var postfixVarRE = regexp.MustCompile(`\$(?:([A-Za-z0-9_]+)|\{([A-Za-z0-9_]+)\}|\(([A-Za-z0-9_]+)\)|(.?))`)
 
-// expandPostfix replaces $name, ${name} and $(name) by the value main.cf gives
-// it. A name that main.cf does not set has a default this engine does not
-// know, and the conditional forms are not followed: both are not known.
-func expandPostfix(value string, params, own map[string]string, depth int) (string, bool) {
+const (
+	postfixNotSet  = "its value refers to a parameter that main.cf does not set"
+	postfixTooLong = "its value refers to a parameter that refers to too many others"
+	// maxPostfixSteps bounds the parameters that go into one value. Each can
+	// refer to others, so a few lines can ask for any number of them.
+	maxPostfixSteps = 1000
+)
+
+// postfixExpansion puts parameters into one value.
+type postfixExpansion struct {
+	params, own map[string]string
+	steps       int
+	why         string // why the value is not known
+}
+
+// expand replaces $name, ${name} and $(name) by the value main.cf gives it. A
+// name that main.cf does not set has a default this engine does not know, and
+// the conditional forms are not followed: both are not known. The value of a
+// parameter whose name says that it holds a secret is not put in, because the
+// name of the setting it ends up in would not show that.
+func (x *postfixExpansion) expand(value string, depth int) string {
 	if depth > 10 || len(value) > maxSettingLen {
-		return "", false
+		x.why = postfixTooLong
 	}
-	ok := true
-	out := postfixVarRE.ReplaceAllStringFunc(value, func(m string) string {
+	if x.why != "" {
+		return ""
+	}
+	total := len(value)
+	return postfixVarRE.ReplaceAllStringFunc(value, func(m string) string {
+		if x.why != "" {
+			return ""
+		}
 		if m == "$$" {
 			return "$"
 		}
 		name := strings.Trim(m, "${}()")
-		v, set := own[name]
+		v, set := x.own[name]
 		if !set {
-			v, set = params[name]
+			v, set = x.params[name]
 		}
 		if !set || strings.HasPrefix(m, "${") && !strings.HasSuffix(m, "}") {
-			ok = false
+			x.why = postfixNotSet
 			return ""
 		}
-		expanded, good := expandPostfix(v, params, own, depth+1)
-		ok = ok && good
-		return expanded
+		if namesSecret(name) && v != "" {
+			return Redacted
+		}
+		if x.steps++; x.steps > maxPostfixSteps {
+			x.why = postfixTooLong
+			return ""
+		}
+		v = x.expand(v, depth+1)
+		if total += len(v); total > maxSettingLen {
+			x.why = postfixTooLong
+		}
+		return v
 	})
-	return out, ok
 }
 
 // --- Squid -------------------------------------------------------------------
@@ -501,6 +600,51 @@ var squidSwitches = wordSet(
 	"vary_ignore_expire", "via", "wccp2_rebuild_wait", "windows_ipaddrchangemonitor",
 )
 
+// squidNames maps the other names of a directive to its first one. Squid takes
+// all of them. The pairs are the lines "NAME:" of src/cf.data.pre of Squid 5.7
+// without those of directives that it ignores.
+var squidNames = map[string]string{
+	"http_access2": "adapted_http_access", "ascii_port": "http_port", "tcp_outgoing_ds": "tcp_outgoing_tos",
+	"tcp_outgoing_dscp": "tcp_outgoing_tos", "clientside_mark": "mark_client_packet", "cache_access_log": "access_log",
+	"cache_swap_log": "cache_swap_state", "redirect_program": "url_rewrite_program", "redirect_children": "url_rewrite_children",
+	"redirect_rewrites_host_header": "url_rewrite_host_header", "redirector_access": "url_rewrite_access",
+	"redirector_bypass": "url_rewrite_bypass", "storeurl_rewrite_program": "store_id_program",
+	"storeurl_rewrite_children": "store_id_children", "storeurl_rewrite_access": "store_id_access",
+	"storeurl_rewrite_bypass": "store_id_bypass", "no_cache": "cache", "icap_uses_indirect_client": "adaptation_uses_indirect_client",
+	"header_replace": "request_header_replace", "collapsed_forwarding_shared_entries_limit": "shared_transient_entries_limit",
+	"persistent_request_timeout": "client_idle_pconn_timeout", "pconn_timeout": "server_idle_pconn_timeout",
+	"udp_port": "icp_port", "incoming_icp_average": "incoming_udp_average", "incoming_http_average": "incoming_tcp_average",
+	"min_icp_poll_cnt": "min_udp_poll_cnt", "min_http_poll_cnt": "min_tcp_poll_cnt", "icap_send_client_ip": "adaptation_send_client_ip",
+	"icap_send_client_username": "adaptation_send_username", "max_filedesc": "max_filedescriptors",
+}
+
+func squidName(name string) string {
+	if main, ok := squidNames[name]; ok {
+		return main
+	}
+	return name
+}
+
+// squidHeaders are the directives that set a header: "name value".
+var squidHeaders = wordSet("request_header_add", "reply_header_add", "request_header_replace", "reply_header_replace")
+
+// redactSquid removes credentials that only the meaning of the directive
+// shows.
+func redactSquid(name string, args []string) []string {
+	from := len(args)
+	switch {
+	case squidHeaders[name] && len(args) > 0 && namesSecret(args[0]):
+		from = 1
+	case name == "acl" && len(args) > 1 && args[1] == "snmp_community":
+		from = 2
+	}
+	out := append([]string{}, args...)
+	for i := from; i < len(out); i++ {
+		out[i] = Redacted
+	}
+	return out
+}
+
 var squidProgram = program{names: []string{"squid", "squid3"}, units: []string{"squid.service", "squid3.service"}}
 
 // readSquid reads squid.conf with its includes, continuation lines and
@@ -522,13 +666,16 @@ func readSquid(ctx context.Context, c *collector, path string, keys []string) (*
 			}
 		}
 	}
-	p := &squidParser{c: c, seen: map[string][]model.Setting{}, doubtful: map[string]bool{}}
+	p := &squidParser{c: c, wanted: map[string]bool{}, seen: map[string][]model.Setting{}, doubtful: map[string]bool{}}
+	for _, key := range keys {
+		p.wanted[squidName(key)] = true
+	}
 	if err := p.file(ctx, path, 0); err != nil {
 		return nil, err
 	}
 	out := newConfAnswer()
 	for _, key := range keys {
-		name := key // Squid knows its directives in lower case only
+		name := squidName(key) // Squid knows its directives in lower case only
 		places := p.seen[name]
 		if squidSwitches[name] && len(places) > 1 {
 			places = places[len(places)-1:]
@@ -547,6 +694,7 @@ func readSquid(ctx context.Context, c *collector, path string, keys []string) (*
 
 type squidParser struct {
 	c        *collector
+	wanted   map[string]bool // by first name
 	seen     map[string][]model.Setting
 	doubtful map[string]bool
 	files    int
@@ -563,10 +711,9 @@ func (p *squidParser) file(ctx context.Context, file string, depth int) error {
 	}
 	lines := strings.Split(text, "\n")
 	for i := 0; i < len(lines); i++ {
-		line := strings.TrimRight(lines[i], "\r")
-		for strings.HasSuffix(line, "\\") && i+1 < len(lines) {
-			i++
-			line = strings.TrimSuffix(line, "\\") + strings.TrimSpace(lines[i])
+		line, last, open := joinContinued(lines, i, strings.TrimRight(lines[i], "\r"), strings.TrimSpace)
+		if i = last; open {
+			line += "\\"
 		}
 		line = strings.TrimSpace(line)
 		if line == "" || line[0] == '#' {
@@ -608,11 +755,14 @@ func (p *squidParser) file(ctx context.Context, file string, depth int) error {
 			}
 			continue
 		}
+		if name = squidName(name); !p.wanted[name] {
+			continue
+		}
 		if p.depth > 0 || strings.Contains(line, "${") {
 			p.doubtful[name] = true
 		}
-		args := words[1:]
-		p.seen[name] = append(p.seen[name], model.Setting{Value: strings.Join(args, " "), Args: args})
+		args := redactSquid(name, words[1:])
+		p.seen[name] = addPlace(p.seen[name], model.Setting{Value: strings.Join(args, " "), Args: args})
 	}
 	return nil
 }

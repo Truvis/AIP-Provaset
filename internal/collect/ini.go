@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"provaset/internal/model"
@@ -29,6 +30,7 @@ type iniSection struct {
 var sambaProgram = program{
 	names: []string{"smbd", "samba", "nmbd", "winbindd"},
 	units: []string{"smbd.service", "smb.service", "samba.service", "samba-ad-dc.service"},
+	vars:  []string{"SMB_CONF_PATH"},
 }
 
 // sambaSynonyms maps other names of a parameter to the one testparm prints.
@@ -76,19 +78,56 @@ func isSambaGlobal(name string) bool { return name == "global" || name == "globa
 type sambaService struct {
 	name     string // as written, white space joined
 	explicit map[string]string
-	defaults map[string]string // what [global] had set when the section began
-	copies   bool              // a "copy" line came before a parameter was looked up
+	// colon holds the parameters with a colon in their name.
+	colon map[string]string
+	// began is the number of the line the section began at. The parameters
+	// that [global] had set by then are its defaults.
+	began  int
+	copies bool // a "copy" line came before a parameter was looked up
+}
+
+// sambaDefault is a value of [global] from one line on.
+type sambaDefault struct {
+	line  int
+	value string
 }
 
 // sambaParser reads smb.conf the way loadparm.c does. The rules were checked
 // with testparm, see testdata/oracle.
 type sambaParser struct {
 	c        *collector
-	services []*sambaService // the first one is [global]
+	services []*sambaService          // the first one is [global]
+	byName   map[string]*sambaService // by name in lower case
 	current  *sambaService
+	// defaults holds every value a parameter of [global] had, in order. All
+	// sections share it: a copy for each would grow with the number of
+	// sections times the number of parameters.
+	defaults map[string][]sambaDefault
+	line     int
 	files    int
 	opaque   string // why settings may come from somewhere else
 	shares   string // why there may be more shares than the file has
+}
+
+// lookup returns the value of a parameter in one section.
+func (p *sambaParser) lookup(s *sambaService, param string) (string, bool) {
+	global := p.services[0]
+	if strings.Contains(param, ":") {
+		if v, ok := s.colon[param]; ok {
+			return v, true
+		}
+		v, ok := global.colon[param]
+		return v, ok
+	}
+	if v, ok := s.explicit[param]; ok || s == global {
+		return v, ok
+	}
+	list := p.defaults[param]
+	n := sort.Search(len(list), func(i int) bool { return list[i].line > s.began })
+	if n == 0 {
+		return "", false
+	}
+	return list[n-1].value, true
 }
 
 // readSamba reads smb.conf.
@@ -109,6 +148,12 @@ func readSamba(ctx context.Context, c *collector, path string, keys []string) (*
 				return nil, fmt.Errorf("%s starts Samba with options of its own: %w", l.from, errConfSyntax)
 			}
 			continue
+		}
+		if l.envErr != "" {
+			return nil, fmt.Errorf("%s: %w", l.envErr, errConfSyntax)
+		}
+		if file := l.env["SMB_CONF_PATH"]; file != "" && !c.sameFile(ctx, file, path) {
+			return nil, otherFile(l, file)
 		}
 		for i := 1; i < len(l.argv); i++ {
 			arg, next := l.argv[i], ""
@@ -138,13 +183,20 @@ func readSamba(ctx context.Context, c *collector, path string, keys []string) (*
 		}
 	}
 
-	global := &sambaService{name: "global", explicit: map[string]string{}}
-	p := &sambaParser{c: c, services: []*sambaService{global}, current: global}
+	global := &sambaService{name: "global", explicit: map[string]string{}, colon: map[string]string{}}
+	p := &sambaParser{c: c, services: []*sambaService{global}, byName: map[string]*sambaService{}, current: global, defaults: map[string][]sambaDefault{}}
 	if err := p.parseFile(ctx, path, 0); err != nil {
 		return nil, err
 	}
 	if p.opaque != "" {
 		return nil, fmt.Errorf("%s: %w", p.opaque, errConfSyntax)
+	}
+
+	users, usersErr := p.userShares(ctx)
+	if usersErr != "" && p.shares == "" {
+		p.shares = usersErr
+	} else if len(users) > 0 && p.shares == "" {
+		p.shares = "accounts have made more shares with \"net usershare\", which this engine does not read"
 	}
 
 	out := newConfAnswer()
@@ -160,19 +212,16 @@ func readSamba(ctx context.Context, c *collector, path string, keys []string) (*
 			continue
 		}
 		wanted := strings.ToLower(strings.Join(strings.Fields(section), " "))
+		if p.byName[wanted] == nil && (users[wanted] || usersErr != "" && !isSambaGlobal(wanted)) && section != "*" {
+			out.setUnknown(key, "the share may have been made with \"net usershare\", which this engine does not read")
+			continue
+		}
 		for i, s := range p.services {
 			isGlobal := i == 0
 			if section != "*" && !(strings.ToLower(strings.TrimSpace(s.name)) == wanted || isGlobal && isSambaGlobal(wanted)) {
 				continue
 			}
-			value, set := s.explicit[param]
-			if !set && !isGlobal {
-				if strings.Contains(param, ":") {
-					value, set = global.explicit[param]
-				} else {
-					value, set = s.defaults[param]
-				}
-			}
+			value, set := p.lookup(s, param)
 			if s.copies {
 				out.setUnknown(key, "the section ["+printable(s.name, 80)+"] copies another one")
 				break
@@ -194,6 +243,41 @@ func readSamba(ctx context.Context, c *collector, path string, keys []string) (*
 		}
 	}
 	return out, nil
+}
+
+// sambaUserShares is where shares made with "net usershare" are kept unless
+// smb.conf says something else.
+const sambaUserShares = "/var/lib/samba/usershares"
+
+// userShares returns the names of the shares that accounts made on their own.
+// smbd serves them next to those of smb.conf. why is set when it is not known
+// whether there are any.
+func (p *sambaParser) userShares(ctx context.Context) (names map[string]bool, why string) {
+	global := p.services[0].explicit
+	if n, set := global["usersharemaxshares"]; set && strings.Trim(n, "0") == "" {
+		return nil, "" // switched off
+	}
+	dir, set := global["usersharepath"]
+	if !set {
+		dir = sambaUserShares
+	}
+	if dir == "" {
+		return nil, ""
+	}
+	entries, err := p.c.readDir(ctx, cleanAbs(dir))
+	if isNotExist(err) {
+		return nil, ""
+	}
+	if err != nil {
+		return nil, "accounts may have made more shares with \"net usershare\", and " + printable(dir, 80) + " cannot be listed: " + cause(err)
+	}
+	names = map[string]bool{}
+	for _, e := range entries {
+		if !e.IsDir {
+			names[strings.ToLower(e.Name)] = true
+		}
+	}
+	return names, ""
 }
 
 // invertSwitch returns the opposite of a boolean word.
@@ -250,6 +334,7 @@ func (p *sambaParser) parseFile(ctx context.Context, file string, depth int) err
 		return fmt.Errorf("%s: %w", file, err)
 	}
 	for _, line := range lines {
+		p.line++
 		if line[0] == '[' {
 			name, _, closed := strings.Cut(line[1:], "]")
 			name = strings.Join(strings.FieldsFunc(name, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
@@ -286,12 +371,9 @@ func sambaLines(text string) ([]string, error) {
 		if line == "" || line[0] == '#' || line[0] == ';' {
 			continue
 		}
-		for strings.HasSuffix(line, "\\") {
-			line = strings.TrimSuffix(line, "\\")
-			if i++; i >= len(lines) {
-				return nil, fmt.Errorf("the last line is not complete, Samba does not load such a file: %w", errConfSyntax)
-			}
-			line += strings.TrimRight(lines[i], "\r")
+		line, last, open := joinContinued(lines, i, line, func(s string) string { return strings.TrimRight(s, "\r") })
+		if i = last; open {
+			return nil, fmt.Errorf("the last line is not complete, Samba does not load such a file: %w", errConfSyntax)
 		}
 		if line = strings.TrimSpace(line); line != "" {
 			out = append(out, line)
@@ -306,28 +388,19 @@ func (p *sambaParser) section(name string) error {
 		p.current = p.services[0]
 		return nil
 	}
-	for _, s := range p.services[1:] {
-		if strings.ToLower(s.name) == lower {
-			// Samba forgets the parameters with a colon when a section is
-			// opened again, and keeps all others.
-			for param := range s.explicit {
-				if strings.Contains(param, ":") {
-					delete(s.explicit, param)
-				}
-			}
-			p.current = s
-			return nil
-		}
+	if s := p.byName[lower]; s != nil {
+		// Samba forgets the parameters with a colon when a section is opened
+		// again, and keeps all others.
+		s.colon = map[string]string{}
+		p.current = s
+		return nil
 	}
 	if len(p.services) > maxIniSections {
 		return fmt.Errorf("more than %d sections: %w", maxIniSections, ErrTooLarge)
 	}
-	defaults := make(map[string]string, len(p.services[0].explicit))
-	for k, v := range p.services[0].explicit {
-		defaults[k] = v
-	}
-	p.current = &sambaService{name: name, explicit: map[string]string{}, defaults: defaults}
+	p.current = &sambaService{name: name, explicit: map[string]string{}, colon: map[string]string{}, began: p.line}
 	p.services = append(p.services, p.current)
+	p.byName[lower] = p.current
 	return nil
 }
 
@@ -371,7 +444,15 @@ func (p *sambaParser) parameter(ctx context.Context, name, value string, depth i
 			p.shares = ""
 		}
 	}
-	p.current.explicit[param] = value
+	switch {
+	case strings.Contains(param, ":"):
+		p.current.colon[param] = value
+	default:
+		p.current.explicit[param] = value
+		if p.current == p.services[0] {
+			p.defaults[param] = append(p.defaults[param], sambaDefault{p.line, value})
+		}
+	}
 	return nil
 }
 
@@ -400,7 +481,7 @@ func readGrafana(ctx context.Context, c *collector, path string, keys []string) 
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	launches, err := c.launches(ctx, grafanaProgram)
+	launches, err := c.starts(ctx, grafanaProgram)
 	if err != nil {
 		return nil, err
 	}
@@ -548,6 +629,7 @@ func grafanaEnv(s string) string {
 // The keys before the first section are in the section "DEFAULT".
 func parseGoIni(text string) ([]iniSection, error) {
 	sections := []iniSection{{name: "DEFAULT", set: map[string]string{}}}
+	index := map[string]int{"DEFAULT": 0}
 	current := 0
 	lines := strings.Split(strings.TrimPrefix(text, "\ufeff"), "\n")
 	for i := 0; i < len(lines); i++ {
@@ -564,18 +646,14 @@ func parseGoIni(text string) ([]iniSection, error) {
 			if name == "" {
 				return nil, fmt.Errorf("a section has no name: %w", errConfSyntax)
 			}
-			current = -1
-			for n, s := range sections {
-				if s.name == name {
-					current = n
-				}
-			}
-			if current < 0 {
+			var have bool
+			if current, have = index[name]; !have {
 				if len(sections) > maxIniSections {
 					return nil, fmt.Errorf("more than %d sections: %w", maxIniSections, ErrTooLarge)
 				}
+				current = len(sections)
+				index[name] = current
 				sections = append(sections, iniSection{name: name, set: map[string]string{}})
-				current = len(sections) - 1
 			}
 			continue
 		}
@@ -594,18 +672,20 @@ func parseGoIni(text string) ([]iniSection, error) {
 			if value[0] == '"' {
 				quote = `"""`
 			}
-			rest := value[len(quote):]
-			for !strings.Contains(rest, quote) {
+			parts := []string{value[len(quote):]}
+			for !strings.Contains(parts[len(parts)-1], quote) {
 				if i++; i >= len(lines) {
 					return nil, fmt.Errorf("a quoted value has no end: %w", errConfSyntax)
 				}
-				rest += "\n" + lines[i]
+				parts = append(parts, lines[i])
 			}
-			value = rest[:strings.LastIndex(rest, quote)]
+			last := &parts[len(parts)-1]
+			*last = (*last)[:strings.LastIndex(*last, quote)]
+			value = strings.Join(parts, "\n")
 		default:
 			value = strings.TrimSpace(value)
 			if body, more := strings.CutSuffix(value, "\\"); more {
-				value = body
+				joined := []byte(body)
 				for {
 					if i++; i >= len(lines) {
 						break
@@ -614,12 +694,13 @@ func parseGoIni(text string) ([]iniSection, error) {
 					if next == "" {
 						break
 					}
-					value += next
-					if body, more = strings.CutSuffix(value, "\\"); !more {
+					joined = append(joined, next...)
+					if joined[len(joined)-1] != '\\' {
 						break
 					}
-					value = body
+					joined = joined[:len(joined)-1]
 				}
+				value = string(joined)
 				break // go-ini looks for no comment and no quotes here
 			}
 			if c := strings.IndexAny(value, "#;"); c >= 0 {
@@ -643,6 +724,7 @@ var airflowProgram = program{
 	names: []string{"airflow", "gunicorn"},
 	units: []string{"airflow-webserver.service", "airflow-scheduler.service", "airflow.service"},
 	env:   "AIRFLOW__",
+	vars:  []string{"AIRFLOW_CONFIG", "AIRFLOW_HOME"},
 }
 
 // airflowSwitch are the words Airflow reads as a boolean, in any case.
@@ -659,15 +741,30 @@ func readAirflow(ctx context.Context, c *collector, path string, keys []string) 
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	launches, err := c.launches(ctx, airflowProgram)
+	launches, err := c.starts(ctx, airflowProgram)
 	if err != nil {
 		return nil, err
 	}
 	env := map[string]string{}
+	starts, count := 0, map[string]int{} // how many starts set a variable
 	for _, l := range launches {
 		if l.envErr != "" {
 			return nil, fmt.Errorf("%s: %w", l.envErr, errConfSyntax)
 		}
+		// gunicorn serves other programs too. One of Airflow says so in its
+		// title or in its environment.
+		if l.running() && len(l.env) == 0 && !strings.Contains(strings.Join(l.argv, " "), "airflow") {
+			continue
+		}
+		// AIRFLOW_CONFIG names the file, else it is in AIRFLOW_HOME.
+		file := l.env["AIRFLOW_CONFIG"]
+		if home := l.env["AIRFLOW_HOME"]; file == "" && home != "" {
+			file = home + "/airflow.cfg"
+		}
+		if file != "" && !c.sameFile(ctx, file, path) {
+			return nil, otherFile(l, file)
+		}
+		starts++
 		if l.argv == nil && strings.Contains(l.text, "AIRFLOW__") {
 			return nil, fmt.Errorf("%s sets options of Airflow: %w", l.from, errConfSyntax)
 		}
@@ -676,6 +773,12 @@ func readAirflow(ctx context.Context, c *collector, path string, keys []string) 
 				v = "\x00" // two processes with different values
 			}
 			env[k] = v
+			count[k]++
+		}
+	}
+	for k, n := range count {
+		if n < starts {
+			env[k] = "\x00" // set for one and not for another
 		}
 	}
 	out := newConfAnswer()

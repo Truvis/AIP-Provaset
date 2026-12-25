@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -104,6 +105,11 @@ func (f *fakeTransport) resolvePath(ctx context.Context, p string) (string, erro
 		return p, nil
 	}
 	return f.rootfsTransport.resolvePath(ctx, p)
+}
+
+// statusOf is a /proc/<pid>/status of a process of one user.
+func statusOf(uid int) string {
+	return fmt.Sprintf("Name:\tx\nState:\tS (sleeping)\nUid:\t%d\t%d\t%d\t%d\nGid:\t0\t0\t0\t0\n", uid, uid, uid, uid)
 }
 
 // ran reports whether a command line starting with prefix was run.

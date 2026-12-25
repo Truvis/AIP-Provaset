@@ -131,7 +131,7 @@ func TestMongodOracle(t *testing.T) {
 			}
 		}
 	}
-	if compared < 110 || unknown != 5 {
+	if compared < 180 || unknown != 9 {
 		t.Errorf("%d compared, %d unknown", compared, unknown)
 	}
 }
@@ -174,4 +174,53 @@ func TestMongodUnknown(t *testing.T) {
 	if got := settingText(facts.YAMLConf[mongodConf]["net.tls.certificateKeyFilePassword"]); got != "<secret>" {
 		t.Errorf("a password: %q", got)
 	}
+}
+
+// The option library of Docker takes a value in the same word as its letter,
+// and letters of switches in front of it. testdata/oracle/docker.json has what
+// dockerd says to these forms.
+func TestDockerShortOptions(t *testing.T) {
+	hosts := func(args string) *model.Facts {
+		return dockerFacts(t, map[string]string{dockerUnit: "[Service]\nExecStart=/usr/bin/dockerd " + args + "\n"}, "hosts", "log-level")
+	}
+	for args, want := range map[string]string{
+		"-Htcp://0.0.0.0:2375 -Hunix:///var/run/docker.sock": "tcp://0.0.0.0:2375,unix:///var/run/docker.sock@command line",
+		"-H tcp://0.0.0.0:2375":                              "tcp://0.0.0.0:2375@command line",
+		"-DHtcp://0.0.0.0:2375":                              "tcp://0.0.0.0:2375@command line",
+		"-DH tcp://0.0.0.0:2375":                             "tcp://0.0.0.0:2375@command line",
+		"-H=tcp://0.0.0.0:2375":                              "tcp://0.0.0.0:2375@command line",
+		"-D=false --host=fd://":                              "fd://@command line",
+		"-D -l debug":                                        "",
+	} {
+		facts := hosts(args)
+		if got := settingText(facts.JSONConf[daemonJSON]["hosts"]); got != want {
+			t.Errorf("%s: hosts %q, want %q; %v", args, got, want, facts.Unknown)
+		}
+	}
+	if got := settingText(hosts("-D -ldebug").JSONConf[daemonJSON]["log-level"]); got != "debug@command line" {
+		t.Errorf("-ldebug: %q", got)
+	}
+	for _, args := range []string{"-Dq", "-host tcp://127.0.0.1:1", "-xH tcp://127.0.0.1:1"} {
+		wantUnknown(t, hosts(args), "jsonconf."+daemonJSON, "does not know")
+	}
+}
+
+func TestMongodOlderNames(t *testing.T) {
+	path := "yamlconf." + mongodConf
+	run := func(conf, options string, keys ...string) *model.Facts {
+		return mongodFacts(t, map[string]string{mongodConf: conf, "/lib/systemd/system/mongod.service": "[Service]\nExecStart=/usr/bin/mongod --config /etc/mongod.conf " + options + "\n"}, keys...)
+	}
+	facts := run("net:\n  ssl:\n    mode: preferSSL\n    CAFile: /y\n    PEMKeyPassword: "+marker+"\n", "", "net.tls.mode", "net.tls.CAFile", "net.ssl.mode", "net.tls.certificateKeyFilePassword")
+	s := facts.YAMLConf[mongodConf]
+	if got := settingText(s["net.tls.mode"]) + ";" + settingText(s["net.tls.CAFile"]) + ";" + settingText(s["net.ssl.mode"]) + ";" + settingText(s["net.tls.certificateKeyFilePassword"]); got != "preferTLS;/y;preferSSL;<secret>" {
+		t.Errorf("got %s %v", got, facts.Unknown)
+	}
+	wantUnknown(t, run("net:\n  ssl:\n    mode: disabled\n  tls:\n    mode: allowTLS\n", "", "net.tls.mode"), path+"#net.tls.mode", "older name")
+	wantUnknown(t, run("net:\n  ssl:\n    mode: maybe\n", "", "net.tls.mode"), path+"#net.tls.mode", "does not know its value")
+	key := "net.compression.compressors"
+	wantUnknown(t, run("net:\n", "-networkMessageCompressors zlib", key), path+"#"+key, "command line")
+	wantUnknown(t, run("net:\n", "-sslMode allowSSL", key), path, "does not know")
+	wantUnknown(t, run("net:\n", "-x", key), path, "does not know")
+	wantKnown(t, run("net:\n", "-vv -auth", key), path+"#"+key)
+	wantUnknown(t, mongodFacts(t, map[string]string{mongodConf: "net:\n", "/lib/systemd/system/mongod.service": "[Service]\nExecStart=/usr/bin/mongod -f/srv/m.conf\n"}, key), path, "/srv/m.conf")
 }
