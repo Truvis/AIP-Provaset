@@ -17,6 +17,7 @@ directory: every entry is the reviewed file, no file is missing without being
 revoked, the version goes up, nothing is revoked and no revocation disappears
 unless it is named, no name stands twice in one object, and the index does not
 stay valid for longer than a release needs.
+The links to threat reports have to be the committed file, too.
 An index with row bundles is not signed here with a release key at all: whether
 a batch review is enough is not decided (docs/COVERAGE.md section 1).
 
@@ -56,6 +57,7 @@ MAX_VALID_DAYS = 90
 CLOCK_SKEW = timedelta(hours=1)
 DETECTION_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$")
 BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz)$")
+INTEL_FILE_RE = re.compile(r"^intel/[a-z0-9][a-z0-9._-]{0,63}\.json$")
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -208,10 +210,37 @@ def _committed_keys(content: Path) -> list[dict[str, Any]]:
     return keys
 
 
+def _link_problems(entries: list[dict[str, Any]], index: dict[str, Any], content: Path) -> list[str]:
+    """What is wrong with the links to threat reports: they have to be the reviewed files, all of them and unchanged."""
+    problems: list[str] = []
+    listed = set()
+    for entry in entries:
+        name = entry["path"]
+        if not INTEL_FILE_RE.match(name) or name != f"intel/{entry['feed']}.json" or name in listed or "batch" in entry:
+            problems.append(f"the entry {name!r} for links to threat reports has an unusable path")
+            continue
+        listed.add(name)
+        path = content / name
+        raw = path.read_bytes() if path.is_file() else b""
+        if len(raw) != entry["size"] or entry["raw_size"] != entry["size"] or hashlib.sha256(raw).hexdigest() != entry["sha256"]:
+            problems.append(f"{name} is not the file in {content}")
+            continue
+        document = _parse(raw)
+        if entry["records"] != len(document["links"]) or any(document[key] != entry[key] for key in ("kind", "feed", "feed_time", "url", "licence")):
+            problems.append(f"the entry of {name} says something else than the file")
+        if _time(entry["feed_time"]) > _time(index["generated_at"]):
+            problems.append(f"{name} has data from {entry['feed_time']}, after the index was made")
+    for path in sorted((content / "intel").glob("*.json")):
+        if f"intel/{path.name}" not in listed and _parse(path.read_bytes())["links"]:
+            problems.append(f"{path} holds links and is not in the index")
+    return problems
+
+
 def _bundle_problems(index: dict[str, Any], content: Path, key_id: str) -> list[str]:
     """What is wrong with the parts of schema version 1.1: bundles, revoked rows and the platform table."""
     problems: list[str] = []
-    bundles = index.get("bundles", [])
+    bundles = [entry for entry in index.get("bundles", []) if entry["kind"] != "intel"]
+    problems += _link_problems([entry for entry in index.get("bundles", []) if entry["kind"] == "intel"], index, content)
     if bundles and not key_id.startswith(DEV_KEY_PREFIX):
         problems.append(f"the index has {len(bundles)} row bundles, and those are signed with a key whose id starts with {DEV_KEY_PREFIX!r} only")
     for entry in bundles:

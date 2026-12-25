@@ -22,6 +22,7 @@ const (
 	FactsID     = BaseURL + "facts.schema.json"
 	ReportID    = BaseURL + "report.schema.json"
 	BundleID    = BaseURL + "bundle.schema.json"
+	IntelID     = BaseURL + "intel.schema.json"
 )
 
 // References to definitions that have no schema file of their own.
@@ -67,6 +68,13 @@ var Report []byte
 //go:embed bundle.schema.json
 var Bundle []byte
 
+// Intel is schema/intel.schema.json (SPEC section 7.3): the links to threat
+// reports. Like the bundles it is read by a parser of its own in internal/rows,
+// which knows rules that a schema cannot express.
+//
+//go:embed intel.schema.json
+var Intel []byte
+
 // All returns the embedded schemas keyed by $id.
 func All() map[string][]byte {
 	return map[string][]byte{
@@ -75,5 +83,6 @@ func All() map[string][]byte {
 		FactsID:     Facts,
 		ReportID:    Report,
 		BundleID:    Bundle,
+		IntelID:     Intel,
 	}
 }

@@ -58,6 +58,7 @@ type File struct {
 	packages     map[string][]*packageLine // by lineKey, the line without a module first
 	meta         map[ID]Meta
 	kev          map[ID]KEV
+	threats      map[ID][]model.ThreatReport
 }
 
 // packageLine is what one feed says about one package, or about the package
@@ -126,6 +127,11 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 			return nil, err
 		}
 		return f, nil
+	case model.BundleIntel:
+		if err := f.parseIntel(raw); err != nil {
+			return nil, err
+		}
+		return f, nil
 	case model.BundleRows, model.BundleMeta:
 	default:
 		return nil, fmt.Errorf("unknown kind %q", entry.Kind)
@@ -173,7 +179,7 @@ func (f *File) skip(line int, name string, reason error) error {
 }
 
 // header is the first line of a rows or meta file, and the frame of the
-// signals file.
+// signals file and of a file with links to threat reports.
 type header struct {
 	Kind          model.BundleKind  `json:"kind"`
 	SchemaVersion string            `json:"schema_version"`

@@ -239,6 +239,8 @@ func TestValidFixturesRoundTrip(t *testing.T) {
 			roundTrip[model.Index](t, f.Name, schema.IndexID, f.Data)
 		case "report":
 			roundTrip[model.Report](t, f.Name, schema.ReportID, f.Data)
+		case "intel":
+			// Read by a parser of its own, see internal/rows.
 		default:
 			t.Errorf("%s: no model type for kind %q", f.Name, f.Kind)
 		}

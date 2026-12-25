@@ -37,13 +37,14 @@ Every compose file mounts a content directory at `/content` (`PROVASET_CONTENT_D
 | `scan.jitter` | duration | Random extra wait of 0 to this value, added to each scan interval |
 | `scan.on_start` | boolean | Scan once right after the first successful pull |
 | `scan.strict` | boolean | Never lower a finding |
+| `scan.threat_reports` | boolean | Show links to published threat reports that prove the exploitation of a CVE, and let them raise a finding in the order of work |
 | `ssh.key_file` | path | Private key for every `ssh://` target. Without it the agent at `SSH_AUTH_SOCK` is used |
 | `ssh.known_hosts_file` | path | Host keys the scanner accepts |
 | `report.dir` | path | One report file per scan round is written here |
 | `report.format` | `json` or `table` | Report format |
 | `targets` | list of strings | `local:`, `rootfs:/path`, `ssh://user@host[:port]`, `docker:<container>`, `http://host[:port]` or `https://host[:port]` |
 
-These keys may be left out: `content.pull_jitter` (default `0`), `content.max_content_age` (`0`), `scan.jitter` (`0`), `scan.on_start` (`true`), `scan.strict` (`false`), `report.format` (`json`) and the `ssh` section when there is no `ssh://` target. All others are required.
+These keys may be left out: `content.pull_jitter` (default `0`), `content.max_content_age` (`0`), `scan.jitter` (`0`), `scan.on_start` (`true`), `scan.strict` (`false`), `scan.threat_reports` (`true`), `report.format` (`json`) and the `ssh` section when there is no `ssh://` target. All others are required.
 
 An interval counts from the end of one pull or round to the start of the next. Each round writes `report-<UTC start time>.json` (`.txt` for a table). `SIGINT` and `SIGTERM` stop the service with exit code 0, and a round that is interrupted leaves no report. `docs/SPEC.md` section 8.3 has the exact rules.
 

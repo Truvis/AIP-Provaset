@@ -89,6 +89,9 @@ type Options struct {
 	// ProbeInsecureTLS switches certificate verification off for https
 	// targets. For labs only. One warning is written to Warn.
 	ProbeInsecureTLS bool
+	// NoThreatReports leaves links to threat reports out of every finding,
+	// and what they say out of the order of the findings.
+	NoThreatReports bool
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
 	// Started is called when the work on a target begins, from several
@@ -169,6 +172,9 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
 	s.data, s.started = set.Rows, started
+	if opts.NoThreatReports {
+		s.data = s.data.WithoutThreatReports()
+	}
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}

@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data and incomplete to targets. A report of version 1.0 has none of them.", "enum": ["1.0", "1.1"]},
+    "schema_version": {"description": "1.1 added kind, review, exploited, threat_reports and affected to findings, bundles to content, and row_data and incomplete to targets. A report of version 1.0 has none of them.", "enum": ["1.0", "1.1"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -24,7 +24,7 @@
           "targets": {"items": {"properties": {
             "row_data": false,
             "incomplete": false,
-            "findings": {"items": {"properties": {"kind": false, "review": false, "exploited": false, "affected": false}}}
+            "findings": {"items": {"properties": {"kind": false, "review": false, "exploited": false, "threat_reports": false, "affected": false}}}
           }}}
         }
       },
@@ -71,7 +71,7 @@
       "required": ["path", "kind", "status", "feed", "feed_time", "url", "licence", "records"],
       "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 256},
-        "kind": {"enum": ["rows", "meta", "signals"]},
+        "kind": {"enum": ["rows", "meta", "signals", "intel"]},
         "status": {"enum": ["current", "last_good", "missing"]},
         "reason": {"type": "string", "maxLength": 2000},
         "distro": {"$ref": "index.schema.json#/$defs/distro"},
@@ -178,6 +178,12 @@
             "ransomware": {"type": "boolean"}
           }
         },
+        "threat_reports": {
+          "description": "Published reports that prove the exploitation of the CVE (docs/INTEL.md). They are no entry in the CISA catalogue: kev and exploited stay as they are.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/threat_report"}
+        },
         "affected": {
           "description": "Every affected package on the target. Reports group findings by it.",
           "type": "array",
@@ -196,6 +202,26 @@
         "mitigations_applied": {"type": "array", "items": {"type": "string"}},
         "notes": {"type": "array", "items": {"type": "string", "maxLength": 1000}},
         "references": {"type": "array", "items": {"$ref": "detection.schema.json#/$defs/reference"}}
+      }
+    },
+    "threat_report": {
+      "description": "A link to the page of the publisher, and what is known about it. No text of the report.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["publisher", "report", "title", "url", "activity", "as_of", "proofs", "linked_by", "read_at"],
+      "properties": {
+        "publisher": {"description": "Named wherever the link is shown.", "$ref": "index.schema.json#/$defs/person"},
+        "report": {"$ref": "intel.schema.json#/$defs/report_id"},
+        "title": {"$ref": "intel.schema.json#/$defs/line"},
+        "url": {"$ref": "intel.schema.json#/$defs/page"},
+        "activity": {"$ref": "intel.schema.json#/$defs/activity"},
+        "last_reported": {"description": "Absent when the report calls the latest activity undated.", "$ref": "intel.schema.json#/$defs/month_or_day"},
+        "as_of": {"$ref": "index.schema.json#/$defs/date"},
+        "proofs": {"$ref": "intel.schema.json#/$defs/proofs"},
+        "linked_by": {"description": "rule: the head of the report says it. person: a named person confirmed it.", "enum": ["rule", "person"]},
+        "confirmed_by": {"$ref": "index.schema.json#/$defs/person"},
+        "confirmed_on": {"$ref": "index.schema.json#/$defs/date"},
+        "read_at": {"$ref": "facts.schema.json#/$defs/timestamp"}
       }
     },
     "affected_package": {

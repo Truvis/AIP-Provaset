@@ -53,6 +53,12 @@ scan:
   # lowered, whatever the content says. Stale content forces this on.
   strict: false
 
+  # threat_reports: links to published threat reports that prove the
+  # exploitation of a CVE, at its findings. The links come with the signed
+  # content. The scanner never contacts the publisher. false leaves the links
+  # out, and what they say about the order of the findings.
+  threat_reports: true
+
 ssh:
   # Used by every ssh:// target. The private key is read from a file and the
   # host key is checked against known_hosts. A host that is not listed there

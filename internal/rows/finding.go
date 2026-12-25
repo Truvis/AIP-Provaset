@@ -178,9 +178,7 @@ func (d *Data) finding(c ID, id string, first *hit, hits, open []*hit) *model.Fi
 		}
 	}
 	f.Priority = f.Severity.Label
-	if k, ok := d.kev[c]; ok {
-		f.KEV, f.Exploited = true, k.report()
-	}
+	d.Mark(f)
 	for i, h := range hits {
 		// A feed that names binary packages names several of one source. They
 		// are one update.
@@ -263,12 +261,15 @@ func (k KEV) report() *model.Exploited {
 	return &model.Exploited{Added: k.Added, Due: k.Due, Ransomware: k.Ransomware}
 }
 
-// Mark writes the known exploited entry of the content into a finding that a
-// single detection made. The catalogue is newer than the detection.
+// Mark writes what the content says about the exploitation of a CVE into a
+// finding: the entry of the CISA catalogue, and the threat reports that prove
+// it. The two stand side by side, and neither is turned into the other. Both
+// are newer than a detection. A CVE without a finding is never asked for.
 func (d *Data) Mark(f *model.Finding) {
 	if k, ok := d.KEV(f.ID); ok {
 		f.KEV, f.Exploited = true, k.report()
 	}
+	f.ThreatReports = d.ThreatReports(f.ID)
 }
 
 // PlatformFinding returns the finding for a release that gets no security

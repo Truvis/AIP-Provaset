@@ -57,6 +57,8 @@ not be scanned. Otherwise a target that could not be scanned gives 2.
                             refuse content that is past its expiry and was generated longer
                             ago than this
   --strict                  never lower the priority of a finding
+  --no-threat-reports       leave out the links to published threat reports, and what they
+                            say about the order of the findings
   --format json|table       report format, default json
   --all                     with --format table: list every CVE of the version rows and
                             not only one line per update
@@ -151,6 +153,7 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	allowUnsigned := fs.Bool("allow-unsigned", false, "")
 	fs.Var(&maxAge, "max-content-age", "")
 	fs.BoolVar(&opts.Strict, "strict", false, "")
+	fs.BoolVar(&opts.NoThreatReports, "no-threat-reports", false, "")
 	format := fs.String("format", formatJSON, "")
 	all := fs.Bool("all", false, "")
 	output := fs.String("output", "", "")

@@ -39,6 +39,7 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport) {
 		findings, err := s.probe(ctx, tr.Target, det, opts)
 		// Findings of probes that completed come back next to an error.
 		for _, f := range findings {
+			s.data.Mark(&f)
 			tr.Counts.Add(f.Verdict)
 			if f.Verdict.Listed() {
 				tr.Findings = append(tr.Findings, f)

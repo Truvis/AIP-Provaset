@@ -30,6 +30,7 @@ type Data struct {
 	tables    []*table        // rows files, the more specific release first
 	meta      map[string]meta // by CVE year
 	kev       map[ID]KEV
+	threats   map[ID][]model.ThreatReport // reports that prove the exploitation of a CVE
 	platforms []model.PlatformSupport
 	// known lists, per source package, every CVE that some release has an
 	// affected row for.
@@ -76,6 +77,13 @@ func New(loaded []Loaded, idx *model.Index) *Data {
 			d.meta[l.File.Entry.Year] = meta{file: l.File, url: l.File.Entry.URL}
 		case model.BundleSignals:
 			d.kev = l.File.kev
+		case model.BundleIntel:
+			if d.threats == nil {
+				d.threats = map[ID][]model.ThreatReport{}
+			}
+			for id, list := range l.File.threats {
+				d.threats[id] = append(d.threats[id], list...)
+			}
 		}
 	}
 	if idx != nil {
@@ -116,6 +124,7 @@ func (d *Data) revoke(idx *model.Index) {
 	}
 	for id := range ids {
 		delete(d.kev, id)
+		delete(d.threats, id)
 	}
 	var wg sync.WaitGroup
 	for _, t := range d.tables {

@@ -299,7 +299,7 @@ func checkIndex(idx *model.Index) error {
 	return checkBundles(idx)
 }
 
-// checkBundles holds the rules for what schema version 1.1 added: the version
+// checkBundles holds the rules for what schema versions 1.1 and 1.2 added: the version
 // and min_engine fit, every path follows from the entry and stands once, the
 // sizes are within their caps, also together, and the table of platforms does
 // not contradict itself.
@@ -310,8 +310,12 @@ func checkBundles(idx *model.Index) error {
 		}
 		return nil
 	}
-	if cmp, err := model.CompareEngineVersions(idx.MinEngine, model.IndexMinEngine11); err != nil || cmp < 0 {
-		return fmt.Errorf("%w: min_engine %s: an index of version %s needs %s or later", ErrInvalidIndex, clip(idx.MinEngine, 40), model.IndexSchema11, model.IndexMinEngine11)
+	least := model.IndexMinEngine11
+	if idx.SchemaVersion != model.IndexSchema11 {
+		least = model.IndexMinEngine12
+	}
+	if cmp, err := model.CompareEngineVersions(idx.MinEngine, least); err != nil || cmp < 0 {
+		return fmt.Errorf("%w: min_engine %s: an index of version %s needs %s or later", ErrInvalidIndex, clip(idx.MinEngine, 40), idx.SchemaVersion, least)
 	}
 	paths := map[string]bool{}
 	var total int64
@@ -328,6 +332,14 @@ func checkBundles(idx *model.Index) error {
 		paths[b.Path] = true
 		if b.Size < 1 || b.Size > model.MaxBundleBytes || b.RawSize < 1 || b.RawSize > model.MaxBundleRawBytes {
 			return fmt.Errorf("%w: bundle %d: size %d or raw_size %d is outside its cap", ErrInvalidIndex, i, b.Size, b.RawSize)
+		}
+		if b.Kind == model.BundleIntel {
+			if idx.SchemaVersion == model.IndexSchema11 {
+				return fmt.Errorf("%w: bundle %d: links to threat reports need schema_version %s", ErrInvalidIndex, i, model.IndexSchema12)
+			}
+			if b.Size != b.RawSize || b.Size > model.MaxIntelBytes {
+				return fmt.Errorf("%w: bundle %d: size %d and raw_size %d of a file that is not packed have to be equal and within its cap", ErrInvalidIndex, i, b.Size, b.RawSize)
+			}
 		}
 		total += b.RawSize
 		if b.FeedTime.IsZero() {

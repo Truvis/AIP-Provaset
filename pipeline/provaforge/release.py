@@ -24,6 +24,10 @@ from the files, and nothing is signed unless it is the same to the byte and its
 gate is open. Whether that is enough for a real release is not decided
 (docs/COVERAGE.md section 1), so an index with bundles is signed with a
 development key only.
+
+Links to threat reports (SPEC section 7.3) are a small file that a person reads in a
+pull request, like a detection. They come from content/intel, are checked again here
+and go into an index with any key.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ from .bundles import files as bundle_files
 from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
 from .bundles.model import FeedError
+from .intel import links as intel_links
 from .signing import (
     DEV_KEY_PREFIX,
     INDEX_FILE,
@@ -70,6 +75,8 @@ DEFAULT_EXPIRES_DAYS = 14
 DEFAULT_MIN_ENGINE = "0.1.0"
 # The first engine that reads an index of schema version 1.1.
 MIN_ENGINE_11 = "0.2.0"
+# The first one that reads links to threat reports, schema version 1.2.
+MIN_ENGINE_12 = "0.3.0"
 MAX_SIGNATURE_BYTES = 16 * 1024
 # One release an hour for a hundred years stays below this. A higher number in
 # an earlier index is a mistake or an attack: scanners never accept a lower
@@ -161,7 +168,14 @@ def bundle_path(entry: dict[str, Any]) -> str:
     """The only path an index may list for a bundle."""
     if entry["kind"] == "rows":
         return f"rows/{entry['distro']}-{entry['release']}.jsonl.gz"
+    if entry["kind"] == intel_links.KIND:
+        return f"{intel_links.DIRECTORY}/{entry['feed']}.json"
     return f"meta/{entry['year']}.jsonl.gz" if entry["kind"] == "meta" else bundle_files.SIGNALS_PATH
+
+
+def feed_bundles(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The entries that "provaforge bundle" makes. The links to threat reports have a source file of their own."""
+    return [entry for entry in entries if entry["kind"] != intel_links.KIND]
 
 
 # --- the index ------------------------------------------------------------------
@@ -298,7 +312,7 @@ def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], appr
         )
     if (compared_with or {}).get("index_sha256") != previous["sha256"]:
         raise PipelineError(f"the change report compares with another index than the one in {content}. Run provaforge bundle again and read the new report")
-    if (compared_with or {"bundles": []})["bundles"] != previous["bundles"]:
+    if (compared_with or {"bundles": []})["bundles"] != feed_bundles(previous["bundles"]):
         raise PipelineError(f"{directory / MANIFEST} lists other bundles in use than the index in {content}")
     for entry in entries:
         errors = schemas.schema_errors(schemas.INDEX_REF + "#/$defs/bundle", entry)
@@ -332,6 +346,16 @@ def _check_in_place(content: Path, entries: list[dict[str, Any]]) -> None:
         raw = path.read_bytes() if path.is_file() else b""
         if len(raw) != entry["size"] or sha256_hex(raw) != entry["sha256"]:
             raise PipelineError(f"{path} is not the bundle that the index in use lists. Restore the last released files, or take it out with --drop-bundle {entry['path']}")
+
+
+def _take_links(content: Path, previous: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+    """The entry for the links to threat reports, after every check of links.py. They never go back in time."""
+    entries = intel_links.index_entries(content, now)
+    for entry in entries:
+        for old in previous["bundles"]:
+            if old["path"] == entry["path"] and old["feed"] == entry["feed"] and parse_rfc3339(entry["feed_time"]) < parse_rfc3339(old["feed_time"]):
+                raise PipelineError(f"{content / entry['path']} is from {entry['feed_time']}, and the one in use is from {old['feed_time']}. Scanners refuse data that goes back")
+    return entries
 
 
 def _engine(version: str) -> tuple[int, ...]:
@@ -470,7 +494,13 @@ def release(
             raise PipelineError(f"--unrevoke-row: {text} is not on the list of revoked rows")
     taken_back.update({_row_key(row): row for row in map(parse_row, revoke_rows or [])})
 
-    in_use = previous["bundles"]
+    moment = now or utc_now()
+    in_use = feed_bundles(previous["bundles"])
+    links = _take_links(content, previous, moment)
+    for entry in links:
+        info(f"release: {entry['records']} links to threat reports in {entry['path']}, as of {entry['feed_time']}")
+    if any(path.startswith(f"{intel_links.DIRECTORY}/") for path in drop_bundles or []):
+        raise PipelineError(f"--drop-bundle: the links to threat reports come from {content / intel_links.PATH}. Without that file they leave the index")
     unknown = [path for path in drop_bundles or [] if path not in {e["path"] for e in in_use}]
     if unknown:
         raise PipelineError(f"--drop-bundle: {', '.join(unknown)} is not in the index in use")
@@ -496,23 +526,23 @@ def release(
             f"The index is signed with development key {key.key_id if key else ''!r}. Never serve it to a scanner outside your own lab."
         )
 
-    moment = now or utc_now()
-    ahead = [f"{e['path']} ({e['feed_time']})" for e in listed if parse_rfc3339(e["feed_time"]) > moment]
+    ahead = [f"{e['path']} ({e['feed_time']})" for e in listed + links if parse_rfc3339(e["feed_time"]) > moment]
     if ahead:
         raise PipelineError(f"the data of {', '.join(ahead)} is from the future. Scanners refuse such a bundle, and one that did not would refuse every correct file after it. Look at the clock of this machine and at the feed")
 
     supported = platforms.load(content)
-    extended = bool(listed or taken_back or supported)
-    if extended and _engine(min_engine) < _engine(MIN_ENGINE_11):
-        min_engine = MIN_ENGINE_11
+    extended = bool(listed or links or taken_back or supported)
+    least = MIN_ENGINE_12 if links else MIN_ENGINE_11
+    if extended and _engine(min_engine) < _engine(least):
+        min_engine = least
     index = {
-        "schema_version": "1.1" if extended else "1.0",
+        "schema_version": "1.2" if links else "1.1" if extended else "1.0",
         "content_version": previous_version + 1,
         "generated_at": rfc3339(moment),
         "expires_at": rfc3339(moment + timedelta(days=expires_days)),
         "min_engine": min_engine,
         "entries": entries,
-        **({"bundles": listed} if listed else {}),
+        **({"bundles": listed + links} if listed or links else {}),
         "revoked": sorted(revoked),
         **({"revoked_rows": [taken_back[key_] for key_ in sorted(taken_back)]} if taken_back else {}),
         **({"platforms": supported} if supported else {}),
@@ -556,6 +586,7 @@ def release(
         "expires_at": index["expires_at"],
         "entries": len(entries),
         "bundles": len(listed),
+        "threat_report_links": sum(e["records"] for e in links),
         "revoked": index["revoked"],
         "unrevoked": unrevoke,
         "revoked_rows": len(taken_back),

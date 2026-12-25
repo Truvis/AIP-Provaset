@@ -103,9 +103,9 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"finding kind", schema.Report, "/$defs/finding/properties/kind/enum", strs(
 			model.FindingDetection, model.FindingRows, model.FindingPlatform)},
 		{"bundle kind in the report", schema.Report, "/$defs/bundle/properties/kind/enum", strs(
-			model.BundleRows, model.BundleMeta, model.BundleSignals)},
+			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel)},
 		{"bundle kind", schema.Index, "/$defs/bundle/properties/kind/enum", strs(
-			model.BundleRows, model.BundleMeta, model.BundleSignals)},
+			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel)},
 		{"bundle status", schema.Report, "/$defs/bundle/properties/status/enum", strs(
 			model.BundleCurrent, model.BundleLastGood, model.BundleMissing)},
 		{"bundle ecosystem", schema.Bundle, "/$defs/rows_header/properties/ecosystem/enum", strs(

@@ -26,7 +26,8 @@ type Index struct {
 	MinEngine string       `json:"min_engine"`
 	Entries   []IndexEntry `json:"entries"`
 	// Bundles lists the files with rows, titles and signals from public
-	// feeds (SPEC section 7.1). Schema version 1.1.
+	// feeds (SPEC section 7.1). Schema version 1.1. Links to threat reports
+	// need version 1.2.
 	Bundles []Bundle `json:"bundles,omitempty"`
 	// Revoked lists detection ids that must not be loaded. They hold for
 	// rows in bundles too.
@@ -42,9 +43,13 @@ type Index struct {
 const (
 	IndexSchema10 = "1.0"
 	IndexSchema11 = "1.1" // adds bundles, revoked_rows and platforms
+	IndexSchema12 = "1.2" // adds bundles of kind intel
 	// IndexMinEngine11 is the lowest min_engine an index of version 1.1 may
 	// name: the first engine that reads bundles.
 	IndexMinEngine11 = "0.2.0"
+	// IndexMinEngine12 is the same for version 1.2: the first engine that reads
+	// links to threat reports.
+	IndexMinEngine12 = "0.3.0"
 )
 
 // BundleKind says what a bundle file holds.
@@ -54,6 +59,7 @@ const (
 	BundleRows    BundleKind = "rows"    // version rows of one release from one feed
 	BundleMeta    BundleKind = "meta"    // title, severity and references of the CVEs of one year
 	BundleSignals BundleKind = "signals" // the CISA KEV catalogue
+	BundleIntel   BundleKind = "intel"   // links to threat reports, not packed (SPEC section 7.3)
 )
 
 // Bundle describes one bundle file in the index.
@@ -63,7 +69,7 @@ type Bundle struct {
 	SHA256  string     `json:"sha256"`   // of the compressed bytes
 	Size    int64      `json:"size"`     // compressed, at most MaxBundleBytes
 	RawSize int64      `json:"raw_size"` // unpacked, at most MaxBundleRawBytes
-	Records int        `json:"records"`  // lines after the header, or kev entries
+	Records int        `json:"records"`  // lines after the header, kev entries or links
 	Distro  string     `json:"distro,omitempty"`
 	Release string     `json:"release,omitempty"`
 	// Complete is set for rows only. True means that the feed was read in
@@ -93,6 +99,8 @@ func BundlePath(b Bundle) string {
 		return "meta/" + b.Year + ".jsonl.gz"
 	case BundleSignals:
 		return "signals.json.gz"
+	case BundleIntel:
+		return "intel/" + b.Feed + ".json"
 	}
 	return ""
 }
