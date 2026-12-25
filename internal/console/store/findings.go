@@ -1571,6 +1571,18 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 			g.Versions = versions[seq]
 		}
 	}
+	// The groups are those of the filter already, so the update is left out here.
+	f.FixKey, f.FixKinds = "", nil
+	due := func(g *core.FixGroup, _ int64, v any) { g.DueAt = time.UnixMilli(number(v)).UTC() }
+	if !aboutPlaces(f) {
+		// Such a filter leaves few findings, and finding them is the work. They
+		// are looked for once.
+		from, args, err := t.findingRows(ctx, f, "f.fix, f.due_at", " AND f.due_at > 0 AND"+in, "")
+		if err != nil {
+			return err
+		}
+		return take(due, "SELECT f.fix, min(f.due_at) FROM "+from+" GROUP BY f.fix", args)
+	}
 	// The first date: the index has them in this order, so each group takes
 	// one look unless its first findings do not match the filter.
 	parts, err := t.findingParts(ctx, f)
@@ -1587,7 +1599,7 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 			queries = append(queries, "SELECT * FROM (SELECT f.fix, f.due_at FROM findings f INDEXED BY findings_open_fix_due"+p.where.where()+" AND f.due_at > 0 AND f.fix = "+strconv.FormatInt(seq, 10)+" ORDER BY f.due_at LIMIT 1)")
 			args = append(args, p.where.args...)
 		}
-		if err := take(func(g *core.FixGroup, _ int64, v any) { g.DueAt = time.UnixMilli(number(v)).UTC() }, strings.Join(queries, " UNION ALL "), args); err != nil {
+		if err := take(due, strings.Join(queries, " UNION ALL "), args); err != nil {
 			return err
 		}
 	}
@@ -1724,6 +1736,26 @@ func (t *tx) Owners(ctx context.Context) ([]string, error) {
 	return all(ctx, t, func(row scanner) (s string, err error) { return s, row.Scan(&s) }, `
 		SELECT owner AS o FROM machines WHERE owner != '' AND removed_at = 0
 		UNION SELECT owner FROM findings INDEXED BY findings_open_owned WHERE state = 'open' AND owner != '' ORDER BY o COLLATE NOCASE`)
+}
+
+// UpdateSystems reads the names of the updates with an open finding. There are
+// at most as many as packages on all systems, and no finding is read.
+func (t *tx) UpdateSystems(ctx context.Context) ([]core.Fix, error) {
+	names, err := all(ctx, t, func(row scanner) (s string, err error) { return s, row.Scan(&s) },
+		"SELECT x.fix FROM fixes x WHERE x.fix >= ? AND x.fix < ? AND EXISTS (SELECT 1 FROM open_by_fix f WHERE f.fix = x.seq) ORDER BY x.fix", string(core.FixUpdate)+"|", string(core.FixUpdate)+"}")
+	if err != nil {
+		return nil, err
+	}
+	out := []core.Fix{}
+	for _, s := range names { // in the order of their systems
+		if x, ok := core.FixFromStored(s); ok {
+			x = core.Fix{Ecosystem: x.Ecosystem, Distro: x.Distro, Release: x.Release}
+			if len(out) == 0 || out[len(out)-1] != x {
+				out = append(out, x)
+			}
+		}
+	}
+	return out, nil
 }
 
 // selectionFilter is a selection as parts of a query.
