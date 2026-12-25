@@ -74,7 +74,7 @@
           "description": "Fact groups present in the collected document.",
           "type": "array",
           "uniqueItems": true,
-          "items": {"enum": ["os", "pkg", "unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product"]}
+          "items": {"enum": ["os", "pkg", "unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product", "kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf"]}
         },
         "unknown": {"$ref": "#/$defs/count"},
         "collected_at": {"$ref": "facts.schema.json#/$defs/timestamp"}

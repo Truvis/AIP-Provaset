@@ -1,0 +1,22 @@
+[
+{"json": "{\"authorization-plugins\": [\"opa\", \"b\"], \"icc\": false}", "args": [], "ok": true, "message": "configuration OK"},
+{"json": "{\"authorization-plugins\": []}", "args": [], "ok": true, "message": "configuration OK"},
+{"json": "{}", "args": [], "ok": true, "message": "configuration OK"},
+{"json": "", "args": [], "ok": true, "message": "configuration OK"},
+{"json": "{\"icc\": false,}", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: invalid JSON: invalid character '}' looking for beginning of object key string"},
+{"json": "// c\n{\"icc\": false}", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: invalid JSON: invalid character '/' looking for beginning of value"},
+{"json": "{\"Icc\": false}", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: the following directives don't match any configuration option: Icc"},
+{"json": "{\"icc\": false, \"icc\": true}", "args": [], "ok": true, "message": "configuration OK"},
+{"json": "{\"icc\": \"false\"}", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: invalid JSON: json: cannot unmarshal string into Go struct field Config.icc of type bool"},
+{"json": "{\"authorization-plugins\": \"opa\"}", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: invalid JSON: json: cannot unmarshal string into Go struct field Config.authorization-plugins of type []string"},
+{"json": "{\"nosuch\": 1}", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: the following directives don't match any configuration option: nosuch"},
+{"json": "{\"icc\": null}", "args": [], "ok": true, "message": "configuration OK"},
+{"json": "{\"log-opts\": {\"max-size\": \"10m\"}, \"default-address-pools\": [{\"base\":\"10.0.0.0/8\",\"size\":24}]}", "args": [], "ok": true, "message": "configuration OK"},
+{"json": "{\"icc\": false}", "args": ["--icc=true"], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: the following directives are specified both as a flag and in the configuration file: icc: (from flag: true, from file: false)"},
+{"json": "{\"authorization-plugins\": [\"a\"]}", "args": ["--authorization-plugin=b"], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: the following directives are specified both as a flag and in the configuration file: authorization-plugins: (from flag: [b], from file: [a]"},
+{"json": "{\"debug\": true}", "args": ["--authorization-plugin", "b"], "ok": true, "message": "configuration OK"},
+{"json": "{\"max-concurrent-downloads\": 3, \"features\": {\"buildkit\": true}}", "args": [], "ok": true, "message": "configuration OK"},
+{"json": "[1]", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: invalid JSON: json: cannot unmarshal array into Go value of type map[string]interface {}"},
+{"json": "{\"icc\": false} x", "args": [], "ok": false, "message": "unable to configure the Docker daemon with file daemon.json: invalid JSON: invalid character 'x' after top-level value"},
+{"json": " {\n\t\"icc\" : false\n}\n\n", "args": [], "ok": true, "message": "configuration OK"}
+]

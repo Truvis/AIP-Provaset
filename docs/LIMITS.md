@@ -15,8 +15,8 @@ What this prototype does not do, and what must be true before anyone relies on i
 | Area | Supported | Not supported |
 | --- | --- | --- |
 | Operating systems | Linux distributions that use dpkg, rpm or apk | Windows, macOS, BSD, network devices, hypervisors, mobile |
-| Version data | Distribution package rows (`deb`, `rpm`, `apk`) with native version comparison, and `product` rows for three products: `nginx`, `openssh`, `httpd` | Language ecosystems, container image layers as such, firmware, end-of-life detection |
-| Local facts | The closed catalogue in `docs/AUTHORING.md`: units, listeners, sshd, nginx, key-value files, file metadata, sysctl, processes, product versions | Anything else. A missing fact type needs an engine release, not a content release |
+| Version data | Distribution package rows (`deb`, `rpm`, `apk`) with native version comparison, and `product` rows for three products: `nginx`, `openssh`, `httpd` | Language ecosystems, container image layers as such, firmware. A release without support is found only when the content lists it |
+| Local facts | The closed catalogue in `docs/AUTHORING.md`: units, listeners, sshd, nginx, key-value files, file metadata, sysctl, processes, product versions, the running kernel and its modules, and named settings of Samba, Grafana, Airflow, Redis, Postfix, Squid, the Apache HTTP Server, Tomcat, ActiveMQ, ImageMagick, PHP, Docker and MongoDB | Anything else, among them MariaDB, ProFTPD, HAProxy, BIND, Exim, sudo and Java archives. A missing fact type needs an engine release, not a content release |
 | Remote checks | One kind: an HTTP response header matched by a regular expression | Other protocols, authenticated web checks, crawling, anything that sends a payload |
 | Transports | `local:`, `rootfs:`, `ssh://`, `docker:` (lab), `http(s)://` (probes only) | WinRM, SMB, SNMP, vendor CLIs, cloud APIs |
 
@@ -25,6 +25,7 @@ Limits inside that scope:
 - **Offline scans see less.** A `rootfs:` target has no runtime state. Listeners, running processes, active units and sysctl values are unknown, so detections that need them return `affected_exposure_unknown`.
 - **Unprivileged accounts see less.** A file that only root can read is reported as unknown. On the RHEL family that includes `/etc/ssh/sshd_config`.
 - **A remote banner proves little.** Distributions backport fixes without changing the upstream version in a banner, so a probe match is `potential` and never more.
+- **A configuration is not a process.** The settings facts tell what a program starts with. Changes at run time, `.htaccess` and `.user.ini` files and the files of web applications are not seen. What each fact leaves out is in `docs/AUTHORING.md` section 3.1. Each reader was compared with one or two versions of its program, named in `internal/collect/testdata/oracle/README.md`, and another version can differ.
 - **Some conditions cannot be observed.** In the feasibility pilot, 7.9% of stated preconditions could not be observed at all and 13.9% needed a view from outside the host. The scanner reports "exposure unknown" for those. It never guesses.
 - **Exit code 1 means `exposed` or `potential` findings exist**, also when another target could not be scanned. Exit code 2 without a finding can mean that a target failed. A scan whose only findings are `affected_exposure_unknown` or `version_unknown` exits 0. Those findings are always in the report. Automation that gates on the exit code alone will miss them, so gate on the report counts.
 - **Unknown is never clean, and that costs noise.** When a fact is missing the finding stays at vendor severity.

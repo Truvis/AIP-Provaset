@@ -484,6 +484,10 @@ var productBuilds = map[string]productBuild{
 		family:     regexp.MustCompile(`^(httpd|httpd-.*|apache2|apache2-.*|mod_.*|libapache2-mod-.*)$`),
 		companions: regexp.MustCompile(`^((httpd|apache2)-(tools|utils|filesystem|manual|doc|data|dev|devel|ssl-dev|suexec-.*|icons)|mod_.*|libapache2-mod-.*)$`),
 	},
+	model.ProductTomcat: {
+		family:     regexp.MustCompile(`^(tomcat[0-9.]*(-.*)?|libtomcat.*-java|libtomcat.*-embed-java)$`),
+		companions: regexp.MustCompile(`^tomcat[0-9.]*-(admin|admin-webapps|docs|docs-webapp|examples|javadoc|user|webapps)$`),
+	},
 }
 
 // inFamily reports whether a package name belongs to a product.

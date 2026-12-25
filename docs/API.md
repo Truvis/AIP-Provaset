@@ -159,11 +159,20 @@ type PkgFact     struct { Version, Source, SourceVersion, Manager, Arch string }
 type UnitFact    struct { Enabled, Active *bool }           // nil field = unknown, listed in Unknown
 type Listener    struct { Proto, Address string; Port int; Process string }
 type NginxFact   struct { Version string; Modules []string; Directives []NginxDirective }
-type NginxDirective struct { Name string; Args []string; Context string }   // Context "http/server", "main" at top level
+type NginxDirective struct { Name string; Args []string; Context string; Block int; Blocks []int }   // Context "http/server", "main" at top level
 const KVAmbiguous                                                          // the token of a kv key that several sections set
 type FileFact    struct { Exists bool; Mode string; Size int64 }           // Mode "0644"
 type ProcFact    struct { Running bool }
 type ProductFact struct { Version string }
+type KernelFact  struct { Release, Package, PackageVersion string; NewerInstalled *bool; Args map[string][]string }
+type KmodFact    struct { Loaded, Builtin, Available, Blocked, Blacklisted *bool }   // Field(name) *bool; KmodFields() []string
+type Setting     struct { Value string; Args []string; Context string; Block int; Blocks []int; Redacted bool }
+type Settings    map[string][]Setting                                      // by asked key; empty list = not set, no entry = not asked for
+type HTTPDFact   struct { Version string; Modules []string; Directives Settings }
+type PHPFact     struct { SAPIs []PHPSAPI }
+type PHPSAPI     struct { Name, Pool, Version string; Settings Settings }
+// Facts.Ini, Directives, XMLConf, JSONConf and YAMLConf are map[string]Settings by path.
+func (*Facts) ConfByFact(fact string) map[string]Settings
 type UnknownFact struct { Path, Reason string }
 
 func (*Facts) AddUnknown(path, reason string)   // first reason wins
@@ -182,19 +191,29 @@ const UnknownOS, UnknownPkg, UnknownListeners, UnknownSSHD, UnknownNginx, Unknow
 func UnknownUnitEnabled(name), UnknownUnitActive(name), UnknownKV(path), UnknownFile(path),
      UnknownSysctl(key), UnknownProc(name), UnknownProduct(name) string
 func ValidUnknownPath(p string) bool
-func ParseUnknownPath(p string) (UnknownRef, bool)       // UnknownRef{Fact, Param, Field}
+func ParseUnknownPath(p string) (UnknownRef, bool)       // UnknownRef{Fact, Param, Field, Key}
+const UnknownKernel, UnknownKernelRelease, UnknownKernelPackage, UnknownKernelVersion, UnknownKernelNewer, UnknownKernelArgs
+const UnknownHTTPD, UnknownHTTPDVersion, UnknownHTTPDModules, UnknownPHP
+func UnknownKmod(name, field), UnknownConf(fact, path), UnknownConfKey(fact, path, key), UnknownHTTPDDirective(name) string
 
 // the closed catalogue
-const FactOS, FactPkg, FactUnit, FactListeners, FactSSHD, FactNginx, FactKV, FactFile, FactSysctl, FactProc, FactProduct
+const FactOS, FactPkg, FactUnit, FactListeners, FactSSHD, FactNginx, FactKV, FactFile, FactSysctl, FactProc, FactProduct,
+      FactKernel, FactKmod, FactIni, FactDirectives, FactHTTPD, FactXMLConf, FactPHP, FactJSONConf, FactYAMLConf
 func FactNames() []string            // all groups
 func RequestableFacts() []string     // everything except os and pkg
 const KVSpace, KVEquals
-const ProductNginx, ProductOpenSSH, ProductHTTPD     // "nginx", "openssh", "httpd"
+const ProductNginx, ProductOpenSSH, ProductHTTPD, ProductTomcat     // "nginx", "openssh", "httpd", "tomcat"
+func FormatsOf(fact string) []string                 // the closed format list of a fact
+func UsesKeys(fact string) bool                      // whether a request must name settings
+func XMLKeys(format string) (keys []string, paramPrefix string)
+func KernelArgs() []string; func IsKernelArg(name string) bool
+func SecretSetting(key string) bool                  // a setting whose value is never collected
 func KnownProducts() []string
 func IsKnownProduct(name string) bool
 func AllowedPathPrefixes() []string
 
-type FactRequest struct { Fact, Name, Path, Format, Key string }
+type FactRequest struct { Fact, Name, Path, Format, Key string; Keys KeyList }   // comparable
+type KeyList string                          // a JSON list of strings; Keys(...), List(), Has(key), Merge(other)
 func (FactRequest) Validate() error          // the single implementation of the catalogue and allowlist
 func (FactRequest) Param() string            // name, path or key
 func (FactRequest) ID() string               // "listeners", "unit:cups-browsed.service", "kv:/etc/x.conf"
@@ -564,11 +583,11 @@ Each of these is also listed in the foundation's hand-over as a spec issue. They
 7. **A fact group that is absent and not listed as unknown is unknown** when an expression reads it. So is an expression that fails at run time (for example a missing key): its missing fact is the one the failing part read. Neither is ever false.
 8. **Names are stricter than the base parameter regex.** Unit, process and product names and sysctl keys contain no `/` and no `..`, and start with a letter, digit or underscore, so they cannot be read as a command option or leave `/proc/sys`.
 9. **Paths must be clean** (no `//`, no `/./`, no trailing slash) and `..` is rejected anywhere in the string. The deny list also covers `/etc/shadow-` and `/etc/gshadow-`.
-10. **Product names are a closed list:** `nginx`, `openssh`, `httpd`. A product row must name one, and needs a matching `{"fact":"product","name":...}` in `requires` because only `os` and `pkg` are collected without a request.
+10. **Product names are a closed list:** `nginx`, `openssh`, `httpd`, `tomcat`. A product row must name one, and needs a matching `{"fact":"product","name":...}` in `requires` because only `os` and `pkg` are collected without a request.
 11. **`sshd` values are strings.** A keyword that appears more than once keeps all its values joined by one space.
 12. **`pkg` has one entry per binary name.** When several instances are installed the collector keeps the lowest version.
 13. **`kv` sections.** In format `equals` a key in a section is also recorded as `section.key`. A plain key set in more than one section holds the token `KVAmbiguous`, which `eval` turns into a run-time error when it is read.
-14. **Two `kv` requests for one path with different formats** make `kv.<path>` unknown, because facts are keyed by path alone.
+14. **Two requests for one path with different formats** make that path unknown, because facts are keyed by path alone. Requests for one path with different `keys` are joined, and `FactRequest.ID` leaves the keys out.
 15. **A missing `kv` file is a known empty map.** A file that exists and cannot be read is unknown.
 16. **Test expectations may also assert** `basis`, `priority` and `missing_facts`. Only `verdict` is mandatory. `potential` cannot be expected by an embedded test.
 17. **`exposure` may be absent or null.** `requires` is required and may be empty.

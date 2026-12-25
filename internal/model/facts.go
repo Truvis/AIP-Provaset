@@ -52,6 +52,19 @@ type Facts struct {
 	// not installed has no entry. A version command that fails is unknown,
 	// and so is the version of a binary found on an offline target.
 	Product map[string]ProductFact `json:"product,omitzero"`
+	// Kernel describes the running kernel. Unknown on an offline target.
+	Kernel *KernelFact `json:"kernel,omitempty"`
+	// Kmod is keyed by module name, with "_" for "-".
+	Kmod map[string]KmodFact `json:"kmod,omitzero"`
+	// Ini, Directives, XMLConf, JSONConf and YAMLConf are keyed by file path,
+	// then by the key as the request wrote it. See Settings.
+	Ini        map[string]Settings `json:"ini,omitzero"`
+	Directives map[string]Settings `json:"directives,omitzero"`
+	HTTPD      *HTTPDFact          `json:"httpd,omitempty"`
+	XMLConf    map[string]Settings `json:"xmlconf,omitzero"`
+	PHP        *PHPFact            `json:"php,omitempty"`
+	JSONConf   map[string]Settings `json:"jsonconf,omitzero"`
+	YAMLConf   map[string]Settings `json:"yamlconf,omitzero"`
 	// Unknown lists every fact that could not be collected.
 	Unknown []UnknownFact `json:"unknown,omitzero"`
 }
@@ -142,6 +155,14 @@ type NginxDirective struct {
 	// "http/server" or "http/server/location". Top-level directives have
 	// context "main".
 	Context string `json:"context"`
+	// Block numbers the block the directive stands in, 0 for the top level.
+	// For a directive that opens a block it is the number of that block. Two
+	// directives with the same number stand in the same block. Blocks holds
+	// the numbers of all blocks around it, the outermost first and Block
+	// last. Numbers follow the order of the configuration. They mean nothing
+	// outside one facts document.
+	Block  int   `json:"block,omitempty"`
+	Blocks []int `json:"blocks,omitempty"`
 }
 
 // FileFact is metadata of one path. No content.
@@ -205,10 +226,14 @@ func UnknownProc(name string) string { return "proc." + name }
 func UnknownProduct(name string) string { return "product." + name }
 
 // unknownPathRE is the same pattern as $defs/unknown_path in the facts schema.
-var unknownPathRE = regexp.MustCompile(`^(os|pkg|listeners|sshd|nginx|nginx\.version|nginx\.modules|unit\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\.(enabled|active)|(kv|file)\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*)$`)
+var unknownPathRE = regexp.MustCompile(`^(os|pkg|listeners|sshd|nginx|nginx\.version|nginx\.modules|unit\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\.(enabled|active)|(kv|file)\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|` +
+	`kernel(\.(release|package|package_version|newer_installed|args))?|kmod\.[A-Za-z0-9_]{1,64}\.(loaded|builtin|available|blocked|blacklisted)|` +
+	`(ini|directives|xmlconf|jsonconf|yamlconf)\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|` +
+	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php)$`)
 
-// MaxUnknownPathLen bounds a canonical unknown path.
-const MaxUnknownPathLen = 220
+// MaxUnknownPathLen bounds a canonical unknown path: a fact name, a path of at
+// most MaxParamLen and a key of at most MaxKeyLen.
+const MaxUnknownPathLen = 320
 
 // ValidUnknownPath reports whether p is a canonical unknown path.
 func ValidUnknownPath(p string) bool {
@@ -219,7 +244,8 @@ func ValidUnknownPath(p string) bool {
 type UnknownRef struct {
 	Fact  string // fact name: "os", "pkg", "unit", "kv", ...
 	Param string // unit name, path, key or name. Empty for facts without one.
-	Field string // "enabled" or "active" for unit, "version" or "modules" for nginx, else ""
+	Field string // "enabled" or "active" for unit, "version" or "modules" for nginx, a field of kernel, kmod or httpd, else ""
+	Key   string // the setting, for a fact that has keys, when only that one is unknown
 }
 
 // ParseUnknownPath splits a canonical unknown path. ok is false when p is not
@@ -235,7 +261,15 @@ func ParseUnknownPath(p string) (ref UnknownRef, ok bool) {
 	switch fact {
 	case FactNginx:
 		return UnknownRef{Fact: fact, Field: rest}, true
-	case FactUnit:
+	case FactKernel:
+		return UnknownRef{Fact: fact, Field: rest}, true
+	case FactHTTPD:
+		field, name, _ := strings.Cut(rest, ".")
+		return UnknownRef{Fact: fact, Field: field, Key: name}, true
+	case FactIni, FactDirectives, FactXMLConf, FactJSONConf, FactYAMLConf:
+		file, key, _ := strings.Cut(rest, "#")
+		return UnknownRef{Fact: fact, Param: file, Key: key}, true
+	case FactUnit, FactKmod:
 		i := strings.LastIndex(rest, ".")
 		return UnknownRef{Fact: fact, Param: rest[:i], Field: rest[i+1:]}, true
 	}
@@ -281,11 +315,17 @@ func (f *Facts) UnknownPaths() []string {
 }
 
 // UnknownCovers reports whether the unknown path listed covers the path want:
-// they are equal, or listed is the whole-fact path "nginx" and want is one of
-// its parts ("nginx.version", "nginx.modules").
+// they are equal, or listed is a whole fact ("nginx", "ini./etc/x.ini") and
+// want is one of its parts ("nginx.version", "ini./etc/x.ini#a/b").
 func UnknownCovers(listed, want string) bool {
 	if listed == want {
 		return true
+	}
+	if l, ok := ParseUnknownPath(listed); ok && l.Field == "" && l.Key == "" && keyedByFile(l.Fact) {
+		return strings.HasPrefix(want, listed+"#")
+	}
+	if listed == FactKernel || listed == FactHTTPD {
+		return strings.HasPrefix(want, listed+".")
 	}
 	return listed == UnknownNginx && (want == UnknownNginxVersion || want == UnknownNginxModules)
 }
@@ -310,6 +350,15 @@ func (f *Facts) Groups() []string {
 	add(f.Sysctl != nil, FactSysctl)
 	add(f.Proc != nil, FactProc)
 	add(f.Product != nil, FactProduct)
+	add(f.Kernel != nil, FactKernel)
+	add(f.Kmod != nil, FactKmod)
+	add(f.Ini != nil, FactIni)
+	add(f.Directives != nil, FactDirectives)
+	add(f.HTTPD != nil, FactHTTPD)
+	add(f.XMLConf != nil, FactXMLConf)
+	add(f.PHP != nil, FactPHP)
+	add(f.JSONConf != nil, FactJSONConf)
+	add(f.YAMLConf != nil, FactYAMLConf)
 	return out
 }
 
@@ -329,6 +378,13 @@ func (f *Facts) Normalize() {
 		for i := range f.Nginx.Directives {
 			if f.Nginx.Directives[i].Args == nil {
 				f.Nginx.Directives[i].Args = []string{}
+			}
+		}
+	}
+	for _, group := range f.settingGroups() {
+		for key, list := range group {
+			if list == nil {
+				group[key] = []Setting{}
 			}
 		}
 	}

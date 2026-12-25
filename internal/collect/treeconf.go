@@ -1,0 +1,329 @@
+package collect
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"provaset/internal/model"
+)
+
+// jsonconf and yamlconf: the value at a path of names joined by dots.
+
+// maxTreeDepth bounds the nesting of a document.
+const maxTreeDepth = 32
+
+// --- Docker ------------------------------------------------------------------
+
+var dockerProgram = program{names: []string{"dockerd"}, units: []string{"docker.service"}}
+
+// dockerFlag returns the option of dockerd for a key of daemon.json. An option
+// that can be given several times has the singular as its name.
+func dockerFlag(key string) string {
+	switch key {
+	case "insecure-registries":
+		return "insecure-registry"
+	case "authorization-plugins", "hosts", "registry-mirrors", "labels", "storage-opts", "exec-opts", "log-opts",
+		"dns-opts", "default-ulimits", "cluster-store-opts", "node-generic-resources", "default-network-opts":
+		return strings.TrimSuffix(key, "s")
+	}
+	return key
+}
+
+// readDocker reads daemon.json. The file is not there on a normal
+// installation, and then only the options of dockerd count. The context of
+// such a setting is "command line". dockerd does not start when an option
+// and the file set the same thing.
+func readDocker(ctx context.Context, c *collector, path string, keys []string) (*confAnswer, error) {
+	launches, err := c.launches(ctx, dockerProgram)
+	if err != nil {
+		return nil, err
+	}
+	flags := map[string][]string{}
+	seen := ""
+	for n, l := range launches {
+		if l.argv == nil {
+			return nil, fmt.Errorf("%s starts Docker with a script: %w", l.from, errConfSyntax)
+		}
+		mine := map[string][]string{}
+		for i := 1; i < len(l.argv); i++ {
+			name, value, joined := strings.Cut(l.argv[i], "=")
+			if name == "-H" {
+				name = "--host"
+			}
+			name, isFlag := strings.CutPrefix(name, "--")
+			if !isFlag {
+				continue
+			}
+			if !joined {
+				value = "true"
+				if i+1 < len(l.argv) && !strings.HasPrefix(l.argv[i+1], "-") {
+					i++
+					value = l.argv[i]
+				}
+			}
+			if name == "config-file" && !c.sameFile(ctx, value, path) {
+				return nil, otherFile(l, value)
+			}
+			mine[name] = append(mine[name], value)
+		}
+		if id := fmt.Sprint(mine); n > 0 && id != seen {
+			return nil, fmt.Errorf("Docker is started in two ways, with different options: %w", errConfSyntax)
+		} else {
+			seen = id
+		}
+		flags = mine
+	}
+
+	root := map[string]any{}
+	data, err := c.readFile(ctx, path, DefaultMaxFileBytes)
+	switch {
+	case isNotExist(err):
+	case err != nil:
+		return nil, fmt.Errorf("%s: %w", path, err)
+	case len(bytes.TrimSpace(data)) > 0:
+		d := json.NewDecoder(bytes.NewReader(data))
+		d.UseNumber()
+		if err := d.Decode(&root); err != nil {
+			return nil, fmt.Errorf("%s is not a JSON object, Docker does not start with it: %w", path, errConfSyntax)
+		}
+		if _, err := d.Token(); !errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("%s has text after the JSON object, Docker does not start with it: %w", path, errConfSyntax)
+		}
+	}
+
+	out := newConfAnswer()
+	for _, key := range keys {
+		if values, ok := flags[dockerFlag(key)]; ok {
+			out.add(key, model.Setting{Value: strings.Join(values, ","), Args: values, Context: "command line", Block: 1})
+		}
+		names := strings.Split(key, ".")
+		var value any = root
+		for i, name := range names {
+			object, ok := value.(map[string]any)
+			if !ok {
+				value = nil
+				if i > 0 {
+					out.setUnknown(key, printable(strings.Join(names[:i], "."), 80)+" is not a group of settings")
+				}
+				break
+			}
+			value = object[name]
+			if value == nil {
+				break
+			}
+		}
+		if value == nil {
+			continue
+		}
+		s, ok := jsonSetting(value)
+		if !ok {
+			out.setUnknown(key, "its value is a group of settings: ask for one of its parts")
+			continue
+		}
+		out.add(key, s)
+	}
+	return out, nil
+}
+
+// jsonSetting renders a scalar or a list of scalars.
+func jsonSetting(value any) (model.Setting, bool) {
+	scalar := func(v any) (string, bool) {
+		switch t := v.(type) {
+		case string:
+			return t, true
+		case bool:
+			return fmt.Sprint(t), true
+		case json.Number:
+			return t.String(), true
+		}
+		return "", false
+	}
+	if list, ok := value.([]any); ok {
+		args := []string{}
+		for _, item := range list {
+			text, ok := scalar(item)
+			if !ok {
+				return model.Setting{}, false
+			}
+			args = append(args, text)
+		}
+		return model.Setting{Value: strings.Join(args, ","), Args: args}, true
+	}
+	text, ok := scalar(value)
+	return model.Setting{Value: text}, ok
+}
+
+// --- MongoDB -----------------------------------------------------------------
+
+var mongodProgram = program{names: []string{"mongod"}, units: []string{"mongod.service", "mongodb.service"}}
+
+// mongodFlags maps options of mongod to the key they set. An option that is
+// not here makes every key unknown, because it may set any of them.
+var mongodFlags = map[string]string{
+	"port": "net.port", "bind_ip": "net.bindIp", "bind_ip_all": "net.bindIp", "ipv6": "net.ipv6", "maxConns": "net.maxIncomingConnections",
+	"networkMessageCompressors": "net.compression.compressors", "unixSocketPrefix": "net.unixDomainSocket.pathPrefix",
+	"nounixsocket": "net.unixDomainSocket.enabled", "tlsMode": "net.tls.mode", "tlsCertificateKeyFile": "net.tls.certificateKeyFile",
+	"tlsCAFile": "net.tls.CAFile", "tlsAllowInvalidCertificates": "net.tls.allowInvalidCertificates",
+	"tlsAllowInvalidHostnames": "net.tls.allowInvalidHostnames", "tlsAllowConnectionsWithoutCertificates": "net.tls.allowConnectionsWithoutCertificates",
+	"tlsDisabledProtocols": "net.tls.disabledProtocols", "auth": "security.authorization", "noauth": "security.authorization",
+	"keyFile": "security.keyFile", "clusterAuthMode": "security.clusterAuthMode", "noscripting": "security.javascriptEnabled",
+	"dbpath": "storage.dbPath", "storageEngine": "storage.engine", "directoryperdb": "storage.directoryPerDB",
+	"logpath": "systemLog.path", "logappend": "systemLog.logAppend", "syslog": "systemLog.destination", "quiet": "systemLog.quiet",
+	"fork": "processManagement.fork", "pidfilepath": "processManagement.pidFilePath", "replSet": "replication.replSetName",
+	"oplogSize": "replication.oplogSizeMB", "wiredTigerCacheSizeGB": "storage.wiredTiger.engineConfig.cacheSizeGB",
+	"configsvr": "sharding.clusterRole", "shardsvr": "sharding.clusterRole",
+}
+
+// readMongod reads mongod.conf. Options on the command line go before the
+// file.
+func readMongod(ctx context.Context, c *collector, path string, keys []string) (*confAnswer, error) {
+	launches, err := c.launches(ctx, mongodProgram)
+	if err != nil {
+		return nil, err
+	}
+	overridden := map[string]string{}
+	for _, l := range launches {
+		if l.argv == nil {
+			return nil, fmt.Errorf("%s starts mongod with a script: %w", l.from, errConfSyntax)
+		}
+		file := ""
+		for i := 1; i < len(l.argv); i++ {
+			name, value, joined := strings.Cut(l.argv[i], "=")
+			next := ""
+			if i+1 < len(l.argv) {
+				next = l.argv[i+1]
+			}
+			switch {
+			case name == "-f" || name == "--config":
+				if file = value; !joined {
+					file = next
+				}
+			case strings.HasPrefix(name, "--"):
+				key, known := mongodFlags[name[2:]]
+				if !known {
+					return nil, fmt.Errorf("%s starts mongod with the option %s, which this engine does not know: %w", l.from, printable(name, 60), errConfSyntax)
+				}
+				overridden[key] = l.from
+			}
+		}
+		if file == "" {
+			return nil, fmt.Errorf("%s starts mongod without a configuration file: %w", l.from, errConfSyntax)
+		}
+		if !c.sameFile(ctx, file, path) {
+			return nil, otherFile(l, file)
+		}
+	}
+	text, err := c.readText(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	values, err := parseMongodYAML(text)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	out := newConfAnswer()
+	for _, key := range keys {
+		if from, ok := overridden[key]; ok {
+			out.setUnknown(key, "it is set on the command line of "+from)
+			continue
+		}
+		if _, all := values["net.bindIpAll"]; all && key == "net.bindIp" {
+			out.setUnknown(key, "net.bindIpAll is set too")
+			continue
+		}
+		v, set := values[key]
+		if !set {
+			for other := range values {
+				if strings.HasPrefix(other, key+".") {
+					out.setUnknown(key, "its value is a group of settings: ask for one of its parts")
+				}
+			}
+			continue
+		}
+		if v.doubt != "" {
+			out.setUnknown(key, v.doubt)
+			continue
+		}
+		if oddSwitch(v.text, func(s string) bool { return mongodSwitch[s] }) {
+			out.setUnknown(key, "mongod does not accept its value as a switch")
+			continue
+		}
+		out.add(key, model.Setting{Value: v.text})
+	}
+	return out, nil
+}
+
+var mongodSwitch = wordSet("true", "false", "enabled", "disabled", "0", "1")
+
+type yamlValue struct{ text, doubt string }
+
+// parseMongodYAML flattens the document. A key may hold dots, and a group may
+// appear twice, but no setting may.
+func parseMongodYAML(text string) (map[string]yamlValue, error) {
+	out := map[string]yamlValue{}
+	d := yaml.NewDecoder(strings.NewReader(text))
+	var doc yaml.Node
+	if err := d.Decode(&doc); err != nil {
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+		return nil, fmt.Errorf("the file is not valid YAML: %w", errConfSyntax)
+	}
+	var more yaml.Node
+	if err := d.Decode(&more); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("the file holds more than one document: %w", errConfSyntax)
+	}
+	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("the file is not a YAML mapping, mongod may read it in its older format: %w", errConfSyntax)
+	}
+	var walk func(node *yaml.Node, prefix string, depth int) error
+	walk = func(node *yaml.Node, prefix string, depth int) error {
+		if depth > maxTreeDepth {
+			return fmt.Errorf("the document is nested too deep: %w", errConfSyntax)
+		}
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			k, v := node.Content[i], node.Content[i+1]
+			if k.Kind != yaml.ScalarNode {
+				return fmt.Errorf("a key is not a name: %w", errConfSyntax)
+			}
+			key := prefix + k.Value
+			value := yamlValue{}
+			switch v.Kind {
+			case yaml.MappingNode:
+				if len(v.Content) > 0 && strings.HasPrefix(v.Content[0].Value, "__") {
+					value.doubt = "its value is fetched when mongod starts"
+					break
+				}
+				if err := walk(v, key+".", depth+1); err != nil {
+					return err
+				}
+				continue
+			case yaml.ScalarNode:
+				if v.Tag == "!!null" {
+					value.doubt = "it has no value"
+				}
+				value.text = v.Value
+			case yaml.SequenceNode:
+				value.doubt = "its value is a list"
+			default:
+				value.doubt = "its value is a reference to another part of the file"
+			}
+			if _, twice := out[key]; twice {
+				return fmt.Errorf("the key %s appears twice, mongod does not start with it: %w", printable(key, 80), errConfSyntax)
+			}
+			out[key] = value
+		}
+		return nil
+	}
+	if err := walk(doc.Content[0], "", 0); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

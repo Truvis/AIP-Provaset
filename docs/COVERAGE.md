@@ -42,6 +42,8 @@ Order: `kernel`, `kmod`, `ini`, `directives`, `httpd`, `xmlconf` with the `tomca
 - `kernel` tells the running release, the package it belongs to and whether a newer one is installed and waits for a restart. A fixed kernel on disk does not make a running old kernel fixed.
 - `kv` is refused by lint for files that have sections or repeatable keys, once `ini` and `directives` exist.
 
+**State.** Built: `kernel`, `kmod`, `ini` (Samba, Grafana, Airflow), `directives` (Redis, Postfix, Squid), `httpd`, `xmlconf` (Tomcat, ActiveMQ, ImageMagick) with the product `tomcat`, `php`, block numbers for `nginx`, `jsonconf` (Docker), `yamlconf` (MongoDB). Not built: `jar`, and the formats for MariaDB, ProFTPD, HAProxy and dnsmasq. `docs/SPEC.md` section 4 and `docs/AUTHORING.md` section 3.1 describe what exists.
+
 ## 4. How a detection is made
 
 The steps of section D3 and the gate of section D4 are binding. No agent passes its own work. The author never sees the fixtures before the expression is written, the fixture builder never sees the expression, and the breaker sees neither the reasoning of the author nor its tests before it has written its own attacks (section D5). One wrong "not exposed" or "not affected" rejects a detection. Counterexamples become permanent fixtures. `reviewed_by` stays empty: only a person fills it.

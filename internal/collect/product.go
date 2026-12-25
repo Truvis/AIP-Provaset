@@ -57,6 +57,9 @@ func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) err
 		return err
 	}
 	unknownPath := model.UnknownProduct(r.Name)
+	if r.Name == model.ProductTomcat {
+		return c.collectTomcat(ctx)
+	}
 	probe, ok := productProbes[r.Name]
 	if !ok {
 		// ValidateRequest only lets known products through, so this is a

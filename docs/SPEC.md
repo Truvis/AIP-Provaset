@@ -122,6 +122,17 @@ A facts document (validated by `schema/facts.schema.json`) is what collectors pr
   "sysctl": {"kernel.unprivileged_userns_clone": "1"},
   "proc": {"cups-browsed": {"running": true}},
   "product": {"nginx": {"version": "1.20.0"}},
+  "kernel": {"release": "6.1.0-21-amd64", "package": "linux-image-6.1.0-21-amd64", "package_version": "6.1.90-1", "newer_installed": true,
+             "args": {"initcall_blacklist": ["algif_aead_init"]}},
+  "kmod": {"nf_tables": {"loaded": false, "builtin": false, "available": true, "blocked": true, "blacklisted": false}},
+  "ini": {"/etc/samba/smb.conf": {"*/vfs objects": [{"value": "fruit streams_xattr", "context": "public", "block": 2, "blocks": [2]}], "global/server role": []}},
+  "directives": {"/etc/redis/redis.conf": {"rename-command": [{"value": "EVAL", "args": ["EVAL", ""]}], "requirepass": [{"value": "", "redacted": true}]}},
+  "httpd": {"version": "2.4.62", "modules": ["rewrite_module"],
+            "directives": {"rewriterule": [{"value": "^/old/(.*) /new/$1", "args": ["^/old/(.*)", "/new/$1"], "context": "virtualhost", "block": 3, "blocks": [3]}]}},
+  "xmlconf": {"/etc/tomcat10/server.xml": {"Connector@protocol": [{"value": "AJP/1.3", "context": "Server/Service/Connector", "block": 5, "blocks": [1, 2, 5]}]}},
+  "php": {"sapis": [{"name": "fpm-fcgi", "pool": "www", "version": "8.2", "settings": {"memory_limit": [{"value": "128M"}]}}]},
+  "jsonconf": {"/etc/docker/daemon.json": {"authorization-plugins": [{"value": "opa", "args": ["opa"]}]}},
+  "yamlconf": {"/etc/mongod.conf": {"net.compression.compressors": []}},
   "unknown": [{"path": "listeners", "reason": "offline rootfs: no runtime state"}]
 }
 ```
@@ -135,24 +146,38 @@ Catalogue of fact requests (the only things content can ask for):
 | `{"fact":"unit","name":N}` | `unit[N].enabled`, `unit[N].active` | `systemctl is-enabled`, `systemctl is-active`; falls back to unit-file symlinks for `enabled` | `enabled` from symlinks; `active` unknown |
 | `{"fact":"listeners"}` | `listeners`, helper `listening(proto, port)` | `ss -H -lntu` | unknown |
 | `{"fact":"sshd"}` | `sshd[k]` (lower-case keys) | `sshd -T`; falls back to parsing `sshd_config` with Include, `Match all` and built-in defaults | file parse |
-| `{"fact":"nginx"}` | `nginx.version`, `nginx.modules`, `nginx.directives`, helper `nginx_has(name)` | `nginx -V`, parsed configuration with includes; the main file is the one a running nginx was started with (`-c`, `-p`), else the default one | file parse of the default file; version unknown unless a package supplies it |
+| `{"fact":"nginx"}` | `nginx.version`, `nginx.modules`, `nginx.directives`, `nginx.named[name]`, helper `nginx_has(name)`. Each directive has the number of its block | `nginx -V`, parsed configuration with includes; the main file is the one a running nginx was started with (`-c`, `-p`), else the default one | file parse of the default file; version unknown unless a package supplies it |
 | `{"fact":"kv","path":P,"format":"space" or "equals"}` | `kv[P][key]` list of tokens, keys lower-cased, last assignment wins | file read | same |
 | `{"fact":"file","path":P}` | `file[P].exists`, `.mode`, `.size` | stat | same |
 | `{"fact":"sysctl","key":K}` | `sysctl[K]` | `/proc/sys` | unknown |
 | `{"fact":"proc","name":N}` | `proc[N].running` | process list | unknown |
-| `{"fact":"product","name":N}` | `product[N].version` | known product version commands (`nginx -v`, `sshd -V`, `httpd -v`) | absent when none of the product's known binaries exists, else unknown |
+| `{"fact":"product","name":N}` | `product[N].version` | known product version commands (`nginx -v`, `sshd -V`, `httpd -v`); `tomcat` from `lib/catalina.jar` | absent when none of the product's known binaries exists, else unknown; `tomcat` same as live |
+| `{"fact":"kernel"}` | `kernel.release`, `.package`, `.package_version`, `.newer_installed`, `.args[name]` | `/proc`, `rpm -qa` | unknown |
+| `{"fact":"kmod","name":N}` | `kmod[N].loaded`, `.builtin`, `.available`, `.blocked`, `.blacklisted`, helper `kmod_usable(name)` | `/proc/modules`, `/lib/modules`, `modprobe.d` | `loaded` unknown |
+| `{"fact":"ini","path":P,"format":F,"keys":[K]}` | `ini[P][K]`, a list of settings | file read, start options | same, without processes |
+| `{"fact":"directives","path":P,"format":F,"keys":[K]}` | `directives[P][K]` | same | same |
+| `{"fact":"httpd","keys":[K]}` | `httpd.version`, `httpd.modules`, `httpd.directives[K]` | configuration files, `httpd -v`, `httpd -l` | file parse |
+| `{"fact":"xmlconf","path":P,"format":F,"keys":[K]}` | `xmlconf[P][K]` | file read | same |
+| `{"fact":"php","keys":[K]}` | `php.sapis[].settings[K]` | file read | same |
+| `{"fact":"jsonconf"` or `"yamlconf","path":P,"format":F,"keys":[K]}` | `jsonconf[P][K]`, `yamlconf[P][K]` | file read, start options | same, without processes |
 
 Rules:
 
 - Parameters must match `^[A-Za-z0-9_.@:+/-]{1,200}$`. Paths must be absolute, contain no `..`, and pass the engine allowlist: `/etc/`, `/usr/lib/systemd/`, `/lib/systemd/`, `/usr/local/etc/`, `/opt/`, `/proc/sys/`. Denied regardless: `/etc/shadow`, `/etc/gshadow`, anything under `/etc/ssh/` matching `ssh_host_*_key`, and files ending `.key` or `.pem`. `kv` stores parsed keys and tokens only; `file` stores metadata only. No collector returns raw file content into the report.
 - `kv` values are split into tokens on white space and commas, and quote characters around a token are dropped. Keys are lower-cased. Values keep their case. The value of a key that names a secret (`db_pass`, `api_key`) is replaced by `<redacted>` unless it is a plain setting such as `off`.
 - In a file with `[section]` lines (format `equals`) every key is recorded twice: as `key` and as `section.key`, both in lower case. A plain key that more than one section sets has no single value. Its only token is `<set in more than one section>`, `"key" in kv[P]` is true, and an expression that reads it is unknown. The lines before the first section count as one section.
+- **Facts with `keys`** return the settings that a request names and nothing else of the file. `format` is the program that reads the file, from a closed list per fact: `samba`, `grafana`, `airflow` for `ini`; `redis`, `postfix`, `squid` for `directives`; `tomcat-server`, `tomcat-web`, `imagemagick`, `activemq` for `xmlconf`; `docker` for `jsonconf`; `mongod` for `yamlconf`. The meaning is that of this program and is checked against its own output (`internal/collect/testdata/oracle`).
+- A key maps to the list of places that set it: `value`, `args`, `context`, `block`, `blocks`. An asked key that is not set has an empty list. A key that was not asked for is unknown when it is read or tested. Requests of several detections for one file are joined.
+- A setting that names a secret has `redacted: true` and no value. An expression that reads the value is unknown. User information in URLs is removed.
+- An option, an environment variable or a second file that can replace a setting is followed, or the setting is unknown with the reason. A conditional section that cannot be decided makes the asked settings inside it unknown. A main file that does not exist makes the fact unknown, except `daemon.json`.
+- `keys` of `xmlconf` are a closed list per format, without any attribute that holds a password. The boot arguments of `kernel` are a closed list too. XML entities are never followed.
+- `kv` is refused by the lint for files that are known to have sections, blocks or repeated keys.
 - A package database that lists no package makes `pkg` unknown: every system has its base packages. So does an `rpm -qa` that reports an error on standard error, although it exits with 0.
 - A product is looked for in fixed places: its command names in the system command directories (`/usr/sbin/nginx`, `/usr/sbin/sshd`, `/usr/sbin/httpd`, `/usr/sbin/apache2` and the same names in `/usr/local/sbin`, `/usr/local/bin`, `/usr/bin`, `/sbin` and `/bin`) and the default prefixes of source builds (`/usr/local/nginx/sbin/nginx`, `/usr/local/apache2/bin/httpd`). A live target runs the version command. On a rootfs target nothing can run, so the engine looks whether the binary is there: none present means the product is absent, one present means its version is unknown, with the path in the reason. A build installed anywhere else is not seen, live or offline.
-- Every fact that could not be collected is listed in `unknown` with a canonical path (`listeners`, `sshd`, `nginx`, `unit.<name>.active`, `unit.<name>.enabled`, `kv.<path>`, `file.<path>`, `sysctl.<key>`, `proc.<name>`, `product.<name>`, `pkg`) and a reason. A truncated or partly readable source makes the fact unknown, never empty. A path counts as absent only when the target says so. A path in a directory the account cannot enter is unknown.
+- Every fact that could not be collected is listed in `unknown` with a canonical path (`listeners`, `sshd`, `nginx`, `unit.<name>.active`, `unit.<name>.enabled`, `kv.<path>`, `file.<path>`, `sysctl.<key>`, `proc.<name>`, `product.<name>`, `pkg`, `kernel.<field>`, `kmod.<name>.<field>`, `ini.<path>` and the same for the other facts with a path, `ini.<path>#<key>` for one setting, `httpd.<part>`, `httpd.directives.<name>`, `php`) and a reason. A truncated or partly readable source makes the fact unknown, never empty. A path counts as absent only when the target says so. A path in a directory the account cannot enter is unknown.
 - Boolean logic over unknowns is three-valued (Kleene): `true || unknown` is true, `false && unknown` is false, anything else that touches an unknown is unknown. The evaluator returns the list of unknown paths an unknown result depended on.
 - An expression that fails at run time (a key the file does not set, text that is not a number) is unknown too, and never false. The path returned for it is the canonical path of the fact that the failing part of the expression read, although that fact was collected.
-- Expressions are type-checked against this catalogue at lint time. The CEL environment has no I/O and an enforced cost limit, and the conditions of one detection get at most 10 seconds on one target. Extra helpers: `listening(proto, port)`, `nginx_has(name)`, `vercmp(scheme, a, b)` returning -1, 0 or 1.
+- Expressions are type-checked against this catalogue at lint time. The CEL environment has no I/O and an enforced cost limit, and the conditions of one detection get at most 10 seconds on one target. Extra helpers: `listening(proto, port)`, `nginx_has(name)`, `kmod_usable(name)`, `setting(list, default)`, `setting_on(list, default)`, `vercmp(scheme, a, b)` returning -1, 0 or 1.
 
 ## 5. Verdicts
 

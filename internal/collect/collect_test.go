@@ -132,8 +132,17 @@ var wantDebianDirectives = []model.NginxDirective{
 	{Name: "return", Args: []string{"405"}, Context: "http/server/location/if"},
 }
 
-func wantDirectives(t *testing.T, got, want []model.NginxDirective) {
+// wantDirectives compares name, arguments and context. The block numbers have
+// a test of their own, TestNginxBlockNumbers.
+func wantDirectives(t *testing.T, numbered, want []model.NginxDirective) {
 	t.Helper()
+	got := append([]model.NginxDirective(nil), numbered...)
+	for i := range got {
+		if n := len(got[i].Blocks); n > 0 && got[i].Block != got[i].Blocks[n-1] || n == 0 && (got[i].Block != 0 || got[i].Context != "main") {
+			t.Errorf("directive %d: block %d, blocks %v, context %s", i, got[i].Block, got[i].Blocks, got[i].Context)
+		}
+		got[i].Block, got[i].Blocks = 0, nil
+	}
 	for i := 0; i < len(got) || i < len(want); i++ {
 		switch {
 		case i >= len(got):

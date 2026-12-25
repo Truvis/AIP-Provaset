@@ -61,6 +61,13 @@ type collector struct {
 	// units remembers what the unit collector read from the systemd
 	// directories, which are the same for every unit.
 	units unitFiles
+
+	// kmods holds what the kmod collector read, which is the same for every
+	// module.
+	kmods kmodState
+
+	// memo holds the files this collection has read.
+	memo fileMemo
 }
 
 // Collect gathers os and pkg, which are always collected, and every
@@ -145,13 +152,15 @@ func checkCall(caller string, ctx context.Context, t Transport, reqs []model.Fac
 
 // serve collects every distinct request into c.facts and normalises them.
 func (c *collector) serve(caller string, ctx context.Context, reqs []model.FactRequest) error {
-	unique, kvConflict := dedupeRequests(reqs)
+	unique, conflict := dedupeRequests(reqs)
 	for _, r := range unique {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("%s: %w", caller, err)
 		}
-		if r.Fact == model.FactKV && kvConflict[r.Path] {
-			c.unknown(model.UnknownKV(r.Path), "requested with both the space and the equals format: the fact is keyed by path alone")
+		if conflict[r.ID()] {
+			for _, path := range r.UnknownPaths() {
+				c.unknown(path, "requested with two different formats, and both cannot hold: the fact is keyed by path alone")
+			}
 			continue
 		}
 		if err := c.collectOne(ctx, r); err != nil {
@@ -166,20 +175,23 @@ func (c *collector) serve(caller string, ctx context.Context, reqs []model.FactR
 }
 
 // dedupeRequests keeps the first request of each ID, in order, and reports
-// the kv paths that were requested with more than one format.
+// the IDs that were requested with more than one format. Requests that name
+// settings are joined: one read of a file serves the keys of all of them, and
+// no key is lost.
 func dedupeRequests(reqs []model.FactRequest) ([]model.FactRequest, map[string]bool) {
-	seen := map[string]model.FactRequest{}
+	index := map[string]int{}
 	conflict := map[string]bool{}
 	var unique []model.FactRequest
 	for _, r := range reqs {
 		id := r.ID()
-		if first, ok := seen[id]; ok {
-			if r.Fact == model.FactKV && first.Format != r.Format {
-				conflict[r.Path] = true
+		if i, ok := index[id]; ok {
+			if unique[i].Format != r.Format {
+				conflict[id] = true
 			}
+			unique[i].Keys = unique[i].Keys.Merge(r.Keys)
 			continue
 		}
-		seen[id] = r
+		index[id] = len(unique)
 		unique = append(unique, r)
 	}
 	return unique, conflict
@@ -190,7 +202,7 @@ func dedupeRequests(reqs []model.FactRequest) ([]model.FactRequest, map[string]b
 // with an unchecked name, key or path. The error is only for a request that
 // fails that check.
 func (c *collector) collectOne(ctx context.Context, r model.FactRequest) error {
-	if err := ValidateRequest(r); err != nil {
+	if err := validateServed(r); err != nil {
 		return err
 	}
 	switch r.Fact {
@@ -212,8 +224,34 @@ func (c *collector) collectOne(ctx context.Context, r model.FactRequest) error {
 		return c.collectProc(ctx, r)
 	case model.FactProduct:
 		return c.collectProduct(ctx, r)
+	case model.FactKernel:
+		return c.collectKernel(ctx, r)
+	case model.FactKmod:
+		return c.collectKmod(ctx, r)
+	case model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
+		return c.collectConf(ctx, r)
+	case model.FactHTTPD:
+		return c.collectHTTPD(ctx, r)
+	case model.FactPHP:
+		return c.collectPHP(ctx, r)
 	}
 	return fmt.Errorf("invalid fact request: fact %q has no collector", r.Fact)
+}
+
+// validateServed is ValidateRequest for a request that dedupeRequests made.
+// It may hold more keys than one entry of a detection may list.
+func validateServed(r model.FactRequest) error {
+	keys := r.Keys.List()
+	for len(keys) > model.MaxKeys {
+		part := r
+		part.Keys = model.Keys(keys[:model.MaxKeys]...)
+		if err := ValidateRequest(part); err != nil {
+			return err
+		}
+		keys = keys[model.MaxKeys:]
+	}
+	r.Keys = model.Keys(keys...)
+	return ValidateRequest(r)
 }
 
 // recheck is the validation every collector runs on its own request. want is
@@ -222,7 +260,7 @@ func recheck(r model.FactRequest, want string) error {
 	if r.Fact != want {
 		return fmt.Errorf("invalid fact request: collector for %q was given %q", want, r.Fact)
 	}
-	return ValidateRequest(r)
+	return validateServed(r)
 }
 
 // unknown records a fact that could not be collected.
@@ -345,6 +383,12 @@ func (c *collector) readFile(ctx context.Context, p string, maxBytes int64) ([]b
 	if model.DeniedPath(p) {
 		return nil, fmt.Errorf("%s: %w", p, errDenied)
 	}
+	if data, ok := c.memo.files[p]; ok {
+		if int64(len(data)) > maxBytes {
+			return nil, fmt.Errorf("%s: %d bytes, cap %d: %w", p, len(data), maxBytes, ErrTooLarge)
+		}
+		return data, nil
+	}
 	resolved, err := resolveVia(ctx, c.t, p)
 	if err != nil {
 		return nil, err
@@ -352,7 +396,11 @@ func (c *collector) readFile(ctx context.Context, p string, maxBytes int64) ([]b
 	if model.DeniedPath(resolved) {
 		return nil, fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
 	}
-	return c.t.ReadFile(ctx, resolved, maxBytes)
+	data, err := c.t.ReadFile(ctx, resolved, maxBytes)
+	if err == nil {
+		c.keepFile(p, data)
+	}
+	return data, err
 }
 
 // linkDestinations are directories a requested path may resolve into in
@@ -400,7 +448,7 @@ func (c *collector) resolveRequested(ctx context.Context, p string) (string, err
 // could not be obtained (permission, timeout). A path that is not there is
 // not an error.
 func (c *collector) exists(ctx context.Context, p string) (found, isDir bool, err error) {
-	fi, err := c.t.Stat(ctx, p)
+	fi, err := c.stat(ctx, p)
 	switch {
 	case err == nil:
 		return true, fi.IsDir, nil
@@ -450,6 +498,9 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 		return nil, err
 	}
 	dirs := []string{"/"}
+	// listed holds paths that a listing showed and that are not links, so
+	// they are there.
+	listed := map[string]bool{}
 	for _, seg := range splitPath(pattern) {
 		if seg == ".." {
 			return nil, fmt.Errorf("pattern %q contains \"..\"", printable(pattern, 120))
@@ -470,7 +521,7 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 			return nil, fmt.Errorf("pattern %q: %w", printable(pattern, 120), err)
 		}
 		for _, d := range dirs {
-			entries, err := c.t.ReadDir(ctx, d)
+			entries, err := c.readDir(ctx, d)
 			if err != nil {
 				if isNotExist(err) {
 					continue
@@ -483,6 +534,7 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 				}
 				if ok, _ := path.Match(match, e.Name); ok {
 					next = append(next, path.Join(d, e.Name))
+					listed[path.Join(d, e.Name)] = !e.IsSymlink
 				}
 			}
 			if len(next) > maxGlobMatches {
@@ -495,6 +547,10 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 	// there.
 	var out []string
 	for _, d := range dirs {
+		if listed[d] {
+			out = append(out, d)
+			continue
+		}
 		found, _, err := c.exists(ctx, d)
 		if err != nil {
 			return nil, err

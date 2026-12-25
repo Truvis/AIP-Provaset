@@ -251,16 +251,29 @@ These are the only things a detection can ask for. `os` and `pkg` are always col
 | `{"fact":"unit","name":N}` | `unit` | `unit[N].enabled`, `unit[N].active`, both booleans | `systemctl is-enabled`, `systemctl is-active`. Falls back to unit-file symlinks for `enabled` | `enabled` from symlinks, `active` unknown |
 | `{"fact":"listeners"}` | `listeners` | list of `proto`, `address`, `port`, `process`. Helper `listening(proto, port)` | `ss -H -lntu` | unknown |
 | `{"fact":"sshd"}` | `sshd` | `sshd[keyword]`, a string. Keywords are lower-case. A repeated keyword keeps all values joined by one space | `sshd -T`. Falls back to parsing `sshd_config` with `Include`, `Match all` and built-in defaults | file parse |
-| `{"fact":"nginx"}` | `nginx` | `nginx.version`, `nginx.modules`, `nginx.directives` (each with `name`, `args`, `context`). Helper `nginx_has(name)` | `nginx -V` and the parsed configuration with includes, starting from the file a running nginx uses | file parse of the default file. Version unknown unless a package supplies it |
+| `{"fact":"nginx"}` | `nginx` | `nginx.version`, `nginx.modules`, `nginx.directives` (each with `name`, `args`, `context`, `block`, `blocks`), `nginx.named[name]`, the same directives by name. Helper `nginx_has(name)` | `nginx -V` and the parsed configuration with includes, starting from the file a running nginx uses | file parse of the default file. Version unknown unless a package supplies it |
 | `{"fact":"kv","path":P,"format":F}` | `kv` | `kv[P][key]`, a list of tokens. Keys are lower-case. The last assignment wins | file read | same |
 | `{"fact":"file","path":P}` | `file` | `file[P].exists`, `.mode` (for example `"0644"`), `.size` | stat | same |
 | `{"fact":"sysctl","key":K}` | `sysctl` | `sysctl[K]`, a string | `/proc/sys` | unknown |
 | `{"fact":"proc","name":N}` | `proc` | `proc[N].running` | process list | unknown |
-| `{"fact":"product","name":N}` | `product` | `product[N].version` | fixed version commands: `nginx -v`, `sshd -V`, `httpd -v` | absent when none of the product's known binaries exists, else unknown |
+| `{"fact":"product","name":N}` | `product` | `product[N].version` | fixed version commands: `nginx -v`, `sshd -V`, `httpd -v`. For `tomcat` the file `lib/catalina.jar` | absent when none of the product's known binaries exists, else unknown. `tomcat`: same as live |
+| `{"fact":"kernel"}` | `kernel` | `kernel.release`, `.package`, `.package_version`, `.newer_installed`, `.args[name]` | `/proc`, `rpm -qa` on rpm systems | unknown |
+| `{"fact":"kmod","name":N}` | `kmod` | `kmod[N].loaded`, `.builtin`, `.available`, `.blocked`, `.blacklisted`, all booleans. Helper `kmod_usable(name)` | `/proc/modules`, `/lib/modules`, `modprobe.d` | `loaded` unknown |
+| `{"fact":"ini","path":P,"format":F,"keys":[...]}` | `ini` | `ini[P]["section/key"]`, a list of settings | file read, and how the program is started | same, without processes |
+| `{"fact":"directives","path":P,"format":F,"keys":[...]}` | `directives` | `directives[P][name]`, a list of settings | same | same |
+| `{"fact":"httpd","keys":[...]}` | `httpd` | `httpd.version`, `httpd.modules`, `httpd.directives[name]`, a list of settings | configuration files with includes, `httpd -v`, `httpd -l` | file parse |
+| `{"fact":"xmlconf","path":P,"format":F,"keys":[...]}` | `xmlconf` | `xmlconf[P]["Element@attribute"]`, a list of settings | file read | same |
+| `{"fact":"php","keys":[...]}` | `php` | `php.sapis`, each with `name`, `pool`, `version`, `settings[key]` | file read | same |
+| `{"fact":"jsonconf","path":P,"format":"docker","keys":[...]}` | `jsonconf` | `jsonconf[P]["a.b"]`, a list of settings | file read, and the options of the service | same, without processes |
+| `{"fact":"yamlconf","path":P,"format":"mongod","keys":[...]}` | `yamlconf` | `yamlconf[P]["a.b.c"]`, a list of settings | same | same |
+
+The facts from `kernel` on are described in section 3.1, each with an example.
 
 `format` for `kv` is `space` (`Key value value`) or `equals` (`key = value`).
 
 Files with sections (`[auth.anonymous]`) need the full key. With format `equals` every key is there as `key` and as `section.key`, in lower case: `kv[P]["auth.anonymous.enabled"]`. When two sections set the same key, the plain `kv[P]["enabled"]` is unknown, because it has no single value. In a test, write such a key as `"enabled": ["<set in more than one section>"]`. Use the full key whenever the file has sections, also when only one of them sets the key today.
+
+`kv` is for simple files: one line per key, each key once. It keeps one value per key, so it loses the first of two `LoadModule` lines and every value on a continuation line, and a condition built on it can say "not exposed" for a host that is. The lint therefore refuses `kv` for files that are known to have sections, blocks or repeated keys (`kv_unfit`) and names the fact to use. For some of them, such as `haproxy.cfg`, `named.conf`, `my.cnf` and `sudoers`, no fact exists yet, and the detection has to wait. The list is in `internal/eval/lint.go`. A file that is not on it can still have repeated keys: look before you use `kv`.
 
 Helpers available in every expression:
 
@@ -269,6 +282,9 @@ Helpers available in every expression:
 | `listening(proto, port)` | true when something listens on that protocol (`"tcp"` or `"udp"`) and port |
 | `nginx_has(name)` | true when the parsed nginx configuration contains the directive |
 | `vercmp(scheme, a, b)` | -1, 0 or 1. Schemes: `deb`, `rpm`, `apk`, `generic` |
+| `setting(list, "default")` | the value of a setting, or the default you name when it is not set. Unknown when several places set different values |
+| `setting_on(list, true)` | the setting read as a switch, or the default you name. Unknown when the value is neither on nor off |
+| `kmod_usable(name)` | true when the module is loaded, built in, or there and not blocked |
 
 Parameter rules, checked by the schema, the lint and again by the scanner:
 
@@ -276,11 +292,178 @@ Parameter rules, checked by the schema, the lint and again by the scanner:
 - Unit, process and product names and sysctl keys contain no `/` and no `..`, and start with a letter, a digit or an underscore.
 - A path is absolute and clean (no `..`, no `//`, no `/./`, no trailing slash) and starts with one of `/etc/`, `/usr/lib/systemd/`, `/lib/systemd/`, `/usr/local/etc/`, `/opt/`, `/proc/sys/`.
 - Always denied: `/etc/shadow`, `/etc/gshadow` and their backup copies, SSH host private keys under `/etc/ssh/`, and any file ending `.key` or `.pem`.
-- Product names are a closed list: `nginx`, `openssh`, `httpd`.
+- Product names are a closed list: `nginx`, `openssh`, `httpd`, `tomcat`.
+- A module name is written with `_`, never with `-`: the kernel treats them as the same.
+- `keys` names 1 to 32 settings of at most 100 characters. Only their values are returned.
 
 What a collector returns is limited on purpose. `kv` returns parsed keys and tokens, never the file. `file` returns metadata, never content. Do not request a `kv` file that stores passwords or tokens as values: the tokens can end up as evidence in a report. The collector replaces the value of a key that names a secret by `<redacted>`, and keeps switches such as `off`. A comparison with a redacted value is false whatever the file says, so test only whether the key is set (`"requirepass" in kv[P]`) or how many tokens it has. The lint warns about it. The names are a list in `internal/model/catalog.go`, and a list misses things.
 
 If the fact you need is not in this table, the detection cannot be written yet. A new fact type is an engine change, with its own collector, tests and release. Do not approximate it with a fact that is nearly right.
+
+### 3.1 Facts that return named settings
+
+`ini`, `directives`, `httpd`, `xmlconf`, `php`, `jsonconf` and `yamlconf` return the settings that a request names in `keys`, and nothing else of the file. `format` names the program that reads the file, because the programs differ in which of two lines wins, what a comment is and what else counts. There is no general format.
+
+Every key gives a **list of places that set it**. An empty list means "not set". Each place has:
+
+| Field | Meaning |
+| --- | --- |
+| `value` | the whole value as one string |
+| `args` | its parts: the arguments of a directive, the items of a list. Without parts of its own, the words between white space and commas |
+| `context` | where it stands: the section, or the blocks or elements around it joined by `/`. Empty at the top level |
+| `block`, `blocks` | the number of the block it stands in, and the numbers of all blocks around it, the outermost first. For an entry that opens a block, `block` is the number of that block. Two entries with the same `block` stand in the same block |
+
+How to read a setting safely:
+
+```
+"requirepass" in directives[P]                               is it set?
+setting(directives[P]["port"], "6379") == "0"                the value, with the default of the program
+setting_on(ini[P]["auth.anonymous/enabled"], false)          a switch, with its default
+ini[P]["*/vfs objects"].exists(s, "fruit" in s.args)         any place
+```
+
+Both helpers force you to write the default down. Take it from the documentation of the packaged version, not from memory: Debian builds, vendor builds and container images differ. The official Redis image, for example, is built with `protected-mode` off.
+
+Rules that protect against a wrong "not exposed":
+
+- A key that is read and not listed in `keys` is a lint error. At run time it is unknown, never "not set".
+- A setting that names a secret (`requirepass`, `password`, `Connector@secret`) tells whether it is set. Its value is never collected, and an expression that reads it is unknown. The user information of a URL is removed.
+- When an option on the command line, a variable or another file can replace a setting, the engine works it out or reports the setting as unknown with the reason. It looks at the systemd unit with its drop-ins and environment files, at init scripts, and on a live target at the running processes.
+- When the main file does not exist, the fact is unknown, because the program is not set up or reads another file. `daemon.json` of Docker is the exception: most hosts have none.
+- `has(...)` cannot be used on settings. Use `in`.
+
+What a program can change while it runs, for example with `CONFIG SET` in Redis, is not seen.
+
+#### kernel
+
+The running kernel. `package` is the installed package it came from and `package_version` the version of the build that runs. `newer_installed` is true when a newer kernel of the same kind is installed and waits for a restart: a fixed kernel on disk does not make a running old kernel fixed.
+
+```json
+{"requires": [{"fact": "kernel"}],
+ "expr": "!(\"algif_aead_init\" in kernel.args[\"initcall_blacklist\"])"}
+```
+
+`kernel.args[name]` is the list of values of a boot argument, split at commas, with `_` for `-` in the name. `"nosmt" in kernel.args` tells whether it is given at all. Only the names in `KernelArgs` of `internal/model/settings.go` can be read, because a boot line can hold passwords.
+
+- Limits: Debian, Ubuntu, Red Hat and its rebuilds, and Alpine. On other systems and for a kernel that no package owns, only `release` and `args` are known. In a container the kernel is that of the host, so `package` is unknown. Live patches are not seen. The whole fact is unknown offline, and the lint says so (`runtime_only`).
+- Without root: everything.
+
+#### kmod
+
+One kernel module.
+
+```json
+{"requires": [{"fact": "kmod", "name": "nf_tables"}, {"fact": "sysctl", "key": "user.max_user_namespaces"}],
+ "expr": "kmod_usable(\"nf_tables\") && sysctl[\"user.max_user_namespaces\"] != \"0\""}
+```
+
+`blocked` is true when modprobe is told to run `/bin/true` or `/bin/false` in place of the module (an `install` line, the first match counts), or when the boot argument `module_blacklist` names it. `blacklisted` is a `blacklist` line. That line only stops loading by an alias, such as a device or protocol number. Whoever makes the kernel ask for the module by name still gets it, so never treat `blacklisted` as a mitigation on its own.
+
+- Limits: a module that is blocked because one of its dependencies is, `alias x off` and `kernel.modules_disabled` are not seen: `blocked` is then false. Offline `loaded` is unknown, a boot argument is not seen, and `builtin` and `available` are known only when all installed kernels agree. In a container `/lib/modules` is usually missing, and `builtin` and `available` are unknown.
+- Without root: everything.
+
+#### ini
+
+Formats: `samba` (`smb.conf`), `grafana` (`grafana.ini`), `airflow` (`airflow.cfg`). A key is `section/key`. `*/key` gives every section that sets it.
+
+```json
+{"requires": [{"fact": "ini", "path": "/etc/samba/smb.conf", "format": "samba",
+               "keys": ["*/vfs objects", "*/fruit:metadata", "global/nt pipe support"]}],
+ "expr": "ini[\"/etc/samba/smb.conf\"][\"*/vfs objects\"].exists(s, \"fruit\" in s.args && !ini[\"/etc/samba/smb.conf\"][\"*/fruit:metadata\"].exists(m, m.block == s.block && m.value == \"stream\"))"}
+```
+
+- `samba`: names ignore case and white space, and other names of a parameter count (`public` is `guest ok`, `writeable = yes` is `read only = no`). A share has the value it sets, else the one `[global]` set before the share begins. Ask for `*/key` to see shares and `[global]` together. A domain controller has other defaults: `vfs objects` is then `dfs_samba4 acl_xattr`. Unknown: registry configuration, `include` with a `%` variable, `copy`. Shares that users make with `net usershare` are not seen.
+- `grafana`: the variable `GF_SECTION_KEY` goes before the file, and `cfg:section.key=value` on the command line before both. An empty value counts as not set. A value with `${...}` or `$__file{...}` is unknown.
+- `airflow`: the variable `AIRFLOW__SECTION__KEY` goes before the file. A key that is taken from a command or a secrets backend is unknown.
+- Without root: `smb.conf` can be read. `grafana.ini` is 0640 and unknown. The environment of a process belongs to its owner, so Grafana and Airflow are unknown when no unit tells how they start, as in a container.
+
+#### directives
+
+Formats: `redis` (also for Valkey), `postfix` (`main.cf`), `squid`. A key is the name of a directive.
+
+```json
+{"requires": [{"fact": "directives", "path": "/etc/postfix/main.cf", "format": "postfix",
+               "keys": ["smtpd_forbid_bare_newline", "smtpd_data_restrictions"]}],
+ "expr": "setting(directives[\"/etc/postfix/main.cf\"][\"smtpd_forbid_bare_newline\"], \"no\") == \"no\""}
+```
+
+- `redis`: the last line counts, except for `user`, `rename-command`, `save`, `loadmodule` and `client-output-buffer-limit`, which add up. Older names (`slave-read-only`) and newer ones are the same key. Passwords and hashes in `user` lines and the new name in `rename-command` are replaced by `<redacted>`; an empty new name stays, because it switches the command off. With `aclfile`, the key `user` comes from that file. Without a line for `default`, the user `default` may do everything without a password. Redis writes over its command line, so it is unknown when no systemd unit started it, as in the official container image. In a test container, set `set-proc-title no` or run systemd.
+- `postfix`: the last line counts, `$name` is filled in when `main.cf` sets that name, else the setting is unknown. A service in `master.cf` can replace a parameter with `-o`: such a place has the service as its context, for example `submission/inet`, and `setting()` is unknown when it differs from `main.cf`.
+- `squid`: for a directive that takes `on` or `off` the last line counts. Every other directive is returned with all its lines, in order. Anything inside `if ... endif` or with a macro is unknown.
+- Without root: `main.cf` can be read. `redis.conf` is 0640 on Debian and on the Red Hat family, `squid.conf` on the Red Hat family. They are unknown.
+
+#### httpd
+
+The Apache HTTP Server. A key is a directive or a section in lower case. The settings come from all files, includes followed in the order of the server.
+
+```json
+{"requires": [{"fact": "httpd", "keys": ["proxypass", "proxypassmatch", "rewriterule"]}],
+ "expr": "\"proxy_module\" in httpd.modules && (\"proxypass\" in httpd.directives || \"proxypassmatch\" in httpd.directives || httpd.directives[\"rewriterule\"].exists(r, size(r.args) > 2 && r.args[2].matches(\"(^\\\\[|,)(P|proxy)(,|\\\\])\")))"}
+```
+
+A section is an entry of its own, so `Require all denied` for the root directory is `httpd.directives["directory"].exists(d, d.args == ["/"] && httpd.directives["require"].exists(r, r.block == d.block && r.args == ["all", "denied"]))`.
+
+- `IfModule`, `IfDefine`, `IfVersion` and `IfFile` are decided the way the server does while it reads its files. When one cannot be decided, every asked directive inside it is unknown. The same holds inside a `<Macro>`. A file with a `<Perl>` section makes the fact unknown.
+- Every place is returned, also when another section replaces it for some requests. The fact does not merge sections and does not know which one serves a request. `<If>` depends on the request and is a block like any other.
+- Limits: `.htaccess` files are not read. A directive that may stand there can be set for a part of a site whenever `AllowOverride` allows it: ask for `allowoverride` too and count anything but `None` as "may be set". Modules that a build has compiled in are known for live targets and for the packages of Debian and the Red Hat family. The configuration is looked for in `/etc/apache2`, `/etc/httpd` and `/usr/local/apache2`, or where the start options say.
+- Without root: everything on a default installation.
+
+#### xmlconf
+
+Formats: `tomcat-server` (`server.xml`, `context.xml`), `tomcat-web` (`web.xml`), `imagemagick` (`policy.xml`), `activemq` (`activemq.xml`, `jetty.xml`). The keys of each format are a closed list, `xmlKeys` in `internal/model/settings.go`, which holds no attribute with a password in it. Forms:
+
+| Key | Gives | `block` |
+| --- | --- | --- |
+| `Connector@protocol` | the attribute of every element that has it | the element |
+| `servlet-class` | the text of the element | the element around it |
+| `init-param:readonly` | the value of that parameter (`tomcat-web`) | the servlet or filter |
+| `property:contextPath` | the value of that property (`activemq`) | the bean |
+
+```json
+{"requires": [{"fact": "xmlconf", "path": "/etc/tomcat10/server.xml", "format": "tomcat-server",
+               "keys": ["Connector@protocol", "Connector@secret"]}],
+ "expr": "xmlconf[\"/etc/tomcat10/server.xml\"][\"Connector@protocol\"].exists(c, (c.value.startsWith(\"AJP\") || c.value.contains(\".ajp.\")) && !xmlconf[\"/etc/tomcat10/server.xml\"][\"Connector@secret\"].exists(s, s.block == c.block))"}
+```
+
+- An attribute that an element does not have gives no place. To find connectors without a protocol, compare with `Connector@port`, which each of them has.
+- A value with `${...}` is filled in at the start and is unknown. So is a Tomcat switch written as `yes`, `on` or `1`: Tomcat reads only `true` as on. External entities and entities that the file defines are never followed: the fact is unknown.
+- Limits: a web application can replace what `web.xml` and `context.xml` say with files of its own. ImageMagick reads policies from several directories, and the order of the lines matters to it. Paths must be under `/etc/`, `/usr/local/etc/` or `/opt/`, which leaves out `/usr/local/tomcat` of the official image.
+- Without root: `policy.xml` and the files of Tomcat on the Red Hat family can be read. On Debian the files of Tomcat are 0640 and unknown.
+
+The product `tomcat` is found in `/usr/share/tomcat*`, `/usr/local/tomcat*`, `/opt/tomcat*`, `/opt/apache-tomcat*`, `/srv/tomcat*` and by the command line of a running Tomcat. Two different versions on one host make it unknown.
+
+#### php
+
+The settings PHP starts with, for every interface that is installed: `apache2handler` (the module of Apache), `fpm-fcgi` with one entry for each pool, `cgi-fcgi` and `cli`.
+
+```json
+{"requires": [{"fact": "php", "keys": ["session.upload_progress.enabled"]}],
+ "expr": "php.sapis.exists(s, s.name != \"cli\" && setting_on(s.settings[\"session.upload_progress.enabled\"], true))"}
+```
+
+- `php.ini`, then the files of the scan directory in the order of their names, then the values of the pool. `on`, `yes` and `true` become `1`; `off`, `no`, `false` and `none` become `0`. A value that is a constant or an expression (`E_ALL & ~E_NOTICE`) makes the fact unknown when it is asked for.
+- The fact is unknown when the configuration of Apache sets one of the asked settings, and when a file has a line that PHP cannot read, because PHP drops the rest of that file.
+- Limits: found are the packages of Debian, Ubuntu, the Red Hat family and Alpine, and the official images. `.user.ini`, `.htaccess` and `ini_set()` are not seen. The command line interface has some defaults of its own, such as no time limit.
+- Without root: everything on a default installation.
+
+#### jsonconf and yamlconf
+
+`jsonconf` reads `daemon.json` of Docker, `yamlconf` reads `mongod.conf`. A key is the path of names, joined by dots.
+
+```json
+{"requires": [{"fact": "jsonconf", "path": "/etc/docker/daemon.json", "format": "docker", "keys": ["authorization-plugins"]}],
+ "expr": "\"authorization-plugins\" in jsonconf[\"/etc/docker/daemon.json\"]"}
+```
+
+```json
+{"requires": [{"fact": "yamlconf", "path": "/etc/mongod.conf", "format": "mongod", "keys": ["net.compression.compressors"]}],
+ "expr": "setting(yamlconf[\"/etc/mongod.conf\"][\"net.compression.compressors\"], \"snappy,zstd,zlib\").contains(\"zlib\")"}
+```
+
+- `docker`: an option of `dockerd` counts too and has the context `command line`. Use the name of the key in `daemon.json`, also for an option that has the singular as its name. Rootless Docker keeps its file in a home directory, which is not read.
+- `mongod`: a setting on the command line is unknown, and an option the engine does not know makes the whole fact unknown. So does the older format of the file, `port = 27017`.
+- A key that names a group of settings is unknown: ask for its parts.
+- Without root: `mongod.conf` can be read (0644 in the official image). The packages of Docker ship no `daemon.json`, so its mode is that of the administrator.
 
 ## 4. Writing expressions
 
@@ -297,6 +480,11 @@ A fact that could not be collected is listed in the facts document under `unknow
 | `unit.<name>.enabled`, `unit.<name>.active` | one field of one unit |
 | `kv.<path>`, `file.<path>` | one file |
 | `sysctl.<key>`, `proc.<name>`, `product.<name>` | one key, process or product |
+| `kernel`, `kernel.<field>`, `kmod.<name>.<field>` | the kernel fact, or one field |
+| `ini.<path>`, and the same for `directives`, `xmlconf`, `jsonconf`, `yamlconf` | one file |
+| `ini.<path>#<key>` | one setting of that file |
+| `httpd`, `httpd.version`, `httpd.modules`, `httpd.directives.<name>` | the httpd fact, or one part |
+| `php` | the php fact |
 
 Logic over unknowns is three-valued:
 
@@ -331,7 +519,7 @@ A `kv` file that does not exist is a known empty map. A file that exists and can
 
 ### 4.3 Persisted state beats runtime state
 
-A stopped service is not "not exposed": it may start at the next boot. Base an exposure condition on what is persisted (`unit[N].enabled`, `kv`, `sshd`, `nginx.directives`, `file`) and add runtime facts (`unit[N].active`, `listeners`, `proc`) only as extra evidence. The lint warns about an exposure expression that reads runtime facts alone. Runtime facts are also unknown on every offline scan.
+A stopped service is not "not exposed": it may start at the next boot. Base an exposure condition on what is persisted (`unit[N].enabled`, `kv`, `sshd`, `nginx.directives`, `file`) and add runtime facts (`unit[N].active`, `listeners`, `proc`, `kmod[N].loaded`) only as extra evidence. The lint warns about an exposure expression that reads runtime facts alone. Runtime facts are also unknown on every offline scan.
 
 ### 4.4 Patterns
 
@@ -341,10 +529,13 @@ A stopped service is not "not exposed": it may start at the next boot. Base an e
 | A space-separated option includes a token | `"cups" in kv["/etc/cups/cups-browsed.conf"]["browseremoteprotocols"]` |
 | An sshd option has a value | `sshd["logingracetime"] != "0"` |
 | An nginx directive is present | `nginx_has("resolver")` |
+| Two nginx directives in one block | `nginx.named["dav_methods"].exists(d, nginx.named["alias"].exists(a, a.block == d.block))` |
 | A port is open | `listening("udp", 631)` |
 | A file exists | `file["/etc/exampled/feature.flag"].exists` |
 | A kernel setting | `sysctl["kernel.unprivileged_userns_clone"] == "1"` |
 | A version test inside a condition | `vercmp("generic", product["nginx"].version, "1.20.1") < 0` |
+
+`nginx.directives` holds every directive, and a condition that goes over it twice exceeds the cost limit. `nginx.named[name]` holds those with one name, so two of them can be compared. A block number says nothing about inheritance: nginx hands many directives down from an outer block, so also look for `a.block in d.blocks` when the directive can stand further out. Block numbers mean nothing outside one facts document.
 
 Keys in `kv` and `sshd` are lower-case whatever the file says. Values are strings or lists of strings. Compare numbers as strings, or the type-check fails.
 
@@ -395,8 +586,9 @@ A match gives a `potential` finding with confidence `remote_banner`. A version o
 | `schema` | error | The document violates `schema/detection.schema.json` |
 | `cel_compile` | error | An expression does not parse or type-check against the catalogue, or gives `matches()` a pattern that is not a literal |
 | `cel_cost` | error | An expression exceeds the cost limit, or a `matches()` pattern compiles to more than 1000 instructions. Nested repeat counts such as `((a{0,10}){0,10}){0,10}` do that |
-| `requires_catalogue` | error | A `requires` entry is outside the catalogue or the path allowlist |
-| `requires_missing` | error | An expression uses a variable with no matching `requires` entry |
+| `requires_catalogue` | error | A `requires` entry is outside the catalogue or the path allowlist, or two entries give one path two formats |
+| `requires_missing` | error | An expression uses a variable with no matching `requires` entry, or a setting that the entry does not list in `keys` |
+| `kv_unfit` | error | A `kv` request for a file that has sections or repeated keys, or is not made of lines with keys |
 | `tests_missing` | error | Mandatory test coverage is missing |
 | `test_failed` | error | An embedded test does not produce the expected result |
 | `may_lower` | error | `may_lower` without tier `T1` and an approver |
@@ -406,7 +598,7 @@ A match gives a `potential` finding with confidence `remote_banner`. A version o
 | `row_bounds` | error | `introduced` or `fixed` does not parse as a version of the row's ecosystem, or `introduced` is not below `fixed` |
 | `row_release` | error | An Ubuntu or Alpine row without the exact release (`24.04`, `3.19`) |
 | `row_unreachable` | warning | An earlier row for the same package covers this row's release, or `fixed` is a module build |
-| `redacted_value` | warning | An expression reads the value of a `kv` key that names a secret |
+| `redacted_value` | warning | An expression reads the value of a setting that names a secret |
 | `runtime_only` | warning | The exposure expression reads only runtime facts |
 
 The code strings are defined in `internal/model`. If this table and the code disagree, the code is right.
@@ -421,7 +613,8 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - [ ] The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.
 - [ ] The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.
 - [ ] `origin` is `model` wherever the vendor did not name the observable.
-- [ ] No `kv` request targets a file that stores secrets as values.
+- [ ] No `kv` request targets a file that stores secrets as values, or one with sections or repeated keys.
+- [ ] Every default given to `setting` and `setting_on` is the default of the packaged version, with its source.
 - [ ] The exposure condition does not rest on runtime state alone.
 - [ ] The tests cover every mitigation and every way a key can be absent, and each expected verdict is the one you would defend to a customer.
 - [ ] Tier is `T3` or `T2` unless lab fixtures exist and are listed. `may_lower` is false unless a named approver has signed off on a `T1` validation.
