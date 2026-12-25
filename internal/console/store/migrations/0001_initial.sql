@@ -745,7 +745,7 @@ CREATE TABLE target_policies (
 CREATE TABLE saved_filters (
     id         TEXT PRIMARY KEY,
     name       TEXT NOT NULL COLLATE NOCASE,
-    page       TEXT NOT NULL CHECK (page IN ('findings', 'fixes', 'machines')),
+    page       TEXT NOT NULL CHECK (page IN ('findings', 'fixes', 'machines', 'activity', 'scans', 'logs', 'tasks')),
     query      TEXT NOT NULL,
     user_id    TEXT REFERENCES users(id) ON DELETE CASCADE,   -- a shared one goes to nobody when the user is deleted
     created_by TEXT NOT NULL,

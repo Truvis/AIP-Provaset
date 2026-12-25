@@ -22,14 +22,22 @@ const (
 	NoticeReportReady    NoticeKind = "report.ready"
 	// NoticeReportFailed: a report that was asked for could not be made. A
 	// monthly report that is missing must not go unnoticed.
-	NoticeReportFailed    NoticeKind = "report.failed"
+	NoticeReportFailed NoticeKind = "report.failed"
+	// The notices about work go to who subscribed and to the destination of the
+	// team that they are about.
+	NoticeTask            NoticeKind = "task.assigned"
+	NoticeTaskBack        NoticeKind = "task.not_fixed"
+	NoticeTaskDone        NoticeKind = "task.done"
+	NoticeMention         NoticeKind = "comment.mention"
+	NoticeAsked           NoticeKind = "request.asked"
 	NoticeDestinationTest NoticeKind = "destination.test"
 )
 
 // NoticeKinds returns the events a user can pick.
 func NoticeKinds() []NoticeKind {
 	return []NoticeKind{NoticeNewExposed, NoticeNewKEV, NoticeScanFailed, NoticeMachineUnheard, NoticeLoginFailed, NoticeAccessReduced,
-		NoticeHostKeyChanged, NoticeExceptionEnds, NoticeScheduleCut, NoticeContentStale, NoticeReportReady, NoticeReportFailed}
+		NoticeHostKeyChanged, NoticeExceptionEnds, NoticeScheduleCut, NoticeContentStale, NoticeReportReady, NoticeReportFailed,
+		NoticeTask, NoticeTaskBack, NoticeTaskDone, NoticeMention, NoticeAsked}
 }
 
 // NoticeKindLabel is the name of an event for people.
@@ -59,6 +67,16 @@ func NoticeKindLabel(k NoticeKind) string {
 		return "Report ready"
 	case NoticeReportFailed:
 		return "Report could not be made"
+	case NoticeTask:
+		return "Task given to a team"
+	case NoticeTaskBack:
+		return "Repair did not work"
+	case NoticeTaskDone:
+		return "Task ended"
+	case NoticeMention:
+		return "Team named in a comment"
+	case NoticeAsked:
+		return "Question about a date or an owner"
 	case NoticeDestinationTest:
 		return "Test message"
 	}

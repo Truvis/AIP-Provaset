@@ -172,6 +172,29 @@ type AccessWriter interface {
 }
 ```
 
+`appearance.go`:
+
+```go
+type Appearances interface {
+	State(ctx context.Context, p Principal) (AppearanceState, error)
+	Choose(ctx context.Context, p Principal, in AppearanceChange) (AppearanceState, error)
+	Organisation(ctx context.Context, p Principal) (OrganisationAppearance, error)
+	SetOrganisation(ctx context.Context, p Principal, in OrganisationAppearance) (OrganisationAppearance, error)
+	CheckColour(ctx context.Context, p Principal, colour string) (ColourCheck, error)
+	Stylesheet(ctx context.Context, file string) (string, error)
+}
+
+type PersonReader interface {
+	Appearance(ctx context.Context, userID string) (Appearance, error)
+	LastVisit(ctx context.Context, userID string) (time.Time, error)
+}
+
+type PersonWriter interface {
+	SaveAppearance(ctx context.Context, userID string, a Appearance) error
+	TouchVisit(ctx context.Context, userID string, now time.Time) error
+}
+```
+
 `audit.go`:
 
 ```go
@@ -251,6 +274,28 @@ type TokenWriter interface {
 	InsertAPIToken(ctx context.Context, t APIToken, hash [32]byte) error
 	TouchAPIToken(ctx context.Context, id string, at time.Time, from string) error
 	RevokeAPIToken(ctx context.Context, id string, at time.Time) error
+}
+```
+
+`comment.go`:
+
+```go
+type Comments interface {
+	List(ctx context.Context, p Principal, on On, page Page) (List[Comment], error)
+	Add(ctx context.Context, p Principal, on On, text string) (CommentResult, error)
+	Edit(ctx context.Context, p Principal, id, text string) (CommentResult, error)
+	Remove(ctx context.Context, p Principal, id string) error
+}
+
+type CommentReader interface {
+	Comment(ctx context.Context, id string) (Comment, error)
+	Comments(ctx context.Context, on On, page Page) (List[Comment], error)
+	NameOf(ctx context.Context, on On) (string, error)
+}
+
+type CommentWriter interface {
+	InsertComment(ctx context.Context, c Comment) error
+	UpdateComment(ctx context.Context, c Comment) error
 }
 ```
 
@@ -513,6 +558,57 @@ type HostKeyWriter interface {
 	SeeHostKey(ctx context.Context, k HostKey) (HostKey, bool, error)
 	DecideHostKey(ctx context.Context, id string, state HostKeyState, reason string, by Actor, at time.Time) error
 	CompareHostKey(ctx context.Context, id string, c KeyComparison) error
+}
+```
+
+`inbox.go`:
+
+```go
+type Inbox interface {
+	ForMe(ctx context.Context, p Principal, page Page) (ForMe, error)
+	Count(ctx context.Context, p Principal) (ForMeCount, error)
+	Read(ctx context.Context, p Principal, ids []string) (int, error)
+	Watches(ctx context.Context, p Principal) ([]Watch, error)
+	Watch(ctx context.Context, p Principal, on On, yes bool) error
+	Watching(ctx context.Context, p Principal, on On) (bool, error)
+}
+
+type InboxReader interface {
+	InboxItems(ctx context.Context, userID string, page Page) (List[InboxItem], error)
+	CountUnread(ctx context.Context, userID string) (int, error)
+	CountTasksOf(ctx context.Context, userID string) (int, error)
+	WatchesOf(ctx context.Context, userID string) ([]Watch, error)
+	Watching(ctx context.Context, userID string, on On) (bool, error)
+	Watchers(ctx context.Context, on On) ([]string, error)
+	WatchedFlaws(ctx context.Context, ids []string) ([]string, error)
+	WatchedFindings(ctx context.Context, ids []string) ([]string, error)
+	WatchedViews(ctx context.Context) ([]WatchedView, error)
+}
+
+type InboxWriter interface {
+	AddInbox(ctx context.Context, items []InboxItem) error
+	ReadInbox(ctx context.Context, userID string, ids []string, at time.Time) (int, error)
+	PurgeInbox(ctx context.Context, before time.Time) (int, error)
+	SaveWatch(ctx context.Context, userID string, w Watch) error
+	DeleteWatch(ctx context.Context, userID string, on On) error
+	SetWatchedView(ctx context.Context, userID, filterID string, n int) error
+}
+
+type Requests interface {
+	Ask(ctx context.Context, p Principal, in NewRequest) (Request, error)
+	List(ctx context.Context, p Principal, answered bool) ([]Request, error)
+	Answer(ctx context.Context, p Principal, id string, in RequestAnswer) (Request, error)
+	NameOwner(ctx context.Context, p Principal, sel MachineSelection, owner string) (OwnerNamed, error)
+}
+
+type RequestReader interface {
+	Request(ctx context.Context, id string) (Request, error)
+	Requests(ctx context.Context, answeredSince time.Time) ([]Request, error)
+}
+
+type RequestWriter interface {
+	InsertRequest(ctx context.Context, r Request) error
+	UpdateRequest(ctx context.Context, r Request) error
 }
 ```
 
@@ -872,6 +968,72 @@ type TargetReader interface {
 
 type TargetWriter interface {
 	InsertTargetPolicy(ctx context.Context, p TargetPolicy) (TargetPolicy, int, error)
+}
+```
+
+`task.go`:
+
+```go
+type Tasks interface {
+	List(ctx context.Context, p Principal, f TaskFilter, sort TaskSort, page Page) (List[Task], error)
+	Board(ctx context.Context, p Principal, f TaskFilter) (TaskBoard, error)
+	Get(ctx context.Context, p Principal, id string) (TaskDetail, error)
+	History(ctx context.Context, p Principal, id string, page Page) (List[TaskEvent], error)
+	OfFindings(ctx context.Context, p Principal, findingIDs []string) (map[string]TaskRef, error)
+	Plan(ctx context.Context, p Principal, in NewTasks) (TaskPlan, error)
+	Create(ctx context.Context, p Principal, in NewTasks) ([]Task, error)
+	Change(ctx context.Context, p Principal, id string, in TaskChange) (TaskDetail, error)
+	AddMachines(ctx context.Context, p Principal, id string, machineIDs []string) (TaskDetail, error)
+	CheckAgain(ctx context.Context, p Principal, id string) (Scan, error)
+	Calendar(ctx context.Context, p Principal, q CalendarQuery, w io.Writer) error
+	Sweep(ctx context.Context, p Principal) (int, error)
+}
+
+type TaskReader interface {
+	Task(ctx context.Context, id string) (Task, error)
+	OpenTasks(ctx context.Context, machineID string) ([]Task, error)
+	EndedTasks(ctx context.Context, since time.Time, limit int) ([]Task, error)
+	TaskMachines(ctx context.Context, id string) ([]TaskMachine, error)
+	TaskEvents(ctx context.Context, id string, page Page) (List[TaskEvent], error)
+	TaskPairs(ctx context.Context, sel FindingSelection, setting bool) (pairs []TaskPair, closed int, err error)
+	TasksOfFindings(ctx context.Context, findingIDs []string) (map[string]TaskRef, error)
+	ClosedOn(ctx context.Context, t Task, machineID string, since time.Time) (proven, retired int, err error)
+}
+
+type TaskWriter interface {
+	InsertTask(ctx context.Context, t Task, machineIDs []string) error
+	UpdateTask(ctx context.Context, t Task) error
+	AddTaskMachines(ctx context.Context, id string, machineIDs []string) error
+	MarkTaskMachine(ctx context.Context, id, machineID, scanID string, at time.Time) error
+	AddTaskEvents(ctx context.Context, events []TaskEvent) error
+}
+```
+
+`team.go`:
+
+```go
+type Teams interface {
+	List(ctx context.Context, p Principal) ([]Team, error)
+	Get(ctx context.Context, p Principal, id string) (Team, error)
+	Mine(ctx context.Context, p Principal) ([]Team, error)
+	Assignable(ctx context.Context, p Principal) (Assignable, error)
+	Create(ctx context.Context, p Principal, in TeamInput) (Team, error)
+	Update(ctx context.Context, p Principal, id string, in TeamInput) (Team, error)
+	Delete(ctx context.Context, p Principal, id string) error
+}
+
+type TeamReader interface {
+	Team(ctx context.Context, id string) (Team, error)
+	Teams(ctx context.Context) ([]Team, error)
+	TeamsOf(ctx context.Context, userID string) ([]string, error)
+	OwnsMachines(ctx context.Context, userID string) (bool, error)
+	TeamsOfMachines(ctx context.Context, machineIDs []string) (map[string]TeamRef, error)
+	MachinesOfTeam(ctx context.Context, teamID string) ([]string, error)
+}
+
+type TeamWriter interface {
+	SaveTeam(ctx context.Context, t Team, members []string) error
+	DeleteTeam(ctx context.Context, id string) error
 }
 ```
 

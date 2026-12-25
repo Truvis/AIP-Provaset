@@ -104,7 +104,12 @@ func (a *Auth) Session(ctx context.Context, value string, c core.Client, extend 
 		return core.Principal{}, ended()
 	}
 	if extend && now.Sub(s.LastSeenAt) >= min(touchEvery, a.IdleLimit/20) {
-		err := a.Store.Update(ctx, func(tx core.Tx) error { return tx.TouchSession(ctx, hash, now) })
+		err := a.Store.Update(ctx, func(tx core.Tx) error {
+			if err := tx.TouchVisit(ctx, u.ID, now); err != nil {
+				return err
+			}
+			return tx.TouchSession(ctx, hash, now)
+		})
 		if errors.Is(err, core.ErrNotFound) {
 			return core.Principal{}, ended() // it was ended in between
 		}

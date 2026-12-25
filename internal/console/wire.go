@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 
+	"provaset/internal/brand"
 	"provaset/internal/console/auth"
 	"provaset/internal/console/core"
 	"provaset/internal/console/discover"
@@ -135,7 +136,14 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 		}})
 	p.services.Reviews = reviews
 	p.services.Dashboard = core.NewDashboardService(c.store, set, reviews, c.opts.Now)
-	p.workers = append(p.workers, engine.NewKeeper(engine.KeeperOptions{Store: c.store, Exceptions: p.services.Exceptions, Log: c.log, Now: c.opts.Now,
+	tasks := core.NewTaskService(c.store, p.engine, p.notifier, brand.Name, c.cfg.Server.PublicURL.String(), c.opts.Now)
+	p.services.Tasks = tasks
+	p.services.Teams = core.NewTeamService(c.store, c.opts.Now)
+	p.services.Comments = core.NewCommentService(c.store, p.notifier, c.opts.Now)
+	p.services.Inbox = core.NewInboxService(c.store, c.opts.Now)
+	p.services.Requests = core.NewRequestService(c.store, tasks, p.services.Machines, p.notifier, c.opts.Now)
+	p.services.Appearances = core.NewAppearanceService(c.store, c.opts.Now)
+	p.workers = append(p.workers, engine.NewKeeper(engine.KeeperOptions{Store: c.store, Exceptions: p.services.Exceptions, Tasks: tasks, Log: c.log, Now: c.opts.Now,
 		ScanReports: c.cfg.Retention.ScanReports, Audit: c.cfg.Retention.Audit}))
 
 	// 8. report: Reports and its worker, from the store, Content and the

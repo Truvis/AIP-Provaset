@@ -12,6 +12,42 @@ import (
 	"provaset/internal/model"
 )
 
+// UnimplementedAppearances answers every method of Appearances with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedAppearances struct{}
+
+var _ Appearances = UnimplementedAppearances{}
+
+func (UnimplementedAppearances) State(context.Context, Principal) (_ AppearanceState, err error) {
+	err = NotImplemented("Appearances.State")
+	return
+}
+
+func (UnimplementedAppearances) Choose(context.Context, Principal, AppearanceChange) (_ AppearanceState, err error) {
+	err = NotImplemented("Appearances.Choose")
+	return
+}
+
+func (UnimplementedAppearances) Organisation(context.Context, Principal) (_ OrganisationAppearance, err error) {
+	err = NotImplemented("Appearances.Organisation")
+	return
+}
+
+func (UnimplementedAppearances) SetOrganisation(context.Context, Principal, OrganisationAppearance) (_ OrganisationAppearance, err error) {
+	err = NotImplemented("Appearances.SetOrganisation")
+	return
+}
+
+func (UnimplementedAppearances) CheckColour(context.Context, Principal, string) (_ ColourCheck, err error) {
+	err = NotImplemented("Appearances.CheckColour")
+	return
+}
+
+func (UnimplementedAppearances) Stylesheet(context.Context, string) (_ string, err error) {
+	err = NotImplemented("Appearances.Stylesheet")
+	return
+}
+
 // UnimplementedAudit answers every method of Audit with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedAudit struct{}
@@ -163,6 +199,32 @@ func (UnimplementedTokens) Create(context.Context, Principal, NewToken) (_ APITo
 
 func (UnimplementedTokens) Revoke(context.Context, Principal, string) (err error) {
 	err = NotImplemented("Tokens.Revoke")
+	return
+}
+
+// UnimplementedComments answers every method of Comments with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedComments struct{}
+
+var _ Comments = UnimplementedComments{}
+
+func (UnimplementedComments) List(context.Context, Principal, On, Page) (_ List[Comment], err error) {
+	err = NotImplemented("Comments.List")
+	return
+}
+
+func (UnimplementedComments) Add(context.Context, Principal, On, string) (_ CommentResult, err error) {
+	err = NotImplemented("Comments.Add")
+	return
+}
+
+func (UnimplementedComments) Edit(context.Context, Principal, string, string) (_ CommentResult, err error) {
+	err = NotImplemented("Comments.Edit")
+	return
+}
+
+func (UnimplementedComments) Remove(context.Context, Principal, string) (err error) {
+	err = NotImplemented("Comments.Remove")
 	return
 }
 
@@ -587,6 +649,68 @@ func (UnimplementedHostKeys) Reject(context.Context, Principal, string) (err err
 
 func (UnimplementedHostKeys) Verify(context.Context, Principal, string, string, []byte) (err error) {
 	err = NotImplemented("HostKeys.Verify")
+	return
+}
+
+// UnimplementedInbox answers every method of Inbox with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedInbox struct{}
+
+var _ Inbox = UnimplementedInbox{}
+
+func (UnimplementedInbox) ForMe(context.Context, Principal, Page) (_ ForMe, err error) {
+	err = NotImplemented("Inbox.ForMe")
+	return
+}
+
+func (UnimplementedInbox) Count(context.Context, Principal) (_ ForMeCount, err error) {
+	err = NotImplemented("Inbox.Count")
+	return
+}
+
+func (UnimplementedInbox) Read(context.Context, Principal, []string) (_ int, err error) {
+	err = NotImplemented("Inbox.Read")
+	return
+}
+
+func (UnimplementedInbox) Watches(context.Context, Principal) (_ []Watch, err error) {
+	err = NotImplemented("Inbox.Watches")
+	return
+}
+
+func (UnimplementedInbox) Watch(context.Context, Principal, On, bool) (err error) {
+	err = NotImplemented("Inbox.Watch")
+	return
+}
+
+func (UnimplementedInbox) Watching(context.Context, Principal, On) (_ bool, err error) {
+	err = NotImplemented("Inbox.Watching")
+	return
+}
+
+// UnimplementedRequests answers every method of Requests with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedRequests struct{}
+
+var _ Requests = UnimplementedRequests{}
+
+func (UnimplementedRequests) Ask(context.Context, Principal, NewRequest) (_ Request, err error) {
+	err = NotImplemented("Requests.Ask")
+	return
+}
+
+func (UnimplementedRequests) List(context.Context, Principal, bool) (_ []Request, err error) {
+	err = NotImplemented("Requests.List")
+	return
+}
+
+func (UnimplementedRequests) Answer(context.Context, Principal, string, RequestAnswer) (_ Request, err error) {
+	err = NotImplemented("Requests.Answer")
+	return
+}
+
+func (UnimplementedRequests) NameOwner(context.Context, Principal, MachineSelection, string) (_ OwnerNamed, err error) {
+	err = NotImplemented("Requests.NameOwner")
 	return
 }
 
@@ -1070,6 +1194,113 @@ func (UnimplementedTargets) History(context.Context, Principal, Page) (_ List[Ta
 
 func (UnimplementedTargets) Set(context.Context, Principal, []TargetRule, bool) (_ TargetPolicy, _ int, err error) {
 	err = NotImplemented("Targets.Set")
+	return
+}
+
+// UnimplementedTasks answers every method of Tasks with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedTasks struct{}
+
+var _ Tasks = UnimplementedTasks{}
+
+func (UnimplementedTasks) List(context.Context, Principal, TaskFilter, TaskSort, Page) (_ List[Task], err error) {
+	err = NotImplemented("Tasks.List")
+	return
+}
+
+func (UnimplementedTasks) Board(context.Context, Principal, TaskFilter) (_ TaskBoard, err error) {
+	err = NotImplemented("Tasks.Board")
+	return
+}
+
+func (UnimplementedTasks) Get(context.Context, Principal, string) (_ TaskDetail, err error) {
+	err = NotImplemented("Tasks.Get")
+	return
+}
+
+func (UnimplementedTasks) History(context.Context, Principal, string, Page) (_ List[TaskEvent], err error) {
+	err = NotImplemented("Tasks.History")
+	return
+}
+
+func (UnimplementedTasks) OfFindings(context.Context, Principal, []string) (_ map[string]TaskRef, err error) {
+	err = NotImplemented("Tasks.OfFindings")
+	return
+}
+
+func (UnimplementedTasks) Plan(context.Context, Principal, NewTasks) (_ TaskPlan, err error) {
+	err = NotImplemented("Tasks.Plan")
+	return
+}
+
+func (UnimplementedTasks) Create(context.Context, Principal, NewTasks) (_ []Task, err error) {
+	err = NotImplemented("Tasks.Create")
+	return
+}
+
+func (UnimplementedTasks) Change(context.Context, Principal, string, TaskChange) (_ TaskDetail, err error) {
+	err = NotImplemented("Tasks.Change")
+	return
+}
+
+func (UnimplementedTasks) AddMachines(context.Context, Principal, string, []string) (_ TaskDetail, err error) {
+	err = NotImplemented("Tasks.AddMachines")
+	return
+}
+
+func (UnimplementedTasks) CheckAgain(context.Context, Principal, string) (_ Scan, err error) {
+	err = NotImplemented("Tasks.CheckAgain")
+	return
+}
+
+func (UnimplementedTasks) Calendar(context.Context, Principal, CalendarQuery, io.Writer) (err error) {
+	err = NotImplemented("Tasks.Calendar")
+	return
+}
+
+func (UnimplementedTasks) Sweep(context.Context, Principal) (_ int, err error) {
+	err = NotImplemented("Tasks.Sweep")
+	return
+}
+
+// UnimplementedTeams answers every method of Teams with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedTeams struct{}
+
+var _ Teams = UnimplementedTeams{}
+
+func (UnimplementedTeams) List(context.Context, Principal) (_ []Team, err error) {
+	err = NotImplemented("Teams.List")
+	return
+}
+
+func (UnimplementedTeams) Get(context.Context, Principal, string) (_ Team, err error) {
+	err = NotImplemented("Teams.Get")
+	return
+}
+
+func (UnimplementedTeams) Mine(context.Context, Principal) (_ []Team, err error) {
+	err = NotImplemented("Teams.Mine")
+	return
+}
+
+func (UnimplementedTeams) Assignable(context.Context, Principal) (_ Assignable, err error) {
+	err = NotImplemented("Teams.Assignable")
+	return
+}
+
+func (UnimplementedTeams) Create(context.Context, Principal, TeamInput) (_ Team, err error) {
+	err = NotImplemented("Teams.Create")
+	return
+}
+
+func (UnimplementedTeams) Update(context.Context, Principal, string, TeamInput) (_ Team, err error) {
+	err = NotImplemented("Teams.Update")
+	return
+}
+
+func (UnimplementedTeams) Delete(context.Context, Principal, string) (err error) {
+	err = NotImplemented("Teams.Delete")
 	return
 }
 

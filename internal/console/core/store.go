@@ -41,6 +41,12 @@ type Reader interface {
 	DestinationReader
 	AuditReader
 	SettingReader
+	PersonReader
+	TeamReader
+	TaskReader
+	CommentReader
+	InboxReader
+	RequestReader
 }
 
 // Tx has every query and every change. Queries see the changes made before
@@ -70,4 +76,10 @@ type Tx interface {
 	AuditWriter
 	SettingWriter
 	SecretWriter
+	PersonWriter
+	TeamWriter
+	TaskWriter
+	CommentWriter
+	InboxWriter
+	RequestWriter
 }

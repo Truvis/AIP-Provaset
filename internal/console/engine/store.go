@@ -87,6 +87,7 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 	}
 	var state core.AccessState
 	var change core.AccessChange
+	var found []core.FindingChange
 	if out.access != nil {
 		a := *out.access
 		if a.CheckedAt.IsZero() {
@@ -97,7 +98,7 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 		}
 	} else {
 		if t.State == core.TargetCompleted {
-			if err := e.findings(ctx, tx, r, &s, &t, m, out, now); err != nil {
+			if found, err = e.findings(ctx, tx, r, &s, &t, m, out, now); err != nil {
 				return false, err
 			}
 		}
@@ -112,6 +113,11 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {
 			return false, err
 		}
+		if t.State == core.TargetCompleted {
+			if err := core.AfterMachine(ctx, tx, e.opts.Notifier, core.MachineScanned{Machine: m, ScanID: s.ID, ScanAt: s.CreatedAt, StartedAt: t.StartedAt, Now: now, Changes: found}); err != nil {
+				return false, err
+			}
+		}
 	}
 	t.Access, t.Alert = state.Level, alert(m.Access, state, change)
 	if t.State == core.TargetCompleted {
@@ -124,21 +130,22 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 	return false, tx.UpdateScan(ctx, s)
 }
 
-// findings applies the results to the findings of the machine.
-func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan, t *core.ScanTarget, m core.Machine, out outcome, now time.Time) error {
+// findings applies the results to the findings of the machine and returns what
+// changed.
+func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan, t *core.ScanTarget, m core.Machine, out outcome, now time.Time) ([]core.FindingChange, error) {
 	current, err := tx.FindingsOfMachine(ctx, m.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	previous, err := tx.LastGoodScan(ctx, m.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var policy *core.TargetPolicy
 	if p, err := tx.TargetPolicy(ctx); err == nil {
 		policy = &p
 	} else if !errors.Is(err, core.ErrNotFound) {
-		return err
+		return nil, err
 	}
 	result := core.MachineResult{State: core.TargetCompleted, Results: out.results, Report: &out.report, Files: r.content.filesOf(&out.report), Inventory: out.inventory}
 	changes := core.ApplyScan(m, current, result, core.ScanStamp{
@@ -146,15 +153,15 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 		Content: r.content.entry, Compare: vercmp.Compare, Previous: previous, Policy: policy,
 	}, core.NewID)
 	if err := tx.SaveFindings(ctx, changes, self.Actor()); err != nil {
-		return err
+		return nil, err
 	}
 	if m.Kind != core.AccessWeb {
 		if err := tx.SaveInventory(ctx, m.ID, out.inventory); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if t.New, err = news(ctx, tx, m.ID, changes); err != nil {
-		return err
+		return nil, err
 	}
 	for _, c := range changes {
 		if n := len(c.Events); n > 0 {
@@ -169,11 +176,11 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	}
 	if opened, retired := byContent(changes); opened+retired > 0 {
 		if err := tx.CountContentEffect(ctx, r.content.version, opened, retired); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if t.EvaluatedSet, err = tx.SaveDetectionSet(ctx, result.Evaluated(r.content.entry)); err != nil {
-		return err
+		return nil, err
 	}
 	t.Evaluated, t.Failed, t.WithoutProbe, t.Counts = out.report.DetectionsEvaluated, len(out.report.DetectionsFailed), out.report.DetectionsWithoutProbe, out.report.Counts
 	for _, x := range out.results {
@@ -190,7 +197,7 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	// One machine can have been scanned after the content ran out, and the
 	// ones before it not.
 	s.Strict, s.ContentStale = s.Strict || out.strict, s.ContentStale || out.stale
-	return nil
+	return changes, nil
 }
 
 // news counts what people are told about: findings that are exposed, or known
@@ -391,6 +398,9 @@ func (e *Engine) closeScan(ctx context.Context, s core.Scan) error {
 			if err := core.Tell(ctx, e.opts.Notifier, tx, n); err != nil {
 				return err
 			}
+		}
+		if err := core.AfterScan(ctx, tx, s, now); err != nil {
+			return err
 		}
 		return tx.CloseScan(ctx, s.ID)
 	})

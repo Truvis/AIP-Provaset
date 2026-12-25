@@ -13,6 +13,7 @@ import (
 type KeeperOptions struct {
 	Store      core.Store
 	Exceptions core.Exceptions
+	Tasks      core.Tasks   // nil leaves tasks alone
 	Log        *slog.Logger // nil drops the lines
 	Now        func() time.Time
 	// ScanReports is how long the report of a scan is kept, and a deleted
@@ -55,6 +56,11 @@ func (k *Keeper) Run(ctx context.Context) error {
 			k.log.Error("the exceptions could not be looked at", "error", err)
 		} else if n > 0 {
 			k.log.Info("exceptions ran out", "exceptions", n)
+		}
+		if k.opts.Tasks != nil {
+			if _, err := k.opts.Tasks.Sweep(ctx, core.System("tasks")); err != nil && ctx.Err() == nil {
+				k.log.Error("the tasks could not be looked at", "error", err)
+			}
 		}
 		if round%int(purgeEvery/sweepEvery) == 0 {
 			if err := k.purge(ctx); err != nil && ctx.Err() == nil {

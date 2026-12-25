@@ -11,6 +11,7 @@ const (
 	AuditCredentials AuditArea = "keys"
 	AuditScans       AuditArea = "scans"
 	AuditFindings    AuditArea = "findings"
+	AuditWork        AuditArea = "work"
 	AuditReports     AuditArea = "reports"
 	AuditSettings    AuditArea = "settings"
 )
@@ -26,8 +27,9 @@ var auditAreas = []struct {
 	{AuditCredentials, "SSH keys", []string{"credential"}},
 	{AuditScans, "Scans", []string{"scan", "schedule"}},
 	{AuditFindings, "Findings and exceptions", []string{"finding", "exception", "filter", "review"}},
-	{AuditReports, "Reports", []string{"report", "report_template", "report_plan", "brand"}},
-	{AuditSettings, "Settings", []string{"user", "token", "content", "target_policy", "destination", "setting", "audit", "console", "request"}},
+	{AuditWork, "Tasks, comments and questions", []string{"task", "comment", "ask"}},
+	{AuditReports, "Reports", []string{"report", "report_template", "report_plan", "brand", "own_report"}},
+	{AuditSettings, "Settings", []string{"user", "token", "team", "wall", "content", "target_policy", "destination", "setting", "audit", "console", "request"}},
 }
 
 // AuditAreas returns every area in the order a page lists them.
@@ -132,6 +134,18 @@ var actionLabels = map[Action]string{
 	ActionReviewApprove:        "Approved a detection",
 	ActionReviewReject:         "Rejected a detection",
 	ActionReviewEvaluate:       "Tried a detection on a machine",
+
+	ActionTeamSave:      "Saved a team",
+	ActionTeamDelete:    "Deleted a team",
+	ActionTaskCreate:    "Made a task",
+	ActionTaskChange:    "Changed a task",
+	ActionTaskCheck:     "Checked the machines of a task again",
+	ActionCommentAdd:    "Wrote a comment",
+	ActionCommentEdit:   "Corrected a comment",
+	ActionCommentRemove: "Removed the text of a comment",
+	ActionRequestAsk:    "Asked for a date or an owner",
+	ActionRequestAnswer: "Answered a question",
+	ActionAppearance:    "Changed the appearance for everybody",
 
 	// Written by internal/console/report.
 	"report.create":          "Asked for a report",
