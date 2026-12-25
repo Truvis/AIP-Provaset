@@ -62,6 +62,7 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 		s.log.Debug("the client has gone", "request", r.ID)
 	case e.Code == core.CodeInternal:
 		s.log.Error("a request failed", "request", r.ID, "route", r.route.name(), "error", e.Err)
+	case errors.Is(e, core.ErrStopped): // a person wanted that
 	case e.Err != nil:
 		s.log.Warn("a request failed", "request", r.ID, "route", r.route.name(), "error", e)
 	}

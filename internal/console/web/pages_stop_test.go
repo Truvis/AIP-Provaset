@@ -135,3 +135,26 @@ func TestStopWithoutNumbers(t *testing.T) {
 		t.Errorf("%d %.300s", resp.StatusCode, text)
 	}
 }
+
+// TestStopIsNoFailure: what is refused during a stop is what a person wanted.
+// The log does not fill with warnings, and the API says why.
+func TestStopIsNoFailure(t *testing.T) {
+	stop := core.Stop{Since: now, By: core.Actor{Name: "j.hale"}, Reason: "storage alarm"}
+	f := newServer(t, func(o *Options) {
+		o.override = func(routes []Route) []Route {
+			for i := range routes {
+				if routes[i].Access.String() != "always" {
+					routes[i].Handler = func(http.ResponseWriter, *Request) error { return stop.Err() }
+				}
+			}
+			return routes
+		}
+	})
+	resp := f.do(req{method: "POST", path: "/api/v1/scans", token: "operator"})
+	if text := body(t, resp); resp.StatusCode != 409 || !strings.Contains(text, `"conflict"`) || !strings.Contains(text, "by j.hale: storage alarm. Nothing is scanned before an operator lifts that.") {
+		t.Errorf("the API: %d %s", resp.StatusCode, text)
+	}
+	if log := f.log.String(); strings.Contains(log, "level=WARN") || strings.Contains(log, "level=ERROR") {
+		t.Errorf("the log: %s", log)
+	}
+}
