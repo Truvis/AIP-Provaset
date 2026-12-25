@@ -630,8 +630,8 @@ They become part 5.5 of `docs/VM_TESTING.md`, in its words. A is Debian 12.5, B 
 | 1 | `sudo cat /sys/fs/cgroup/system.slice/ssh.service/cpu.stat` and the same for `user.slice` on A, before and after a scan | The numbers grow by well under a second. Write them down | V1 |
 | 2 | During a scan of A: `sudo ip link set DEVICE down` in its own window | "The connection was lost". Not checked, all findings are still open | V1 |
 | 3 | During a scan, let your program for virtual machines pause A for two minutes | The same after about half a minute, and the next machine starts | V1 |
-| 4 | Press **Stop** while A and B are scanned. `ss -tn` on the scanner machine | No connection to port 22 after a second. After `sudo reboot` the console still says that everything is stopped | V1 |
-| 5 | A plan for A, B and three test targets with a window of two minutes, two evenings | What was left over on the first evening comes first on the second | V1 |
+| 4 | Press **Stop** while A and B are scanned. `ss -tn` on the scanner machine, in the network of the container (`nsenter`) | No connection to port 22 after a second. After `sudo reboot` the console still says that everything is stopped | V1 |
+| 5 | A plan for A, B and three test targets with a window of one minute and one machine at a time, A and B on a slow line, two evenings | What was left over on the first evening comes first on the second | V1 |
 | 6 | On A: `sudo tc qdisc add dev DEVICE root tbf rate 1mbit burst 32kbit latency 400ms`. Afterwards `del` in the place of `add` | The scan takes longer and has the same findings | V1 |
 | 7 | On A: `yes > /dev/null &` twice, scan. Then `kill %1 %2` | "Busy. Next try at ...", and a scan at that time | 2 |
 | 8 | `sudo apt upgrade` on A, scan while it runs | "An update is running". No finding is closed in between | 2 |

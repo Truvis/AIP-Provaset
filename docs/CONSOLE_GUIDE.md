@@ -8,6 +8,7 @@ This guide is for the person who installs and uses it. You copy commands into a 
 - [2. The first sign-in](#2-the-first-sign-in)
 - [3. One-time codes](#3-one-time-codes)
 - [4. The first machine](#4-the-first-machine)
+- [4a. The first days](#4a-the-first-days)
 - [5. What a finding means](#5-what-a-finding-means)
 - [6. Many machines at once](#6-many-machines-at-once)
 - [7. Schedules, reports, mail](#7-schedules-reports-mail)
@@ -24,7 +25,14 @@ This guide is for the person who installs and uses it. You copy commands into a 
 
 ## 1. Install
 
-You need a machine with Ubuntu 24.04 or Debian 12, 2 processors, 4 GB of memory and 25 GB of disk. `docs/VM_TESTING.md` sections 1 and 2 go from an empty virtual machine to this point:
+You need a machine with Ubuntu 24.04 or Debian 12, 2 processors, 4 GB of memory and enough disk:
+
+| Machines, with one scan a day | Disk |
+| --- | --- |
+| About 100 | 25 GB |
+| 500 | 60 GB |
+
+The data of 500 machines grows to 7 to 10 GB in 400 days, which is how long the console keeps the reports of its scans. Every backup on the same disk needs as much again. These numbers are calculated and not measured. `docs/VM_TESTING.md` sections 1 and 2 go from an empty virtual machine to this point:
 
 ```sh
 scripts/install.sh
@@ -79,6 +87,31 @@ To require codes from everybody who may change something, set `require_totp: tru
 
 **Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 3 copy the public key from Settings, SSH keys, and type here `scripts/start-test-targets.sh --console-key "ssh-ed25519 AAAA..."`. The script prints the fingerprints for step 4.
 
+## 4a. The first days
+
+A scan is small: one login, some fifty short questions, and a rest after each of them. Still, every estate has a machine that nobody remembers. Begin like this.
+
+1. **Five machines.** Choose some that you can restart yourself. No firewall, no domain controller, no storage, and nothing in a factory or a hospital.
+2. **Look at them during the first scan,** and ask who works with them whether they noticed anything. The page of the scan says how long each one took and what could not be read.
+3. **Then one plan at night** for up to 50 machines, with a latest time to start (section 7). When the time is too short, the next night begins with the machines that were left over.
+4. **Then the others,** network by network. Tell the people who look after a network before you search it.
+
+**When something looks wrong, press Stop.** The button stands at the top of every page for operators and admins. Give a reason in a few words and press **Stop everything**.
+
+- Within a second no connection to a machine is open, and nothing makes a new one: no scan, no plan, no access check, no search.
+- Everybody who opens the console sees who stopped it, when and why.
+- The stop holds until a person lifts it, also when the console or its machine starts again.
+- Findings stay as they are. What was not read closes nothing.
+- **Go on** lifts it. Nothing starts at that moment. The page of the scan that was cut off has a button that scans the rest, and plans run at their next time.
+
+**When the browser does not open,** end the console itself on its machine:
+
+```sh
+sudo docker stop provaset-console
+```
+
+It takes up to 10 seconds. The console then stays off, also after a restart of the machine. This is no stop that the console remembers: after `scripts/start-console.sh` a plan that was due in the meantime runs at once, when its window is still open. Press **Stop** first when you do not want that.
+
 ## 5. What a finding means
 
 | Word | Meaning | What to do |
@@ -108,13 +141,13 @@ scripts/get-version-data.sh
 
 **Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner`. Only `address` is needed. You see every line and its problems before anything is stored. The host keys then wait under **Access, Host keys**. Paste what your machines print, and the console finds the pairs.
 
-**Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`.
+**Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them.
 
 Give machines **tags**, for example `web` or `berlin`. Schedules and reports use them.
 
 ## 7. Schedules, reports, mail
 
-**Scans, Schedules, Add.** Choose tags, days and time, and the latest time at which one more machine may be started. The page shows the next runs in your time.
+**Scans, Schedules, Add.** Choose tags, days and time, and the latest time at which one more machine may be started. The page shows the next runs in your time. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time.
 
 **Reports, New report.** Nine types, from two pages for the management to a ZIP file with every list. A report keeps the numbers of the moment it was made. A report can be planned as well.
 
@@ -133,7 +166,7 @@ Then **Settings, Notifications, Add a mail server** (or a webhook), choose what 
 | Role | May |
 | --- | --- |
 | Viewer | Read everything except the settings, and export |
-| Operator | Also: add machines, scan, work on findings, accept risks, make reports |
+| Operator | Also: add machines, scan, stop everything and go on, work on findings, accept risks, make reports |
 | Reviewer | Also: judge detections. Only for people who write them |
 | Admin | All that an operator may, and: users, SSH keys, tokens, changed host keys, the audit log |
 
@@ -180,7 +213,7 @@ scripts/restore-console.sh FILE
 
 On a **new machine** run `scripts/install.sh` first, copy the backup and your copy of the master key to it, and name both: `scripts/restore-console.sh --master-key KEY-FILE FILE`.
 
-What is there before the restore is moved to `~/provaset-data/before-restore-...` and not deleted. When the console from the backup does not start, the script puts everything back. After a restore start a scan: the console does not know what happened since the backup.
+What is there before the restore is moved to `~/provaset-data/before-restore-...` and not deleted. When the console from the backup does not start, the script puts everything back. After a restore start a scan: the console does not know what happened since the backup. That holds for a stop as well: look whether everything is stopped, or not, as it was when the backup was made.
 
 ## 11. Update
 
@@ -298,6 +331,8 @@ The script checks the file first. When something is wrong it names the line, and
 | `Login failed` at a machine | The page of the machine says what to look at. Mostly the two commands of step 3 were not typed there, or the SSH server limits who may log in |
 | The host key of a machine changed | When you installed the machine again, an admin approves the new key. When nobody did, find out who answers there |
 | No finding at all | Look at the machine: was it scanned, and does the console have data for its system? Without version data it knows a few flaws only |
+| `Everything is stopped since ...` at the top of every page | A person has stopped everything (section 4a), and nothing is scanned. Ask who it was. An operator presses **Go on** there |
+| `It could not be stored: a restart would lift it` | The stop holds, but the database could not be written. Look at the disk, then press **Try again to store it** on the page **Stop**. Do not restart the console before |
 | Content is old | `scripts/update-content.sh`, then **Settings, Content, Get new content now** |
 
 More: `sudo docker logs --tail 50 provaset-console`. For the developers, `scripts/collect-results.sh --note "what happened"` packs reports and messages into one file, without keys.
@@ -311,4 +346,8 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 - Data for Rocky Linux, AlmaLinux, SUSE, Fedora and others. A scan reads them and says that it knows nothing about their versions.
 - Version data that a person has approved, and detections that a person has reviewed. Every page says so.
 - Machines that are reached over IPv6 only, and names that stand only in `/etc/hosts` of the machine with the console. Use the address.
+- A look whether a machine is busy. The scanner rests after each command, and it does not wait for a better moment.
+- A second try by itself. A machine that did not answer is tried again at the next plan, or when you press **Check again**.
+- Care for machines that share something. Two machines on one host, or both halves of a pair, can be read at the same time. Put them into plans of their own when that matters.
+- A stop or a pause for a part: one network, one tag, one machine. **Stop** is for everything. To leave one machine out, switch it off on its page.
 - Anything that repairs a machine. Provaset only reads.
