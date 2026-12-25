@@ -2555,7 +2555,7 @@ situations:
     you_can: "Go on, and \"Scan the rest\""
     today: "yes"
     note: "`core.Gate` in the dialer for machines, `ScanService.StopAll`. One engine: there are no others yet. A stop that can not be stored holds until a restart, and the page says so"
-    test: {at: U, name: [internal/console.TestStopOfTheWholeConsole, internal/console/core.TestStopAll, internal/console/core.TestStopThatIsNotStored, internal/console/engine.TestStopWithoutTheStore, internal/console/web.TestStopPages]}
+    test: {at: U, how: "and with real SSH servers in lab/console_e2e, step \"stop everything\"", name: [internal/console.TestStopOfTheWholeConsole, internal/console/core.TestStopAll, internal/console/core.TestStopThatIsNotStored, internal/console/engine.TestStopWithoutTheStore, internal/console/web.TestStopPages]}
     from: "care E17"
   - id: self-18
     name: "Mail or webhook does not work"
