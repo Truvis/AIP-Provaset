@@ -71,9 +71,9 @@ func TestConfigDefaults(t *testing.T) {
 	if !c.Scan.OnStart || !c.Scan.ThreatReports || c.Scan.Strict || c.Report.Format != "json" || c.Content.PullJitter != 0 || c.Content.MaxContentAge != 0 || c.Scan.Jitter != 0 {
 		t.Errorf("defaults: %+v", c)
 	}
-	c, err = parseConfig([]byte(strings.Replace(minimalConfig, "interval: 6h", "interval: 6h\n  on_start: false\n  jitter: 0", 1)))
-	if err != nil || c.Scan.OnStart {
-		t.Errorf("on_start: false gives %+v, %v", c, err)
+	c, err = parseConfig([]byte(strings.Replace(minimalConfig, "interval: 6h", "interval: 6h\n  on_start: false\n  jitter: 0\n  threat_reports: false", 1)))
+	if err != nil || c.Scan.OnStart || c.Scan.ThreatReports {
+		t.Errorf("on_start and threat_reports: false give %+v, %v", c, err)
 	}
 }
 
