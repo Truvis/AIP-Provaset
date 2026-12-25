@@ -1,0 +1,3143 @@
+# Every situation that a scan can meet, and what Provaset does then.
+#
+# This table is binding (docs/SCAN_CONTROL.md section 6). docs/situations_test.go
+# checks its form on each change, and the simulated fleet of stage 1 plays every
+# situation that has a "fault". Reasons and sources: docs/research/control/care.md
+# section 3, control.md section 8, scale.md section 5.
+#
+# id       stays for ever. The log of a scan and the page name it, so that the
+#          test, the page and this table speak about the same thing.
+# seen_by  how the scanner or the console notices it.
+# does     one word of "does" below. how: the same in a sentence.
+# says     what a person reads. silent: why a person reads nothing. One of the two.
+# you_can  what a person can do. Missing: nothing has to be done.
+# today    yes, part, no, planned (belongs to a platform that is not built), never
+#          (nobody can notice it). State of branch console-final on 2026-12-25,
+#          read in the code. note: where, or what is missing.
+# stage    the stage of docs/SCAN_CONTROL.md section 9 that builds it. P4 is
+#          stage 4 of docs/PLATFORMS.md, V1 is the work order for version 1.
+# fault    what the simulated device, or the simulated console, does to cause it.
+# test     at: U in the process, C container, V virtual machine, D real device.
+#          name: tests that exist. open: the stage that has to write one.
+#
+# Holds in every row: no finding is closed by something that was not read, and one
+# cause that hits many devices is one message with a number.
+version: 1
+
+does:
+  goes_on: "Everything that decides is read. Nothing is lost"
+  slower: "Goes on with more rest, or with fewer devices at once"
+  other_way: "Takes the next way of a ladder, and says what that way can not see"
+  less: "Goes on. A part is not known"
+  waits: "The device or the message waits in its place for a short time, or for a person who is asked"
+  later: "Gives its place free. Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan"
+  stops: "Ends something wider than one device for now: a key, a network, a search, a scan, a trial"
+  person: "No contact until a person has looked"
+  refuses: "Is not done at all, by a rule"
+  cannot: "Can not be noticed"
+
+stages:
+  V1: "Work order for version 1"
+  "1": "Simulated fleet and load ledger"
+  "2": "Care inside one scan"
+  "3": "Care between scans"
+  "4": "Causes in plain words"
+  "5": "Index in memory, shared answers"
+  "6": "Rules: catalogue, resolver, file, gates"
+  "7": "Facts kept and judged again"
+  "8": "Pages of the rules"
+  "9": "Tags with sources"
+  "10": "Networks and To decide"
+  "11": "Trial run and brake"
+  "12": "Content files under their digest"
+  "13": "Checks as rows, part 1: blocks"
+  "14": "Checks as rows, part 2: shapes"
+  "15": "Proof at the release"
+  "16": "Findings by build"
+  "17": "Patches and search file"
+  "18": "Why not, contacts, alerts"
+  "19": "API, drafts, second person"
+situations:
+
+  # Network
+  - id: net-01
+    name: "No answer at all"
+    seen_by: "Connection limit of 15 s"
+    does: later
+    how: "Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan"
+    says: "No connection since 14:02. It is off, has moved, or a firewall is between"
+    you_can: "Look at power, address, rule"
+    today: "part"
+    note: "cause `unreachable`, no second try. `engine.errorKind`"
+    stage: "3"
+    fault: silent-from-start
+    test: {at: C, how: "drop rule", open: "3"}
+    from: "care N1"
+  - id: net-02
+    name: "\"Refused\" at once"
+    seen_by: "Error of the connection"
+    does: later
+    how: "One more try after 10 min, then the next plan"
+    says: "The machine is there. Nothing listens on port 22"
+    you_can: "Start SSH, correct the port"
+    today: "part"
+    note: "same words as net-01"
+    stage: "3"
+    fault: refused
+    test: {at: C, open: "3"}
+    from: "care N2"
+  - id: net-03
+    name: "No way to the network"
+    seen_by: "\"No route\", ICMP"
+    does: stops
+    how: "Once for the network, others wait"
+    says: "There is no way to 10.4.0.0/16"
+    you_can: "Route, or an engine in that network"
+    today: "part"
+    note: "as net-01, for each machine"
+    stage: "3"
+    fault: no-route
+    test: {at: C, open: "3"}
+    from: "care N3"
+  - id: net-04
+    name: "Firewall counts new connections"
+    seen_by: "Refused, and three of ours in 30 s before"
+    does: waits
+    how: "Rest 60 s, then 10 s between two"
+    says: "A firewall slows us down. We wait"
+    you_can: "Allow the console"
+    today: "no"
+    stage: "3"
+    fault: firewall-limit
+    test: {at: C, how: "`limit` rule", open: "3"}
+    from: "care N4"
+  - id: net-05
+    name: "SSH server keeps us out for a time"
+    seen_by: "Reset right after the connection, was well before"
+    does: waits
+    how: "Rest of 10 min for this address, also for host keys. At most 5 connections without a login in 10 min"
+    says: "The SSH server keeps us out for some minutes"
+    you_can: "`PerSourcePenaltyExemptList`"
+    today: "no"
+    note: "`HostKeyWorker` does not know addresses"
+    stage: "3"
+    fault: server-penalty
+    test: {at: C, how: "OpenSSH 9.9, 30 fetches", open: "3"}
+    from: "care N5"
+  - id: net-06
+    name: "Address blocked (fail2ban, IPS)"
+    seen_by: "Worked today, now silent, other machines there answer"
+    does: later
+    how: "Next plan, no more today"
+    says: "This machine perhaps blocks the address of the console"
+    you_can: "Lift the ban, put the console on its list"
+    today: "part"
+    note: "one login for a scan keeps us below the limit"
+    stage: "3"
+    fault: address-blocked
+    test: {at: C, how: "fail2ban", open: "3"}
+    from: "care N6"
+  - id: net-07
+    name: "Connection breaks in the middle"
+    seen_by: "End of the connection while a command runs"
+    does: later
+    how: "One new connection after 1 min, reads what is missing. Then failed"
+    says: "The connection ended in the middle. The package list was read, settings were not"
+    you_can: "Look at the line"
+    today: "no"
+    note: "counts as checked [M]"
+    stage: "V1"
+    fault: cut
+    test: {at: C, how: "end the `sshd` process", open: "V1"}
+    from: "care N7"
+  - id: net-08
+    name: "Device goes silent in the middle"
+    seen_by: "No answer to a small command in 15 s, twice"
+    does: later
+    how: "Ends after two limits of 15 s in a row, gives the place free, second tries"
+    says: "It stopped answering during the check"
+    you_can: "Look at the machine"
+    today: "no"
+    note: "12.5 minutes, then \"checked\" [M]"
+    stage: "V1"
+    fault: stall
+    test: {at: C, how: "`docker pause`", open: "V1"}
+    from: "care N8"
+  - id: net-09
+    name: "Slow line"
+    seen_by: "Bytes in a second"
+    does: goes_on
+    how: "15 s without a byte end the reading, not 15 s in all. Hard end after 10 min. Below 4 Mbit/s it asks the smaller question (dpkg-query)"
+    says: "Slow line, 0.9 Mbit/s. The check took 4 minutes"
+    you_can: "Engine at the site"
+    today: "no"
+    note: "package list lost [M]"
+    stage: "V1"
+    fault: slow-line
+    test: {at: C, how: "throttle", open: "V1"}
+    from: "care N9"
+  - id: net-10
+    name: "Long delay"
+    seen_by: "Time of the first answers"
+    does: goes_on
+    how: "Bigger batches, longer limit"
+    silent: "only in the log"
+    you_can: "Engine at the site"
+    today: "part"
+    note: "batches of 50"
+    stage: "2"
+    fault: delay
+    test: {at: C, how: "delay", open: "2"}
+    from: "care N10"
+  - id: net-11
+    name: "Large packets are lost (VPN)"
+    seen_by: "Greeting comes, key exchange hangs"
+    does: later
+    how: "One more try after 10 min, then the next plan"
+    says: "Hangs at the start of the encryption. Often the packet size of a VPN"
+    you_can: "MTU"
+    today: "part"
+    note: "time limit, no hint"
+    stage: "4"
+    fault: hangs-in-key-exchange
+    test: {at: V, open: "4"}
+    from: "care N11"
+  - id: net-12
+    name: "A whole network is silent"
+    seen_by: "More than 10% of those that answered last time, at least 5"
+    does: stops
+    how: "More than 10%, and at least 5, of those that answered last time: stop for this network. Its other devices wait"
+    says: "Network Lyon does not answer. 214 machines were not checked"
+    you_can: "One look at the line"
+    today: "no"
+    note: "214 messages in a list"
+    stage: "3"
+    fault: network-silent
+    test: {at: U, open: "3"}
+    from: "care N12"
+  - id: net-13
+    name: "Site is reachable only at times"
+    seen_by: "net-12 comes and goes"
+    does: later
+    how: "Tries again when one device answers"
+    says: "Reached on 3 of the last 10 days"
+    you_can: "Window for this network"
+    today: "no"
+    stage: "3"
+    fault: network-comes-and-goes
+    test: {at: U, open: "3"}
+    from: "care N13"
+  - id: net-14
+    name: "Something else answers at the port"
+    seen_by: "First line is no SSH"
+    does: person
+    how: "No contact until a person has looked"
+    says: "Something answers at this address, and it is no SSH server"
+    you_can: "Address, port"
+    today: "yes"
+    note: "`FetchHostKey`. In a scan only \"No connection\""
+    fault: web-server-on-22
+    test: {at: C, how: "web server on port 22", open: "1"}
+    from: "care N14"
+  - id: net-15
+    name: "SSH server is full"
+    seen_by: "Closed before the greeting, \"Exceeded MaxStartups\""
+    does: later
+    how: "Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan"
+    says: "The SSH server has too many visitors"
+    you_can: "nothing"
+    today: "no"
+    note: "as net-01"
+    stage: "3"
+    fault: server-full
+    test: {at: C, how: "`MaxStartups 1`", open: "3"}
+    from: "care N15"
+  - id: net-16
+    name: "Firewall table fills up during a search"
+    seen_by: "Share of silence grows while we search"
+    does: stops
+    how: "Half the rate, end at 10%"
+    says: "We slowed down: devices fell silent"
+    you_can: "Smaller part, engine"
+    today: "no"
+    note: "fixed 20 a second, `discover`"
+    stage: "P3"
+    fault: firewall-table
+    test: {at: C, open: "P3"}
+    from: "care N16"
+  - id: net-17
+    name: "IPv6 does not work, IPv4 does"
+    seen_by: "First address fails"
+    does: goes_on
+    how: "The next address, each with its share of the time"
+    silent: "only in the log"
+    you_can: "nothing"
+    today: "yes"
+    note: "`CheckedDialer.dialOne`"
+    fault: first-address-silent
+    test: {at: U, name: [internal/console/core.TestDialerSharesTheTime]}
+    from: "care N17"
+  - id: net-18
+    name: "Two machines have one address"
+    seen_by: "Two known host keys in turn"
+    does: person
+    how: "No contact until a person has looked"
+    says: "web-01 and web-09 answer at this address in turn"
+    you_can: "Repair the address"
+    today: "part"
+    note: "alert for a changed key"
+    stage: "10"
+    fault: two-keys-in-turn
+    test: {at: U, open: "10"}
+    from: "care N18"
+  - id: net-19
+    name: "The console itself has no network"
+    seen_by: "All networks silent, own gateway too"
+    does: waits
+    how: "Everything waits. No device gets an error"
+    says: "The console has no network since 02:10"
+    you_can: "Look at the console"
+    today: "no"
+    note: "every machine fails"
+    stage: "3"
+    fault: console-offline
+    test: {at: U, open: "3"}
+    from: "care N19"
+  - id: net-20
+    name: "A proxy or load balancer in between"
+    seen_by: "Certificate or header of another product"
+    does: goes_on
+    how: "Counts for what answers"
+    says: "A load balancer answers here"
+    you_can: "Add the machines behind it"
+    today: "no"
+    stage: "18"
+    fault: other-product-answers
+    test: {at: C, open: "18"}
+    from: "care N20"
+
+  # Names and addresses
+  - id: name-01
+    name: "Name does not exist"
+    seen_by: "Answer of the name server"
+    does: later
+    how: "Tried again at the next plan"
+    says: "The name db-07 has no address any more"
+    you_can: "Correct or remove the machine"
+    today: "yes"
+    note: "`Addresses`, under \"No connection\""
+    fault: name-gone
+    test: {at: U, name: [internal/console/core.TestDialer]}
+    from: "care A1"
+  - id: name-02
+    name: "Name server does not answer"
+    seen_by: "Time limit, three names in a row"
+    does: waits
+    how: "All names wait, 5 min"
+    says: "The name server does not answer. 40 machines wait"
+    you_can: "Look at the name server"
+    today: "no"
+    note: "as name-01, 40 times"
+    stage: "3"
+    fault: name-server-silent
+    test: {at: U, open: "3"}
+    from: "care A2"
+  - id: name-03
+    name: "Name leads to another machine now"
+    seen_by: "Host key"
+    does: person
+    how: "Person, no login"
+    says: "It shows another host key"
+    you_can: "Compare, approve or correct the name"
+    today: "yes"
+    fault: other-host-key
+    test: {at: U, name: [internal/console/core.TestChangedHostKey]}
+    from: "care A3"
+  - id: name-04
+    name: "Name with several machines behind it"
+    seen_by: "Several addresses, several keys"
+    does: person
+    how: "No contact until a person has looked"
+    says: "This name leads to 3 machines. Add each one"
+    you_can: "Add them by address"
+    today: "part"
+    note: "one is taken, the others look like name-03"
+    stage: "P4"
+    fault: name-with-three-machines
+    test: {at: U, open: "P4"}
+    from: "care A4"
+  - id: name-05
+    name: "Address outside the allowed networks"
+    seen_by: "List of the configuration"
+    does: refuses
+    how: "No connection is opened"
+    says: "This address is not in a network that Provaset may reach"
+    you_can: "Admin changes the list"
+    today: "yes"
+    note: "`NetworkPolicy`"
+    test: {at: U, name: [internal/console/core.TestDialerChecksTheSocket]}
+    from: "care A5"
+  - id: name-06
+    name: "Address changed (DHCP)"
+    seen_by: "Known host key at a new address in a search"
+    does: person
+    how: "Offers the new address, logs in only after yes"
+    says: "web-04 now answers at 10.1.2.9. Take it over?"
+    you_can: "One click"
+    today: "part"
+    note: "old address fails or name-03"
+    stage: "P4"
+    fault: address-moved
+    test: {at: U, open: "P4"}
+    from: "care A6"
+  - id: name-07
+    name: "Same address in two sites"
+    seen_by: "Network has a name"
+    does: goes_on
+    how: "Two devices, each with the name of its network"
+    says: "10.0.0.5 in Lyon"
+    you_can: "Name the networks"
+    today: "no"
+    note: "planned, PLATFORMS 2.1"
+    stage: "P4"
+    test: {at: U, open: "P4"}
+    from: "care A7"
+  - id: name-08
+    name: "One machine is in the list twice"
+    seen_by: "Same host key"
+    does: waits
+    how: "Only one at a time, offers to join"
+    says: "web-04 and 10.1.2.9 are one machine"
+    you_can: "Join"
+    today: "part"
+    note: "same address refused (`machineAt`), name and address not. Both can run at once"
+    stage: "3"
+    fault: listed-twice
+    test: {at: U, open: "3"}
+    from: "care A8"
+  - id: name-09
+    name: "Floating address of a pair"
+    seen_by: "Two approved keys at one address"
+    does: other_way
+    how: "Reads the nodes, not the address"
+    says: "This address moves between db-01 and db-02"
+    you_can: "Add both nodes"
+    today: "no"
+    note: "alert at each change"
+    stage: "3"
+    fault: floating-address
+    test: {at: U, open: "3"}
+    from: "care A9"
+  - id: name-10
+    name: "Many machines behind one address (jump host, port forward)"
+    seen_by: "Same address, other ports"
+    does: waits
+    how: "One group, 1 at a time"
+    silent: "nothing is lost"
+    you_can: "Tag for the group"
+    today: "no"
+    note: "4 at once"
+    stage: "3"
+    fault: one-address-many-ports
+    test: {at: C, open: "3"}
+    from: "care A10"
+  - id: name-11
+    name: "Address of this computer, metadata service, multicast"
+    seen_by: "Fixed list"
+    does: refuses
+    how: "No connection is opened, unless the configuration file names the address"
+    says: "This address is never scanned"
+    you_can: "Name it in the configuration, if meant"
+    today: "yes"
+    test: {at: U, name: [internal/console/core.TestNetworkPolicy]}
+    from: "care A11"
+
+  # Login
+  - id: login-01
+    name: "Key is refused"
+    seen_by: "Answer of the server"
+    does: person
+    how: "One attempt in each plan. After three plans no more until a person has looked"
+    says: "The login was refused. This command installs the key again"
+    you_can: "Install the key again"
+    today: "part"
+    note: "the plan tries for ever"
+    stage: "3"
+    fault: login-refused
+    test: {at: U, name: [internal/collect.TestSSHClientAuthentication], open: "3"}
+    from: "care L1"
+  - id: login-02
+    name: "Account is gone"
+    seen_by: "Same answer as login-01. Counts for fail2ban [C 7]"
+    does: person
+    how: "One attempt in each plan. After three plans no more until a person has looked"
+    says: "The login was refused. Perhaps the account is gone"
+    you_can: "Run the set-up again"
+    today: "part"
+    note: "as login-01"
+    stage: "3"
+    fault: login-refused
+    test: {at: C, open: "3"}
+    from: "care L2"
+  - id: login-03
+    name: "Account has ended, password change is due"
+    seen_by: "Login works, each command answers with a sentence about it"
+    does: person
+    how: "Stops after the first command. Person"
+    says: "The account has expired on 1 January"
+    you_can: "`chage`"
+    today: "no"
+    note: "\"Logged in and learned nothing\""
+    stage: "4"
+    fault: account-expired
+    test: {at: C, open: "4"}
+    from: "care L3"
+  - id: login-04
+    name: "Machine is starting or stopping"
+    seen_by: "Refused with a greeting text about it (`pam_nologin`)"
+    does: later
+    how: "Later. No alarm"
+    says: "It was just starting. We come back"
+    you_can: "nothing"
+    today: "no"
+    note: "counts as login-01 and alarms. No `BannerCallback`"
+    stage: "2"
+    fault: starting-up
+    test: {at: V, open: "2"}
+    from: "care L4"
+  - id: login-05
+    name: "A second factor is asked"
+    seen_by: "More is wanted after the key"
+    does: person
+    how: "Never answers. Person"
+    says: "The machine asks for a second factor. The scan account can not have one"
+    you_can: "Rule for this account"
+    today: "no"
+    note: "as login-01"
+    stage: "4"
+    fault: second-factor
+    test: {at: C, open: "4"}
+    from: "care L5"
+  - id: login-06
+    name: "Account has no shell"
+    seen_by: "Sentence of `nologin`, code 1"
+    does: person
+    how: "No contact until a person has looked"
+    says: "The account may not start commands"
+    you_can: "`/bin/sh`"
+    today: "part"
+    note: "\"Logged in and learned nothing\""
+    stage: "4"
+    fault: no-shell
+    test: {at: C, open: "4"}
+    from: "care L6"
+  - id: login-07
+    name: "Key is allowed from other addresses only"
+    seen_by: "login-01, and the console has a new address"
+    does: person
+    how: "One attempt in each plan. After three plans no more until a person has looked"
+    says: "Refused. The console now comes from 10.9.0.4"
+    you_can: "Change `from=`"
+    today: "no"
+    note: "no hint"
+    stage: "18"
+    fault: login-refused
+    test: {at: C, open: "18"}
+    from: "care L7"
+  - id: login-08
+    name: "Key starts another program"
+    seen_by: "First answer is not the one we asked for"
+    does: person
+    how: "Stops after the first command. Person"
+    says: "The key starts something else than what we ask"
+    you_can: "Take `command=` out"
+    today: "no"
+    note: "facts are unknown one by one"
+    stage: "4"
+    fault: forced-command
+    test: {at: C, open: "4"}
+    from: "care L8"
+  - id: login-09
+    name: "Only old encryption offered"
+    seen_by: "No common method"
+    does: person
+    how: "Person. Switch for one device"
+    says: "It speaks only old encryption: diffie-hellman-group1"
+    you_can: "Update, or allow it for this device"
+    today: "part"
+    note: "text, cause \"No connection\""
+    stage: "10"
+    fault: old-encryption
+    test: {at: C, open: "10"}
+    from: "care L9"
+  - id: login-10
+    name: "Host key changed"
+    seen_by: "Compared before the login"
+    does: person
+    how: "Person, no login"
+    says: "Shows another host key. Nobody logs in until an admin has decided"
+    you_can: "Compare on the machine"
+    today: "yes"
+    note: "`HostKeys.Verify`"
+    fault: other-host-key
+    test: {at: U, name: [internal/console/core.TestChangedHostKey]}
+    from: "care L10"
+  - id: login-11
+    name: "Server has several keys"
+    seen_by: "Asked for the approved kind first"
+    does: goes_on
+    how: "Asks for the approved kind of key first and goes on"
+    silent: "nothing is lost"
+    today: "yes"
+    note: "`hostKeyTypes`"
+    fault: several-host-keys
+    test: {at: U, name: [internal/collect.TestOpenAsksForTheKeyTypeOnRecord]}
+    from: "care L11"
+  - id: login-12
+    name: "A new key at every try"
+    seen_by: "Number of waiting keys"
+    does: person
+    how: "No contact until a person has looked"
+    says: "It has shown 10 different keys"
+    you_can: "Look at what answers there"
+    today: "yes"
+    note: "`maxWaitingKeys`"
+    fault: key-changes-each-time
+    test: {at: U, name: [internal/console/core.TestEndlessHostKeys]}
+    from: "care L12"
+  - id: login-13
+    name: "Nobody has approved the key yet"
+    seen_by: "State"
+    does: refuses
+    how: "No login before a person has approved the key"
+    says: "Waits for approval"
+    you_can: "Approve, many at once"
+    today: "yes"
+    note: "`/host-keys`"
+    test: {at: U, name: [internal/console/core.TestFirstHostKey]}
+    from: "care L13"
+  - id: login-14
+    name: "Only one channel allowed at a time"
+    seen_by: "Second channel refused"
+    does: goes_on
+    how: "Waits until the first is closed"
+    silent: "nothing is lost"
+    today: "part"
+    note: "one after the other, never tried"
+    stage: "4"
+    fault: one-channel
+    test: {at: C, how: "`MaxSessions 1`", open: "4"}
+    from: "care L14"
+  - id: login-15
+    name: "Login takes very long"
+    seen_by: "Time from greeting to login"
+    does: later
+    how: "Limit 15 s, second try 45 s"
+    says: "The login takes 14 s. Often a directory or name server"
+    you_can: "`UseDNS no`, look at the directory"
+    today: "part"
+    note: "fixed 15 s"
+    stage: "3"
+    fault: slow-login
+    test: {at: C, open: "3"}
+    from: "care L15"
+  - id: login-16
+    name: "No key was chosen"
+    seen_by: "Before the connection"
+    does: refuses
+    how: "No connection is opened"
+    says: "No SSH key was chosen"
+    you_can: "Choose"
+    today: "yes"
+    note: "`errNoKey`"
+    test: {at: U, name: [internal/console/engine.TestNoWayIn]}
+    from: "care L16"
+  - id: login-17
+    name: "Stored key can not be opened"
+    seen_by: "Before the login"
+    does: stops
+    how: "All machines with this key wait"
+    says: "The stored key could not be used"
+    you_can: "Master key, new key"
+    today: "part"
+    note: "signErr. Each machine is tried"
+    stage: "3"
+    test: {at: U, name: [internal/console/engine.TestStoredKeys], open: "3"}
+    from: "care L17"
+  - id: login-18
+    name: "Token or certificate has ended"
+    seen_by: "Date, or status 401 after a good time"
+    does: stops
+    how: "Not sent again. Warns 14 days before"
+    says: "The token ends on 3 January"
+    you_can: "Renew"
+    today: "planned"
+    stage: "P10"
+    fault: token-ended
+    test: {at: U, open: "P10"}
+    from: "care L18"
+  - id: login-19
+    name: "Password is refused"
+    seen_by: "Answer"
+    does: person
+    how: "Never a second try. Person"
+    says: "Refused once. We do not try again"
+    you_can: "Look, then release"
+    today: "planned"
+    note: "PLATFORMS 3.1"
+    stage: "P10"
+    fault: password-refused
+    test: {at: U, open: "P10"}
+    from: "care L19"
+  - id: login-20
+    name: "Many machines refuse one key"
+    seen_by: "3 refusals, no success with it in this scan"
+    does: stops
+    how: "After 3 refusals without one success this key rests for the scan. The others are \"not tried\" and not \"refused\""
+    says: "3 machines refused the key 'servers'. 211 others were not tried"
+    you_can: "Look at one, then \"scan the rest\""
+    today: "no"
+    note: "214 refusals, 214 log lines"
+    stage: "3"
+    fault: login-refused
+    test: {at: U, open: "3"}
+    from: "care L20"
+  - id: login-21
+    name: "All places on the device are taken"
+    seen_by: "\"Too many sessions\", status 503"
+    does: later
+    how: "Later. Always signs out itself"
+    says: "All management sessions are in use"
+    you_can: "Close old ones"
+    today: "planned"
+    stage: "P10"
+    fault: sessions-full
+    test: {at: D, open: "P10"}
+    from: "care L21"
+  - id: login-22
+    name: "The device shows a legal notice before the login"
+    seen_by: "Text of the server"
+    does: goes_on
+    how: "The text is not answered and not stored"
+    silent: "nothing is lost"
+    today: "yes"
+    note: "BannerCallback is not set"
+    fault: legal-notice
+    test: {at: U, open: "1"}
+    from: "SCAN_CONTROL"
+
+  # Rights
+  - id: right-01
+    name: "File only for root"
+    seen_by: "\"Permission denied\""
+    does: less
+    how: "Not known, with the name"
+    says: "We may not read /etc/ssh/sshd_config. 2 checks need it"
+    you_can: "Group or file right, command is shown"
+    today: "yes"
+    fault: no-permission
+    test: {at: U, name: [internal/collect.TestUnreadableSourcesAreUnknown]}
+    from: "care R1"
+  - id: right-02
+    name: "Processes of others are hidden"
+    seen_by: "Process 1 is not visible"
+    does: less
+    how: "This part is not known, the rest is read"
+    says: "The machine hides its processes from us"
+    you_can: "`hidepid` with a group"
+    today: "yes"
+    note: "`procTable.why`"
+    fault: hidden-processes
+    test: {at: U, name: [internal/collect.TestProcessListThatHidesOtherUsers]}
+    from: "care R2"
+  - id: right-03
+    name: "SELinux or AppArmor refuses"
+    seen_by: "\"Permission denied\" although the rights fit"
+    does: less
+    how: "Not known. The same path only once a week, each try is a line in the audit log"
+    says: "Refused by the protection of the system"
+    you_can: "Rule for the account"
+    today: "part"
+    note: "as right-01, asked at every scan"
+    stage: "4"
+    fault: denied-by-protection
+    test: {at: C, open: "4"}
+    from: "care R3"
+  - id: right-04
+    name: "Program may not be started"
+    seen_by: "Code 126"
+    does: less
+    how: "This part is not known, the rest is read"
+    says: "nginx may not be started by us"
+    you_can: "nothing, or the right"
+    today: "yes"
+    note: "`exitToError`"
+    fault: not-executable
+    test: {at: U, open: "1"}
+    from: "care R4"
+  - id: right-05
+    name: "`sshd -T` needs root"
+    seen_by: "Code 1"
+    does: goes_on
+    how: "Reads the configuration file"
+    silent: "the check is the same, only values that sshd computes are missing, and they are named"
+    today: "yes"
+    note: "`collectSSHD`"
+    fault: needs-root
+    test: {at: U, open: "1"}
+    from: "care R5"
+  - id: right-06
+    name: "Right was larger last time"
+    seen_by: "Comparison with the last good scan"
+    does: less
+    how: "What was lost is not known. A message, once"
+    says: "Read less well than before: sshd is missing since yesterday"
+    you_can: "Restore, or \"this is intended\""
+    today: "yes"
+    note: "`NextAccess`"
+    fault: lost-right
+    test: {at: U, name: [internal/console/engine.TestAccessIsCompared]}
+    from: "care R6"
+  - id: right-07
+    name: "Cron tables of others"
+    seen_by: "\"Permission denied\""
+    does: less
+    how: "\"Not exposed\" is not said"
+    says: "We can not see everything that starts this program"
+    you_can: "nothing, or the agent"
+    today: "yes"
+    fault: no-permission
+    test: {at: U, name: [internal/collect.TestInstancesWithoutRoot]}
+    from: "care R7"
+  - id: right-08
+    name: "Account can do more than needed"
+    seen_by: "uid 0, group `docker` or `sudo`"
+    does: goes_on
+    how: "Goes on and gives a hint"
+    says: "This account could change the machine. It needs less"
+    you_can: "Set-up script"
+    today: "no"
+    stage: "18"
+    fault: too-many-rights
+    test: {at: C, open: "18"}
+    from: "care R8"
+  - id: right-09
+    name: "Files of units with mode 0600"
+    seen_by: "\"Permission denied\""
+    does: less
+    how: "This part is not known, the rest is read"
+    says: "We may not read a unit file. 1 check needs it"
+    you_can: "Group or file right, command is shown"
+    today: "yes"
+    fault: no-permission
+    test: {at: U, name: [internal/collect.TestSystemdOracle]}
+    from: "care R9"
+  - id: right-10
+    name: "Read-only role shows nothing and says nothing"
+    seen_by: "Two proofs of completeness are missing"
+    does: less
+    how: "This part is not known, the rest is read"
+    says: "The role hides a part of the configuration"
+    you_can: "Role of the recipe"
+    today: "planned"
+    note: "PLATFORMS 2.3"
+    stage: "P10"
+    fault: role-hides
+    test: {at: D, open: "P10"}
+    from: "care R10"
+
+  # Shell and tools
+  - id: tool-01
+    name: "A tool is missing (`ss`, `ps`, `systemctl`)"
+    seen_by: "Code 127"
+    does: other_way
+    how: "The next way of the ladder for this fact, SCAN_CONTROL 6.2"
+    says: "Read another way, because ps is not installed. Missing: nothing"
+    today: "yes"
+    fault: tool-missing
+    test: {at: U, name: [internal/collect.TestProcessListFromProc]}
+    from: "care T1"
+  - id: tool-02
+    name: "`stat`, `find` or `head` are missing"
+    seen_by: "Code 127 at the first command"
+    does: stops
+    how: "Ends. What is known from outside stays"
+    says: "Too few tools on this machine to read it"
+    you_can: "Agent, or read its image"
+    today: "yes"
+    note: "`ErrorPlatform`"
+    fault: no-tools
+    test: {at: C, how: "image without a shell", open: "1"}
+    from: "care T2"
+  - id: tool-03
+    name: "BusyBox in the place of coreutils"
+    seen_by: "Other form of the answers"
+    does: goes_on
+    how: "Knows the answers of both"
+    silent: "nothing is lost"
+    today: "yes"
+    fault: busybox
+    test: {at: U, name: [internal/collect.TestCollectAlpineLive]}
+    from: "care T3"
+  - id: tool-04
+    name: "Unusual shell (fish, csh, restricted bash)"
+    seen_by: "First answer is not the known one"
+    does: person
+    how: "One known question first. If it fails: person"
+    says: "The shell of the account is fish. Set /bin/sh"
+    you_can: "`usermod -s /bin/sh`"
+    today: "part"
+    note: "words are quoted for POSIX, others never tried"
+    stage: "4"
+    fault: odd-shell
+    test: {at: C, how: "each shell", open: "4"}
+    from: "care T4"
+  - id: tool-05
+    name: "Start file of the shell prints text"
+    seen_by: "Text before the first answer"
+    does: person
+    how: "Asks one known question first. If the answer is not alone: person"
+    says: "A start file of the account prints text into our answers"
+    you_can: "Take it out, `/bin/sh`"
+    today: "part"
+    note: "facts unknown, no cause"
+    stage: "4"
+    fault: shell-prints
+    test: {at: C, open: "4"}
+    from: "care T5"
+  - id: tool-06
+    name: "Start file is slow"
+    seen_by: "First command over 5 s, later ones too"
+    does: goes_on
+    how: "Goes on, budget counts"
+    says: "Each command waits 6 s for a start file"
+    you_can: "Take the start file out, set /bin/sh"
+    today: "no"
+    stage: "4"
+    fault: shell-slow
+    test: {at: C, open: "4"}
+    from: "care T6"
+  - id: tool-07
+    name: "Answers in another language"
+    seen_by: "Every command gets LC_ALL=C and LANG=C"
+    does: goes_on
+    how: "Sets the language"
+    silent: "nothing is lost"
+    today: "yes"
+    note: "`commandEnv`"
+    test: {at: U, name: [internal/collect.TestShellCommand]}
+    from: "care T7"
+  - id: tool-08
+    name: "New version of a tool prints another form"
+    seen_by: "Parser refuses"
+    does: other_way
+    how: "Not known, next way"
+    says: "ss answers in a form that we do not know. We count this as our fault"
+    you_can: "Support bundle"
+    today: "yes"
+    fault: odd-output
+    test: {at: U, name: [internal/collect.TestListenerSourcesThatCannotBeTrusted]}
+    from: "care T8"
+  - id: tool-09
+    name: "The word `env` is missing"
+    seen_by: "Code 127 for everything"
+    does: stops
+    how: "Ends. What is known from outside stays"
+    says: "Too few tools on this machine to read it"
+    today: "part"
+    note: "as tool-02 for each command"
+    stage: "4"
+    fault: no-env
+    test: {at: U, open: "4"}
+    from: "care T9"
+  - id: tool-10
+    name: "Protection software ends our commands"
+    seen_by: "Ended by a signal, three times"
+    does: later
+    how: "Stops. No other name, no other form"
+    says: "Something on the machine ends our commands"
+    you_can: "Allow the account there"
+    today: "part"
+    note: "goes on with the next one"
+    stage: "2"
+    fault: commands-killed
+    test: {at: C, how: "a killer", open: "2"}
+    from: "care T10"
+  - id: tool-11
+    name: "Limit of processes for the account"
+    seen_by: "\"Resource temporarily unavailable\""
+    does: later
+    how: "Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan"
+    says: "The account may not start more processes"
+    you_can: "`limits.conf`"
+    today: "part"
+    note: "facts unknown"
+    stage: "4"
+    fault: fork-limit
+    test: {at: C, how: "`ulimit -u`", open: "4"}
+    from: "care T11"
+  - id: tool-12
+    name: "A program prints a version and does more (starts, writes)"
+    seen_by: "Test of each version command before it is allowed"
+    does: refuses
+    how: "Never in the list"
+    silent: "such a program is never on the list of commands"
+    today: "yes"
+    note: "closed list, 5 programs. Proof for each new one is a duty"
+    test: {at: U, how: "Files before and after", open: "1"}
+    from: "care T12"
+  - id: tool-13
+    name: "Our tool names are links to other programs"
+    seen_by: "Path of the answer"
+    does: goes_on
+    how: "Uses it, the fixed command path decides"
+    silent: "nothing is lost"
+    today: "part"
+    note: "`commandPath`"
+    stage: "4"
+    fault: tool-is-a-link
+    test: {at: C, open: "4"}
+    from: "care T13"
+  - id: tool-14
+    name: "A tool words one answer differently, and the scanner asks one by one"
+    seen_by: "Number of commands against the last scan of this device and against the load ledger"
+    does: slower
+    how: "Goes on inside its budget. Above twice the last number it writes a line"
+    says: "This check took 192 questions. The last one took 133"
+    you_can: "Support bundle"
+    today: "no"
+    note: "133 against 192 commands in the simulated fleet, and nobody saw it"
+    stage: "2"
+    fault: odd-wording
+    test: {at: U, how: "stat says \"cannot access\" and not \"cannot stat\"", open: "2"}
+    from: "SCAN_CONTROL 1.2"
+  - id: tool-15
+    name: "No ps on a device with many processes"
+    seen_by: "Code 127"
+    does: goes_on
+    how: "Reads command lines in batches of 50"
+    silent: "nothing is lost"
+    today: "no"
+    note: "Three commands for each process then (proc.go)"
+    stage: "2"
+    fault: no-ps
+    test: {at: U, how: "1,000 processes without ps: 3,178 commands", open: "2"}
+    from: "SCAN_CONTROL 1.2"
+
+  # State of the device
+  - id: sys-01
+    name: "Disk is full"
+    seen_by: "Not asked"
+    does: goes_on
+    how: "Goes on. We write nothing"
+    silent: "nothing is lost"
+    today: "yes"
+    note: "by design, no test"
+    fault: disk-full
+    test: {at: C, how: "small `tmpfs`", open: "1"}
+    from: "care S1"
+  - id: sys-02
+    name: "Disk is read only"
+    seen_by: "Not asked"
+    does: goes_on
+    how: "Goes on. We write nothing"
+    silent: "nothing is lost"
+    today: "yes"
+    note: "by design, no test"
+    fault: read-only
+    test: {at: C, how: "`--read-only`", open: "1"}
+    from: "care S2"
+  - id: sys-03
+    name: "Memory is short"
+    seen_by: "First look, or \"Cannot allocate memory\""
+    does: later
+    how: "Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan"
+    says: "It has 40 MB left. We come back"
+    today: "no"
+    note: "facts unknown"
+    stage: "2"
+    fault: low-memory
+    test: {at: C, how: "limit", open: "2"}
+    from: "care S3"
+  - id: sys-04
+    name: "Busy"
+    seen_by: "First look"
+    does: later
+    how: "The login ends after one command. Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan"
+    says: "Busy. Next try at 02:40"
+    you_can: "Other hour"
+    today: "no"
+    stage: "2"
+    fault: busy
+    test: {at: C, how: "load", open: "2"}
+    from: "care S4"
+  - id: sys-05
+    name: "Always busy"
+    seen_by: "Three plans in a row"
+    does: less
+    how: "After three busy plans the smallest scan, system and packages, whatever the load"
+    says: "Always busy at 02:00"
+    you_can: "Other hour"
+    today: "no"
+    stage: "3"
+    fault: busy
+    test: {at: U, open: "3"}
+    from: "care S5"
+  - id: sys-06
+    name: "Started a few minutes ago"
+    seen_by: "`/proc/uptime`"
+    does: later
+    how: "Waits until 10 min"
+    says: "Started 3 min ago"
+    today: "no"
+    stage: "2"
+    fault: started-now
+    test: {at: V, open: "2"}
+    from: "care S6"
+  - id: sys-07
+    name: "Restarts during the scan"
+    seen_by: "`btime` differs after the new login"
+    does: later
+    how: "Starts again from zero. Facts from before and after are never put together"
+    says: "It restarted during the check"
+    today: "no"
+    note: "net-07"
+    stage: "2"
+    fault: restarts
+    test: {at: V, open: "2"}
+    from: "care S7"
+  - id: sys-08
+    name: "Packages are being changed now"
+    seen_by: "Name of the process, state in dpkg"
+    does: waits
+    how: "Waits 10 min, three times. Then it takes the list and closes no finding with it"
+    says: "An update is running"
+    today: "no"
+    note: "a finding can be closed by a list from the middle"
+    stage: "2"
+    fault: packages-change
+    test: {at: C, how: "slow `dpkg`", open: "2"}
+    from: "care S8"
+  - id: sys-09
+    name: "An update stopped half-way"
+    seen_by: "States `half-installed`, `unpacked` and no such process"
+    does: goes_on
+    how: "Counts as installed, says it"
+    says: "3 packages are half installed"
+    you_can: "`dpkg --configure -a`"
+    today: "part"
+    note: "counted (`dpkgAbsent`), not said"
+    stage: "2"
+    fault: half-installed
+    test: {at: C, how: "`dpkg` stopped half-way", open: "2"}
+    from: "care S9"
+  - id: sys-10
+    name: "Updated and not restarted"
+    seen_by: "Program file and start time"
+    does: goes_on
+    how: "Finding ends, notice stays"
+    says: "nginx runs since before its update"
+    you_can: "Restart"
+    today: "yes"
+    note: "`Replaced`, `NewerInstalled`"
+    fault: old-program
+    test: {at: U, name: [internal/console/engine.TestOldPrograms]}
+    from: "care S10"
+  - id: sys-11
+    name: "Kernel is repaired while it runs (live patch)"
+    seen_by: "`/sys/kernel/livepatch`"
+    does: less
+    how: "\"Not known\" in the place of \"affected by the running kernel\""
+    says: "This kernel is patched while running. The number does not show it"
+    today: "no"
+    note: "shown as old kernel"
+    stage: "7"
+    fault: live-patch
+    test: {at: V, open: "7"}
+    from: "care S11"
+  - id: sys-12
+    name: "Clock of the machine is wrong"
+    seen_by: "Time of a new entry in `/proc` against ours"
+    does: goes_on
+    how: "Compares times of this machine only with each other"
+    says: "Its clock is 3 h behind"
+    you_can: "Time server"
+    today: "part"
+    note: "compared rightly, never said"
+    stage: "2"
+    fault: clock-wrong
+    test: {at: C, how: "`faketime`", open: "2"}
+    from: "care S12"
+  - id: sys-13
+    name: "A mount hangs"
+    seen_by: "Time limit at a path"
+    does: later
+    how: "This path is not touched again in this scan. At the second one the scan ends, second tries"
+    says: "The file system at /usr/local does not answer"
+    you_can: "Look at the server of the mount"
+    today: "part"
+    note: "15 s for each command"
+    stage: "2"
+    fault: hung-path
+    test: {at: V, how: "NFS stopped", open: "2"}
+    from: "care S13"
+  - id: sys-14
+    name: "Disk is slow, array in repair"
+    seen_by: "Answer time"
+    does: slower
+    how: "Rest grows by itself"
+    says: "Slow today: 9 times its usual time"
+    today: "no"
+    stage: "2"
+    fault: slow-disk
+    test: {at: C, how: "throttle", open: "2"}
+    from: "care S14"
+  - id: sys-15
+    name: "Audit log writes a line for each start"
+    seen_by: "Tag, or a person says it"
+    does: less
+    how: "8 commands only"
+    says: "Reduced, because this machine logs each command"
+    you_can: "Exclude the account in the rule"
+    today: "no"
+    stage: "6"
+    fault: audited
+    test: {at: C, how: "with `auditd`", open: "6"}
+    from: "care S15"
+  - id: sys-16
+    name: "Backup runs"
+    seen_by: "`io` pressure, window"
+    does: later
+    how: "Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan"
+    says: "Busy with a backup. Next try at 02:40"
+    you_can: "Hours in \"never\""
+    today: "no"
+    stage: "3"
+    fault: busy
+    test: {at: U, open: "3"}
+    from: "care S16"
+  - id: sys-17
+    name: "Machine was set back to an older state"
+    seen_by: "Lower versions, other `btime`"
+    does: goes_on
+    how: "New facts count"
+    says: "Its packages are older than yesterday. Restored?"
+    today: "part"
+    note: "findings open again, cause not said"
+    stage: "18"
+    fault: older-again
+    test: {at: U, name: [internal/console/engine.TestLifeCycle], open: "18"}
+    from: "care S17"
+  - id: sys-18
+    name: "Runs from a rescue or installer system"
+    seen_by: "Other host key, other system"
+    does: person
+    how: "No contact until a person has looked"
+    says: "Shows another host key. Nobody logs in until an admin has decided"
+    today: "yes"
+    note: "by the key"
+    fault: other-host-key
+    test: {at: U, name: [internal/console/core.TestChangedHostKey]}
+    from: "care S18"
+  - id: sys-19
+    name: "Virtual machine moves to another host, short silence"
+    seen_by: "Silence under 30 s"
+    does: waits
+    how: "Waits 30 s before net-08"
+    silent: "it lasts less than 30 s"
+    today: "part"
+    note: "15 s for a command, then goes on"
+    stage: "2"
+    fault: short-silence
+    test: {at: V, open: "2"}
+    from: "care S19"
+  - id: sys-20
+    name: "Release without updates"
+    seen_by: "Table with dates"
+    does: goes_on
+    how: "Finding of its own"
+    says: "Debian 11 gets no fixes since 31 August"
+    you_can: "Upgrade"
+    today: "yes"
+    note: "`PLATFORM-EOL`"
+    test: {at: U, name: [internal/console/engine.TestReleaseWithoutSupport]}
+    from: "care S20"
+  - id: sys-21
+    name: "New system lies ready, old one runs (ostree, snapshots)"
+    seen_by: "Two package databases"
+    does: less
+    how: "Judges what runs"
+    says: "An update waits for a restart"
+    you_can: "Restart"
+    today: "no"
+    note: "one database is read, `rpmDBFiles`"
+    stage: "7"
+    fault: two-systems
+    test: {at: V, open: "7"}
+    from: "care S21"
+  - id: sys-22
+    name: "Laptop on battery or a paid line"
+    seen_by: "Agent"
+    does: later
+    how: "Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan"
+    says: "Waits for power"
+    today: "planned"
+    stage: "P18"
+    fault: on-battery
+    test: {at: V, open: "P18"}
+    from: "care S22"
+  - id: sys-23
+    name: "A scan costs the device much more than the last one"
+    seen_by: "Own processor time and number of commands against the median of the last 5"
+    does: goes_on
+    how: "Three times as much: a line on the device. The budget holds in any case"
+    says: "This check cost 1.9 s. Usually it is 0.3 s"
+    you_can: "Look what changed on the device"
+    today: "no"
+    stage: "2"
+    fault: many-processes
+    test: {at: U, open: "2"}
+    from: "SCAN_CONTROL 5"
+  - id: sys-24
+    name: "A device is read for the first time"
+    seen_by: "No good scan is stored"
+    does: slower
+    how: "At most gentle, whatever a rule says. Its usual values are learned"
+    says: "First check, done gently"
+    today: "no"
+    stage: "2"
+    test: {at: U, open: "2"}
+    from: "SCAN_CONTROL 4.4"
+
+  # Size
+  - id: size-01
+    name: "Package list over 64 MB or 100,000 packages"
+    seen_by: "Limits"
+    does: less
+    how: "The package list is not known, and the machine is never clean"
+    says: "The package list is larger than we read"
+    you_can: "Tell us"
+    today: "yes"
+    fault: many-packages
+    test: {at: U, name: [internal/collect.TestPackageCountIsBounded]}
+    from: "care Z1"
+  - id: size-02
+    name: "More than 6,000 processes"
+    seen_by: "Limit"
+    does: less
+    how: "Running programs not known"
+    says: "Too many processes to look at"
+    today: "yes"
+    note: "`maxTableProcs`. Tried with 1,005 only"
+    fault: many-processes
+    test: {at: U, open: "1"}
+    from: "care Z2"
+  - id: size-03
+    name: "Hundreds of processes"
+    seen_by: "Number"
+    does: goes_on
+    how: "cgroup and status of 25 processes in one command, mountinfo only for the servers that were found"
+    silent: "nothing is lost"
+    today: "no"
+    note: "one command each [M]"
+    stage: "V1"
+    fault: many-processes
+    test: {at: C, how: "1,000 `sleep`", open: "V1"}
+    from: "care Z3"
+  - id: size-04
+    name: "Directory with 100,000 entries"
+    seen_by: "8 MB of answer, 15 s"
+    does: less
+    how: "This part is not known, the rest is read"
+    says: "/usr/local/bin is too large to list"
+    today: "yes"
+    note: "output limit"
+    fault: big-directory
+    test: {at: U, name: [internal/collect.TestSSHRun]}
+    from: "care Z4"
+  - id: size-05
+    name: "Configuration that includes itself or 250 files"
+    seen_by: "Counters"
+    does: less
+    how: "This part is not known, the rest is read"
+    says: "The configuration is larger than we read"
+    today: "yes"
+    note: "`spending`"
+    fault: config-loop
+    test: {at: U, name: [internal/collect.TestHostileConfigurationsStaySmall]}
+    from: "care Z5"
+  - id: size-06
+    name: "File without an end, pipe, device"
+    seen_by: "Kind and size first"
+    does: less
+    how: "Kind and size are asked first, and the file is not read"
+    says: "Not an ordinary file"
+    today: "yes"
+    fault: odd-file
+    test: {at: U, name: [internal/collect.TestRootfsReadsOnlyRegularFiles]}
+    from: "care Z6"
+  - id: size-07
+    name: "Many large program files"
+    seen_by: "Size"
+    does: less
+    how: "By level: gently none, normal 4, thorough 24 files of at most 16 MB"
+    says: "4 programs were not looked into"
+    you_can: "Level thorough once"
+    today: "part"
+    note: "24 files of 16 MB, counted in no budget"
+    stage: "2"
+    fault: big-programs
+    test: {at: U, open: "2"}
+    from: "care Z7"
+  - id: size-08
+    name: "20,000 listening ports"
+    seen_by: "Limit"
+    does: less
+    how: "This part is not known, the rest is read"
+    says: "Too many open ports to list"
+    today: "yes"
+    fault: many-ports
+    test: {at: U, open: "1"}
+    from: "care Z8"
+  - id: size-09
+    name: "16,000 findings on one machine"
+    seen_by: "Number of findings"
+    does: goes_on
+    how: "Stores all, groups them"
+    says: "38 updates end 15,000 findings"
+    today: "yes"
+    test: {at: U, name: [internal/console/core.TestApplyScanManyFindings]}
+    from: "care Z9"
+  - id: size-10
+    name: "Scan is not finished in its time"
+    seen_by: "Limit of 15 min"
+    does: less
+    how: "What was read as a whole counts, first of all the package list. The rest is not known"
+    says: "Packages checked, settings not: 15 minutes were over"
+    you_can: "Longer time for this device"
+    today: "part"
+    note: "fails, all that was read is thrown away. `scan.target`"
+    stage: "2"
+    fault: slow-device
+    test: {at: U, open: "2"}
+    from: "care Z10"
+  - id: size-11
+    name: "Window is too short"
+    seen_by: "Places left over"
+    does: waits
+    how: "The machine whose last try is longest ago comes first, then by chance"
+    says: "38 machines were left over. The next run begins with them"
+    you_can: "Longer window, more places"
+    today: "no"
+    note: "same machines each night, message says \"The next run takes them again\". After V1: the message counts nights from stage 3"
+    stage: "V1"
+    fault: window-short
+    test: {at: U, open: "V1"}
+    from: "care Z11"
+  - id: size-12
+    name: "5,000 machines added at once"
+    seen_by: "Number"
+    does: waits
+    how: "Host keys at 5 a second, first scans over several nights"
+    says: "First scans until Thursday"
+    you_can: "Choose the important ones first"
+    today: "part"
+    note: "32 host keys at once, all scans at once"
+    stage: "3"
+    test: {at: U, name: [internal/console/core.TestImportTenThousand], open: "3"}
+    from: "care Z12"
+  - id: size-13
+    name: "Few slow machines hold all places"
+    seen_by: "Time limits last time"
+    does: later
+    how: "At most half of the places for them"
+    says: "4 slow machines were moved to the end"
+    today: "no"
+    stage: "3"
+    fault: slow-device
+    test: {at: U, open: "3"}
+    from: "care Z13"
+  - id: size-14
+    name: "One machine makes a report of 35 MB"
+    seen_by: "Size"
+    does: goes_on
+    how: "Packed and stored, 35 MB become 0.1 MB"
+    silent: "nothing is lost"
+    today: "yes"
+    test: {at: U, name: [internal/console/core.TestStoredRealReports]}
+    from: "care Z14"
+
+  # Containers, clusters, clouds
+  - id: guest-01
+    name: "The target is a container"
+    seen_by: "No package for the running kernel"
+    does: goes_on
+    how: "Kernel belongs to the host"
+    says: "A container. Its kernel is that of the host"
+    you_can: "Add the host"
+    today: "yes"
+    note: "noKernelPackage"
+    fault: is-container
+    test: {at: U, name: [internal/collect.TestKernelPackageOnDpkg]}
+    from: "care C1"
+  - id: guest-02
+    name: "Containers run on the target"
+    seen_by: "Group of the process"
+    does: goes_on
+    how: "Left out, and counted"
+    says: "12 containers run here. They are not checked"
+    you_can: "Images, agent"
+    today: "part"
+    note: "left out, the page says so in general, without a number"
+    stage: "18"
+    fault: has-containers
+    test: {at: U, name: [internal/collect.TestProcessesInsideOfATarget], open: "18"}
+    from: "care C2"
+  - id: guest-03
+    name: "A container starts or ends meanwhile"
+    seen_by: "File is gone"
+    does: goes_on
+    how: "The process is left out, the others count"
+    silent: "nothing is lost"
+    today: "yes"
+    fault: process-gone
+    test: {at: U, name: [internal/collect.TestHeadMany]}
+    from: "care C3"
+  - id: guest-04
+    name: "A container host with 2,000 processes"
+    seen_by: "Number of processes"
+    does: goes_on
+    how: "Leaves out containers before reading more"
+    silent: "nothing is lost"
+    today: "no"
+    note: "size-03"
+    stage: "2"
+    fault: many-processes
+    test: {at: C, open: "2"}
+    from: "care C4"
+  - id: guest-05
+    name: "Same image on 200 nodes"
+    seen_by: "Digest"
+    does: goes_on
+    how: "One look, 200 places"
+    says: "One image, 200 places"
+    you_can: "New image once"
+    today: "planned"
+    note: "stage 28"
+    stage: "P28"
+    test: {at: U, open: "P28"}
+    from: "care C5"
+  - id: guest-06
+    name: "Node of a cluster is short of memory"
+    seen_by: "`memory` pressure"
+    does: later
+    how: "Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan. Never two nodes of one cluster"
+    says: "It has 40 MB left. We come back"
+    today: "no"
+    stage: "3"
+    fault: low-memory
+    test: {at: V, open: "3"}
+    from: "care C6"
+  - id: guest-07
+    name: "Interface asks for a pause"
+    seen_by: "Status 429, `Retry-After`"
+    does: waits
+    how: "Waits as told, then half the rate"
+    says: "The cluster asked us to slow down"
+    today: "planned"
+    stage: "P28"
+    fault: asks-for-pause
+    test: {at: U, open: "P28"}
+    from: "care C7"
+  - id: guest-08
+    name: "List changes while it is read page by page"
+    seen_by: "Page mark has run out (410)"
+    does: waits
+    how: "Starts again once, then \"incomplete\""
+    says: "The list changed while we read it"
+    today: "planned"
+    stage: "P28"
+    fault: list-changes
+    test: {at: U, open: "P28"}
+    from: "care C8"
+  - id: guest-09
+    name: "Both halves of a pair at once"
+    seen_by: "Tag, floating address"
+    does: waits
+    how: "One after the other. The second only when the first was read well"
+    silent: "the order is in the log"
+    you_can: "Tag `cluster:`"
+    today: "no"
+    stage: "3"
+    test: {at: U, open: "3"}
+    from: "care C9"
+  - id: guest-10
+    name: "Machine of an automatic group is gone"
+    seen_by: "List of the provider"
+    does: goes_on
+    how: "`gone`, no alarm"
+    says: "Ended by the group at 03:12"
+    today: "planned"
+    note: "Today net-01"
+    stage: "P28"
+    test: {at: U, open: "P28"}
+    from: "care C10"
+  - id: guest-11
+    name: "Machine is switched off, its disk is there"
+    seen_by: "State from the host"
+    does: other_way
+    how: "Offline reading, if mounted"
+    says: "Read from its disk. What runs is not known"
+    today: "part"
+    note: "`rootfs:` by hand"
+    stage: "P4"
+    test: {at: U, name: [internal/collect.TestCollectDebianOffline], open: "P4"}
+    from: "care C11"
+  - id: guest-12
+    name: "A service lives in a directory of its own (chroot)"
+    seen_by: "Start file"
+    does: goes_on
+    how: "Reads the file inside"
+    silent: "nothing is lost"
+    today: "part"
+    note: "OpenRC, BIND, Postfix"
+    stage: "7"
+    fault: chroot
+    test: {at: U, name: [internal/collect.TestInstancesOfOpenRC], open: "7"}
+    from: "care C12"
+
+  # Copies and changed identity
+  - id: same-01
+    name: "Two machines have the same host key (copied disk)"
+    seen_by: "Same key at two entries"
+    does: waits
+    how: "Reads both, one after the other. Weakness"
+    says: "web-01 and web-02 have the same host key. Either one can pretend to be the other"
+    you_can: "New keys on one of them"
+    today: "part"
+    note: "said only when a person compares"
+    stage: "10"
+    fault: same-host-key
+    test: {at: U, name: [internal/console/core.TestKeyOfAnotherMachine], open: "10"}
+    from: "care I1"
+  - id: same-02
+    name: "Same machine number, other card and address"
+    seen_by: "Keyed hash of the number"
+    does: person
+    how: "Two devices, asks"
+    says: "Copied from web-01?"
+    you_can: "New number"
+    today: "planned"
+    note: "PLATFORMS 2.1"
+    stage: "P4"
+    fault: same-machine-id
+    test: {at: U, open: "P4"}
+    from: "care I2"
+  - id: same-03
+    name: "Machine was installed again"
+    seen_by: "Host key"
+    does: person
+    how: "Person chooses: keep history or new"
+    says: "Same machine or another one?"
+    you_can: "Choose"
+    today: "yes"
+    fault: other-host-key
+    test: {at: U, name: [internal/console/core.TestRebuiltMachine]}
+    from: "care I3"
+  - id: same-04
+    name: "Another system behind the approved key"
+    seen_by: "`os.id` differs from last time"
+    does: person
+    how: "Findings of the old system end as \"system was replaced\", not as \"repaired\""
+    says: "Was Debian 12, is Rocky Linux 9"
+    you_can: "Confirm"
+    today: "no"
+    note: "\"package is gone\" counts as solved"
+    stage: "7"
+    fault: other-system
+    test: {at: U, open: "7"}
+    from: "care I4"
+  - id: same-05
+    name: "Someone makes new host keys on purpose"
+    seen_by: "Host key"
+    does: person
+    how: "No contact until a person has looked"
+    says: "38 machines show other host keys. Nobody logs in until an admin has decided"
+    you_can: "Approve many at once"
+    today: "yes"
+    fault: other-host-key
+    test: {at: U, name: [internal/console/core.TestApproveManyOrNone]}
+    from: "care I5"
+  - id: same-06
+    name: "Machines that live for one day"
+    seen_by: "Many new keys in one network"
+    does: other_way
+    how: "Rule for a host certificate authority"
+    says: "38 machines of today, trusted by your authority"
+    you_can: "Enter the authority"
+    today: "no"
+    note: "only the command line, `known_hosts`"
+    stage: "10"
+    fault: key-changes-each-time
+    test: {at: C, open: "10"}
+    from: "care I6"
+  - id: same-07
+    name: "Web address and login of one machine"
+    seen_by: "Same address"
+    does: waits
+    how: "Two entries, one group"
+    says: "Is also reached as https://..."
+    today: "part"
+    note: "not joined, can run at the same time"
+    stage: "3"
+    test: {at: U, open: "3"}
+    from: "care I7"
+  - id: same-08
+    name: "Machine comes back after months"
+    seen_by: "Host key fits"
+    does: goes_on
+    how: "Reads it, findings go on"
+    says: "Back after 94 days"
+    today: "yes"
+    note: "`LoginBack`"
+    fault: back-again
+    test: {at: U, name: [internal/console/core.TestNextAccess]}
+    from: "care I8"
+  - id: same-09
+    name: "Same hardware number for two (bad maker)"
+    seen_by: "Value on two living devices"
+    does: goes_on
+    how: "Loses its strength"
+    silent: "the number is no proof any more, and the page of the device says so"
+    today: "planned"
+    stage: "P4"
+    test: {at: U, open: "P4"}
+    from: "care I9"
+
+  # Hostile or broken answers
+  - id: odd-01
+    name: "Answer without an end"
+    seen_by: "Output limit"
+    does: less
+    how: "Ends the command, not known"
+    says: "More than 8 MB of answer"
+    today: "yes"
+    fault: endless-answer
+    test: {at: U, name: [internal/collect.TestCapBuffer]}
+    from: "care H1"
+  - id: odd-02
+    name: "One byte in a second"
+    seen_by: "Time limit"
+    does: less
+    how: "A small question ends after 15 s, a package list after 10 min"
+    says: "Timed out"
+    today: "yes"
+    note: "A limit by progress (net-09) needs a hard end as well: 10 minutes for the package list"
+    fault: byte-per-second
+    test: {at: U, name: [internal/probe.TestRunSlowBody]}
+    from: "care H2"
+  - id: odd-03
+    name: "Control signs, text from right to left, HTML"
+    seen_by: "Always"
+    does: goes_on
+    how: "Made visible, escaped"
+    says: "the text with marks"
+    today: "yes"
+    fault: odd-characters
+    test: {at: U, name: [internal/console/core.TestVisible]}
+    from: "care H3"
+  - id: odd-04
+    name: "The machine lies"
+    seen_by: "Can not be noticed"
+    does: cannot
+    how: "Goes on. The other view, from outside, is compared where it exists"
+    says: "Manual: \"A machine that was taken over can lie\""
+    you_can: "Compare with ring 3"
+    today: "never"
+    note: "possible"
+    from: "care H4"
+  - id: odd-05
+    name: "Files that grow when they are read (references, bombs)"
+    seen_by: "Counters"
+    does: less
+    how: "This part is not known, the rest is read"
+    says: "Larger than we read"
+    today: "yes"
+    fault: grows-when-read
+    test: {at: U, name: [internal/collect.TestXMLIsReadWithLimits]}
+    from: "care H5"
+  - id: odd-06
+    name: "Damaged package database"
+    seen_by: "Parser, own process"
+    does: less
+    how: "Not known, never \"nothing installed\""
+    says: "The package database is damaged"
+    you_can: "Repair it"
+    today: "yes"
+    note: "`rpmreader`"
+    fault: damaged-packages
+    test: {at: U, name: [internal/collect.TestHostileRPMDatabases]}
+    from: "care H6"
+  - id: odd-07
+    name: "Names with line breaks or quotes"
+    seen_by: "Form of the answer"
+    does: less
+    how: "The list is refused as a whole"
+    says: "A file name can not be read safely"
+    you_can: "Rename"
+    today: "yes"
+    fault: odd-names
+    test: {at: U, name: [internal/collect.TestSSHReadDirRefusesAmbiguousNames]}
+    from: "care H7"
+  - id: odd-08
+    name: "Links that lead to secrets"
+    seen_by: "Path after the link"
+    does: less
+    how: "The place behind the link decides, and the file is not read"
+    says: "Leads outside of what we may read"
+    today: "yes"
+    fault: link-to-secret
+    test: {at: U, name: [internal/collect.TestSymlinkTargetsAreCheckedAgain]}
+    from: "care H8"
+  - id: odd-09
+    name: "An ordinary account starts a false server"
+    seen_by: "Two servers, or one that is not packaged"
+    does: less
+    how: "Two servers, or one that is not packaged: its settings are not known"
+    says: "A program calls itself apache2 and is not the installed one"
+    you_can: "Look at it"
+    today: "yes"
+    fault: false-server
+    test: {at: U, name: [internal/collect.TestProcessesOfOrdinaryAccounts]}
+    from: "care H9"
+  - id: odd-10
+    name: "Server asks for a password"
+    seen_by: "Method"
+    does: person
+    how: "A password is never sent"
+    says: "The login was refused. The server wants a password, and we never send one"
+    today: "yes"
+    fault: asks-password
+    test: {at: U, name: [internal/collect.TestSSHClientAuthentication]}
+    from: "care H10"
+  - id: odd-11
+    name: "Redirect to another machine"
+    seen_by: "Host of the new address"
+    does: refuses
+    how: "The address is not followed"
+    says: "The server sends us to another machine"
+    today: "yes"
+    fault: redirect
+    test: {at: U, name: [internal/probe.TestRunRedirectToAnotherHostRefused]}
+    from: "care H11"
+  - id: odd-12
+    name: "Every address and port answers (trap, load balancer)"
+    seen_by: "Over 90% of a network answer"
+    does: stops
+    how: "Search ends for this network"
+    says: "Everything answers in 10.3.0.0/24. That is no list of machines"
+    you_can: "Smaller part"
+    today: "no"
+    note: "256 found"
+    stage: "P3"
+    fault: all-ports-open
+    test: {at: C, open: "P3"}
+    from: "care H12"
+  - id: odd-13
+    name: "Greeting that never ends"
+    seen_by: "Limit of 15 s"
+    does: later
+    how: "Ends after 15 s"
+    says: "It talks without end and is no SSH server"
+    today: "yes"
+    note: "by time, no test"
+    fault: endless-greeting
+    test: {at: C, open: "1"}
+    from: "care H13"
+  - id: odd-14
+    name: "Answer makes a parser fail"
+    seen_by: "Caught"
+    does: less
+    how: "Only this machine fails"
+    says: "Our fault. Make a support bundle"
+    today: "yes"
+    note: "`guarded`"
+    fault: breaks-parser
+    test: {at: U, name: [internal/console/engine.TestPanicAndHang]}
+    from: "care H14"
+  - id: odd-15
+    name: "Answer ends the whole process"
+    seen_by: "Restart, and the name of the last machine in the log"
+    does: person
+    how: "After the second time this machine is set aside until a person releases it"
+    says: "Set aside: the console stopped twice while it read this machine"
+    you_can: "Support bundle, release"
+    today: "no"
+    note: "comes again at each plan"
+    stage: "3"
+    fault: ends-process
+    test: {at: U, open: "3"}
+    from: "care H15"
+  - id: odd-16
+    name: "Certificate is wrong"
+    seen_by: "TLS"
+    does: less
+    how: "Web check fails"
+    says: "The certificate has ended"
+    you_can: "Renew"
+    today: "yes"
+    fault: bad-certificate
+    test: {at: U, name: [internal/probe.TestRunTLS]}
+    from: "care H16"
+
+  # Web addresses and small devices
+  - id: web-01
+    name: "Server struggles"
+    seen_by: "Two checks without an answer"
+    does: later
+    how: "The rest is left out"
+    says: "It stopped answering. 12 of 40 checks were made"
+    today: "yes"
+    note: "`maxSilent`"
+    fault: web-struggles
+    test: {at: U, name: [internal/scan.TestWebFailures]}
+    from: "care W1"
+  - id: web-02
+    name: "Server asks for a pause"
+    seen_by: "Status 429 or 503, `Retry-After`"
+    does: waits
+    how: "Waits once, then later"
+    says: "The server asked for a pause"
+    today: "no"
+    note: "counts as an answer"
+    stage: "2"
+    fault: asks-for-pause
+    test: {at: U, open: "2"}
+    from: "care W2"
+  - id: web-03
+    name: "Login page or firewall answers in its place"
+    seen_by: "Same page for each address, header of another product"
+    does: less
+    how: "The answer is not that of the application, so it is not known"
+    says: "A login page answers, not the application"
+    today: "part"
+    note: "header is taken as it is, finding only `potential`"
+    stage: "18"
+    fault: login-page
+    test: {at: C, open: "18"}
+    from: "care W3"
+  - id: web-04
+    name: "Many web detections"
+    seen_by: "Number of different addresses"
+    does: goes_on
+    how: "Asks each address once, all detections read the same answer"
+    silent: "each answer is the same for all checks"
+    today: "no"
+    note: "one request each, `probe.Ask`"
+    stage: "2"
+    test: {at: U, how: "count of requests", open: "2"}
+    from: "care W4"
+  - id: web-05
+    name: "Page is there under one name only"
+    seen_by: "Name in the target"
+    does: goes_on
+    how: "Asks by the name of the target"
+    silent: "nothing is lost"
+    you_can: "Add by name"
+    today: "yes"
+    test: {at: C, how: "two sites", open: "1"}
+    from: "care W5"
+  - id: web-06
+    name: "Printer"
+    seen_by: "Port 9100, 515, 631"
+    does: refuses
+    how: "No byte to 9100 and 515"
+    says: "A printer"
+    today: "part"
+    note: "nothing is sent in a search. A web check can be pointed at any port"
+    stage: "P3"
+    fault: printer
+    test: {at: C, how: "listener that counts", open: "P3"}
+    from: "care W6"
+  - id: web-07
+    name: "Device falls silent after our contact"
+    seen_by: "Its next answer is missing within 60 s"
+    does: person
+    how: "Silent within 60 s after our contact: left alone until a person has looked. Three of one model in a week: the whole model"
+    says: "Stopped answering 20 s after our contact. We leave it alone"
+    you_can: "Look at the device, release"
+    today: "no"
+    stage: "3"
+    fault: dies-after-contact
+    test: {at: C, how: "\"glass device\" [E]", open: "3"}
+    from: "care W7"
+  - id: web-08
+    name: "Industrial port answers"
+    seen_by: "Port list"
+    does: person
+    how: "Contact ends, the device becomes \"only lists\" and a person is asked. The rest of its /28 waits. Ports: 102, 502, 2404, 4840, 5094, 20000, 34964, 44818. Port 2222 is only left out of the search"
+    says: "Perhaps a machine control. We do not touch it"
+    you_can: "Say what it is"
+    today: "no"
+    note: "listed as open port"
+    stage: "P3"
+    fault: industrial-port
+    test: {at: C, open: "P3"}
+    from: "care W8"
+  - id: web-09
+    name: "Greeting does not fit the platform"
+    seen_by: "First line of SSH"
+    does: person
+    how: "No login and no command"
+    says: "This is a switch and not a Linux server"
+    you_can: "Correct the kind"
+    today: "no"
+    note: "Linux commands are sent. Built on the branch platforms (internal/collect/greeting.go)"
+    stage: "V1"
+    fault: switch-greeting
+    test: {at: C, how: "false switch", open: "V1"}
+    from: "care W9"
+  - id: web-10
+    name: "Device asks page by page"
+    seen_by: "`--More--`"
+    does: goes_on
+    how: "Answers with a space, up to the limit"
+    silent: "nothing is lost"
+    today: "planned"
+    stage: "P10"
+    fault: pager
+    test: {at: U, open: "P10"}
+    from: "care W10"
+  - id: web-11
+    name: "Prompt turns into a configuration prompt"
+    seen_by: "Prompt"
+    does: stops
+    how: "Ends the session at once"
+    says: "Ended: the device changed its mode"
+    you_can: "Right of the account"
+    today: "planned"
+    stage: "P10"
+    fault: config-prompt
+    test: {at: U, open: "P10"}
+    from: "care W11"
+  - id: web-12
+    name: "Configuration was cut off"
+    seen_by: "End mark is missing"
+    does: less
+    how: "Every setting not known"
+    says: "Only a part of the configuration came"
+    you_can: "Right of the account"
+    today: "planned"
+    stage: "P10"
+    fault: cut-configuration
+    test: {at: U, open: "P10"}
+    from: "care W12"
+  - id: web-13
+    name: "Table without an end (SNMP)"
+    seen_by: "Same or smaller number again"
+    does: less
+    how: "Ends, table not known"
+    says: "The device repeats itself"
+    today: "planned"
+    stage: "P14"
+    fault: endless-table
+    test: {at: U, open: "P14"}
+    from: "care W13"
+  - id: web-14
+    name: "Device logs each question to its memory card"
+    seen_by: "Kind"
+    does: less
+    how: "Version only, no other question"
+    says: "Only the version was asked, because this device writes each question to its memory card"
+    today: "planned"
+    stage: "P10"
+    fault: logs-each-question
+    test: {at: D, open: "P10"}
+    from: "care W14"
+
+  # Content and stored facts
+  - id: data-01
+    name: "Content is past its date"
+    seen_by: "Date in the index"
+    does: less
+    how: "Goes on in strict mode, or refuses above `max_content_age`"
+    says: "The checks are 12 days old"
+    you_can: "Pull"
+    today: "yes"
+    test: {at: U, name: [internal/console/engine.TestStaleContent]}
+    from: "care D1"
+  - id: data-02
+    name: "Source does not answer"
+    seen_by: "Error"
+    does: goes_on
+    how: "Last good content"
+    says: "Last tried at 05:00"
+    today: "yes"
+    test: {at: U, name: [internal/content.TestBundlesAndOutage]}
+    from: "care D2"
+  - id: data-03
+    name: "Signature wrong, or older content than before"
+    seen_by: "Check"
+    does: refuses
+    how: "Refused, old content stays"
+    says: "Refused: the signature does not fit"
+    you_can: "Ask us"
+    today: "yes"
+    test: {at: U, name: [internal/content.TestNegativeRollbackToLowerContentVersion]}
+    from: "care D3"
+  - id: data-04
+    name: "One detection is damaged"
+    seen_by: "Check"
+    does: less
+    how: "Left out, its findings stay"
+    says: "1 check could not be loaded"
+    today: "yes"
+    test: {at: U, name: [internal/console/engine.TestSkippedDetection]}
+    from: "care D4"
+  - id: data-05
+    name: "Version data of one release is damaged"
+    seen_by: "Hash"
+    does: other_way
+    how: "Last good copy, with its age"
+    says: "The data for Debian 12 is from 20 December"
+    today: "yes"
+    test: {at: U, name: [internal/content.TestDamagedStoredBundle]}
+    from: "care D5"
+  - id: data-06
+    name: "No version data for this system"
+    seen_by: "Release"
+    does: less
+    how: "Single checks only, never \"clean\""
+    says: "No version data for Rocky Linux 9"
+    today: "yes"
+    test: {at: U, name: [internal/scan.TestIncompleteIsSaid]}
+    from: "care D6"
+  - id: data-07
+    name: "A check is taken back"
+    seen_by: "Index"
+    does: goes_on
+    how: "Finding is `retired`"
+    says: "The check was withdrawn"
+    today: "yes"
+    test: {at: U, name: [internal/content.TestWithdrawnIDs]}
+    from: "care D7"
+  - id: data-08
+    name: "A check fails on one machine"
+    seen_by: "Error, panic"
+    does: less
+    how: "Its finding stays, others go on"
+    says: "Not checked in the last scan"
+    today: "yes"
+    test: {at: U, name: [internal/scan.TestRunDetectionFailure]}
+    from: "care D8"
+  - id: data-09
+    name: "A new check hits half of all machines"
+    seen_by: "More than 20% of the machines, first day of this content"
+    does: waits
+    how: "Findings are stored, alerts wait for a person"
+    says: "New check, 412 hits. Look at one before 40 teams get mail"
+    you_can: "Confirm, or stop this check"
+    today: "no"
+    note: "alert with a number"
+    stage: "11"
+    fault: mass-hit
+    test: {at: U, open: "11"}
+    from: "care D9"
+  - id: data-10
+    name: "A check is expensive"
+    seen_by: "Time for each check, CEL limit"
+    does: stops
+    how: "Ends this check"
+    says: "Stopped: took longer than allowed"
+    you_can: "`check.stopped`"
+    today: "part"
+    note: "worst case is limited before use, time is not measured"
+    stage: "2"
+    fault: slow-check
+    test: {at: U, name: [internal/eval.TestMatchesRunTimeCost], open: "2"}
+    from: "care D10"
+  - id: data-11
+    name: "Content needs a newer program"
+    seen_by: "Field in the index"
+    does: refuses
+    how: "Refused, old content stays"
+    says: "Update Provaset first"
+    you_can: "Update"
+    today: "yes"
+    test: {at: U, name: [internal/content.TestNegativeMinEngineTooNew]}
+    from: "care D11"
+  - id: data-12
+    name: "Content changes during a scan"
+    seen_by: "Version of the content at the start and at the end"
+    does: goes_on
+    how: "The scan keeps its content to the end"
+    says: "the version stands on the scan"
+    today: "yes"
+    test: {at: U, name: [internal/console/engine.TestContentChangesInTheMiddle]}
+    from: "care D12"
+  - id: data-13
+    name: "New content needs more questions on devices"
+    seen_by: "Difference of the facts"
+    does: waits
+    how: "Asked in the next window, preview"
+    says: "From tonight 6 more commands on 80 machines"
+    you_can: "Switch the fact off"
+    today: "no"
+    stage: "11"
+    fault: new-questions
+    test: {at: U, open: "11"}
+    from: "care D13"
+  - id: data-14
+    name: "Versions can not be compared"
+    seen_by: "Comparator"
+    does: less
+    how: "\"Version not known\""
+    says: "The version 'git-20c1' can not be compared"
+    today: "yes"
+    fault: odd-version
+    test: {at: U, name: [internal/rows.TestNotComparable]}
+    from: "care D14"
+  - id: data-15
+    name: "Package of another source"
+    seen_by: "Origin"
+    does: less
+    how: "\"Version not known\""
+    says: "nginx is not from Debian"
+    today: "yes"
+    fault: other-source
+    test: {at: U, name: [internal/rows.TestAnswerByOrigin]}
+    from: "care D15"
+  - id: data-16
+    name: "Date of the data lies in the future"
+    seen_by: "Compared with the index"
+    does: refuses
+    how: "The file is refused, the old one stays"
+    says: "The data has a date that has not come"
+    today: "yes"
+    test: {at: U, name: [internal/content.TestFeedTimeInTheFuture]}
+    from: "care D16"
+  - id: data-17
+    name: "Facts are old"
+    seen_by: "Age"
+    does: less
+    how: "After 7 days \"not checked\""
+    says: "Last good look 9 days ago"
+    today: "part"
+    note: "age is shown, state does not change"
+    stage: "7"
+    fault: old-facts
+    test: {at: U, open: "7"}
+    from: "care D17"
+  - id: data-18
+    name: "No content at all"
+    seen_by: "Start"
+    does: refuses
+    how: "Nobody is contacted"
+    says: "There is no content yet"
+    you_can: "Pull"
+    today: "yes"
+    test: {at: U, name: [internal/console/engine.TestNoContent]}
+    from: "care D18"
+  - id: data-19
+    name: "The disk is full while new content is stored"
+    seen_by: "Write error"
+    does: refuses
+    how: "The old set stays, new files are removed"
+    says: "New content could not be stored: 0.4 GB are missing"
+    you_can: "Make room"
+    today: "part"
+    note: "Old set stays. The text does not name the size"
+    stage: "12"
+    test: {at: U, name: [internal/content.TestDamagedStoredBundle], open: "12"}
+    from: "scale Z1"
+  - id: data-20
+    name: "A block of the content is damaged on disk"
+    seen_by: "Its digest"
+    does: less
+    how: "Products in it are \"not checked\". The file is fetched again and the devices are judged again"
+    says: "Part of the content was damaged and has been replaced"
+    you_can: "Look at the disk"
+    today: "no"
+    note: "No blocks yet"
+    stage: "13"
+    test: {at: U, open: "13"}
+    from: "scale Z2"
+  - id: data-21
+    name: "A patch does not lead to the right file"
+    seen_by: "Digest"
+    does: goes_on
+    how: "Takes the whole file, nothing is lost"
+    silent: "the whole file is the same data"
+    today: "no"
+    note: "No patches yet"
+    stage: "17"
+    test: {at: U, open: "17"}
+    from: "scale Z3"
+  - id: data-22
+    name: "The site was without connection for months"
+    seen_by: "No patch for its version"
+    does: goes_on
+    how: "Takes whole files, nothing is lost"
+    silent: "the whole file is the same data"
+    today: "no"
+    note: "Today always whole files"
+    stage: "17"
+    test: {at: U, open: "17"}
+    from: "scale Z4"
+  - id: data-23
+    name: "A check needs a newer scanner"
+    seen_by: "Version of its shape"
+    does: less
+    how: "The flaw is answered by its version rows"
+    says: "14 checks need scanner 0.9. Their flaws are answered by version only"
+    you_can: "Update Provaset"
+    today: "no"
+    stage: "14"
+    test: {at: U, open: "14"}
+    from: "scale Z5"
+  - id: data-24
+    name: "One shape is wrong and thousands of checks use it"
+    seen_by: "Fault report, comparison with and without the index"
+    does: less
+    how: "The root withdraws the shape with one line. Its flaws fall back to version rows"
+    says: "8,000 checks are held back since 3 January, 09:10"
+    today: "no"
+    stage: "14"
+    test: {at: U, open: "14"}
+    from: "scale Z6"
+  - id: data-25
+    name: "One lot of checks is wrong"
+    seen_by: "Sample, fault report"
+    does: less
+    how: "The same with the lot"
+    says: "4,812 checks of one lot are held back since 3 January"
+    today: "no"
+    stage: "15"
+    test: {at: U, open: "15"}
+    from: "scale Z7"
+  - id: data-26
+    name: "A correction of the data changes every device"
+    seen_by: "Number of devices before the switch"
+    does: goes_on
+    how: "Judged again in the background. One message and not one for each device"
+    says: "Content 412 changes 5,000 devices"
+    today: "no"
+    stage: "7"
+    test: {at: U, open: "7"}
+    from: "scale Z8"
+  - id: data-27
+    name: "Stored facts are from an older scanner"
+    seen_by: "Format number"
+    does: less
+    how: "Not judged again. The next scan reads"
+    says: "Will be answered at the next scan"
+    today: "no"
+    stage: "7"
+    test: {at: U, open: "7"}
+    from: "scale Z10"
+  - id: data-28
+    name: "A program on the device is in no check at all"
+    seen_by: "Program found, no key in the index"
+    does: less
+    how: "Counted and named"
+    says: "3 programs on this device are in no check"
+    you_can: "Tell us"
+    today: "no"
+    stage: "5"
+    fault: unknown-program
+    test: {at: U, open: "5"}
+    from: "scale Z12"
+  - id: data-29
+    name: "Somebody wants the exact report of an old scan"
+    seen_by: "Recipe of the scan"
+    does: goes_on
+    how: "Computed from stored facts and content"
+    says: "Computed with scanner 0.9. The scan used 0.7"
+    today: "no"
+    note: "Today the report itself is stored"
+    stage: "16"
+    test: {at: U, open: "16"}
+    from: "scale Z14"
+  - id: data-30
+    name: "A check applies here and the index did not choose it"
+    seen_by: "50 checks that were not chosen are evaluated in full in each scan"
+    does: goes_on
+    how: "The answer counts, and the case is reported as a fault of ours"
+    says: "The index had left out a check. We count this as our fault"
+    you_can: "Support bundle"
+    today: "no"
+    stage: "5"
+    test: {at: U, how: "a key taken out", open: "5"}
+    from: "scale 3.2"
+
+  # Scanner and console
+  - id: self-01
+    name: "Console ends during a scan"
+    seen_by: "At the next start"
+    does: stops
+    how: "`interrupted`, nothing changes. Offers the rest"
+    says: "Interrupted. 41 of 200 were checked"
+    you_can: "\"Scan the rest\""
+    today: "yes"
+    note: "`InterruptScans`, `NotCheckedBy`"
+    test: {at: U, name: [internal/console/engine.TestRestart]}
+    from: "care E1"
+  - id: self-02
+    name: "A command is left on a device by it"
+    seen_by: "Nobody"
+    does: goes_on
+    how: "timeout 20 in front of each command ends it on the device"
+    silent: "the command ends within 20 s"
+    today: "no"
+    note: "[M]"
+    stage: "2"
+    fault: console-killed
+    test: {at: C, how: "`kill -9`", open: "2"}
+    from: "care E2"
+  - id: self-03
+    name: "Disk of the console is full"
+    seen_by: "Error of the database"
+    does: stops
+    how: "No machine is contacted before there is room again. Pages go on"
+    says: "The disk of the console is full"
+    you_can: "Delete old backups"
+    today: "part"
+    note: "scans go on 8 tries for each machine and are lost"
+    stage: "3"
+    fault: store-full
+    test: {at: U, name: [internal/console/engine.TestResultThatCannotBeStored], open: "3"}
+    from: "care E3"
+  - id: self-04
+    name: "Database is busy (backup)"
+    seen_by: "Error"
+    does: waits
+    how: "Waits, tries again"
+    silent: "nothing is lost"
+    today: "yes"
+    fault: store-busy
+    test: {at: U, name: [internal/console/engine.TestBusyDatabase]}
+    from: "care E4"
+  - id: self-05
+    name: "Result can not be stored"
+    seen_by: "8 tries"
+    does: less
+    how: "Machine fails, scan goes on"
+    says: "The result could not be stored"
+    you_can: "Support bundle"
+    today: "yes"
+    note: "`maxStoreTries`"
+    test: {at: U, name: [internal/console/engine.TestResultThatCannotBeStored]}
+    from: "care E5"
+  - id: self-06
+    name: "Console was off at the time of a plan"
+    seen_by: "At the start"
+    does: goes_on
+    how: "Once, if the window is still open"
+    says: "Left out: the window was over"
+    you_can: "\"Scan now\""
+    today: "yes"
+    test: {at: U, name: [internal/console/engine.TestMissedRuns]}
+    from: "care E6"
+  - id: self-07
+    name: "Clock of the console jumps"
+    seen_by: "Against the content source and three devices"
+    does: stops
+    how: "No plan starts, no exception ends by it"
+    says: "The clock of the console is wrong by 5 h"
+    you_can: "Time server"
+    today: "no"
+    stage: "3"
+    fault: clock-jumps
+    test: {at: U, open: "3"}
+    from: "care E7"
+  - id: self-08
+    name: "Change to summer time"
+    seen_by: "Zone"
+    does: goes_on
+    how: "Once, never twice"
+    says: "Runs at 01:30 UTC from Sunday"
+    today: "yes"
+    test: {at: U, name: [internal/console/core.TestCadenceNext]}
+    from: "care E8"
+  - id: self-09
+    name: "Two consoles use one database"
+    seen_by: "Lock"
+    does: refuses
+    how: "The second does not start"
+    says: "Another console uses this directory"
+    today: "yes"
+    note: "`tryLock`"
+    test: {at: U, name: [internal/console.TestServe]}
+    from: "care E9"
+  - id: self-10
+    name: "Two scanners read one device"
+    seen_by: "Second session of our account in the process list"
+    does: later
+    how: "Second tries after 10 min, 30 min, 1 h and 2 h inside the window, then the next plan"
+    says: "Somebody else is scanning it"
+    you_can: "Switch one off"
+    today: "no"
+    stage: "2"
+    fault: second-session
+    test: {at: C, open: "2"}
+    from: "care E10"
+  - id: self-11
+    name: "Master key is missing"
+    seen_by: "Start"
+    does: refuses
+    how: "The console does not start"
+    says: "The master key is missing"
+    you_can: "Your copy"
+    today: "yes"
+    test: {at: U, name: [internal/console/vault.TestMasterKeyFile]}
+    from: "care E11"
+  - id: self-12
+    name: "Update of the console during a scan"
+    seen_by: "Script"
+    does: waits
+    how: "Waits for running machines, at most 15 min"
+    says: "3 machines are still being read"
+    today: "part"
+    note: "3 s, then self-01"
+    stage: "3"
+    test: {at: U, name: [internal/console/engine.TestStopWaits], open: "3"}
+    from: "care E12"
+  - id: self-13
+    name: "An old backup was restored"
+    seen_by: "Last scan in the database against today"
+    does: waits
+    how: "First scan of all, spread"
+    says: "Restored to 12 December. What came after is not known"
+    today: "part"
+    note: "the manual says it"
+    stage: "3"
+    test: {at: U, name: [internal/console/store.TestBackup], open: "3"}
+    from: "care E13"
+  - id: self-14
+    name: "Memory of the console is short"
+    seen_by: "Limit of the container, own use"
+    does: slower
+    how: "Fewer machines at once"
+    says: "Slower: only 2 at a time, memory is short"
+    you_can: "More memory"
+    today: "no"
+    note: "1 to 64 as set"
+    stage: "3"
+    fault: low-memory-here
+    test: {at: U, open: "3"}
+    from: "care E14"
+  - id: self-15
+    name: "One machine never comes back"
+    seen_by: "Time plus 15 s"
+    does: later
+    how: "Left behind, place is free"
+    says: "The scan did not come back"
+    today: "yes"
+    note: "`guarded`"
+    fault: never-returns
+    test: {at: U, name: [internal/console/engine.TestPanicAndHang]}
+    from: "care E15"
+  - id: self-16
+    name: "Scan is cancelled"
+    seen_by: "Person"
+    does: stops
+    how: "Ends at once, changes nothing"
+    says: "Cancelled by J. Hale"
+    today: "yes"
+    note: "22 ms [M]"
+    test: {at: U, name: [internal/console/engine.TestCancel]}
+    from: "care E16"
+  - id: self-17
+    name: "Everything has to stop"
+    seen_by: "Person"
+    does: stops
+    how: "No new connection after 0.1 s, all connections of this engine closed after 1 s, of other engines after 5 s. The queue is emptied. Stored, holds over a restart"
+    says: "Everything is stopped since 14:02 by J. Hale: storage alarm"
+    you_can: "Go on, and \"Scan the rest\""
+    today: "no"
+    stage: "V1"
+    test: {at: U, how: "C", open: "V1"}
+    from: "care E17"
+  - id: self-18
+    name: "Mail or webhook does not work"
+    seen_by: "Error"
+    does: waits
+    how: "Tries for 24 h, never holds up a scan"
+    says: "Mail fails since 02:00"
+    today: "yes"
+    test: {at: U, name: [internal/console/notify.TestTriesAndGivingUp]}
+    from: "care E18"
+  - id: self-19
+    name: "Engine of another network is lost"
+    seen_by: "No sign for 60 s"
+    does: waits
+    how: "Its devices wait"
+    says: "Engine Lyon is silent since 03:00"
+    today: "planned"
+    stage: "P20"
+    fault: engine-lost
+    test: {at: U, open: "P20"}
+    from: "care E19"
+  - id: self-20
+    name: "Two versions of Provaset in one estate"
+    seen_by: "Version in the job"
+    does: less
+    how: "Older one gets only what it knows"
+    says: "Engine Lyon needs an update"
+    today: "planned"
+    stage: "P20"
+    test: {at: U, open: "P20"}
+    from: "care E20"
+  - id: self-21
+    name: "The scanner runs out of open files or ports"
+    seen_by: "Error of the own system"
+    does: slower
+    how: "Half as many connections at once, one message to the admin"
+    says: "The console may not open more connections. We go on with 2 at a time"
+    you_can: "Raise the limit of the container"
+    today: "no"
+    note: "Each device fails with \"No connection\""
+    stage: "3"
+    fault: no-files-left
+    test: {at: U, open: "3"}
+    from: "SCAN_CONTROL"
+  - id: self-22
+    name: "A stop is on and forgotten"
+    seen_by: "Age of the stop"
+    does: goes_on
+    how: "Nothing is scanned. A message each day"
+    says: "Everything is stopped since 3 days by J. Hale"
+    you_can: "Go on"
+    today: "no"
+    stage: "V1"
+    test: {at: U, open: "V1"}
+    from: "SCAN_CONTROL 5.6"
+  - id: self-23
+    name: "Somebody lifts a stop"
+    seen_by: "Person"
+    does: waits
+    how: "Nothing starts at once. Plans run at their next time"
+    says: "Goes on since 14:20. 41 machines of the last scan were not checked"
+    you_can: "\"Scan the rest\""
+    today: "no"
+    stage: "V1"
+    test: {at: U, open: "V1"}
+    from: "SCAN_CONTROL 5.6"
+
+  # People
+  - id: people-01
+    name: "Key was taken off a machine"
+    seen_by: "login-01"
+    does: person
+    how: "One attempt in each plan. After three plans no more until a person has looked"
+    says: "The login was refused. This command installs the key again"
+    you_can: "Install the key again, or remove the machine"
+    today: "part"
+    note: "as login-01"
+    stage: "3"
+    fault: login-refused
+    test: {at: U, open: "3"}
+    from: "care P1"
+  - id: people-02
+    name: "Key is deleted that machines use"
+    seen_by: "Before it is deleted"
+    does: refuses
+    how: "Refused, names them"
+    says: "12 machines use this key"
+    you_can: "Change them first"
+    today: "yes"
+    test: {at: U, name: [internal/console/core.TestDeleteKey]}
+    from: "care P2"
+  - id: people-03
+    name: "Exception has ended"
+    seen_by: "Every 10 min"
+    does: goes_on
+    how: "Finding is back in the list"
+    says: "The accepted risk ended yesterday"
+    you_can: "Decide again"
+    today: "yes"
+    note: "`Sweep`"
+    test: {at: U, name: [internal/console/core.TestExceptions]}
+    from: "care P3"
+  - id: people-04
+    name: "User leaves"
+    seen_by: "Account switched off"
+    does: goes_on
+    how: "Sessions and tokens end. Plans go on under their name"
+    says: "3 plans belong to an account that is off"
+    you_can: "Take them over"
+    today: "part"
+    note: "tokens end, plans go on without a word"
+    stage: "18"
+    test: {at: U, name: [internal/console/store.TestSessionsAndTokens], open: "18"}
+    from: "care P4"
+  - id: people-05
+    name: "Owner of devices leaves"
+    seen_by: "Text or team without a member"
+    does: goes_on
+    how: "Alerts go to the admin"
+    says: "18 machines have an owner that does not exist"
+    you_can: "New owner"
+    today: "no"
+    note: "owner is free text"
+    stage: "18"
+    test: {at: U, open: "18"}
+    from: "care P5"
+  - id: people-06
+    name: "Wrong host key was approved"
+    seen_by: "login-01 at a machine that is not ours. It learns a name and a public key"
+    does: person
+    how: "Nothing more is sent"
+    says: "Approved by J. Hale on 3 December"
+    you_can: "Reject the key"
+    today: "yes"
+    test: {at: U, name: [internal/console/core.TestRejectedHostKey]}
+    from: "care P6"
+  - id: people-07
+    name: "Scan by hand outside of the hours"
+    seen_by: "Hours of the rules"
+    does: waits
+    how: "Asks first, with a reason. Not on a stop"
+    says: "These 40 machines are closed until 22:00"
+    you_can: "\"Scan at 22:00\" or \"Now, because\""
+    today: "no"
+    note: "starts without a word"
+    stage: "6"
+    test: {at: U, open: "6"}
+    from: "care P7"
+  - id: people-08
+    name: "Two people scan the same machine"
+    seen_by: "Queue"
+    does: waits
+    how: "Second one waits and gets the first answer if it is under 10 min old"
+    says: "Checked 4 min ago by A. Lind"
+    you_can: "\"Again all the same\""
+    today: "part"
+    note: "waits, then reads again"
+    stage: "3"
+    test: {at: U, name: [internal/console/store.TestQueueOrder], open: "3"}
+    from: "care P8"
+  - id: people-09
+    name: "Machine was switched off for work and forgotten"
+    seen_by: "`disabled_at`"
+    does: refuses
+    how: "No connection is opened. After 30 days its owner is asked"
+    says: "Switched off for 40 days by A. Lind"
+    you_can: "Switch on, or remove"
+    today: "part"
+    note: "date is stored, nobody is told"
+    stage: "18"
+    test: {at: U, open: "18"}
+    from: "care P9"
+  - id: people-10
+    name: "Administrator of the device says no"
+    seen_by: "File `/etc/provaset/skip`, account gone"
+    does: refuses
+    how: "Stays away for at most 7 days. Then a person in the console decides"
+    says: "Its administrator asks us to stay away until 3 January"
+    you_can: "Talk to them"
+    today: "no"
+    note: "needs a yes of the product owner"
+    stage: "2"
+    fault: skip-file
+    test: {at: C, open: "2"}
+    from: "care P10"
+  - id: people-11
+    name: "Wrong network typed into a search"
+    seen_by: "List, at most a /20"
+    does: refuses
+    how: "No search is started"
+    says: "Not inside of a network that may be searched"
+    today: "yes"
+    test: {at: U, name: [internal/console/discover.TestOnlyNamedNetworks]}
+    from: "care P11"
+  - id: people-12
+    name: "Level set to \"thorough\" for all by day"
+    seen_by: "Preview"
+    does: waits
+    how: "Asks for a reason, ends after 24 h"
+    says: "412 machines, 14:00, no rest"
+    today: "no"
+    note: "`machines_at_once` up to 64, any hour"
+    stage: "8"
+    test: {at: U, open: "8"}
+    from: "care P12"
+  - id: people-13
+    name: "Administrator finds our lines in a log"
+    seen_by: "Name of the account, `SSH-2.0-provaset`"
+    does: goes_on
+    how: "We always say who we are: name of the account, SSH-2.0-provaset"
+    says: "\"What you see in your logs\", a page with every line that we cause"
+    you_can: "Send the link"
+    today: "part"
+    note: "name and version are sent, no page"
+    stage: "18"
+    test: {at: U, open: "18"}
+    from: "care P13"
+  - id: people-14
+    name: "Nobody looks at failures"
+    seen_by: "Machine not checked for 14 days"
+    does: goes_on
+    how: "Message to the owner, then to the admin"
+    says: "Not checked since 11 December"
+    today: "part"
+    note: "list `/access`, one message"
+    stage: "18"
+    test: {at: U, open: "18"}
+    from: "care P14"
+
+  # Load that many devices share
+  - id: share-01
+    name: "Virtual machines of one host at once"
+    seen_by: "Group"
+    does: waits
+    how: "Gently 1, normal 2 devices of one host at a time"
+    says: "esx-04: 2 at a time"
+    you_can: "Tag"
+    today: "no"
+    note: "order of names"
+    stage: "3"
+    fault: same-host
+    test: {at: U, open: "3"}
+    from: "care O1"
+  - id: share-02
+    name: "One storage behind all"
+    seen_by: "Group, answer time of several grows together"
+    does: slower
+    how: "4, fewer when it slows"
+    says: "Storage nas-1 slows down"
+    you_can: "Tag"
+    today: "no"
+    stage: "3"
+    fault: same-storage
+    test: {at: U, open: "3"}
+    from: "care O2"
+  - id: share-03
+    name: "All logins ask one directory server"
+    seen_by: "Tag, login-15 at several"
+    does: slower
+    how: "At most 10 logins a minute for all devices of one directory server"
+    says: "The logins of 30 machines got slow"
+    today: "no"
+    stage: "3"
+    fault: slow-login
+    test: {at: C, open: "3"}
+    from: "care O3"
+  - id: share-04
+    name: "Central log gets our lines from 500 machines at once"
+    seen_by: "Spread"
+    does: goes_on
+    how: "Starts are spread over the window, 500 devices in 7 hours are one start in 50 s"
+    silent: "it is the usual way of work"
+    you_can: "Filter for our account"
+    today: "no"
+    stage: "3"
+    test: {at: U, open: "3"}
+    from: "care O4"
+  - id: share-05
+    name: "Backups and updates start at full hours too"
+    seen_by: "Hour of a plan"
+    does: goes_on
+    how: "Each run draws a minute in the first 20"
+    silent: "it is the usual way of work"
+    today: "no"
+    stage: "3"
+    test: {at: U, open: "3"}
+    from: "care O5"
+  - id: share-06
+    name: "Patch night"
+    seen_by: "sys-08 on many at once"
+    does: later
+    how: "Whole plan waits an hour"
+    says: "Updates run on 60 machines. We start later"
+    today: "no"
+    stage: "3"
+    fault: packages-change
+    test: {at: U, open: "3"}
+    from: "care O6"
+  - id: share-07
+    name: "Many host keys through one address"
+    seen_by: "name-10, net-05"
+    does: waits
+    how: "At most 5 connections without a login to one address in 10 min"
+    silent: "only the first fetch takes longer"
+    today: "no"
+    note: "32 at once"
+    stage: "3"
+    fault: server-penalty
+    test: {at: C, open: "3"}
+    from: "care O7"
+
+  # Rules and tags
+  - id: rule-01
+    name: "Two rules of one place want different levels of care"
+    seen_by: "Resolver"
+    does: slower
+    how: "The safer one counts. The order of the rules changes nothing"
+    says: "env:prod says normal, role:jump-host says gently. Gently counts"
+    you_can: "Change one of the rules"
+    today: "no"
+    stage: "6"
+    test: {at: U, how: "property test on random rules", open: "6"}
+    from: "control 8.1"
+  - id: rule-02
+    name: "Two rules give two different keys"
+    seen_by: "Resolver"
+    does: person
+    how: "Neither counts. The wider place holds, for a key mostly none, so nobody logs in"
+    says: "Two keys for web-07. None is used until you choose"
+    you_can: "Choose in \"To decide\""
+    today: "no"
+    stage: "6"
+    test: {at: U, how: "number of logins: none", open: "6"}
+    from: "control 8.2"
+  - id: rule-03
+    name: "A device calls itself something to get a login"
+    seen_by: "Source of the tag or kind"
+    does: refuses
+    how: "What a device says about itself opens nothing"
+    says: "The device says so itself, so this does not count"
+    you_can: "Set the tag by hand"
+    today: "no"
+    note: "No rule sets tags yet, so nobody can use it"
+    stage: "9"
+    fault: says-jump-host
+    test: {at: U, how: "device with the name of a jump host", open: "9"}
+    from: "control 8.3"
+  - id: rule-04
+    name: "A server calls itself a printer to be left alone"
+    seen_by: "What was read inside against what is said outside"
+    does: slower
+    how: "Questions from outside get gentler. Login, checks and plans stay"
+    says: "web-07 was read as a server and now says it is a printer"
+    you_can: "Look at it, set the kind"
+    today: "no"
+    stage: "10"
+    fault: says-printer
+    test: {at: U, how: "server with the greeting of a printer", open: "10"}
+    from: "control 8.4"
+  - id: rule-05
+    name: "A rule takes in half a network by mistake"
+    seen_by: "More than 50 new devices or 20% of the network in one search"
+    does: waits
+    how: "All of them wait for a person"
+    says: "300 new devices from one search. Look before a rule takes them in"
+    you_can: "Take in, or repair the rule"
+    today: "no"
+    stage: "10"
+    test: {at: U, how: "300 invented devices", open: "10"}
+    from: "control 8.5"
+  - id: rule-06
+    name: "A rule switches off what had found a flaw"
+    seen_by: "Preview, then the scan"
+    does: less
+    how: "The finding stays open as \"not checked\""
+    says: "Switched off by the rule Servers. 6 open findings are not checked"
+    you_can: "Switch it on again"
+    today: "no"
+    stage: "6"
+    test: {at: U, how: "finding open before and after", open: "6"}
+    from: "control 8.6"
+  - id: rule-07
+    name: "A tag is taken off and an exception hung on it"
+    seen_by: "Preview"
+    does: goes_on
+    how: "The findings come back to the open list"
+    says: "7 findings come back, 2 of them exposed"
+    you_can: "Keep the tag, or make an exception for one device"
+    today: "part"
+    note: "Findings come back (EndOutOfScope). Nobody is told before"
+    stage: "9"
+    test: {at: U, how: "numbers before and after", open: "9"}
+    from: "control 8.7"
+  - id: rule-08
+    name: "The console was down when a change for a time ended"
+    seen_by: "Clock, each time the value is asked"
+    does: goes_on
+    how: "The old value holds again, no job has to run"
+    says: "Ended at 08:00, as planned"
+    today: "no"
+    stage: "6"
+    test: {at: U, how: "clock moved", open: "6"}
+    from: "control 8.8"
+  - id: rule-09
+    name: "Rules change while a scan runs"
+    seen_by: "Work order of the scan"
+    does: goes_on
+    how: "The scan ends with the rules it began with. Only a stop is stronger"
+    says: "This scan ran with version 41 of the rules. Today it is 42"
+    today: "no"
+    stage: "6"
+    test: {at: U, how: "change in the middle", open: "6"}
+    from: "control 8.9"
+  - id: rule-10
+    name: "A rule allows more than the configuration file"
+    seen_by: "Dialer"
+    does: refuses
+    how: "The file is the outer limit"
+    says: "The configuration file does not allow this network"
+    you_can: "Ask the person who has the server"
+    today: "part"
+    note: "Networks only (NetworkPolicy)"
+    stage: "6"
+    test: {at: U, how: "network in a rule and not in the file", name: [internal/console/core.TestNetworkPolicy], open: "6"}
+    from: "control 8.10"
+  - id: rule-11
+    name: "All forbidden hours together leave no hour"
+    seen_by: "Preview, and every day"
+    does: stops
+    how: "Nothing is scanned, and it counts as not checked"
+    says: "web-03 can never be scanned: no hour is left"
+    you_can: "Change one of the hours"
+    today: "no"
+    stage: "6"
+    test: {at: U, how: "one tag for the day, one for the night", open: "6"}
+    from: "control 8.11"
+  - id: rule-12
+    name: "An address belongs to another device now"
+    seen_by: "Identity"
+    does: person
+    how: "A new device. Nothing is taken over from the old one"
+    says: "10.10.4.7 was nas-old until 3 November and is another device now"
+    you_can: "Take it in, or say that it is the same"
+    today: "part"
+    note: "Host key only"
+    stage: "P4"
+    fault: other-host-key
+    test: {at: U, name: [internal/console/core.TestChangedHostKey], open: "P4"}
+    from: "control 8.12"
+  - id: rule-13
+    name: "Joining two entries would hand over a key"
+    seen_by: "Protected tag at one of them"
+    does: person
+    how: "The join waits"
+    says: "nas-02 was joined to web-03. It would get the login of web-03"
+    you_can: "Yes or no"
+    today: "no"
+    note: "Needs assets"
+    stage: "P4"
+    test: {at: U, how: "two entries, one with a protected tag", open: "P4"}
+    from: "control 8.13"
+  - id: rule-14
+    name: "A list can not be read, or is suddenly half as long"
+    seen_by: "Answer of the source, number of lines"
+    does: goes_on
+    how: "Tags and devices stay. Nothing becomes \"gone\""
+    says: "vCenter was not read since Tuesday"
+    you_can: "Look at the source"
+    today: "no"
+    note: "No lists yet"
+    stage: "10"
+    test: {at: U, how: "empty answer, cut answer", open: "10"}
+    from: "control 8.14"
+  - id: rule-15
+    name: "Somebody locks out himself or everybody"
+    seen_by: "Preview"
+    does: refuses
+    how: "Undo asks for the same role as the change. The command line can go back one version"
+    says: "This lock also binds you"
+    you_can: "provaset console rules undo"
+    today: "no"
+    stage: "8"
+    test: {at: U, how: "undo of a lock", open: "8"}
+    from: "control 8.15"
+  - id: rule-16
+    name: "A rule file comes from another version of Provaset"
+    seen_by: "Format, names of functions"
+    does: refuses
+    how: "Nothing is stored"
+    says: "3 functions are not in this version"
+    you_can: "Update, or take them out"
+    today: "no"
+    stage: "6"
+    test: {at: U, how: "both ways", open: "6"}
+    from: "control 8.16"
+  - id: rule-17
+    name: "The rules are missing or damaged"
+    seen_by: "At the start"
+    does: goes_on
+    how: "Built-in values, which are gentle. With a damaged file the console does not start"
+    says: "No rules are stored. The built-in values count"
+    you_can: "Restore a version"
+    today: "no"
+    stage: "6"
+    test: {at: U, how: "cut file, empty table", open: "6"}
+    from: "control 8.17"
+  - id: rule-18
+    name: "10,000 new devices at once"
+    seen_by: "Number"
+    does: waits
+    how: "Grouped, so that the page stays short"
+    says: "9,400 devices in 12 groups"
+    you_can: "Take in by group"
+    today: "no"
+    stage: "10"
+    test: {at: U, how: "size test, 300 ms", open: "10"}
+    from: "control 8.18"
+  - id: rule-19
+    name: "Two people change the rules at the same time"
+    seen_by: "Version that the page was opened with"
+    does: refuses
+    how: "The second change is not stored"
+    says: "A. Lind has changed the rules since you opened this page"
+    you_can: "Look at both, save again"
+    today: "no"
+    stage: "8"
+    test: {at: U, open: "8"}
+    from: "control 2.6"
+  - id: rule-20
+    name: "A tag wants to open something and its rule reads what the device says"
+    seen_by: "Weakest word in the rule"
+    does: refuses
+    how: "The rule is not stored"
+    says: "The device itself decides about this tag. A key can not hang on it"
+    you_can: "Use another condition"
+    today: "no"
+    stage: "9"
+    test: {at: U, open: "9"}
+    from: "control 4.4"
+
+  # Trial runs
+  - id: trial-01
+    name: "A trial run goes badly"
+    seen_by: "Limits of the trial against the results of its ring"
+    does: stops
+    how: "The next ring does not start. The old state stays for all others"
+    says: "The trial was stopped: 2 of 10 devices took more than twice as long"
+    you_can: "Look, then go on or go back"
+    today: "no"
+    stage: "11"
+    test: {at: U, how: "each limit once", open: "11"}
+    from: "SCAN_CONTROL 7.4"
+  - id: trial-02
+    name: "Nobody decides about a trial"
+    seen_by: "Age of the question"
+    does: waits
+    how: "The trial never goes on by itself after a limit was broken. A message each day"
+    says: "A trial waits for you since 3 days"
+    you_can: "Go on or go back"
+    today: "no"
+    stage: "11"
+    test: {at: U, open: "11"}
+    from: "SCAN_CONTROL 7.4"
+  - id: trial-03
+    name: "No device of a kind is in the trial"
+    seen_by: "Kinds in the estate against kinds in the ring"
+    does: goes_on
+    how: "The kind gets a first ring of its own before its other devices"
+    says: "3 kinds were not in the trial. They begin with one device each"
+    today: "no"
+    stage: "11"
+    test: {at: U, open: "11"}
+    from: "SCAN_CONTROL 7.4"
+  - id: trial-04
+    name: "A new version of Provaset reads less than the old one"
+    seen_by: "Facts that were read before and are not known now, on the same device"
+    does: stops
+    how: "The next ring does not start, as with any other broken limit"
+    says: "The new version can not read sshd on 3 devices"
+    you_can: "Go back to the version before"
+    today: "no"
+    stage: "11"
+    test: {at: U, open: "11"}
+    from: "SCAN_CONTROL 7.4"
