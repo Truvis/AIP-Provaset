@@ -225,11 +225,13 @@ func TestRouteTable(t *testing.T) {
 // the role table of CONSOLE.md section 5, written down again here.
 func TestAuthorizationMatrix(t *testing.T) {
 	has := map[string][]string{ // what each role includes
-		"none":     {},
-		"viewer":   {"viewer"},
-		"operator": {"viewer", "operator"},
-		"reviewer": {"viewer", "reviewer"},
-		"admin":    {"viewer", "operator", "admin"},
+		"none":        {},
+		"viewer":      {"viewer"},
+		"contributor": {"viewer", "contributor"},
+		"operator":    {"viewer", "contributor", "operator"},
+		"reviewer":    {"viewer", "reviewer"},
+		"auditor":     {"viewer", "auditor"},
+		"admin":       {"viewer", "contributor", "operator", "admin"},
 	}
 	f := newServer(t, nil)
 	granted := func(r Route, role string) bool {
@@ -305,9 +307,13 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Only admin: credentials, users, tokens, changed host keys, mail and
 		// webhook destinations, the audit log, settings.
-		adminOnly := changes && begins(page, "/credentials") || page == "/credentials/new" || page == "/credentials/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/audit", "/settings/reports", "/settings/due-dates") ||
+		adminOnly := changes && begins(page, "/credentials") || page == "/credentials/new" || page == "/credentials/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/reports", "/settings/due-dates") ||
 			changes && begins(page, "/targets") || page == "/host-keys/{id}/approve-changed"
 		if adminOnly != (access == "admin") {
+			t.Errorf("%s needs %s", r.name(), access)
+		}
+		// The audit log is what an auditor has beyond a viewer, and nothing else.
+		if begins(page, "/settings/audit") != (access == "admin or auditor") {
 			t.Errorf("%s needs %s", r.name(), access)
 		}
 		if begins(page, "/review") != (access == "reviewer") {

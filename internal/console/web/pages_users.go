@@ -84,7 +84,8 @@ var may = []struct{ what, route string }{
 	{"Add machines, scan, plan reports, accept risks", "POST /machines"},
 	{"Approve the first host key of a machine", "POST /host-keys/approve"},
 	{"Approve a changed host key", "POST /host-keys/{id}/approve-changed"},
-	{"SSH keys, users, tokens, destinations, audit log", "POST /settings/users"},
+	{"SSH keys, users, tokens, destinations", "POST /settings/users"},
+	{"Read the audit log", "GET /settings/audit"},
 	{"Approve a detection", "POST /review/{id}"},
 }
 
@@ -179,10 +180,12 @@ func andMore(names []string, most int) string {
 // roleChoices are the boxes of a form with the roles.
 func roleChoices(form *Form) []Choice {
 	texts := map[core.Role][2]string{
-		core.RoleViewer:   {"Viewer", "Reads everything but settings. Exports findings and opens reports."},
-		core.RoleOperator: {"Operator", "Also adds machines, scans, makes reports and accepts risks."},
-		core.RoleReviewer: {"Reviewer", "Also reads detections before release and approves them. For the side that writes content."},
-		core.RoleAdmin:    {"Admin", "All of an operator, and users, keys, changed host keys, destinations and the audit log. Not the review."},
+		core.RoleViewer:      {"Viewer", "Reads everything but settings. Exports findings and opens reports."},
+		core.RoleContributor: {"Contributor", "Also works on tasks and comments of the own teams. For the people who install updates."},
+		core.RoleOperator:    {"Operator", "Also adds machines, scans, makes reports and accepts risks."},
+		core.RoleAuditor:     {"Auditor", "A viewer who also reads the audit log. For somebody who checks and changes nothing."},
+		core.RoleReviewer:    {"Reviewer", "Also reads detections before release and approves them. For the side that writes content."},
+		core.RoleAdmin:       {"Admin", "All of an operator, and users, keys, changed host keys, destinations and the audit log. Not the review."},
 	}
 	var out []Choice
 	for _, r := range core.AllRoles() {

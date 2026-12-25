@@ -109,6 +109,7 @@ func TestRolesOfTheServices(t *testing.T) {
 	}
 	may := map[core.Role][]core.Role{
 		core.RoleViewer: {core.RoleViewer}, core.RoleOperator: {core.RoleViewer, core.RoleOperator},
+		core.RoleContributor: {core.RoleViewer}, core.RoleAuditor: {core.RoleViewer},
 		core.RoleReviewer: {core.RoleViewer, core.RoleReviewer}, core.RoleAdmin: {core.RoleViewer, core.RoleOperator, core.RoleAdmin},
 	}
 	refusals := []core.Code{core.CodeForbidden, core.CodeUnauthenticated, core.CodeAccountIncomplete}

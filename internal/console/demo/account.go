@@ -101,7 +101,7 @@ func (s auth) EndSession(ctx context.Context, p core.Principal, id string) error
 func (s users) Sessions(ctx context.Context, p core.Principal, id string) ([]core.SessionInfo, error) {
 	w, done := s.open(ctx)
 	defer done()
-	if err := p.Require(core.RoleAdmin); err != nil {
+	if err := p.Require(core.RoleAdmin, core.RoleAuditor); err != nil {
 		return nil, err
 	}
 	return w.sessionsOf(id, p.SessionHash), nil
@@ -111,7 +111,7 @@ func (s users) EndSessions(ctx context.Context, p core.Principal, id, sessionID 
 	w, done := s.open(ctx)
 	defer done()
 	u, err := w.user(id)
-	if err = cmp.Or(p.Require(core.RoleAdmin), err); err != nil {
+	if err = cmp.Or(p.Require(core.RoleAdmin, core.RoleAuditor), err); err != nil {
 		return err
 	}
 	w.record(p, core.ActionUserEndSessions, "user", id, u.Name, nil)
@@ -139,13 +139,13 @@ func auditMatches(e core.AuditEntry, f core.AuditFilter) bool {
 func (s audit) Count(ctx context.Context, p core.Principal, f core.AuditFilter) (int, error) {
 	w, done := s.open(ctx)
 	defer done()
-	return len(w.entries(f)), p.Require(core.RoleAdmin)
+	return len(w.entries(f)), p.Require(core.RoleAdmin, core.RoleAuditor)
 }
 
 func (s audit) ExportJSON(ctx context.Context, p core.Principal, f core.AuditFilter, out io.Writer) error {
 	w, done := s.open(ctx)
 	defer done()
-	if err := p.Require(core.RoleAdmin); err != nil {
+	if err := p.Require(core.RoleAdmin, core.RoleAuditor); err != nil {
 		return err
 	}
 	list := w.entries(f)

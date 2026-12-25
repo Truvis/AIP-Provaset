@@ -128,7 +128,7 @@ const (
 	AuditByNobody AuditWho = "nobody"
 )
 
-// Audit reads the audit log. All methods need admin. internal/console/core
+// Audit reads the audit log. All methods need admin or auditor. internal/console/core
 // implements it.
 //
 //console:service

@@ -873,7 +873,7 @@ func TestWordsOfReports(t *testing.T) {
 func TestErrorPages(t *testing.T) {
 	v := visit(t, demo.Options{}, "l.costa")
 	a := v.get("/settings/audit")
-	a.has(t, 403, "Your role cannot open the audit log.", "It needs the role admin. You are signed in as l.costa with the role viewer.", "M. Okafor and T. Brandt are admins. They give roles under Settings, Users.").hasNot(t, "If it happens again")
+	a.has(t, 403, "Your role cannot open the audit log.", "It needs the role admin or auditor. You are signed in as l.costa with the role viewer.", "M. Okafor and T. Brandt are admins. They give roles under Settings, Users.").hasNot(t, "If it happens again")
 	v.checkPage(a)
 	v.get("/reports/new").has(t, 403, "Your role cannot open the form for a new report.", "It needs the role operator.")
 	v.post("/reports/selection", nil).has(t, 403, "Your role cannot do this.")

@@ -41,7 +41,7 @@ func (s *Server) settingRoutes() []Route {
 		{Method: post, Pattern: "/settings/notifications/{id}/resend", Access: admin, Handler: s.destinationResend},
 		{Method: post, Pattern: "/settings/notifications/{id}/delete", Access: admin, Handler: s.destinationDelete},
 
-		{Method: get, Pattern: "/settings/audit", Access: admin, Handler: s.auditList},
-		{Method: get, Pattern: "/settings/audit/export", Access: admin, Handler: s.auditExport},
+		{Method: get, Pattern: "/settings/audit", Access: auditor, Handler: s.auditList},
+		{Method: get, Pattern: "/settings/audit/export", Access: auditor, Handler: s.auditExport},
 	}
 }

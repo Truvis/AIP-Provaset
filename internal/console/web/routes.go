@@ -252,8 +252,11 @@ const (
 )
 
 var (
-	viewer   = Need(core.RoleViewer)
-	operator = Need(core.RoleOperator)
-	reviewer = Need(core.RoleReviewer)
-	admin    = Need(core.RoleAdmin)
+	viewer      = Need(core.RoleViewer)
+	contributor = Need(core.RoleContributor)
+	operator    = Need(core.RoleOperator)
+	reviewer    = Need(core.RoleReviewer)
+	admin       = Need(core.RoleAdmin)
+	// auditor is for the audit log, which an admin reads too.
+	auditor = Need(core.RoleAdmin, core.RoleAuditor)
 )

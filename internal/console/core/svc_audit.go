@@ -22,14 +22,14 @@ func NewAuditService(store Store, now func() time.Time) *AuditService {
 }
 
 func (s *AuditService) List(ctx context.Context, p Principal, f AuditFilter, page Page) (List[AuditEntry], error) {
-	if err := p.Require(RoleAdmin); err != nil {
+	if err := p.Require(RoleAdmin, RoleAuditor); err != nil {
 		return List[AuditEntry]{}, err
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (List[AuditEntry], error) { return r.AuditEntries(ctx, f, page) })
 }
 
 func (s *AuditService) Count(ctx context.Context, p Principal, f AuditFilter) (int, error) {
-	if err := p.Require(RoleAdmin); err != nil {
+	if err := p.Require(RoleAdmin, RoleAuditor); err != nil {
 		return 0, err
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (int, error) { return r.CountAudit(ctx, f) })
@@ -71,7 +71,7 @@ func (s *AuditService) Export(ctx context.Context, p Principal, f AuditFilter, w
 
 // beginExport records an export and ends its filter now.
 func (s *AuditService) beginExport(ctx context.Context, p Principal, f AuditFilter, format string) (AuditFilter, error) {
-	if err := p.Require(RoleAdmin); err != nil {
+	if err := p.Require(RoleAdmin, RoleAuditor); err != nil {
 		return f, err
 	}
 	now := s.now()

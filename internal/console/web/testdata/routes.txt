@@ -162,8 +162,8 @@ POST   /settings/notifications/{id}                  admin
 POST   /settings/notifications/{id}/test             admin
 POST   /settings/notifications/{id}/resend           admin
 POST   /settings/notifications/{id}/delete           admin
-GET    /settings/audit                               admin
-GET    /settings/audit/export                        admin
+GET    /settings/audit                               admin or auditor
+GET    /settings/audit/export                        admin or auditor
 GET    /api/v1/search                                viewer
 GET    /api/v1/trend                                 viewer
 GET    /api/v1/machines                              viewer
