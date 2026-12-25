@@ -28,6 +28,7 @@ function options(args) {
     const a = args[i];
     if (a === "--keep" || a === "--remove") o[a.slice(2)] = true;
     else if (/^--(image|bundles|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
+    else if (a === "--help") { console.log(fs.readFileSync(__filename, "utf8").split("\n").filter((l) => l.startsWith("//")).map((l) => l.slice(3)).join("\n")); process.exit(0); }
     else if (steps[a]) o.steps.push(a);
     else { console.error(`unknown: ${a}\nsteps: ${Object.keys(steps).join(" ")}`); process.exit(2); }
   }

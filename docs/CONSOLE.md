@@ -56,7 +56,8 @@ internal/console/discover/    discovery of machines on allowed networks
 internal/console/notify/      mail and webhook delivery
 internal/console/web/        router, pages, JSON API, templates/, static/
 cmd/provaset/console.go         the subcommands of section 11
-lab/console_e2e/             the real binary against lab containers, over HTTPS. Tests with a browser follow with the pages
+lab/console_e2e/             the real binary against lab containers, over HTTPS, without a browser
+lab/console_browser/         the real image and real machines in Chromium, as a person works with them
 lab/console_kit/             the scripts for the console on a fresh Ubuntu and a fresh Debian system
 examples/console/            the container of the console. scripts/start-console.sh makes what it needs
 ```
