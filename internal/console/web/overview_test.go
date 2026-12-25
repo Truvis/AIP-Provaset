@@ -23,6 +23,9 @@ func TestNamedMachines(t *testing.T) {
 	marks := []core.MachineMark{
 		mark("clean", func(*core.MachineMark) {}),
 		mark("exposed", func(m *core.MachineMark) { m.Packages = []core.PackageMark{x} }),
+		mark("both", func(m *core.MachineMark) {
+			m.Packages, m.ByVersion = []core.PackageMark{x, {Package: "pam", Verdict: model.VerdictVersionUnknown}, {Package: "xz-utils", Verdict: model.VerdictVersionUnknown}}, 347
+		}),
 		mark("part", func(m *core.MachineMark) { m.Uncovered = true }),
 		mark("off", func(m *core.MachineMark) { m.Checked, m.Packages = false, []core.PackageMark{x} }),
 		mark("quiet", func(m *core.MachineMark) { m.Checked = false }),
@@ -43,6 +46,7 @@ func TestNamedMachines(t *testing.T) {
 	}{
 		"clean":   {false, false, "", "Every check ran, and nothing is open."},
 		"exposed": {false, false, "exposed", "Found in openssh."},
+		"both":    {false, false, "exposed", "Found in openssh. Version unknown: pam and xz-utils. 347 findings by version."},
 		"part":    {false, true, "", "Nothing is open in what could be compared."},
 		"off":     {true, false, "", "No answer on port 22. From 24 December 2026: openssh exposed."},
 		"quiet":   {true, false, "", "No answer on port 22."},

@@ -2,16 +2,19 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"mime/multipart"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
+	"provaset/internal/model"
 )
 
 // The pages about machines, their access, host keys, SSH keys, discovery,
@@ -599,4 +602,42 @@ func TestImportFile(t *testing.T) {
 	send("\ufeffaddress,name\r\n10.20.1.15,web-05\r\n").has(t, 200, "1 line, and it is ready", "web-05", "new", "Add 1 machine")
 	send(strings.Repeat("x", ImportMaxBody+1)).has(t, 413)
 	send("\x00\x01\x02PK\x03\x04").has(t, 400, "Nothing was stored.")
+}
+
+// manyChanges is a scan that has found much more than its page can show. What
+// matters most was written last.
+type manyChanges struct {
+	core.Scans
+	list []core.FindingChangeRow
+}
+
+func (m manyChanges) Changes(_ context.Context, _ core.Principal, _ string, _ []core.EventKind, page core.Page) (core.ScanChanges, error) {
+	from, _ := strconv.Atoi(page.Cursor)
+	to, next := min(from+page.Limit, len(m.list)), ""
+	if to < len(m.list) {
+		next = strconv.Itoa(to)
+	}
+	return core.ScanChanges{Counts: map[core.EventKind]int{core.EventOpened: len(m.list)}, List: core.List[core.FindingChangeRow]{Items: m.list[from:to], Next: next}}, nil
+}
+
+func TestFirstScanOfAnOldMachine(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual, Pace: time.Millisecond}, "j.hale")
+	run := v.post("/scans", url.Values{"what": {"names"}, "names": {"web-01"}})
+	time.Sleep(20 * time.Millisecond)
+	var list []core.FindingChangeRow
+	for i := range 351 {
+		f := core.Finding{ID: demo.ID("finding", strconv.Itoa(i)), DetectionID: fmt.Sprintf("CVE-2023-%04d", i), Title: fmt.Sprintf("A flaw %d", i), Origin: core.OriginFeed, Verdict: model.VerdictExposed, Priority: model.LevelMedium, Package: "openssl"}
+		if i == 350 {
+			f.DetectionID, f.Origin, f.Priority, f.Package = "CVE-2024-6387", core.OriginDetection, model.LevelHigh, "openssh"
+		}
+		list = append(list, core.FindingChangeRow{Finding: f, Event: core.FindingEvent{Kind: core.EventOpened, After: core.FindingSnapshot{State: core.FindingOpen, Verdict: f.Verdict, Origin: f.Origin, InstalledVersion: "1.0-1"}}})
+	}
+	v.s.opts.Services.Scans = manyChanges{v.s.opts.Services.Scans, list}
+	a := v.get(run.Path).has(t, 200, "351 findings are new.", "These are the most urgent ones.", "All open findings of this machine")
+	v.checkPage(a)
+	_, table, _ := strings.Cut(a.Body, "Before and now")
+	rows := regexp.MustCompile(`<span class="sub mono">(CVE-[0-9-]+)</span>`).FindAllStringSubmatch(table, -1)
+	if len(rows) < comparedRows || len(rows) > 2*comparedRows || rows[0][1] != "CVE-2024-6387" {
+		t.Errorf("the table has %d rows and begins with %v", len(rows), rows[:min(3, len(rows))])
+	}
 }

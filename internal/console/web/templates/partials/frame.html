@@ -3,7 +3,7 @@
 
 {{/* The state of the data: *Frame with a State. */}}
 {{define "state"}}{{$now := .Now}}{{with .State}}<li>{{template "i-clock"}}{{if .LastScanAt.IsZero}}No scan yet{{else}}{{if .First}}First{{else}}Last{{end}} scan {{moment $now .LastScanAt}} UTC{{end}}</li>
-{{- if .Machines}}{{if .NotChecked}}<li class="attend">{{template "i-no-read"}}<a href="/#not-checked">{{num .NotChecked}} of {{num .Machines}} machines not checked</a></li>{{else}}<li>{{template "i-check"}}All {{num .Machines}} machines checked</li>{{end}}{{end}}
+{{- if .Machines}}{{if .NotChecked}}<li class="attend">{{template "i-no-read"}}<a href="/#not-checked">{{if eq .Machines 1}}The machine is not checked{{else}}{{num .NotChecked}} of {{num .Machines}} machines not checked{{end}}</a></li>{{else}}<li>{{template "i-check"}}{{if eq .Machines 1}}The machine is checked{{else}}All {{num .Machines}} machines checked{{end}}</li>{{end}}{{end}}
 {{- if not .ContentVersion}}<li class="attend">{{template "i-file"}}<a href="/settings/content">No detection content yet</a></li>
 {{- else if .ContentStale}}<li class="attend">{{template "i-file"}}<a href="/settings/content">Detection content {{.ContentVersion}} is {{age $now .ContentAt}} old</a></li>
 {{- else}}<li class="opt-out">{{template "i-file"}}<a href="/settings/content">Detection content {{.ContentVersion}}, {{age $now .ContentAt}} old</a></li>{{end}}{{end}}{{end}}
