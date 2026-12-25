@@ -29,9 +29,12 @@ const (
 type shText struct {
 	text  string
 	known bool
+	// glob is true for a pattern that is known and has not been replaced by the
+	// names of files. It counts as not known.
+	glob bool
 }
 
-func shKnown(s string) shText { return shText{s, true} }
+func shKnown(s string) shText { return shText{text: s, known: true} }
 
 type shValue struct {
 	shText
@@ -39,6 +42,9 @@ type shValue struct {
 	// unset is true for a variable that the script has taken away. "${x-y}"
 	// tells it from an empty one.
 	unset bool
+	// list has the elements of an array. text and known are then those of the
+	// first one.
+	list []shText
 }
 
 // shTruth is the result of a command.
@@ -129,6 +135,9 @@ func (w *shWorld) key() string {
 	for _, name := range sortedKeys(w.vars) {
 		v := w.vars[name]
 		fmt.Fprint(&b, name, "=", v.known, v.exported, v.unset, v.text, "\x00")
+		if v.list != nil {
+			fmt.Fprint(&b, "(", v.list, ")\x00")
+		}
 	}
 	for _, name := range sortedKeys(w.outer) {
 		fmt.Fprint(&b, "\x01", name, "=")
@@ -193,12 +202,26 @@ type shRunner struct {
 	calls    int
 	err      error
 
+	aliases map[string]string
+	// before and after are directories that the script puts in front of the usual
+	// ones for commands, and behind them.
+	before, after []string
+
 	conditions int // how many could not be decided
 	loops      int // how many loops around the place that is read now have an unknown number of turns
 }
 
 func (c *collector) newShell(ctx context.Context, name string) *shRunner {
-	return &shRunner{c: c, ctx: ctx, name: name, funcs: map[string]*shNode{}, seen: map[string]int{}}
+	return &shRunner{c: c, ctx: ctx, name: name, funcs: map[string]*shNode{}, seen: map[string]int{}, aliases: map[string]string{}}
+}
+
+// inherit takes the directories for commands from the variables that a script
+// gets.
+func (r *shRunner) inherit(vars map[string]string) *shRunner {
+	if v := vars["PATH"]; v != "" {
+		r.path(shWord{{kind: 'l', text: v}}, nil)
+	}
+	return r
 }
 
 func newWorld(vars map[string]string, args ...string) *shWorld {
@@ -318,7 +341,11 @@ func (r *shRunner) run(n *shNode, w *shWorld) []*shWorld {
 			}
 			return out
 		}
-		for _, part := range n.parts {
+		for i, part := range n.parts {
+			if i > 0 && r.readsCommands(part, w) {
+				r.stdin(n.parts[i-1], w)
+				continue
+			}
 			r.run(part, w.copy())
 		}
 		w.status = shUnsure
@@ -515,8 +542,8 @@ var shLibraries = wordSet("/lib/lsb/init-functions", "/etc/rc.d/init.d/functions
 	"/lib/init/vars.sh", "/etc/rc.status", "/lib/rc/sh/functions.sh")
 
 // shQuiet are commands that start nothing and whose result is known.
-var shQuiet = wordSet(":", "true", "echo", "printf", "umask", "ulimit", "trap", "cd", "einfo", "einfon", "ewarn", "eerror", "ebegin",
-	"log_daemon_msg", "log_progress_msg", "log_end_msg", "log_action_msg", "log_warning_msg", "sleep", "wait", "hash", "alias", "need", "use",
+var shQuiet = wordSet(":", "true", "echo", "printf", "umask", "ulimit", "cd", "einfo", "einfon", "ewarn", "eerror", "ebegin",
+	"log_daemon_msg", "log_progress_msg", "log_end_msg", "log_action_msg", "log_warning_msg", "sleep", "wait", "hash", "need", "use",
 	"want", "after", "before", "provide", "keyword", "config")
 
 func (r *shRunner) simple(n *shNode, w *shWorld) []*shWorld {
@@ -527,7 +554,26 @@ func (r *shRunner) simple(n *shNode, w *shWorld) []*shWorld {
 		seen = w.copy()
 	}
 	for _, a := range n.assigns {
+		if a.array {
+			r.setArray(a, seen)
+			continue
+		}
 		v := joined(r.fields(a.value, seen, true))
+		if old, ok := seen.vars[a.name]; a.more && ok {
+			switch {
+			case old.list != nil:
+				v = shText{} // it goes behind the first element
+			case !old.known || !v.known:
+				v = shText{}
+			default:
+				v = shKnown(old.text + v.text)
+			}
+		} else if a.more && (r.openEnv || shOutside[a.name]) {
+			v = shText{}
+		}
+		if a.name == "PATH" {
+			r.path(a.value, seen)
+		}
 		seen.set(a.name, v)
 		unsure = unsure || slices.ContainsFunc(a.value, func(p shPart) bool { return p.kind == 'c' })
 		env[a.name] = v
@@ -542,8 +588,158 @@ func (r *shRunner) simple(n *shNode, w *shWorld) []*shWorld {
 	var words []shText
 	for _, word := range n.words {
 		words = append(words, r.fields(word, w, false)...)
+		if a, ok := assignment(word); ok && a.name == "PATH" && words[0].text == "export" {
+			r.path(a.value, w)
+		}
+	}
+	if n.hasText && r.shellWithoutScript(words) {
+		// The document is a script for another shell. Variables are filled in
+		// before, or in there.
+		r.more(n.stdin, w)
+		w.status = shUnsure
+		return []*shWorld{w}
 	}
 	return r.command(words, env, w)
+}
+
+// setArray gives a variable the elements of an array.
+func (r *shRunner) setArray(a shAssign, w *shWorld) {
+	list := []shText{}
+	if a.more {
+		if old, ok := w.vars[a.name]; ok && old.list != nil {
+			list = slices.Clone(old.list)
+		} else if ok && !old.unset {
+			list = append(list, old.shText)
+		}
+	}
+	for _, word := range a.list {
+		list = append(list, r.fields(word, w, false)...)
+	}
+	v := shValue{list: list, shText: shKnown("")}
+	if len(list) > 0 {
+		v.shText = list[0]
+	}
+	w.vars[a.name] = v
+}
+
+// path notes the directories that a script adds to the ones for commands. The
+// value itself mostly is not known, because it goes on with $PATH.
+func (r *shRunner) path(value shWord, w *shWorld) {
+	list := &r.before
+	for _, p := range value {
+		text := p.text
+		switch {
+		case p.kind == 'p' && p.text == "PATH":
+			list = &r.after
+			continue
+		case p.kind != 'l':
+			v, _ := r.value(p, w)
+			if text = v.text; !v.known {
+				continue
+			}
+		}
+		for _, dir := range strings.Split(text, ":") {
+			if strings.HasPrefix(dir, "/") && !slices.Contains(strings.Split(commandPath, ":"), cleanAbs(dir)) && len(*list) < 20 {
+				*list = append(*list, cleanAbs(dir))
+			}
+		}
+	}
+}
+
+// find returns the file that a shell takes for the name of a command, "" when
+// there is none.
+func (r *shRunner) find(name string) string {
+	if strings.Contains(name, "/") {
+		return ""
+	}
+	try := func(dirs []string) string {
+		for _, dir := range dirs {
+			if fi, err := r.c.stat(r.ctx, dir+"/"+name); err == nil && !fi.IsDir {
+				return dir + "/" + name
+			}
+		}
+		return ""
+	}
+	if file := try(r.before); file != "" {
+		return file
+	}
+	if file := try(strings.Split(commandPath, ":")); file != "" {
+		return file
+	}
+	return try(r.after)
+}
+
+// shellWithoutScript reports whether a command is a shell that reads its
+// commands from the standard input.
+func (r *shRunner) shellWithoutScript(words []shText) bool {
+	if len(words) == 0 || !words[0].known || !shells[path.Base(words[0].text)] || path.Base(words[0].text) == "busybox" {
+		return false
+	}
+	for _, w := range words[1:] {
+		switch {
+		case !w.known:
+			return false
+		case strings.HasPrefix(w.text, "--") && w.text != "--":
+		case strings.HasPrefix(w.text, "-") && len(w.text) > 1:
+			if strings.Contains(w.text, "c") {
+				return false
+			}
+			if strings.Contains(w.text, "s") {
+				return true
+			}
+		case w.text != "-" && w.text != "--":
+			return false // a script
+		}
+	}
+	return true
+}
+
+func (r *shRunner) readsCommands(n *shNode, w *shWorld) bool {
+	if n.kind != "simple" || n.hasText || len(n.words) == 0 {
+		return false
+	}
+	var words []shText
+	for _, word := range n.words {
+		words = append(words, r.fields(word, w.copy(), false)...)
+	}
+	return r.shellWithoutScript(words)
+}
+
+// stdin follows the text that one command writes for a shell behind it.
+func (r *shRunner) stdin(from *shNode, w *shWorld) {
+	if from.kind == "simple" && len(from.assigns) == 0 {
+		var words []shText
+		for _, word := range from.words {
+			words = append(words, r.fields(word, w, false)...)
+		}
+		if from.hasText && len(words) == 1 && words[0].known && path.Base(words[0].text) == "cat" {
+			r.more(from.stdin, w)
+			return
+		}
+		if text := r.printed(words); text.known {
+			r.more(text.text, w)
+			return
+		}
+	}
+	r.run(from, w.copy())
+	r.record([]shText{{}}, nil, w) // it can start anything
+}
+
+// more runs a text as a script of its own.
+func (r *shRunner) more(text string, w *shWorld) {
+	if r.calls++; r.calls > maxShellCalls {
+		r.fail("scripts start each other too often")
+		return
+	}
+	node, err := parseShell(text)
+	if err != nil {
+		if r.err == nil {
+			r.err = err
+		}
+		return
+	}
+	r.run(node, w.copy())
+	r.calls--
 }
 
 // command runs one command whose words are expanded.
@@ -561,6 +757,32 @@ func (r *shRunner) command(words []shText, env map[string]shText, w *shWorld) []
 		return []*shWorld{w}
 	}
 	name, args := words[0].text, words[1:]
+	if text, ok := r.aliases[name]; ok && r.calls < maxShellCalls {
+		// Its text stands in the place of the name.
+		node, err := parseShell(text)
+		if err != nil {
+			r.err = err
+			return []*shWorld{w}
+		}
+		if last := len(node.parts) - 1; last >= 0 && node.parts[last].kind == "simple" && len(node.parts[last].words) > 0 {
+			simple := *node.parts[last]
+			simple.words = slices.Clone(simple.words)
+			for _, a := range args {
+				if !a.known {
+					simple.words = append(simple.words, shWord{{kind: 'c', text: ":", quoted: true}})
+					continue
+				}
+				simple.words = append(simple.words, shWord{{kind: 'l', text: a.text, quoted: true}})
+			}
+			node.parts[last] = &simple
+		}
+		delete(r.aliases, name) // it does not stand for itself
+		r.calls++
+		out := r.run(node, w)
+		r.calls--
+		r.aliases[name] = text
+		return out
+	}
 	if body, ok := r.funcs[name]; ok {
 		if r.calls++; r.calls > maxShellCalls {
 			r.fail("functions call each other too often")
@@ -723,6 +945,24 @@ func (r *shRunner) command(words []shText, env map[string]shText, w *shWorld) []
 			return r.command(args, env, w)
 		}
 		return result(shUnsure)
+	case "alias":
+		for _, a := range args {
+			if v, value, ok := strings.Cut(a.text, "="); ok && a.known && len(r.aliases) < 100 {
+				r.aliases[v] = value
+			}
+		}
+		return result(shTrue)
+	case "trap":
+		// The command can run at the end, whatever happens.
+		if len(args) > 1 {
+			switch text := args[0]; {
+			case !text.known:
+				r.record([]shText{{}}, env, w)
+			case text.text != "" && text.text != "-" && strings.Trim(text.text, "0123456789") != "":
+				r.more(text.text, w)
+			}
+		}
+		return result(shTrue)
 	case "yesno":
 		if len(args) == 1 && args[0].known {
 			value := args[0].text
@@ -796,7 +1036,15 @@ func (r *shRunner) source(args []shText, w *shWorld) []*shWorld {
 
 // record notes a program that the script starts.
 func (r *shRunner) record(words []shText, env map[string]shText, w *shWorld) {
+	if first := words[0]; first.known && (len(r.before) > 0 || len(r.after) > 0) && !strings.Contains(first.text, "/") {
+		if file := r.find(first.text); file != "" {
+			words = append([]shText{shKnown(file)}, words[1:]...)
+		}
+	}
 	all := maps.Clone(env)
+	if all == nil {
+		all = map[string]shText{}
+	}
 	for name, v := range w.vars {
 		if _, own := all[name]; v.exported && !v.unset && !own {
 			all[name] = v.shText
@@ -829,7 +1077,35 @@ func joined(fields []shText) shText {
 // fields expands a word. whole keeps it one word, as in an assignment. A word
 // that is not known has what is known of its beginning as its text.
 func (r *shRunner) fields(word shWord, w *shWorld, whole bool) []shText {
-	return r.expand(word, w, whole, false)
+	out := r.expand(word, w, whole, false)
+	for i := 0; i < len(out); i++ {
+		if out[i].glob {
+			files := r.glob(out[i].text)
+			out = append(out[:i:i], append(files, out[i+1:]...)...)
+			i += len(files) - 1
+		}
+	}
+	return out
+}
+
+// glob replaces a pattern by the files that it matches.
+func (r *shRunner) glob(pattern string) []shText {
+	unknown := []shText{{}}
+	if !strings.HasPrefix(pattern, "/") || strings.ContainsAny(pattern, "\\{") || slices.ContainsFunc(shVolatile, func(dir string) bool { return strings.HasPrefix(cleanAbs(pattern)+"/", dir) }) {
+		return unknown
+	}
+	files, err := r.c.glob(r.ctx, pattern)
+	switch {
+	case err != nil || len(files) > maxShellLoop:
+		return unknown
+	case len(files) == 0:
+		return []shText{shKnown(pattern)} // a shell leaves it as it is
+	}
+	out := make([]shText, len(files))
+	for i, f := range files {
+		out[i] = shKnown(f)
+	}
+	return out
 }
 
 // expand is fields, and splits also what stands in the word itself when it is
@@ -842,10 +1118,14 @@ func (r *shRunner) expand(word shWord, w *shWorld, whole, inside bool) []shText 
 		if cur.known {
 			cur.text += t.text
 		}
-		cur.known = cur.known && t.known
+		cur.known = cur.known && (t.known || t.glob)
+		cur.glob = cur.glob || t.glob
 	}
 	flush := func() {
 		if started {
+			if cur.glob = cur.glob && cur.known; cur.glob {
+				cur.known = false
+			}
 			out = append(out, cur)
 		}
 		cur, started = shKnown(""), false
@@ -867,11 +1147,14 @@ func (r *shRunner) expand(word shWord, w *shWorld, whole, inside bool) []shText 
 			if i > 0 {
 				flush()
 			}
-			add(shText{f, !shGlob(f)})
+			add(shText{text: f, known: !shGlob(f), glob: shGlob(f)})
 		}
 		if len(parts) > 0 && blank(value.text[len(value.text)-1]) {
 			flush()
 		}
+	}
+	if !whole && r.nothing(word, w) {
+		return nil
 	}
 	for _, p := range word {
 		if p.kind == 'l' {
@@ -879,9 +1162,28 @@ func (r *shRunner) expand(word shWord, w *shWorld, whole, inside bool) []shText 
 			case inside && !p.quoted && !whole:
 				split(shKnown(p.text))
 			case p.quoted || p.text != "":
-				add(shKnown(p.text))
-				if !p.quoted && !whole && shGlob(p.text) {
-					cur.known = false
+				add(shText{text: p.text, known: true, glob: !p.quoted && !whole && shGlob(p.text)})
+			}
+			continue
+		}
+		if p.kind == 'a' {
+			v, ok := w.vars[p.text]
+			if !ok || v.list == nil {
+				add(shText{})
+				continue
+			}
+			if whole {
+				add(joined(v.list))
+				continue
+			}
+			for i, a := range v.list {
+				if i > 0 {
+					flush()
+				}
+				if p.quoted {
+					add(a)
+				} else {
+					split(a)
 				}
 			}
 			continue
@@ -919,6 +1221,24 @@ func (r *shRunner) expand(word shWord, w *shWorld, whole, inside bool) []shText 
 		return []shText{shKnown("")}
 	}
 	return out
+}
+
+// nothing reports whether a word is "$@" or "${a[@]}" of an empty list, which is
+// no word at all.
+func (r *shRunner) nothing(word shWord, w *shWorld) bool {
+	lists := 0
+	for _, p := range word {
+		switch {
+		case p.kind == 'l' && p.text == "":
+		case p.kind == 'p' && p.text == "@" && p.op == "" && len(w.args) == 0:
+			lists++
+		case p.kind == 'a' && w.vars[p.text].list != nil && len(w.vars[p.text].list) == 0:
+			lists++
+		default:
+			return false
+		}
+	}
+	return lists > 0
 }
 
 // oddSplit reports whether the script has changed what separates words, and the
@@ -967,7 +1287,7 @@ func (r *shRunner) value(p shPart, w *shWorld) (v shText, isDefault bool) {
 			v = shKnown("0")
 		}
 	case "0":
-		v = shText{r.name, r.name != ""}
+		v = shText{text: r.name, known: r.name != ""}
 	case "$", "!", "-":
 	default:
 		if name[0] >= '1' && name[0] <= '9' {
@@ -984,7 +1304,7 @@ func (r *shRunner) value(p shPart, w *shWorld) (v shText, isDefault bool) {
 			break
 		}
 		set = false
-		v = shText{"", !r.openEnv && !shOutside[name]}
+		v = shText{known: !r.openEnv && !shOutside[name]}
 	}
 	arg := func() shText { return joined(r.fields(p.arg, w, true)) }
 	switch p.op {
@@ -995,6 +1315,16 @@ func (r *shRunner) value(p shPart, w *shWorld) (v shText, isDefault bool) {
 			return shText{}, false
 		}
 		return shKnown(strconv.Itoa(len(v.text))), false
+	case "sub":
+		from, _ := strconv.Atoi(p.arg[0].text)
+		if !v.known {
+			return shText{}, false
+		}
+		text := v.text[min(from, len(v.text)):]
+		if n, err := strconv.Atoi(p.arg[1].text); err == nil {
+			text = text[:min(n, len(text))]
+		}
+		return shKnown(text), false
 	case ":-", "-", ":=", "=":
 		if !v.known {
 			// Without a colon it only matters whether there is one.
@@ -1119,8 +1449,23 @@ func (r *shRunner) output(text string, w *shWorld) shText {
 		if known && len(words) > 1 {
 			switch words[0].text {
 			case "echo":
-				if !strings.HasPrefix(words[1].text, "-") {
-					return joined(words[1:])
+				if text := r.printed(words); text.known {
+					return text
+				}
+			case "cat":
+				if len(words) == 2 {
+					return r.content(words[1].text)
+				}
+			case "command", "which", "type":
+				name := words[len(words)-1].text
+				if words[0].text != "which" && !slices.Contains([]string{"-v", "-p", "-P"}, words[1].text) || strings.HasPrefix(name, "-") {
+					break
+				}
+				if strings.HasPrefix(name, "/") {
+					return shKnown(name)
+				}
+				if file := r.find(name); file != "" && r.funcs[name] == nil {
+					return shKnown(file)
 				}
 			case "dirname":
 				if len(words) == 2 {
@@ -1139,6 +1484,40 @@ func (r *shRunner) output(text string, w *shWorld) shText {
 	}
 	r.run(node, w.copy())
 	return shText{}
+}
+
+// printed returns what echo and printf write, without the end of the line.
+func (r *shRunner) printed(words []shText) shText {
+	if len(words) < 2 || slices.ContainsFunc(words, func(t shText) bool { return !t.known }) {
+		return shText{}
+	}
+	switch path.Base(words[0].text) {
+	case "echo":
+		if !strings.HasPrefix(words[1].text, "-") {
+			return joined(words[1:])
+		}
+	case "printf":
+		if len(words) == 2 && !strings.ContainsAny(strings.ReplaceAll(words[1].text, `\n`, ""), `%\`) {
+			return shKnown(strings.TrimRight(strings.ReplaceAll(words[1].text, `\n`, "\n"), "\n"))
+		}
+		if len(words) == 3 && slices.Contains([]string{"%s", `%s\n`}, words[1].text) {
+			return words[2]
+		}
+	}
+	return shText{}
+}
+
+// content returns what a file holds, for $(cat file).
+func (r *shRunner) content(file string) shText {
+	if !strings.HasPrefix(file, "/") || slices.ContainsFunc(shVolatile, func(dir string) bool { return strings.HasPrefix(cleanAbs(file), dir) }) {
+		return shText{}
+	}
+	data, err := r.c.readFile(r.ctx, file, maxShellValue)
+	if err != nil || strings.IndexByte(string(data), 0) >= 0 {
+		return shText{}
+	}
+	r.files = append(r.files, cleanAbs(file))
+	return shKnown(strings.TrimRight(string(data), "\n"))
 }
 
 // shVolatile are directories whose content depends on what runs.

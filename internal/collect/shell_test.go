@@ -54,7 +54,7 @@ func TestShellOracle(t *testing.T) {
 		}
 	}
 	readOracle(t, "shell.json", &oracle)
-	files := map[string]string{"/etc/passwd": "root:x:0:0::/root:/bin/sh\n", "/p/x": "#!/bin/sh\n", "/p/lib": oracle.Lib, "/bin/cat": "x", "/bin/sh": "x", "/etc/hosts": "", "/etc/hostname": ""}
+	files := map[string]string{"/etc/passwd": "root:x:0:0::/root:/bin/sh\n", "/p/x": "#!/bin/sh\n", "/p/lib": oracle.Lib, "/bin/cat": "x", "/bin/sh": "x", "/etc/hosts": "", "/etc/hostname": "", "/etc/host.conf": ""}
 	known, unsure := 0, 0
 	for n, c := range oracle.Cases {
 		commands, unknown, err := shellRuns(t, "/s/"+strconv.Itoa(n)+".sh", c.Script, files)
@@ -64,6 +64,9 @@ func TestShellOracle(t *testing.T) {
 			continue
 		}
 		text := func(args []string, env map[string]string) string {
+			if len(args) == 1 && args[0] == "" {
+				args = nil // the recording does not tell no argument from an empty one
+			}
 			return fmt.Sprintf("%q A=%q B=%q", args, env["A"], env["B"])
 		}
 		var got []string
@@ -142,6 +145,62 @@ func TestShellLimits(t *testing.T) {
 		}
 		if err == nil && !slices.ContainsFunc(sh.commands, func(c shCommand) bool { return c.words[0].text == "/p/x" }) {
 			t.Errorf("%s: no error, and the command is not found", name)
+		}
+	}
+}
+
+// Each script was run by bash 5.2 with a program /p/x that writes down its
+// arguments, and those of the last group by dash 0.5.12 as well.
+func TestShellOfScripts(t *testing.T) {
+	files := map[string]string{"/p/x": "#!/bin/sh\n", "/bin/sh": "x", "/bin/cat": "x", "/opt/w/web": "-> /p/x", "/opt/cmd": "/p/x -c /srv/bad\n",
+		"/etc/web.d/a": "ARGS='-c /srv/a'\n", "/etc/web.d/b": "ARGS=\"$ARGS -c /srv/b\"\n", "/srv/one.conf": "x", "/srv/two.conf": "x", "/usr/bin/x9": "x"}
+	for _, c := range []struct{ script, want string }{
+		{"A=(/p/x -c \"/srv/a b\")\n\"${A[@]}\"", "/p/x|-c|/srv/a b"},
+		{"ARGS=(-c /srv/bad)\nARGS+=(-q)\nexec /p/x \"${ARGS[@]}\"", "/p/x|-c|/srv/bad|-q"},
+		{"A=(a \"b c\")\n/p/x ${A[*]}", "/p/x|a|b|c"},
+		{"A=()\n/p/x \"${A[@]}\" y", "/p/x|y"},
+		{"O=\"-c /srv/a\"\nO+=\" -c /srv/bad\"\n/p/x $O", "/p/x|-c|/srv/a|-c|/srv/bad"},
+		{"X=9/p/x\n${X:1} -c /srv/bad", "/p/x|-c|/srv/bad"},
+		{"X=9/p/x9\n${X:1:4} a", "/p/x|a"},
+		{"shopt -s expand_aliases\nalias w='/p/x -c'\nw /srv/bad", "/p/x|-c|/srv/bad"},
+		{"set --\n/p/x \"$@\" y", "/p/x|y"},
+		{"set -- a b\nalias x=ls\n/p/x \"$@\"", "/p/x|a|b"},
+
+		{"for f in /etc/web.d/*; do . $f; done\n/p/x $ARGS", "/p/x|-c|/srv/a|-c|/srv/b"},
+		{"for f in /srv/*.conf; do /p/x -c $f; done", "/p/x|-c|/srv/one.conf / /p/x|-c|/srv/two.conf"},
+		{"/p/x /srv/o*.conf \"/srv/*\"", "/p/x|/srv/one.conf|/srv/*"},
+		{"/p/x /srv/*.none", "/p/x|/srv/*.none"},
+		{"$(cat /opt/cmd)", "/p/x|-c|/srv/bad"},
+		{"trap '/p/x -c /srv/bad' EXIT\nexit 0", "/p/x|-c|/srv/bad"},
+		{"trap - INT; trap '' HUP; /p/x a", "/p/x|a"},
+		{"echo '/p/x -c /srv/bad' | sh", "/p/x|-c|/srv/bad"},
+		{"printf '%s\\n' '/p/x a' | sh -s", "/p/x|a"},
+		{"sh <<EOF\n/p/x -c /srv/bad\nEOF\n/p/x b", "/p/x|-c|/srv/bad / /p/x|b"},
+		{"cat <<'EOF' | sh\n/p/x a\nEOF", "/p/x|a"},
+		{"PATH=/opt/w:$PATH\nweb -c /srv/bad", "/opt/w/web|-c|/srv/bad"},
+		{"export PATH=$PATH:/opt/w\nweb a", "/opt/w/web|a"},
+		{"cat <<EOF\n/p/x no\nEOF\n/p/x yes", "/p/x|yes"},
+	} {
+		commands, unknown, err := shellRuns(t, "/s.sh", c.script, files)
+		var got []string
+		for _, cmd := range commands {
+			var words []string
+			for _, w := range cmd.words {
+				words = append(words, w.text)
+			}
+			if words[0] != "cat" && words[0] != "shopt" {
+				got = append(got, strings.Join(words, "|"))
+			}
+		}
+		if text := strings.Join(got, " / "); text != c.want || unknown || err != nil {
+			t.Errorf("%q: %q, unknown %v, %v, want %q", c.script, text, unknown, err, c.want)
+		}
+	}
+	// What cannot be known leaves a program without a name, never nothing.
+	for _, script := range []string{"date | sh", "x=$(date); sh <<EOF\n$x\nEOF", "trap \"$x\" EXIT; trap $(date) EXIT", "A[0]=/p/x\n\"${A[0]}\" a", "A=([1]=/p/x)\n${A[1]}", "$(command -v gone) a", "for f in /run/x/*; do $f; done"} {
+		commands, _, err := shellRuns(t, "/s.sh", script, files)
+		if err == nil && !slices.ContainsFunc(commands, func(c shCommand) bool { return !c.words[0].known }) {
+			t.Errorf("%q: %v", script, commands)
 		}
 	}
 }
