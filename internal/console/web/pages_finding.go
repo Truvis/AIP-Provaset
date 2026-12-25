@@ -36,15 +36,17 @@ type findingPage struct {
 	CompareAt  [2]time.Time // before and after
 	Chain      []ChainLink
 	// The side column.
-	Work    []Pair
-	Form    *Form
-	Edit    []Field
-	CVSS    string
-	Vector  []string
-	Content string
-	Source  []Pair
-	Closed  string // what else the same update closed here
-	History []historyRow
+	Work []Pair
+	Form *Form
+	Edit []Field
+	CVSS string
+	// CVSSVersion is the version of the standard that the score is of.
+	CVSSVersion string
+	Vector      []string
+	Content     string
+	Source      []Pair
+	Closed      string // what else the same update closed here
+	History     []historyRow
 	// More is the address of older entries.
 	More    string
 	Others  *otherFindings
@@ -491,15 +493,7 @@ func workingOn(c *core.RunningCheck) *Working {
 func (s *Server) aside(ctx context.Context, r *Request, page *findingPage) error {
 	d, f := page.FindingDetail, page.Finding
 	if d.Result != nil && d.Result.Severity.CVSSv3 != nil {
-		page.CVSS = fmt.Sprintf("%.1f", *d.Result.Severity.CVSSv3)
-		v := strings.TrimPrefix(core.Visible(d.Result.Severity.Vector, 200), "CVSS:3.1/")
-		for v != "" {
-			i := strings.IndexByte(v, '/') + 1
-			if i == 0 {
-				i = len(v)
-			}
-			page.Vector, v = append(page.Vector, v[:i]), v[i:]
-		}
+		page.CVSS, page.CVSSVersion, page.Vector = cvssOf(d.Result.Severity)
 	}
 	status, err := s.opts.Services.Content.Status(ctx, r.Principal)
 	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
