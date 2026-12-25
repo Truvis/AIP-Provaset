@@ -63,12 +63,12 @@ def hidden_character(text: str) -> bool:
 DENIAL_RE = re.compile(
     r"\b(?:not|never)\s+(?:yet\s+|been\s+|be\s+|being\s+|actually\s+|known\s+to\s+be\s+|believed\s+to\s+be\s+)*(?:used|exploited|abused|leveraged|involved|seen|observed|part\s+of)\b"
     r"|\b(?:wasn|isn|weren|aren|hasn|haven)['\u2019]t\s+(?:been\s+)?(?:used|exploited|abused|leveraged|involved|seen|observed)\b"
-    r"|\bno\s+(?:evidence|sign|signs|indication|proof|known|reported|use|exploitation|abuse)\b[^.;]*\b(?:use|used|using|exploit\w*|abuse\w*|link\w*)\b"
+    r"|\bno\s+(?:evidence|sign|signs|indication|proof|known|reported|use|exploitation|abuse)\b[^.;]{0,300}\b(?:use|used|using|exploit\w*|abuse\w*|link\w*)\b"
     r"|\bno\s+(?:use|exploitation|abuse)\b|\b(?:unused|unexploited)\b"
     r"|\b(?:does|do)(?:\s+not|n['\u2019]t)\s+exist\b|\bnon-?existent\b",
     re.IGNORECASE,
 )
-_NOBODY_SAW_IT_RE = re.compile(r"\bno\s+(?:source|vendor|publisher|one|report)\b[^.;]*\b(?:exploit\w*|abuse\w*)\b", re.IGNORECASE)
+_NOBODY_SAW_IT_RE = re.compile(r"\bno\s+(?:source|vendor|publisher|one|report)\b[^.;]{0,300}\b(?:exploit\w*|abuse\w*)\b", re.IGNORECASE)
 
 
 def parse_head(source: bytes) -> Head:

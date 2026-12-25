@@ -311,7 +311,7 @@ def test_hostile_lines_end_quickly():
     import time
 
     start = time.monotonic()
-    for line in ("not " * 2000, "[VERIFIED: " * 700, "CVE-2026-0001 (" * 500, "CVE-2026-0001, " * 500, "no evidence " * 600, "`*" * 4000):
+    for line in ("not " * 2000, "[VERIFIED: " * 700, "CVE-2026-0001 (" * 500, "CVE-2026-0001, " * 500, "no evidence " * 600, "`*" * 4000, "Version " * 1000, "version " * 1000, "a Name " * 1100, "used in the " * 700, "1.0 and later " * 500, "a" * 8000, "a fake " * 1100):
         decide(head(cves="CVE-2026-0001 " + line, activity=GOOD + line), DAY)
     assert time.monotonic() - start < 5
 

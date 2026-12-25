@@ -38,7 +38,8 @@ january february march april june july august september october november decembe
 # Sentences that say nothing about the use, as the site writes them.
 _SAID_ELSEWHERE_RE = (
     # "Plex Media Server 1.43.3 and later are not affected". Without a version it could be about anybody.
-    re.compile(r"(?:(?:[A-Z][A-Za-z.+-]*|versions?|[Vv]ersions?) )*[0-9][0-9A-Za-z.+-]* (?:and|or) (?:later|newer|higher|above)(?: versions?| releases?)? (?:is|are) not affected\b"),
+    # The two kinds of words in front of it must not overlap, or a long line takes for ever.
+    re.compile(r"(?:(?:[A-Z][A-Za-z.+-]*|versions?) ){0,8}[0-9][0-9A-Za-z.+-]* (?:and|or) (?:later|newer|higher|above)(?: versions?| releases?)? (?:is|are) not affected\b"),
     re.compile(r", so this page is an operator-directed exception to the tracker['\u2019]s scope rule \(Changelog\)"),
     re.compile(r"\b(?:in )?May (?=[0-9]{4}\b)"),
     # "fake" and "second" could also stand before "vulnerability" and "campaign".
