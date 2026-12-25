@@ -46,8 +46,8 @@
 {{/* A target date: Due, from the function "due". */}}
 {{define "due"}}{{if .Text}}<span class="quiet">{{.Text}}</span>{{else if not .Date}}<span class="none">{{.Empty}}</span>{{else if .Late}}<span class="late">{{.Date}}, {{.Late}}</span>{{else}}{{.Date}}{{with .In}} <span class="quiet">{{.}}</span>{{end}}{{end}}{{end}}
 
-{{define "owner"}}{{if .}}{{visible . 100}}{{else}}<span class="quiet">No owner</span>{{end}}{{end}}
-{{define "owners"}}{{template "owner" .First}}{{if .Both}}, {{visible .Two 100}}{{end}}{{if .More}}, {{.More}} more{{end}}{{end}}
+{{define "owner"}}{{if gt (len .) 48}}<span title="{{visible . 0}}">{{visible . 48}}</span>{{else if .}}{{visible . 48}}{{else}}<span class="quiet">No owner</span>{{end}}{{end}}
+{{define "owners"}}{{template "owner" .First}}{{if .Both}}, {{visible .Two 48}}{{end}}{{if .More}}, {{.More}} more{{end}}{{end}}
 
 {{/* A number in a cell. A zero is quiet. "strong" is for numbers that ask for work. */}}
 {{define "zero"}}{{if .}}{{num .}}{{else}}<span class="none">0</span>{{end}}{{end}}

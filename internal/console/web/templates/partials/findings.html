@@ -6,7 +6,7 @@
 {{- $row := .}}{{range .Cells}}{{template "finding-cell" (list $row .)}}{{end}}</tr>{{end}}
 
 {{/* A machine that the last scan could not read: its findings are older than the list. */}}
-{{define "unchecked"}}{{if not .UncheckedSince.IsZero}} <span class="attend">not checked since {{.UncheckedSince.UTC.Format "2 Jan"}}</span>{{end}}{{end}}
+{{define "unchecked"}}{{if not .UncheckedSince.IsZero}} <span class="attend">not checked since {{day .Now .UncheckedSince}}</span>{{end}}{{end}}
 
 {{define "finding-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if $cell.Low}} class="lo"{{end}} data-l="{{$cell.Label}}">
 {{- if eq $c "verdict"}}{{template "verdict" (shown $row.Finding)}}
@@ -20,13 +20,13 @@
 {{- else if eq $c "due"}}{{template "due" $row.Due}}
 {{- else if eq $c "work"}}{{work $row.Work.State}}
 {{- else if eq $c "ticket"}}{{with link $row.Work.TicketURL}}<a href="{{.}}" rel="noreferrer">{{hostof .}}</a>{{else}}{{template "none"}}{{end}}
-{{- else if eq $c "first_seen"}}{{longday $row.FirstSeenAt}}
-{{- else if eq $c "checked"}}{{$row.LastSeenAt.UTC.Format "2 Jan, 15:04"}}{{end}}</td>{{end}}
+{{- else if eq $c "first_seen"}}{{day $row.Now $row.FirstSeenAt}}
+{{- else if eq $c "checked"}}{{sentence (moment $row.Now $row.LastSeenAt)}}{{end}}</td>{{end}}
 
 {{/* One group of the list: findingGroup, and how many columns its head spans. */}}
 {{define "finding-group"}}{{$g := index . 0}}{{$span := index . 1}}{{$pick := index . 2}}{{with $g}}<tbody id="{{.ID}}"><tr class="grp{{if .Shut}} shut{{end}}">
 {{- if $pick}}<td class="c-pick"><label class="pick"><input type="checkbox"{{if .Shut}} name="group" value="{{.Key}}" data-item data-n="{{.N}}"{{else}} data-group{{end}}><span class="vh">Select the {{count .N "finding" "findings"}} of this group</span></label></td>{{end}}<th scope="rowgroup" colspan="{{$span}}"><div class="g-line{{if .Fix}} g-cols{{end}}">
-{{- if .Fix}}<a class="main" href="{{.Href}}">{{if .Fix.Package}}{{visible .Fix.Package 80}}{{else}}{{fixkind .Fix.Kind}}{{end}}</a>{{if .Fix.FixedVersion}}{{template "ver" (version .Fix.FixedVersion)}}{{else}}<span class="quiet">{{if .Fix.Package}}{{fixkind .Fix.Kind}}{{end}}</span>{{end}}<span class="quiet">{{.System}}</span>{{if .KEV}}{{template "kev"}}{{else}}<span></span>{{end}}
+{{- if .Fix}}<a class="main{{if not (or .Fix.Package .Fix.FixedVersion)}} both{{end}}" href="{{.Href}}">{{if .Fix.Package}}{{visible .Fix.Package 80}}{{else}}{{fixkind .Fix.Kind}}{{end}}</a>{{if .Fix.FixedVersion}}{{template "ver" (version .Fix.FixedVersion)}}{{else if .Fix.Package}}<span class="quiet">{{fixkind .Fix.Kind}}</span>{{end}}<span class="quiet">{{.System}}</span>{{if .KEV}}{{template "kev"}}{{else}}<span></span>{{end}}
 {{- else if .Host}}<a class="main" href="{{.Host.Href}}">{{template "host-plain" .Host}}</a><span class="quiet">{{visible .System 60}}</span>{{if .UncheckedSince.IsZero}}{{if not .CheckedAt.IsZero}}<span class="quiet">Checked {{moment (index $ 3) .CheckedAt}}</span>{{end}}{{else}}<span class="attend">Not checked since {{day (index $ 3) .UncheckedSince}}</span>{{end}}{{if .KEV}}{{template "kev"}}{{end}}
 {{- else}}<strong>{{title .Title 300}}</strong><span class="mono quiet">{{.Code}}</span>{{if .KEV}}{{template "kev"}}{{end}}{{if .Unreviewed}}<span class="quiet">Detection not reviewed</span>{{end}}{{end}}
 {{- $what := .Title}}{{if .Host}}{{$what = .Host.Name}}{{else if .Fix}}{{$what = .Fix.Package}}{{end}}<span class="g-sum">{{range $i, $p := .Parts}}{{if $i}}, {{end}}{{if .Strong}}<b>{{num .N}} {{.Text}}</b>{{else}}{{num .N}} {{.Text}}{{end}}{{end}}{{if .Fix}} <span class="quiet">on {{count .Machines "machine" "machines"}}</span>{{end}}

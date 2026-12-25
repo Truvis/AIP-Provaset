@@ -150,6 +150,8 @@ type findingCell struct {
 // findingRow is one finding in a list.
 type findingRow struct {
 	core.Finding
+	// Now is the time of the request: a date of another year has its year.
+	Now time.Time
 	// Name is the machine in a list by detection, and nil where the finding
 	// names the row.
 	Name *Host
@@ -310,7 +312,7 @@ func (v *findingView) build(ctx context.Context) error {
 		first.Text = "Finding"
 	}
 	page.Head = append(page.Head, first)
-	sorts := map[string]core.FindingSort{"machine": core.SortFindingMachine, "verdict": core.SortFindingUrgency, "priority": core.SortFindingPriority, "due": core.SortFindingDue, "first_seen": core.SortFindingFirstSeen, "checked": core.SortFindingLastSeen}
+	sorts := map[string]core.FindingSort{"machine": core.SortFindingMachine, "verdict": core.SortFindingUrgency, "exploited": core.SortFindingUrgency, "priority": core.SortFindingPriority, "due": core.SortFindingDue, "first_seen": core.SortFindingFirstSeen, "checked": core.SortFindingLastSeen}
 	// Without groups the list has an order that a person can change.
 	flat := q.group == byNothing
 	order, desc := q.ordering()
@@ -319,7 +321,8 @@ func (v *findingView) build(ctx context.Context) error {
 			return c
 		}
 		down := sort == core.SortFindingUrgency || sort == core.SortFindingPriority || sort == core.SortFindingLastSeen // what matters most first
-		if order == sort {
+		// Known exploited comes first in this order, then the verdict.
+		if order == sort && !(sort == core.SortFindingUrgency && c.Text == findingColumns["verdict"].Text && contains(names, "exploited")) {
 			down = !bool(desc)
 			c.Sorted = map[core.Order]string{core.Ascending: "ascending", core.Descending: "descending"}[desc]
 		}
@@ -365,7 +368,11 @@ func (v *findingView) tools(standard []string) {
 			on = q.columns
 		}
 		for _, name := range []string{"verdict", "priority", "installed", "fixed", "owner", "due", "first_seen", "severity", "work", "ticket", "checked"} {
-			c.Choices = append(c.Choices, Option{Value: name, Text: findingColumns[name].Text, Selected: contains(on, name)})
+			text := findingColumns[name].Text
+			if name == "severity" {
+				text += " (CVSS)" // the head of the column has no room for it
+			}
+			c.Choices = append(c.Choices, Option{Value: name, Text: text, Selected: contains(on, name)})
 		}
 		page.Columns = c
 	}
@@ -395,7 +402,7 @@ func (v *findingView) tools(standard []string) {
 
 // row makes one row. machine says whether the machine names it.
 func (v *findingView) row(f core.Finding, machine bool) findingRow {
-	out := findingRow{Finding: f, Href: v.q.one(f.ID), System: f.OS, Versions: newVersions(f.InstalledVersion, f.FixedVersion), Due: newDue(v.now, f), Cells: v.cells,
+	out := findingRow{Finding: f, Now: v.now, Href: v.q.one(f.ID), System: f.OS, Versions: newVersions(f.InstalledVersion, f.FixedVersion), Due: newDue(v.now, f), Cells: v.cells,
 		Selected: contains(v.selected, f.ID), Pick: v.page.Operator}
 	if f.Kind == core.AccessWeb {
 		out.System = "web address"
@@ -1097,7 +1104,7 @@ func (s *Server) noMatch(ctx context.Context, r *Request, q findingQuery) (*Empt
 				return nil, err
 			}
 			if n.N > 0 && len(out.Actions) < 4 {
-				out.Actions = append(out.Actions, Button{Href: t.Href, Text: "Without " + t.Text + " (" + num(n.N) + ")"})
+				out.Actions = append(out.Actions, Button{Href: t.Href, Text: "Take off " + t.Text + " (" + num(n.N) + ")"})
 			}
 		}
 	}

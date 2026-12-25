@@ -26,6 +26,7 @@ type visitor struct {
 	s       *Server
 	w       *demo.World
 	cookies map[string]string
+	who     core.Principal // zero while nobody is signed in
 }
 
 // visit starts a console with an estate of the sample and signs somebody in.
@@ -46,6 +47,7 @@ func visit(t testing.TB, opts demo.Options, name string) *visitor {
 func (v *visitor) as(name string) {
 	v.t.Helper()
 	delete(v.cookies, SessionCookie)
+	v.who = core.Principal{}
 	if name == "" {
 		return
 	}
@@ -54,6 +56,9 @@ func (v *visitor) as(name string) {
 		v.t.Fatal(err)
 	}
 	v.cookies[SessionCookie] = value
+	if v.who, err = demo.Services(v.w).Auth.Session(context.Background(), value, core.Client{}, false); err != nil {
+		v.t.Fatal(err)
+	}
 }
 
 // answer is what came back.
@@ -146,6 +151,7 @@ var (
 	quoted  = regexp.MustCompile(`="[^"]*"`)
 	// otherAction is the address of a button that has its own.
 	otherAction = regexp.MustCompile(`<button\b[^>]*formaction="([^"]*)"`)
+	inFields    = regexp.MustCompile(`(?s)\svalue="[^"]*"|<textarea.*?</textarea>`)
 	inline      = regexp.MustCompile(`(?i)<[^>]*\s(style|on[a-z]+)=|<script>|<style`)
 	banned      = regexp.MustCompile(`(?i)(?:href|src|action)="\s*javascript:|ZgotmplZ|&lt;no value&gt;|%!|\x{2014}`)
 )
@@ -168,6 +174,11 @@ func (v *visitor) checkPage(a answer) {
 	}
 	if !strings.Contains(a.Body, demo.Notice) {
 		v.t.Errorf("%s does not say that its data is invented", a.Path)
+	}
+	// What a field holds is what somebody typed. Everything else is visible.
+	if i := strings.IndexFunc(inFields.ReplaceAllString(a.Body, ""), func(r rune) bool { return r != '\n' && core.Visible(string(r), 0) != string(r) }); i >= 0 {
+		text := inFields.ReplaceAllString(a.Body, "")
+		v.t.Errorf("%s has a character that nobody can see: %q", a.Path, text[max(0, i-80):min(len(text), i+20)])
 	}
 	seen := map[string]bool{}
 	for _, m := range ids.FindAllStringSubmatch(a.Body, -1) {
@@ -209,8 +220,13 @@ func (v *visitor) checkPage(a answer) {
 		}
 		to, _, _ = strings.Cut(to, "#")
 		r := httptest.NewRequest(how, to, nil)
-		if _, pattern := v.s.mux.Handler(r); pattern == "" {
+		_, pattern := v.s.mux.Handler(r)
+		if pattern == "" {
 			v.t.Errorf("%s leads to %s %s, and there is no such route", a.Path, how, to)
+		}
+		// Nobody is sent to a page that says no.
+		if i := slices.IndexFunc(v.s.routes, func(x Route) bool { return x.name() == pattern }); i >= 0 && v.who.Kind != "" && v.s.routes[i].Access.kind == accessRoles && !slices.ContainsFunc(v.s.routes[i].Access.roles, v.who.Roles.Has) {
+			v.t.Errorf("%s offers %s %s to %s, whose role may not use it", a.Path, how, to, v.who.Name)
 		}
 	}
 }

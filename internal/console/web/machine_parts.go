@@ -40,7 +40,11 @@ func accessMark(m core.Machine) Mark {
 		return Mark{Text: "Scans paused", Icon: "pause", Kind: "off"}
 	}
 	if t := core.TroubleOf(m); t != core.TroubleNone {
-		return troubleMark(t)
+		mark := troubleMark(t)
+		if t == core.TroubleKeyWaits && m.HostKey == core.HostKeyApproved {
+			mark.Text = "Next scan waits" // approved since the scan that was refused
+		}
+		return mark
 	}
 	switch {
 	case m.Kind == core.AccessWeb:

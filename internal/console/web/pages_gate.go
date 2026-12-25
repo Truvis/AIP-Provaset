@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -269,6 +270,10 @@ func (s *Server) loginCode(w http.ResponseWriter, r *Request) error {
 		code = form.Get("rec")
 	}
 	in, err := s.opts.Services.Auth.LoginCode(r.Context(), r.Principal, code, r.Client)
+	if e := (*core.Error)(nil); recovery && errors.As(err, &e) && e.Code == core.CodeInvalid && e.Field == "code" {
+		// The service speaks of the code of a phone.
+		err = core.Invalidf("code", "This is none of the recovery codes that are left. Each one works once.")
+	}
 	if form.Refuse(slowed(err, "code")) {
 		// The recovery code stays off the page, and so does the wrong code: the
 		// next one is another.

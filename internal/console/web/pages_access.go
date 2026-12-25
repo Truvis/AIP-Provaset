@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"provaset/internal/console/core"
 )
@@ -215,8 +216,18 @@ func (s *Server) accessRows(ctx context.Context, r *Request, x *accessCause, tro
 	if err != nil {
 		return err
 	}
+	seen := map[string]time.Time{} // when a key was seen first, by machine
+	if len(list) > 0 && slices.Contains(troubles, core.TroubleKeyWaits) {
+		keys, err := s.opts.Services.HostKeys.Waiting(ctx, r.Principal, core.Page{Limit: core.MaxPageSize})
+		if err != nil {
+			return err
+		}
+		for _, k := range keys.Items {
+			seen[k.Machine.ID] = k.FirstSeenAt
+		}
+	}
 	for _, m := range list {
-		issue, _ := issueOf(m)
+		issue, _ := m.Issue(seen[m.ID])
 		g := open[m.ID]
 		row := accessRow{ID: m.ID, Name: core.Visible(m.Name, 0), Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), LastGood: newLastGood(r.Now, m), Owner: m.Owner, Say: shortTrouble(r, m, issue)}
 		if g.Findings > 0 {

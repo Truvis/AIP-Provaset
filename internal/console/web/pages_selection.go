@@ -213,7 +213,7 @@ func (s *Server) confirm(w http.ResponseWriter, r *Request, status int, form *Fo
 		return s.Done(w, r, page.Back, Flash{Stop: true, Lead: "Nothing can be done with these findings.", Text: "They are closed, or they are gone. Open the list again."})
 	}
 	for _, f := range list.Items {
-		row := findingRow{Finding: f, Href: "/findings/" + f.ID, Due: newDue(r.Now, f), System: f.DetectionID}
+		row := findingRow{Finding: f, Now: r.Now, Href: "/findings/" + f.ID, Due: newDue(r.Now, f), System: f.DetectionID}
 		h := newHost(f.Machine.Name, row.Href)
 		row.Name = &h
 		page.Rows = append(page.Rows, row)
@@ -245,7 +245,7 @@ func (s *Server) confirm(w http.ResponseWriter, r *Request, status int, form *Fo
 		}
 	case "owner":
 		page.Title, page.Button = "Set the owner of "+n+"?", "Set the owner of "+n
-		page.Happens = []string{plural(preview.Owned, "1 of them has an owner now. It is replaced.", "%s of them have an owner now. It is replaced."), "Later findings of these machines keep the owner of the machine.", "The change is in the history of each finding, with your name."}
+		page.Happens = []string{ownedNow(preview.Owned), "Later findings of these machines keep the owner of the machine.", "The change is in the history of each finding, with your name."}
 		owner, err := s.ownerField(ctx, r, form)
 		if err != nil {
 			return err
@@ -511,4 +511,13 @@ func (s *Server) checkSelection(w http.ResponseWriter, r *Request, form *Form, s
 	}
 	to, _ := findingsBack(form, nil)
 	return s.Done(w, r, to, Flash{Lead: count(scan.Machines, "machine is", "machines are") + " being checked now.", Text: "The findings change when the scan is done.", Href: "/scans/" + scan.ID, Link: "Open the scan"})
+}
+
+// ownedNow says how many of the chosen findings have an owner that a new one
+// replaces.
+func ownedNow(n int) string {
+	if n == 0 {
+		return "None of them has an owner now."
+	}
+	return plural(n, "1 of them has an owner now. It is replaced.", "%s of them have an owner now. It is replaced.")
 }

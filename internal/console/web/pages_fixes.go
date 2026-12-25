@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/model"
@@ -402,6 +403,7 @@ type fixFlaw struct {
 // fixMachine is one machine that needs an update.
 type fixMachine struct {
 	core.MachineGroup
+	Now       time.Time // of the request
 	Name      Host
 	Shown     string
 	Installed Version
@@ -607,7 +609,7 @@ func (s *Server) fixMachines(ctx context.Context, r *Request, here core.FindingF
 		return err
 	}
 	for _, g := range list.Items {
-		x := fixMachine{MachineGroup: g, Name: newHost(g.Machine.Name, "/machines/"+g.Machine.ID), Due: dueAt(r.Now, g.DueAt, false)}
+		x := fixMachine{MachineGroup: g, Now: r.Now, Name: newHost(g.Machine.Name, "/machines/"+g.Machine.ID), Due: dueAt(r.Now, g.DueAt, false)}
 		if w := g.Worst; w != nil {
 			x.Name.Href = address("/findings/"+w.ID, with(core.EncodeFindingFilter(here), "group", byMachine))
 			x.Shown, x.Owner, x.Installed = shown(*w), w.Owner, newVersions(w.InstalledVersion, cmp.Or(page.FixedVersion, w.FixedVersion)).Installed

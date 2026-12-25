@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -288,7 +289,9 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	f, d, m := page.Finding, page.FindingDetail, page.Machine
 	if f.Verdict == model.VerdictPotential {
 		page.FixLead = "Add this machine with SSH access."
-		page.FixLink = "/machines/new"
+		if page.Operator {
+			page.FixLink = "/machines/new"
+		}
 		page.FixText = []FixSentence{{Before: "Then Provaset reads the installed package and gives a firm answer."}}
 		return nil
 	}
@@ -637,12 +640,17 @@ func historyOf(now time.Time, page *findingPage, events []core.FindingEvent, fir
 		row := historyRow{At: e.At, Cause: map[core.Cause]string{core.CauseMachine: "Machine", core.CauseContent: "Content", core.CauseAccess: "Access", core.CausePerson: "Person", core.CauseMode: "Scan mode"}[e.Cause]}
 		if e.By.IsZero() || e.By.Kind == core.KindSystem {
 			scan(&row, e.ScanID)
+			if e.ScanID == "" && e.Cause != core.CausePerson {
+				row.By = "A scan" // it is no longer stored
+			}
 		} else {
 			row.By = core.Visible(e.By.Name, 80)
 		}
 		row.What, row.Detail = describe(now, f, e)
 		out = append(out, row)
 	}
+	// Somebody may have worked on the finding since the last check.
+	slices.SortStableFunc(out, func(a, b historyRow) int { return b.At.Compare(a.At) })
 	return out
 }
 

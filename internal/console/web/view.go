@@ -23,7 +23,8 @@ func (s *Server) functions() template.FuncMap {
 		// asset is the address of a static file with its digest.
 		"asset": s.asset,
 		// visible shows text from a target or from content: {{visible .Banner 200}}.
-		"title":   func(text string, max int) string { return core.Visible(strings.TrimSuffix(text, "."), max) },
+		"title":   title,
+		"beside":  beside,
 		"visible": func(text any, max int) string { return core.Visible(fmt.Sprint(text), max) },
 		// link is the URL when it may become a link, else "":
 		// {{with link .URL}}<a href="{{.}}" rel="noreferrer">{{end}}.
@@ -144,6 +145,15 @@ func day(now, t time.Time) string {
 	return t.Format("2 Jan")
 }
 
+// title is a title from content without its last full stop. Dots that say that
+// a source has cut the text stay.
+func title(text string, max int) string {
+	if !strings.HasSuffix(text, "..") {
+		text = strings.TrimSuffix(text, ".")
+	}
+	return core.Visible(text, max)
+}
+
 // longDay is a date in a sentence.
 func longDay(t time.Time) string {
 	if t.IsZero() {
@@ -232,7 +242,7 @@ type Piece struct {
 // marked cuts a text where a searched one stands in it, for the partial
 // "marked". The text is made visible first.
 func marked(text, find string, max int) []Piece {
-	text = core.Visible(strings.TrimSuffix(text, "."), max)
+	text = title(text, max)
 	if find = strings.TrimSpace(find); find == "" {
 		return []Piece{{Text: text}}
 	}
@@ -424,8 +434,15 @@ type CommandPart struct {
 
 var hyphened = regexp.MustCompile(`[^\s]*-[^\s]*`)
 
+// Whatever a name brings into a command is visible in it, also after somebody
+// has copied it.
 func newCommand(text string) Command {
 	c := Command{Label: "Copy"}
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = core.Visible(l, 0)
+	}
+	text = strings.Join(lines, "\n")
 	at := 0
 	for _, m := range hyphened.FindAllStringIndex(text, -1) {
 		if m[1]-m[0] >= 32 {

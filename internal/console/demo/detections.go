@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -129,7 +130,7 @@ func platformsOf(fixed map[string]string) []string {
 // openBy counts the machines with an open finding by detection.
 func (w *World) openBy() map[string]map[string]bool {
 	out := map[string]map[string]bool{}
-	list, _ := w.some(w.openOnes(), "", core.Ascending)
+	list, _ := w.matching(w.openOnes())
 	for _, f := range list {
 		if out[f.DetectionID] == nil {
 			out[f.DetectionID] = map[string]bool{}
@@ -153,9 +154,31 @@ func rowOf(d *model.Detection) core.DetectionRow {
 	return r
 }
 
+// lastRows is the last list of detections. An export reads the same 62,000
+// rows page by page.
+type lastRows struct {
+	key  string
+	rows []core.DetectionRow
+	open map[string]map[string]bool
+}
+
 // detections are the rows that a filter leaves, those that hit most machines
 // first.
 func (w *World) detections(f core.DetectionFilter) ([]core.DetectionRow, map[string]map[string]bool) {
+	hits, _ := w.matching(w.openOnes())
+	sum := len(hits)
+	for _, x := range hits {
+		sum = sum*31 + x.place
+	}
+	key := core.EncodeDetectionFilter(f).Encode() + "#" + strconv.Itoa(sum)
+	if w.rows.key != key {
+		rows, open := w.findDetections(f)
+		w.rows = lastRows{key, rows, open}
+	}
+	return w.rows.rows, w.rows.open
+}
+
+func (w *World) findDetections(f core.DetectionFilter) ([]core.DetectionRow, map[string]map[string]bool) {
 	open := w.openBy()
 	flag := func(want *bool, is bool) bool { return want == nil || *want == is }
 	fits := func(r *core.DetectionRow) bool {

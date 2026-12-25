@@ -46,7 +46,14 @@ type Options struct {
 	// Broken is what happens to the list of findings: "slow" never gets ready,
 	// "fail" ends with an error of the server. For the error pages.
 	Broken string
+	// Many gives the 500 machines about 50,000 findings: each flaw of the
+	// version data is there 16 times, under numbers of its own that no
+	// detection has. For the speed of the pages.
+	Many bool
 }
+
+// copies is how often Options.Many has each flaw of the version data.
+const copies = 16
 
 // World is one estate with everything that belongs to it. All methods of the
 // services lock it, so it can be used by a browser with several requests at
@@ -63,6 +70,7 @@ type World struct {
 	findings []*finding
 	// findingAt finds a finding by its id.
 	findingAt map[string]*finding
+	rows      lastRows
 	machineAt map[string]*machine
 
 	exceptions   []*exception

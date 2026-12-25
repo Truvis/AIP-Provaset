@@ -40,8 +40,34 @@ func (w *World) addDiscoveries() {
 		r := m.Ref()
 		w.hosts[old] = append(w.hosts[old], core.DiscoveredHost{DiscoveryID: old, Address: m.address, Name: name + ".example.internal", OpenPorts: []int{22}, Machine: &r, SeenAt: at(2026, 12, 11, 9, 14)})
 	}
-	run("192.168.8.0/24", []int{22}, okafor, at(2026, 12, 2, 15, 40), 254, 254, 9, 4, core.DiscoveryCompleted)
+	run("192.168.8.0/24", []int{22}, okafor, at(2026, 12, 2, 15, 40), 254, 254, 9, 0, core.DiscoveryCompleted)
 	run("10.20.0.0/20", []int{22, 80, 443}, okafor, at(2026, 12, 2, 15, 31), 4094, 1204, 31, 0, core.DiscoveryCancelled)
+	for i := len(w.discoveries) - 2; i < len(w.discoveries); i++ {
+		w.fillDiscovery(&w.discoveries[i])
+	}
+}
+
+// fillDiscovery gives a search as many answers as it has counted: first the
+// machines of the estate on its network, then addresses that nobody knows.
+func (w *World) fillDiscovery(d *core.Discovery) {
+	network := netip.MustParsePrefix(d.Network)
+	known := map[netip.Addr]bool{}
+	for _, m := range w.machines {
+		a, err := netip.ParseAddr(m.address)
+		if err != nil || !network.Contains(a) || len(known) == d.Found {
+			continue
+		}
+		known[a] = true
+		r := m.Ref()
+		w.hosts[d.ID] = append(w.hosts[d.ID], core.DiscoveredHost{DiscoveryID: d.ID, Address: m.address, Name: m.Name + ".example.internal", OpenPorts: d.Ports[:1], Machine: &r, SeenAt: d.StartedAt})
+	}
+	for a := network.Addr().Next(); len(w.hosts[d.ID]) < d.Found; a = a.Next() {
+		if last := a.As4()[3]; last%7 != 3 || known[a] {
+			continue
+		}
+		w.hosts[d.ID] = append(w.hosts[d.ID], core.DiscoveredHost{DiscoveryID: d.ID, Address: a.String(), OpenPorts: d.Ports[len(d.Ports)-1:], SeenAt: d.StartedAt})
+		d.New++
+	}
 }
 
 func (s discoveries) Networks(ctx context.Context, p core.Principal) ([]string, error) {

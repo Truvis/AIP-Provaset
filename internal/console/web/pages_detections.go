@@ -634,7 +634,7 @@ func (s *Server) detectionHits(ctx context.Context, r *Request, page *detectionP
 	}
 	for _, x := range list.Items[:min(len(list.Items), searchCVE)] {
 		h := newHost(x.Machine.Name, "/findings/"+x.ID)
-		row := findingRow{Finding: x, Name: &h, System: x.OS, Versions: newVersions(x.InstalledVersion, x.FixedVersion), Due: newDue(r.Now, x)}
+		row := findingRow{Finding: x, Now: r.Now, Name: &h, System: x.OS, Versions: newVersions(x.InstalledVersion, x.FixedVersion), Due: newDue(r.Now, x)}
 		if x.Kind == core.AccessWeb {
 			row.System = "web address"
 		}

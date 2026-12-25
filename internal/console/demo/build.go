@@ -82,7 +82,27 @@ func (w *World) build() {
 	}
 	slices.SortStableFunc(w.machines, func(a, b *machine) int { return fold(a.Name, b.Name) })
 	w.addWaitingKeys()
+	w.forgetScans()
 	w.audit = slices.SortedStableFunc(slices.Values(w.audit), func(a, b core.AuditEntry) int { return b.At.Compare(a.At) })
+}
+
+// forgetScans takes the scans out of the history that the sample does not
+// have, so that no page leads to one that is not there.
+func (w *World) forgetScans() {
+	known := map[string]bool{}
+	for _, s := range w.scans {
+		known[s.ID] = true
+	}
+	for _, f := range w.findings {
+		for i := range f.events {
+			if !known[f.events[i].ScanID] {
+				f.events[i].ScanID = ""
+			}
+		}
+		if !known[f.LastScanID] {
+			f.LastScanID = ""
+		}
+	}
 }
 
 func (w *World) byName(name string) *machine {
@@ -332,6 +352,10 @@ func (w *World) buildLarge(s *sample) {
 	for _, l := range s.like {
 		w.addSample(w.byName(l.Machine), sampleFinding{Machine: l.Machine, First: l.First, Due: l.Due, Result: kind[l.Detection+"/"+l.Like]})
 	}
+	many := 1
+	if w.opts.Many {
+		many = copies
+	}
 	for _, g := range s.more.Feed {
 		distro, release := platform(g.OS)
 		eco, source := model.EcosystemDeb, model.RowSource{Name: "debian-security-tracker", URL: "https://security-tracker.debian.org/tracker/", Licence: "unstated"}
@@ -355,11 +379,16 @@ func (w *World) buildLarge(s *sample) {
 			if x.CVSS > 0 {
 				r.Severity.CVSSv3 = &x.CVSS
 			}
-			for _, name := range g.Machines {
-				f := w.addFinding(w.byName(name), r, g.First.Add(5*time.Hour+12*time.Minute), core.OriginFeed)
-				rule, days := ruleOf(f.Finding)
-				f.setDue(g.Due.Add(5*time.Hour+12*time.Minute), rule, days)
-				f.events[0].Cause = core.CauseContent
+			for n := range many {
+				if n > 0 {
+					r.ID = fmt.Sprintf("%s%02d", x.ID, n)
+				}
+				for _, name := range g.Machines {
+					f := w.addFinding(w.byName(name), r, g.First.Add(5*time.Hour+12*time.Minute), core.OriginFeed)
+					rule, days := ruleOf(f.Finding)
+					f.setDue(g.Due.Add(5*time.Hour+12*time.Minute), rule, days)
+					f.events[0].Cause = core.CauseContent
+				}
 			}
 		}
 	}
@@ -399,6 +428,16 @@ func (w *World) addClosed(s *sample) {
 			f.setDue(c.Due.Add(5*time.Hour+12*time.Minute), rule, days)
 		}
 		w.close(f, core.ResolvedFixedVersion, c.New, c.At.Add(5*time.Hour+12*time.Minute), ID("scan", "of "+c.At.Format(time.DateOnly)))
+	}
+	for _, g := range s.closed.Gone {
+		if g.What != "Package removed" || w.findingAt[ID("finding", g.ID+"/"+g.Machine)] != nil {
+			continue
+		}
+		m, d := w.byName(g.Machine), s.detections[g.ID]
+		r := model.Finding{ID: g.ID, Title: d.Title, Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Confidence: model.ConfidenceLocal, Severity: d.Severity, Priority: d.Severity.Label,
+			Tier: d.Validation.Tier, Reviewed: d.Provenance.Reviewed(), References: d.References}
+		at := g.At.Add(5*time.Hour + 12*time.Minute)
+		w.close(w.addFinding(m, r, at.AddDate(0, 0, -20), core.OriginDetection), core.ResolvedPackageGone, "", at, "")
 	}
 }
 

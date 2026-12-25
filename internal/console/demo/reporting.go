@@ -177,7 +177,6 @@ func (w *World) outline(d core.ReportDefinition, owner string, one bool) *core.R
 		}
 	}
 	out.Sections = append(out.Sections, core.ReportPart{Name: core.SectionLimits, Title: "What this report cannot tell"})
-	out.Answer, out.More = answerOf(d, out)
 	if d.PerOwner && !one {
 		for o, n := range owners {
 			out.Owners = append(out.Owners, core.OwnerPart{Owner: o, Machines: n})
@@ -194,6 +193,7 @@ func (w *World) outline(d core.ReportDefinition, owner string, one bool) *core.R
 			out.Contents = append(out.Contents, f)
 		}
 	}
+	out.Answer, out.More = answerOf(d, out)
 	return out
 }
 
@@ -309,7 +309,7 @@ func answerOf(d core.ReportDefinition, o *core.ReportOutline) (answer, more stri
 	case core.ReportAccepted:
 		answer = many(o.Accepted, "risk") + " accepted now."
 	case core.ReportEvidence:
-		answer = fmt.Sprintf("%s, %s.", many(len(o.Contents), "file"), many(o.Machines, "machine"))
+		answer = fmt.Sprintf("%s, %s, %s.", many(len(o.Contents), "file"), many(o.Contents[2].Rows, "scan"), many(o.Contents[4].Rows, "finding"))
 		more = "Every finding that was open at any time in the period is in it once."
 	default:
 		answer = o.Answer

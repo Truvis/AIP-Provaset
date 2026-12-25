@@ -1075,3 +1075,10 @@ td > .links { row-gap: 4px; }
 .tbl.sends thead th { white-space: normal; overflow-wrap: anywhere; }
 /* Names in a row are links to machines. A finger needs 24 px. */
 .names .main { display: inline-block; padding: 4px 0; }
+/* A message in the matrix of the due dates stands under its field. */
+.matrix.days .err { display: flex; gap: 6px; margin-top: 4px; font-size: var(--t-xs); font-weight: 500; }
+.matrix.days .err .i { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--attend-mark); }
+.matrix.days .unit { white-space: nowrap; }
+.matrix.days:has(.err) { table-layout: fixed; }
+/* A group without a package has no version either: its name takes both places. */
+.g-cols > .both { grid-column: span 2; }

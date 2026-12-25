@@ -586,5 +586,5 @@ func (s *Server) machineCheck(w http.ResponseWriter, r *Request) error {
 		SeeOther(w, r, "/machines/new?machine="+id+"&step=scan")
 		return nil
 	}
-	return s.Done(w, r, machineHref(id), Flash{Lead: shortName(m.Name) + " is being checked now.", Text: "Its findings change when the scan is done.", Href: "/scans/" + scan.ID, Link: "Open the scan"})
+	return s.Done(w, r, machineHref(id), Flash{Begun: true, Lead: shortName(m.Name) + " is being checked now.", Text: "Its findings change when the scan is done.", Href: "/scans/" + scan.ID, Link: "Open the scan"})
 }

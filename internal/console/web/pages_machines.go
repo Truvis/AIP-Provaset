@@ -92,6 +92,7 @@ var machineColumnOrder = []string{"findings", "open", "access", "checked", "owne
 // machineRow is one machine in a list.
 type machineRow struct {
 	core.Machine
+	Now      time.Time // of the request
 	Host     Host
 	System   string
 	Worst    string // the verdict of its worst open finding, "" without one
@@ -346,7 +347,7 @@ func (v *machineView) rows(ctx context.Context, list []core.Machine) ([]machineR
 }
 
 func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRow {
-	row := machineRow{Machine: m, Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), State: accessMark(m), LastGood: newLastGood(now, m), Open: g.Findings,
+	row := machineRow{Machine: m, Now: now, Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), State: accessMark(m), LastGood: newLastGood(now, m), Open: g.Findings,
 		OpenHref: "/findings?machine=" + m.ID, Exposed: g.Verdicts[model.VerdictExposed]}
 	row.Worst = string(worstOf(g))
 	return row
@@ -697,7 +698,7 @@ func (s *Server) noMachineMatch(ctx context.Context, r *Request, q machineQuery)
 	default:
 		out.Head = "No machine matches all " + itoa(len(tokens)) + " filters."
 	}
-	var facts []string
+	found := false
 	if len(tokens) > 1 {
 		for _, t := range tokens {
 			u, err := url.Parse(t.Href)
@@ -713,15 +714,15 @@ func (s *Server) noMachineMatch(ctx context.Context, r *Request, q machineQuery)
 				return nil, err
 			}
 			if n := oneCount(list).Machines; n > 0 && len(out.Actions) < 4 {
-				facts = append(facts, plural(n, "1 machine matches", "%s machines match")+" without "+strings.ToLower(t.Text[:1])+t.Text[1:]+".")
-				out.Actions = append(out.Actions, Button{Href: t.Href, Text: plural(n, "Show the 1 without ", "Show the %s without ") + t.Text})
+				found = true
+				out.Actions = append(out.Actions, Button{Href: t.Href, Text: "Take off " + t.Text + " (" + num(n) + ")"})
 			}
 		}
 	}
-	if len(facts) == 0 {
-		facts = append(facts, "Take a filter off, or look for a part of the name.")
+	out.Text = "Take a filter off, or look for a part of the name."
+	if found {
+		out.Text = "With one filter less, some machines match."
 	}
-	out.Text = strings.Join(facts, " ")
 	out.Actions = append(out.Actions, Button{Href: "/machines", Text: "All machines"})
 	return out, nil
 }

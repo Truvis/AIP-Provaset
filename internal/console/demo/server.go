@@ -85,7 +85,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := ""
 	switch path {
 	case "/open":
-		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != "", Broken: q.Get("broken")}
+		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != "", Broken: q.Get("broken"), Many: q.Get("many") != ""}
 		if !slices.Contains(Sizes(), opts.Size) {
 			http.Error(w, "There is no estate of this size.", http.StatusBadRequest)
 			return

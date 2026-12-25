@@ -429,6 +429,16 @@ const rowsOfUpdate = 3
 func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFindings, error) {
 	ctx, p, services, m, now := r.Context(), r.Principal, s.opts.Services, page.Machine, r.Now
 	out := &machineFindings{Tags: m.Tags, Notes: m.Notes, State: accessMark(m)}
+	// The way in is prepared, and a scan is on its way: nobody has to do
+	// anything now.
+	waits := page.Working != nil && page.Working.Running && page.Working.Href != "" && m.HostKey == core.HostKeyApproved &&
+		(page.Trouble == core.TroubleNotSetUp || page.Trouble == core.TroubleKeyWaits || page.Trouble == core.TroubleNeverScanned)
+	if waits {
+		out.State.Text = "First scan waits"
+		if !m.LastGoodScanAt.IsZero() {
+			out.State.Text = "Next scan waits"
+		}
+	}
 	query := url.Values{"group": {byMachine}, "machine": {m.ID}}
 	out.List = query.Encode()
 	if page.Trouble != core.TroubleNone && !m.LastGoodScanAt.IsZero() {
@@ -468,7 +478,7 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 			sortForWork(list.Items)
 		}
 		for _, f := range list.Items {
-			x.Rows = append(x.Rows, findingRow{Finding: f, Href: address("/findings/"+f.ID, query), Due: newDue(now, f), Pick: page.Operator})
+			x.Rows = append(x.Rows, findingRow{Finding: f, Now: now, Href: address("/findings/"+f.ID, query), Due: newDue(now, f), Pick: page.Operator})
 		}
 		if x.More = g.Findings - len(list.Items); x.More > 0 {
 			x.MoreHref = address("/findings", url.Values{"machine": {m.ID}, "fix": {g.Key}, "group": {byNothing}})
@@ -486,7 +496,9 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 		}
 		if m.LastGoodScanAt.IsZero() {
 			out.Empty = &Empty{Head: "There is nothing to show yet.", Text: "Provaset has never looked inside this machine. An empty list says nothing about it."}
-			if page.Trouble != core.TroubleNeverScanned && page.Operator {
+			if waits {
+				out.Empty.Actions = []Button{{Href: page.Working.Href, Text: page.Working.Link}}
+			} else if page.Trouble != core.TroubleNeverScanned && page.Operator {
 				out.Empty.Actions = []Button{{Href: machineHref(m.ID) + "/access", Text: "See what is missing"}}
 			}
 		}
@@ -497,7 +509,7 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 	if m.Kind == core.AccessSSH {
 		host, port := m.Address(), "22"
 		if i := strings.LastIndexByte(host, ':'); i > 0 && !strings.HasSuffix(host, "]") {
-			port = host[i+1:]
+			port = core.Visible(host[i+1:], 10)
 		}
 		out.Way = append(out.Way, Pair{Name: "Account", Text: core.Visible(m.Account(), 60), Mono: true}, Pair{Name: "Port", Text: port}, s.keyPair(page))
 	}
@@ -926,7 +938,7 @@ func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form
 		if i := strings.LastIndexByte(host, ':'); i > 0 && !strings.HasSuffix(host, "]") && !strings.Contains(host[:i], ":") {
 			host, port = host[:i], host[i+1:]
 		}
-		x.Way = []Pair{{Name: "Address", Text: core.Visible(host, 200), Mono: true}, {Name: "Port", Text: port, Mono: true}, {Name: "Account", Text: core.Visible(m.Account(), 60), Mono: true}}
+		x.Way = []Pair{{Name: "Address", Text: core.Visible(host, 200), Mono: true}, {Name: "Port", Text: core.Visible(port, 10), Mono: true}, {Name: "Account", Text: core.Visible(m.Account(), 60), Mono: true}}
 		keys, err := s.credentialList(ctx, r)
 		if err != nil {
 			return err

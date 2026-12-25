@@ -71,12 +71,23 @@ func hasTag(m *machine, tag string) bool {
 
 // some returns the findings of a filter in an order.
 func (w *World) some(q core.FindingFilter, sort core.FindingSort, order core.Order) ([]core.Finding, error) {
-	if sort == "" {
-		sort, order = core.SortFindingUrgency, core.Descending
+	found, err := w.pick(q, sort, order)
+	if err != nil {
+		return nil, err
 	}
-	if !slices.Contains(core.FindingSorts(), sort) {
-		return nil, core.Invalidf("sort", "Findings cannot be sorted by %q.", core.Visible(string(sort), 40))
+	return w.all(found), nil
+}
+
+func (w *World) all(found []*finding) []core.Finding {
+	out := make([]core.Finding, len(found))
+	for i, f := range found {
+		out[i] = w.is(f)
 	}
+	return out
+}
+
+// matching returns the findings of a filter as they were stored.
+func (w *World) matching(q core.FindingFilter) ([]*finding, error) {
 	for _, s := range q.States {
 		if !slices.Contains(core.FindingStates(), s) {
 			return nil, core.Invalidf("state", "A finding is open, accepted, a false alarm, resolved or retired.")
@@ -88,18 +99,38 @@ func (w *World) some(q core.FindingFilter, sort core.FindingSort, order core.Ord
 			out = append(out, f)
 		}
 	}
+	return out, nil
+}
+
+// pick is some without the copies: a list of 50,000 is asked for one page.
+func (w *World) pick(q core.FindingFilter, sort core.FindingSort, order core.Order) ([]*finding, error) {
+	if sort == "" {
+		sort, order = core.SortFindingUrgency, core.Descending
+	}
+	if !slices.Contains(core.FindingSorts(), sort) {
+		return nil, core.Invalidf("sort", "Findings cannot be sorted by %q.", core.Visible(string(sort), 40))
+	}
+	out, err := w.matching(q)
+	if err != nil {
+		return nil, err
+	}
+	urgency := map[*finding]int{}
+	if sort == core.SortFindingUrgency {
+		for _, f := range out {
+			urgency[f] = core.Urgency(f.Shown(), f.Priority, f.KEV)
+		}
+	}
 	late := func(f *finding) time.Time {
 		if f.State != core.FindingOpen || f.DueAt.IsZero() {
 			return time.Unix(1<<40, 0)
 		}
 		return f.DueAt
 	}
-	urgency := func(f *finding) int { return core.Urgency(f.Shown(), f.Priority, f.KEV) }
 	compare := func(a, b *finding) int {
 		d := 0
 		switch sort {
 		case core.SortFindingUrgency:
-			d = urgency(a) - urgency(b)
+			d = urgency[a] - urgency[b]
 		case core.SortFindingPriority:
 			d = a.Priority.Rank() - b.Priority.Rank()
 		case core.SortFindingDue:
@@ -121,11 +152,7 @@ func (w *World) some(q core.FindingFilter, sort core.FindingSort, order core.Ord
 		return d
 	}
 	slices.SortFunc(out, compare)
-	list := make([]core.Finding, len(out))
-	for i, f := range out {
-		list[i] = w.is(f)
-	}
-	return list, nil
+	return out, nil
 }
 
 func (s findings) List(ctx context.Context, p core.Principal, f core.FindingFilter, sort core.FindingSort, order core.Order, pg core.Page) (core.List[core.Finding], error) {
@@ -137,11 +164,12 @@ func (s findings) List(ctx context.Context, p core.Principal, f core.FindingFilt
 	if err := p.Require(core.RoleViewer); err != nil {
 		return core.List[core.Finding]{}, err
 	}
-	list, err := w.some(f, sort, order)
+	found, err := w.pick(f, sort, order)
 	if err != nil {
 		return core.List[core.Finding]{}, err
 	}
-	return page("f"+string(sort), list, pg)
+	list, err := page("f"+string(sort), found, pg)
+	return core.List[core.Finding]{Items: w.all(list.Items), Next: list.Next}, err
 }
 
 // tally adds a finding to the numbers of a group.
@@ -358,7 +386,7 @@ func (s findings) Count(ctx context.Context, p core.Principal, f core.FindingFil
 }
 
 func (w *World) total(f core.FindingFilter) (core.FindingTotal, error) {
-	list, err := w.some(f, "", core.Ascending)
+	list, err := w.matching(f)
 	return core.FindingTotal{N: min(len(list), core.MaxTotal), More: len(list) > core.MaxTotal}, err
 }
 
@@ -406,12 +434,12 @@ func (s findings) Neighbours(ctx context.Context, p core.Principal, id string, f
 	if err := p.Require(core.RoleViewer); err != nil {
 		return core.Neighbours{}, err
 	}
-	list, err := w.some(f, sort, order)
+	list, err := w.pick(f, sort, order)
 	if err != nil {
 		return core.Neighbours{}, err
 	}
 	out := core.Neighbours{Total: core.FindingTotal{N: len(list)}}
-	if i := slices.IndexFunc(list, func(x core.Finding) bool { return x.ID == id }); i >= 0 {
+	if i := slices.IndexFunc(list, func(x *finding) bool { return x.ID == id }); i >= 0 {
 		out.Position = i + 1
 		if i > 0 {
 			out.Previous = list[i-1].ID

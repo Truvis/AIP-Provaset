@@ -165,7 +165,7 @@ func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnsw
 	sortForWork(list.Items)
 	for _, x := range list.Items[:min(len(list.Items), searchCVE)] {
 		h := newHost(x.Machine.Name, "/findings/"+x.ID)
-		row := findingRow{Finding: x, Name: &h, System: x.OS, Versions: Versions{Installed: Version{Same: core.Visible(x.InstalledVersion, 120)}}, Due: newDue(r.Now, x)}
+		row := findingRow{Finding: x, Now: r.Now, Name: &h, System: x.OS, Versions: Versions{Installed: Version{Same: core.Visible(x.InstalledVersion, 120)}}, Due: newDue(r.Now, x)}
 		if x.Kind == core.AccessWeb {
 			row.System = "web address"
 		}
@@ -328,7 +328,7 @@ func (s *Server) searchText(ctx context.Context, r *Request, page *wordSearchPag
 		sortForWork(list.Items)
 		for _, f := range list.Items[:min(len(list.Items), 6)] {
 			h := newHost(f.Machine.Name, "/findings/"+f.ID)
-			page.Findings = append(page.Findings, findingRow{Finding: f, Name: &h, Versions: Versions{Installed: Version{Same: core.Visible(f.InstalledVersion, 120)}}, Due: newDue(r.Now, f)})
+			page.Findings = append(page.Findings, findingRow{Finding: f, Now: r.Now, Name: &h, Versions: Versions{Installed: Version{Same: core.Visible(f.InstalledVersion, 120)}}, Due: newDue(r.Now, f)})
 		}
 		add(total.N, total.More, "finding", "findings")
 		page.AllFound, page.AllText = address("/findings", url.Values{"q": {text}}), "All "+count(total.N, "finding", "findings")

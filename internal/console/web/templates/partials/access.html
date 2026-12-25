@@ -22,10 +22,10 @@
 {{- else if eq $c "key"}}{{if $row.CredentialName}}{{visible $row.CredentialName 60}}{{else}}{{template "none"}}{{end}}
 {{- else if eq $c "importance"}}{{importance $row.Importance}}
 {{- else if eq $c "internet"}}{{internet $row.Internet}}
-{{- else if eq $c "added"}}{{longday $row.CreatedAt}}
+{{- else if eq $c "added"}}{{day $row.Now $row.CreatedAt}}
 {{- else if eq $c "next"}}{{if $row.Next}}{{$row.Next}}{{else}}<span class="quiet">In no schedule</span>{{end}}{{end}}</td>{{end}}
 
-{{define "tags"}}{{if .}}{{range $i, $t := .}}{{if $i}}, {{end}}{{visible $t 60}}{{end}}{{else}}{{template "none"}}{{end}}{{end}}
+{{define "tags"}}{{if .}}{{range $i, $t := .}}{{if $i}}, {{end}}{{visible $t 40}}{{end}}{{else}}{{template "none"}}{{end}}{{end}}
 
 {{/* A stored key as one of several: []KeyChoice. The page writes the .opts around it. */}}
 {{define "key-choices"}}{{range .}}<div class="opt"><label><input type="radio" name="key" value="{{.ID}}"{{if .On}} checked{{end}}><span><b>{{visible .Name 100}}</b> <span class="end">{{count .Machines "machine" "machines"}}</span><span class="d">{{template "fp" (fingerprint .Fingerprint)}}</span></span></label></div>{{end}}{{end}}
@@ -39,7 +39,7 @@
 {{/* The head of every part of a machine: *machinePage and the message of the last action. */}}
 {{define "machine-head"}}{{$flash := index . 1}}{{with index . 0}}<div class="head-bar">{{template "crumb" .Bar}}<div class="actions">{{if and .CanLogin (not .CanCheck)}}{{else if .CanLogin}}<form action="/access/check" method="post"><input type="hidden" name="machine" value="{{.ID}}"><button class="btn" type="submit">Check access</button></form>{{end}}{{if .Operator}}<a class="btn" href="/reports/new?type=technical&amp;machine={{.ID}}">{{template "i-file"}}Report</a>{{end}}
 {{- if and .CanLogin (not .CanCheck)}}<form action="/access/check" method="post"><input type="hidden" name="machine" value="{{.ID}}"><button class="btn" type="submit">{{template "i-again"}}Check access again</button></form>{{end}}
-{{- if .Next.Text}}<a class="btn btn-main" href="{{.Next.Href}}">{{.Next.Text}}</a>{{else if .CanCheck}}<form action="/machines/{{.ID}}/check" method="post"><button class="btn btn-main" type="submit">{{template "i-again"}}{{if .LastGoodScanAt.IsZero}}Scan it now{{else}}Check again{{end}}</button></form>{{end}}</div></div>{{template "flash" $flash}}{{with .Working}}{{template "working" .}}{{end}}
+{{- if .Next.Text}}<a class="btn btn-main" href="{{.Next.Href}}">{{.Next.Text}}</a>{{else if .CanCheck}}<form action="/machines/{{.ID}}/check" method="post"><button class="btn btn-main" type="submit">{{template "i-again"}}{{if .LastGoodScanAt.IsZero}}Scan it now{{else}}Check again{{end}}</button></form>{{end}}</div></div>{{template "flash" (beside $flash .Working)}}{{with .Working}}{{template "working" .}}{{end}}
 <div class="f-title" id="title"{{if and .Working .Working.Running}} data-poll{{end}}><h1>{{template "host-plain" .Heading}}</h1><p class="on-host">{{template "on-host" .Facts}}</p></div>
 <p class="answer" id="answer"{{if and .Working .Working.Running}} data-poll{{end}}>{{if not .Shown}}{{template "i-no-read" "attend-i"}}{{else if eq .Shown "nothing"}}{{template "i-check"}}{{else}}{{template "answer-mark" .Shown}}{{end}}<b>{{.Lead}}</b> {{.Answer}}</p>{{template "tabs" .Tabs}}{{end}}{{end}}
 

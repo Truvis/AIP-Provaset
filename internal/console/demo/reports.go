@@ -37,9 +37,9 @@ func (w *World) addSettings() {
 	w.destinations = []core.Destination{
 		{ID: ID("destination", "Operations chat"), Name: "Operations chat", Kind: core.DestinationWebhook, Address: "https://chat.fennmark.example/hooks/provaset", Events: every, Daily: []core.NoticeKind{}, HasSecret: true, Enabled: true, CreatedBy: hale, CreatedAt: begin},
 		{ID: ID("destination", "Mail to operations"), Name: "Mail to operations", Kind: core.DestinationSMTP, Address: "mail.fennmark.example:587", From: "provaset@fennmark.example", Recipients: []string{"ops@fennmark.example"}, Username: "provaset",
-			Events: []core.NoticeKind{core.NoticeNewKEV, core.NoticeScanFailed, core.NoticeHostKeyChanged, core.NoticeContentStale}, Daily: daily, DailyAt: core.TimeOfDay{Hour: 6, Minute: 14}, Zone: "Europe/Berlin", HasSecret: true, Enabled: true, CreatedBy: hale, CreatedAt: begin},
+			Events: []core.NoticeKind{core.NoticeNewKEV, core.NoticeScanFailed, core.NoticeHostKeyChanged, core.NoticeContentStale}, Daily: daily, DailyAt: core.TimeOfDay{Hour: 7}, Zone: "Europe/Berlin", HasSecret: true, Enabled: true, CreatedBy: hale, CreatedAt: begin},
 		{ID: ID("destination", "Mail to management"), Name: "Mail to management", Kind: core.DestinationSMTP, Address: "mail.fennmark.example:587", From: "provaset@fennmark.example", Recipients: []string{"board@fennmark.example"}, Username: "provaset",
-			Events: []core.NoticeKind{core.NoticeNewKEV, core.NoticeReportReady}, Daily: []core.NoticeKind{core.NoticeExceptionEnds}, DailyAt: core.TimeOfDay{Hour: 8}, Zone: "Europe/Berlin", HasSecret: true, Enabled: true, CreatedBy: hale, CreatedAt: begin},
+			Events: []core.NoticeKind{core.NoticeNewKEV, core.NoticeReportReady}, Daily: []core.NoticeKind{core.NoticeExceptionEnds}, DailyAt: core.TimeOfDay{Hour: 7}, Zone: "Europe/Berlin", HasSecret: true, Enabled: true, CreatedBy: hale, CreatedAt: begin},
 	}
 	if w.opts.Size != Usual && w.opts.Size != Large {
 		w.destinations, w.brands = nil, nil
@@ -252,9 +252,14 @@ func (s reports) Download(ctx context.Context, p core.Principal, id string, form
 	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
 		return core.ReportFile{}, err
 	}
-	i, err := find(r.Files, "file of this report", func(f core.ReportFile) bool { return f.Format == format })
-	if err != nil {
-		return core.ReportFile{}, err
+	i := slices.IndexFunc(r.Files, func(f core.ReportFile) bool { return f.Format == format })
+	if i < 0 { // another format is made from the frozen data
+		if r.State != core.ReportReady {
+			return core.ReportFile{}, core.Conflictf("This report has no files.")
+		}
+		d := r.Definition
+		d.Formats = []core.ReportFormat{format}
+		r.Files, i = append(r.Files, w.filesOf(d, r.FinishedAt, r.ID)...), len(r.Files)
 	}
 	fmt.Fprintf(out, "This is sample data. A real console makes the file %s here.\n", r.Files[i].Name)
 	return r.Files[i], nil

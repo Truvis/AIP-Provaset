@@ -1,0 +1,132 @@
+package web
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+
+	"provaset/internal/console/core"
+	"provaset/internal/console/demo"
+)
+
+// The smaller promises of the pages, each of which was broken once.
+
+func inOrder(t *testing.T, text string, words ...string) {
+	t.Helper()
+	at := 0
+	for _, w := range words {
+		i := strings.Index(text[at:], w)
+		if i < 0 {
+			t.Errorf("%q does not follow in\n%.600s", w, text)
+			return
+		}
+		at += i + len(w)
+	}
+}
+
+func TestNewestFirst(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	path := "/findings/" + findingID("CVE-2024-6387", demo.LongName)
+	a := v.post(path, url.Values{"work": {"reported_fixed"}}).has(t, 200, "The changes are saved.")
+	_, history, _ := strings.Cut(a.text(), "What changed")
+	inOrder(t, history, "07:40", "Reported fixed", "05:12", "Checked, no change", "24 Dec, 16:20", "First seen, exposed")
+}
+
+func TestWordsOfAnEmptyList(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	v.get("/findings?tag=payments&owner=Web").has(t, 200, "Nothing matches both filters.", "Take off Owner: Web (3)", "Take off Tag: payments")
+	v.get("/machines?tag=payments&owner=Web").has(t, 200, "No machine matches both filters.", "Take off Owner: Web (3)", "With one filter less, some machines match.")
+}
+
+func TestOneMessageForOneScan(t *testing.T) {
+	v := visit(t, demo.Options{Pace: 1 << 40}, "j.hale")
+	a := v.post("/machines/"+machineOf("web-03")+"/check", nil).has(t, 200, "This machine is being checked now.")
+	if n := strings.Count(a.Body, "Open the scan"); n != 1 {
+		t.Errorf("%d buttons lead to the scan", n)
+	}
+}
+
+func TestMessageBesideWork(t *testing.T) {
+	w := &Working{Running: true, Href: "/scans/x"}
+	if f := beside(&Flash{Lead: "The key is trusted.", Href: "/scans/x", Link: "Open the scan"}, w); f == nil || f.Href != "" || f.Lead == "" {
+		t.Errorf("a message with the same button: %+v", f)
+	}
+	if f := beside(&Flash{Begun: true, Href: "/scans/x"}, w); f != nil {
+		t.Errorf("a message that says the same: %+v", f)
+	}
+	for _, f := range []*Flash{beside(&Flash{Href: "/scans/y"}, w), beside(&Flash{Href: "/scans/x"}, nil), beside(&Flash{Href: "/scans/x"}, &Working{Href: "/scans/x"})} {
+		if f == nil || f.Href == "" {
+			t.Errorf("another message lost its button: %+v", f)
+		}
+	}
+	if beside(nil, w) != nil {
+		t.Error("no message became one")
+	}
+}
+
+func TestNobodyIsAskedForTheOwnerThatIsNotThere(t *testing.T) {
+	for n, want := range map[int]string{0: "None of them has an owner now.", 1: "1 of them has an owner now. It is replaced.", 3: "3 of them have an owner now. It is replaced."} {
+		if got := ownedNow(n); got != want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+}
+
+func TestRecoveryCodeHasItsOwnWords(t *testing.T) {
+	v := visit(t, demo.Options{}, "")
+	v.post("/login", url.Values{"name": {"j.hale"}, "pw": {demo.Password}})
+	v.post("/login/code", url.Values{"rec": {"wrong"}}).has(t, 400, "This is none of the recovery codes that are left.").hasNot(t, "the clock of your phone")
+	v.post("/login/code", url.Values{"otp": {"111111"}}).has(t, 400, "the clock of your phone")
+}
+
+func TestCommandsShowEverything(t *testing.T) {
+	c := newCommand("echo 'a\u202eb\x1b[31m'\nsudo true")
+	text := ""
+	for _, p := range c.Parts {
+		text += p.Text
+	}
+	if text != "echo 'a[U+202E]b[U+001B][31m'\nsudo true" {
+		t.Errorf("%q", text)
+	}
+}
+
+func TestTitlesKeepTheDotsOfACut(t *testing.T) {
+	for text, want := range map[string]string{"A flaw.": "A flaw", "the old ones and any...": "the old ones and any...", "No stop": "No stop"} {
+		if got := title(text, 0); got != want {
+			t.Errorf("%q became %q", text, got)
+		}
+	}
+}
+
+func TestWhatWasRefused(t *testing.T) {
+	for route, want := range map[string]string{"POST /host-keys/{id}/approve-changed": "Trust the new host key of a machine", "GET /settings/audit": "The audit log", "POST /exceptions": "A change of the exceptions",
+		"PATCH /api/v1/findings": "The API", "POST /settings/users": "A change of the users", "GET /nothing": "A page"} {
+		if got := askedFor(route); got != want {
+			t.Errorf("%s is called %q, want %q", route, got, want)
+		}
+	}
+	visit(t, demo.Options{}, "m.okafor").get("/settings/audit").has(t, 200, "Trust the new host key of a machine", "Needs the role admin. POST /host-keys/{id}/approve-changed")
+}
+
+func TestApprovedKeyWaitsForTheScan(t *testing.T) {
+	m := core.Machine{Kind: core.AccessSSH, Enabled: true, HostKey: core.HostKeyApproved, CredentialID: "x", LastGoodScanAt: demo.Now.AddDate(0, 0, -9), LastError: "the host key changed", Access: core.AccessState{ErrorKind: core.ErrorHostKey}}
+	if got := accessMark(m).Text; got != "Next scan waits" {
+		t.Errorf("an approved key: %q", got)
+	}
+	m.HostKey = core.HostKeyWaiting
+	if got := accessMark(m).Text; got != "Host key waits" {
+		t.Errorf("a new key: %q", got)
+	}
+}
+
+// A report has more formats than files: the others are made from its data.
+func TestEveryFormatOfAReport(t *testing.T) {
+	v := visit(t, demo.Options{}, "l.costa")
+	path := reportNamed("Fixes by owner", "2026-12-21", "Web")
+	v.get(path).has(t, 200, "Other files can be made from the same data")
+	for _, f := range []string{"html", "pdf", "xlsx", "csv", "json"} {
+		if a := v.get(path + "/files/" + f); a.Status != 200 {
+			t.Errorf("%s: status %d", f, a.Status)
+		}
+	}
+}

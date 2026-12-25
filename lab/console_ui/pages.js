@@ -111,6 +111,7 @@ const CHANGES = [
   { name: "findings-confirm-all", design: "findings-confirm-all.html", open: "size=500&as=j.hale", path: "/findings/selection?state=open&state=accepted" },
   { name: "exception-new", design: "exception-new.html", steps: except() },
   { name: "exception-error", design: "exception-error.html", status: 400, steps: except("", { why: "", until: "" }) },
+  { name: "exception-new-wide", design: "exception-new-wide.html", steps: except("", null, ["[name=scope][value=tag]"]) },
   { name: "exception-new-blank", design: "exception-new-blank.html", path: "/exceptions/new" },
   { name: "filter-save", design: "filter-save.html", path: "/findings/save-filter?owner=Data&kev=true&state=open" },
   { name: "error-not-found", design: "error-not-found.html", path: "/nothing/here", status: 404 },

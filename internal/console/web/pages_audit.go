@@ -66,8 +66,9 @@ func (s *Server) auditRow(e core.AuditEntry) auditRow {
 	if e.Outcome != core.OutcomeOK {
 		x.State.Icon, x.State.Kind = "alert", "attend"
 	}
-	if e.Object.Kind == "route" && x.Object == "" {
-		x.Object = core.Visible(e.Object.ID, 100)
+	if e.Object.Kind == "route" {
+		route := cmp.Or(e.Object.Name, e.Object.ID)
+		x.Object, x.Details = askedFor(route), strings.TrimPrefix(x.Details+". "+core.Visible(route, 100), ". ")
 	}
 	if to := auditObjects[e.Object.Kind]; to != "" && core.ValidID(e.Object.ID) && !strings.HasSuffix(string(e.Action), "delete") {
 		x.ObjectHref = to + e.Object.ID
@@ -82,6 +83,25 @@ func (s *Server) auditRow(e core.AuditEntry) auditRow {
 		x.Object = "Open it"
 	}
 	return x
+}
+
+// askedFor says in words what a refused request was for. route is a line of
+// the route table: "POST /host-keys/{id}/approve-changed".
+func askedFor(route string) string {
+	if words, ok := proofWords[route]; ok && !strings.Contains(words[0], "{") {
+		return words[0]
+	}
+	method, path, _ := strings.Cut(route, " ")
+	place := placeOf(path)
+	switch {
+	case strings.HasPrefix(path, "/api/"):
+		return "The API"
+	case place == "":
+		return "A page"
+	case method == "GET":
+		return sentence(place)
+	}
+	return "A change of " + place
 }
 
 // auditDetails writes the details of an entry in words.

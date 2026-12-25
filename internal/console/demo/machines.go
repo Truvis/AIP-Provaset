@@ -1035,7 +1035,7 @@ func (w *World) addKey(p core.Principal, name string, generated, passphrase bool
 	}
 	name = strings.TrimSpace(name)
 	switch {
-	case name == "" || len([]rune(name)) > core.MaxMachineName:
+	case name == "" || len([]rune(name)) > core.MaxMachineName || core.Visible(name, 0) != name:
 		return core.Credential{}, core.Invalidf("name", "A key needs a name with at most %d characters.", core.MaxMachineName)
 	case slices.ContainsFunc(w.credentials, func(c core.Credential) bool { return fold(c.Name, name) == 0 }):
 		return core.Credential{}, core.Invalidf("name", "Another key has the name %s.", name)

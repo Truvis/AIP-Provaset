@@ -16,6 +16,10 @@ import (
 // The words belong to the console. Names of machines and other text from
 // outside may be in them: it is escaped like all text, and shortened.
 type Flash struct {
+	// Begun is set when all it says is that work has begun. A page that shows
+	// the work itself leaves the message out.
+	Begun bool `json:",omitempty"`
+
 	// Lead is the strong first sentence, Text what follows.
 	Lead string `json:"l"`
 	Text string `json:"t,omitempty"`
@@ -70,3 +74,17 @@ func readFlash(w http.ResponseWriter, r *Request) *Flash {
 // activity of the person. The header can only make a session shorter, so it
 // needs no protection.
 func live(r *Request) bool { return r.Method == http.MethodGet && r.Header.Get("Provaset-Live") != "" }
+
+// beside is the message of the last action above one about work that goes on.
+// It does not say the same again, and has no second button to the same page.
+func beside(f *Flash, w *Working) *Flash {
+	if f == nil || w == nil || !w.Running || f.Href != w.Href {
+		return f
+	}
+	if f.Begun {
+		return nil
+	}
+	out := *f
+	out.Href, out.Link = "", ""
+	return &out
+}

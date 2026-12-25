@@ -158,11 +158,11 @@ func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 	if page.None {
 		return s.Render(w, r, http.StatusOK, "overview-none", "Overview", page)
 	}
-	page.issues(now, o)
+	page.issues(r.Principal, now, o)
 	by := r.URL.Query().Get("by")
 	switch {
 	case len(marks) <= namedMachines:
-		page.Named = named(now, o, marks)
+		page.Named = named(r.Principal, now, o, marks)
 	case len(marks) > estateMachines || page.HasVersions:
 		page.Fleet = newFleet(marks, by)
 	default:
@@ -238,9 +238,9 @@ func sinceDay(now, t time.Time) string {
 	return longDay(t)
 }
 
-func (p *overviewPage) issues(now time.Time, o core.Overview) {
+func (p *overviewPage) issues(who core.Principal, now time.Time, o core.Overview) {
 	for _, x := range o.Issues {
-		row := issueRow{Host: newHost(x.Machine.Name, "/machines/"+x.Machine.ID), Cause: core.TroubleLabel(x.Trouble), Say: whatHappened(now, x), LastGood: "Never", Next: Segment{Text: core.NextStepLabel(x.Trouble), Href: nextStepHref(x)}}
+		row := issueRow{Host: newHost(x.Machine.Name, "/machines/"+x.Machine.ID), Cause: core.TroubleLabel(x.Trouble), Say: whatHappened(now, x), LastGood: "Never", Next: nextFor(who, x)}
 		if !x.LastGoodScanAt.IsZero() {
 			row.LastGood = day(now, x.LastGoodScanAt) + ", " + ago(now, x.LastGoodScanAt)
 		}
@@ -294,6 +294,9 @@ func contentFacts(now time.Time, c core.ContentStatus) []Pair {
 			reviewed.Text += ". Version data: batch review by " + core.Visible(c.Rows.ApprovedBy, 100)
 		}
 	}
+	if k := n - c.Reviewed; k > 0 {
+		reviewed.Sub, reviewed.SubHref = plural(k, "Findings of the other one", "Findings of the other %s"), "/findings?reviewed=false"
+	}
 	return []Pair{{Name: "Version in use", Text: num(c.Info.ContentVersion)}, {Name: "Signed", Text: sinceDay(now, c.Info.GeneratedAt) + ", " + c.Info.GeneratedAt.UTC().Format("15:04") + " UTC"}, valid, {Name: "Detections", Text: loaded}, reviewed}
 }
 
@@ -336,7 +339,7 @@ func foundIn(m core.MachineMark) string {
 	return "Every check ran, and nothing is open."
 }
 
-func named(now time.Time, o core.Overview, marks []core.MachineMark) []namedMachine {
+func named(who core.Principal, now time.Time, o core.Overview, marks []core.MachineMark) []namedMachine {
 	issues := map[string]core.MachineIssue{}
 	for _, x := range o.Issues {
 		issues[x.Machine.ID] = x
@@ -347,7 +350,7 @@ func named(now time.Time, o core.Overview, marks []core.MachineMark) []namedMach
 		findings := "/findings?machine=" + m.Machine.ID
 		if issue, ok := issues[m.Machine.ID]; ok {
 			x.System, x.Found = core.Visible(issue.OS, 60), whatHappened(now, issue)
-			x.Next = Segment{Text: core.NextStepLabel(issue.Trouble), Href: nextStepHref(issue)}
+			x.Next = nextFor(who, issue)
 			if n := map[core.SetupStep]int{core.StepCredential: 2, core.StepHostKey: 3, core.StepCheck: 4, core.StepScan: 5}[issue.Step]; n > 0 {
 				x.Step = fmt.Sprintf("Step %d of 5", n)
 			}
@@ -586,7 +589,12 @@ func (s *Server) trend(ctx context.Context, r *Request, page *overviewPage) erro
 	c.Points = strings.Join(line, " ")
 	first, last := points[0], points[n-1]
 	c.LastX, c.LastY, c.LastN = "100%", percent(y(last.Total(), top)), num(last.Total())
-	c.LowText, c.LowY = num(last.Machines-last.Checked)+" of "+num(last.Machines), percent(y(last.Machines-last.Checked, low))
+	// The text is as wide as the last few columns and stands above all of them.
+	near := 0
+	for _, p := range points[max(0, n-1-n/10):] {
+		near = max(near, p.Machines-p.Checked)
+	}
+	c.LowText, c.LowY = num(last.Machines-last.Checked)+" of "+num(last.Machines), percent(y(near, low))
 	begin, end := first.Day.Time().Format("2 January"), last.Day.Time().Format("2 January")
 	c.Label = fmt.Sprintf("Exposed findings per day, %s to %s: from %s to %s, highest %s", begin, end, num(first.Total()), num(last.Total()), num(highest))
 	c.LowLabel = fmt.Sprintf("Machines not checked per day: %s of %s on %s, %s of %s on %s", num(first.Machines-first.Checked), num(first.Machines), begin, num(last.Machines-last.Checked), num(last.Machines), end)

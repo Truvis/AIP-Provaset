@@ -62,6 +62,10 @@ func ShownVerdict(v model.Verdict, o Origin) model.Verdict {
 	return v
 }
 
+// byUrgency is ShownVerdicts for Urgency, which is asked for every finding of
+// a list.
+var byUrgency = ShownVerdicts()
+
 // ShownVerdicts are the verdicts that an open finding can show, the most
 // urgent first.
 func ShownVerdicts() []model.Verdict {
@@ -224,12 +228,11 @@ func (f Finding) Shown() model.Verdict { return ShownVerdict(f.Verdict, f.Origin
 // higher number is more urgent. The store keeps the value in a column, so a list can
 // be sorted without computing it.
 func Urgency(v model.Verdict, priority model.Level, kev bool) int {
-	verdicts := ShownVerdicts()
-	i := slices.Index(verdicts, v)
+	i := slices.Index(byUrgency, v)
 	if i < 0 {
 		return 0
 	}
-	n := (len(verdicts) - i) * 10
+	n := (len(byUrgency) - i) * 10
 	n += max(priority.Rank(), 0)
 	if kev && v != model.VerdictAffectedNotExposed {
 		n += 100

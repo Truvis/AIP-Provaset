@@ -74,6 +74,8 @@ const MACHINES = [
   { name: "machine-settings", design: "machine-settings.html", steps: machine(LONG, "/edit") },
   { name: "machine-settings-saved", design: "machine-settings-saved.html", steps: async (tab, base) => { await machine(LONG, "/edit")(tab, base); await tab.fill("#mnote", "Reads the ledger at night."); await submit(tab, main("Save the changes")); } },
   { name: "machine-settings-refused", status: 400, steps: async (tab, base) => { await machine(LONG, "/edit")(tab, base); await tab.fill("#mname", ""); await tab.fill("#mtags", "x".repeat(70)); await submit(tab, main("Save the changes")); } },
+  { name: "machine-not-checked-settings", design: "machine-not-checked-settings.html", steps: machine("print-gw-02", "/edit") },
+  { name: "machine-reduced-settings", design: "machine-reduced-settings.html", steps: machine("print-gw-01", "/edit") },
   { name: "machine-remove", design: "machine-remove.html", steps: machine(LONG, "/remove") },
   { name: "machine-not-checked", design: "machine-not-checked.html", steps: machine("print-gw-02") },
   { name: "machine-not-checked-access", design: "machine-not-checked-access.html", steps: machine("print-gw-02", "/access") },
@@ -156,6 +158,12 @@ const KEYS = [
   { name: "credentials-empty", design: "credentials-empty.html", least: 80, why: "a key was deleted before", open: "size=none&as=m.okafor", steps: async (tab, base) => { await row("/credentials", "fleet")(tab, base); await submit(tab, main("Delete the key")); } },
   { name: "credential", design: "credential.html", open: ADMIN, steps: row("/credentials", "fleet") },
   { name: "credential-unused", design: "credential-unused.html", open: ADMIN, steps: row("/credentials", "fleet-2025") },
+  // A machine got the key after the page with the button was opened.
+  { name: "credential-delete-refused", design: "credential-delete-refused.html", open: ADMIN, status: 409, steps: async (tab, base) => {
+    await row("/credentials", "fleet")(tab, base);
+    const at = new URL(tab.url()).pathname + "/delete";
+    await Promise.all([tab.waitForEvent("load"), tab.evaluate((to) => { const f = document.createElement("form"); f.method = "post"; f.action = to; document.body.append(f); f.submit(); }, at)]);
+  } },
   { name: "credential-new", design: "credential-new.html", open: ADMIN, path: "/credentials/new" },
   { name: "credential-new-refused", open: ADMIN, status: 400, path: "/credentials/new", steps: (tab) => submit(tab, main("Make the key")) },
   { name: "credential-made", design: "credential-made.html", least: 85, why: "the commands are the ones that were tested", open: ADMIN, path: "/credentials/new", steps: async (tab) => { await tab.fill("#kname", "fleet-2027"); await submit(tab, main("Make the key")); } },

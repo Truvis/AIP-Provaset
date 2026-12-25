@@ -506,7 +506,7 @@ func (s *Server) coveredNow(ctx context.Context, r *Request, page *oneException)
 	}
 	for _, f := range found.Items {
 		h := newHost(f.Machine.Name, "/findings/"+f.ID)
-		page.Rows = append(page.Rows, findingRow{Finding: f, Name: &h, System: f.OS, Versions: newVersions(f.InstalledVersion, f.FixedVersion)})
+		page.Rows = append(page.Rows, findingRow{Finding: f, Now: r.Now, Name: &h, System: f.OS, Versions: newVersions(f.InstalledVersion, f.FixedVersion)})
 	}
 	if page.More = x.Findings - len(page.Rows); page.More > 0 {
 		page.All = coveredList(x)
