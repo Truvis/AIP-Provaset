@@ -1,10 +1,12 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -75,9 +77,10 @@ type part struct {
 	where  conds
 	// index holds every column of the conditions.
 	index string
-	// plain is true when the conditions are about the state alone. A smaller
-	// index in the order of the list is then enough.
-	plain bool
+	// plain is true when the conditions are about the state alone, dated when
+	// they are about the state and closed_at. A smaller index in the order of
+	// the list is then enough.
+	plain, dated bool
 	// empty is true when nothing can match.
 	empty bool
 }
@@ -120,6 +123,9 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 		return name
 	}
 	plain := len(rest.parts) == 0
+	undated := f
+	undated.States, undated.ClosedSince = nil, time.Time{}
+	dated := reflect.ValueOf(undated).IsZero()
 	var out []part
 	if open || accepted || alarm {
 		p := part{index: index("findings_open"), plain: plain, empty: empty}
@@ -145,7 +151,7 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 		out = append(out, p)
 	}
 	if resolved || retired {
-		p := part{index: index("findings_closed"), plain: plain, closed: true, empty: empty}
+		p := part{index: index("findings_closed"), plain: plain, dated: dated, closed: true, empty: empty}
 		p.where.add(closedRows)
 		// The unary plus: with a constant state, SQLite no longer sees that an
 		// index has the rows in the order of the groups, and sorts them.
@@ -312,7 +318,7 @@ type order struct {
 	// key is the sort expression. f.seq makes each order exact.
 	key string
 	// closed is the index with the closed findings in this order, "" when
-	// there is none.
+	// there is none. It also has state and closed_at.
 	closed string
 }
 
@@ -371,7 +377,7 @@ func firstOf(parts []part, o order, after []any, limit int) (string, []any) {
 		from, key := "findings f INDEXED BY "+p.index, o.key
 		tail := " ORDER BY k" + o.collate() + o.direction() + ", f.seq" + o.direction() + " LIMIT ?"
 		switch {
-		case p.closed && p.plain && o.closed != "":
+		case p.closed && p.dated && o.closed != "":
 			from = "findings f INDEXED BY " + o.closed
 		case p.plain && o.sort == core.SortFindingMachine:
 			// One machine after the other, in the order of their names.
@@ -535,22 +541,131 @@ func closedNumbers(p part, f core.FindingFilter, group string) string {
 	return ""
 }
 
-// verdictGroups are the findings of a filter, counted by the group (the
-// detection or the machine), facet and urgency. Counting in two steps takes
-// half the time: the first step has one plain count, and the indexes have the
-// rows in its order.
-func (t *tx) verdictGroups(ctx context.Context, f core.FindingFilter, group string) (string, []any, error) {
+// Findings are grouped by detection or machine in two steps, because a page
+// shows few of many groups: groupPage finds those of the page in their order,
+// and groupDetails what is known about them.
+func (t *tx) groupPage(ctx context.Context, f core.FindingFilter, group string, page core.Page) (core.List[int64], error) {
+	if group == "detection" && aboutMachines(f) && !aboutFacets(f) {
+		return t.detectionPage(ctx, f, page)
+	}
+	from, args, err := t.groupRows(ctx, f, group, "max(f.urgency) AS urgency", "", "")
+	if err != nil {
+		return core.List[int64]{}, err
+	}
+	return paged[int64]{
+		columns: "f." + group, from: from, fromArgs: args, group: "f." + group, name: "urgency", keys: []string{"max(f.urgency)", "sum(f.n)", "f." + group}, desc: true,
+		scan: func(row scanner) (n int64, err error) { return n, row.Scan(&n) },
+	}.page(ctx, t, page)
+}
+
+// detectionPage is groupPage for the detections of some machines. No index has
+// their closed findings in the order of the detections, so they are grouped
+// here and not in SQL (see eachNumber).
+func (t *tx) detectionPage(ctx context.Context, f core.FindingFilter, page core.Page) (core.List[int64], error) {
+	out := core.List[int64]{Items: []int64{}}
+	everywhere := f
+	everywhere.Machines, everywhere.Tags = nil, nil
+	parts, err := t.findingParts(ctx, everywhere)
+	if err != nil {
+		return out, err
+	}
+	var machines conds
+	if len(f.Machines) > 0 {
+		machines.add("m.seq IN ("+machinesByID+")", asJSON{f.Machines})
+	}
+	if len(f.Tags) > 0 {
+		machines.add("m.seq IN ("+machinesByTag+")", asJSON{f.Tags})
+	}
+	type sum struct{ urgency, n, seq int64 }
+	sums := map[int64]sum{}
+	for _, p := range parts {
+		if p.empty {
+			continue
+		}
+		index := map[bool]string{false: "findings_open_machine_detection", true: "findings_closed_machine"}[p.closed]
+		numbers, err := t.countByMachine(ctx, machines, "f.detection * 1000 + f.urgency", "findings f INDEXED BY "+index, "f.machine", p.where)
+		if err != nil {
+			return out, err
+		}
+		for k, n := range numbers {
+			x := sums[k/1000]
+			sums[k/1000] = sum{max(x.urgency, k%1000), x.n + int64(n), k / 1000}
+		}
+	}
+	less := func(a, b sum) int {
+		return -cmp.Or(cmp.Compare(a.urgency, b.urgency), cmp.Compare(a.n, b.n), cmp.Compare(a.seq, b.seq))
+	}
+	order := slices.SortedFunc(maps.Values(sums), less)
+	const name = "urgency by detection"
+	if page.Cursor != "" {
+		keys, err := decodeCursor(page.Cursor, name, 3)
+		if err != nil {
+			return out, err
+		}
+		var after sum
+		for i, dest := range []*int64{&after.urgency, &after.n, &after.seq} {
+			*dest, _ = keys[i].(int64)
+		}
+		first, found := slices.BinarySearchFunc(order, after, less)
+		if found {
+			first++
+		}
+		order = order[first:]
+	}
+	if size := page.Size(); len(order) > size {
+		order = order[:size]
+		last := order[size-1]
+		out.Next = encodeCursor(cursor{name, []any{last.urgency, last.n, last.seq}})
+	}
+	for _, x := range order {
+		out.Items = append(out.Items, x.seq)
+	}
+	return out, nil
+}
+
+// groupDetail is one group. A detection has at most one finding on a machine,
+// so n is a number of machines or of findings.
+type groupDetail struct {
+	seq      int64
+	id, name string
+	n, kev   int
+	priority model.Level
+	verdicts map[model.Verdict]int
+}
+
+func (t *tx) groupDetails(ctx context.Context, f core.FindingFilter, group, name string, page []int64) ([]groupDetail, error) {
+	if len(page) == 0 {
+		return nil, nil
+	}
+	from, args, err := t.groupRows(ctx, f, group, "f.facet", " AND f."+group+" IN "+numberList(page), ", f.facet")
+	if err != nil {
+		return nil, err
+	}
+	out, err := all(ctx, t, func(row scanner) (g groupDetail, err error) {
+		var rank int
+		var v verdictCounts
+		err = row.Scan(append([]any{&g.seq, &g.id, &g.name, &g.kev, &rank, &g.n}, v.dest()...)...)
+		g.priority, g.verdicts = levelOfRank(rank), v.counts()
+		return g, err
+	}, "SELECT f."+group+", g.id, g."+name+", coalesce(sum(f.n) FILTER (WHERE "+kevOfFacet+" = 1), 0), max("+rankOfFacet+"), sum(f.n), "+countVerdicts+
+		" FROM "+from+" JOIN "+group+"s g ON g.seq = f."+group+" GROUP BY f."+group, args...)
+	slices.SortFunc(out, func(a, b groupDetail) int { return slices.Index(page, a.seq) - slices.Index(page, b.seq) })
+	return out, err
+}
+
+// groupRows is a FROM clause with the findings of a filter, counted as n by
+// group and the columns of by, together with column. The indexes have the
+// rows in the order of the group.
+func (t *tx) groupRows(ctx context.Context, f core.FindingFilter, group, column, and, by string) (string, []any, error) {
 	parts, err := t.findingParts(ctx, f)
 	if err != nil {
 		return "", nil, err
 	}
-	columns := "SELECT f." + group + ", f.facet, f.urgency, "
 	var queries []string
 	var args []any
 	for _, p := range parts {
-		if table := closedNumbers(p, f, group); table != "" {
-			queries = append(queries, columns+"f.n FROM "+table+" f"+p.where.where())
-		} else {
+		from, n := closedNumbers(p, f, group)+" f", "sum(f.n)"
+		if from == " f" {
 			index := p.index
 			if index == "findings_open" && aboutMachines(f) {
 				index = "findings_open_" + group
@@ -558,49 +673,40 @@ func (t *tx) verdictGroups(ctx context.Context, f core.FindingFilter, group stri
 			if index == "findings_closed" && aboutMachines(f) {
 				index = "findings_closed_machine"
 			}
-			queries = append(queries, columns+"count(*) AS n FROM findings f INDEXED BY "+index+p.where.where()+" GROUP BY f."+group+", f.facet, f.urgency")
+			from, n = "findings f INDEXED BY "+index, "count(*)"
 		}
+		queries = append(queries, "SELECT f."+group+", "+column+", "+n+" AS n FROM "+from+p.where.where()+and+" GROUP BY f."+group+by)
 		args = append(args, p.where.args...)
 	}
 	return "(" + strings.Join(queries, " UNION ALL ") + ") f", args, nil
 }
 
 func (t *tx) FindingsByDetection(ctx context.Context, f core.FindingFilter, page core.Page) (core.List[core.DetectionGroup], error) {
-	from, args, err := t.verdictGroups(ctx, f, "detection")
+	out := core.List[core.DetectionGroup]{Items: []core.DetectionGroup{}}
+	groups, err := t.groupPage(ctx, f, "detection", page)
 	if err != nil {
-		return core.List[core.DetectionGroup]{}, err
+		return out, err
 	}
-	return paged[core.DetectionGroup]{
-		columns: "(SELECT id FROM detections WHERE seq = f.detection), (SELECT title FROM detections WHERE seq = f.detection), max(" + kevOfFacet + "), max(" + rankOfFacet + "), sum(f.n), " + countVerdicts,
-		from:    from, fromArgs: args, group: "f.detection", name: "urgency", keys: []string{"max(f.urgency)", "sum(f.n)", "f.detection"}, desc: true,
-		scan: func(row scanner) (core.DetectionGroup, error) {
-			var g core.DetectionGroup
-			var rank int
-			var v verdictCounts
-			err := row.Scan(append([]any{&g.DetectionID, &g.Title, &g.KEV, &rank, &g.Machines}, v.dest()...)...)
-			g.Priority, g.Verdicts = levelOfRank(rank), v.counts()
-			return g, err
-		},
-	}.page(ctx, t, page)
+	out.Next = groups.Next
+	details, err := t.groupDetails(ctx, f, "detection", "title", groups.Items)
+	for _, g := range details {
+		out.Items = append(out.Items, core.DetectionGroup{DetectionID: g.id, Title: g.name, KEV: g.kev > 0, Priority: g.priority, Machines: g.n, Verdicts: g.verdicts})
+	}
+	return out, err
 }
 
 func (t *tx) FindingsByMachine(ctx context.Context, f core.FindingFilter, page core.Page) (core.List[core.MachineGroup], error) {
-	from, args, err := t.verdictGroups(ctx, f, "machine")
+	out := core.List[core.MachineGroup]{Items: []core.MachineGroup{}}
+	groups, err := t.groupPage(ctx, f, "machine", page)
 	if err != nil {
-		return core.List[core.MachineGroup]{}, err
+		return out, err
 	}
-	return paged[core.MachineGroup]{
-		columns: "(SELECT id FROM machines WHERE seq = f.machine), (SELECT name FROM machines WHERE seq = f.machine), coalesce(sum(f.n) FILTER (WHERE " + kevOfFacet + " = 1), 0), max(" + rankOfFacet + "), sum(f.n), " + countVerdicts,
-		from:    from, fromArgs: args, group: "f.machine", name: "urgency", keys: []string{"max(f.urgency)", "sum(f.n)", "f.machine"}, desc: true,
-		scan: func(row scanner) (core.MachineGroup, error) {
-			var g core.MachineGroup
-			var rank int
-			var v verdictCounts
-			err := row.Scan(append([]any{&g.Machine.ID, &g.Machine.Name, &g.KEV, &rank, &g.Findings}, v.dest()...)...)
-			g.Priority, g.Verdicts = levelOfRank(rank), v.counts()
-			return g, err
-		},
-	}.page(ctx, t, page)
+	out.Next = groups.Next
+	details, err := t.groupDetails(ctx, f, "machine", "name", groups.Items)
+	for _, g := range details {
+		out.Items = append(out.Items, core.MachineGroup{Machine: core.MachineRef{ID: g.id, Name: g.name}, KEV: g.kev, Findings: g.n, Priority: g.priority, Verdicts: g.verdicts})
+	}
+	return out, err
 }
 
 // FindingsByFix groups open findings by the update that ends them, in the

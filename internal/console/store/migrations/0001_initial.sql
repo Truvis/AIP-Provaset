@@ -315,21 +315,23 @@ CREATE INDEX findings_exception ON findings(exception_id) WHERE exception_id IS 
 -- An open finding is wanted in many orders. There are few of them, so any
 -- order is made by sorting. The closed ones are many: each order that a list
 -- offers has an index, and these cost little, because a closed finding does
--- not change.
+-- not change. Every order ends with seq.
 CREATE INDEX findings_open ON findings(urgency, facet, accepted_until, not_checked, machine, work_state, owner, due_at, fix, fixed_version, detection, package,
     first_seen_at, opened_at, last_seen_at) WHERE state = 'open';
-CREATE INDEX findings_closed ON findings(closed_at, state, facet, not_checked, machine, owner, fix, detection, package, urgency, first_seen_at, opened_at, last_seen_at)
+CREATE INDEX findings_closed ON findings(closed_at, state, detection, package, machine, facet, fix, owner, not_checked, urgency, first_seen_at, opened_at, last_seen_at)
     WHERE state IN ('resolved', 'retired');
-CREATE INDEX findings_closed_urgency ON findings(urgency, state) WHERE state IN ('resolved', 'retired');
-CREATE INDEX findings_closed_priority ON findings(priority_rank, state) WHERE state IN ('resolved', 'retired');
-CREATE INDEX findings_closed_first_seen ON findings(first_seen_at, state) WHERE state IN ('resolved', 'retired');
-CREATE INDEX findings_closed_last_seen ON findings(last_seen_at, state) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_urgency ON findings(urgency, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_priority ON findings(priority_rank, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_first_seen ON findings(first_seen_at, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_last_seen ON findings(last_seen_at, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
 -- Groups and counts, each in the order of its groups, so that nothing is
 -- sorted.
 CREATE INDEX findings_open_facet ON findings(facet, accepted_until) WHERE state = 'open';
 CREATE INDEX findings_open_fix ON findings(fix, machine, detection, fixed_version, urgency, facet, accepted_until, due_at) WHERE state = 'open';
+CREATE INDEX findings_open_package ON findings(package) WHERE state = 'open';
 CREATE INDEX findings_open_detection ON findings(detection, urgency, facet, accepted_until, machine) WHERE state = 'open';
 CREATE INDEX findings_open_machine ON findings(machine, urgency, facet, accepted_until) WHERE state = 'open';
+CREATE INDEX findings_open_machine_detection ON findings(machine, detection, urgency, facet, accepted_until) WHERE state = 'open';
 CREATE INDEX findings_closed_machine ON findings(machine, detection, state, facet, urgency) WHERE state IN ('resolved', 'retired');
 
 -- How many closed findings there are: in all, by machine and by detection.

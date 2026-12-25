@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,27 +69,45 @@ func (t *tx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, fr
 		what  int // begins or closing
 		n     int
 	}
+	// Day, facet and what are one number, because one number to group by is
+	// quicker than three. A verdict is a filter here and not a group:
+	// facet % 72 is the rest.
 	read := func(side int, first, last int64) ([]group, error) {
 		var c conds
-		// A verdict is a filter here and not a group: facet % 72 is the rest.
-		from, day, what, n := "span_days p", "day", "what", "sum(p.n)"
+		from, day, what := "span_days p", "day", "what"
 		fs := facetsOf(f.Verdicts, f.Priorities, f.KEV, nil)
 		if f.Scope.All() {
 			c.add("p.side = ?", side)
-			if fs == nil { // the facet comes before the day in the key
-				fs = allFacets()
-			}
+			// The facet comes before the day in the key, so all are listed that
+			// a span can have. "Reviewed" is not among them.
+			reviewed := false
+			fs = facetsOf(f.Verdicts, f.Priorities, f.KEV, &reviewed)
 		} else {
-			day, what, n = []string{"start_day", "end_day"}[side], []string{"begins", "closing"}[side], "count(*)"
+			day, what = []string{"start_day", "end_day"}[side], []string{"begins", "closing"}[side]
 			from = "finding_spans p INDEXED BY finding_spans_" + []string{"start", "end"}[side]
-			scopeConds(&c, "p.machine", f.Scope)
 		}
 		c.add("p."+day+" BETWEEN ? AND ?", first, last)
 		if fs != nil {
 			c.add("p.facet IN " + numberList(fs))
 		}
-		return all(ctx, t, func(row scanner) (g group, err error) { return g, row.Scan(&g.day, &g.facet, &g.what, &g.n) },
-			"SELECT p."+day+", p.facet % 72, p."+what+", "+n+" FROM "+from+c.where()+" GROUP BY 1, 2, 3", c.args...)
+		number := "p." + day + " * 7200 + p.facet % 72 * 100 + p." + what
+		numbers := map[int64]int{}
+		var err error
+		if f.Scope.All() {
+			// The sum of a row goes into the last eight digits.
+			const digits = 100_000_000
+			err = t.eachNumber(ctx, func(x int64) { numbers[x/digits] += int(x % digits) },
+				fmt.Sprintf("SELECT group_concat((%s) * %d + p.n) FROM %s", number, digits, from)+c.where(), c.args...)
+		} else {
+			var machines conds
+			scopeConds(&machines, "m.seq", f.Scope)
+			numbers, err = t.countByMachine(ctx, machines, number, from, "p.machine", c)
+		}
+		out := make([]group, 0, len(numbers))
+		for k, n := range numbers {
+			out = append(out, group{k / 7200, facet(k % 7200 / 100), int(k % 100), n})
+		}
+		return out, err
 	}
 	lasting, err := read(1, lastDay, lastDay)
 	if err != nil {
@@ -175,6 +195,37 @@ func (t *tx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, fr
 		}
 	}
 	return out, t.trendMachines(ctx, f.Scope, first, last, int64(max(fresh, 1)), out)
+}
+
+// eachNumber calls f for every number of a query that gives texts with
+// numbers and commas. A thousand rows come as one text, which is much quicker
+// than row by row. To group them in SQL means to sort them, and the driver
+// takes a lock for every row that it sorts, which ten readers at once feel.
+func (t *tx) eachNumber(ctx context.Context, f func(int64), query string, args ...any) error {
+	texts, err := all(ctx, t, func(row scanner) (s string, err error) { return s, row.Scan(orEmpty{&s}) }, query, args...)
+	if err != nil {
+		return err
+	}
+	for _, text := range texts {
+		for text != "" {
+			var x string
+			x, text, _ = strings.Cut(text, ",")
+			n, err := strconv.ParseInt(x, 10, 64)
+			if err != nil {
+				return err
+			}
+			f(n)
+		}
+	}
+	return nil
+}
+
+// countByMachine counts how often each number comes up in the rows of some
+// machines.
+func (t *tx) countByMachine(ctx context.Context, machines conds, number, from, column string, c conds) (map[int64]int, error) {
+	out := map[int64]int{}
+	return out, t.eachNumber(ctx, func(n int64) { out[n]++ }, "SELECT (SELECT group_concat("+number+") FROM "+from+c.where()+" AND "+column+" = m.seq) FROM machines m"+machines.where(),
+		append(slices.Clone(c.args), machines.args...)...)
 }
 
 // trendMachines fills the machines of each day and how many of them had a

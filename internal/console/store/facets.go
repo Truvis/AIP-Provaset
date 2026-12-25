@@ -101,14 +101,6 @@ func facetsOf(verdicts []model.Verdict, priorities []model.Level, kev, reviewed 
 	return out
 }
 
-func allFacets() []facet {
-	out := make([]facet, facets)
-	for i := range out {
-		out[i] = facet(i)
-	}
-	return out
-}
-
 // numberList is a list of numbers in SQL. An empty list matches nothing.
 func numberList[T ~int | ~int64](list []T) string {
 	text := make([]string, len(list))

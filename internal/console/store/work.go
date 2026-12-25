@@ -139,9 +139,9 @@ func (t *tx) Search(ctx context.Context, text string) (core.SearchResult, error)
 		return out, err
 	}
 	packages, err := all(ctx, t, func(row scanner) (p core.PackageHit, err error) { return p, row.Scan(&p.Name, &p.Open) },
-		`SELECT p.name, count(*) FROM findings f INDEXED BY findings_open JOIN packages p ON p.seq = f.package WHERE f.state = 'open'
-			AND f.package IN (SELECT seq FROM packages WHERE name LIKE ?1 ESCAPE '\')
-		GROUP BY f.package ORDER BY p.name LIKE ?2 ESCAPE '\' DESC, count(*) DESC, p.name LIMIT ?3`, like, prefix, core.MaxSearchHits+1)
+		`SELECT name, n FROM (SELECT p.name, (SELECT count(*) FROM findings f INDEXED BY findings_open_package WHERE f.package = p.seq AND f.state = 'open') AS n
+			FROM packages p WHERE p.name LIKE ?1 ESCAPE '\') WHERE n > 0
+		ORDER BY name LIKE ?2 ESCAPE '\' DESC, n DESC, name LIMIT ?3`, like, prefix, core.MaxSearchHits+1)
 	if err != nil {
 		return out, err
 	}

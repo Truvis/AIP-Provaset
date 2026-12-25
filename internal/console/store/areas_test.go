@@ -700,24 +700,30 @@ func TestFindings(t *testing.T) {
 		"all states": {core.FindingFilter{States: core.FindingStates()}, func(core.Finding) bool { return true }},
 		"verdicts": {core.FindingFilter{Verdicts: []model.Verdict{model.VerdictExposed, model.VerdictPotential}},
 			func(f core.Finding) bool { return f.Verdict.Actionable() && f.Shown() != core.ExposedByVersion }},
-		"priority":      {core.FindingFilter{Priorities: []model.Level{model.LevelCritical}}, func(f core.Finding) bool { return f.Priority == model.LevelCritical }},
-		"kev":           {core.FindingFilter{KEV: &yes}, func(f core.Finding) bool { return f.KEV }},
-		"not kev":       {core.FindingFilter{KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
-		"reviewed":      {core.FindingFilter{Reviewed: &no}, func(f core.Finding) bool { return !f.Reviewed }},
-		"not checked":   {core.FindingFilter{NotChecked: &yes}, func(f core.Finding) bool { return f.NotChecked }},
-		"machine":       {core.FindingFilter{Machines: []string{db.ID}}, func(f core.Finding) bool { return f.Machine.ID == db.ID }},
-		"two machines":  {core.FindingFilter{Machines: []string{db.ID, web.ID}}, func(core.Finding) bool { return true }},
-		"tag":           {core.FindingFilter{Tags: []string{"web"}}, func(f core.Finding) bool { return f.Machine.ID == web.ID }},
-		"two tags":      {core.FindingFilter{Tags: []string{"web", "prod"}}, func(core.Finding) bool { return true }},
-		"unknown tag":   {core.FindingFilter{Tags: []string{"none"}}, func(core.Finding) bool { return false }},
-		"detection":     {core.FindingFilter{DetectionID: "CVE-2024-0003"}, func(f core.Finding) bool { return f.DetectionID == "CVE-2024-0003" }},
-		"text":          {core.FindingFilter{Query: "2024-001"}, func(f core.Finding) bool { return strings.Contains(f.DetectionID, "2024-001") }},
-		"machine name":  {core.FindingFilter{Query: "DB-0"}, func(f core.Finding) bool { return f.Machine.ID == db.ID }},
-		"odd text":      {core.FindingFilter{Query: "%_"}, func(f core.Finding) bool { return f.Package == "100%_odd" }},
-		"quote":         {core.FindingFilter{Query: "' OR '1'='1"}, func(core.Finding) bool { return false }},
-		"seen lately":   {core.FindingFilter{SeenSince: now.Add(-time.Hour)}, func(f core.Finding) bool { return !f.LastSeenAt.Before(now.Add(-time.Hour)) }},
-		"opened lately": {core.FindingFilter{OpenedSince: now.Add(-109 * time.Hour)}, func(f core.Finding) bool { return !f.OpenedAt.Before(now.Add(-109 * time.Hour)) }},
-		"closed lately": {core.FindingFilter{ClosedSince: now.Add(-120 * time.Hour)}, func(f core.Finding) bool { return !f.ClosedAt.Before(now.Add(-120 * time.Hour)) }},
+		"priority":     {core.FindingFilter{Priorities: []model.Level{model.LevelCritical}}, func(f core.Finding) bool { return f.Priority == model.LevelCritical }},
+		"kev":          {core.FindingFilter{KEV: &yes}, func(f core.Finding) bool { return f.KEV }},
+		"not kev":      {core.FindingFilter{KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
+		"reviewed":     {core.FindingFilter{Reviewed: &no}, func(f core.Finding) bool { return !f.Reviewed }},
+		"not checked":  {core.FindingFilter{NotChecked: &yes}, func(f core.Finding) bool { return f.NotChecked }},
+		"machine":      {core.FindingFilter{Machines: []string{db.ID}}, func(f core.Finding) bool { return f.Machine.ID == db.ID }},
+		"two machines": {core.FindingFilter{Machines: []string{db.ID, web.ID}}, func(core.Finding) bool { return true }},
+		// The same urgency on one and on two machines.
+		"two machines, not kev": {core.FindingFilter{Machines: []string{db.ID, web.ID}, Tags: []string{"prod"}, KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
+		"tag":                   {core.FindingFilter{Tags: []string{"web"}}, func(f core.Finding) bool { return f.Machine.ID == web.ID }},
+		"two tags":              {core.FindingFilter{Tags: []string{"web", "prod"}}, func(core.Finding) bool { return true }},
+		"unknown tag":           {core.FindingFilter{Tags: []string{"none"}}, func(core.Finding) bool { return false }},
+		"detection":             {core.FindingFilter{DetectionID: "CVE-2024-0003"}, func(f core.Finding) bool { return f.DetectionID == "CVE-2024-0003" }},
+		"text":                  {core.FindingFilter{Query: "2024-001"}, func(f core.Finding) bool { return strings.Contains(f.DetectionID, "2024-001") }},
+		"machine name":          {core.FindingFilter{Query: "DB-0"}, func(f core.Finding) bool { return f.Machine.ID == db.ID }},
+		"odd text":              {core.FindingFilter{Query: "%_"}, func(f core.Finding) bool { return f.Package == "100%_odd" }},
+		"quote":                 {core.FindingFilter{Query: "' OR '1'='1"}, func(core.Finding) bool { return false }},
+		"seen lately":           {core.FindingFilter{SeenSince: now.Add(-time.Hour)}, func(f core.Finding) bool { return !f.LastSeenAt.Before(now.Add(-time.Hour)) }},
+		"opened lately":         {core.FindingFilter{OpenedSince: now.Add(-109 * time.Hour)}, func(f core.Finding) bool { return !f.OpenedAt.Before(now.Add(-109 * time.Hour)) }},
+		"closed lately":         {core.FindingFilter{ClosedSince: now.Add(-120 * time.Hour)}, func(f core.Finding) bool { return !f.ClosedAt.Before(now.Add(-120 * time.Hour)) }},
+		"resolved lately": {core.FindingFilter{States: []core.FindingState{core.FindingResolved}, ClosedSince: now.Add(-130 * time.Hour)},
+			func(f core.Finding) bool {
+				return f.State == core.FindingResolved && !f.ClosedAt.Before(now.Add(-130*time.Hour))
+			}},
 		"owner":         {core.FindingFilter{Owners: []string{"DB team"}}, func(f core.Finding) bool { return f.Owner == "db team" }},
 		"two owners":    {core.FindingFilter{Owners: []string{"db team", "web team"}}, func(f core.Finding) bool { return f.Owner != "" }},
 		"no owner":      {core.FindingFilter{NoOwner: true}, func(f core.Finding) bool { return f.Owner == "" }},
@@ -768,8 +774,8 @@ func TestFindings(t *testing.T) {
 				}
 			}
 			for j, sort := range core.FindingSorts() {
-				// Every order with three filters, and one order with the others.
-				if every := name == "everything" || name == "open" || name == "combined"; !every && i%len(core.FindingSorts()) != j {
+				// Every order with four filters, and one order with the others.
+				if every := name == "everything" || name == "open" || name == "combined" || name == "resolved lately"; !every && i%len(core.FindingSorts()) != j {
 					continue
 				}
 				for _, order := range []core.Order{core.Ascending, core.Descending} {
@@ -844,14 +850,36 @@ func TestFindings(t *testing.T) {
 				t.Errorf("%s: counted %v, want %v", name, gotCounts, counts)
 			}
 			gotMachines, gotDetections := map[string]core.MachineGroup{}, map[string]core.DetectionGroup{}
+			// The most urgent group comes first, then the one with more
+			// findings, and none comes twice.
+			urgency := map[string]int{}
+			for _, f := range want {
+				for _, id := range []string{f.Machine.ID, f.DetectionID} {
+					urgency[id] = max(urgency[id], core.Urgency(f.Shown(), f.Priority, f.KEV))
+				}
+			}
+			lastKey := ""
+			follows := func(id string, n int, seen bool) {
+				t.Helper()
+				key := fmt.Sprintf("%05d %05d", urgency[id], n)
+				if seen || lastKey != "" && key > lastKey {
+					t.Errorf("%s: the group %s with %q comes after %q, seen before: %v", name, id, key, lastKey, seen)
+				}
+				lastKey = key
+			}
 			for _, g := range pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.MachineGroup], error) {
 				return r.FindingsByMachine(ctx, tc.f, p)
 			}) {
+				_, seen := gotMachines[g.Machine.ID]
+				follows(g.Machine.ID, g.Findings, seen)
 				gotMachines[g.Machine.ID] = g
 			}
+			lastKey = ""
 			for _, g := range pages(t, s, 4, func(r core.Reader, p core.Page) (core.List[core.DetectionGroup], error) {
 				return r.FindingsByDetection(ctx, tc.f, p)
 			}) {
+				_, seen := gotDetections[g.DetectionID]
+				follows(g.DetectionID, g.Machines, seen)
 				gotDetections[g.DetectionID] = g
 			}
 			same(t, name+": by machine", gotMachines, byMachine)
