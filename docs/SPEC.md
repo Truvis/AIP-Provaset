@@ -454,16 +454,16 @@ provaset content status --state <dir>
 provaset lint  <detection.json>...                 # schema, CEL type-check, lint rules, probe safe-check, embedded tests
 provaset test  <detection.json>...                 # run embedded tests only
 provaset eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
-provaset facts --target <target> [--for <detection.json>...] [ssh options]   # dump collected facts as JSON
+provaset facts --target <target> [--for <detection.json>...] [--facts-dir <dir>] [ssh options]   # dump collected facts as JSON
 provaset scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
             [--strict] [--max-content-age <duration>] [--format json|table] [--all] [--output <file>]
-            [ssh options] [--probe-insecure-tls]
+            [--facts-dir <dir>] [--facts-max-age <duration>] [ssh options] [--probe-insecure-tls]
 provaset run   --config <file>                     # loop: pull on an interval with jitter, scan targets on a schedule, write reports
 
 ssh options: --ssh-key <file> --known-hosts <file> --ssh-insecure-host-key
 ```
 
-Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path` (a mounted filesystem, offline facts only), `ssh://user@host[:port]` (key from `--ssh-key` or agent; host key checked against `--known-hosts`; `--ssh-insecure-host-key` exists for labs and prints a warning), `docker:<container>` (lab use, needs the docker CLI), `http://host[:port]` or `https://` (probes only). `--target` and `--for` may be repeated or take several values. Secrets are never accepted as command-line values; they come from files or environment variables.
+Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path` (a mounted filesystem, offline facts only), `ssh://user@host[:port]` (key from `--ssh-key` or agent; host key checked against `--known-hosts`; `--ssh-insecure-host-key` exists for labs and prints a warning), `docker:<container>` (lab use, needs the docker CLI), `facts:<name>` (the file `<name>.json` in `--facts-dir`, see 8.4), `http://host[:port]` or `https://` (probes only). `--target` and `--for` may be repeated or take several values. Secrets are never accepted as command-line values; they come from files or environment variables.
 
 Several targets are scanned at the same time, at most 4. The report lists them in the order given. A target or a detection that fails never stops the others.
 
@@ -504,6 +504,19 @@ The configuration is one YAML file. `examples/provaset.yaml` is the reference an
 - A failed pull keeps the set that is in use, also one that an earlier process pulled. The failure is logged with the time of the next pull, which is one interval later. A round is skipped, and the log says so, while there is no content or while `max_content_age` refuses it.
 - Each round writes one file to `report.dir`, `report-<UTC start time>.json` or `.txt` for a table, in one step. An existing file is never replaced and nothing is ever deleted.
 - SIGINT and SIGTERM stop the pull or the round in progress. An interrupted round leaves no report. A second signal ends the process at once.
+
+### 8.4 Recorded documents and Windows
+
+`facts:<name>` reads one file that a script on the machine wrote (`internal/document`, `scripts/windows`). Nothing contacts the machine.
+
+- The file is one JSON object of at most 16 MB: `kind` `provaset-facts`, `schema_version` `1.0`, `family` `windows`, `recorder`, `collected_at`, `account` (`administrator`, `standard`, `system`), `through` (`console`, `ssh`), and `answers`: name of a question to `{"state": ..., "value": ...}`. A question that is not in the table of `internal/document/table.go`, a value of another form, an unknown or repeated member: the whole file is refused.
+- States: `ok`; `missing`, which is a fact; `refused` and `failed`, which are unknown. `why` is the type of an error and never its text.
+- A file older than 7 days (`--facts-max-age`), or more than 26 hours in the future, is "not checked": the target has failed, and its findings are neither confirmed nor resolved.
+- `provaset run` refuses these targets.
+
+`internal/windows` decides the flaws of Windows itself, by docs/PLATFORMS.md 2.5. The release follows from the build line, the kind of installation and the display version together, because Windows 11 24H2 and Server 2025 have one build line. A bound below a monthly update that is missing as a whole: `exposed`. A build between two monthly updates on a release with hotpatch: `version_unknown` for everything behind the last quarter update. **No CVE of Windows is `not_affected` today**: test W5 of `docs/WINDOWS_TESTING.md` has to show first when Windows changes its number. The report says in `incomplete` and in `row_data.not_checked` how many CVEs that concerns and why. The three flaws that an update alone does not end (CVE-2013-3900, CVE-2017-8563, CVE-2023-24932) stay `version_unknown`.
+
+Rows about Windows have the form of section 7.1 with `schema_version` `1.2`, `ecosystem` `windows`, and in the header `line` (the first three numbers of the builds) and `months` (monthly build to month). A line is one kind of installation on one architecture: `windows-x64`, `windows-core-x64`, `windows-arm64`, `windows-x86`. `python -m provaforge.cvelist` writes them. **No index can list them yet, and the loader of section 7.1 does not read them.**
 
 ## 9. Pipeline (provaforge)
 

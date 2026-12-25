@@ -14,7 +14,7 @@ What this prototype does not do, and what must be true before anyone relies on i
 
 | Area | Supported | Not supported |
 | --- | --- | --- |
-| Operating systems | Linux distributions that use dpkg, rpm or apk | Windows, macOS, BSD, network devices, hypervisors, mobile |
+| Operating systems | Linux distributions that use dpkg, rpm or apk. A recorded file of a Windows machine is read and its release named, but no flaw of Windows is reported: the content has no rows about it, and nothing has run on Windows (`docs/WINDOWS_TESTING.md`) | Windows as a scan target, macOS, BSD, network devices, hypervisors, mobile |
 | Version data | Distribution package rows (`deb`, `rpm`, `apk`) with native version comparison, and `product` rows for three products: `nginx`, `openssh`, `httpd` | Language ecosystems, container image layers as such, firmware. A release without support is found only when the content lists it |
 | Local facts | The closed catalogue in `docs/AUTHORING.md`: units, listeners, sshd, nginx, key-value files, file metadata, sysctl, processes, product versions, the running kernel and its modules, and named settings of Samba, Grafana, Airflow, Redis, Postfix, Squid, the Apache HTTP Server, Tomcat, ActiveMQ, ImageMagick, PHP, Docker and MongoDB, and every place that runs or can start one of 16 servers | Anything else, among them MariaDB, ProFTPD, HAProxy, BIND, Exim, sudo and Java archives. A missing fact type needs an engine release, not a content release |
 | Remote checks | One kind: an HTTP response header matched by a regular expression | Other protocols, authenticated web checks, crawling, anything that sends a payload |

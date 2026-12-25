@@ -10,6 +10,7 @@ import (
 
 	"provaset/internal/collect"
 	"provaset/internal/content"
+	"provaset/internal/document"
 	"provaset/internal/model"
 	"provaset/internal/report"
 	"provaset/internal/scan"
@@ -127,7 +128,11 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 	if strings.HasPrefix(targets[0], "http://") || strings.HasPrefix(targets[0], "https://") {
 		return 0, usagef("no facts can be collected from an http or https target, it is for probes only")
 	}
-	if _, err := a.checkTargets(targets, scan.CheckTarget, opts.Open); err != nil {
+	check := collect.CheckTarget
+	if document.Understands(targets[0]) {
+		check = scan.CheckTarget
+	}
+	if _, err := a.checkTargets(targets, check, opts.Open); err != nil {
 		return 0, err
 	}
 	var loaded []*model.Detection
