@@ -602,10 +602,12 @@ CREATE TABLE finding_events (
     before          INTEGER REFERENCES snapshots(seq),   -- NULL for the first event of a finding
     after           INTEGER NOT NULL REFERENCES snapshots(seq),
     work_json       TEXT NOT NULL DEFAULT '',          -- {"before", "after"} for work and not_fixed
-    reason          TEXT NOT NULL DEFAULT ''
+    reason          TEXT NOT NULL DEFAULT '',
+    exposed_move    INTEGER NOT NULL DEFAULT 0         -- 1: the finding counts as exposed from here on, -1: not any more
 ) STRICT;
 CREATE INDEX finding_events_finding ON finding_events(finding, seq);
 CREATE INDEX finding_events_at ON finding_events(at, seq);
+CREATE INDEX finding_events_exposed ON finding_events(at, seq) WHERE exposed_move != 0;
 CREATE INDEX finding_events_scan ON finding_events(scan, seq, kind) WHERE scan IS NOT NULL;
 
 -- Periods in which a finding was open and nothing about it changed. They

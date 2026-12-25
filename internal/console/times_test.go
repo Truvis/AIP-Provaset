@@ -80,33 +80,41 @@ func TestTimesOfThePages(t *testing.T) {
 		slices.Sort(took)
 		name := strings.NewReplacer(fix, "{key}", finding, "{id}", machine, "{id}").Replace(p)
 		fmt.Fprintf(&table, "%-50s %8s %8s %8s\n", name, each.Round(time.Millisecond), took[rounds/2].Round(time.Millisecond), took[rounds*95/100].Round(time.Millisecond))
-		if each >= 300*time.Millisecond {
+		limit := 300 * time.Millisecond
+		if strings.HasPrefix(p, "/reports/new") {
+			// The form counts what the report would hold, for two seconds at most.
+			limit = 2500 * time.Millisecond
+		}
+		if each >= limit {
 			t.Errorf("%s needs %s of processor time", name, each)
 		}
 	}
 	t.Logf("%s", table.String())
 }
 
-// onCopyOf starts a console on a copy of a database and signs somebody in.
+// onCopyOf starts a console without content on a copy of a database, "" for a
+// new one, and signs somebody in.
 func onCopyOf(t *testing.T, from string) *client {
 	t.Helper()
 	_, cfg := environment(t)
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	src, err := os.Open(from)
-	if err != nil {
-		t.Fatal(err)
+	if from != "" {
+		src, err := os.Open(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer src.Close()
+		dst, err := os.OpenFile(cfg.DatabaseFile(), os.O_WRONLY|os.O_CREATE, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(dst, src); err != nil {
+			t.Fatal(err)
+		}
+		dst.Close()
 	}
-	defer src.Close()
-	dst, err := os.OpenFile(cfg.DatabaseFile(), os.O_WRONLY|os.O_CREATE, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.Copy(dst, src); err != nil {
-		t.Fatal(err)
-	}
-	dst.Close()
 	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
 	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")

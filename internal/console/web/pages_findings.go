@@ -994,16 +994,16 @@ func texts[T any](list []T, name func(T) string) []string {
 // nothingScanned is the empty state of a console in which no machine was ever
 // checked. nil means that one was.
 func (s *Server) nothingScanned(ctx context.Context, r *Request) (*Empty, error) {
-	marks, err := s.opts.Services.Dashboard.Estate(ctx, r.Principal)
+	machines, err := s.opts.Services.Machines.Health(ctx, r.Principal)
 	if err != nil {
 		return nil, err
 	}
-	if slices.ContainsFunc(marks, func(m core.MachineMark) bool { return !m.LastGoodScanAt.IsZero() }) {
+	if machines.Enabled > machines.NeverScanned {
 		return nil, nil
 	}
 	operator := r.Principal.Roles.Has(core.RoleOperator)
 	out := &Empty{Head: "Findings appear after the first scan."}
-	if len(marks) == 0 {
+	if machines.Enabled == 0 {
 		out.Text = "There is no machine in the list yet. Nothing is scanned before a person has added it and approved its host key."
 		if operator {
 			out.Actions = []Button{{Href: "/machines/new", Text: "Add a machine", Main: true, Icon: "plus"}}
@@ -1027,7 +1027,7 @@ func (s *Server) nothingScanned(ctx context.Context, r *Request) (*Empty, error)
 			needs = append(needs, plural(x.N, "one could not be read", "%s could not be read"))
 		}
 	}
-	out.Text = plural(len(marks), "1 machine waits for a step from you", "%s machines wait for a step from you")
+	out.Text = plural(machines.Enabled, "1 machine waits for a step from you", "%s machines wait for a step from you")
 	if len(needs) > 0 {
 		out.Text += ": " + strings.Join(needs, ", ")
 	}

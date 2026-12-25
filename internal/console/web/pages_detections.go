@@ -316,7 +316,10 @@ func (s *Server) noDetection(ctx context.Context, r *Request, f core.DetectionFi
 	if err != nil {
 		return err
 	}
-	when := "Content " + num(status.Info.ContentVersion) + " is from " + status.Info.GeneratedAt.UTC().Format("2 January, 15:04") + " UTC."
+	when := "There is no content on this console yet."
+	if status.Info.ContentVersion > 0 {
+		when = "Content " + num(status.Info.ContentVersion) + " is from " + status.Info.GeneratedAt.UTC().Format("2 January, 15:04") + " UTC."
+	}
 	if !status.NextPullAt.IsZero() {
 		when += " The next look for new content is " + moment(r.Now, status.NextPullAt) + " UTC."
 	}

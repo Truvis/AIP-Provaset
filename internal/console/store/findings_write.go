@@ -156,8 +156,8 @@ const findingValues = `state, verdict, basis, severity, priority, priority_rank,
 	detection_sha256, opened_at, last_seen_at, last_scan, not_checked, not_checked_reason, closed_at, resolution, reopened,
 	accepted_until, accepted_since, exception_id, work_state, work_at, owner, note, ticket_url, due_at, due_rule, due_days, origin, approved_by, shape, exception, facet`
 const findingValueCount = 40
-const eventValues = "finding, at, kind, cause, scan, content_version, by_actor, before, after, work_json, reason"
-const eventValueCount = 11
+const eventValues = "finding, at, kind, cause, scan, content_version, by_actor, before, after, work_json, reason, exposed_move"
+const eventValueCount = 12
 const spanValues = "finding, machine, episode, episode_at, cause, start_at, end_at, verdict, priority_rank, kev, accepted, start_scan, end_scan, end_reason, begins, closing, start_day, end_day, origin, facet"
 const spanValueCount = 20
 
@@ -633,7 +633,7 @@ func (t *tx) valuesOfEvent(ctx context.Context, finding int64, e *core.FindingEv
 	if e.WorkBefore != nil || e.WorkAfter != nil {
 		work = asJSON{workPair{e.WorkBefore, e.WorkAfter}}
 	}
-	return []any{finding, ms(e.At), string(e.Kind), string(e.Cause), scan, e.ContentVersion, actor(e.By), before, after, work, e.Reason}, scan, nil
+	return []any{finding, ms(e.At), string(e.Kind), string(e.Cause), scan, e.ContentVersion, actor(e.By), before, after, work, e.Reason, e.ExposedMove()}, scan, nil
 }
 
 // spanRow is a span with its number. The scans in it are numbers as text,

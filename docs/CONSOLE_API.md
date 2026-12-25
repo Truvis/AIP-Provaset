@@ -452,6 +452,7 @@ type Findings interface {
 	Neighbours(ctx context.Context, p Principal, id string, f FindingFilter, sort FindingSort, order Order) (Neighbours, error)
 	History(ctx context.Context, p Principal, id string, page Page) (List[FindingEvent], error)
 	Owners(ctx context.Context, p Principal) ([]string, error)
+	UpdateSystems(ctx context.Context, p Principal) ([]Fix, error)
 	Preview(ctx context.Context, p Principal, sel FindingSelection) (SelectionPreview, error)
 	Selected(ctx context.Context, p Principal, sel FindingSelection, page Page) (List[Finding], error)
 	Change(ctx context.Context, p Principal, sel FindingSelection, change WorkChange) (int, error)
@@ -478,6 +479,7 @@ type FindingReader interface {
 	SelectedFindings(ctx context.Context, sel FindingSelection) ([]string, error)
 	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
+	UpdateSystems(ctx context.Context) ([]Fix, error)
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)
 	EarlierFindings(ctx context.Context, machineID string) ([]EarlierFinding, error)
 	FindingsOn(ctx context.Context, machineID string, detectionIDs []string) (map[string]Finding, error)
@@ -1326,20 +1328,24 @@ The table above has the queries. `TestTimesOfThePages` measures the handlers of 
 PROVASET_PAGE_TIMING=/path/to/keep.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
 ```
 
-Its limit of 300 ms is on processor time, which other programs change less than the time on the clock. Results of 25 December 2026, one user, while other programs kept a load of about 18 on the 4 cores, in milliseconds:
+`PROVASET_PAGE_ONLY="/ /fixes"` measures only these pages. The limit of 300 ms is on processor time, which other programs change less than the time on the clock. They do change it: with a load of 24 to 30 on the 4 cores, a page needs about twice the processor time that it needs alone. Results of 25 December 2026 under that load, one user, in milliseconds:
 
 | Page | Processor | 50% | 95% |
 | --- | --- | --- | --- |
-| overview | 120 | 160 | 300 |
-| findings, grouped by detection with their rows | 105 | 98 | 251 |
-| search for "CVE-2024" | 86 | 100 | 152 |
-| machines, 200 on a page | 74 | 75 | 127 |
-| one fix with its machines | 62 | 65 | 102 |
-| findings, grouped by machine | 53 | 54 | 83 |
-| fixes | 30 | 40 | 56 |
-| one finding, opened from a list | 17 | 16 | 57 |
+| overview, load 14 | 387 | 454 | 876 |
+| machine | 232 | 421 | 609 |
+| fixes, load 14 | 207 | 246 | 341 |
+| search for "CVE-2024", load 14 | 202 | 304 | 509 |
+| one fix with its machines | 135 | 339 | 578 |
+| findings, grouped by detection with their rows | 109 | 279 | 541 |
+| machines, 200 on a page | 106 | 208 | 513 |
+| findings, grouped by machine | 70 | 180 | 290 |
+| closed findings | 58 | 99 | 262 |
+| exceptions | 27 | 40 | 168 |
 
-The other pages need less. Ten users at once were not measured for whole pages, only for the queries (section 7.1). A template adds its own time.
+The other pages need less. **On a quiet machine the pages were not measured after they were finished.** So the limit is shown for the processor time of the lists and not for the overview. In this database every machine has 90 open findings of detections, which is many times more than the content of today can make. Ten users at once were not measured for whole pages, only for the queries (section 7.1).
+
+The form of a new report counts what the report would hold, and that is as much work as the report. With half a million findings it takes seconds, so the form waits two seconds at most and then shows the sections without numbers.
 
 **A page never asks the store once for each of its rows.** The first version of the overview needed 413 ms, the one of a fix 259 ms, because they did. `Findings.First` returns the first findings of many groups with one query, and `Machines.Strip` the marks of all machines.
 

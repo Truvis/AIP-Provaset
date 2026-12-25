@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -209,6 +210,30 @@ func TestClosedListQueries(t *testing.T) {
 	if f := get(t, s, func(r core.Reader) (core.Finding, error) { return r.Finding(ctx, early.ID) }); f.ClosedVersion != "1.5" || f.InstalledVersion != "1.0" {
 		t.Errorf("one finding: %q was %q", f.ClosedVersion, f.InstalledVersion)
 	}
+}
+
+// TestUpdateSystems: the filter offers every system with an update that ends
+// something, and no other.
+func TestUpdateSystems(t *testing.T) {
+	s, _ := newStore(t)
+	m := addMachine(t, s, "a")
+	var fs []core.Finding
+	for i, x := range []core.Fix{
+		{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "22.04", Package: "openssh"},
+		{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh"},
+		{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "sudo"},
+		{Kind: core.FixNone, Ecosystem: model.EcosystemRPM, Distro: "rhel", Release: "9", Package: "cups"},
+		{Kind: core.FixUpdate, Ecosystem: model.EcosystemAPK, Distro: "alpine", Release: "3.20", Package: "openssl"},
+	} {
+		f := newFinding(m, fmt.Sprint("CVE-2024-", 1000+i), model.VerdictExposed, model.LevelHigh)
+		f.Fix = x
+		fs = append(fs, f)
+	}
+	last := &fs[len(fs)-1]
+	last.State, last.Status, last.ClosedAt, last.Resolution = core.FindingResolved, core.FindingResolved, now, core.ResolvedFixedVersion
+	save(t, s, fs...)
+	got := get(t, s, func(r core.Reader) ([]core.Fix, error) { return r.UpdateSystems(ctx) })
+	same(t, "systems", got, []core.Fix{{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12"}, {Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "22.04"}})
 }
 
 // TestPlansOfTheExceptions: no page of the exceptions reads every finding there

@@ -135,7 +135,7 @@ func (s dashboard) Estate(ctx context.Context, p core.Principal) ([]core.Machine
 	for _, f := range open {
 		of[f.Machine.ID] = append(of[f.Machine.ID], f)
 	}
-	order := core.ShownVerdicts()
+	order := append(slices.DeleteFunc(core.ShownVerdicts(), func(v model.Verdict) bool { return v == model.VerdictAffectedNotExposed }), model.VerdictAffectedNotExposed)
 	rank := func(v model.Verdict) int { return slices.Index(order, v) }
 	out := []core.MachineMark{}
 	for _, m := range w.machines {
