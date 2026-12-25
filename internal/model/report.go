@@ -300,7 +300,8 @@ type SkippedLine struct {
 }
 
 // NotChecked is an installed package that could not be compared with the row
-// data.
+// data. The names "running kernel" and RunningContainers stand for something that
+// is no package.
 type NotChecked struct {
 	Package string `json:"package"`
 	Reason  string `json:"reason"`
@@ -383,10 +384,17 @@ type TargetReport struct {
 	// RowData is nil for http targets, for targets that were not scanned and
 	// in reports of schema version 1.0.
 	RowData *RowData `json:"row_data,omitempty"`
+	// Containers says which containers were noticed on the target. Nobody
+	// looked into them: when there are some, or when that is not known,
+	// RowData.NotChecked and Incomplete say so. Nil for targets that do not run,
+	// for http targets, for targets that were not scanned and in reports of
+	// older engines.
+	Containers *Containers `json:"containers,omitempty"`
 	// Incomplete says in sentences why the version checks of this target do
 	// not cover everything: no row data for the release, an old copy of it,
-	// a package that could not be compared, a release without support. A
-	// target with an entry here is never a clean one.
+	// a package that could not be compared, a release without support,
+	// containers that were not looked into. A target with an entry here is never
+	// a clean one.
 	Incomplete []string `json:"incomplete,omitempty"`
 	// DetectionsEvaluated is the number of detections that produced a
 	// result on this target.
@@ -409,8 +417,8 @@ type Summary struct {
 
 // ReportSchemaVersion is the schema_version of the reports this engine
 // writes. Version 1.1 added kind, review, exploited and affected to findings,
-// bundles to the content block, and row_data and incomplete to targets. A
-// report of version 1.0 has none of them and is still valid.
+// bundles to the content block, and row_data, containers and incomplete to
+// targets. A report of version 1.0 has none of them and is still valid.
 const ReportSchemaVersion = "1.1"
 
 // reportSchema10 is the version before that.
@@ -455,6 +463,9 @@ func (r *Report) Normalize() {
 		}
 		if t.FactsSummary != nil && t.FactsSummary.Facts == nil {
 			t.FactsSummary.Facts = []string{}
+		}
+		if t.Containers != nil && t.Containers.Engines == nil {
+			t.Containers.Engines = []ContainerEngine{}
 		}
 		if t.RowData != nil && t.RowData.Files == nil {
 			t.RowData.Files = []string{}

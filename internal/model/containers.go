@@ -123,6 +123,17 @@ func (c *Containers) Reason() string {
 	return out
 }
 
+// Gap is the short form of Reason for TargetReport.Incomplete.
+func (c *Containers) Gap() string {
+	switch {
+	case !c.Open():
+		return ""
+	case c.Count == 0:
+		return "it is not known whether containers run here"
+	}
+	return "the software in " + c.Short() + " was not checked"
+}
+
 // Text is Reason as a sentence.
 func (c *Containers) Text() string {
 	s := c.Reason()
