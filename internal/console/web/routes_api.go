@@ -8,7 +8,7 @@ package web
 func (s *Server) apiRoutes() []Route {
 	return []Route{
 		{Method: get, Pattern: "/api/v1/search", Access: viewer},
-		{Method: get, Pattern: "/api/v1/trend", Access: viewer},
+		{Method: get, Pattern: "/api/v1/trend", Access: viewer, Handler: s.apiTrend},
 
 		{Method: get, Pattern: "/api/v1/machines", Access: viewer},
 		{Method: post, Pattern: "/api/v1/machines", Access: operator},
@@ -34,17 +34,17 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/fixes", Access: viewer},
 		{Method: get, Pattern: "/api/v1/fixes/{key}", Access: viewer},
 
-		{Method: get, Pattern: "/api/v1/findings", Access: viewer},
-		{Method: get, Pattern: "/api/v1/findings/counts", Access: viewer},
-		{Method: get, Pattern: "/api/v1/findings/export", Access: viewer},
-		{Method: patch, Pattern: "/api/v1/findings", Access: operator},      // many: owner, target date, note, ticket link, work state
-		{Method: post, Pattern: "/api/v1/findings/check", Access: operator}, // check again
-		{Method: get, Pattern: "/api/v1/findings/{id}", Access: viewer},
-		{Method: patch, Pattern: "/api/v1/findings/{id}", Access: operator},
-		{Method: get, Pattern: "/api/v1/findings/{id}/history", Access: viewer},
+		{Method: get, Pattern: "/api/v1/findings", Access: viewer, Handler: s.apiFindings},
+		{Method: get, Pattern: "/api/v1/findings/counts", Access: viewer, Handler: s.apiFindingCounts},
+		{Method: get, Pattern: "/api/v1/findings/export", Access: viewer, Handler: s.findingExport},
+		{Method: patch, Pattern: "/api/v1/findings", Access: operator, Handler: s.apiFindingsChange},     // many: owner, target date, note, ticket link, work state
+		{Method: post, Pattern: "/api/v1/findings/check", Access: operator, Handler: s.apiFindingsCheck}, // check again
+		{Method: get, Pattern: "/api/v1/findings/{id}", Access: viewer, Handler: s.apiFinding},
+		{Method: patch, Pattern: "/api/v1/findings/{id}", Access: operator, Handler: s.apiFindingChange},
+		{Method: get, Pattern: "/api/v1/findings/{id}/history", Access: viewer, Handler: s.apiFindingHistory},
 
 		{Method: get, Pattern: "/api/v1/exceptions", Access: viewer},
-		{Method: post, Pattern: "/api/v1/exceptions", Access: operator},
+		{Method: post, Pattern: "/api/v1/exceptions", Access: operator, Handler: s.apiExceptionCreate},
 		{Method: post, Pattern: "/api/v1/exceptions/extend", Access: operator},
 		{Method: post, Pattern: "/api/v1/exceptions/revoke", Access: operator},
 		{Method: get, Pattern: "/api/v1/exceptions/{id}", Access: viewer},

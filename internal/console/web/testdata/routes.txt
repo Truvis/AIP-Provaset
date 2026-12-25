@@ -24,6 +24,7 @@ GET    /findings                                     viewer
 GET    /findings/closed                              viewer
 GET    /findings/export                              viewer
 GET    /findings/save-filter                         viewer
+GET    /findings/selection                           operator
 POST   /findings/selection                           operator
 POST   /findings/change                              operator
 POST   /findings/check                               operator
@@ -31,6 +32,7 @@ GET    /findings/{id}                                viewer
 POST   /findings/{id}                                operator
 POST   /findings/{id}/check                          operator
 GET    /exceptions                                   viewer
+GET    /exceptions/new                               operator
 POST   /exceptions                                   operator
 POST   /exceptions/extend                            operator
 POST   /exceptions/revoke                            operator
@@ -45,6 +47,9 @@ POST   /machines/import                              operator body=5242880
 POST   /machines/selection                           operator
 POST   /machines/change                              operator
 GET    /machines/{id}                                viewer
+GET    /machines/{id}/access                         viewer
+GET    /machines/{id}/scans                          viewer
+GET    /machines/{id}/host-key                       viewer
 GET    /machines/{id}/edit                           operator
 POST   /machines/{id}                                operator
 POST   /machines/{id}/delete                         operator
@@ -66,6 +71,7 @@ POST   /credentials/generate                         admin proof
 POST   /credentials/import                           admin proof
 POST   /credentials/{id}/delete                      admin proof
 GET    /scans                                        viewer
+GET    /scans/new                                    operator
 POST   /scans                                        operator
 GET    /scans/{id}                                   viewer
 GET    /scans/{id}/report                            viewer

@@ -48,6 +48,9 @@ type Options struct {
 	// HSTS tells browsers to use HTTPS only. It is for a certificate that
 	// browsers accept: with a self-signed one it would lock users out.
 	HSTS bool
+	// Sample is what every page says of a console that shows invented data. A
+	// real console never sets it.
+	Sample string
 	// Health is asked by /healthz.
 	Health func(ctx context.Context) error
 	// Log gets one line per request. Nil discards them.
@@ -223,6 +226,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, req, &core.Error{Code: core.CodeMethod, Message: "This address does not accept the method of the request."})
 		return
 	}
+	s.recognise(req)
 	s.fail(w, req, core.NotFoundf("There is no page at this address."))
 }
 

@@ -1,0 +1,49 @@
+{{/* One finding in a list: findingRow. */}}
+{{define "finding-row"}}<tr{{if .Here}} class="here"{{end}}{{if .Selected}} aria-selected="true"{{end}}>
+{{- if .Pick}}<td class="c-pick"><label class="pick"><input type="checkbox" name="finding" value="{{.ID}}" data-item data-machines="{{visible .Machine.Name 0}}"{{if .Selected}} checked{{end}}><span class="vh">Select {{visible .DetectionID 60}} on {{visible .Machine.Name 0}}</span></label></td>{{end}}
+{{- if .Name}}<td class="name">{{template "host" .Name}} <span class="quiet">{{visible .System 60}}</span>{{template "unchecked" .}}</td>
+{{- else}}<td class="name"><a class="main" href="{{.Href}}"><span class="clip" title="{{title .Title 0}}"><span class="mono">{{visible .DetectionID 60}}</span> <span class="t">{{title .Title 300}}</span></span></a></td>{{end}}
+{{- $row := .}}{{range .Cells}}{{template "finding-cell" (list $row .)}}{{end}}</tr>{{end}}
+
+{{/* A machine that the last scan could not read: its findings are older than the list. */}}
+{{define "unchecked"}}{{if not .UncheckedSince.IsZero}} <span class="attend">not checked since {{.UncheckedSince.UTC.Format "2 Jan"}}</span>{{end}}{{end}}
+
+{{define "finding-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if $cell.Low}} class="lo"{{end}} data-l="{{$cell.Label}}">
+{{- if eq $c "verdict"}}{{template "verdict" (shown $row.Finding)}}
+{{- else if eq $c "machine"}}{{template "host" $row.On}}{{template "unchecked" $row}}
+{{- else if eq $c "priority"}}{{template "prio" $row.Priority}}
+{{- else if eq $c "severity"}}{{template "prio" $row.Severity}}
+{{- else if eq $c "exploited"}}{{if $row.KEV}}{{template "kev" "Known"}}{{else}}{{template "none"}}{{end}}
+{{- else if eq $c "installed"}}{{if $row.InstalledVersion}}{{template "ver" $row.Versions.Installed}}{{else}}<span class="none">Not read</span>{{end}}
+{{- else if eq $c "fixed"}}{{if $row.FixedVersion}}{{template "ver" $row.Versions.Fixed}}{{else}}<span class="quiet">No vendor data</span>{{end}}
+{{- else if eq $c "owner"}}{{template "owner" $row.Owner}}
+{{- else if eq $c "due"}}{{template "due" $row.Due}}
+{{- else if eq $c "work"}}{{work $row.Work.State}}
+{{- else if eq $c "ticket"}}{{with link $row.Work.TicketURL}}<a href="{{.}}" rel="noreferrer">{{hostof .}}</a>{{else}}{{template "none"}}{{end}}
+{{- else if eq $c "first_seen"}}{{longday $row.FirstSeenAt}}
+{{- else if eq $c "checked"}}{{$row.LastSeenAt.UTC.Format "2 Jan, 15:04"}}{{end}}</td>{{end}}
+
+{{/* One group of the list: findingGroup, and how many columns its head spans. */}}
+{{define "finding-group"}}{{$g := index . 0}}{{$span := index . 1}}{{$pick := index . 2}}{{with $g}}<tbody id="{{.ID}}"><tr class="grp{{if .Shut}} shut{{end}}">
+{{- if $pick}}<td class="c-pick"><label class="pick"><input type="checkbox"{{if .Shut}} name="group" value="{{.Key}}" data-item data-n="{{.N}}"{{else}} data-group{{end}}><span class="vh">Select the {{count .N "finding" "findings"}} of this group</span></label></td>{{end}}<th scope="rowgroup" colspan="{{$span}}"><div class="g-line{{if .Fix}} g-cols{{end}}">
+{{- if .Fix}}<a class="main" href="{{.Href}}">{{if .Fix.Package}}{{visible .Fix.Package 80}}{{else}}{{fixkind .Fix.Kind}}{{end}}</a>{{if .Fix.FixedVersion}}{{template "ver" (version .Fix.FixedVersion)}}{{else}}<span class="quiet">{{if .Fix.Package}}{{fixkind .Fix.Kind}}{{end}}</span>{{end}}<span class="quiet">{{.System}}</span>{{if .KEV}}{{template "kev"}}{{else}}<span></span>{{end}}
+{{- else if .Host}}<a class="main" href="{{.Host.Href}}">{{template "host-plain" .Host}}</a><span class="quiet">{{visible .System 60}}</span>{{if .UncheckedSince.IsZero}}{{if not .CheckedAt.IsZero}}<span class="quiet">Checked {{moment (index $ 3) .CheckedAt}}</span>{{end}}{{else}}<span class="attend">Not checked since {{day (index $ 3) .UncheckedSince}}</span>{{end}}{{if .KEV}}{{template "kev"}}{{end}}
+{{- else}}<strong>{{title .Title 300}}</strong><span class="mono quiet">{{.Code}}</span>{{if .KEV}}{{template "kev"}}{{end}}{{if .Unreviewed}}<span class="quiet">Detection not reviewed</span>{{end}}{{end}}
+{{- $what := .Title}}{{if .Host}}{{$what = .Host.Name}}{{else if .Fix}}{{$what = .Fix.Package}}{{end}}<span class="g-sum">{{range $i, $p := .Parts}}{{if $i}}, {{end}}{{if .Strong}}<b>{{num .N}} {{.Text}}</b>{{else}}{{num .N}} {{.Text}}{{end}}{{end}}{{if .Fix}} <span class="quiet">on {{count .Machines "machine" "machines"}}</span>{{end}}
+{{- if .Shut}}<a class="fold" href="{{.Open}}" aria-expanded="false" aria-label="Show the findings of {{visible $what 100}}">{{template "i-chevron"}}</a>{{else}}<button class="fold" type="button" aria-expanded="true" aria-label="Show or hide the findings of {{visible $what 100}}" hidden>{{template "i-chevron"}}</button>{{end}}</span></div></th></tr>
+{{- range .Rows}}{{template "finding-row" .}}{{end}}
+{{- if and .More (not .Shut)}}<tr class="foot">{{if $pick}}<td class="c-pick"></td>{{end}}<td class="name" colspan="{{$span}}"><a href="{{.MoreHref}}">Show the other {{num .More}}</a></td></tr>{{end}}</tbody>{{end}}{{end}}
+
+{{/* The three parts of a finding that the panel shows too. app.js takes them out of the page by data-part. */}}
+{{define "finding-title"}}<p class="on-host"><span><span class="mono">{{visible .Finding.DetectionID 60}}</span> on <a href="{{.Host.Href}}">{{template "host-text" .Host}}</a></span>{{with .Machine.OS}}<span>{{visible . 60}}</span>{{else}}<span>web address</span>{{end}}<span class="nowrap">{{.Address}}</span>{{end}}
+
+{{define "finding-body"}}<div class="top-box"><p class="answer">{{template "answer-mark" .Shown}}<b>{{if eq .Shown "exposed_by_version"}}Exposed, by version{{else}}{{if or (eq .Shown "resolved") (eq .Shown "retired") (eq .Shown "accepted") (eq .Shown "false_alarm")}}{{if eq .Shown "resolved"}}Resolved{{else if eq .Shown "retired"}}Retired{{else}}{{verdict .Finding.Verdict}}{{end}}{{else}}{{verdict .Shown}}{{end}}{{end}}.</b> {{.Answer}}</p>
+{{- if .Compare}}<div class="fix"><table class="tbl cmp"><colgroup><col class="k"><col><col></colgroup><thead><tr><th scope="col"><span class="vh">What was read</span></th><th scope="col">Before, {{template "compare-time" (index .CompareAt 0)}}</th><th scope="col">After, {{template "compare-time" (index .CompareAt 1)}}</th></tr></thead><tbody>{{range .Compare}}<tr><th scope="row">{{.Name}}</th>{{if .Versions}}<td>{{template "ver" .Versions.Installed}}</td><td>{{template "ver" .Versions.Fixed}}</td>{{else if .Verdicts}}<td>{{template "verdict" .Before}}</td><td>{{template "verdict" .After}}</td>{{else}}<td>{{with .Before}}{{.}}{{else}}<span class="quiet">Not kept</span>{{end}}</td><td>{{.After}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+{{- else if .FixLead}}<div class="fix"><p class="lead">{{if .FixVersion.Same}}{{.FixLead}} {{template "ver" .FixVersion}} or later.{{else}}{{.FixLead}}{{if .FixLink}} <a href="{{.FixLink}}">Add a machine</a>{{end}}{{end}}</p>{{with .FixText}}<p class="quiet">{{range $i, $x := .}}{{if $i}} {{end}}{{.Before}}{{with .Version}}{{template "ver" (version .)}}{{end}}{{if .Href}}<a href="{{.Href}}">{{.Link}}</a>{{end}}{{.After}}{{end}}</p>{{end}}{{with .Command}}{{template "cmd" .}}{{end}}</div>{{end}}</div>
+{{- if .Chain}}{{template "chain" .Chain}}{{end}}{{end}}
+
+{{define "compare-time"}}{{.UTC.Format "2 January, 15:04"}} UTC{{end}}
+
+{{define "finding-checked"}}{{$p := index . 0}}{{$now := index . 1}}{{with $p}}{{if not .Finding.UncheckedSince.IsZero}}<span class="attend">Not checked since {{longday .Finding.UncheckedSince}}</span>{{else if .Finding.NotChecked}}<span class="attend">Not looked at by the last scan{{with .Finding.NotCheckedReason}}: {{visible . 200}}{{end}}</span>{{else if not .Machine.LastGoodScanAt.IsZero}}<span>Checked {{moment $now .Machine.LastGoodScanAt}} UTC</span>{{end}}{{if .Finding.KEV}}{{template "kev"}}{{end}}{{end}}{{end}}
+
+{{define "finding-work"}}<section aria-label="Work" data-part><h2>Work</h2>{{template "kv" .Work}}{{if and .Operator (eq .Finding.State "open")}}<details class="edit"{{if .Form.Refused}} open{{end}}><summary class="btn btn-s">Change</summary><form action="/findings/{{.Finding.ID}}" method="post" novalidate data-keep="finding-{{.Finding.ID}}"><input type="hidden" name="list" value="{{.Query}}">{{range .Edit}}{{template "field" .}}{{end}}<button class="btn btn-main btn-s" type="submit">Save</button></form></details>{{end}}</section>{{end}}

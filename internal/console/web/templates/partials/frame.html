@@ -1,0 +1,14 @@
+{{/* The navigation: []NavEntry. */}}
+{{define "nav"}}<ul>{{range .}}{{if .Sub}}<li class="open"><a href="{{.Href}}">{{.Text}}</a><ul>{{range .Sub}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}{{if .Waiting}}<span class="n{{if .Attend}} attend{{end}}">{{num .Waiting}}</span>{{end}}</a></li>{{end}}</ul></li>{{else}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}</a></li>{{end}}{{end}}</ul>{{end}}
+
+{{/* The state of the data: *Frame with a State. */}}
+{{define "state"}}{{$now := .Now}}{{with .State}}<li>{{template "i-clock"}}{{if .LastScanAt.IsZero}}No scan yet{{else}}{{if .First}}First{{else}}Last{{end}} scan {{moment $now .LastScanAt}} UTC{{end}}</li>
+{{- if .Machines}}{{if .NotChecked}}<li class="attend">{{template "i-no-read"}}<a href="/#not-checked">{{num .NotChecked}} of {{num .Machines}} machines not checked</a></li>{{else}}<li>{{template "i-check"}}All {{num .Machines}} machines checked</li>{{end}}{{end}}
+{{- if not .ContentVersion}}<li class="attend">{{template "i-file"}}<a href="/settings/content">No detection content yet</a></li>
+{{- else if .ContentStale}}<li class="attend">{{template "i-file"}}<a href="/settings/content">Detection content {{.ContentVersion}} is {{age $now .ContentAt}} old</a></li>
+{{- else}}<li class="opt-out">{{template "i-file"}}<a href="/settings/content">Detection content {{.ContentVersion}}, {{age $now .ContentAt}} old</a></li>{{end}}{{end}}{{end}}
+
+{{define "theme"}}<button class="btn btn-icon js-only" type="button" data-theme-next aria-label="Switch between light and dark">{{template "i-dark" "t-l"}}{{template "i-light" "t-d"}}</button>{{end}}
+
+{{/* Signing out is a POST. data-forget takes held text out of the tab. */}}
+{{define "leave"}}<div class="links"><a href="/account">Account</a><form action="/logout" method="post"><button class="act" type="submit" data-forget>Sign out</button></form></div>{{end}}

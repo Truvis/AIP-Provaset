@@ -13,26 +13,30 @@ func (s *Server) findingRoutes() []Route {
 		{Method: get, Pattern: "/fixes", Access: viewer},
 		{Method: get, Pattern: "/fixes/{key}", Access: viewer},
 
-		{Method: get, Pattern: "/findings", Access: viewer},
+		{Method: get, Pattern: "/findings", Access: viewer, Handler: s.findingList},
 		{Method: get, Pattern: "/findings/closed", Access: viewer},
-		{Method: get, Pattern: "/findings/export", Access: viewer},
-		{Method: get, Pattern: "/findings/save-filter", Access: viewer}, // the form for POST /filters
-		{Method: post, Pattern: "/findings/selection", Access: operator},
-		{Method: post, Pattern: "/findings/change", Access: operator}, // owner, target date, note, ticket link, work state
-		{Method: post, Pattern: "/findings/check", Access: operator},  // check again: a scan of their machines
-		{Method: get, Pattern: "/findings/{id}", Access: viewer},
-		{Method: post, Pattern: "/findings/{id}", Access: operator},
-		{Method: post, Pattern: "/findings/{id}/check", Access: operator},
+		{Method: get, Pattern: "/findings/export", Access: viewer, Handler: s.findingExport},
+		{Method: get, Pattern: "/findings/save-filter", Access: viewer, Handler: s.filterNew}, // the form for POST /filters
+		// The page about everything that matches a filter. It has an address,
+		// because a link leads to it.
+		{Method: get, Pattern: "/findings/selection", Access: operator, Handler: s.findingSelectAll},
+		{Method: post, Pattern: "/findings/selection", Access: operator, Handler: s.findingSelection},
+		{Method: post, Pattern: "/findings/change", Access: operator, Handler: s.findingsChange}, // owner, target date, note, ticket link, work state
+		{Method: post, Pattern: "/findings/check", Access: operator, Handler: s.findingsCheck},   // check again: a scan of their machines
+		{Method: get, Pattern: "/findings/{id}", Access: viewer, Handler: s.findingShow},
+		{Method: post, Pattern: "/findings/{id}", Access: operator, Handler: s.findingChange},
+		{Method: post, Pattern: "/findings/{id}/check", Access: operator, Handler: s.findingCheck},
 
 		{Method: get, Pattern: "/exceptions", Access: viewer},
-		{Method: post, Pattern: "/exceptions", Access: operator}, // for a finding, a selection, a tag or all machines
+		{Method: get, Pattern: "/exceptions/new", Access: operator, Handler: s.exceptionNew},
+		{Method: post, Pattern: "/exceptions", Access: operator, Handler: s.exceptionCreate}, // for a finding, a selection, a tag or all machines
 		{Method: post, Pattern: "/exceptions/extend", Access: operator},
 		{Method: post, Pattern: "/exceptions/revoke", Access: operator},
 		{Method: get, Pattern: "/exceptions/{id}", Access: viewer},
 
 		// Every user has filters. Sharing one needs operator, which the service
 		// checks.
-		{Method: post, Pattern: "/filters", Access: viewer},
-		{Method: post, Pattern: "/filters/{id}/delete", Access: viewer},
+		{Method: post, Pattern: "/filters", Access: viewer, Handler: s.filterSave},
+		{Method: post, Pattern: "/filters/{id}/delete", Access: viewer, Handler: s.filterDelete},
 	}
 }

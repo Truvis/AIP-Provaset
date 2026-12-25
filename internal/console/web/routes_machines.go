@@ -13,6 +13,11 @@ func (s *Server) machineRoutes() []Route {
 		{Method: post, Pattern: "/machines/selection", Access: operator}, // says what a bulk action will do, changes nothing
 		{Method: post, Pattern: "/machines/change", Access: operator},
 		{Method: get, Pattern: "/machines/{id}", Access: viewer},
+		// The parts of a machine. Each has its own address, and /edit are the
+		// settings.
+		{Method: get, Pattern: "/machines/{id}/access", Access: viewer},
+		{Method: get, Pattern: "/machines/{id}/scans", Access: viewer},
+		{Method: get, Pattern: "/machines/{id}/host-key", Access: viewer}, // a key that waits or has changed
 		{Method: get, Pattern: "/machines/{id}/edit", Access: operator},
 		{Method: post, Pattern: "/machines/{id}", Access: operator},
 		{Method: post, Pattern: "/machines/{id}/delete", Access: operator},

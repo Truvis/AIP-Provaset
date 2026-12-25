@@ -283,6 +283,20 @@ func (s *Server) admit(r *Request) error {
 	return nil
 }
 
+// recognise finds out who asks for an address that does not exist, so that the
+// page about it has the navigation. It decides nothing and does not keep a
+// session alive.
+func (s *Server) recognise(r *Request) {
+	cookie, err := r.Cookie(SessionCookie)
+	if err != nil || cookie.Value == "" || strings.HasPrefix(r.URL.Path, "/api/") {
+		return
+	}
+	p, err := s.opts.Services.Auth.Session(r.Context(), cookie.Value, r.Client, false)
+	if p, err = check(p, core.KindUser, err); err == nil {
+		r.Principal = p
+	}
+}
+
 // authenticate finds out who asks. A request with an Authorization header is
 // judged by that header alone, and only the API knows tokens.
 func (s *Server) authenticate(r *Request) (core.Principal, error) {
@@ -300,7 +314,7 @@ func (s *Server) authenticate(r *Request) (core.Principal, error) {
 	if err != nil || cookie.Value == "" {
 		return core.Principal{}, signIn
 	}
-	p, err := auth.Session(r.Context(), cookie.Value, r.Client, !r.route.Live)
+	p, err := auth.Session(r.Context(), cookie.Value, r.Client, !r.route.Live && !live(r))
 	return check(p, core.KindUser, err)
 }
 

@@ -1,0 +1,30 @@
+{{/* The filters of a list: FilterForm. They are a form with GET, so a filter lives in the address. */}}
+{{define "filters"}}<details class="filterbox" open><summary>Filters{{with .Tokens}} <span class="quiet">{{len .}} set</span>{{end}}{{template "i-chevron"}}</summary><form class="filters" action="{{.Action}}" method="get" role="search" aria-label="Filter the list"><input type="hidden" name="filter" value="form">{{template "hidden" .Keep}}<div class="fields">
+<div class="f wide"><label for="q">Text</label><input id="q" name="q" type="search" value="{{.Text}}" placeholder="{{.Hint}}"></div>
+{{range .Fields}}{{template "field" .}}{{end}}
+<button class="btn" type="submit">Apply</button></div>
+{{if .Wider}}<details class="wider"{{if .WiderOpen}} open{{end}}><summary>More filters</summary><div class="fields">{{range .Wider}}{{template "field" .}}{{end}}</div></details>{{end}}
+{{- if .Tokens}}<div class="line">{{range .Tokens}}<a class="tok" href="{{.Href}}">{{.Text}}{{template "i-close"}}<span class="vh">remove</span></a>{{end}}<a href="{{.Clear}}">Clear all</a>{{with .Save}}<a href="{{.}}">Save this filter</a>{{end}}</div>{{end}}</form></details>{{end}}
+
+{{/* Saved filters with their numbers: []SavedLink. */}}
+{{define "saved"}}{{with .}}<nav class="saved" aria-label="Saved filters"><span>Saved filters</span>{{range .}}<a href="{{.Href}}"><b>{{num .N}}{{if .More}}+{{end}}</b> {{visible .Name 60}}</a>{{end}}</nav>{{end}}{{end}}
+
+{{/* Export of what is filtered: Export. */}}
+{{define "export"}}<details class="menu"><summary class="btn btn-s">{{template "i-download"}}Export</summary><div class="pop"><p>{{.What}}, as filtered. No limit, one line each.</p><p class="links">{{range .Links}}<a href="{{.Href}}" download>{{.Text}}</a>{{end}}</p></div></details>{{end}}
+
+{{/* Which columns a list shows: Columns. */}}
+{{define "columns"}}<details class="menu"><summary class="btn btn-s">{{template "i-columns"}}Columns</summary><form class="pop" action="{{.Action}}" method="get">{{template "hidden" .Keep}}<fieldset class="choice"><legend>Show</legend>{{range .Choices}}<label class="check"><input type="checkbox" name="columns" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Text}}</label>{{end}}</fieldset><button class="btn btn-s" type="submit">Apply</button></form></details>{{end}}
+
+{{/* Where the page is in the list: Pager. Lists are read with a cursor: there is a next page and a way back to the first. */}}
+{{define "pager"}}<div class="pager"><span>{{if .To}}{{num .From}} to {{num .To}}{{with .Of}} of {{.}}{{end}}.{{end}}{{if not .Next}} End of the list.{{end}}</span>{{if or .First .Next}}<nav aria-label="Pages">{{with .First}}<a href="{{.}}">First page</a>{{end}}{{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}</nav>{{end}}</div>{{end}}
+
+{{/* The actions for a selection: Bulk. */}}
+{{define "bulk"}}<div class="bulk" role="region" aria-label="Actions for the selection"><p data-count aria-live="polite">With the selected {{.Many}}</p><button class="btn btn-text btn-s js-only" type="button" data-clear>Clear</button>{{if .All}}<a href="{{.All}}">{{.AllText}}</a>{{end}}<div class="acts">{{range $i, $a := .Actions}}<button class="btn btn-s{{if not $i}} btn-main{{end}}" type="submit" name="do" value="{{$a.Value}}">{{if eq $a.Value "again"}}{{template "i-again"}}{{end}}{{$a.Text}}</button>{{end}}</div></div>{{end}}
+
+{{define "pick-all"}}<label class="pick"><input type="checkbox" data-all><span class="vh">{{.}}</span></label>{{end}}
+
+{{/* The bar of a detail page: Bar. rel="prev" and rel="next" feed the keys [ and ]. */}}
+{{define "crumb"}}<nav class="crumb" aria-label="Position in the list"><a href="{{.Back}}">{{.BackText}}</a>{{with .Position}}<span>{{.}}</span>{{end}}{{if or .Previous .Next}}<span class="pn">{{if .Previous}}<a rel="prev" href="{{.Previous}}" title="Previous {{.What}}">{{template "i-prev"}}<span class="vh">Previous {{.What}}</span></a>{{else}}<span>{{template "i-prev"}}</span>{{end}}{{if .Next}}<a rel="next" href="{{.Next}}" title="Next {{.What}}">{{template "i-next"}}<span class="vh">Next {{.What}}</span></a>{{else}}<span>{{template "i-next"}}</span>{{end}}</span>{{end}}</nav>{{end}}
+
+{{/* The groups of a table that is sorted: Column. */}}
+{{define "columns-head"}}<colgroup>{{range .}}<col{{with .Class}} class="{{.}}"{{end}}>{{end}}</colgroup><thead><tr>{{range .}}{{if .Pick}}<th scope="col" class="c-pick">{{template "pick-all" "Select everything on this page"}}</th>{{else}}<th scope="col"{{with .Cell}} class="{{.}}"{{end}}{{with .Sorted}} aria-sort="{{.}}"{{end}}>{{if .Sort}}<a class="sort" href="{{.Sort}}">{{.Text}}{{if eq .Sorted "ascending"}}{{template "i-up"}}{{else if eq .Sorted "descending"}}{{template "i-down"}}{{end}}</a>{{else}}{{.Text}}{{end}}</th>{{end}}{{end}}</tr></thead>{{end}}

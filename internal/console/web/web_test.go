@@ -99,7 +99,8 @@ type fixture struct {
 // served is what the handlers of the tests answer.
 const served = "served"
 
-// newServer builds a server in which every route has a handler.
+// newServer builds a server in which every route has a handler that only says
+// that the request was admitted.
 func newServer(t testing.TB, change func(*Options)) *fixture {
 	t.Helper()
 	f := &fixture{auth: &fakeAuth{}, setup: &fakeSetup{}, audit: &fakeAudit{}, log: &bytes.Buffer{}}
@@ -110,7 +111,7 @@ func newServer(t testing.TB, change func(*Options)) *fixture {
 		Log: slog.New(slog.NewTextHandler(f.log, nil)), Now: func() time.Time { return now },
 		override: func(routes []Route) []Route {
 			for i := range routes {
-				if routes[i].Handler == nil {
+				if routes[i].Access.String() != "always" { // the pages have tests of their own
 					routes[i].Handler = func(w http.ResponseWriter, r *Request) error {
 						if _, err := io.Copy(io.Discard, r.Body); err != nil {
 							return err

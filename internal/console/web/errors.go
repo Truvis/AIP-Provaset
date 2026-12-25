@@ -84,7 +84,11 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 		SeeOther(w, r, to)
 		return
 	}
-	if err := s.Render(w, r, status, "error", e.Message, ErrorPage{Status: status, Code: e.Code, Message: e.Message}); err != nil {
+	page := ErrorPage{Status: status, Code: e.Code, Message: e.Message}
+	if r.Method == http.MethodGet && (e.Code == core.CodeInternal || e.Code == core.CodeUnavailable || e.Code == core.CodeTooMany) {
+		page.Again = r.URL.RequestURI()
+	}
+	if err := s.Render(w, r, status, "error", "Error", page); err != nil {
 		s.log.Error("the error page could not be made", "request", r.ID, "error", err)
 		http.Error(w, "Something went wrong inside the console.", http.StatusInternalServerError)
 	}
