@@ -332,4 +332,4 @@ The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds
 
 `python -m provaforge.cvelist rows ARCHIVE DIRECTORY --feed-time TIME` reads one archive of the whole CVE List and writes rows files for 16 releases of Windows and nine network and virtualisation systems, with a summary that names everything it could not read. `python -m provaforge.cvelist gate OLD NEW` says why new files must not replace older ones without a person.
 
-This is not a part of `provaforge bundle`. The owner has not decided whether data about Windows may be used (`docs/PLATFORMS.md` 1.4, question 1), so the command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.
+This is not a part of `provaforge bundle`, and no release takes these files yet. The command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.

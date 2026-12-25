@@ -33,15 +33,16 @@ HIDDEN = 0.01  # changes after which a host is no longer told something
 def check_directory(directory: Path) -> Path:
     """Refuse a place from which a scanner or a release could take the files.
 
-    Whether data about Windows may be used is not decided. Until then no file of
-    this package may lie in content/ or beside an index, a test index included.
+    No release takes these files yet. Until one does, with its gate and the
+    approval of a person, none may lie in content/ or beside an index, a test
+    index included.
     """
     directory = Path(directory).resolve()
     if "content" in directory.parts:
-        raise PipelineError(f"{directory} is a content directory: rows of the CVE List are for work only, until the owner has decided")
+        raise PipelineError(f"{directory} is a content directory: rows of the CVE List are for work only, until a release takes them")
     for parent in (directory, *directory.parents):
         if (parent / "index.json").exists() or (parent / "index.json.sig").exists():
-            raise PipelineError(f"{parent} holds a content index: rows of the CVE List are for work only, until the owner has decided")
+            raise PipelineError(f"{parent} holds a content index: rows of the CVE List are for work only, until a release takes them")
     if directory.exists() and any(p.name.startswith("index.json") for p in directory.rglob("index.json*")):
         raise PipelineError(f"{directory} holds a content index")
     return directory

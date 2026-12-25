@@ -6,7 +6,8 @@ in the form of SPEC section 7.1, format 1.2 (docs/PLATFORMS.md sections 2.4 and
 4.2).
 
 It is not a part of "provaforge bundle" and nothing here can put a file where
-a scanner finds it: the owner has not decided yet whether data about Windows
-may be used (docs/PLATFORMS.md section 1.4, question 1). write.py refuses a
-directory that belongs to the content or holds an index.
+a scanner finds it: write.py refuses a directory that belongs to the content or
+holds an index. Its files become content only when a release takes them, with
+the gate and the approval of docs/COVERAGE.md section 1, and that step does not
+exist yet.
 """

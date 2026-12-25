@@ -1,0 +1,225 @@
+package windows
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"provaset/internal/model"
+	"provaset/internal/rows"
+)
+
+// Rules holds what tests on real machines have shown.
+type Rules struct {
+	// NumberFollowsRestart is true when it is proven that Windows shows the
+	// new build only after the restart, or that a restart which is due can
+	// always be seen. Without it nothing is "not affected". Test W5 decides.
+	NumberFollowsRestart bool
+}
+
+// Proven is what is known today. Do not change it without the recorded files of
+// test W5 for a server and a client.
+var Proven = Rules{NumberFollowsRestart: false}
+
+// Open is a CVE that cannot be decided, with the reason.
+type Open struct {
+	ID    rows.ID
+	Fixed string // the build that repairs it, "" when there is none that can be used
+	Why   string
+}
+
+// Hit is a CVE that the machine has.
+type Hit struct {
+	ID    rows.ID
+	Fixed Build
+	Month string // of the update that repairs it, "" when it is no monthly one
+}
+
+// Result is what the rows say about one machine.
+type Result struct {
+	// Kind is the line of the file that was used, "windows-core-x64".
+	Kind        string
+	Affected    []Hit
+	Unknown     []Open
+	NotAffected []rows.ID
+	// Held is the number of CVEs that the build speaks for and that are not
+	// called "not affected", and HeldWhy says why.
+	Held    int
+	HeldWhy string
+	// Incomplete says in sentences what is missing from the answer.
+	Incomplete []string
+	// RestartDue is true when an update waits for a restart.
+	RestartDue bool
+}
+
+// Reasons of an open answer.
+const (
+	whyHotpatch = "hotpatch or preview: the build is between two monthly updates. A hotpatch has a lower number than the monthly update with the same repairs, and some repairs come only with the monthly update"
+	whyNoBuild  = "the CVE record names this release and no build that can be used"
+)
+
+// needsStep lists flaws that the update alone does not end. A setting has to be
+// made, and nothing reads it yet.
+var needsStep = map[string]string{
+	"CVE-2013-3900":  "the update alone does not end it: the check of signatures has to be switched on in the registry, and Provaset does not look at that yet",
+	"CVE-2017-8563":  "the update alone does not end it: channel binding for LDAP has to be switched on at every domain controller, and Provaset does not look at that yet",
+	"CVE-2023-24932": "the update alone does not end it: an old certificate for Secure Boot has to be revoked, and Provaset does not look at that yet",
+}
+
+type answer uint8
+
+const (
+	affected answer = iota
+	unknown
+	repaired
+)
+
+// decide compares a machine with one bound (docs/PLATFORMS.md section 2.5).
+func (f *File) decide(host, bound int, hot bool) answer {
+	at, monthly := slices.BinarySearchFunc(f.months, host, func(m monthly, n int) int { return m.update - n })
+	if !hot || monthly {
+		if host >= bound {
+			return repaired
+		}
+		return affected
+	}
+	// The machine has a build that is no monthly one. f.months[at] is the first
+	// monthly update above it, and the last baseline below it counts in full.
+	if bound <= f.baseline(at) {
+		return repaired
+	}
+	if at < len(f.months) && bound > f.months[at].update {
+		return affected // a whole month is missing
+	}
+	return unknown
+}
+
+// baseline returns the update of the last quarter month before f.months[at],
+// -1 when there is none. Of several updates in that month the first one counts:
+// nobody knows which of them the machine has.
+func (f *File) baseline(at int) int {
+	for i := at - 1; i >= 0; i-- {
+		if !f.months[i].quarter() {
+			continue
+		}
+		for i > 0 && f.months[i-1].month == f.months[i].month {
+			i--
+		}
+		return f.months[i].update
+	}
+	return -1
+}
+
+// Kind returns the name of the line for a machine: the kind of installation
+// and the architecture. ok is false when one of them is not known.
+func Kind(os *model.OSFact) (string, bool) {
+	kind := "windows-"
+	if os.Installation == InstallCore {
+		kind = "windows-core-"
+	}
+	return kind + os.Arch, os.Installation != "" && packageRE.MatchString(kind+os.Arch)
+}
+
+// Decide compares a machine with the rows about its release. f is nil when there
+// are none. It always returns a result: what could not be compared is in
+// Incomplete.
+func Decide(f *File, facts *model.Facts, rules Rules) *Result {
+	r := &Result{Incomplete: []string{"only Windows itself was compared with version data: no program, no driver and no setting on this machine was checked"}}
+	stop := func(format string, args ...any) *Result {
+		r.Incomplete = append([]string{fmt.Sprintf(format, args...)}, r.Incomplete...)
+		return r
+	}
+	os := facts.OS
+	if os == nil || os.VersionID == "" {
+		return stop("nothing was compared: the release of Windows is not known%s", because(facts, model.UnknownOS))
+	}
+	due, dueKnown := false, false
+	if u := facts.WinUpdate; u != nil && u.RestartDue != nil {
+		due, dueKnown = *u.RestartDue, true
+	}
+	r.RestartDue = due
+	if due {
+		r.Incomplete = append(r.Incomplete, "an update waits for a restart: until then the machine runs the old files")
+	}
+	if f == nil {
+		return stop("there is no row data for %s: its flaws were not checked", os.PrettyName)
+	}
+	host, err := ParseBuild(os.Build)
+	if err != nil {
+		return stop("nothing was compared: the number of the installed update is not known%s", because(facts, "os.build"))
+	}
+	if f.Distro != os.ID || f.Release != os.VersionID || host.Line != f.line {
+		return stop("nothing was compared: the build %s does not belong to the row data of %s %s", host, f.Distro, f.Release)
+	}
+	kind, ok := Kind(os)
+	if !ok {
+		return stop("nothing was compared: the kind of installation or the architecture is not known%s", because(facts, "os.arch"))
+	}
+	r.Kind = kind
+	s := f.lines[kind]
+	if s == nil {
+		return stop("the row data of %s says nothing about this kind of installation (%s)", os.PrettyName, kind)
+	}
+
+	hold := ""
+	switch {
+	case due:
+		hold = "an update waits for a restart, and it is not known which repairs came with it"
+	case !dueKnown:
+		hold = "it is not known whether an update waits for a restart"
+	case !rules.NumberFollowsRestart:
+		hold = "it is not proven yet when Windows changes its build number, before or after the restart"
+	}
+	hot := mayHotpatch(os)
+	for update, ids := range s.fixed {
+		bound := Build{Line: f.line, Update: update}
+		for _, id := range ids {
+			a := f.decide(host.Update, update, hot)
+			step := needsStep[id.String()]
+			switch {
+			case a == affected:
+				r.Affected = append(r.Affected, Hit{id, bound, f.month(update)})
+			case step != "":
+				r.Unknown = append(r.Unknown, Open{id, bound.String(), step})
+			case a == unknown:
+				r.Unknown = append(r.Unknown, Open{id, bound.String(), whyHotpatch})
+			case hold != "":
+				r.Held++
+			default:
+				r.NotAffected = append(r.NotAffected, id)
+			}
+		}
+	}
+	for _, id := range s.open {
+		r.Unknown = append(r.Unknown, Open{id, "", whyNoBuild})
+	}
+	slices.SortFunc(r.Affected, func(a, b Hit) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(r.Unknown, func(a, b Open) int { return cmp.Compare(a.ID, b.ID) })
+	slices.Sort(r.NotAffected)
+	if r.Held > 0 {
+		r.HeldWhy = hold
+		r.Incomplete = append(r.Incomplete, fmt.Sprintf("by its build %s the machine has the repairs of %d CVEs. They are not called \"not affected\", because %s", host, r.Held, hold))
+	}
+	if n := len(f.months); n > 0 && host.Update > f.months[n-1].update {
+		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the build %s is newer than the row data, which is from %s", host, f.FeedTime.UTC().Format(time.DateOnly)))
+	}
+	return r
+}
+
+func (f *File) month(update int) string {
+	if i, ok := slices.BinarySearchFunc(f.months, update, func(m monthly, n int) int { return m.update - n }); ok {
+		return f.months[i].month
+	}
+	return ""
+}
+
+func because(facts *model.Facts, paths ...string) string {
+	for _, u := range facts.Unknown {
+		if slices.Contains(paths, u.Path) {
+			return " (" + strings.TrimSuffix(u.Reason, ".") + ")"
+		}
+	}
+	return ""
+}
