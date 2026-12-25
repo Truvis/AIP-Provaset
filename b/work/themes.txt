@@ -1,0 +1,10 @@
+lowest text contrast 4.9
+0 below the limit
+harbour {'paper': '#edf3f7', 'rail': '#063b55', 'accent': '#0463a0', 'accink': '#ffffff'} {'paper': '#0c151a', 'rail': '#04283a', 'accent': '#76b1e5', 'accink': '#081018'}
+cobalt {'paper': '#f0f3f7', 'rail': '#053dbc', 'accent': '#1957d2', 'accink': '#ffffff'} {'paper': '#0f131b', 'rail': '#072885', 'accent': '#7facfe', 'accink': '#0b0f18'}
+spruce {'paper': '#eef4f0', 'rail': '#0c422e', 'accent': '#046d4d', 'accink': '#ffffff'} {'paper': '#0d1611', 'rail': '#072c1d', 'accent': '#79b99c', 'accink': '#07120d'}
+mulberry {'paper': '#f6f1f3', 'rail': '#62173f', 'accent': '#a53072', 'accink': '#ffffff'} {'paper': '#191115', 'rail': '#450f2b', 'accent': '#ea91bc', 'accink': '#160c11'}
+kiln {'paper': '#faf1e6', 'rail': '#5c3623', 'accent': '#07696e', 'accink': '#ffffff'} {'paper': '#1a110d', 'rail': '#382116', 'accent': '#7ab5b8', 'accink': '#051213'}
+graphite {'paper': '#f1f2f4', 'rail': '#212326', 'accent': '#2a4a63', 'accink': '#ffffff'} {'paper': '#111417', 'rail': '#1a1c1e', 'accent': '#b9d2e6', 'accink': '#10181e'}
+TEXT {'exposed': ('#ba1f1c', '#fe8577'), 'byver': ('#99474c', '#e19496'), 'unk': ('#7c5a03', '#c7a462'), 'stop': ('#1e63a1', '#75ade6'), 'done': ('#046f4b', '#6bb793')}
+WASH {'exposed': ('#fee8e5', '#3d211e'), 'unk': ('#fceccc', '#332913'), 'stop': ('#e2f0fe', '#1e2b39'), 'done': ('#ddf5e8', '#183024')}

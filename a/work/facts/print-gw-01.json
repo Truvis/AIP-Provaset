@@ -1,0 +1,115 @@
+{
+ "target": {
+  "id": "print-gw-01",
+  "transport": "ssh",
+  "collected_at": "2026-12-25T05:12:00Z"
+ },
+ "os": {
+  "id": "debian",
+  "version_id": "12",
+  "family": "debian",
+  "pretty_name": "Debian 12"
+ },
+ "pkg": {
+  "openssh-client": {
+   "version": "1:9.2p1-2+deb12u5",
+   "source": "openssh",
+   "manager": "dpkg",
+   "arch": "amd64"
+  },
+  "openssh-server": {
+   "version": "1:9.2p1-2+deb12u5",
+   "source": "openssh",
+   "manager": "dpkg",
+   "arch": "amd64"
+  },
+  "openssh-sftp-server": {
+   "version": "1:9.2p1-2+deb12u5",
+   "source": "openssh",
+   "manager": "dpkg",
+   "arch": "amd64"
+  },
+  "libc6": {
+   "version": "2.36-9+deb12u10",
+   "source": "glibc",
+   "manager": "dpkg",
+   "arch": "amd64"
+  },
+  "cups-browsed": {
+   "version": "1.28.17-3",
+   "source": "cups-filters",
+   "manager": "dpkg",
+   "arch": "amd64"
+  },
+  "libcupsfilters1": {
+   "version": "1.28.17-3",
+   "source": "cups-filters",
+   "manager": "dpkg",
+   "arch": "amd64"
+  }
+ },
+ "unit": {
+  "ssh.service": {
+   "enabled": true,
+   "active": true
+  },
+  "sshd.service": {
+   "enabled": false,
+   "active": false
+  },
+  "ssh.socket": {
+   "enabled": false,
+   "active": false
+  },
+  "sshd.socket": {
+   "enabled": false,
+   "active": false
+  },
+  "cups-browsed.service": {
+   "enabled": true,
+   "active": true
+  }
+ },
+ "proc": {
+  "sshd": {
+   "running": true
+  }
+ },
+ "sshd": {
+  "port": "22",
+  "logingracetime": "120",
+  "permitrootlogin": "without-password",
+  "maxstartups": "10:30:100"
+ },
+ "kv": {
+  "/etc/ssh/ssh_config": {
+   "include": [
+    "/etc/ssh/ssh_config.d/*.conf"
+   ],
+   "hashknownhosts": [
+    "yes"
+   ]
+  }
+ },
+ "product": {},
+ "listeners": [
+  {
+   "proto": "tcp",
+   "address": "0.0.0.0",
+   "port": 22,
+   "process": "sshd"
+  },
+  {
+   "proto": "udp",
+   "address": "0.0.0.0",
+   "port": 631,
+   "process": "cups-browsed"
+  }
+ ],
+ "unknown": [
+  {
+   "path": "kv./etc/cups/cups-browsed.conf",
+   "reason": "open /etc/cups/cups-browsed.conf: permission denied"
+  }
+ ]
+}

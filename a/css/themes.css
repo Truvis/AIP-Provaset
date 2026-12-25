@@ -1,0 +1,269 @@
+/* Written by source/themes.py. Do not edit by hand: the script checks the contrast of every pair.
+   A theme sets the navigation, the ground, the lines and the accent. The signs come first and are the same in every theme. */
+
+:root, [data-palette] {
+  --x: light-dark(#c21b0d, #f65851);
+  --x-ink: light-dark(#a01912, #fea194);
+  --x-wash: light-dark(#ffebe8, #4b211b);
+  --x-line: light-dark(#fab3a8, #8e3f35);
+  --x-solid: light-dark(#c02018, #fb7666);
+  --x-on: light-dark(#ffffff, #200a07);
+  --u: light-dark(#ac7805, #f3af49);
+  --u-ink: light-dark(#764f05, #f2cc7e);
+  --u-wash: light-dark(#fdf2da, #3f2f11);
+  --u-line: light-dark(#e9c175, #7d5d23);
+  --u-solid: light-dark(#f9bc38, #ebb34b);
+  --u-on: light-dark(#2d1b04, #211201);
+  --s: light-dark(#2a74ad, #66aae4);
+  --s-ink: light-dark(#265478, #a1ceee);
+  --s-wash: light-dark(#e4f0fa, #1d3344);
+  --s-line: light-dark(#a7c5dc, #3a5f7d);
+  --g: light-dark(#047752, #65d7a8);
+  --g-ink: light-dark(#165e3c, #92deb5);
+  --g-wash: light-dark(#e0f7e9, #163527);
+  --g-line: light-dark(#93cdad, #2b654b);
+  --sev-1: light-dark(#d4988e, #805751);
+  --sev-2: light-dark(#d76a5c, #b5655a);
+  --sev-3: light-dark(#be2b21, #ef7464);
+  --sev-4: light-dark(#77130d, #feb1a5);
+  --k1: light-dark(#02787d, #56bdc2);
+  --k2: light-dark(#8b4ec4, #b484e8);
+  --k3: light-dark(#5b646f, #9ba6b1);
+}
+
+/* Harbour: Petrol and cobalt */
+:root, [data-palette="harbour"] {
+  --paper: light-dark(#f0f5f6, #0e1213);
+  --surface: light-dark(#fdfefe, #171c1d);
+  --band: light-dark(#e7eef0, #1f2628);
+  --band-2: light-dark(#d7e2e4, #2b3537);
+  --field: light-dark(#ffffff, #0a0e0f);
+  --rule: light-dark(#d6dedf, #2f3738);
+  --rule-strong: light-dark(#a3adaf, #545d5e);
+  --control: #7a8283;
+  --ink: light-dark(#131a1b, #eaedee);
+  --ink-2: light-dark(#41494b, #b9bfc0);
+  --ink-3: light-dark(#586162, #99a0a1);
+  --mark-quiet: #7a8283;
+  --accent: light-dark(#114ab9, #9cbefc);
+  --accent-hover: light-dark(#00369d, #b9d2ff);
+  --accent-ink: light-dark(#ffffff, #080f1c);
+  --accent-wash: light-dark(#e3edff, #1e2d49);
+  --accent-line: light-dark(#a4beef, #405a8b);
+  --nav: light-dark(#023441, #03222c);
+  --nav-2: light-dark(#0d5164, #0f3d4a);
+  --nav-ink: light-dark(#f1f8fb, #ecf3f6);
+  --nav-ink-2: light-dark(#bcd6e0, #b5c8cf);
+  --nav-line: light-dark(#295d6e, #21444f);
+  --nav-mark: #73dfdf;
+  --hero: light-dark(#003c4c, #022e3b);
+  --hero-2: light-dark(#024758, #0b3d4b);
+  --hero-line: light-dark(#35687a, #2d5562);
+}
+
+/* Moss: Forest green and teal */
+[data-palette="moss"] {
+  --paper: light-dark(#f1f6f1, #0e130f);
+  --surface: light-dark(#fdfefd, #171d18);
+  --band: light-dark(#e7efe8, #202721);
+  --band-2: light-dark(#d7e4d9, #2c362d);
+  --field: light-dark(#ffffff, #0a0e0b);
+  --rule: light-dark(#d7dfd8, #303831);
+  --rule-strong: light-dark(#a4aea5, #545e56);
+  --control: #7a837b;
+  --ink: light-dark(#131a15, #eaeeeb);
+  --ink-2: light-dark(#414a43, #b9c0ba);
+  --ink-3: light-dark(#59625a, #99a19b);
+  --mark-quiet: #7a837b;
+  --accent: light-dark(#006068, #7ad2d6);
+  --accent-hover: light-dark(#004a51, #9fe2e6);
+  --accent-ink: light-dark(#ffffff, #001314);
+  --accent-wash: light-dark(#d8f3f6, #003538);
+  --accent-line: light-dark(#82ccd5, #04686c);
+  --nav: light-dark(#173526, #0f2319);
+  --nav-2: light-dark(#2b533e, #213e2f);
+  --nav-ink: light-dark(#f2f8f5, #edf3f0);
+  --nav-ink-2: light-dark(#c4d6cb, #bac8c0);
+  --nav-line: light-dark(#3c5e4c, #2d4538);
+  --nav-mark: #bbe586;
+  --hero: light-dark(#1b3d2c, #152f22);
+  --hero-2: light-dark(#224835, #203e2e);
+  --hero-line: light-dark(#476a57, #3a5647);
+}
+
+/* Plum: Aubergine and orchid */
+[data-palette="plum"] {
+  --paper: light-dark(#f7f3f7, #141013);
+  --surface: light-dark(#fefdfe, #1e191e);
+  --band: light-dark(#f1eaf0, #292328);
+  --band-2: light-dark(#e7dce5, #383037);
+  --field: light-dark(#ffffff, #0f0c0f);
+  --rule: light-dark(#e1dae0, #3a3339);
+  --rule-strong: light-dark(#b1a8af, #60585f);
+  --control: #857d84;
+  --ink: light-dark(#1c161b, #efecee);
+  --ink-2: light-dark(#4d454c, #c1bcc0);
+  --ink-3: light-dark(#645c63, #a29ca1);
+  --mark-quiet: #857d84;
+  --accent: light-dark(#822782, #e8a7e5);
+  --accent-hover: light-dark(#6d0c6d, #f5c0f2);
+  --accent-ink: light-dark(#ffffff, #160a16);
+  --accent-wash: light-dark(#f8e7f7, #3d233c);
+  --accent-line: light-dark(#d9add6, #744973);
+  --nav: light-dark(#40213c, #2a1627);
+  --nav-2: light-dark(#61385c, #482b44);
+  --nav-ink: light-dark(#faf5f9, #f5f0f4);
+  --nav-ink-2: light-dark(#dfc9db, #cebfcb);
+  --nav-line: light-dark(#6c4766, #4e354a);
+  --nav-mark: #fdb0d4;
+  --hero: light-dark(#4a2745, #391e35);
+  --hero-2: light-dark(#562f51, #492a45);
+  --hero-line: light-dark(#775272, #61435c);
+}
+
+/* Clay: Fired earth and ink blue */
+[data-palette="clay"] {
+  --paper: light-dark(#faf3ec, #15100a);
+  --surface: light-dark(#fffdfc, #201a12);
+  --band: light-dark(#f5ebe1, #2c2319);
+  --band-2: light-dark(#ebddcd, #3c3123);
+  --field: light-dark(#ffffff, #110c08);
+  --rule: light-dark(#e4dbd0, #3d3429);
+  --rule-strong: light-dark(#b5a99c, #63594d);
+  --control: #887e73;
+  --ink: light-dark(#1e170e, #f0ece8);
+  --ink-2: light-dark(#50463a, #c4bcb4);
+  --ink-3: light-dark(#685d51, #a59d94);
+  --mark-quiet: #887e73;
+  --accent: light-dark(#31478e, #a7c0f9);
+  --accent-hover: light-dark(#203378, #c1d4fe);
+  --accent-ink: light-dark(#ffffff, #090f1d);
+  --accent-wash: light-dark(#e5edff, #212d49);
+  --accent-line: light-dark(#a9bdef, #44598b);
+  --nav: light-dark(#442418, #2d1810);
+  --nav-2: light-dark(#673d2c, #4c2e22);
+  --nav-ink: light-dark(#fcf5f3, #f7f0ee);
+  --nav-ink-2: light-dark(#e2cbc3, #d1c0ba);
+  --nav-line: light-dark(#714b3c, #51372d);
+  --nav-mark: #fec583;
+  --hero: light-dark(#4e2b1c, #3c2116);
+  --hero-2: light-dark(#5b3324, #4d2d21);
+  --hero-line: light-dark(#7d5647, #65463a);
+}
+
+/* Slate: Graphite and indigo */
+[data-palette="slate"] {
+  --paper: light-dark(#f3f4f7, #101113);
+  --surface: light-dark(#fdfefe, #1a1b1e);
+  --band: light-dark(#ebedf0, #232528);
+  --band-2: light-dark(#dde0e5, #313337);
+  --field: light-dark(#ffffff, #0c0d0f);
+  --rule: light-dark(#dbdce0, #343539);
+  --rule-strong: light-dark(#a9abaf, #595b5f);
+  --control: #7e8084;
+  --ink: light-dark(#17181b, #ecedee);
+  --ink-2: light-dark(#46484c, #bcbec0);
+  --ink-3: light-dark(#5d5f63, #9d9ea1);
+  --mark-quiet: #7e8084;
+  --accent: light-dark(#4c3ebd, #b5b5fc);
+  --accent-hover: light-dark(#3c26a5, #cbccfe);
+  --accent-ink: light-dark(#ffffff, #0e0d1c);
+  --accent-wash: light-dark(#e9ebff, #2b2a48);
+  --accent-line: light-dark(#b5b9ee, #555489);
+  --nav: light-dark(#272a32, #1c1e24);
+  --nav-2: light-dark(#414550, #33363f);
+  --nav-ink: light-dark(#f5f7fc, #f0f2f7);
+  --nav-ink-2: light-dark(#cfd1d7, #c2c4c8);
+  --nav-line: light-dark(#4d515b, #3c3e45);
+  --nav-mark: #c4c5fb;
+  --hero: light-dark(#2e313b, #262930);
+  --hero-2: light-dark(#373b46, #33363f);
+  --hero-line: light-dark(#585c66, #4b4e57);
+}
+
+/* Linen: Light navigation, cobalt */
+[data-palette="linen"] {
+  --paper: light-dark(#f6f4ef, #13110c);
+  --surface: light-dark(#fefefd, #1d1b15);
+  --band: light-dark(#f0ede5, #28251d);
+  --band-2: light-dark(#e4dfd3, #363328);
+  --field: light-dark(#ffffff, #0f0d09);
+  --rule: light-dark(#dfdcd4, #38352d);
+  --rule-strong: light-dark(#aeaba0, #5e5b51);
+  --control: #838077;
+  --ink: light-dark(#1b1811, #eeede9);
+  --ink-2: light-dark(#4b473f, #c0bdb7);
+  --ink-3: light-dark(#625f56, #a19e97);
+  --mark-quiet: #838077;
+  --accent: light-dark(#114ab9, #9cbefc);
+  --accent-hover: light-dark(#00369d, #b9d2ff);
+  --accent-ink: light-dark(#ffffff, #080f1c);
+  --accent-wash: light-dark(#e3edff, #1e2d49);
+  --accent-line: light-dark(#a4beef, #405a8b);
+  --nav: light-dark(#f0ebdf, #1a1711);
+  --nav-2: light-dark(#e3d8c2, #352d1c);
+  --nav-ink: light-dark(#1d180e, #f0eeea);
+  --nav-ink-2: light-dark(#484233, #c1bdb5);
+  --nav-line: light-dark(#d4c9b5, #433c2e);
+  --nav-mark: light-dark(#114ab9, #9cbefc);
+  --hero: light-dark(#f3eada, #282215);
+  --hero-2: light-dark(#f6efe3, #39301e);
+  --hero-line: light-dark(#cabca1, #574c34);
+}
+
+/* High contrast: Black, white, strong edges, text at 7:1 or more */
+[data-palette="contrast"] {
+  --paper: light-dark(#ffffff, #000000);
+  --surface: light-dark(#ffffff, #000000);
+  --band: light-dark(#f0f0f0, #1c1c1c);
+  --band-2: light-dark(#dcdcdc, #333333);
+  --field: light-dark(#ffffff, #000000);
+  --rule: light-dark(#6b6b6b, #8c8c8c);
+  --rule-strong: light-dark(#000000, #ffffff);
+  --control: light-dark(#000000, #ffffff);
+  --ink: light-dark(#000000, #ffffff);
+  --ink-2: light-dark(#1f1f1f, #ededed);
+  --ink-3: light-dark(#363636, #d6d6d6);
+  --mark-quiet: light-dark(#4a4a4a, #b4b4b4);
+  --accent: light-dark(#0033a0, #9ecbff);
+  --accent-hover: light-dark(#001f66, #d2e6ff);
+  --accent-ink: light-dark(#ffffff, #000000);
+  --accent-wash: light-dark(#e3ebff, #12294d);
+  --accent-line: light-dark(#0033a0, #9ecbff);
+  --nav: #000000;
+  --nav-2: #ffffff;
+  --nav-ink: #ffffff;
+  --nav-ink-2: #ffffff;
+  --nav-line: #ffffff;
+  --nav-mark: #ffe066;
+  --hero: #000000;
+  --hero-2: #1c1c1c;
+  --hero-line: #ffffff;
+  --x: light-dark(#960000, #ff6b5e);
+  --x-ink: light-dark(#8f0000, #ffb3a7);
+  --x-wash: light-dark(#ffffff, #000000);
+  --x-line: light-dark(#a80000, #ff8f80);
+  --x-solid: light-dark(#a80000, #ff8f80);
+  --x-on: light-dark(#ffffff, #000000);
+  --u: light-dark(#8f6900, #ffd257);
+  --u-ink: light-dark(#583a00, #ffd879);
+  --u-wash: light-dark(#ffffff, #000000);
+  --u-line: light-dark(#6b4700, #ffc94d);
+  --u-solid: light-dark(#ffd24d, #ffc94d);
+  --u-on: #000000;
+  --s: light-dark(#0a4f9e, #7ab8ff);
+  --s-ink: light-dark(#0b3e6b, #b5dafa);
+  --s-wash: light-dark(#ffffff, #000000);
+  --s-line: light-dark(#0f4c81, #8cc4f5);
+  --g: light-dark(#006b50, #7df0c4);
+  --g-ink: light-dark(#004d2f, #9aebc3);
+  --g-wash: light-dark(#ffffff, #000000);
+  --g-line: light-dark(#005c38, #6fe0a8);
+  --sev-1: light-dark(#8a5a52, #8a625b);
+  --sev-2: light-dark(#a03a2a, #c4705f);
+  --sev-3: light-dark(#8f0000, #ff8f80);
+  --sev-4: light-dark(#520000, #ffd0c8);
+  --k1: light-dark(#00565c, #7fd8df);
+  --k2: light-dark(#6a1f86, #e0a8f5);
+  --k3: light-dark(#333333, #cccccc);
+}

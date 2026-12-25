@@ -1,0 +1,98 @@
+{
+ "target": {
+  "id": "bastion-01",
+  "transport": "ssh",
+  "collected_at": "2026-12-25T05:12:00Z"
+ },
+ "os": {
+  "id": "debian",
+  "version_id": "12",
+  "family": "debian",
+  "pretty_name": "Debian 12"
+ },
+ "pkg": {
+  "openssh-client": {
+   "version": "1:9.2p1-2+deb12u2",
+   "source": "openssh",
+   "manager": "dpkg",
+   "arch": "amd64"
+  },
+  "openssh-server": {
+   "version": "1:9.2p1-2+deb12u2",
+   "source": "openssh",
+   "manager": "dpkg",
+   "arch": "amd64"
+  },
+  "openssh-sftp-server": {
+   "version": "1:9.2p1-2+deb12u2",
+   "source": "openssh",
+   "manager": "dpkg",
+   "arch": "amd64"
+  },
+  "libc6": {
+   "version": "2.36-9+deb12u7",
+   "source": "glibc",
+   "manager": "dpkg",
+   "arch": "amd64"
+  },
+  "sudo": {
+   "version": "1.9.13p3-1+deb12u1",
+   "source": "sudo",
+   "manager": "dpkg",
+   "arch": "amd64"
+  }
+ },
+ "unit": {
+  "ssh.service": {
+   "enabled": true,
+   "active": true
+  },
+  "sshd.service": {
+   "enabled": false,
+   "active": false
+  },
+  "ssh.socket": {
+   "enabled": false,
+   "active": false
+  },
+  "sshd.socket": {
+   "enabled": false,
+   "active": false
+  },
+  "cups-browsed.service": {
+   "enabled": false,
+   "active": false
+  }
+ },
+ "proc": {
+  "sshd": {
+   "running": true
+  }
+ },
+ "sshd": {
+  "port": "22",
+  "logingracetime": "120",
+  "permitrootlogin": "without-password",
+  "maxstartups": "10:30:100"
+ },
+ "kv": {
+  "/etc/ssh/ssh_config": {
+   "include": [
+    "/etc/ssh/ssh_config.d/*.conf"
+   ],
+   "hashknownhosts": [
+    "yes"
+   ]
+  }
+ },
+ "product": {},
+ "listeners": [
+  {
+   "proto": "tcp",
+   "address": "0.0.0.0",
+   "port": 22,
+   "process": "sshd"
+  }
+ ],
+ "unknown": []
+}

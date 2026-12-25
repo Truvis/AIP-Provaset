@@ -1,0 +1,112 @@
+{
+ "target": {
+  "id": "registry-01",
+  "transport": "ssh",
+  "collected_at": "2026-12-25T05:12:00Z"
+ },
+ "os": {
+  "id": "alpine",
+  "version_id": "3.19.1",
+  "family": "alpine",
+  "pretty_name": "Alpine 3.19"
+ },
+ "pkg": {
+  "openssh": {
+   "version": "9.6_p1-r0",
+   "source": "openssh",
+   "manager": "apk",
+   "arch": "x86_64"
+  },
+  "openssh-client-default": {
+   "version": "9.6_p1-r0",
+   "source": "openssh",
+   "manager": "apk",
+   "arch": "x86_64"
+  },
+  "openssh-server": {
+   "version": "9.6_p1-r0",
+   "source": "openssh",
+   "manager": "apk",
+   "arch": "x86_64"
+  },
+  "nginx": {
+   "version": "1.24.0-r15",
+   "source": "nginx",
+   "manager": "apk",
+   "arch": "x86_64"
+  }
+ },
+ "unit": {
+  "ssh.service": {
+   "enabled": false,
+   "active": false
+  },
+  "sshd.service": {
+   "enabled": true,
+   "active": true
+  },
+  "ssh.socket": {
+   "enabled": false,
+   "active": false
+  },
+  "sshd.socket": {
+   "enabled": false,
+   "active": false
+  },
+  "cups-browsed.service": {
+   "enabled": false,
+   "active": false
+  }
+ },
+ "proc": {
+  "sshd": {
+   "running": true
+  }
+ },
+ "sshd": {
+  "port": "22",
+  "logingracetime": "120",
+  "permitrootlogin": "without-password",
+  "maxstartups": "10:30:100"
+ },
+ "kv": {
+  "/etc/ssh/ssh_config": {
+   "include": [
+    "/etc/ssh/ssh_config.d/*.conf"
+   ],
+   "hashknownhosts": [
+    "yes"
+   ]
+  }
+ },
+ "nginx": {
+  "version": "1.24.0",
+  "modules": [
+   "http_ssl_module"
+  ],
+  "directives": [
+   {
+    "name": "listen",
+    "args": [
+     "443",
+     "ssl"
+    ],
+    "context": "http/server"
+   }
+  ]
+ },
+ "product": {
+  "nginx": {
+   "version": "1.24.0"
+  }
+ },
+ "listeners": [
+  {
+   "proto": "tcp",
+   "address": "0.0.0.0",
+   "port": 22,
+   "process": "sshd"
+  }
+ ],
+ "unknown": []
+}

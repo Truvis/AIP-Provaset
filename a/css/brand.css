@@ -1,0 +1,5 @@
+/* The console writes this file from the checked accent of the organisation and serves it from its own address. */
+[data-accent="org"] {
+  --accent: light-dark(#07657d, #6fcee4); --accent-hover: light-dark(#005064, #97def0); --accent-ink: light-dark(#ffffff, #001317);
+  --accent-wash: light-dark(#daf2fa, #05343d); --accent-line: light-dark(#8bc8de, #0b6677);
+}

@@ -1,0 +1,2 @@
+import {contrast,deltaE} from './vp.mjs';
+for(const x of ['#ff6a5a','#ff7a68','#ff8270','#ff7466'])for(const v of ['#bd6e63','#b1655b','#b46562','#ad5f60'])console.log(x,v,'cobalt',contrast(x,'#072885').toFixed(1),contrast(v,'#072885').toFixed(2),['protan','deutan','tritan',undefined].map(k=>deltaE(x,v,k).toFixed(1)).join(' '),'unk',['protan','deutan',undefined].map(k=>deltaE(x,'#ecc42c',k).toFixed(1)).join(' '));

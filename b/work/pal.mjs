@@ -1,0 +1,14 @@
+import {contrast,deltaE} from './vp.mjs';
+const t=(n,s,p)=>{let m=99,mn=99,w='';for(let a=0;a<p.length;a++)for(let b=a+1;b<p.length;b++){const c=Math.min(deltaE(p[a],p[b],'protan'),deltaE(p[a],p[b],'deutan'));if(c<m){m=c;w=p[a]+p[b]}mn=Math.min(mn,deltaE(p[a],p[b]));}console.log(n,'cvd',m.toFixed(1),w,'normal',mn.toFixed(1),p.map(c=>contrast(c,s).toFixed(2)).join('/'))};
+t('light','#fbfcfd',['#b3170c','#df7069','#8f6d00','#3f74b8','#0b6b50']);
+t('dark','#131b20',['#ff6f5c','#a35f5c','#f0c93a','#4aa3ea','#4fd3b0']);
+t('hc light','#ffffff',['#9c0000','#c95f58','#6b5000','#1f5ea8','#00513a']);
+console.log();
+t('light2','#fbfcfd',['#b30f08','#e46a6e','#a07000','#3060b5','#005c4b']);
+t('dark2','#131b20',['#ff6a5a','#a05850','#ecc42c','#3f97e0','#45cfb0']);
+t('hc light2','#ffffff',['#a30000','#dc5257','#8f6500','#1f4fa8','#00513a']);
+t('hc dark2','#000000',['#ff7a6a','#b8615c','#ffd84a','#6cb8ff','#7af0cf']);
+t('sev l','#fbfcfd',['#6b0628','#c63d22','#ac8a12','#536472']);
+t('sev d','#131b20',['#e8286f','#ec8a48','#fcd151','#7f9cb1']);
+t('sev hc l','#ffffff',['#5a0020','#b03010','#8f6500','#3a4a58']);
+t('sev hc d','#000000',['#ff5a94','#ff9a5a','#ffe27a','#a9c0d2']);

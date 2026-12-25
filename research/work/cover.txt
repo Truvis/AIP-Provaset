@@ -1,0 +1,28 @@
+2026.12.23 1867 ['cveID', 'vendorProject', 'product', 'vulnerabilityName', 'dateAdded', 'shortDescription', 'requiredAction', 'dueDate', 'knownRansomwareCampaignUse', 'forensicTriage', 'notes', 'cwes']
+CISA KEV                                   total   1867  of 61665 with a fix:    255 (0.41%)  of 74487 listed: 260
+CISA KEV ransomware Known                  total    366  of 61665 with a fix:     19 (0.03%)  of 74487 listed: 19
+Counter({'No': 1705, 'Yes': 162})
+EUVD KEV all                               total   1902  of 61665 with a fix:    256 (0.42%)  of 74487 listed: 262
+EUVD: named by EU source                   total    162  of 61665 with a fix:     16 (0.03%)  of 74487 listed: 18
+ EU only, not in CISA: 32 ['2011-3192', '2015-7501']
+#model_version:v2026.06.15,score_date:2026-12-25T12:00:20Z
+EPSS                                       total 434330  of 61665 with a fix:  61258 (99.34%)  of 74487 listed: 73606
+ EPSS >=0.1 in fixed: 2112 >=0.5 621
+Metasploit (index)                         total   3247  of 61665 with a fix:    299 (0.48%)  of 74487 listed: 309
+Metasploit, module type exploit            total   2591  of 61665 with a fix:    223 (0.36%)  of 74487 listed: 232
+Nuclei CVE templates                       total   5058  of 61665 with a fix:    209 (0.34%)  of 74487 listed: 256
+Exploit-DB index                           total  28160  of 61665 with a fix:   1295 (2.10%)  of 74487 listed: 1461
+Vulnrichment SSVC (any)                    total  39499  of 61665 with a fix:  30371 (49.25%)  of 74487 listed: 39499
+ SSVC Exploitation active                  total    260  of 61665 with a fix:    255 (0.41%)  of 74487 listed: 260
+ SSVC Exploitation poc                     total   5658  of 61665 with a fix:   2867 (4.65%)  of 74487 listed: 5658
+ SSVC Exploitation none                    total  33581  of 61665 with a fix:  27249 (44.19%)  of 74487 listed: 33581
+ automatable yes among fixed 4918
+ SSVC active not in KEV (listed): [] 0
+ KEV in listed without SSVC active 0
+CNA reference tagged exploit               total   1373  of 61665 with a fix:    644 (1.04%)  of 74487 listed: 1373
+ADP reference tagged exploit               total   3397  of 61665 with a fix:   1672 (2.71%)  of 74487 listed: 3397
+CNA exploits field                         total    179  of 61665 with a fix:    161 (0.26%)  of 74487 listed: 179
+CNA exploits field speaks of the wild      total     11  of 61665 with a fix:     10 (0.02%)  of 74487 listed: 11
+[('2019-0053', 'Juniper SIRT is not aware of any malicious exploitation of this vulnerability.'), ('2023-5631', 'Actively used in the wild.'), ('2026-127231', 'Exploitation has only been observed under precise allocation failure injection.'), ('2026-14957', 'No known exploitation in the wild. Exploitation requires the target to be running in FIPS mode with at least one CA certificate loaded. The CERT payload can be '), ('2026-50721', 'No known exploitation in the wild. The authentication bypass requires the target to use RSA keys with weak exponents (e=3), which have been disallowed by most c'), ('2026-50722', 'No known exploitation in the wild. The authentication bypass requires the target to use RSA keys with weak exponents (e=3), which have been disallowed by most c'), ('2026-77205', 'No known exploitation in the wild. An attacker could trick a peer into connecting to them first to learn the serial number, then use that to prevent the peer fr'), ('2026-77206', 'No known exploitation in the wild. Exploitation requires sending a malicious IKE_AUTH packet and does not require peer authentication.')]
+any public exploit reference (CVE rec, MSF, EDB) total  32679  of 61665 with a fix:   2733 (4.43%)  of 74487 listed: 5024
+CNA-ADP names [('CISA-ADP', 2830), ('CVE', 568)]

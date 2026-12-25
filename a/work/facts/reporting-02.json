@@ -1,0 +1,97 @@
+{
+ "target": {
+  "id": "reporting-02",
+  "transport": "ssh",
+  "collected_at": "2026-12-25T05:12:00Z"
+ },
+ "os": {
+  "id": "rhel",
+  "version_id": "8.10",
+  "family": "rhel",
+  "pretty_name": "RHEL 8.10"
+ },
+ "pkg": {
+  "openssh": {
+   "version": "8.0p1-26.el8_10",
+   "source": "openssh",
+   "manager": "rpm",
+   "arch": "x86_64"
+  },
+  "openssh-clients": {
+   "version": "8.0p1-26.el8_10",
+   "source": "openssh",
+   "manager": "rpm",
+   "arch": "x86_64"
+  },
+  "openssh-server": {
+   "version": "8.0p1-26.el8_10",
+   "source": "openssh",
+   "manager": "rpm",
+   "arch": "x86_64"
+  },
+  "glibc": {
+   "version": "2.28-251.el8_10.5",
+   "source": "glibc",
+   "manager": "rpm",
+   "arch": "x86_64"
+  },
+  "sudo": {
+   "version": "1.9.5p2-1.el8_9",
+   "source": "sudo",
+   "manager": "rpm",
+   "arch": "x86_64"
+  }
+ },
+ "unit": {
+  "ssh.service": {
+   "enabled": false,
+   "active": false
+  },
+  "sshd.service": {
+   "enabled": true,
+   "active": true
+  },
+  "ssh.socket": {
+   "enabled": false,
+   "active": false
+  },
+  "sshd.socket": {
+   "enabled": false,
+   "active": false
+  },
+  "cups-browsed.service": {
+   "enabled": false,
+   "active": false
+  }
+ },
+ "proc": {
+  "sshd": {
+   "running": true
+  }
+ },
+ "kv": {
+  "/etc/ssh/ssh_config": {
+   "include": [
+    "/etc/ssh/ssh_config.d/*.conf"
+   ],
+   "hashknownhosts": [
+    "yes"
+   ]
+  }
+ },
+ "product": {},
+ "listeners": [
+  {
+   "proto": "tcp",
+   "address": "0.0.0.0",
+   "port": 22,
+   "process": "sshd"
+  }
+ ],
+ "unknown": [
+  {
+   "path": "sshd",
+   "reason": "sshd -T failed: permission denied"
+  }
+ ]
+}

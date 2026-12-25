@@ -1,0 +1,6 @@
+exploited 256 0.4
+exploit_public 4170 6.8
+assessed, nothing seen 27110 44.0
+no assessment found 30129 48.9
+2011-3192 fixed True 2015-7501 False EDB|MSF|refs 2733 MSF not EDB/refs 90
+exploited with CTID 52

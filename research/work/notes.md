@@ -1,0 +1,8 @@
+- 61,665 CVEs with a fix (Debian 12/13, Ubuntu 4, Alpine 4, RHEL 8-10), build of 2026-12-25; cover.txt has the counts
+- VulnCheck service terms rev 2026-07-06: free offering clause: attribution in UI and outputs, no AI, not open licence, not competitive, one month term
+- GreyNoise EULA free = internal or noncommercial only, no ML. Shadowserver ToS: personal, no repackaging
+- CTID KEV map: 07.28.2025, ATT&CK 16.1, Apache-2.0, 419 CVEs, 52 of ours. ATT&CK current 20.2 (2026-12-23)
+- ATT&CK v18+ analytics have log sources per platform: DET0080/AN0220 (T1190), DET0514/AN1420 (T1068), DET0118/AN0328 (T1210)
+- BOLDMOVE typo: ATT&CK S1184 and Google blog say CVE-2022-49475 (a Linux kernel CVE in our set) for FortiOS CVE-2022-42475
+- "No known exploitation in the wild" matches a search for "in the wild"
+- samples: CVE-2023-46604, CVE-2023-4911, CVE-2024-6387
