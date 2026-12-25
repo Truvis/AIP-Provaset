@@ -1,0 +1,156 @@
+package scan
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"provaset/internal/content"
+	"provaset/internal/model"
+	"provaset/internal/rows"
+	"provaset/internal/windows"
+	"provaset/schema"
+)
+
+// Rows with invented ids and the builds of two months. No content set holds
+// rows about Windows, and these are made here.
+func inventedRows(t *testing.T, release, line, months, body string) *windows.File {
+	t.Helper()
+	f, err := windows.Parse([]byte(`{"kind":"rows","schema_version":"1.2","distro":"windows-server","release":"` + release + `","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"` + line + `","months":` + months + "}\n" + body + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func scanRecorded(t *testing.T, target string, change func(*Options)) model.TargetReport {
+	t.Helper()
+	opts := Options{FactsDir: "../document/testdata", Now: func() time.Time { return time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC) }}
+	if change != nil {
+		change(&opts)
+	}
+	rep, err := Run(context.Background(), &content.Set{}, []string{target}, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.Validate(schema.ReportID, raw); err != nil {
+		t.Errorf("the report does not pass the schema: %v", err)
+	}
+	return rep.Targets[0]
+}
+
+func answersOf(tr model.TargetReport) string {
+	var out []string
+	for _, f := range tr.Findings {
+		out = append(out, strings.TrimPrefix(f.ID, "CVE-2099-000")+" "+string(f.Verdict))
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestRecordedWindowsMachines(t *testing.T) {
+	rows := func(o *Options) {
+		o.WindowsRows = []*windows.File{
+			inventedRows(t, "2022", "10.0.20348", `{"10.0.20348.5870":"2026-11","10.0.20348.6016":"2026-12"}`,
+				`{"package":"windows-x64","fixed":{"10.0.20348.5870":["2099-0001"],"10.0.20348.6016":["2099-0002"]},"undetermined":["2099-0003"]}`),
+			inventedRows(t, "2025", "10.0.26100", `{"10.0.26100.32230":"2026-01","10.0.26100.32370":"2026-02","10.0.26100.32522":"2026-03"}`,
+				`{"package":"windows-core-x64","fixed":{"10.0.26100.32230":["2099-0001"],"10.0.26100.32370":["2099-0002"],"10.0.26100.32522":["2099-0004"]}}`),
+		}
+	}
+	for name, want := range map[string]struct {
+		verdicts, says string
+		held           bool
+	}{
+		"server-2022-administrator": {"3 version_unknown", `They are not called "not affected"`, true},
+		"server-2022-standard":      {"3 version_unknown", `They are not called "not affected"`, true},
+		"server-2022-restart-due":   {"2 exposed, 3 version_unknown", "an update waits for a restart", true},
+		"server-2025-hotpatch":      {"2 version_unknown, 4 exposed", "does not say how long Windows Server 2025 gets updates", true},
+		// Windows 11 24H2 has the build line of Server 2025 and a lower number.
+		"windows-11-24h2-arm64": {"", "there is no row data for Windows 11, version 24H2", false},
+		"server-2019":           {"", "there is no row data for Windows Server 2019", false},
+		"planted":               {"", "nothing was compared: the release of Windows is not known", false},
+	} {
+		tr := scanRecorded(t, "facts:"+name, rows)
+		said := strings.Join(tr.Incomplete, "\n")
+		if tr.Error != "" || answersOf(tr) != want.verdicts || !strings.Contains(said, want.says) {
+			t.Errorf("%s: %q %q\n%s", name, tr.Error, answersOf(tr), said)
+		}
+		if tr.Counts.NotAffected != 0 {
+			t.Errorf("%s: %d CVEs are called not affected before test W5", name, tr.Counts.NotAffected)
+		}
+		if tr.RowData == nil || len(tr.RowData.NotChecked) == 0 || !strings.Contains(said, "only Windows itself was compared") || tr.Transport != model.TransportFacts {
+			t.Errorf("%s: the report does not say what was not checked: %+v", name, tr.RowData)
+		}
+	}
+}
+
+func TestARecordedFileThatIsOldIsNotChecked(t *testing.T) {
+	tr := scanRecorded(t, "facts:server-2022-administrator", func(o *Options) {
+		o.Now = func() time.Time { return time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC) }
+	})
+	if !strings.Contains(tr.Error, "not checked") || len(tr.Findings) != 0 {
+		t.Errorf("%q, %d findings", tr.Error, len(tr.Findings))
+	}
+	tr = scanRecorded(t, "facts:server-2022-administrator", func(o *Options) {
+		o.Now = func() time.Time { return time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC) }
+		o.FactsMaxAge = 60 * 24 * time.Hour
+	})
+	if tr.Error != "" {
+		t.Error(tr.Error)
+	}
+}
+
+func TestARecordedTargetThatCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "bad.json"), []byte(`{"kind":"provaset-facts"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for target, want := range map[string]string{"facts:none": "there is no recorded file", "facts:bad": "format"} {
+		tr := scanRecorded(t, target, func(o *Options) { o.FactsDir = dir })
+		if !strings.Contains(tr.Error, want) {
+			t.Errorf("%s: %q", target, tr.Error)
+		}
+	}
+	if tr := scanRecorded(t, "facts:none", func(o *Options) { o.FactsDir = "" }); !strings.Contains(tr.Error, "--facts-dir") {
+		t.Error(tr.Error)
+	}
+	for _, target := range []string{"facts:", "facts:../x", "facts:/etc/x"} {
+		if CheckTarget(target) == nil {
+			t.Errorf("%s is accepted", target)
+		}
+	}
+	f, err := Facts(context.Background(), "facts:server-2019", nil, Options{FactsDir: "../document/testdata"})
+	if err != nil || f.OS.VersionID != "2019" {
+		t.Error(f, err)
+	}
+}
+
+func TestSupportOfWindows(t *testing.T) {
+	s := newScanner(nil, Options{})
+	s.started = time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	s.data = dataWithPlatforms(
+		model.PlatformSupport{Distro: "windows-client", Release: "10-21h2", EndOfSupport: "2024-06-11", URL: "https://example.org/a"},
+		model.PlatformSupport{Distro: "windows-client", Release: "10-21h2-ltsc", EndOfSupport: "2027-01-12", URL: "https://example.org/b"},
+	)
+	for edition, want := range map[string]int{"Enterprise": 1, "EnterpriseS": 0} {
+		tr := &model.TargetReport{}
+		s.support(tr, &model.Facts{OS: &model.OSFact{ID: "windows-client", VersionID: "10-21h2", PrettyName: "Windows 10, version 21H2", Edition: edition}})
+		if len(tr.Findings) != want {
+			t.Errorf("%s: %+v", edition, tr.Findings)
+		}
+		if want == 1 && tr.Findings[0].Title != "Windows 10, version 21H2 has had no security fixes since 2024-06-11" {
+			t.Error(tr.Findings[0].Title)
+		}
+	}
+}
+
+func dataWithPlatforms(p ...model.PlatformSupport) *rows.Data {
+	return rows.New(nil, &model.Index{Platforms: p})
+}

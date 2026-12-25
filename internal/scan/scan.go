@@ -42,10 +42,12 @@ import (
 
 	"provaset/internal/collect"
 	"provaset/internal/content"
+	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/probe"
 	"provaset/internal/rows"
+	"provaset/internal/windows"
 )
 
 // Defaults for Options.
@@ -115,6 +117,15 @@ type Options struct {
 	TargetTimeout time.Duration
 	// Open configures the transports. Open.Warn is ignored: Warn is used.
 	Open collect.OpenOptions
+	// FactsDir holds the recorded documents of targets "facts:<name>". Empty:
+	// there are none, and such a target fails.
+	FactsDir string
+	// FactsMaxAge is how old a recorded document may be. Zero means
+	// document.MaxAge.
+	FactsMaxAge time.Duration
+	// WindowsRows holds the rows about Windows. No content set has them yet, so
+	// a machine with Windows is compared with nothing, and its report says so.
+	WindowsRows []*windows.File
 	// ProbeInsecureTLS switches certificate verification off for https
 	// targets. For labs only. One warning is written to Warn.
 	ProbeInsecureTLS bool
@@ -364,9 +375,12 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
 	var found answers
-	if tr.Transport == model.TransportHTTP {
+	switch tr.Transport {
+	case model.TransportHTTP:
 		s.web(tctx, &tr, &found)
-	} else {
+	case model.TransportFacts:
+		s.recorded(tctx, &tr, &found)
+	default:
 		s.host(tctx, &tr, &found)
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
@@ -416,8 +430,10 @@ func CheckTarget(target string) error {
 		err = probe.CheckTarget(target)
 	case collect.Understands(target):
 		err = collect.CheckTarget(target)
+	case document.Understands(target):
+		_, err = document.Name(target)
 	default:
-		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, http://host[:port] or https://host[:port]",
+		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>, http://host[:port] or https://host[:port]",
 			collect.RedactTarget(target))
 	}
 	if err != nil {
@@ -450,6 +466,8 @@ func transportOf(target string) string {
 		return model.TransportSSH
 	case strings.HasPrefix(target, "docker:"):
 		return model.TransportDocker
+	case document.Understands(target):
+		return model.TransportFacts
 	}
 	return model.TransportLocal
 }

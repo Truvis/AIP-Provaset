@@ -1,0 +1,250 @@
+{
+ "about": "The update of December 2026 is installed and waits for a restart. That the build in the registry stays the old one is an assumption: test W5 decides.",
+ "account": "administrator",
+ "registry": {
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion": {
+   "CurrentMajorVersionNumber": 10,
+   "CurrentMinorVersionNumber": 0,
+   "CurrentBuildNumber": "20348",
+   "UBR": 5870,
+   "DisplayVersion": "21H2",
+   "InstallationType": "Server",
+   "EditionID": "ServerStandardEval",
+   "ProductId": "00454-40000-00001-AAPVS-MARKER-7431",
+   "RegisteredOwner": "Erika Mustermann PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment": {
+   "PROCESSOR_ARCHITECTURE": "AMD64"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Session Manager": {
+   "PendingFileRenameOperations": [
+    "\\??\\C:\\Users\\erika.mustermann\\xPVS-MARKER-7431",
+    ""
+   ]
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Terminal Server": {
+   "fDenyTSConnections": 1
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp": {
+   "UserAuthentication": 1
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State": {
+   "UEFISecureBootEnabled": 1
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters": {
+   "DisabledComponents": 4294967295
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters": {
+   "SMB1": 0
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\HTTP\\Parameters": {},
+  "SYSTEM\\CurrentControlSet\\Services\\HTTP": {
+   "Start": 3
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\LanmanServer": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\Spooler": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\sshd": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\TermService": {
+   "Start": 3
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\WinRM": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\NTDS": {
+   "(keys)": 1
+  },
+  "SOFTWARE\\Microsoft\\Cryptography\\Wintrust\\Config": {
+   "EnableCertPaddingCheck": "1"
+  },
+  "SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full": {
+   "Release": 528449
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+   "(keys)": 14
+  },
+  "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+   "(keys)": 9
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending": {}
+ },
+ "refused_keys": [],
+ "updates": [
+  {
+   "HotFixID": "KB5075942",
+   "InstalledOn": "12/9/2026"
+  },
+  {
+   "HotFixID": "KB5074204",
+   "InstalledOn": "2026-12-09",
+   "as_date": true
+  },
+  {
+   "HotFixID": "KB5012170",
+   "InstalledOn": null
+  },
+  {
+   "HotFixID": "File 1",
+   "InstalledOn": "x"
+  }
+ ],
+ "boot": "2026-12-09T03:12:44Z",
+ "files": {
+  "C:\\Windows\\system32\\ntoskrnl.exe": "10.0.20348.6016",
+  "C:\\Windows\\system32\\OpenSSH\\sshd.exe": "8.1.0.1",
+  "C:\\ProgramData\\ssh\\sshd_config": [
+   "# PVS-MARKER-7431",
+   "PasswordAuthentication no",
+   "Match Group administrators",
+   "       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys",
+   "Match User provaset",
+   "    AuthorizedKeysFile __PROGRAMDATA__/ssh/provaset_authorized_keys",
+   "    AuthenticationMethods publickey",
+   "    PermitTTY no",
+   "    AllowTcpForwarding no",
+   "    ForceCommand powershell.exe -NoProfile -File \"C:\\Program Files\\Provaset\\read-facts.ps1\" PVS-MARKER-7431"
+  ]
+ },
+ "services": {
+  "LanmanServer": "Running",
+  "Spooler": "Running",
+  "sshd": "Running",
+  "TermService": "Stopped",
+  "WinRM": "Running"
+ },
+ "tcp": [
+  [
+   "0.0.0.0",
+   135
+  ],
+  [
+   "::",
+   445
+  ],
+  [
+   "10.20.30.40",
+   139
+  ],
+  [
+   "127.0.0.1",
+   5985
+  ],
+  [
+   "fe80::1c2b:3a4d%7",
+   49667
+  ],
+  [
+   "0.0.0.0",
+   135
+  ],
+  [
+   "10.20.30.40",
+   22
+  ]
+ ],
+ "udp": [
+  [
+   "0.0.0.0",
+   5353
+  ],
+  [
+   "10.20.30.40",
+   137
+  ]
+ ],
+ "smb": true,
+ "dbx": "\u0001\u0002 some hashes and no certificate",
+ "task": "SYSTEM",
+ "acl": {
+  "C:\\Program Files\\Provaset": {
+   "owner": "S-1-5-32-544",
+   "rules": [
+    [
+     "Allow",
+     "S-1-5-18",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-32-544",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-11",
+     1179817
+    ]
+   ]
+  },
+  "C:\\ProgramData\\Provaset\\facts.json": {
+   "owner": "S-1-5-32-544",
+   "rules": [
+    [
+     "Allow",
+     "S-1-5-18",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-32-544",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-11",
+     1179817
+    ]
+   ]
+  },
+  "C:\\ProgramData\\ssh\\sshd_config": {
+   "owner": "S-1-5-32-544",
+   "rules": [
+    [
+     "Allow",
+     "S-1-5-18",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-32-544",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-11",
+     1179817
+    ]
+   ]
+  },
+  "C:\\ProgramData\\ssh\\provaset_authorized_keys": {
+   "owner": "S-1-5-32-544",
+   "rules": [
+    [
+     "Allow",
+     "S-1-5-18",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-32-544",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-11",
+     1179817
+    ],
+    [
+     "Allow",
+     "S-1-5-21-1-2-3-1001",
+     2032127
+    ]
+   ]
+  }
+ }
+}

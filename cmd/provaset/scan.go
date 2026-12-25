@@ -20,6 +20,7 @@ const targetUsage = `targets:
   rootfs:/path              a mounted filesystem, offline facts only
   ssh://user@host[:port]    a live host
   docker:<container>        a local container, needs the docker CLI (lab use)
+  facts:<name>              the file <name>.json in --facts-dir, recorded on the machine itself
 `
 
 const sshUsage = `ssh targets:
@@ -37,6 +38,7 @@ not be collected are listed under "unknown" with a reason.
 
   --target <target>         one target
   --for <detection.json>... collect what these detections require
+  --facts-dir <dir>         directory of the recorded files of facts: targets
 
 ` + targetUsage + "\n" + sshUsage
 
@@ -56,6 +58,10 @@ not be scanned. Otherwise a target that could not be scanned gives 2.
   --max-content-age <duration>
                             refuse content that is past its expiry and was generated longer
                             ago than this
+  --facts-dir <dir>         directory of the recorded files of facts: targets
+  --facts-max-age <duration>
+                            how old a recorded file may be, default 168h. An older one is
+                            not checked
   --strict                  never lower the priority of a finding
   --format json|table       report format, default json
   --all                     with --format table: list every CVE of the version rows and
@@ -103,6 +109,7 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 	var targets, dets stringList
 	var opts scan.Options
 	fs.Var(&targets, "target", "")
+	fs.StringVar(&opts.FactsDir, "facts-dir", "", "")
 	fs.Var(&dets, "for", "")
 	sshFlags(fs, &opts.Open)
 	rest, err := fs.parse(args)
@@ -120,7 +127,7 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 	if strings.HasPrefix(targets[0], "http://") || strings.HasPrefix(targets[0], "https://") {
 		return 0, usagef("no facts can be collected from an http or https target, it is for probes only")
 	}
-	if _, err := a.checkTargets(targets, collect.CheckTarget, opts.Open); err != nil {
+	if _, err := a.checkTargets(targets, scan.CheckTarget, opts.Open); err != nil {
 		return 0, err
 	}
 	var loaded []*model.Detection
@@ -142,9 +149,11 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	fs := newFlags("scan")
 	var targets stringList
-	var maxAge age
+	var maxAge, factsAge age
 	var opts scan.Options
 	fs.Var(&targets, "target", "")
+	fs.StringVar(&opts.FactsDir, "facts-dir", "", "")
+	fs.Var(&factsAge, "facts-max-age", "")
 	contentDir := fs.String("content", "", "")
 	stateDir := fs.String("state", "", "")
 	trustDir := fs.String("trust", "", "")
@@ -199,7 +208,7 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 		return 0, err
 	}
 
-	opts.Warn, opts.Now = a.stderr, a.now
+	opts.Warn, opts.Now, opts.FactsMaxAge = a.stderr, a.now, time.Duration(factsAge)
 	rep, err := scan.Run(ctx, set, list, opts)
 	if err != nil {
 		return 0, err

@@ -1,0 +1,138 @@
+{
+ "about": "Windows 11 24H2 on ARM64 with the update of December 2026.",
+ "account": "administrator",
+ "registry": {
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion": {
+   "CurrentMajorVersionNumber": 10,
+   "CurrentMinorVersionNumber": 0,
+   "CurrentBuildNumber": "26100",
+   "UBR": 10248,
+   "DisplayVersion": "24H2",
+   "InstallationType": "Client",
+   "EditionID": "EnterpriseEval",
+   "ProductId": "00454-40000-00001-AAPVS-MARKER-7431",
+   "RegisteredOwner": "Erika Mustermann PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment": {
+   "PROCESSOR_ARCHITECTURE": "ARM64"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Session Manager": {},
+  "SYSTEM\\CurrentControlSet\\Control\\Terminal Server": {
+   "fDenyTSConnections": 1
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp": {
+   "UserAuthentication": 1
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters": {
+   "DisabledComponents": 4294967295
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters": {
+   "SMB1": 0
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\HTTP\\Parameters": {},
+  "SYSTEM\\CurrentControlSet\\Services\\HTTP": {
+   "Start": 3
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\LanmanServer": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\Spooler": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\sshd": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\TermService": {
+   "Start": 3
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\WinRM": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\NTDS": {
+   "(keys)": 1
+  },
+  "SOFTWARE\\Microsoft\\Cryptography\\Wintrust\\Config": {
+   "EnableCertPaddingCheck": "1"
+  },
+  "SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full": {
+   "Release": 528449
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+   "(keys)": 14
+  },
+  "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+   "(keys)": 9
+  }
+ },
+ "refused_keys": [],
+ "updates": [
+  {
+   "HotFixID": "KB5075942",
+   "InstalledOn": "12/9/2026"
+  },
+  {
+   "HotFixID": "KB5074204",
+   "InstalledOn": "2026-12-09",
+   "as_date": true
+  },
+  {
+   "HotFixID": "KB5012170",
+   "InstalledOn": null
+  },
+  {
+   "HotFixID": "File 1",
+   "InstalledOn": "x"
+  }
+ ],
+ "boot": "2026-01-14T03:00:00Z",
+ "files": {},
+ "services": {
+  "LanmanServer": "Running",
+  "Spooler": "Running",
+  "sshd": "Running",
+  "TermService": "Stopped",
+  "WinRM": "Running"
+ },
+ "tcp": [
+  [
+   "0.0.0.0",
+   135
+  ],
+  [
+   "::",
+   445
+  ],
+  [
+   "10.20.30.40",
+   139
+  ],
+  [
+   "127.0.0.1",
+   5985
+  ],
+  [
+   "fe80::1c2b:3a4d%7",
+   49667
+  ],
+  [
+   "0.0.0.0",
+   135
+  ],
+  [
+   "10.20.30.40",
+   22
+  ]
+ ],
+ "udp": [
+  [
+   "0.0.0.0",
+   5353
+  ],
+  [
+   "10.20.30.40",
+   137
+  ]
+ ],
+ "smb": true,
+ "acl": {}
+}

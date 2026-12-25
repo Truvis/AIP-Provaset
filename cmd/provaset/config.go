@@ -187,6 +187,9 @@ func parseConfig(data []byte) (*config, error) {
 			problem("targets[%d]: %v", i, err)
 			continue
 		}
+		if strings.HasPrefix(t, "facts:") {
+			problem("targets[%d]: a recorded file does not change by itself. Check it with \"provaset scan\"", i)
+		}
 		if seen[t] {
 			problem("targets[%d]: %s is listed twice", i, t)
 		}

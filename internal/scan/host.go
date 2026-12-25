@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"provaset/internal/collect"
+	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
 )
@@ -221,6 +222,10 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 		return nil, fmt.Errorf("%w: no facts can be collected from an http or https target, it is for probes only", ErrTarget)
 	}
 	s := newScanner(dets, opts)
+	if document.Understands(target) {
+		_, facts, err := s.readRecorded(target)
+		return facts, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
 	t, err := s.open(ctx, target)
