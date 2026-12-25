@@ -18,9 +18,9 @@ def pins(w):
     n = lambda k: sum(map(FILTERS[k][1], w.f)); w.pins = [("New in 7 days", lhref(w, "new"), "bolt", n("new")), ("Used, no owner", lhref(w, "nobody"), "flag", n("nobody")), ("On the internet", lhref(w, "internet"), "globe", n("internet")), ("Late", lhref(w, "late"), "clock", n("late"))]
 def facets(w, on=""):
     n = lambda k: sum(map(FILTERS[k][1], w.f)); systems = Counter(f["os"] for f in w.f).most_common(4)
-    def part(t, items): return f'<section><h2>{t}</h2><ul>' + "".join(f'<li><a href="{h}" class="{c}"{" aria-current=" + Q + "true" + Q if on and h == f"findings-{on}.html" else ""}>{ic(i)}<span>{x}</span><span class="num">{num(k)}</span></a></li>' for i, c, x, k, h in items if k) + "</ul></section>"
+    def part(t, items, cls=""): return f'<section{cls}><h2>{t}</h2><ul>' + "".join(f'<li><a href="{h}" class="{c}"{" aria-current=" + Q + "true" + Q if on and h == f"findings-{on}.html" else ""}>{ic(i)}<span>{x}</span><span class="num">{num(k)}</span></a></li>' for i, c, x, k, h in items if k) + "</ul></section>"
     L = lambda k: lhref(w, k)
-    return f'''<details class="filterbox"><summary>{ic("filter")}Filters</summary><div class="facets">{part("Pinned views", [("pin", "", t, k, h) for t, h, _, k in w.pins])}
+    return f'''<details class="filterbox"><summary>{ic("filter")}Filters</summary><div class="facets">{part("Pinned views", [("pin", "", t, k, h) for t, h, _, k in w.pins], ' class="off-wide"')}
 {part("Verdict", [("v-exposed", "x", "Exposed", n("exposed"), L("exposed")), ("v-byver", "v1", "Exposed by version", n("byver"), L("byver")), ("v-unknown", "u", "Exposure unknown", n("unknown"), L("unknown")), ("v-noversion", "u", "Version unknown", n("noversion"), L("noversion")), ("v-stopped", "s1", "Not exposed", n("stopped"), L("stopped"))])}
 {part("Attacks", [("flag-on", "x", "Used in attacks", n("used"), L("used")), ("code", "", "Exploit code public", n("code"), L("code")), ("eye", "", "No report found", n("no-report"), L("no-report")), ("question", "u", "Not known", n("not-known"), L("not-known"))])}
 {part("Due", [("clock", "u", "Late", n("late"), L("late")), ("calendar", "", "In 7 days", n("week"), L("week")), ("calendar", "", "In 8 to 30 days", n("month"), L("month")), ("calendar", "", "Later or no date", n("later"), L("later"))])}
@@ -68,7 +68,7 @@ def shell(w, name, by, body, tokens="", count="", on="", then=""):
     tabs = seg([(t, gfile(k), i, k == by) for k, t, i in GROUPS], "Group by", True)
     bar_ = f'<div class="gbar"><p class="cnt">{count or f"{num(len(w.f))} <span>open findings on {num(len(w.on))} machines</span>"}</p><label class="lab js-only only-desk"><input class="box" type="checkbox" data-beside> Open beside the list</label></div><div class="gbar"><span class="lab" id="gb">Group by</span>{tabs}{then}</div>'
     page(w, name, "Findings", head("Findings", acts=act("Save this view", "save-view", "", "pin") + act("Export", "export", "", "download")) + f'<div class="with-side">{facets(w, on)}<div data-select>{tokens}{bar_}{body}{bulk()}</div></div>', "findings", "All findings", drawer=drawer_frame())
-def then(items, cur): return f'<label class="lab" for="then">then by</label><select class="auto" id="then" name="then">{"".join(f"<option{' selected' if i == cur else ''}>{i}</option>" for i in items)}</select>'
+def then(items, cur): return f'<span class="lab nw"><label for="then">then by</label><select class="auto" id="then" name="then">{"".join(f"<option{' selected' if i == cur else ''}>{i}</option>" for i in items)}</select></span>'
 def by_owner(w):
     many = len(w.owners) > 10; o = ""
     for i, (k, g) in enumerate(w.owners.items()):
