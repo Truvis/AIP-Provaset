@@ -45,9 +45,11 @@ NAME = "provaset-plf-compare"
 # with a CVE id and the package, "update" installs everything.
 MANAGERS = {
     "dnf": {
-        "setup": "grep -q sslcacert /etc/dnf/dnf.conf || echo sslcacert=/ca.crt >> /etc/dnf/dnf.conf",
+        # The scanner lists directories with find, which the image of Amazon Linux 2023 lacks and every machine has.
+        "setup": "grep -q sslcacert /etc/dnf/dnf.conf || echo sslcacert=/ca.crt >> /etc/dnf/dnf.conf; command -v find >/dev/null || dnf -q -y install findutils",
         "load": "dnf -q -y makecache",
-        "list": "dnf -q updateinfo list --security --with-cve 2>/dev/null || dnf -q advisory list --security --with-cve",
+        # Fedora has dnf 5 and names the CVEs in the titles of bugs.
+        "list": "if dnf --version | grep -q '^dnf5'; then dnf -q advisory info --security; else dnf -q updateinfo list --security --with-cve; fi",
         # Old images do not have the keys that newer packages are signed with. Nothing of a container is used afterwards.
         "update": "dnf -q -y --nobest --nogpgcheck update",
     },
@@ -176,6 +178,7 @@ def main() -> int:
     parser.add_argument("--scanner", default="bin/provaset")
     parser.add_argument("--content", default="dist/content")
     parser.add_argument("--show", type=int, default=5, help="how many differences of each kind to print")
+    parser.add_argument("--before", default="", metavar="COMMAND", help="run this in the container first, for example: echo latest > /etc/dnf/vars/releasever")
     parser.add_argument("--no-update", action="store_true", help="do not install the updates and ask a second time")
     parser.add_argument("--out", type=Path, help="write the counts to this file as JSON")
     parser.add_argument("--redhat", type=Path, help="directory with rows/rhel-*.jsonl.gz, to explain what Rocky Linux offers")
@@ -189,6 +192,8 @@ def main() -> int:
                 start(image)
                 manager = next(m for m in ("zypper", "tdnf", "dnf", "yum") if subprocess.run(["docker", "exec", NAME, "sh", "-c", f"command -v {m}"], capture_output=True).returncode == 0)
                 do = MANAGERS[manager]
+                if args.before:
+                    inside(args.before)
                 inside(do["setup"])
                 inside(do["load"])
                 rows.append(compare(f"{image} as it is", scan(args.scanner, args.content, Path(tmp) / "a.json"), offered(inside(do["list"])), args.show, redhat))

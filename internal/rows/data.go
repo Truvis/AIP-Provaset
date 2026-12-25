@@ -42,6 +42,9 @@ type Data struct {
 	rowsBack map[rowKey]bool
 	// named is every CVE that a file names, made when it is first asked for.
 	named func() map[ID]struct{}
+	// machine is set when the rows of one target come from its own package manager.
+	// See machine.go.
+	machine *aboutMachine
 }
 
 type meta struct {

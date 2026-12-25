@@ -141,6 +141,8 @@ A facts document (validated by `schema/facts.schema.json`) is what collectors pr
   "php": {"sapis": [{"name": "fpm-fcgi", "pool": "www", "version": "8.2", "settings": {"memory_limit": [{"value": "128M"}]}}]},
   "jsonconf": {"/etc/docker/daemon.json": {"authorization-plugins": [{"value": "opa", "args": ["opa"]}]}},
   "yamlconf": {"/etc/mongod.conf": {"net.compression.compressors": []}},
+  "advisories": {"repos": [{"id": "ol9_baseos_latest", "time": "2026-12-24T00:00:00Z"}],
+                 "packages": [{"name": "openssl-libs", "fixed": {"1:3.5.5-4.0.1.el9_9": ["CVE-2026-31790"]}}]},
   "instances": {"sshd": [
     {"start": "systemd", "name": "ssh.service", "enabled": true, "running": true, "exe": "/usr/sbin/sshd", "replaced": false,
      "args": ["-D"], "config": ["/etc/ssh/sshd_config"], "listen": [{"proto": "tcp", "address": "0.0.0.0", "port": 22}],
@@ -204,6 +206,7 @@ Rules:
 - Boolean logic over unknowns is three-valued (Kleene): `true || unknown` is true, `false && unknown` is false, anything else that touches an unknown is unknown. The evaluator returns the list of unknown paths an unknown result depended on.
 - An expression that fails at run time (a key the file does not set, text that is not a number) is unknown too, and never false. The path returned for it is the canonical path of the fact that the failing part of the expression read, although that fact was collected.
 - `not_applicable` lists the groups that this kind of target cannot have, as a Windows machine has no `pkg`. Only the engine puts a name there. Such a group is neither unknown nor empty.
+- **`advisories` is the machine's own list of fixed flaws** (Amazon Linux, Oracle Linux and Fedora, `internal/advice`). Their makers do not say that a product may ship their advisories, so none are shipped. The engine reads the copy that `dnf` or `yum` keeps on the machine below `/var/cache` and holds what is about installed packages. The program is not run: for an account without rights `dnf` makes a directory below `/var/tmp`, also with `--cacheonly`. The rows made of it live for one scan (section 5.1), name their source as `advisories of the machine`, and never count as a feed that was read in full. No detection can ask for the fact. Without a copy it is `unknown`, and the report says that nothing was compared.
 - **Windows** (docs/PLATFORMS.md 2.3) has more fields in `os` (`build`, `installation`, `edition`, `arch`) and five groups of its own: `winupdate` (`kb`, `restart_due`, `last_boot`), `winreg`, `winsvc`, `winrole` and `secureboot`. The names in `winreg`, `winsvc` and `winrole` are closed lists in `internal/model/windows.go`, never a path. They come from a recorded document. No detection can ask for them yet: they are not in the catalogue above and have no CEL variable.
 - Expressions are type-checked against this catalogue at lint time. The CEL environment has no I/O and an enforced cost limit, and the conditions of one detection get at most 10 seconds on one target. Extra helpers: `listening(proto, port)`, `nginx_has(name)`, `kmod_usable(name)`, `setting(list, default)`, `setting_on(list, default)`, `vercmp(scheme, a, b)` returning -1, 0 or 1, and the three helpers of `instances`.
 

@@ -144,8 +144,13 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		r.Incomplete = append(r.Incomplete, caveat)
 	}
 	others := d.tablesOf(os.ID)
+	if d != nil && d.machine != nil {
+		r.Incomplete = append(r.Incomplete, d.machine.notes...)
+	}
 	if len(tables) == 0 {
-		r.Incomplete = append(r.Incomplete, "there is no row data for "+platform(os)+": only single detections were checked")
+		if d == nil || d.machine == nil {
+			r.Incomplete = append(r.Incomplete, "there is no row data for "+platform(os)+": only single detections were checked")
+		}
 		if len(others) == 0 {
 			return r
 		}
@@ -160,7 +165,7 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 			r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d line(s) of %s could not be read and do not name their package", t.nameless, e.Path))
 		}
 	}
-	if len(tables) > 0 && !d.Complete(os) {
+	if len(tables) > 0 && !d.Complete(os) && d.machine == nil {
 		r.Incomplete = append(r.Incomplete, "the feed was not read in full for "+platform(os)+": a CVE without a row may still affect the host")
 	}
 

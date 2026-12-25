@@ -17,6 +17,7 @@ These are imported by provaset code. `internal/deps/deps.go` blank-imports them 
 | github.com/knqyf263/go-apk-version | v0.0.0-20200609155635-041fdbb8563f | Apache-2.0 | Alpine version comparison (`internal/vercmp`) |
 | github.com/knqyf263/go-rpmdb | v0.1.1 | MIT | Reading the rpm database: bdb, ndb, sqlite (`internal/collect`) |
 | github.com/glebarez/go-sqlite | v1.23.0 | BSD-3-Clause | Pure Go `database/sql` driver named `sqlite`: the database of the console (`internal/console/store`), and needed by go-rpmdb for the sqlite rpm database |
+| github.com/klauspost/compress | v1.21.0 | BSD-3-Clause, only its package `zstd` is used | Unpacking the advisories that Fedora keeps on a machine (`internal/advice`), with limits of memory and size |
 | github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 | JSON Schema draft 2020-12 validation (`schema`) |
 | golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`), the format of SSH keys (`internal/console/core`), argon2id for passwords (`internal/console/auth`) |
 | golang.org/x/text | v0.45.0 | BSD-3-Clause | Message printer for schema error text (`schema`), one form for passwords with accents (`internal/console/auth`) |

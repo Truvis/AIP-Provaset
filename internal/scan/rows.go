@@ -19,7 +19,7 @@ func (s *scanner) kernelMatters(facts *model.Facts) bool {
 	if facts.OS == nil || facts.Kernel != nil || !kernels.Installed(facts.Pkg) {
 		return false
 	}
-	if s.data.Covers(facts.OS) {
+	if s.data.On(facts, s.started).Covers(facts.OS) {
 		return true
 	}
 	for _, det := range s.dets {

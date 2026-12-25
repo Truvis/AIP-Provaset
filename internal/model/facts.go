@@ -76,6 +76,8 @@ type Facts struct {
 	WinSvc     map[string]WinSvcFact  `json:"winsvc,omitzero"`
 	WinRole    map[string]WinRoleFact `json:"winrole,omitzero"`
 	SecureBoot *SecureBootFact        `json:"secureboot,omitempty"`
+	// Advisories is what the package manager of the target says. See advisories.go.
+	Advisories *AdvisoriesFact `json:"advisories,omitempty"`
 	// NotApplicable lists groups that this kind of target cannot have, as a
 	// Windows machine has no pkg. Only the engine puts a name on it.
 	NotApplicable []string `json:"not_applicable,omitzero"`
@@ -261,7 +263,7 @@ func UnknownProduct(name string) string { return "product." + name }
 var unknownPathRE = regexp.MustCompile(`^(os|pkg|listeners|sshd|nginx|nginx\.version|nginx\.modules|unit\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\.(enabled|active)|(kv|file)\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|` +
 	`kernel(\.(release|package|package_version|newer_installed|args))?|kmod\.[A-Za-z0-9_]{1,64}\.(loaded|builtin|available|blocked|blacklisted)|` +
 	`(ini|directives|xmlconf|jsonconf|yamlconf)\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|` +
-	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php|instances\.[a-z-]{1,32}(\.complete)?|` + windowsUnknown + `)$`)
+	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php|advisories|instances\.[a-z-]{1,32}(\.complete)?|` + windowsUnknown + `)$`)
 
 // MaxUnknownPathLen bounds a canonical unknown path: a fact name, a path of at
 // most MaxParamLen and a key of at most MaxKeyLen.
@@ -400,6 +402,7 @@ func (f *Facts) Groups() []string {
 	add(f.JSONConf != nil, FactJSONConf)
 	add(f.YAMLConf != nil, FactYAMLConf)
 	add(f.Instances != nil, FactInstances)
+	add(f.Advisories != nil, FactAdvisories)
 	f.windowsGroups(add)
 	return out
 }

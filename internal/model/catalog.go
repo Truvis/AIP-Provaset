@@ -44,6 +44,7 @@ func FactNames() []string {
 		FactKV, FactFile, FactSysctl, FactProc, FactProduct,
 		FactKernel, FactKmod, FactIni, FactDirectives, FactHTTPD, FactXMLConf,
 		FactPHP, FactJSONConf, FactYAMLConf, FactInstances,
+		FactAdvisories,
 	}
 }
 

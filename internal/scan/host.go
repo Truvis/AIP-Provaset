@@ -42,7 +42,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	if s.opts.OnFacts != nil {
 		s.opts.OnFacts(tr.Target, facts)
 	}
-	results := newResults(s.data, facts)
+	results := newResults(s.data.On(facts, s.started), facts)
 	for _, det := range s.dets {
 		finding, err := evaluate(ctx, det, facts, s.eval)
 		if err != nil {
@@ -144,8 +144,10 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 // in steps:
 //
 //  1. os and pkg, which every detection needs;
-//  2. the kernel fact, when a kernel is installed and rows name one: which
-//     of the installed kernels runs decides about its versions;
+//  2. the advisories that the package manager of the target keeps, on
+//     distributions whose advisories are not part of the content, and the
+//     kernel fact, when a kernel is installed and rows name one: which of the
+//     installed kernels runs decides about its versions;
 //  3. the products of detections whose rows cannot be decided without them;
 //  4. the remaining requests of detections whose rows say "affected".
 //
@@ -157,6 +159,11 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 	facts, err := collect.Collect(ctx, t, nil)
 	if err != nil {
 		return nil, err
+	}
+	if !s.data.Covers(facts.OS) {
+		if err := collect.Advisories(ctx, t, facts); err != nil {
+			return nil, err
+		}
 	}
 	if s.kernelMatters(facts) {
 		if err := collect.Extend(ctx, t, facts, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {

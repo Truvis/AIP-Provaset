@@ -141,9 +141,9 @@ func TestFactNamesMatchFactsSchema(t *testing.T) {
 	if !sameSet(groups, model.FactNames()) {
 		t.Errorf("facts schema groups %v, FactNames() %v", groups, model.FactNames())
 	}
-	want := append([]string{model.FactOS, model.FactPkg}, model.RequestableFacts()...)
+	want := append([]string{model.FactOS, model.FactPkg, model.FactAdvisories}, model.RequestableFacts()...)
 	if !sameSet(want, model.FactNames()) {
-		t.Errorf("FactNames() must be os, pkg and the requestable facts")
+		t.Errorf("FactNames() must be os, pkg, advisories and the requestable facts")
 	}
 }
 

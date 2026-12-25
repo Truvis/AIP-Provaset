@@ -130,7 +130,7 @@
           "description": "Fact groups present in the collected document.",
           "type": "array",
           "uniqueItems": true,
-          "items": {"enum": ["os", "pkg", "unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product", "kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf", "instances", "winupdate", "winreg", "winsvc", "winrole", "secureboot"]}
+          "items": {"enum": ["os", "pkg", "unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product", "kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf", "instances", "winupdate", "winreg", "winsvc", "winrole", "secureboot", "advisories"]}
         },
         "unknown": {"$ref": "#/$defs/count"},
         "collected_at": {"$ref": "facts.schema.json#/$defs/timestamp"}

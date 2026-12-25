@@ -17,6 +17,9 @@ const (
 )
 
 func review(b model.Bundle) string {
+	if b.Feed == machineFeed {
+		return reviewMachine
+	}
 	if b.Batch == nil || strings.TrimSpace(b.Batch.ApprovedBy) == "" {
 		return reviewNobody
 	}
