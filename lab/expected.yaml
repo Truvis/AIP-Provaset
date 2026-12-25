@@ -387,21 +387,21 @@ shared:
   el9-nginx: &el9-nginx
     <<: *no-ssh-cups-sudo
     CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc 2.34-168.el9_6 is above the RHEL 9 fix 2.34-60.el9_2.7}
-    CVE-2021-23017: {live: not_affected, rootfs: not_affected, why: the RHEL 9 row on nginx-filesystem says not affected}
+    CVE-2021-23017: {live: not_affected, user: version_unknown, rootfs: version_unknown, why: "the RHEL 9 row on nginx-filesystem says not affected and speaks for the packages of Red Hat, and Rocky Linux built this one (docs/SPEC.md section 5.2); the product row settles it where nginx can be asked, which is as root: an account without root is not told what else runs"}
     CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "packages built from nginx are installed, and the rows are for Debian, Ubuntu and Alpine only"}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
     CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
   rocky9-nginx: &rocky9-nginx
     <<: *no-ssh-cups-sudo
     CVE-2023-4911: {live: version_unknown, rootfs: version_unknown, why: "glibc is installed, and the rpm rows are for rhel and not for rocky"}
-    CVE-2021-23017: {live: not_affected, rootfs: version_unknown, why: "no row covers rocky, and nginx prints 1.20.1, the first version that is not affected; offline the version command cannot run, so the version is unknown"}
+    CVE-2021-23017: {live: not_affected, user: version_unknown, rootfs: version_unknown, why: "no row covers rocky, and nginx prints 1.20.1, the first version that is not affected; offline the version command cannot run, so the version is unknown, and an account without root is not told what else runs"}
     CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "packages built from nginx are installed, and no row covers rocky"}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
     CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
   el8-nginx: &el8-nginx
     <<: *no-ssh-cups-sudo
     CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc 2.28-251.el8_10 is above the RHEL 8 fix 2.28-225.el8_8.6}
-    CVE-2021-23017: {live: not_affected, rootfs: version_unknown, why: "no row covers RHEL 8, and nginx prints 1.24.0, which is above 1.20.1; offline the version command cannot run, so the version is unknown"}
+    CVE-2021-23017: {live: not_affected, user: version_unknown, rootfs: version_unknown, why: "no row covers RHEL 8, and nginx prints 1.24.0, which is above 1.20.1; offline the version command cannot run, so the version is unknown, and an account without root is not told what else runs"}
     CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "packages built from nginx are installed, and no row covers RHEL 8"}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
     CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
@@ -2199,6 +2199,14 @@ fixtures:
   el8-ssh-default:
     verdicts:
       <<: [*el8-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
+      CVE-2024-6387:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'openssh of RHEL 8 is marked not affected. The package of this stand-in was built by Rocky, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2216,6 +2224,14 @@ fixtures:
   el8-ssh-strict-policy:
     verdicts:
       <<: [*el8-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
+      CVE-2024-6387:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'openssh of RHEL 8 is marked not affected. The package of this stand-in was built by Rocky, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2230,6 +2246,14 @@ fixtures:
   el8-ssh-strict-opt-out:
     verdicts:
       <<: [*el8-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
+      CVE-2024-6387:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'openssh of RHEL 8 is marked not affected. The package of this stand-in was built by Rocky, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2244,6 +2268,14 @@ fixtures:
   el8-ssh-subpolicy:
     verdicts:
       <<: [*el8-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
+      CVE-2024-6387:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'openssh of RHEL 8 is marked not affected. The package of this stand-in was built by Rocky, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2873,6 +2905,10 @@ fixtures:
   el9-ssh-options-strict:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2886,6 +2922,10 @@ fixtures:
   el92-ssh-of-93:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2936,9 +2976,9 @@ fixtures:
     verdicts:
       <<: [*no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy, *none-of-samba-needrestart-coredump]
       CVE-2024-6387:
-        live: not_affected
-        rootfs: not_affected
-        why: openssh of Ubuntu 20.04 is marked not affected, 8.2p1 is older than the flaw
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'openssh of Ubuntu 20.04 is marked not affected, 8.2p1 is older than the flaw. A build of the FIPS stream has versions and fixes of its own, and the row says nothing about it (docs/SPEC.md section 5.2)'
       CVE-2023-4911:
         live: not_affected
         rootfs: not_affected
@@ -2949,9 +2989,9 @@ fixtures:
         missing_facts: [kv./etc/ssh/ssh_config]
         why: the Ubuntu record lists 1:8.2p1-4ubuntu0.fips.0.2.1 as affected without a fix in the FIPS stream, and ssh_config does not set VerifyHostKeyDNS
       CVE-2026-123158:
-        live: not_affected
-        rootfs: not_affected
-        why: 'state debian-12: Ubuntu says the same of its own packages, glibc and PAM, for every release'
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state debian-12: Ubuntu says the same of its own packages, glibc and PAM, for every release. A build of the FIPS stream has versions and fixes of its own, and the row says nothing about it (docs/SPEC.md section 5.2)'
       CVE-2023-48795:
         live: [affected_exposure_unknown, version_unknown]
         rootfs: [affected_exposure_unknown, version_unknown]
@@ -3677,15 +3717,15 @@ fixtures:
     verdicts:
       <<: [*deb12-nginx-src, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
-        live: exposed
+        live: affected_exposure_unknown
         user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
-        why: "state source-build-vulnerable: nginx.org lists 1.28.3 as vulnerable. The binary and the configuration are in places the collectors search"
+        why: "state source-build-vulnerable: nginx.org lists 1.28.3 as vulnerable. The binary and the configuration are in places the collectors search. Weaker than the table: the title of a running nginx has no prefix, and the present engine does not ask nginx -V for the one that was built in"
       CVE-2026-9256:
-        live: exposed
+        live: affected_exposure_unknown
         user: [exposed, affected_exposure_unknown]
         rootfs: version_unknown
-        why: "state source-build-vulnerable: nginx.org lists 1.28.3 as vulnerable. The binary and the configuration are in places the collectors search"
+        why: "state source-build-vulnerable: nginx.org lists 1.28.3 as vulnerable. The binary and the configuration are in places the collectors search. Weaker than the table: the title of a running nginx has no prefix, and the present engine does not ask nginx -V for the one that was built in"
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -3723,12 +3763,12 @@ fixtures:
       CVE-2025-4598: *coredump-el9-image
       CVE-2026-42945:
         live: exposed
-        user: [exposed, affected_exposure_unknown]
+        user: [exposed, affected_exposure_unknown, version_unknown]
         rootfs: version_unknown
         why: "state nginx-org-package-vulnerable-el9: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-core. A row on nginx-filesystem or on the source package answers for the wrong build"
       CVE-2026-9256:
         live: exposed
-        user: [exposed, affected_exposure_unknown]
+        user: [exposed, affected_exposure_unknown, version_unknown]
         rootfs: version_unknown
         why: "state nginx-org-package-vulnerable-el9: nginx.org lists 1.28.3 as vulnerable. Needs rows on nginx-core. A row on nginx-filesystem or on the source package answers for the wrong build"
     facts:

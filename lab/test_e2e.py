@@ -967,9 +967,10 @@ class ConfigFilesTest(unittest.TestCase):
         is right, and so is "version unknown" where the table calls "not
         affected" a known gap or nobody can place the build. An account without
         root may not be told how a server was started, and "unknown" hides nothing.
+        Where even root gets it, "why" has to say so with "Weaker than the table".
         """
         out = {"exposed"} if state["truth"].startswith("exposed") else {"affected_not_exposed"} if state["truth"].startswith("not_exposed") and view != "rootfs" else set()
-        return out | ({"version_unknown"} if state["gap"] or "docs/SPEC.md section 5.2" in why else set()) | ({"affected_exposure_unknown"} if view == "user" else set())
+        return out | ({"version_unknown"} if state["gap"] or "docs/SPEC.md section 5.2" in why else set()) | ({"affected_exposure_unknown", "version_unknown"} if view == "user" else {"affected_exposure_unknown"} if "Weaker than the table: " in why else set())
 
     def test_verdicts_follow_the_state_table(self):
         # "why" names the state of the dossier. What the state table never
