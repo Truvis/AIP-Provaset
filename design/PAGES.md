@@ -100,6 +100,8 @@ All **new**. The data are those of `docs/research/audiences.md` section 3.
 | `why.html`, `why-unknown.html`, `why-has.html` | *`/machines/{id}/why?cve=`* | One template with `.verdict` in one of four tones. `why-all.html` has the ten answers with their words |
 | `bundle.html` | *`/scans/{id}/machines/{n}/bundle`* | Operator. The whole text is shown before the download |
 
+A viewer gets the stages, the problems in words and "why not", without a command or a path. An operator and an admin get all of it, a reviewer the lines about detections. "Everything next time", the download and the bundle need an operator.
+
 A line is `ln()` in `src/logs.py`: time, result with sign and word, sentence, the command in the narrow face, duration. A line with commands behind it is a `details`. A problem carries `.cure`: which detection suffers and the command that repairs it.
 
 ## 6. Work and activity

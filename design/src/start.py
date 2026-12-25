@@ -40,7 +40,7 @@ def causes(w):
     c = Counter(m["fail"]["cause"] for m in w.no); top = max(c.values(), default=1); o = ""
     for k, n in c.most_common():
         ms = [short(m) for m in w.no if m["fail"]["cause"] == k]; since = min((m["last"] for m in w.no if m["fail"]["cause"] == k and m["last"]), default=None)
-        o += f'<li><div class="t"><span>{CAUSE[k][0]}</span><b>{n}</b></div>{bar([("u", n, CAUSE[k][0])], "xs", of=top)}<small class="q">{names(ms)}{f". Read last on {date(since.date())}" if since else ". Never read"}. <a href="access.html#{k}">{CAUSE[k][1]}</a></small></li>'
+        o += f'<li><div class="t"><span>{CAUSE[k][0]}</span><b>{n}</b></div>{bar([("u", n, CAUSE[k][0])], "xs", of=top)}<small class="q">{names(ms)}{f". Read last on {date(since.date())}" if since else ". Never read"}. <br><a href="access.html#{k}">{CAUSE[k][1]}</a></small></li>'
     less = f'<p class="q sm">{pl(len(w.less), "machine")} {is_are(len(w.less))} read less well than before: {names((short(m) for m in w.less), 3)}. <a href="access.html#less">What could not be read</a></p>' if w.less else ""
     return f'<ul class="hb">{o}</ul>{less}'
 def used_table(w, plain=False, sec=False):

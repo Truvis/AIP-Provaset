@@ -52,7 +52,7 @@ def second(w, fs, by, show, opened):
         n = 3 if by != "product" else 2; task_ = c["fs"][0]["task"]
         end = f'<a href="board.html#{task_["id"]}">Task: {dict(todo="to do", doing="in progress", wait="waiting for a check")[task_["state"]]}{", " + task_["who"] if task_["who"] else ""}</a>' if task_ else btn("Make a task", "task-new.html", "s", "plus") if u else ""
         more = f'<a href="findings-product.html#p-{slug(pkg)}">{num(c["all"] - n)} more of this update</a>' if c["all"] > n and by != "product" else f'<span class="q">{n} of {num(c["all"])} shown</span>' if c["all"] > n else ""
-        body = rows_(w, c["fs"][:n]) + f'<div class="in-f">{more}{end}</div>' if i < opened else f'<div class="in-f"><a href="findings-product.html#p-{slug(pkg)}">Show the {pl(c["all"], "finding")}</a>{end}</div>'
+        body = rows_(w, c["fs"][:n], "machine" if by == "machine" else "") + f'<div class="in-f">{more}{end}</div>' if i < opened else f'<div class="in-f"><a href="findings-product.html#p-{slug(pkg)}">Show the {pl(c["all"], "finding")}</a>{end}</div>'
         o += f'<details class="upd"{" open" if i < opened else ""}><summary>{ic("next")}<span class="un">{t}<small>{os + ", " if by != "product" else ""}{pl(len(c["on"]), "machine")}, {"closes " if u else ""}{pl(c["all"], "finding")}</small></span>{four(c, gone(w, c["fs"]))}</summary><div class="in">{body}</div></details>'
     if len(ups) > show: o += f'<p class="rest"><a href="fixes.html">{pl(len(ups) - show, "more update")}</a> <span class="q">with {num(sum(c["all"] for _, c in ups[show:]))} findings</span></p>'
     return o
