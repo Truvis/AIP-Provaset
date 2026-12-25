@@ -145,6 +145,111 @@ fixtures:
         argv: ["sh", "-c", "grep -r -i '^[[:space:]]*LoginGraceTime' /etc/ssh || echo none"]
         equals: "none"
 
+  - name: ssh-vuln-other-name
+    dockerfile: ssh-vuln-other-name/Dockerfile
+    family: debian
+    proves: affected package, the packaged server is off and sshd runs under another name on port 2222
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':2222 '"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: the packaged units are off
+        argv: ["sh", "-c", "find /etc/systemd/system -name 'ssh*' | grep . || echo none"]
+        equals: "none"
+      - name: what the process is called
+        argv: ["sh", "-c", "ps -e -o args= | grep '[l]istener' | cut -d: -f1"]
+        equals: "sshd-mgmt"
+      - name: the name is a link to the packaged program
+        argv: ["readlink", "/usr/sbin/sshd-mgmt"]
+        equals: "/usr/sbin/sshd"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
+  - name: ssh-vuln-own-socket
+    dockerfile: ssh-vuln-own-socket/Dockerfile
+    family: debian
+    proves: affected package, the packaged server is off and a socket unit of the administrator starts sshd for each connection
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: ["sh", "-c", "systemctl is-active --quiet mgmt-login.socket && ss -H -lnt | grep -q ':2222 '"]
+    packages: [openssh-server, systemd]
+    units: [ssh.service, mgmt-login.socket]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf", /etc/systemd/system/mgmt-login.socket, /etc/systemd/system/mgmt-login@.service]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: the packaged service is off
+        argv: ["sh", "-c", "systemctl is-enabled ssh.service; systemctl is-active ssh.service"]
+        exit: 3
+        equals: "disabled\ninactive"
+      - name: the socket unit is on
+        argv: ["sh", "-c", "systemctl is-enabled mgmt-login.socket; systemctl is-active mgmt-login.socket"]
+        equals: "enabled\nactive"
+      - name: what it starts
+        argv: ["grep", "^ExecStart=", "/etc/systemd/system/mgmt-login@.service"]
+        equals: "ExecStart=-/usr/sbin/sshd -i"
+      - name: no sshd process
+        argv: ["sh", "-c", "pgrep -x sshd || echo none"]
+        equals: "none"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
+  - name: ssh-vuln-lgt0-late
+    dockerfile: ssh-vuln-lgt0-late/Dockerfile
+    family: debian
+    proves: affected package, LoginGraceTime 0 was written after sshd had started and nobody reloaded it
+    ready: ["sh", "-c", "test -e /run/lab-late"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: what the file says
+        argv: ["sh", "-c", "sshd -T | grep '^logingracetime '"]
+        equals: "logingracetime 0"
+      - name: the file is younger than the server
+        argv: ["sh", "-c", "[ $(stat -c %Y /etc/ssh/sshd_config.d/00-lab-logingracetime.conf) -gt $(stat -c %Y /proc/$(pgrep -o -x sshd)) ] && echo younger"]
+        equals: "younger"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
+  - name: ssh-vuln-lgt0-own-socket
+    dockerfile: ssh-vuln-lgt0-own-socket/Dockerfile
+    family: debian
+    proves: affected package, LoginGraceTime 0 for the packaged server and 60 for a second one from a socket unit
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: ["sh", "-c", "systemctl is-active --quiet ssh.service mgmt-login.socket && ss -H -lnt | grep -q ':22 ' && ss -H -lnt | grep -q ':2222 '"]
+    packages: [openssh-server, systemd]
+    units: [ssh.service, mgmt-login.socket]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf", /etc/systemd/system/mgmt-login.socket, /etc/systemd/system/mgmt-login@.service]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: LoginGraceTime of the packaged server
+        argv: ["sh", "-c", "sshd -T | grep '^logingracetime '"]
+        equals: "logingracetime 0"
+      - name: what the socket unit starts
+        argv: ["grep", "^ExecStart=", "/etc/systemd/system/mgmt-login@.service"]
+        equals: "ExecStart=-/usr/sbin/sshd -i -o LoginGraceTime=60"
+      - name: LoginGraceTime of the second server
+        argv: ["sh", "-c", "sshd -T -o LoginGraceTime=60 | grep '^logingracetime '"]
+        equals: "logingracetime 60"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
+
   # ---- CVE-2024-47176, cups-browsed on Debian 12 ---------------------------
 
   - name: cups-vuln

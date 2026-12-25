@@ -1,0 +1,6 @@
+[Unit]
+Description=One login for the management network
+
+[Service]
+ExecStart=-/usr/sbin/sshd -i -o LoginGraceTime=60
+StandardInput=socket
