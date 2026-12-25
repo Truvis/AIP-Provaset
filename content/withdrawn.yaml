@@ -1,0 +1,17 @@
+# What was taken back, and why. docs/CONTENT_LAYOUT.md section 7.
+#
+# An id that stands here is never used again. The file of the detection stays
+# where it is. Entries are in order of id. Do not write a name into this file:
+# git records who made the change and who approved it.
+#
+#   - id: CVE-2099-0001            the entry
+#     takes_back: detection        detection: only our own check, rows from feeds still count
+#                                  id: everything with this id, rows from feeds too
+#                                  row: one row from a feed, named by "row"
+#     row: debian/12/examplepkg    only with takes_back: row (distribution/release/package)
+#     date: 2026-12-25
+#     reason: wrong                a word from "reasons" in content/taxonomy.yaml
+#     note: One sentence for the customer who asks where a finding went.
+#     replaced_by: CHK-2026-0001   optional, the entry that took its place
+format: provaset-withdrawn/1
+entries: []

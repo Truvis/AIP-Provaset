@@ -1,0 +1,295 @@
+# The closed lists that detections are sorted by. docs/CONTENT_LAYOUT.md
+# section 3 says what each list means and who may add to it.
+#
+# Rules, checked by "provaforge catalogue --check":
+#   - A detection uses only words that stand here.
+#   - Each list is in alphabetical order, so that two people who add a word at
+#     the same time rarely touch the same line.
+#   - A word is never renamed and never used again for something else. The label
+#     is what people read, and it may change.
+#   - Nothing that changes with time stands here or in a detection's taxonomy:
+#     no severity, no "known exploited", no review state.
+format: provaset-taxonomy/1
+
+# What the check rests on. One per detection.
+types:
+  configuration:
+    label: Version and configuration
+    meaning: The installed version is affected, and a setting, a module or a service decides whether the flaw can be reached.
+  end-of-life:
+    label: End of life
+    meaning: The software gets no security fixes any more.
+  policy:
+    label: Policy
+    meaning: A setting differs from what a rule asks for. No CVE is involved.
+  version:
+    label: Version
+    meaning: The installed version alone decides.
+  web:
+    label: Web
+    meaning: The answer of a web server to a harmless request decides. No login is needed.
+
+# What a successful attack gives, as the sources of the detection say it.
+tags:
+  authentication-bypass:
+    label: Gets in without valid credentials
+  code-execution:
+    label: Runs code or commands, alone or with the other flaws that the summary names
+  denial-of-service:
+    label: Stops or slows a service
+  impersonation:
+    label: Lets an attacker pose as another system or change traffic on the way
+  information-disclosure:
+    label: Shows data to people it is not meant for
+  privilege-escalation:
+    label: Gives a local user more rights
+
+# Families and names of operating systems. The platforms of a detection are not
+# written down anywhere: they are read from its version rows.
+families:
+  linux: Linux
+  network: Network devices
+  windows: Windows
+platforms:
+  almalinux: {label: AlmaLinux, family: linux}
+  alpine: {label: Alpine Linux, family: linux}
+  centos: {label: CentOS, family: linux}
+  debian: {label: Debian, family: linux}
+  rhel: {label: Red Hat Enterprise Linux, family: linux}
+  rocky: {label: Rocky Linux, family: linux}
+  ubuntu: {label: Ubuntu, family: linux}
+
+# A product belongs to exactly one group. The group stands only here, so moving
+# a product to another group changes one line and no detection.
+groups:
+  application: Web applications
+  base-system: Base system
+  container: Containers and virtual machines
+  database: Databases
+  desktop: Desktop programs
+  directory: File sharing and directory services
+  kernel: Operating system kernels
+  library: Shared libraries
+  mail: Mail
+  management: Administration tools
+  network-service: Name and network services
+  printing: Printing
+  remote-access: Remote access
+  runtime: Programming languages and runtimes
+  web-server: Web servers and proxies
+
+# packages: names of source and binary packages as the feeds and the version
+# rows write them. "*" at the end stands for any ending. A name belongs to one
+# product: the most exact entry wins, and "except" takes names out again.
+# subsystems: parts of the product that a detection can be about.
+products:
+  apache-httpd:
+    label: Apache HTTP Server
+    group: web-server
+    packages: [apache2, httpd]
+  bind:
+    label: BIND
+    group: network-service
+    packages: [bind, bind9]
+  busybox:
+    label: BusyBox
+    group: base-system
+    packages: [busybox]
+  chromium:
+    label: Chromium
+    group: desktop
+    packages: [chromium]
+  containerd:
+    label: containerd
+    group: container
+    packages: [containerd]
+  cups:
+    label: CUPS and cups-filters
+    group: printing
+    packages: [cups, cups-browsed, cups-filters]
+    subsystems:
+      browsed: cups-browsed, the service that finds printers
+  curl:
+    label: curl
+    group: library
+    packages: [curl]
+  dnsmasq:
+    label: dnsmasq
+    group: network-service
+    packages: [dnsmasq]
+  dotnet:
+    label: .NET
+    group: runtime
+    packages: [dotnet8*, dotnet9*, dotnet10*]
+  dovecot:
+    label: Dovecot
+    group: mail
+    packages: [dovecot]
+  firefox:
+    label: Firefox
+    group: desktop
+    packages: [firefox, firefox-esr]
+  ghostscript:
+    label: Ghostscript
+    group: printing
+    packages: [ghostscript]
+  git:
+    label: Git
+    group: runtime
+    packages: [git]
+  glibc:
+    label: GNU C Library
+    group: base-system
+    packages: [glibc]
+    subsystems:
+      dynamic-loader: ld.so, which starts programs
+  grub:
+    label: GRUB
+    group: base-system
+    packages: [grub2]
+  inetutils:
+    label: GNU Inetutils
+    group: remote-access
+    packages: [inetutils]
+    subsystems:
+      telnetd: The telnet server
+  krb5:
+    label: MIT Kerberos
+    group: directory
+    packages: [krb5]
+  libxml2:
+    label: libxml2
+    group: library
+    packages: [libxml2]
+  linux:
+    label: Linux kernel
+    group: kernel
+    packages: [kernel, kernel-rt, linux, linux-*]
+    except: [linux-atm, linux-entra-sso, linux-firmware*, linux-ftpd*, linux-mcp-server, linux-pam, linux-sgx]
+  mariadb:
+    label: MariaDB
+    group: database
+    packages: [mariadb]
+  mysql:
+    label: MySQL
+    group: database
+    packages: [mysql, mysql-8.0, mysql8.4]
+  needrestart:
+    label: needrestart
+    group: base-system
+    packages: [needrestart]
+  nginx:
+    label: nginx
+    group: web-server
+    packages: [nginx, nginx-common, nginx-core, nginx-filesystem]
+    subsystems:
+      mp4-module: ngx_http_mp4_module, which streams mp4 files
+      resolver: The DNS client of nginx
+      rewrite-module: ngx_http_rewrite_module
+  nodejs:
+    label: Node.js
+    group: runtime
+    packages: [nodejs, nodejs-current]
+  openjdk:
+    label: OpenJDK
+    group: runtime
+    packages: [java-1.8.0-openjdk, java-11-openjdk, java-17-openjdk, java-21-openjdk, openjdk*]
+  openssh:
+    label: OpenSSH
+    group: remote-access
+    packages: [openssh]
+    subsystems:
+      client: ssh, scp and sftp
+      server: sshd
+  openssl:
+    label: OpenSSL
+    group: library
+    packages: [openssl]
+  php:
+    label: PHP
+    group: runtime
+    packages: [php, php-fpm, php5*, php7*, php8*, rh-php70-php, rh-php71-php, rh-php72-php]
+    subsystems:
+      fpm: PHP-FPM, the process manager for web servers
+  podman:
+    label: Podman
+    group: container
+    packages: [podman]
+  postgresql:
+    label: PostgreSQL
+    group: database
+    packages: [postgresql, postgresql1*]
+  python:
+    label: Python
+    group: runtime
+    packages: [python3, python3.*]
+  qemu:
+    label: QEMU
+    group: container
+    packages: [qemu, qemu-kvm]
+  redis:
+    label: Redis
+    group: database
+    packages: [redis]
+  runc:
+    label: runc
+    group: container
+    packages: [runc]
+  samba:
+    label: Samba
+    group: directory
+    packages: [samba, samba-dc, samba4]
+    subsystems:
+      domain-controller: Samba as an Active Directory or NT4 domain controller
+      wins: The WINS server
+  squid:
+    label: Squid
+    group: web-server
+    packages: [squid, squid-common, squid-openssl, squid3, squid34]
+  sudo:
+    label: sudo
+    group: base-system
+    packages: [sudo]
+  systemd:
+    label: systemd
+    group: base-system
+    packages: [systemd, systemd-coredump, systemd-udev]
+    subsystems:
+      coredump: systemd-coredump, which stores the memory of crashed programs
+  thunderbird:
+    label: Thunderbird
+    group: desktop
+    packages: [thunderbird]
+  tomcat:
+    label: Apache Tomcat
+    group: web-server
+    packages: [tomcat, tomcat9, tomcat10]
+  unbound:
+    label: Unbound
+    group: network-service
+    packages: [unbound]
+  vim:
+    label: Vim
+    group: base-system
+    packages: [vim]
+  webmin:
+    label: Webmin
+    group: management
+    packages: [webmin]
+  wordpress:
+    label: WordPress
+    group: application
+    packages: [wordpress]
+  xen:
+    label: Xen
+    group: container
+    packages: [xen]
+
+# Why an entry was taken back (content/withdrawn.yaml).
+reasons:
+  duplicate: Another entry covers the same thing
+  harmful: The check disturbed a system
+  rejected: The CVE was rejected by its publisher
+  replaced: A better entry took its place
+  source-changed: The source took its statement back
+  wrong: The check gave wrong answers
