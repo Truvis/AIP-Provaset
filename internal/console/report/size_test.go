@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -91,10 +92,25 @@ func TestFiftyThousandFindings(t *testing.T) {
 	}
 	b := newBench(t, estate{})
 	b.manyFindings(t, 500, 100)
-	for _, typ := range []core.ReportType{core.ReportTechnical, core.ReportTargets, core.ReportEvidence} {
+	all := custom(core.ReportItem{Section: "technical.findings", Group: core.ByProduct, Sort: "due_at"}, core.ReportItem{Section: "technical.findings", Detail: core.DetailFull}, core.ReportItem{Section: "remediation.updates", Group: core.ByMachine}, core.ReportItem{Section: "changes.new_on_machine"})
+	for _, def := range []core.ReportDefinition{{Type: core.ReportTechnical}, {Type: core.ReportTargets}, {Type: core.ReportEvidence}, all} {
+		typ := def.Type
+		def.Title, def.Formats = "Large", core.ReportFormatsOf(def)
+		// How long somebody waits in front of the form.
+		if typ != core.ReportEvidence {
+			started := time.Now()
+			v, err := b.svc.Preview(ctx, operator, def)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d := time.Since(started); d > 2*previewTime && !raceEnabled {
+				t.Errorf("%s: the preview took %v", typ, d)
+			} else {
+				t.Logf("%s: the preview took %.1f s, exact %v, %d pages, %d rows", typ, d.Seconds(), v.Exact, v.Pages, v.TotalRows)
+			}
+		}
 		resetPeak(t)
 		started := time.Now()
-		def := core.ReportDefinition{Type: typ, Title: "Large", Formats: core.ReportFormats(typ)}
 		rs, err := b.svc.Create(ctx, operator, def)
 		if err != nil {
 			t.Fatal(err)
@@ -108,7 +124,7 @@ func TestFiftyThousandFindings(t *testing.T) {
 		line := fmt.Sprintf("%s: %.1f s, at most %d MiB", typ, time.Since(started).Seconds(), most)
 		for _, f := range r.Files {
 			line += fmt.Sprintf(", %s %.1f MB (%d of %d rows)", f.Format, float64(f.Size)/1e6, f.Rows, f.TotalRows)
-			if (f.Format == core.FormatPDF || f.Format == core.FormatHTML) && f.Rows > core.MaxReportRows {
+			if slices.Contains([]core.ReportFormat{core.FormatPDF, core.FormatHTML, core.FormatDOCX, core.FormatPPTX, core.FormatMarkdown}, f.Format) && f.Rows > core.MaxReportRows {
 				t.Errorf("%s %s shows %d rows", typ, f.Format, f.Rows)
 			}
 			if typ == core.ReportTechnical && (f.TotalRows != 50_000 || f.Format == core.FormatCSV && f.Rows != 50_000) {

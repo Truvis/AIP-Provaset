@@ -370,8 +370,12 @@ func (w *writer) finding(f page.Finding) error {
 			w.para(style, l.Spans)
 		}
 	}
-	for _, l := range f.Links {
-		w.raw(`<w:tr><w:trPr><w:cantSplit/></w:trPr>`, fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:pStyle w:val="TableText"/></w:pPr>`, widths[0]))
+	for i, l := range f.Links {
+		keep := "" // the checks of a finding stay together on a page
+		if i < len(f.Links)-1 {
+			keep = `<w:keepNext/>`
+		}
+		w.raw(`<w:tr><w:trPr><w:cantSplit/></w:trPr>`, fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:pStyle w:val="TableText"/>%s</w:pPr>`, widths[0], keep))
 		w.sign(node(l))
 		w.raw(`</w:p></w:tc>`, fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, widths[1]))
 		w.para("TableText", []page.Span{{Text: l.Name, Style: page.Strong}})

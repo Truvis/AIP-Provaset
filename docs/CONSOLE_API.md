@@ -33,8 +33,11 @@ internal/console/engine       Engine, Content, Schedules, Keeper. Imports core, 
 internal/console/report       Reports: collects the data, stores the frozen document, makes every format from it. Imports core
   report/frozen               the frozen document and its types
   report/metrics              time to fix, percentiles
-  report/page                 the sections of a report as blocks, the same for HTML and PDF
-  report/htmlout, pdfout      the two writers. pdfout is the only package that imports folio
+  report/page                 the sections of a report as blocks, the same for every format that people read. custom.go has the parts of a custom report
+  report/htmlout, pdfout      two writers. pdfout is the only package that imports folio
+  report/docxout, pptxout, mdout  Word, PowerPoint and Markdown
+  report/ooxml                the ZIP archive of XML parts that Word and PowerPoint read
+  report/draw                 charts and bars as SVG and PNG, and the widths of letters. The only package that imports x/image
   report/lists                the tables for CSV, XLSX and the evidence pack
   report/fonts                fonts with their licences
 internal/console/discover     Discoveries. Imports core
@@ -1377,6 +1380,18 @@ Reports:
 - **A plan after a schedule** runs when the last scan of the schedule has ended after the plan ran last. A failed scan counts too: the report says which machines were not checked.
 - **`NoticeReportFailed`** is new: a monthly report that is missing must not go unnoticed. `Notice.Destinations` names the destinations of a plan. They get the message whatever they subscribed to, and only they get files.
 - **A brand and a template that are in use cannot be deleted.**
+- **Word, PowerPoint and Markdown** are made from the same blocks as HTML and PDF. `TestOfficeFormatsShowTheSame` compares their words with the page. The files were checked with the schemas of ECMA-376, with python-docx, python-pptx and LibreOffice 24.2 on 2026-12-25. **No file was opened in Microsoft Office**: nobody here has it.
+- **What Word gets:** SVG and PNG of a chart, both with letters as shapes, so a picture does not depend on a font. Instrument Sans and Spline Sans Mono are in the file, the semibold face marked as the bold one (`fonts.Office`). The signs before a verdict are characters of Segoe UI Symbol, which other systems replace. A bar in a table is a picture, at most 400 of them.
+- **Slides** use Arial, because PowerPoint takes embedded fonts only in a form of its own. The closing slide names the sections without a slide.
+- **Markdown** escapes every sign with a meaning. A text with an address, `@somebody` or `#12` becomes code, because a ticket system would make a link, a message to a person or a note in another ticket of it.
+- **A field code** in a Word document is one of three: the page, the number of pages, and the table of contents. No text from outside can become one. The table of contents has no page numbers, because only Word knows them.
+- **The parts of a custom report** are in `core.ReportParts`. A part without a choice looks as it does in its type. With one it is made from the rows of the CSV file (`lists.Of`), so a page and a file cannot differ. `evidence.files` and `evidence.sums` are not offered: they describe the files of a pack.
+- **Order of a row limit and a group:** the rows are sorted first, then cut, then put into groups. The heading of a group has the numbers of all its rows and says how many are shown.
+- **Full detail** shows at most 500 rows of a list, and the chain of checks for the 500 most urgent findings. A finding that comes from version data has no chain, and the report says why.
+- **Picks:** the numbers of a report with picks add up: in the report, left out by a filter and not picked are together the open findings of the scope. A finding that was picked and is closed by now is counted under "closed by now".
+- **The basket belongs to a user** and is refused to a token, which names the picks in its definition. An entry that nobody used for 90 days goes, a logo that no template, plan or waiting report names goes after 7 days.
+- **The preview** reads the data as the report does, lays out up to 1,500 rows and works out the pages of the rest. It took 0.1 to 0.8 s for 500 machines with 2,300 open findings and 1.6 to 4.5 s for 50,000 on the build machine. One preview runs at a time.
+- **`ReportTypes` has the nine types**, `AllReportTypes` also `custom`. `ReportFormatsOf` takes the definition, because the formats of a custom report follow from its parts.
 - **`ReportDefinition.Check`, `Brand.Check` and the catalogue** (`ReportSections`, `ReportColumns`) are in `core`, so that a page can use them.
 
 Messages:
@@ -1412,7 +1427,9 @@ Discovery:
 
 ## 11. Open points
 
-- Reports in HTML and PDF are in English only, and so are the messages.
+- Reports are in English only, in every format, and so are the messages.
+- The files for Word and PowerPoint were not opened in Microsoft Office, Google Docs or Keynote (section 10.3).
+- A custom report has one period and one set of filters for all its parts. "The findings of the web team beside those of the database team" needs two reports, or a list in groups by owner.
 - Host keys cannot be approved or compared through the API: "nothing is trusted on first use without a person" (CONSOLE.md section 5). A machine that a program adds waits for somebody in the console. The API has no users, tokens, destinations and audit log either.
 - `restorecon` in the commands for Red Hat systems was run in a container without SELinux. On a system with SELinux it was not tried.
 - A reverse proxy that is not named in `trusted_proxies`, or an office behind one address, gives many people one address. They then share the delay of an address after 20 failed logins.
@@ -3627,3 +3644,105 @@ The answer to a form is a redirect, to `next` when the form names a page. A prob
 | `GET /settings/audit/export` | admin | `exportAudit` | a file |
 
 <!-- end of pages -->
+
+### 12.5 The report builder and the basket
+
+Two pages have no template yet: `report-builder` (`/reports/builder`) and `report-basket` (`/reports/basket`). Section 12.4 has their types. Examples with real answers: `report-builder.json`, `report-builder.error.json`, `report-builder.preview.json`, `report-basket.json`. There is no drawing of them in `design/`.
+
+**Ways into the builder**
+
+| Address | Begins with |
+| --- | --- |
+| `/reports/builder` | The starting point for management |
+| `?starter=executive`, `engineer`, `it_team` | One of the three starting points. `.Data.Starters` has their labels and for whom they are |
+| `?template=<id>` | A saved definition. A custom one can then be saved again. One of the nine types becomes a custom report with the same sections, and saving it makes a new template |
+| `?report=<id>` | The definition of a report that was made, also of one of the nine types: "make one like this and change it" |
+| `&basket=1` | Together with each of them: the picks are those of the basket |
+
+`/reports/new?template=` and `/reports/templates/{id}` send the browser here when the definition is a custom one. `/reports/plans/new?template=<id>` opens a plan for a saved definition: that is the way to plan a custom report.
+
+**What the page draws**
+
+- `.Data.Parts` are the parts in their order. `.Text` is true for an own text. Otherwise `.Part` says what can be chosen: no field for columns, order, rows without `.Part.Columns`, for groups `.Part.Groups`, for the level of detail `.Part.Details`, and a switch for charts only with `.Part.Charts`. With the detail `summary` a list has the numbers of its groups and a chart of them.
+- `.Data.Catalogue` are the sections that can be added, with `.Title` and `.About`. Group them by `.Type`.
+- `.Data.Form` has everything as it was typed. `.Data.Formats` are the formats that the present parts allow: a page that offers others sends people into an error.
+- `.Data.Picked` is the number of picks in the form, `.Data.Basket.Items` what the basket has now, with a label for each entry. `Gone` marks one that does not exist any more.
+- `.Data.Template` is the template that `save` changes. Without it the page has only `save_new`.
+- `.Data.Preview` is there after the button `preview`.
+
+**The form** goes to `POST /reports/builder` as `multipart/form-data` (it can have a logo). Send every field of every part, empty or not: the lists `part`, `part_heading`, `part_text`, `part_sort`, `part_group`, `part_rows`, `part_detail` and `part_charts` have one entry for each part, in the same order.
+
+| Field | Value |
+| --- | --- |
+| `part` | The key of a section, `technical.findings`, or `text` |
+| `part_heading` | Own heading, at most 120 characters. Empty: the one of the section |
+| `part_text` | For a text: at most 4,000 characters. A line break makes a paragraph. Empty for the others |
+| `part_columns` | One box for each column: the place of the part from 0, a space, the name: `2 due_at`. No box at all means the usual columns |
+| `part_sort` | A column, with `-` in front for the highest or latest first. Empty: the most urgent first |
+| `part_group` | `machine`, `owner`, `product`, `exploitation`, `scan`, or empty |
+| `part_rows` | 1 to 5,000, or empty for as many as a report can show |
+| `part_detail` | `summary`, `full`, or empty for a table |
+| `part_charts` | `on` or `off`. A list, not a box: a box that is not ticked sends nothing, and then the entries do not belong to their parts any more |
+| `cover_note` | The text below the title, at most 1,000 characters |
+| `logo`, `logo_id`, `no_logo` | A new picture, the stored one in a hidden field, and a box that takes it away. `GET /reports/logos/{id}` shows the stored one |
+| `pick_findings`, `pick_machines`, `pick_detections`, `pick_updates` | Hidden fields with the picks, one for each |
+| `from_basket` | A box: takes the basket in place of the picks |
+| `name`, `template_id` | For saving |
+| `title`, `intro`, `handling`, `covers`, `machine_ids`, `tags`, `owners`, `per_owner`, `verdicts`, `priorities`, `kev_only`, `period`, `days`, `from`, `to`, `formats`, `report_zone`, `page_size`, `brand_id` | As on `/reports/new`. `type`, `sections` and `columns` are not used here |
+
+| Button `do` | What happens |
+| --- | --- |
+| `update` | The page again. After another section was chosen, or without a script to show the fields of a new choice |
+| `add`, with the select `add` | One more part at the end |
+| `up 2`, `down 2`, `remove 2` | Moves the third part, or takes it away |
+| `preview` | The page again, with `.Data.Preview` |
+| `create` | Makes the report and goes to it |
+| `save`, `save_new` | Stores the template and goes to the templates |
+
+A script can move parts by itself: it changes the order of the fields and the places in `part_columns`. The server needs nothing else.
+
+**States of the page**
+
+| State | How to tell |
+| --- | --- |
+| Opened | `.Data.Preview` is nil and `.Data.Problems.Any` is false |
+| No part | `.Data.Parts` is empty. Offer the starting points |
+| Refused | `.Data.Problems.Message` for the top. A problem of a part is in `.Problems` of that part under `section`, `heading`, `text`, `columns`, `sort`, `group`, `rows` or `detail`, every other one in `.Data.Problems.Field` under the name of its input. All of them come at once |
+| Preview, exact | `.Preview.Exact`. "About 14 pages, 312 rows", then `.Preview.Sections` with the rows of each part. `Rows` below `Total` means that rows are left out |
+| Preview, counted | `.Preview.Exact` is false and `.Pages` is 0. A section with `.Known` false has no number: say "not known before it is made", never 0 |
+| Left out | `.Preview.LeftOut` by the filters, `.Preview.NotPicked` because of the picks. Show them where they are not 0: nobody should think that the report is about everything |
+| Several reports | `.Preview.Reports` is more than 1 with "one for each owner" |
+| Nothing in the scope | `.Preview.Machines` is 0 |
+
+`.Preview.Remarks` are sentences to show as they are. A preview takes up to about six seconds. Say that something happens, and do not start one with every change.
+
+**Errors**
+
+| Code | When |
+| --- | --- |
+| `invalid` | One or many fields are wrong, see above. Problems that a part cannot have because the page is right: "The form does not have every field for each part" and "A column belongs to no part" mean that the page sends the lists wrongly |
+| `conflict` | The name of the template is taken, or a basket would have more than 1,000 entries of one kind |
+| `not_found` | The template or the report of the address is gone |
+| `forbidden` | A viewer. Hide the builder and the basket from people without the role `operator` |
+
+**The basket in the lists.** Findings, machines, updates and CVEs get a button "Add to report basket". It belongs to the form of the selection that the list has already:
+
+```html
+<button formaction="/reports/basket" name="do" value="add finding">Add to report basket</button>
+```
+
+The fields are those of a selection (`ids`, or `all=1` with `filter`, and `next` to come back). `ids` are ids of findings or machines, for `add detection` CVEs, for `add update` the keys of `/fixes`. `all` works for findings and machines, up to 1,000 of them: with more, the message says to use the filter for the scope of the report. The next page has the notice "12 entries are new in the report basket". `remove finding` with `ids` takes entries out, `clear` all of them. From a page of one finding or one machine the same form with one hidden `ids` does it.
+
+On the basket page the button "Make a report" is a link to `/reports/builder?basket=1`. A report takes a copy: emptying the basket changes nothing that was made or saved.
+
+**The same through the API:** `GET /api/v1/report-catalogue` has the sections, columns with labels, starting points and limits. `POST /api/v1/reports/preview` and `POST /api/v1/reports` take a definition:
+
+```json
+{"type": "custom", "title": "Exposed, by owner", "formats": ["docx", "xlsx"], "cover_note": "For the meeting on Monday.",
+ "scope": {"tags": ["prod"]}, "verdicts": ["exposed"], "period": {"kind": "last_days", "days": 30},
+ "items": [{"section": "executive.answer"}, {"section": "text", "heading": "What we ask for", "text": "A window in January."},
+           {"section": "technical.findings", "group": "owner", "sort": "due_at", "columns": ["machine", "title", "detection_id", "due_at"], "rows": 200}],
+ "picks": {"detections": ["CVE-2024-6387"]}}
+```
+
+`/api/v1/report-templates` and `/api/v1/report-plans` make, change, copy and delete saved and planned reports. `/api/v1/report-basket` works with a session only.

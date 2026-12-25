@@ -51,7 +51,7 @@ Nothing on either list is GPL, AGPL, LGPL, MPL or source-available, so nothing w
 
 ## Fonts
 
-They are part of the program, because a PDF has to carry its fonts and an HTML report asks no server for one. `internal/console/report/fonts/README.md` says how the files were made. The text of each licence lies next to the files and in the program.
+They are part of the program, because a PDF has to carry its fonts, a Word document would look different without them, and an HTML report asks no server for one. `internal/console/report/fonts/README.md` says how the files were made. The text of each licence lies next to the files and in the program.
 
 | Font | Files | Licence | Used for |
 | --- | --- | --- | --- |

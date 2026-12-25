@@ -320,12 +320,15 @@ func (s *Service) Logo(ctx context.Context, p core.Principal, id string) (data [
 }
 
 // Limits of a preview. It has to answer while somebody looks at a form, so it
-// reads the data of a report only when there is not too much of it.
-const (
+// reads the data of a report only when there is not too much of it. Tests lower
+// the first two.
+var (
 	previewFindings = 50_000
 	previewTime     = 6 * time.Second
-	previewRows     = 300 // rows that are laid out to learn how many go on a page
 )
+
+// previewRows is how many rows are laid out to learn how many go on a page.
+const previewRows = 1500
 
 // onePreview is held while a preview reads data. A second one waits for it, so
 // that two of them never need twice the memory.

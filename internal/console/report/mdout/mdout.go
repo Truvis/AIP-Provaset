@@ -241,40 +241,81 @@ func (w writer) table(t *page.Table) {
 	w.line()
 }
 
+// kind is what a piece of a line becomes.
+type kind uint8
+
+const (
+	asText kind = iota
+	asStrong
+	asCode
+	asLink
+)
+
+type piece struct {
+	kind       kind
+	text, link string
+}
+
+// joined puts neighbours of one kind together. Two pieces of code that touch
+// would otherwise open and close each other, and an address that is cut in two
+// would look harmless twice.
+func joined(list []piece) []piece {
+	var out []piece
+	for _, p := range list {
+		if n := len(out); n > 0 && out[n-1].kind == p.kind && p.kind != asLink {
+			out[n-1].text += p.text
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 // spans writes text with its looks. Values that were read are code. The other
 // looks have no form in plain text: the words say the same.
 func spans(list []page.Span) string {
+	var pieces []piece
+	for _, s := range list {
+		p := piece{text: s.Text}
+		link, ok := core.SafeLink(s.Link)
+		switch {
+		case s.Text == "":
+			continue
+		case ok:
+			p.kind, p.link = asLink, link
+		case s.Style.Has(page.Mono):
+			p.kind = asCode
+		case s.Style.Has(page.Strong):
+			p.kind = asStrong
+		}
+		pieces = append(pieces, p)
+	}
+	pieces = joined(pieces)
+	for i, p := range pieces {
+		if p.kind == asText && active.MatchString(p.text) {
+			pieces[i].kind = asCode
+		}
+	}
 	var b strings.Builder
-	for i := 0; i < len(list); i++ {
-		s := list[i]
-		if s.Link != "" {
-			if link, ok := core.SafeLink(s.Link); ok {
-				b.WriteString("[" + escape(s.Text) + "](" + address(link) + ")")
-				continue
-			}
-		}
-		if s.Style.Has(page.Mono) {
-			// Neighbours are one value of which a part is strong.
-			text := s.Text
-			for i+1 < len(list) && list[i+1].Style.Has(page.Mono) && list[i+1].Link == "" {
-				i++
-				text += list[i].Text
-			}
-			lead := len(text) - len(strings.TrimLeft(text, " "))
-			tail := len(text) - len(strings.TrimRight(text, " "))
-			if lead == len(text) {
-				b.WriteString(text)
-				continue
-			}
-			b.WriteString(text[:lead] + code(text[lead:len(text)-tail]) + text[len(text)-tail:])
+	for _, p := range joined(pieces) {
+		t := strings.TrimSpace(p.text)
+		if t == "" {
+			b.WriteString(p.text)
 			continue
 		}
-		if t := strings.TrimSpace(s.Text); s.Style.Has(page.Strong) && t != "" {
-			before, after, _ := strings.Cut(s.Text, t)
-			b.WriteString(before + "**" + Escape(t) + "**" + after)
-			continue
+		before, after, _ := strings.Cut(p.text, t)
+		switch p.kind {
+		case asLink:
+			t = "[" + escape(p.text) + "](" + address(p.link) + ")"
+			before, after = "", ""
+		case asCode:
+			t = code(t)
+		case asStrong:
+			t = "**" + Escape(t) + "**"
+		default:
+			t = escape(t)
 		}
-		b.WriteString(Escape(s.Text))
+		b.WriteString(before + t + after)
 	}
 	return b.String()
 }
