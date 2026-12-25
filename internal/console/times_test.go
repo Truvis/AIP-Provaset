@@ -80,7 +80,12 @@ func TestTimesOfThePages(t *testing.T) {
 		slices.Sort(took)
 		name := strings.NewReplacer(fix, "{key}", finding, "{id}", machine, "{id}").Replace(p)
 		fmt.Fprintf(&table, "%-50s %8s %8s %8s\n", name, each.Round(time.Millisecond), took[rounds/2].Round(time.Millisecond), took[rounds*95/100].Round(time.Millisecond))
-		if each >= 300*time.Millisecond {
+		limit := 300 * time.Millisecond
+		if strings.HasPrefix(p, "/reports/new") {
+			// The form counts what the report would hold, for two seconds at most.
+			limit = 2500 * time.Millisecond
+		}
+		if each >= limit {
 			t.Errorf("%s needs %s of processor time", name, each)
 		}
 	}

@@ -239,7 +239,13 @@ func TestMachineMarks(t *testing.T) {
 	// One with no update for a source package: the package of the finding names it.
 	bare := newFinding(a, "CVE-5", model.VerdictVersionUnknown, model.LevelLow)
 	bare.Fix, bare.Package = core.Fix{Kind: core.FixUnknown}, "cups"
-	save(t, s, exposed, version, more, risk, bare)
+	// What is not known about a package goes before what is known not to be
+	// exposed.
+	kept, banner := newFinding(a, "CVE-6", model.VerdictAffectedNotExposed, model.LevelHigh), newFinding(a, "CVE-7", model.VerdictPotential, model.LevelHigh)
+	kept.Fix, kept.Package, banner.Fix, banner.Package = bare.Fix, "cups", bare.Fix, "cups"
+	safe, open := newFinding(a, "CVE-8", model.VerdictAffectedNotExposed, model.LevelHigh), newFinding(a, "CVE-9", model.VerdictVersionUnknown, model.LevelLow)
+	safe.Fix.Package, open.Fix.Package = "nginx", "nginx"
+	save(t, s, exposed, version, more, risk, bare, kept, banner, safe, open)
 	update(t, s, func(tx core.Tx) error {
 		_, err := tx.InsertException(ctx, core.Exception{ID: core.NewID(), Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeFinding, DetectionID: "CVE-4", FindingID: risk.ID, Reason: "r", CreatedBy: anna, CreatedAt: now, ExpiresAt: now.Add(time.Hour), DetectionSHA256: risk.DetectionSHA256, Exposed: true, MaxPriority: model.LevelHigh})
 		return err
@@ -247,7 +253,7 @@ func TestMachineMarks(t *testing.T) {
 	marks := func() []core.MachineMark {
 		return get(t, s, func(r core.Reader) ([]core.MachineMark, error) { return r.MachineMarks(ctx) })
 	}
-	want := []core.MachineMark{{Machine: a.Ref(), Tags: []string{"blue", "web"}, Checked: true, LastGoodScanAt: now, ByVersion: 2, Packages: []core.PackageMark{{Package: "openssh", Verdict: model.VerdictExposed}, {Package: "cups", Verdict: model.VerdictVersionUnknown}}},
+	want := []core.MachineMark{{Machine: a.Ref(), Tags: []string{"blue", "web"}, Checked: true, LastGoodScanAt: now, ByVersion: 2, Packages: []core.PackageMark{{Package: "openssh", Verdict: model.VerdictExposed}, {Package: "cups", Verdict: model.VerdictPotential}, {Package: "nginx", Verdict: model.VerdictVersionUnknown}}},
 		{Machine: b.Ref(), Tags: []string{}}}
 	same(t, "marks", marks(), want)
 	if got := marks(); got[0].Kind() != core.MachineExposed || got[1].Kind() != core.MachineNotChecked {

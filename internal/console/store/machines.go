@@ -708,11 +708,11 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 	for i, m := range out {
 		place[m.Machine.ID] = i
 	}
-	ids := map[int64]string{}
+	numbered := map[int64]int{} // the same by seq
 	if _, err := all(ctx, t, func(row scanner) (seq int64, err error) {
 		var id string
 		err = row.Scan(&seq, &id)
-		ids[seq] = id
+		numbered[seq] = place[id]
 		return seq, err
 	}, "SELECT seq, id FROM machines WHERE enabled = 1 AND removed_at = 0"); err != nil {
 		return nil, err
@@ -741,7 +741,7 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 	type worst struct {
 		machine, fix int64
 		name         string
-		facet        facet
+		verdict      int // its number in a facet, which says nothing about how urgent it is
 	}
 	names, unnamed := map[int64]string{}, []int64{}
 	fixes, err := all(ctx, t, func(row scanner) (w worst, err error) { return w, row.Scan(&w.fix, &w.name) }, "SELECT seq, fix FROM fixes")
@@ -755,12 +755,12 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 			unnamed = append(unnamed, x.fix)
 		}
 	}
-	scan := func(row scanner) (w worst, err error) { return w, row.Scan(&w.machine, &w.fix, &w.name, &w.facet) }
+	scan := func(row scanner) (w worst, err error) { return w, row.Scan(&w.machine, &w.fix, &w.name, &w.verdict) }
 	byUpdate, _, err := t.openNumbers(ctx, open, byMachine, byFix)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := all(ctx, t, scan, "SELECT f.machine, f.fix, '', max(f.facet) FROM "+byUpdate.from+" WHERE NOT "+versionFacet+" GROUP BY f.machine, f.fix", byUpdate.args...)
+	rows, err := all(ctx, t, scan, "SELECT DISTINCT f.machine, f.fix, '', f.facet / 72 FROM "+byUpdate.from+" WHERE NOT "+versionFacet, byUpdate.args...)
 	if err != nil {
 		return nil, err
 	}
@@ -770,29 +770,33 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 		if err != nil {
 			return nil, err
 		}
-		others, err := all(ctx, t, scan, "SELECT f.machine, f.fix, coalesce(p.name, ''), max(f.facet) FROM "+from+" LEFT JOIN packages p ON p.seq = f.package GROUP BY f.machine, f.fix, f.package", args...)
+		others, err := all(ctx, t, scan, "SELECT DISTINCT f.machine, f.fix, coalesce(p.name, ''), f.facet / 72 FROM "+from+" LEFT JOIN packages p ON p.seq = f.package", args...)
 		if err != nil {
 			return nil, err
 		}
 		rows = append(rows, others...)
 	}
+	best := make([]map[string]int, len(out)) // the place in the order of urgency
 	for _, w := range rows {
-		i, ok := place[ids[w.machine]]
+		i, ok := numbered[w.machine]
 		if !ok {
 			continue
 		}
 		if names[w.fix] != "" {
 			w.name = names[w.fix]
 		}
-		packages := &out[i].Packages
-		mark := core.PackageMark{Package: w.name, Verdict: w.facet.shown()}
-		if j := slices.IndexFunc(*packages, func(p core.PackageMark) bool { return p.Package == w.name }); j < 0 {
-			*packages = append(*packages, mark)
-		} else if urgency(mark.Verdict) < urgency((*packages)[j].Verdict) {
-			(*packages)[j] = mark
+		if best[i] == nil {
+			best[i] = map[string]int{}
+		}
+		place := urgency(facetVerdicts[w.verdict])
+		if was, ok := best[i][w.name]; !ok || place < was {
+			best[i][w.name] = place
 		}
 	}
 	for i := range out {
+		for name, x := range best[i] {
+			out[i].Packages = append(out[i].Packages, core.PackageMark{Package: name, Verdict: shownVerdicts[x]})
+		}
 		slices.SortFunc(out[i].Packages, func(a, b core.PackageMark) int {
 			return cmp.Or(urgency(a.Verdict)-urgency(b.Verdict), strings.Compare(a.Package, b.Package))
 		})
@@ -801,4 +805,8 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 }
 
 // urgency is the place of a shown verdict, 0 for the most urgent one.
-func urgency(v model.Verdict) int { return slices.Index(core.ShownVerdicts(), v) }
+func urgency(v model.Verdict) int { return slices.Index(shownVerdicts, v) }
+
+// shownVerdicts has what is not exposed at the end: when one word stands for a
+// package, it must not hide that something about it is unknown.
+var shownVerdicts = append(slices.DeleteFunc(core.ShownVerdicts(), func(v model.Verdict) bool { return v == model.VerdictAffectedNotExposed }), model.VerdictAffectedNotExposed)
