@@ -239,8 +239,10 @@ func (s *Schedules) save(ctx context.Context, p core.Principal, action core.Acti
 			return err
 		}
 		e := p.Entry(now, action, core.Object{Kind: "schedule", ID: x.ID, Name: x.Name})
-		e.Details = map[string]string{"cadence": string(x.Cadence.Kind), "zone": x.Cadence.Zone, "enabled": fmt.Sprint(x.Enabled), "all": fmt.Sprint(x.All),
-			"machines": fmt.Sprint(len(x.Machines)), "tags": strings.Join(x.Tags, ", ")}
+		e.Details = map[string]string{"cadence": string(x.Cadence.Kind), "zone": x.Cadence.Zone, "enabled": fmt.Sprint(x.Enabled), "all": fmt.Sprint(x.All)}
+		if !x.All {
+			e.Details["machines"], e.Details["tags"] = fmt.Sprint(len(x.Machines)), strings.Join(x.Tags, ", ")
+		}
 		if !x.NextRunAt.IsZero() {
 			e.Details["next"] = x.NextRunAt.UTC().Format(time.RFC3339)
 		}
