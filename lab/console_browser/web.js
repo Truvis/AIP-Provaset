@@ -42,7 +42,7 @@ class Web {
 
   /* A person. The session lives in a file, so that the next run goes on with it. */
   async person(name, options = {}) {
-    if (this.people[name] && !options.fresh) return this.people[name];
+    if (this.people[name] && !options.aside) return this.people[name];
     const file = this.lab.file("sessions", name + ".json");
     const context = await this.browser.newContext({
       viewport: SIZES[options.size || "wide"], deviceScaleFactor: 2, locale: "en-GB", timezoneId: "Europe/Berlin", acceptDownloads: true,
