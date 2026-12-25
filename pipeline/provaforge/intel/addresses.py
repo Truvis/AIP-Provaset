@@ -17,6 +17,8 @@ MAX_ADDRESS = 2000
 REPORT_ID = r"TT-[0-9]{8}-[0-9]{1,6}"
 REPORT_ID_RE = re.compile(REPORT_ID, re.ASCII)
 _REPORT_PATH_RE = re.compile(rf"/reports/({REPORT_ID})(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?\.(html|md)", re.ASCII)
+# Names that lead nowhere on the public internet, or to the site of a gang.
+_NO_PUBLIC_HOST = frozenset(("alt", "arpa", "example", "home", "internal", "invalid", "lan", "local", "localhost", "onion", "test"))
 _HOST_RE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]", re.ASCII)
 # Printable ASCII without what ends an address in HTML, Markdown or a shell.
 _CHARACTERS_RE = re.compile(r"[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\[\]-]+", re.ASCII)
@@ -41,9 +43,10 @@ def page_of(source: str) -> str:
 
 
 def is_proof(address: str) -> bool:
-    """True for an address that can stand as proof: http or https, a host name with a dot, no user name.
+    """True for an address that can stand as proof: http or https, a public host name, no user name.
 
-    The report decides whether a source is read over http. Provaset never opens the
+    A page of the site that publishes the reports proves nothing: it would be its own
+    witness. The report decides whether a source is read over http. Provaset never opens the
     address by itself, so http is no reason to throw the proof away.
     """
     if len(address) > MAX_ADDRESS or not _CHARACTERS_RE.fullmatch(address):
@@ -52,6 +55,8 @@ def is_proof(address: str) -> bool:
     if parts is None or parts.scheme not in ("http", "https") or not address.startswith(parts.scheme + "://"):
         return False
     host = parts.hostname or ""
+    if host == TTI_HOST or host.rpartition(".")[2] in _NO_PUBLIC_HOST:
+        return False
     return not (parts.username or parts.password or "@" in parts.netloc) and bool(_HOST_RE.fullmatch(host)) and parts.port in (None, 80, 443)
 
 

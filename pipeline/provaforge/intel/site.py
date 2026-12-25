@@ -38,7 +38,8 @@ from .head import Head, parse_head
 ROBOTS, INDEX, FEED, SITE_MAP = "robots.txt", "llms.txt", "feed.xml", "sitemap.xml"
 PAGES = (ROBOTS, INDEX, FEED, SITE_MAP)
 CACHE_FILE = "cache.json"
-CACHE_FORMAT = 1
+# Goes up when parse_head sees more than before: a head in the cache has only what it saw then.
+CACHE_FORMAT = 2
 MAX_FAILURES_IN_A_ROW = 5
 LONGEST_PAUSE_SECONDS = 30.0
 CLOCK_SKEW = timedelta(hours=1)

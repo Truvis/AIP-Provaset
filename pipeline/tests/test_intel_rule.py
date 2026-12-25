@@ -85,7 +85,7 @@ def test_a_person_sees_the_whole_line():
     [
         ("CVE-2099-0001", PROVEN),
         ("`CVE-2099-0001`", PROVEN),
-        ("CVE-2099-0001 (Nickname), a flaw that the actor uses", PROVEN),
+        ("CVE-2099-0001 (Nickname), a flaw that the actor uses", WAITS),  # the same place holds "(Rejected)"
         (f"CVE-2099-0001, a flaw in X {PROOF}. Version 2.0 and later are not affected", PROVEN),
         ("none. CVE-2099-0001 was exploited by somebody else", NEVER),
         ("None as the way in. CVE-2099-0001 is used later", NEVER),
@@ -123,11 +123,64 @@ def test_the_cves_line(cves, answer):
 
 
 def test_a_line_about_several_cves():
-    got = answers(head(cves="CVE-2026-0001, CVE-2026-0002 and CVE-2026-0003, chained. The kit also holds CVE-2026-0004", activity=GOOD))
-    assert got == {"CVE-2026-0001": PROVEN, "CVE-2026-0002": PROVEN, "CVE-2026-0003": PROVEN, "CVE-2026-0004": WAITS}
+    three = "CVE-2026-0001, CVE-2026-0002 and CVE-2026-0003"
+    assert set(answers(head(cves=three, activity=GOOD)).values()) == {PROVEN}
+    assert set(answers(head(cves=three + ", chained for remote code execution", activity=GOOD)).values()) == {PROVEN}
+    # Whatever the line says about one of them can set it apart from the others.
+    for line in (
+        three + ", chained. The kit also holds CVE-2026-0004", three + ". CVE-2026-0002 was used",
+        "CVE-2026-0001 (way in), CVE-2026-0002 (patched in the same release)", "CVE-2026-0001 and CVE-2026-0002 (used)", "CVE-2026-0001, CVE-2026-0002, a flaw fixed in October 2026", "CVE-2026-0001 and CVE-2026-0002 fixed in October 2026", "CVE-2026-0001 to CVE-2026-0009",
+        "CVE-2026-0001, ~~CVE-2026-0002~~",
+    ):
+        assert set(answers(head(cves=line, activity=GOOD)).values()) == {WAITS}, line
     # What denies one of two is no answer about the other, and no proof for either.
     assert answers(head(cves="CVE-2026-0001 was used. CVE-2026-0002 was not used", activity=GOOD)) == {"CVE-2026-0001": WAITS, "CVE-2026-0002": NEVER}
     assert set(answers(head(cves="CVE-2026-0001 was used and CVE-2026-0002 was not used", activity=GOOD)).values()) == {WAITS}
+
+
+# Ways to say that a CVE was not used, or not in an attack, without any word for "not". A
+# rule that looks for words of doubt let 44 of 58 such copies of real reports through.
+SAID_ANOTHER_WAY = [
+    "ignored by the actor", "which the actor left alone", "skipped in favour of stolen passwords", "ruled out by the vendor", "excluded by the vendor",
+    "the older flaw whose incomplete fix opened the door", "a candidate for the way in", "assumed to be the way in", "rumoured to be the way in", "said to be the way in",
+    "according to the actor", "whose exploit is for sale", "carried by the toolkit", "scanned for by the botnet", "probed on honeypots", "zero victims are known",
+    "evidence of use is lacking", "for reference", "see below", "pending", "to be confirmed", "n/a", "wurde nicht ausgenutzt", "n0t used", "\u043dever used",
+    "exploited in 2019", "exploited by the red team", "exploited by ZDI", "exploited in Hack The Box", "exploited at Pwn2Own", "exploited in a Metasploit module",
+    "used against the lab host", "used in the previous campaign", "the flaw of a second campaign", "with a fake exploit", "Skipped by the actor", "Ruled Out",
+    "a flaw in the client. Ignored by the operator", "listed in the CISA KEV catalog. The way in is a user who runs a fake installer",
+]
+
+
+@pytest.mark.parametrize("words", SAID_ANOTHER_WAY)
+@pytest.mark.parametrize("report", sorted(REAL_PROVEN))
+def test_a_changed_copy_of_a_real_report_is_not_proven(report, words):
+    """The six real reports, with a CVEs line or an Activity line that takes the use back."""
+    h = real(report)
+    ids = ", ".join(REAL_PROVEN[report])
+    for lines in (h.lines | {"CVEs": f"{ids}, {words}"}, h.lines | {"CVEs": f"{ids}. {words}"}, h.lines | {"Activity": h.lines["Activity"] + ". " + words}):
+        changed = head(title=h.title, cves=lines["CVEs"], activity=lines["Activity"], status=lines["Status"])
+        assert PROVEN not in answers(changed).values(), lines
+
+
+@pytest.mark.parametrize("line", ["CVE-2026-0001?", "CVE-2026-0001/0002", "CVE-2026-0001\uff19", "CVE-2026-0001 <!-- old -->", "~~CVE-2026-0001~~", "CVE-2026-0001 [used](https://example.org/)", "CVE-2026-0001 :"])
+def test_other_characters_are_not_guessed(line):
+    assert answers(head(cves=line, activity=GOOD))["CVE-2026-0001"] == WAITS
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "a heap overflow in the Example Server 4.2 decoder, exploited for remote code execution", "fixed in commit 0ed4268 on 2026-10-21 and added to the CISA KEV catalog on 2026-10-27",
+        "a privilege escalation flaw in the example.sys driver of ACME that the actor uses to reach the kernel", "CVSS 3.1 base score 9.8 (CWE-94), fixed in May 2026",
+        "chained for remote code execution; Example Media Server 1.43.3.10861 and later are not affected",
+    ],
+)
+def test_a_plain_description_is_understood(words):
+    assert answers(head(cves="CVE-2026-0001, " + words, activity=GOOD)) == {"CVE-2026-0001": PROVEN}
+
+
+def test_not_affected_is_harmless_only_with_a_version():
+    assert answers(head(cves="CVE-2026-0001; servers in the campaign are not affected", activity=GOOD)) == {"CVE-2026-0001": WAITS}
 
 
 def test_an_address_names_no_cve():
@@ -156,6 +209,9 @@ def test_an_address_names_no_cve():
         (GOOD + " [INFERENCE: the same actor]", WAITS),
         (GOOD + ". No victim is known", WAITS),
         (GOOD + ", which one vendor disputes", WAITS),
+        (GOOD + ", a zero-day in another product", WAITS),
+        (GOOD + ". The exploited flaw awaits its number", WAITS),
+        (GOOD + ", CVE-2026-0002", WAITS),
         (GOOD.replace("2026-12-24", "2026-13-24"), WAITS),
         (GOOD.replace("2026-12-01", "2026-02-30"), WAITS),
         (GOOD.replace("2026-12-24", "2027-12-24"), WAITS),  # from the future
@@ -170,7 +226,7 @@ def test_the_activity_line(activity, answer):
 @pytest.mark.parametrize("address", [
     "javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "ftp://example.org/x", "//example.org/x", "example.org/x", "https:/example.org",
     "https://localhost/x", "https://10.0.0.1/x", "https://user:word@example.org/", "https://example.org:8443/x", "https://example.org/a b", "https://example.org/<b>",
-    "https://example.org/\u202ex", "https://ex\u0430mple.org/", "HTTPS://example.org/", "https://", "", "https://example.org/" + "a" * 2000, "https://example.org/x https://example.com/",
+    "https://tti.truv.is/reports/TT-20261201-1-a.html", "https://example.local/x", "http://abcdefghijklmnop.onion/", "https://example.org/\u202ex", "https://ex\u0430mple.org/", "HTTPS://example.org/", "https://", "", "https://example.org/" + "a" * 2000, "https://example.org/x https://example.com/",
 ])
 def test_what_is_no_address_is_no_proof(address):
     assert not is_proof(address)
@@ -213,14 +269,29 @@ LINE = "- **CVEs**: CVE-2026-0001\n"
         lambda t: t.replace("# A report\n", "# A re\u202eport\n", 1),
         lambda t: t.replace("CVE-2026-0001\n", "CVE-2026-0001 " + "x" * MAX_LINE_CHARS + "\n"),
         lambda t: t.replace("- **Products**", "- **Products**" + "x" * 70_000),
+        lambda t: t.replace("# A report\n", "# RETRACTED: A report\n", 1),
+        lambda t: t.replace(LINE, LINE + "\n> **This report was withdrawn.**\n\n"),
+        lambda t: t.replace(LINE, LINE + "<!--\n- **Products**: x\n-->\n"),
+        lambda t: t.replace(LINE, LINE + "* **CVEs**: none\n"),
+        lambda t: t.replace(LINE, LINE + "  - **CVEs**: none\n"),
+        lambda t: t.replace(LINE, LINE + "- **Cves**: none\n"),
+        lambda t: t.replace(LINE, LINE + "- **Correction**: the claim was taken back\n"),
+        lambda t: t.replace("**Confidence**: High", "**Confidence**: Low. No source shows that the flaw was exploited"),
+        lambda t: t.replace("**Description**: Words", "**Description**: The flaw was never used"),
     ],
-    ids=["two CVEs lines", "a line that goes on", "no status", "two activity lines", "no end", "no title", "long title", "hidden character", "long line", "long head"],
+    ids=["two CVEs lines", "a line that goes on", "no status", "two activity lines", "no end", "no title", "long title", "hidden character", "long line", "long head",
+         "retracted title", "notice", "comment", "another bullet", "indented line", "another spelling", "correction", "confidence", "description"],
 )
 def test_a_broken_head_proves_nothing(change):
     text = text_of(cves="CVE-2026-0001", activity=GOOD).decode()
     assert answers(parse_head(text.encode())) == {"CVE-2026-0001": PROVEN}
     broken = parse_head(change(text).encode())
     assert broken.problems and PROVEN not in answers(broken).values()
+
+
+def test_a_new_line_of_the_site_is_no_problem():
+    text = text_of(cves="CVE-2026-0001", activity=GOOD).decode()
+    assert answers(parse_head(text.replace(LINE, LINE + "- **Language**: English\n").encode())) == {"CVE-2026-0001": PROVEN}
 
 
 def test_bytes_that_are_no_text():
@@ -252,7 +323,18 @@ def test_the_statement_is_what_was_said_and_not_when():
     same = digest()
     assert digest(activity=GOOD.replace("exploited", "observed").replace("2026-12-01", "2026-12-20")) == same
     assert digest(title="Another title", body="Another text") == same
-    assert len({same, digest(cves="CVE-2026-0001, used"), digest(activity=GOOD), digest(status="Monitoring")}) == 4
+    # A doubt can also be added behind the dates of the Activity line, or in a conclusion there.
+    observed = GOOD.replace("exploited", "observed")
+    others = {digest(cves="CVE-2026-0001, used"), digest(activity=GOOD), digest(status="Monitoring"), digest(activity=observed + ". No victim is known"), digest(activity=observed + " [INFERENCE: not found: a victim]")}
+    assert len({same, *others}) == 6
+    assert digest(activity=observed + " [VERIFIED: https://example.org/more]") == same
+
+
+def test_a_person_sees_what_the_activity_line_adds():
+    """In this report the doubt stands behind the dates of the Activity line, and the CVEs line has none."""
+    waiting = decide(real("TT-20261220-388"), DAY)[0]
+    assert waiting.answer == WAITS and "no source documents the encryptor on a victim network" in waiting.activity_said and "https://" not in waiting.activity_said
+    assert decide(real("TT-20261011-81"), DAY)[0].activity_said == ""
 
 
 # --- small parts --------------------------------------------------------------------------------

@@ -10,7 +10,8 @@ an attacker invented it. So a mention is never enough, and the rule has three an
 
 Everything the rule does not understand waits. It is written so that a new way to say
 "not" makes a link wait and does not make one appear: a CVEs line that begins with the
-CVE and holds any word of doubt is not proven.
+CVE is proven when every other word of it is known in words.py. The list of words of
+doubt below only gives the better reason, and catches a word that is written like a name.
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ from datetime import date, timedelta
 
 from ..util import normalize_ws, sha256_hex
 from .addresses import is_cited, is_proof
-from .head import ACTIVITY, CVE_RE, CVES, STATUS, Head, cves_in
+from .head import ACTIVITY, CVE_RE, CVES, DENIAL_RE, STATUS, Head, cves_in
+from .words import unknown_in, without_set_phrases
 
 PROVEN, WAITS, NEVER = "proven", "waits", "never"
 
@@ -45,25 +47,22 @@ _TAG_BEFORE_MARK_RE = re.compile(rf"(?:\s*{_TAG_RE.pattern})+(?=\s*[.,;])")
 _BROKEN_TAG_RE = re.compile(r"VERIFIED|INFERENCE|ASSUMPTION|SPECULATION")
 # Anything that looks like a CVE id, also with other dashes, other case or too few digits.
 _LOOSE_ID_RE = re.compile(r"CVE\W{0,3}[0-9]{2,}", re.IGNORECASE)
-_LIST_RE = re.compile(rf"{CVE_RE.pattern}(?: ?\([^()]*\))?(?:(?:, and |, | and | & ){CVE_RE.pattern}(?: ?\([^()]*\))?)*", re.ASCII)
+# Nothing but ids. "CVE-1 (way in), CVE-2 (patched in the same release)" tells them apart,
+# and then only a person can say which of them was used.
+_LIST_RE = re.compile(rf"{CVE_RE.pattern}(?:(?:, and |, | and | & ){CVE_RE.pattern})*(?=$|[ ,.;:])", re.ASCII)
 _SENTENCE_END_RE = re.compile(r"(?<=[.;!?])\s+")
 
-# Said about the versions that have the fix, and no doubt about the attack.
-_HARMLESS_RE = re.compile(r"\b(?:is|are|was|were) not affected\b", re.IGNORECASE)
+# "CVE-1 and CVE-2 (fixed in October)", "CVE-1, CVE-2, a flaw in the client": of which one?
+_OF_THE_LAST_RE = re.compile(r" ?\(| [^(]|, (?:an?|the|which|that|this|its?)\b", re.IGNORECASE)
+# "The way in is a user who runs an installer" says what was used, and it was not the CVE.
+_WAY_IN_RE = re.compile(r"\b(?:way in|initial access|entry point)\b", re.IGNORECASE)
+_USED_RE = re.compile(r"\b(?:exploit(?:s|ed|ation|ing)|(?:ab)?us(?:es|ed|ing)|chained)\b", re.IGNORECASE)
 _DOUBT_RE = re.compile(
     r"\b(?:not|no|none|nobody|nothing|never|neither|nor|without|cannot|\w+n['\u2019]t|un(?:known|clear|confirmed|proven|likely|used|exploited|related|verified)"
     r"|allege[ds]?|allegedly|reportedly|claim(?:s|ed)?|suspect(?:s|ed)?|suspicion|believ\w+|appear(?:s|ed)?|seem(?:s|ed)?|possib(?:le|ly)|potential(?:ly)?|probabl[ey]|likely|may|might|could|would|should"
     r"|if|whether|until|attempt(?:s|ed)?|tried|tries|fail(?:s|ed)?|failure|lab|laboratory|test(?:s|ed)?|proof[- ]of[- ]concept|poc|demonstrat\w+|theor\w+|hypothe\w+|simulat\w+"
     r"|context|background|mention\w*|only|separate|different|earlier|similar|analogue|compar\w+|versus|instead|rather|except|but|however|although|though|unless|yet"
-    r"|disput\w+|reject\w+|withdraw\w*|withdrawn|retract\w+|den(?:y|ies|ied)|hoax|false|wrong\w*|mistak\w+|incorrect\w*|error|duplicate|invent\w*|prevent\w*|block(?:s|ed)?|stopped|out of scope)\b",
-    re.IGNORECASE,
-)
-_DENIAL_RE = re.compile(
-    r"\b(?:not|never)\s+(?:yet\s+|been\s+|be\s+|being\s+|actually\s+|known\s+to\s+be\s+|believed\s+to\s+be\s+)*(?:used|exploited|abused|leveraged|involved|seen|observed|part\s+of)\b"
-    r"|\b(?:wasn|isn|weren|aren|hasn|haven)['\u2019]t\s+(?:been\s+)?(?:used|exploited|abused|leveraged|involved|seen|observed)\b"
-    r"|\bno\s+(?:evidence|sign|signs|indication|proof|known|reported|use|exploitation|abuse)\b[^.;]*\b(?:use|used|using|exploit\w*|abuse\w*|link\w*)\b"
-    r"|\bno\s+(?:use|exploitation|abuse)\b|\b(?:unused|unexploited)\b"
-    r"|\b(?:does|do)(?:\s+not|n['\u2019]t)\s+exist\b|\bnon-?existent\b",
+    r"|disput\w+|reject\w+|withdraw\w*|withdrawn|retract\w+|den(?:y|ies|ied)|hoax|false|wrong\w*|mistak\w+|incorrect\w*|error|duplicate|invent\w*|prevent\w*|block(?:s|ed)?|stopped|out of scope|honeypots?|researchers?|scanners?|metasploit|nuclei|pwn2own|ctf|contest)\b",
     re.IGNORECASE,
 )
 
@@ -89,8 +88,10 @@ class Decision:
     # The CVEs line without its tags. For the change report only: a person has to see all of
     # it, because the sentence behind the one with the CVE often takes something back.
     said: str
-    # Digest of the statement a person reads: the CVEs line, the words of the activity and
-    # the status. A confirmation holds for this statement and no other.
+    # What the Activity line says behind its dates. A doubt often stands there and not in the CVEs line.
+    activity_said: str
+    # Digest of the statement a person reads: the CVEs line, the words of the activity with
+    # what follows its dates, and the status. A confirmation holds for this statement and no other.
     statement: str
     activity: Activity
     proofs: tuple[str, ...] = ()
@@ -160,9 +161,15 @@ def _sentences(line: str) -> list[str]:
     return [re.sub(r"\x00([0-9]+)\x00", lambda m: kept[int(m.group(1))], part) for part in parts if part.strip()]
 
 
+def activity_said(activity: Activity) -> str:
+    """What the Activity line says behind its dates, with the conclusions of the author and without addresses."""
+    kept = _TAG_RE.sub(lambda m: " " if m.group(1) == "VERIFIED" else m.group(0), _TAG_BEFORE_MARK_RE.sub(lambda m: m.group(0) if _guesses(m.group(0)) else "", activity.rest))
+    return normalize_ws(kept).lstrip(" .,;")
+
+
 def statement_of(head: Head, activity: Activity) -> str:
     """Digest of what a person confirms. Dates and proof addresses of the activity may go on."""
-    parts = (normalize_ws(head.lines.get(CVES, "")), activity.words, normalize_ws(head.lines.get(STATUS, "")))
+    parts = (normalize_ws(head.lines.get(CVES, "")), activity.words, normalize_ws(head.lines.get(STATUS, "")), activity_said(activity))
     return sha256_hex("\n".join(parts).encode("utf-8"))
 
 
@@ -192,12 +199,14 @@ def decide(head: Head, read_on: date) -> list[Decision]:
     status = head.lines.get(STATUS, "")
     leading = _LIST_RE.match(plain)
     in_list = set(cves_in(leading.group(0))) if leading else set()
+    behind = plain[leading.end():] if leading else plain
+    rest = without_tags(activity.rest)
     sentences = _sentences(line)
 
     # What keeps every CVE of the line from being proven.
     general = ""
-    doubt = _DOUBT_RE.search(_HARMLESS_RE.sub(" ", plain))
-    activity_doubt = _DOUBT_RE.search(without_tags(activity.rest))
+    doubt = _DOUBT_RE.search(without_set_phrases(plain))
+    activity_doubt = _DOUBT_RE.search(without_set_phrases(rest))
     if head.problems:
         general = f"the head of the report cannot be read: {head.problems[0]}"
     elif status not in STATUSES:
@@ -218,12 +227,22 @@ def decide(head: Head, read_on: date) -> list[Decision]:
         general = f"the CVEs line holds the word \"{doubt.group(0).lower()}\", so it may take something back"
     elif activity_doubt:
         general = f"the Activity line holds the word \"{activity_doubt.group(0).lower()}\", so it may take something back"
+    elif leading and (cves_in(behind) or (len(in_list) > 1 and _OF_THE_LAST_RE.match(behind))):
+        general = "the CVEs line says something about single CVEs, so it may tell them apart"
+    elif leading and unknown_in(behind):
+        general = f"the CVEs line holds \"{unknown_in(behind)}\", which the rule does not know"
+    elif cves_in(rest):
+        general = "the Activity line names a CVE of its own"
+    elif unknown_in(rest):
+        general = f"the Activity line holds \"{unknown_in(rest)}\", which the rule does not know"
+    elif any(_WAY_IN_RE.search(text) and not _USED_RE.search(text) for text in (behind, rest)):
+        general = "a line names a way in and does not say that the CVE was used for it"
 
     out = []
     for cve in cves_in(plain):
         about = [s for s in sentences if cve in cves_in(without_tags(s))]
         words = [without_tags(s).replace("`", "").replace("*", "") for s in about]
-        denied = any(_DENIAL_RE.search(s) and cves_in(s) == [cve] for s in words)
+        denied = any(DENIAL_RE.search(s) and cves_in(s) == [cve] for s in words)
         proofs, not_cited = activity_proofs, activity_not_cited
         if re.match(r"none\b", plain, re.IGNORECASE):
             answer, reason = NEVER, "the CVEs line begins with \"none\""
@@ -243,5 +262,5 @@ def decide(head: Head, read_on: date) -> list[Decision]:
             # A person confirms the sentence, so its sources go first.
             own, own_not_cited = verified_in(" ".join(about))
             proofs, not_cited = list(dict.fromkeys(own + activity_proofs)), own_not_cited + activity_not_cited
-        out.append(Decision(cve, answer, reason, _clip(plain), statement, activity, tuple(proofs[:MAX_PROOFS]), not_cited))
+        out.append(Decision(cve, answer, reason, _clip(plain), _clip(activity_said(activity)), statement, activity, tuple(proofs[:MAX_PROOFS]), not_cited))
     return out

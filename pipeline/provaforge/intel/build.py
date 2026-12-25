@@ -128,7 +128,7 @@ def build(content: Path, work: Path, site: Site, *, accept_missing: bool = False
                         trouble.append(f"{decision.cve}, {item.report}: {confirmed['confirmed_by']} confirmed it, and the report now denies it. The entry in {review.REVIEW_FILE} has no effect")
                     continue
                 waiting.append({
-                    **seen, "cve": decision.cve, "reason": reason, "said": decision.said, "statement": decision.statement,
+                    **seen, "cve": decision.cve, "reason": reason, "said": decision.said, "activity_said": decision.activity_said, "statement": decision.statement,
                     "activity": decision.activity.words, "proofs": decision.proofs, "not_cited": decision.not_cited,
                 })
         if stopped:

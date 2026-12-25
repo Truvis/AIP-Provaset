@@ -1,8 +1,8 @@
 """The change report of the links, in plain words.
 
 It is for the person who reviews a change, stays on the machine that made it (or in the
-files of a workflow run) and is never shipped. For a link that waits it quotes the one
-line of the report that the person has to judge, with the address of the page.
+files of a workflow run) and is never shipped. For a link that waits it quotes the line
+of the report that the person has to judge, and what its Activity line adds.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def _count(number: int, one: str, many: str | None = None) -> str:
 
 
 def _activity(link: dict[str, Any]) -> str:
-    last = f"last reported {link['last_reported']}" if "last_reported" in link else "date of the last activity not given"
+    last = f"latest activity in the report {link['last_reported']}" if "last_reported" in link else "date of the last activity not given"
     return f"{link['activity']}, {last}, as of {link['as_of']}"
 
 
@@ -89,12 +89,16 @@ def make(state: dict[str, Any]) -> bytes:
     if waiting:
         out += [
             "## Waits for a person", "",
-            "Read the line and, when it is not enough, the page. The question is: **does the report say that this CVE was used in a real attack?** "
+            "Read the line, and then the page: its summary, the source conflicts and the Confidence line. The line can say \"used\" where the text says \"attempted\". "
+            "The question is: **does the report say that this CVE was used in a real attack?** No is the answer for an attempt that failed or whose result nobody knows, for a tool that "
+            "only carries the exploit or the driver, and for a sample that was built in a panel or run in a laboratory. "
             f"If yes, add the entry to `confirmed` in `content/intel/{REVIEW_FILE}` with your name and the day. If no, add it to `refused` with a reason. Then run `provaforge intel` again.", "",
         ]
         for item in waiting:
             out += [f"### {item['cve']}, {item['report']}", "", f"[{_text(item['title'])}]({item['page']}). The report says: {_text(item['activity'] or 'nothing that can be read')}.", ""]
             out += [f"Why it waits: {_text(item['reason'])}.", "", _quote(item["said"] or "(the line cannot be read)"), ""]
+            if item["activity_said"]:
+                out += ["Behind the dates of its Activity line the report says:", "", _quote(item["activity_said"]), ""]
             if item["proofs"]:
                 out += ["Addresses given as proof: " + ", ".join(f"<{p}>" for p in item["proofs"]) + (". One more is from a publisher that Provaset does not name." if item["not_cited"] else "."), ""]
             if item["also"]:
