@@ -453,7 +453,7 @@ func TestHostileTextInOfficeFormats(t *testing.T) {
 	}
 	// Every section of a custom report, in every level of detail.
 	var items []core.ReportItem
-	for i, part := range core.ReportParts() {
+	for i, part := range core.CustomParts() {
 		items = append(items, core.ReportItem{Section: part.Key, Heading: typed(hostile[i%len(hostile)]), Detail: part.Details[i%len(part.Details)]})
 		if i%6 == 0 {
 			items = append(items, core.ReportItem{Section: core.ReportText, Heading: `{ DDEAUTO c:\\windows\\system32\\cmd.exe "/k calc" }`, Text: strings.Join(hostile, "\n")[:min(3000, len(strings.Join(hostile, "\n")))]})

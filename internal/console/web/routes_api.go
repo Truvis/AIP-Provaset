@@ -177,7 +177,7 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/reports/{id}/files/{format}", Access: viewer, Handler: s.reportFile,
 			Doc: Doc{Summary: "A file of a report: html, pdf, docx, pptx, csv, xlsx, md, json or zip. One that is not there yet is made from the frozen data", File: "application/octet-stream"}},
 		{Method: get, Pattern: "/api/v1/report-catalogue", Access: viewer, Handler: s.answer(s.apiReportCatalogue), Doc: Doc{Summary: "What a report can have: types, sections of a custom report, columns, starting points and limits", Answer: ReportCatalogue{}}},
-		{Method: post, Pattern: "/api/v1/reports/preview", Access: operator, Handler: s.answer(s.apiPreviewReport), Doc: Doc{Summary: "How many pages and rows a report will have. Nothing is stored", Body: core.ReportDefinition{}, Answer: core.ReportPreview{}}},
+		{Method: post, Pattern: "/api/v1/reports/preview", Access: operator, Handler: s.answer(s.apiPreviewReport), Doc: Doc{Summary: "How many pages and rows a report will have. Nothing is stored", Body: core.ReportDefinition{}, Answer: core.ReportSize{}}},
 		{Method: get, Pattern: "/api/v1/report-basket", Access: operator, Handler: s.answer(s.apiBasket), Doc: Doc{Summary: "What the signed-in user has picked for a report. A token has no basket", Answer: core.ReportBasket{}}},
 		{Method: post, Pattern: "/api/v1/report-basket", Access: operator, Handler: s.answer(s.apiAddToBasket), Doc: Doc{Summary: "Pick findings, machines, CVEs or updates for a report", Body: BasketBody{}, Answer: Changed{}}},
 		{Method: remove, Pattern: "/api/v1/report-basket", Access: operator, Handler: s.answer(s.apiRemoveFromBasket),

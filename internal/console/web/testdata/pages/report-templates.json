@@ -2,113 +2,48 @@
  "data": {
   "brands": [
    {
-    "created_at": "2026-12-25T18:37:09.623Z",
+    "created_at": "2026-12-25T13:40:15.768Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "xidtxxxj2jbn3aabriv4kypkkx",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "footer": "Internal",
-    "id": "aboysjzbhjyplwqzkvrx6pm2wr",
+    "id": "zgcqyrixi4yxna4mddjwju2js4",
     "name": "Fennmark"
    }
   ],
   "templates": [
    {
-    "created_at": "2026-12-25T18:37:10.037Z",
+    "created_at": "2026-12-25T13:40:15.779Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "xidtxxxj2jbn3aabriv4kypkkx",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "definition": {
-     "cover_note": "For Monday",
+     "brand_id": "zgcqyrixi4yxna4mddjwju2js4",
      "formats": [
       "pdf",
-      "docx",
-      "pptx",
-      "md",
-      "xlsx"
+      "csv"
      ],
-     "items": [
-      {
-       "section": "remediation.plan_summary"
-      },
-      {
-       "columns": [
-        "machine",
-        "source_package",
-        "installed_version",
-        "fixed_version",
-        "findings_closed",
-        "kev",
-        "due_at"
-       ],
-       "group": "owner",
-       "section": "remediation.updates"
-      },
-      {
-       "group": "owner",
-       "rows": 500,
-       "section": "targets.overdue"
-      },
-      {
-       "rows": 200,
-       "section": "targets.due_soon"
-      },
-      {
-       "section": "remediation.config_changes"
-      },
-      {
-       "rows": 200,
-       "section": "remediation.no_fix"
-      },
-      {
-       "section": "executive.not_checked_short"
-      },
-      {
-       "section": "remediation.check_again"
-      }
-     ],
-     "page_size": "letter",
-     "period": {
-      "days": 30,
-      "kind": "last_days"
-     },
-     "picks": {
-      "findings": [
-       "3lh7imlghnw4qqhu7ytirxxlsn",
-       "flu5zul3adbu5un5pkib3iosf3",
-       "kza2fefahf6ro3zmzvs4qhsjxs",
-       "bgbq4swfg7otodtt7pk36jwlfk",
-       "7hobkf6avoirhbibxf36yn7xkg",
-       "7ihih5g7qlpqnvbhkgf7u2r4ub",
-       "uut55gxe3ym7jegeykjmqwnau2"
-      ],
-      "machines": [
-       "hupwhe5wggmlj7d7ud7t4ljbwc"
-      ]
-     },
-     "title": "Only what we chose",
-     "type": "custom",
-     "zone": "UTC"
+     "per_owner": true,
+     "title": "What to install",
+     "type": "remediation"
     },
-    "id": "sduqolcyemlfrpxbetc4xxzlck",
-    "name": "For Monday",
-    "updated_at": "2026-12-25T18:37:10.037Z"
+    "id": "voussifqjeqv2bmcclqzoje7ip",
+    "name": "Fixes for an owner",
+    "updated_at": "2026-12-25T13:40:15.779Z"
    }
   ],
   "types": [
    {
-    "columns": [],
+    "columns": null,
     "formats": [
      "pdf",
      "html",
-     "docx",
-     "pptx",
-     "md",
      "json"
     ],
     "label": "Executive summary",
@@ -196,10 +131,8 @@
     "formats": [
      "pdf",
      "html",
-     "docx",
      "xlsx",
      "csv",
-     "md",
      "json"
     ],
     "label": "Technical detail",
@@ -256,10 +189,8 @@
     "formats": [
      "pdf",
      "html",
-     "docx",
      "xlsx",
      "csv",
-     "md",
      "json"
     ],
     "label": "Remediation plan",
@@ -321,11 +252,8 @@
     "formats": [
      "pdf",
      "html",
-     "docx",
-     "pptx",
      "xlsx",
      "csv",
-     "md",
      "json"
     ],
     "label": "Changes",
@@ -418,10 +346,8 @@
     "formats": [
      "pdf",
      "html",
-     "docx",
      "xlsx",
      "csv",
-     "md",
      "json"
     ],
     "label": "Closed findings",
@@ -482,11 +408,8 @@
     "formats": [
      "pdf",
      "html",
-     "docx",
-     "pptx",
      "xlsx",
      "csv",
-     "md",
      "json"
     ],
     "label": "Targets",
@@ -556,10 +479,8 @@
     "formats": [
      "pdf",
      "html",
-     "docx",
      "xlsx",
      "csv",
-     "md",
      "json"
     ],
     "label": "Accepted risks",
@@ -626,10 +547,8 @@
     "formats": [
      "pdf",
      "html",
-     "docx",
      "xlsx",
      "csv",
-     "md",
      "json"
     ],
     "label": "Coverage",
@@ -674,11 +593,9 @@
     "type": "coverage"
    },
    {
-    "columns": [],
+    "columns": null,
     "formats": [
-     "zip",
-     "docx",
-     "md"
+     "zip"
     ],
     "label": "Evidence pack",
     "period": {

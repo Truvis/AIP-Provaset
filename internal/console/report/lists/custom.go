@@ -201,7 +201,7 @@ func compare(a, b any) int {
 // were chosen, or all of them.
 func customList(d *frozen.Document, i int, name string) (List, bool) {
 	x := d.Items[i]
-	part, ok := core.ReportPartOf(x.Section)
+	part, ok := core.CustomPartOf(x.Section)
 	if !ok || !part.List() {
 		return List{}, false
 	}

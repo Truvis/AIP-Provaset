@@ -334,11 +334,11 @@ const previewRows = 1500
 // that two of them never need twice the memory.
 var onePreview sync.Mutex
 
-// Preview says how large a report will be. It reads the data like the report
+// PreviewSize says how large a report will be. It reads the data like the report
 // does. When there is too much for a quick answer, it counts what the store can
 // count at once, and says that the rest is not known.
-func (s *Service) Preview(ctx context.Context, p core.Principal, def core.ReportDefinition) (core.ReportPreview, error) {
-	var out core.ReportPreview
+func (s *Service) PreviewSize(ctx context.Context, p core.Principal, def core.ReportDefinition) (core.ReportSize, error) {
+	var out core.ReportSize
 	if err := p.Require(core.RoleOperator); err != nil {
 		return out, err
 	}
@@ -351,7 +351,7 @@ func (s *Service) Preview(ctx context.Context, p core.Principal, def core.Report
 	}
 	onePreview.Lock()
 	defer onePreview.Unlock()
-	out = core.ReportPreview{Reports: 1, Sections: []core.ReportPreviewSection{}, Formats: core.ReportFormatsOf(def), Remarks: []string{}, AsOf: now}
+	out = core.ReportSize{Reports: 1, Sections: []core.ReportSizeSection{}, Formats: core.ReportFormatsOf(def), Remarks: []string{}, AsOf: now}
 	content, err := s.readContent(ctx)
 	if err != nil {
 		return out, err
@@ -396,7 +396,7 @@ func (s *Service) Preview(ctx context.Context, p core.Principal, def core.Report
 		return c.countOnly(&out)
 	})
 	if err != nil {
-		return core.ReportPreview{}, err
+		return core.ReportSize{}, err
 	}
 	return out, nil
 }
@@ -416,7 +416,7 @@ func (c *collector) countFirst() error {
 	return nil
 }
 
-func previewOf(ctx context.Context, c *collector, out *core.ReportPreview) error {
+func previewOf(ctx context.Context, c *collector, out *core.ReportSize) error {
 	full, err := page.Build(c.doc, core.MaxReportRows)
 	if err != nil {
 		return err
@@ -425,7 +425,7 @@ func previewOf(ctx context.Context, c *collector, out *core.ReportPreview) error
 	m, f := c.doc.Machines, c.doc.Findings
 	out.Machines, out.MachinesChecked, out.Findings, out.LeftOut, out.NotPicked = m.InScope, m.Checked, f.Open, f.LeftOut, f.NotPicked
 	for _, s := range full.Outline {
-		out.Sections = append(out.Sections, core.ReportPreviewSection{Key: s.Key, Title: s.Name, Rows: s.Rows, Total: s.Total, Known: true})
+		out.Sections = append(out.Sections, core.ReportSizeSection{Key: s.Key, Title: s.Name, Rows: s.Rows, Total: s.Total, Known: true})
 	}
 	if out.Pages, err = pagesOf(ctx, c, full); err != nil {
 		return err
@@ -469,7 +469,7 @@ func pagesOf(ctx context.Context, c *collector, full *page.Page) (int, error) {
 }
 
 // countOnly fills a preview with what the store can count at once.
-func (c *collector) countOnly(out *core.ReportPreview) error {
+func (c *collector) countOnly(out *core.ReportSize) error {
 	if err := c.period(); err != nil {
 		return err
 	}
@@ -507,11 +507,11 @@ func (c *collector) countOnly(out *core.ReportPreview) error {
 	out.Findings, out.LeftOut = in.N, all.N-in.N
 	add := func(key, title string, rows int, known bool) {
 		shown := min(rows, core.MaxReportRows-out.Rows)
-		out.Sections = append(out.Sections, core.ReportPreviewSection{Key: key, Title: title, Rows: shown, Total: rows, Known: known})
+		out.Sections = append(out.Sections, core.ReportSizeSection{Key: key, Title: title, Rows: shown, Total: rows, Known: known})
 		out.Rows, out.TotalRows = out.Rows+shown, out.TotalRows+rows
 	}
 	rowsOf := func(kind core.ReportType, name string) (int, bool) {
-		part, _ := core.ReportPartOf(string(kind) + "." + name)
+		part, _ := core.CustomPartOf(string(kind) + "." + name)
 		switch {
 		case kind == core.ReportTechnical && name == "findings":
 			return in.N, true

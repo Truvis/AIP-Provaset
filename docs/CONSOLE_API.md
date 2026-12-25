@@ -541,7 +541,7 @@ type Reports interface {
 	SaveTemplate(ctx context.Context, p Principal, in ReportTemplate) (ReportTemplate, error)
 	DeleteTemplate(ctx context.Context, p Principal, id string) error
 	CopyTemplate(ctx context.Context, p Principal, id, name string) (ReportTemplate, error)
-	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportPreview, error)
+	PreviewSize(ctx context.Context, p Principal, def ReportDefinition) (ReportSize, error)
 	Basket(ctx context.Context, p Principal) (ReportBasket, error)
 	AddToBasket(ctx context.Context, p Principal, in BasketInput) (int, error)
 	RemoveFromBasket(ctx context.Context, p Principal, kind BasketKind, refs []string) (int, error)
@@ -1385,12 +1385,13 @@ Reports:
 - **Slides** use Arial, because PowerPoint takes embedded fonts only in a form of its own. The closing slide names the sections without a slide.
 - **Markdown** escapes every sign with a meaning. A text with an address, `@somebody` or `#12` becomes code, because a ticket system would make a link, a message to a person or a note in another ticket of it.
 - **A field code** in a Word document is one of three: the page, the number of pages, and the table of contents. No text from outside can become one. The table of contents has no page numbers, because only Word knows them.
-- **The parts of a custom report** are in `core.ReportParts`. A part without a choice looks as it does in its type. With one it is made from the rows of the CSV file (`lists.Of`), so a page and a file cannot differ. `evidence.files` and `evidence.sums` are not offered: they describe the files of a pack.
+- **The parts of a custom report** are in `core.CustomParts`. A part without a choice looks as it does in its type. With one it is made from the rows of the CSV file (`lists.Of`), so a page and a file cannot differ. `evidence.files` and `evidence.sums` are not offered: they describe the files of a pack.
 - **Order of a row limit and a group:** the rows are sorted first, then cut, then put into groups. The heading of a group has the numbers of all its rows and says how many are shown.
 - **Full detail** shows at most 500 rows of a list, and the chain of checks for the 500 most urgent findings. A finding that comes from version data has no chain, and the report says why.
 - **Picks:** the numbers of a report with picks add up: in the report, left out by a filter and not picked are together the open findings of the scope. A finding that was picked and is closed by now is counted under "closed by now".
 - **The basket belongs to a user** and is refused to a token, which names the picks in its definition. An entry that nobody used for 90 days goes, a logo that no template, plan or waiting report names goes after 7 days.
 - **The preview** reads the data as the report does, lays out up to 1,500 rows and works out the pages of the rest. It took 0.1 to 0.8 s for 500 machines with 2,300 open findings and 1.6 to 4.5 s for 50,000 on the build machine. One preview runs at a time.
+- **`Reports.PreviewSize`** says how large a report will be. The address of the API is `/api/v1/reports/preview`.
 - **`ReportTypes` has the nine types**, `AllReportTypes` also `custom`. `ReportFormatsOf` takes the definition, because the formats of a custom report follow from its parts.
 - **`ReportDefinition.Check`, `Brand.Check` and the catalogue** (`ReportSections`, `ReportColumns`) are in `core`, so that a page can use them.
 
@@ -2894,7 +2895,7 @@ type ReportBuilderPage struct {
 	Form  ReportBuilderForm `json:"form"`
 	Parts []ReportPartView  `json:"parts"`
 	// Catalogue are the sections that can be added.
-	Catalogue []core.ReportPart    `json:"catalogue"`
+	Catalogue []core.CustomPart    `json:"catalogue"`
 	Starters  []core.ReportStarter `json:"starters"`
 	Choices   ReportChoices        `json:"choices"`
 	// Formats are those that the report can have with its present parts.
@@ -2905,8 +2906,8 @@ type ReportBuilderPage struct {
 	// Template is the one that "save" changes, nil without one.
 	Template *core.ReportTemplate `json:"template"`
 	// Preview is there after the button "preview".
-	Preview  *core.ReportPreview `json:"preview"`
-	Problems Problems            `json:"problems"`
+	Preview  *core.ReportSize `json:"preview"`
+	Problems Problems         `json:"problems"`
 }
 
 // ReportBuilderForm is a custom report. Everything but its parts is in
@@ -2943,7 +2944,7 @@ type ReportBuilderForm struct {
 	PartColumns []string `form:"part_columns" json:"part_columns"`
 	PartSort    []string `form:"part_sort" json:"part_sort"`
 	PartGroup   []string `form:"part_group" json:"part_group"`
-	PartRows    []int    `form:"part_rows" json:"part_rows"`
+	PartRows    []string `form:"part_rows" json:"part_rows"`
 	PartDetail  []string `form:"part_detail" json:"part_detail"`
 	PartCharts  []string `form:"part_charts" json:"part_charts"`
 
@@ -2964,7 +2965,7 @@ type ReportPartView struct {
 	Last  bool `json:"last"`
 	// Text is true for an own text. Part then has nothing but its key.
 	Text bool            `json:"text"`
-	Part core.ReportPart `json:"part"`
+	Part core.CustomPart `json:"part"`
 	Item core.ReportItem `json:"item"`
 	// Columns are those that can be chosen, with their labels and whether they
 	// are.
@@ -3698,6 +3699,8 @@ Two pages have no template yet: `report-builder` (`/reports/builder`) and `repor
 | `preview` | The page again, with `.Data.Preview` |
 | `create` | Makes the report and goes to it |
 | `save`, `save_new` | Stores the template and goes to the templates |
+
+The names of the fields for parts and picks, and what the buttons do to them, are in `core/report_form.go` and not in the handler: `ReportItemsOf` and `ReportItemValues` turn `url.Values` into parts and back, `MoveReportItems` does `add`, `up`, `down`, `remove` and `update`, `ReportPicksOf` reads the picks. A handler that reads its forms in another way uses the same four functions.
 
 A script can move parts by itself: it changes the order of the fields and the places in `part_columns`. The server needs nothing else.
 

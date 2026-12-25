@@ -32,7 +32,7 @@ func titleOf(x core.ReportItem) string {
 	if h := strings.TrimSpace(x.Heading); h != "" {
 		return vis(h, core.MaxReportHeading)
 	}
-	if part, ok := core.ReportPartOf(x.Section); ok {
+	if part, ok := core.CustomPartOf(x.Section); ok {
 		if part.Name == "answer" { // six types have one, and a report can have several
 			return "The answer: " + lowerFirst(core.ReportTypeLabel(part.Type))
 		}
@@ -94,7 +94,7 @@ func (b *builder) item(x core.ReportItem) []Section {
 		}
 		return []Section{s}
 	}
-	part, ok := core.ReportPartOf(x.Section)
+	part, ok := core.CustomPartOf(x.Section)
 	if !ok {
 		return nil
 	}
@@ -141,7 +141,7 @@ func (b *builder) item(x core.ReportItem) []Section {
 
 // choice says what the choices of the report leave out of a part. It is nil
 // when nothing is left out and nothing was chosen.
-func (b *builder) choice(part core.ReportPart, x core.ReportItem) Block {
+func (b *builder) choice(part core.CustomPart, x core.ReportItem) Block {
 	var spans []Span
 	add := func(s ...Span) {
 		if len(spans) > 0 {
@@ -370,7 +370,7 @@ func (b *builder) groupOf(by core.ReportGrouping, m map[string]any) (key string,
 }
 
 // words for the rows of a type.
-func rowWord(part core.ReportPart) string {
+func rowWord(part core.CustomPart) string {
 	switch part.Type {
 	case core.ReportRemediation:
 		if part.Name == "updates" {
@@ -393,7 +393,7 @@ func groupWord(g core.ReportGrouping) string {
 }
 
 // numbers says what a group holds: "12 findings, 3 exposed".
-func (g *group) numbers(part core.ReportPart) string {
+func (g *group) numbers(part core.CustomPart) string {
 	word := rowWord(part)
 	out := count(g.total.rows, word)
 	if word != "finding" && g.total.findings > 0 {
@@ -409,7 +409,7 @@ func (g *group) numbers(part core.ReportPart) string {
 }
 
 // listed builds a list as somebody chose it.
-func (b *builder) listed(part core.ReportPart, x core.ReportItem, rows lists.Rows) Section {
+func (b *builder) listed(part core.CustomPart, x core.ReportItem, rows lists.Rows) Section {
 	s := Section{Key: part.Name, Wide: true}
 	order := rows.Order(x)
 	if x.Detail == core.DetailSummary {
@@ -464,7 +464,7 @@ func (b *builder) listed(part core.ReportPart, x core.ReportItem, rows lists.Row
 }
 
 // summed has the numbers of each group and no row.
-func (b *builder) summed(s Section, part core.ReportPart, x core.ReportItem, rows lists.Rows, order []int) Section {
+func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, rows lists.Rows, order []int) Section {
 	by := x.Group
 	if by == "" {
 		by = part.Groups[0]
@@ -554,7 +554,7 @@ func (b *builder) summed(s Section, part core.ReportPart, x core.ReportItem, row
 // columns makes the head of a table and one function for each of its cells. An
 // id behind a title, and a fixed version behind an installed one, share a
 // column.
-func (b *builder) columns(part core.ReportPart, x core.ReportItem) (*Table, []func(m map[string]any) Cell) {
+func (b *builder) columns(part core.CustomPart, x core.ReportItem) (*Table, []func(m map[string]any) Cell) {
 	names := x.Columns
 	if len(names) == 0 {
 		// The heading of a group says already what is the same for its rows.
@@ -624,7 +624,7 @@ var numbers = map[string]bool{
 var code = regexp.MustCompile(`^[a-z]+(_[a-z0-9]+)*$`)
 
 // value writes a value of a list for people.
-func (b *builder) value(part core.ReportPart, column string, v any, m map[string]any) Cell {
+func (b *builder) value(part core.CustomPart, column string, v any, m map[string]any) Cell {
 	switch x := v.(type) {
 	case nil:
 		return Cell{}
@@ -655,7 +655,7 @@ func (b *builder) value(part core.ReportPart, column string, v any, m map[string
 	return words(vis(fmt.Sprint(v), 200))
 }
 
-func (b *builder) say(part core.ReportPart, column, s string) Cell {
+func (b *builder) say(part core.CustomPart, column, s string) Cell {
 	if s == "" {
 		switch column {
 		case "owner":
@@ -740,7 +740,7 @@ func (b *builder) say(part core.ReportPart, column, s string) Cell {
 
 // everything has all that is known about one row: for a finding the chain of
 // checks with the evidence, and the rest as facts.
-func (b *builder) everything(part core.ReportPart, x core.ReportItem, i int, m map[string]any) []Block {
+func (b *builder) everything(part core.CustomPart, x core.ReportItem, i int, m map[string]any) []Block {
 	skip := map[string]bool{"title": true, "detection_id": true}
 	var out []Block
 	if part.Key == "technical.findings" {

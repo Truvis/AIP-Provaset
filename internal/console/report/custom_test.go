@@ -27,7 +27,7 @@ func custom(items ...core.ReportItem) core.ReportDefinition {
 func wholeDocuments(t *testing.T, b *bench) []*frozen.Document {
 	t.Helper()
 	var out []*frozen.Document
-	parts := core.ReportParts()
+	parts := core.CustomParts()
 	for half := range slices.Chunk(parts, core.MaxReportItems-1) {
 		var items []core.ReportItem
 		for _, p := range half {
@@ -73,7 +73,7 @@ func TestEveryChoiceOfEveryPart(t *testing.T) {
 		b := newBench(t, e)
 		for _, doc := range wholeDocuments(t, b) {
 			for _, x := range doc.Items {
-				part, _ := core.ReportPartOf(x.Section)
+				part, _ := core.CustomPartOf(x.Section)
 				plain := buildItem(t, doc, core.ReportItem{Section: part.Key})
 				total := plain.TotalRows
 				without := buildItem(t, doc, core.ReportItem{Section: part.Key, NoCharts: true, Heading: "My words"})
@@ -320,7 +320,7 @@ func TestOwnTextIsMarked(t *testing.T) {
 	}
 	// The words that a report must not use are not in the words of the builder.
 	words := []string{}
-	for _, x := range core.ReportParts() {
+	for _, x := range core.CustomParts() {
 		words = append(words, x.Title, x.About)
 		for _, c := range x.Columns {
 			words = append(words, core.ReportColumnLabel(c))
@@ -442,7 +442,7 @@ func TestPreview(t *testing.T) {
 	for _, d := range defs {
 		d.Title, d.Formats = "Size", []core.ReportFormat{core.FormatPDF}
 		started := time.Now()
-		v, err := b.svc.Preview(ctx, operator, d)
+		v, err := b.svc.PreviewSize(ctx, operator, d)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -474,10 +474,10 @@ func TestPreview(t *testing.T) {
 	if err != nil || len(list.Items) != len(defs) {
 		t.Errorf("a preview left something behind: %d reports for %d definitions", len(list.Items), len(defs))
 	}
-	if _, err := b.svc.Preview(ctx, as(core.RoleViewer), defs[0]); core.AsError(err) == nil || core.AsError(err).Code != core.CodeForbidden {
+	if _, err := b.svc.PreviewSize(ctx, as(core.RoleViewer), defs[0]); core.AsError(err) == nil || core.AsError(err).Code != core.CodeForbidden {
 		t.Errorf("a viewer previews: %v", err)
 	}
-	if _, err := b.svc.Preview(ctx, operator, core.ReportDefinition{Type: core.ReportCustom}); core.AsError(err) == nil || core.AsError(err).Code != core.CodeInvalid {
+	if _, err := b.svc.PreviewSize(ctx, operator, core.ReportDefinition{Type: core.ReportCustom}); core.AsError(err) == nil || core.AsError(err).Code != core.CodeInvalid {
 		t.Errorf("a definition with faults: %v", err)
 	}
 	// With more than a preview may read it counts, and says what it does not
@@ -487,7 +487,7 @@ func TestPreview(t *testing.T) {
 	defer func() { previewFindings = old }()
 	d := core.ReportStarters()[1].Definition
 	d.Verdicts = []model.Verdict{model.VerdictExposed}
-	v, err := b.svc.Preview(ctx, operator, d)
+	v, err := b.svc.PreviewSize(ctx, operator, d)
 	if err != nil {
 		t.Fatal(err)
 	}

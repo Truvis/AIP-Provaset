@@ -97,7 +97,7 @@ func TestExamples(t *testing.T) {
 				t.Fatal(err)
 			}
 			started := time.Now()
-			v, err := b.svc.Preview(ctx, operator, x)
+			v, err := b.svc.PreviewSize(ctx, operator, x)
 			if err != nil {
 				t.Fatal(err)
 			}

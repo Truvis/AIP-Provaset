@@ -2300,7 +2300,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReportPreview'
+                $ref: '#/components/schemas/ReportSize'
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -4208,6 +4208,75 @@ components:
             $ref: '#/components/schemas/Credential'
         next:
           type: string
+    CustomPart:
+      type: object
+      required:
+        - key
+        - type
+        - name
+        - title
+        - about
+        - columns
+        - usual_columns
+        - groups
+        - details
+        - charts
+        - period
+        - findings
+      properties:
+        key:
+          type: string
+        type:
+          type: string
+          enum:
+            - executive
+            - technical
+            - remediation
+            - changes
+            - closed
+            - targets
+            - accepted
+            - coverage
+            - evidence
+            - custom
+        name:
+          type: string
+        title:
+          type: string
+        about:
+          type: string
+        columns:
+          type: array
+          items:
+            type: string
+        usual_columns:
+          type: array
+          items:
+            type: string
+        groups:
+          type: array
+          items:
+            type: string
+            enum:
+              - machine
+              - owner
+              - product
+              - exploitation
+              - scan
+        details:
+          type: array
+          items:
+            type: string
+            enum:
+              - ""
+              - summary
+              - full
+        charts:
+          type: boolean
+        period:
+          type: boolean
+        findings:
+          type: boolean
     Detection:
       type: object
       required:
@@ -6443,7 +6512,7 @@ components:
         parts:
           type: array
           items:
-            $ref: '#/components/schemas/ReportPart'
+            $ref: '#/components/schemas/CustomPart'
         columns:
           type: array
           items:
@@ -6690,75 +6759,6 @@ components:
         created_at:
           type: string
           format: date-time
-    ReportPart:
-      type: object
-      required:
-        - key
-        - type
-        - name
-        - title
-        - about
-        - columns
-        - usual_columns
-        - groups
-        - details
-        - charts
-        - period
-        - findings
-      properties:
-        key:
-          type: string
-        type:
-          type: string
-          enum:
-            - executive
-            - technical
-            - remediation
-            - changes
-            - closed
-            - targets
-            - accepted
-            - coverage
-            - evidence
-            - custom
-        name:
-          type: string
-        title:
-          type: string
-        about:
-          type: string
-        columns:
-          type: array
-          items:
-            type: string
-        usual_columns:
-          type: array
-          items:
-            type: string
-        groups:
-          type: array
-          items:
-            type: string
-            enum:
-              - machine
-              - owner
-              - product
-              - exploitation
-              - scan
-        details:
-          type: array
-          items:
-            type: string
-            enum:
-              - ""
-              - summary
-              - full
-        charts:
-          type: boolean
-        period:
-          type: boolean
-        findings:
-          type: boolean
     ReportPeriod:
       type: object
       properties:
@@ -6853,7 +6853,17 @@ components:
             $ref: '#/components/schemas/ReportPlan'
         next:
           type: string
-    ReportPreview:
+    ReportSection:
+      type: object
+      required:
+        - name
+        - title
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+    ReportSize:
       type: object
       required:
         - exact
@@ -6894,7 +6904,7 @@ components:
         sections:
           type: array
           items:
-            $ref: '#/components/schemas/ReportPreviewSection'
+            $ref: '#/components/schemas/ReportSizeSection'
         formats:
           type: array
           items:
@@ -6916,7 +6926,7 @@ components:
         as_of:
           type: string
           format: date-time
-    ReportPreviewSection:
+    ReportSizeSection:
       type: object
       required:
         - key
@@ -6935,16 +6945,6 @@ components:
           type: integer
         known:
           type: boolean
-    ReportSection:
-      type: object
-      required:
-        - name
-        - title
-      properties:
-        name:
-          type: string
-        title:
-          type: string
     ReportStarter:
       type: object
       required:

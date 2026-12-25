@@ -355,7 +355,7 @@ type Reports interface {
 	// it finds a free one.
 	CopyTemplate(ctx context.Context, p Principal, id, name string) (ReportTemplate, error)
 	// Preview says how large a report will be, without making or storing it.
-	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportPreview, error)
+	PreviewSize(ctx context.Context, p Principal, def ReportDefinition) (ReportSize, error)
 
 	// Basket is what the user has collected in the lists. AddToBasket returns
 	// how many entries are new. RemoveFromBasket without entries empties it.

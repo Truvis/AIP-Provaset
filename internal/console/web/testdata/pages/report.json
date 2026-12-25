@@ -3,193 +3,90 @@
   "formats": [
    "pdf",
    "html",
-   "docx",
-   "pptx",
    "xlsx",
-   "md",
+   "csv",
    "json"
   ],
   "report": {
-   "as_of": "2026-12-25T18:37:09.924Z",
+   "as_of": "2026-12-25T13:40:15.569Z",
    "content_version": 1,
-   "created_at": "2026-12-25T18:37:09.921Z",
-   "data_sha256": "6f7f077a2ce21aaa686b2728475583a9231a85c35895926e657b27f38e976292",
-   "data_size": 11489,
+   "created_at": "2026-12-25T13:40:15.566Z",
+   "data_sha256": "5acb2bdfa8ea57949cede4863b21ad048c6f4a89d6c163b47e6d1879d9b2e367",
+   "data_size": 8025,
    "definition": {
-    "cover_note": "For Monday",
     "formats": [
      "pdf",
-     "docx",
-     "pptx",
-     "md",
-     "xlsx"
+     "html"
     ],
-    "items": [
-     {
-      "section": "remediation.plan_summary"
-     },
-     {
-      "columns": [
-       "machine",
-       "source_package",
-       "installed_version",
-       "fixed_version",
-       "findings_closed",
-       "kev",
-       "due_at"
-      ],
-      "group": "owner",
-      "section": "remediation.updates"
-     },
-     {
-      "group": "owner",
-      "rows": 500,
-      "section": "targets.overdue"
-     },
-     {
-      "rows": 200,
-      "section": "targets.due_soon"
-     },
-     {
-      "section": "remediation.config_changes"
-     },
-     {
-      "rows": 200,
-      "section": "remediation.no_fix"
-     },
-     {
-      "section": "executive.not_checked_short"
-     },
-     {
-      "section": "remediation.check_again"
-     }
-    ],
-    "page_size": "letter",
-    "period": {
-     "days": 30,
-     "kind": "last_days"
-    },
-    "picks": {
-     "findings": [
-      "3lh7imlghnw4qqhu7ytirxxlsn",
-      "flu5zul3adbu5un5pkib3iosf3",
-      "kza2fefahf6ro3zmzvs4qhsjxs",
-      "bgbq4swfg7otodtt7pk36jwlfk",
-      "7hobkf6avoirhbibxf36yn7xkg",
-      "7ihih5g7qlpqnvbhkgf7u2r4ub",
-      "uut55gxe3ym7jegeykjmqwnau2"
-     ],
-     "machines": [
-      "hupwhe5wggmlj7d7ud7t4ljbwc"
+    "page_size": "a4",
+    "scope": {
+     "machine_ids": [
+      "xp44tw3cwppetphhhhcc7b3vnv"
      ]
     },
-    "title": "Only what we chose",
-    "type": "custom",
+    "title": "Machine web-01",
+    "type": "technical",
     "zone": "UTC"
    },
-   "expires_at": "2028-01-29T18:37:09.921Z",
+   "expires_at": "2028-01-29T13:40:15.566Z",
    "files": [
     {
-     "format": "docx",
-     "made_at": "2026-12-25T18:37:09.97Z",
-     "name": "report-R-VEBPODZJ-custom-2026-12-25.docx",
+     "format": "html",
+     "made_at": "2026-12-25T13:40:15.639Z",
+     "name": "report-R-E332WVLA-technical-2026-12-25.html",
      "renderer": "Provaset 0.2.0",
-     "rows": 5,
-     "sha256": "d652f52d6184feb7955dc83b1967004a04da1f3fd015a9abaf0ead046081869d",
-     "size": 104081,
-     "total_rows": 5
-    },
-    {
-     "format": "md",
-     "made_at": "2026-12-25T18:37:09.991Z",
-     "name": "report-R-VEBPODZJ-custom-2026-12-25.md",
-     "renderer": "Provaset 0.2.0",
-     "rows": 5,
-     "sha256": "13a4cda69b60e67396b7c7c18e7640bbea3c1268d02a1fae781e04064e236fd1",
-     "size": 4428,
-     "total_rows": 5
+     "rows": 4,
+     "sha256": "001ea7cbc087fb5ec1e78c90c461ecf6b8c4dfdc50b62d9a62468cbd30115813",
+     "size": 118415,
+     "total_rows": 4
     },
     {
      "format": "pdf",
-     "made_at": "2026-12-25T18:37:09.935Z",
-     "name": "report-R-VEBPODZJ-custom-2026-12-25.pdf",
+     "made_at": "2026-12-25T13:40:15.575Z",
+     "name": "report-R-E332WVLA-technical-2026-12-25.pdf",
      "renderer": "Provaset 0.2.0",
-     "rows": 5,
-     "sha256": "2217f931fb49b2826109cc1ea33fd9976276a3f5e6d3d0222d78ed4363744f25",
-     "size": 51356,
-     "total_rows": 5
-    },
-    {
-     "format": "pptx",
-     "made_at": "2026-12-25T18:37:09.982Z",
-     "name": "report-R-VEBPODZJ-custom-2026-12-25.pptx",
-     "renderer": "Provaset 0.2.0",
-     "rows": 5,
-     "sha256": "d6c9c9929a13b269cbdd6d83191f38ef0a9949357935e638e240ab44f51077f0",
-     "size": 28573,
-     "total_rows": 5
-    },
-    {
-     "format": "xlsx",
-     "made_at": "2026-12-25T18:37:09.993Z",
-     "name": "report-R-VEBPODZJ-custom-2026-12-25.xlsx",
-     "renderer": "Provaset 0.2.0",
-     "rows": 5,
-     "sha256": "f1953d245886c49116a6d72ba5d309f5d63f49a591bfaed25b7240cb5a8d2518",
-     "size": 7423,
-     "total_rows": 5
+     "rows": 4,
+     "sha256": "c6838df4f85a4d728c15efae5e4937a359948157cd989a8c3aed0cac2e3cde9c",
+     "size": 56984,
+     "total_rows": 4
     }
    ],
-   "finished_at": "2026-12-25T18:37:09.994Z",
-   "from": "2026-11-26T00:00:00Z",
-   "id": "vebpodzjlizh4swuka3ppqpgzq",
+   "finished_at": "2026-12-25T13:40:15.642Z",
+   "id": "e332wvlanqe27v5pvxhureg4kr",
    "keep": false,
    "requested_by": {
     "display_name": "Anna Example",
-    "id": "xidtxxxj2jbn3aabriv4kypkkx",
+    "id": "4isjcem2tlnn7qqy5vbaazykv7",
     "kind": "user",
     "name": "anna"
    },
    "state": "ready",
-   "to": "2026-12-25T18:37:09.925Z",
    "trigger": "manual"
   },
   "sections": [
    {
-    "name": "remediation.plan_summary",
-    "title": "The plan in short"
+    "name": "summary_table",
+    "title": "Findings by verdict"
    },
    {
-    "name": "remediation.updates",
-    "title": "Updates"
+    "name": "machines",
+    "title": "Machines"
    },
    {
-    "name": "targets.overdue",
-    "title": "Late"
+    "name": "findings",
+    "title": "Findings"
    },
    {
-    "name": "targets.due_soon",
-    "title": "Due in the next 14 days"
+    "name": "definitions",
+    "title": "What the words mean"
    },
    {
-    "name": "remediation.config_changes",
-    "title": "Changes of a setting"
-   },
-   {
-    "name": "remediation.no_fix",
-    "title": "No update to install"
-   },
-   {
-    "name": "executive.not_checked_short",
-    "title": "Not checked"
-   },
-   {
-    "name": "remediation.check_again",
-    "title": "How to prove it"
+    "name": "not_evaluated",
+    "title": "Checks that did not run"
    }
   ]
  },
  "notice": "The report is being made.",
  "page": "report",
- "title": "Only what we chose"
+ "title": "Machine web-01"
 }

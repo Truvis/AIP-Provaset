@@ -99,7 +99,7 @@ func TestFiftyThousandFindings(t *testing.T) {
 		// How long somebody waits in front of the form.
 		if typ != core.ReportEvidence {
 			started := time.Now()
-			v, err := b.svc.Preview(ctx, operator, def)
+			v, err := b.svc.PreviewSize(ctx, operator, def)
 			if err != nil {
 				t.Fatal(err)
 			}

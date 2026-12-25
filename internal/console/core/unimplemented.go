@@ -759,8 +759,8 @@ func (UnimplementedReports) CopyTemplate(context.Context, Principal, string, str
 	return
 }
 
-func (UnimplementedReports) Preview(context.Context, Principal, ReportDefinition) (_ ReportPreview, err error) {
-	err = NotImplemented("Reports.Preview")
+func (UnimplementedReports) PreviewSize(context.Context, Principal, ReportDefinition) (_ ReportSize, err error) {
+	err = NotImplemented("Reports.PreviewSize")
 	return
 }
 

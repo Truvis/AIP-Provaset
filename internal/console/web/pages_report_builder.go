@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,7 +48,7 @@ type ReportBuilderForm struct {
 	PartColumns []string `form:"part_columns" json:"part_columns"`
 	PartSort    []string `form:"part_sort" json:"part_sort"`
 	PartGroup   []string `form:"part_group" json:"part_group"`
-	PartRows    []int    `form:"part_rows" json:"part_rows"`
+	PartRows    []string `form:"part_rows" json:"part_rows"`
 	PartDetail  []string `form:"part_detail" json:"part_detail"`
 	PartCharts  []string `form:"part_charts" json:"part_charts"`
 
@@ -66,47 +67,17 @@ func builderForm(d core.ReportDefinition) ReportBuilderForm {
 	return f
 }
 
+// setItems fills the fields of the parts, and items reads them. The names and
+// their rules are in core/report_form.go.
 func (f *ReportBuilderForm) setItems(items []core.ReportItem) {
-	f.Parts, f.PartHeading, f.PartText, f.PartColumns, f.PartSort, f.PartGroup, f.PartRows, f.PartDetail, f.PartCharts = []string{}, []string{}, []string{}, []string{}, []string{}, []string{}, []int{}, []string{}, []string{}
-	for i, x := range items {
-		sort := x.Sort
-		if x.Descending {
-			sort = "-" + sort
-		}
-		f.Parts, f.PartHeading, f.PartText = append(f.Parts, x.Section), append(f.PartHeading, x.Heading), append(f.PartText, x.Text)
-		f.PartSort, f.PartGroup, f.PartRows = append(f.PartSort, sort), append(f.PartGroup, string(x.Group)), append(f.PartRows, x.Rows)
-		f.PartDetail, f.PartCharts = append(f.PartDetail, string(x.Detail)), append(f.PartCharts, map[bool]string{true: "off", false: "on"}[x.NoCharts])
-		for _, c := range x.Columns {
-			f.PartColumns = append(f.PartColumns, strconv.Itoa(i)+" "+c)
-		}
-	}
+	v := core.ReportItemValues(items)
+	f.Parts, f.PartHeading, f.PartText, f.PartColumns, f.PartSort, f.PartGroup = v["part"], v["part_heading"], v["part_text"], v["part_columns"], v["part_sort"], v["part_group"]
+	f.PartRows, f.PartDetail, f.PartCharts = v["part_rows"], v["part_detail"], v["part_charts"]
 }
 
-// items reads the parts. A list that has not one entry for each part is an
-// error of the page, or of a program: the second heading would stand over the
-// third part.
 func (f ReportBuilderForm) items() ([]core.ReportItem, error) {
-	n := len(f.Parts)
-	for _, m := range []int{len(f.PartHeading), len(f.PartText), len(f.PartSort), len(f.PartGroup), len(f.PartRows), len(f.PartDetail), len(f.PartCharts)} {
-		if m != n {
-			return nil, core.Invalidf("items", "The form does not have every field for each part. Load the page again.")
-		}
-	}
-	out := make([]core.ReportItem, n)
-	for i := range out {
-		sort, down := strings.CutPrefix(f.PartSort[i], "-")
-		out[i] = core.ReportItem{Section: f.Parts[i], Heading: strings.TrimSpace(f.PartHeading[i]), Text: strings.TrimSpace(f.PartText[i]), Sort: sort, Descending: down,
-			Group: core.ReportGrouping(f.PartGroup[i]), Rows: f.PartRows[i], Detail: core.ReportDetail(f.PartDetail[i]), NoCharts: f.PartCharts[i] == "off"}
-	}
-	for _, x := range f.PartColumns {
-		place, column, _ := strings.Cut(x, " ")
-		i, err := strconv.Atoi(place)
-		if err != nil || i < 0 || i >= n {
-			return nil, core.Invalidf("items", "A column belongs to no part. Load the page again.")
-		}
-		out[i].Columns = append(out[i].Columns, column)
-	}
-	return out, nil
+	return core.ReportItemsOf(url.Values{"part": f.Parts, "part_heading": f.PartHeading, "part_text": f.PartText, "part_columns": f.PartColumns, "part_sort": f.PartSort, "part_group": f.PartGroup,
+		"part_rows": f.PartRows, "part_detail": f.PartDetail, "part_charts": f.PartCharts})
 }
 
 // builderDefinition is the definition of the form. Items that cannot be read
@@ -132,7 +103,7 @@ type ReportPartView struct {
 	Last  bool `json:"last"`
 	// Text is true for an own text. Part then has nothing but its key.
 	Text bool            `json:"text"`
-	Part core.ReportPart `json:"part"`
+	Part core.CustomPart `json:"part"`
 	Item core.ReportItem `json:"item"`
 	// Columns are those that can be chosen, with their labels and whether they
 	// are.
@@ -157,7 +128,7 @@ type ReportBuilderPage struct {
 	Form  ReportBuilderForm `json:"form"`
 	Parts []ReportPartView  `json:"parts"`
 	// Catalogue are the sections that can be added.
-	Catalogue []core.ReportPart    `json:"catalogue"`
+	Catalogue []core.CustomPart    `json:"catalogue"`
 	Starters  []core.ReportStarter `json:"starters"`
 	Choices   ReportChoices        `json:"choices"`
 	// Formats are those that the report can have with its present parts.
@@ -168,17 +139,17 @@ type ReportBuilderPage struct {
 	// Template is the one that "save" changes, nil without one.
 	Template *core.ReportTemplate `json:"template"`
 	// Preview is there after the button "preview".
-	Preview  *core.ReportPreview `json:"preview"`
-	Problems Problems            `json:"problems"`
+	Preview  *core.ReportSize `json:"preview"`
+	Problems Problems         `json:"problems"`
 }
 
-func (s *Server) builderData(r *Request, f ReportBuilderForm, preview *core.ReportPreview, p Problems) (data ReportBuilderPage, err error) {
+func (s *Server) builderData(r *Request, f ReportBuilderForm, preview *core.ReportSize, p Problems) (data ReportBuilderPage, err error) {
 	reports := s.opts.Services.Reports
 	d, _ := f.builderDefinition() // what is wrong with it is in p already
-	data = ReportBuilderPage{Form: f, Parts: []ReportPartView{}, Catalogue: core.ReportParts(), Starters: core.ReportStarters(), Formats: core.ReportFormatsOf(d), Picked: d.Picks.Len(), Preview: preview, Problems: p}
+	data = ReportBuilderPage{Form: f, Parts: []ReportPartView{}, Catalogue: core.CustomParts(), Starters: core.ReportStarters(), Formats: core.ReportFormatsOf(d), Picked: d.Picks.Len(), Preview: preview, Problems: p}
 	for i, x := range d.Items {
 		v := ReportPartView{Index: i, First: i == 0, Last: i == len(d.Items)-1, Text: x.Section == core.ReportText, Item: x, Columns: []ColumnChoice{}, Problems: map[string]string{}}
-		v.Part, _ = core.ReportPartOf(x.Section)
+		v.Part, _ = core.CustomPartOf(x.Section)
 		for _, c := range v.Part.Columns {
 			v.Columns = append(v.Columns, ColumnChoice{c, core.ReportColumnLabel(c), slices.Contains(x.Columns, c)})
 		}
@@ -272,7 +243,7 @@ func (s *Server) reportBuilder(w http.ResponseWriter, r *Request) error {
 func (s *Server) buildReport(w http.ResponseWriter, r *Request) error {
 	var f ReportBuilderForm
 	reports := s.opts.Services.Reports
-	show := func(preview *core.ReportPreview) error {
+	show := func(preview *core.ReportSize) error {
 		data, err := s.builderData(r, f, preview, Problems{})
 		if err != nil {
 			return err
@@ -296,8 +267,8 @@ func (s *Server) buildReport(w http.ResponseWriter, r *Request) error {
 	if err == nil {
 		switch f.Do {
 		case "preview":
-			var v core.ReportPreview
-			if v, err = reports.Preview(r.Context(), r.Principal, d); err == nil {
+			var v core.ReportSize
+			if v, err = reports.PreviewSize(r.Context(), r.Principal, d); err == nil {
 				return show(&v)
 			}
 		case "create":
@@ -351,39 +322,15 @@ func (s *Server) takeExtras(r *Request, f *ReportBuilderForm) error {
 // move changes the parts of the form for a button that does that. moved is false
 // for the other buttons.
 func (f *ReportBuilderForm) move() (moved bool, err error) {
-	what, place, _ := strings.Cut(f.Do, " ")
-	if !slices.Contains([]string{"add", "up", "down", "remove", "update"}, what) {
+	if _, moved, _ := core.MoveReportItems(nil, f.Do, core.ReportText); !moved {
 		return false, nil
 	}
 	items, err := f.items()
 	if err != nil {
 		return true, err
 	}
-	i := -1
-	if what == "up" || what == "down" || what == "remove" {
-		if i, err = strconv.Atoi(place); err != nil || i < 0 || i >= len(items) {
-			return true, core.Invalidf("do", "There is no such part. Load the page again.")
-		}
-	}
-	switch what {
-	case "add":
-		if _, ok := core.ReportPartOf(f.Add); !ok && f.Add != core.ReportText {
-			return true, core.Invalidf("add", "Choose a section to add.")
-		}
-		if len(items) >= core.MaxReportItems {
-			return true, core.Invalidf("add", "A report has at most %d parts.", core.MaxReportItems)
-		}
-		items = append(items, core.ReportItem{Section: f.Add})
-	case "up":
-		if i > 0 {
-			items[i-1], items[i] = items[i], items[i-1]
-		}
-	case "down":
-		if i < len(items)-1 {
-			items[i+1], items[i] = items[i], items[i+1]
-		}
-	case "remove":
-		items = slices.Delete(items, i, i+1)
+	if items, _, err = core.MoveReportItems(items, f.Do, f.Add); err != nil {
+		return true, err
 	}
 	f.setItems(items)
 	f.Do, f.Add = "", ""

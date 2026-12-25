@@ -3,74 +3,74 @@
   "basket": {
    "items": [
     {
-     "added_at": "2026-12-25T18:37:09.785Z",
+     "added_at": "2026-12-25T18:54:33.583Z",
      "detail": "Closed. OpenSSH sshd signal handler race condition may allow remote code execution as root",
      "kind": "finding",
      "label": "CVE-2024-6387 on web-01",
-     "ref": "3lh7imlghnw4qqhu7ytirxxlsn"
+     "ref": "7x5o35i6ndw7tzczsqy6h67qap"
     },
     {
-     "added_at": "2026-12-25T18:37:09.788Z",
+     "added_at": "2026-12-25T18:54:33.585Z",
      "detail": "cups-browsed binds UDP 631 on all addresses and trusts packets from any source",
      "kind": "finding",
      "label": "CVE-2024-47176 on web-01",
-     "ref": "flu5zul3adbu5un5pkib3iosf3"
+     "ref": "tpoyfervtxyowmjbcypmabj5jx"
     },
     {
-     "added_at": "2026-12-25T18:37:09.788Z",
+     "added_at": "2026-12-25T18:54:33.585Z",
      "detail": "Another example in openssl",
      "kind": "finding",
      "label": "CVE-2099-0002 on web-01",
-     "ref": "kza2fefahf6ro3zmzvs4qhsjxs"
+     "ref": "jefdyvieosy462lfualage5txi"
     },
     {
-     "added_at": "2026-12-25T18:37:09.788Z",
+     "added_at": "2026-12-25T18:54:33.585Z",
      "detail": "CVE-2099-0005",
      "kind": "finding",
      "label": "CVE-2099-0005 on web-01",
-     "ref": "bgbq4swfg7otodtt7pk36jwlfk"
+     "ref": "irghonyvb7pltpopudafq2y2wl"
     },
     {
-     "added_at": "2026-12-25T18:37:09.788Z",
+     "added_at": "2026-12-25T18:54:33.585Z",
      "detail": "CVE-2099-0004",
      "kind": "finding",
      "label": "CVE-2099-0004 on web-01",
-     "ref": "7hobkf6avoirhbibxf36yn7xkg"
+     "ref": "mwvmm3zk7n7s4mqxzpkdlsxpxu"
     },
     {
-     "added_at": "2026-12-25T18:37:09.788Z",
+     "added_at": "2026-12-25T18:54:33.585Z",
      "detail": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
      "kind": "finding",
      "label": "CVE-2024-6387 on edge-01",
-     "ref": "7ihih5g7qlpqnvbhkgf7u2r4ub"
+     "ref": "o5s26p3x45ubpx6vpnaf4m6otm"
     },
     {
-     "added_at": "2026-12-25T18:37:09.788Z",
+     "added_at": "2026-12-25T18:54:33.585Z",
      "detail": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
      "kind": "finding",
      "label": "CVE-2025-26465 on edge-01",
-     "ref": "uut55gxe3ym7jegeykjmqwnau2"
+     "ref": "zm2tqo6s6ciic6tc6mpekiku5m"
     },
     {
-     "added_at": "2026-12-25T18:37:09.79Z",
+     "added_at": "2026-12-25T18:54:33.587Z",
      "detail": "Debian GNU/Linux 12 (bookworm)",
      "kind": "machine",
      "label": "web-01",
-     "ref": "hupwhe5wggmlj7d7ud7t4ljbwc"
+     "ref": "dnae2vxrvypm7tgv2gexxhrvie"
     }
    ],
    "picks": {
     "findings": [
-     "3lh7imlghnw4qqhu7ytirxxlsn",
-     "flu5zul3adbu5un5pkib3iosf3",
-     "kza2fefahf6ro3zmzvs4qhsjxs",
-     "bgbq4swfg7otodtt7pk36jwlfk",
-     "7hobkf6avoirhbibxf36yn7xkg",
-     "7ihih5g7qlpqnvbhkgf7u2r4ub",
-     "uut55gxe3ym7jegeykjmqwnau2"
+     "7x5o35i6ndw7tzczsqy6h67qap",
+     "tpoyfervtxyowmjbcypmabj5jx",
+     "jefdyvieosy462lfualage5txi",
+     "irghonyvb7pltpopudafq2y2wl",
+     "mwvmm3zk7n7s4mqxzpkdlsxpxu",
+     "o5s26p3x45ubpx6vpnaf4m6otm",
+     "zm2tqo6s6ciic6tc6mpekiku5m"
     ],
     "machines": [
-     "hupwhe5wggmlj7d7ud7t4ljbwc"
+     "dnae2vxrvypm7tgv2gexxhrvie"
     ]
    }
   },
@@ -1876,15 +1876,15 @@
   "choices": {
    "brands": [
     {
-     "created_at": "2026-12-25T18:37:09.623Z",
+     "created_at": "2026-12-25T18:54:33.472Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "xidtxxxj2jbn3aabriv4kypkkx",
+      "id": "bufrx3og7qxyxqfreoldsiyqjc",
       "kind": "user",
       "name": "anna"
      },
      "footer": "Internal",
-     "id": "aboysjzbhjyplwqzkvrx6pm2wr",
+     "id": "iszznxbidqk3kqjjw2toll3nma",
      "name": "Fennmark"
     }
    ],
@@ -1893,20 +1893,20 @@
      "access": {
       "error_kind": "unreachable",
       "level": "none",
-      "since": "2026-12-25T18:37:09.299Z"
+      "since": "2026-12-25T18:54:33.24Z"
      },
-     "created_at": "2026-12-25T18:37:09.294Z",
+     "created_at": "2026-12-25T18:54:33.236Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "xidtxxxj2jbn3aabriv4kypkkx",
+      "id": "bufrx3og7qxyxqfreoldsiyqjc",
       "kind": "user",
       "name": "anna"
      },
-     "credential_id": "sm3xvmeriak4yqelvh3bfn6mqr",
+     "credential_id": "uqbi7dbyydiinfl43bnxnommis",
      "credential_name": "fleet",
      "enabled": true,
      "host_key": "none",
-     "id": "m3czurl6jpirjvqnbadxxz4nmw",
+     "id": "455d674actborzuicify33l2ql",
      "importance": "normal",
      "internet": "unknown",
      "kind": "ssh",
@@ -1920,25 +1920,25 @@
      "access": {
       "error_kind": "host_key",
       "level": "none",
-      "since": "2026-12-25T18:37:08.728Z"
+      "since": "2026-12-25T18:54:32.649Z"
      },
-     "created_at": "2026-12-25T18:37:08.706Z",
+     "created_at": "2026-12-25T18:54:32.631Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "xidtxxxj2jbn3aabriv4kypkkx",
+      "id": "bufrx3og7qxyxqfreoldsiyqjc",
       "kind": "user",
       "name": "anna"
      },
-     "credential_id": "sm3xvmeriak4yqelvh3bfn6mqr",
+     "credential_id": "uqbi7dbyydiinfl43bnxnommis",
      "credential_name": "fleet",
      "enabled": true,
      "host_key": "approved",
-     "id": "ww5xya44wx373dzcdoh5fevkap",
+     "id": "voy7yssaxwsvdhrlpjmnu4buke",
      "importance": "high",
      "internet": "no",
      "kind": "ssh",
      "last_error": "The machine shows another host key than the approved one. It may have been reinstalled, or somebody is in between.",
-     "last_scan_at": "2026-12-25T18:37:08.728Z",
+     "last_scan_at": "2026-12-25T18:54:32.649Z",
      "name": "db-replica-03",
      "owner": "Data",
      "tags": [
@@ -1957,7 +1957,7 @@
        "sshd"
       ],
       "level": "reduced",
-      "since": "2026-12-25T18:37:07.676Z",
+      "since": "2026-12-25T18:54:31.676Z",
       "unknown": [
        "proc.sshd",
        "unit.ssh.service.active",
@@ -1966,21 +1966,21 @@
        "unit.sshd.socket.active"
       ]
      },
-     "created_at": "2026-12-25T18:37:07.628Z",
+     "created_at": "2026-12-25T18:54:31.646Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "xidtxxxj2jbn3aabriv4kypkkx",
+      "id": "bufrx3og7qxyxqfreoldsiyqjc",
       "kind": "user",
       "name": "anna"
      },
      "enabled": true,
      "host_key": "none",
-     "id": "6bydgcvg4sgpq6hmnfln4pvhko",
+     "id": "2khjkktnypbong4oz7t7ac5md2",
      "importance": "normal",
      "internet": "yes",
      "kind": "rootfs",
-     "last_good_scan_at": "2026-12-25T18:37:08.855Z",
-     "last_scan_at": "2026-12-25T18:37:08.855Z",
+     "last_good_scan_at": "2026-12-25T18:54:32.882Z",
+     "last_scan_at": "2026-12-25T18:54:32.882Z",
      "name": "edge-01",
      "os": "Alpine Linux v3.19",
      "owner": "Platform",
@@ -2000,27 +2000,27 @@
        "kv"
       ],
       "level": "reduced",
-      "since": "2026-12-25T18:37:07.694Z",
+      "since": "2026-12-25T18:54:31.682Z",
       "unknown": [
        "listeners",
        "unit.cups-browsed.service.active"
       ]
      },
-     "created_at": "2026-12-25T18:37:07.624Z",
+     "created_at": "2026-12-25T18:54:31.636Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "xidtxxxj2jbn3aabriv4kypkkx",
+      "id": "bufrx3og7qxyxqfreoldsiyqjc",
       "kind": "user",
       "name": "anna"
      },
      "enabled": true,
      "host_key": "none",
-     "id": "hupwhe5wggmlj7d7ud7t4ljbwc",
+     "id": "dnae2vxrvypm7tgv2gexxhrvie",
      "importance": "high",
      "internet": "yes",
      "kind": "rootfs",
-     "last_good_scan_at": "2026-12-25T18:37:08.85Z",
-     "last_scan_at": "2026-12-25T18:37:08.85Z",
+     "last_good_scan_at": "2026-12-25T18:54:32.807Z",
+     "last_scan_at": "2026-12-25T18:54:32.807Z",
      "name": "web-01",
      "notes": "in the first rack",
      "os": "Debian GNU/Linux 12 (bookworm)",
@@ -2764,14 +2764,14 @@
     ""
    ],
    "part_rows": [
-    0,
-    0,
-    500,
-    200,
-    0,
-    200,
-    0,
-    0
+    "",
+    "",
+    "500",
+    "200",
+    "",
+    "200",
+    "",
+    ""
    ],
    "part_sort": [
     "",
@@ -2797,16 +2797,16 @@
    "period": "last_days",
    "pick_detections": null,
    "pick_findings": [
-    "3lh7imlghnw4qqhu7ytirxxlsn",
-    "flu5zul3adbu5un5pkib3iosf3",
-    "kza2fefahf6ro3zmzvs4qhsjxs",
-    "bgbq4swfg7otodtt7pk36jwlfk",
-    "7hobkf6avoirhbibxf36yn7xkg",
-    "7ihih5g7qlpqnvbhkgf7u2r4ub",
-    "uut55gxe3ym7jegeykjmqwnau2"
+    "7x5o35i6ndw7tzczsqy6h67qap",
+    "tpoyfervtxyowmjbcypmabj5jx",
+    "jefdyvieosy462lfualage5txi",
+    "irghonyvb7pltpopudafq2y2wl",
+    "mwvmm3zk7n7s4mqxzpkdlsxpxu",
+    "o5s26p3x45ubpx6vpnaf4m6otm",
+    "zm2tqo6s6ciic6tc6mpekiku5m"
    ],
    "pick_machines": [
-    "hupwhe5wggmlj7d7ud7t4ljbwc"
+    "dnae2vxrvypm7tgv2gexxhrvie"
    ],
    "pick_updates": null,
    "priorities": null,
@@ -3781,7 +3781,7 @@
   ],
   "picked": 8,
   "preview": {
-   "as_of": "2026-12-25T18:37:09.882Z",
+   "as_of": "2026-12-25T18:54:33.697Z",
    "exact": true,
    "findings": 6,
    "formats": [

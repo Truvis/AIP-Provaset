@@ -8,7 +8,7 @@ import (
 type ReportCatalogue struct {
 	// Types are the nine types, Parts the sections of a custom report.
 	Types    []ReportTypeChoice   `json:"types"`
-	Parts    []core.ReportPart    `json:"parts"`
+	Parts    []core.CustomPart    `json:"parts"`
 	Columns  []ColumnChoice       `json:"columns"`
 	Starters []core.ReportStarter `json:"starters"`
 	Limits   ReportLimits         `json:"limits"`
@@ -39,7 +39,7 @@ func (s *Server) apiReportCatalogue(r *Request) (any, error) {
 	if err := only(Query(r.URL.Query())); err != nil {
 		return nil, err
 	}
-	out := ReportCatalogue{Types: reportTypeChoices(), Parts: core.ReportParts(), Columns: []ColumnChoice{}, Starters: core.ReportStarters(),
+	out := ReportCatalogue{Types: reportTypeChoices(), Parts: core.CustomParts(), Columns: []ColumnChoice{}, Starters: core.ReportStarters(),
 		Limits: ReportLimits{core.MaxReportItems, core.MaxReportText, core.MaxReportHeading, core.MaxReportCover, core.MaxReportPicks, core.MaxReportRows, core.MaxFullRows, core.MaxPageColumns, core.MaxReportDays}}
 	seen := map[string]bool{}
 	for _, p := range out.Parts {
@@ -58,7 +58,7 @@ func (s *Server) apiPreviewReport(r *Request) (any, error) {
 	if err := ReadJSON(r, &d); err != nil {
 		return nil, err
 	}
-	return s.opts.Services.Reports.Preview(r.Context(), r.Principal, d)
+	return s.opts.Services.Reports.PreviewSize(r.Context(), r.Principal, d)
 }
 
 // TemplateBody makes or changes a template. A field that is not sent stays as

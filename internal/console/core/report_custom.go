@@ -23,7 +23,7 @@ const ReportText = "text"
 // ReportItem is one part of a custom report: a section of a type, or a text.
 // The zero values of the choices mean what the type does by itself.
 type ReportItem struct {
-	// Section is ReportPart.Key, for example "technical.findings", or "text".
+	// Section is CustomPart.Key, for example "technical.findings", or "text".
 	Section string `json:"section"`
 	// Heading replaces the heading of the section. Text is for a text only.
 	Heading string `json:"heading,omitempty"`
@@ -100,9 +100,9 @@ func (p ReportPicks) Len() int {
 // Any reports whether something was picked.
 func (p ReportPicks) Any() bool { return p.Len() > 0 }
 
-// ReportPart is a section that a custom report can have, with what can be chosen
+// CustomPart is a section that a custom report can have, with what can be chosen
 // for it.
-type ReportPart struct {
+type CustomPart struct {
 	Key   string     `json:"key"` // "technical.findings"
 	Type  ReportType `json:"type"`
 	Name  string     `json:"name"` // of the section in its type
@@ -124,7 +124,7 @@ type ReportPart struct {
 }
 
 // List reports whether the part has a list with rows.
-func (p ReportPart) List() bool { return len(p.Columns) > 0 }
+func (p CustomPart) List() bool { return len(p.Columns) > 0 }
 
 // Limits of a custom report.
 const (
@@ -144,7 +144,7 @@ const (
 
 // reportParts has what the sections of the types can do. A section that is not
 // here belongs to its type alone: the evidence pack describes its own files.
-var reportParts = map[string]ReportPart{
+var reportParts = map[string]CustomPart{
 	"executive.answer":            {About: "One sentence about what is exposed, with four numbers", Period: true, Findings: true},
 	"executive.first_actions":     {About: "The five updates that end the most urgent findings", Findings: true},
 	"executive.trend":             {About: "Exposed findings for each day of the period, with the machines that were not checked", Charts: true, Period: true, Findings: true},
@@ -260,10 +260,10 @@ func init() {
 	}
 }
 
-// ReportParts returns every part that a custom report can have, by type in the
+// CustomParts returns every part that a custom report can have, by type in the
 // order of the types.
-func ReportParts() []ReportPart {
-	var out []ReportPart
+func CustomParts() []CustomPart {
+	var out []CustomPart
 	for _, t := range ReportTypes() {
 		for _, s := range reportSections[t] {
 			if p, ok := reportParts[string(t)+"."+s.Name]; ok {
@@ -274,8 +274,8 @@ func ReportParts() []ReportPart {
 	return out
 }
 
-// ReportPartOf returns a part by its key.
-func ReportPartOf(key string) (ReportPart, bool) {
+// CustomPartOf returns a part by its key.
+func CustomPartOf(key string) (CustomPart, bool) {
 	p, ok := reportParts[key]
 	return p, ok
 }
@@ -484,8 +484,8 @@ func ReportStarters() []ReportStarter {
 	}
 }
 
-// ReportPreview says how large a report will be, before it is made.
-type ReportPreview struct {
+// ReportSize says how large a report will be, before it is made.
+type ReportSize struct {
 	// Exact is true when the numbers of rows come from the data as it is now.
 	// Without it they are a count from the index of the store, and the parts
 	// about the past are not known.
@@ -506,7 +506,7 @@ type ReportPreview struct {
 	LeftOut         int `json:"left_out"`
 	NotPicked       int `json:"not_picked"`
 	// Sections are the parts in their order, with the first and the last one.
-	Sections []ReportPreviewSection `json:"sections"`
+	Sections []ReportSizeSection `json:"sections"`
 	// Formats are those that the report can have.
 	Formats []ReportFormat `json:"formats"`
 	// Remarks say what somebody should know before the report is made.
@@ -514,8 +514,8 @@ type ReportPreview struct {
 	AsOf    time.Time `json:"as_of"`
 }
 
-// ReportPreviewSection is one part of the preview.
-type ReportPreviewSection struct {
+// ReportSizeSection is one part of the preview.
+type ReportSizeSection struct {
 	Key   string `json:"key"`
 	Title string `json:"title"`
 	Rows  int    `json:"rows"`

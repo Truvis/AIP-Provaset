@@ -307,7 +307,7 @@ func (s *Server) report(w http.ResponseWriter, r *Request) error {
 	}
 	data := ReportPage{Report: rep, Formats: core.ReportFormatsOf(rep.Definition), Sections: core.ReportSections(rep.Definition.Type)}
 	for _, x := range rep.Definition.Items {
-		part, _ := core.ReportPartOf(x.Section)
+		part, _ := core.CustomPartOf(x.Section)
 		title := x.Heading
 		if title == "" {
 			title = part.Title
