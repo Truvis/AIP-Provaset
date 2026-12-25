@@ -1,0 +1,20 @@
+Name        : zlib
+Version     : 1.2.11
+Release     : 19.el8_6
+Architecture: x86_64
+Install Date: Wed Oct 26 11:12:41 2022
+Group       : Unspecified
+Size        : 199967
+License     : zlib and Boost
+Signature   : RSA/SHA256, Tue Aug 30 15:36:17 2022, Key ID 199e2f91fd431d51
+Source RPM  : zlib-1.2.11-19.el8_6.src.rpm
+Build Date  : Tue Aug 30 11:37:22 2022
+Build Host  : x86-64-02.build.eng.rdu2.redhat.com
+Relocations : (not relocatable)
+Packager    : Red Hat, Inc. <http://bugzilla.redhat.com/bugzilla>
+Vendor      : Red Hat, Inc.
+URL         : http://www.zlib.net/
+Summary     : The compression and decompression library
+Description :
+Zlib is a general-purpose, patent-free, lossless data compression
+library which is used by many different programs.

@@ -21,6 +21,11 @@ KEY_ID  ?= dev-1
 # key cannot be committed by accident.
 DEV_CONTENT := dist/content
 
+# The lab signs its own copies, so that what "make content-release-dev" put into
+# DEV_CONTENT, for example bundles of real feeds, never changes its results.
+E2E_CONTENT := dist/e2e-content
+LAB_CONTENT := dist/lab-content
+
 # Directory of this Makefile, with a trailing slash. Used where a path must
 # not depend on the working directory.
 ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
@@ -73,13 +78,14 @@ REVISION ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 CREATED  ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 DOCKER_BUILD_ARGS ?=
 
-# Extra options for the lab harness and for the demo.
+# Extra options for the two runs of the lab harness and for the demo.
 E2E_ARGS  ?=
+COVERAGE_ARGS ?=
 DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging pytest dev-keys content-release-dev content-release \
-	content-release-index content-bundle lock content-draft content-publish docker e2e demo clean
+	content-release-index content-bundle lock content-draft content-publish docker e2e e2e-detections e2e-coverage demo clean
 
 all: vet test build
 
@@ -220,12 +226,23 @@ docker:
 		--build-arg CREATED=$(CREATED) \
 		$(DOCKER_BUILD_ARGS) -t $(IMAGE) .
 
-## e2e: run the lab end-to-end harness (needs Docker and the image from "make docker")
-# Signs dist/content again first, so the lab always tests the detections as
-# they are now. E2E_ARGS passes options through, for example
+## e2e: run the lab end-to-end harness, both parts (needs Docker and the image from "make docker")
+e2e: e2e-detections e2e-coverage
+
+## e2e-detections: the sample detections on their fixtures (lab/expected.yaml)
+# Signs a copy of content/ again first, so the lab always tests the detections
+# as they are now. E2E_ARGS passes options through, for example
 # E2E_ARGS="--fixtures ssh-vuln --modes docker".
-e2e: content-release-dev
-	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(DEV_CONTENT) $(E2E_ARGS)
+e2e-detections: build dev-keys
+	$(MAKE) --no-print-directory content-release-dev DEV_CONTENT=$(E2E_CONTENT) BATCH_REPORT=
+	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(E2E_CONTENT) $(E2E_ARGS)
+
+## e2e-coverage: version rows and settings facts on their fixtures (lab/coverage.yaml)
+# The content is lab/content. COVERAGE_ARGS passes options through.
+e2e-coverage: build dev-keys
+	$(PYTHON) lab/make_content.py --key-file .dev-keys/$(KEY_ID).private.json --out $(LAB_CONTENT)
+	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(LAB_CONTENT) --modes docker,rootfs,ssh \
+		--fixtures-file lab/fixtures/coverage.yaml --expected lab/coverage.yaml --out lab/.out/coverage $(COVERAGE_ARGS)
 
 ## demo: the signed content loop and the pipeline loop, start to end (needs Docker and "make docker")
 # Works in a temporary directory with its own throwaway keys and cleans up

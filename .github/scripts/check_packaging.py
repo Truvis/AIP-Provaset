@@ -614,7 +614,7 @@ def check_workflows() -> None:
 
 MAKE_TARGETS = [
     "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
-    "dev-keys", "content-release-dev", "docker", "e2e", "demo", "clean",
+    "dev-keys", "content-release-dev", "docker", "e2e", "e2e-detections", "e2e-coverage", "demo", "clean",
     "lint-examples", "check-packaging", "content-release", "content-release-index", "content-bundle", "lock", "content-draft", "content-publish", "help",
 ]
 

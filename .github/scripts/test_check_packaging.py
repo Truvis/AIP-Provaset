@@ -248,7 +248,7 @@ CASES = [
      lambda r: edit(r, "Makefile", "test:\n\t$(GO) test ./...\n", "test:\n\trm -rf work\n\t$(GO) test ./...\n"),
      "target test must not delete anything"),
     ("makefile target removed",
-     lambda r: edit(r, "Makefile", "\ne2e: content-release-dev\n", "\nend2end: content-release-dev\n"),
+     lambda r: edit(r, "Makefile", "\ne2e: e2e-detections e2e-coverage\n", "\nend2end: e2e-detections e2e-coverage\n"),
      "target e2e is missing"),
     ("makefile syntax error",
      lambda r: append(r, "Makefile", "\nifeq (\n"),

@@ -1,0 +1,3 @@
+{"kind":"meta","schema_version":"1.0","year":"2023","feed":"provaset-lab","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"written for the lab of Provaset"}
+{"id":"2023-4911","title":"glibc: buffer overflow in the dynamic loader","severity":"high","cvss_v3":7.8}
+{"id":"2023-6129","title":"OpenSSL: POLY1305 on PowerPC damages registers","severity":"low"}

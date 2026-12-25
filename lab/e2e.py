@@ -83,6 +83,8 @@ MAX_REQUESTS_PER_DETECTION = 3
 FAMILIES = ("debian", "alpine", "rpm")
 
 LABEL_RUN = "provaset.lab.run"
+# Stands in every field of a fixture that holds a secret, see lab/fixtures/settings.
+SECRET_MARKER = "PROVASET-LAB-MARKER"
 LABEL_FIXTURE = "provaset.lab.fixture"
 
 # Fixtures handled at the same time. Four docker commands at once keep four
@@ -307,6 +309,25 @@ def load_fixtures(path: Path) -> list[dict]:
     return out
 
 
+def load_feed(feed, where: str) -> dict | None:
+    """The expected findings of version rows, or None when the content has no rows."""
+    if feed is None:
+        return None
+    known = {"affected", "undetermined", "not_affected", "known_exploited", "incomplete"}
+    if not isinstance(feed, dict) or set(feed) - known:
+        raise LabError(f"{where}: feed must be a mapping with the keys {', '.join(sorted(known))}")
+    affected = feed.get("affected") or {}
+    if not isinstance(affected, dict) or not all(isinstance(p, dict) and p for p in affected.values()):
+        raise LabError(f"{where}: feed.affected must map each CVE to its packages and their fixed versions")
+    out = {"affected": affected}
+    for key in ("undetermined", "not_affected", "known_exploited", "incomplete"):
+        listed = feed.get(key) or []
+        if not (isinstance(listed, list) and all(isinstance(i, str) for i in listed)):
+            raise LabError(f"{where}: feed.{key} must be a list of texts")
+        out[key] = listed
+    return out
+
+
 def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
     """Read expected.yaml and check it against the fixtures of fixtures.yaml."""
     fixture_names = [fx["name"] for fx in all_fixtures]
@@ -332,10 +353,13 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
         entry = fixtures[name]
         if not isinstance(entry, dict) or not isinstance(entry.get("verdicts"), dict):
             raise LabError(f"{path}: {name}: needs a 'verdicts' mapping")
+        strange = sorted(set(entry) - {"verdicts", "rest", "facts", "requested", "other", "feed", "secrets"})
+        if strange:
+            raise LabError(f"{path}: {name}: unknown keys {strange}")
         verdicts = {}
         for det in detections:
             where = f"{path}: {name}: {det}"
-            v = entry["verdicts"].get(det)
+            v = entry["verdicts"].get(det, entry.get("rest"))
             if not isinstance(v, dict):
                 raise LabError(f"{where}: missing")
             why = v.get("why")
@@ -368,7 +392,16 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
         facts = entry.get("facts") or {}
         if not isinstance(facts, dict):
             raise LabError(f"{path}: {name}: 'facts' must be a mapping")
-        out["fixtures"][name] = {"verdicts": verdicts, "facts": facts}
+        requested = entry.get("requested") or {}
+        if not isinstance(requested, dict) or set(requested) - {"both", "live", "rootfs"} or not all(isinstance(v, dict) for v in requested.values()):
+            raise LabError(f"{path}: {name}: 'requested' must map both, live or rootfs to facts")
+        other = entry.get("other") or {}
+        if not isinstance(other, dict) or not all(v in VERDICTS for v in other.values()):
+            raise LabError(f"{path}: {name}: 'other' must map the id of a finding to its verdict")
+        out["fixtures"][name] = {
+            "verdicts": verdicts, "facts": facts, "requested": requested, "other": other,
+            "feed": load_feed(entry.get("feed"), f"{path}: {name}"), "secrets": bool(entry.get("secrets", False)),
+        }
     return out
 
 
@@ -407,6 +440,13 @@ def count_values(node) -> int:
     if isinstance(node, dict) and set(node) != {"any_of"}:
         return sum(count_values(v) for v in node.values())
     return 1
+
+
+def fill(argument: str, mapping: dict[str, str]) -> str:
+    """Put the target and the content directory in place of their names."""
+    for name, value in mapping.items():
+        argument = argument.replace(name, value)
+    return argument
 
 
 def check_record(kind, status, expected_text, got, detail="", detection="") -> dict:
@@ -452,7 +492,71 @@ def missing_facts_problem(finding: dict, wanted: list[str]) -> str:
     return f"missing_facts {got} does not name {absent}" if absent else ""
 
 
-def compare_report(report, detections: list[str], expected: dict[str, list[str]], missing: dict[str, list[str]] | None = None) -> list[dict]:
+def packages_of(finding: dict) -> dict[str, str | None]:
+    """The affected packages of a finding, "name" or "name (module)", with the version that fixes them."""
+    out = {}
+    for p in finding.get("affected") or []:
+        module = p.get("module") or ""
+        out[f"{p.get('source')} ({module})" if module else p.get("source")] = p.get("fixed_version") or None
+    return out
+
+
+def compare_feed(target: dict, feed: dict, other: dict[str, str]) -> list[dict]:
+    """Compare the findings that version rows made with the expected ones.
+
+    Every CVE has to have exactly the packages and fixed versions that were
+    derived from the rows, and no CVE may be there that is not expected.
+    """
+    records: list[dict] = []
+
+    def rec(kind, ok, expected_text, got, detail="", detection=""):
+        records.append(check_record(kind, PASS if ok else FAIL, expected_text, got, detail, detection))
+
+    found: dict[str, list[dict]] = {}
+    for f in target["findings"]:
+        if isinstance(f, dict) and f.get("kind") in ("rows", "platform"):
+            found.setdefault(str(f.get("id")), []).append(f)
+
+    def text(packages: dict) -> str:
+        return ", ".join(f"{name} {version or 'no fix'}" for name, version in sorted(packages.items())) or "none"
+
+    for cve, want in feed["affected"].items():
+        listed = found.pop(cve, [])
+        got = "; ".join(f"{f.get('verdict')}: {text(packages_of(f))}" for f in listed) or "not listed"
+        exploited = cve in feed["known_exploited"]
+        ok = len(listed) == 1 and listed[0].get("kind") == "rows" and listed[0].get("verdict") == "exposed" and packages_of(listed[0]) == want
+        detail = "" if ok else "not exactly one finding with these packages and fixed versions"
+        if ok and bool(listed[0].get("kev")) != exploited:
+            ok, detail = False, f"known exploited is {bool(listed[0].get('kev'))}"
+        rec("rows", ok, f"exposed: {text(want)}", got, detail, cve)
+    for cve in feed["undetermined"]:
+        listed = found.pop(cve, [])
+        got = ", ".join(str(f.get("verdict")) for f in listed) or "not listed"
+        rec("rows", got == "version_unknown", "version_unknown", got, "", cve)
+    for cve in feed["not_affected"]:
+        got = ", ".join(str(f.get("verdict")) for f in found.pop(cve, [])) or "not listed"
+        rec("rows", got == "not listed", "not listed", got, "", cve)
+    rest = sorted(set(found) - set(other))
+    rec("rows", not rest, "none", f"{len(rest)} more", ", ".join(rest)[:300], "no other finding")
+
+    sentences = [str(s) for s in target.get("incomplete") or []]
+    open_ = [w for w in feed["incomplete"] if not any(w in s for s in sentences)]
+    rec(
+        "incomplete", not open_ and len(sentences) == len(feed["incomplete"]), f"{len(feed['incomplete'])} reason(s)", f"{len(sentences)} reason(s)",
+        f"expected {feed['incomplete']}, got {sentences}" if open_ or len(sentences) != len(feed["incomplete"]) else "",
+    )
+    return records
+
+
+def outputs_with_marker(outputs: dict[str, str]) -> list[str]:
+    """The outputs of the scanner that hold the marker of the secret fields."""
+    return sorted(name for name, text in outputs.items() if SECRET_MARKER.lower() in text.lower())
+
+
+def compare_report(
+    report, detections: list[str], expected: dict[str, list[str]], missing: dict[str, list[str]] | None = None,
+    feed: dict | None = None, other: dict[str, str] | None = None,
+) -> list[dict]:
     """Compare one scan report (one target) with the expected verdicts.
 
     Returns check records without fixture and mode. A verdict that the report
@@ -460,8 +564,11 @@ def compare_report(report, detections: list[str], expected: dict[str, list[str]]
     detection must have no finding, and the target's counts must be consistent
     with the expected unlisted verdicts. An affected_exposure_unknown finding
     must name the facts it lacks, and at least the ones `missing` lists for
-    its detection.
+    its detection. `other` names findings that no detection makes, and `feed`
+    what version rows find. Findings outside of all three are shown and not
+    judged when there is no `feed`.
     """
+    other = other or {}
     records: list[dict] = []
 
     def rec(kind, status, expected_text, got, detail="", detection=""):
@@ -511,10 +618,17 @@ def compare_report(report, detections: list[str], expected: dict[str, list[str]]
         rec("verdict", status, exp_text, "not listed", "not listed; verdict taken from the counts check", det)
 
     # Findings for detections that expected.yaml does not cover: shown, not judged.
-    others_listed = sorted(i for i in listed if i not in expected)
-    if others_listed:
-        text = ", ".join(f"{i}={'/'.join(sorted(set(listed[i])))}" for i in others_listed)
-        rec("other", SKIP, "-", f"{len(others_listed)} other finding(s)", "findings for detections outside expected.yaml: " + text)
+    for ident, verdict in other.items():
+        got = ", ".join(listed.get(ident, [])) or "not listed"
+        rec("other", PASS if got == verdict else FAIL, verdict, got, "", ident)
+    if feed is not None:
+        records += compare_feed(target, feed, other)
+    # A finding of another kind was made by no detection.
+    others_listed = sorted(i for i in listed if i not in expected and i not in other and found[i][0].get("kind", "detection") == "detection")
+    unjudged = sorted(i for i in listed if i not in expected and i not in other and (feed is None or i in others_listed))
+    if unjudged:
+        text = ", ".join(f"{i}={'/'.join(sorted(set(listed[i])))}" for i in unjudged)
+        rec("other", SKIP, "-", f"{len(unjudged)} other finding(s)", "findings for detections outside expected.yaml: " + text)
 
     # Counts: can the unlisted detections account for the reported numbers?
     evaluated = target.get("detections_evaluated")
@@ -524,6 +638,8 @@ def compare_report(report, detections: list[str], expected: dict[str, list[str]]
     except (TypeError, ValueError):
         rec("counts", ERROR, "integer counts", "missing", "counts.not_affected or counts.not_applicable is not a number")
         return records
+    if feed is not None:
+        got_na -= len(feed["not_affected"])  # decided by rows alone
     # A scanner option may list not_affected and not_applicable findings too.
     # Those were compared one by one above, so take them out of the counts.
     for verdict_list in listed.values():
@@ -1380,7 +1496,7 @@ class Lab:
         labels = self.scanner_env(fx, mode)
         if mode == "docker":
             mapping = {"{target}": f"docker:{self.container(fx)}", "{content}": str(Path(self.args.content).resolve())}
-            argv = [str(Path(self.args.binary).resolve())] + [mapping.get(a, a) for a in sub]
+            argv = [str(Path(self.args.binary).resolve())] + [fill(a, mapping) for a in sub]
             return argv, {**os.environ, **labels}
         base = [
             "docker", "run", "--rm", "--read-only", "--cap-drop", "ALL",
@@ -1406,7 +1522,7 @@ class Lab:
             tail = ["--ssh-key", "/lab-ssh/id_ed25519", "--known-hosts", "/lab-ssh/known_hosts"]
         if self.args.image_entrypoint:
             base += ["--entrypoint", self.args.image_entrypoint]
-        return base + [self.args.image] + [mapping.get(a, a) for a in sub] + tail, None
+        return base + [self.args.image] + [fill(a, mapping) for a in sub] + tail, None
 
     def modes_for(self, fx: dict) -> list[str]:
         """The modes that apply to a fixture, whatever became of it in this run."""
@@ -1470,7 +1586,7 @@ class Lab:
             recs = compare_http_report(report, detections, expected)
         else:
             missing = {det: v["missing_facts"] for det, v in entry["verdicts"].items() if "missing_facts" in v}
-            recs = compare_report(report, detections, expected, missing)
+            recs = compare_report(report, detections, expected, missing, entry["feed"], entry["other"])
         # Exit code 1 if and only if an exposed or potential finding is listed.
         actionable = any(
             isinstance(f, dict) and f.get("verdict") in ("exposed", "potential")
@@ -1492,16 +1608,39 @@ class Lab:
         log(f"scan {name} [{mode}]: {'ok' if not bad else str(bad) + ' problem(s)'} in {seconds:.1f} s")
 
         # An http target has probes only and no facts.
-        if mode != "http" and not self.args.no_facts and entry["facts"]:
-            self.check_facts(fx, mode, entry["facts"], reports_dir)
+        outputs = {"report": out, "messages": err}
+        if mode != "http" and not self.args.no_facts:
+            if entry["facts"]:
+                self.check_facts(fx, mode, entry["facts"], reports_dir, outputs)
+            side = "rootfs" if mode == "rootfs" else "live"
+            asked = [facts for key in ("both", side) if (facts := entry["requested"].get(key))]
+            for number, facts in enumerate(asked, 1):
+                self.check_facts(fx, mode, facts, reports_dir, outputs, asked=number)
+        if entry["secrets"]:
+            self.check_secrets(fx, mode, outputs)
 
-    def check_facts(self, fx: dict, mode: str, want: dict, reports_dir: Path):
+    def check_secrets(self, fx: dict, mode: str, outputs: dict[str, str]):
+        """Nothing the scanner writes may hold the marker that stands in every secret field of the fixture."""
+        argv, env = self.scanner_argv(fx, mode, ["scan", "--target", "{target}", "--content", "{content}", "--format", "table", "--all"])
+        code, out, err = run(argv, timeout=self.args.scan_timeout, env=env)
+        outputs = {**outputs, "table": out, "messages of the table": err}
+        leaks = outputs_with_marker(outputs)
+        ok = code in (0, 1) and bool(out) and not leaks and "requested facts" in outputs
+        self.record(
+            "secrets", fx["name"], PASS if ok else FAIL, mode=mode, expected=f"no marker in {len(outputs)} outputs", got=f"in {', '.join(leaks)}" if leaks else "none",
+            detail="" if ok or leaks else "the table or the requested facts are missing, so this proves nothing",
+        )
+
+    def check_facts(self, fx: dict, mode: str, want: dict, reports_dir: Path, outputs: dict[str, str], asked: int = 0):
+        """Compare "provaset facts" with the expected values. asked: with the requests of all detections of the content."""
         name = fx["name"]
-        argv, env = self.scanner_argv(fx, mode, ["facts", "--target", "{target}"])
+        files = sorted((Path(self.args.content) / "detections").glob("*.json")) if asked else []
+        argv, env = self.scanner_argv(fx, mode, ["facts", "--target", "{target}", *(a for p in files for a in ("--for", "{content}/detections/" + p.name))])
         t0 = time.monotonic()
         code, out, err = run(argv, timeout=self.args.scan_timeout, env=env)
         seconds = time.monotonic() - t0
-        (reports_dir / f"{name}.{mode}.facts.json").write_text(out, encoding="utf-8")
+        outputs["requested facts" if asked else "facts"] = out + err
+        (reports_dir / f"{name}.{mode}.facts{'-asked' if asked else ''}.json").write_text(out, encoding="utf-8")
         total = count_values(want)
         if code != 0:
             self.record("facts", name, ERROR, mode=mode, expected=f"{total} values", got=f"exit {code}", detail=first_lines(err or out), seconds=seconds)

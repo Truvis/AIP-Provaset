@@ -1,0 +1,23 @@
+total 8032
+-rw-r--r-- 1 root root  512000 Jun 18  2025 Basenames
+-rw-r--r-- 1 root root    8192 Jun 18  2025 Conflictname
+-rw-r--r-- 1 root root  258048 Jun 18  2025 Dirnames
+-rw-r--r-- 1 root root    8192 Jun 11  2025 Enhancename
+-rw-r--r-- 1 root root    8192 Jun 11  2025 Filetriggername
+-rw-r--r-- 1 root root    8192 Jun 18  2025 Group
+-rw-r--r-- 1 root root    8192 Jun 18  2025 Installtid
+-rw-r--r-- 1 root root    8192 Jun 18  2025 Name
+-rw-r--r-- 1 root root    8192 Jun 18  2025 Obsoletename
+-rw-r--r-- 1 root root 5513216 Jun 18  2025 Packages
+-rw-r--r-- 1 root root   77824 Jun 18  2025 Providename
+-rw-r--r-- 1 root root    8192 Jun 18  2025 Recommendname
+-rw-r--r-- 1 root root   45056 Jun 18  2025 Requirename
+-rw-r--r-- 1 root root   16384 Jun 18  2025 Sha1header
+-rw-r--r-- 1 root root    8192 Jun 18  2025 Sigmd5
+-rw-r--r-- 1 root root    8192 Jun 11  2025 Suggestname
+-rw-r--r-- 1 root root    8192 Jun 11  2025 Supplementname
+-rw-r--r-- 1 root root    8192 Jun 11  2025 Transfiletriggername
+-rw-r--r-- 1 root root    8192 Jun 11  2025 Triggername
+-rw-r--r-- 1 root root  286720 Jun 18  2025 __db.001
+-rw-r--r-- 1 root root   90112 Jun 18  2025 __db.002
+-rw-r--r-- 1 root root 1318912 Jun 18  2025 __db.003

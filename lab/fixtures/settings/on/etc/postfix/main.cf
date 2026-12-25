@@ -1,0 +1,8 @@
+# main.cf of the lab
+compatibility_level = 3.6
+myhostname = lab.example
+mydestination = $myhostname, localhost
+inet_interfaces = all
+smtp_sasl_password_maps = static:lab:PROVASET-LAB-MARKER
+smtpd_forbid_bare_newline =
+    no

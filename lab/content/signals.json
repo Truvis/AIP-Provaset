@@ -1,0 +1,1 @@
+{"kind":"signals","schema_version":"1.0","feed":"cisa-kev","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cisa.gov/known-exploited-vulnerabilities-catalog","licence":"CC0-1.0","kev":[{"id":"2023-4911","added":"2023-11-21","due":"2023-12-12","ransomware":false},{"id":"2024-1086","added":"2024-05-30","due":"2024-06-20","ransomware":true}]}

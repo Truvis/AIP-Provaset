@@ -1,0 +1,218 @@
+{
+  "schema_version": "1.0",
+  "id": "PROVASET-LAB-PHP",
+  "aliases": [],
+  "title": "PHP-FPM may include files from a URL",
+  "summary": "Reads php.ini, the scan directory and the pool with the fact php. Made for the lab: it describes no real flaw and is never released.",
+  "severity": {
+    "label": "medium"
+  },
+  "kev": false,
+  "references": [
+    {
+      "url": "https://example.com/provaset-lab",
+      "kind": "other"
+    }
+  ],
+  "applicability": {
+    "rows": [
+      {
+        "id": "debian-12",
+        "ecosystem": "deb",
+        "distro": "debian",
+        "release": "12",
+        "package": "samba",
+        "package_kind": "source",
+        "introduced": null,
+        "fixed": "2:99-1",
+        "status": "fixed",
+        "source": {
+          "name": "provaset-lab",
+          "url": "https://example.com/provaset-lab",
+          "licence": "none, invented for the lab"
+        }
+      }
+    ]
+  },
+  "requires": [
+    {
+      "fact": "php",
+      "keys": [
+        "allow_url_include",
+        "mysqli.default_pw"
+      ]
+    }
+  ],
+  "exposure": {
+    "expr": "php.sapis.exists(s, s.name == \"fpm-fcgi\" && setting_on(s.settings[\"allow_url_include\"], false))",
+    "description": "PHP-FPM may include files from a URL",
+    "origin": "model",
+    "evidence": [
+      {
+        "quote": "Invented for the lab of Provaset. It describes no real flaw.",
+        "url": "https://example.com/provaset-lab"
+      }
+    ]
+  },
+  "mitigations": [],
+  "probes": [],
+  "validation": {
+    "tier": "T3",
+    "may_lower": false,
+    "fixtures": [],
+    "approved_by": []
+  },
+  "provenance": {
+    "authored_by": "human",
+    "pipeline_version": null,
+    "model": null,
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://example.com/provaset-lab",
+        "sha256": null,
+        "fetched_at": null
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "the risky setting",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "php": {
+          "sapis": [
+            {
+              "name": "fpm-fcgi",
+              "pool": "www",
+              "version": "8.2",
+              "settings": {
+                "allow_url_include": [
+                  {
+                    "value": "1"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "exposed",
+        "basis": "condition_met"
+      }
+    },
+    {
+      "name": "a fixed version",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "2:99-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "php": {
+          "sapis": [
+            {
+              "name": "fpm-fcgi",
+              "pool": "www",
+              "version": "8.2",
+              "settings": {
+                "allow_url_include": [
+                  {
+                    "value": "1"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "not_affected",
+        "basis": "version"
+      }
+    },
+    {
+      "name": "the safe setting",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "php": {
+          "sapis": [
+            {
+              "name": "fpm-fcgi",
+              "pool": "www",
+              "version": "8.2",
+              "settings": {
+                "allow_url_include": [
+                  {
+                    "value": "0"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "affected_not_exposed",
+        "basis": "precondition_false"
+      }
+    },
+    {
+      "name": "the setting could not be read",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        }
+      },
+      "unknown": [
+        "php"
+      ],
+      "expect": {
+        "verdict": "affected_exposure_unknown",
+        "basis": "exposure_unknown"
+      }
+    }
+  ]
+}
