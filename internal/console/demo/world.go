@@ -80,7 +80,8 @@ type World struct {
 	hosts        map[string][]core.DiscoveredHost
 	destinations []core.Destination
 	deliveries   []core.Delivery
-	reviews      []core.Review
+	reviews      []core.Review // the newest first
+	drafts       []*reviewFile
 	history      sampleHistory
 	setupToken   string
 }

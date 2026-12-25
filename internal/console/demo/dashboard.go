@@ -324,8 +324,11 @@ func (w *World) filterCounts(p core.Principal, pg core.FilterPage, dashboard boo
 		}
 		c := core.FilterCount{Filter: f}
 		q, _ := url.ParseQuery(f.Query)
-		if f.Page == core.FilterFindings {
+		if f.Page == core.FilterFindings || f.Page == core.FilterFixes {
 			if x, err := core.ParseFindingFilter(q, core.PageParameters()...); err == nil {
+				if f.Page == core.FilterFixes && len(x.States) == 0 {
+					x.States = []core.FindingState{core.FindingOpen}
+				}
 				c.Total, _ = w.total(x)
 			}
 		}
@@ -485,58 +488,4 @@ func (s content) Pull(ctx context.Context, p core.Principal) (core.ContentStatus
 	w.opts.Stale = false
 	w.record(p, "content.pull", "content", "42", "Version 42", nil)
 	return w.contentStatus(), nil
-}
-
-// rowOf describes a detection in a list.
-func (w *World) rowOf(d *model.Detection) core.DetectionRow {
-	r := core.DetectionRow{ID: d.ID, Title: d.Title, Severity: d.Severity.Label, KEV: d.KEV, Tier: d.Validation.Tier, Reviewed: d.Provenance.Reviewed(), Conditions: d.Exposure != nil, Probe: len(d.Probes) > 0}
-	for _, row := range d.Applicability.Rows {
-		name := cmp.Or(core.FixSystem(core.Fix{Distro: row.Distro, Release: row.Release}), row.Package)
-		if !slices.Contains(r.Platforms, name) {
-			r.Platforms = append(r.Platforms, name)
-		}
-	}
-	f := w.openOnes()
-	f.DetectionID = d.ID
-	n, _ := w.total(f)
-	r.OpenFindings = n.N
-	return r
-}
-
-func (s content) Detections(ctx context.Context, p core.Principal, f core.DetectionFilter, pg core.Page) (core.List[core.DetectionRow], error) {
-	w, done := s.open(ctx)
-	defer done()
-	if err := p.Require(core.RoleViewer); err != nil {
-		return core.List[core.DetectionRow]{}, err
-	}
-	flag := func(want *bool, is bool) bool { return want == nil || *want == is }
-	var out []core.DetectionRow
-	for _, id := range load().ids {
-		d := load().detections[id]
-		r := w.rowOf(d)
-		pkg := slices.ContainsFunc(d.Applicability.Rows, func(r model.Row) bool { return contains(r.Package, f.Query) })
-		if (f.Query == "" || contains(r.ID, f.Query) || contains(r.Title, f.Query) || pkg) && (f.Severity == "" || f.Severity == r.Severity) && (f.Tier == "" || f.Tier == r.Tier) &&
-			flag(f.KEV, r.KEV) && flag(f.Reviewed, r.Reviewed) && flag(f.Probe, r.Probe) {
-			out = append(out, r)
-		}
-	}
-	slices.SortStableFunc(out, func(a, b core.DetectionRow) int { return b.OpenFindings - a.OpenFindings })
-	return page("detections", out, pg)
-}
-
-func (s content) Detection(ctx context.Context, p core.Principal, id string) (core.DetectionDetail, error) {
-	w, done := s.open(ctx)
-	defer done()
-	d := load().detections[id]
-	if err := p.Require(core.RoleViewer); err != nil {
-		return core.DetectionDetail{}, err
-	}
-	if d == nil {
-		return core.DetectionDetail{}, core.NotFoundf("The active content has no detection with this id.")
-	}
-	out := core.DetectionDetail{Row: w.rowOf(d), Detection: d}
-	for _, t := range d.Tests {
-		out.Tests = append(out.Tests, model.TestResult{Name: t.Name, Passed: true})
-	}
-	return out, nil
 }

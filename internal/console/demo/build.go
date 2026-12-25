@@ -62,6 +62,7 @@ func (w *World) build() {
 		w.addReports()
 		w.addDiscoveries()
 		w.addAudit()
+		w.addReviews()
 	}
 	if w.opts.AllRead {
 		for _, m := range w.machines {
@@ -414,6 +415,9 @@ func (w *World) addExceptions() {
 	add := func(x core.Exception, fs ...*finding) {
 		x.ID = ID("exception", x.DetectionID+"/"+x.Tag+x.FindingID)
 		e := &exception{Exception: x}
+		if len(fs) > 0 {
+			e.DetectionSHA256 = fs[0].DetectionSHA256
+		}
 		w.exceptions = append(w.exceptions, e)
 		for _, f := range fs {
 			w.cover(e, f, x.CreatedAt)
@@ -451,9 +455,9 @@ func (w *World) addExceptions() {
 		alarm("CVE-2023-4911", "web-01", "2.35-0ubuntu3.1+int4"), alarm("CVE-2023-4911", "web-02", "2.35-0ubuntu3.1+int4"))
 	add(core.Exception{Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeTag, Tag: "build", DetectionID: "CVE-2022-41741", MaxPriority: model.LevelHigh,
 		Reason: "The build machines play no video. The mp4 module is switched off in the next image.", CreatedBy: okafor, CreatedAt: at(2026, 11, 4, 11, 0), ExpiresAt: at(2027, 1, 4, 0, 0)})
-	ended := func(kind core.ExceptionKind, detection, name, tag string, end time.Time, why core.EndReason, by core.Actor) {
+	ended := func(kind core.ExceptionKind, detection, name, tag string, end time.Time, why core.EndReason, by core.Actor, returned int) {
 		x := core.Exception{Kind: kind, Scope: core.ScopeAll, DetectionID: detection, Tag: tag, MaxPriority: model.LevelHigh, Reason: "It could wait until the next image was built.", CreatedBy: by,
-			CreatedAt: end.AddDate(0, -1, 0), ExpiresAt: end.AddDate(0, 2, 0), EndedAt: end, EndReason: why, EndedBy: core.System("engine").Actor()}
+			CreatedAt: end.AddDate(0, -1, 0), ExpiresAt: end.AddDate(0, 2, 0), EndedAt: end, EndReason: why, EndedBy: core.System("engine").Actor(), Returned: returned}
 		if tag != "" {
 			x.Scope = core.ScopeTag
 		}
@@ -470,11 +474,11 @@ func (w *World) addExceptions() {
 		x.ID = ID("exception", "ended "+end.String())
 		w.exceptions = append(w.exceptions, &exception{Exception: x})
 	}
-	ended(core.ExceptionFalseAlarm, "CVE-2024-6387", "payments-api-01", "", at(2026, 12, 14, 5, 12), core.EndDetectionChanged, hale)
-	ended(core.ExceptionAcceptedRisk, "CVE-2021-23017", "edge-lb-02", "", at(2026, 12, 9, 5, 12), core.EndWorse, okafor)
-	ended(core.ExceptionAcceptedRisk, "CVE-2025-26465", "", "", at(2026, 11, 30, 0, 0), core.EndExpired, hale)
-	ended(core.ExceptionAcceptedRisk, "CVE-2024-6387", "web-01", "", at(2026, 11, 22, 5, 12), core.EndClosed, okafor)
-	ended(core.ExceptionAcceptedRisk, "CVE-2023-4911", "", "database", at(2026, 11, 18, 10, 5), core.EndRevoked, hale)
+	ended(core.ExceptionFalseAlarm, "CVE-2024-6387", "payments-api-01", "", at(2026, 12, 14, 5, 12), core.EndDetectionChanged, hale, 0)
+	ended(core.ExceptionAcceptedRisk, "CVE-2021-23017", "edge-lb-02", "", at(2026, 12, 9, 5, 12), core.EndWorse, okafor, 1)
+	ended(core.ExceptionAcceptedRisk, "CVE-2025-26465", "", "", at(2026, 11, 30, 0, 0), core.EndExpired, hale, 20)
+	ended(core.ExceptionAcceptedRisk, "CVE-2024-6387", "web-01", "", at(2026, 11, 22, 5, 12), core.EndClosed, okafor, 0)
+	ended(core.ExceptionAcceptedRisk, "CVE-2023-4911", "", "database", at(2026, 11, 18, 10, 5), core.EndRevoked, hale, 5)
 }
 
 func ref(f *finding) *core.MachineRef { r := f.Machine; return &r }

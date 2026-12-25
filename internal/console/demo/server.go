@@ -31,6 +31,7 @@ const (
 //	/demo/as?user=m.okafor&next=/      another person in the same estate
 //	/demo/end                          every session ends, as after a long break
 //	/demo/old-proof                    the last proof of identity is too old
+//	/demo/edit-file?id=CVE-2024-6387   a file of the review workspace changes
 type Server struct {
 	console http.Handler
 	mu      sync.Mutex
@@ -105,6 +106,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/as":
 		name = q.Get("user")
+	case "/edit-file": // somebody saves a file of the review workspace
+		if world != nil {
+			world.EditReviewFile(q.Get("id"))
+		}
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return
 	case "/end", "/old-proof":
 		if world != nil && path == "/end" {
 			world.EndSessions()

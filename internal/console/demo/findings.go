@@ -3,7 +3,6 @@ package demo
 import (
 	"cmp"
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"io"
 	"maps"
@@ -27,6 +26,9 @@ func (w *World) is(f *finding) core.Finding {
 	out := f.Finding
 	out.Status = out.StatusAt(w.now())
 	out.Owner = cmp.Or(out.Work.Owner, f.machine.Owner)
+	if n := len(f.events); out.State == core.FindingResolved && n > 0 && f.events[n-1].After.InstalledVersion != out.InstalledVersion {
+		out.ClosedVersion = f.events[n-1].After.InstalledVersion
+	}
 	return out
 }
 
@@ -57,6 +59,9 @@ func (w *World) match(f *finding, q core.FindingFilter) bool {
 		(q.OpenedWithin == 0 || !x.OpenedAt.Before(now.AddDate(0, 0, -q.OpenedWithin))) &&
 		(q.OpenedBefore == 0 || x.OpenedAt.Before(now.AddDate(0, 0, -q.OpenedBefore))) &&
 		(q.ClosedSince.IsZero() || !x.ClosedAt.IsZero() && !x.ClosedAt.Before(q.ClosedSince)) &&
+		(len(q.Platforms) == 0 || slices.ContainsFunc(q.Platforms, func(p string) bool { return p == x.Fix.Platform() })) &&
+		(len(q.Resolutions) == 0 || x.State == core.FindingResolved && slices.Contains(q.Resolutions, x.Resolution)) &&
+		(q.DueMet == nil || closed && !x.DueAt.IsZero() && *q.DueMet == !x.ClosedAt.After(x.DueAt)) &&
 		(q.ClosedWithin == 0 || !x.ClosedAt.IsZero() && !x.ClosedAt.Before(now.AddDate(0, 0, -q.ClosedWithin)))
 }
 
@@ -188,6 +193,9 @@ func (s findings) ByDetection(ctx context.Context, p core.Principal, f core.Find
 			d.KEV, d.Reviewed, d.Priority = d.KEV || x.KEV, d.Reviewed || x.Reviewed, higher(d.Priority, x.Priority)
 			tally(x, d.Verdicts, &d.Accepted, &d.FalseAlarms)
 		}
+		if f.FixKey != "" {
+			d.Worst = &g[0]
+		}
 		out = append(out, d)
 	}
 	return page("detections", out, pg)
@@ -209,6 +217,12 @@ func (s findings) ByMachine(ctx context.Context, p core.Principal, f core.Findin
 				d.KEV++
 			}
 			tally(x, d.Verdicts, &d.Accepted, &d.FalseAlarms)
+			if f.FixKey != "" && !x.DueAt.IsZero() && (d.DueAt.IsZero() || x.DueAt.Before(d.DueAt)) {
+				d.DueAt = x.DueAt
+			}
+		}
+		if f.FixKey != "" {
+			d.Worst = &g[0]
 		}
 		out = append(out, d)
 	}
@@ -250,6 +264,13 @@ func (w *World) fixes(f core.FindingFilter) ([]core.FixGroup, error) {
 			}
 		}
 		x.Machines, x.Detections, x.Owners = len(machines), len(detections), core.CountOwners(owners)
+		if len(f.Owners) == 1 && !f.NoOwner || f.NoOwner && len(f.Owners) == 0 {
+			for id := range machines {
+				x.Names = append(x.Names, w.machineAt[id].Ref())
+			}
+			slices.SortFunc(x.Names, func(a, b core.MachineRef) int { return fold(a.Name, b.Name) })
+			x.Names = x.Names[:min(len(x.Names), core.MaxFixNames)]
+		}
 		if x.Kind == core.FixUpdate {
 			slices.Sort(versions)
 			highest, ok := core.Highest(x.Ecosystem, versions, vercmp.Compare)
@@ -295,7 +316,16 @@ func (s findings) Fix(ctx context.Context, p core.Principal, key string) (core.F
 	if len(list) == 0 {
 		return core.FixGroup{}, core.NotFoundf("No open finding ends with this update. It may be installed everywhere.")
 	}
-	return list[0], nil
+	waiting, err := w.some(core.FindingFilter{FixKey: key, States: []core.FindingState{core.FindingOpen}}, "", core.Ascending)
+	for _, f := range waiting {
+		for _, name := range w.installed(w.findingAt[f.ID]) {
+			if !slices.Contains(list[0].Installed, name) {
+				list[0].Installed = append(list[0].Installed, name)
+			}
+		}
+	}
+	slices.Sort(list[0].Installed)
+	return list[0], err
 }
 
 func (w *World) count(f core.FindingFilter) ([]core.FindingCount, error) {
@@ -362,17 +392,7 @@ func (s findings) Get(ctx context.Context, p core.Principal, id string) (core.Fi
 			out.Exception = &x.Exception
 		}
 	}
-	if row := f.result.MatchedRow; row != nil {
-		for name, v := range f.machine.packages {
-			if v[1] == row.Package {
-				out.Installed = append(out.Installed, name)
-			}
-		}
-		if len(out.Installed) == 0 && f.Package != "" {
-			out.Installed = []string{f.Package}
-		}
-		slices.Sort(out.Installed)
-	}
+	out.Installed = w.installed(f)
 	out.Running = w.running(f.machine)
 	return out, nil
 }
@@ -547,22 +567,29 @@ func (s findings) Export(ctx context.Context, p core.Principal, f core.FindingFi
 		return 0, err
 	}
 	w.record(p, "finding.export", "finding", "", "", map[string]string{"rows": itoa(len(list)), "format": string(opts.Format)})
+	names := []string{"detection", "title", "machine", "state", "verdict", "priority", "known_exploited", "installed", "fixed_in", "owner", "due", "first_seen", "closed", "version_now"}
+	row := func(x core.Finding) []any {
+		return []any{x.DetectionID, x.Title, x.Machine.Name, string(x.Status), string(x.Shown()), string(x.Priority), x.KEV, x.InstalledVersion, x.FixedVersion, x.Owner, x.DueAt, x.FirstSeenAt, x.ClosedAt, x.ClosedVersion}
+	}
+	var t core.TableWriter
 	switch opts.Format {
 	case core.ExportJSON:
 		return len(list), json.NewEncoder(out).Encode(list)
-	case core.ExportCSV:
-		c := csv.NewWriter(out)
-		c.Write([]string{"detection", "title", "machine", "state", "verdict", "priority", "known_exploited", "installed", "fixed_in", "owner", "due", "first_seen"})
-		for _, x := range list {
-			due := ""
-			if !x.DueAt.IsZero() {
-				due = x.DueAt.Format(time.DateOnly)
-			}
-			c.Write([]string{x.DetectionID, x.Title, x.Machine.Name, string(x.Status), string(x.Shown()), string(x.Priority), map[bool]string{true: "yes", false: "no"}[x.KEV],
-				x.InstalledVersion, x.FixedVersion, x.Owner, due, x.FirstSeenAt.Format(time.DateOnly)})
+	case core.ExportXLSX:
+		book := core.NewWorkbook(out)
+		if t, err = book.Sheet("Findings", names); err != nil {
+			return 0, err
 		}
-		c.Flush()
-		return len(list), c.Error()
+		defer book.Close()
+	default:
+		if t, err = core.NewCSV(out, names); err != nil {
+			return 0, err
+		}
 	}
-	return 0, core.NotImplemented("An export of the sample as a spreadsheet")
+	for _, x := range list {
+		if err := t.Row(row(x)...); err != nil {
+			return 0, err
+		}
+	}
+	return len(list), t.Close()
 }

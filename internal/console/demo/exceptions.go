@@ -23,6 +23,9 @@ func (w *World) exceptionNow(x *exception) core.Exception {
 	if out.EndedAt.IsZero() && !out.ExpiresAt.After(w.now()) {
 		out.EndedAt, out.EndReason, out.EndedBy = out.ExpiresAt, core.EndExpired, core.System("engine").Actor()
 	}
+	if d := load().detections[out.DetectionID]; d != nil {
+		out.Title, out.KEV = d.Title, d.KEV
+	}
 	return out
 }
 
@@ -32,16 +35,54 @@ func (s exceptions) List(ctx context.Context, p core.Principal, f core.Exception
 	if err := p.Require(core.RoleViewer); err != nil {
 		return core.List[core.Exception]{}, err
 	}
-	var out []core.Exception
+	return page("exceptions", w.exceptionsOf(f), pg)
+}
+
+func (s exceptions) Total(ctx context.Context, p core.Principal, f core.ExceptionFilter) (int, error) {
+	w, done := s.open(ctx)
+	defer done()
+	return len(w.exceptionsOf(f)), p.Require(core.RoleViewer)
+}
+
+// exceptionsOf are the matches of a filter: those in force by their end, ended
+// ones the last first, all of them the newest first.
+func (w *World) exceptionsOf(f core.ExceptionFilter) []core.Exception {
+	yes, no := true, false
+	if f.EndsWithin > 0 && f.InForce == nil {
+		f.InForce = &yes
+	} else if f.EndedWithin > 0 && f.InForce == nil {
+		f.InForce = &no
+	}
+	out := []core.Exception{}
 	for _, x := range w.exceptions {
-		e := w.exceptionNow(x)
-		if (f.InForce == nil || *f.InForce == e.InForce(w.now())) && (f.Kind == "" || f.Kind == e.Kind) && (f.DetectionID == "" || f.DetectionID == e.DetectionID) &&
-			(f.ExpiresBefore.IsZero() || e.ExpiresAt.Before(f.ExpiresBefore)) {
+		if e := w.exceptionNow(x); w.matchException(e, f) {
 			out = append(out, e)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b core.Exception) int { return b.CreatedAt.Compare(a.CreatedAt) })
-	return page("exceptions", out, pg)
+	slices.SortStableFunc(out, func(a, b core.Exception) int {
+		switch {
+		case f.InForce == nil:
+			return b.CreatedAt.Compare(a.CreatedAt)
+		case *f.InForce:
+			return a.ExpiresAt.Compare(b.ExpiresAt)
+		}
+		return b.EndedAt.Compare(a.EndedAt)
+	})
+	return out
+}
+
+func (w *World) matchException(e core.Exception, f core.ExceptionFilter) bool {
+	now := w.now()
+	machine := ""
+	if e.Machine != nil {
+		machine = e.Machine.Name
+	}
+	return (f.InForce == nil || *f.InForce == e.InForce(now)) && (f.Kind == "" || f.Kind == e.Kind) && (f.DetectionID == "" || f.DetectionID == e.DetectionID) &&
+		(f.Scope == "" || f.Scope == e.Scope) && (f.Covers == nil || *f.Covers == (e.Findings > 0)) &&
+		(f.ExpiresBefore.IsZero() || e.ExpiresAt.Before(f.ExpiresBefore)) &&
+		(f.EndsWithin == 0 || e.InForce(now) && e.ExpiresAt.Before(now.AddDate(0, 0, f.EndsWithin))) &&
+		(f.EndedWithin == 0 || !e.InForce(now) && !e.EndedAt.Before(now.AddDate(0, 0, -f.EndedWithin))) &&
+		(f.Query == "" || contains(e.DetectionID, f.Query) || contains(e.Title, f.Query) || contains(machine, f.Query) || contains(e.Tag, f.Query) || contains(e.Reason, f.Query))
 }
 
 func (w *World) exception(id string) (*exception, error) {
@@ -175,6 +216,7 @@ func (s exceptions) Revoke(ctx context.Context, p core.Principal, ids []string) 
 			return core.Conflictf("This exception has ended already.")
 		}
 		x.EndedAt, x.EndReason, x.EndedBy = w.now(), core.EndRevoked, p.Actor()
+		x.Returned = w.exceptionNow(x).Findings
 		for i := range x.covered {
 			c := &x.covered[i]
 			f := w.findingAt[c.FindingID]
