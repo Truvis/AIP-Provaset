@@ -960,16 +960,16 @@ class ConfigFilesTest(unittest.TestCase):
         return out
 
     @staticmethod
-    def better(state: dict, view: str) -> set[str]:
+    def better(state: dict, view: str, why: str) -> set[str]:
         """Answers that are right although the table does not list them.
 
         The tables were written for an engine that knew less. The truth itself
         is right, and so is "version unknown" where the table calls "not
-        affected" a known gap. An account without root may not be told how a
-        server was started, and "unknown" hides nothing.
+        affected" a known gap or nobody can place the build. An account without
+        root may not be told how a server was started, and "unknown" hides nothing.
         """
         out = {"exposed"} if state["truth"].startswith("exposed") else {"affected_not_exposed"} if state["truth"].startswith("not_exposed") and view != "rootfs" else set()
-        return out | ({"version_unknown"} if state["gap"] else set()) | ({"affected_exposure_unknown"} if view == "user" else set())
+        return out | ({"version_unknown"} if state["gap"] or "docs/SPEC.md section 5.2" in why else set()) | ({"affected_exposure_unknown"} if view == "user" else set())
 
     def test_verdicts_follow_the_state_table(self):
         # "why" names the state of the dossier. What the state table never
@@ -996,13 +996,13 @@ class ConfigFilesTest(unittest.TestCase):
                 seen.add(named.group(1))
                 for view, answers in state["answers"].items():
                     where = (name, det, named.group(1), view)
-                    self.assertFalse(set(v[view]) & (state["never"] - self.better(state, view)), where)
+                    self.assertFalse(set(v[view]) & (state["never"] - self.better(state, view, v["why"])), where)
                 self.assertEqual("Known gap: " in v["why"], state["gap"] if state["exact"] else False, (name, det))
                 for view, answers in state["answers"].items():
                     where = (name, det, named.group(1), view)
                     if answers is None:
                         continue
-                    better = self.better(state, view)
+                    better = self.better(state, view, v["why"])
                     if state["exact"]:
                         self.assertLessEqual(set(v[view]), set(answers) | better, where)
                     else:

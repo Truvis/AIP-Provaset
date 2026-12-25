@@ -2024,6 +2024,10 @@ fixtures:
   el9-ssh-default:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2042,6 +2046,10 @@ fixtures:
   el9-ssh-strict:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2056,6 +2064,10 @@ fixtures:
   el9-ssh-lines-at-end:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2070,6 +2082,10 @@ fixtures:
   el9-ssh-options:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2084,6 +2100,10 @@ fixtures:
   el9-ssh-unit-dropin:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2096,6 +2116,10 @@ fixtures:
   el9-ssh-relative-plus:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2110,6 +2134,10 @@ fixtures:
   el9-ssh-relative-minus:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2124,6 +2152,10 @@ fixtures:
   el9-ssh-etm-ctr:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2138,6 +2170,10 @@ fixtures:
   el9-ssh-half-updated:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2760,6 +2796,10 @@ fixtures:
   el9-ssh-default-environment:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2773,6 +2813,10 @@ fixtures:
   el9-ssh-unit-elsewhere:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2784,6 +2828,10 @@ fixtures:
   el9-ssh-socket-template:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2795,6 +2843,10 @@ fixtures:
   el9-ssh-other-socket:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -2806,6 +2858,10 @@ fixtures:
   el9-ssh-other-name:
     verdicts:
       <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy]
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row. The package of this stand-in was built by Rocky Linux, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472: *samba-absent
       CVE-2025-10230: *samba-absent
       CVE-2024-48990: *needrestart-absent
@@ -5209,11 +5265,14 @@ fixtures:
     other: {PLATFORM-EOL: exposed}
     verdicts:
       <<: [*samba-rhel-7, *none-of-the-four, *no-web-or-proxy]
+      CVE-2025-10230:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel9-own: Red Hat marks RHEL 6 to 10 as not affected, because its packages have no AD domain controller. The package of this stand-in was built by CentOS, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472:
         live: exposed
         rootfs: exposed
         why: 'state r75-dc-default: 4.7.1 has the default auto; the row also covers 4.10.16, whose default is yes'
-      CVE-2025-10230: *red-hat-has-no-ad-dc
     facts:
       os: {id: rhel, version_id: "7.9"}
       pkg:
@@ -5223,21 +5282,27 @@ fixtures:
     other: {PLATFORM-EOL: exposed}
     verdicts:
       <<: [*samba-rhel-7, *none-of-the-four, *no-web-or-proxy]
+      CVE-2025-10230:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel9-own: Red Hat marks RHEL 6 to 10 as not affected, because its packages have no AD domain controller. The package of this stand-in was built by CentOS, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472:
         live: affected_not_exposed
         rootfs: affected_not_exposed
         why: 'state r79-file-server-default: a missing role is auto, which ends as standalone here'
-      CVE-2025-10230: *red-hat-has-no-ad-dc
 
   samba-r79-dc-default:
     other: {PLATFORM-EOL: exposed}
     verdicts:
       <<: [*samba-rhel-7, *none-of-the-four, *no-web-or-proxy]
+      CVE-2025-10230:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel9-own: Red Hat marks RHEL 6 to 10 as not affected, because its packages have no AD domain controller. The package of this stand-in was built by CentOS, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472:
         live: affected_not_exposed
         rootfs: affected_not_exposed
         why: 'state u20-dc-default: 4.10.16 enforces the secure channel by default; the same row and the same file as r75-dc-default, and another answer'
-      CVE-2025-10230: *red-hat-has-no-ad-dc
     facts:
       os: {id: rhel, version_id: "7.9"}
       pkg:
@@ -5247,21 +5312,27 @@ fixtures:
     other: {PLATFORM-EOL: exposed}
     verdicts:
       <<: [*samba-rhel-7, *none-of-the-four, *no-web-or-proxy]
+      CVE-2025-10230:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel9-own: Red Hat marks RHEL 6 to 10 as not affected, because its packages have no AD domain controller. The package of this stand-in was built by CentOS, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472:
         live: exposed
         rootfs: exposed
         why: 'state u20-dc-no: Samba names this line as the vulnerable one'
-      CVE-2025-10230: *red-hat-has-no-ad-dc
 
   samba-r79-fixed:
     other: {PLATFORM-EOL: exposed}
     verdicts:
       <<: [*samba-rhel-7, *none-of-the-four, *no-web-or-proxy]
+      CVE-2025-10230:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state rhel9-own: Red Hat marks RHEL 6 to 10 as not affected, because its packages have no AD domain controller. The package of this stand-in was built by CentOS, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
       CVE-2020-1472:
-        live: not_affected
-        rootfs: not_affected
-        why: 'state u20-fixed-with-no: 0:4.10.16-9.el7_9 is the fixed version of the row (RHSA-2020:5439)'
-      CVE-2025-10230: *red-hat-has-no-ad-dc
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state u20-fixed-with-no: 0:4.10.16-9.el7_9 is the fixed version of the row (RHSA-2020:5439). The package of this stand-in was built by CentOS, and the row speaks for Red Hat''s own (docs/SPEC.md section 5.2)'
     facts:
       os: {id: rhel, version_id: "7.9"}
       pkg:
