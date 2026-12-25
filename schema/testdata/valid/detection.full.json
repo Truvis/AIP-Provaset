@@ -12,6 +12,12 @@
     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
   },
   "kev": false,
+  "taxonomy": {
+    "type": "configuration",
+    "products": ["example-daemon"],
+    "subsystems": ["example-daemon/listener"],
+    "tags": ["code-execution"]
+  },
   "references": [
     {
       "url": "https://example.com/advisories/0001",

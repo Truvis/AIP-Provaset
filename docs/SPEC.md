@@ -36,6 +36,8 @@ schema/                    JSON Schemas: detection, index, facts, report (draft 
 content/detections/        one JSON file per detection, named <ID>.json
 content/index.json         signed index; content/index.json.sig detached signature
 content/keys/              public keys only
+content/taxonomy.yaml      closed lists of types, products, product groups, platforms and tags
+content/withdrawn.yaml     what was taken back, and why
 pipeline/                  Python package provaforge, pyproject.toml, tests
 lab/                       Docker fixtures and the end-to-end harness
 docs/                      this file, architecture, authoring guide, security notes, runbook
@@ -57,6 +59,7 @@ One JSON object per file, validated by `schema/detection.schema.json`.
   "summary": "One or two plain sentences.",
   "severity": {"label": "high", "cvss_v3": 8.3, "vector": "CVSS:3.1/..."},
   "kev": false,
+  "taxonomy": {"type": "configuration", "products": ["cups"], "subsystems": ["cups/browsed"], "tags": ["code-execution"]},
   "references": [{"url": "https://...", "kind": "advisory"}],
   "applicability": {
     "rows": [
@@ -95,6 +98,7 @@ The expression in this example follows what the `kv` parser returns (section 4).
 Field rules:
 
 - `id`: `CVE-YYYY-NNNN+` or another stable identifier. File name is `<id>.json`.
+- `taxonomy`: where the detection stands in lists and filters. `type` says what the check rests on (`version`, `configuration`, `web`, `end-of-life`, `policy`), `products` what has the flaw, `subsystems` which part of it (`product/part`), `tags` what an attack gives. No verdict depends on it. The words come from closed lists in `content/taxonomy.yaml`. The scanner checks their form only, and `provaforge catalogue --check` checks that they are on the lists and fit the rows and conditions, so a new word never makes an installed scanner refuse a detection. The field is optional in the schema. Platforms are not written down: they follow from the rows. `docs/CONTENT_LAYOUT.md` is the contract for this part.
 - `applicability.rows[].ecosystem`: `deb`, `rpm`, `apk` or `product`.
   - `deb`, `rpm`, `apk`: `distro` (os-release `ID`), `release` (major version, or exact `VERSION_ID` for Ubuntu and Alpine such as `22.04`, `3.19`), `package`, `package_kind` (`binary` or `source`), `fixed` (first fixed version in the native format, or null), `introduced` (first affected version or null), `status` (`fixed`, `unfixed`, `not_affected`). A `source` row may list `binaries`, the binary packages that carry the flaw. Null or absent means all of them.
   - `product`: `package` is a product name from the `product` fact (for example `nginx`), versions compared with the `generic` comparator; `distro` and `release` are null.
@@ -293,6 +297,8 @@ Python package in `pipeline/`. Stages, each a subcommand and a pure function ove
 7. `release`: rebuilds `index.json` (increments `content_version`, sets expiry), signs with an Ed25519 key from a file or the `PROVAFORGE_SIGNING_KEY` environment variable. Intended to run in CI on the default branch after human review. Review gate: it refuses the whole release when any detection has tier `draft` or an empty `provenance.reviewed_by`. `--allow-unreviewed` is for development only. It lifts the second rule and not the first, prints a loud warning and is refused for a key whose `key_id` does not start with `dev-`. `--revoke ID` adds an id to the revoked list and `--unrevoke ID` takes one off it. The list and the version carry over from the previous index, whose signature has to verify against a key in `content/keys` (`--accept-unverified-previous` after its key was removed). `--pending DIR` names an index that is signed and not merged yet: the new version is above it and its revocations are kept. A key whose id does not start with `dev-` needs the scanner binary. In CI, `--index-out` writes the finished index without a key, and `python -m provaforge.signing` signs it in a job of its own after comparing it with the reviewed files.
 
 Model calls go through one interface with three backends: `anthropic` (the official Python SDK), `replay` (recorded responses, used by tests) and `record`. No API key is needed to run the test suite.
+
+`catalogue` stands beside these stages. It checks ids, places and labels of all detections against `content/taxonomy.yaml` and `content/withdrawn.yaml` (`--check`), and builds `catalogue.json` with a detached signature like that of the index, and a readable `coverage.md`. The same content gives the same bytes. With `--index` the catalogue holds exactly the detections of one signed index and names its sha256. `schema/catalogue.schema.json` and `docs/CONTENT_LAYOUT.md` section 6 are the contract. No scanner reads it.
 
 ## 10. Quality bar
 

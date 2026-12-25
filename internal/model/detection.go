@@ -20,6 +20,7 @@ type Detection struct {
 	Summary       string            `json:"summary"`
 	Severity      Severity          `json:"severity"`
 	KEV           bool              `json:"kev"`
+	Taxonomy      *Taxonomy         `json:"taxonomy,omitempty"`
 	References    []Reference       `json:"references"`
 	Applicability ApplicabilityRows `json:"applicability"`
 	// Requires lists fact requests from the closed catalogue. os and pkg are
@@ -39,6 +40,17 @@ type Detection struct {
 // row that matches the target and whose package is installed decides.
 type ApplicabilityRows struct {
 	Rows []Row `json:"rows"`
+}
+
+// Taxonomy says where a detection stands in lists and filters. No verdict
+// depends on it. The words come from closed lists that the pipeline checks
+// before a release (docs/CONTENT_LAYOUT.md). The engine does not know the
+// lists, so a new word needs no new engine.
+type Taxonomy struct {
+	Type       string   `json:"type"`                // what the check rests on, such as "version"
+	Products   []string `json:"products"`            // at least one
+	Subsystems []string `json:"subsystems,omitzero"` // "product/part"
+	Tags       []string `json:"tags,omitzero"`
 }
 
 // Severity is the vendor severity of a detection.
