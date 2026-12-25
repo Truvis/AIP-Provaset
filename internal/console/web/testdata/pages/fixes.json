@@ -71,6 +71,37 @@
     "release": "12"
    },
    {
+    "by_version": 2,
+    "detections": 2,
+    "distro": "debian",
+    "ecosystem": "deb",
+    "exposed": 0,
+    "findings": 2,
+    "fixed_version": "3.0.13-1~deb12u1",
+    "kev": false,
+    "key": "dXBkYXRlfGRlYnxkZWJpYW58MTJ8b3BlbnNzbA",
+    "kind": "update",
+    "machines": 1,
+    "package": "openssl",
+    "priority": "medium",
+    "release": "12"
+   },
+   {
+    "by_version": 1,
+    "detections": 1,
+    "distro": "debian",
+    "ecosystem": "deb",
+    "exposed": 0,
+    "findings": 1,
+    "kev": false,
+    "key": "bm9fZml4fGRlYnxkZWJpYW58MTJ8b3BlbnNzbA",
+    "kind": "no_fix",
+    "machines": 1,
+    "package": "openssl",
+    "priority": "unknown",
+    "release": "12"
+   },
+   {
     "by_version": 0,
     "detections": 1,
     "distro": "alpine",

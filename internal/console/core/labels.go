@@ -61,8 +61,23 @@ func ResolutionLabel(r Resolution) string {
 		return "The vendor lists this platform as not affected"
 	case ResolvedBanner:
 		return "The server no longer announces an affected version. This does not prove a fix"
+	case ResolvedRelease:
+		return "The machine runs a release that gets security fixes"
 	}
 	return "The detection no longer applies"
+}
+
+// VersionStateLabel says for people how far the version data covers a machine.
+func VersionStateLabel(s VersionState) string {
+	switch s {
+	case VersionFull:
+		return "Every package was compared"
+	case VersionPartial:
+		return "Some packages could not be compared"
+	case VersionNone:
+		return "No version data for this system"
+	}
+	return "Not compared"
 }
 
 // CauseLabel says for people why something changed.
@@ -104,6 +119,8 @@ func FixKindLabel(k FixKind) string {
 		return "Change a setting"
 	case FixSubscription:
 		return "The fix needs a subscription"
+	case FixRelease:
+		return "Move to a supported release"
 	case FixNone:
 		return "No fix available"
 	case FixUnknown:

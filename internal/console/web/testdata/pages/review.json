@@ -28,7 +28,11 @@
       "yes": true
      },
      {
-      "question": "No `kv` request targets a file that stores secrets as values.",
+      "question": "No `kv` request targets a file that stores secrets as values, or one with sections or repeated keys.",
+      "yes": true
+     },
+     {
+      "question": "Every default given to `setting` and `setting_on` is the default of the packaged version, with its source.",
       "yes": true
      },
      {
@@ -52,18 +56,18 @@
       "yes": true
      }
     ],
-    "at": "2026-12-25T11:52:46.996Z",
+    "at": "2026-12-25T13:40:17.624Z",
     "decision": "approved",
     "detection_id": "CVE-2025-26465",
-    "id": "hoe2hdlwl5lm2nfb3flf5oaqtq",
+    "id": "p6tczvk3kinzmo2ckn6bqlaoxo",
     "reviewer": {
      "display_name": "R. Hale",
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
-    "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
-    "written_sha256": "86e079e2890956cb533b264ea7ddf18d82a16fe97b0f08440390e38288e2f71f"
+    "sha256": "672823921651f3453dae5ea2eeeaa817bd3601c92f2225360541cc7d3a95de7c",
+    "written_sha256": "15c60a807213327150889a6b40bf6268dbedd3e54080e4f272cb75e798c26736"
    }
   ],
   "items": [
@@ -72,9 +76,9 @@
     "detection_id": "CVE-2021-23017",
     "issues": [],
     "model_conditions": 0,
-    "modified_at": "2026-12-25T11:52:42.070704206Z",
+    "modified_at": "2026-12-25T13:40:13.658405959Z",
     "ready": true,
-    "sha256": "ad6ed474f9ba6b96425d2d634616498fc9c99917c29c40efe96217607fe76018",
+    "sha256": "47485e84e72ff449f99287f917b51d4f0f7bf1c1d84291e11633f6c5867ffa1d",
     "tests_passed": 11,
     "tests_total": 11,
     "title": "nginx resolver off-by-one write when handling a DNS response"
@@ -84,9 +88,9 @@
     "detection_id": "CVE-2021-3156",
     "issues": [],
     "model_conditions": 0,
-    "modified_at": "2026-12-25T11:52:42.070704206Z",
+    "modified_at": "2026-12-25T13:40:13.658405959Z",
     "ready": true,
-    "sha256": "7df335ac64ca542ee73f1cfd40a8e7491f87552602ac00b38dc1a9979026218d",
+    "sha256": "15d26e69ef2a9d371414a39b860d286abffe9a9f82635a25e476450b6e8017b6",
     "tests_passed": 10,
     "tests_total": 10,
     "title": "sudo heap-based buffer overflow when unescaping command line arguments"
@@ -96,9 +100,9 @@
     "detection_id": "CVE-2022-41741",
     "issues": [],
     "model_conditions": 0,
-    "modified_at": "2026-12-25T11:52:42.070704206Z",
+    "modified_at": "2026-12-25T13:40:13.658405959Z",
     "ready": true,
-    "sha256": "fe4399896f9f8145eeb455c1943fd25d381f2eb42b50d5c5bcbeb773db4e4025",
+    "sha256": "d15e465f4ae8f3f109c6cfeec0740a959b26ca77d66c4113edd6f2c6207a8c50",
     "tests_passed": 7,
     "tests_total": 7,
     "title": "nginx ngx_http_mp4_module memory corruption and disclosure when reading a crafted mp4 file"
@@ -108,9 +112,9 @@
     "detection_id": "CVE-2023-4911",
     "issues": [],
     "model_conditions": 0,
-    "modified_at": "2026-12-25T11:52:42.070704206Z",
+    "modified_at": "2026-12-25T13:40:13.658405959Z",
     "ready": true,
-    "sha256": "2e8a60515bd3878e3025ed6373c4ba314f2a0a9d44f83b4986e4c3cf3cf47fc5",
+    "sha256": "0b0266da18c3ecdab48968478c4cc23913186f610152164f382328a9b17789e2",
     "tests_passed": 10,
     "tests_total": 10,
     "title": "glibc dynamic loader buffer overflow in GLIBC_TUNABLES processing"
@@ -120,9 +124,9 @@
     "detection_id": "CVE-2024-47176",
     "issues": [],
     "model_conditions": 0,
-    "modified_at": "2026-12-25T11:52:42.070704206Z",
+    "modified_at": "2026-12-25T13:40:13.658405959Z",
     "ready": true,
-    "sha256": "93e4df3fad0951c13c014863e67ff02b535a51790df3cabd2ecd616b12697d60",
+    "sha256": "0d01807c8218777071d2b08a3bf0eb0ed55d393bc79054ed640f17452a950404",
     "tests_passed": 16,
     "tests_total": 16,
     "title": "cups-browsed binds UDP 631 on all addresses and trusts packets from any source"
@@ -132,9 +136,9 @@
     "detection_id": "CVE-2024-6387",
     "issues": [],
     "model_conditions": 1,
-    "modified_at": "2026-12-25T11:52:42.070704206Z",
+    "modified_at": "2026-12-25T13:40:13.658405959Z",
     "ready": true,
-    "sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
     "tests_passed": 14,
     "tests_total": 14,
     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root"

@@ -7,7 +7,7 @@
     {
      "error_kind": "host_key",
      "machines": 1,
-     "since": "2026-12-25T11:52:43.681Z"
+     "since": "2026-12-25T13:40:14.947Z"
     }
    ],
    "never": 0,
@@ -18,51 +18,225 @@
     {
      "fact": "listeners",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.809Z"
+     "since": "2026-12-25T13:40:14.266Z"
     },
     {
      "fact": "proc.sshd",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     },
     {
      "fact": "unit.cups-browsed.service.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.809Z"
+     "since": "2026-12-25T13:40:14.266Z"
     },
     {
      "fact": "unit.ssh.service.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     },
     {
      "fact": "unit.ssh.socket.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     },
     {
      "fact": "unit.sshd.service.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     },
     {
      "fact": "unit.sshd.socket.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     }
    ]
   },
-  "by_version": 0,
+  "by_version": 3,
   "clean": false,
   "content": {
    "active": true,
+   "catalogue": true,
+   "feeds": [
+    {
+     "approved_by": [],
+     "feed": "redhat-csaf-vex",
+     "files": 2,
+     "licence": "CC-BY-4.0",
+     "missing": 0,
+     "newest": "2026-12-20T00:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-20T00:00:00Z",
+     "platforms": [
+      "rhel 9.2",
+      "rhel 9"
+     ],
+     "problems": [
+      "rows/rhel-9.2.jsonl.gz: the feed was not read in full, so a flaw without a row can still affect a machine"
+     ],
+     "rows": 5,
+     "skipped": 0,
+     "unapproved": 2,
+     "url": "https://access.redhat.com/security/cve/{id}"
+    },
+    {
+     "approved_by": [
+      "Jane Example"
+     ],
+     "feed": "debian-security-tracker",
+     "files": 1,
+     "licence": "unstated",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [
+      "debian 12"
+     ],
+     "problems": [],
+     "rows": 12,
+     "skipped": 0,
+     "unapproved": 0,
+     "url": "https://security-tracker.debian.org/tracker/{id}"
+    },
+    {
+     "approved_by": [],
+     "feed": "ubuntu-osv",
+     "files": 1,
+     "licence": "CC-BY-SA-4.0",
+     "missing": 0,
+     "newest": "2026-12-23T12:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T12:00:00Z",
+     "platforms": [
+      "ubuntu 22.04"
+     ],
+     "problems": [],
+     "rows": 4,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://ubuntu.com/security/{id}"
+    },
+    {
+     "approved_by": [],
+     "feed": "cisa-kev",
+     "files": 1,
+     "licence": "see the catalogue page",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [],
+     "problems": [],
+     "rows": 0,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+    },
+    {
+     "approved_by": [],
+     "feed": "cve-list",
+     "files": 1,
+     "licence": "CVE Terms of Use",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [],
+     "problems": [],
+     "rows": 0,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://www.cve.org/CVERecord?id={id}"
+    }
+   ],
    "info": {
     "age_seconds": 3601,
+    "bundles": [
+     {
+      "approved_by": "Jane Example",
+      "complete": true,
+      "distro": "debian",
+      "feed": "debian-security-tracker",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "rows",
+      "licence": "unstated",
+      "path": "rows/debian-12.jsonl.gz",
+      "records": 4,
+      "release": "12",
+      "rows": 12,
+      "status": "current",
+      "url": "https://security-tracker.debian.org/tracker/{id}"
+     },
+     {
+      "complete": false,
+      "distro": "rhel",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-4.0",
+      "path": "rows/rhel-9.2.jsonl.gz",
+      "records": 1,
+      "release": "9.2",
+      "rows": 1,
+      "status": "current",
+      "url": "https://access.redhat.com/security/cve/{id}"
+     },
+     {
+      "complete": true,
+      "distro": "rhel",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-4.0",
+      "path": "rows/rhel-9.jsonl.gz",
+      "records": 3,
+      "release": "9",
+      "rows": 4,
+      "status": "current",
+      "url": "https://access.redhat.com/security/cve/{id}"
+     },
+     {
+      "complete": true,
+      "distro": "ubuntu",
+      "feed": "ubuntu-osv",
+      "feed_time": "2026-12-23T12:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-SA-4.0",
+      "path": "rows/ubuntu-22.04.jsonl.gz",
+      "records": 2,
+      "release": "22.04",
+      "rows": 4,
+      "status": "current",
+      "url": "https://ubuntu.com/security/{id}"
+     },
+     {
+      "feed": "cve-list",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "meta",
+      "licence": "CVE Terms of Use",
+      "path": "meta/2099.jsonl.gz",
+      "records": 4,
+      "status": "current",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "year": "2099"
+     },
+     {
+      "feed": "cisa-kev",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "signals",
+      "licence": "see the catalogue page",
+      "path": "signals.json.gz",
+      "records": 2,
+      "status": "current",
+      "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+     }
+    ],
     "content_version": 1,
     "detections_loaded": 7,
     "detections_skipped": [],
-    "expires_at": "2027-01-08T11:52:42.042350786Z",
-    "generated_at": "2026-12-25T10:52:42.042349924Z",
+    "expires_at": "2027-01-08T13:40:13.640826724Z",
+    "generated_at": "2026-12-25T12:40:13.640825752Z",
     "key_id": "test-1",
     "source": "/data/content",
     "stale": false,
@@ -70,16 +244,21 @@
    },
    "keys": [
     {
-     "fingerprint": "SHA256:XCOY1TSU939DxUNLQhhSGayPyJ6kvUiNiAU6+2nzkNE",
+     "fingerprint": "SHA256:kLEPAagGMQkJTQYmngxRMqQuwqbQiJqRWWrgAFVUjyE",
      "id": "test-1"
     }
    ],
-   "last_attempt_at": "2026-12-25T11:52:42.438351173Z",
+   "last_attempt_at": "2026-12-25T13:40:13.982836622Z",
    "loading": false,
-   "next_pull_at": "2026-12-25T12:58:22.956815842Z",
-   "pulled_at": "2026-12-25T11:52:42.231607769Z",
+   "next_pull_at": "2026-12-25T14:48:25.955210335Z",
+   "pulled_at": "2026-12-25T13:40:13.754658841Z",
    "refused": false,
+   "reviewed": 0,
    "revoked": [],
+   "rows": {
+    "platforms": 4,
+    "read_at": "2026-12-20T00:00:00Z"
+   },
    "source": "/data/content"
   },
   "counts": [
@@ -90,6 +269,22 @@
     "reviewed": false,
     "state": "open",
     "verdict": "exposed"
+   },
+   {
+    "kev": false,
+    "n": 1,
+    "priority": "medium",
+    "reviewed": false,
+    "state": "open",
+    "verdict": "exposed_by_version"
+   },
+   {
+    "kev": false,
+    "n": 2,
+    "priority": "unknown",
+    "reviewed": false,
+    "state": "open",
+    "verdict": "exposed_by_version"
    },
    {
     "kev": false,
@@ -130,6 +325,39 @@
     "release": "12"
    },
    {
+    "by_version": 2,
+    "detections": 2,
+    "distro": "debian",
+    "due_at": "2027-03-25T13:40:14.523Z",
+    "ecosystem": "deb",
+    "exposed": 0,
+    "findings": 2,
+    "fixed_version": "3.0.13-1~deb12u1",
+    "kev": false,
+    "key": "dXBkYXRlfGRlYnxkZWJpYW58MTJ8b3BlbnNzbA",
+    "kind": "update",
+    "machines": 1,
+    "package": "openssl",
+    "priority": "medium",
+    "release": "12"
+   },
+   {
+    "by_version": 1,
+    "detections": 1,
+    "distro": "debian",
+    "due_at": "2027-03-25T13:40:14.523Z",
+    "ecosystem": "deb",
+    "exposed": 0,
+    "findings": 1,
+    "kev": false,
+    "key": "bm9fZml4fGRlYnxkZWJpYW58MTJ8b3BlbnNzbA",
+    "kind": "no_fix",
+    "machines": 1,
+    "package": "openssl",
+    "priority": "unknown",
+    "release": "12"
+   },
+   {
     "by_version": 0,
     "detections": 1,
     "distro": "alpine",
@@ -160,10 +388,18 @@
   "issues": [
    {
     "machine": {
-     "id": "kqyvxn6coxl774tuvm5rxrke6c",
+     "id": "ccetepdv7cmulqefspwtqo22gr",
      "name": "db-replica-03"
     },
     "reason": "It shows another host key than the approved one"
+   },
+   {
+    "last_good_scan_at": "2026-12-25T13:40:14.756Z",
+    "machine": {
+     "id": "z4maw2ez25rblbahnmkogqplwi",
+     "name": "edge-01"
+    },
+    "reason": "The content has no version data for its system"
    }
   ],
   "kev": 0,
@@ -174,7 +410,10 @@
    "host_key_pending": 0,
    "last_failed": 0,
    "never_scanned": 1,
-   "read_less": 0
+   "no_version_data": 1,
+   "part_version_data": 0,
+   "read_less": 0,
+   "unsupported": 0
   },
   "other": 2,
   "overdue": 0,
@@ -182,17 +421,17 @@
   "strip": {
    "machines": [
     {
-     "id": "kqyvxn6coxl774tuvm5rxrke6c",
+     "id": "ccetepdv7cmulqefspwtqo22gr",
      "mark": "n",
      "name": "db-replica-03"
     },
     {
-     "id": "xyc4x73jbarlatsojjgzyd5y7a",
+     "id": "z4maw2ez25rblbahnmkogqplwi",
      "mark": "u",
      "name": "edge-01"
     },
     {
-     "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+     "id": "xp44tw3cwppetphhhhcc7b3vnv",
      "mark": "x",
      "name": "web-01"
     }
@@ -588,10 +827,11 @@
     "machines": 3,
     "open": {
      "high": 1,
-     "medium": 2
+     "medium": 3,
+     "unknown": 2
     },
     "opened": {
-     "machine": 10
+     "machine": 13
     },
     "reopened": 0
    }

@@ -2,29 +2,29 @@
  "data": {
   "brands": [
    {
-    "created_at": "2026-12-25T11:52:44.741Z",
+    "created_at": "2026-12-25T13:40:15.768Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "footer": "Internal",
-    "id": "n6mcivmpnoxw3pwkrzz4ts4kfi",
+    "id": "zgcqyrixi4yxna4mddjwju2js4",
     "name": "Fennmark"
    }
   ],
   "templates": [
    {
-    "created_at": "2026-12-25T11:52:44.759Z",
+    "created_at": "2026-12-25T13:40:15.779Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "definition": {
-     "brand_id": "n6mcivmpnoxw3pwkrzz4ts4kfi",
+     "brand_id": "zgcqyrixi4yxna4mddjwju2js4",
      "formats": [
       "pdf",
       "csv"
@@ -33,9 +33,9 @@
      "title": "What to install",
      "type": "remediation"
     },
-    "id": "j5hnkudmhcneqtjomyu6d4uunt",
+    "id": "voussifqjeqv2bmcclqzoje7ip",
     "name": "Fixes for an owner",
-    "updated_at": "2026-12-25T11:52:44.759Z"
+    "updated_at": "2026-12-25T13:40:15.779Z"
    }
   ],
   "types": [

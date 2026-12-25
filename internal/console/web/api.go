@@ -824,6 +824,14 @@ func (s *Server) apiDetectionCounts(r *Request) (any, error) {
 	return s.opts.Services.Content.Counts(r.Context(), r.Principal, f)
 }
 
+func (s *Server) apiDetectionWords(r *Request) (any, error) {
+	return s.opts.Services.Content.Words(r.Context(), r.Principal)
+}
+
+func (s *Server) apiDetectionCoverage(r *Request) (any, error) {
+	return s.opts.Services.Content.Coverage(r.Context(), r.Principal)
+}
+
 func (s *Server) apiDetection(r *Request) (any, error) {
 	return s.opts.Services.Content.Detection(r.Context(), r.Principal, r.PathValue("id"))
 }

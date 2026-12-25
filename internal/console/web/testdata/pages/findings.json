@@ -8,15 +8,15 @@
    ],
    "saved": [
     {
-     "created_at": "2026-12-25T11:52:43.079Z",
+     "created_at": "2026-12-25T13:40:14.448Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "z3bfb6pbadhoaftwokx2tnij4s",
+      "id": "4isjcem2tlnn7qqy5vbaazykv7",
       "kind": "user",
       "name": "anna"
      },
      "dashboard": true,
-     "id": "xhpgysp7adtsuiqww4ygqer3g4",
+     "id": "2f6mfuwo65araxmoko7lw6anys",
      "name": "Exposed",
      "page": "findings",
      "query": "state=open&verdict=exposed",
@@ -66,6 +66,22 @@
     "reviewed": false,
     "state": "open",
     "verdict": "exposed"
+   },
+   {
+    "kev": false,
+    "n": 1,
+    "priority": "medium",
+    "reviewed": false,
+    "state": "open",
+    "verdict": "exposed_by_version"
+   },
+   {
+    "kev": false,
+    "n": 2,
+    "priority": "unknown",
+    "reviewed": false,
+    "state": "open",
+    "verdict": "exposed_by_version"
    },
    {
     "kev": false,
@@ -132,22 +148,22 @@
      {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2023-4911",
-      "detection_sha256": "2e8a60515bd3878e3025ed6373c4ba314f2a0a9d44f83b4986e4c3cf3cf47fc5",
-      "first_seen_at": "2026-12-25T11:52:42.856Z",
+      "detection_sha256": "0b0266da18c3ecdab48968478c4cc23913186f610152164f382328a9b17789e2",
+      "first_seen_at": "2026-12-25T13:40:14.286Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "rzffjsdx5kvwjsgjsykhw4ghd6",
+      "id": "bqz7dy2enxyra34jrmdkzxoqf6",
       "installed_version": "2.34-100.el9_4.2",
       "kev": true,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.856Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.286Z",
       "machine": {
-       "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
+       "id": "q77fby3cirspa7rxtz5l2tsxq3",
        "name": "build-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.856Z",
+      "opened_at": "2026-12-25T13:40:14.286Z",
       "origin": "detection",
       "owner": "Build",
       "package": "glibc",
@@ -185,10 +201,10 @@
      {
       "basis": "condition_met",
       "detection_id": "CVE-2024-6387",
-      "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+      "detection_sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
       "due_at": "2027-04-01T23:59:59Z",
       "due_rule": "person",
-      "first_seen_at": "2026-12-25T11:52:42.809Z",
+      "first_seen_at": "2026-12-25T13:40:14.266Z",
       "fix": {
        "distro": "debian",
        "ecosystem": "deb",
@@ -197,17 +213,17 @@
        "release": "12"
       },
       "fixed_version": "1:9.2p1-2+deb12u3",
-      "id": "ucuoiw4hiepo6mosc462p5yd7f",
+      "id": "qahn5h6e75rffopzmcig34eumc",
       "installed_version": "1:9.2p1-2+deb12u2",
       "kev": false,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.809Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.266Z",
       "machine": {
-       "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+       "id": "xp44tw3cwppetphhhhcc7b3vnv",
        "name": "web-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.809Z",
+      "opened_at": "2026-12-25T13:40:14.266Z",
       "origin": "detection",
       "owner": "Platform",
       "package": "openssh-server",
@@ -224,15 +240,15 @@
        "note": "waits for the window",
        "owner": "Platform",
        "state": "none",
-       "state_at": "2026-12-25T11:52:43.024Z",
+       "state_at": "2026-12-25T13:40:14.427Z",
        "ticket_url": "https://tickets.example.com/1"
       }
      },
      {
       "basis": "exposure_unknown",
       "detection_id": "CVE-2024-6387",
-      "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-      "first_seen_at": "2026-12-25T11:52:42.834Z",
+      "detection_sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
+      "first_seen_at": "2026-12-25T13:40:14.277Z",
       "fix": {
        "distro": "alpine",
        "ecosystem": "apk",
@@ -241,20 +257,20 @@
        "release": "3.19"
       },
       "fixed_version": "9.6_p1-r1",
-      "id": "xgqhiyyysgynsvqzcfktvqgrc2",
+      "id": "dy4gxgsqeew2tu53j6dxghkyqf",
       "installed_version": "9.6_p1-r0",
       "kev": false,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.834Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.277Z",
       "machine": {
-       "id": "xyc4x73jbarlatsojjgzyd5y7a",
+       "id": "z4maw2ez25rblbahnmkogqplwi",
        "name": "edge-01"
       },
       "missing_facts": [
        "proc.sshd"
       ],
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.834Z",
+      "opened_at": "2026-12-25T13:40:14.277Z",
       "origin": "detection",
       "owner": "Platform",
       "package": "openssh-server",
@@ -274,22 +290,22 @@
      {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2024-6387",
-      "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-      "first_seen_at": "2026-12-25T11:52:42.856Z",
+      "detection_sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
+      "first_seen_at": "2026-12-25T13:40:14.286Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "7q26lcnzmbzp4hfv5aum45z7zs",
+      "id": "ejkmmbwanmfpceuj4wddui27up",
       "installed_version": "8.7p1-38.el9",
       "kev": false,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.856Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.286Z",
       "machine": {
-       "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
+       "id": "q77fby3cirspa7rxtz5l2tsxq3",
        "name": "build-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.856Z",
+      "opened_at": "2026-12-25T13:40:14.286Z",
       "origin": "detection",
       "owner": "Build",
       "package": "openssh",
@@ -325,8 +341,8 @@
      {
       "basis": "condition_met",
       "detection_id": "CVE-2024-47176",
-      "detection_sha256": "93e4df3fad0951c13c014863e67ff02b535a51790df3cabd2ecd616b12697d60",
-      "first_seen_at": "2026-12-25T11:52:42.809Z",
+      "detection_sha256": "0d01807c8218777071d2b08a3bf0eb0ed55d393bc79054ed640f17452a950404",
+      "first_seen_at": "2026-12-25T13:40:14.266Z",
       "fix": {
        "distro": "debian",
        "ecosystem": "deb",
@@ -335,17 +351,17 @@
        "release": "12"
       },
       "fixed_version": "1.28.17-3+deb12u1",
-      "id": "v472yrkx72ye3f6t25ooeksn63",
+      "id": "n5y2isjwgia4cdz2fejnvtau3y",
       "installed_version": "1.28.17-3",
       "kev": false,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.809Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.266Z",
       "machine": {
-       "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+       "id": "xp44tw3cwppetphhhhcc7b3vnv",
        "name": "web-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.809Z",
+      "opened_at": "2026-12-25T13:40:14.266Z",
       "origin": "detection",
       "owner": "Platform",
       "package": "cups-browsed",
@@ -356,6 +372,173 @@
       "state": "open",
       "tier": "T1",
       "title": "cups-browsed binds UDP 631 on all addresses and trusts packets from any source",
+      "verdict": "exposed",
+      "work": {
+       "state": "none"
+      }
+     }
+    ],
+    "more": 0
+   },
+   {
+    "detection": {
+     "detection_id": "CVE-2099-0002",
+     "kev": false,
+     "machines": 1,
+     "priority": "medium",
+     "title": "Another example in openssl",
+     "verdicts": {
+      "exposed_by_version": 1
+     }
+    },
+    "filter": "detection=CVE-2099-0002&state=open",
+    "findings": [
+     {
+      "approved_by": "Jane Example",
+      "basis": "unconditional",
+      "detection_id": "CVE-2099-0002",
+      "detection_sha256": "2e3b67b7e53410baaa159af14e07a30b90b74ccaadf1b96dc623ef2f624a1ba2",
+      "first_seen_at": "2026-12-25T13:40:14.266Z",
+      "fix": {
+       "distro": "debian",
+       "ecosystem": "deb",
+       "kind": "update",
+       "package": "openssl",
+       "release": "12"
+      },
+      "fixed_version": "3.0.13-1~deb12u1",
+      "id": "zlrpbfsu5g3nv5awvwg4a7ewph",
+      "installed_version": "3.0.11-1~deb12u2",
+      "kev": false,
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.266Z",
+      "machine": {
+       "id": "xp44tw3cwppetphhhhcc7b3vnv",
+       "name": "web-01"
+      },
+      "not_checked": false,
+      "opened_at": "2026-12-25T13:40:14.266Z",
+      "origin": "feed",
+      "owner": "Platform",
+      "package": "libssl3",
+      "priority": "medium",
+      "reopened": 0,
+      "reviewed": false,
+      "severity": "medium",
+      "state": "open",
+      "tier": "T2",
+      "title": "Another example in openssl",
+      "verdict": "exposed",
+      "work": {
+       "state": "none"
+      }
+     }
+    ],
+    "more": 0
+   },
+   {
+    "detection": {
+     "detection_id": "CVE-2099-0005",
+     "kev": false,
+     "machines": 1,
+     "priority": "unknown",
+     "title": "CVE-2099-0005",
+     "verdicts": {
+      "exposed_by_version": 1
+     }
+    },
+    "filter": "detection=CVE-2099-0005&state=open",
+    "findings": [
+     {
+      "approved_by": "Jane Example",
+      "basis": "unconditional",
+      "detection_id": "CVE-2099-0005",
+      "detection_sha256": "e712e4ef2ae51e2c7ff11d0b60c69c9285ffac2753e9c1eb40995e3716365e5f",
+      "first_seen_at": "2026-12-25T13:40:14.266Z",
+      "fix": {
+       "distro": "debian",
+       "ecosystem": "deb",
+       "kind": "no_fix",
+       "package": "openssl",
+       "release": "12"
+      },
+      "id": "sugk5ausa4evukku3pojqcbmfv",
+      "installed_version": "3.0.11-1~deb12u2",
+      "kev": false,
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.266Z",
+      "machine": {
+       "id": "xp44tw3cwppetphhhhcc7b3vnv",
+       "name": "web-01"
+      },
+      "not_checked": false,
+      "opened_at": "2026-12-25T13:40:14.266Z",
+      "origin": "feed",
+      "owner": "Platform",
+      "package": "libssl3",
+      "priority": "unknown",
+      "reopened": 0,
+      "reviewed": false,
+      "severity": "unknown",
+      "state": "open",
+      "tier": "T2",
+      "title": "CVE-2099-0005",
+      "verdict": "exposed",
+      "work": {
+       "state": "none"
+      }
+     }
+    ],
+    "more": 0
+   },
+   {
+    "detection": {
+     "detection_id": "CVE-2099-0004",
+     "kev": false,
+     "machines": 1,
+     "priority": "unknown",
+     "title": "CVE-2099-0004",
+     "verdicts": {
+      "exposed_by_version": 1
+     }
+    },
+    "filter": "detection=CVE-2099-0004&state=open",
+    "findings": [
+     {
+      "approved_by": "Jane Example",
+      "basis": "unconditional",
+      "detection_id": "CVE-2099-0004",
+      "detection_sha256": "2e3b67b7e53410baaa159af14e07a30b90b74ccaadf1b96dc623ef2f624a1ba2",
+      "first_seen_at": "2026-12-25T13:40:14.266Z",
+      "fix": {
+       "distro": "debian",
+       "ecosystem": "deb",
+       "kind": "update",
+       "package": "openssl",
+       "release": "12"
+      },
+      "fixed_version": "3.0.13-1~deb12u1",
+      "id": "jvnhgmg7dhlpbdij4jn5wysihw",
+      "installed_version": "3.0.11-1~deb12u2",
+      "kev": false,
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.266Z",
+      "machine": {
+       "id": "xp44tw3cwppetphhhhcc7b3vnv",
+       "name": "web-01"
+      },
+      "not_checked": false,
+      "opened_at": "2026-12-25T13:40:14.266Z",
+      "origin": "feed",
+      "owner": "Platform",
+      "package": "libssl3",
+      "priority": "unknown",
+      "reopened": 0,
+      "reviewed": false,
+      "severity": "unknown",
+      "state": "open",
+      "tier": "T2",
+      "title": "CVE-2099-0004",
       "verdict": "exposed",
       "work": {
        "state": "none"
@@ -381,8 +564,8 @@
      {
       "basis": "precondition_false",
       "detection_id": "CVE-2025-26465",
-      "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
-      "first_seen_at": "2026-12-25T11:52:42.809Z",
+      "detection_sha256": "672823921651f3453dae5ea2eeeaa817bd3601c92f2225360541cc7d3a95de7c",
+      "first_seen_at": "2026-12-25T13:40:14.266Z",
       "fix": {
        "distro": "debian",
        "ecosystem": "deb",
@@ -391,17 +574,17 @@
        "release": "12"
       },
       "fixed_version": "1:9.2p1-2+deb12u5",
-      "id": "jyjzhvnr3cdw37afpavti3ejgi",
+      "id": "xdp34n4dftuvjz2foznfhop3an",
       "installed_version": "1:9.2p1-2+deb12u2",
       "kev": false,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.809Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.266Z",
       "machine": {
-       "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+       "id": "xp44tw3cwppetphhhhcc7b3vnv",
        "name": "web-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.809Z",
+      "opened_at": "2026-12-25T13:40:14.266Z",
       "origin": "detection",
       "owner": "Platform",
       "package": "openssh-server",
@@ -420,22 +603,22 @@
      {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2025-26465",
-      "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
-      "first_seen_at": "2026-12-25T11:52:42.856Z",
+      "detection_sha256": "672823921651f3453dae5ea2eeeaa817bd3601c92f2225360541cc7d3a95de7c",
+      "first_seen_at": "2026-12-25T13:40:14.286Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "fvaxqaqfkujspvgoiepsqejkni",
+      "id": "dpblcieimaxnhpmdkhuxyj2pa5",
       "installed_version": "8.7p1-38.el9",
       "kev": false,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.856Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.286Z",
       "machine": {
-       "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
+       "id": "q77fby3cirspa7rxtz5l2tsxq3",
        "name": "build-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.856Z",
+      "opened_at": "2026-12-25T13:40:14.286Z",
       "origin": "detection",
       "owner": "Build",
       "package": "openssh",
@@ -455,22 +638,22 @@
      {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2025-26465",
-      "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
-      "first_seen_at": "2026-12-25T11:52:42.834Z",
+      "detection_sha256": "672823921651f3453dae5ea2eeeaa817bd3601c92f2225360541cc7d3a95de7c",
+      "first_seen_at": "2026-12-25T13:40:14.277Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "32wfccosawerrfl3oh4wrvb32y",
+      "id": "srjrnvi26bpqzzltpxnccdnirl",
       "installed_version": "9.6_p1-r0",
       "kev": false,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.834Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.277Z",
       "machine": {
-       "id": "xyc4x73jbarlatsojjgzyd5y7a",
+       "id": "z4maw2ez25rblbahnmkogqplwi",
        "name": "edge-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.834Z",
+      "opened_at": "2026-12-25T13:40:14.277Z",
       "origin": "detection",
       "owner": "Platform",
       "package": "openssh-server",
@@ -505,22 +688,22 @@
      {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2022-41741",
-      "detection_sha256": "fe4399896f9f8145eeb455c1943fd25d381f2eb42b50d5c5bcbeb773db4e4025",
-      "first_seen_at": "2026-12-25T11:52:42.856Z",
+      "detection_sha256": "d15e465f4ae8f3f109c6cfeec0740a959b26ca77d66c4113edd6f2c6207a8c50",
+      "first_seen_at": "2026-12-25T13:40:14.286Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "4lynaoep5bbneyo6xxmwz26bkd",
+      "id": "ddsugw5yvxpqfxelwotgffuevk",
       "installed_version": "1:1.20.1-14.el9_2.1",
       "kev": false,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.856Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.286Z",
       "machine": {
-       "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
+       "id": "q77fby3cirspa7rxtz5l2tsxq3",
        "name": "build-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.856Z",
+      "opened_at": "2026-12-25T13:40:14.286Z",
       "origin": "detection",
       "owner": "Build",
       "package": "nginx-core",
@@ -556,22 +739,22 @@
      {
       "basis": "no_row_for_platform",
       "detection_id": "CVE-2021-23017",
-      "detection_sha256": "ad6ed474f9ba6b96425d2d634616498fc9c99917c29c40efe96217607fe76018",
-      "first_seen_at": "2026-12-25T11:52:42.856Z",
+      "detection_sha256": "47485e84e72ff449f99287f917b51d4f0f7bf1c1d84291e11633f6c5867ffa1d",
+      "first_seen_at": "2026-12-25T13:40:14.286Z",
       "fix": {
        "kind": "unknown"
       },
-      "id": "mlhxdnz4w2qm2tt6tjlx5adh46",
+      "id": "hznoybfuwp5jyl3fe3lzyvdru5",
       "installed_version": "1:1.20.1-14.el9_2.1",
       "kev": false,
-      "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-      "last_seen_at": "2026-12-25T11:52:42.856Z",
+      "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+      "last_seen_at": "2026-12-25T13:40:14.286Z",
       "machine": {
-       "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
+       "id": "q77fby3cirspa7rxtz5l2tsxq3",
        "name": "build-01"
       },
       "not_checked": false,
-      "opened_at": "2026-12-25T11:52:42.856Z",
+      "opened_at": "2026-12-25T13:40:14.286Z",
       "origin": "detection",
       "owner": "Build",
       "package": "nginx-core",
@@ -593,7 +776,7 @@
    }
   ],
   "sort": "urgency",
-  "total": 10
+  "total": 13
  },
  "notice": "The filter is saved.",
  "page": "findings",

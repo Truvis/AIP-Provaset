@@ -92,6 +92,9 @@ const (
 	// ResolvedBanner: the server announces a version outside the affected
 	// range. That is weaker than a look at the installed package.
 	ResolvedBanner Resolution = "banner_changed"
+	// ResolvedRelease: the machine runs a release that gets security fixes.
+	// It ends the finding about a release without support.
+	ResolvedRelease Resolution = "supported_release"
 	// ResolvedOther: not affected, and the result does not say why.
 	ResolvedOther Resolution = "not_affected"
 )
@@ -134,7 +137,8 @@ type Finding struct {
 	// MissingFacts are the facts that keep the verdict open.
 	MissingFacts []string `json:"missing_facts,omitempty"`
 	// DetectionSHA256 is the digest of the detection that LastScanID
-	// evaluated. "" when the scan could not say.
+	// evaluated, or of the rows for OriginFeed. "" when the scan could not
+	// say.
 	DetectionSHA256 string `json:"detection_sha256,omitempty"`
 
 	FirstSeenAt time.Time `json:"first_seen_at"`
@@ -457,6 +461,10 @@ type FindingDetail struct {
 	Chain Chain `json:"chain"`
 	// Exception is the one in force, if any.
 	Exception *Exception `json:"exception,omitempty"`
+	// Installed are the installed binary packages that are built from the
+	// package of the version row, for the command that updates them. Empty
+	// when it is not known.
+	Installed []string `json:"installed,omitempty"`
 }
 
 // FindingTotal is a number of findings that can be too large to count while
@@ -572,11 +580,22 @@ type FindingReader interface {
 	// FindingsOfMachine returns every finding of a machine in any state, by
 	// detection id. It is the input of ApplyScan.
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)
+	// EarlierFindings names every finding of a machine, closed ones too, with
+	// what a scan needs to say what became of it.
+	EarlierFindings(ctx context.Context, machineID string) ([]EarlierFinding, error)
+	// FindingsOn returns the findings of some detections on a machine.
+	FindingsOn(ctx context.Context, machineID string, detectionIDs []string) (map[string]Finding, error)
 	// FindingEvents lists the history of one finding, newest first.
 	FindingEvents(ctx context.Context, findingID string, page Page) (List[FindingEvent], error)
 	// FindingChanges lists events from (inclusive) to (exclusive), oldest
 	// first. No kinds means all.
 	FindingChanges(ctx context.Context, from, to time.Time, kinds []EventKind, page Page) (List[FindingChangeRow], error)
+}
+
+// EarlierFinding is a finding as the scanner has to know it.
+type EarlierFinding struct {
+	DetectionID string
+	Fix         Fix
 }
 
 // FindingWriter changes findings. Every event it writes also writes the

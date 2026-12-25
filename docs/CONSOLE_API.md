@@ -195,11 +195,17 @@ type Content interface {
 	Versions(ctx context.Context, p Principal, page Page) (List[ContentVersion], error)
 	Detections(ctx context.Context, p Principal, f DetectionFilter, page Page) (List[DetectionRow], error)
 	Counts(ctx context.Context, p Principal, f DetectionFilter) (DetectionCounts, error)
+	Words(ctx context.Context, p Principal) (DetectionWords, error)
+	Coverage(ctx context.Context, p Principal) (Coverage, error)
 	Detection(ctx context.Context, p Principal, id string) (DetectionDetail, error)
 }
 
 type ContentReader interface {
 	ContentVersions(ctx context.Context, page Page) (List[ContentVersion], error)
+	Systems(ctx context.Context) ([]SystemMachines, error)
+	OpenDetections(ctx context.Context) (map[string]int, error)
+	MachinesWith(ctx context.Context, f func(detectionID string) bool) (int, error)
+	OpenBySystem(ctx context.Context, detectionID string) (map[string]int, error)
 }
 
 type ContentWriter interface {
@@ -387,6 +393,8 @@ type FindingReader interface {
 	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)
+	EarlierFindings(ctx context.Context, machineID string) ([]EarlierFinding, error)
+	FindingsOn(ctx context.Context, machineID string, detectionIDs []string) (map[string]Finding, error)
 	FindingEvents(ctx context.Context, findingID string, page Page) (List[FindingEvent], error)
 	FindingChanges(ctx context.Context, from, to time.Time, kinds []EventKind, page Page) (List[FindingChangeRow], error)
 }
@@ -451,6 +459,8 @@ type Machines interface {
 }
 
 type MachineReader interface {
+	Inventory(ctx context.Context, machineID string) (*Inventory, error)
+	InstalledPackages(ctx context.Context, fix Fix, machineID string) ([]string, error)
 	Machine(ctx context.Context, id string) (Machine, error)
 	MachineByTarget(ctx context.Context, target string) (Machine, error)
 	Machines(ctx context.Context, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
@@ -469,6 +479,7 @@ type MachineWriter interface {
 	ReplaceMachine(ctx context.Context, oldID string, m Machine, by Actor, at time.Time) error
 	PurgeMachines(ctx context.Context, before time.Time) (int, error)
 	SetAccessResult(ctx context.Context, machineID string, r AccessResult) error
+	SaveInventory(ctx context.Context, machineID string, inv *Inventory) error
 	MarkScanned(ctx context.Context, machineID string, mark ScanMark) error
 }
 ```
@@ -2924,15 +2935,17 @@ type PlanForm struct {
 | --- | --- | --- | --- |
 | `GET /detections` | viewer | `detections` |  |
 
-Examples: `detections.json`
+Examples: `detections.feed.json`, `detections.json`
 
 ```go
 // DetectionsPage lists what the active content can check. The filter has q,
-// severity, tier, kev, reviewed, probe, conditions, platform and found.
+// severity, tier, kev, reviewed, probe, conditions, platform, found, origin,
+// group, product, type and tag. Words has what the last four can be.
 type DetectionsPage struct {
 	Filter     Query                `json:"filter"`
 	Content    core.ContentStatus   `json:"content"`
 	Counts     core.DetectionCounts `json:"counts"`
+	Words      core.DetectionWords  `json:"words"`
 	Detections []core.DetectionRow  `json:"detections"`
 	Next       string               `json:"next,omitempty"`
 }
@@ -2944,7 +2957,7 @@ type DetectionsPage struct {
 | --- | --- | --- | --- |
 | `GET /detections/{id}` | viewer | `detection` |  |
 
-Examples: `detection.json`
+Examples: `detection.feed.json`, `detection.json`
 
 ```go
 // DetectionPage is one detection: how it decides, on what it rests, who

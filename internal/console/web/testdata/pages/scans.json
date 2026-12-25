@@ -13,17 +13,17 @@
     "counts": {
      "affected_exposure_unknown": 1,
      "affected_not_exposed": 1,
-     "exposed": 2,
-     "not_affected": 5,
+     "exposed": 5,
+     "not_affected": 7,
      "not_applicable": 6,
      "potential": 0,
      "version_unknown": 6
     },
-    "created_at": "2026-12-25T11:52:42.79Z",
-    "exposed_by_version": 0,
-    "finished_at": "2026-12-25T11:52:42.873Z",
+    "created_at": "2026-12-25T13:40:14.253Z",
+    "exposed_by_version": 3,
+    "finished_at": "2026-12-25T13:40:14.291Z",
     "has_report": true,
-    "id": "yvldtrg7it6lu7hrydlb4osrya",
+    "id": "s4fcrcrj3sexbworh5pr2ue2pr",
     "kind": "scan",
     "machines": 3,
     "machines_failed": 0,
@@ -32,11 +32,11 @@
     "new_known_exploited": 1,
     "requested_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "started_at": "2026-12-25T11:52:42.796Z",
+    "started_at": "2026-12-25T13:40:14.254Z",
     "state": "completed",
     "strict": false,
     "trigger": "manual"

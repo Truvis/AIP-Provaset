@@ -103,12 +103,12 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 
 // EncodeMachineFilter and ParseMachineFilter do the same for machines. Names:
 // q, kind, tag, credential, host_key, enabled, problem, importance, internet,
-// owner, access, error, lost, read_less.
+// owner, access, error, lost, read_less, versions, unsupported.
 func EncodeMachineFilter(f MachineFilter) url.Values {
 	q := url.Values{}
 	for name, v := range map[string]string{
 		"q": f.Query, "kind": string(f.Kind), "tag": f.Tag, "credential": f.CredentialID, "host_key": string(f.HostKey), "problem": string(f.Problem),
-		"importance": string(f.Importance), "internet": string(f.Internet), "owner": f.Owner, "access": string(f.Access), "error": string(f.ErrorKind), "lost": f.LostFact,
+		"importance": string(f.Importance), "internet": string(f.Internet), "owner": f.Owner, "access": string(f.Access), "error": string(f.ErrorKind), "lost": f.LostFact, "versions": string(f.Versions),
 	} {
 		if v != "" {
 			q.Set(name, v)
@@ -116,6 +116,9 @@ func EncodeMachineFilter(f MachineFilter) url.Values {
 	}
 	if f.Enabled != nil {
 		q.Set("enabled", strconv.FormatBool(*f.Enabled))
+	}
+	if f.Unsupported != nil {
+		q.Set("unsupported", strconv.FormatBool(*f.Unsupported))
 	}
 	if f.ReadLess {
 		q.Set("read_less", "true")
@@ -139,7 +142,9 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 	one(&p, "internet", &f.Internet, Reaches())
 	one(&p, "access", &f.Access, []AccessLevel{AccessFull, AccessReduced, AccessNone})
 	one(&p, "error", &f.ErrorKind, ErrorKinds())
+	one(&p, "versions", &f.Versions, VersionStates())
 	p.flag("enabled", &f.Enabled)
+	p.flag("unsupported", &f.Unsupported)
 	var less *bool
 	p.flag("read_less", &less)
 	f.ReadLess = less != nil && *less

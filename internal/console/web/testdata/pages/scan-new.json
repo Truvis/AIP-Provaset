@@ -2,13 +2,187 @@
  "data": {
   "content": {
    "active": true,
+   "catalogue": true,
+   "feeds": [
+    {
+     "approved_by": [],
+     "feed": "redhat-csaf-vex",
+     "files": 2,
+     "licence": "CC-BY-4.0",
+     "missing": 0,
+     "newest": "2026-12-20T00:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-20T00:00:00Z",
+     "platforms": [
+      "rhel 9.2",
+      "rhel 9"
+     ],
+     "problems": [
+      "rows/rhel-9.2.jsonl.gz: the feed was not read in full, so a flaw without a row can still affect a machine"
+     ],
+     "rows": 5,
+     "skipped": 0,
+     "unapproved": 2,
+     "url": "https://access.redhat.com/security/cve/{id}"
+    },
+    {
+     "approved_by": [
+      "Jane Example"
+     ],
+     "feed": "debian-security-tracker",
+     "files": 1,
+     "licence": "unstated",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [
+      "debian 12"
+     ],
+     "problems": [],
+     "rows": 12,
+     "skipped": 0,
+     "unapproved": 0,
+     "url": "https://security-tracker.debian.org/tracker/{id}"
+    },
+    {
+     "approved_by": [],
+     "feed": "ubuntu-osv",
+     "files": 1,
+     "licence": "CC-BY-SA-4.0",
+     "missing": 0,
+     "newest": "2026-12-23T12:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T12:00:00Z",
+     "platforms": [
+      "ubuntu 22.04"
+     ],
+     "problems": [],
+     "rows": 4,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://ubuntu.com/security/{id}"
+    },
+    {
+     "approved_by": [],
+     "feed": "cisa-kev",
+     "files": 1,
+     "licence": "see the catalogue page",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [],
+     "problems": [],
+     "rows": 0,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+    },
+    {
+     "approved_by": [],
+     "feed": "cve-list",
+     "files": 1,
+     "licence": "CVE Terms of Use",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [],
+     "problems": [],
+     "rows": 0,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://www.cve.org/CVERecord?id={id}"
+    }
+   ],
    "info": {
     "age_seconds": 3600,
+    "bundles": [
+     {
+      "approved_by": "Jane Example",
+      "complete": true,
+      "distro": "debian",
+      "feed": "debian-security-tracker",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "rows",
+      "licence": "unstated",
+      "path": "rows/debian-12.jsonl.gz",
+      "records": 4,
+      "release": "12",
+      "rows": 12,
+      "status": "current",
+      "url": "https://security-tracker.debian.org/tracker/{id}"
+     },
+     {
+      "complete": false,
+      "distro": "rhel",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-4.0",
+      "path": "rows/rhel-9.2.jsonl.gz",
+      "records": 1,
+      "release": "9.2",
+      "rows": 1,
+      "status": "current",
+      "url": "https://access.redhat.com/security/cve/{id}"
+     },
+     {
+      "complete": true,
+      "distro": "rhel",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-4.0",
+      "path": "rows/rhel-9.jsonl.gz",
+      "records": 3,
+      "release": "9",
+      "rows": 4,
+      "status": "current",
+      "url": "https://access.redhat.com/security/cve/{id}"
+     },
+     {
+      "complete": true,
+      "distro": "ubuntu",
+      "feed": "ubuntu-osv",
+      "feed_time": "2026-12-23T12:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-SA-4.0",
+      "path": "rows/ubuntu-22.04.jsonl.gz",
+      "records": 2,
+      "release": "22.04",
+      "rows": 4,
+      "status": "current",
+      "url": "https://ubuntu.com/security/{id}"
+     },
+     {
+      "feed": "cve-list",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "meta",
+      "licence": "CVE Terms of Use",
+      "path": "meta/2099.jsonl.gz",
+      "records": 4,
+      "status": "current",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "year": "2099"
+     },
+     {
+      "feed": "cisa-kev",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "signals",
+      "licence": "see the catalogue page",
+      "path": "signals.json.gz",
+      "records": 2,
+      "status": "current",
+      "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+     }
+    ],
     "content_version": 1,
     "detections_loaded": 7,
     "detections_skipped": [],
-    "expires_at": "2027-01-08T11:52:42.042350786Z",
-    "generated_at": "2026-12-25T10:52:42.042349924Z",
+    "expires_at": "2027-01-08T13:40:13.640826724Z",
+    "generated_at": "2026-12-25T12:40:13.640825752Z",
     "key_id": "test-1",
     "source": "/data/content",
     "stale": false,
@@ -16,16 +190,21 @@
    },
    "keys": [
     {
-     "fingerprint": "SHA256:XCOY1TSU939DxUNLQhhSGayPyJ6kvUiNiAU6+2nzkNE",
+     "fingerprint": "SHA256:kLEPAagGMQkJTQYmngxRMqQuwqbQiJqRWWrgAFVUjyE",
      "id": "test-1"
     }
    ],
-   "last_attempt_at": "2026-12-25T11:52:42.438351173Z",
+   "last_attempt_at": "2026-12-25T13:40:13.982836622Z",
    "loading": false,
-   "next_pull_at": "2026-12-25T12:58:22.956815842Z",
-   "pulled_at": "2026-12-25T11:52:42.231607769Z",
+   "next_pull_at": "2026-12-25T14:48:25.955210335Z",
+   "pulled_at": "2026-12-25T13:40:13.754658841Z",
    "refused": false,
+   "reviewed": 0,
    "revoked": [],
+   "rows": {
+    "platforms": 4,
+    "read_at": "2026-12-20T00:00:00Z"
+   },
    "source": "/data/content"
   },
   "form": {
@@ -42,21 +221,24 @@
    "host_key_pending": 0,
    "last_failed": 0,
    "never_scanned": 5,
-   "read_less": 0
+   "no_version_data": 0,
+   "part_version_data": 0,
+   "read_less": 0,
+   "unsupported": 0
   },
   "machines": [
    {
     "access": {},
-    "created_at": "2026-12-25T11:52:42.751Z",
+    "created_at": "2026-12-25T13:40:14.233Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
+    "id": "q77fby3cirspa7rxtz5l2tsxq3",
     "importance": "normal",
     "internet": "yes",
     "kind": "rootfs",
@@ -71,21 +253,21 @@
     "access": {
      "error_kind": "login",
      "level": "none",
-     "since": "2026-12-25T11:52:42.683Z"
+     "since": "2026-12-25T13:40:14.171Z"
     },
-    "access_checked_at": "2026-12-25T11:52:42.683Z",
-    "created_at": "2026-12-25T11:52:42.638Z",
+    "access_checked_at": "2026-12-25T13:40:14.171Z",
+    "created_at": "2026-12-25T13:40:14.133Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+    "credential_id": "hojy25htkdn44zo7cexrtjomwt",
     "credential_name": "fleet",
     "enabled": true,
     "host_key": "approved",
-    "id": "kqyvxn6coxl774tuvm5rxrke6c",
+    "id": "ccetepdv7cmulqefspwtqo22gr",
     "importance": "high",
     "internet": "no",
     "kind": "ssh",
@@ -99,16 +281,16 @@
    },
    {
     "access": {},
-    "created_at": "2026-12-25T11:52:42.757Z",
+    "created_at": "2026-12-25T13:40:14.237Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "xyc4x73jbarlatsojjgzyd5y7a",
+    "id": "z4maw2ez25rblbahnmkogqplwi",
     "importance": "normal",
     "internet": "yes",
     "kind": "rootfs",
@@ -120,23 +302,19 @@
     "target": "rootfs:/data/mounts/alpine319"
    },
    {
-    "access": {
-     "error_kind": "unreachable",
-     "level": "none",
-     "since": "2026-12-25T11:52:42.78Z"
-    },
-    "created_at": "2026-12-25T11:52:42.773Z",
+    "access": {},
+    "created_at": "2026-12-25T13:40:14.244Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+    "credential_id": "hojy25htkdn44zo7cexrtjomwt",
     "credential_name": "fleet",
     "enabled": true,
     "host_key": "none",
-    "id": "dxmyerjql6klbnbtnngrufxhb7",
+    "id": "iyt3ajhhguq2mkijjhjcfheekc",
     "importance": "normal",
     "internet": "unknown",
     "kind": "ssh",
@@ -149,16 +327,16 @@
    },
    {
     "access": {},
-    "created_at": "2026-12-25T11:52:42.749Z",
+    "created_at": "2026-12-25T13:40:14.229Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+    "id": "xp44tw3cwppetphhhhcc7b3vnv",
     "importance": "normal",
     "internet": "yes",
     "kind": "rootfs",

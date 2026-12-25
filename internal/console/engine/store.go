@@ -117,7 +117,12 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 			}
 		}
 		state, change = core.NextAccess(m.Access, core.ReadOf(&out.report, t.ErrorKind), now)
-		if err := tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, Error: t.Error, OS: osOf(out.report), Access: state}); err != nil {
+		mark := core.ScanMark{At: now, Error: t.Error, OS: osOf(out.report), Access: state}
+		if t.State == core.TargetCompleted {
+			mark.Versions = core.VersionCheckOf(&out.report, r.content.bundles)
+			t.VersionState = mark.Versions.State
+		}
+		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {
 			return false, err
 		}
 	}
@@ -148,13 +153,18 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	} else if !errors.Is(err, core.ErrNotFound) {
 		return err
 	}
-	result := core.MachineResult{State: core.TargetCompleted, Results: out.results, Report: &out.report}
+	result := core.MachineResult{State: core.TargetCompleted, Results: out.results, Report: &out.report, Files: r.content.filesOf(&out.report), Inventory: out.inventory}
 	changes := core.ApplyScan(m, current, result, core.ScanStamp{
 		ScanID: s.ID, At: now, ReadAt: t.StartedAt, ContentVersion: r.content.version, Strict: out.strict,
 		Content: r.content.entry, Compare: vercmp.Compare, Previous: previous, Policy: policy,
 	}, core.NewID)
 	if err := tx.SaveFindings(ctx, changes, self.Actor()); err != nil {
 		return err
+	}
+	if m.Kind != core.AccessWeb {
+		if err := tx.SaveInventory(ctx, m.ID, out.inventory); err != nil {
+			return err
+		}
 	}
 	if t.New, err = news(ctx, tx, m.ID, changes); err != nil {
 		return err
@@ -215,7 +225,7 @@ func news(ctx context.Context, tx core.Reader, machineID string, changes []core.
 		return n, nil
 	}
 	// SaveFindings has put new findings under the exceptions that fit them.
-	stored, err := tx.FindingsOfMachine(ctx, machineID)
+	stored, err := tx.FindingsOn(ctx, machineID, slices.Collect(maps.Keys(found)))
 	if err != nil {
 		return n, err
 	}

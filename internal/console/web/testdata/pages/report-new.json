@@ -3,15 +3,15 @@
   "choices": {
    "brands": [
     {
-     "created_at": "2026-12-25T11:52:44.741Z",
+     "created_at": "2026-12-25T13:40:15.768Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "z3bfb6pbadhoaftwokx2tnij4s",
+      "id": "4isjcem2tlnn7qqy5vbaazykv7",
       "kind": "user",
       "name": "anna"
      },
      "footer": "Internal",
-     "id": "n6mcivmpnoxw3pwkrzz4ts4kfi",
+     "id": "zgcqyrixi4yxna4mddjwju2js4",
      "name": "Fennmark"
     }
    ],
@@ -20,20 +20,20 @@
      "access": {
       "error_kind": "unreachable",
       "level": "none",
-      "since": "2026-12-25T11:52:44.374Z"
+      "since": "2026-12-25T13:40:15.552Z"
      },
-     "created_at": "2026-12-25T11:52:44.373Z",
+     "created_at": "2026-12-25T13:40:15.55Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "z3bfb6pbadhoaftwokx2tnij4s",
+      "id": "4isjcem2tlnn7qqy5vbaazykv7",
       "kind": "user",
       "name": "anna"
      },
-     "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+     "credential_id": "hojy25htkdn44zo7cexrtjomwt",
      "credential_name": "fleet",
      "enabled": true,
      "host_key": "none",
-     "id": "wrrk54x7tkizwlx667zs2gydzx",
+     "id": "xskcyoibjn2kc5hfrysczcc5kc",
      "importance": "normal",
      "internet": "unknown",
      "kind": "ssh",
@@ -47,25 +47,25 @@
      "access": {
       "error_kind": "host_key",
       "level": "none",
-      "since": "2026-12-25T11:52:43.81Z"
+      "since": "2026-12-25T13:40:15.032Z"
      },
-     "created_at": "2026-12-25T11:52:43.784Z",
+     "created_at": "2026-12-25T13:40:15.022Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "z3bfb6pbadhoaftwokx2tnij4s",
+      "id": "4isjcem2tlnn7qqy5vbaazykv7",
       "kind": "user",
       "name": "anna"
      },
-     "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+     "credential_id": "hojy25htkdn44zo7cexrtjomwt",
      "credential_name": "fleet",
      "enabled": true,
      "host_key": "approved",
-     "id": "pugmbsqxkbrkl3a6qbruhbicob",
+     "id": "67ifaucswcnke2hcojo22bvgs4",
      "importance": "high",
      "internet": "no",
      "kind": "ssh",
      "last_error": "The machine shows another host key than the approved one. It may have been reinstalled, or somebody is in between.",
-     "last_scan_at": "2026-12-25T11:52:43.81Z",
+     "last_scan_at": "2026-12-25T13:40:15.032Z",
      "name": "db-replica-03",
      "owner": "Data",
      "tags": [
@@ -84,7 +84,7 @@
        "sshd"
       ],
       "level": "reduced",
-      "since": "2026-12-25T11:52:42.834Z",
+      "since": "2026-12-25T13:40:14.277Z",
       "unknown": [
        "proc.sshd",
        "unit.ssh.service.active",
@@ -93,21 +93,21 @@
        "unit.sshd.socket.active"
       ]
      },
-     "created_at": "2026-12-25T11:52:42.757Z",
+     "created_at": "2026-12-25T13:40:14.237Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "z3bfb6pbadhoaftwokx2tnij4s",
+      "id": "4isjcem2tlnn7qqy5vbaazykv7",
       "kind": "user",
       "name": "anna"
      },
      "enabled": true,
      "host_key": "none",
-     "id": "xyc4x73jbarlatsojjgzyd5y7a",
+     "id": "z4maw2ez25rblbahnmkogqplwi",
      "importance": "normal",
      "internet": "yes",
      "kind": "rootfs",
-     "last_good_scan_at": "2026-12-25T11:52:43.965Z",
-     "last_scan_at": "2026-12-25T11:52:43.965Z",
+     "last_good_scan_at": "2026-12-25T13:40:15.16Z",
+     "last_scan_at": "2026-12-25T13:40:15.16Z",
      "name": "edge-01",
      "os": "Alpine Linux v3.19",
      "owner": "Platform",
@@ -115,7 +115,8 @@
       "linux",
       "web"
      ],
-     "target": "rootfs:/data/mounts/alpine319"
+     "target": "rootfs:/data/mounts/alpine319",
+     "version_state": "none"
     },
     {
      "access": {
@@ -126,27 +127,27 @@
        "kv"
       ],
       "level": "reduced",
-      "since": "2026-12-25T11:52:42.809Z",
+      "since": "2026-12-25T13:40:14.266Z",
       "unknown": [
        "listeners",
        "unit.cups-browsed.service.active"
       ]
      },
-     "created_at": "2026-12-25T11:52:42.749Z",
+     "created_at": "2026-12-25T13:40:14.229Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "z3bfb6pbadhoaftwokx2tnij4s",
+      "id": "4isjcem2tlnn7qqy5vbaazykv7",
       "kind": "user",
       "name": "anna"
      },
      "enabled": true,
      "host_key": "none",
-     "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+     "id": "xp44tw3cwppetphhhhcc7b3vnv",
      "importance": "high",
      "internet": "yes",
      "kind": "rootfs",
-     "last_good_scan_at": "2026-12-25T11:52:43.958Z",
-     "last_scan_at": "2026-12-25T11:52:43.958Z",
+     "last_good_scan_at": "2026-12-25T13:40:15.162Z",
+     "last_scan_at": "2026-12-25T13:40:15.162Z",
      "name": "web-01",
      "notes": "in the first rack",
      "os": "Debian GNU/Linux 12 (bookworm)",
@@ -156,7 +157,8 @@
       "production",
       "web"
      ],
-     "target": "rootfs:/data/mounts/debian12"
+     "target": "rootfs:/data/mounts/debian12",
+     "version_state": "full"
     }
    ],
    "owners": [
@@ -192,15 +194,15 @@
    ],
    "templates": [
     {
-     "created_at": "2026-12-25T11:52:44.759Z",
+     "created_at": "2026-12-25T13:40:15.779Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "z3bfb6pbadhoaftwokx2tnij4s",
+      "id": "4isjcem2tlnn7qqy5vbaazykv7",
       "kind": "user",
       "name": "anna"
      },
      "definition": {
-      "brand_id": "n6mcivmpnoxw3pwkrzz4ts4kfi",
+      "brand_id": "zgcqyrixi4yxna4mddjwju2js4",
       "formats": [
        "pdf",
        "csv"
@@ -209,9 +211,9 @@
       "title": "What to install",
       "type": "remediation"
      },
-     "id": "j5hnkudmhcneqtjomyu6d4uunt",
+     "id": "voussifqjeqv2bmcclqzoje7ip",
      "name": "Fixes for an owner",
-     "updated_at": "2026-12-25T11:52:44.776Z"
+     "updated_at": "2026-12-25T13:40:15.785Z"
     }
    ],
    "types": [
@@ -805,7 +807,7 @@
    ]
   },
   "form": {
-   "brand_id": "n6mcivmpnoxw3pwkrzz4ts4kfi",
+   "brand_id": "zgcqyrixi4yxna4mddjwju2js4",
    "columns": null,
    "covers": "all",
    "days": 0,
@@ -827,7 +829,7 @@
    "report_zone": "",
    "sections": null,
    "tags": null,
-   "template_id": "j5hnkudmhcneqtjomyu6d4uunt",
+   "template_id": "voussifqjeqv2bmcclqzoje7ip",
    "title": "What to install",
    "to": "",
    "to_scan": "",

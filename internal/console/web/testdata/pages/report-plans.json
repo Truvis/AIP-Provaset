@@ -3,21 +3,21 @@
   "destinations": [],
   "plans": [
    {
-    "after_schedule_id": "56owi6rqljfvcaayqppxql44iz",
+    "after_schedule_id": "cpj26i4f5o25flk6wkkvfcn4o5",
     "attach": false,
-    "created_at": "2026-12-25T11:52:44.795Z",
+    "created_at": "2026-12-25T13:40:15.797Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "destinations": [],
     "enabled": true,
-    "id": "nzubqwtsj63gyjzgko3egdzykj",
+    "id": "pxcbgqb7nezjolgqeocrvhc5pa",
     "name": "After the nightly scan",
     "only_changes": false,
-    "template_id": "j5hnkudmhcneqtjomyu6d4uunt"
+    "template_id": "voussifqjeqv2bmcclqzoje7ip"
    }
   ]
  },

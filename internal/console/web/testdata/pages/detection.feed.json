@@ -1,0 +1,175 @@
+{
+ "data": {
+  "counts": [
+   {
+    "kev": false,
+    "n": 1,
+    "priority": "medium",
+    "reviewed": false,
+    "state": "open",
+    "verdict": "exposed_by_version"
+   }
+  ],
+  "detection": null,
+  "findings": [
+   {
+    "approved_by": "Jane Example",
+    "basis": "unconditional",
+    "detection_id": "CVE-2099-0002",
+    "detection_sha256": "2e3b67b7e53410baaa159af14e07a30b90b74ccaadf1b96dc623ef2f624a1ba2",
+    "due_at": "2027-03-25T13:40:14.523Z",
+    "due_days": 90,
+    "due_rule": "Exposed by version",
+    "first_seen_at": "2026-12-25T13:40:14.266Z",
+    "fix": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "kind": "update",
+     "package": "openssl",
+     "release": "12"
+    },
+    "fixed_version": "3.0.13-1~deb12u1",
+    "id": "zlrpbfsu5g3nv5awvwg4a7ewph",
+    "installed_version": "3.0.11-1~deb12u2",
+    "kev": false,
+    "last_scan_id": "brebshzrfnotuhur44qtattheq",
+    "last_seen_at": "2026-12-25T13:40:15.162Z",
+    "machine": {
+     "id": "xp44tw3cwppetphhhhcc7b3vnv",
+     "name": "web-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T13:40:14.266Z",
+    "origin": "feed",
+    "owner": "Web",
+    "package": "libssl3",
+    "priority": "medium",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "medium",
+    "state": "open",
+    "tier": "T2",
+    "title": "Another example in openssl",
+    "verdict": "exposed",
+    "work": {
+     "state": "none"
+    }
+   }
+  ],
+  "platforms": [
+   {
+    "listed": true,
+    "machines": 1,
+    "open": 1,
+    "read_at": "2026-12-23T18:00:00Z",
+    "row": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "fixed": "3.0.13-1~deb12u1",
+     "id": "debian-12",
+     "package": "openssl",
+     "package_kind": "source",
+     "release": "12",
+     "source": {
+      "licence": "unstated",
+      "name": "debian-security-tracker",
+      "url": "https://security-tracker.debian.org/tracker/CVE-2099-0002"
+     },
+     "status": "fixed"
+    }
+   },
+   {
+    "listed": false,
+    "machines": 0,
+    "open": 0,
+    "read_at": "2026-12-20T00:00:00Z",
+    "row": {
+     "distro": "rhel",
+     "ecosystem": "",
+     "id": "",
+     "package": "",
+     "release": "9.2",
+     "source": {
+      "licence": "CC-BY-4.0",
+      "name": "redhat-csaf-vex",
+      "url": "https://access.redhat.com/security/cve/CVE-2099-0002"
+     },
+     "status": ""
+    }
+   },
+   {
+    "listed": false,
+    "machines": 0,
+    "open": 0,
+    "read_at": "2026-12-20T00:00:00Z",
+    "row": {
+     "distro": "rhel",
+     "ecosystem": "",
+     "id": "",
+     "package": "",
+     "release": "9",
+     "source": {
+      "licence": "CC-BY-4.0",
+      "name": "redhat-csaf-vex",
+      "url": "https://access.redhat.com/security/cve/CVE-2099-0002"
+     },
+     "status": ""
+    }
+   },
+   {
+    "listed": false,
+    "machines": 0,
+    "open": 0,
+    "read_at": "2026-12-23T12:00:00Z",
+    "row": {
+     "distro": "ubuntu",
+     "ecosystem": "",
+     "id": "",
+     "package": "",
+     "release": "22.04",
+     "source": {
+      "licence": "CC-BY-SA-4.0",
+      "name": "ubuntu-osv",
+      "url": "https://ubuntu.com/security/CVE-2099-0002"
+     },
+     "status": ""
+    }
+   }
+  ],
+  "references": [],
+  "row": {
+   "approved_by": "Jane Example",
+   "conditions": false,
+   "groups": [
+    "security"
+   ],
+   "id": "CVE-2099-0002",
+   "kev": false,
+   "mitigations": 0,
+   "open_findings": 1,
+   "origin": "feed",
+   "packages": [
+    "openssl"
+   ],
+   "platforms": [
+    "debian 12"
+   ],
+   "probe": false,
+   "products": [
+    "openssl"
+   ],
+   "reviewed": false,
+   "severity": "medium",
+   "tags": [],
+   "tier": "T2",
+   "title": "Another example in openssl",
+   "type": "version"
+  },
+  "severity": {
+   "label": "medium"
+  },
+  "tests": []
+ },
+ "page": "detection",
+ "title": "CVE-2099-0002"
+}

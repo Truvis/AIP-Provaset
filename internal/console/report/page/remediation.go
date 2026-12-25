@@ -191,7 +191,7 @@ func (b *builder) settings() Section {
 }
 
 func (b *builder) noFix() Section {
-	list, _ := b.byKind(core.FixNone, core.FixSubscription, core.FixUnknown, core.FixSetting)
+	list, _ := b.byKind(core.FixRelease, core.FixNone, core.FixSubscription, core.FixUnknown, core.FixSetting)
 	if len(list) == 0 {
 		return Section{Blocks: []Block{say("None. There is an update for every open finding.")}}
 	}
@@ -220,8 +220,12 @@ func (b *builder) noFix() Section {
 			if more := len(m.Detections) - 3; more > 0 {
 				what = append(what, quiet(" and "+num(more)+" more"))
 			}
-			why := map[core.FixKind]string{core.FixNone: "The vendor has no fixed version", core.FixSubscription: "The fix needs a subscription", core.FixSetting: "A setting ends the exposure"}[u.Fix.Kind]
-			if why == "" {
+			why := map[core.FixKind]string{core.FixNone: "The vendor has no fixed version", core.FixSubscription: "The fix needs a subscription", core.FixSetting: "A setting ends the exposure",
+				core.FixRelease: "This release gets no fixes any more"}[u.Fix.Kind]
+			switch {
+			case why == "" && u.Fix.Package != "":
+				why = "The vendor has not decided yet"
+			case why == "":
 				why = "Package or version not known"
 			}
 			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machineOS(m.Machine)...), cell(what...), words(why), number(m.Exposed)}})

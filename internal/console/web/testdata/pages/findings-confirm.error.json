@@ -4,10 +4,10 @@
    {
     "basis": "condition_met",
     "detection_id": "CVE-2024-6387",
-    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "detection_sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
     "due_at": "2027-04-01T23:59:59Z",
     "due_rule": "person",
-    "first_seen_at": "2026-12-25T11:52:42.809Z",
+    "first_seen_at": "2026-12-25T13:40:14.266Z",
     "fix": {
      "distro": "debian",
      "ecosystem": "deb",
@@ -16,17 +16,17 @@
      "release": "12"
     },
     "fixed_version": "1:9.2p1-2+deb12u3",
-    "id": "ucuoiw4hiepo6mosc462p5yd7f",
+    "id": "qahn5h6e75rffopzmcig34eumc",
     "installed_version": "1:9.2p1-2+deb12u2",
     "kev": false,
-    "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-    "last_seen_at": "2026-12-25T11:52:42.809Z",
+    "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+    "last_seen_at": "2026-12-25T13:40:14.266Z",
     "machine": {
-     "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+     "id": "xp44tw3cwppetphhhhcc7b3vnv",
      "name": "web-01"
     },
     "not_checked": false,
-    "opened_at": "2026-12-25T11:52:42.809Z",
+    "opened_at": "2026-12-25T13:40:14.266Z",
     "origin": "detection",
     "owner": "Data",
     "package": "openssh-server",
@@ -43,15 +43,15 @@
      "note": "waits for the window",
      "owner": "Data",
      "state": "none",
-     "state_at": "2026-12-25T11:52:43.024Z",
+     "state_at": "2026-12-25T13:40:14.427Z",
      "ticket_url": "https://tickets.example.com/1"
     }
    },
    {
     "basis": "exposure_unknown",
     "detection_id": "CVE-2024-6387",
-    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-    "first_seen_at": "2026-12-25T11:52:42.834Z",
+    "detection_sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
+    "first_seen_at": "2026-12-25T13:40:14.277Z",
     "fix": {
      "distro": "alpine",
      "ecosystem": "apk",
@@ -60,20 +60,20 @@
      "release": "3.19"
     },
     "fixed_version": "9.6_p1-r1",
-    "id": "xgqhiyyysgynsvqzcfktvqgrc2",
+    "id": "dy4gxgsqeew2tu53j6dxghkyqf",
     "installed_version": "9.6_p1-r0",
     "kev": false,
-    "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-    "last_seen_at": "2026-12-25T11:52:42.834Z",
+    "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+    "last_seen_at": "2026-12-25T13:40:14.277Z",
     "machine": {
-     "id": "xyc4x73jbarlatsojjgzyd5y7a",
+     "id": "z4maw2ez25rblbahnmkogqplwi",
      "name": "edge-01"
     },
     "missing_facts": [
      "proc.sshd"
     ],
     "not_checked": false,
-    "opened_at": "2026-12-25T11:52:42.834Z",
+    "opened_at": "2026-12-25T13:40:14.277Z",
     "origin": "detection",
     "owner": "Platform",
     "package": "openssh-server",
@@ -95,8 +95,8 @@
    "do": "due",
    "due": "tomorrow",
    "ids": [
-    "ucuoiw4hiepo6mosc462p5yd7f",
-    "xgqhiyyysgynsvqzcfktvqgrc2"
+    "qahn5h6e75rffopzmcig34eumc",
+    "dy4gxgsqeew2tu53j6dxghkyqf"
    ],
    "next": "/findings",
    "note": null,

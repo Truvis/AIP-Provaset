@@ -8,11 +8,11 @@
    "json"
   ],
   "report": {
-   "as_of": "2026-12-25T11:52:44.413Z",
+   "as_of": "2026-12-25T13:40:15.569Z",
    "content_version": 1,
-   "created_at": "2026-12-25T11:52:44.403Z",
-   "data_sha256": "b76fc30bd79ef02dedecfc3b15219221c3fb2800221f1ba43c4123734f52995b",
-   "data_size": 5697,
+   "created_at": "2026-12-25T13:40:15.566Z",
+   "data_sha256": "5acb2bdfa8ea57949cede4863b21ad048c6f4a89d6c163b47e6d1879d9b2e367",
+   "data_size": 8025,
    "definition": {
     "formats": [
      "pdf",
@@ -21,42 +21,42 @@
     "page_size": "a4",
     "scope": {
      "machine_ids": [
-      "rfn7vdlyn2rnj5titx4dx3ityy"
+      "xp44tw3cwppetphhhhcc7b3vnv"
      ]
     },
     "title": "Machine web-01",
     "type": "technical",
     "zone": "UTC"
    },
-   "expires_at": "2028-01-29T11:52:44.403Z",
+   "expires_at": "2028-01-29T13:40:15.566Z",
    "files": [
     {
      "format": "html",
-     "made_at": "2026-12-25T11:52:44.535Z",
-     "name": "report-R-Y2XRIXFL-technical-2026-12-25.html",
-     "renderer": "Provaset 0.1.0",
-     "rows": 1,
-     "sha256": "5256b61307646269e4a884f45ab3f44e2e31749729816a37a6ce8b14f80ca285",
-     "size": 115226,
-     "total_rows": 1
+     "made_at": "2026-12-25T13:40:15.639Z",
+     "name": "report-R-E332WVLA-technical-2026-12-25.html",
+     "renderer": "Provaset 0.2.0",
+     "rows": 4,
+     "sha256": "001ea7cbc087fb5ec1e78c90c461ecf6b8c4dfdc50b62d9a62468cbd30115813",
+     "size": 118415,
+     "total_rows": 4
     },
     {
      "format": "pdf",
-     "made_at": "2026-12-25T11:52:44.428Z",
-     "name": "report-R-Y2XRIXFL-technical-2026-12-25.pdf",
-     "renderer": "Provaset 0.1.0",
-     "rows": 1,
-     "sha256": "199f40b7d62a4fe760bcf74f365d78615ef3e764f0c6b1503541f17729841ead",
-     "size": 52030,
-     "total_rows": 1
+     "made_at": "2026-12-25T13:40:15.575Z",
+     "name": "report-R-E332WVLA-technical-2026-12-25.pdf",
+     "renderer": "Provaset 0.2.0",
+     "rows": 4,
+     "sha256": "c6838df4f85a4d728c15efae5e4937a359948157cd989a8c3aed0cac2e3cde9c",
+     "size": 56984,
+     "total_rows": 4
     }
    ],
-   "finished_at": "2026-12-25T11:52:44.54Z",
-   "id": "y2xrixfln66imeuhpdozghm2rf",
+   "finished_at": "2026-12-25T13:40:15.642Z",
+   "id": "e332wvlanqe27v5pvxhureg4kr",
    "keep": false,
    "requested_by": {
     "display_name": "Anna Example",
-    "id": "z3bfb6pbadhoaftwokx2tnij4s",
+    "id": "4isjcem2tlnn7qqy5vbaazykv7",
     "kind": "user",
     "name": "anna"
    },

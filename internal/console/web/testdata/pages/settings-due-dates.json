@@ -13,11 +13,11 @@
    ],
    "set_by": {
     "display_name": "Anna Example",
-    "id": "z3bfb6pbadhoaftwokx2tnij4s",
+    "id": "4isjcem2tlnn7qqy5vbaazykv7",
     "kind": "user",
     "name": "anna"
    },
-   "valid_from": "2026-12-25T11:52:43.157Z",
+   "valid_from": "2026-12-25T13:40:14.523Z",
    "version": 2
   },
   "custom": true,
@@ -53,11 +53,11 @@
     ],
     "set_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "valid_from": "2026-12-25T11:52:43.157Z",
+    "valid_from": "2026-12-25T13:40:14.523Z",
     "version": 2
    },
    {
@@ -88,11 +88,11 @@
     ],
     "set_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "valid_from": "2026-12-25T11:52:43.149Z",
+    "valid_from": "2026-12-25T13:40:14.516Z",
     "version": 1
    }
   ]

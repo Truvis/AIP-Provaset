@@ -7,7 +7,8 @@
    "The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.",
    "The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.",
    "`origin` is `model` wherever the vendor did not name the observable.",
-   "No `kv` request targets a file that stores secrets as values.",
+   "No `kv` request targets a file that stores secrets as values, or one with sections or repeated keys.",
+   "Every default given to `setting` and `setting_on` is the default of the packaged version, with its source.",
    "The exposure condition does not rest on runtime state alone.",
    "The tests cover every mitigation and every way a key can be absent, and each expected verdict is the one you would defend to a customer.",
    "Tier is `T3` or `T2` unless lab fixtures exist and are listed. `may_lower` is false unless a named approver has signed off on a `T1` validation.",
@@ -266,6 +267,18 @@
     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
    },
    "summary": "ssh in OpenSSH 6.8p1 to 9.9p1 mishandles an error while checking a host key, so an on-path attacker can impersonate a server when the client has VerifyHostKeyDNS set to yes or ask. The option is off by default. The precondition is a client setting that is mostly outside the fact catalogue, so the usual verdict for an affected package is affected_exposure_unknown.",
+   "taxonomy": {
+    "products": [
+     "openssh"
+    ],
+    "subsystems": [
+     "openssh/client"
+    ],
+    "tags": [
+     "impersonation"
+    ],
+    "type": "configuration"
+   },
    "tests": [
     {
      "expect": {
@@ -720,7 +733,7 @@
    "comment": "",
    "decision": "",
    "notes": null,
-   "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+   "sha256": "672823921651f3453dae5ea2eeeaa817bd3601c92f2225360541cc7d3a95de7c",
    "yes": null
   },
   "item": {
@@ -728,9 +741,9 @@
    "detection_id": "CVE-2025-26465",
    "issues": [],
    "model_conditions": 0,
-   "modified_at": "2026-12-25T11:52:42.070704206Z",
+   "modified_at": "2026-12-25T13:40:13.658405959Z",
    "ready": true,
-   "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+   "sha256": "672823921651f3453dae5ea2eeeaa817bd3601c92f2225360541cc7d3a95de7c",
    "tests_passed": 9,
    "tests_total": 9,
    "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled"
@@ -740,20 +753,20 @@
     "access": {
      "error_kind": "unreachable",
      "level": "none",
-     "since": "2026-12-25T11:52:44.374Z"
+     "since": "2026-12-25T13:40:15.552Z"
     },
-    "created_at": "2026-12-25T11:52:44.373Z",
+    "created_at": "2026-12-25T13:40:15.55Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+    "credential_id": "hojy25htkdn44zo7cexrtjomwt",
     "credential_name": "fleet",
     "enabled": true,
     "host_key": "none",
-    "id": "wrrk54x7tkizwlx667zs2gydzx",
+    "id": "xskcyoibjn2kc5hfrysczcc5kc",
     "importance": "normal",
     "internet": "unknown",
     "kind": "ssh",
@@ -767,25 +780,25 @@
     "access": {
      "error_kind": "host_key",
      "level": "none",
-     "since": "2026-12-25T11:52:43.81Z"
+     "since": "2026-12-25T13:40:15.032Z"
     },
-    "created_at": "2026-12-25T11:52:43.784Z",
+    "created_at": "2026-12-25T13:40:15.022Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+    "credential_id": "hojy25htkdn44zo7cexrtjomwt",
     "credential_name": "fleet",
     "enabled": true,
     "host_key": "approved",
-    "id": "pugmbsqxkbrkl3a6qbruhbicob",
+    "id": "67ifaucswcnke2hcojo22bvgs4",
     "importance": "high",
     "internet": "no",
     "kind": "ssh",
     "last_error": "The machine shows another host key than the approved one. It may have been reinstalled, or somebody is in between.",
-    "last_scan_at": "2026-12-25T11:52:43.81Z",
+    "last_scan_at": "2026-12-25T13:40:15.032Z",
     "name": "db-replica-03",
     "owner": "Data",
     "tags": [
@@ -804,7 +817,7 @@
       "sshd"
      ],
      "level": "reduced",
-     "since": "2026-12-25T11:52:42.834Z",
+     "since": "2026-12-25T13:40:14.277Z",
      "unknown": [
       "proc.sshd",
       "unit.ssh.service.active",
@@ -813,21 +826,21 @@
       "unit.sshd.socket.active"
      ]
     },
-    "created_at": "2026-12-25T11:52:42.757Z",
+    "created_at": "2026-12-25T13:40:14.237Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "xyc4x73jbarlatsojjgzyd5y7a",
+    "id": "z4maw2ez25rblbahnmkogqplwi",
     "importance": "normal",
     "internet": "yes",
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:52:43.965Z",
-    "last_scan_at": "2026-12-25T11:52:43.965Z",
+    "last_good_scan_at": "2026-12-25T13:40:15.16Z",
+    "last_scan_at": "2026-12-25T13:40:15.16Z",
     "name": "edge-01",
     "os": "Alpine Linux v3.19",
     "owner": "Platform",
@@ -835,7 +848,8 @@
      "linux",
      "web"
     ],
-    "target": "rootfs:/data/mounts/alpine319"
+    "target": "rootfs:/data/mounts/alpine319",
+    "version_state": "none"
    },
    {
     "access": {
@@ -846,27 +860,27 @@
       "kv"
      ],
      "level": "reduced",
-     "since": "2026-12-25T11:52:42.809Z",
+     "since": "2026-12-25T13:40:14.266Z",
      "unknown": [
       "listeners",
       "unit.cups-browsed.service.active"
      ]
     },
-    "created_at": "2026-12-25T11:52:42.749Z",
+    "created_at": "2026-12-25T13:40:14.229Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+    "id": "xp44tw3cwppetphhhhcc7b3vnv",
     "importance": "high",
     "internet": "yes",
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:52:43.958Z",
-    "last_scan_at": "2026-12-25T11:52:43.958Z",
+    "last_good_scan_at": "2026-12-25T13:40:15.162Z",
+    "last_scan_at": "2026-12-25T13:40:15.162Z",
     "name": "web-01",
     "notes": "in the first rack",
     "os": "Debian GNU/Linux 12 (bookworm)",
@@ -876,7 +890,8 @@
      "production",
      "web"
     ],
-    "target": "rootfs:/data/mounts/debian12"
+    "target": "rootfs:/data/mounts/debian12",
+    "version_state": "full"
    }
   ],
   "problems": {},
@@ -884,6 +899,15 @@
   "tests": [
    {
     "got": {
+     "affected": [
+      {
+       "ecosystem": "deb",
+       "fixed_version": "1:9.2p1-2+deb12u5",
+       "installed_version": "1:9.2p1-2+deb12u4",
+       "package": "openssh-client",
+       "source": "openssh"
+      }
+     ],
      "basis": "condition_met",
      "confidence": "local",
      "evidence": [
@@ -922,6 +946,7 @@
      "id": "CVE-2025-26465",
      "installed_version": "1:9.2p1-2+deb12u4",
      "kev": false,
+     "kind": "detection",
      "matched_row": {
       "distro": "debian",
       "ecosystem": "deb",
@@ -981,6 +1006,15 @@
    },
    {
     "got": {
+     "affected": [
+      {
+       "ecosystem": "deb",
+       "fixed_version": "1:9.2p1-2+deb12u5",
+       "installed_version": "1:9.2p1-2+deb12u4",
+       "package": "openssh-client",
+       "source": "openssh"
+      }
+     ],
      "basis": "condition_met",
      "confidence": "local",
      "evidence": [
@@ -1019,6 +1053,7 @@
      "id": "CVE-2025-26465",
      "installed_version": "1:9.2p1-2+deb12u4",
      "kev": false,
+     "kind": "detection",
      "matched_row": {
       "distro": "debian",
       "ecosystem": "deb",
@@ -1078,6 +1113,15 @@
    },
    {
     "got": {
+     "affected": [
+      {
+       "ecosystem": "deb",
+       "fixed_version": "1:9.2p1-2+deb12u5",
+       "installed_version": "1:9.2p1-2+deb12u4",
+       "package": "openssh-client",
+       "source": "openssh"
+      }
+     ],
      "basis": "exposure_unknown",
      "confidence": "local",
      "evidence": [
@@ -1114,6 +1158,7 @@
      "id": "CVE-2025-26465",
      "installed_version": "1:9.2p1-2+deb12u4",
      "kev": false,
+     "kind": "detection",
      "matched_row": {
       "distro": "debian",
       "ecosystem": "deb",
@@ -1178,6 +1223,15 @@
    },
    {
     "got": {
+     "affected": [
+      {
+       "ecosystem": "deb",
+       "fixed_version": "1:9.2p1-2+deb12u5",
+       "installed_version": "1:9.2p1-2+deb12u4",
+       "package": "openssh-client",
+       "source": "openssh"
+      }
+     ],
      "basis": "exposure_unknown",
      "confidence": "local",
      "evidence": [
@@ -1216,6 +1270,7 @@
      "id": "CVE-2025-26465",
      "installed_version": "1:9.2p1-2+deb12u4",
      "kev": false,
+     "kind": "detection",
      "matched_row": {
       "distro": "debian",
       "ecosystem": "deb",
@@ -1304,6 +1359,7 @@
      "id": "CVE-2025-26465",
      "installed_version": "1:9.2p1-2+deb12u5",
      "kev": false,
+     "kind": "detection",
      "matched_row": {
       "distro": "debian",
       "ecosystem": "deb",
@@ -1363,6 +1419,15 @@
    },
    {
     "got": {
+     "affected": [
+      {
+       "ecosystem": "rpm",
+       "fixed_version": "8.7p1-45.el9",
+       "installed_version": "8.7p1-43.el9",
+       "package": "openssh",
+       "source": "openssh"
+      }
+     ],
      "basis": "precondition_false",
      "confidence": "local",
      "evidence": [
@@ -1399,6 +1464,7 @@
      "id": "CVE-2025-26465",
      "installed_version": "8.7p1-43.el9",
      "kev": false,
+     "kind": "detection",
      "lowering": "not lowered: tier T3 content may not lower priority",
      "matched_row": {
       "distro": "rhel",
@@ -1459,6 +1525,15 @@
    },
    {
     "got": {
+     "affected": [
+      {
+       "ecosystem": "deb",
+       "fixed_version": "1:9.2p1-2+deb12u5",
+       "installed_version": "1:9.2p1-2+deb12u4",
+       "package": "openssh-client",
+       "source": "openssh"
+      }
+     ],
      "basis": "exposure_unknown",
      "confidence": "local",
      "evidence": [
@@ -1491,6 +1566,7 @@
      "id": "CVE-2025-26465",
      "installed_version": "1:9.2p1-2+deb12u4",
      "kev": false,
+     "kind": "detection",
      "matched_row": {
       "distro": "debian",
       "ecosystem": "deb",
@@ -1582,6 +1658,7 @@
      "id": "CVE-2025-26465",
      "installed_version": "8.7p1-38.el9_4.5",
      "kev": false,
+     "kind": "detection",
      "matched_row": {
       "distro": "rhel",
       "ecosystem": "rpm",
@@ -1646,6 +1723,7 @@
      "evidence": [],
      "id": "CVE-2025-26465",
      "kev": false,
+     "kind": "detection",
      "missing_facts": [],
      "priority": "medium",
      "references": [

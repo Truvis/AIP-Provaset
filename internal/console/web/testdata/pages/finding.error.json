@@ -466,6 +466,18 @@
     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
    },
    "summary": "sshd in Portable OpenSSH 8.5p1 to 9.7p1 handles a signal unsafely when a client does not authenticate within LoginGraceTime. An unauthenticated remote attacker who wins the race may run code as root. Upstream showed exploitation on 32-bit Linux with glibc and has not examined other C libraries; Alpine shipped the fix as well, so its rows are included.",
+   "taxonomy": {
+    "products": [
+     "openssh"
+    ],
+    "subsystems": [
+     "openssh/server"
+    ],
+    "tags": [
+     "code-execution"
+    ],
+    "type": "configuration"
+   },
    "tests": [
     {
      "expect": {
@@ -1403,8 +1415,8 @@
   "finding": {
    "basis": "condition_met",
    "detection_id": "CVE-2024-6387",
-   "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-   "first_seen_at": "2026-12-25T11:52:42.809Z",
+   "detection_sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
+   "first_seen_at": "2026-12-25T13:40:14.266Z",
    "fix": {
     "distro": "debian",
     "ecosystem": "deb",
@@ -1413,17 +1425,17 @@
     "release": "12"
    },
    "fixed_version": "1:9.2p1-2+deb12u3",
-   "id": "ucuoiw4hiepo6mosc462p5yd7f",
+   "id": "qahn5h6e75rffopzmcig34eumc",
    "installed_version": "1:9.2p1-2+deb12u2",
    "kev": false,
-   "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-   "last_seen_at": "2026-12-25T11:52:42.809Z",
+   "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+   "last_seen_at": "2026-12-25T13:40:14.266Z",
    "machine": {
-    "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+    "id": "xp44tw3cwppetphhhhcc7b3vnv",
     "name": "web-01"
    },
    "not_checked": false,
-   "opened_at": "2026-12-25T11:52:42.809Z",
+   "opened_at": "2026-12-25T13:40:14.266Z",
    "origin": "detection",
    "owner": "Platform",
    "package": "openssh-server",
@@ -1458,14 +1470,17 @@
      "state": "open",
      "verdict": "exposed"
     },
-    "at": "2026-12-25T11:52:42.809Z",
+    "at": "2026-12-25T13:40:14.266Z",
     "cause": "machine",
     "content_version": 1,
-    "finding_id": "ucuoiw4hiepo6mosc462p5yd7f",
+    "finding_id": "qahn5h6e75rffopzmcig34eumc",
     "kind": "opened",
     "reason": "first_scan",
-    "scan_id": "yvldtrg7it6lu7hrydlb4osrya"
+    "scan_id": "s4fcrcrj3sexbworh5pr2ue2pr"
    }
+  ],
+  "installed": [
+   "openssh-server"
   ],
   "machine": {
    "access": {
@@ -1477,7 +1492,7 @@
      "kv"
     ],
     "level": "reduced",
-    "since": "2026-12-25T11:52:42.809Z",
+    "since": "2026-12-25T13:40:14.266Z",
     "unknown": [
      "listeners",
      "proc.sshd",
@@ -1488,28 +1503,43 @@
      "unit.sshd.socket.active"
     ]
    },
-   "created_at": "2026-12-25T11:52:42.749Z",
+   "created_at": "2026-12-25T13:40:14.229Z",
    "created_by": {
     "display_name": "Anna Example",
-    "id": "z3bfb6pbadhoaftwokx2tnij4s",
+    "id": "4isjcem2tlnn7qqy5vbaazykv7",
     "kind": "user",
     "name": "anna"
    },
    "enabled": true,
    "host_key": "none",
-   "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+   "id": "xp44tw3cwppetphhhhcc7b3vnv",
    "importance": "normal",
    "internet": "yes",
    "kind": "rootfs",
-   "last_good_scan_at": "2026-12-25T11:52:42.809Z",
-   "last_scan_at": "2026-12-25T11:52:42.809Z",
+   "last_good_scan_at": "2026-12-25T13:40:14.266Z",
+   "last_scan_at": "2026-12-25T13:40:14.266Z",
    "name": "web-01",
    "os": "Debian GNU/Linux 12 (bookworm)",
    "owner": "Platform",
    "tags": [
     "web"
    ],
-   "target": "rootfs:/data/mounts/debian12"
+   "target": "rootfs:/data/mounts/debian12",
+   "version_check": {
+    "files": [
+     "rows/debian-12.jsonl.gz"
+    ],
+    "not_checked": [],
+    "not_checked_n": 0,
+    "packages": 9,
+    "platform": "debian 12",
+    "read_at": "2026-12-23T18:00:00Z",
+    "reasons": [],
+    "state": "full",
+    "undetermined": 0,
+    "without_row": 1
+   },
+   "version_state": "full"
   },
   "neighbours": {},
   "owners": [
@@ -1523,6 +1553,15 @@
    "message": "Write the day as year, month and day, for example 2026-12-25."
   },
   "result": {
+   "affected": [
+    {
+     "ecosystem": "deb",
+     "fixed_version": "1:9.2p1-2+deb12u3",
+     "installed_version": "1:9.2p1-2+deb12u2",
+     "package": "openssh-server",
+     "source": "openssh"
+    }
+   ],
    "basis": "condition_met",
    "confidence": "local",
    "evidence": [
@@ -1567,6 +1606,7 @@
    "id": "CVE-2024-6387",
    "installed_version": "1:9.2p1-2+deb12u2",
    "kev": false,
+   "kind": "detection",
    "matched_row": {
     "distro": "debian",
     "ecosystem": "deb",

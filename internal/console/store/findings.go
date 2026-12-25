@@ -1117,3 +1117,11 @@ type prefixed struct {
 }
 
 func (p prefixed) Scan(dest ...any) error { return p.row.Scan(append(p.dest, dest...)...) }
+
+// followed reads some columns behind those that the wrapped function reads.
+type followed struct {
+	row  scanner
+	dest []any
+}
+
+func (p followed) Scan(dest ...any) error { return p.row.Scan(append(dest, p.dest...)...) }

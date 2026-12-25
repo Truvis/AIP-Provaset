@@ -83,14 +83,16 @@ func (s *DashboardService) Overview(ctx context.Context, p Principal) (Overview,
 	})
 }
 
-// issues lists machines without a current answer: those whose last scan
-// failed first, then those that were never scanned.
+// issues lists machines without a full answer: those whose last scan failed
+// first, then those that were never scanned, then those whose system has no
+// version data or no support any more.
 func issues(ctx context.Context, r Reader) ([]MachineIssue, error) {
 	out := []MachineIssue{}
 	yes := true
 	seen := map[string]bool{}
-	for _, problem := range []MachineProblem{ProblemLastFailed, ProblemNeverScanned} {
-		list, err := r.Machines(ctx, MachineFilter{Enabled: &yes, Problem: problem}, SortMachineName, Ascending, Page{Limit: overviewIssues})
+	for _, f := range []MachineFilter{{Problem: ProblemLastFailed}, {Problem: ProblemNeverScanned}, {Versions: VersionNone}, {Unsupported: &yes}} {
+		f.Enabled = &yes
+		list, err := r.Machines(ctx, f, SortMachineName, Ascending, Page{Limit: overviewIssues})
 		if err != nil {
 			return nil, err
 		}
@@ -118,6 +120,10 @@ func issueReason(m Machine) string {
 		return "No key was chosen yet"
 	case m.Kind == AccessSSH && m.HostKey != HostKeyApproved:
 		return "The host key is not approved yet"
+	case m.VersionState == VersionNone:
+		return "The content has no version data for its system"
+	case m.EndOfSupport != "":
+		return "Its release has had no security fixes since " + m.EndOfSupport
 	}
 	return "It was not scanned yet"
 }
@@ -174,10 +180,13 @@ func filterCounts(ctx context.Context, r Reader, p Principal) ([]FilterCount, er
 // clean decides whether a page may show the green state. Everything that is
 // not known counts against it: a machine that was never scanned, whose last
 // scan failed or is old, that is read less well than before or waits for a
-// host key, and content that is stale, missing or not complete.
+// host key, whose packages were not all compared with version data or whose
+// release gets no fixes any more, and content that is stale, missing or not
+// complete.
 func clean(ctx context.Context, r Reader, o Overview, now time.Time) (bool, error) {
 	m := o.Machines
-	if m.Enabled == 0 || m.NeverScanned > 0 || m.LastFailed > 0 || m.HostKeyPending > 0 || m.HostKeyChanged > 0 || m.ReadLess > 0 {
+	if m.Enabled == 0 || m.NeverScanned > 0 || m.LastFailed > 0 || m.HostKeyPending > 0 || m.HostKeyChanged > 0 || m.ReadLess > 0 ||
+		m.NoVersionData > 0 || m.PartVersionData > 0 || m.Unsupported > 0 {
 		return false, nil
 	}
 	if !o.Content.Active || o.Content.Info.Stale || o.Content.Refused || len(o.Content.Info.DetectionsSkipped) > 0 {

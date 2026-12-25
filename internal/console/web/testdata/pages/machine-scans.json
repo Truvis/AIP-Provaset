@@ -9,34 +9,49 @@
      "kv"
     ],
     "level": "reduced",
-    "since": "2026-12-25T11:52:42.809Z",
+    "since": "2026-12-25T13:40:14.266Z",
     "unknown": [
      "listeners",
      "unit.cups-browsed.service.active"
     ]
    },
-   "created_at": "2026-12-25T11:52:42.749Z",
+   "created_at": "2026-12-25T13:40:14.229Z",
    "created_by": {
     "display_name": "Anna Example",
-    "id": "z3bfb6pbadhoaftwokx2tnij4s",
+    "id": "4isjcem2tlnn7qqy5vbaazykv7",
     "kind": "user",
     "name": "anna"
    },
    "enabled": true,
    "host_key": "none",
-   "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+   "id": "xp44tw3cwppetphhhhcc7b3vnv",
    "importance": "normal",
    "internet": "yes",
    "kind": "rootfs",
-   "last_good_scan_at": "2026-12-25T11:52:43.166Z",
-   "last_scan_at": "2026-12-25T11:52:43.166Z",
+   "last_good_scan_at": "2026-12-25T13:40:14.532Z",
+   "last_scan_at": "2026-12-25T13:40:14.532Z",
    "name": "web-01",
    "os": "Debian GNU/Linux 12 (bookworm)",
    "owner": "Platform",
    "tags": [
     "web"
    ],
-   "target": "rootfs:/data/mounts/debian12"
+   "target": "rootfs:/data/mounts/debian12",
+   "version_check": {
+    "files": [
+     "rows/debian-12.jsonl.gz"
+    ],
+    "not_checked": [],
+    "not_checked_n": 0,
+    "packages": 9,
+    "platform": "debian 12",
+    "read_at": "2026-12-23T18:00:00Z",
+    "reasons": [],
+    "state": "full",
+    "undetermined": 0,
+    "without_row": 1
+   },
+   "version_state": "full"
   },
   "scans": [
    {
@@ -46,17 +61,17 @@
     "counts": {
      "affected_exposure_unknown": 0,
      "affected_not_exposed": 0,
-     "exposed": 1,
-     "not_affected": 5,
+     "exposed": 4,
+     "not_affected": 7,
      "not_applicable": 1,
      "potential": 0,
      "version_unknown": 0
     },
-    "created_at": "2026-12-25T11:52:43.161Z",
-    "exposed_by_version": 0,
-    "finished_at": "2026-12-25T11:52:43.173Z",
+    "created_at": "2026-12-25T13:40:14.526Z",
+    "exposed_by_version": 3,
+    "finished_at": "2026-12-25T13:40:14.537Z",
     "has_report": true,
-    "id": "z47w2eldbga64dnjf6cllwhwfb",
+    "id": "cgermfaqk7e4lvnskcq2faew6o",
     "kind": "scan",
     "machines": 1,
     "machines_failed": 0,
@@ -65,11 +80,11 @@
     "new_known_exploited": 0,
     "requested_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "started_at": "2026-12-25T11:52:43.162Z",
+    "started_at": "2026-12-25T13:40:14.528Z",
     "state": "completed",
     "strict": false,
     "trigger": "manual"
@@ -81,17 +96,17 @@
     "counts": {
      "affected_exposure_unknown": 1,
      "affected_not_exposed": 1,
-     "exposed": 2,
-     "not_affected": 5,
+     "exposed": 5,
+     "not_affected": 7,
      "not_applicable": 6,
      "potential": 0,
      "version_unknown": 6
     },
-    "created_at": "2026-12-25T11:52:42.79Z",
-    "exposed_by_version": 0,
-    "finished_at": "2026-12-25T11:52:42.873Z",
+    "created_at": "2026-12-25T13:40:14.253Z",
+    "exposed_by_version": 3,
+    "finished_at": "2026-12-25T13:40:14.291Z",
     "has_report": true,
-    "id": "yvldtrg7it6lu7hrydlb4osrya",
+    "id": "s4fcrcrj3sexbworh5pr2ue2pr",
     "kind": "scan",
     "machines": 3,
     "machines_failed": 0,
@@ -100,11 +115,11 @@
     "new_known_exploited": 1,
     "requested_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "started_at": "2026-12-25T11:52:42.796Z",
+    "started_at": "2026-12-25T13:40:14.254Z",
     "state": "completed",
     "strict": false,
     "trigger": "manual"

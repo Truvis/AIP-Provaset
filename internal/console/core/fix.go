@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/base64"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,14 +22,18 @@ const (
 	FixSetting FixKind = "setting"
 	// FixNone: affected, and the vendor has no fixed version.
 	FixNone FixKind = "no_fix"
-	// FixUnknown: the finding names no package of a version row. That is so
-	// for banners of web servers and for platforms without rows.
+	// FixRelease: the distribution publishes no fixes for the release any
+	// more. Only another release ends the finding.
+	FixRelease FixKind = "release"
+	// FixUnknown: nobody can say yet. That is so for banners of web servers,
+	// for platforms without rows, and for flaws about which a feed has no
+	// answer. Only the last kind names a package.
 	FixUnknown FixKind = "unknown"
 )
 
 // FixKinds returns every kind in the order a page lists them.
 func FixKinds() []FixKind {
-	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixNone, FixUnknown}
+	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRelease, FixNone, FixUnknown}
 }
 
 // Fix names what ends a finding: a package of a distribution release. Findings
@@ -43,24 +48,81 @@ type Fix struct {
 	Package string `json:"package,omitempty"`
 }
 
-// FixOf reads the Fix from a scanner result. setting says that the detection
-// names a setting that ends the exposure.
-//
-// No version row can say today that a fix needs a subscription. FixSubscription
-// is here for the day it can.
-func FixOf(f *model.Finding, setting bool) Fix {
-	if f == nil || f.MatchedRow == nil {
-		return Fix{Kind: FixUnknown}
+// Kernel reports whether the update is one of the kernel, which counts only
+// after a restart.
+func (f Fix) Kernel() bool {
+	switch f.Ecosystem {
+	case model.EcosystemDeb:
+		return f.Package == "linux" || strings.HasPrefix(f.Package, "linux-")
+	case model.EcosystemRPM:
+		return strings.HasPrefix(f.Package, "kernel")
+	case model.EcosystemAPK:
+		return strings.HasPrefix(f.Package, "linux-")
 	}
+	return false
+}
+
+// FixOf reads the Fix from a scanner result: the first value of EndOf.
+func FixOf(f *model.Finding, setting bool) Fix {
+	fix, _, _, _ := EndOf(f, setting)
+	return fix
+}
+
+// EndOf reads from a scanner result what ends the finding, with the installed
+// package that it is about, its version and the fixed one. setting says that
+// the detection names a setting that ends the exposure.
+//
+// One flaw can sit in several packages, and the finding stays until the last
+// one is fixed. So the package that is hardest to fix stands for it: one
+// without a fix before one whose fix needs a subscription, and that before an
+// ordinary update. Otherwise the list of updates would promise to close
+// findings that it does not close. When two ordinary updates are needed, the
+// first one stands for the finding, and after it the second.
+func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed string) {
+	if f == nil {
+		return Fix{Kind: FixUnknown}, "", "", ""
+	}
+	pkg, installed, fixed = f.Package, f.InstalledVersion, f.FixedVersion
 	row := f.MatchedRow
-	fix := Fix{Kind: FixNone, Ecosystem: row.Ecosystem, Distro: row.Distro, Release: row.Release, Package: row.Package}
-	switch {
-	case row.Fixed != "":
+	if row == nil {
+		fix.Kind = FixUnknown
+		if f.Origin != nil && f.Origin.Row != nil {
+			row = f.Origin.Row
+			fix = Fix{Kind: FixUnknown, Ecosystem: row.Ecosystem, Distro: row.Distro, Release: row.Release, Package: row.Package}
+		}
+		if f.Kind == model.FindingPlatform {
+			fix.Kind = FixRelease
+		}
+		return fix, pkg, installed, fixed
+	}
+	fix = Fix{Kind: FixNone, Ecosystem: row.Ecosystem, Distro: row.Distro, Release: row.Release, Package: row.Package}
+	if row.Fixed != "" {
 		fix.Kind = FixUpdate
-	case setting:
+	}
+	hard := func(k FixKind) int { return slices.Index([]FixKind{FixUpdate, FixSubscription, FixNone}, k) }
+	for i, a := range f.Affected {
+		kind := FixUpdate
+		switch {
+		case a.FixedVersion == "":
+			kind = FixNone
+		case a.Subscription != "":
+			kind = FixSubscription
+		}
+		switch {
+		case i == 0:
+			fix.Kind = kind
+		case hard(kind) > hard(fix.Kind):
+			fix.Kind, fix.Package = kind, a.Source
+			if a.Ecosystem != "" {
+				fix.Ecosystem = a.Ecosystem
+			}
+			pkg, installed, fixed = a.Package, a.InstalledVersion, a.FixedVersion
+		}
+	}
+	if fix.Kind == FixNone && setting {
 		fix.Kind = FixSetting
 	}
-	return fix
+	return fix, pkg, installed, fixed
 }
 
 // Key identifies the group in a URL.
@@ -120,7 +182,15 @@ type FixGroup struct {
 	Priority   model.Level `json:"priority"`
 	// DueAt is the earliest target date in the group.
 	DueAt time.Time `json:"due_at,omitzero"`
+	// Installed are the installed binary packages that are built from Package
+	// on its machines, for the command that updates them. Only Findings.Fix
+	// sets it. Empty when it is not known, and no command is then shown.
+	Installed []string `json:"installed,omitempty"`
 }
+
+// Platform is the release that a fix is for, "debian 12". It is "" for a
+// product that no distribution ships and for a finding without a version row.
+func (f Fix) Platform() string { return strings.TrimSpace(f.Distro + " " + f.Release) }
 
 // Highest returns the version that ends every finding of a group. ok is false
 // when two of the versions cannot be compared.

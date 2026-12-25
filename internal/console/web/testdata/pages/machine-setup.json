@@ -2,51 +2,51 @@
  "data": {
   "credentials": [
    {
-    "created_at": "2026-12-25T11:52:42.623Z",
+    "created_at": "2026-12-25T13:40:14.122Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "fingerprint": "SHA256:02HKxmmc3A4HBDsV4O1gepBZH21gBqSbQJPSoPg6HQc",
+    "fingerprint": "SHA256:gbzwtDw2cHjqJJIX9g0ik6M7PdgDzGJ/TSFpqYtYWs4",
     "generated": true,
     "has_passphrase": false,
-    "id": "lqrxeubcuc5fwrbqap3obyoyqw",
+    "id": "hojy25htkdn44zo7cexrtjomwt",
     "kind": "ssh_key",
     "machines": 1,
     "name": "fleet",
-    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILxA2CthRw+m27kW7gV+ZrHFn1W+DbyWbdZUBbnzniKE provaset-fleet"
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2y1R7TFWeEudNgXL3Up85AZAGHgZCCYANXkmbWB/o+ provaset-fleet"
    }
   ],
   "findings": [],
   "host_keys": [
    {
     "compared": {
-     "at": "2026-12-25T11:52:42.669502123Z",
+     "at": "2026-12-25T13:40:14.157663937Z",
      "by": {
       "display_name": "Anna Example",
-      "id": "z3bfb6pbadhoaftwokx2tnij4s",
+      "id": "4isjcem2tlnn7qqy5vbaazykv7",
       "kind": "user",
       "name": "anna"
      },
-     "fingerprint": "SHA256:1ng1YclFXwrJ4feLf6HZOCziC7kIOYkRSpcknkzYWpk",
+     "fingerprint": "SHA256:PdMaQhvymLkECW1OEtuD8SPd8EX9P2KS2I91FkJpxiY",
      "match": true
     },
-    "decided_at": "2026-12-25T11:52:42.671Z",
+    "decided_at": "2026-12-25T13:40:14.162Z",
     "decided_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "fingerprint": "SHA256:1ng1YclFXwrJ4feLf6HZOCziC7kIOYkRSpcknkzYWpk",
-    "first_seen_at": "2026-12-25T11:52:42.648Z",
-    "id": "clycx6dgw2cdzz5fdhdres4dkx",
-    "key": "AAAAC3NzaC1lZDI1NTE5AAAAIIFMF1r+aYN4xI+EWO6tlsCjx5jZlLkBNOi928n2+/KE",
-    "last_seen_at": "2026-12-25T11:52:42.648Z",
+    "fingerprint": "SHA256:PdMaQhvymLkECW1OEtuD8SPd8EX9P2KS2I91FkJpxiY",
+    "first_seen_at": "2026-12-25T13:40:14.146Z",
+    "id": "n2magjbfkagt43mzuxfs2vc62i",
+    "key": "AAAAC3NzaC1lZDI1NTE5AAAAINGCiwUfpQjDnQhrJTTDeki36PjFrH8tOgmK0LH/hb2Z",
+    "last_seen_at": "2026-12-25T13:40:14.146Z",
     "machine": {
-     "id": "kqyvxn6coxl774tuvm5rxrke6c",
+     "id": "ccetepdv7cmulqefspwtqo22gr",
      "name": "db-replica-03"
     },
     "state": "trusted",
@@ -57,21 +57,21 @@
    "access": {
     "error_kind": "login",
     "level": "none",
-    "since": "2026-12-25T11:52:42.683Z"
+    "since": "2026-12-25T13:40:14.171Z"
    },
-   "access_checked_at": "2026-12-25T11:52:42.683Z",
-   "created_at": "2026-12-25T11:52:42.638Z",
+   "access_checked_at": "2026-12-25T13:40:14.171Z",
+   "created_at": "2026-12-25T13:40:14.133Z",
    "created_by": {
     "display_name": "Anna Example",
-    "id": "z3bfb6pbadhoaftwokx2tnij4s",
+    "id": "4isjcem2tlnn7qqy5vbaazykv7",
     "kind": "user",
     "name": "anna"
    },
-   "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+   "credential_id": "hojy25htkdn44zo7cexrtjomwt",
    "credential_name": "fleet",
    "enabled": true,
    "host_key": "approved",
-   "id": "kqyvxn6coxl774tuvm5rxrke6c",
+   "id": "ccetepdv7cmulqefspwtqo22gr",
    "importance": "high",
    "internet": "no",
    "kind": "ssh",
@@ -86,7 +86,7 @@
   "problems": {},
   "result": {
    "affected": [],
-   "checked_at": "2026-12-25T11:52:42.683494456Z",
+   "checked_at": "2026-12-25T13:40:14.171836314Z",
    "content_version": 1,
    "error": "ssh 192.0.2.10:2222: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain",
    "error_kind": "login",
@@ -98,11 +98,11 @@
    "existing": [
     {
      "about": "Add the key to the keys of the account. Run it as provaset.",
-     "text": "mkdir -p ~/.ssh && chmod 700 ~/.ssh &&\necho 'restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILxA2CthRw+m27kW7gV+ZrHFn1W+DbyWbdZUBbnzniKE provaset-fleet' >> ~/.ssh/authorized_keys &&\nchmod 600 ~/.ssh/authorized_keys"
+     "text": "mkdir -p ~/.ssh && chmod 700 ~/.ssh &&\necho 'restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2y1R7TFWeEudNgXL3Up85AZAGHgZCCYANXkmbWB/o+ provaset-fleet' >> ~/.ssh/authorized_keys &&\nchmod 600 ~/.ssh/authorized_keys"
     }
    ],
    "key_file": "/home/provaset/.ssh/authorized_keys",
-   "key_line": "restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILxA2CthRw+m27kW7gV+ZrHFn1W+DbyWbdZUBbnzniKE provaset-fleet",
+   "key_line": "restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2y1R7TFWeEudNgXL3Up85AZAGHgZCCYANXkmbWB/o+ provaset-fleet",
    "root": false,
    "systems": [
     {
@@ -113,7 +113,7 @@
       },
       {
        "about": "Install the public key. The directory belongs to root, so that not even the account can change it.",
-       "text": "sudo test ! -e /home/provaset -o -O /home/provaset &&\nsudo install -d -m 755 -o root -g root /home/provaset /home/provaset/.ssh &&\necho 'restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILxA2CthRw+m27kW7gV+ZrHFn1W+DbyWbdZUBbnzniKE provaset-fleet' | sudo tee /home/provaset/.ssh/authorized_keys &&\nsudo chmod 644 /home/provaset/.ssh/authorized_keys ||\necho 'The key was not installed. Does /home/provaset belong to somebody else?'"
+       "text": "sudo test ! -e /home/provaset -o -O /home/provaset &&\nsudo install -d -m 755 -o root -g root /home/provaset /home/provaset/.ssh &&\necho 'restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2y1R7TFWeEudNgXL3Up85AZAGHgZCCYANXkmbWB/o+ provaset-fleet' | sudo tee /home/provaset/.ssh/authorized_keys &&\nsudo chmod 644 /home/provaset/.ssh/authorized_keys ||\necho 'The key was not installed. Does /home/provaset belong to somebody else?'"
       },
       {
        "about": "Only on Red Hat, Rocky and Alma: let the system label the new files.",
@@ -136,7 +136,7 @@
       },
       {
        "about": "Install the public key. The directory belongs to root, so that not even the account can change it.",
-       "text": "test ! -e /home/provaset -o -O /home/provaset &&\ninstall -d -m 755 -o root -g root /home/provaset /home/provaset/.ssh &&\necho 'restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILxA2CthRw+m27kW7gV+ZrHFn1W+DbyWbdZUBbnzniKE provaset-fleet' | tee /home/provaset/.ssh/authorized_keys &&\nchmod 644 /home/provaset/.ssh/authorized_keys ||\necho 'The key was not installed. Does /home/provaset belong to somebody else?'"
+       "text": "test ! -e /home/provaset -o -O /home/provaset &&\ninstall -d -m 755 -o root -g root /home/provaset /home/provaset/.ssh &&\necho 'restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2y1R7TFWeEudNgXL3Up85AZAGHgZCCYANXkmbWB/o+ provaset-fleet' | tee /home/provaset/.ssh/authorized_keys &&\nchmod 644 /home/provaset/.ssh/authorized_keys ||\necho 'The key was not installed. Does /home/provaset belong to somebody else?'"
       }
      ],
      "remove": [

@@ -20,6 +20,10 @@
    "exposed": 0,
    "findings": 1,
    "fixed_version": "9.6_p1-r1",
+   "installed": [
+    "openssh-server",
+    "openssh-server-common"
+   ],
    "kev": false,
    "key": "dXBkYXRlfGFwa3xhbHBpbmV8My4xOXxvcGVuc3No",
    "kind": "update",
@@ -33,7 +37,7 @@
     "findings": 1,
     "kev": 0,
     "machine": {
-     "id": "xyc4x73jbarlatsojjgzyd5y7a",
+     "id": "z4maw2ez25rblbahnmkogqplwi",
      "name": "edge-01"
     },
     "priority": "high",
@@ -43,8 +47,8 @@
     "worst": {
      "basis": "exposure_unknown",
      "detection_id": "CVE-2024-6387",
-     "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-     "first_seen_at": "2026-12-25T11:52:42.834Z",
+     "detection_sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
+     "first_seen_at": "2026-12-25T13:40:14.277Z",
      "fix": {
       "distro": "alpine",
       "ecosystem": "apk",
@@ -53,20 +57,20 @@
       "release": "3.19"
      },
      "fixed_version": "9.6_p1-r1",
-     "id": "xgqhiyyysgynsvqzcfktvqgrc2",
+     "id": "dy4gxgsqeew2tu53j6dxghkyqf",
      "installed_version": "9.6_p1-r0",
      "kev": false,
-     "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-     "last_seen_at": "2026-12-25T11:52:42.834Z",
+     "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+     "last_seen_at": "2026-12-25T13:40:14.277Z",
      "machine": {
-      "id": "xyc4x73jbarlatsojjgzyd5y7a",
+      "id": "z4maw2ez25rblbahnmkogqplwi",
       "name": "edge-01"
      },
      "missing_facts": [
       "proc.sshd"
      ],
      "not_checked": false,
-     "opened_at": "2026-12-25T11:52:42.834Z",
+     "opened_at": "2026-12-25T13:40:14.277Z",
      "origin": "detection",
      "owner": "Platform",
      "package": "openssh-server",

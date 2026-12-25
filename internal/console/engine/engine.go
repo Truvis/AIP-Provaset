@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/content"
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/scan"
 )
@@ -490,8 +492,10 @@ type outcome struct {
 	kind    core.ErrorKind
 	text    string
 	results []core.DetectionResult
-	strict  bool
-	stale   bool
+	// inventory is nil when the list of packages could not be read.
+	inventory *core.Inventory
+	strict    bool
+	stale     bool
 	// access is set for an access check.
 	access *core.AccessResult
 }
@@ -553,12 +557,25 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 		return e.noWay(m, err)
 	}
 	opts.Strict, opts.OnStep = s.Strict, j.follow(opts.OnStep)
+	// What the machine had before is read first: without it a flaw of the
+	// version data that is gone would not be told of.
+	earlier, err := e.earlier(ctx, m.ID)
+	if err != nil {
+		return failed(m.Target, core.ErrorOther, "the earlier findings of the machine could not be read: %v", err)
+	}
 	var results []core.DetectionResult
+	var inventory *core.Inventory
 	var mu sync.Mutex
+	opts.Earlier = func(string) []scan.Earlier { return earlier }
+	opts.OnFacts = func(_ string, f *model.Facts) {
+		mu.Lock()
+		defer mu.Unlock()
+		inventory = inventoryOf(f)
+	}
 	opts.OnResult = func(_ string, r scan.Result) {
 		mu.Lock()
 		defer mu.Unlock()
-		results = append(results, core.DetectionResult{DetectionID: r.DetectionID, Finding: r.Finding, Reason: r.Reason})
+		results = append(results, core.NewDetectionResult(r.DetectionID, r.Finding, r.Reason, r.Gone))
 	}
 	rep, err := e.opts.run(ctx, set.set, []string{m.Target}, opts)
 	switch {
@@ -576,8 +593,47 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	out.results = results
+	out.results, out.inventory = results, inventory
 	return out
+}
+
+// earlier names the findings of a machine for the scanner.
+func (e *Engine) earlier(ctx context.Context, machineID string) ([]scan.Earlier, error) {
+	var list []core.EarlierFinding
+	if err := e.opts.Store.View(ctx, func(r core.Reader) (err error) { list, err = r.EarlierFindings(ctx, machineID); return err }); err != nil {
+		return nil, err
+	}
+	out := make([]scan.Earlier, len(list))
+	for i, f := range list {
+		out[i] = scan.Earlier{ID: f.DetectionID, Distro: f.Fix.Distro, Release: f.Fix.Release}
+		// A program that no package manager installed is not what a row of a
+		// distribution is about, although both can have one name.
+		if f.Fix.Package != "" && f.Fix.Ecosystem != model.EcosystemProduct {
+			out[i].Packages = []string{f.Fix.Package}
+		}
+	}
+	return out, nil
+}
+
+// inventoryOf takes the installed packages from the facts of a scan. Nil when
+// the list could not be read.
+func inventoryOf(f *model.Facts) *core.Inventory {
+	if f == nil || f.Pkg == nil {
+		return nil
+	}
+	inv := &core.Inventory{Packages: make([]core.InstalledPackage, 0, len(f.Pkg))}
+	if f.Kernel != nil {
+		inv.Kernel = f.Kernel.Release
+	}
+	for name, p := range f.Pkg {
+		x := core.InstalledPackage{Name: name, Version: p.Version}
+		if source, _ := kernels.Alias(p.EffectiveSource(name), ""); source != name {
+			x.Source = source
+		}
+		inv.Packages = append(inv.Packages, x)
+	}
+	slices.SortFunc(inv.Packages, func(a, b core.InstalledPackage) int { return strings.Compare(a.Name, b.Name) })
+	return inv
 }
 
 // noWay is the outcome when a machine could not even be tried.

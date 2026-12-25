@@ -60,6 +60,11 @@ type ChainRead struct {
 // installed version against the fixed one, then the condition, then the
 // mitigation. det is nil when the detection left the content.
 func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
+	if f.Kind == model.FindingRows || f.Kind == model.FindingPlatform {
+		// A detection with the same id can exist and has no row for this
+		// package. Its conditions had no part in this answer.
+		det = nil
+	}
 	c := Chain{Platform: os, Lowering: f.Lowering, CVSS: cvss(f.Severity)}
 	if row := f.MatchedRow; row != nil {
 		c.Source = row.Source.Name
@@ -86,7 +91,7 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	var rest []ChainRead
 	for _, e := range f.Evidence {
 		read := ChainRead{Path: e.Path, Value: factText(e.Value)}
-		if strings.HasPrefix(e.Path, "os.") || strings.HasPrefix(e.Path, "pkg.") || strings.HasPrefix(e.Path, "product.") {
+		if f.Kind == model.FindingRows || strings.HasPrefix(e.Path, "os.") || strings.HasPrefix(e.Path, "pkg.") || strings.HasPrefix(e.Path, "product.") {
 			version.Reads = append(version.Reads, read)
 		} else {
 			rest = append(rest, read)
@@ -122,6 +127,12 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 		return false
 	}
 	condition := ChainLink{Kind: LinkCondition, Outcome: ChainNone}
+	switch f.Kind {
+	case model.FindingRows:
+		condition.Text = "Only the version was compared. Nobody has looked at settings that could prevent the flaw."
+	case model.FindingPlatform:
+		condition.Text = "The distribution publishes no security fixes for this release any more."
+	}
 	mitigation := ChainLink{Kind: LinkMitigation, Outcome: ChainNone}
 	for _, r := range rest {
 		if ofMitigation(r.Path) {

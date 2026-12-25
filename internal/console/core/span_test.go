@@ -135,7 +135,11 @@ func TestSpansFollowAnyHistory(t *testing.T) {
 			default:
 				s := ScanStamp{ScanID: "s", At: now, Compare: vercmp.Compare, Content: func(string) (ContentEntry, bool) { return ContentEntry{}, rnd.IntN(10) > 0 }}
 				var res []DetectionResult
-				if rnd.IntN(8) > 0 {
+				switch n := rnd.IntN(8); {
+				case n == 0:
+				case n == 1 && exists && f.Origin == OriginFeed: // the rows are gone from the content
+					res = []DetectionResult{{DetectionID: det, Reason: "no row", Gone: true}}
+				default:
 					res = evaluated(result(verdicts[rnd.IntN(len(verdicts))], model.Levels()[rnd.IntN(3)], "1.0"))
 					res[0].Origin = []Origin{OriginDetection, OriginFeed}[rnd.IntN(2)]
 				}

@@ -22,10 +22,29 @@ type DetectionResult struct {
 	// was not evaluated, and Reason says why.
 	Finding *model.Finding
 	Reason  string
+	// Gone is true when Finding is nil because the content makes no statement
+	// about the flaw on this machine any more. The finding is then retired and
+	// not just marked: nothing will ever look at it again. Nothing shows that
+	// it is fixed either.
+	Gone bool
 	// Origin is OriginFeed for a result that comes from version data. "" means
-	// OriginDetection. ApprovedBy is who approved the batch of rows.
+	// OriginDetection. ApprovedBy is who approved the batch of rows, and
+	// Digest a fingerprint of the rows behind the result.
 	Origin     Origin
 	ApprovedBy string
+	Digest     string
+}
+
+// NewDetectionResult reads where a result comes from out of the finding.
+func NewDetectionResult(id string, f *model.Finding, reason string, gone bool) DetectionResult {
+	r := DetectionResult{DetectionID: id, Finding: f, Reason: reason, Gone: gone}
+	if f != nil && f.Kind == model.FindingRows {
+		r.Origin = OriginFeed
+		if o := f.Origin; o != nil {
+			r.ApprovedBy, r.Digest = o.ApprovedBy, o.Digest
+		}
+	}
+	return r
 }
 
 // MachineResult is what a scan says about one machine.
@@ -38,6 +57,11 @@ type MachineResult struct {
 	Results []DetectionResult
 	// Report is the entry of the machine in the scan report.
 	Report *model.TargetReport
+	// Files has the digest of every bundle that was compared with the
+	// packages of the machine. Inventory are these packages, nil when they
+	// are not known.
+	Files     map[string]string
+	Inventory *Inventory
 }
 
 // ContentEntry is what the life cycle needs to know of a detection.
@@ -52,7 +76,8 @@ type ContentEntry struct {
 // DetectionSet are the detections that a scan evaluated on one machine, with
 // their digests cut to DigestLength characters. Two scans are compared with
 // it: a finding of a detection that is not in the older set was found by a new
-// check and is no new flaw.
+// check and is no new flaw. The version data is in it by file, for example
+// "rows/debian-12.jsonl.gz", and not by flaw.
 type DetectionSet map[string]string
 
 // DigestLength is how much of a digest a DetectionSet keeps. It only has to
@@ -65,8 +90,11 @@ func ShortDigest(sha256 string) string { return sha256[:min(len(sha256), DigestL
 // Evaluated returns the set of the detections that a result evaluated.
 func (r MachineResult) Evaluated(content func(string) (ContentEntry, bool)) DetectionSet {
 	out := DetectionSet{}
+	for path, sha256 := range r.Files {
+		out[path] = ShortDigest(sha256)
+	}
 	for _, x := range r.Results {
-		if x.Finding != nil {
+		if x.Finding != nil && x.Origin != OriginFeed {
 			digest := ""
 			if content != nil {
 				entry, _ := content(x.DetectionID)
@@ -88,6 +116,9 @@ type GoodScan struct {
 	Evaluated      DetectionSet
 	// Unknown are the facts that could not be read then.
 	Unknown []string
+	// Inventory are the packages that were installed then, nil when nobody
+	// knows.
+	Inventory *Inventory
 }
 
 // ScanStamp is the context of the scan of one machine.
@@ -145,6 +176,8 @@ type scanned struct {
 	// unknown and before are the facts that could not be read now and at the
 	// last good scan.
 	unknown, before map[string]bool
+	files           map[string]string
+	inventory       *Inventory
 }
 
 // ApplyScan applies the result of one machine to its findings. current holds
@@ -161,7 +194,7 @@ func ApplyScan(m Machine, current map[string]Finding, res MachineResult, stamp S
 	if stamp.ReadAt.IsZero() {
 		stamp.ReadAt = stamp.At
 	}
-	s := scanned{ScanStamp: stamp, machine: m, unknown: map[string]bool{}, before: map[string]bool{}}
+	s := scanned{ScanStamp: stamp, machine: m, unknown: map[string]bool{}, before: map[string]bool{}, files: res.Files, inventory: res.Inventory}
 	if res.Report != nil {
 		for _, u := range res.Report.Unknown {
 			s.unknown[u.Path] = true
@@ -183,7 +216,10 @@ func ApplyScan(m Machine, current map[string]Finding, res MachineResult, stamp S
 		}
 		r, ok := results[id]
 		if !ok {
-			if _, listed := s.entry(id); listed || stamp.Content == nil {
+			// The scanner answers for every flaw of the version data that has a
+			// finding. Without an answer nothing is known, and least of all
+			// that the flaw has left the content.
+			if _, listed := s.entry(id); listed || stamp.Content == nil || cur.Origin == OriginFeed {
 				r = DetectionResult{DetectionID: id, Reason: "the scan did not evaluate this detection"}
 			} else {
 				if change, changed := s.retire(cur); changed {
@@ -191,6 +227,12 @@ func ApplyScan(m Machine, current map[string]Finding, res MachineResult, stamp S
 				}
 				continue
 			}
+		}
+		if r.Finding == nil && r.Gone {
+			if change, changed := s.retire(cur); changed {
+				out = append(out, change)
+			}
+			continue
 		}
 		if change, changed := s.next(cur, r); changed {
 			out = append(out, change)
@@ -221,11 +263,36 @@ func (s scanned) open(detectionID string, r DetectionResult, id string) FindingC
 	cause, reason := CauseMachine, ""
 	if s.Previous == nil {
 		reason = ReasonFirstScan
+	} else if n.Origin == OriginFeed {
+		cause = s.causeOfRow(n)
 	} else if digest, evaluated := s.Previous.Evaluated[detectionID]; !evaluated || differ(digest, ShortDigest(n.DetectionSHA256)) {
 		// Not evaluated then, or another version of the detection was.
 		cause = CauseContent
 	}
 	return FindingChange{Finding: n, New: true, Result: r.Finding, Events: []FindingEvent{s.event(EventOpened, cause, nil, n, reason)}}
+}
+
+// causeOfRow says why a finding of the version data is new. The files are new
+// every day, so another digest says little. What counts is whether the package
+// was there before in the same version: then only the data can be new.
+func (s scanned) causeOfRow(f Finding) Cause {
+	known, same := false, true
+	for path, sha256 := range s.files {
+		digest, before := s.Previous.Evaluated[path]
+		known = known || before
+		same = same && before && !differ(digest, ShortDigest(sha256))
+	}
+	switch {
+	case !known: // the first scan with version data for this release
+		return CauseContent
+	case same:
+		return CauseMachine
+	case s.Previous.Inventory == nil:
+		return CauseContent
+	case s.inventory.same(s.Previous.Inventory, f.Package, f.Fix.Kernel()):
+		return CauseContent
+	}
+	return CauseMachine
 }
 
 // next applies one result to a finding that exists.
@@ -234,7 +301,12 @@ func (s scanned) next(cur Finding, r DetectionResult) (FindingChange, bool) {
 	settled := s.settle(&change)
 	switch {
 	case r.Finding == nil:
-		// In the content and not evaluated here: only the mark changes.
+		// In the content and not evaluated here: only the mark changes. A closed
+		// finding of the version data gets none: there are many, and no page
+		// asks why a fixed flaw was not looked at.
+		if cur.State != FindingOpen && cur.Origin == OriginFeed {
+			return change, settled
+		}
 		if cur.NotChecked && cur.NotCheckedReason == r.Reason {
 			return change, settled
 		}
@@ -245,7 +317,7 @@ func (s scanned) next(cur Finding, r DetectionResult) (FindingChange, bool) {
 		was.LastSeenAt, was.LastScanID = s.At, s.ScanID
 		change.OnlySeen = len(change.Events) == 0 && reflect.DeepEqual(was, change.Finding)
 	default:
-		return change, s.resolve(&change, r.Finding) || settled
+		return change, s.resolve(&change, r) || settled
 	}
 	return change, true
 }
@@ -303,6 +375,11 @@ func (s scanned) seen(c *FindingChange, r DetectionResult) {
 	cause := s.cause(cur, n, f)
 
 	if cur.State != FindingOpen {
+		if n.Origin == OriginFeed && s.Previous != nil {
+			// A closed finding has the versions of the time it was open, so
+			// they do not tell what is different since the last scan.
+			cause = s.causeOfRow(*n)
+		}
 		n.State, n.OpenedAt = FindingOpen, s.At
 		n.Reopened++
 		n.ClosedAt, n.Resolution = time.Time{}, ""
@@ -353,7 +430,7 @@ func (s scanned) seen(c *FindingChange, r DetectionResult) {
 // Nothing changes for a finding that is resolved already. It keeps the scan
 // that closed it, and a machine with a long history is not written again
 // after every scan.
-func (s scanned) resolve(c *FindingChange, f *model.Finding) (changed bool) {
+func (s scanned) resolve(c *FindingChange, r DetectionResult) (changed bool) {
 	cur := c.Finding
 	n := &c.Finding
 	n.NotChecked, n.NotCheckedReason = false, ""
@@ -361,9 +438,12 @@ func (s scanned) resolve(c *FindingChange, f *model.Finding) (changed bool) {
 		return cur.NotChecked
 	}
 	n.LastScanID = s.ScanID
-	if e, ok := s.entry(n.DetectionID); ok {
+	if e, ok := s.entry(n.DetectionID); r.Digest != "" {
+		n.DetectionSHA256 = r.Digest
+	} else if ok {
 		n.DetectionSHA256 = e.SHA256
 	}
+	f := r.Finding
 	before := cur.Snapshot(s.At)
 	n.State, n.Resolution = FindingResolved, ResolutionOf(f, s.Compare)
 	if cur.State == FindingOpen { // a retired finding was closed before
@@ -417,15 +497,19 @@ func (s scanned) take(n *Finding, r DetectionResult) {
 	n.Verdict, n.Basis = f.Verdict, f.Basis
 	n.Severity, n.Priority = f.Severity.Label, f.Priority
 	n.Tier, n.Reviewed, n.KEV = f.Tier, f.Reviewed, f.KEV
-	n.Package, n.InstalledVersion, n.FixedVersion = f.Package, f.InstalledVersion, f.FixedVersion
-	n.Fix = FixOf(f, entry.Setting)
+	n.Fix, n.Package, n.InstalledVersion, n.FixedVersion = EndOf(f, entry.Setting && n.Origin != OriginFeed)
 	n.MissingFacts = nil
 	if len(f.MissingFacts) > 0 {
 		n.MissingFacts = slices.Clone(f.MissingFacts)
 	}
 	n.LastSeenAt, n.LastScanID = s.At, s.ScanID
 	n.NotChecked, n.NotCheckedReason = false, ""
-	if listed {
+	switch {
+	case r.Digest != "":
+		n.DetectionSHA256 = r.Digest
+	case n.Origin == OriginFeed:
+		n.DetectionSHA256 = ""
+	case listed:
 		n.DetectionSHA256 = entry.SHA256
 	}
 }
@@ -480,6 +564,8 @@ func ResolutionOf(f *model.Finding, compare model.CompareFunc) Resolution {
 		return ResolvedPackageGone
 	case f.Basis == model.BasisRemoteBanner:
 		return ResolvedBanner
+	case f.Basis == model.BasisPlatformEOL:
+		return ResolvedRelease
 	case f.MatchedRow == nil:
 		return ResolvedOther
 	}

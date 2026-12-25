@@ -3,24 +3,24 @@
   "accepted": 1,
   "exceptions": [
    {
-    "created_at": "2026-12-25T11:52:43.101Z",
+    "created_at": "2026-12-25T13:40:14.467Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "detection_id": "CVE-2024-6387",
-    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "detection_sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
     "earlier": 0,
     "expires_at": "2027-01-24T23:59:59Z",
     "exposed": true,
-    "finding_id": "ucuoiw4hiepo6mosc462p5yd7f",
+    "finding_id": "qahn5h6e75rffopzmcig34eumc",
     "findings": 1,
-    "id": "nlwtnz6w43mua7j6aihg3t4qt3",
+    "id": "tx5skeezcjqsg3rlzgnqok5obw",
     "kind": "accepted_risk",
     "machine": {
-     "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+     "id": "xp44tw3cwppetphhhhcc7b3vnv",
      "name": "web-01"
     },
     "max_priority": "high",

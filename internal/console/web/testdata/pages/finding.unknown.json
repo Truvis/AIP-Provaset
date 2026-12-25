@@ -469,6 +469,18 @@
     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
    },
    "summary": "sshd in Portable OpenSSH 8.5p1 to 9.7p1 handles a signal unsafely when a client does not authenticate within LoginGraceTime. An unauthenticated remote attacker who wins the race may run code as root. Upstream showed exploitation on 32-bit Linux with glibc and has not examined other C libraries; Alpine shipped the fix as well, so its rows are included.",
+   "taxonomy": {
+    "products": [
+     "openssh"
+    ],
+    "subsystems": [
+     "openssh/server"
+    ],
+    "tags": [
+     "code-execution"
+    ],
+    "type": "configuration"
+   },
    "tests": [
     {
      "expect": {
@@ -1406,8 +1418,8 @@
   "finding": {
    "basis": "exposure_unknown",
    "detection_id": "CVE-2024-6387",
-   "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
-   "first_seen_at": "2026-12-25T11:52:42.834Z",
+   "detection_sha256": "e125a907bd7329b60692b90a265c221c0cfc5c8a72d0c6c7086fa7676ae1f8b7",
+   "first_seen_at": "2026-12-25T13:40:14.277Z",
    "fix": {
     "distro": "alpine",
     "ecosystem": "apk",
@@ -1416,20 +1428,20 @@
     "release": "3.19"
    },
    "fixed_version": "9.6_p1-r1",
-   "id": "xgqhiyyysgynsvqzcfktvqgrc2",
+   "id": "dy4gxgsqeew2tu53j6dxghkyqf",
    "installed_version": "9.6_p1-r0",
    "kev": false,
-   "last_scan_id": "yvldtrg7it6lu7hrydlb4osrya",
-   "last_seen_at": "2026-12-25T11:52:42.834Z",
+   "last_scan_id": "s4fcrcrj3sexbworh5pr2ue2pr",
+   "last_seen_at": "2026-12-25T13:40:14.277Z",
    "machine": {
-    "id": "xyc4x73jbarlatsojjgzyd5y7a",
+    "id": "z4maw2ez25rblbahnmkogqplwi",
     "name": "edge-01"
    },
    "missing_facts": [
     "proc.sshd"
    ],
    "not_checked": false,
-   "opened_at": "2026-12-25T11:52:42.834Z",
+   "opened_at": "2026-12-25T13:40:14.277Z",
    "origin": "detection",
    "owner": "Platform",
    "package": "openssh-server",
@@ -1464,14 +1476,18 @@
      "state": "open",
      "verdict": "affected_exposure_unknown"
     },
-    "at": "2026-12-25T11:52:42.834Z",
+    "at": "2026-12-25T13:40:14.277Z",
     "cause": "machine",
     "content_version": 1,
-    "finding_id": "xgqhiyyysgynsvqzcfktvqgrc2",
+    "finding_id": "dy4gxgsqeew2tu53j6dxghkyqf",
     "kind": "opened",
     "reason": "first_scan",
-    "scan_id": "yvldtrg7it6lu7hrydlb4osrya"
+    "scan_id": "s4fcrcrj3sexbworh5pr2ue2pr"
    }
+  ],
+  "installed": [
+   "openssh-server",
+   "openssh-server-common"
   ],
   "machine": {
    "access": {
@@ -1482,7 +1498,7 @@
      "sshd"
     ],
     "level": "reduced",
-    "since": "2026-12-25T11:52:42.834Z",
+    "since": "2026-12-25T13:40:14.277Z",
     "unknown": [
      "proc.sshd",
      "unit.ssh.service.active",
@@ -1491,28 +1507,42 @@
      "unit.sshd.socket.active"
     ]
    },
-   "created_at": "2026-12-25T11:52:42.757Z",
+   "created_at": "2026-12-25T13:40:14.237Z",
    "created_by": {
     "display_name": "Anna Example",
-    "id": "z3bfb6pbadhoaftwokx2tnij4s",
+    "id": "4isjcem2tlnn7qqy5vbaazykv7",
     "kind": "user",
     "name": "anna"
    },
    "enabled": true,
    "host_key": "none",
-   "id": "xyc4x73jbarlatsojjgzyd5y7a",
+   "id": "z4maw2ez25rblbahnmkogqplwi",
    "importance": "normal",
    "internet": "yes",
    "kind": "rootfs",
-   "last_good_scan_at": "2026-12-25T11:52:42.834Z",
-   "last_scan_at": "2026-12-25T11:52:42.834Z",
+   "last_good_scan_at": "2026-12-25T13:40:14.277Z",
+   "last_scan_at": "2026-12-25T13:40:14.277Z",
    "name": "edge-01",
    "os": "Alpine Linux v3.19",
    "owner": "Platform",
    "tags": [
     "web"
    ],
-   "target": "rootfs:/data/mounts/alpine319"
+   "target": "rootfs:/data/mounts/alpine319",
+   "version_check": {
+    "files": [],
+    "not_checked": [],
+    "not_checked_n": 0,
+    "packages": 0,
+    "platform": "alpine 3.19.1",
+    "reasons": [
+     "there is no row data for alpine 3.19.1: only single detections were checked"
+    ],
+    "state": "none",
+    "undetermined": 0,
+    "without_row": 0
+   },
+   "version_state": "none"
   },
   "neighbours": {},
   "owners": [
@@ -1521,6 +1551,15 @@
   ],
   "problems": {},
   "result": {
+   "affected": [
+    {
+     "ecosystem": "apk",
+     "fixed_version": "9.6_p1-r1",
+     "installed_version": "9.6_p1-r0",
+     "package": "openssh-server",
+     "source": "openssh"
+    }
+   ],
    "basis": "exposure_unknown",
    "confidence": "local",
    "evidence": [
@@ -1565,6 +1604,7 @@
    "id": "CVE-2024-6387",
    "installed_version": "9.6_p1-r0",
    "kev": false,
+   "kind": "detection",
    "matched_row": {
     "distro": "alpine",
     "ecosystem": "apk",

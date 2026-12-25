@@ -1534,9 +1534,11 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 
 func TestContentVersions(t *testing.T) {
 	s, _ := newStore(t)
-	one := core.ContentVersion{Version: 41, ActivatedAt: now, GeneratedAt: now.Add(-time.Hour), ExpiresAt: now.Add(day), KeyID: "key-1", Detections: 7, Skipped: 1, Added: []string{}, Changed: []string{}, Removed: []string{}}
+	one := core.ContentVersion{Version: 41, ActivatedAt: now, GeneratedAt: now.Add(-time.Hour), ExpiresAt: now.Add(day), KeyID: "key-1", Detections: 7, Skipped: 1, Added: []string{}, Changed: []string{}, Removed: []string{},
+		Files: 38, FilesRemoved: []string{}}
 	two := one
 	two.Version, two.Compared, two.Added, two.Changed, two.Removed, two.AddedN, two.ChangedN, two.RemovedN = 42, true, []string{"CVE-1"}, []string{"CVE-2"}, []string{"CVE-3"}, 1, 2, 3
+	two.FilesChanged, two.FilesRemoved = 5, []string{"rows/debian-9.jsonl.gz"}
 	update(t, s, func(tx core.Tx) error {
 		return errors.Join(tx.AddContentVersion(ctx, one), tx.AddContentVersion(ctx, two), tx.CountContentEffect(ctx, 42, 5, 1), tx.CountContentEffect(ctx, 42, 1, 0),
 			tx.CountContentEffect(ctx, 7, 1, 1), tx.AddContentVersion(ctx, core.ContentVersion{Version: 42}))

@@ -346,10 +346,11 @@ func sshServer(t *testing.T, addr string) *fakeSSH {
 	return f
 }
 
-// signSample signs the sample detections as a version of the content.
+// signSample signs the sample detections and the sample version data as a
+// version of the content, with a catalogue.
 func signSample(t *testing.T, dir string, key model.PrivateKey, version int64) {
 	t.Helper()
-	x := model.Index{SchemaVersion: model.SchemaVersion, ContentVersion: version, GeneratedAt: time.Now().UTC().Add(-time.Hour), ExpiresAt: time.Now().UTC().AddDate(0, 0, 14), MinEngine: "0.1.0"}
+	x := model.Index{SchemaVersion: model.SchemaVersion, ContentVersion: version, GeneratedAt: time.Now().UTC().Add(-time.Hour), ExpiresAt: time.Now().UTC().AddDate(0, 0, 14), MinEngine: "0.2.0"}
 	files, _ := filepath.Glob("../../content/detections/*.json")
 	if len(files) == 0 {
 		t.Fatal("there are no sample detections")
@@ -369,15 +370,37 @@ func signSample(t *testing.T, dir string, key model.PrivateKey, version int64) {
 		must(os.WriteFile(filepath.Join(dir, model.EntryPath(det.ID)), raw, 0o644))
 		x.Entries = append(x.Entries, model.IndexEntry{ID: det.ID, Path: model.EntryPath(det.ID), SHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Size: int64(len(raw)), Tier: det.Validation.Tier})
 	}
+	const bundles = "../../schema/testdata/bundles"
+	raw, err := os.ReadFile(filepath.Join(bundles, "index.json"))
+	must(err)
+	var sample model.Index
+	must(json.Unmarshal(raw, &sample))
+	x.Bundles, x.Platforms, x.SchemaVersion = sample.Bundles, sample.Platforms, sample.SchemaVersion
+	for _, b := range x.Bundles {
+		raw, err := os.ReadFile(filepath.Join(bundles, b.Path))
+		must(err)
+		must(os.MkdirAll(filepath.Dir(filepath.Join(dir, b.Path)), 0o755))
+		must(os.WriteFile(filepath.Join(dir, b.Path), raw, 0o644))
+	}
 	x.Normalize()
 	index, err := json.Marshal(x)
 	must(err)
-	sig, err := content.SignIndex(index, key)
-	must(err)
-	data, err := json.Marshal(sig)
-	must(err)
-	must(os.WriteFile(filepath.Join(dir, "index.json"), index, 0o644))
-	must(os.WriteFile(filepath.Join(dir, "index.json.sig"), data, 0o644))
+	sign := func(name string, raw []byte) {
+		sig, err := content.SignIndex(raw, key)
+		must(err)
+		data, err := json.Marshal(sig)
+		must(err)
+		must(os.WriteFile(filepath.Join(dir, name), raw, 0o644))
+		must(os.WriteFile(filepath.Join(dir, name+".sig"), data, 0o644))
+	}
+	sign("index.json", index)
+	sign("catalogue.json", fmt.Appendf(nil, `{"format":"provaset-catalogue/1","content_version":%d,"generated_at":%q,"index_sha256":"%x","words":{
+		"types":{"configuration":{"label":"Version and configuration","meaning":"A setting decides whether the flaw can be reached."},"version":{"label":"Version","meaning":"The installed version alone decides."}},
+		"tags":{"code-execution":{"label":"Runs code or commands"}},"families":{"linux":"Linux"},"platforms":{"debian":{"label":"Debian","family":"linux"},"rhel":{"label":"Red Hat Enterprise Linux","family":"linux"}},
+		"groups":{"remote-access":"Remote access","security":"Cryptography"},"reasons":{"wrong":"It was wrong"},
+		"products":{"openssh":{"label":"OpenSSH","group":"remote-access","packages":["openssh"]},"openssl":{"label":"OpenSSL","group":"security","packages":["openssl*"]}}},
+		"entries":[],"taken_back":[{"id":"CVE-2099-0077","takes_back":"id","date":"2026-12-01","reason":"wrong","note":"The number was rejected."}],"feeds":null}`,
+		version, x.GeneratedAt.Format(time.RFC3339), sha256.Sum256(index)))
 }
 
 // TestEveryRoute goes through the console as people and programs use it: every
@@ -402,6 +425,13 @@ func TestEveryRoute(t *testing.T) {
 		must(os.CopyFS(filepath.Join(dir, "mounts", name), os.DirFS("../collect/testdata/rootfs/"+name)))
 		cfg.Mounts = append(cfg.Mounts, Mount{Name: name, Path: filepath.Join(dir, "mounts", name)})
 	}
+	// Two packages of the version data, one of them with a fix.
+	installed, err := os.OpenFile(filepath.Join(dir, "mounts", "debian12", "var/lib/dpkg/status"), os.O_APPEND|os.O_WRONLY, 0)
+	must(err)
+	for _, name := range []string{"libssl3", "openssl"} {
+		fmt.Fprintf(installed, "\nPackage: %s\nStatus: install ok installed\nArchitecture: amd64\nSource: openssl\nVersion: 3.0.11-1~deb12u2\n", name)
+	}
+	must(installed.Close())
 	cfg.ReviewDir = filepath.Join(dir, "review")
 	must(os.CopyFS(cfg.ReviewDir, os.DirFS("../../content/detections")))
 	here := netip.MustParsePrefix("127.91.0.0/24")
@@ -1037,6 +1067,17 @@ func settingsAndPeople(t *testing.T, c *client, password string) {
 	c.want("/detections/CVE-2024-6387")
 	c.want("/api/v1/detections?severity=high")
 	c.want("/api/v1/detections/counts")
+	if words := c.want("/api/v1/detections/words"); at(words, "groups.0.label") != "Cryptography" {
+		t.Errorf("the words of the catalogue: %v", words)
+	}
+	c.want("/api/v1/detections/coverage")
+	c.want("/detections?origin=feed&platform=debian+12&group=security&product=openssl&type=version")
+	c.example("detections", "detections.feed")
+	c.want("/detections/CVE-2099-0002")
+	c.example("detection", "detection.feed")
+	if a := c.get("/api/v1/detections/CVE-2099-0077"); a.status != 404 || !strings.Contains(string(a.body), "The number was rejected") {
+		t.Errorf("a detection that was taken back: %d %s", a.status, a.body)
+	}
 	c.want("/api/v1/detections/CVE-2024-6387")
 	c.want("/settings/content")
 	c.post("/settings/content/pull", nil, 303, "/settings/content")

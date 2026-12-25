@@ -47,6 +47,8 @@ var (
 		"lost: the name of a fact that is not read any more",
 		"read_less: true for machines that are read less well than before",
 		"problem: never_scanned or last_failed",
+		"versions: full, partial or none, how far the version data covers the machine",
+		"unsupported: true for machines whose release gets no security fixes any more",
 	}
 	detectionQuery = []string{
 		"q: a part of the id, the title or a package name",
@@ -58,6 +60,11 @@ var (
 		"conditions: true or false, whether a setting decides",
 		"platform: a platform as the list shows it",
 		"found: true or false, whether a machine here has it",
+		"origin: detection for those with a file of their own, feed for flaws that only version data has",
+		"group: a product group of /api/v1/detections/words",
+		"product: a product of /api/v1/detections/words",
+		"type: a type of /api/v1/detections/words",
+		"tag: a tag of /api/v1/detections/words",
 	}
 )
 
@@ -183,6 +190,8 @@ func (s *Server) apiRoutes() []Route {
 
 		{Method: get, Pattern: "/api/v1/detections", Access: viewer, Handler: s.answer(s.apiDetections), Doc: Doc{Summary: "List what the active content can check", Query: parameters(detectionQuery, pageQuery), Answer: core.List[core.DetectionRow]{}}},
 		{Method: get, Pattern: "/api/v1/detections/counts", Access: viewer, Handler: s.answer(s.apiDetectionCounts), Doc: Doc{Summary: "Numbers of detections", Query: detectionQuery, Answer: core.DetectionCounts{}}},
+		{Method: get, Pattern: "/api/v1/detections/words", Access: viewer, Handler: s.answer(s.apiDetectionWords), Doc: Doc{Summary: "The words that detections can be filtered by", Answer: core.DetectionWords{}}},
+		{Method: get, Pattern: "/api/v1/detections/coverage", Access: viewer, Handler: s.answer(s.apiDetectionCoverage), Doc: Doc{Summary: "What the content covers, by system and product, and the systems without version data", Answer: core.Coverage{}}},
 		{Method: get, Pattern: "/api/v1/detections/{id}", Access: viewer, Handler: s.answer(s.apiDetection), Doc: Doc{Summary: "One detection with its conditions, sources and tests", Answer: core.DetectionDetail{}}},
 
 		{Method: get, Pattern: "/api/v1/content", Access: viewer, Handler: s.answer(s.apiContent), Doc: Doc{Summary: "The state of the detection content", Answer: core.ContentStatus{}}},

@@ -1,10 +1,16 @@
 {
  "data": {
   "counts": {
-   "all": 7,
+   "all": 18,
    "conditions": 5,
-   "found": 3,
-   "known_exploited": 2,
+   "found": 6,
+   "groups": {
+    "remote-access": 2,
+    "security": 5
+   },
+   "known_exploited": 4,
+   "machines": 2,
+   "packages": 12,
    "platforms": {
     "alpine 3.18": 3,
     "alpine 3.19": 4,
@@ -14,7 +20,7 @@
     "alpine 3.23": 3,
     "debian 10": 4,
     "debian 11": 7,
-    "debian 12": 7,
+    "debian 12": 17,
     "debian 13": 7,
     "nginx": 1,
     "rhel 10": 2,
@@ -31,31 +37,225 @@
     "rhel 8.4": 1,
     "rhel 8.6": 2,
     "rhel 8.8": 1,
-    "rhel 9": 6,
+    "rhel 9": 9,
     "rhel 9.0": 3,
-    "rhel 9.2": 2,
+    "rhel 9.2": 3,
     "rhel 9.4": 1,
     "ubuntu 16.04": 1,
     "ubuntu 18.04": 3,
     "ubuntu 20.04": 7,
-    "ubuntu 22.04": 6,
+    "ubuntu 22.04": 10,
     "ubuntu 24.04": 4
    },
    "probe": 1,
-   "reviewed": 0
+   "products": {
+    "cups": 1,
+    "glibc": 1,
+    "nginx": 2,
+    "openssh": 2,
+    "openssl": 5,
+    "sudo": 1
+   },
+   "reviewed": 0,
+   "studied": 7,
+   "tags": {
+    "code-execution": 3,
+    "denial-of-service": 2,
+    "impersonation": 1,
+    "information-disclosure": 1,
+    "privilege-escalation": 2
+   },
+   "types": {
+    "configuration": 5,
+    "version": 13
+   }
   },
   "max_age": "720h0m0s",
   "problems": {},
   "pull_every": "1h0m0s",
   "status": {
    "active": true,
+   "catalogue": true,
+   "feeds": [
+    {
+     "approved_by": [],
+     "feed": "redhat-csaf-vex",
+     "files": 2,
+     "licence": "CC-BY-4.0",
+     "missing": 0,
+     "newest": "2026-12-20T00:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-20T00:00:00Z",
+     "platforms": [
+      "rhel 9.2",
+      "rhel 9"
+     ],
+     "problems": [
+      "rows/rhel-9.2.jsonl.gz: the feed was not read in full, so a flaw without a row can still affect a machine"
+     ],
+     "rows": 5,
+     "skipped": 0,
+     "unapproved": 2,
+     "url": "https://access.redhat.com/security/cve/{id}"
+    },
+    {
+     "approved_by": [
+      "Jane Example"
+     ],
+     "feed": "debian-security-tracker",
+     "files": 1,
+     "licence": "unstated",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [
+      "debian 12"
+     ],
+     "problems": [],
+     "rows": 12,
+     "skipped": 0,
+     "unapproved": 0,
+     "url": "https://security-tracker.debian.org/tracker/{id}"
+    },
+    {
+     "approved_by": [],
+     "feed": "ubuntu-osv",
+     "files": 1,
+     "licence": "CC-BY-SA-4.0",
+     "missing": 0,
+     "newest": "2026-12-23T12:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T12:00:00Z",
+     "platforms": [
+      "ubuntu 22.04"
+     ],
+     "problems": [],
+     "rows": 4,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://ubuntu.com/security/{id}"
+    },
+    {
+     "approved_by": [],
+     "feed": "cisa-kev",
+     "files": 1,
+     "licence": "see the catalogue page",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [],
+     "problems": [],
+     "rows": 0,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+    },
+    {
+     "approved_by": [],
+     "feed": "cve-list",
+     "files": 1,
+     "licence": "CVE Terms of Use",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [],
+     "problems": [],
+     "rows": 0,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://www.cve.org/CVERecord?id={id}"
+    }
+   ],
    "info": {
     "age_seconds": 3602,
+    "bundles": [
+     {
+      "approved_by": "Jane Example",
+      "complete": true,
+      "distro": "debian",
+      "feed": "debian-security-tracker",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "rows",
+      "licence": "unstated",
+      "path": "rows/debian-12.jsonl.gz",
+      "records": 4,
+      "release": "12",
+      "rows": 12,
+      "status": "current",
+      "url": "https://security-tracker.debian.org/tracker/{id}"
+     },
+     {
+      "complete": false,
+      "distro": "rhel",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-4.0",
+      "path": "rows/rhel-9.2.jsonl.gz",
+      "records": 1,
+      "release": "9.2",
+      "rows": 1,
+      "status": "current",
+      "url": "https://access.redhat.com/security/cve/{id}"
+     },
+     {
+      "complete": true,
+      "distro": "rhel",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-4.0",
+      "path": "rows/rhel-9.jsonl.gz",
+      "records": 3,
+      "release": "9",
+      "rows": 4,
+      "status": "current",
+      "url": "https://access.redhat.com/security/cve/{id}"
+     },
+     {
+      "complete": true,
+      "distro": "ubuntu",
+      "feed": "ubuntu-osv",
+      "feed_time": "2026-12-23T12:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-SA-4.0",
+      "path": "rows/ubuntu-22.04.jsonl.gz",
+      "records": 2,
+      "release": "22.04",
+      "rows": 4,
+      "status": "current",
+      "url": "https://ubuntu.com/security/{id}"
+     },
+     {
+      "feed": "cve-list",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "meta",
+      "licence": "CVE Terms of Use",
+      "path": "meta/2099.jsonl.gz",
+      "records": 4,
+      "status": "current",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "year": "2099"
+     },
+     {
+      "feed": "cisa-kev",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "signals",
+      "licence": "see the catalogue page",
+      "path": "signals.json.gz",
+      "records": 2,
+      "status": "current",
+      "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+     }
+    ],
     "content_version": 1,
     "detections_loaded": 7,
     "detections_skipped": [],
-    "expires_at": "2027-01-08T11:52:42.042350786Z",
-    "generated_at": "2026-12-25T10:52:42.042349924Z",
+    "expires_at": "2027-01-08T13:40:13.640826724Z",
+    "generated_at": "2026-12-25T12:40:13.640825752Z",
     "key_id": "test-1",
     "source": "/data/content",
     "stale": false,
@@ -63,29 +263,37 @@
    },
    "keys": [
     {
-     "fingerprint": "SHA256:XCOY1TSU939DxUNLQhhSGayPyJ6kvUiNiAU6+2nzkNE",
+     "fingerprint": "SHA256:kLEPAagGMQkJTQYmngxRMqQuwqbQiJqRWWrgAFVUjyE",
      "id": "test-1"
     }
    ],
-   "last_attempt_at": "2026-12-25T11:52:42.438351173Z",
+   "last_attempt_at": "2026-12-25T13:40:13.982836622Z",
    "loading": false,
-   "next_pull_at": "2026-12-25T12:58:22.956815842Z",
-   "pulled_at": "2026-12-25T11:52:42.231607769Z",
+   "next_pull_at": "2026-12-25T14:48:25.955210335Z",
+   "pulled_at": "2026-12-25T13:40:13.754658841Z",
    "refused": false,
+   "reviewed": 0,
    "revoked": [],
+   "rows": {
+    "platforms": 4,
+    "read_at": "2026-12-20T00:00:00Z"
+   },
    "source": "/data/content"
   },
   "versions": [
    {
-    "activated_at": "2026-12-25T11:52:42.231Z",
+    "activated_at": "2026-12-25T13:40:13.754Z",
     "added": [],
     "added_n": 0,
     "changed": [],
     "changed_n": 0,
     "compared": false,
     "detections": 7,
-    "expires_at": "2027-01-08T11:52:42.042Z",
-    "generated_at": "2026-12-25T10:52:42.042Z",
+    "expires_at": "2027-01-08T13:40:13.64Z",
+    "files": 4,
+    "files_changed": 0,
+    "files_removed": [],
+    "generated_at": "2026-12-25T12:40:13.64Z",
     "key_id": "test-1",
     "opened": 0,
     "removed": [],

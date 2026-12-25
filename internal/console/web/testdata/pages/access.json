@@ -9,21 +9,21 @@
       "access": {
        "error_kind": "host_key",
        "level": "none",
-       "since": "2026-12-25T11:52:43.681Z"
+       "since": "2026-12-25T13:40:14.947Z"
       },
-      "access_checked_at": "2026-12-25T11:52:43.681Z",
-      "created_at": "2026-12-25T11:52:42.638Z",
+      "access_checked_at": "2026-12-25T13:40:14.947Z",
+      "created_at": "2026-12-25T13:40:14.133Z",
       "created_by": {
        "display_name": "Anna Example",
-       "id": "z3bfb6pbadhoaftwokx2tnij4s",
+       "id": "4isjcem2tlnn7qqy5vbaazykv7",
        "kind": "user",
        "name": "anna"
       },
-      "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+      "credential_id": "hojy25htkdn44zo7cexrtjomwt",
       "credential_name": "fleet",
       "enabled": true,
       "host_key": "changed",
-      "id": "kqyvxn6coxl774tuvm5rxrke6c",
+      "id": "ccetepdv7cmulqefspwtqo22gr",
       "importance": "high",
       "internet": "no",
       "kind": "ssh",
@@ -38,7 +38,7 @@
      }
     ],
     "machines": 1,
-    "since": "2026-12-25T11:52:43.681Z"
+    "since": "2026-12-25T13:40:14.947Z"
    }
   ],
   "health": {
@@ -48,7 +48,10 @@
    "host_key_pending": 0,
    "last_failed": 0,
    "never_scanned": 1,
-   "read_less": 0
+   "no_version_data": 1,
+   "part_version_data": 0,
+   "read_less": 0,
+   "unsupported": 0
   },
   "overview": {
    "full": 0,
@@ -56,7 +59,7 @@
     {
      "error_kind": "host_key",
      "machines": 1,
-     "since": "2026-12-25T11:52:43.681Z"
+     "since": "2026-12-25T13:40:14.947Z"
     }
    ],
    "never": 0,
@@ -67,37 +70,37 @@
     {
      "fact": "listeners",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.809Z"
+     "since": "2026-12-25T13:40:14.266Z"
     },
     {
      "fact": "proc.sshd",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     },
     {
      "fact": "unit.cups-browsed.service.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.809Z"
+     "since": "2026-12-25T13:40:14.266Z"
     },
     {
      "fact": "unit.ssh.service.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     },
     {
      "fact": "unit.ssh.socket.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     },
     {
      "fact": "unit.sshd.service.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     },
     {
      "fact": "unit.sshd.socket.active",
      "machines": 1,
-     "since": "2026-12-25T11:52:42.834Z"
+     "since": "2026-12-25T13:40:14.277Z"
     }
    ]
   }

@@ -210,6 +210,8 @@ DELETE /api/v1/schedules/{id}                        operator
 POST   /api/v1/schedules/{id}/run                    operator
 GET    /api/v1/detections                            viewer
 GET    /api/v1/detections/counts                     viewer
+GET    /api/v1/detections/words                      viewer
+GET    /api/v1/detections/coverage                   viewer
 GET    /api/v1/detections/{id}                       viewer
 GET    /api/v1/content                               viewer
 GET    /api/v1/content/versions                      viewer

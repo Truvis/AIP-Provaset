@@ -1,0 +1,637 @@
+{
+ "data": {
+  "content": {
+   "active": true,
+   "catalogue": true,
+   "feeds": [
+    {
+     "approved_by": [],
+     "feed": "redhat-csaf-vex",
+     "files": 2,
+     "licence": "CC-BY-4.0",
+     "missing": 0,
+     "newest": "2026-12-20T00:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-20T00:00:00Z",
+     "platforms": [
+      "rhel 9.2",
+      "rhel 9"
+     ],
+     "problems": [
+      "rows/rhel-9.2.jsonl.gz: the feed was not read in full, so a flaw without a row can still affect a machine"
+     ],
+     "rows": 5,
+     "skipped": 0,
+     "unapproved": 2,
+     "url": "https://access.redhat.com/security/cve/{id}"
+    },
+    {
+     "approved_by": [
+      "Jane Example"
+     ],
+     "feed": "debian-security-tracker",
+     "files": 1,
+     "licence": "unstated",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [
+      "debian 12"
+     ],
+     "problems": [],
+     "rows": 12,
+     "skipped": 0,
+     "unapproved": 0,
+     "url": "https://security-tracker.debian.org/tracker/{id}"
+    },
+    {
+     "approved_by": [],
+     "feed": "ubuntu-osv",
+     "files": 1,
+     "licence": "CC-BY-SA-4.0",
+     "missing": 0,
+     "newest": "2026-12-23T12:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T12:00:00Z",
+     "platforms": [
+      "ubuntu 22.04"
+     ],
+     "problems": [],
+     "rows": 4,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://ubuntu.com/security/{id}"
+    },
+    {
+     "approved_by": [],
+     "feed": "cisa-kev",
+     "files": 1,
+     "licence": "see the catalogue page",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [],
+     "problems": [],
+     "rows": 0,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+    },
+    {
+     "approved_by": [],
+     "feed": "cve-list",
+     "files": 1,
+     "licence": "CVE Terms of Use",
+     "missing": 0,
+     "newest": "2026-12-23T18:00:00Z",
+     "old": 0,
+     "oldest": "2026-12-23T18:00:00Z",
+     "platforms": [],
+     "problems": [],
+     "rows": 0,
+     "skipped": 0,
+     "unapproved": 1,
+     "url": "https://www.cve.org/CVERecord?id={id}"
+    }
+   ],
+   "info": {
+    "age_seconds": 3602,
+    "bundles": [
+     {
+      "approved_by": "Jane Example",
+      "complete": true,
+      "distro": "debian",
+      "feed": "debian-security-tracker",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "rows",
+      "licence": "unstated",
+      "path": "rows/debian-12.jsonl.gz",
+      "records": 4,
+      "release": "12",
+      "rows": 12,
+      "status": "current",
+      "url": "https://security-tracker.debian.org/tracker/{id}"
+     },
+     {
+      "complete": false,
+      "distro": "rhel",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-4.0",
+      "path": "rows/rhel-9.2.jsonl.gz",
+      "records": 1,
+      "release": "9.2",
+      "rows": 1,
+      "status": "current",
+      "url": "https://access.redhat.com/security/cve/{id}"
+     },
+     {
+      "complete": true,
+      "distro": "rhel",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-4.0",
+      "path": "rows/rhel-9.jsonl.gz",
+      "records": 3,
+      "release": "9",
+      "rows": 4,
+      "status": "current",
+      "url": "https://access.redhat.com/security/cve/{id}"
+     },
+     {
+      "complete": true,
+      "distro": "ubuntu",
+      "feed": "ubuntu-osv",
+      "feed_time": "2026-12-23T12:00:00Z",
+      "kind": "rows",
+      "licence": "CC-BY-SA-4.0",
+      "path": "rows/ubuntu-22.04.jsonl.gz",
+      "records": 2,
+      "release": "22.04",
+      "rows": 4,
+      "status": "current",
+      "url": "https://ubuntu.com/security/{id}"
+     },
+     {
+      "feed": "cve-list",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "meta",
+      "licence": "CVE Terms of Use",
+      "path": "meta/2099.jsonl.gz",
+      "records": 4,
+      "status": "current",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "year": "2099"
+     },
+     {
+      "feed": "cisa-kev",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "kind": "signals",
+      "licence": "see the catalogue page",
+      "path": "signals.json.gz",
+      "records": 2,
+      "status": "current",
+      "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+     }
+    ],
+    "content_version": 1,
+    "detections_loaded": 7,
+    "detections_skipped": [],
+    "expires_at": "2027-01-08T13:40:13.640826724Z",
+    "generated_at": "2026-12-25T12:40:13.640825752Z",
+    "key_id": "test-1",
+    "source": "/data/content",
+    "stale": false,
+    "verified": true
+   },
+   "keys": [
+    {
+     "fingerprint": "SHA256:kLEPAagGMQkJTQYmngxRMqQuwqbQiJqRWWrgAFVUjyE",
+     "id": "test-1"
+    }
+   ],
+   "last_attempt_at": "2026-12-25T13:40:13.982836622Z",
+   "loading": false,
+   "next_pull_at": "2026-12-25T14:48:25.955210335Z",
+   "pulled_at": "2026-12-25T13:40:13.754658841Z",
+   "refused": false,
+   "reviewed": 0,
+   "revoked": [],
+   "rows": {
+    "platforms": 4,
+    "read_at": "2026-12-20T00:00:00Z"
+   },
+   "source": "/data/content"
+  },
+  "counts": {
+   "all": 4,
+   "conditions": 0,
+   "found": 3,
+   "groups": {
+    "security": 4
+   },
+   "known_exploited": 1,
+   "machines": 1,
+   "packages": 1,
+   "platforms": {
+    "debian 12": 4,
+    "rhel 9": 2,
+    "rhel 9.2": 1,
+    "ubuntu 22.04": 2
+   },
+   "probe": 0,
+   "products": {
+    "openssl": 4
+   },
+   "reviewed": 0,
+   "studied": 0,
+   "tags": {},
+   "types": {
+    "version": 4
+   }
+  },
+  "detections": [
+   {
+    "approved_by": "Jane Example",
+    "conditions": false,
+    "groups": [
+     "security"
+    ],
+    "id": "CVE-2099-0005",
+    "kev": false,
+    "mitigations": 0,
+    "open_findings": 1,
+    "origin": "feed",
+    "packages": [
+     "openssl"
+    ],
+    "platforms": [
+     "debian 12",
+     "rhel 9"
+    ],
+    "probe": false,
+    "products": [
+     "openssl"
+    ],
+    "reviewed": false,
+    "severity": "unknown",
+    "tags": [],
+    "tier": "T2",
+    "title": "CVE-2099-0005",
+    "type": "version"
+   },
+   {
+    "approved_by": "Jane Example",
+    "conditions": false,
+    "groups": [
+     "security"
+    ],
+    "id": "CVE-2099-0004",
+    "kev": false,
+    "mitigations": 0,
+    "open_findings": 1,
+    "origin": "feed",
+    "packages": [
+     "openssl"
+    ],
+    "platforms": [
+     "debian 12",
+     "ubuntu 22.04"
+    ],
+    "probe": false,
+    "products": [
+     "openssl"
+    ],
+    "reviewed": false,
+    "severity": "unknown",
+    "tags": [],
+    "tier": "T2",
+    "title": "CVE-2099-0004",
+    "type": "version"
+   },
+   {
+    "approved_by": "Jane Example",
+    "conditions": false,
+    "groups": [
+     "security"
+    ],
+    "id": "CVE-2099-0002",
+    "kev": false,
+    "mitigations": 0,
+    "open_findings": 1,
+    "origin": "feed",
+    "packages": [
+     "openssl"
+    ],
+    "platforms": [
+     "debian 12"
+    ],
+    "probe": false,
+    "products": [
+     "openssl"
+    ],
+    "reviewed": false,
+    "severity": "medium",
+    "tags": [],
+    "tier": "T2",
+    "title": "Another example in openssl",
+    "type": "version"
+   },
+   {
+    "approved_by": "Jane Example",
+    "conditions": false,
+    "groups": [
+     "security"
+    ],
+    "id": "CVE-2099-0001",
+    "kev": true,
+    "mitigations": 0,
+    "open_findings": 0,
+    "origin": "feed",
+    "packages": [
+     "openssl"
+    ],
+    "platforms": [
+     "debian 12",
+     "rhel 9",
+     "rhel 9.2",
+     "ubuntu 22.04"
+    ],
+    "probe": false,
+    "products": [
+     "openssl"
+    ],
+    "reviewed": false,
+    "severity": "high",
+    "tags": [],
+    "tier": "T2",
+    "title": "Example of a flaw in openssl",
+    "type": "version"
+   }
+  ],
+  "filter": {
+   "group": [
+    "security"
+   ],
+   "origin": [
+    "feed"
+   ],
+   "platform": [
+    "debian 12"
+   ],
+   "product": [
+    "openssl"
+   ],
+   "type": [
+    "version"
+   ]
+  },
+  "words": {
+   "groups": [
+    {
+     "detections": 5,
+     "label": "Cryptography",
+     "word": "security"
+    },
+    {
+     "detections": 2,
+     "label": "Remote access",
+     "word": "remote-access"
+    }
+   ],
+   "platforms": [
+    {
+     "detections": 3,
+     "label": "alpine 3.18",
+     "word": "alpine 3.18"
+    },
+    {
+     "detections": 4,
+     "label": "alpine 3.19",
+     "word": "alpine 3.19"
+    },
+    {
+     "detections": 4,
+     "label": "alpine 3.20",
+     "word": "alpine 3.20"
+    },
+    {
+     "detections": 4,
+     "label": "alpine 3.21",
+     "word": "alpine 3.21"
+    },
+    {
+     "detections": 3,
+     "label": "alpine 3.22",
+     "word": "alpine 3.22"
+    },
+    {
+     "detections": 3,
+     "label": "alpine 3.23",
+     "word": "alpine 3.23"
+    },
+    {
+     "detections": 4,
+     "label": "Debian 10",
+     "word": "debian 10"
+    },
+    {
+     "detections": 7,
+     "label": "Debian 11",
+     "word": "debian 11"
+    },
+    {
+     "detections": 17,
+     "label": "Debian 12",
+     "word": "debian 12"
+    },
+    {
+     "detections": 7,
+     "label": "Debian 13",
+     "word": "debian 13"
+    },
+    {
+     "detections": 1,
+     "label": "nginx",
+     "word": "nginx"
+    },
+    {
+     "detections": 2,
+     "label": "Red Hat Enterprise Linux 10",
+     "word": "rhel 10"
+    },
+    {
+     "detections": 1,
+     "label": "Red Hat Enterprise Linux 6",
+     "word": "rhel 6"
+    },
+    {
+     "detections": 4,
+     "label": "Red Hat Enterprise Linux 7",
+     "word": "rhel 7"
+    },
+    {
+     "detections": 1,
+     "label": "Red Hat Enterprise Linux 7.2",
+     "word": "rhel 7.2"
+    },
+    {
+     "detections": 1,
+     "label": "Red Hat Enterprise Linux 7.3",
+     "word": "rhel 7.3"
+    },
+    {
+     "detections": 1,
+     "label": "Red Hat Enterprise Linux 7.4",
+     "word": "rhel 7.4"
+    },
+    {
+     "detections": 1,
+     "label": "Red Hat Enterprise Linux 7.6",
+     "word": "rhel 7.6"
+    },
+    {
+     "detections": 2,
+     "label": "Red Hat Enterprise Linux 7.7",
+     "word": "rhel 7.7"
+    },
+    {
+     "detections": 5,
+     "label": "Red Hat Enterprise Linux 8",
+     "word": "rhel 8"
+    },
+    {
+     "detections": 1,
+     "label": "Red Hat Enterprise Linux 8.1",
+     "word": "rhel 8.1"
+    },
+    {
+     "detections": 2,
+     "label": "Red Hat Enterprise Linux 8.2",
+     "word": "rhel 8.2"
+    },
+    {
+     "detections": 1,
+     "label": "Red Hat Enterprise Linux 8.4",
+     "word": "rhel 8.4"
+    },
+    {
+     "detections": 2,
+     "label": "Red Hat Enterprise Linux 8.6",
+     "word": "rhel 8.6"
+    },
+    {
+     "detections": 1,
+     "label": "Red Hat Enterprise Linux 8.8",
+     "word": "rhel 8.8"
+    },
+    {
+     "detections": 9,
+     "label": "Red Hat Enterprise Linux 9",
+     "word": "rhel 9"
+    },
+    {
+     "detections": 3,
+     "label": "Red Hat Enterprise Linux 9.0",
+     "word": "rhel 9.0"
+    },
+    {
+     "detections": 3,
+     "label": "Red Hat Enterprise Linux 9.2",
+     "word": "rhel 9.2"
+    },
+    {
+     "detections": 1,
+     "label": "Red Hat Enterprise Linux 9.4",
+     "word": "rhel 9.4"
+    },
+    {
+     "detections": 1,
+     "label": "ubuntu 16.04",
+     "word": "ubuntu 16.04"
+    },
+    {
+     "detections": 3,
+     "label": "ubuntu 18.04",
+     "word": "ubuntu 18.04"
+    },
+    {
+     "detections": 7,
+     "label": "ubuntu 20.04",
+     "word": "ubuntu 20.04"
+    },
+    {
+     "detections": 10,
+     "label": "ubuntu 22.04",
+     "word": "ubuntu 22.04"
+    },
+    {
+     "detections": 4,
+     "label": "ubuntu 24.04",
+     "word": "ubuntu 24.04"
+    }
+   ],
+   "products": [
+    {
+     "detections": 1,
+     "label": "cups",
+     "word": "cups"
+    },
+    {
+     "detections": 1,
+     "label": "glibc",
+     "word": "glibc"
+    },
+    {
+     "detections": 2,
+     "label": "nginx",
+     "word": "nginx"
+    },
+    {
+     "detections": 2,
+     "group": "remote-access",
+     "label": "OpenSSH",
+     "word": "openssh"
+    },
+    {
+     "detections": 5,
+     "group": "security",
+     "label": "OpenSSL",
+     "word": "openssl"
+    },
+    {
+     "detections": 1,
+     "label": "sudo",
+     "word": "sudo"
+    }
+   ],
+   "tags": [
+    {
+     "detections": 2,
+     "label": "denial-of-service",
+     "word": "denial-of-service"
+    },
+    {
+     "detections": 1,
+     "label": "impersonation",
+     "word": "impersonation"
+    },
+    {
+     "detections": 1,
+     "label": "information-disclosure",
+     "word": "information-disclosure"
+    },
+    {
+     "detections": 2,
+     "label": "privilege-escalation",
+     "word": "privilege-escalation"
+    },
+    {
+     "detections": 3,
+     "label": "Runs code or commands",
+     "word": "code-execution"
+    }
+   ],
+   "types": [
+    {
+     "detections": 13,
+     "label": "Version",
+     "meaning": "The installed version alone decides.",
+     "word": "version"
+    },
+    {
+     "detections": 5,
+     "label": "Version and configuration",
+     "meaning": "A setting decides whether the flaw can be reached.",
+     "word": "configuration"
+    }
+   ]
+  }
+ },
+ "page": "detections",
+ "title": "Detections"
+}

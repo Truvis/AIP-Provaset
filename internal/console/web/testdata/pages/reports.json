@@ -2,11 +2,11 @@
  "data": {
   "reports": [
    {
-    "as_of": "2026-12-25T11:52:44.413Z",
+    "as_of": "2026-12-25T13:40:15.569Z",
     "content_version": 1,
-    "created_at": "2026-12-25T11:52:44.403Z",
-    "data_sha256": "b76fc30bd79ef02dedecfc3b15219221c3fb2800221f1ba43c4123734f52995b",
-    "data_size": 5697,
+    "created_at": "2026-12-25T13:40:15.566Z",
+    "data_sha256": "5acb2bdfa8ea57949cede4863b21ad048c6f4a89d6c163b47e6d1879d9b2e367",
+    "data_size": 8025,
     "definition": {
      "formats": [
       "pdf",
@@ -15,72 +15,72 @@
      "page_size": "a4",
      "scope": {
       "machine_ids": [
-       "rfn7vdlyn2rnj5titx4dx3ityy"
+       "xp44tw3cwppetphhhhcc7b3vnv"
       ]
      },
      "title": "Machine web-01",
      "type": "technical",
      "zone": "UTC"
     },
-    "expires_at": "2028-01-29T11:52:44.403Z",
+    "expires_at": "2028-01-29T13:40:15.566Z",
     "files": [
      {
       "format": "csv",
-      "made_at": "2026-12-25T11:52:44.615Z",
-      "name": "report-R-Y2XRIXFL-findings-2026-12-25.csv",
-      "renderer": "Provaset 0.1.0",
-      "rows": 1,
-      "sha256": "905d8112d89f719caaa482b2f6746ee2da267522b6ce101be110e97de8c39533",
-      "size": 978,
-      "total_rows": 1
+      "made_at": "2026-12-25T13:40:15.694Z",
+      "name": "report-R-E332WVLA-findings-2026-12-25.csv",
+      "renderer": "Provaset 0.2.0",
+      "rows": 4,
+      "sha256": "58c89821f0d9b303f2ab3108cf26a52bd5bb5a4c22c74c557930055fc542e0b2",
+      "size": 2521,
+      "total_rows": 4
      },
      {
       "format": "html",
-      "made_at": "2026-12-25T11:52:44.535Z",
-      "name": "report-R-Y2XRIXFL-technical-2026-12-25.html",
-      "renderer": "Provaset 0.1.0",
-      "rows": 1,
-      "sha256": "5256b61307646269e4a884f45ab3f44e2e31749729816a37a6ce8b14f80ca285",
-      "size": 115226,
-      "total_rows": 1
+      "made_at": "2026-12-25T13:40:15.639Z",
+      "name": "report-R-E332WVLA-technical-2026-12-25.html",
+      "renderer": "Provaset 0.2.0",
+      "rows": 4,
+      "sha256": "001ea7cbc087fb5ec1e78c90c461ecf6b8c4dfdc50b62d9a62468cbd30115813",
+      "size": 118415,
+      "total_rows": 4
      },
      {
       "format": "json",
-      "made_at": "2026-12-25T11:52:44.635Z",
-      "name": "report-R-Y2XRIXFL-technical-2026-12-25.json",
-      "renderer": "Provaset 0.1.0",
-      "rows": 1,
-      "sha256": "b76fc30bd79ef02dedecfc3b15219221c3fb2800221f1ba43c4123734f52995b",
-      "size": 5697,
-      "total_rows": 1
+      "made_at": "2026-12-25T13:40:15.682Z",
+      "name": "report-R-E332WVLA-technical-2026-12-25.json",
+      "renderer": "Provaset 0.2.0",
+      "rows": 4,
+      "sha256": "5acb2bdfa8ea57949cede4863b21ad048c6f4a89d6c163b47e6d1879d9b2e367",
+      "size": 8025,
+      "total_rows": 4
      },
      {
       "format": "pdf",
-      "made_at": "2026-12-25T11:52:44.428Z",
-      "name": "report-R-Y2XRIXFL-technical-2026-12-25.pdf",
-      "renderer": "Provaset 0.1.0",
-      "rows": 1,
-      "sha256": "199f40b7d62a4fe760bcf74f365d78615ef3e764f0c6b1503541f17729841ead",
-      "size": 52030,
-      "total_rows": 1
+      "made_at": "2026-12-25T13:40:15.575Z",
+      "name": "report-R-E332WVLA-technical-2026-12-25.pdf",
+      "renderer": "Provaset 0.2.0",
+      "rows": 4,
+      "sha256": "c6838df4f85a4d728c15efae5e4937a359948157cd989a8c3aed0cac2e3cde9c",
+      "size": 56984,
+      "total_rows": 4
      },
      {
       "format": "xlsx",
-      "made_at": "2026-12-25T11:52:44.619Z",
-      "name": "report-R-Y2XRIXFL-technical-2026-12-25.xlsx",
-      "renderer": "Provaset 0.1.0",
-      "rows": 1,
-      "sha256": "50dc47d600a2b758e210d89fbb85e7238b405760e00e9cfb038df76c73865f93",
-      "size": 5425,
-      "total_rows": 1
+      "made_at": "2026-12-25T13:40:15.678Z",
+      "name": "report-R-E332WVLA-technical-2026-12-25.xlsx",
+      "renderer": "Provaset 0.2.0",
+      "rows": 4,
+      "sha256": "481e00a4f24c8726e25a387acb3104ed4d8ffe2dbeef962c6002cfef5920a639",
+      "size": 5736,
+      "total_rows": 4
      }
     ],
-    "finished_at": "2026-12-25T11:52:44.54Z",
-    "id": "y2xrixfln66imeuhpdozghm2rf",
+    "finished_at": "2026-12-25T13:40:15.642Z",
+    "id": "e332wvlanqe27v5pvxhureg4kr",
     "keep": true,
     "requested_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },

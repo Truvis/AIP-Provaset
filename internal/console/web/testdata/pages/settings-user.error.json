@@ -11,14 +11,14 @@
    {
     "action": "auth.new_recovery_codes",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:53.135Z",
+    "at": "2026-12-25T13:40:22.736Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
     "object": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
@@ -27,14 +27,14 @@
    {
     "action": "auth.proof_failed",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:50.724Z",
+    "at": "2026-12-25T13:40:20.837Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
     "object": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
@@ -43,9 +43,9 @@
    {
     "action": "auth.login",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:50.554Z",
+    "at": "2026-12-25T13:40:20.689Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
@@ -57,9 +57,9 @@
    {
     "action": "auth.login_failed",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:49.446Z",
+    "at": "2026-12-25T13:40:19.586Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
@@ -67,7 +67,7 @@
      "why": "wrong recovery code"
     },
     "object": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
@@ -76,9 +76,9 @@
    {
     "action": "auth.logout",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:49.322Z",
+    "at": "2026-12-25T13:40:19.504Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
@@ -87,14 +87,14 @@
    {
     "action": "auth.codes_on",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:48.133Z",
+    "at": "2026-12-25T13:40:18.743Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
     "object": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
@@ -103,16 +103,16 @@
    {
     "action": "review.approve",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:46.996Z",
+    "at": "2026-12-25T13:40:17.624Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
     "details": {
      "name": "R. Hale",
-     "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
-     "written_sha256": "86e079e2890956cb533b264ea7ddf18d82a16fe97b0f08440390e38288e2f71f"
+     "sha256": "672823921651f3453dae5ea2eeeaa817bd3601c92f2225360541cc7d3a95de7c",
+     "written_sha256": "15c60a807213327150889a6b40bf6268dbedd3e54080e4f272cb75e798c26736"
     },
     "object": {
      "id": "CVE-2025-26465",
@@ -123,15 +123,15 @@
    {
     "action": "review.evaluate",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:46.964Z",
+    "at": "2026-12-25T13:40:17.608Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
     "details": {
      "machine": "edge-01",
-     "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e"
+     "sha256": "672823921651f3453dae5ea2eeeaa817bd3601c92f2225360541cc7d3a95de7c"
     },
     "object": {
      "id": "CVE-2025-26465",
@@ -142,9 +142,9 @@
    {
     "action": "auth.login",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:46.907Z",
+    "at": "2026-12-25T13:40:17.58Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
@@ -156,14 +156,14 @@
    {
     "action": "auth.change_password",
     "address": "127.0.0.1",
-    "at": "2026-12-25T11:52:46.907Z",
+    "at": "2026-12-25T13:40:17.58Z",
     "by": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
     "object": {
-     "id": "sdme65rywjzgs7ptateoilinln",
+     "id": "nmvzmxox65borsh43f562avdna",
      "kind": "user",
      "name": "rob"
     },
@@ -186,23 +186,23 @@
   "sessions": [
    {
     "address": "127.0.0.1",
-    "created_at": "2026-12-25T11:52:50.554Z",
+    "created_at": "2026-12-25T13:40:20.689Z",
     "current": false,
-    "expires_at": "2026-12-25T12:22:50.554Z",
-    "id": "wbetoeeoeqx7qgz5tbcc7xm2cq",
-    "last_seen_at": "2026-12-25T11:52:50.554Z",
+    "expires_at": "2026-12-25T14:10:20.689Z",
+    "id": "gq2lc4e2nkzr2dps4rpnj6nasu",
+    "last_seen_at": "2026-12-25T13:40:20.689Z",
     "user_agent": "Go-http-client/2.0"
    }
   ],
   "user": {
-   "created_at": "2026-12-25T11:52:45.221Z",
+   "created_at": "2026-12-25T13:40:16.106Z",
    "disabled": false,
    "display_name": "R. Hale",
-   "id": "sdme65rywjzgs7ptateoilinln",
-   "last_login_at": "2026-12-25T11:52:50.554Z",
+   "id": "nmvzmxox65borsh43f562avdna",
+   "last_login_at": "2026-12-25T13:40:20.689Z",
    "must_change_password": false,
    "name": "rob",
-   "password_changed_at": "2026-12-25T11:52:46.907Z",
+   "password_changed_at": "2026-12-25T13:40:17.58Z",
    "recovery_codes_left": 10,
    "roles": [
     "reviewer",

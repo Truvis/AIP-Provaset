@@ -2,21 +2,21 @@
  "data": {
   "credentials": [
    {
-    "created_at": "2026-12-25T11:52:42.623Z",
+    "created_at": "2026-12-25T13:40:14.122Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "fingerprint": "SHA256:02HKxmmc3A4HBDsV4O1gepBZH21gBqSbQJPSoPg6HQc",
+    "fingerprint": "SHA256:gbzwtDw2cHjqJJIX9g0ik6M7PdgDzGJ/TSFpqYtYWs4",
     "generated": true,
     "has_passphrase": false,
-    "id": "lqrxeubcuc5fwrbqap3obyoyqw",
+    "id": "hojy25htkdn44zo7cexrtjomwt",
     "kind": "ssh_key",
     "machines": 2,
     "name": "fleet",
-    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILxA2CthRw+m27kW7gV+ZrHFn1W+DbyWbdZUBbnzniKE provaset-fleet"
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2y1R7TFWeEudNgXL3Up85AZAGHgZCCYANXkmbWB/o+ provaset-fleet"
    }
   ],
   "desc": false,
@@ -28,7 +28,10 @@
    "host_key_pending": 0,
    "last_failed": 0,
    "never_scanned": 2,
-   "read_less": 0
+   "no_version_data": 2,
+   "part_version_data": 0,
+   "read_less": 0,
+   "unsupported": 0
   },
   "machines": [
    {
@@ -39,24 +42,24 @@
       "product"
      ],
      "level": "full",
-     "since": "2026-12-25T11:52:42.856Z"
+     "since": "2026-12-25T13:40:14.286Z"
     },
-    "created_at": "2026-12-25T11:52:42.751Z",
+    "created_at": "2026-12-25T13:40:14.233Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "yxmsmctyu7w6lsbn4wk2xfiwwu",
+    "id": "q77fby3cirspa7rxtz5l2tsxq3",
     "importance": "normal",
     "internet": "yes",
     "kev": 1,
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:52:42.856Z",
-    "last_scan_at": "2026-12-25T11:52:42.856Z",
+    "last_good_scan_at": "2026-12-25T13:40:14.286Z",
+    "last_scan_at": "2026-12-25T13:40:14.286Z",
     "mark": "u",
     "name": "build-01",
     "open": 5,
@@ -69,27 +72,28 @@
     "target": "rootfs:/data/mounts/rocky9",
     "verdicts": {
      "version_unknown": 5
-    }
+    },
+    "version_state": "none"
    },
    {
     "access": {
      "error_kind": "login",
      "level": "none",
-     "since": "2026-12-25T11:52:42.683Z"
+     "since": "2026-12-25T13:40:14.171Z"
     },
-    "access_checked_at": "2026-12-25T11:52:42.683Z",
-    "created_at": "2026-12-25T11:52:42.638Z",
+    "access_checked_at": "2026-12-25T13:40:14.171Z",
+    "created_at": "2026-12-25T13:40:14.133Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+    "credential_id": "hojy25htkdn44zo7cexrtjomwt",
     "credential_name": "fleet",
     "enabled": true,
     "host_key": "approved",
-    "id": "kqyvxn6coxl774tuvm5rxrke6c",
+    "id": "ccetepdv7cmulqefspwtqo22gr",
     "importance": "high",
     "internet": "no",
     "kev": 0,
@@ -114,7 +118,7 @@
       "sshd"
      ],
      "level": "reduced",
-     "since": "2026-12-25T11:52:42.834Z",
+     "since": "2026-12-25T13:40:14.277Z",
      "unknown": [
       "proc.sshd",
       "unit.ssh.service.active",
@@ -123,22 +127,22 @@
       "unit.sshd.socket.active"
      ]
     },
-    "created_at": "2026-12-25T11:52:42.757Z",
+    "created_at": "2026-12-25T13:40:14.237Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "xyc4x73jbarlatsojjgzyd5y7a",
+    "id": "z4maw2ez25rblbahnmkogqplwi",
     "importance": "normal",
     "internet": "yes",
     "kev": 0,
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:52:43.315Z",
-    "last_scan_at": "2026-12-25T11:52:43.315Z",
+    "last_good_scan_at": "2026-12-25T13:40:14.659Z",
+    "last_scan_at": "2026-12-25T13:40:14.659Z",
     "mark": "u",
     "name": "edge-01",
     "open": 2,
@@ -152,26 +156,27 @@
     "verdicts": {
      "affected_exposure_unknown": 1,
      "version_unknown": 1
-    }
+    },
+    "version_state": "none"
    },
    {
     "access": {
      "error_kind": "unreachable",
      "level": "none",
-     "since": "2026-12-25T11:52:42.78Z"
+     "since": "2026-12-25T13:40:14.25Z"
     },
-    "created_at": "2026-12-25T11:52:42.773Z",
+    "created_at": "2026-12-25T13:40:14.244Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "credential_id": "lqrxeubcuc5fwrbqap3obyoyqw",
+    "credential_id": "hojy25htkdn44zo7cexrtjomwt",
     "credential_name": "fleet",
     "enabled": true,
     "host_key": "none",
-    "id": "dxmyerjql6klbnbtnngrufxhb7",
+    "id": "iyt3ajhhguq2mkijjhjcfheekc",
     "importance": "normal",
     "internet": "unknown",
     "kev": 0,
@@ -195,31 +200,31 @@
       "kv"
      ],
      "level": "reduced",
-     "since": "2026-12-25T11:52:42.809Z",
+     "since": "2026-12-25T13:40:14.266Z",
      "unknown": [
       "listeners",
       "unit.cups-browsed.service.active"
      ]
     },
-    "created_at": "2026-12-25T11:52:42.749Z",
+    "created_at": "2026-12-25T13:40:14.229Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
     "enabled": true,
     "host_key": "none",
-    "id": "rfn7vdlyn2rnj5titx4dx3ityy",
+    "id": "xp44tw3cwppetphhhhcc7b3vnv",
     "importance": "normal",
     "internet": "yes",
     "kev": 0,
     "kind": "rootfs",
-    "last_good_scan_at": "2026-12-25T11:52:43.166Z",
-    "last_scan_at": "2026-12-25T11:52:43.166Z",
+    "last_good_scan_at": "2026-12-25T13:40:14.532Z",
+    "last_scan_at": "2026-12-25T13:40:14.532Z",
     "mark": "x",
     "name": "web-01",
-    "open": 1,
+    "open": 4,
     "os": "Debian GNU/Linux 12 (bookworm)",
     "owner": "Platform",
     "priority": "medium",
@@ -228,8 +233,10 @@
     ],
     "target": "rootfs:/data/mounts/debian12",
     "verdicts": {
-     "exposed": 1
-    }
+     "exposed": 1,
+     "exposed_by_version": 3
+    },
+    "version_state": "full"
    }
   ],
   "matches": 5,

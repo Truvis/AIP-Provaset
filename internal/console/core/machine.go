@@ -66,9 +66,16 @@ type Machine struct {
 	LastGoodScanAt time.Time `json:"last_good_scan_at,omitzero"`
 	LastError      string    `json:"last_error,omitempty"`
 	// OS is what the last good scan found, for example "Debian GNU/Linux 12".
-	OS        string    `json:"os,omitempty"`
-	CreatedBy Actor     `json:"created_by"`
-	CreatedAt time.Time `json:"created_at"`
+	OS string `json:"os,omitempty"`
+	// VersionState says how far the version data covers the machine, after
+	// the last good scan. EndOfSupport is set when its release gets no
+	// security fixes any more: the last day on which it did. Versions has the
+	// details, and only Machines.Get and MachineReader.Machine fill it.
+	VersionState VersionState  `json:"version_state,omitempty"`
+	EndOfSupport string        `json:"end_of_support,omitempty"`
+	Versions     *VersionCheck `json:"version_check,omitempty"`
+	CreatedBy    Actor         `json:"created_by"`
+	CreatedAt    time.Time     `json:"created_at"`
 	// DisabledAt is set while the machine is not enabled.
 	DisabledAt time.Time `json:"disabled_at,omitzero"`
 	// RemovedAt is set when the machine was deleted. It is then in no list,
@@ -190,6 +197,10 @@ type MachineFilter struct {
 	ErrorKind ErrorKind
 	LostFact  string
 	ReadLess  bool
+	// Versions selects by what the version data covers, Unsupported machines
+	// whose release gets no security fixes any more, or the others.
+	Versions    VersionState
+	Unsupported *bool
 	// Removed selects deleted machines, and only these.
 	Removed bool
 	// Problem selects by the outcome of the last scan.
@@ -376,6 +387,9 @@ type MachineNow struct {
 	Exposed        int
 	ByVersion      int
 	Other          int
+	// Uncovered is true when the version data does not cover all of the
+	// machine, or when its release gets no fixes any more.
+	Uncovered bool
 }
 
 // Mark says what is known about the machine. One without a current answer is
@@ -389,7 +403,7 @@ func (m MachineNow) Mark(now time.Time) Mark {
 		return MarkExposed
 	case m.ByVersion > 0:
 		return MarkByVersion
-	case m.Other > 0:
+	case m.Other > 0 || m.Uncovered:
 		return MarkOther
 	}
 	return MarkNone
@@ -427,10 +441,19 @@ type ScanMark struct {
 	OS string
 	// Access is the state that NextAccess returned.
 	Access AccessState
+	// Versions is what the version data covers. Ignored after a failed scan.
+	Versions VersionCheck
 }
 
 // MachineReader reads the inventory.
 type MachineReader interface {
+	// Inventory is what was installed at the last good scan, nil when nobody
+	// knows.
+	Inventory(ctx context.Context, machineID string) (*Inventory, error)
+	// InstalledPackages returns the installed binary packages that an update
+	// replaces, on one machine or, with "", on all machines with an open
+	// finding that it ends. Empty when nobody knows.
+	InstalledPackages(ctx context.Context, fix Fix, machineID string) ([]string, error)
 	// Machine returns a deleted machine too, with RemovedAt set. The other
 	// queries do not, unless the filter asks for it.
 	Machine(ctx context.Context, id string) (Machine, error)
@@ -473,6 +496,10 @@ type MachineWriter interface {
 	// findings and the history of these. Scans and reports keep the name.
 	PurgeMachines(ctx context.Context, before time.Time) (int, error)
 	SetAccessResult(ctx context.Context, machineID string, r AccessResult) error
+	// SaveInventory keeps what is installed, after SaveFindings, because it
+	// also notes the packages behind each update that has open findings. Nil
+	// means that the packages could not be read, and forgets them.
+	SaveInventory(ctx context.Context, machineID string, inv *Inventory) error
 	MarkScanned(ctx context.Context, machineID string, mark ScanMark) error
 }
 
@@ -489,6 +516,13 @@ type MachineHealth struct {
 	HostKeyChanged int `json:"host_key_changed"`
 	// ReadLess counts machines that were read less well than before.
 	ReadLess int `json:"read_less"`
+	// NoVersionData counts machines whose system has no version data,
+	// PartVersionData those with something that could not be compared, and
+	// Unsupported those on a release without security fixes. A machine can be
+	// in the last one and in one of the others.
+	NoVersionData   int `json:"no_version_data"`
+	PartVersionData int `json:"part_version_data"`
+	Unsupported     int `json:"unsupported"`
 }
 
 // CheckMachineDetails checks what people say about a machine and fills the

@@ -15,24 +15,32 @@ import (
 )
 
 // DetectionsPage lists what the active content can check. The filter has q,
-// severity, tier, kev, reviewed, probe, conditions, platform and found.
+// severity, tier, kev, reviewed, probe, conditions, platform, found, origin,
+// group, product, type and tag. Words has what the last four can be.
 type DetectionsPage struct {
 	Filter     Query                `json:"filter"`
 	Content    core.ContentStatus   `json:"content"`
 	Counts     core.DetectionCounts `json:"counts"`
+	Words      core.DetectionWords  `json:"words"`
 	Detections []core.DetectionRow  `json:"detections"`
 	Next       string               `json:"next,omitempty"`
 }
 
 func detectionFilter(q Query) (f core.DetectionFilter, err error) {
-	if err := only(q, "q", "severity", "tier", "kev", "reviewed", "probe", "conditions", "platform", "found"); err != nil {
+	if err := only(q, "q", "severity", "tier", "kev", "reviewed", "probe", "conditions", "platform", "found", "origin", "group", "product", "type", "tag"); err != nil {
 		return f, err
 	}
 	severity, err := pick(q, "severity", "", strs(model.Levels())...)
 	if err != nil {
 		return f, err
 	}
-	f = core.DetectionFilter{Query: q.Get("q"), Severity: model.Level(severity), Tier: model.Tier(q.Get("tier")), Platform: q.Get("platform")}
+	f = core.DetectionFilter{Query: q.Get("q"), Severity: model.Level(severity), Tier: model.Tier(q.Get("tier")), Platform: q.Get("platform"),
+		Group: q.Get("group"), Product: q.Get("product"), Type: q.Get("type"), Tag: q.Get("tag")}
+	origin, err := pick(q, "origin", "", string(core.OriginDetection), string(core.OriginFeed))
+	if err != nil {
+		return f, err
+	}
+	f.Origin = core.Origin(origin)
 	for name, to := range map[string]**bool{"kev": &f.KEV, "reviewed": &f.Reviewed, "probe": &f.Probe, "conditions": &f.Conditions, "found": &f.Found} {
 		v, err := pick(q, name, "", "true", "false")
 		if err != nil {
@@ -58,6 +66,9 @@ func (s *Server) detections(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	if data.Counts, err = content.Counts(r.Context(), r.Principal, f); err != nil {
+		return err
+	}
+	if data.Words, err = content.Words(r.Context(), r.Principal); err != nil {
 		return err
 	}
 	list, err := content.Detections(r.Context(), r.Principal, f, r.Page())

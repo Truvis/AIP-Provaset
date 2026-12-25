@@ -123,7 +123,11 @@ func (s *FindingService) Fix(ctx context.Context, p Principal, key string) (FixG
 		if len(list.Items) == 0 {
 			return FixGroup{}, NotFoundf("No open finding waits for this any more.")
 		}
-		return list.Items[0], nil
+		g := list.Items[0]
+		if g.Kind == FixUpdate || g.Kind == FixSubscription {
+			g.Installed, err = r.InstalledPackages(ctx, g.Fix, "")
+		}
+		return g, err
 	})
 }
 
@@ -168,7 +172,10 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 			}
 			d.Exception = &x
 		}
-		return d, nil
+		if d.Finding.State == FindingOpen && (d.Finding.Fix.Kind == FixUpdate || d.Finding.Fix.Kind == FixSubscription) {
+			d.Installed, err = r.InstalledPackages(ctx, d.Finding.Fix, d.Finding.Machine.ID)
+		}
+		return d, err
 	})
 	if err == nil && s.content != nil {
 		d.Detection = s.content.ActiveDetection(d.Finding.DetectionID)

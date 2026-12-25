@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -39,6 +38,10 @@ type ContentOptions struct {
 	// pull and load replace internal/content in tests of this package.
 	pull func(ctx context.Context) (*content.Set, error)
 	load func() (*content.Set, error)
+	// catalogue fetches the catalogue of a set, stored reads the one that was
+	// fetched before.
+	catalogue func(ctx context.Context, set *content.Set) (*content.Catalogue, error)
+	stored    func(set *content.Set) (*content.Catalogue, error)
 }
 
 // Content holds the set that scans use. It implements core.Content and is the
@@ -55,6 +58,8 @@ type Content struct {
 	pulling sync.Mutex
 	// changed wakes who waits for the stored content.
 	changed func()
+
+	open openCounts
 
 	mu   sync.Mutex
 	last pullRecord
@@ -91,6 +96,16 @@ func NewContent(opts ContentOptions) *Content {
 				Validate: scan.Validate, SelfTest: eval.RunTests, MaxContentAge: opts.MaxAge, Now: c.now})
 		}
 	}
+	if c.opts.catalogue == nil {
+		c.opts.catalogue = func(ctx context.Context, set *content.Set) (*content.Catalogue, error) {
+			return content.PullCatalogue(ctx, content.PullOptions{Source: opts.Source, TrustDir: opts.TrustDir, StateDir: opts.StateDir}, set)
+		}
+	}
+	if c.opts.stored == nil {
+		c.opts.stored = func(set *content.Set) (*content.Catalogue, error) {
+			return content.LoadCatalogue(opts.StateDir, opts.TrustDir, set)
+		}
+	}
 	if c.opts.load == nil {
 		c.opts.load = func() (*content.Set, error) {
 			set, err := content.LoadActive(opts.StateDir)
@@ -119,16 +134,34 @@ type activeSet struct {
 	since   time.Time
 	entries map[string]core.ContentEntry
 	byID    map[string]*model.Detection
-	rows    []core.DetectionRow
-	text    []string // of each row, in lower case, for the search
+	// rows has the platforms and packages of each detection.
+	rows []core.DetectionRow
+	// catalogue is nil when the release has none.
+	catalogue *content.Catalogue
+	// list is everything that can be searched, made when it is asked for the
+	// first time. words are its filters.
+	list  func() *searchList
+	words func() core.DetectionWords
+	// bundles describes the files of version data, digests has the digest of
+	// those with rows by path.
+	bundles  []model.BundleInfo
+	digests  map[string]string
+	feeds    []core.FeedStatus
+	status   *core.RowsStatus
+	reviewed int
 }
 
-func newActiveSet(set *content.Set, since time.Time) *activeSet {
-	a := &activeSet{set: set, since: since, entries: map[string]core.ContentEntry{}, byID: map[string]*model.Detection{}}
+func newActiveSet(set *content.Set, since time.Time, catalogue *content.Catalogue) *activeSet {
+	a := &activeSet{set: set, since: since, entries: map[string]core.ContentEntry{}, byID: map[string]*model.Detection{}, bundles: set.Rows.Bundles(), digests: set.Rows.Digests(), catalogue: catalogue}
+	a.feeds, a.status = feedsOf(a.bundles), rowsStatus(a.bundles)
+	a.list = sync.OnceValue(func() *searchList { return newSearchList(a) })
+	a.words = sync.OnceValue(func() core.DetectionWords { return makeWords(a.list()) })
 	for _, det := range set.Detections {
 		a.byID[det.ID] = det
-		row, text := rowOf(det)
-		a.rows, a.text = append(a.rows, row), append(a.text, text)
+		a.rows = append(a.rows, rowOf(det))
+		if det.Provenance.Reviewed() {
+			a.reviewed++
+		}
 	}
 	if set.Index != nil {
 		a.version = set.Index.ContentVersion
@@ -145,16 +178,26 @@ func newActiveSet(set *content.Set, since time.Time) *activeSet {
 	return a
 }
 
+// filesOf returns the digests of the files that were compared with a machine.
+func (a *activeSet) filesOf(tr *model.TargetReport) map[string]string {
+	out := map[string]string{}
+	if tr.RowData != nil {
+		for _, path := range tr.RowData.Files {
+			out[path] = a.digests[path]
+		}
+	}
+	return out
+}
+
 // entry has the form of core.ScanStamp.Content.
 func (a *activeSet) entry(id string) (core.ContentEntry, bool) {
 	e, ok := a.entries[id]
 	return e, ok
 }
 
-func rowOf(det *model.Detection) (core.DetectionRow, string) {
-	row := core.DetectionRow{ID: det.ID, Title: det.Title, Severity: det.Severity.Label, KEV: det.KEV, Tier: det.Validation.Tier, Reviewed: det.Provenance.Reviewed(),
-		Conditions: det.Exposure != nil || len(det.Mitigations) > 0, Probe: len(det.Probes) > 0, Platforms: []string{}, Packages: []string{}}
-	text := []string{det.ID, det.Title}
+// rowOf reads the platforms and packages from the version rows.
+func rowOf(det *model.Detection) core.DetectionRow {
+	row := core.DetectionRow{ID: det.ID, Platforms: []string{}, Packages: []string{}}
 	for _, r := range det.Applicability.Rows {
 		platform := strings.TrimSpace(r.Distro + " " + r.Release)
 		if platform == "" {
@@ -165,13 +208,15 @@ func rowOf(det *model.Detection) (core.DetectionRow, string) {
 	slices.Sort(row.Platforms)
 	slices.Sort(row.Packages)
 	row.Platforms, row.Packages = slices.Compact(row.Platforms), slices.Compact(row.Packages)
-	return row, strings.ToLower(strings.Join(append(text, row.Packages...), "\n"))
+	return row
 }
 
-// use makes a set the active one.
-func (c *Content) use(set *content.Set, since time.Time) *activeSet {
-	a := newActiveSet(set, since)
+// use makes a set the active one. The list for the search is made in the
+// background, so that the first person who opens it does not wait.
+func (c *Content) use(set *content.Set, since time.Time, catalogue *content.Catalogue) *activeSet {
+	a := newActiveSet(set, since, catalogue)
 	c.active.Store(a)
+	go a.words()
 	return a
 }
 
@@ -258,7 +303,7 @@ func (c *Content) load(ctx context.Context) {
 	set, err := c.opts.load()
 	switch {
 	case err == nil:
-		a := c.use(set, c.activatedAt())
+		a := c.use(set, c.activatedAt(), c.catalogueOf(set, func() (*content.Catalogue, error) { return c.opts.stored(set) }))
 		c.log.Info("content from an earlier pull is in use", "version", a.version, "detections", len(a.rows))
 		if err := c.record(ctx, nil, a, core.System("content")); err != nil && ctx.Err() == nil {
 			c.log.Error("the content version could not be recorded", "error", err)
@@ -292,7 +337,7 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 		if before == nil && set != nil {
 			// The new set verified and could not be stored. This is the one
 			// before it, which nothing had loaded yet.
-			c.use(set, c.activatedAt())
+			c.use(set, c.activatedAt(), nil)
 		}
 		c.log.Error("the content pull failed", "error", err)
 		problem := &core.Error{Code: core.CodeUnavailable, Message: "The content could not be pulled, and the content that was in use stays in use. " + pullProblem(err), Err: err}
@@ -302,11 +347,20 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 		return problem
 	}
 	after := before
+	fetched := func() *content.Catalogue {
+		return c.catalogueOf(set, func() (*content.Catalogue, error) { return c.opts.catalogue(ctx, set) })
+	}
 	if before == nil || set.Index == nil || before.version != set.Index.ContentVersion || before.set.Index.GeneratedAt != set.Index.GeneratedAt {
-		after = c.use(set, c.activatedAt())
+		after = c.use(set, c.activatedAt(), fetched())
 		c.log.Info("new content is in use", "version", after.version, "key", set.KeyID, "detections", len(set.Detections), "skipped", len(set.Skipped))
 		for _, s := range set.Skipped {
 			c.log.Warn("a detection was skipped", "id", s.ID, "reason", s.Reason)
+		}
+	} else if before.catalogue == nil {
+		// The same content as before, which came without its catalogue.
+		if cat := fetched(); cat != nil {
+			before = c.use(before.set, before.since, cat)
+			after = before
 		}
 	}
 	return c.finish(ctx, p, pullRecord{At: c.now()}, before, after)
@@ -383,6 +437,20 @@ func (c *Content) record(ctx context.Context, before, after *activeSet, _ core.P
 			}
 		}
 	}
+	v.Files, v.FilesRemoved = len(after.digests), []string{}
+	if before != nil {
+		for path, digest := range after.digests {
+			if before.digests[path] != digest {
+				v.FilesChanged++
+			}
+		}
+		for path := range before.digests {
+			if _, ok := after.digests[path]; !ok {
+				v.FilesRemoved = append(v.FilesRemoved, path)
+			}
+		}
+		v.FilesRemoved = someNames(v.FilesRemoved)
+	}
 	v.AddedN, v.ChangedN, v.RemovedN = len(v.Added), len(v.Changed), len(v.Removed)
 	v.Added, v.Changed, v.Removed = someNames(v.Added), someNames(v.Changed), someNames(v.Removed)
 	return c.opts.Store.Update(ctx, func(tx core.Tx) error { return tx.AddContentVersion(ctx, v) })
@@ -456,6 +524,7 @@ func (c *Content) status() core.ContentStatus {
 	s := core.ContentStatus{LastAttemptAt: c.last.At, LastError: c.last.Error, NextPullAt: c.next}
 	c.mu.Unlock()
 	s.Source, s.PullInterval, s.MaxAge, s.Keys, s.Revoked = c.opts.Source, c.opts.PullInterval, c.opts.MaxAge, c.keys(), []string{}
+	s.Feeds = []core.FeedStatus{}
 	select {
 	case <-c.loaded:
 	default:
@@ -467,6 +536,7 @@ func (c *Content) status() core.ContentStatus {
 	s.Active, s.PulledAt, s.Refused = true, a.since, c.refused(a, now) != nil
 	s.Info = a.set.Info(now)
 	s.Info.Stale = a.stale(now)
+	s.Reviewed, s.Rows, s.Feeds, s.Catalogue = a.reviewed, a.status, a.feeds, a.catalogue != nil
 	if s.Info.DetectionsSkipped == nil {
 		s.Info.DetectionsSkipped = []model.SkippedDetection{}
 	}
@@ -519,71 +589,6 @@ func (c *Content) Versions(ctx context.Context, p core.Principal, page core.Page
 	return out, err
 }
 
-// matches returns the rows that a filter leaves, with their open findings.
-func (c *Content) matches(ctx context.Context, f core.DetectionFilter) ([]core.DetectionRow, error) {
-	a := c.active.Load()
-	if a == nil {
-		return nil, nil
-	}
-	if f.Severity != "" && !f.Severity.Valid() {
-		return nil, core.Invalidf("severity", "There is no severity %q.", core.Visible(string(f.Severity), 40))
-	}
-	is := func(want *bool, have bool) bool { return want == nil || *want == have }
-	query := strings.ToLower(strings.TrimSpace(f.Query))
-	var out []core.DetectionRow
-	var ids []string
-	for i, r := range a.rows {
-		if !is(f.KEV, r.KEV) || !is(f.Reviewed, r.Reviewed) || !is(f.Probe, r.Probe) || !is(f.Conditions, r.Conditions) ||
-			f.Severity != "" && r.Severity != f.Severity || f.Tier != "" && r.Tier != f.Tier || f.Platform != "" && !slices.Contains(r.Platforms, f.Platform) ||
-			!strings.Contains(a.text[i], query) {
-			continue
-		}
-		out, ids = append(out, r), append(ids, r.ID)
-	}
-	open := map[string]int{}
-	if err := c.opts.Store.View(ctx, func(r core.Reader) (err error) { open, err = r.OpenByDetection(ctx, ids); return err }); err != nil {
-		return nil, err
-	}
-	out = slices.DeleteFunc(out, func(r core.DetectionRow) bool { return !is(f.Found, open[r.ID] > 0) })
-	for i := range out {
-		out[i].OpenFindings = open[out[i].ID]
-	}
-	return out, nil
-}
-
-// Detections implements core.Content.
-func (c *Content) Detections(ctx context.Context, p core.Principal, f core.DetectionFilter, page core.Page) (core.List[core.DetectionRow], error) {
-	out := core.List[core.DetectionRow]{Items: []core.DetectionRow{}}
-	if err := p.Require(core.RoleViewer); err != nil {
-		return out, err
-	}
-	rows, err := c.matches(ctx, f)
-	if err != nil {
-		return out, err
-	}
-	order := func(a, b core.DetectionRow) int {
-		return cmp.Or(cmp.Compare(b.OpenFindings, a.OpenFindings), strings.Compare(b.ID, a.ID))
-	}
-	slices.SortFunc(rows, order)
-	start := 0
-	if page.Cursor != "" {
-		after, err := readDetectionCursor(page.Cursor)
-		if err != nil {
-			return out, err
-		}
-		i, found := slices.BinarySearchFunc(rows, after, order)
-		if start = i; found {
-			start++
-		}
-	}
-	end := min(start+page.Size(), len(rows))
-	out.Items = append(out.Items, rows[start:end]...)
-	if end < len(rows) {
-		out.Next = detectionCursor(rows[end-1])
-	}
-	return out, nil
-}
-
 // detectionCursor holds the sort key of the last row.
 func detectionCursor(r core.DetectionRow) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(r.OpenFindings) + " " + r.ID))
@@ -597,48 +602,4 @@ func readDetectionCursor(s string) (core.DetectionRow, error) {
 		return core.DetectionRow{}, core.Invalidf("cursor", "The position in the list is not valid. Open the list again.")
 	}
 	return core.DetectionRow{ID: id, OpenFindings: open}, nil
-}
-
-// Counts implements core.Content.
-func (c *Content) Counts(ctx context.Context, p core.Principal, f core.DetectionFilter) (core.DetectionCounts, error) {
-	n := core.DetectionCounts{Platforms: map[string]int{}}
-	if err := p.Require(core.RoleViewer); err != nil {
-		return n, err
-	}
-	rows, err := c.matches(ctx, f)
-	for _, r := range rows {
-		n.All++
-		for _, x := range []struct {
-			is bool
-			n  *int
-		}{{r.KEV, &n.KEV}, {r.Reviewed, &n.Reviewed}, {r.Conditions, &n.Conditions}, {r.Probe, &n.Probe}, {r.OpenFindings > 0, &n.Found}} {
-			if x.is {
-				*x.n++
-			}
-		}
-		for _, platform := range r.Platforms {
-			n.Platforms[platform]++
-		}
-	}
-	return n, err
-}
-
-// Detection implements core.Content. The embedded tests run again: they take a
-// few milliseconds and show what the detection does.
-func (c *Content) Detection(ctx context.Context, p core.Principal, id string) (core.DetectionDetail, error) {
-	if err := p.Require(core.RoleViewer); err != nil {
-		return core.DetectionDetail{}, err
-	}
-	a := c.active.Load()
-	if a == nil || a.byID[id] == nil {
-		return core.DetectionDetail{}, core.NotFoundf("The content that is in use has no such detection.")
-	}
-	det := a.byID[id]
-	row, _ := rowOf(det)
-	open := map[string]int{}
-	if err := c.opts.Store.View(ctx, func(r core.Reader) (err error) { open, err = r.OpenByDetection(ctx, []string{id}); return err }); err != nil {
-		return core.DetectionDetail{}, err
-	}
-	row.OpenFindings = open[id]
-	return core.DetectionDetail{Row: row, Detection: det, Tests: eval.RunTests(det)}, nil
 }

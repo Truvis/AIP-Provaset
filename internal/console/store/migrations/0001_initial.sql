@@ -105,6 +105,10 @@ CREATE TABLE machines (
     last_good_scan_at INTEGER NOT NULL DEFAULT 0,
     last_error        TEXT NOT NULL DEFAULT '',
     os                TEXT NOT NULL DEFAULT '',
+    -- What the version data covered at the last good scan: core.VersionCheck.
+    version_state     TEXT NOT NULL DEFAULT '' CHECK (version_state IN ('', 'full', 'partial', 'none')),
+    end_of_support    TEXT NOT NULL DEFAULT '',        -- the last day of support, once it is over
+    version_json      TEXT NOT NULL DEFAULT '',
     created_by        TEXT NOT NULL,
     created_at        INTEGER NOT NULL,
     removed_at        INTEGER NOT NULL DEFAULT 0       -- not 0: hidden, and purged later
@@ -114,6 +118,14 @@ CREATE UNIQUE INDEX machines_target ON machines(target) WHERE removed_at = 0;
 CREATE INDEX machines_name ON machines(name, id);
 CREATE INDEX machines_credential ON machines(credential_id);
 CREATE INDEX machines_removed ON machines(removed_at) WHERE removed_at > 0;
+
+-- What was installed at the last good scan (core.Inventory). The next scan
+-- tells from it whether a new finding is new on the machine or in the data.
+CREATE TABLE machine_inventory (
+    machine  INTEGER PRIMARY KEY REFERENCES machines(seq) ON DELETE CASCADE,
+    sha256   TEXT NOT NULL,                            -- of the contents, so that the same is not written again
+    contents BLOB NOT NULL                             -- gzip of the JSON
+) STRICT;
 
 CREATE TABLE machine_tags (
     machine INTEGER NOT NULL REFERENCES machines(seq) ON DELETE CASCADE,
@@ -229,6 +241,7 @@ CREATE TABLE scan_targets (
     counts_json   TEXT NOT NULL DEFAULT '{}',
     by_version    INTEGER NOT NULL DEFAULT 0,
     new_json      TEXT NOT NULL DEFAULT '{}',          -- core.NewFindings, for the notice at the end of the scan
+    version_state TEXT NOT NULL DEFAULT '',            -- core.VersionState
     alert         TEXT NOT NULL DEFAULT '',            -- core.NoticeKind
     started_at    INTEGER NOT NULL DEFAULT 0,
     finished_at   INTEGER NOT NULL DEFAULT 0,
@@ -263,6 +276,17 @@ CREATE TABLE fixes (
     seq INTEGER PRIMARY KEY,
     fix TEXT NOT NULL UNIQUE                           -- core.StoredFix: kind|ecosystem|distro|release|package
 ) STRICT;
+
+-- The installed binary packages behind an update on a machine, as a JSON list
+-- of names. They make the command that installs it. Rows are only there for
+-- updates that had an open finding at the last good scan.
+CREATE TABLE fix_installed (
+    fix      INTEGER NOT NULL REFERENCES fixes(seq),
+    machine  INTEGER NOT NULL REFERENCES machines(seq) ON DELETE CASCADE,
+    packages TEXT NOT NULL,
+    PRIMARY KEY (fix, machine)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX fix_installed_machine ON fix_installed(machine);
 
 -- One row per machine and detection. There is no "accepted" here: a finding is
 -- accepted while accepted_until is in the future.
@@ -602,6 +626,9 @@ CREATE TABLE content_versions (
     added        INTEGER NOT NULL,
     changed      INTEGER NOT NULL,
     removed      INTEGER NOT NULL,
+    files        INTEGER NOT NULL DEFAULT 0,           -- files with version data, how many of them are new or
+    files_changed INTEGER NOT NULL DEFAULT 0,          -- different, and the names of those that were taken out
+    files_removed_json TEXT NOT NULL DEFAULT '[]',
     opened       INTEGER NOT NULL DEFAULT 0,
     retired      INTEGER NOT NULL DEFAULT 0
 ) STRICT;

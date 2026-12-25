@@ -2,40 +2,40 @@
  "data": {
   "credentials": [
    {
-    "created_at": "2026-12-25T11:52:42.623Z",
+    "created_at": "2026-12-25T13:40:14.122Z",
     "created_by": {
      "display_name": "Anna Example",
-     "id": "z3bfb6pbadhoaftwokx2tnij4s",
+     "id": "4isjcem2tlnn7qqy5vbaazykv7",
      "kind": "user",
      "name": "anna"
     },
-    "fingerprint": "SHA256:02HKxmmc3A4HBDsV4O1gepBZH21gBqSbQJPSoPg6HQc",
+    "fingerprint": "SHA256:gbzwtDw2cHjqJJIX9g0ik6M7PdgDzGJ/TSFpqYtYWs4",
     "generated": true,
     "has_passphrase": false,
-    "id": "lqrxeubcuc5fwrbqap3obyoyqw",
+    "id": "hojy25htkdn44zo7cexrtjomwt",
     "kind": "ssh_key",
     "machines": 1,
     "name": "fleet",
-    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILxA2CthRw+m27kW7gV+ZrHFn1W+DbyWbdZUBbnzniKE provaset-fleet"
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2y1R7TFWeEudNgXL3Up85AZAGHgZCCYANXkmbWB/o+ provaset-fleet"
    }
   ],
   "discovery": {
-   "created_at": "2026-12-25T11:52:44.045Z",
+   "created_at": "2026-12-25T13:40:15.231Z",
    "done": 6,
-   "finished_at": "2026-12-25T11:52:44.35Z",
+   "finished_at": "2026-12-25T13:40:15.534Z",
    "found": 2,
-   "id": "jevoxh6j5m73atjwgbz4tnikcs",
+   "id": "pbnn5pgerbydhdlfd4kv6e3bxe",
    "network": "192.0.2.8/29",
    "ports": [
     2222
    ],
    "requested_by": {
     "display_name": "Anna Example",
-    "id": "z3bfb6pbadhoaftwokx2tnij4s",
+    "id": "4isjcem2tlnn7qqy5vbaazykv7",
     "kind": "user",
     "name": "anna"
    },
-   "started_at": "2026-12-25T11:52:44.047Z",
+   "started_at": "2026-12-25T13:40:15.232Z",
    "state": "completed",
    "total": 6
   },
@@ -50,25 +50,25 @@
   "known": [
    {
     "address": "192.0.2.10",
-    "discovery_id": "jevoxh6j5m73atjwgbz4tnikcs",
+    "discovery_id": "pbnn5pgerbydhdlfd4kv6e3bxe",
     "machine": {
-     "id": "pugmbsqxkbrkl3a6qbruhbicob",
+     "id": "67ifaucswcnke2hcojo22bvgs4",
      "name": "db-replica-03"
     },
     "open_ports": [
      2222
     ],
-    "seen_at": "2026-12-25T11:52:44.15Z"
+    "seen_at": "2026-12-25T13:40:15.333Z"
    }
   ],
   "new": [
    {
     "address": "192.0.2.11",
-    "discovery_id": "jevoxh6j5m73atjwgbz4tnikcs",
+    "discovery_id": "pbnn5pgerbydhdlfd4kv6e3bxe",
     "open_ports": [
      2222
     ],
-    "seen_at": "2026-12-25T11:52:44.199Z"
+    "seen_at": "2026-12-25T13:40:15.383Z"
    }
   ],
   "problems": {}

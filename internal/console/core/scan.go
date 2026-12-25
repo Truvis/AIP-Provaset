@@ -144,6 +144,8 @@ type ScanTarget struct {
 	Counts    model.Counts `json:"counts"`
 	ByVersion int          `json:"exposed_by_version"`
 	New       NewFindings  `json:"new"`
+	// VersionState says how far the version data covered the machine.
+	VersionState VersionState `json:"version_state,omitempty"`
 	// Alert is the notice that the change of the access is worth, "" when the
 	// machine is read as before.
 	Alert      NoticeKind `json:"-"`
@@ -191,8 +193,8 @@ type Mark byte
 const (
 	MarkExposed    Mark = 'x' // something is exposed
 	MarkByVersion  Mark = 'v' // exposed by version, and nothing else is
-	MarkOther      Mark = 'u' // other findings
-	MarkNone       Mark = 'k' // nothing was found
+	MarkOther      Mark = 'u' // other findings, or packages that nothing could be compared with
+	MarkNone       Mark = 'k' // everything was looked at, and nothing was found
 	MarkNotChecked Mark = 'n' // failed, cancelled, interrupted or left over
 	MarkRunning    Mark = 'r'
 	MarkWaiting    Mark = 'w'
@@ -228,7 +230,7 @@ func (t ScanTarget) Mark() Mark {
 		return MarkExposed
 	case t.ByVersion > 0:
 		return MarkByVersion
-	case c.Potential+c.AffectedExposureUnknown+c.AffectedNotExposed+c.VersionUnknown > 0:
+	case c.Potential+c.AffectedExposureUnknown+c.AffectedNotExposed+c.VersionUnknown > 0 || t.VersionState.Open():
 		return MarkOther
 	}
 	return MarkNone
