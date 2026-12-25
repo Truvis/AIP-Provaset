@@ -95,7 +95,7 @@ The table shows what to install and not one line per CVE. From a Debian 12 conta
 
 ```sh
 make docker    # the scanner image, provaset:dev (behind a proxy: see below)
-make e2e       # two to three minutes when the fixture images are built
+make e2e       # two to five minutes when the fixture images are built
 make demo      # about 50 seconds
 ```
 
