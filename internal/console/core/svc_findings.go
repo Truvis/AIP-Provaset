@@ -234,6 +234,13 @@ func (s *FindingService) Owners(ctx context.Context, p Principal) ([]string, err
 	return query(ctx, s.store, func(ctx context.Context, r Reader) ([]string, error) { return r.Owners(ctx) })
 }
 
+func (s *FindingService) UpdateSystems(ctx context.Context, p Principal) ([]Fix, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return nil, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) ([]Fix, error) { return r.UpdateSystems(ctx) })
+}
+
 func (s *FindingService) Preview(ctx context.Context, p Principal, sel FindingSelection) (SelectionPreview, error) {
 	if err := p.Require(RoleOperator); err != nil {
 		return SelectionPreview{}, err

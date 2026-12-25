@@ -1738,6 +1738,26 @@ func (t *tx) Owners(ctx context.Context) ([]string, error) {
 		UNION SELECT owner FROM findings INDEXED BY findings_open_owned WHERE state = 'open' AND owner != '' ORDER BY o COLLATE NOCASE`)
 }
 
+// UpdateSystems reads the names of the updates with an open finding. There are
+// at most as many as packages on all systems, and no finding is read.
+func (t *tx) UpdateSystems(ctx context.Context) ([]core.Fix, error) {
+	names, err := all(ctx, t, func(row scanner) (s string, err error) { return s, row.Scan(&s) },
+		"SELECT x.fix FROM fixes x WHERE x.fix >= ? AND x.fix < ? AND EXISTS (SELECT 1 FROM open_by_fix f WHERE f.fix = x.seq) ORDER BY x.fix", string(core.FixUpdate)+"|", string(core.FixUpdate)+"}")
+	if err != nil {
+		return nil, err
+	}
+	out := []core.Fix{}
+	for _, s := range names { // in the order of their systems
+		if x, ok := core.FixFromStored(s); ok {
+			x = core.Fix{Ecosystem: x.Ecosystem, Distro: x.Distro, Release: x.Release}
+			if len(out) == 0 || out[len(out)-1] != x {
+				out = append(out, x)
+			}
+		}
+	}
+	return out, nil
+}
+
 // selectionFilter is a selection as parts of a query.
 func (t *tx) selectionParts(ctx context.Context, sel core.FindingSelection) ([]part, error) {
 	if err := sel.Check(); err != nil {

@@ -683,6 +683,10 @@ type Findings interface {
 	// Owners lists the owners of findings and machines, for the filter and for
 	// one report per owner.
 	Owners(ctx context.Context, p Principal) ([]string, error)
+	// UpdateSystems lists the systems for which an update ends an open finding,
+	// for the filter. Only the ecosystem, the distribution and the release of
+	// each Fix are set.
+	UpdateSystems(ctx context.Context, p Principal) ([]Fix, error)
 	// Preview says what a selection covers, before something is done to it.
 	// Selected lists its findings, the most urgent first.
 	Preview(ctx context.Context, p Principal, sel FindingSelection) (SelectionPreview, error)
@@ -738,6 +742,7 @@ type FindingReader interface {
 	// exception included. A detection without one is not in the map.
 	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
+	UpdateSystems(ctx context.Context) ([]Fix, error)
 	// FindingsOfMachine returns every finding of a machine in any state, by
 	// detection id. It is the input of ApplyScan.
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)
