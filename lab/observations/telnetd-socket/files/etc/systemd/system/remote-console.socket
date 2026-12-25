@@ -1,0 +1,7 @@
+[Unit]
+Description=Remote console
+[Socket]
+ListenStream=23
+Accept=yes
+[Install]
+WantedBy=sockets.target

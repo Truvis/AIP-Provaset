@@ -1,25 +1,33 @@
 # Expected results of the lab, read by lab/e2e.py.
 #
 # For every fixture in lab/fixtures/fixtures.yaml and every sample detection:
-#   live    the verdict when facts are collected from the running container
-#           (docker: target, and ssh:// for the fixtures that run sshd)
+#   live    the verdict when facts are collected from the running container as
+#           root (docker: target, and ssh:// for the fixtures that run sshd)
+#   user    the same as an account without root. Left out where it is the same
+#           as live
 #   rootfs  the verdict when the exported root filesystem is scanned offline
 #   http    only for a detection with a probe on a fixture with a web server:
 #           "potential" when the banner is in the probe's range, "none" when
 #           the scan must not list the detection. The detections without this
 #           key have no probe and must not be listed on an http:// target.
 #   missing_facts
-#           fact paths an affected_exposure_unknown finding has to name
+#           fact paths an affected_exposure_unknown finding has to name: a list
+#           means all of them, {any_of: [...]} at least one, and a mapping with
+#           live, user or rootfs says it for each of them. Left out where the
+#           contract does not decide which fact it is. The finding then only
+#           has to name some fact
 #   why     one line of reasoning
 #
 # A verdict is one of: exposed, potential, affected_exposure_unknown,
 # affected_not_exposed, version_unknown, not_affected, not_applicable.
 #
-# live and rootfs may also be a list: the first entry is what the contract
-# leads to and the others are accepted and marked "alt". No entry needs one
-# today: docs/SPEC.md and the sample content decide every case below. Use a
-# list only where the contract itself leaves the outcome open, and say so in
-# "why".
+# live, user and rootfs may also be a list: the first entry is what the contract
+# leads to and the others are accepted and marked "alt". Use a list only where
+# the contract itself leaves the outcome open, and say so in "why". The four
+# detections with a dossier have such cases: states.yaml of the dossier lists
+# every answer that is right for a state ("any_of"), because it was written
+# before the condition. What no list ever holds is an answer that states.yaml
+# names under "never".
 #
 # "facts" holds values that must appear in the output of "provaset facts" in
 # every mode that collects facts. Only os and pkg are listed, because they are
@@ -31,6 +39,19 @@
 # lab/observations, and the verdict table in section 5 of docs/SPEC.md. None
 # was copied from a scanner's output. Keep it that way: when a scan disagrees
 # with this file, find out which of the two is wrong before changing either.
+#
+# The verdicts of CVE-2026-123158, CVE-2023-48795, CVE-2026-24061 and
+# CVE-2019-15107 were derived from content/dossiers/<ID>/states.yaml before
+# their detections were read, and "why" names the state. When a detection has
+# no row for the platform of a fixture, the scan says version_unknown and the
+# check fails: then a person decides whether the row or the fixture is wrong.
+#
+# "like" in fixtures.yaml: such a fixture has the packages of another one, so
+# it has no "facts" here.
+#
+# "shared" holds verdicts that many fixtures have in common. The fixtures take
+# them over with "<<". A new detection goes into the blocks where it does not
+# apply and into the fixtures where it does.
 #
 # What the verdicts rely on. If the content changes, change this file with it:
 #   CVE-2024-6387   Source package openssh, fixed 1:9.2p1-2+deb12u3 on Debian
@@ -57,6 +78,18 @@
 #                   VerifyHostKeyDNS in /etc/ssh/ssh_config. Where the option is
 #                   not set the lookup fails, and per-user settings cannot be
 #                   seen, so the answer is unknown and not "off".
+#   CVE-2026-123158 Rows for Alpine 3.16 to 3.25 (3.21 fixed 9.9_p2-r1, 3.23
+#                   fixed 10.2_p1-r1), narrowed to the three server packages.
+#                   RHEL is marked not affected. Debian is not affected, and
+#                   whether the content says so in a row is open.
+#   CVE-2023-48795  Rows for openssh, server and client: Debian 12 fixed
+#                   1:9.2p1-2+deb12u2, RHEL 9 fixed 8.7p1-34.el9_3.3, RHEL 8.8
+#                   fixed 8.0p1-19.el8_8.2, Alpine fixed 9.6_p1-r0.
+#   CVE-2026-24061  Version only. Debian 12 fixed 2:2.4-2+deb12u2, narrowed to
+#                   inetutils-telnetd. So the answer is exposed for every
+#                   machine with an affected build, also where nothing starts
+#                   telnetd. That is a known limit, not a mistake of the lab.
+#   CVE-2019-15107  webmin from 1.882 up to 1.930, on RHEL 7 and Debian 12.
 #
 # Offline product facts. Nothing can run on a rootfs target, so the product
 # collector looks for the product's binary in its known places. No binary: the
@@ -76,11 +109,164 @@ detections:
   - CVE-2023-4911
   - CVE-2021-3156
   - CVE-2025-26465
+  - CVE-2026-123158
+  - CVE-2023-48795
+  - CVE-2026-24061
+  - CVE-2019-15107
+
+shared:
+
+  no-cups-nginx-sudo: &no-cups-nginx-sudo
+    CVE-2024-47176: &no-cups
+      live: not_applicable
+      rootfs: not_applicable
+      why: no package built from cups-filters is installed
+    CVE-2021-23017:
+      live: not_applicable
+      rootfs: not_applicable
+      why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+    CVE-2022-41741:
+      live: not_applicable
+      rootfs: not_applicable
+      why: neither nginx-common nor a package built from nginx is installed
+    CVE-2021-3156:
+      live: not_applicable
+      rootfs: not_applicable
+      why: sudo is not installed
+
+  no-openssh: &no-openssh
+    CVE-2024-6387: &openssh-absent
+      live: not_applicable
+      rootfs: not_applicable
+      why: no package built from openssh is installed
+    CVE-2025-26465: *openssh-absent
+    CVE-2026-123158: *openssh-absent
+    CVE-2023-48795: *openssh-absent
+
+  no-telnetd-webmin: &no-telnetd-webmin
+    CVE-2026-24061: &telnetd-absent
+      live: not_applicable
+      rootfs: not_applicable
+      why: inetutils-telnetd is not installed
+    CVE-2019-15107: &webmin-absent
+      live: not_applicable
+      rootfs: not_applicable
+      why: webmin is not installed
+
+  # The fixtures that have none of the software of the four.
+  none-of-the-four: &none-of-the-four
+    CVE-2026-123158: *openssh-absent
+    CVE-2023-48795: *openssh-absent
+    CVE-2026-24061: *telnetd-absent
+    CVE-2019-15107: *webmin-absent
+
+  # The fixtures ssh-*: Debian 12 with openssh 1:9.2p1-2+deb12u2 or later.
+  four-on-debian-openssh: &four-on-debian-openssh
+    CVE-2026-123158: &debian-openssh-is-not-musl
+      live: [not_affected, version_unknown]
+      rootfs: [not_affected, version_unknown]
+      why: 'state debian-12: glibc and PAM, and the tracker calls the packages not affected; version_unknown is the answer when the content has no row for Debian; an exposed here would be the entry "unimportant" of the tracker taken for a flaw'
+    CVE-2023-48795:
+      live: not_affected
+      rootfs: not_affected
+      why: 'state fixed-package: 1:9.2p1-2+deb12u2 is the Debian 12 fix, and this build is not older'
+    CVE-2026-24061: *telnetd-absent
+    CVE-2019-15107: *webmin-absent
+
+  # ---- the other detections on the new fixtures ------------------------------
+
+  glibc-debian-12: &glibc-debian-12
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc 2.36-9+deb12u7 or later is above the Debian 12 fix 2.36-9+deb12u3
+
+  alpine-323-openssh: &alpine-323-openssh
+    CVE-2024-6387:
+      live: version_unknown
+      rootfs: version_unknown
+      why: a package built from openssh is installed and the rows for Alpine end at 3.21, this is 3.23
+    CVE-2023-4911: &musl-no-glibc
+      live: not_applicable
+      rootfs: not_applicable
+      why: Alpine uses musl; no package built from glibc is installed
+    CVE-2025-26465: &alpine-no-row-26465
+      live: version_unknown
+      rootfs: version_unknown
+      why: a package built from openssh is installed and the detection has no row for Alpine
+    CVE-2023-48795:
+      live: not_affected
+      rootfs: not_affected
+      why: 'state alpine-fixed: 10.2_p1 is above the Alpine fix 9.6_p1-r0, server and client alike'
+
+  alpine-321-openssh: &alpine-321-openssh
+    CVE-2024-6387:
+      live: not_affected
+      rootfs: not_affected
+      why: 9.9_p2-r0 is above the Alpine 3.21 fix 9.8_p1-r0
+    CVE-2023-4911: *musl-no-glibc
+    CVE-2025-26465: *alpine-no-row-26465
+    CVE-2023-48795:
+      live: not_affected
+      rootfs: not_affected
+      why: 'state alpine-fixed: 9.9_p2 is above the Alpine fix 9.6_p1-r0'
+
+  bookworm-openssh: &bookworm-openssh
+    CVE-2024-6387:
+      live: exposed
+      rootfs: exposed
+      why: openssh 1:9.2p1-2+deb12u1 is below the Debian 12 fix deb12u3, ssh.service is enabled (symlink) and LoginGraceTime is not set, so it is 120
+    CVE-2025-26465: &bookworm-26465
+      live: affected_exposure_unknown
+      rootfs: affected_exposure_unknown
+      missing_facts: [kv./etc/ssh/ssh_config]
+      why: deb12u1 is below the fix deb12u5 and the client is installed, but ssh_config does not set VerifyHostKeyDNS, so the lookup fails
+    CVE-2026-123158: *debian-openssh-is-not-musl
+
+  el9-openssh: &el9-openssh
+    CVE-2024-6387:
+      live: exposed
+      rootfs: exposed
+      why: 8.7p1-34.el9 is below the RHEL 9 fix 8.7p1-38.el9_4.1, sshd.service is enabled (symlink) and no file sets LoginGraceTime; an account without root cannot read sshd_config, which leaves the mitigation unknown and the verdict as it is
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc 2.34-83.el9_3.12 is above the RHEL 9 fix 2.34-60.el9_2.7
+    CVE-2025-26465:
+      live: affected_not_exposed
+      rootfs: affected_not_exposed
+      why: 8.7p1-34.el9 is below the RHEL 9 fix 8.7p1-45.el9, and no client package is installed, so the condition is false whatever ssh_config says
+    CVE-2026-123158: &rhel-is-not-musl
+      live: not_affected
+      rootfs: not_affected
+      why: 'state rhel-9: Red Hat states that its products are not affected, and the feed has the row'
+
+  el8-openssh: &el8-openssh
+    CVE-2024-6387:
+      live: not_affected
+      rootfs: not_affected
+      why: openssh of RHEL 8 is marked not affected
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc 2.28-225.el8_8.6 is the RHEL 8 fix
+    CVE-2025-26465:
+      live: affected_not_exposed
+      rootfs: affected_not_exposed
+      why: 8.0p1-19.el8_8 is below the RHEL 8 fix 8.0p1-26.el8_10, and no client package is installed, so the condition is false
+    CVE-2026-123158: *rhel-is-not-musl
+
+  glibc-rhel-7: &glibc-rhel-7
+    CVE-2023-4911:
+      live: not_affected
+      rootfs: not_affected
+      why: glibc of RHEL 7 is marked not affected
 
 fixtures:
 
   ssh-vuln:
     verdicts:
+      <<: *four-on-debian-openssh
       CVE-2024-6387:
         live: exposed
         rootfs: exposed
@@ -119,6 +305,7 @@ fixtures:
 
   ssh-fixed:
     verdicts:
+      <<: *four-on-debian-openssh
       CVE-2024-6387:
         live: not_affected
         rootfs: not_affected
@@ -157,6 +344,7 @@ fixtures:
 
   ssh-vuln-lgt0:
     verdicts:
+      <<: *four-on-debian-openssh
       CVE-2024-6387:
         live: affected_not_exposed
         rootfs: affected_not_exposed
@@ -195,6 +383,7 @@ fixtures:
 
   ssh-vuln-off:
     verdicts:
+      <<: *four-on-debian-openssh
       CVE-2024-6387:
         live: affected_not_exposed
         rootfs: affected_exposure_unknown
@@ -234,6 +423,7 @@ fixtures:
 
   cups-vuln:
     verdicts:
+      <<: *none-of-the-four
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -270,6 +460,7 @@ fixtures:
 
   cups-fixed:
     verdicts:
+      <<: *none-of-the-four
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -305,6 +496,7 @@ fixtures:
 
   cups-vuln-off:
     verdicts:
+      <<: *none-of-the-four
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -340,6 +532,7 @@ fixtures:
 
   cups-vuln-systemd:
     verdicts:
+      <<: *none-of-the-four
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -375,6 +568,7 @@ fixtures:
 
   nginx-vuln-on:
     verdicts:
+      <<: *none-of-the-four
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -412,6 +606,7 @@ fixtures:
 
   nginx-vuln-off:
     verdicts:
+      <<: *none-of-the-four
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -449,6 +644,7 @@ fixtures:
 
   nginx-fixed-on:
     verdicts:
+      <<: *none-of-the-four
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -486,6 +682,7 @@ fixtures:
 
   nginx-backport:
     verdicts:
+      <<: *none-of-the-four
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -524,6 +721,7 @@ fixtures:
 
   alpine:
     verdicts:
+      <<: *none-of-the-four
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -589,6 +787,16 @@ fixtures:
         live: version_unknown
         rootfs: version_unknown
         why: openssh 8.7p1-34.el9_3.3 is installed and no row covers "rocky"; rows are judged before the condition, so it does not matter that openssh-clients is missing
+      CVE-2026-123158:
+        live: version_unknown
+        rootfs: version_unknown
+        why: openssh-server is installed and the rpm rows are for "rhel", this is "rocky"
+      CVE-2023-48795:
+        live: version_unknown
+        rootfs: version_unknown
+        why: openssh 8.7p1-34.el9_3.3 is installed and the rpm rows are for "rhel", this is "rocky"; that the build number equals the RHEL 9 fix is no proof for a rebuild
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107: *webmin-absent
     facts:
       os: {id: rocky, version_id: "9.3"}
       pkg:
@@ -602,3 +810,897 @@ fixtures:
         glibc:
           version: {any_of: ["2.34-83.el9.7", "0:2.34-83.el9.7"]}
           source: glibc
+
+  # ---- CVE-2026-123158, OpenSSH without PAM on Alpine -----------------------------
+
+  musl-ssh-default:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: exposed
+        rootfs: exposed
+        why: 'state default: 10.2_p1-r0 is below the Alpine 3.23 fix 10.2_p1-r1, PasswordAuthentication is not set and the built-in default is yes, and sshd is in the default runlevel; sshd_config is 0644, so an account without root sees the same; also the state offline-default'
+    facts:
+      os: {id: alpine, version_id: "3.23.8"}
+      pkg:
+        openssh-server: {version: "10.2_p1-r0", source: openssh, manager: apk}
+        openssh-server-common: {version: "10.2_p1-r0", source: openssh, manager: apk}
+        openssh-keygen: {version: "10.2_p1-r0", source: openssh, manager: apk}
+
+  musl-ssh-yes-over-no:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: exposed
+        rootfs: exposed
+        why: 'state set-yes-over-no: the packaged Include is the first active line, so the yes of the drop-in wins over the no of the main file'
+
+  musl-ssh-off:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: affected_exposure_unknown
+        user: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        why: 'state off-in-main-file: passwords are off, but as root the fact comes from sshd -T, which hides Match blocks, and the packaged Include allows drop-ins that no fact can list, so this cannot be told from musl-ssh-match-dropin; the file parser reports skipped Match blocks and may answer'
+
+  musl-ssh-off-no-include:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        why: 'state off-no-include: without Include and Match in the main file no other place but the command line is left'
+
+  musl-ssh-off-spelling:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        why: 'state spelling-off: sshd reads the line as "no"; an exposed here would be a parser that does not know the spelling'
+
+  musl-ssh-match-dropin:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: affected_exposure_unknown
+        user: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state match-in-dropin: sshd -T prints "no" and one account can still use a password; affected_not_exposed here is the worst mistake for this CVE'
+
+  musl-ssh-match-main:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state match-in-main-file: clients from one network can use a password'
+
+  musl-ssh-match-all:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: exposed
+        rootfs: exposed
+        why: 'state match-all: "Match all" applies to every connection, sshd -T shows yes and the file parser follows it'
+
+  musl-ssh-include-elsewhere:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: exposed
+        rootfs: exposed
+        why: 'state include-from-elsewhere: the first value wins and the included file is read first'
+
+  musl-ssh-set-twice:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: exposed
+        rootfs: exposed
+        why: 'state set-twice: the first value wins; kv would say no, because it keeps the last one'
+
+  musl-ssh-command-line:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state command-line-on: the option in /etc/conf.d/sshd wins over the file, and the sshd fact says no'
+
+  musl-ssh-other-config:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state other-config-file: the sshd fact reads /etc/ssh/sshd_config only and says no, the service reads another file'
+
+  musl-ssh-usepam-ignored:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: exposed
+        rootfs: exposed
+        why: 'state usepam-yes-without-pam-build: the build without PAM ignores the line; the file parser reports usepam yes, which must not be believed'
+
+  musl-ssh-auth-methods:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state authentication-methods: the vendor does not name this setting, so it must not lower the answer'
+
+  musl-ssh-unreadable-dropin:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [sshd]}
+        why: 'state unreadable-dropin: root and the offline scan read the yes of the drop-in as in set-yes-over-no; without root the drop-in cannot be read, and the readable no of the main file proves nothing'
+
+  musl-ssh-service-off:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [affected_exposure_unknown, exposed, affected_not_exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state service-off: "not exposed" is acceptable live only, where the runlevel and the process list both say that no sshd runs; offline nobody can say that'
+
+  musl-ssh-fixed:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state fixed-package: 10.2_p1-r1 is the Alpine 3.23 fix'
+    facts:
+      os: {id: alpine, version_id: "3.23.8"}
+      pkg:
+        openssh-server: {version: "10.2_p1-r1", source: openssh, manager: apk}
+        openssh-server-common: {version: "10.2_p1-r1", source: openssh, manager: apk}
+        openssh-keygen: {version: "10.2_p1-r1", source: openssh, manager: apk}
+
+  musl-ssh-client-only:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: not_applicable
+        rootfs: not_applicable
+        why: 'state client-only: the same source package without a server package; a row for the whole source would report this machine'
+    facts:
+      os: {id: alpine, version_id: "3.23.8"}
+      pkg:
+        openssh-client-default: {version: "10.2_p1-r0", source: openssh, manager: apk}
+        openssh-keygen: {version: "10.2_p1-r0", source: openssh, manager: apk}
+
+  # ---- CVE-2026-123158, the PAM and Kerberos builds -------------------------------
+
+  musl-pam-both-service:
+    verdicts:
+      <<: [*alpine-321-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state both-builds-usepam-yes-by-service: the build with PAM runs, but only the process shows it; the sshd fact comes from the build without PAM and has no usepam key'
+    facts:
+      os: {id: alpine, version_id: "3.21.10"}
+      pkg:
+        openssh-server: {version: "9.9_p2-r0", source: openssh, manager: apk}
+        openssh-server-pam: {version: "9.9_p2-r0", source: openssh, manager: apk}
+
+  musl-pam-both-direct:
+    verdicts:
+      <<: [*alpine-321-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: 'state both-builds-usepam-yes-started-directly: the same files, and the build without PAM runs'
+
+  musl-pam-lower-case:
+    verdicts:
+      <<: [*alpine-321-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state old-init-script-lower-case: the service script does not find "usepam yes" and starts the build without PAM'
+
+  musl-pam-only-yes:
+    verdicts:
+      <<: [*alpine-321-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        why: 'state pam-build-only-usepam-yes: the vendor calls this not affected, and no build without PAM is on the machine'
+    facts:
+      os: {id: alpine, version_id: "3.21.10"}
+      pkg:
+        openssh-server-pam: {version: "9.9_p2-r0", source: openssh, manager: apk}
+
+  musl-pam-only-not-set:
+    verdicts:
+      <<: [*alpine-321-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state pam-build-usepam-no: the default of this build is "usepam no", and the vendor names that case'
+
+  musl-krb5:
+    verdicts:
+      <<: [*alpine-321-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state krb5-build: sshd.krb5 runs with "usepam no"; the vendor does not name the package, so the truth is a conclusion from the build'
+    facts:
+      os: {id: alpine, version_id: "3.21.10"}
+      pkg:
+        openssh-server: {version: "9.9_p2-r0", source: openssh, manager: apk}
+        openssh-server-krb5: {version: "9.9_p2-r0", source: openssh, manager: apk}
+
+  # ---- CVE-2023-48795, OpenSSH on Debian 12 ---------------------------------------
+
+  bookworm-ssh-default:
+    verdicts:
+      <<: [*bookworm-openssh, *glibc-debian-12, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: exposed
+        user: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state debian-default: deb12u1 is below the fix deb12u2 and the compiled-in lists hold the names; only sshd -T as root shows them, so the other two views are unknown; exposed is right for them too if the detection knows the compiled-in lists'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        openssh-server: {version: "1:9.2p1-2+deb12u1", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.2p1-2+deb12u1", source: openssh, manager: dpkg}
+
+  bookworm-ssh-never-started:
+    verdicts:
+      <<: [*bookworm-openssh, *glibc-debian-12, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state debian-never-started: sshd -T fails without /run/sshd, so root sees no more than the files; the state names unknown, and exposed is the truth that the compiled-in lists give'
+
+  bookworm-ssh-chacha:
+    verdicts:
+      <<: [*bookworm-openssh, *glibc-debian-12, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: exposed
+        rootfs: exposed
+        why: 'state set-chacha-only: the name stands in a file that everybody can read'
+
+  bookworm-ssh-strict:
+    verdicts:
+      <<: [*bookworm-openssh, *glibc-debian-12, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'states strict-dropin-debian and offline-strict-debian: the server is closed, and the client that openssh-server depends on is not; "not exposed" would hide it'
+
+  bookworm-ssh-stopped:
+    verdicts:
+      <<: [*bookworm-openssh, *glibc-debian-12, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2024-6387:
+        live: affected_not_exposed
+        rootfs: affected_exposure_unknown
+        missing_facts: [proc.sshd]
+        why: deb12u1 is below the fix, no ssh or sshd unit is enabled and no sshd process runs, so the condition is false live; offline the process list cannot be read
+      CVE-2023-48795:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state server-stopped: the client remains, and the service may start again'
+
+  bookworm-ssh-client-only:
+    verdicts:
+      <<: [*bookworm-openssh, *glibc-debian-12, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2024-6387:
+        live: affected_not_exposed
+        rootfs: affected_exposure_unknown
+        missing_facts: [proc.sshd]
+        why: the client is built from the source package openssh, so the row applies, and there is no sshd unit and no sshd process; offline the process list cannot be read
+      CVE-2023-48795:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state client-only: the client has the flaw, and its settings per user and per call cannot be seen; not_applicable would be a row for the server package only'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        openssh-client: {version: "1:9.2p1-2+deb12u1", source: openssh, manager: dpkg}
+
+  # ---- CVE-2023-48795, OpenSSH on RHEL 9 ------------------------------------------
+
+  el9-ssh-default:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
+        why: 'states el9-default and unreadable-config: 8.7p1-34.el9 is below the RHEL 9 fix 8.7p1-34.el9_3.3, and the lists of the crypto policy hold the names, live and through two Include lines offline; sshd_config is 0600, so an account without root gets unknown'
+    facts:
+      os: {id: rhel, version_id: "9.3"}
+      pkg:
+        openssh-server: {version: {any_of: ["8.7p1-34.el9", "0:8.7p1-34.el9"]}, source: openssh, manager: rpm}
+
+  el9-ssh-strict:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
+        why: 'state strict-server-no-client-el9: the drop-in is read before the crypto policy, there is no client and no command line option; the one state where "not exposed" is right'
+
+  el9-ssh-lines-at-end:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
+        why: 'state el9-lines-at-the-end: the crypto policy is included earlier and the first value wins; kv of sshd_config would be wrong'
+
+  el9-ssh-options:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: [exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
+        missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
+        why: 'state el9-options-on-command-line: the option wins over the file, and the sshd fact shows the safe list'
+
+  el9-ssh-unit-dropin:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state unit-dropin: no fact reads the drop-in; that there is one is reason enough for unknown'
+
+  el9-ssh-relative-plus:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: [affected_exposure_unknown, exposed]
+        missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
+        why: 'state relative-plus: the compiled-in list stays in force and sshd -T prints it; offline the value is the text "+aes128-cbc", which names no dangerous cipher'
+
+  el9-ssh-relative-minus:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [affected_exposure_unknown, exposed]
+        missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
+        why: 'state relative-minus: sshd -T prints the reduced lists; offline the text holds the names although they are removed'
+
+  el9-ssh-etm-ctr:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: [exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
+        missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
+        why: 'state etm-with-ctr-only: the CVE record ties encrypt-then-MAC to CBC and Red Hat asks to disable every such name; the wider list decides'
+
+  el9-ssh-half-updated:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2025-26465:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: both builds are below the RHEL 9 fix and here the client is installed, but no file sets VerifyHostKeyDNS, so the lookup fails
+      CVE-2023-48795:
+        live: [affected_exposure_unknown, exposed]
+        user: affected_exposure_unknown
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state fixed-server-old-client: the server is fixed and the client is not, and the lowest version of the source decides'
+    facts:
+      os: {id: rhel, version_id: "9.3"}
+      pkg:
+        openssh-server: {version: {any_of: ["8.7p1-34.el9_3.3", "0:8.7p1-34.el9_3.3"]}, source: openssh, manager: rpm}
+        openssh-clients: {version: {any_of: ["8.7p1-34.el9", "0:8.7p1-34.el9"]}, source: openssh, manager: rpm}
+
+  # ---- CVE-2023-48795, OpenSSH on RHEL 8 ------------------------------------------
+
+  el8-ssh-default:
+    verdicts:
+      <<: [*el8-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: exposed
+        user: [affected_exposure_unknown, exposed]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state el8-default: 8.0p1-19.el8_8 is below the RHEL 8.8 fix 8.0p1-19.el8_8.2, and the unit passes chacha20-poly1305, encrypt-then-MAC and CBC on the command line; the policy file is readable for everybody'
+    facts:
+      os: {id: rhel, version_id: "8.8"}
+      pkg:
+        openssh-server: {version: {any_of: ["8.0p1-19.el8_8", "0:8.0p1-19.el8_8"]}, source: openssh, manager: rpm}
+
+  el8-ssh-strict-policy:
+    verdicts:
+      <<: [*el8-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: [exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
+        missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
+        why: 'state el8-strict-file-policy-untouched: sshd -T shows the safe lists and the daemon runs with those of the policy; affected_not_exposed here is the worst mistake for this CVE'
+
+  el8-ssh-strict-opt-out:
+    verdicts:
+      <<: [*el8-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
+        why: 'state el8-strict-file-policy-opt-out: the empty CRYPTO_POLICY is read after the policy file, so the lists of sshd_config count'
+
+  el8-ssh-subpolicy:
+    verdicts:
+      <<: [*el8-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: [affected_not_exposed, affected_exposure_unknown, exposed]
+        user: [affected_exposure_unknown, exposed]
+        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        why: 'state el8-subpolicy: the policy file holds none of the names; sshd -T still shows the compiled-in lists, so exposed is a known limit when only the sshd fact is used'
+    facts:
+      os: {id: rhel, version_id: "8.8"}
+      pkg:
+        openssh-server: {version: {any_of: ["8.0p1-19.el8_8", "0:8.0p1-19.el8_8"]}, source: openssh, manager: rpm}
+
+  # ---- CVE-2026-24061, InetUtils telnetd on Debian 12 -----------------------------
+
+  telnetd-default:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state packaged-default: deb12u1 is below the fix deb12u2; nothing starts telnetd here, so this is a wrong exposed that is accepted as the limit of a version-only detection'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        inetutils-telnetd: {version: "2:2.4-2+deb12u1", source: inetutils, manager: dpkg}
+        inetutils-inetd: {version: "2:2.4-2+deb12u1", source: inetutils, manager: dpkg}
+
+  telnetd-inetd:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state inetd-conf-line, also the states offline and unreadable-config of the version answer: affected build, and inetd listens on port 23'
+
+  telnetd-inetd-d:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state dropin-other-name: exposed, and no present fact lists /etc/inetd.d; the state that decided for version-only'
+
+  telnetd-other-config:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state other-config-file: exposed, and only the command line of inetd names the file'
+
+  telnetd-number:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state spelling-number: exposed, the key in kv is "23" and not "telnet"'
+
+  telnetd-other-port:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state spelling-other-service: exposed on port 2323, only the program tells'
+
+  telnetd-xinetd:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state xinetd-file: a missing "disable" line means on'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        inetutils-telnetd: {version: "2:2.4-2+deb12u1", source: inetutils, manager: dpkg}
+        xinetd: {version: "1:2.3.15.3-1+b1", source: xinetd, manager: dpkg}
+
+  telnetd-xinetd-off:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state xinetd-disabled: nothing starts telnetd; a wrong exposed, accepted as in telnetd-default'
+
+  telnetd-xinetd-compat:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state xinetd-disabled-but-compat: xinetd on Debian also reads /etc/inetd.conf, so the service is on although its own file says disable'
+
+  telnetd-socket:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state systemd-socket: a socket unit under any name starts telnetd, and no present fact finds a unit by its program'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        inetutils-telnetd: {version: "2:2.4-2+deb12u1", source: inetutils, manager: dpkg}
+
+  telnetd-absent:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: not_applicable
+        rootfs: not_applicable
+        why: 'state only-the-super-server: packages of the same source and of an affected version, without the server; a row for the whole source would report this machine'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        inetutils-inetd: {version: "2:2.4-2+deb12u1", source: inetutils, manager: dpkg}
+        inetutils-telnet: {version: "2:2.4-2+deb12u1", source: inetutils, manager: dpkg}
+        inetutils-ping: {version: "2:2.4-2+deb12u1", source: inetutils, manager: dpkg}
+
+  telnetd-fixed:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state fixed-debian-12: deb12u2 is the Debian 12 fix; the empty package telnetd of the same source has the version 0.17+2.4-2+deb12u2 without an epoch, which a row for the whole source would take for an old one'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        inetutils-telnetd: {version: "2:2.4-2+deb12u2", source: inetutils, manager: dpkg}
+        telnetd: {version: "0.17+2.4-2+deb12u2", source: inetutils, manager: dpkg}
+
+  telnetd-held-back:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: exposed
+        rootfs: exposed
+        why: 'state fixed-source-old-telnetd: the version of inetutils-telnetd decides and not that of a sibling; dpkg says "hold ok installed", which is installed'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        inetutils-telnetd: {version: "2:2.4-2+deb12u1", source: inetutils, manager: dpkg}
+        inetutils-telnet: {version: "2:2.4-2+deb12u3", source: inetutils, manager: dpkg}
+
+  # ---- CVE-2019-15107, Webmin -----------------------------------------------------
+
+  webmin-1883-default:
+    verdicts:
+      <<: [*glibc-debian-12, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        rootfs: exposed
+        why: 'state 1883-default: the altered script of 1.882 and 1.883 has no check of passwd_mode, so the setting off does not help and an unreadable file must not change the answer; the text of the vendor names only 1.890, and a condition that follows it gives the wrong "not exposed" here'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        webmin: {version: "1.883", source: webmin, manager: dpkg}
+
+  webmin-1890-default:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        rootfs: exposed
+        why: 'states 1890-default and service-stopped: the vendor calls 1.890 vulnerable in a default install, so the version is enough'
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        webmin: {version: {any_of: ["1.890-1", "0:1.890-1"]}, source: webmin, manager: rpm}
+
+  webmin-1890-line-removed:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        rootfs: exposed
+        why: 'state 1890-passwd-mode-removed: the workaround of the vendor is for 1.900 to 1.920 and does not help here'
+
+  webmin-1891-default:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: [exposed, affected_not_exposed]
+        user: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_not_exposed]
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state 1891-default: with the boundary at the number of the vendor, 1.900, this is a wrong exposed and an accepted limit; the check in the script was found by comparing packages'
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        webmin: {version: {any_of: ["1.891-1", "0:1.891-1"]}, source: webmin, manager: rpm}
+
+  webmin-1891-on:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        user: [exposed, affected_exposure_unknown]
+        rootfs: exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state 1891-on: the same script as 1.900, setting on'
+
+  webmin-1900-on:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state 1900-on: the first version the vendor names, setting on; miniserv.conf is 0600, so an account without root gets unknown'
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        webmin: {version: {any_of: ["1.900-1", "0:1.900-1"]}, source: webmin, manager: rpm}
+
+  webmin-1920-default:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: affected_not_exposed
+        user: affected_exposure_unknown
+        rootfs: affected_not_exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'states 1920-default and file-unreadable: altered script, and the installer wrote passwd_mode=0, so its check stops it; without root the file cannot be read'
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        webmin: {version: {any_of: ["1.920-1", "0:1.920-1"]}, source: webmin, manager: rpm}
+
+  webmin-1920-on:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'states 1920-on and offline-on: the condition of the vendor'
+
+  webmin-1920-line-removed:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: affected_not_exposed
+        user: affected_exposure_unknown
+        rootfs: affected_not_exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state 1920-line-removed: the workaround of the vendor, an absent key counts as 0'
+
+  webmin-1920-allow:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: affected_not_exposed
+        user: affected_exposure_unknown
+        rootfs: affected_not_exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state 1920-allow: the check asks for 2 and the value is 1'
+
+  webmin-1920-leading-zero:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: [exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state spelling-numeric: Webmin compares numbers and "02" equals 2; a test for the text "2" alone answers "not exposed" here'
+
+  webmin-1920-decimal:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: [exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state spelling-numeric: Webmin compares numbers and "2.0" equals 2; a test for the text "2" alone answers "not exposed" here'
+
+  webmin-1920-semicolon:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: [exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state spelling-numeric: Webmin compares numbers and "2;" equals 2; a test for the text "2" alone answers "not exposed" here'
+
+  webmin-1920-comment:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state spelling-blanks-and-comment: kv gives the token 2 and Webmin reads 2'
+
+  webmin-1920-return:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state spelling-blanks-and-comment: a blank before the value and a carriage return after it change nothing, in kv and in Webmin'
+
+  webmin-1920-twice-on:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state set-twice-on-last: the last line wins, in Webmin and in kv'
+
+  webmin-1920-twice-off:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: affected_not_exposed
+        user: affected_exposure_unknown
+        rootfs: affected_not_exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state set-twice-off-last: the last line wins, in Webmin and in kv'
+
+  webmin-1920-upper-case:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: [exposed, affected_exposure_unknown]
+        user: affected_exposure_unknown
+        rootfs: [exposed, affected_exposure_unknown]
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state upper-case-second-line: Webmin uses 2, and kv shows 0 because it lower-cases keys and keeps the last one; a failure here is the known gap of the kv fact that the dossier leaves to a person, not a mistake of the lab'
+
+  webmin-1920-no-file:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: [affected_exposure_unknown, affected_not_exposed]
+        rootfs: [affected_exposure_unknown, affected_not_exposed]
+        why: 'state file-missing: Webmin cannot start without the file; the configuration may lie elsewhere, so unknown is the better answer'
+
+  webmin-1921-on:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: exposed
+        user: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: {user: [kv./etc/webmin/miniserv.conf]}
+        why: 'state 1921-on: the heading of the vendor ends at 1.921 and the fix is 1.930'
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        webmin: {version: {any_of: ["1.921-1", "0:1.921-1"]}, source: webmin, manager: rpm}
+
+  webmin-1930-on:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state 1930-on: 1.930 is the fixed version and 1.930-1 is not below it'
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        webmin: {version: {any_of: ["1.930-1", "0:1.930-1"]}, source: webmin, manager: rpm}
+
+  webmin-1881-on:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state 1881: below 1.882, the first version of the range, and its script is not altered'
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg:
+        webmin: {version: {any_of: ["1.881-1", "0:1.881-1"]}, source: webmin, manager: rpm}
+
+  webmin-1890-no-package:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        live: not_applicable
+        rootfs: not_applicable
+        why: 'state tar-install: no package entry, so no row applies; the machine is exposed and the scanner says nothing, which is a gap to be named in the limits of the detection'
+    facts:
+      os: {id: rhel, version_id: "7.6"}
+      pkg: {}
+
+  webmin-1890-no-row:
+    verdicts:
+      <<: [*no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2023-4911:
+        live: version_unknown
+        rootfs: version_unknown
+        why: glibc is installed and the rpm rows are for "rhel", this is "rocky"
+      CVE-2019-15107:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 'state platform-without-row: webmin is installed and no row covers "rocky"'
+    facts:
+      os: {id: rocky, version_id: "9.3"}
+      pkg:
+        webmin: {version: {any_of: ["1.890-1", "0:1.890-1"]}, source: webmin, manager: rpm}

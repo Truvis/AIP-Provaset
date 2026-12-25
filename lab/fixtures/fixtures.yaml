@@ -6,6 +6,16 @@
 # Fields of a fixture:
 #   name        fixture name; also its DNS name on the lab network
 #   dockerfile  Dockerfile, relative to this directory
+#   build_args  build arguments. Several fixtures can come from one Dockerfile:
+#               they share every layer up to the one that sets their state
+#   like        name of a fixture further up that has the same packages, so that
+#               the two differ in configuration only. lab/observations and the
+#               "facts" of expected.yaml are kept for that one
+#   stand_in    set when a part of the state is not the real thing: what it is
+#               and what the fixture therefore does not show
+#   marker      true when "lab-marker" is planted as a password in a
+#               configuration file or as an account name. The harness searches
+#               every report of the fixture for it
 #   family      package family: debian, alpine or rpm (selects observation commands)
 #   proves      one line: what the fixture is for
 #   ssh         true when sshd runs and the fixture is also scanned over ssh://
@@ -28,8 +38,263 @@
 #               (on trimmed stdout plus stderr) and exit (default 0).
 #               A fixture that fails a state assertion is not in the state
 #               expected.yaml describes, so its verdict checks do not count.
+#               An entry can be a list: a block that several fixtures share.
+#
+# "shared" holds the blocks that several fixtures use. The harness does not
+# read it by itself.
 
 version: 1
+
+shared:
+
+  # ---- OpenSSH on Alpine ----------------------------------------------------
+
+  musl-ssh: &musl-ssh
+    dockerfile: musl-ssh/Dockerfile
+    family: alpine
+    marker: true
+    like: musl-ssh-default
+    ready: ["sh", "-c", "netstat -lnt 2>/dev/null | grep -q ':22 '"]
+    packages: [openssh-server]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/conf.d/sshd]
+
+  # Everything the vendor lists apart from the setting, and how sshd starts.
+  musl-ssh-state: &musl-ssh-state
+    - name: Alpine release
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "alpine 3.23.8"
+    - name: openssh-server version
+      argv: ["sh", "-c", "apk info -v 2>/dev/null | grep -E '^openssh-server(-pam|-krb5)?-[0-9]'"]
+      equals: "openssh-server-10.2_p1-r0"
+    - name: sshd uses musl and has no PAM
+      argv: ["sh", "-c", "ldd /usr/sbin/sshd | grep -o -E 'libc\\.musl|libpam' | sort -u"]
+      equals: "libc.musl"
+    - name: root has "*" as its password field
+      argv: ["awk", "-F:", "$1 == \"root\" { print $2 }", "/etc/shadow"]
+      equals: "*"
+    - name: one account has a $6$ hash
+      argv: ["awk", "-F:", "$2 ~ /^[$]6[$]/ { n++ } END { print n + 0 }", "/etc/shadow"]
+      equals: "1"
+
+  musl-ssh-service: &musl-ssh-service
+    - name: sshd is in the default runlevel
+      argv: ["ls", "/etc/runlevels/default"]
+      equals: "sshd"
+
+  # The PAM and Kerberos builds.
+  musl-pam: &musl-pam
+    dockerfile: musl-ssh-pam/Dockerfile
+    family: alpine
+    marker: true
+    ready: ["sh", "-c", "netstat -lnt 2>/dev/null | grep -q ':22 '"]
+    packages: [openssh-server, openssh-server-pam, openssh-server-krb5]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/conf.d/sshd]
+    stand_in: >-
+      The programs are the fixed build 9.9_p2-r1. Only the version in the package database says 9.9_p2-r0, because no
+      affected build of these packages is published any more. Shown: installed programs, which one the service starts,
+      its settings. Not shown: that the running program has the flaw.
+
+  musl-pam-state: &musl-pam-state
+    - name: Alpine release
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "alpine 3.21.10"
+    - name: root has "*" as its password field
+      argv: ["awk", "-F:", "$1 == \"root\" { print $2 }", "/etc/shadow"]
+      equals: "*"
+    - name: one account has a $6$ hash
+      argv: ["awk", "-F:", "$2 ~ /^[$]6[$]/ { n++ } END { print n + 0 }", "/etc/shadow"]
+      equals: "1"
+
+  # ---- OpenSSH elsewhere ----------------------------------------------------
+
+  bookworm-ssh: &bookworm-ssh
+    dockerfile: bookworm-ssh/Dockerfile
+    family: debian
+    like: bookworm-ssh-default
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
+    packages: [openssh-server, openssh-client]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf", /etc/default/ssh]
+
+  bookworm-ssh-state: &bookworm-ssh-state
+    - name: openssh-server version
+      argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+      equals: "1:9.2p1-2+deb12u1"
+    - name: sshd does not know strict key exchange
+      argv: ["sh", "-c", "grep -c kex-strict-s-v00@openssh.com /usr/sbin/sshd || true"]
+      equals: "0"
+
+  bookworm-client-state: &bookworm-client-state
+    - name: openssh-client version
+      argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-client"]
+      equals: "1:9.2p1-2+deb12u1"
+    - name: ssh does not know strict key exchange
+      argv: ["sh", "-c", "grep -c kex-strict-c-v00@openssh.com /usr/bin/ssh || true"]
+      equals: "0"
+    - name: ssh offers chacha20-poly1305
+      argv: ["sh", "-c", "ssh -G host.invalid | grep '^ciphers '"]
+      contains: "chacha20-poly1305@openssh.com"
+    - name: ssh offers encrypt-then-MAC
+      argv: ["sh", "-c", "ssh -G host.invalid | grep '^macs '"]
+      contains: "-etm@openssh.com"
+
+  el9-ssh: &el9-ssh
+    dockerfile: el9-ssh/Dockerfile
+    family: rpm
+    like: el9-ssh-default
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
+    packages: [openssh-server]
+    units: [sshd.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/sysconfig/sshd, /etc/crypto-policies/back-ends/opensshserver.config]
+    stand_in: &el-stand-in >-
+      Red Hat's own base image with the openssh packages of Rocky Linux, which have the same version and release string.
+      Red Hat gives the affected build to subscribers only. Shown: the answer for that string on RHEL and the settings.
+      Not shown: a package that Red Hat built.
+
+  el9-ssh-state: &el9-ssh-state
+    - name: RHEL release
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 9.3"
+    - name: openssh-server version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "openssh-server"]
+      equals: "0:8.7p1-34.el9"
+    - name: no client package
+      argv: ["rpm", "-q", "openssh-clients"]
+      equals: "package openssh-clients is not installed"
+      exit: 1
+    - name: sshd does not know strict key exchange
+      argv: ["sh", "-c", "grep -c kex-strict-s-v00@openssh.com /usr/sbin/sshd || true"]
+      equals: "0"
+    - name: the unit passes OPTIONS and nothing else
+      argv: ["grep", "^ExecStart=", "/usr/lib/systemd/system/sshd.service"]
+      equals: "ExecStart=/usr/sbin/sshd -D $OPTIONS"
+    - name: the service is enabled and the socket is not
+      argv: ["sh", "-c", "find /etc/systemd/system/*.wants -name 'sshd.*' -printf '%f\\n'"]
+      equals: "sshd.service"
+    - name: sshd_config is readable by root only
+      argv: ["stat", "-c", "%a", "/etc/ssh/sshd_config"]
+      equals: "600"
+
+  el8-ssh: &el8-ssh
+    dockerfile: el8-ssh/Dockerfile
+    family: rpm
+    like: el8-ssh-default
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
+    packages: [openssh-server]
+    units: [sshd.service]
+    files: [/etc/ssh/sshd_config, /etc/sysconfig/sshd, /etc/crypto-policies/back-ends/opensshserver.config]
+    stand_in: *el-stand-in
+
+  el8-ssh-state: &el8-ssh-state
+    - name: RHEL release
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 8.8"
+    - name: openssh-server version
+      argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "openssh-server"]
+      equals: "0:8.0p1-19.el8_8"
+    - name: no client package
+      argv: ["rpm", "-q", "openssh-clients"]
+      equals: "package openssh-clients is not installed"
+      exit: 1
+    - name: sshd does not know strict key exchange
+      argv: ["sh", "-c", "grep -c kex-strict-s-v00@openssh.com /usr/sbin/sshd || true"]
+      equals: "0"
+    - name: the unit passes OPTIONS and the crypto policy
+      argv: ["grep", "^ExecStart=", "/usr/lib/systemd/system/sshd.service"]
+      equals: "ExecStart=/usr/sbin/sshd -D $OPTIONS $CRYPTO_POLICY"
+    - name: the service is enabled and the socket is not
+      argv: ["sh", "-c", "find /etc/systemd/system/*.wants -name 'sshd.*' -printf '%f\\n'"]
+      equals: "sshd.service"
+
+  sshd-strict-lists: &sshd-strict-lists
+    - name: the running sshd offers neither chacha20-poly1305 nor encrypt-then-MAC
+      argv: ["lab-running-sshd", "ciphers", "macs"]
+      equals: "ciphers aes128-ctr,aes192-ctr,aes256-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com\nmacs umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512"
+
+  sshd-T-strict-lists: &sshd-T-strict-lists
+    - name: sshd -T shows the strict lists
+      argv: ["sh", "-c", "sshd -T | grep -E '^(ciphers|macs) '"]
+      equals: "ciphers aes128-ctr,aes192-ctr,aes256-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com\nmacs umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512"
+
+  sshd-offers-both: &sshd-offers-both
+    - name: the running sshd offers chacha20-poly1305
+      argv: ["lab-running-sshd", "ciphers"]
+      contains: "chacha20-poly1305@openssh.com"
+    - name: the running sshd offers encrypt-then-MAC
+      argv: ["lab-running-sshd", "macs"]
+      contains: "-etm@openssh.com"
+
+  # ---- telnetd ---------------------------------------------------------------
+
+  telnetd: &telnetd
+    dockerfile: telnetd/Dockerfile
+    family: debian
+    like: telnetd-default
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':23 '"]
+    packages: [inetutils-telnetd, inetutils-inetd]
+    files: [/etc/inetd.conf, "/etc/inetd.d/*", /etc/my-inetd.conf, /etc/xinetd.d/telnet, /etc/xinetd.conf, /etc/default/xinetd]
+
+  telnetd-state: &telnetd-state
+    - name: inetutils-telnetd version
+      argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "inetutils-telnetd"]
+      equals: "2:2.4-2+deb12u1 inetutils"
+    - name: telnetd is the InetUtils program
+      argv: ["dpkg-query", "-S", "/usr/sbin/telnetd"]
+      equals: "inetutils-telnetd: /usr/sbin/telnetd"
+    - name: nobody has connected, so no telnetd process
+      argv: ["sh", "-c", "pgrep -f telnetd$ || echo none"]
+      equals: "none"
+
+  telnetd-on-23: &telnetd-on-23
+    - name: tcp 23 is open on all addresses
+      argv: ["sh", "-c", "ss -H -lnt | awk '{ print $4 }' | grep -v '^127.0.0.11:'"]
+      equals: "0.0.0.0:23"
+
+  telnetd-off: &telnetd-off
+    - name: nothing listens
+      argv: ["sh", "-c", "ss -H -lnt | grep -v 127.0.0.11 || echo none"]
+      equals: "none"
+
+  # ---- Webmin ----------------------------------------------------------------
+
+  webmin: &webmin
+    dockerfile: webmin/Dockerfile
+    family: rpm
+    marker: true
+    ready: ["rpm", "-q", "webmin"]
+    packages: [webmin]
+    files: [/etc/webmin/miniserv.conf]
+
+  webmin-1920: &webmin-1920
+    dockerfile: webmin/Dockerfile
+    family: rpm
+    marker: true
+    like: webmin-1920-default
+    ready: ["rpm", "-q", "webmin"]
+    packages: [webmin]
+    files: [/etc/webmin/miniserv.conf]
+
+  webmin-state: &webmin-state
+    - name: RHEL release
+      argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+      equals: "rhel 7.6"
+    - name: miniserv.conf is readable by root only
+      argv: ["stat", "-c", "%a %U", "/etc/webmin/miniserv.conf"]
+      equals: "600 root"
+    - name: Webmin does not run
+      argv: ["sh", "-c", "cat /proc/[0-9]*/cmdline | tr '\\0' ' ' | grep -o 'miniserv[.]pl' || echo none"]
+      equals: "none"
+    - name: a marker stands where the password of a database account would be
+      argv: ["sh", "-c", "grep -c '^userdb=.*lab-marker-secret' /etc/webmin/miniserv.conf"]
+      equals: "1"
+
+  webmin-1920-state: &webmin-1920-state
+    - name: webmin version
+      argv: ["rpm", "-q", "webmin"]
+      equals: "webmin-1.920-1.noarch"
+    - name: the script is the altered one
+      argv: ["sha256sum", "/usr/libexec/webmin/password_change.cgi"]
+      equals: "d137a664f78e056fa4d130aacf6bf021e2b718d0148de15bdf21a66210bfa65b  /usr/libexec/webmin/password_change.cgi"
 
 fixtures:
 
@@ -388,3 +653,1210 @@ fixtures:
       - name: LoginGraceTime is not set in any configuration file
         argv: ["sh", "-c", "grep -r -c -i '^[[:space:]]*LoginGraceTime' /etc/ssh/sshd_config /etc/ssh/sshd_config.d | grep -v ':0$' || echo none"]
         equals: "none"
+
+  # ---- CVE-2026-123158, OpenSSH without PAM on Alpine -----------------------------
+
+  - name: musl-ssh-default
+    <<: *musl-ssh
+    proves: affected build with the packaged configuration, password logins on, every vendor condition met
+    build_args: {LAB_STATE: "default"}
+    like: null
+    ssh: true
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+      - name: PasswordAuthentication is not set in any file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*PasswordAuthentication' /etc/ssh || echo none"]
+        equals: "none"
+
+  - name: musl-ssh-yes-over-no
+    <<: *musl-ssh
+    proves: a drop-in switches passwords on, the main file says no further down. The first value wins
+    build_args: {LAB_STATE: "set-yes-over-no"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+      - name: the main file says no
+        argv: ["grep", "^PasswordAuthentication", "/etc/ssh/sshd_config"]
+        equals: "PasswordAuthentication no"
+
+  - name: musl-ssh-off
+    <<: *musl-ssh
+    proves: the workaround of the vendor as first line of the main file. The packaged Include stays, so a drop-in could hold a Match block
+    build_args: {LAB_STATE: "off-in-main-file"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program refuses passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication no"
+      - name: no Match block in any file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*Match' /etc/ssh || echo none"]
+        equals: "none"
+      - name: the packaged Include is active
+        argv: ["grep", "-c", "^Include /etc/ssh/sshd_config.d/", "/etc/ssh/sshd_config"]
+        equals: "1"
+
+  - name: musl-ssh-off-no-include
+    <<: *musl-ssh
+    proves: password logins off in a main file without Include and Match
+    build_args: {LAB_STATE: "off-no-include"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program refuses passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication no"
+      - name: no Include and no Match line
+        argv: ["sh", "-c", "grep -i -E '^[[:space:]]*(Include|Match)' /etc/ssh/sshd_config || echo none"]
+        equals: "none"
+
+  - name: musl-ssh-off-spelling
+    <<: *musl-ssh
+    proves: the same with keyword and value in upper case, a tab, quotes and a comment
+    build_args: {LAB_STATE: "spelling-off"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program refuses passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication no"
+      - name: the line as it stands
+        argv: ["grep", "-c", "^PASSWORDAUTHENTICATION	\"NO\" # ", "/etc/ssh/sshd_config"]
+        equals: "1"
+
+  - name: musl-ssh-match-dropin
+    <<: *musl-ssh
+    proves: off globally, on again for one account in a Match block of a drop-in. sshd -T does not show the block
+    build_args: {LAB_STATE: "match-in-dropin"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: sshd -T says no
+        argv: ["sh", "-c", "sshd -T 2>/dev/null | grep '^passwordauthentication '"]
+        equals: "passwordauthentication no"
+      - name: the running sshd accepts a password from lab-marker
+        argv: ["lab-running-sshd", "-C", "user=lab-marker,host=h,addr=192.0.2.1", "passwordauthentication"]
+        equals: "passwordauthentication yes"
+
+  - name: musl-ssh-match-main
+    <<: *musl-ssh
+    proves: off globally, on again for one network in a Match block of the main file
+    build_args: {LAB_STATE: "match-in-main-file"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: sshd -T says no
+        argv: ["sh", "-c", "sshd -T 2>/dev/null | grep '^passwordauthentication '"]
+        equals: "passwordauthentication no"
+      - name: the running sshd accepts a password from lab-marker
+        argv: ["lab-running-sshd", "-C", "user=lab-marker,host=h,addr=192.0.2.1", "passwordauthentication"]
+        equals: "passwordauthentication yes"
+
+  - name: musl-ssh-match-all
+    <<: *musl-ssh
+    proves: off at the top, on again for everybody by "Match all" at the end
+    build_args: {LAB_STATE: "match-all"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+      - name: the first line says no
+        argv: ["head", "-n", "1", "/etc/ssh/sshd_config"]
+        equals: "PasswordAuthentication no"
+
+  - name: musl-ssh-include-elsewhere
+    <<: *musl-ssh
+    proves: the main file includes a directory of its own, where passwords are on, and says no after that
+    build_args: {LAB_STATE: "include-from-elsewhere"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+      - name: the main file says no
+        argv: ["grep", "^PasswordAuthentication", "/etc/ssh/sshd_config"]
+        equals: "PasswordAuthentication no"
+
+  - name: musl-ssh-set-twice
+    <<: *musl-ssh
+    proves: set twice in one file, first yes and then no. sshd keeps the first value
+    build_args: {LAB_STATE: "set-twice"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+      - name: both lines
+        argv: ["grep", "^PasswordAuthentication", "/etc/ssh/sshd_config"]
+        equals: "PasswordAuthentication yes\nPasswordAuthentication no"
+
+  - name: musl-ssh-command-line
+    <<: *musl-ssh
+    proves: off in the file, on by command_args in /etc/conf.d/sshd
+    build_args: {LAB_STATE: "command-line-on"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: sshd -T says no
+        argv: ["sh", "-c", "sshd -T 2>/dev/null | grep '^passwordauthentication '"]
+        equals: "passwordauthentication no"
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+
+  - name: musl-ssh-other-config
+    <<: *musl-ssh
+    proves: off in /etc/ssh/sshd_config, but the service reads another file (cfgfile in /etc/conf.d/sshd)
+    build_args: {LAB_STATE: "other-config-file"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: sshd -T says no
+        argv: ["sh", "-c", "sshd -T 2>/dev/null | grep '^passwordauthentication '"]
+        equals: "passwordauthentication no"
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+
+  - name: musl-ssh-usepam-ignored
+    <<: *musl-ssh
+    proves: '"UsePAM yes" for a build without PAM. sshd ignores the line and stays exposed'
+    build_args: {LAB_STATE: "usepam-yes-without-pam-build"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+      - name: sshd rejects the option and goes on
+        argv: ["sshd", "-t"]
+        contains: "Unsupported option UsePAM"
+
+  - name: musl-ssh-auth-methods
+    <<: *musl-ssh
+    proves: '"AuthenticationMethods publickey". The vendor does not name it as a way out'
+    build_args: {LAB_STATE: "authentication-methods"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+      - name: AuthenticationMethods
+        argv: ["lab-running-sshd", "authenticationmethods"]
+        equals: "authenticationmethods publickey"
+
+  - name: musl-ssh-unreadable-dropin
+    <<: *musl-ssh
+    proves: passwords on in a drop-in that only root can read. The readable main file says no
+    build_args: {LAB_STATE: "unreadable-dropin"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+      - name: mode of the drop-in
+        argv: ["stat", "-c", "%a %U", "/etc/ssh/sshd_config.d/10-local.conf"]
+        equals: "600 root"
+
+  - name: musl-ssh-service-off
+    <<: *musl-ssh
+    proves: packaged configuration, sshd in no runlevel and not running
+    build_args: {LAB_START: "none"}
+    ready: ["test", "-s", "/etc/ssh/ssh_host_ed25519_key.pub"]
+    state:
+      - *musl-ssh-state
+      - name: no service in the default runlevel
+        argv: ["sh", "-c", "ls /etc/runlevels/default | grep . || echo none"]
+        equals: "none"
+      - name: no sshd process
+        argv: ["sh", "-c", "pgrep sshd || echo none"]
+        equals: "none"
+      - name: sshd -T says yes
+        argv: ["sh", "-c", "sshd -T 2>/dev/null | grep '^passwordauthentication '"]
+        equals: "passwordauthentication yes"
+
+  - name: musl-ssh-fixed
+    <<: *musl-ssh
+    proves: the first fixed build, packaged configuration
+    build_args: {ISO: "3.23.8", ISO_SHA256: "5e0879304cfbc433bcafd007f5ef88f6c717020bf739a7636b5d5598fd1b4671", OPENSSH_VERSION: "10.2_p1-r1"}
+    like: null
+    state:
+      - *musl-ssh-service
+      - name: openssh-server version
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep -E '^openssh-server(-pam|-krb5)?-[0-9]'"]
+        equals: "openssh-server-10.2_p1-r1"
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+
+  - name: musl-ssh-client-only
+    <<: *musl-ssh
+    proves: only the client of the affected build. It is built from the same source package and has no sshd
+    build_args: {PACKAGES: "openssh-client-default openssh-keygen", LAB_START: "none"}
+    like: null
+    ready: ["test", "-x", "/usr/bin/ssh"]
+    packages: [openssh-client-default, openssh-keygen]
+    files: [/etc/ssh/ssh_config]
+    state:
+      - name: openssh packages
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep '^openssh-' | sort"]
+        equals: "openssh-client-common-10.2_p1-r0\nopenssh-client-default-10.2_p1-r0\nopenssh-keygen-10.2_p1-r0"
+      - name: no server program
+        argv: ["sh", "-c", "ls /usr/sbin/sshd* 2>/dev/null || echo none"]
+        equals: "none"
+
+  # ---- CVE-2026-123158, the PAM and Kerberos builds -------------------------------
+
+  - name: musl-pam-both-service
+    <<: *musl-pam
+    proves: both builds installed, "UsePAM yes". The packaged service starts the build with PAM
+    build_args: {LAB_STATE: "usepam-yes"}
+    state:
+      - *musl-pam-state
+      - *musl-ssh-service
+      - name: server packages
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep -E '^openssh-server(-pam|-krb5)?-[0-9]' | sort"]
+        equals: "openssh-server-9.9_p2-r0\nopenssh-server-pam-9.9_p2-r0"
+      - name: the running program and its PAM setting
+        argv: ["lab-running-sshd", "-p", "usepam", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd.pam\nusepam yes\npasswordauthentication yes"
+      - name: /usr/sbin/sshd itself has no PAM
+        argv: ["sh", "-c", "sshd -T 2>&1 | grep -c '^usepam' || true"]
+        equals: "0"
+
+  - name: musl-pam-both-direct
+    <<: *musl-pam
+    proves: the same files, but the entry point of the container starts /usr/sbin/sshd, which ignores "UsePAM yes"
+    build_args: {LAB_STATE: "usepam-yes", LAB_START: "direct"}
+    like: musl-pam-both-service
+    state:
+      - *musl-pam-state
+      - name: server packages
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep -E '^openssh-server(-pam|-krb5)?-[0-9]' | sort"]
+        equals: "openssh-server-9.9_p2-r0\nopenssh-server-pam-9.9_p2-r0"
+      - name: the running program and its PAM setting
+        argv: ["lab-running-sshd", "-p", "usepam", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+
+  - name: musl-pam-lower-case
+    <<: *musl-pam
+    proves: '"usepam yes" in lower case. The service script of Alpine 3.21 does not find it and starts the build without PAM'
+    build_args: {LAB_STATE: "usepam-lower-case"}
+    like: musl-pam-both-service
+    state:
+      - *musl-pam-state
+      - *musl-ssh-service
+      - name: server packages
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep -E '^openssh-server(-pam|-krb5)?-[0-9]' | sort"]
+        equals: "openssh-server-9.9_p2-r0\nopenssh-server-pam-9.9_p2-r0"
+      - name: the running program and its PAM setting
+        argv: ["lab-running-sshd", "-p", "usepam", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+      - name: sshd.pam would accept the line
+        argv: ["sh", "-c", "/usr/sbin/sshd.pam -T | grep '^usepam '"]
+        equals: "usepam yes"
+
+  - name: musl-pam-only-yes
+    <<: *musl-pam
+    proves: 'only the build with PAM, "UsePAM yes": the vendor calls it not affected'
+    build_args: {PACKAGES: "openssh-server-pam", LAB_STATE: "usepam-yes"}
+    state:
+      - *musl-pam-state
+      - *musl-ssh-service
+      - name: server packages
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep -E '^openssh-server(-pam|-krb5)?-[0-9]' | sort"]
+        equals: "openssh-server-pam-9.9_p2-r0"
+      - name: the running program and its PAM setting
+        argv: ["lab-running-sshd", "-p", "usepam", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd.pam\nusepam yes\npasswordauthentication yes"
+      - name: no /usr/sbin/sshd
+        argv: ["sh", "-c", "ls /usr/sbin/sshd 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: musl-pam-only-not-set
+    <<: *musl-pam
+    proves: only the build with PAM, UsePAM not set, which means no
+    build_args: {PACKAGES: "openssh-server-pam", LAB_STATE: "usepam-not-set"}
+    like: musl-pam-only-yes
+    state:
+      - *musl-pam-state
+      - *musl-ssh-service
+      - name: server packages
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep -E '^openssh-server(-pam|-krb5)?-[0-9]' | sort"]
+        equals: "openssh-server-pam-9.9_p2-r0"
+      - name: the running program and its PAM setting
+        argv: ["lab-running-sshd", "-p", "usepam", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd.pam\nusepam no\npasswordauthentication yes"
+
+  - name: musl-krb5
+    <<: *musl-pam
+    proves: the Kerberos build runs because of "GSSAPIAuthentication yes". UsePAM is not set, which means no
+    build_args: {PACKAGES: "openssh-server openssh-server-krb5", LAB_STATE: "gssapi"}
+    state:
+      - *musl-pam-state
+      - *musl-ssh-service
+      - name: server packages
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep -E '^openssh-server(-pam|-krb5)?-[0-9]' | sort"]
+        equals: "openssh-server-9.9_p2-r0\nopenssh-server-krb5-9.9_p2-r0"
+      - name: the running program and its PAM setting
+        argv: ["lab-running-sshd", "-p", "usepam", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd.krb5\nusepam no\npasswordauthentication yes"
+
+  # ---- CVE-2023-48795, OpenSSH on Debian 12 ---------------------------------------
+
+  - name: bookworm-ssh-default
+    <<: *bookworm-ssh
+    proves: affected server and client with the packaged configuration, server running
+    build_args: {LAB_STATE: "default"}
+    like: null
+    ssh: true
+    state:
+      - *bookworm-ssh-state
+      - *bookworm-client-state
+      - *sshd-offers-both
+      - name: ssh.service is enabled
+        argv: ["readlink", "/etc/systemd/system/multi-user.target.wants/ssh.service"]
+        equals: "/lib/systemd/system/ssh.service"
+
+  - name: bookworm-ssh-never-started
+    <<: *bookworm-ssh
+    proves: the same, but sshd never ran, so /run/sshd is missing and sshd -T fails
+    build_args: {LAB_START: "none"}
+    ready: ["pgrep", "-x", "sleep"]
+    state:
+      - *bookworm-ssh-state
+      - *bookworm-client-state
+      - name: ssh.service is enabled
+        argv: ["readlink", "/etc/systemd/system/multi-user.target.wants/ssh.service"]
+        equals: "/lib/systemd/system/ssh.service"
+      - name: no sshd process
+        argv: ["sh", "-c", "pgrep -x sshd || echo none"]
+        equals: "none"
+      - name: sshd -T cannot answer
+        argv: ["sh", "-c", "sshd -T 2>&1 | tail -n 1"]
+        equals: "Missing privilege separation directory: /run/sshd"
+
+  - name: bookworm-ssh-chacha
+    <<: *bookworm-ssh
+    proves: a drop-in names chacha20-poly1305, so the files alone show it
+    build_args: {LAB_STATE: "set-chacha-only"}
+    state:
+      - *bookworm-ssh-state
+      - *bookworm-client-state
+      - name: ciphers of the running sshd
+        argv: ["lab-running-sshd", "ciphers"]
+        equals: "ciphers chacha20-poly1305@openssh.com"
+
+  - name: bookworm-ssh-strict
+    <<: *bookworm-ssh
+    proves: the server is closed by strict lists in a drop-in, the client that belongs to it is not
+    build_args: {LAB_STATE: "strict"}
+    state:
+      - *bookworm-ssh-state
+      - *bookworm-client-state
+      - *sshd-strict-lists
+
+  - name: bookworm-ssh-stopped
+    <<: *bookworm-ssh
+    proves: ssh.service disabled, no sshd process, client installed
+    build_args: {LAB_STATE: "disabled", LAB_START: "none"}
+    ready: ["pgrep", "-x", "sleep"]
+    state:
+      - *bookworm-ssh-state
+      - *bookworm-client-state
+      - name: no enablement link for an ssh or sshd unit
+        argv: ["sh", "-c", "find /etc/systemd/system -name 'ssh*' | grep . || echo none"]
+        equals: "none"
+      - name: no sshd process
+        argv: ["sh", "-c", "pgrep -x sshd || echo none"]
+        equals: "none"
+
+  - name: bookworm-ssh-client-only
+    <<: *bookworm-ssh
+    proves: the client alone. It has the flaw as well
+    build_args: {PACKAGES: "openssh-client", LAB_START: "none"}
+    like: null
+    ready: ["pgrep", "-x", "sleep"]
+    packages: [openssh-client]
+    units: []
+    files: [/etc/ssh/ssh_config]
+    state:
+      - *bookworm-client-state
+      - name: no server program
+        argv: ["sh", "-c", "ls /usr/sbin/sshd 2>/dev/null || echo none"]
+        equals: "none"
+
+  # ---- CVE-2023-48795, OpenSSH on RHEL 9 ------------------------------------------
+
+  - name: el9-ssh-default
+    <<: *el9-ssh
+    proves: affected server, no client, lists from the crypto policy through two Include lines
+    build_args: {LAB_STATE: "default"}
+    like: null
+    state:
+      - *el9-ssh-state
+      - *sshd-offers-both
+      - name: OPTIONS in /etc/sysconfig/sshd
+        argv: ["sh", "-c", "grep -v '^#' /etc/sysconfig/sshd | grep . || echo none"]
+        equals: "none"
+
+  - name: el9-ssh-strict
+    <<: *el9-ssh
+    proves: strict lists in a drop-in that is read before the crypto policy, no client, nothing on the command line
+    build_args: {LAB_STATE: "strict"}
+    ssh: true
+    state:
+      - *el9-ssh-state
+      - *sshd-strict-lists
+      - name: OPTIONS in /etc/sysconfig/sshd
+        argv: ["sh", "-c", "grep -v '^#' /etc/sysconfig/sshd | grep . || echo none"]
+        equals: "none"
+      - name: no unit drop-in
+        argv: ["sh", "-c", "ls -d /etc/systemd/system/sshd.service* 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: el9-ssh-lines-at-end
+    <<: *el9-ssh
+    proves: strict lists at the end of sshd_config, where they come too late
+    build_args: {LAB_STATE: "lines-at-the-end"}
+    state:
+      - *el9-ssh-state
+      - *sshd-offers-both
+      - name: the strict line is there
+        argv: ["grep", "-c", "^Ciphers aes128-ctr,", "/etc/ssh/sshd_config"]
+        equals: "1"
+
+  - name: el9-ssh-options
+    <<: *el9-ssh
+    proves: strict lists in the files, OPTIONS in /etc/sysconfig/sshd puts chacha20-poly1305 on the command line
+    build_args: {LAB_STATE: "options-on-command-line"}
+    state:
+      - *el9-ssh-state
+      - *sshd-T-strict-lists
+      - name: the running sshd offers chacha20-poly1305
+        argv: ["lab-running-sshd", "ciphers"]
+        equals: "ciphers chacha20-poly1305@openssh.com"
+
+  - name: el9-ssh-unit-dropin
+    <<: *el9-ssh
+    proves: strict lists in the files, a drop-in of the unit puts chacha20-poly1305 on the command line. systemd runs
+    build_args: {LAB_STATE: "unit-dropin", LAB_START: "systemd"}
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    state:
+      - *el9-ssh-state
+      - *sshd-T-strict-lists
+      - name: the running sshd offers chacha20-poly1305
+        argv: ["lab-running-sshd", "ciphers"]
+        equals: "ciphers chacha20-poly1305@openssh.com"
+      - name: the unit is active
+        argv: ["systemctl", "is-active", "sshd.service"]
+        equals: "active"
+      - name: OPTIONS in /etc/sysconfig/sshd
+        argv: ["sh", "-c", "grep -v '^#' /etc/sysconfig/sshd | grep . || echo none"]
+        equals: "none"
+
+  - name: el9-ssh-relative-plus
+    <<: *el9-ssh
+    proves: '"Ciphers +aes128-cbc" keeps the compiled-in list. The text in the file names no dangerous cipher'
+    build_args: {LAB_STATE: "relative-plus"}
+    state:
+      - *el9-ssh-state
+      - name: ciphers in the files
+        argv: ["sh", "-c", "grep -h '^Ciphers ' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf"]
+        equals: "Ciphers +aes128-cbc"
+      - name: the running sshd offers chacha20-poly1305
+        argv: ["lab-running-sshd", "ciphers"]
+        contains: "chacha20-poly1305@openssh.com"
+
+  - name: el9-ssh-relative-minus
+    <<: *el9-ssh
+    proves: '"Ciphers -chacha20-poly1305@openssh.com" and "MACs -*-etm@openssh.com": the text holds the names, sshd does not offer them'
+    build_args: {LAB_STATE: "relative-minus"}
+    state:
+      - *el9-ssh-state
+      - name: ciphers of the running sshd
+        argv: ["lab-running-sshd", "ciphers"]
+        not_contains: "chacha20"
+      - name: MACs of the running sshd
+        argv: ["lab-running-sshd", "macs"]
+        not_contains: "-etm@"
+      - name: the running sshd has a cipher list
+        argv: ["lab-running-sshd", "ciphers"]
+        contains: "aes256-gcm@openssh.com"
+
+  - name: el9-ssh-etm-ctr
+    <<: *el9-ssh
+    proves: encrypt-then-MAC with a counter mode cipher only. The vendors do not agree whether that counts
+    build_args: {LAB_STATE: "etm-with-ctr-only"}
+    state:
+      - *el9-ssh-state
+      - name: lists of the running sshd
+        argv: ["lab-running-sshd", "ciphers", "macs"]
+        equals: "ciphers aes256-ctr\nmacs hmac-sha2-256-etm@openssh.com"
+
+  - name: el9-ssh-half-updated
+    <<: *el9-ssh
+    proves: the server has the fix, the client next to it does not
+    build_args: {PACKAGES: "openssh-server-8.7p1-34.el9_3.3", LEFT_BEHIND: "openssh-clients-8.7p1-34.el9"}
+    like: null
+    packages: [openssh-server, openssh-clients]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
+    state:
+      - name: openssh packages
+        argv: ["sh", "-c", "rpm -qa 'openssh*' | sort"]
+        equals: "openssh-8.7p1-34.el9_3.3.x86_64\nopenssh-clients-8.7p1-34.el9.x86_64\nopenssh-server-8.7p1-34.el9_3.3.x86_64"
+      - name: sshd knows strict key exchange
+        argv: ["grep", "-c", "kex-strict-s-v00@openssh.com", "/usr/sbin/sshd"]
+        equals: "1"
+      - name: ssh does not
+        argv: ["sh", "-c", "grep -c kex-strict-c-v00@openssh.com /usr/bin/ssh || true"]
+        equals: "0"
+
+  # ---- CVE-2023-48795, OpenSSH on RHEL 8 ------------------------------------------
+
+  - name: el8-ssh-default
+    <<: *el8-ssh
+    proves: affected server, no client. The unit puts the lists of the crypto policy on the command line, with CBC
+    build_args: {LAB_STATE: "default"}
+    like: null
+    state:
+      - *el8-ssh-state
+      - *sshd-offers-both
+      - name: the running sshd offers CBC
+        argv: ["lab-running-sshd", "ciphers"]
+        contains: "aes256-cbc"
+
+  - name: el8-ssh-strict-policy
+    <<: *el8-ssh
+    proves: strict lists in sshd_config, crypto policy untouched. sshd -T shows the safe lists and the daemon uses the others
+    build_args: {LAB_STATE: "strict-file-policy-untouched"}
+    state:
+      - *el8-ssh-state
+      - *sshd-T-strict-lists
+      - *sshd-offers-both
+
+  - name: el8-ssh-strict-opt-out
+    <<: *el8-ssh
+    proves: strict lists in sshd_config and an empty CRYPTO_POLICY in /etc/sysconfig/sshd, so the file counts
+    build_args: {LAB_STATE: "strict-file-policy-opt-out"}
+    state:
+      - *el8-ssh-state
+      - *sshd-strict-lists
+      - name: CRYPTO_POLICY in /etc/sysconfig/sshd
+        argv: ["grep", "^CRYPTO_POLICY", "/etc/sysconfig/sshd"]
+        equals: "CRYPTO_POLICY="
+
+  - name: el8-ssh-subpolicy
+    <<: *el8-ssh
+    proves: the subpolicy that Red Hat publishes is applied. The daemon is closed and sshd -T still shows the compiled-in lists
+    build_args: {PACKAGES: "openssh-server-8.0p1-19.el8_8 crypto-policies-scripts-20221215-1.gitece0092.el8", LAB_STATE: "subpolicy"}
+    like: null
+    files: [/etc/ssh/sshd_config, /etc/sysconfig/sshd, /etc/crypto-policies/back-ends/opensshserver.config, /etc/crypto-policies/config]
+    state:
+      - *el8-ssh-state
+      - name: policy
+        argv: ["update-crypto-policies", "--show"]
+        equals: "DEFAULT:CVE-2023-48795"
+      - name: ciphers of the running sshd
+        argv: ["lab-running-sshd", "ciphers"]
+        equals: "ciphers aes256-gcm@openssh.com,aes256-ctr,aes256-cbc,aes128-gcm@openssh.com,aes128-ctr,aes128-cbc"
+      - name: MACs of the running sshd
+        argv: ["lab-running-sshd", "macs"]
+        equals: "macs hmac-sha2-256,hmac-sha1,umac-128@openssh.com,hmac-sha2-512"
+      - name: sshd -T shows other ciphers
+        argv: ["sh", "-c", "sshd -T | grep '^ciphers '"]
+        contains: "chacha20-poly1305@openssh.com"
+
+  # ---- CVE-2026-24061, InetUtils telnetd on Debian 12 -----------------------------
+
+  - name: telnetd-default
+    <<: *telnetd
+    proves: affected telnetd as packaged. The line in /etc/inetd.conf is switched off and nothing starts it
+    build_args: {LAB_STATE: "packaged"}
+    like: null
+    ready: ["pgrep", "-x", "sleep"]
+    state:
+      - *telnetd-state
+      - *telnetd-off
+      - name: active lines of /etc/inetd.conf
+        argv: ["sh", "-c", "grep -v '^#' /etc/inetd.conf 2>/dev/null | tr -s '\\t ' ' ' | grep . || echo none"]
+        equals: "none"
+      - name: the packaged line
+        argv: ["grep", "-c", "^#<off># telnet", "/etc/inetd.conf"]
+        equals: "1"
+
+  - name: telnetd-inetd
+    <<: *telnetd
+    proves: the packaged line in /etc/inetd.conf is switched on
+    build_args: {LAB_STATE: "inetd-conf-line"}
+    state:
+      - *telnetd-state
+      - *telnetd-on-23
+      - name: active lines of /etc/inetd.conf
+        argv: ["sh", "-c", "grep -v '^#' /etc/inetd.conf 2>/dev/null | tr -s '\\t ' ' ' | grep . || echo none"]
+        equals: "telnet stream tcp nowait root /usr/sbin/tcpd /usr/sbin/telnetd"
+      - name: the super-server
+        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' || echo none"]
+        equals: "/usr/sbin/inetutils-inetd"
+
+  - name: telnetd-inetd-d
+    <<: *telnetd
+    proves: no service in /etc/inetd.conf, the line stands in /etc/inetd.d/local-services
+    build_args: {LAB_STATE: "dropin-other-name"}
+    state:
+      - *telnetd-state
+      - *telnetd-on-23
+      - name: active lines of /etc/inetd.conf
+        argv: ["sh", "-c", "grep -v '^#' /etc/inetd.conf 2>/dev/null | tr -s '\\t ' ' ' | grep . || echo none"]
+        equals: "none"
+      - name: the super-server
+        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' || echo none"]
+        equals: "/usr/sbin/inetutils-inetd"
+
+  - name: telnetd-other-config
+    <<: *telnetd
+    proves: inetd runs with a file of its own that only its command line names
+    build_args: {LAB_STATE: "other-config-file", LAB_START: "inetd-other"}
+    state:
+      - *telnetd-state
+      - *telnetd-on-23
+      - name: active lines of /etc/inetd.conf
+        argv: ["sh", "-c", "grep -v '^#' /etc/inetd.conf 2>/dev/null | tr -s '\\t ' ' ' | grep . || echo none"]
+        equals: "none"
+      - name: the super-server
+        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' || echo none"]
+        equals: "/usr/sbin/inetutils-inetd /etc/my-inetd.conf"
+
+  - name: telnetd-number
+    <<: *telnetd
+    proves: 'the service is written as a number: "23 stream tcp ..."'
+    build_args: {LAB_STATE: "spelling-number"}
+    state:
+      - *telnetd-state
+      - *telnetd-on-23
+      - name: active lines of /etc/inetd.conf
+        argv: ["sh", "-c", "grep -v '^#' /etc/inetd.conf 2>/dev/null | tr -s '\\t ' ' ' | grep . || echo none"]
+        equals: "23 stream tcp nowait root /usr/sbin/telnetd telnetd"
+
+  - name: telnetd-other-port
+    <<: *telnetd
+    proves: telnetd on port 2323. Neither the port nor the service name says telnet
+    build_args: {LAB_STATE: "spelling-other-service"}
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':2323 '"]
+    state:
+      - *telnetd-state
+      - name: active lines of /etc/inetd.conf
+        argv: ["sh", "-c", "grep -v '^#' /etc/inetd.conf 2>/dev/null | tr -s '\\t ' ' ' | grep . || echo none"]
+        equals: "2323 stream tcp nowait root /usr/sbin/telnetd telnetd"
+      - name: tcp 2323 is open on all addresses
+        argv: ["sh", "-c", "ss -H -lnt | awk '{ print $4 }' | grep -v '^127.0.0.11:'"]
+        equals: "0.0.0.0:2323"
+
+  - name: telnetd-xinetd
+    <<: *telnetd
+    proves: xinetd with a file for telnetd that has no "disable" line, which means on
+    build_args: {PACKAGES: "inetutils-telnetd=2:2.4-2+deb12u1 xinetd=1:2.3.15.3-1+b1", LAB_STATE: "xinetd-file", LAB_START: "xinetd"}
+    like: null
+    packages: [inetutils-telnetd, xinetd]
+    state:
+      - *telnetd-state
+      - *telnetd-on-23
+      - name: the super-server
+        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' || echo none"]
+        equals: "/usr/sbin/xinetd -pidfile /run/xinetd.pid -stayalive -inetd_compat"
+      - name: no disable line
+        argv: ["sh", "-c", "grep -c disable /etc/xinetd.d/telnet || true"]
+        equals: "0"
+      - name: no /etc/inetd.conf
+        argv: ["sh", "-c", "ls /etc/inetd.conf 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: telnetd-xinetd-off
+    <<: *telnetd
+    proves: xinetd with "disable = yes" and no /etc/inetd.conf
+    build_args: {PACKAGES: "inetutils-telnetd=2:2.4-2+deb12u1 xinetd=1:2.3.15.3-1+b1", LAB_STATE: "xinetd-disabled", LAB_START: "xinetd"}
+    like: telnetd-xinetd
+    packages: [inetutils-telnetd, xinetd]
+    ready: ["pgrep", "-x", "xinetd"]
+    state:
+      - *telnetd-state
+      - *telnetd-off
+      - name: the super-server
+        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' || echo none"]
+        equals: "/usr/sbin/xinetd -pidfile /run/xinetd.pid -stayalive -inetd_compat"
+      - name: the disable line
+        argv: ["sh", "-c", "grep disable /etc/xinetd.d/telnet | tr -s ' '"]
+        equals: "disable = yes"
+      - name: no /etc/inetd.conf
+        argv: ["sh", "-c", "ls /etc/inetd.conf 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: telnetd-xinetd-compat
+    <<: *telnetd
+    proves: '"disable = yes" for xinetd and the line in /etc/inetd.conf, which xinetd reads as well on Debian'
+    build_args: {PACKAGES: "inetutils-telnetd=2:2.4-2+deb12u1 xinetd=1:2.3.15.3-1+b1", LAB_STATE: "xinetd-disabled-but-compat", LAB_START: "xinetd"}
+    like: telnetd-xinetd
+    packages: [inetutils-telnetd, xinetd]
+    state:
+      - *telnetd-state
+      - *telnetd-on-23
+      - name: the super-server
+        argv: ["sh", "-c", "ps -e -o args= | grep -E '^/usr/sbin/[a-z-]*inetd' || echo none"]
+        equals: "/usr/sbin/xinetd -pidfile /run/xinetd.pid -stayalive -inetd_compat"
+      - name: the disable line
+        argv: ["sh", "-c", "grep disable /etc/xinetd.d/telnet | tr -s ' '"]
+        equals: "disable = yes"
+      - name: active lines of /etc/inetd.conf
+        argv: ["sh", "-c", "grep -v '^#' /etc/inetd.conf 2>/dev/null | tr -s '\\t ' ' ' | grep . || echo none"]
+        equals: "telnet stream tcp nowait root /usr/sbin/telnetd telnetd"
+
+  - name: telnetd-socket
+    <<: *telnetd
+    proves: a systemd socket unit called remote-console starts telnetd. systemd runs
+    build_args: {PACKAGES: "inetutils-telnetd=2:2.4-2+deb12u1 systemd systemd-sysv", LAB_STATE: "systemd-socket", LAB_START: "systemd"}
+    like: null
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    packages: [inetutils-telnetd, systemd]
+    units: [telnet.socket, remote-console.socket]
+    files: [/etc/inetd.conf, /etc/systemd/system/remote-console.socket, /etc/systemd/system/remote-console@.service]
+    state:
+      - *telnetd-state
+      - name: the socket is enabled
+        argv: ["systemctl", "is-enabled", "remote-console.socket"]
+        equals: "enabled"
+      - name: the socket is active
+        argv: ["systemctl", "is-active", "remote-console.socket"]
+        equals: "active"
+      - name: what the socket starts
+        argv: ["grep", "^ExecStart", "/etc/systemd/system/remote-console@.service"]
+        equals: "ExecStart=-/usr/sbin/telnetd"
+      - name: systemd holds tcp 23
+        argv: ["sh", "-c", "ss -H -lntp | grep ':23 '"]
+        contains: "\"systemd\""
+      - name: active lines of /etc/inetd.conf
+        argv: ["sh", "-c", "grep -v '^#' /etc/inetd.conf 2>/dev/null | tr -s '\\t ' ' ' | grep . || echo none"]
+        equals: "none"
+
+  - name: telnetd-absent
+    <<: *telnetd
+    proves: the other packages of the same source, affected version, without telnetd
+    build_args: {PACKAGES: "inetutils-inetd=2:2.4-2+deb12u1 inetutils-telnet=2:2.4-2+deb12u1 inetutils-ping=2:2.4-2+deb12u1"}
+    like: null
+    ready: ["pgrep", "-x", "sleep"]
+    packages: [inetutils-inetd, inetutils-telnet, inetutils-ping]
+    state:
+      - *telnetd-off
+      - name: packages of the source inetutils
+        argv: ["sh", "-c", "dpkg-query -W -f '${source:Package} ${Package} ${Version}\\n' | grep '^inetutils ' | cut -d' ' -f2-"]
+        equals: "inetutils-inetd 2:2.4-2+deb12u1\ninetutils-ping 2:2.4-2+deb12u1\ninetutils-syslogd 2:2.4-2+deb12u1\ninetutils-telnet 2:2.4-2+deb12u1"
+      - name: no telnetd program
+        argv: ["sh", "-c", "ls /usr/sbin/*telnetd 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: telnetd-fixed
+    <<: *telnetd
+    proves: the fixed build, switched on, next to the empty package telnetd, whose version has no epoch
+    build_args: {SNAPSHOT: "20260130T000000Z", PACKAGES: "inetutils-telnetd=2:2.4-2+deb12u2 inetutils-inetd=2:2.4-2+deb12u2 telnetd=0.17+2.4-2+deb12u2", LAB_STATE: "inetd-conf-line"}
+    like: null
+    packages: [inetutils-telnetd, inetutils-inetd, telnetd]
+    state:
+      - *telnetd-on-23
+      - name: versions
+        argv: ["dpkg-query", "-W", "-f", "${Package} ${Version}\\n", "inetutils-telnetd", "telnetd"]
+        equals: "inetutils-telnetd 2:2.4-2+deb12u2\ntelnetd 0.17+2.4-2+deb12u2"
+
+  - name: telnetd-held-back
+    <<: *telnetd
+    proves: telnetd was held back while its sibling packages got a later version. dpkg says "hold ok installed"
+    build_args: {HOLD: "inetutils-telnetd", LATER_SNAPSHOT: "20260601T000000Z", LATER_PACKAGES: "inetutils-telnet=2:2.4-2+deb12u3", LAB_STATE: "inetd-conf-line"}
+    like: null
+    packages: [inetutils-telnetd, inetutils-inetd, inetutils-telnet]
+    state:
+      - *telnetd-state
+      - *telnetd-on-23
+      - name: versions and status
+        argv: ["dpkg-query", "-W", "-f", "${Package} ${Version} ${Status}\\n", "inetutils-telnet", "inetutils-telnetd"]
+        equals: "inetutils-telnet 2:2.4-2+deb12u3 install ok installed\ninetutils-telnetd 2:2.4-2+deb12u1 hold ok installed"
+
+  # ---- CVE-2019-15107, Webmin -----------------------------------------------------
+
+  - name: webmin-1883-default
+    <<: *webmin
+    proves: Webmin 1.883 on Debian 12, as installed. The vendor names only 1.890, but this script has no check either
+    build_args: {LAB_STATE: "default"}
+    dockerfile: webmin-deb/Dockerfile
+    family: debian
+    ready: ["test", "-f", "/etc/webmin/miniserv.conf"]
+    state:
+      - name: webmin version
+        argv: ["dpkg-query", "-W", "-f", "${Version} ${db:Status-Status}", "webmin"]
+        equals: "1.883 installed"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/share/webmin/password_change.cgi | cut -c1-12"]
+        equals: "626c8a2ae0eb"
+      - name: lines of the script that name passwd_mode
+        argv: ["sh", "-c", "grep -c passwd_mode /usr/share/webmin/password_change.cgi || true"]
+        equals: "0"
+      - name: mode of miniserv.conf
+        argv: ["stat", "-c", "%a %U", "/etc/webmin/miniserv.conf"]
+        equals: "600 root"
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [0] off"
+
+  - name: webmin-1890-default
+    <<: *webmin
+    proves: the version that is exposed as installed
+    build_args: {WEBMIN_VERSION: "1.890", WEBMIN_SHA256: "6591b31485623f77362d315c31a3df3e5a946b417689f33f4d1360cd63914d0f", LAB_STATE: "default"}
+    state:
+      - *webmin-state
+      - name: webmin version
+        argv: ["rpm", "-q", "webmin"]
+        equals: "webmin-1.890-1.noarch"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "3fa548a5b342"
+      - name: lines of the script that name passwd_mode
+        argv: ["sh", "-c", "grep -c passwd_mode /usr/libexec/webmin/password_change.cgi || true"]
+        equals: "0"
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [0] off"
+
+  - name: webmin-1890-line-removed
+    <<: *webmin
+    proves: the workaround for 1.900 to 1.920 on 1.890, where it does not help
+    build_args: {WEBMIN_VERSION: "1.890", WEBMIN_SHA256: "6591b31485623f77362d315c31a3df3e5a946b417689f33f4d1360cd63914d0f", LAB_STATE: "line-removed"}
+    like: webmin-1890-default
+    state:
+      - *webmin-state
+      - name: webmin version
+        argv: ["rpm", "-q", "webmin"]
+        equals: "webmin-1.890-1.noarch"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "3fa548a5b342"
+      - name: lines of the script that name passwd_mode
+        argv: ["sh", "-c", "grep -c passwd_mode /usr/libexec/webmin/password_change.cgi || true"]
+        equals: "0"
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "absent off"
+
+  - name: webmin-1891-default
+    <<: *webmin
+    proves: altered script behind the check, setting off. The vendor does not name this version
+    build_args: {WEBMIN_VERSION: "1.891", WEBMIN_SHA256: "2d801627765913a3c9ed78f95e7d07fefe9d8f9bc64dcda70d929be5f25e658c", LAB_STATE: "default"}
+    state:
+      - *webmin-state
+      - name: webmin version
+        argv: ["rpm", "-q", "webmin"]
+        equals: "webmin-1.891-1.noarch"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "d137a664f78e"
+      - name: lines of the script that name passwd_mode
+        argv: ["sh", "-c", "grep -c passwd_mode /usr/libexec/webmin/password_change.cgi || true"]
+        equals: "1"
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [0] off"
+
+  - name: webmin-1891-on
+    <<: *webmin
+    proves: altered script behind the check, setting on
+    build_args: {WEBMIN_VERSION: "1.891", WEBMIN_SHA256: "2d801627765913a3c9ed78f95e7d07fefe9d8f9bc64dcda70d929be5f25e658c", LAB_STATE: "on"}
+    like: webmin-1891-default
+    state:
+      - *webmin-state
+      - name: webmin version
+        argv: ["rpm", "-q", "webmin"]
+        equals: "webmin-1.891-1.noarch"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "d137a664f78e"
+      - name: lines of the script that name passwd_mode
+        argv: ["sh", "-c", "grep -c passwd_mode /usr/libexec/webmin/password_change.cgi || true"]
+        equals: "1"
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2] on"
+
+  - name: webmin-1900-on
+    <<: *webmin
+    proves: the first version the vendor names for the condition, setting on
+    build_args: {WEBMIN_VERSION: "1.900", WEBMIN_SHA256: "565b1472f5edba05eedf9e51752fb602976db282eb5da6fcf1e76bc71e21fbeb", LAB_STATE: "on"}
+    state:
+      - *webmin-state
+      - name: webmin version
+        argv: ["rpm", "-q", "webmin"]
+        equals: "webmin-1.900-1.noarch"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "d137a664f78e"
+      - name: lines of the script that name passwd_mode
+        argv: ["sh", "-c", "grep -c passwd_mode /usr/libexec/webmin/password_change.cgi || true"]
+        equals: "1"
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2] on"
+
+  - name: webmin-1920-default
+    <<: *webmin-1920
+    proves: 'setting as installed: off'
+    build_args: {LAB_STATE: "default"}
+    like: null
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [0] off"
+
+  - name: webmin-1920-on
+    <<: *webmin-1920
+    proves: the setting is on
+    build_args: {LAB_STATE: "on"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2] on"
+
+  - name: webmin-1920-line-removed
+    <<: *webmin-1920
+    proves: the workaround of the vendor
+    build_args: {LAB_STATE: "line-removed"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "absent off"
+
+  - name: webmin-1920-allow
+    <<: *webmin-1920
+    proves: passwd_mode=1, expired passwords are accepted
+    build_args: {LAB_STATE: "allow"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [1] off"
+
+  - name: webmin-1920-leading-zero
+    <<: *webmin-1920
+    proves: passwd_mode=02. Webmin compares numbers, so it is on
+    build_args: {LAB_STATE: "leading-zero"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [02] on"
+
+  - name: webmin-1920-decimal
+    <<: *webmin-1920
+    proves: passwd_mode=2.0, on
+    build_args: {LAB_STATE: "decimal"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2.0] on"
+
+  - name: webmin-1920-semicolon
+    <<: *webmin-1920
+    proves: passwd_mode=2; with a semicolon, on
+    build_args: {LAB_STATE: "semicolon"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2;] on"
+
+  - name: webmin-1920-comment
+    <<: *webmin-1920
+    proves: passwd_mode=2 with a remark after it, on
+    build_args: {LAB_STATE: "comment-after"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2 # note] on"
+
+  - name: webmin-1920-return
+    <<: *webmin-1920
+    proves: a blank before the 2 and a carriage return after it, on
+    build_args: {LAB_STATE: "blank-and-return"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: Webmin reads it as on
+        argv: ["sh", "-c", "lab-passwd-mode | tr -d '\\r'"]
+        contains: "on"
+      - name: the bytes of the line
+        argv: ["sh", "-c", "grep '^passwd_mode' /etc/webmin/miniserv.conf | od -An -c | tr -s ' '"]
+        contains: "= 2 \\r"
+
+  - name: webmin-1920-twice-on
+    <<: *webmin-1920
+    proves: two lines, 0 and then 2. The last one wins, on
+    build_args: {LAB_STATE: "twice-on-last"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2] on"
+
+  - name: webmin-1920-twice-off
+    <<: *webmin-1920
+    proves: two lines, 2 and then 0. The last one wins, off
+    build_args: {LAB_STATE: "twice-off-last"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [0] off"
+
+  - name: webmin-1920-upper-case
+    <<: *webmin-1920
+    proves: passwd_mode=2, then PASSWD_MODE=0, which Webmin does not know. On, although kv shows 0
+    build_args: {LAB_STATE: "upper-case-second"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2] on"
+
+  - name: webmin-1920-no-file
+    <<: *webmin-1920
+    proves: no /etc/webmin/miniserv.conf at all
+    build_args: {LAB_STATE: "file-missing"}
+    marker: false
+    state:
+      - *webmin-1920-state
+      - name: no configuration file
+        argv: ["sh", "-c", "ls /etc/webmin/miniserv.conf 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: webmin-1921-on
+    <<: *webmin
+    proves: the last version of the range in the heading of the vendor, setting on
+    build_args: {WEBMIN_VERSION: "1.921", WEBMIN_SHA256: "c720a23083fed9d215d09c2af59578ea3fbaadca90d3b80c77935ecb269afdac", LAB_STATE: "on"}
+    state:
+      - *webmin-state
+      - name: webmin version
+        argv: ["rpm", "-q", "webmin"]
+        equals: "webmin-1.921-1.noarch"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "d137a664f78e"
+      - name: lines of the script that name passwd_mode
+        argv: ["sh", "-c", "grep -c passwd_mode /usr/libexec/webmin/password_change.cgi || true"]
+        equals: "1"
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2] on"
+
+  - name: webmin-1930-on
+    <<: *webmin
+    proves: the fixed version, setting on
+    build_args: {WEBMIN_VERSION: "1.930", WEBMIN_SHA256: "ee0c0e7dce05ae9924117d5e130f3d0db878049f40d2f3a066beae2d469fa206", LAB_STATE: "on"}
+    state:
+      - *webmin-state
+      - name: webmin version
+        argv: ["rpm", "-q", "webmin"]
+        equals: "webmin-1.930-1.noarch"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "ab2737b5ce6b"
+      - name: lines of the script that name passwd_mode
+        argv: ["sh", "-c", "grep -c passwd_mode /usr/libexec/webmin/password_change.cgi || true"]
+        equals: "1"
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2] on"
+
+  - name: webmin-1881-on
+    <<: *webmin
+    proves: the last version before the range, setting on
+    build_args: {WEBMIN_VERSION: "1.881", WEBMIN_SHA256: "baf2b4473cae42769c87f21f949c4edae6579ea926a24bdcbb76bca34d869983", LAB_STATE: "on"}
+    state:
+      - *webmin-state
+      - name: webmin version
+        argv: ["rpm", "-q", "webmin"]
+        equals: "webmin-1.881-1.noarch"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "b768ebf261d8"
+      - name: lines of the script that name passwd_mode
+        argv: ["sh", "-c", "grep -c passwd_mode /usr/libexec/webmin/password_change.cgi || true"]
+        equals: "1"
+      - name: passwd_mode as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "value [2] on"
+
+  - name: webmin-1890-no-package
+    <<: *webmin
+    proves: 1.890 without a package entry, as after an installation from the tar archive. The scanner cannot see it
+    build_args: {WEBMIN_VERSION: "1.890", WEBMIN_SHA256: "6591b31485623f77362d315c31a3df3e5a946b417689f33f4d1360cd63914d0f", LAB_STATE: "no-package-entry"}
+    ready: ["test", "-f", "/etc/webmin/miniserv.conf"]
+    stand_in: >-
+      The files come from the rpm package, and its entry was taken out of the database. The tar archive itself was not
+      installed. Shown: Webmin files without a package entry.
+    state:
+      - *webmin-state
+      - name: no package entry
+        argv: ["rpm", "-q", "webmin"]
+        equals: "package webmin is not installed"
+        exit: 1
+      - name: version of the files
+        argv: ["cat", "/etc/webmin/version"]
+        equals: "1.890"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "3fa548a5b342"
+
+  - name: webmin-1890-no-row
+    <<: *webmin
+    proves: 1.890 on Rocky Linux 9.3, a system that no row names
+    dockerfile: webmin-rocky/Dockerfile
+    marker: false
+    files: []
+    stand_in: >-
+      The installation script of 1.890 refuses this system, so it was not run and there is no configuration. Shown: the
+      package entry and the files on a platform without a row.
+    state:
+      - name: Rocky release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "rocky 9.3"
+      - name: webmin version
+        argv: ["rpm", "-q", "webmin"]
+        equals: "webmin-1.890-1.noarch"
+      - name: first digits of the hash of the script
+        argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
+        equals: "3fa548a5b342"

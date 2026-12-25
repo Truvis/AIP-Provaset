@@ -3,7 +3,7 @@
 
 A red run of lab/e2e.py should point at the scanner or the content, not at
 the harness. This script runs the complete harness (build, start, export, ssh
-set-up, the four scan modes, comparison, table, results.json, exit code)
+set-up, the five scan modes, comparison, table, results.json, exit code)
 against lab/selftest/fake-provaset, a shell script that prints canned reports.
 
 Three runs:
@@ -18,7 +18,7 @@ Three runs:
 The stand-in decides nothing about vulnerabilities. Passing this test says
 the harness works, not that any scanner is right.
 
-Usage:  python3 lab/selftest.py [--all] [--keep]
+Usage:  python3 lab/selftest.py [--all] [--keep] [--name-prefix P] [--image-prefix P]
 """
 
 from __future__ import annotations
@@ -42,10 +42,16 @@ import e2e  # noqa: E402
 
 LAB = Path(__file__).resolve().parent
 FAKE = LAB / "selftest" / "fake-provaset"
-FAKE_IMAGE = "provaset-lab/selftest-scanner:lab"
+# Set by main: containers and networks, and images, as in lab/e2e.py.
+NAME_PREFIX = "provaset-lab"
+IMAGE_PREFIX = "provaset-lab"
 # Same pinned base as lab/fixtures/alpine. Only a shell is needed.
 FAKE_BASE = "alpine:3.19.1@sha256:c5b1261d6d3e43071626931fc004f70149baeba2c8ec672bd4f27761f8e1ad6b"
-DEFAULT_FIXTURES = ["ssh-vuln", "ssh-fixed", "cups-fixed", "nginx-vuln-on", "nginx-fixed-on", "nginx-backport", "alpine"]
+DEFAULT_FIXTURES = ["ssh-vuln", "ssh-fixed", "cups-fixed", "nginx-vuln-on", "nginx-fixed-on", "nginx-backport", "alpine", "musl-ssh-client-only"]
+
+
+def fake_image() -> str:
+    return f"{IMAGE_PREFIX}/selftest-scanner:lab"
 
 
 def modes_of(fx: dict) -> list[str]:
@@ -102,13 +108,20 @@ def concrete(node):
     return node
 
 
-def write_canned(directory: Path, fixtures: list[dict], expected: dict, overrides: dict, facts_overrides: dict, no_missing=(), silent=()):
+def named_facts(entry: dict, mode: str) -> list[str]:
+    """Fact paths that satisfy missing_facts of expected.yaml for a scan mode."""
+    wanted = entry.get("missing_facts", {}).get(e2e.view_of(mode), {})
+    return wanted.get("all_of") or wanted.get("any_of") or ["proc.sshd"]
+
+
+def write_canned(directory: Path, fixtures: list[dict], expected: dict, overrides: dict, facts_overrides: dict, no_missing=(), silent=(), leaky=()):
     """Write canned scan and facts documents for every fixture and mode.
 
     overrides maps (fixture, mode) to {detection: verdict}.
     facts_overrides maps (fixture, mode) to a function that edits the facts document.
     no_missing lists (fixture, mode) pairs whose report leaves missing_facts empty.
     silent lists fixtures whose web server the stand-in does not ask.
+    leaky lists (fixture, mode) pairs whose report shows a planted marker.
     """
     if directory.exists():
         shutil.rmtree(directory)
@@ -123,8 +136,10 @@ def write_canned(directory: Path, fixtures: list[dict], expected: dict, override
             else:
                 verdicts = {det: e2e.expected_for_mode(v, mode)[0] for det, v in entry["verdicts"].items()}
             verdicts.update(overrides.get((fx["name"], mode), {}))
-            missing = {det: v.get("missing_facts", ["proc.sshd"]) for det, v in entry["verdicts"].items()}
+            missing = {det: named_facts(v, mode) for det, v in entry["verdicts"].items()}
             report, code = canned_report(mode, verdicts, {} if (fx["name"], mode) in no_missing else missing)
+            if (fx["name"], mode) in leaky:
+                report["targets"][0]["unknown"] = [{"path": "kv./etc/x", "reason": f"line 3: password={e2e.MARKER}-secret"}]
             base = directory / f"{fx['name']}.{mode}.scan.json"
             base.write_text(json.dumps(report), encoding="utf-8")
             Path(str(base) + ".exit").write_text(str(code), encoding="utf-8")
@@ -151,14 +166,15 @@ def build_fake_image(work: Path, canned: Path) -> None:
         'ENTRYPOINT ["/usr/local/bin/provaset"]\n',
         encoding="utf-8",
     )
-    e2e.must(["docker", "build", "-q", "-t", FAKE_IMAGE, str(context)], timeout=600, what="building the stand-in scanner image")
+    e2e.must(["docker", "build", "-q", "-t", fake_image(), str(context)], timeout=600, what="building the stand-in scanner image")
 
 
 def harness_argv(work: Path, names: list[str], extra: list[str]) -> list[str]:
     return [
         sys.executable, str(LAB / "e2e.py"),
         "--binary", str(FAKE),
-        "--image", FAKE_IMAGE,
+        "--image", fake_image(),
+        "--name-prefix", NAME_PREFIX, "--image-prefix", IMAGE_PREFIX,
         "--content", str(work / "content"),
         "--expected", str(work / "expected.yaml"),
         "--fixtures", ",".join(names),
@@ -197,8 +213,12 @@ def stop_harness(work: Path, names: list[str], marker: str) -> tuple[int, str, f
 
 
 def left_behind() -> tuple[str, str]:
-    _, containers, _ = e2e.run(["docker", "ps", "-aq", "--filter", f"label={e2e.LABEL_RUN}"], timeout=60)
-    _, networks, _ = e2e.run(["docker", "network", "ls", "-q", "--filter", f"label={e2e.LABEL_RUN}"], timeout=60)
+    """Containers and networks of any lab run. With a prefix of our own, only those that carry it."""
+    ours = ["--filter", f"label={e2e.LABEL_RUN}"]
+    if NAME_PREFIX != "provaset-lab":
+        ours += ["--filter", f"name=^{NAME_PREFIX}-"]
+    _, containers, _ = e2e.run(["docker", "ps", "-aq", *ours], timeout=60)
+    _, networks, _ = e2e.run(["docker", "network", "ls", "-q", *ours], timeout=60)
     return containers.strip(), networks.strip()
 
 
@@ -211,10 +231,14 @@ def bad_checks(results: dict) -> set[tuple]:
 
 
 def main() -> int:
+    global NAME_PREFIX, IMAGE_PREFIX
     parser = argparse.ArgumentParser(description="Test the lab harness with a stand-in scanner.")
     parser.add_argument("--all", action="store_true", help=f"use every fixture (default: {len(DEFAULT_FIXTURES)} of them)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory and the stand-in image")
+    parser.add_argument("--name-prefix", default=NAME_PREFIX, help="prefix of container and network names (default: provaset-lab)")
+    parser.add_argument("--image-prefix", default=IMAGE_PREFIX, help="repository prefix of images (default: provaset-lab)")
     args = parser.parse_args()
+    NAME_PREFIX, IMAGE_PREFIX = args.name_prefix, args.image_prefix
 
     all_fixtures = e2e.load_fixtures(LAB / "fixtures" / "fixtures.yaml")
     # A copy of expected.yaml with one alternative added, because the real file
@@ -269,7 +293,10 @@ def main() -> int:
         check(len(verdict_checks) == want, f"run 1: {want} verdict checks ({local} scans x {len(detections)} detections, {probed} over http), got {len(verdict_checks)}")
         check(passed("counts") == local + servers, f"run 1: {local + servers} counts checks pass")
         check(passed("exit") == local + servers, f"run 1: {local + servers} exit code checks pass")
-        check(passed("facts") == local, f"run 1: {local} facts checks pass")
+        with_facts = sum(len(modes_of(f)) - bool(f["http"]) for f in fixtures if expected["fixtures"][f["name"]]["facts"])
+        check(passed("facts") == with_facts, f"run 1: {with_facts} facts checks pass")
+        planted = sum(len(modes_of(f)) for f in fixtures if f["marker"])
+        check(planted > 0 and passed("secrets") == planted, f"run 1: {planted} searches for a planted marker pass")
         check(passed("requests") == servers, f"run 1: {servers} access log checks pass")
         alts = [(c["fixture"], c["mode"], c["detection"]) for c in checks if c["status"] == e2e.ALT]
         check(alts == [alt_case], f"run 1: exactly one check is marked alt ({alt_case}), got {alts}")
@@ -286,6 +313,8 @@ def main() -> int:
             ("ssh-fixed", "rootfs"): {"CVE-2024-6387": "exposed"},
             # a false negative on the vulnerable twin, over ssh
             ("ssh-vuln", "ssh"): {"CVE-2024-6387": "not_affected"},
+            # a wrong verdict for the account without root only
+            ("ssh-vuln", "user"): {"CVE-2024-6387": "affected_not_exposed"},
             # an unlisted verdict swapped for the other unlisted verdict
             ("cups-fixed", "docker"): {"CVE-2024-47176": "not_applicable"},
             # a probe finding for a banner outside the range
@@ -308,9 +337,13 @@ def main() -> int:
             ("nginx-backport", "http", "verdict", "CVE-2021-23017"),
             ("nginx-backport", "http", "counts", ""),
             ("ssh-vuln", "rootfs", "verdict", "CVE-2025-26465"),
+            ("ssh-vuln", "user", "verdict", "CVE-2024-6387"),
+            ("musl-ssh-client-only", "user", "secrets", ""),
             ("nginx-vuln-on", "http", "requests", ""),
         }
-        write_canned(canned, fixtures, expected, overrides, facts_overrides, no_missing, silent)
+        # a report that shows a password from a configuration file
+        leaky = [("musl-ssh-client-only", "user")]
+        write_canned(canned, fixtures, expected, overrides, facts_overrides, no_missing, silent, leaky)
         build_fake_image(work, canned)
         code, results, text = run_harness(work, canned, names, ["--no-build"])
         print(text)
@@ -330,10 +363,10 @@ def main() -> int:
         check(not list((work / "out").glob("rootfs-*")), "run 3: no exported root filesystem is left behind")
     finally:
         if args.keep:
-            print(f"kept: {work} and image {FAKE_IMAGE}")
+            print(f"kept: {work} and image {fake_image()}")
         else:
             e2e.remove_tree(work)
-            e2e.run(["docker", "image", "rm", FAKE_IMAGE], timeout=120)
+            e2e.run(["docker", "image", "rm", fake_image()], timeout=120)
 
     print()
     if failures:

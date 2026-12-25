@@ -1,0 +1,2 @@
+/etc/ssh/sshd_config.d/10-local.conf line 1: Unsupported option GSSAPIAuthentication
+/etc/ssh/sshd_config.d/10-local.conf line 1: Unsupported option GSSAPIAuthentication
