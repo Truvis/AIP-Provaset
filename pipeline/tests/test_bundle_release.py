@@ -156,7 +156,6 @@ def test_data_from_the_future_is_not_released(made, tmp_path):
     assert tree(made[0]) == before
 
 
-@pytest.mark.parametrize("path", ["../victim.txt", "/victim.txt", "index.json", "meta/1999.jsonl.gz"])
 def test_the_platform_table_of_the_repository_has_no_gaps():
     """A host of a release that is left out hears that there are no rows for it, and not that its support has ended."""
     listed = platforms.load(REPO_ROOT / "content")
@@ -170,6 +169,7 @@ def test_the_platform_table_of_the_repository_has_no_gaps():
     assert ends[("ubuntu", "24.10")] == "2025-07-10" and ends[("debian", "8")] == "2020-06-30" and ends[("alpine", "3.16")] == "2024-05-23"
 
 
+@pytest.mark.parametrize("path", ["../victim.txt", "/victim.txt", "index.json", "meta/1999.jsonl.gz", "rows/debian-99.jsonl.gz"])
 def test_an_edited_previous_index_is_not_taken_with_other_paths(made, tmp_path, path):
     """--accept-unverified-previous stands in for the signature and not for the form: the release deletes what the old index lists."""
     content = made[0]
@@ -178,7 +178,9 @@ def test_an_edited_previous_index_is_not_taken_with_other_paths(made, tmp_path, 
     victim.write_bytes(b"precious")
     index = index_of(content)
     path = str(victim) if path.startswith("/") else path
-    index["bundles"].append({**next(b for b in index["bundles"] if b["kind"] == "signals"), "path": path, "sha256": sha256_hex(b"precious"), "size": 8})
+    # The schema knows the form of a path. Only the entry says which one it is.
+    kind = "rows" if path.startswith("rows/") else "signals"
+    index["bundles"].append({**next(b for b in index["bundles"] if b["kind"] == kind), "path": path, "sha256": sha256_hex(b"precious"), "size": 8})
     (content / "index.json").write_bytes(pretty_json(index))
     before = tree(content)
     for options in ({"drop_bundles": [path]}, {}):
