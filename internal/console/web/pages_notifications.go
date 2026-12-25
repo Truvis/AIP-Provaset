@@ -164,6 +164,8 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 		case !h.Failing.IsZero():
 			failing++
 			row.State = Mark{Text: "Failing since " + moment(r.Now, h.Failing), Icon: "alert", Kind: "attend"}
+		case h.Last.IsZero() && len(sent) > 0:
+			row.State = Mark{Text: "Nothing delivered yet", Icon: "clock", Kind: "off"}
 		case h.Last.IsZero():
 			row.State = Mark{Text: "No message in 7 days", Icon: "clock", Kind: "off"}
 		}
@@ -465,6 +467,10 @@ func newSentRow(x core.Delivery) sentRow {
 		row.Mark, row.Again = Mark{Text: "Given up after " + count(x.Attempts, "try", "tries"), Icon: "alert", Kind: "attend"}, x.Notice.Kind != core.NoticeDestinationTest
 	case x.State == core.DeliveryPending && x.Digest && x.Attempts == 0:
 		row.Mark = Mark{Text: "Waits for the daily summary", Icon: "clock", Kind: "off"}
+	case x.State == core.DeliveryPending && x.Attempts == 0 && x.LastError != "":
+		// Nobody has tried it: one before it did not get through, and the
+		// answer was for that one.
+		row.Mark, row.LastError = Mark{Text: "Waits behind another one", Icon: "clock", Kind: "attend"}, ""
 	case x.State == core.DeliveryPending && x.Attempts == 0:
 		row.Mark = Mark{Text: "On its way", Icon: "clock", Kind: "off"}
 	case x.State == core.DeliveryPending:

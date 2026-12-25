@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/report/frozen"
 )
 
 // TestOutline: the preview says what the report then has, stores nothing, and
@@ -27,6 +28,11 @@ func TestOutline(t *testing.T) {
 		if before.Answer == "" || before.Machines != 6 || len(before.Sections) != len(core.ReportSections(kind))+2 || before.Sections[0].Name != core.SectionAbout || before.Sections[len(before.Sections)-1].Name != core.SectionLimits {
 			t.Errorf("%s: %+v", kind, before)
 		}
+		for _, x := range before.Sections[1 : len(before.Sections)-1] {
+			if x.Holds == "" {
+				t.Errorf("%s: nobody says what is in %q", kind, x.Title)
+			}
+		}
 		r := b.make(t, def)
 		o := r.Outline
 		if o == nil {
@@ -46,6 +52,15 @@ func TestOutline(t *testing.T) {
 	list, err := b.svc.Find(ctx, as(core.RoleViewer), core.ReportFilter{Query: "outl"}, core.Page{Limit: 200})
 	if err != nil || len(list.Items) != len(core.ReportTypes()) {
 		t.Errorf("%d reports, %v", len(list.Items), err)
+	}
+
+	// Nothing exposed is not nothing open.
+	doc := &frozen.Document{Type: core.ReportTechnical}
+	doc.Machines.InScope = 2
+	for want, n := range map[string][2]int{"No finding is open on 2 machines.": {0, 0}, "1 finding is open on 2 machines, and none is known to be exposed.": {1, 0}, "3 findings are exposed on 0 of 2 machines.": {4, 3}} {
+		if doc.Findings.Open, doc.Findings.Exposed = n[0], n[1]; answerFor(doc) != want {
+			t.Errorf("%q, want %q", answerFor(doc), want)
+		}
 	}
 
 	// One report for each owner: the preview names them.

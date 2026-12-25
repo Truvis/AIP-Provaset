@@ -213,6 +213,20 @@ func TestASettingThatIsNotThere(t *testing.T) {
 	}
 }
 
+// A message that nobody has tried does not show the answer to another one.
+func TestAMessageBehindAnotherOne(t *testing.T) {
+	for want, x := range map[string]core.Delivery{
+		"Waits behind another one":    {State: core.DeliveryPending, LastError: "connection refused"},
+		"On its way":                  {State: core.DeliveryPending},
+		"Waits for the next try":      {State: core.DeliveryPending, Attempts: 1, LastError: "connection refused"},
+		"Waits for the daily summary": {State: core.DeliveryPending, Digest: true},
+	} {
+		if row := newSentRow(x); row.Mark.Text != want || (row.LastError != "") != (x.Attempts > 0) {
+			t.Errorf("%q: %+v", want, row)
+		}
+	}
+}
+
 func TestTitlesKeepTheDotsOfACut(t *testing.T) {
 	for text, want := range map[string]string{"A flaw.": "A flaw", "the old ones and any...": "the old ones and any...", "No stop": "No stop"} {
 		if got := title(text, 0); got != want {
