@@ -196,7 +196,7 @@ func (r *Request) PathFix() (core.Fix, error) { return core.ParseFixKey(r.PathVa
 // PathFormat returns the path value "format" of a report.
 func (r *Request) PathFormat() (core.ReportFormat, error) {
 	f := core.ReportFormat(r.PathValue("format"))
-	if !slices.Contains([]core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatCSV, core.FormatXLSX, core.FormatJSON, core.FormatZIP}, f) {
+	if !slices.Contains(core.AllReportFormats(), f) {
 		return "", core.NotFoundf("A report has no format of this name.")
 	}
 	return f, nil

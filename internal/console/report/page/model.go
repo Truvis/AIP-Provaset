@@ -10,7 +10,10 @@ package page
 // Page is a report that is ready to be drawn.
 type Page struct {
 	Title, Subtitle string
-	Brand           Brand
+	// Cover are the paragraphs of a note below the title, by the person who made
+	// the report.
+	Cover []string
+	Brand Brand
 	// State is the short line about the time of the data, for the head of the
 	// following pages.
 	State    string
@@ -42,6 +45,9 @@ type Section struct {
 	// Empty marks a section that has one sentence, which says that there is
 	// nothing to list.
 	Empty bool
+	// Rows is how many rows of its list the section shows, Total how many there
+	// are. Both are 0 for a section without a list.
+	Rows, Total int
 }
 
 // Block is a piece of a section. The types below are all there are.
@@ -230,6 +236,22 @@ type Table struct {
 	Rows []Row
 	// Narrow keeps it from using the whole width. Tight is for a calendar.
 	Narrow, Tight bool
+	// Data are the numbers behind the bars, nil when there are none.
+	Data *Data
+}
+
+// Data are the numbers behind a drawing. PowerPoint draws them by itself, so
+// that people can change them.
+type Data struct {
+	Names  []string // of the places on the axis
+	Series []Series
+}
+
+// Series is one kind of number, one for each name.
+type Series struct {
+	Name   string
+	Fill   Fill
+	Values []int
 }
 
 // Chart is a drawing with one axis of time below several plots. Label says in
@@ -254,6 +276,9 @@ type Plot struct {
 	Events []Event
 	// Ends are the labels at the right of the plot.
 	Ends []End
+	// Data are the numbers of the line or of the columns, nil when a plot has
+	// none that a chart of an office program could take.
+	Data *Data
 }
 
 // Event is a thin upright line with a name.

@@ -21,6 +21,8 @@ type builder struct {
 	// left is how many rows may still be shown.
 	left        int
 	rows, total int
+	// own are the rows of the section that is being built.
+	own struct{ rows, total int }
 }
 
 // Build makes the page of a document. most is the largest number of rows of
@@ -64,7 +66,7 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 		if name == "machines" && i+1 < len(doc.Sections) && doc.Sections[i+1] == "findings" {
 			continue // the findings bring their machines
 		}
-		p.Sections = append(p.Sections, b.section(name)...)
+		p.Sections = append(p.Sections, b.counted(name)...)
 	}
 	p.Sections = append(together(p.Sections), b.limits())
 	p.Rows, p.TotalRows = b.rows, b.total
@@ -114,6 +116,16 @@ func (b *builder) brand() Brand {
 	}
 	if x.Name != "" && !x.HideProduct {
 		out.By = append(out.By, "Made with "+brand.Name)
+	}
+	return out
+}
+
+// counted builds a section and notes how many rows of its list it shows.
+func (b *builder) counted(name string) []Section {
+	b.own.rows, b.own.total = 0, 0
+	out := b.section(name)
+	if len(out) > 0 {
+		out[0].Rows, out[0].Total = b.own.rows, b.own.total
 	}
 	return out
 }
@@ -244,10 +256,17 @@ func ListFile(t core.ReportType) string {
 // take asks for rows of a list and returns how many can be shown.
 func (b *builder) take(n int) int {
 	shown := min(n, b.left)
+	b.count(shown, n)
+	return shown
+}
+
+// count notes that a list shows some of its rows.
+func (b *builder) count(shown, all int) {
 	b.left -= shown
 	b.rows += shown
-	b.total += n
-	return shown
+	b.total += all
+	b.own.rows += shown
+	b.own.total += all
 }
 
 // cut says that a list is not complete. It is nil for a whole one.

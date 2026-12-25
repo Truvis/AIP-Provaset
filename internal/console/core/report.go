@@ -34,8 +34,13 @@ type ReportFormat string
 const (
 	FormatHTML ReportFormat = "html"
 	FormatPDF  ReportFormat = "pdf"
-	FormatCSV  ReportFormat = "csv"
-	FormatXLSX ReportFormat = "xlsx"
+	// FormatDOCX is a document for Word that people can go on writing in,
+	// FormatPPTX a few slides, FormatMarkdown plain text for a mail or a ticket.
+	FormatDOCX     ReportFormat = "docx"
+	FormatPPTX     ReportFormat = "pptx"
+	FormatMarkdown ReportFormat = "md"
+	FormatCSV      ReportFormat = "csv"
+	FormatXLSX     ReportFormat = "xlsx"
 	// FormatJSON is the frozen data itself.
 	FormatJSON ReportFormat = "json"
 	// FormatZIP is the evidence pack.
@@ -49,6 +54,12 @@ func (f ReportFormat) ContentType() string {
 		return "text/html; charset=utf-8"
 	case FormatPDF:
 		return "application/pdf"
+	case FormatDOCX:
+		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	case FormatPPTX:
+		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+	case FormatMarkdown:
+		return "text/markdown; charset=utf-8"
 	case FormatCSV:
 		return "text/csv; charset=utf-8"
 	case FormatXLSX:
@@ -61,16 +72,23 @@ func (f ReportFormat) ContentType() string {
 	return "application/octet-stream"
 }
 
+// AllReportFormats returns every format that some report can have.
+func AllReportFormats() []ReportFormat {
+	return []ReportFormat{FormatHTML, FormatPDF, FormatDOCX, FormatPPTX, FormatCSV, FormatXLSX, FormatMarkdown, FormatJSON, FormatZIP}
+}
+
 // ReportFormats returns the formats that a type can have, the best for
 // reading first (docs/research/reporting.md section 4.4).
 func ReportFormats(t ReportType) []ReportFormat {
 	switch t {
 	case ReportExecutive:
-		return []ReportFormat{FormatPDF, FormatHTML, FormatJSON}
+		return []ReportFormat{FormatPDF, FormatHTML, FormatDOCX, FormatPPTX, FormatMarkdown, FormatJSON}
+	case ReportChanges, ReportTargets:
+		return []ReportFormat{FormatPDF, FormatHTML, FormatDOCX, FormatPPTX, FormatXLSX, FormatCSV, FormatMarkdown, FormatJSON}
 	case ReportEvidence:
-		return []ReportFormat{FormatZIP}
+		return []ReportFormat{FormatZIP, FormatDOCX, FormatMarkdown}
 	}
-	return []ReportFormat{FormatPDF, FormatHTML, FormatXLSX, FormatCSV, FormatJSON}
+	return []ReportFormat{FormatPDF, FormatHTML, FormatDOCX, FormatXLSX, FormatCSV, FormatMarkdown, FormatJSON}
 }
 
 // PeriodKind says which time a report covers. The period is fixed when the

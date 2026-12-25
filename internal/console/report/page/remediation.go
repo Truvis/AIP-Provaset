@@ -66,8 +66,10 @@ func (b *builder) planSummary() Section {
 	version := false
 	t := &Table{Cols: []Col{{Head: "Update", Share: .5}, {Head: "Findings it closes", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}, {Head: "Added up", Right: true, Fit: true}}}
 	sum := 0
+	t.Data = &Data{Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other open findings", Fill: FillOther}}}
 	for _, u := range list[:min(len(list), 10)] {
 		sum += u.All
+		t.Data.add(vis(u.Fix.Package, 40)+" on "+platform(u.Fix), u.Exposed, u.All-u.Exposed)
 		version = version || u.ByVersion > 0
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(Span{Text: vis(u.Fix.Package, 80), Style: Loose}, quiet(" on "+platform(u.Fix))), {Bar: exposedBar(u.Pair, most)}, number(u.All), number(u.Exposed), words(num(sum) + " of " + num(d.Findings.Open))}})
 	}
@@ -151,7 +153,7 @@ func (b *builder) updateList() Section {
 		}
 		t.Rows = append(t.Rows, Row{Kind: Group, Cells: []Cell{cell(name...)}})
 		n := min(k, sizes[i])
-		b.left, b.rows = b.left-n, b.rows+n
+		b.count(n, 0)
 		shown, seen = shown+n, i+1
 		for _, m := range u.Machines[:n] {
 			who := cell(b.machine(m.Machine)...)
@@ -169,7 +171,7 @@ func (b *builder) updateList() Section {
 			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(quiet("and " + count(more, "more machine") + ", in " + ListFile(b.doc.Type))), {}, {}, {}, {}, {}}})
 		}
 	}
-	b.total += all
+	b.count(0, all)
 	if seen < len(list) {
 		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(attend("Showing "+num(seen)+" of "+count(len(list), "update")+". "), plain("The full list is in "+ListFile(b.doc.Type)+"."))})
 	} else if shown < all {

@@ -168,6 +168,7 @@ func (b *builder) aging() Section {
 		most = max(most, a.All)
 	}
 	t := &Table{Cols: []Col{{Head: "Open for", Share: .3}, {Head: "Open findings", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}}}
+	t.Data = &Data{Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other verdicts", Fill: FillOther}}}
 	for i, a := range ages {
 		name := num(a.From) + " to " + num(a.To)
 		switch {
@@ -176,6 +177,7 @@ func (b *builder) aging() Section {
 		case i == 0:
 			name += " days"
 		}
+		t.Data.add(name, a.Exposed, a.All-a.Exposed)
 		t.Rows = append(t.Rows, Row{Cells: []Cell{words(name), {Bar: exposedBar(a.Pair, most)}, number(a.All), number(a.Exposed)}})
 	}
 	return Section{Note: "Counted from the day a scan first saw the finding, or saw it again after it had been closed.", Blocks: []Block{Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other verdicts"}}}, t}}

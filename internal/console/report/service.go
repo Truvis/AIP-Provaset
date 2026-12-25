@@ -11,11 +11,14 @@ import (
 
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
+	"provaset/internal/console/report/docxout"
 	"provaset/internal/console/report/frozen"
 	"provaset/internal/console/report/htmlout"
 	"provaset/internal/console/report/lists"
+	"provaset/internal/console/report/mdout"
 	"provaset/internal/console/report/page"
 	"provaset/internal/console/report/pdfout"
+	"provaset/internal/console/report/pptxout"
 	"provaset/internal/model"
 	"provaset/internal/vercmp"
 )
@@ -370,16 +373,24 @@ func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, 
 			return out, err
 		}
 		out.Rows, out.TotalRows = n, n
-	case core.FormatHTML, core.FormatPDF:
+	case core.FormatHTML, core.FormatPDF, core.FormatDOCX, core.FormatPPTX, core.FormatMarkdown:
 		p, err := page.Build(doc, core.MaxReportRows)
 		if err != nil {
 			return out, err
 		}
 		out.Rows, out.TotalRows = p.Rows, p.TotalRows
-		if format == core.FormatHTML {
+		letter := doc.PageSize == core.PageLetter
+		switch format {
+		case core.FormatHTML:
 			err = htmlout.Write(&b, p)
-		} else {
-			_, err = pdfout.Write(ctx, &b, p, pdfout.Options{Letter: doc.PageSize == core.PageLetter, At: doc.AsOf})
+		case core.FormatPDF:
+			_, err = pdfout.Write(ctx, &b, p, pdfout.Options{Letter: letter, At: doc.AsOf})
+		case core.FormatDOCX:
+			err = docxout.Write(ctx, &b, p, docxout.Options{Letter: letter, At: doc.AsOf})
+		case core.FormatPPTX:
+			out.Rows, err = pptxout.Write(ctx, &b, p, pptxout.Options{At: doc.AsOf, List: page.ListFile(doc.Type)})
+		default:
+			err = mdout.Write(&b, p)
 		}
 		if err != nil {
 			return out, err

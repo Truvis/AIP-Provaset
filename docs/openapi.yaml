@@ -5856,8 +5856,11 @@ components:
             enum:
               - html
               - pdf
+              - docx
+              - pptx
               - csv
               - xlsx
+              - md
               - json
               - zip
         title:
@@ -5931,8 +5934,11 @@ components:
           enum:
             - html
             - pdf
+            - docx
+            - pptx
             - csv
             - xlsx
+            - md
             - json
             - zip
         name:

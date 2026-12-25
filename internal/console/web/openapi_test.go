@@ -157,7 +157,7 @@ func init() {
 	enum([]core.ScanKind{core.KindScan, core.KindAccess})
 	enum([]core.ScanTrigger{core.TriggerManual, core.TriggerSchedule, core.TriggerAPI})
 	enum([]core.AccessKind{core.AccessSSH, core.AccessWeb, core.AccessRootfs})
-	enum([]core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatCSV, core.FormatXLSX, core.FormatJSON, core.FormatZIP})
+	enum(core.AllReportFormats())
 	enum([]core.ReportState{core.ReportQueued, core.ReportRunning, core.ReportReady, core.ReportFailed})
 	enum([]core.Origin{core.OriginDetection, core.OriginFeed})
 	enum([]core.PrincipalKind{core.KindUser, core.KindToken, core.KindSystem})

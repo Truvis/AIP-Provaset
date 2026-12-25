@@ -137,6 +137,12 @@ func (b *builder) trend() Section {
 			lower.Columns = append(lower.Columns, Column{Left: x(i) - .36/float64(n), Right: x(i) + .36/float64(n), To: float64(d.NotChecked) / float64(lostTop), Fill: FillAttend})
 		}
 	}
+	upper.Data = &Data{Series: []Series{{Name: what, Fill: line.Fill}}}
+	lower.Data = &Data{Series: []Series{{Name: "Machines not checked", Fill: FillAttend}}}
+	for _, d := range days {
+		upper.Data.add(b.day(b.dayTime(d.Day)), value(d))
+		lower.Data.add(b.day(b.dayTime(d.Day)), d.NotChecked)
+	}
 	c := &Chart{Plots: []Plot{upper, lower}}
 	c.Label = fmt.Sprintf("%s. %s at the start, %s at the end, between %s and %s. Machines not checked: %s of %s on the last day.", what, num(value(days[0])), num(value(end)), num(low), num(most), num(end.NotChecked), num(end.Machines))
 	marks := []int{0, (n - 1) / 3, 2 * (n - 1) / 3, n - 1}
@@ -338,6 +344,7 @@ func (b *builder) byGroup() Section {
 		head = "Tag"
 	}
 	t := &Table{Cols: []Col{{Head: head, Share: .36}, {Head: "Machines", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}, {Head: "Late findings", Right: true, Fit: true}, {Head: "Not checked", Right: true, Fit: true}}}
+	t.Data = &Data{Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other open findings", Fill: FillOther}, {Name: "Nothing open", Fill: FillNothing}, {Name: "Not checked", Fill: FillAttend}, {Name: "Switched off", Fill: FillHollow}}}
 	line := func(name Cell, r frozen.Group, whole int) {
 		at := 0.0
 		bar := &Bar{Now: -1}
@@ -351,6 +358,7 @@ func (b *builder) byGroup() Section {
 				at += w
 			}
 		}
+		t.Data.add(PlainText(name.Lines[0].Spans), r.Exposed, r.Open, r.Nothing, r.NotChecked, r.Off)
 		t.Rows = append(t.Rows, Row{Cells: []Cell{name, {Bar: bar}, number(r.Machines), number(r.Exposed), number(r.Late), number(r.NotChecked)}})
 	}
 	for _, r := range rows {
