@@ -1,0 +1,186 @@
+package content
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"vscan/internal/model"
+	"vscan/schema"
+)
+
+// LoadDir loads a content directory without a state directory, for
+// "vscan scan --content <dir>" and for development.
+//
+// When the directory holds index.json and index.json.sig, the signature is
+// verified against the keys in <dir>/keys and the entries against their
+// hashes. That proves the directory is consistent. It is not a trust
+// decision: the keys come from the same place as the content. Use
+// LoadDirTrusted to verify against the scanner's own trust directory.
+//
+// A signed index is always verified, also when allowUnsigned is true. A
+// signature that does not verify is an error and never a reason to fall
+// back to unsigned loading.
+//
+// When there is no signed index, LoadDir fails with ErrMissingSignature
+// unless allowUnsigned is true. Then it loads every detections/*.json file
+// and returns a set with Verified false, an empty KeyID and a nil Index, so
+// a report made from it says the content was not verified. Unsigned loading
+// is for development only. It checks size, schema and file name, has no
+// revocation list and no expiry, and accepts tier draft.
+//
+// LoadDir does not lint: call Set.Revalidate. There is no rollback check
+// because there is no state. Set.Stale is decided against the current time.
+func LoadDir(dir string, allowUnsigned bool) (*Set, error) {
+	return loadDir(dir, "", allowUnsigned, time.Now())
+}
+
+// LoadDirTrusted loads a signed content directory and verifies its index
+// against the public keys in trustDir, the same trust decision Pull makes.
+// It never loads unsigned content. It has no rollback protection because it
+// keeps no state: use Pull and LoadActive where that matters.
+func LoadDirTrusted(dir, trustDir string) (*Set, error) {
+	if strings.TrimSpace(trustDir) == "" {
+		return nil, fmt.Errorf("%w: no trust directory was given", ErrNoTrustedKeys)
+	}
+	return loadDir(dir, trustDir, false, time.Now())
+}
+
+func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, error) {
+	if strings.TrimSpace(dir) == "" {
+		return nil, errors.New("content directory is empty")
+	}
+	src, err := newDirSource(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer src.close()
+
+	indexBytes, indexErr := readRootFile(src.root, IndexFile, model.MaxIndexBytes)
+	sigBytes, sigErr := readRootFile(src.root, SignatureFile, model.MaxSignatureBytes)
+	for _, e := range []struct {
+		name string
+		err  error
+	}{{IndexFile, indexErr}, {SignatureFile, sigErr}} {
+		switch {
+		case e.err == nil, errors.Is(e.err, fs.ErrNotExist):
+		case errors.Is(e.err, errTooBig):
+			return nil, fmt.Errorf("content directory %s: %w: %v", src, ErrTooLarge, e.err)
+		default:
+			return nil, fmt.Errorf("content directory %s: cannot read %s: %w", src, e.name, e.err)
+		}
+	}
+	if indexErr != nil || sigErr != nil {
+		if allowUnsigned {
+			return loadUnsigned(src)
+		}
+		switch {
+		case indexErr == nil:
+			return nil, fmt.Errorf("content directory %s: %w: %s was not found", src, ErrMissingSignature, SignatureFile)
+		case sigErr == nil:
+			return nil, fmt.Errorf("content directory %s: %w: %s was not found", src, ErrInvalidIndex, IndexFile)
+		default:
+			return nil, fmt.Errorf("content directory %s: %w: there is no signed index", src, ErrMissingSignature)
+		}
+	}
+
+	var keys []model.PublicKey
+	if trustDir != "" {
+		keys, err = LoadTrust(trustDir)
+	} else {
+		keys, err = loadKeys(filepath.Join(src.path, keysDirName), false)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("content directory %s: %w", src, err)
+	}
+	keyID, err := VerifyIndex(indexBytes, sigBytes, keys)
+	if err != nil {
+		return nil, fmt.Errorf("content directory %s: %w", src, err)
+	}
+	idx, err := parseIndex(indexBytes)
+	if err != nil {
+		return nil, fmt.Errorf("content directory %s: %w", src, err)
+	}
+	if err := checkEngine(idx, model.EngineVersion); err != nil {
+		return nil, fmt.Errorf("content directory %s: %w", src, err)
+	}
+	ld := &entryLoader{
+		idx: idx,
+		read: func(e model.IndexEntry) ([]byte, error) {
+			return readRootFile(src.root, e.Path, model.MaxDetectionBytes)
+		},
+	}
+	out, err := ld.load(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("content directory %s: %w", src, err)
+	}
+	set := &Set{
+		Index:      idx,
+		Detections: out.dets,
+		Raw:        out.raw,
+		Skipped:    out.skipped,
+		Source:     src.String(),
+		KeyID:      keyID,
+		Verified:   true,
+		Stale:      now.After(idx.ExpiresAt),
+	}
+	sortSet(set)
+	return set, nil
+}
+
+// loadUnsigned loads detections/*.json with no index. The result is marked
+// unsigned: Verified false, no key, no index.
+func loadUnsigned(src *dirSource) (*Set, error) {
+	dir, err := src.root.Open(detectionsDirName)
+	if err != nil {
+		return nil, fmt.Errorf("content directory %s: cannot read %s: %w", src, detectionsDirName, err)
+	}
+	entries, err := dir.ReadDir(-1)
+	dir.Close()
+	if err != nil {
+		return nil, fmt.Errorf("content directory %s: cannot read %s: %w", src, detectionsDirName, err)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+
+	set := &Set{Raw: map[string][]byte{}, Skipped: []model.SkippedDetection{}, Source: src.String()}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		rel := detectionsDirName + "/" + name
+		id := strings.TrimSuffix(name, ".json")
+		skip := func(reason string) {
+			set.Skipped = append(set.Skipped, model.SkippedDetection{
+				ID: clip(id, 100), Path: clip(rel, 200), Reason: clip(reason, maxReasonLength),
+			})
+		}
+		raw, err := readRootFile(src.root, rel, model.MaxDetectionBytes)
+		if err != nil {
+			skip(readFailure(err))
+			continue
+		}
+		if err := schema.Validate(schema.DetectionID, raw); err != nil {
+			skip("schema: " + err.Error())
+			continue
+		}
+		det, err := model.ParseDetection(raw)
+		if err != nil {
+			skip("parse: " + err.Error())
+			continue
+		}
+		if det.FileName() != name {
+			skip(fmt.Sprintf("id mismatch: the file holds %q, the file name must be %q", det.ID, det.FileName()))
+			continue
+		}
+		set.Detections = append(set.Detections, det)
+		set.Raw[det.ID] = raw
+	}
+	sortSet(set)
+	return set, nil
+}

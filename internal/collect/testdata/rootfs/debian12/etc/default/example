@@ -1,0 +1,9 @@
+# Defaults for the example service
+[main]
+export EXAMPLE_OPTS="--listen 0.0.0.0 --verbose"
+Enabled=Yes
+MODULES='alpha, beta,gamma'
+EMPTY=
+BARE_FLAG
+. /lib/lsb/init-functions
+upstream_url = https://svc:placeholder@backend.example.com/api

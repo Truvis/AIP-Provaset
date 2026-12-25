@@ -1,0 +1,28 @@
+# This is the sshd server system-wide configuration file.
+
+Include /etc/ssh/sshd_config.d/*.conf
+
+Port 22
+Port 2222
+#AddressFamily any
+ListenAddress 0.0.0.0
+
+# Set after the Include: the included file already set it, so this is ignored.
+PermitRootLogin yes
+PasswordAuthentication NO
+KbdInteractiveAuthentication no
+UsePAM yes
+X11Forwarding yes
+PrintMotd no
+AcceptEnv LANG LC_*
+Subsystem sftp /usr/lib/openssh/sftp-server
+Banner "/etc/issue net"
+MaxAuthTries=4
+
+Match User anoncvs
+	X11Forwarding no
+	PermitRootLogin yes
+	PasswordAuthentication yes
+
+Match Address 192.0.2.0/24
+	PermitEmptyPasswords yes

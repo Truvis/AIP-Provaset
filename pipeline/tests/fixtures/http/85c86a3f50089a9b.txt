@@ -1,0 +1,94 @@
+Publication date
+
+1 July 2024
+
+Overview
+
+OpenSSH could be made to bypass authentication and remotely
+access systems without proper credentials.
+
+Releases
+
+24.04 LTS
+
+23.10
+
+22.04 LTS
+
+Open side navigation
+
+Close side navigation
+
+Packages
+
+Details
+
+Update instructions
+
+References
+
+Packages
+
+openssh - secure shell (SSH) for secure access to remote machines
+
+Details
+
+It was discovered that OpenSSH incorrectly handled signal management. A
+
+remote attacker could use this issue to bypass authentication and remotely
+
+access systems without proper credentials.
+
+It was discovered that OpenSSH incorrectly handled signal management. A
+
+remote attacker could use this issue to bypass authentication and remotely
+
+access systems without proper credentials.
+
+Update instructions
+
+In general, a standard system update will make all the necessary changes.
+
+Learn more about how to get the fixes.
+
+The problem can be corrected by updating your system to the following package versions:
+
+Ubuntu Release
+
+Package Version
+
+24.04
+
+LTS noble
+
+openssh-client –
+
+1:9.6p1-3ubuntu13.3
+
+openssh-server –
+
+1:9.6p1-3ubuntu13.3
+
+23.10
+
+mantic
+
+openssh-client –
+
+1:9.3p1-1ubuntu3.6
+
+openssh-server –
+
+1:9.3p1-1ubuntu3.6
+
+22.04
+
+LTS jammy
+
+openssh-client –
+
+1:8.9p1-3ubuntu0.10
+
+openssh-server –
+
+1:8.9p1-3ubuntu0.10

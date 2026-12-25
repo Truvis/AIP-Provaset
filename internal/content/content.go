@@ -9,23 +9,54 @@
 //  2. Parse and schema-validate the index. Reject a content_version lower
 //     than the last accepted one (rollback) and a min_engine newer than the
 //     engine.
-//  3. If expires_at is in the past, keep using last known good, mark the
-//     content stale and force strict mode. MaxContentAge can make staleness
-//     fatal.
+//  3. If expires_at is in the past, keep using the last content that
+//     verified, mark it stale and force strict mode. MaxContentAge can make
+//     staleness fatal.
 //  4. For each entry fetch the file, check size and sha256 before parsing,
-//     then validate it with the injected Validator. A failing detection is
-//     skipped and reported. It never aborts the pull.
+//     then schema-validate it and run the injected Validator. A failing
+//     detection is skipped and reported. It never aborts the pull.
 //  5. Run every detection's embedded tests in the new set. Activate the new
 //     set atomically only if the index verified. Keep the previous set as
 //     last known good and fall back to it only when activation fails.
 //  6. Expose content version, age, and the detections loaded and skipped, so
 //     every report can record them.
 //
+// How rule 3 is read here. Expiry never makes verified content unusable on
+// its own. The active set stays in use after it expires and LoadActive marks
+// it stale. An index that is already past expires_at when it is pulled is
+// still the newest content the scanner can prove authentic, so it is
+// activated like any other and marked stale. With MaxContentAge set, stale
+// content whose generated_at is older than that fails with ErrExpired.
+//
+// How rule 4 is read here. A detection that cannot be fetched, has the wrong
+// size or digest, or fails a check is skipped and listed. One thing is not a
+// failing detection: an https source that stops answering. When several
+// files in a row fail with a network error, HTTP 429 or a 5xx status, the
+// pull ends with an error and the state is left as it was, because
+// activating whatever happened to arrive before an outage would replace a
+// complete set with a partial one.
+//
 // Sources are a directory path, a file:// URL or an https:// base URL (for
-// example a GitHub raw URL ending in /content). An optional bearer token is
-// read from the VSCAN_CONTENT_TOKEN environment variable and sent only to
-// the source host. Size caps: model.MaxIndexBytes and
+// example a GitHub raw URL ending in /content). Plain http is refused. An
+// optional bearer token is read from the VSCAN_CONTENT_TOKEN environment
+// variable and sent only to the source host. A redirect to another host is
+// refused. Size caps: model.MaxIndexBytes, model.MaxSignatureBytes and
 // model.MaxDetectionBytes.
+//
+// State directory layout (written only by Pull):
+//
+//	state.json                    active set, last known good, rollback floor
+//	sets/v<version>-<n>/          one immutable directory per stored set
+//	    index.json                the exact signed bytes
+//	    index.json.sig            the signature that verified
+//	    detections/<id>.json      the usable detections, exact bytes
+//	.lock                         advisory lock held for the length of a pull
+//
+// A new set is written to a fresh directory, read back and checked, and only
+// then made active by replacing state.json with a rename. A failure before
+// that rename leaves the previous set active. The state directory is inside
+// the scanner's trust boundary: LoadActive checks stored files against the
+// stored index and does not consult the trust directory again.
 //
 // content imports model and schema and nothing else from vscan. The
 // detection validator and the test runner are injected so that it does not
@@ -33,10 +64,10 @@
 package content
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"time"
 
 	"vscan/internal/model"
@@ -51,6 +82,12 @@ const TokenEnv = "VSCAN_CONTENT_TOKEN"
 const (
 	IndexFile     = "index.json"
 	SignatureFile = "index.json.sig"
+)
+
+// Directory names inside a content base.
+const (
+	keysDirName       = "keys"
+	detectionsDirName = "detections"
 )
 
 // Validator checks one detection given as raw bytes and returns the parsed
@@ -100,9 +137,26 @@ var (
 	ErrNoTrustedKeys error = verificationError("no trusted keys")
 )
 
+// Verification failures without an exported name. They match
+// ErrVerification and nothing else.
+var (
+	// errInvalidTrust: a file in the trust directory is not a usable public
+	// key, so the directory cannot be used to decide trust.
+	errInvalidTrust error = verificationError("trust directory is not usable")
+	// errIntegrity: what the state directory holds does not match what was
+	// recorded when it was verified.
+	errIntegrity error = verificationError("stored content does not match its record")
+)
+
 // ErrNoContent is returned by LoadActive and Status when the state directory
 // holds no active content set. It is not a verification failure.
 var ErrNoContent = errors.New("no active content set")
+
+// ErrActivation is wrapped by Pull when a verified set could not be made
+// active, for example because the state directory could not be written or
+// the staged files did not read back intact. The previous set stays active.
+// It is not a verification failure: the index did verify.
+var ErrActivation = errors.New("content activation failed")
 
 // PullOptions configures Pull.
 type PullOptions struct {
@@ -123,12 +177,25 @@ type PullOptions struct {
 	SelfTest SelfTester
 	// MaxContentAge makes stale content fatal when the index's generated_at
 	// is older than this. Zero means stale content is used and flagged.
+	// Content that is not past expires_at is never refused for its age.
 	MaxContentAge time.Duration
 	// Now is the clock. Nil means time.Now. Tests inject a fixed time.
 	Now func() time.Time
 	// HTTPClient is used for https sources. Nil means a client with
-	// timeouts that does not follow redirects to another host.
+	// timeouts. Whatever client is given, Pull replaces its redirect policy
+	// with one that refuses a redirect to another host.
 	HTTPClient *http.Client
+
+	// hooks is fault injection for this package's own tests.
+	hooks *pullHooks
+}
+
+// pullHooks lets a test damage a staged set at a precise moment. Production
+// code never sets it.
+type pullHooks struct {
+	// afterStage runs after the new set directory is written and synced and
+	// before it is read back.
+	afterStage func(setDir string)
 }
 
 // Set is a loaded content set.
@@ -148,7 +215,7 @@ type Set struct {
 	// KeyID is the key that signed the index. Empty when unsigned.
 	KeyID string
 	// Verified is true when the index signature verified against a trusted
-	// key.
+	// key. It is always false for an unsigned directory.
 	Verified bool
 	// Stale is true when the index is past expires_at. The scan must then
 	// run in strict mode and say so in the report.
@@ -188,7 +255,73 @@ func (s *Set) Info(now time.Time) model.ContentInfo {
 // detection with an error-level issue moves from Detections to Skipped. It
 // is for sets loaded with LoadDir or LoadActive, which do not lint.
 func (s *Set) Revalidate(v Validator) error {
-	return fmt.Errorf("content.Set.Revalidate: %w", model.ErrNotImplemented)
+	if s == nil {
+		return errors.New("content.Set.Revalidate: nil set")
+	}
+	if v == nil {
+		return errors.New("content.Set.Revalidate: nil validator")
+	}
+	kept := make([]*model.Detection, 0, len(s.Detections))
+	for _, det := range s.Detections {
+		if det == nil {
+			continue
+		}
+		raw, ok := s.Raw[det.ID]
+		if !ok {
+			return fmt.Errorf("content.Set.Revalidate: no raw bytes for detection %s", det.ID)
+		}
+		checked, reason := lintDetection(raw, det, v, nil)
+		if reason != "" {
+			s.Skipped = append(s.Skipped, model.SkippedDetection{
+				ID: det.ID, Path: model.EntryPath(det.ID), Reason: reason,
+			})
+			delete(s.Raw, det.ID)
+			continue
+		}
+		kept = append(kept, checked)
+	}
+	s.Detections = kept
+	sortSet(s)
+	return nil
+}
+
+// CheckAge applies the rule of PullOptions.MaxContentAge to a loaded set, so
+// that a scan from LoadActive or LoadDir can enforce it too. It returns an
+// error that wraps ErrExpired when the set is past expires_at at now and its
+// index was generated more than maxAge before now. A maxAge of zero or less
+// means stale content is never fatal. A set without an index has no expiry
+// and always passes: it is already marked as not verified.
+func (s *Set) CheckAge(now time.Time, maxAge time.Duration) error {
+	if s == nil || s.Index == nil {
+		return nil
+	}
+	return checkAge(s.Index, now, maxAge)
+}
+
+// checkAge is rule 3's fatal path: stale and older than maxAge.
+func checkAge(idx *model.Index, now time.Time, maxAge time.Duration) error {
+	if maxAge <= 0 || !now.After(idx.ExpiresAt) {
+		return nil
+	}
+	if age := now.Sub(idx.GeneratedAt); age > maxAge {
+		return fmt.Errorf("%w: content version %d expired at %s and was generated %s ago, the limit is %s",
+			ErrExpired, idx.ContentVersion, idx.ExpiresAt.UTC().Format(time.RFC3339), age.Round(time.Second), maxAge)
+	}
+	return nil
+}
+
+// sortSet puts detections and skips in ID order and makes Skipped non-nil.
+func sortSet(s *Set) {
+	sort.SliceStable(s.Detections, func(i, j int) bool { return s.Detections[i].ID < s.Detections[j].ID })
+	if s.Skipped == nil {
+		s.Skipped = []model.SkippedDetection{}
+	}
+	sort.SliceStable(s.Skipped, func(i, j int) bool {
+		if s.Skipped[i].ID != s.Skipped[j].ID {
+			return s.Skipped[i].ID < s.Skipped[j].ID
+		}
+		return s.Skipped[i].Path < s.Skipped[j].Path
+	})
 }
 
 // SetStatus summarises one stored content set.
@@ -212,70 +345,4 @@ type State struct {
 	LastKnownGood *SetStatus `json:"last_known_good,omitempty"`
 	// LastAcceptedVersion is the rollback floor.
 	LastAcceptedVersion int64 `json:"last_accepted_version"`
-}
-
-// Pull fetches, verifies and activates content following the six rules in
-// the package comment, and returns the set that is active afterwards.
-//
-// When the new set cannot be verified the error satisfies
-// errors.Is(err, ErrVerification), nothing in the state directory changes
-// and the previously active set stays active.
-func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
-	return nil, fmt.Errorf("content.Pull: %w", model.ErrNotImplemented)
-}
-
-// LoadActive loads the active set from a state directory. It re-checks every
-// file against the stored index hashes and decodes strictly. It does not
-// lint: call Set.Revalidate for that. It returns ErrNoContent when nothing
-// has been pulled.
-func LoadActive(stateDir string) (*Set, error) {
-	return nil, fmt.Errorf("content.LoadActive: %w", model.ErrNotImplemented)
-}
-
-// LoadDir loads a content directory without a state directory, for
-// "vscan scan --content <dir>" and for development.
-//
-// When the directory holds index.json and index.json.sig, the signature is
-// verified against the keys in <dir>/keys and the entries against their
-// hashes. That proves the directory is consistent. It is not a trust
-// decision: the keys come from the same place as the content.
-//
-// When there is no signed index, LoadDir fails with ErrMissingSignature
-// unless allowUnsigned is true. Then it loads every detections/*.json file
-// and returns a set with Verified false and a nil Index.
-func LoadDir(dir string, allowUnsigned bool) (*Set, error) {
-	return nil, fmt.Errorf("content.LoadDir: %w", model.ErrNotImplemented)
-}
-
-// Status reports what the state directory holds. It returns ErrNoContent
-// when nothing has been pulled.
-func Status(stateDir string) (*State, error) {
-	return nil, fmt.Errorf("content.Status: %w", model.ErrNotImplemented)
-}
-
-// LoadTrust reads every *.json public key file in dir. A file that is not a
-// valid model.PublicKey is an error, not a skip. It returns ErrNoTrustedKeys
-// when the directory holds none.
-func LoadTrust(dir string) ([]model.PublicKey, error) {
-	return nil, fmt.Errorf("content.LoadTrust: %w", model.ErrNotImplemented)
-}
-
-// SignIndex signs the exact bytes of an index with an Ed25519 private key
-// and returns the value to store as index.json.sig. The scanner never signs.
-// This exists for tests, the lab and development tooling. The release
-// pipeline has its own implementation of the same format.
-func SignIndex(indexBytes []byte, key model.PrivateKey) (model.Signature, error) {
-	return model.Signature{}, fmt.Errorf("content.SignIndex: %w", model.ErrNotImplemented)
-}
-
-// VerifyIndex checks the detached signature sigBytes (the content of
-// index.json.sig) over the exact bytes of the index against the trusted
-// keys, and returns the id of the key that verified. It parses the
-// signature file only. The index bytes are not parsed here, so it is safe to
-// call before anything looks inside the index.
-//
-// Errors: ErrMissingSignature, ErrBadSignature, ErrUnknownKey,
-// ErrNoTrustedKeys, ErrTooLarge.
-func VerifyIndex(indexBytes, sigBytes []byte, trusted []model.PublicKey) (keyID string, err error) {
-	return "", fmt.Errorf("content.VerifyIndex: %w", model.ErrNotImplemented)
 }

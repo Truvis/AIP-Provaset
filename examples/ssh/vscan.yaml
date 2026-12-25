@@ -1,0 +1,34 @@
+# Scan live Linux hosts over SSH. Used by examples/ssh/docker-compose.yml.
+# Every key is explained in examples/vscan.yaml.
+
+version: 1
+
+content:
+  # Replace OWNER and REPO with the repository that holds the signed content.
+  source: https://raw.githubusercontent.com/OWNER/REPO/main/content
+  trust_dir: /trust
+  state_dir: /data/state
+  pull_interval: 1h
+  pull_jitter: 10m
+  max_content_age: 720h
+
+scan:
+  interval: 6h
+  jitter: 5m
+  on_start: true
+  strict: false
+
+ssh:
+  # Paths inside the container. Both files are mounted read-only.
+  key_file: /secrets/ssh/id_ed25519
+  known_hosts_file: /secrets/ssh/known_hosts
+
+report:
+  dir: /data/reports
+  format: json
+
+targets:
+  # user@host[:port]. Replace with your own hosts. Each host key must
+  # already be in known_hosts.
+  - ssh://vscan@host1.example.internal
+  - ssh://vscan@host2.example.internal:2222

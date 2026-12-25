@@ -2,24 +2,45 @@
 //
 // It owns four things (docs/SPEC.md sections 4 and 5):
 //
-//   - The CEL environment: the fact variables (os, pkg, unit, listeners, sshd,
-//     nginx, kv, file, sysctl, proc, product), the helpers listening(proto,
-//     port), nginx_has(name) and vercmp(scheme, a, b), no I/O, and an enforced
-//     cost limit.
-//   - Three-valued (Kleene) evaluation over unknown facts. An unknown result
-//     carries the list of unknown paths it depended on. An expression that
-//     reads a fact which is neither present nor listed as unknown, or that
-//     fails at run time, is unknown. It is never false.
-//   - The verdict function: the table in SPEC section 5, including the
-//     priority lowering rule.
-//   - The lint rules and the embedded test runner.
+//   - The CEL environment (env.go): the fact variables os, pkg, unit,
+//     listeners, sshd, nginx, kv, file, sysctl, proc and product, typed after
+//     the fact catalogue, the standard CEL library and the helpers
+//     listening(proto, port), nginx_has(name) and vercmp(scheme, a, b). There
+//     is no I/O. Every expression has a cost limit, enforced at lint time on
+//     the worst case and at run time on the actual cost, and comprehension
+//     macros may nest two deep.
+//   - Three-valued (Kleene) evaluation over unknown facts (condition.go). A
+//     fact listed in facts.unknown, and anything under it, is unknown. So is
+//     a fact that was never collected. An unknown result carries the unknown
+//     paths it depended on. A run-time error, such as a key that a known map
+//     does not have, also makes the result unknown and never false.
+//   - The verdict function: applicability (applicability.go), the table in
+//     SPEC section 5 (verdictFor) and the priority lowering rule.
+//   - The lint rules (lint.go) and the embedded test runner (tests.go).
+//
+// What an expression may assume about a missing entry:
+//
+//	pkg, product            a name that is not in a collected group is not
+//	                        installed: "nginx" in pkg is false. Indexing it
+//	                        (pkg["nginx"].version) is a run-time error, so
+//	                        the result is unknown with the error as reason.
+//	unit, kv, file,         every requested parameter has an entry when it
+//	sysctl, proc            was collected. A missing entry means "not
+//	                        collected" and is unknown.
+//	kv[path][key], sshd[k]  a key that the file or the daemon does not set
+//	                        is absent: "k" in kv[path] is false, and reading
+//	                        kv[path]["k"] is a run-time error. An expression
+//	                        that cares about a default must test for the key.
 //
 // eval imports vercmp for the default comparator and model for every type in
-// its signatures. It imports no other vscan package.
+// its signatures. It imports no other vscan package apart from schema.
 package eval
 
 import (
+	"errors"
 	"fmt"
+	"sort"
+	"strings"
 
 	"vscan/internal/model"
 	"vscan/internal/vercmp"
@@ -41,7 +62,8 @@ type Options struct {
 	// Priority is never lowered with expired content.
 	ContentExpired bool
 	// Compare compares versions. Nil means vercmp.Compare. Tests inject a
-	// fake here.
+	// fake here. It is used for the applicability rows and for the vercmp
+	// helper in expressions.
 	Compare model.CompareFunc
 }
 
@@ -53,6 +75,78 @@ func (o Options) comparator() model.CompareFunc {
 	return vercmp.Compare
 }
 
+// exposureState is the exposure column of the verdict table.
+type exposureState int
+
+const (
+	exposureNone    exposureState = iota // the detection defines no exposure condition
+	exposureTrue                         // the condition is true
+	exposureFalse                        // the condition is false
+	exposureUnknown                      // the condition could not be decided
+)
+
+// verdictFor is the verdict table of SPEC section 5. mitigated is true when
+// at least one mitigation is true. A mitigation that is false, unknown or
+// not defined counts as "no".
+//
+//	applicability    exposure        mitigated  verdict                    basis
+//	not_applicable   any             any        not_applicable             not_installed
+//	not_affected     any             any        not_affected               version
+//	version_unknown  any             any        version_unknown            no_row_for_platform
+//	affected         false           any        affected_not_exposed       precondition_false
+//	affected         none/true/unk.  yes        affected_not_exposed       mitigation_applied
+//	affected         none            no         exposed                    unconditional
+//	affected         true            no         exposed                    condition_met
+//	affected         unknown         no         affected_exposure_unknown  exposure_unknown
+func verdictFor(app model.Applicability, exposure exposureState, mitigated bool) (model.Verdict, model.Basis) {
+	switch app {
+	case model.ApplicabilityNotApplicable:
+		return model.VerdictNotApplicable, model.BasisNotInstalled
+	case model.ApplicabilityNotAffected:
+		return model.VerdictNotAffected, model.BasisVersion
+	case model.ApplicabilityVersionUnknown:
+		return model.VerdictVersionUnknown, model.BasisNoRow
+	}
+	switch {
+	case exposure == exposureFalse:
+		return model.VerdictAffectedNotExposed, model.BasisPreconditionFalse
+	case mitigated:
+		return model.VerdictAffectedNotExposed, model.BasisMitigationApplied
+	case exposure == exposureNone:
+		return model.VerdictExposed, model.BasisUnconditional
+	case exposure == exposureTrue:
+		return model.VerdictExposed, model.BasisConditionMet
+	}
+	return model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown
+}
+
+// conditions holds the compiled expressions of one detection.
+type conditions struct {
+	exposure    *compiled   // nil when the detection has no exposure condition
+	mitigations []*compiled // one per mitigation, in order
+}
+
+// compileConditions compiles every expression of a detection. The error
+// names the first expression that does not compile.
+func compileConditions(det *model.Detection) (conditions, error) {
+	var out conditions
+	if det.Exposure != nil {
+		c, err := compile(det.Exposure.Expr)
+		if err != nil {
+			return out, fmt.Errorf("exposure: %s", err.msg)
+		}
+		out.exposure = c
+	}
+	for _, m := range det.Mitigations {
+		c, err := compile(m.Expr)
+		if err != nil {
+			return out, fmt.Errorf("mitigation %s: %s", m.ID, err.msg)
+		}
+		out.mitigations = append(out.mitigations, c)
+	}
+	return out, nil
+}
+
 // Evaluate applies one detection to one target's facts.
 //
 // On success it always returns a finding, whatever the verdict. A package
@@ -61,53 +155,212 @@ func (o Options) comparator() model.CompareFunc {
 // Verdict.Listed is false for not_affected and not_applicable.
 //
 // The finding carries the matched row, the installed and fixed versions, the
-// facts the verdict rests on (Evidence), the unknown paths it depended on
-// (MissingFacts), the ids of mitigations that were true and, for
-// affected_not_exposed, a Lowering note that says either that priority was
-// lowered or why it was not. Probes are not run here. That is package probe.
+// facts the verdict rests on (Evidence), the ids of mitigations that were
+// true and, for affected_not_exposed, a Lowering note that says either that
+// priority was lowered or why it was not. Priority equals the severity label
+// unless it was lowered.
 //
-// An error means the detection could not be evaluated at all (for example an
-// expression that does not compile, or a version that cannot be parsed). The
-// caller reports the detection as failed for this target. It must not treat
-// the error as "not affected".
+// MissingFacts lists the unknown paths that kept the verdict open: for
+// affected_exposure_unknown the paths the exposure condition depended on,
+// for version_unknown the facts the rows needed (os, pkg, product.<name>).
+// A mitigation that could not be evaluated does not add to MissingFacts. It
+// is reported in Notes with the paths it depended on, as the verdict table
+// asks ("note unknown mitigations").
+//
+// Probes are not run here. That is package probe.
+//
+// An error means the detection could not be evaluated at all: an expression
+// that does not compile, a version that cannot be parsed, an expression that
+// ran into the cost limit. The caller reports the detection as failed for
+// this target. It must not treat the error as "not affected".
 func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Finding, error) {
-	_ = opts.comparator()
-	return nil, fmt.Errorf("eval.Evaluate: %w", model.ErrNotImplemented)
-}
-
-// Lint checks one detection document given as raw bytes: JSON Schema, CEL
-// type-check and cost limit, the requires catalogue and allowlist, variables
-// used without a matching requires entry, mandatory test coverage, the
-// embedded tests, may_lower and evidence. It returns the parsed detection,
-// or nil when the bytes cannot be parsed, and every issue found.
-//
-// A detection is usable only when model.HasErrors(issues) is false. Lint has
-// the type content.Validator. It does not run the probe safe-check: callers
-// that load probes add probe.Lint.
-func Lint(raw []byte) (*model.Detection, []Issue) {
-	return nil, []Issue{{
-		Severity: model.SeverityError,
-		Code:     "not_implemented",
-		Message:  "eval.Lint: " + model.ErrNotImplemented.Error(),
-	}}
-}
-
-// RunTests runs every embedded test of a detection and returns one result
-// per test, in order. Tests run with Options{} (not strict, content not
-// expired) and the default comparator. A detection with no tests yields an
-// empty list, which model.AllPassed treats as a failure.
-func RunTests(det *model.Detection) []TestResult {
 	if det == nil {
-		return nil
+		return nil, errors.New("eval.Evaluate: no detection")
 	}
-	out := make([]TestResult, 0, len(det.Tests))
-	for _, tc := range det.Tests {
-		out = append(out, TestResult{
-			Name:    tc.Name,
-			Passed:  false,
-			Want:    tc.Expect,
-			Message: "eval.RunTests: " + model.ErrNotImplemented.Error(),
-		})
+	if facts == nil {
+		return nil, fmt.Errorf("eval.Evaluate %s: no facts", det.ID)
+	}
+	// Compile first, so that a broken detection fails on every target and
+	// not only on the affected ones.
+	conds, err := compileConditions(det)
+	if err != nil {
+		return nil, fmt.Errorf("eval.Evaluate %s: %w", det.ID, err)
+	}
+	decision, err := decideApplicability(det, facts, opts.comparator())
+	if err != nil {
+		return nil, fmt.Errorf("eval.Evaluate %s: %w", det.ID, err)
+	}
+
+	finding := &model.Finding{
+		ID:               det.ID,
+		Title:            det.Title,
+		Confidence:       model.ConfidenceLocal,
+		Severity:         det.Severity,
+		Priority:         det.Severity.Label,
+		Tier:             det.Validation.Tier,
+		KEV:              det.KEV,
+		Package:          decision.pkg,
+		InstalledVersion: decision.installed,
+		Evidence:         decision.evidence,
+		Notes:            decision.notes,
+		References:       append([]model.Reference(nil), det.References...),
+	}
+	if !finding.Priority.Valid() {
+		finding.Priority = model.LevelUnknown
+	}
+	if decision.row != nil {
+		row := *decision.row
+		finding.MatchedRow = &row
+		finding.FixedVersion = row.Fixed
+	}
+
+	exposure, mitigated := exposureNone, false
+	if decision.state == model.ApplicabilityAffected {
+		s := newSession(facts, opts.Compare, append([]*compiled{conds.exposure}, conds.mitigations...)...)
+		var evidence []model.FactValue
+		if conds.exposure != nil {
+			out, err := s.eval(conds.exposure)
+			if err != nil {
+				return nil, fmt.Errorf("eval.Evaluate %s: exposure: %w", det.ID, err)
+			}
+			switch out.value {
+			case isTrue:
+				exposure = exposureTrue
+			case isFalse:
+				exposure = exposureFalse
+			default:
+				exposure = exposureUnknown
+				finding.MissingFacts = out.missing
+				if note := unknownNote("exposure", out); note != "" {
+					finding.Notes = append(finding.Notes, note)
+				}
+			}
+			evidence = append(evidence, s.evidence(conds.exposure)...)
+		}
+		for i, c := range conds.mitigations {
+			id := det.Mitigations[i].ID
+			out, err := s.eval(c)
+			if err != nil {
+				return nil, fmt.Errorf("eval.Evaluate %s: mitigation %s: %w", det.ID, id, err)
+			}
+			switch out.value {
+			case isTrue:
+				mitigated = true
+				finding.MitigationsApplied = append(finding.MitigationsApplied, id)
+				finding.Notes = append(finding.Notes, fmt.Sprintf("mitigation %s is true", id))
+			case isUnknown:
+				finding.Notes = append(finding.Notes, unknownNote("mitigation "+id, out))
+			}
+			evidence = append(evidence, s.evidence(c)...)
+		}
+		finding.Evidence = append(finding.Evidence, evidence...)
+	}
+	if decision.state == model.ApplicabilityVersionUnknown {
+		finding.MissingFacts = decision.missing
+	}
+
+	finding.Verdict, finding.Basis = verdictFor(decision.state, exposure, mitigated)
+	if finding.Verdict != model.VerdictAffectedExposureUnknown && finding.Verdict != model.VerdictVersionUnknown {
+		// The paths of an unknown exposure do not matter once a mitigation
+		// has decided the verdict.
+		finding.MissingFacts = nil
+	}
+	if finding.Verdict == model.VerdictAffectedNotExposed {
+		finding.Priority, finding.Lowering = lowered(det, finding.Priority, opts)
+		finding.Lowering = truncate(finding.Lowering, maxLoweringLen)
+	}
+	finding.Evidence = dedupeEvidence(finding.Evidence)
+	for i, note := range finding.Notes {
+		finding.Notes[i] = truncate(note, maxNoteLen)
+	}
+	finding.Normalize()
+	return finding, nil
+}
+
+// unknownNote says why a condition could not be evaluated.
+func unknownNote(what string, out outcome) string {
+	switch {
+	case out.reason != "":
+		return fmt.Sprintf("%s could not be evaluated: %s", what, out.reason)
+	case len(out.missing) > 0:
+		return fmt.Sprintf("%s could not be evaluated: unknown facts: %s", what, strings.Join(out.missing, ", "))
+	}
+	return fmt.Sprintf("%s could not be evaluated", what)
+}
+
+// lowered applies the priority rule of SPEC section 5 to an
+// affected_not_exposed finding. Priority is lowered one level only when the
+// detection is T1 with may_lower and an approver, the scan is not strict
+// and the content has not expired. The note says what happened and why.
+func lowered(det *model.Detection, priority model.Level, opts Options) (model.Level, string) {
+	var reasons []string
+	v := det.Validation
+	switch {
+	case v.Tier != model.TierT1:
+		reasons = append(reasons, fmt.Sprintf("tier %s content may not lower priority", v.Tier))
+	case !v.MayLower:
+		reasons = append(reasons, "the detection does not set may_lower")
+	case len(v.ApprovedBy) == 0:
+		reasons = append(reasons, "may_lower has no approver")
+	}
+	if opts.Strict {
+		reasons = append(reasons, "strict mode")
+	}
+	if opts.ContentExpired {
+		reasons = append(reasons, "the content is past its expiry")
+	}
+	if len(reasons) == 0 && priority.Lower() == priority {
+		reasons = append(reasons, fmt.Sprintf("priority %s has no lower level", priority))
+	}
+	if len(reasons) > 0 {
+		return priority, "not lowered: " + strings.Join(reasons, "; ")
+	}
+	return priority.Lower(), fmt.Sprintf("lowered from %s to %s: tier T1 content with may_lower, approved by %s",
+		priority, priority.Lower(), strings.Join(v.ApprovedBy, ", "))
+}
+
+const (
+	maxNoteLen     = 1000 // report schema: notes[] maxLength
+	maxLoweringLen = 500  // report schema: lowering maxLength
+)
+
+func truncate(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := max - 3
+	for cut > 0 && !isRuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
+}
+
+func isRuneStart(b byte) bool { return b&0xC0 != 0x80 }
+
+// dedupeEvidence keeps the first value recorded for each path.
+func dedupeEvidence(in []model.FactValue) []model.FactValue {
+	seen := map[string]bool{}
+	var out []model.FactValue
+	for _, e := range in {
+		if seen[e.Path] {
+			continue
+		}
+		seen[e.Path] = true
+		out = append(out, e)
 	}
 	return out
+}
+
+// sortedUnique returns a sorted copy of list without duplicates.
+func sortedUnique(list []string) []string {
+	out := append([]string(nil), list...)
+	sort.Strings(out)
+	n := 0
+	for i, s := range out {
+		if i == 0 || s != out[i-1] {
+			out[n] = s
+			n++
+		}
+	}
+	return out[:n]
 }

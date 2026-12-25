@@ -32,6 +32,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"strings"
 	"time"
 
 	"vscan/internal/model"
@@ -44,9 +45,10 @@ var (
 	// ErrOffline: Run was called on a transport that has no running system
 	// (rootfs).
 	ErrOffline = errors.New("transport is offline: no commands can run")
-	// ErrTooLarge: a file is larger than the cap given to ReadFile. The
-	// partial content is not returned.
-	ErrTooLarge = errors.New("file exceeds the size cap")
+	// ErrTooLarge: a file is larger than the cap given to ReadFile, or a
+	// command wrote more output than the cap. The partial content is not
+	// returned.
+	ErrTooLarge = errors.New("size cap exceeded")
 	// ErrCommandNotFound: argv[0] does not exist on the target.
 	ErrCommandNotFound = errors.New("command not found on the target")
 	// ErrUnsupportedTarget: Open does not know the target form. http:// and
@@ -103,10 +105,11 @@ type Transport interface {
 	// exit code is in the result. Errors are for commands that could not
 	// run (ErrOffline, ErrCommandNotFound), timed out
 	// (context.DeadlineExceeded) or produced more than
-	// DefaultMaxOutputBytes.
+	// DefaultMaxOutputBytes (ErrTooLarge).
 	Run(ctx context.Context, argv []string, timeout time.Duration) (*CommandResult, error)
 	// ReadFile returns the whole file. It fails with ErrTooLarge, and
-	// returns no data, when the file is larger than maxBytes.
+	// returns no data, when the file is larger than maxBytes. Only regular
+	// files are read.
 	ReadFile(ctx context.Context, path string, maxBytes int64) ([]byte, error)
 	// Stat describes the file path points to, following symbolic links.
 	Stat(ctx context.Context, path string) (FileInfo, error)
@@ -123,7 +126,8 @@ type Transport interface {
 // key is named by file, or comes from the agent.
 type OpenOptions struct {
 	// SSHKeyFile is the private key file for ssh:// targets. Empty means
-	// use the agent at SSH_AUTH_SOCK.
+	// use the agent at SSH_AUTH_SOCK. The passphrase of an encrypted key is
+	// read from the environment variable VSCAN_SSH_KEY_PASSPHRASE.
 	SSHKeyFile string
 	// SSHKnownHostsFile is the known_hosts file the host key is checked
 	// against. Required for ssh:// unless SSHInsecureHostKey is set.
@@ -140,6 +144,14 @@ type OpenOptions struct {
 	Warn io.Writer
 }
 
+// Target prefixes Open understands.
+const (
+	targetLocal  = "local:"
+	targetRootfs = "rootfs:"
+	targetSSH    = "ssh://"
+	targetDocker = "docker:"
+)
+
 // Open returns a Transport for a target:
 //
 //	local:                     the machine or container the scanner runs in
@@ -149,29 +161,39 @@ type OpenOptions struct {
 //
 // It returns an error wrapping ErrUnsupportedTarget for anything else,
 // including http:// and https:// targets, which are probe-only.
+//
+// Error messages never repeat the user-info part of an ssh:// target, so a
+// password typed there by mistake is not echoed.
 func Open(target string, opts OpenOptions) (Transport, error) {
-	return nil, fmt.Errorf("collect.Open(%q): %w", target, model.ErrNotImplemented)
+	switch {
+	case target == targetLocal || target == "local":
+		return openLocal()
+	case strings.HasPrefix(target, targetRootfs):
+		return openRootfs(strings.TrimPrefix(target, targetRootfs))
+	case strings.HasPrefix(target, targetSSH):
+		return openSSH(target, opts)
+	case strings.HasPrefix(target, targetDocker):
+		return openDocker(strings.TrimPrefix(target, targetDocker), opts)
+	}
+	return nil, fmt.Errorf("collect.Open(%q): %w", redactTarget(target), ErrUnsupportedTarget)
 }
 
-// Collect gathers os and pkg, which are always collected, and every
-// requested fact. Requests are de-duplicated by FactRequest.ID. Each request
-// is checked with ValidateRequest first, and an invalid request is an
-// error: nothing is collected for a set that contains one.
-//
-// A fact that cannot be collected is listed in Facts.Unknown under its
-// canonical path with a reason, and collection goes on. Two kv requests for
-// one path with different formats make that path unknown. The returned
-// document has Target filled in and is normalised (Facts.Normalize).
-//
-// The error is for failures that leave nothing to report: an invalid
-// request or a cancelled context.
-func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error) {
-	for _, r := range reqs {
-		if err := ValidateRequest(r); err != nil {
-			return nil, err
-		}
+// redactTarget removes everything between "://" and the last "@" of a
+// target so that credentials are never echoed.
+func redactTarget(target string) string {
+	i := strings.Index(target, "://")
+	if i < 0 {
+		return target
 	}
-	return nil, fmt.Errorf("collect.Collect: %w", model.ErrNotImplemented)
+	rest := target[i+3:]
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	if at := strings.LastIndex(rest[:end], "@"); at >= 0 {
+		return target[:i+3] + "<redacted>@" + rest[at+1:]
+	}
+	return target
 }
 
 // ValidateRequest checks a fact request against the closed catalogue and the

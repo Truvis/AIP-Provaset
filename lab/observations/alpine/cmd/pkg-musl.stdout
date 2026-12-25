@@ -1,0 +1,22 @@
+C:Q1kqFQHSGzXGq3k7gQTqb+GxbmnOw=
+P:musl
+V:1.2.4_git20230717-r4
+A:x86_64
+S:407278
+I:667648
+T:the musl c library (libc) implementation
+U:https://musl.libc.org/
+L:MIT
+o:musl
+m:Timo Teräs <timo.teras@iki.fi>
+t:1699271358
+c:ca7f2ab5e88794e4e654b40776f8a92256f50639
+p:so:libc.musl-x86_64.so.1=1
+F:lib
+R:ld-musl-x86_64.so.1
+a:0:0:755
+Z:Q1+zEJiG53Cxy7DkV5oZQqeWnzybY=
+R:libc.musl-x86_64.so.1
+a:0:0:777
+Z:Q17yJ3JFNypA4mxhJJr0ou6CzsJVI=
+

@@ -1,0 +1,8 @@
+[Unit]
+Description=Getty on %I
+
+[Service]
+ExecStart=-/sbin/agetty -o '-p -- \\u' --noclear - $TERM
+
+[Install]
+WantedBy=getty.target

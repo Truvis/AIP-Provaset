@@ -1,0 +1,209 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0",
+  "generated_at": "2027-01-27T12:00:00Z",
+  "strict": true,
+  "content": {
+    "content_version": 57,
+    "generated_at": "2027-01-01T06:30:00Z",
+    "expires_at": "2027-01-15T06:30:00Z",
+    "age_seconds": 2266200,
+    "verified": true,
+    "stale": true,
+    "source": "/var/lib/vscan/content",
+    "key_id": "dev-1",
+    "detections_loaded": 40,
+    "detections_skipped": [
+      {"id": "VSCAN-TEST-0031", "path": "detections/VSCAN-TEST-0031.json", "reason": "schema: /requires/0/path: path is outside the allowlist"},
+      {"id": "VSCAN-TEST-0032", "reason": "sha256 mismatch"}
+    ]
+  },
+  "targets": [
+    {
+      "target": "rootfs:/mnt/image",
+      "id": "/mnt/image",
+      "transport": "rootfs",
+      "facts_summary": {
+        "os": {"id": "alpine", "version_id": "3.19.1"},
+        "packages": 38,
+        "facts": ["os", "pkg", "unit", "kv", "file"],
+        "unknown": 3,
+        "collected_at": "2027-01-27T11:59:30Z"
+      },
+      "unknown": [
+        {"path": "listeners", "reason": "offline rootfs: no runtime state"},
+        {"path": "unit.example-daemon.service.active", "reason": "offline rootfs: no runtime state"},
+        {"path": "kv./etc/example/daemon.conf", "reason": "read failed:\n\tpermission denied \u001b[31mred\u001b[0m"}
+      ],
+      "findings": [
+        {
+          "id": "VSCAN-TEST-0004",
+          "title": "Synthetic fixture: low severity issue listed last",
+          "verdict": "exposed",
+          "basis": "unconditional",
+          "confidence": "local",
+          "severity": {"label": "low"},
+          "priority": "low",
+          "tier": "T2",
+          "kev": false,
+          "package": "example-lib",
+          "installed_version": "2.0.1-r0",
+          "fixed_version": "2.0.3-r0",
+          "evidence": [{"path": "pkg.example-lib.version", "value": "2.0.1-r0"}],
+          "missing_facts": [],
+          "references": [{"url": "https://example.com/advisory/4", "kind": "advisory"}]
+        },
+        {
+          "id": "VSCAN-TEST-0002",
+          "title": "Synthetic fixture: exposure cannot be decided offline",
+          "verdict": "affected_exposure_unknown",
+          "basis": "exposure_unknown",
+          "confidence": "local",
+          "severity": {"label": "high", "cvss_v3": 8.1, "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"},
+          "priority": "high",
+          "tier": "T3",
+          "kev": false,
+          "package": "example-daemon",
+          "installed_version": "1.4.2-r1",
+          "fixed_version": "1.4.5-r0",
+          "evidence": [{"path": "unit.example-daemon.service.enabled", "value": true}],
+          "missing_facts": ["listeners", "unit.example-daemon.service.active"],
+          "notes": ["mitigation m1 could not be evaluated: kv./etc/example/daemon.conf is unknown"],
+          "references": [{"url": "https://example.com/advisory/2", "kind": "advisory"}]
+        },
+        {
+          "id": "VSCAN-TEST-0003",
+          "title": "Synthetic fixture: lab-validated detection with the feature switched off",
+          "verdict": "affected_not_exposed",
+          "basis": "precondition_false",
+          "confidence": "local",
+          "severity": {"label": "high", "cvss_v3": 7.5},
+          "priority": "high",
+          "lowering": "not lowered: the content is past its expiry and the scan is strict",
+          "tier": "T1",
+          "kev": false,
+          "package": "example-proxy",
+          "installed_version": "0.9.0-r2",
+          "fixed_version": "0.9.4-r0",
+          "evidence": [
+            {"path": "kv./etc/example/proxy.conf.listen", "value": []},
+            {"path": "file./etc/example/proxy.conf.exists", "value": true},
+            {"path": "file./etc/example/proxy.conf.size", "value": 812}
+          ],
+          "missing_facts": [],
+          "references": [{"url": "https://example.com/advisory/3", "kind": "advisory"}]
+        },
+        {
+          "id": "VSCAN-TEST-0001",
+          "title": "Synthetic fixture: actively exploited issue in a default configuration",
+          "verdict": "exposed",
+          "basis": "condition_met",
+          "confidence": "local",
+          "severity": {"label": "critical", "cvss_v3": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"},
+          "priority": "critical",
+          "tier": "T1",
+          "kev": true,
+          "package": "example-daemon",
+          "installed_version": "1.4.2-r1",
+          "fixed_version": "1.4.5-r0",
+          "evidence": [
+            {"path": "e.1", "value": 1}, {"path": "e.2", "value": 2}, {"path": "e.3", "value": 3},
+            {"path": "e.4", "value": 4}, {"path": "e.5", "value": 5}, {"path": "e.6", "value": 6},
+            {"path": "e.7", "value": 7}, {"path": "e.8", "value": 8}, {"path": "e.9", "value": 9},
+            {"path": "e.10", "value": 10}
+          ],
+          "missing_facts": [],
+          "references": [{"url": "https://example.com/advisory/1", "kind": "advisory"}]
+        },
+        {
+          "id": "VSCAN-TEST-0005",
+          "title": "Synthetic fixture: package installed on a release without a row",
+          "verdict": "version_unknown",
+          "basis": "no_row_for_platform",
+          "confidence": "local",
+          "severity": {"label": "high"},
+          "priority": "high",
+          "tier": "T2",
+          "kev": false,
+          "package": "example-tool",
+          "installed_version": "5.1-r0",
+          "evidence": [{"path": "os.version_id", "value": "3.19.1"}],
+          "missing_facts": [],
+          "references": []
+        },
+        {
+          "id": "VSCAN-TEST-0006",
+          "title": "Synthetic fixture: lowered priority",
+          "verdict": "affected_not_exposed",
+          "basis": "mitigation_applied",
+          "confidence": "local",
+          "severity": {"label": "medium"},
+          "priority": "low",
+          "lowering": "lowered one level: tier T1 content with may_lower, approved by reviewer-a",
+          "tier": "T1",
+          "kev": false,
+          "package": "example-tool",
+          "installed_version": "5.1-r0",
+          "fixed_version": "5.2-r0",
+          "evidence": [{"path": "sysctl.kernel.example_hardening", "value": "1"}],
+          "missing_facts": [],
+          "mitigations_applied": ["m1", "m2"],
+          "references": []
+        }
+      ],
+      "counts": {
+        "exposed": 2, "potential": 0, "affected_exposure_unknown": 1, "affected_not_exposed": 2,
+        "version_unknown": 1, "not_affected": 9, "not_applicable": 24
+      },
+      "detections_evaluated": 39,
+      "detections_failed": [
+        {"id": "VSCAN-TEST-0020", "reason": "evaluation error: cost limit exceeded"}
+      ]
+    },
+    {
+      "target": "https://127.0.0.1:8443",
+      "transport": "http",
+      "unknown": [],
+      "findings": [
+        {
+          "id": "VSCAN-TEST-0100",
+          "title": "Synthetic fixture: example server banner",
+          "verdict": "potential",
+          "basis": "remote_banner",
+          "confidence": "remote_banner",
+          "severity": {"label": "high", "cvss_v3": 7.5},
+          "priority": "high",
+          "tier": "T3",
+          "kev": false,
+          "installed_version": "1.18.0",
+          "fixed_version": "1.20.1",
+          "evidence": [
+            {"path": "probe.p1.url", "value": "GET https://127.0.0.1:8443/"},
+            {"path": "probe.p1.status", "value": 200},
+            {"path": "probe.p1.header.Server", "value": "nginx/1.18.0 (Ubuntu) \u009b2J\u202e"},
+            {"path": "probe.p1.version", "value": "1.18.0"}
+          ],
+          "missing_facts": [],
+          "notes": ["Read from an unauthenticated response header.", "The TLS certificate of the target was not verified (lab option)."],
+          "references": [{"url": "https://example.com/advisory", "kind": "advisory"}]
+        }
+      ],
+      "counts": {
+        "exposed": 0, "potential": 1, "affected_exposure_unknown": 0, "affected_not_exposed": 0,
+        "version_unknown": 0, "not_affected": 0, "not_applicable": 0
+      },
+      "detections_evaluated": 2,
+      "detections_failed": [
+        {"id": "VSCAN-TEST-0101", "reason": "probe p1: probe matched but the version could not be compared"}
+      ]
+    }
+  ],
+  "summary": {
+    "targets": 2,
+    "targets_failed": 0,
+    "counts": {
+      "exposed": 2, "potential": 1, "affected_exposure_unknown": 1, "affected_not_exposed": 2,
+      "version_unknown": 1, "not_affected": 9, "not_applicable": 24
+    }
+  }
+}

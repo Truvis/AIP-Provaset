@@ -1,0 +1,163 @@
+{
+  "fixture": "alpine",
+  "family": "alpine",
+  "proves": "apk database and Alpine layout; nginx 1.24.0 installed (not affected), not running",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "apk",
+        "list",
+        "--installed"
+      ],
+      "exit_code": 0,
+      "note": "name-version arch {origin} (licence) [installed]",
+      "stdout": "cmd/packages.stdout",
+      "stderr": "cmd/packages.stderr"
+    },
+    {
+      "name": "pkg-nginx",
+      "argv": [
+        "awk",
+        "-v",
+        "want=P:nginx",
+        "BEGIN{RS=\"\";ORS=\"\\n\\n\"} { split($0, l, \"\\n\"); for (i in l) if (l[i] == want) print }",
+        "/lib/apk/db/installed"
+      ],
+      "exit_code": 0,
+      "note": "the package entry in /lib/apk/db/installed, including its file list lines",
+      "stdout": "cmd/pkg-nginx.stdout"
+    },
+    {
+      "name": "pkg-musl",
+      "argv": [
+        "awk",
+        "-v",
+        "want=P:musl",
+        "BEGIN{RS=\"\";ORS=\"\\n\\n\"} { split($0, l, \"\\n\"); for (i in l) if (l[i] == want) print }",
+        "/lib/apk/db/installed"
+      ],
+      "exit_code": 0,
+      "note": "the package entry in /lib/apk/db/installed, including its file list lines",
+      "stdout": "cmd/pkg-musl.stdout"
+    },
+    {
+      "name": "pkg-libcrypto3",
+      "argv": [
+        "awk",
+        "-v",
+        "want=P:libcrypto3",
+        "BEGIN{RS=\"\";ORS=\"\\n\\n\"} { split($0, l, \"\\n\"); for (i in l) if (l[i] == want) print }",
+        "/lib/apk/db/installed"
+      ],
+      "exit_code": 0,
+      "note": "the package entry in /lib/apk/db/installed, including its file list lines",
+      "stdout": "cmd/pkg-libcrypto3.stdout"
+    },
+    {
+      "name": "nginx-v",
+      "argv": [
+        "nginx",
+        "-v"
+      ],
+      "exit_code": 0,
+      "note": "nginx writes the version to stderr",
+      "stderr": "cmd/nginx-v.stderr"
+    },
+    {
+      "name": "nginx-V",
+      "argv": [
+        "nginx",
+        "-V"
+      ],
+      "exit_code": 0,
+      "note": "version and build options, on stderr",
+      "stderr": "cmd/nginx-V.stderr"
+    },
+    {
+      "name": "nginx-T",
+      "argv": [
+        "nginx",
+        "-T"
+      ],
+      "exit_code": 1,
+      "note": "the parsed configuration with includes, on stdout",
+      "stderr": "cmd/nginx-T.stderr"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": 127,
+      "note": "ss is not installed in this fixture",
+      "stdout": "cmd/ss-lntu.stdout"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled"
+    },
+    {
+      "name": "ps",
+      "argv": [
+        "ps",
+        "-o",
+        "pid,ppid,user,comm,args"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/ps.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0644",
+      "size": 188,
+      "type": "regular file",
+      "copy": "files/etc/os-release"
+    },
+    {
+      "path": "/lib/apk/db/installed",
+      "exists": true,
+      "mode": "0644",
+      "size": 16897,
+      "type": "regular file",
+      "copy": "files/lib/apk/db/installed"
+    },
+    {
+      "path": "/etc/nginx/nginx.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 3210,
+      "type": "regular file",
+      "copy": "files/etc/nginx/nginx.conf"
+    },
+    {
+      "path": "/etc/nginx/http.d/default.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 342,
+      "type": "regular file",
+      "copy": "files/etc/nginx/http.d/default.conf"
+    }
+  ]
+}

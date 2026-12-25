@@ -1,0 +1,262 @@
+# Run the content pipeline and propose detections as pull requests.
+#
+# This workflow calls a paid model API, so it is off by default and cannot
+# run unattended:
+#   - It has one trigger: a person starts it by hand. No schedule, no push.
+#   - It does nothing unless the repository variable VFORGE_PROPOSE_ENABLED
+#     is set to "true".
+#   - The person starting it must tick "confirm_spend".
+#   - The number of CVEs per run is capped at 10.
+#
+# It needs the ANTHROPIC_API_KEY secret. It never signs and never writes to
+# the default branch: each proposal is a branch named proposals/<id>-<time>
+# and a pull request that a person reviews (docs/AUTHORING.md section 8).
+#
+# The work is split so that no job holds more than it needs:
+#   draft    reads the internet and calls the model. Read-only repository
+#            token. The API key is visible to the pipeline step only.
+#   publish  pushes branches and opens pull requests. No API key. It lints
+#            each drafted file again with a scanner it builds itself before
+#            it publishes anything.
+#
+# Pull requests opened with the workflow token do not start other workflows.
+# Run "ci" by hand on a proposal branch, or close and reopen the pull
+# request, before reviewing it.
+name: content-propose
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Where candidates come from"
+        type: choice
+        options:
+          - ids
+          - kev
+          - delta
+        default: ids
+      cve_ids:
+        description: "CVE ids separated by spaces (used when source is ids)"
+        type: string
+        default: ""
+      limit:
+        description: "Maximum number of CVEs to process, 1 to 10"
+        type: string
+        default: "3"
+      confirm_spend:
+        description: "I understand that this run calls a paid model API"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: content-propose
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: Research and draft
+    if: >-
+      vars.VFORGE_PROPOSE_ENABLED == 'true' && inputs.confirm_spend
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      assembled: ${{ steps.summary.outputs.assembled }}
+    steps:
+      - uses: actions/checkout@v6.0.1
+        with:
+          persist-credentials: false
+
+      # Inputs reach the shell through the environment and are checked
+      # before use. They are never pasted into a script.
+      - name: Check the inputs
+        id: inputs
+        env:
+          IN_SOURCE: ${{ inputs.source }}
+          IN_IDS: ${{ inputs.cve_ids }}
+          IN_LIMIT: ${{ inputs.limit }}
+        run: |
+          set -f
+          case "$IN_SOURCE" in
+            ids|kev|delta) ;;
+            *) echo "::error::source must be ids, kev or delta"; exit 1 ;;
+          esac
+          case "$IN_LIMIT" in
+            [1-9]|10) ;;
+            *) echo "::error::limit must be a number from 1 to 10"; exit 1 ;;
+          esac
+          ids=""
+          count=0
+          for id in $IN_IDS; do
+            if ! printf '%s' "$id" | grep -Eq '^CVE-[0-9]{4}-[0-9]{4,19}$'; then
+              echo "::error::not a CVE id: rejected"; exit 1
+            fi
+            ids="$ids $id"
+            count=$((count + 1))
+          done
+          ids="${ids# }"
+          if [ "$IN_SOURCE" = "ids" ] && [ "$count" -eq 0 ]; then
+            echo "::error::source is ids and no CVE id was given"; exit 1
+          fi
+          if [ "$count" -gt 10 ]; then
+            echo "::error::more than 10 CVE ids"; exit 1
+          fi
+          {
+            echo "source=$IN_SOURCE"
+            echo "limit=$IN_LIMIT"
+            echo "ids=$ids"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check that an API key is configured
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::the ANTHROPIC_API_KEY secret is not set"; exit 1
+          fi
+
+      - uses: actions/setup-go@v6.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the pipeline
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ./pipeline
+
+      # discover, research, rows, extract and assemble, without publishing.
+      # The only step that sees the API key. A run in which some candidates
+      # are blocked or fail still goes on to the summary: the candidates
+      # that were assembled can be proposed.
+      - name: Run the pipeline up to assembled detections
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          VFORGE_BACKEND: anthropic
+          DRAFT_SOURCE: ${{ steps.inputs.outputs.source }}
+          DRAFT_LIMIT: ${{ steps.inputs.outputs.limit }}
+          DRAFT_IDS: ${{ steps.inputs.outputs.ids }}
+        run: |
+          make content-draft WORK=work SOURCE="$DRAFT_SOURCE" LIMIT="$DRAFT_LIMIT" IDS="$DRAFT_IDS" \
+            || echo "::warning::the pipeline did not assemble every candidate. See the summary."
+
+      # Reads work/run.json. Ids and statuses only: free text from the run
+      # may come from fetched pages and is not copied into the summary.
+      - name: Summarise the run
+        id: summary
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re, sys
+
+          path = pathlib.Path("work/run.json")
+          if not path.is_file():
+              print("::error::the pipeline wrote no work/run.json")
+              sys.exit(1)
+          run = json.loads(path.read_text())
+          known = {"assembled", "blocked", "failed", "no_rows", "not_attempted", "published"}
+          rows, assembled = [], []
+          for entry in run.get("results", []):
+              cve = str(entry.get("id", ""))
+              status = str(entry.get("status", ""))
+              if not re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,19}", cve) or status not in known:
+                  continue
+              rows.append((cve, status))
+              if status == "assembled":
+                  assembled.append(cve)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write("| CVE | Result |\n| --- | --- |\n")
+              for cve, status in rows:
+                  out.write(f"| {cve} | {status} |\n")
+              out.write("\nDetails are in work/run.json in the run's artifact.\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("assembled=" + " ".join(assembled) + "\n")
+          if run.get("fatal"):
+              print("::error::the pipeline stopped on a fatal model error")
+              sys.exit(1)
+          if not assembled:
+              print("::warning::no detection was assembled, so nothing will be proposed")
+          PY
+
+      # The work directory holds fetched text and drafts. It is data for the
+      # next job and for the reviewer. Nothing in it is executed. The HTTP
+      # cache is left out: it is large and can be fetched again.
+      - uses: actions/upload-artifact@v6.0.0
+        if: always()
+        with:
+          name: vforge-work
+          path: |
+            work/
+            !work/cache/
+          if-no-files-found: warn
+          retention-days: 7
+
+  publish:
+    name: Open pull requests
+    needs: draft
+    if: needs.draft.outputs.assembled != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write        # push one branch per proposal
+      pull-requests: write   # open the pull requests
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      ASSEMBLED: ${{ needs.draft.outputs.assembled }}
+    steps:
+      - uses: actions/checkout@v6.0.1
+        with:
+          # The token stays in the checkout because publish pushes branches.
+          persist-credentials: true
+      - uses: actions/setup-go@v6.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the pipeline
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ./pipeline
+      - name: Build the scanner
+        run: make build
+      - uses: actions/download-artifact@v7.0.0
+        with:
+          name: vforge-work
+          path: work/
+
+      # The drafts crossed a job boundary as an artifact. Check the ids
+      # again and lint every file with the scanner built in this job.
+      - name: Lint the drafted detections
+        id: lint
+        run: |
+          set -f
+          ids=""
+          for id in $ASSEMBLED; do
+            if ! printf '%s' "$id" | grep -Eq '^CVE-[0-9]{4}-[0-9]{4,19}$'; then
+              echo "::error::not a CVE id: rejected"; exit 1
+            fi
+            file="work/$id/detection/$id.json"
+            if [ ! -f "$file" ]; then
+              echo "::error::$id has no assembled detection in the artifact"; exit 1
+            fi
+            bin/vscan lint "$file"
+            bin/vscan test "$file"
+            ids="$ids $id"
+          done
+          echo "ids=${ids# }" >> "$GITHUB_OUTPUT"
+
+      # Never on the default branch, never signed. One branch and one pull
+      # request per detection.
+      - name: Publish the proposals
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_IDS: ${{ steps.lint.outputs.ids }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          make content-publish WORK=work BASE="$DEFAULT_BRANCH" IDS="$PUBLISH_IDS"

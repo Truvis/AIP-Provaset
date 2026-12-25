@@ -1,0 +1,325 @@
+# Lab fixtures: what to build, how to run it, and the state each one must be in.
+#
+# Read by lab/e2e.py. Paths are relative to this directory, which is also the
+# Docker build context of every fixture.
+#
+# Fields of a fixture:
+#   name        fixture name; also its DNS name on the lab network
+#   dockerfile  Dockerfile, relative to this directory
+#   family      package family: debian, alpine or rpm (selects observation commands)
+#   proves      one line: what the fixture is for
+#   ssh         true when sshd runs and the fixture is also scanned over ssh://
+#   privileged  true when the container needs --privileged (systemd as PID 1)
+#   tmpfs       extra tmpfs mounts for the container
+#   ready       argv run with "docker exec" until it exits 0 (start-up check)
+#   packages    packages whose database entry is recorded in lab/observations
+#   units       systemd units whose state is recorded in lab/observations
+#   files       configuration files copied into lab/observations (globs allowed)
+#   full_package_db  true to copy the whole dpkg status file into
+#               lab/observations (about 100 KB); otherwise only the listing and
+#               the entries of "packages" are recorded
+#   state       read-only assertions on the running container. Each has a name,
+#               an argv and one or more of: equals, contains, not_contains
+#               (on trimmed stdout plus stderr) and exit (default 0).
+#               A fixture that fails a state assertion is not in the state
+#               expected.yaml describes, so its verdict checks do not count.
+
+version: 1
+
+fixtures:
+
+  # ---- CVE-2024-6387, OpenSSH on Debian 12 ---------------------------------
+
+  - name: ssh-vuln
+    dockerfile: ssh-vuln/Dockerfile
+    family: debian
+    proves: affected package, default configuration, sshd listening
+    ssh: true
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf"]
+    full_package_db: true
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: effective LoginGraceTime
+        argv: ["sh", "-c", "sshd -T | grep '^logingracetime '"]
+        equals: "logingracetime 120"
+      - name: sshd listens on tcp 22
+        argv: ["ss", "-H", "-lnt"]
+        contains: "0.0.0.0:22 "
+      - name: Debian release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "debian 12"
+
+  - name: ssh-fixed
+    dockerfile: ssh-fixed/Dockerfile
+    family: debian
+    proves: fixed by a backport, same upstream version 9.2p1 as ssh-vuln
+    ssh: true
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf"]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u3"
+      - name: effective LoginGraceTime
+        argv: ["sh", "-c", "sshd -T | grep '^logingracetime '"]
+        equals: "logingracetime 120"
+      - name: upstream version in the binary is still 9.2
+        argv: ["sshd", "-V"]
+        contains: "OpenSSH_9.2,"
+
+  - name: ssh-vuln-lgt0
+    dockerfile: ssh-vuln-lgt0/Dockerfile
+    family: debian
+    proves: affected package with the LoginGraceTime 0 workaround in a drop-in file
+    ssh: true
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
+    packages: [openssh-server]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf"]
+    state:
+      - name: openssh-server version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: effective LoginGraceTime
+        argv: ["sh", "-c", "sshd -T | grep '^logingracetime '"]
+        equals: "logingracetime 0"
+      - name: main sshd_config does not set LoginGraceTime
+        argv: ["sh", "-c", "grep -c -i '^[[:space:]]*LoginGraceTime' /etc/ssh/sshd_config || true"]
+        equals: "0"
+
+  # ---- CVE-2024-47176, cups-browsed on Debian 12 ---------------------------
+
+  - name: cups-vuln
+    dockerfile: cups-vuln/Dockerfile
+    family: debian
+    proves: affected package, unit enabled, BrowseRemoteProtocols includes cups, UDP 631 bound
+    ready: ["sh", "-c", "ss -H -lnt | grep -q '127.0.0.1:631 ' && ss -H -lnu | grep -q ':631 '"]
+    packages: [cups-browsed, libcupsfilters1]
+    units: [cups-browsed.service]
+    files: [/etc/cups/cups-browsed.conf]
+    state:
+      - name: cups-browsed version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "cups-browsed"]
+        equals: "1.28.17-3"
+      - name: source package
+        argv: ["dpkg-query", "-W", "-f", "${source:Package} ${source:Version}", "cups-browsed"]
+        equals: "cups-filters 1.28.17-3"
+      - name: BrowseRemoteProtocols
+        argv: ["grep", "^BrowseRemoteProtocols", "/etc/cups/cups-browsed.conf"]
+        equals: "BrowseRemoteProtocols dnssd cups"
+      - name: unit enabled by symlink
+        argv: ["readlink", "/etc/systemd/system/multi-user.target.wants/cups-browsed.service"]
+        equals: "/lib/systemd/system/cups-browsed.service"
+      - name: cups-browsed bound to UDP 631 on all addresses
+        argv: ["ss", "-H", "-lnup"]
+        contains: "0.0.0.0:631 "
+      - name: no systemctl in this container
+        argv: ["sh", "-c", "command -v systemctl || echo absent"]
+        equals: "absent"
+
+  - name: cups-fixed
+    dockerfile: cups-fixed/Dockerfile
+    family: debian
+    proves: fixed by a backport, upstream version unchanged
+    ready: ["sh", "-c", "ss -H -lnt | grep -q '127.0.0.1:631 '"]
+    packages: [cups-browsed, libcupsfilters1]
+    units: [cups-browsed.service]
+    files: [/etc/cups/cups-browsed.conf]
+    state:
+      - name: cups-browsed version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "cups-browsed"]
+        equals: "1.28.17-3+deb12u1"
+      - name: BrowseRemoteProtocols
+        argv: ["grep", "^BrowseRemoteProtocols", "/etc/cups/cups-browsed.conf"]
+        equals: "BrowseRemoteProtocols dnssd"
+      - name: nothing bound to UDP 631
+        argv: ["ss", "-H", "-lnu"]
+        not_contains: ":631 "
+
+  - name: cups-vuln-off
+    dockerfile: cups-vuln-off/Dockerfile
+    family: debian
+    proves: affected package with the feature off (BrowseRemoteProtocols none), unit still enabled
+    ready: ["sh", "-c", "ss -H -lnt | grep -q '127.0.0.1:631 '"]
+    packages: [cups-browsed, libcupsfilters1]
+    units: [cups-browsed.service]
+    files: [/etc/cups/cups-browsed.conf]
+    state:
+      - name: cups-browsed version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "cups-browsed"]
+        equals: "1.28.17-3"
+      - name: BrowseRemoteProtocols
+        argv: ["grep", "^BrowseRemoteProtocols", "/etc/cups/cups-browsed.conf"]
+        equals: "BrowseRemoteProtocols none"
+      - name: unit enabled by symlink
+        argv: ["readlink", "/etc/systemd/system/multi-user.target.wants/cups-browsed.service"]
+        equals: "/lib/systemd/system/cups-browsed.service"
+      - name: nothing bound to UDP 631
+        argv: ["ss", "-H", "-lnu"]
+        not_contains: ":631 "
+
+  - name: cups-vuln-systemd
+    dockerfile: cups-vuln-systemd/Dockerfile
+    family: debian
+    proves: affected package under systemd, so the unit's enabled and active state are both observable
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: ["sh", "-c", "systemctl is-active --quiet cups-browsed.service && ss -H -lnu | grep -q ':631 '"]
+    packages: [cups-browsed, libcupsfilters1, systemd]
+    units: [cups-browsed.service, cups.service]
+    files: [/etc/cups/cups-browsed.conf]
+    state:
+      - name: cups-browsed version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "cups-browsed"]
+        equals: "1.28.17-3"
+      - name: BrowseRemoteProtocols
+        argv: ["grep", "^BrowseRemoteProtocols", "/etc/cups/cups-browsed.conf"]
+        equals: "BrowseRemoteProtocols dnssd cups"
+      - name: systemctl is-enabled
+        argv: ["systemctl", "is-enabled", "cups-browsed.service"]
+        equals: "enabled"
+      - name: systemctl is-active
+        argv: ["systemctl", "is-active", "cups-browsed.service"]
+        equals: "active"
+      - name: cups-browsed bound to UDP 631 on all addresses
+        argv: ["ss", "-H", "-lnup"]
+        contains: "0.0.0.0:631 "
+
+  # ---- CVE-2021-23017, nginx -----------------------------------------------
+
+  - name: nginx-vuln-on
+    dockerfile: nginx-vuln-on/Dockerfile
+    family: debian
+    proves: affected upstream build 1.20.0 with a resolver directive
+    ready: ["nginx", "-t"]
+    packages: [nginx]
+    units: [nginx.service]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf"]
+    full_package_db: true
+    state:
+      - name: nginx version
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.20.0"
+      - name: package is the nginx.org build on Debian 10
+        argv: ["sh", "-c", ". /etc/os-release; dpkg-query -W -f \"$ID $VERSION_ID \\${Package} \\${Version}\" nginx"]
+        equals: "debian 10 nginx 1.20.0-1~buster"
+      - name: one resolver directive in the parsed configuration
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^[[:space:]]*resolver[[:space:]]'"]
+        equals: "1"
+      - name: no ss in this image
+        argv: ["sh", "-c", "command -v ss || echo absent"]
+        equals: "absent"
+
+  - name: nginx-vuln-off
+    dockerfile: nginx-vuln-off/Dockerfile
+    family: debian
+    proves: affected upstream build 1.20.0 with no resolver directive (one commented-out line as a trap)
+    ready: ["nginx", "-t"]
+    packages: [nginx]
+    units: [nginx.service]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf"]
+    state:
+      - name: nginx version
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.20.0"
+      - name: no resolver directive in the parsed configuration
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^[[:space:]]*resolver[[:space:]]' || true"]
+        equals: "0"
+      - name: a commented-out resolver line is present
+        argv: ["grep", "-c", "^# resolver ", "/etc/nginx/conf.d/lab-proxy.conf"]
+        equals: "1"
+
+  - name: nginx-fixed-on
+    dockerfile: nginx-fixed-on/Dockerfile
+    family: debian
+    proves: fixed upstream build 1.20.1 with the same resolver directive
+    ready: ["nginx", "-t"]
+    packages: [nginx]
+    units: [nginx.service]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf"]
+    state:
+      - name: nginx version
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.20.1"
+      - name: one resolver directive in the parsed configuration
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^[[:space:]]*resolver[[:space:]]'"]
+        equals: "1"
+
+  - name: nginx-backport
+    dockerfile: nginx-backport/Dockerfile
+    family: debian
+    proves: Debian 11 backport, binary says 1.18.0 (inside the upstream affected range) but the package is fixed
+    ready: ["sh", "-c", "ss -H -lnt | grep -q ':8080 '"]
+    packages: [nginx-light, nginx-common]
+    units: [nginx.service]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/conf.d/*.conf"]
+    full_package_db: true
+    state:
+      - name: nginx version reported by the binary
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.18.0"
+      - name: Debian package and source
+        argv: ["sh", "-c", ". /etc/os-release; dpkg-query -W -f \"$ID $VERSION_ID \\${Package} \\${Version} \\${source:Package}\" nginx-light"]
+        equals: "debian 11 nginx-light 1.18.0-6.1 nginx"
+      - name: one resolver directive in the parsed configuration
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^[[:space:]]*resolver[[:space:]]'"]
+        equals: "1"
+
+  # ---- collector coverage ----------------------------------------------------
+
+  - name: alpine
+    dockerfile: alpine/Dockerfile
+    family: alpine
+    proves: apk database and Alpine layout; nginx 1.24.0 installed (not affected), not running
+    ready: ["test", "-f", "/lib/apk/db/installed"]
+    packages: [nginx, musl, libcrypto3]
+    files: [/etc/nginx/nginx.conf, "/etc/nginx/http.d/*.conf"]
+    state:
+      - name: Alpine release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "alpine 3.19.1"
+      - name: nginx package version
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep '^nginx-'"]
+        equals: "nginx-1.24.0-r16"
+      - name: nginx version reported by the binary
+        argv: ["nginx", "-v"]
+        equals: "nginx version: nginx/1.24.0"
+      - name: installed package count
+        argv: ["grep", "-c", "^P:", "/lib/apk/db/installed"]
+        equals: "17"
+
+  - name: rpm
+    dockerfile: rpm/Dockerfile
+    family: rpm
+    proves: sqlite rpm database on a RHEL rebuild; affected openssh-server installed, not running, no host keys
+    ready: ["test", "-f", "/var/lib/rpm/rpmdb.sqlite"]
+    packages: [openssh-server, openssl-libs]
+    units: [sshd.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf"]
+    state:
+      - name: Rocky release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "rocky 9.3"
+      - name: openssh-server version
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "openssh-server"]
+        equals: "0:8.7p1-34.el9_3.3"
+      - name: a package with a non-zero epoch
+        argv: ["rpm", "-q", "--qf", "%{EPOCHNUM}:%{VERSION}-%{RELEASE}", "openssl-libs"]
+        equals: "1:3.0.7-24.el9"
+      - name: sshd -T fails without host keys
+        argv: ["sshd", "-T"]
+        contains: "no hostkeys available"
+        exit: 1
+      - name: sshd_config is readable by root only
+        argv: ["stat", "-c", "%a", "/etc/ssh/sshd_config"]
+        equals: "600"
+      - name: LoginGraceTime is not set in any configuration file
+        argv: ["sh", "-c", "grep -r -c -i '^[[:space:]]*LoginGraceTime' /etc/ssh/sshd_config /etc/ssh/sshd_config.d | grep -v ':0$' || echo none"]
+        equals: "none"

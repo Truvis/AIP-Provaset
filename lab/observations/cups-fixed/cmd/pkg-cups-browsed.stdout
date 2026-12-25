@@ -1,0 +1,34 @@
+Package: cups-browsed
+Status: install ok installed
+Priority: optional
+Section: net
+Installed-Size: 376
+Maintainer: Debian Printing Team <debian-printing@lists.debian.org>
+Architecture: amd64
+Source: cups-filters
+Version: 1.28.17-3+deb12u1
+Replaces: cups-filters (<< 1.4.0~)
+Depends: cups-daemon, lsb-base, libavahi-client3 (>= 0.6.16), libavahi-common3 (>= 0.6.16), libavahi-glib1 (>= 0.6.16), libc6 (>= 2.34), libcups2 (>= 2.2.2), libcupsfilters1 (>= 1.27.0), libglib2.0-0 (>= 2.37.3), libldap-2.5-0 (>= 2.5.4)
+Pre-Depends: init-system-helpers (>= 1.54~)
+Recommends: avahi-daemon
+Breaks: cups-filters (<< 1.4.0~)
+Enhances: cups
+Conffiles:
+ /etc/apparmor.d/usr.sbin.cups-browsed 107c11d08e25bf2ab5766b734363455b
+ /etc/cups/cups-browsed.conf 5b1d8b9b787baa6cdaf2a1fb6053f7d7
+ /etc/init.d/cups-browsed 193d680f0eec5280efef2e9cf9db9669
+Description: OpenPrinting CUPS Filters - cups-browsed
+ This package provides cups-browsed, a daemon which browses the Bonjour
+ broadcasts of shared remote CUPS printers and makes the printers
+ available locally, replacing the CUPS broadcasting/browsing which was
+ dropped in CUPS 1.6.x. This way the old behavior of having the remote
+ printers available automatically is now re-implemented with Bonjour.
+ .
+ cups-browsed is also useful with a CUPS >= 1.6 client to allow the
+ latter to browse the printer list of CUPS < 1.6 servers (by using the
+ old 'cups' protocol in BrowseRemoteProtocols).
+ .
+ cups-browsed is also useful with a CUPS >= 1.6 server to allow CUPS <
+ 1.6 clients to browse its printer list (by using the old 'cups'
+ protocol in BrowseLocalProtocols).
+Homepage: http://www.openprinting.org/

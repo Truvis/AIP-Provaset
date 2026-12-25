@@ -1,0 +1,111 @@
+Publication date 6 October 2024
+
+Last updated 26 August 2025
+
+Ubuntu priority
+
+Medium
+
+Why this priority?
+
+CVSS 3 severity score
+
+5.3 · Medium
+
+Score breakdown
+
+Toggle side navigation
+
+Toggle table of contents
+
+Description
+
+Status
+
+Notes
+
+Severity score breakdown
+
+References
+
+Description
+
+CUPS is a standards-based, open-source printing system, and `cups-browsed`
+contains network printing functionality including, but not limited to,
+auto-discovering print services and shared printers. `cups-browsed` binds
+to `INADDR_ANY:631`, causing it to trust any packet from any source, and
+can cause the `Get-Printer-Attributes` IPP request to an attacker
+controlled URL. When combined with other vulnerabilities, such as
+CVE-2024-47076, CVE-2024-47175, and CVE-2024-47177, an attacker can execute
+arbitrary commands remotely on the target machine without authentication
+when a malicious printer is printed to.
+
+Read the notes from the security team
+
+Status
+
+Show unmaintained releases
+
+Package
+
+Ubuntu Release
+
+Status
+
+cups-browsed
+
+24.04
+LTS
+noble
+
+Fixed in 2.0.0-0ubuntu10.2
+
+22.04
+LTS
+jammy
+
+Not in release
+
+20.04
+LTS
+focal
+
+Not in release
+
+cups-filters
+
+24.04
+LTS
+noble
+
+Not affected
+
+22.04
+LTS
+jammy
+
+Fixed in 1.28.15-0ubuntu1.4
+
+20.04
+LTS
+focal
+
+Fixed in 1.27.4-1ubuntu0.4
+
+18.04
+LTS
+bionic
+
+Fixed in 1.20.2-0ubuntu3.3+esm1
+
+Ubuntu Pro
+Fix available with Ubuntu Pro.
+
+16.04
+LTS
+xenial
+
+Fixed in 1.8.3-2ubuntu3.5+esm2
+
+Ubuntu Pro
+Fix available with Ubuntu Pro.

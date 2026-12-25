@@ -1,0 +1,97 @@
+Package: libc6
+Status: install ok installed
+Priority: optional
+Section: libs
+Installed-Size: 12988
+Maintainer: Example Maintainers <maintainers@example.com>
+Architecture: amd64
+Multi-Arch: same
+Source: glibc
+Version: 2.36-9+deb12u9
+Description: GNU C Library: Shared libraries
+ Contains the standard libraries that are used by nearly all programs on
+ the system.
+ .
+ Status: this indented line is part of the description, not a field.
+
+Package: libgcc-s1
+Status: install ok installed
+Architecture: amd64
+Source: gcc-12 (12.2.0-14)
+Version: 12.2.0-14
+Description: GCC support library
+
+Package: cpp
+Status: install ok installed
+Architecture: amd64
+Source: gcc-defaults (1.203)
+Version: 4:12.2.0-3
+Description: GNU C preprocessor (cpp)
+
+Package: cups-browsed
+Status: install ok installed
+Architecture: amd64
+Source: cups-filters
+Version: 1.28.17-3
+Conffiles:
+ /etc/cups/cups-browsed.conf 6ff2d9b2a4d2c3a1b0a4f3a1c0de0001
+Description: OpenPrinting CUPS Filters - cups-browsed
+
+Package: cups-filters
+Status: install ok installed
+Architecture: amd64
+Version: 1.28.17-3
+Description: OpenPrinting CUPS Filters - Main Package
+
+Package: openssh-server
+Status: install ok installed
+Architecture: amd64
+Source: openssh
+Version: 1:9.2p1-2+deb12u2
+Description: secure shell (SSH) server, for secure access from remote machines
+
+Package: nginx
+Status: install ok installed
+Architecture: amd64
+Version: 1.22.1-9
+Description: small, powerful, scalable web/proxy server
+
+Package: nginx-common
+Status: install ok installed
+Architecture: all
+Source: nginx
+Version: 1.22.1-9
+Description: small, powerful, scalable web/proxy server - common files
+
+Package: telnetd
+Status: deinstall ok config-files
+Architecture: amd64
+Source: inetutils
+Version: 2:2.4-2+deb12u1
+Description: removed, only configuration files remain
+
+Package: never-installed
+Status: purge ok not-installed
+Priority: optional
+Section: misc
+
+Package: half-done
+Status: install ok half-configured
+Architecture: amd64
+Version: 0.9-1
+Description: unpacked and not yet configured, its files are on disk
+
+Package: libexample1
+Status: install ok installed
+Architecture: amd64
+Multi-Arch: same
+Source: example
+Version: 2.0-2
+
+Package: libexample1
+Status: install ok installed
+Architecture: i386
+Multi-Arch: same
+Source: example
+Version: 2.0-1
+

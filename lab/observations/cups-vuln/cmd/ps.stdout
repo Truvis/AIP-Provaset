@@ -1,0 +1,5 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     lab-entrypoint  /bin/sh /usr/local/sbin/lab-entrypoint
+      9       1 root     cupsd           /usr/sbin/cupsd -C /etc/cups/cupsd.conf -s /etc/cups/cups-files.conf
+     10       1 root     cups-browsed    /usr/sbin/cups-browsed
+    202       0 root     ps              ps -e -o pid,ppid,user,comm,args

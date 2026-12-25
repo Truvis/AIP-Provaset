@@ -1,0 +1,203 @@
+# Rebuild and sign the content index after reviewed detections reach the
+# default branch, and offer the result as a pull request.
+#
+# Flow:
+#   1. A person merges a detection change into the default branch.
+#   2. This workflow lints the content, rebuilds content/index.json, signs it
+#      with the key in the VFORGE_SIGNING_KEY secret and checks the result
+#      with the scanner against the public keys in content/keys.
+#   3. It pushes the two files to the branch content-release/next and opens
+#      a pull request, or updates the one that is already open.
+#   4. A person merges that pull request. Scanners pick the release up at
+#      their next pull.
+#
+# Started by hand it does the same. Use that to refresh the expiry when no
+# detection changed, and to revoke a detection (the "revoke" input).
+#
+# Guards against a loop:
+#   - The trigger watches content/detections/** only. The release pull
+#     request changes content/index.json and content/index.json.sig, which
+#     are outside that path, so merging it does not start this workflow.
+#   - A step fails the run if the release changed any other file.
+#   - The job runs on the default branch only and never for a push made by
+#     the Actions bot.
+#   - Runs are serialised, and there is one rolling release branch.
+#
+# Setup (docs/RUNBOOK.md): the VFORGE_SIGNING_KEY secret, the matching public
+# key committed as content/keys/<key id>.json, and the repository setting
+# that lets Actions create pull requests. Store the secret on the
+# "content-release" environment and give that environment required
+# reviewers, so a person approves each use of the key.
+name: content-release
+
+on:
+  push:
+    paths:
+      - "content/detections/**"
+  workflow_dispatch:
+    inputs:
+      revoke:
+        description: "Detection ids to revoke, separated by spaces (see docs/RUNBOOK.md section 5)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: content-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Sign the index and open a pull request
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: content-release
+    permissions:
+      contents: write        # push the release branch
+      pull-requests: write   # open the pull request
+    env:
+      RELEASE_BRANCH: content-release/next
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v6.0.1
+        with:
+          # The token stays in the checkout because the last step pushes.
+          persist-credentials: true
+
+      - name: Check that a signing key is configured
+        id: key
+        env:
+          VFORGE_SIGNING_KEY: ${{ secrets.VFORGE_SIGNING_KEY }}
+        run: |
+          if [ -n "$VFORGE_SIGNING_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::VFORGE_SIGNING_KEY is not set. Nothing was signed. See docs/RUNBOOK.md."
+          fi
+
+      # The input reaches the shell through the environment and is checked
+      # before use. It is never pasted into a script.
+      - name: Check the revoke input
+        id: revoke
+        if: steps.key.outputs.present == 'true'
+        env:
+          IN_REVOKE: ${{ inputs.revoke }}
+        run: |
+          set -f
+          ids=""
+          for id in $IN_REVOKE; do
+            if ! printf '%s' "$id" | grep -Eq '^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$'; then
+              echo "::error::not a detection id: rejected"; exit 1
+            fi
+            ids="$ids $id"
+          done
+          echo "ids=${ids# }" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v6.1.0
+        if: steps.key.outputs.present == 'true'
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-python@v6.1.0
+        if: steps.key.outputs.present == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Install the pipeline
+        if: steps.key.outputs.present == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ./pipeline
+
+      # Nothing is signed unless every detection passes the scanner's lint
+      # and its own embedded tests. The release stage runs the same checks
+      # again and refuses to go on without the scanner binary.
+      - name: Lint every detection
+        if: steps.key.outputs.present == 'true'
+        run: make lint-content
+
+      # The only step that sees the key.
+      - name: Rebuild and sign the index
+        if: steps.key.outputs.present == 'true'
+        env:
+          VFORGE_SIGNING_KEY: ${{ secrets.VFORGE_SIGNING_KEY }}
+          REVOKE_IDS: ${{ steps.revoke.outputs.ids }}
+        run: make content-release REVOKE="$REVOKE_IDS"
+
+      - name: Refuse a release that changed anything but the index
+        if: steps.key.outputs.present == 'true'
+        run: |
+          # The release stage writes the public key of the signing key to
+          # content/keys when it is not there. In CI that means the key in
+          # the secret was never reviewed: stop.
+          keys="$(git status --porcelain --untracked-files=all -- content/keys)"
+          if [ -n "$keys" ]; then
+            echo "::error::the public key of the signing key is not committed in content/keys. Add it by pull request first (docs/RUNBOOK.md section 2.2)."
+            exit 1
+          fi
+          # Tracked files anywhere, and new files under content/. Build output
+          # elsewhere (bin/, Python metadata) is not part of the release.
+          changed="$(git status --porcelain --untracked-files=no | grep -v -E '^.. content/index\.json(\.sig)?$' || true)"
+          added="$(git status --porcelain --untracked-files=all -- content | grep -E '^\?\? ' | grep -v -E '^\?\? content/index\.json(\.sig)?$' || true)"
+          if [ -n "$changed$added" ]; then
+            echo "::error::the release step changed files other than content/index.json and content/index.json.sig"
+            printf '%s\n' "$changed" "$added"
+            exit 1
+          fi
+
+      # content/keys now holds committed keys only, so this is a real check:
+      # it fails when the signature does not verify against a reviewed key,
+      # or when any entry does not match its hash.
+      - name: Verify the new index with the scanner
+        if: steps.key.outputs.present == 'true'
+        run: |
+          bin/vscan content pull --source content --trust content/keys --state "$RUNNER_TEMP/vscan-state"
+          bin/vscan content status --state "$RUNNER_TEMP/vscan-state"
+
+      - name: Push the release branch and open the pull request
+        if: steps.key.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain -- content/index.json content/index.json.sig)" ]; then
+            echo "The index is unchanged. Nothing to release."
+            exit 0
+          fi
+          version="$(python -c 'import json; print(json.load(open("content/index.json"))["content_version"])')"
+          case "$version" in
+            ''|*[!0-9]*) echo "::error::content_version is not a number"; exit 1 ;;
+          esac
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$RELEASE_BRANCH"
+          git add content/index.json content/index.json.sig
+          git commit -m "content: release index version $version"
+          git push --force origin "$RELEASE_BRANCH"
+
+          open="$(gh pr list --head "$RELEASE_BRANCH" --base "$DEFAULT_BRANCH" --state open --json number --jq 'length')"
+          if [ "$open" = "0" ]; then
+            {
+              echo "Signed content index, version $version, built from $GITHUB_SHA."
+              echo
+              echo "This pull request changes content/index.json and content/index.json.sig only."
+              echo "Scanners accept the new content at their next pull after it is merged."
+              echo
+              echo "Before merging:"
+              echo "- The detections named in the index are the ones that were reviewed."
+              echo "- No entry disappeared and no id was revoked unless that was intended."
+              echo
+              echo "Do not edit either file by hand. The signature covers the exact bytes of the index."
+            } > "$RUNNER_TEMP/pr-body.md"
+            gh pr create --base "$DEFAULT_BRANCH" --head "$RELEASE_BRANCH" \
+              --title "content: release index" \
+              --body-file "$RUNNER_TEMP/pr-body.md"
+          else
+            echo "A release pull request is already open. It now holds version $version."
+          fi

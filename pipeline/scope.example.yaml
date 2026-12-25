@@ -1,0 +1,51 @@
+# Example scope file for vforge. Copy it, edit it and pass it with --scope.
+# It starts as a copy of the built-in default (vforge/data/default_scope.yaml).
+#
+# packages: source package names as the distribution feeds spell them.
+#   match     words a CVE record or a KEV entry may use for the software
+#   binaries  a binary package to use in generated tests
+# products: products the scanner has a version command for.
+# alpine_releases: Alpine releases whose secdb files are read. Keep this
+#   list on the releases Alpine still supports.
+packages:
+  - name: openssh
+    match: [openssh]
+    binaries: [openssh-server]
+  - name: nginx
+    match: [nginx]
+    binaries: [nginx]
+  - name: cups-filters
+    match: [cups-filters, cups-browsed]
+    binaries: [cups-browsed]
+  - name: cups-browsed
+    match: [cups-browsed]
+    binaries: [cups-browsed]
+  - name: sudo
+    match: [sudo]
+    binaries: [sudo]
+  - name: glibc
+    match: [glibc]
+    binaries: [libc6]
+  - name: apache2
+    match: [apache http server, httpd]
+    binaries: [apache2]
+  - name: httpd
+    match: [apache http server, httpd]
+    binaries: [httpd]
+  - name: openssl
+    match: [openssl]
+    binaries: [openssl]
+products:
+  - name: nginx
+    match: [nginx]
+  - name: openssh
+    match: [openssh]
+  - name: httpd
+    match: [apache http server, httpd]
+alpine_releases: ["3.22", "3.23", "3.24", "3.25"]
+advisory_hosts: []
+# Vendor bulletins that no structured record links to, by CVE id. The host
+# must be on the advisory allowlist or in advisory_hosts above.
+extra_advisories:
+  CVE-2024-47176:
+    - https://access.redhat.com/security/vulnerabilities/RHSB-2024-002

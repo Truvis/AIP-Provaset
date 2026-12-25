@@ -1,0 +1,114 @@
+Publication date
+
+26 September 2024
+
+Overview
+
+cups-filters could be made to run programs if it received specially crafted
+network traffic.
+
+Releases
+
+22.04 LTS
+
+20.04 LTS
+
+Open side navigation
+
+Close side navigation
+
+Packages
+
+Details
+
+Update instructions
+
+References
+
+Related notices
+
+Packages
+
+cups-filters - OpenPrinting CUPS Filters
+
+Details
+
+Simone Margaritelli discovered that the cups-filters cups-browsed component
+
+could be used to create arbitrary printers from outside the local network.
+
+In combination with issues in other printing components, a remote attacker
+
+could possibly use this issue to connect to a system, created manipulated
+
+PPD files, and execute arbitrary code when a printer is used. This update
+
+disables support for the legacy CUPS printer discovery protocol.
+
+(CVE-2024-47176)
+
+Simone Margaritelli discovered that cups-filters incorrectly sanitized IPP
+
+data when creating PPD files. A remote attacker could possibly use this
+
+issue to manipulate PPD files and execute arbitrary code when a printer is
+
+used. (CVE-2024-47076)
+
+Simone Margaritelli discovered that the cups-filters cups-browsed component
+
+could be used to create arbitrary printers from outside the local network.
+
+In combination with issues in other printing components, a remote attacker
+
+could possibly use this issue to connect to a system, created manipulated
+
+PPD files, and execute arbitrary code when a printer is used. This update
+
+disables support for the legacy CUPS printer discovery protocol.
+
+(CVE-2024-47176)
+
+Simone Margaritelli discovered that cups-filters incorrectly sanitized IPP
+
+data when creating PPD files. A remote attacker could possibly use this
+
+issue to manipulate PPD files and execute arbitrary code when a printer is
+
+used. (CVE-2024-47076)
+
+Update instructions
+
+In general, a standard system update will make all the necessary changes.
+
+Learn more about how to get the fixes.
+
+The problem can be corrected by updating your system to the following package versions:
+
+Ubuntu Release
+
+Package Version
+
+22.04
+
+LTS jammy
+
+cups-browsed –
+
+1.28.15-0ubuntu1.3
+
+cups-filters –
+
+1.28.15-0ubuntu1.3
+
+20.04
+
+LTS focal
+
+cups-browsed –
+
+1.27.4-1ubuntu0.3
+
+cups-filters –
+
+1.27.4-1ubuntu0.3

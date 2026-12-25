@@ -1,0 +1,20 @@
+How to address CVE-2024-6387
+
+Upgrading the openssh-server package is sufficient, as this will restart the daemon process, as well:
+
+sudo apt update && sudo apt install openssh-server
+
+Users of Ubuntu Pro can also use the pro fix command:
+
+sudo pro fix CVE-2024-6387
+
+It should be noted that all Ubuntu releases from 16.04 LTS onwards enable the unattended-upgrades service which automatically checks for, and installs, any unapplied security updates every 24 hours. As such, this update was automatically rolled out within 24 hours of the updates being released at the CRD.
+
+Mitigation
+
+As the problematic code is only reached when the LoginGraceTime signal-based timer fires, this vulnerability can be eliminated by setting this configuration option to 0 (indefinite). However, please note that this leaves sshd vulnerable to a denial of service attack instead, through the exhaustion of all MaxStartups connections; therefore, the recommendation is to upgrade to the patched version.
+
+If you wish to continue with this mitigation, you can issue the following commands:
+
+echo "LoginGraceTime 0" | sudo tee /etc/ssh/sshd_config.d/cve-2024-6387.conf
+sudo systemctl reload ssh.service

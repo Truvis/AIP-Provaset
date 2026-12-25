@@ -2,17 +2,35 @@
 // (docs/SPEC.md section 6) and holds their safe-check lint.
 //
 // A probe sends one GET, HEAD or OPTIONS request with no body, reads one
-// response header, matches it against an RE2 expression and optionally
-// compares a captured version with an affected range. A match yields a
-// finding with verdict potential and confidence remote_banner. A probe can
-// add a finding or raise one. It can never clear or lower one.
+// response header, matches it against an anchored RE2 expression and
+// optionally compares a captured version with an affected range. A match
+// yields a finding with verdict potential and confidence remote_banner. A
+// probe can add a finding or raise one. It can never clear or lower one.
 //
-// Safety rules the package enforces at run time as well as in Lint:
-// methods GET, HEAD and OPTIONS only, no request body, at most 3 requests
-// per detection, redirects are not followed to another host, the response
-// body is not needed and is read with a small cap, and every request has a
-// timeout. Nothing here sends a payload, authenticates or tries to evade
-// anything.
+// Safety rules. Lint checks the ones that content controls and Run refuses a
+// detection that fails Lint before it sends anything. Run enforces the rest
+// itself:
+//
+//   - methods GET, HEAD and OPTIONS only, no request body, no content
+//     supplied request headers;
+//   - at most 3 probes per detection, sent one after the other;
+//   - one request at a time per target host across all concurrent Run calls
+//     in this process;
+//   - a fixed User-Agent that names the scanner;
+//   - a timeout on every probe, redirects included;
+//   - redirects are followed only to the same scheme, host and port, and at
+//     most 3 per probe. A redirect that is not followed is not an error: the
+//     redirect response came from the target and is fingerprinted itself;
+//   - response headers are capped at MaxHeaderBytes by the built-in client,
+//     at most MaxBodyBytes of the body are read and discarded, and only the
+//     first MaxMatchLen bytes of a header value reach the regex;
+//   - TLS certificates are verified unless Options.InsecureTLS is set, which
+//     is a lab option and is recorded on every finding it produced.
+//
+// Nothing here sends a payload, authenticates or tries to evade anything.
+//
+// Response text is hostile input. It is matched, cut to MaxEvidenceLen and
+// stripped of non-printable characters before it reaches a finding.
 //
 // probe imports model and nothing else from vscan. The version comparator is
 // injected.
@@ -20,8 +38,11 @@ package probe
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"vscan/internal/model"
@@ -34,6 +55,52 @@ const (
 	MaxQueryLen           = 100
 )
 
+// Limits the SPEC leaves to the engine.
+const (
+	// MaxRegexLen is the longest match expression in characters. The
+	// detection schema has the same limit.
+	MaxRegexLen = 500
+	// MaxRegexProg is the largest compiled match program in instructions.
+	// It bounds the work one match can cost whatever the expression says.
+	MaxRegexProg = 1000
+	// MaxRedirects is the number of same-origin redirects followed per probe.
+	MaxRedirects = 3
+	// MaxHeaderBytes caps the response header block read by the built-in
+	// client.
+	MaxHeaderBytes = 64 << 10
+	// MaxBodyBytes caps how much of a response body is read. The body is
+	// discarded: version 0.1 matches headers only.
+	MaxBodyBytes = 64 << 10
+	// MaxMatchLen is how many bytes of one header value are handed to the
+	// regex.
+	MaxMatchLen = 1024
+	// MaxEvidenceLen is how many characters of a matched header value are
+	// kept as evidence.
+	MaxEvidenceLen = 200
+	// MaxVersionLen is the longest captured version that is compared.
+	MaxVersionLen = 128
+	// DefaultTimeout bounds one probe when Options.Timeout is zero.
+	DefaultTimeout = 10 * time.Second
+)
+
+// Errors returned by Run, wrapped. Test with errors.Is.
+var (
+	// ErrUnsafe: the detection's probes fail Lint. Nothing was sent.
+	ErrUnsafe = errors.New("probes fail the safe-check lint")
+	// ErrTarget: the base URL is not "http://host[:port]" or
+	// "https://host[:port]". Nothing was sent.
+	ErrTarget = errors.New("invalid probe target")
+	// ErrOptions: the options cannot be used. Nothing was sent.
+	ErrOptions = errors.New("invalid probe options")
+	// ErrUnreachable: the target did not give a usable answer to a probe:
+	// connection refused, timeout, TLS failure or a malformed response. The
+	// cause is wrapped too. A caller can stop probing that target.
+	ErrUnreachable = errors.New("target did not answer the probe")
+	// ErrInconclusive: a header matched but the captured version could not
+	// be compared with the affected range, so the probe could not decide.
+	ErrInconclusive = errors.New("probe matched but the version could not be compared")
+)
+
 // Issue is a lint finding.
 type Issue = model.Issue
 
@@ -42,43 +109,129 @@ type Options struct {
 	// Compare compares a fingerprinted version with the affected range.
 	// Required when a probe has an "affected" block. Pass vercmp.Compare.
 	Compare model.CompareFunc
-	// HTTPClient sends the requests. Nil means a client with Timeout that
-	// does not follow redirects to another host.
+	// HTTPClient sends the requests. Nil means a built-in client that
+	// connects directly (no proxy from the environment), verifies TLS,
+	// keeps no connections alive and caps the response headers. A client
+	// passed here is copied and the redirect rule of this package is put in
+	// front of its own CheckRedirect.
 	HTTPClient *http.Client
-	// Timeout bounds each request. Zero means 10 seconds.
+	// Timeout bounds one probe, redirects included. Zero means 10 seconds.
 	Timeout time.Duration
 	// UserAgent identifies the scanner. Empty means "vscan/<engine version>".
 	UserAgent string
+	// InsecureTLS turns TLS certificate verification off in the built-in
+	// client. It exists for labs with self-signed certificates. Every
+	// finding it produced says so in its notes. It cannot be combined with
+	// HTTPClient: configure that client's transport instead.
+	InsecureTLS bool
+	// Warn receives one line when InsecureTLS is in effect. Nil is silent.
+	Warn io.Writer
 }
 
 // Run sends the probes of one detection to baseURL ("http://host[:port]" or
-// "https://host[:port]") and returns one finding per probe that matched.
+// "https://host[:port]") and returns the result: no finding, or exactly one
+// finding with verdict potential that carries the evidence of every probe
+// that matched (the header name, the matched value cut to MaxEvidenceLen,
+// the status, the URL and the captured version).
 //
 // A probe whose "affected" range does not contain the fingerprinted version
-// yields no finding. It does not yield not_affected: a banner cannot clear
+// yields nothing. It does not yield not_affected: a banner cannot clear
 // anything. A detection without probes yields an empty result.
 //
-// Run refuses a detection whose probes fail Lint and returns an error
-// without sending anything. An error is also returned when the target
-// cannot be reached. Findings from probes that completed are still returned.
+// Run refuses a detection whose probes fail Lint and returns an error that
+// wraps ErrUnsafe without sending anything. An error is also returned when
+// the target does not answer (ErrUnreachable, and the later probes of the
+// detection are not sent) and when a header matched but its version could
+// not be compared (ErrInconclusive). The finding from probes that completed
+// is still returned next to the error, so check both results.
 func Run(ctx context.Context, baseURL string, det *model.Detection, opts Options) ([]model.Finding, error) {
-	return nil, fmt.Errorf("probe.Run: %w", model.ErrNotImplemented)
+	if det == nil {
+		return nil, fmt.Errorf("probe.Run: %w: nil detection", ErrOptions)
+	}
+	if len(det.Probes) == 0 {
+		return []model.Finding{}, nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if issues := Lint(det); model.HasErrors(issues) {
+		return nil, fmt.Errorf("probe.Run: %s: %w: %s", det.ID, ErrUnsafe, summarize(issues))
+	}
+	plans, err := compile(det.Probes)
+	if err != nil {
+		return nil, fmt.Errorf("probe.Run: %s: %w: %v", det.ID, ErrUnsafe, err)
+	}
+	for _, pl := range plans {
+		if pl.probe.Affected != nil && opts.Compare == nil {
+			return nil, fmt.Errorf("probe.Run: %s: %w: probe %s has an affected range and no comparator was given",
+				det.ID, ErrOptions, pl.probe.ID)
+		}
+	}
+	base, err := parseBase(baseURL)
+	if err != nil {
+		return nil, fmt.Errorf("probe.Run: %w", err)
+	}
+	r, err := newRunner(base, opts)
+	if err != nil {
+		return nil, fmt.Errorf("probe.Run: %w", err)
+	}
+	defer r.close()
+
+	release, err := acquire(ctx, strings.ToLower(base.Hostname()))
+	if err != nil {
+		return nil, fmt.Errorf("probe.Run: %s: waiting for %s: %w", det.ID, base.Host, err)
+	}
+	defer release()
+
+	var (
+		hits []hit
+		errs []error
+	)
+	for _, pl := range plans {
+		resp, err := r.send(ctx, pl)
+		if err != nil {
+			// The target did not answer. Sending the remaining probes would
+			// only repeat the failure against a host that may be struggling.
+			errs = append(errs, fmt.Errorf("probe %s: %w", pl.probe.ID, err))
+			break
+		}
+		h, err := r.match(pl, resp)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("probe %s: %w", pl.probe.ID, err))
+			continue
+		}
+		if h != nil {
+			hits = append(hits, *h)
+		}
+	}
+
+	findings := []model.Finding{}
+	if len(hits) > 0 {
+		findings = append(findings, r.finding(det, hits))
+	}
+	if len(errs) > 0 {
+		return findings, fmt.Errorf("probe.Run: %s on %s: %w", det.ID, base.Host, errors.Join(errs...))
+	}
+	return findings, nil
 }
 
-// Lint applies the safe-check rules to a detection's probes: method GET,
-// HEAD or OPTIONS, no request body, path at most 200 characters with no
-// "..", no percent-encoded dots or slashes and no query longer than 100
-// characters, at most 3 probes, a regex that compiles as RE2 with the
-// version group it names, protocol "http" and result "potential". Every
-// violation is an error with code model.IssueProbeUnsafe.
-func Lint(det *model.Detection) []Issue {
-	if det == nil || len(det.Probes) == 0 {
-		return nil
+// summarize renders the first lint errors for an error message.
+func summarize(issues []Issue) string {
+	const show = 3
+	var parts []string
+	n := 0
+	for _, i := range issues {
+		if i.Severity != model.SeverityError {
+			continue
+		}
+		n++
+		if len(parts) < show {
+			parts = append(parts, i.Path+": "+i.Message)
+		}
 	}
-	return []Issue{{
-		Severity: model.SeverityError,
-		Code:     "not_implemented",
-		Path:     "/probes",
-		Message:  "probe.Lint: " + model.ErrNotImplemented.Error(),
-	}}
+	s := strings.Join(parts, "; ")
+	if n > show {
+		s += fmt.Sprintf("; and %d more", n-show)
+	}
+	return s
 }

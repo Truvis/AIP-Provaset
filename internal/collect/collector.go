@@ -1,0 +1,436 @@
+package collect
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"sort"
+	"strings"
+	"time"
+
+	"vscan/internal/model"
+)
+
+// Reasons used for facts that an offline target cannot have.
+const (
+	reasonOfflineRuntime = "offline rootfs: no runtime state"
+	reasonOfflineCommand = "offline rootfs: version command cannot run"
+)
+
+// Limits that keep one hostile or broken target from exhausting the scanner.
+const (
+	// maxGlobMatches caps the files one include pattern may expand to.
+	maxGlobMatches = 1024
+	// maxReasonLen keeps reasons well inside the schema limit of 500.
+	maxReasonLen = 300
+)
+
+// Package database caps. They are variables so that tests can lower them.
+var (
+	// maxPkgDBBytes caps a text package database (dpkg status, apk
+	// installed) and the output of "rpm -qa".
+	maxPkgDBBytes int64 = 64 << 20
+	// maxRPMDBBytes caps a binary rpm database copied for go-rpmdb.
+	maxRPMDBBytes int64 = 512 << 20
+)
+
+// errDenied marks a file the deny list forbids, by its own name or by the
+// name a symbolic link resolves to.
+var errDenied = errors.New("path is on the deny list")
+
+// errLinkLeaves marks a requested path whose symbolic link leads outside the
+// directories a request may read.
+var errLinkLeaves = errors.New("symbolic link leads outside the allowed paths")
+
+// now is replaced in tests.
+var now = func() time.Time { return time.Now().UTC() }
+
+// collector is the state of one Collect call.
+type collector struct {
+	t     Transport
+	live  bool
+	facts *model.Facts
+
+	// procs caches the process list, which is read once per collection.
+	procs     *procSnapshot
+	procsErr  string
+	procsDone bool
+}
+
+// Collect gathers os and pkg, which are always collected, and every
+// requested fact. Requests are de-duplicated by FactRequest.ID. Each request
+// is checked with ValidateRequest first, and an invalid request is an
+// error: nothing is collected for a set that contains one.
+//
+// A fact that cannot be collected is listed in Facts.Unknown under its
+// canonical path with a reason, and collection goes on. Two kv requests for
+// one path with different formats make that path unknown. The returned
+// document has Target filled in and is normalised (Facts.Normalize).
+//
+// The error is for failures that leave nothing to report: an invalid
+// request, a missing transport or a cancelled context.
+func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error) {
+	for _, r := range reqs {
+		if err := ValidateRequest(r); err != nil {
+			return nil, err
+		}
+	}
+	if t == nil {
+		return nil, errors.New("collect.Collect: no transport")
+	}
+	if err := ctxErr(ctx); err != nil {
+		return nil, fmt.Errorf("collect.Collect: %w", err)
+	}
+	kind := t.Kind()
+	switch kind {
+	case model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker:
+	default:
+		return nil, fmt.Errorf("collect.Collect: transport kind %q is not one this package knows", printable(kind, 32))
+	}
+
+	unique, kvConflict := dedupeRequests(reqs)
+
+	id := printable(t.ID(), 256)
+	if id == "" {
+		id = kind
+	}
+	c := &collector{
+		t:    t,
+		live: t.Live(),
+		facts: &model.Facts{
+			Target: &model.TargetInfo{ID: id, Transport: kind, CollectedAt: now().Truncate(time.Second)},
+		},
+	}
+
+	c.collectOS(ctx)
+	c.collectPkg(ctx)
+	for _, r := range unique {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("collect.Collect: %w", err)
+		}
+		if r.Fact == model.FactKV && kvConflict[r.Path] {
+			c.unknown(model.UnknownKV(r.Path), "requested with both the space and the equals format: the fact is keyed by path alone")
+			continue
+		}
+		if err := c.collectOne(ctx, r); err != nil {
+			return nil, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("collect.Collect: %w", err)
+	}
+	c.facts.Normalize()
+	return c.facts, nil
+}
+
+// dedupeRequests keeps the first request of each ID, in order, and reports
+// the kv paths that were requested with more than one format.
+func dedupeRequests(reqs []model.FactRequest) ([]model.FactRequest, map[string]bool) {
+	seen := map[string]model.FactRequest{}
+	conflict := map[string]bool{}
+	var unique []model.FactRequest
+	for _, r := range reqs {
+		id := r.ID()
+		if first, ok := seen[id]; ok {
+			if r.Fact == model.FactKV && first.Format != r.Format {
+				conflict[r.Path] = true
+			}
+			continue
+		}
+		seen[id] = r
+		unique = append(unique, r)
+	}
+	return unique, conflict
+}
+
+// collectOne serves one request. Every collector validates its request
+// again before using a parameter, so that no code path reaches a transport
+// with an unchecked name, key or path. The error is only for a request that
+// fails that check.
+func (c *collector) collectOne(ctx context.Context, r model.FactRequest) error {
+	if err := ValidateRequest(r); err != nil {
+		return err
+	}
+	switch r.Fact {
+	case model.FactUnit:
+		return c.collectUnit(ctx, r)
+	case model.FactListeners:
+		return c.collectListeners(ctx, r)
+	case model.FactSSHD:
+		return c.collectSSHD(ctx, r)
+	case model.FactNginx:
+		return c.collectNginx(ctx, r)
+	case model.FactKV:
+		return c.collectKV(ctx, r)
+	case model.FactFile:
+		return c.collectFile(ctx, r)
+	case model.FactSysctl:
+		return c.collectSysctl(ctx, r)
+	case model.FactProc:
+		return c.collectProc(ctx, r)
+	case model.FactProduct:
+		return c.collectProduct(ctx, r)
+	}
+	return fmt.Errorf("invalid fact request: fact %q has no collector", r.Fact)
+}
+
+// recheck is the validation every collector runs on its own request. want is
+// the fact the collector serves.
+func recheck(r model.FactRequest, want string) error {
+	if r.Fact != want {
+		return fmt.Errorf("invalid fact request: collector for %q was given %q", want, r.Fact)
+	}
+	return ValidateRequest(r)
+}
+
+// unknown records a fact that could not be collected.
+func (c *collector) unknown(path, reason string) {
+	reason = printable(reason, maxReasonLen)
+	if reason == "" {
+		reason = "not collected"
+	}
+	c.facts.AddUnknown(path, reason)
+}
+
+// why turns a transport error into a short reason: the cause, with the path
+// when the error names one. The text never carries file content.
+func why(err error) string {
+	reason := cause(err)
+	var pe *fs.PathError
+	if errors.As(err, &pe) && strings.HasPrefix(pe.Path, "/") && !strings.Contains(reason, pe.Path) {
+		return pe.Path + ": " + reason
+	}
+	return reason
+}
+
+// reasonAt is why with the path p in front, unless the reason already starts
+// with it.
+func reasonAt(p string, err error) string {
+	reason := why(err)
+	if strings.HasPrefix(reason, p+": ") {
+		return reason
+	}
+	return p + ": " + reason
+}
+
+// cause names the kind of failure.
+func cause(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, ErrOffline):
+		return "offline rootfs: no commands can run"
+	case errors.Is(err, ErrCommandNotFound):
+		return "the command is not installed on the target"
+	case errors.Is(err, ErrTooLarge):
+		return "the source is larger than the size cap"
+	case errors.Is(err, errDenied):
+		return "the file is on the deny list"
+	case errors.Is(err, errLinkLeaves):
+		return "a symbolic link leads outside the allowed paths"
+	case errors.Is(err, errSymlinkLoop):
+		return "too many levels of symbolic links"
+	case errors.Is(err, errNotRegular):
+		return "not a regular file"
+	case errors.Is(err, fs.ErrPermission):
+		return "permission denied"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timed out"
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case isNotExist(err):
+		return "does not exist"
+	case errors.Is(err, errInvalidArgv):
+		return "a name or path has characters that cannot be passed to the target safely"
+	}
+	return printable(err.Error(), 200)
+}
+
+// commands is the closed set of programs collectors may run. Transports use
+// a few more for file access (stat, head, find, readlink), which never pass
+// through here.
+var commands = map[string]bool{
+	"systemctl":  true,
+	"rc-service": true,
+	"ss":         true,
+	"sshd":       true,
+	"nginx":      true,
+	"httpd":      true,
+	"apache2":    true,
+	"rpm":        true,
+	"ps":         true,
+	// Fixed install locations of source builds, tried when the name is not
+	// in the command path.
+	"/usr/local/nginx/sbin/nginx":  true,
+	"/usr/local/apache2/bin/httpd": true,
+}
+
+// run executes one of the fixed commands. argv is assembled inside this
+// package. Parameters from content reach it only after validation and only
+// as separate arguments.
+func (c *collector) run(ctx context.Context, argv ...string) (*CommandResult, error) {
+	if len(argv) == 0 || !commands[argv[0]] {
+		return nil, fmt.Errorf("%w: command is not in the collector's list", errInvalidArgv)
+	}
+	if err := validateArgv(argv); err != nil {
+		return nil, err
+	}
+	if !c.live {
+		return nil, ErrOffline
+	}
+	return c.t.Run(ctx, argv, DefaultCommandTimeout)
+}
+
+// runBig is run with a larger output cap, for package lists.
+func (c *collector) runBig(ctx context.Context, maxOut int64, argv ...string) (*CommandResult, error) {
+	if cr, ok := c.t.(cappedRunner); ok && c.live && len(argv) > 0 && commands[argv[0]] {
+		if err := validateArgv(argv); err != nil {
+			return nil, err
+		}
+		return cr.runCapped(ctx, argv, maxOut)
+	}
+	return c.run(ctx, argv...)
+}
+
+// readFile reads a file that a collector chose itself: a fixed path, or a
+// path named by the target's own configuration (an Include line). The deny
+// list applies to the path as written and to the path it resolves to.
+func (c *collector) readFile(ctx context.Context, p string, maxBytes int64) ([]byte, error) {
+	if err := checkTargetPath(p); err != nil {
+		return nil, err
+	}
+	p = cleanAbs(p)
+	if model.DeniedPath(p) {
+		return nil, fmt.Errorf("%s: %w", p, errDenied)
+	}
+	resolved, err := resolveVia(ctx, c.t, p)
+	if err != nil {
+		return nil, err
+	}
+	if model.DeniedPath(resolved) {
+		return nil, fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
+	}
+	return c.t.ReadFile(ctx, resolved, maxBytes)
+}
+
+// linkDestinations are directories a requested path may resolve into in
+// addition to the allowlist itself. Distributions keep vendor defaults
+// under /usr and generated configuration under /run, and link to both from
+// /etc.
+var linkDestinations = []string{"/usr/share/", "/usr/lib/", "/usr/etc/", "/lib/", "/run/"}
+
+// linkDenied are directories under linkDestinations that hold secrets.
+var linkDenied = []string{"/run/secrets/", "/run/credentials/", "/run/keys/"}
+
+// resolveRequested maps a path from a kv or file request to the real file
+// it names. The request path is validated again. The resolved path must not
+// be on the deny list and must stay inside the allowlist or one of
+// linkDestinations, so a link under /etc cannot be used to read a file the
+// allowlist would never grant.
+func (c *collector) resolveRequested(ctx context.Context, p string) (string, error) {
+	if err := model.ValidatePath(p); err != nil {
+		return "", fmt.Errorf("invalid fact request: %w", err)
+	}
+	resolved, err := resolveVia(ctx, c.t, p)
+	if err != nil {
+		return "", err
+	}
+	if resolved == p {
+		return resolved, nil
+	}
+	if model.DeniedPath(resolved) {
+		return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
+	}
+	for _, d := range linkDenied {
+		if strings.HasPrefix(resolved, d) {
+			return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
+		}
+	}
+	for _, prefix := range append(model.AllowedPathPrefixes(), linkDestinations...) {
+		if strings.HasPrefix(resolved, prefix) && len(resolved) > len(prefix) {
+			return resolved, nil
+		}
+	}
+	return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
+}
+
+// exists reports whether a path is there. The error is set when the answer
+// could not be obtained (permission, timeout). A path that is not there is
+// not an error.
+func (c *collector) exists(ctx context.Context, p string) (found, isDir bool, err error) {
+	fi, err := c.t.Stat(ctx, p)
+	switch {
+	case err == nil:
+		return true, fi.IsDir, nil
+	case isNotExist(err):
+		return false, false, nil
+	}
+	return false, false, fmt.Errorf("%s: %w", p, err)
+}
+
+func hasGlobMeta(s string) bool { return strings.ContainsAny(s, "*?[") }
+
+// glob expands an absolute pattern with *, ? and [...] in any component,
+// using ReadDir. Names that start with a dot match only a component that
+// starts with a dot, as in glob(3). The result is sorted. A directory that
+// does not exist matches nothing. A directory that cannot be listed is an
+// error, because the result would be partial.
+func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) {
+	if err := checkTargetPath(pattern); err != nil {
+		return nil, err
+	}
+	dirs := []string{"/"}
+	for _, seg := range splitPath(pattern) {
+		if seg == ".." {
+			return nil, fmt.Errorf("pattern %q contains \"..\"", printable(pattern, 120))
+		}
+		var next []string
+		if !hasGlobMeta(seg) {
+			for _, d := range dirs {
+				next = append(next, path.Join(d, seg))
+			}
+			dirs = next
+			continue
+		}
+		if _, err := path.Match(seg, ""); err != nil {
+			return nil, fmt.Errorf("pattern %q: %w", printable(pattern, 120), err)
+		}
+		for _, d := range dirs {
+			entries, err := c.t.ReadDir(ctx, d)
+			if err != nil {
+				if isNotExist(err) {
+					continue
+				}
+				return nil, fmt.Errorf("%s: %w", d, err)
+			}
+			for _, e := range entries {
+				if strings.HasPrefix(e.Name, ".") && !strings.HasPrefix(seg, ".") {
+					continue
+				}
+				if ok, _ := path.Match(seg, e.Name); ok {
+					next = append(next, path.Join(d, e.Name))
+				}
+			}
+			if len(next) > maxGlobMatches {
+				return nil, fmt.Errorf("pattern %q matches more than %d paths", printable(pattern, 120), maxGlobMatches)
+			}
+		}
+		dirs = next
+	}
+	// Components after the last wildcard were appended unseen. Keep what is
+	// there.
+	var out []string
+	for _, d := range dirs {
+		found, _, err := c.exists(ctx, d)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			out = append(out, d)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}

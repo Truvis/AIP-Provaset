@@ -1,0 +1,90 @@
+# vscan as a long-running service: pull signed content on an interval, scan the
+# configured targets on a schedule, write a report after each round.
+#
+#   make docker                               # build the image as vscan:dev
+#   cp examples/vscan.yaml /etc/vscan/vscan.yaml   # then edit source and targets
+#   VSCAN_CONFIG=/etc/vscan/vscan.yaml docker compose up -d
+#   docker compose logs -f scanner
+#   docker compose cp scanner:/data/reports ./reports
+#
+# Variables (all optional):
+#   VSCAN_IMAGE          image to run, default vscan:dev
+#   VSCAN_CONFIG         configuration file, default ./examples/vscan.yaml
+#   VSCAN_TRUST_DIR      directory of trusted public keys, default ./content/keys
+#   VSCAN_CONTENT_TOKEN  bearer token for a private content source. Passed
+#                        through from the environment, never written here.
+#
+# The examples in examples/host-rootfs and examples/ssh show the extra mounts
+# a rootfs: target and an ssh:// target need.
+
+name: vscan
+
+services:
+  scanner:
+    image: ${VSCAN_IMAGE:-vscan:dev}
+    build:
+      context: .
+    command: ["run", "--config", "/config/vscan.yaml"]
+    restart: unless-stopped
+
+    # The image runs as uid 65532 and needs no privilege. Keep it that way.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+
+    environment:
+      # Listed by name only: the value comes from the caller's environment
+      # and stays unset in the container when it is unset there.
+      - VSCAN_CONTENT_TOKEN
+
+    volumes:
+      # Configuration, read-only.
+      - type: bind
+        source: ${VSCAN_CONFIG:-./examples/vscan.yaml}
+        target: /config/vscan.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      # Trusted public keys, read-only. Put the release public key here once,
+      # after checking it out of band. Never refresh it from the content URL.
+      - type: bind
+        source: ${VSCAN_TRUST_DIR:-./content/keys}
+        target: /trust
+        read_only: true
+        bind:
+          create_host_path: false
+      # Content state: active set, last known good, rollback floor.
+      - type: volume
+        source: state
+        target: /data/state
+      # Reports, one JSON file per scan round.
+      - type: volume
+        source: reports
+        target: /data/reports
+
+      # A rootfs: target needs the filesystem mounted read-only, for example:
+      # - type: bind
+      #   source: /
+      #   target: /host
+      #   read_only: true
+      #
+      # An ssh:// target needs a key and a known_hosts file, both read-only
+      # and readable by uid 65532:
+      # - type: bind
+      #   source: ./secrets/ssh
+      #   target: /secrets/ssh
+      #   read_only: true
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  state:
+  reports:

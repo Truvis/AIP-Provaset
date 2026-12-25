@@ -1,0 +1,100 @@
+Publication date 25 May 2021
+
+Last updated 25 August 2025
+
+Ubuntu priority
+
+Medium
+
+Why this priority?
+
+CVSS 3 severity score
+
+7.7 · High
+
+Score breakdown
+
+Toggle side navigation
+
+Toggle table of contents
+
+Description
+
+Status
+
+Severity score breakdown
+
+References
+
+Description
+
+A security issue in nginx resolver was identified, which might allow an
+attacker who is able to forge UDP packets from the DNS server to cause
+1-byte memory overwrite, resulting in worker process crash or potential
+other impact.
+
+Status
+
+Show unmaintained releases
+
+Package
+
+Ubuntu Release
+
+Status
+
+nginx
+
+22.04
+LTS
+jammy
+
+Fixed in 1.18.0-6ubuntu9
+
+21.10
+
+impish
+
+Fixed in 1.18.0-6ubuntu9
+
+21.04
+
+hirsute
+
+Fixed in 1.18.0-6ubuntu8.2
+
+20.10
+
+groovy
+
+Fixed in 1.18.0-6ubuntu2.2
+
+20.04
+LTS
+focal
+
+Fixed in 1.18.0-0ubuntu1.2
+
+18.04
+LTS
+bionic
+
+Fixed in 1.14.0-0ubuntu1.9
+
+16.04
+LTS
+xenial
+
+Fixed in 1.10.3-0ubuntu0.16.04.5+esm1
+
+Ubuntu Pro
+Fix available with Ubuntu Pro.
+
+14.04
+LTS
+trusty
+
+Fixed in 1.4.6-1ubuntu3.9+esm2
+
+Ubuntu Pro
+Fix available with Ubuntu Pro.

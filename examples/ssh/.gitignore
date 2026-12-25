@@ -1,0 +1,2 @@
+# The secrets directory holds a private key and must never be committed.
+secrets/

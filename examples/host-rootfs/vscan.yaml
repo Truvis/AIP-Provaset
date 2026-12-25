@@ -1,0 +1,29 @@
+# Scan the Docker host through a read-only mount of its root filesystem.
+# Used by examples/host-rootfs/docker-compose.yml. Every key is explained in
+# examples/vscan.yaml.
+
+version: 1
+
+content:
+  # A directory inside the container, mounted read-only from the checkout.
+  source: /content
+  trust_dir: /trust
+  state_dir: /data/state
+  pull_interval: 1h
+  pull_jitter: 5m
+  max_content_age: 720h
+
+scan:
+  interval: 24h
+  jitter: 10m
+  on_start: true
+  # An offline scan cannot see runtime state. Strict mode keeps every
+  # affected finding at vendor severity.
+  strict: true
+
+report:
+  dir: /data/reports
+  format: json
+
+targets:
+  - rootfs:/host

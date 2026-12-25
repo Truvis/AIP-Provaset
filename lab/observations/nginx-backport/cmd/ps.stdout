@@ -1,0 +1,7 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     nginx           nginx: master process nginx -g daemon off;
+      7       1 www-data nginx           nginx: worker process
+      8       1 www-data nginx           nginx: worker process
+      9       1 www-data nginx           nginx: worker process
+     10       1 www-data nginx           nginx: worker process
+    228       0 root     ps              ps -e -o pid,ppid,user,comm,args

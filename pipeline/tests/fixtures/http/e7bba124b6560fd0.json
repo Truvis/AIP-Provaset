@@ -1,0 +1,39 @@
+{
+  "apkurl": "{{urlprefix}}/{{distroversion}}/{{reponame}}/{{arch}}/{{pkg.name}}-{{pkg.ver}}.apk",
+  "archs": [
+    "aarch64",
+    "armhf",
+    "armv7",
+    "loongarch64",
+    "ppc64le",
+    "riscv64",
+    "s390x",
+    "x86",
+    "x86_64"
+  ],
+  "reponame": "main",
+  "urlprefix": "https://dl-cdn.alpinelinux.org/alpine",
+  "distroversion": "v3.21",
+  "packages": [
+    {
+      "pkg": {
+        "name": "nginx",
+        "secfixes": {
+          "1.20.1-r0": [
+            "CVE-2021-23017"
+          ]
+        }
+      }
+    },
+    {
+      "pkg": {
+        "name": "openssh",
+        "secfixes": {
+          "9.8_p1-r0": [
+            "CVE-2024-6387"
+          ]
+        }
+      }
+    }
+  ]
+}

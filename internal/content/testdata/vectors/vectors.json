@@ -1,0 +1,110 @@
+{
+  "description": "Test vectors for the vscan content index signature (docs/SPEC.md section 7). A signer is correct when signing the bytes of index.file with the key gives signature.signature_base64. A verifier is correct when it accepts index.file with signature.file and gives the listed result for every negative case.",
+  "format": 1,
+  "key": {
+    "key_id": "rfc8032-test-1",
+    "algorithm": "ed25519",
+    "note": "RFC 8032 section 7.1 TEST 1. The seed is printed in the RFC. It is not a secret and must never be trusted. The scanner refuses this key as a trust anchor.",
+    "seed_hex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+    "public_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "public_key_file": "keys/rfc8032-test-1.json",
+    "signing_key_document": "No private key file is stored. Build the signing key document in memory: key_id and algorithm as given here, and private_key set to the standard base64 of the 32 bytes of seed_hex."
+  },
+  "known_answer": {
+    "source": "RFC 8032 section 7.1 TEST 1: signature of the empty message",
+    "message_hex": "",
+    "signature_hex": "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+  },
+  "index": {
+    "file": "index.json",
+    "size": 653,
+    "sha256": "e67cc383d9b38aaa0885ad62f0013c6a7519834d5ad2071f76b5b779ec1e4e76"
+  },
+  "signature": {
+    "file": "index.json.sig",
+    "key_id": "rfc8032-test-1",
+    "algorithm": "ed25519",
+    "signature_base64": "++bAiH7ot2ZSs8CeJGXTXybHdAd8uNg0DYZ01Py/mGZICn+5zUbz6XUUhUgqH496CiUXDdhrs7Qy4vUdJzbOCw==",
+    "signature_hex": "fbe6c0887ee8b76652b3c09e2465d35f26c774077cb8d8340d8674d4fcbf9866480a7fb9cd46f3e9751485482a1f8f7a0a25170dd86bb3b432e2f51d2736ce0b"
+  },
+  "detections": [
+    {
+      "id": "VSCAN-TEST-0001",
+      "file": "detections/VSCAN-TEST-0001.json",
+      "size": 2141,
+      "sha256": "6dfeb39c67c8a72b8153a93180e746a7aec0c776c3bbf722c9d1c7658f3214aa"
+    },
+    {
+      "id": "VSCAN-TEST-0002",
+      "file": "detections/VSCAN-TEST-0002.json",
+      "size": 2141,
+      "sha256": "87a7f014f5aa795d612f36e806f64fdc9d4283e187decf64c7e45e82ee8e3b26"
+    }
+  ],
+  "negative": [
+    {
+      "name": "tampered-index-byte",
+      "index": "negative/tampered-index.json",
+      "signature": "index.json.sig",
+      "expect": "bad_signature",
+      "why": "index.json with one digit changed, checked against the genuine signature"
+    },
+    {
+      "name": "index-with-extra-newline",
+      "index": "negative/extra-newline-index.json",
+      "signature": "index.json.sig",
+      "expect": "bad_signature",
+      "why": "index.json with one newline appended: the same JSON value, different bytes"
+    },
+    {
+      "name": "signature-by-untrusted-key",
+      "index": "index.json",
+      "signature": "negative/untrusted-key.sig",
+      "expect": "unknown_key",
+      "why": "a valid signature by a key whose id is not in keys/"
+    },
+    {
+      "name": "signature-by-impostor-key",
+      "index": "index.json",
+      "signature": "negative/impostor-key.sig",
+      "expect": "bad_signature",
+      "why": "a valid signature by another key that claims the trusted key id"
+    },
+    {
+      "name": "malformed-signature-json",
+      "index": "index.json",
+      "signature": "negative/malformed.sig",
+      "expect": "bad_signature",
+      "why": "the signature file is cut off and is not JSON"
+    },
+    {
+      "name": "empty-signature-file",
+      "index": "index.json",
+      "signature": "negative/empty.sig",
+      "expect": "missing_signature",
+      "why": "the signature file is empty"
+    },
+    {
+      "name": "entry-path-traversal",
+      "index": "negative/path-traversal-index.json",
+      "signature": "negative/path-traversal-index.json.sig",
+      "expect": "invalid_index",
+      "why": "correctly signed by the trusted key, with an entry path that leaves the content base"
+    }
+  ],
+  "expect_values": {
+    "bad_signature": "the signature file is malformed or does not verify over the exact index bytes",
+    "invalid_index": "the signature verifies and the index is rejected for its content",
+    "missing_signature": "the signature file is absent or empty",
+    "ok": "the signature verifies and the index is valid",
+    "unknown_key": "the signature names a key id that is not trusted"
+  },
+  "scanner": {
+    "content_version": 42,
+    "detections_loaded": 2,
+    "max_index_bytes": 5242880,
+    "max_signature_bytes": 16384,
+    "max_detection_bytes": 262144,
+    "signed_bytes": "the exact bytes of index.json, with no canonicalisation: one changed byte, a trailing newline included, breaks the signature"
+  }
+}

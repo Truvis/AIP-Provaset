@@ -1,0 +1,395 @@
+package collect
+
+import (
+	"context"
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"vscan/internal/model"
+	"vscan/schema"
+)
+
+// fakeCmd is the recorded outcome of one command line.
+type fakeCmd struct {
+	stdout string
+	stderr string
+	exit   int
+	err    error
+}
+
+// fakeTransport is a live target made of a fixture directory tree and
+// recorded command output. Files come from a rootfs transport over the
+// tree, plus an overlay for runtime files such as /proc/sys. A command that
+// was not recorded does not exist on the target.
+type fakeTransport struct {
+	*rootfsTransport
+	kind    string
+	id      string
+	live    bool
+	cmds    map[string]fakeCmd
+	overlay map[string]string
+	fail    map[string]error // path -> error for ReadFile, Stat and ReadDir
+	calls   []string
+}
+
+func (f *fakeTransport) Kind() string { return f.kind }
+func (f *fakeTransport) ID() string   { return f.id }
+func (f *fakeTransport) Live() bool   { return f.live }
+
+func (f *fakeTransport) Run(ctx context.Context, argv []string, _ time.Duration) (*CommandResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !f.live {
+		return nil, ErrOffline
+	}
+	if err := validateArgv(argv); err != nil {
+		return nil, err
+	}
+	line := strings.Join(argv, " ")
+	f.calls = append(f.calls, line)
+	c, ok := f.cmds[line]
+	if !ok {
+		return nil, ErrCommandNotFound
+	}
+	if c.err != nil {
+		return nil, c.err
+	}
+	return &CommandResult{Stdout: []byte(c.stdout), Stderr: []byte(c.stderr), ExitCode: c.exit}, nil
+}
+
+func (f *fakeTransport) ReadFile(ctx context.Context, p string, maxBytes int64) ([]byte, error) {
+	if err, ok := f.fail[p]; ok {
+		return nil, err
+	}
+	if content, ok := f.overlay[p]; ok {
+		if int64(len(content)) > maxBytes {
+			return nil, ErrTooLarge
+		}
+		return []byte(content), nil
+	}
+	return f.rootfsTransport.ReadFile(ctx, p, maxBytes)
+}
+
+func (f *fakeTransport) Stat(ctx context.Context, p string) (FileInfo, error) {
+	if err, ok := f.fail[p]; ok {
+		return FileInfo{}, err
+	}
+	if content, ok := f.overlay[p]; ok {
+		return FileInfo{Size: int64(len(content)), Mode: 0o644}, nil
+	}
+	for name := range f.overlay {
+		if strings.HasPrefix(name, strings.TrimSuffix(p, "/")+"/") {
+			return FileInfo{Mode: 0o755, IsDir: true}, nil
+		}
+	}
+	return f.rootfsTransport.Stat(ctx, p)
+}
+
+func (f *fakeTransport) ReadDir(ctx context.Context, p string) ([]DirEntry, error) {
+	if err, ok := f.fail[p]; ok {
+		return nil, err
+	}
+	return f.rootfsTransport.ReadDir(ctx, p)
+}
+
+func (f *fakeTransport) resolvePath(ctx context.Context, p string) (string, error) {
+	if _, ok := f.overlay[p]; ok {
+		return p, nil
+	}
+	return f.rootfsTransport.resolvePath(ctx, p)
+}
+
+// ran reports whether a command line starting with prefix was run.
+func (f *fakeTransport) ran(prefix string) bool {
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func fixtureRoot(name string) string {
+	return filepath.Join("testdata", "rootfs", name)
+}
+
+// openFixture opens a fixture tree as an offline rootfs target.
+func openFixture(t *testing.T, name string) *rootfsTransport {
+	t.Helper()
+	return openTree(t, fixtureRoot(name))
+}
+
+func openTree(t *testing.T, dir string) *rootfsTransport {
+	t.Helper()
+	tr, err := Open("rootfs:"+dir, OpenOptions{})
+	if err != nil {
+		t.Fatalf("open rootfs %s: %v", dir, err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	return tr.(*rootfsTransport)
+}
+
+// liveFixture returns a live fake target over a fixture tree.
+func liveFixture(t *testing.T, name string, cmds map[string]fakeCmd) *fakeTransport {
+	t.Helper()
+	return liveTree(t, fixtureRoot(name), cmds)
+}
+
+func liveTree(t *testing.T, dir string, cmds map[string]fakeCmd) *fakeTransport {
+	t.Helper()
+	if cmds == nil {
+		cmds = map[string]fakeCmd{}
+	}
+	return &fakeTransport{
+		rootfsTransport: openTree(t, dir),
+		kind:            model.TransportSSH,
+		id:              "host1",
+		live:            true,
+		cmds:            cmds,
+		overlay:         map[string]string{},
+		fail:            map[string]error{},
+	}
+}
+
+// recorded returns a recorded command output from testdata/cmd.
+func recorded(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "cmd", filepath.FromSlash(name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// writeTree creates a directory tree in a temporary directory. A value that
+// starts with "-> " makes a symbolic link to the rest. A key that ends in
+// "/" makes a directory. The root is returned.
+func writeTree(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "root")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		content := files[name]
+		full := filepath.Join(root, filepath.FromSlash(name))
+		if strings.HasSuffix(name, "/") {
+			if err := os.MkdirAll(full, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if target, ok := strings.CutPrefix(content, "-> "); ok {
+			if err := os.Symlink(target, full); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// fixedNow pins the collection time for a test.
+func fixedNow(t *testing.T) time.Time {
+	t.Helper()
+	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	old := now
+	now = func() time.Time { return at }
+	t.Cleanup(func() { now = old })
+	return at
+}
+
+// collectOK runs Collect, checks the result against the facts schema and
+// checks that every requested fact is accounted for.
+func collectOK(t *testing.T, tr Transport, reqs ...model.FactRequest) *model.Facts {
+	t.Helper()
+	facts, err := Collect(context.Background(), tr, reqs)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	checkFactsSchema(t, facts)
+	checkAccounted(t, facts, reqs)
+	return facts
+}
+
+// checkAccounted enforces the rule the whole package exists for: every
+// fact that was asked for is either collected or listed as unknown. Never
+// both, and never neither. os and pkg are always asked for.
+func checkAccounted(t *testing.T, facts *model.Facts, reqs []model.FactRequest) {
+	t.Helper()
+	_, conflicts := dedupeRequests(reqs)
+	exactlyOne := func(path string, collected bool) {
+		t.Helper()
+		unknown := facts.IsUnknown(path)
+		switch {
+		case collected && unknown:
+			t.Errorf("%s is both collected and listed as unknown", path)
+		case !collected && !unknown:
+			t.Errorf("%s is neither collected nor listed as unknown", path)
+		}
+	}
+	exactlyOne(model.UnknownOS, facts.OS != nil)
+	exactlyOne(model.UnknownPkg, facts.Pkg != nil)
+	for _, r := range reqs {
+		switch r.Fact {
+		case model.FactUnit:
+			u, ok := facts.Unit[r.Name]
+			if !ok {
+				t.Errorf("unit[%s] has no entry", r.Name)
+			}
+			exactlyOne(model.UnknownUnitEnabled(r.Name), u.Enabled != nil)
+			exactlyOne(model.UnknownUnitActive(r.Name), u.Active != nil)
+		case model.FactListeners:
+			exactlyOne(model.UnknownListeners, facts.Listeners != nil)
+		case model.FactSSHD:
+			exactlyOne(model.UnknownSSHD, facts.SSHD != nil)
+		case model.FactNginx:
+			exactlyOne(model.UnknownNginx, facts.Nginx != nil)
+			if facts.Nginx != nil {
+				exactlyOne(model.UnknownNginxVersion, facts.Nginx.Version != "")
+				exactlyOne(model.UnknownNginxModules, facts.Nginx.Modules != nil)
+				if facts.Nginx.Directives == nil {
+					t.Error("nginx is collected and has no directive list")
+				}
+			}
+		case model.FactKV:
+			_, ok := facts.KV[r.Path]
+			if conflicts[r.Path] && ok {
+				t.Errorf("kv[%s] has a value despite a format conflict", r.Path)
+			}
+			exactlyOne(model.UnknownKV(r.Path), ok)
+		case model.FactFile:
+			_, ok := facts.File[r.Path]
+			exactlyOne(model.UnknownFile(r.Path), ok)
+		case model.FactSysctl:
+			// A key the kernel does not have is known and has no entry,
+			// so "collected" means the group is there and the key is
+			// not listed as unknown.
+			_, has := facts.Sysctl[r.Key]
+			unknown := facts.IsUnknown(model.UnknownSysctl(r.Key))
+			if unknown && has {
+				t.Errorf("sysctl[%s] has a value and is listed as unknown", r.Key)
+			}
+			if !unknown && facts.Sysctl == nil {
+				t.Errorf("sysctl[%s] is neither collected nor listed as unknown", r.Key)
+			}
+		case model.FactProc:
+			_, ok := facts.Proc[r.Name]
+			exactlyOne(model.UnknownProc(r.Name), ok)
+		case model.FactProduct:
+			// A product that is not installed is known and has no entry.
+			_, has := facts.Product[r.Name]
+			unknown := facts.IsUnknown(model.UnknownProduct(r.Name))
+			if unknown && has {
+				t.Errorf("product[%s] has a value and is listed as unknown", r.Name)
+			}
+			if !unknown && facts.Product == nil {
+				t.Errorf("product[%s] is neither collected nor listed as unknown", r.Name)
+			}
+		}
+	}
+}
+
+func checkFactsSchema(t *testing.T, facts *model.Facts) []byte {
+	t.Helper()
+	doc, err := json.Marshal(facts)
+	if err != nil {
+		t.Fatalf("marshal facts: %v", err)
+	}
+	if err := schema.Validate(schema.FactsID, doc); err != nil {
+		t.Fatalf("facts do not validate against the schema: %v\n%s", err, doc)
+	}
+	for _, u := range facts.Unknown {
+		if !model.ValidUnknownPath(u.Path) {
+			t.Errorf("unknown path %q is not canonical", u.Path)
+		}
+	}
+	return doc
+}
+
+// reasonOf returns the reason a path is unknown, or "" when it is not
+// listed.
+func reasonOf(facts *model.Facts, path string) string {
+	for _, u := range facts.Unknown {
+		if u.Path == path {
+			return u.Reason
+		}
+	}
+	return ""
+}
+
+func wantUnknown(t *testing.T, facts *model.Facts, path, reasonPart string) {
+	t.Helper()
+	reason := reasonOf(facts, path)
+	if reason == "" {
+		t.Errorf("%s is not listed as unknown; unknown = %v", path, facts.Unknown)
+		return
+	}
+	if !strings.Contains(reason, reasonPart) {
+		t.Errorf("%s: reason %q does not contain %q", path, reason, reasonPart)
+	}
+}
+
+func wantKnown(t *testing.T, facts *model.Facts, path string) {
+	t.Helper()
+	if reason := reasonOf(facts, path); reason != "" {
+		t.Errorf("%s is unknown (%s), expected it to be collected", path, reason)
+	}
+}
+
+// Request constructors keep the tests short.
+func unitReq(name string) model.FactRequest {
+	return model.FactRequest{Fact: model.FactUnit, Name: name}
+}
+func procReq(name string) model.FactRequest {
+	return model.FactRequest{Fact: model.FactProc, Name: name}
+}
+func productReq(name string) model.FactRequest {
+	return model.FactRequest{Fact: model.FactProduct, Name: name}
+}
+func fileReq(p string) model.FactRequest { return model.FactRequest{Fact: model.FactFile, Path: p} }
+func sysctlReq(k string) model.FactRequest {
+	return model.FactRequest{Fact: model.FactSysctl, Key: k}
+}
+func kvReq(p, format string) model.FactRequest {
+	return model.FactRequest{Fact: model.FactKV, Path: p, Format: format}
+}
+
+var (
+	listenersReq = model.FactRequest{Fact: model.FactListeners}
+	sshdReq      = model.FactRequest{Fact: model.FactSSHD}
+	nginxReq     = model.FactRequest{Fact: model.FactNginx}
+)
+
+// permissionDenied is the error a transport returns for a file the account
+// may not read.
+var permissionDenied = &fs.PathError{Op: "open", Path: "x", Err: fs.ErrPermission}
+
+// boolText renders a *bool for messages.
+func boolText(b *bool) string {
+	switch {
+	case b == nil:
+		return "unknown"
+	case *b:
+		return "true"
+	}
+	return "false"
+}

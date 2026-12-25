@@ -1,0 +1,198 @@
+# Security notes
+
+This file describes the trust boundaries of the prototype, the threats at each one, what the design in `docs/SPEC.md` does about them and what it does not do. It is a design document. The negative tests in `internal/content` are the proof for the verification rules, so read their results before relying on a claim made here.
+
+Status: prototype. One signing key, one content origin, one reviewer. Section 4 lists what a production design adds. Do not point production scanners at content signed with a development key.
+
+## 1. Trust boundaries
+
+```
+ internet text            model provider
+ (CVE records, trackers,  (Claude API)
+  vendor advisories)            ^
+        |                       | tool-less calls, schema-constrained output
+        v                       v
+ +-------------------------------------+        +------------------+
+ | vforge pipeline (central, CI)       |  PR    | content repo     |
+ | discover research rows extract      +------->| review, merge    |
+ | assemble publish                    |        | to default branch|
+ +-------------------------------------+        +--------+---------+
+                                                         |
+                              signing key (CI secret)    v
+                                     +----------> release step: index.json
+                                                  and index.json.sig, by PR
+                                                         |
+                                 distribution (HTTPS raw URL or local path)
+                                                         |
+                                                         v
+ credentials (ssh key,     +-------------------------------------------+
+ known_hosts, token) ----->| vscan scanner (customer site)             |
+                           | verify, lint, self-test, collect, evaluate|
+                           +----------------------+--------------------+
+                                                  | read-only collection,
+                                                  | non-destructive probes
+                                                  v
+                                               targets
+```
+
+The eight boundaries, in the order content and data cross them:
+
+1. **Pipeline inputs.** Everything the pipeline fetches from the internet. All of it is hostile input.
+2. **Model provider.** The API that drafts exposure conditions. Its output is untrusted data.
+3. **Signing key.** The Ed25519 private key that signs the index. Whoever holds it decides what every scanner believes.
+4. **Content repository.** The git repository where detections are reviewed and merged.
+5. **Distribution.** The path from the repository to a scanner: an HTTPS base URL or a local directory.
+6. **Scanner.** The binary or container at the customer site, and its state directory.
+7. **Credentials.** SSH keys, `known_hosts` and the optional content token.
+8. **Targets.** The hosts and endpoints being scanned. A target may be compromised and may lie.
+
+Two rules keep the boundaries apart. No model, agent or research runs in the scanner: it executes only signed, declarative content. And the pipeline never signs and never writes to the default branch: a human merges, and a separate release step signs.
+
+## 2. STRIDE by boundary
+
+S spoofing, T tampering, R repudiation, I information disclosure, D denial of service, E elevation of privilege. "Control" is what the build contract requires. "Gap" is what the prototype leaves open.
+
+### 2.1 Pipeline inputs
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | A page poses as a vendor advisory or a tracker entry | `research` fetches referenced advisories only from an allowlist of hosts and stores each source with URL, fetch time and sha256 | The allowlist is per host. A compromised vendor site is trusted |
+| T | Text written to steer the model, or to plant a wrong version | Version rows come only from structured feeds, never from a model. Model calls have no tools. Output is constrained to the fact catalogue. Every evidence quote must appear verbatim in the evidence bundle. Two independent runs must agree. Lint and embedded tests are deterministic. A human reviews before merge | A quote check proves the sentence exists, not that the expression reads the right setting. In the feasibility pilot the most common error was a test that reads the wrong setting or command output (16% to 17%). Review is the only control for that |
+| R | Nobody can say where a row or a condition came from | `provenance.sources` (URL, sha256, fetch time), `row.source`, `origin` (`quoted` or `model`), the model and pipeline version | Evidence bundles are not kept in tamper-evident storage |
+| I | None of note: inputs are public | | |
+| D | Oversized or endless responses stall a run | Size caps in `research`. A failed run delays new content and nothing else | No per-source request budget |
+| E | Fetched text is executed or followed | Text is stored as data and never executed or followed. Schema-constrained output. Content cannot name a command | Parsers are not fuzzed. Readers do not run in a sandbox without egress, which the feasibility study recommends |
+
+### 2.2 Model provider
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | A response comes from the wrong service or model | Official SDK over TLS. The model name is recorded in `provenance.model` | None beyond TLS |
+| T | The model returns a wrong or manipulated condition | Same controls as 2.1 T. Pipeline output is tier `T3` at most (`T2` without exposure logic), and `T3` can never lower a priority | Two runs of one model family are not independent |
+| R | A draft cannot be reproduced | The `record` backend stores responses and `replay` reads them back | Recording is optional |
+| I | Prompts carry data that should not leave | Prompts hold public advisory text and the fact catalogue. No scan result, credential or customer data exists in the pipeline, because the scanner never calls a model | The API key is a CI secret. Whether a central authoring service for a commercial product is permitted use must be confirmed in writing with the provider |
+| D | Provider outage or runaway spend | The scanner does not depend on the provider. The propose workflow is manual, off by default and capped | No spend alarm |
+| E | Model output triggers an action | Tool-less calls. Output is JSON that is validated before use. In the propose workflow the job that calls the model has a read-only repository token and no signing key | |
+
+### 2.3 Signing key
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | Someone with the key signs content that every scanner accepts | The key never enters the repository. Scanners pin public keys in a local trust directory | One online key held as a CI secret. No threshold, no offline root, no hardware protection |
+| T | The key file or secret is replaced | A signature from an unknown key is rejected. The release workflow stops when the key in the secret has no reviewed public key in `content/keys`, and verifies the new index with the scanner against the committed keys before it opens a pull request | A person with write access to both the secret and `content/keys` can still replace the pair |
+| R | No record of what was signed | Index and signature are committed through a pull request | No transparency log |
+| I | The key leaks from a log, a fork or an image | The secret is passed to one step, never echoed, and the release workflow does not run on pull requests. `.dev-keys/` is git-ignored and outside the Docker build context | Anyone who can change a workflow on the default branch can read the secret |
+| D | The key is lost and no release can be made | Content past `expires_at` is still used, flagged stale and evaluated in strict mode. `docs/RUNBOOK.md` has the rotation steps | Rotation means touching the trust directory of every scanner |
+| E | Key compromise becomes code execution on scanners | Content is declarative. It cannot introduce a command, and every request is checked against the closed catalogue and the path allowlist on the scanner | A key holder can still hide or invent findings |
+
+### 2.4 Content repository
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | A change appears to come from a reviewer who did not make it | Pull request review and branch protection | These are repository settings, not code. They must be switched on (see `docs/RUNBOOK.md`). Signed commits are not required |
+| T | A detection is weakened so that findings disappear, or changed after review | The pipeline never writes to the default branch. Lint and embedded tests run in CI. `may_lower` is rejected by the schema unless the tier is `T1` with a named approver. Advisory-derived content only adds evidence | A reviewer can approve a wrong condition. Row deletions and status changes to `not_affected` also remove findings and have no extra gate here |
+| R | Who approved what | Git history and pull request records | No append-only release log outside the host |
+| I | Content is read by others | Content holds no secret. A private repository needs the content token | |
+| D | The repository is unreachable | Scanners keep the last accepted content | One origin |
+| E | A workflow change steals a secret or pushes content | Each workflow declares least-privilege permissions. Actions are pinned by version tag. Release and propose do not run on pull requests | Tags can be moved: pin by commit hash in production. No `CODEOWNERS` rule protects `.github/` yet |
+
+### 2.5 Distribution
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | A scanner is pointed at a false origin, or TLS is intercepted | TLS is not the trust anchor. The index signature is checked against local public keys before the index is parsed | |
+| T | The index or a detection is changed in transit | Signature over the exact index bytes. Size and sha256 of every detection are checked before parsing | |
+| T | An old, validly signed index is replayed (rollback) | `content_version` lower than the last accepted version is rejected | A new state directory has no floor. Serving the same old index for ever (freeze) is bounded only by `expires_at` |
+| R | None of note | | |
+| I | The content token leaks | Read from `VSCAN_CONTENT_TOKEN` only, sent only to the source host, never written to state, a report or a log. Redirects to another host are not followed | |
+| D | The origin is down, slow or serves huge files | Size caps (index 5 MB, signature 16 KB, detection 256 KB) and timeouts. A failed pull changes nothing in the state directory | One origin. No offline bundle format |
+| E | Malformed content attacks the parser or the evaluator | Verify before parse. Schema validation and strict decoding. CEL has no I/O and an enforced cost limit. Every new set runs its embedded tests before activation. A failing detection is skipped and reported | |
+
+### 2.6 Scanner
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | A modified binary or image is run | | The binary and the image are not signed and carry no build provenance |
+| T | The state directory is edited to swap content or reset the rollback floor | Files of the active set are checked against the stored index hashes when they are loaded | The state directory is trusted storage. Protect it with file permissions. The image keeps it in a volume owned by uid 65532 |
+| R | A report cannot be tied to the content that produced it | Every report records scanner version, content version and age, verified and stale flags, the strict flag, and detections loaded, evaluated and skipped | Reports are not signed |
+| I | A report or a facts dump exposes host secrets | No collector returns raw file content. `kv` holds parsed keys and tokens, `file` holds metadata. Paths are limited to an allowlist. `/etc/shadow`, `/etc/gshadow`, SSH host private keys and files ending `.key` or `.pem` are always denied, and the deny list is checked again on the path a symlink resolves to | A configuration file under an allowed path can hold a password as an ordinary value. If content requests that file, the tokens can appear as evidence. Reviewers must reject `kv` requests for files that hold secrets |
+| D | Hostile content or a hostile target hangs a scan | CEL cost limit. Command timeout, file size cap and output cap in the collectors. An evaluation error is recorded per detection and never treated as "not affected" | |
+| E | The scanner holds more privilege than it needs | The image runs as uid 65532 with no shell. The compose files drop all capabilities and mount the root filesystem read-only. Collectors run a fixed argv and never a shell string. Parameters are validated and never interpolated | The `docker:` target needs the Docker socket, which is root on that machine. Lab use only |
+
+### 2.7 Credentials
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | The scanner authenticates to an impostor host | The SSH host key is checked against `known_hosts`. Public key authentication discloses no reusable secret. `--ssh-insecure-host-key` exists for labs and prints a warning | |
+| T | None of note | | |
+| R | Scanner logins cannot be told apart from an operator's | Use a dedicated scan account, so the target's own logs show it | |
+| I | A key or token leaks through a command line, a log, a report or an image layer | Secrets are never accepted as command-line values. They come from files or environment variables: the key from a file or an SSH agent, its passphrase from `VSCAN_SSH_KEY_PASSPHRASE`, the content token from `VSCAN_CONTENT_TOKEN`. The Docker build context is an allowlist | The key file must be readable by uid 65532, and a passphrase in the environment is visible to anyone who can inspect the container. No vault integration and no credential store. Collectors that hold credentials do not run in a separate process |
+| D | None of note | | |
+| E | The scan account can do more than read | Collection is read-only by design. Use an unprivileged account | No tested least-privilege recipe per platform. Facts that need root are reported as unknown |
+
+### 2.8 Targets
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| S | A target lies about what it runs | A remote banner yields `potential` at most. A probe can add or raise a finding and can never clear or lower one | Local facts from a compromised host can be false. Only `T1` content may lower a priority on them |
+| T | File content or command output is crafted to break a parser | Size caps. A truncated or partly readable source makes the fact unknown, never empty. Target data is never placed in a command | Parsers are not fuzzed yet |
+| R | None of note | | |
+| I | Content is used to read secrets from a target | Closed fact catalogue, path allowlist and deny list, enforced on the scanner and not only at lint time | See 2.6 I |
+| D | The scanner harms a target | Collection is read-only. No exploit code. Probes are GET, HEAD or OPTIONS without a body, at most three requests per detection | No global request rate limit per target |
+| E | A hostile target forces the scanner back to old content | Last known good is used only when activation of a new set fails. A failure during a scan never triggers it | |
+
+## 3. The scanner's verification order
+
+The order is part of the contract (`docs/SPEC.md` section 7). Each step has a negative test. A failure in steps 1 or 2 rejects the whole pull and changes nothing in the state directory. `vscan content pull` then exits with code 3, and `vscan run` keeps the set it already has and tries again at the next interval.
+
+| Step | Check | On failure |
+| --- | --- | --- |
+| 1 | Fetch `index.json` and `index.json.sig`, each under its size cap. Verify the Ed25519 signature over the exact bytes of `index.json` against the keys in the trust directory. This happens before anything parses the index | Missing signature, unknown key, bad signature, oversized file or an empty trust directory: reject |
+| 2 | Parse the index and validate it against `schema/index.schema.json`. Compare `content_version` with the last accepted version. Compare `min_engine` with the engine version | Invalid index, rollback or engine too old: reject |
+| 3 | Compare `expires_at` with the clock | Expired content is not rejected. It is used, marked stale in every report, and strict mode is forced. With `--max-content-age` set, stale content generated longer ago than that is refused |
+| 4 | For each entry: fetch the file, check size and sha256 before parsing, then validate against the schema and lint it | That detection is skipped and listed in the report. The pull continues |
+| 5 | Run the embedded tests of every detection in the new set. Activate the set atomically and keep the previous one as last known good | A detection whose tests fail is skipped. If activation fails, the previous set stays active |
+| 6 | Record content version, content age and the detections loaded, evaluated and skipped in every report | |
+
+Why this order:
+
+- **Signature before parsing.** The index parser never sees bytes that a key holder did not sign. A signature carried inside the signed file has been bypassed in practice in another scanner (CVE-2024-43405), which is why the signature here is detached and covers exact bytes.
+- **Hash before parsing.** A detection parser never sees bytes the index does not name.
+- **Lint on the scanner, not only in CI.** The engine defends itself against content. A detection that asks for a fact outside the catalogue is rejected by the scanner even when it is validly signed.
+- **Self-test before activation.** A set that verifies but does not behave as its own tests say is not used.
+- **Stale is not clean.** Old content keeps working, but nothing is lowered on its word.
+
+Verification failures map to exit code 3 so that automation can tell "content could not be trusted" from "the scan found something" (1) and from a usage or runtime error (2).
+
+## 4. What this single-key prototype lacks
+
+The prototype proves the mechanics: detached signature, verify before parse, rollback floor, expiry, self-test. It is not a production update system. The production design follows The Update Framework (TUF).
+
+| Property | Prototype | Production design |
+| --- | --- | --- |
+| Roles | One Ed25519 key signs the index | TUF roles (root, targets, snapshot, timestamp) with a delegation per content class: version rows, and logic content such as conditions and probes |
+| Thresholds | One signature | A threshold of root keys. Logic content needs two-person approval |
+| Root of trust | The online signing key is the root | An offline threshold root that signs only the role keys |
+| Where keys live | A CI secret | Keys for logic content outside CI. Version rows signed by a path-restricted online key, with engine-enforced caps on deletions |
+| Rotation | Manual: install the new public key on every scanner, then switch (see `docs/RUNBOOK.md`) | Rotation is signed by the root and delivered through the update channel |
+| Key revocation | Remove the public key file from every trust directory | The root metadata revokes a role key for every client at once |
+| Rollback | `content_version` floor in the state directory | Snapshot and timestamp metadata with consistent snapshots |
+| Freeze and withholding | Bounded only by `expires_at` | A short-lived timestamp role exposes an origin that stops serving new content |
+| Transparency | Git history on one host | A public append-only release log |
+| Approval | One reviewer, if branch protection is configured | Two-person approval, and fixtures written by someone other than the author for anything that can lower a finding |
+| Build provenance | None. Binary and image are unsigned | Signed build provenance for engine and content through the same chain, because a new fact type needs an engine release |
+| Origins | One | At least two independent origins |
+| Staging | Every scanner takes new content at its next pull | Rings, delay, pin and pause per channel. Revocations cannot be delayed or paused |
+| Content that loads but is wrong | Embedded tests and the self-test | Replay of verdict changes on reference fact stores before release, and a change budget that holds a release clearing more than a set share of open findings |
+| Compromise recovery | Runbook steps, never rehearsed | A rehearsed key-compromise drill before the first customer release |
+| Offline sites | A local directory works as a source | A signed offline bundle with a customer-set staleness policy |
+
+Two public incidents, both taken from the feasibility study, show why these rows matter. On 2024-07-19 a CrowdStrike content update took hosts down because the validator and the interpreter disagreed about the content, and nothing was staged. In March 2026 stolen release credentials were used to publish malicious builds of the Trivy scanner. The first is the reason the engine checks content itself and self-tests before activation. The second is the reason a signing identity held only in CI is not enough.
+
+## 5. Rules for people
+
+- No AI-authored condition is released without human review.
+- Nothing lowers a finding without lab validation (`T1`), listed fixtures and a named approver. See `docs/LIMITS.md`.
+- Never commit a private key, a token or a `known_hosts` file that names internal hosts. `.dev-keys/` is for development keys only.
+- Never sign released content with a development key.
+- Scan only hosts you are authorised to scan. The scanner has no way to check that for you.

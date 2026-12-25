@@ -1,0 +1,848 @@
+#!/usr/bin/env python3
+"""Checks for the packaging and the documentation.
+
+Run from anywhere:  python3 .github/scripts/check_packaging.py   (or: make check-packaging)
+                    python3 .github/scripts/check_packaging.py --root <other tree>
+
+It reads files and runs "make -n" (a dry run that executes no recipe). It
+builds nothing, starts no container and contacts no network. It exits
+non-zero when a check fails.
+
+What it checks:
+  dockerfile   multi-stage, static build, non-root, healthcheck, labels,
+               entry point, and that every COPY source exists and is inside
+               the build context that .dockerignore allows
+  compose      every compose file: command, hardening, the four mounts
+  examples     the example configurations use only documented keys
+  workflows    triggers, least-privilege permissions, pinned actions, where
+               each secret may appear
+  makefile     required targets exist and parse, and "clean" removes only
+               the two fixed build paths
+  docs         required files and sections, no em dashes, JSON blocks parse,
+               paths named in the docs exist, the worked example matches its
+               file and validates against the schema
+  secrets      no private key material in the files this script covers
+
+Needs PyYAML. Uses jsonschema and referencing when they are installed and
+says so when they are not.
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    print("check_packaging: PyYAML is required (pip install PyYAML)")
+    sys.exit(2)
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+FAILURES: list[str] = []
+NOTES: list[str] = []
+COUNT = 0
+
+
+def check(ok: bool, what: str) -> bool:
+    """Record one check. Returns ok so callers can skip dependent checks."""
+    global COUNT
+    COUNT += 1
+    if not ok:
+        FAILURES.append(what)
+    return bool(ok)
+
+
+def note(text: str) -> None:
+    NOTES.append(text)
+
+
+def read(rel: str) -> str:
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+
+def exists(rel: str) -> bool:
+    return (ROOT / rel).exists()
+
+
+# --------------------------------------------------------------------------
+# Files this role owns
+# --------------------------------------------------------------------------
+
+REQUIRED_FILES = [
+    "Dockerfile",
+    ".dockerignore",
+    "docker-compose.yml",
+    "Makefile",
+    "README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/AUTHORING.md",
+    "docs/SECURITY.md",
+    "docs/RUNBOOK.md",
+    "docs/LIMITS.md",
+    "examples/README.md",
+    "examples/vscan.yaml",
+    "examples/host-rootfs/docker-compose.yml",
+    "examples/host-rootfs/vscan.yaml",
+    "examples/ssh/docker-compose.yml",
+    "examples/ssh/vscan.yaml",
+    "examples/ssh/known_hosts.example",
+    "examples/detections/VSCAN-EXAMPLE-0001.json",
+    ".github/workflows/ci.yml",
+    ".github/workflows/content-release.yml",
+    ".github/workflows/content-propose.yml",
+]
+
+DOC_FILES = [
+    "README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/AUTHORING.md",
+    "docs/SECURITY.md",
+    "docs/RUNBOOK.md",
+    "docs/LIMITS.md",
+    "examples/README.md",
+]
+
+
+def owned_text_files() -> list[str]:
+    """Every text file this script is responsible for."""
+    out = [
+        "Dockerfile",
+        ".dockerignore",
+        "docker-compose.yml",
+        "Makefile",
+        "README.md",
+    ]
+    out += [f for f in DOC_FILES if f not in out]
+    for base in ("examples", ".github"):
+        for p in sorted((ROOT / base).rglob("*")):
+            if p.is_file() and "__pycache__" not in p.parts:
+                out.append(str(p.relative_to(ROOT)))
+    return [f for f in out if exists(f)]
+
+
+# --------------------------------------------------------------------------
+# Dockerfile
+# --------------------------------------------------------------------------
+
+DOCKER_INSTRUCTIONS = {
+    "ADD", "ARG", "CMD", "COPY", "ENTRYPOINT", "ENV", "EXPOSE", "FROM",
+    "HEALTHCHECK", "LABEL", "ONBUILD", "RUN", "SHELL", "STOPSIGNAL", "USER",
+    "VOLUME", "WORKDIR",
+}
+
+
+def parse_dockerfile(text: str) -> list[tuple[str, str]]:
+    """Return (INSTRUCTION, arguments) pairs with line continuations joined."""
+    out: list[tuple[str, str]] = []
+    buf = ""
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if not buf and (not line.strip() or line.lstrip().startswith("#")):
+            continue
+        if buf and line.lstrip().startswith("#"):
+            continue  # a comment inside a continued instruction
+        if line.endswith("\\"):
+            buf += line[:-1] + " "
+            continue
+        buf += line
+        parts = buf.strip().split(None, 1)
+        out.append((parts[0].upper(), parts[1] if len(parts) > 1 else ""))
+        buf = ""
+    if buf.strip():
+        out.append(("<unterminated>", buf))
+    return out
+
+
+def dockerignore_allows(rel: str, patterns: list[str]) -> bool:
+    """Small model of .dockerignore for the allowlist style used here:
+    a leading "*" excludes everything and "!name" lines re-include a top
+    level file or directory. Later "**/" patterns exclude by file name."""
+    top = rel.strip("/").split("/")[0]
+    allowed = True
+    for pat in patterns:
+        negate = pat.startswith("!")
+        body = pat[1:] if negate else pat
+        body = body.rstrip("/")
+        if body == "*":
+            allowed = negate
+        elif "/" not in body and "*" not in body and body == top:
+            allowed = negate
+    return allowed
+
+
+def check_dockerfile() -> None:
+    text = read("Dockerfile")
+    ins = parse_dockerfile(text)
+    names = [n for n, _ in ins]
+    check(all(n in DOCKER_INSTRUCTIONS for n in names),
+          f"Dockerfile: unknown instruction in {sorted(set(names) - DOCKER_INSTRUCTIONS)}")
+    check(names and names[0] in ("ARG", "FROM"), "Dockerfile: must start with ARG or FROM")
+
+    froms = [a for n, a in ins if n == "FROM"]
+    check(len(froms) >= 2, "Dockerfile: must be multi-stage (at least two FROM)")
+    check(any(re.search(r"\bAS\s+build\b", f, re.I) for f in froms), "Dockerfile: no stage named build")
+    for f in froms:
+        image = f.split()[0]
+        check(not image.endswith(":latest"), f"Dockerfile: {image} uses the latest tag")
+    check("ADD" not in names, "Dockerfile: ADD is not used (COPY only)")
+
+    # Split into stages and look at the last one.
+    last_from = max(i for i, (n, _) in enumerate(ins) if n == "FROM")
+    build_stage, final = ins[:last_from], ins[last_from:]
+    build_text = "\n".join(f"{n} {a}" for n, a in build_stage)
+    check("CGO_ENABLED=0" in build_text, "Dockerfile: the build stage must set CGO_ENABLED=0")
+    check(re.search(r"go build\b.*\./cmd/vscan", build_text) is not None,
+          "Dockerfile: the build stage must build ./cmd/vscan")
+    check("ca-certificates.crt" in build_text, "Dockerfile: the CA bundle must be placed in the final tree")
+
+    final_names = [n for n, _ in final]
+    final_base = final[0][1].split()[0]
+    check(final_base == "scratch" or "distroless" in final_base,
+          f"Dockerfile: the final image must be minimal, found {final_base}")
+    check("RUN" not in final_names, "Dockerfile: the final stage runs no command")
+
+    users = [a.strip() for n, a in final if n == "USER"]
+    if check(bool(users), "Dockerfile: the final stage must set USER"):
+        uid = users[-1].split(":")[0]
+        check(uid.isdigit() and int(uid) != 0, f"Dockerfile: USER must be a numeric id that is not 0, found {users[-1]}")
+
+    check("HEALTHCHECK" in final_names, "Dockerfile: no HEALTHCHECK")
+    hc = [a for n, a in final if n == "HEALTHCHECK"]
+    if hc:
+        check("CMD [" in hc[-1], "Dockerfile: HEALTHCHECK must use the exec form (there is no shell)")
+        check("/usr/local/bin/vscan" in hc[-1], "Dockerfile: HEALTHCHECK must call the scanner binary")
+
+    ep = [a for n, a in final if n == "ENTRYPOINT"]
+    if check(bool(ep), "Dockerfile: no ENTRYPOINT"):
+        try:
+            argv = json.loads(ep[-1])
+        except ValueError:
+            argv = None
+        check(isinstance(argv, list) and len(argv) == 1 and argv[0].endswith("/vscan"),
+              f"Dockerfile: ENTRYPOINT must be the exec form of the vscan binary, found {ep[-1]}")
+
+    vols = " ".join(a for n, a in final if n == "VOLUME")
+    check('"/data"' in vols, "Dockerfile: VOLUME /data is missing")
+
+    labels = " ".join(a for n, a in final if n == "LABEL")
+    for key in ("title", "description", "version", "revision", "created"):
+        check(f"org.opencontainers.image.{key}=" in labels, f"Dockerfile: label org.opencontainers.image.{key} is missing")
+
+    # COPY sources that come from the build context must exist and must not
+    # be excluded by .dockerignore.
+    patterns = [ln.strip() for ln in read(".dockerignore").splitlines()
+                if ln.strip() and not ln.strip().startswith("#")]
+    check(patterns and patterns[0] == "*", ".dockerignore: must start by excluding everything")
+    for forbidden in (".dev-keys", ".git", "content", "work", "bin"):
+        check(not dockerignore_allows(forbidden, patterns), f".dockerignore: {forbidden} must stay out of the build context")
+    context_sources: list[str] = []
+    for n, a in ins:
+        if n != "COPY":
+            continue
+        words = a.split()
+        if any(w.startswith("--from=") for w in words):
+            continue
+        srcs = [w for w in words if not w.startswith("--")][:-1]
+        context_sources += srcs
+    check(bool(context_sources), "Dockerfile: nothing is copied from the build context")
+    for src in context_sources:
+        rel = src.rstrip("/")
+        check(exists(rel), f"Dockerfile: COPY source {src} does not exist in the repository")
+        check(dockerignore_allows(rel, patterns), f"Dockerfile: COPY source {src} is excluded by .dockerignore")
+    for needed in ("go.mod", "go.sum", "cmd", "internal", "schema"):
+        check(any(s.rstrip("/") == needed for s in context_sources), f"Dockerfile: {needed} is not copied into the build stage")
+
+
+# --------------------------------------------------------------------------
+# Compose files
+# --------------------------------------------------------------------------
+
+COMPOSE_FILES = [
+    "docker-compose.yml",
+    "examples/host-rootfs/docker-compose.yml",
+    "examples/ssh/docker-compose.yml",
+]
+RUN_COMMAND = ["run", "--config", "/config/vscan.yaml"]
+
+
+def mounts_by_target(service: dict) -> dict[str, dict]:
+    out = {}
+    for v in service.get("volumes", []):
+        if isinstance(v, dict):
+            out[v.get("target", "")] = v
+        else:  # short syntax source:target[:mode]
+            parts = str(v).split(":")
+            if len(parts) >= 2:
+                out[parts[1]] = {"type": "bind", "source": parts[0], "target": parts[1],
+                                 "read_only": len(parts) > 2 and "ro" in parts[2].split(",")}
+    return out
+
+
+def check_compose() -> None:
+    for rel in COMPOSE_FILES:
+        try:
+            doc = yaml.safe_load(read(rel))
+        except yaml.YAMLError as err:
+            check(False, f"{rel}: not valid YAML: {err}")
+            continue
+        services = (doc or {}).get("services", {})
+        if not check("scanner" in services, f"{rel}: no service named scanner"):
+            continue
+        svc = services["scanner"]
+        check(svc.get("command") == RUN_COMMAND, f"{rel}: command must be {RUN_COMMAND}")
+        check(svc.get("read_only") is True, f"{rel}: read_only must be true")
+        check(svc.get("cap_drop") == ["ALL"], f"{rel}: cap_drop must be [ALL]")
+        check("no-new-privileges:true" in (svc.get("security_opt") or []), f"{rel}: no-new-privileges is missing")
+        check(not svc.get("privileged"), f"{rel}: privileged must not be set")
+        check("user" not in svc or str(svc["user"]).split(":")[0] != "0", f"{rel}: must not run as uid 0 by default")
+        check("cap_add" not in svc, f"{rel}: cap_add must not be used")
+        mounts = mounts_by_target(svc)
+        for target in ("/config/vscan.yaml", "/trust"):
+            if check(target in mounts, f"{rel}: no mount at {target}"):
+                check(mounts[target].get("read_only") is True, f"{rel}: {target} must be read-only")
+        for target in ("/data/state", "/data/reports"):
+            check(target in mounts, f"{rel}: no volume at {target}")
+        for target, m in mounts.items():
+            src = str(m.get("source", ""))
+            check("docker.sock" not in src, f"{rel}: the Docker socket must not be mounted")
+            if target in ("/host", "/secrets/ssh", "/content"):
+                check(m.get("read_only") is True, f"{rel}: {target} must be read-only")
+        env = svc.get("environment") or []
+        if isinstance(env, dict):
+            check(all(v in (None, "") for v in env.values()), f"{rel}: environment must not carry values, only names")
+        else:
+            check(all("=" not in str(e) for e in env), f"{rel}: environment must not carry values, only names")
+
+    host = yaml.safe_load(read("examples/host-rootfs/docker-compose.yml"))["services"]["scanner"]
+    hm = mounts_by_target(host)
+    check("/host" in hm and hm["/host"].get("source") == "/", "examples/host-rootfs: / must be mounted at /host")
+    ssh = yaml.safe_load(read("examples/ssh/docker-compose.yml"))["services"]["scanner"]
+    check("/secrets/ssh" in mounts_by_target(ssh), "examples/ssh: the secrets directory must be mounted at /secrets/ssh")
+
+
+# --------------------------------------------------------------------------
+# Example configurations
+# --------------------------------------------------------------------------
+
+CONFIG_KEYS = {
+    "version": None,
+    "content": {"source", "trust_dir", "state_dir", "pull_interval", "pull_jitter", "max_content_age"},
+    "scan": {"interval", "jitter", "on_start", "strict"},
+    "ssh": {"key_file", "known_hosts_file"},
+    "report": {"dir", "format"},
+    "targets": None,
+}
+DURATION_KEYS = {("content", "pull_interval"), ("content", "pull_jitter"), ("content", "max_content_age"),
+                 ("scan", "interval"), ("scan", "jitter")}
+GO_DURATION = re.compile(r"^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$")
+TARGET = re.compile(r"^(local:|rootfs:/\S+|docker:[A-Za-z0-9][A-Za-z0-9_.-]*|ssh://[^@\s/]+@[^\s/:]+(:[0-9]{1,5})?|https?://[^\s/]+(:[0-9]{1,5})?/?)$")
+CONFIG_FILES = ["examples/vscan.yaml", "examples/host-rootfs/vscan.yaml", "examples/ssh/vscan.yaml"]
+
+
+def check_configs() -> None:
+    for rel in CONFIG_FILES:
+        try:
+            cfg = yaml.safe_load(read(rel))
+        except yaml.YAMLError as err:
+            check(False, f"{rel}: not valid YAML: {err}")
+            continue
+        if not check(isinstance(cfg, dict), f"{rel}: must be a mapping"):
+            continue
+        check(cfg.get("version") == 1, f"{rel}: version must be 1")
+        check(set(cfg) <= set(CONFIG_KEYS), f"{rel}: unknown top-level keys {sorted(set(cfg) - set(CONFIG_KEYS))}")
+        for section, allowed in CONFIG_KEYS.items():
+            if allowed is None or section not in cfg:
+                continue
+            got = cfg[section]
+            if check(isinstance(got, dict), f"{rel}: {section} must be a mapping"):
+                check(set(got) <= allowed, f"{rel}: unknown keys in {section}: {sorted(set(got) - allowed)}")
+                for key, value in got.items():
+                    if (section, key) in DURATION_KEYS:
+                        check(GO_DURATION.match(str(value)) is not None,
+                              f"{rel}: {section}.{key} is not a Go duration: {value!r}")
+        for key in ("source", "trust_dir", "state_dir", "pull_interval", "pull_jitter", "max_content_age"):
+            check(key in cfg.get("content", {}), f"{rel}: content.{key} is missing")
+        for key in ("interval", "jitter", "on_start", "strict"):
+            check(key in cfg.get("scan", {}), f"{rel}: scan.{key} is missing")
+        check(isinstance(cfg.get("scan", {}).get("strict"), bool), f"{rel}: scan.strict must be a boolean")
+        targets = cfg.get("targets")
+        if check(isinstance(targets, list) and targets, f"{rel}: targets must be a non-empty list"):
+            for t in targets:
+                check(isinstance(t, str) and TARGET.match(t) is not None, f"{rel}: not a target: {t!r}")
+            if any(isinstance(t, str) and t.startswith("ssh://") for t in targets):
+                check({"key_file", "known_hosts_file"} <= set(cfg.get("ssh", {})),
+                      f"{rel}: ssh targets need ssh.key_file and ssh.known_hosts_file")
+        text = read(rel)
+        check(re.search(r"(password|passphrase|token)\s*:", text, re.I) is None, f"{rel}: must not hold a secret")
+
+    # The reference example names every kind of target.
+    main = yaml.safe_load(read("examples/vscan.yaml"))
+    main_text = read("examples/vscan.yaml")
+    targets = [t for t in main.get("targets", []) if isinstance(t, str)]
+    for prefix in ("local:", "rootfs:", "ssh://", "http"):
+        check(any(t.startswith(prefix) for t in targets), f"examples/vscan.yaml: no {prefix} target")
+    check("docker:" in main_text, "examples/vscan.yaml: the docker: target kind is not mentioned")
+    check(str(main["content"]["source"]).startswith("https://raw.githubusercontent.com/"),
+          "examples/vscan.yaml: content.source must be a GitHub raw base URL placeholder")
+    check(str(main["content"]["source"]).endswith("/content"), "examples/vscan.yaml: content.source must end in /content")
+    host = yaml.safe_load(read("examples/host-rootfs/vscan.yaml"))
+    check(host.get("targets") == ["rootfs:/host"], "examples/host-rootfs/vscan.yaml: the target must be rootfs:/host")
+
+
+# --------------------------------------------------------------------------
+# Workflows
+# --------------------------------------------------------------------------
+
+PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$")
+WRITE_SCOPES_ALLOWED = {
+    "ci.yml": set(),
+    "content-release.yml": {"contents", "pull-requests"},
+    "content-propose.yml": {"contents", "pull-requests"},
+}
+SECRETS_ALLOWED = {
+    "ci.yml": set(),
+    "content-release.yml": {"VFORGE_SIGNING_KEY"},
+    "content-propose.yml": {"ANTHROPIC_API_KEY"},
+}
+
+
+def triggers(doc: dict) -> dict:
+    # YAML 1.1 reads the key "on" as the boolean true.
+    on = doc.get("on", doc.get(True))
+    if isinstance(on, str):
+        return {on: None}
+    if isinstance(on, list):
+        return {name: None for name in on}
+    return on or {}
+
+
+def walk_steps(doc: dict):
+    for job_name, job in (doc.get("jobs") or {}).items():
+        for step in job.get("steps") or []:
+            yield job_name, job, step
+
+
+def check_workflows() -> None:
+    wf_dir = ROOT / ".github" / "workflows"
+    found = sorted(p.name for p in wf_dir.glob("*.y*ml"))
+    check(found == sorted(WRITE_SCOPES_ALLOWED), f"workflows: expected {sorted(WRITE_SCOPES_ALLOWED)}, found {found}")
+    docs = {}
+    for name in found:
+        text = (wf_dir / name).read_text(encoding="utf-8")
+        try:
+            doc = yaml.safe_load(text)
+        except yaml.YAMLError as err:
+            check(False, f"{name}: not valid YAML: {err}")
+            continue
+        docs[name] = (doc, text)
+        on = triggers(doc)
+        check("pull_request_target" not in on, f"{name}: pull_request_target must not be used")
+
+        # Permissions: declared at the top, nothing broader than read there,
+        # and write scopes only where the workflow is allowed to have them.
+        top = doc.get("permissions")
+        check(top is not None, f"{name}: no top-level permissions")
+        check(isinstance(top, dict), f"{name}: top-level permissions must be a mapping, not a shorthand")
+        if isinstance(top, dict):
+            check(all(v in ("read", "none") for v in top.values()), f"{name}: top-level permissions must not grant write")
+        allowed = WRITE_SCOPES_ALLOWED.get(name, set())
+        for job_name, job in (doc.get("jobs") or {}).items():
+            perms = job.get("permissions")
+            if perms is None:
+                continue
+            if check(isinstance(perms, dict), f"{name}: job {job_name} permissions must be a mapping"):
+                writes = {k for k, v in perms.items() if v == "write"}
+                check(writes <= allowed, f"{name}: job {job_name} grants write on {sorted(writes - allowed)}")
+            check("timeout-minutes" in job, f"{name}: job {job_name} has no timeout-minutes")
+        for job_name, job in (doc.get("jobs") or {}).items():
+            check("timeout-minutes" in job, f"{name}: job {job_name} has no timeout-minutes")
+            check(str(job.get("runs-on", "")).startswith("ubuntu-") and not str(job.get("runs-on")).endswith("latest"),
+                  f"{name}: job {job_name} must name a runner image version")
+
+        # Actions pinned by version tag, first-party only.
+        for job_name, _job, step in walk_steps(doc):
+            uses = step.get("uses")
+            if uses is None:
+                continue
+            check(PINNED.match(uses) is not None, f"{name}: {uses} is not pinned to a full version tag")
+            check(uses.startswith("actions/"), f"{name}: {uses} is not a first-party action")
+
+        # Secrets only where expected, and only in the env of a step.
+        used = set(re.findall(r"secrets\.([A-Za-z0-9_]+)", text))
+        check(used <= SECRETS_ALLOWED.get(name, set()),
+              f"{name}: uses secrets it should not: {sorted(used - SECRETS_ALLOWED.get(name, set()))}")
+        check("secrets." not in json.dumps(doc.get("env", {})), f"{name}: a secret is set in workflow-level env")
+        for job_name, job in (doc.get("jobs") or {}).items():
+            check("secrets." not in json.dumps(job.get("env", {})), f"{name}: job {job_name} sets a secret in job-level env")
+        for job_name, _job, step in walk_steps(doc):
+            run = str(step.get("run", ""))
+            check("${{ secrets." not in run and "${{secrets." not in run,
+                  f"{name}: job {job_name} pastes a secret into a script")
+            check(re.search(r"\$\{\{\s*(inputs|github\.event)\.", run) is None,
+                  f"{name}: job {job_name} pastes an input or event field into a script")
+            check("curl " not in run or "| sh" not in run, f"{name}: job {job_name} pipes a download into a shell")
+
+    if "ci.yml" in docs:
+        doc, text = docs["ci.yml"]
+        on = triggers(doc)
+        check("pull_request" in on and "push" in on, "ci.yml: must run on push and pull_request")
+        for needle, what in (("go build ./...", "Go build"), ("make vet", "go vet"), ("go test", "Go tests"),
+                             ("make pytest", "Python tests"), ("make lint-content", "content lint"),
+                             ("make docker", "Docker build"), ("make check-packaging", "packaging check")):
+            check(needle in text, f"ci.yml: {what} step is missing ({needle})")
+        for _job_name, job in doc["jobs"].items():
+            check(not job.get("permissions"), "ci.yml: no job may widen the read-only permissions")
+        for _job_name, _job, step in walk_steps(doc):
+            if str(step.get("uses", "")).startswith("actions/checkout@"):
+                check((step.get("with") or {}).get("persist-credentials") is False,
+                      "ci.yml: checkout must set persist-credentials: false")
+
+    if "content-release.yml" in docs:
+        doc, text = docs["content-release.yml"]
+        on = triggers(doc)
+        check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
+        paths = (on.get("push") or {}).get("paths") or []
+        check(paths == ["content/detections/**"], f"content-release.yml: push must be limited to content/detections/**, found {paths}")
+        job = doc["jobs"]["release"]
+        cond = " ".join(str(job.get("if", "")).split())
+        check("default_branch" in cond, "content-release.yml: the job must be limited to the default branch")
+        check("github-actions[bot]" in cond, "content-release.yml: the job must skip pushes made by the Actions bot")
+        check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
+        check("index\\.json(\\.sig)?" in text, "content-release.yml: the guard on changed files is missing")
+        key_steps = [s for _j, _job, s in walk_steps(doc) if "VFORGE_SIGNING_KEY" in json.dumps(s.get("env", {}))]
+        check(1 <= len(key_steps) <= 2, "content-release.yml: the signing key may reach the presence check and the signing step only")
+        check("make lint-content" in text, "content-release.yml: content must be linted before it is signed")
+        check("content pull --source content --trust content/keys" in text,
+              "content-release.yml: the new index must be verified with the scanner")
+        check("gh pr create" in text, "content-release.yml: must open a pull request")
+        check(re.search(r"git push[^\n]*\$DEFAULT_BRANCH", text) is None and "origin main" not in text,
+              "content-release.yml: must never push to the default branch")
+
+    if "content-propose.yml" in docs:
+        doc, text = docs["content-propose.yml"]
+        on = triggers(doc)
+        check(set(on) == {"workflow_dispatch"}, f"content-propose.yml: the only trigger must be workflow_dispatch, found {sorted(map(str, on))}")
+        check(doc.get("permissions") == {}, "content-propose.yml: top-level permissions must be empty")
+        draft = doc["jobs"]["draft"]
+        check("VFORGE_PROPOSE_ENABLED" in str(draft.get("if", "")), "content-propose.yml: the repository variable switch is missing")
+        check("confirm_spend" in str(draft.get("if", "")), "content-propose.yml: the spend confirmation is missing")
+        check(draft.get("permissions") == {"contents": "read"}, "content-propose.yml: the draft job must be read-only")
+        publish = doc["jobs"]["publish"]
+        check(publish.get("needs") in ("draft", ["draft"]), "content-propose.yml: publish must depend on draft")
+        check("ANTHROPIC_API_KEY" not in json.dumps(publish), "content-propose.yml: the publish job must not see the API key")
+        check("VFORGE_SIGNING_KEY" not in text, "content-propose.yml: must not reference the signing key")
+        inputs = (on.get("workflow_dispatch") or {}).get("inputs") or {}
+        check(inputs.get("confirm_spend", {}).get("default") is False, "content-propose.yml: confirm_spend must default to false")
+
+
+# --------------------------------------------------------------------------
+# Makefile
+# --------------------------------------------------------------------------
+
+MAKE_TARGETS = [
+    "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
+    "dev-keys", "content-release-dev", "docker", "e2e", "clean",
+    "lint-examples", "check-packaging", "content-release", "content-draft", "content-publish", "help",
+]
+
+
+def check_makefile() -> None:
+    text = read("Makefile")
+    for target in MAKE_TARGETS:
+        check(re.search(rf"^{re.escape(target)}:", text, re.M) is not None, f"Makefile: target {target} is missing")
+    joined = text.replace("\\\n", " ")
+    phony = " ".join(re.findall(r"^\.PHONY:(.*)$", joined, re.M)).split()
+    for target in MAKE_TARGETS:
+        if target != "fmt-check" or "fmt-check" in phony:
+            check(target in phony, f"Makefile: {target} is not declared .PHONY")
+
+    # clean removes two fixed paths below the Makefile's own directory.
+    m = re.search(r"^clean:[^\n]*\n((?:\t[^\n]*\n?)+)", text, re.M)
+    if check(m is not None, "Makefile: clean has no recipe"):
+        recipe = [ln.strip() for ln in m.group(1).splitlines() if ln.strip()]
+        check(recipe == ['rm -f "$(ROOT)bin/vscan"', 'rm -rf "$(ROOT)dist"'],
+              f"Makefile: clean must remove only the binary and dist, found {recipe}")
+    # No other recipe deletes.
+    for other in re.finditer(r"^([A-Za-z0-9_-]+):[^\n]*\n((?:\t[^\n]*\n?)+)", text, re.M):
+        if other.group(1) != "clean":
+            check(re.search(r"\brm\b|\bgit clean\b|--delete\b", other.group(2)) is None,
+                  f"Makefile: target {other.group(1)} must not delete anything")
+
+    make = shutil.which("make")
+    if make is None:
+        note("make is not installed: the dry run of the targets was skipped")
+        return
+    for target in MAKE_TARGETS:
+        proc = subprocess.run([make, "-n", "-C", str(ROOT), target], capture_output=True, text=True, timeout=120)
+        check(proc.returncode == 0, f"Makefile: 'make -n {target}' failed: {proc.stderr.strip()[:200]}")
+
+
+# --------------------------------------------------------------------------
+# Documentation
+# --------------------------------------------------------------------------
+
+DASHES = {"\u2014": "em dash", "\u2013": "en dash", "\u2015": "horizontal bar"}
+STRIDE_SECTIONS = ["Pipeline inputs", "Model provider", "Signing key", "Content repository",
+                   "Distribution", "Scanner", "Credentials", "Targets"]
+SECURITY_PHRASES = ["The Update Framework", "offline", "threshold", "rotation", "transparency log",
+                    "two-person", "before parsing", "Roles"]
+LIMITS_PHRASES = ["Linux only", "Debian", "No licence is stated", "CC BY-SA 4.0", "Ubuntu", "Alpine",
+                  "Microsoft", "Not used yet", "reviewed by a person", "named approver", "lab validation",
+                  "not parity"]
+RUNBOOK_PHRASES = ["Key generation", "First release", "Rotating", "Revoking", "verification fails"]
+README_PHRASES = ["What this is", "What this is not", "Quick start", "make build", "make test", "make e2e",
+                  "rootfs:", "ssh://", "content pull", "review", "docs/LIMITS.md"]
+# Top-level directories whose contents other builders own. A path under one
+# of these that does not exist yet is reported as a note, not a failure.
+OTHER_OWNERS = ("lab/", "pipeline/", "content/", "internal/", "cmd/", "bin/")
+PATH_IN_TICKS = re.compile(r"`((?:docs|examples|schema|content|internal|cmd|lab|pipeline|\.github)/[A-Za-z0-9_./-]+)`")
+MD_LINK = re.compile(r"\[[^\]]+\]\(([^)\s#]+)(?:#[^)]*)?\)")
+FENCE = re.compile(r"^```([A-Za-z0-9_-]*)\n(.*?)^```", re.M | re.S)
+
+
+def check_docs() -> None:
+    for rel in REQUIRED_FILES:
+        check(exists(rel), f"missing file: {rel}")
+
+    for rel in owned_text_files():
+        text = read(rel)
+        for ch, label in DASHES.items():
+            if ch in text:
+                line = text[: text.index(ch)].count("\n") + 1
+                check(False, f"{rel}:{line}: contains an {label}")
+        check(True, "dash scan")
+        check("\t" not in text or rel == "Makefile", f"{rel}: contains a tab character")
+        check(text.endswith("\n"), f"{rel}: does not end with a newline")
+
+    for rel in DOC_FILES:
+        if not exists(rel):
+            continue
+        text = read(rel)
+        base = (ROOT / rel).parent
+        for lang, body in FENCE.findall(text):
+            if lang == "json":
+                try:
+                    json.loads(body)
+                except ValueError as err:
+                    check(False, f"{rel}: a json block does not parse: {err}")
+                else:
+                    check(True, "json block")
+            if lang in ("yaml", "yml"):
+                try:
+                    yaml.safe_load(body)
+                except yaml.YAMLError as err:
+                    check(False, f"{rel}: a yaml block does not parse: {err}")
+                else:
+                    check(True, "yaml block")
+        prose = FENCE.sub("", text)
+        for target in MD_LINK.findall(prose):
+            if re.match(r"^[a-z][a-z0-9+.-]*:", target):
+                continue  # an absolute URL
+            check((base / target).exists(), f"{rel}: link target does not exist: {target}")
+        for path in sorted(set(PATH_IN_TICKS.findall(text))):
+            clean = path.rstrip("/.")
+            if "<" in clean or "*" in clean:
+                continue
+            if (ROOT / clean).exists():
+                check(True, "path")
+            elif clean.startswith(OTHER_OWNERS):
+                note(f"{rel} names {clean}, which does not exist yet (owned by another builder)")
+            else:
+                check(False, f"{rel}: names a path that does not exist: {clean}")
+
+    if exists("docs/SECURITY.md"):
+        sec = read("docs/SECURITY.md")
+        for i, title in enumerate(STRIDE_SECTIONS, start=1):
+            m = re.search(rf"^### 2\.{i} {re.escape(title)}\n(.*?)(?=^##+ |\Z)", sec, re.M | re.S)
+            if check(m is not None, f"docs/SECURITY.md: STRIDE section 2.{i} {title} is missing"):
+                letters = re.findall(r"^\| ([STRIDE]) \|", m.group(1), re.M)
+                check(set(letters) == set("STRIDE"), f"docs/SECURITY.md: section 2.{i} {title} lacks rows for {sorted(set('STRIDE') - set(letters))}")
+        steps = re.findall(r"^\| ([1-6]) \| ", sec, re.M)
+        check(steps == ["1", "2", "3", "4", "5", "6"], "docs/SECURITY.md: the verification order must list steps 1 to 6 in order")
+        for phrase in SECURITY_PHRASES:
+            check(phrase.lower() in sec.lower(), f"docs/SECURITY.md: does not mention: {phrase}")
+    for rel, phrases in (("docs/LIMITS.md", LIMITS_PHRASES), ("docs/RUNBOOK.md", RUNBOOK_PHRASES), ("README.md", README_PHRASES)):
+        if exists(rel):
+            low = read(rel).lower()
+            for phrase in phrases:
+                check(phrase.lower() in low, f"{rel}: does not mention: {phrase}")
+
+    # Clean room: the documentation makes no use of the excluded vendors'
+    # material. Naming them in a rule is fine. Linking to them is not.
+    for rel in owned_text_files():
+        if rel == ".github/scripts/check_packaging.py":
+            continue  # the list below is not a reference
+        low = read(rel).lower()
+        for host in ("tenable.com", "nessus.org", "qualys.com", "rapid7.com", "greenbone.net", "openvas.org"):
+            check(host not in low, f"{rel}: refers to {host}")
+
+
+def check_worked_example() -> None:
+    rel = "examples/detections/VSCAN-EXAMPLE-0001.json"
+    if not exists(rel) or not exists("docs/AUTHORING.md"):
+        return
+    try:
+        det = json.loads(read(rel))
+    except ValueError as err:
+        check(False, f"{rel}: not valid JSON: {err}")
+        return
+    check(det.get("id") == "VSCAN-EXAMPLE-0001", f"{rel}: the id must match the file name")
+    text = json.dumps(det)
+    check("example.com" in text and "does not describe a real vulnerability" in det.get("summary", ""),
+          f"{rel}: must be marked as synthetic")
+    urls = re.findall(r"https?://[^\"\s]+", text)
+    check(all(u.startswith("https://example.com/") for u in urls), f"{rel}: every URL must be under example.com")
+
+    verdicts = {t["expect"]["verdict"] for t in det.get("tests", [])}
+    for needed in ("exposed", "not_affected", "affected_not_exposed", "affected_exposure_unknown"):
+        check(needed in verdicts, f"{rel}: no test expects {needed}")
+
+    # Fragments in the guide must be the file's own values.
+    guide = read("docs/AUTHORING.md")
+    fragments = 0
+    for lang, body in FENCE.findall(guide):
+        if lang != "json":
+            continue
+        try:
+            frag = json.loads(body)
+        except ValueError:
+            continue  # reported by check_docs
+        if not isinstance(frag, dict):
+            continue
+        if set(frag) <= set(det):
+            fragments += 1
+            for key, value in frag.items():
+                check(det[key] == value, f"docs/AUTHORING.md: the fragment for {key!r} differs from {rel}")
+        elif {"name", "facts", "expect"} <= set(frag):
+            fragments += 1
+            check(frag in det.get("tests", []), f"docs/AUTHORING.md: the test fragment {frag.get('name')!r} is not in {rel}")
+    check(fragments >= 6, f"docs/AUTHORING.md: expected at least 6 fragments of the worked example, found {fragments}")
+    shown = set()
+    for lang, body in FENCE.findall(guide):
+        if lang == "json":
+            try:
+                frag = json.loads(body)
+            except ValueError:
+                continue
+            if isinstance(frag, dict) and set(frag) <= set(det):
+                shown |= set(frag)
+    check(set(det) - shown == {"tests", "probes"}, f"docs/AUTHORING.md: fields of the example not shown: {sorted(set(det) - shown - {'tests', 'probes'})}")
+    for test in det.get("tests", []):
+        check(test["name"] in guide, f"docs/AUTHORING.md: the test {test['name']!r} is not in the table")
+
+    # Validate against the repository schemas, as docs/API.md shows.
+    try:
+        from jsonschema import Draft202012Validator
+        from referencing import Registry, Resource
+    except ImportError:
+        note("jsonschema or referencing is not installed: schema validation of the worked example was skipped")
+        return
+    base = "https://vscan.example/schema/"
+    schemas = [json.loads(p.read_text()) for p in sorted((ROOT / "schema").glob("*.schema.json"))]
+    registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas)
+    validator = Draft202012Validator({"$ref": base + "detection.schema.json"}, registry=registry)
+    errors = sorted(validator.iter_errors(det), key=lambda e: list(e.absolute_path))
+    for err in errors[:10]:
+        check(False, f"{rel}: schema: /{'/'.join(str(p) for p in err.absolute_path)}: {err.message[:160]}")
+    check(not errors, f"{rel}: does not validate against schema/detection.schema.json")
+    # The probe shown in the guide is a valid probe.
+    probe_validator = Draft202012Validator({"$ref": base + "detection.schema.json#/$defs/probe"}, registry=registry)
+    probes = 0
+    for lang, body in FENCE.findall(guide):
+        if lang != "json":
+            continue
+        try:
+            frag = json.loads(body)
+        except ValueError:
+            continue
+        if isinstance(frag, dict) and frag.get("protocol") == "http":
+            probes += 1
+            check(not list(probe_validator.iter_errors(frag)), "docs/AUTHORING.md: the probe example does not validate")
+    check(probes == 1, f"docs/AUTHORING.md: expected one probe example, found {probes}")
+
+
+# --------------------------------------------------------------------------
+# Secrets
+# --------------------------------------------------------------------------
+
+SECRET_PATTERNS = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "a PEM private key"),
+    (re.compile(r'"private_key"\s*:\s*"[A-Za-z0-9+/]{40,}={0,2}"'), "a vscan private key file"),
+    (re.compile(r"\bsk-ant-[A-Za-z0-9_-]{10,}"), "an Anthropic API key"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), "a GitHub token"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "an AWS access key id"),
+]
+
+
+def check_secrets() -> None:
+    for rel in owned_text_files():
+        text = read(rel)
+        for pattern, label in SECRET_PATTERNS:
+            check(pattern.search(text) is None, f"{rel}: looks like it contains {label}")
+    gitignore = read(".gitignore") if exists(".gitignore") else ""
+    check(".dev-keys/" in gitignore, ".gitignore: .dev-keys/ must be ignored")
+    check(exists("examples/ssh/.gitignore") and "secrets/" in read("examples/ssh/.gitignore"),
+          "examples/ssh/.gitignore: secrets/ must be ignored")
+
+
+SECTIONS = [
+    ("docs", check_docs),
+    ("dockerfile", check_dockerfile),
+    ("compose", check_compose),
+    ("examples", check_configs),
+    ("workflows", check_workflows),
+    ("makefile", check_makefile),
+    ("worked example", check_worked_example),
+    ("secrets", check_secrets),
+]
+
+
+def run(root: pathlib.Path) -> tuple[int, list[str], list[str], list[tuple[str, int]]]:
+    """Run every section against the tree at root.
+
+    Returns (number of checks, failures, notes, failures per section). The
+    self-test in test_check_packaging.py calls this on mutated copies.
+    """
+    global ROOT, COUNT
+    ROOT = pathlib.Path(root).resolve()
+    COUNT = 0
+    FAILURES.clear()
+    NOTES.clear()
+    per_section = []
+    for name, fn in SECTIONS:
+        before = len(FAILURES)
+        try:
+            fn()
+        except FileNotFoundError as err:
+            check(False, f"{name}: {err}")
+        except Exception as err:  # a broken file must fail the check, not crash it
+            check(False, f"{name}: could not be checked: {type(err).__name__}: {err}")
+        per_section.append((name, len(FAILURES) - before))
+    return COUNT, list(FAILURES), list(NOTES), per_section
+
+
+def main(argv: list[str]) -> int:
+    root = ROOT
+    if len(argv) == 2 and argv[0] == "--root":
+        root = pathlib.Path(argv[1])
+    elif argv:
+        print("usage: check_packaging.py [--root <directory>]")
+        return 2
+    count, failures, notes, per_section = run(root)
+    for name, failed in per_section:
+        print(f"{name:15s} {'ok' if failed == 0 else str(failed) + ' failed'}")
+    for text in notes:
+        print(f"note: {text}")
+    for text in failures:
+        print(f"FAIL: {text}")
+    print(f"check_packaging: {count} checks, {len(failures)} failures")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

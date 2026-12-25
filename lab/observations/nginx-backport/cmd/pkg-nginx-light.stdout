@@ -1,0 +1,31 @@
+Package: nginx-light
+Status: install ok installed
+Priority: optional
+Section: httpd
+Installed-Size: 1210
+Maintainer: Debian Nginx Maintainers <pkg-nginx-maintainers@alioth-lists.debian.net>
+Architecture: amd64
+Source: nginx
+Version: 1.18.0-6.1
+Provides: httpd, httpd-cgi, nginx
+Depends: libnginx-mod-http-echo (= 1.18.0-6.1), nginx-common (= 1.18.0-6.1), iproute2, libc6 (>= 2.28), libcrypt1 (>= 1:4.1.0), libpcre3, libssl1.1 (>= 1.1.1), zlib1g (>= 1:1.1.4)
+Suggests: nginx-doc (= 1.18.0-6.1)
+Breaks: nginx (<< 1.4.5-1)
+Conflicts: nginx-core, nginx-extras
+Description: nginx web/proxy server (basic version)
+ Nginx ("engine X") is a high-performance web and reverse proxy server
+ created by Igor Sysoev. It can be used both as a standalone web server
+ and as a proxy to reduce the load on back-end HTTP or mail servers.
+ .
+ This package provides a very light version of nginx with only the
+ minimal set of features and modules.
+ .
+ STANDARD HTTP MODULES: Core, Access, Auth Basic, Auto Index, Empty GIF,
+ FastCGI, Map, Proxy, Rewrite, SCGI, uWSGI.
+ .
+ OPTIONAL HTTP MODULES: Auth Request, Charset, Gzip, Gzip Precompression,
+ Headers, HTTP/2, Index, Log, Real IP, Slice, SSI, SSL, Stub Status, Thread
+ Pool, WebDAV, Upstream.
+ .
+ THIRD PARTY MODULES: Echo.
+Homepage: https://nginx.net

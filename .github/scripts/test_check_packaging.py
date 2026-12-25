@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Self-test for check_packaging.py.
+
+    python3 .github/scripts/test_check_packaging.py
+
+It copies the files the checker reads into a temporary directory, confirms
+that the unmodified copy passes, then breaks one thing at a time and
+confirms that the checker reports it. A checker that cannot fail proves
+nothing, so every rule that guards a security property has a case here.
+
+The temporary directory is created and removed by this script. Nothing in
+the repository is changed.
+"""
+from __future__ import annotations
+
+import pathlib
+import shutil
+import sys
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+
+import check_packaging  # noqa: E402
+
+# What the checker reads. Source trees it only needs to exist are stubbed.
+COPY_FILES = [
+    "Dockerfile", ".dockerignore", "docker-compose.yml", "Makefile", "README.md", ".gitignore",
+    "go.mod", "go.sum",
+]
+COPY_TREES = ["docs", "examples", "schema", ".github"]
+STUB_FILES = {
+    "cmd/vscan/main.go": "package main\n",
+    "internal/model/doc.go": 'package model\n\nconst EngineVersion = "0.1.0"\n',
+}
+
+
+def make_copy(dst: pathlib.Path) -> None:
+    for rel in COPY_FILES:
+        if (REPO / rel).exists():
+            shutil.copy2(REPO / rel, dst / rel)
+    for rel in COPY_TREES:
+        shutil.copytree(REPO / rel, dst / rel,
+                        ignore=shutil.ignore_patterns("__pycache__", "secrets", "testdata"))
+    for rel, body in STUB_FILES.items():
+        path = dst / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+
+
+def edit(root: pathlib.Path, rel: str, old: str, new: str, count: int = 1) -> None:
+    path = root / rel
+    text = path.read_text()
+    if old not in text:
+        raise AssertionError(f"test setup: {old!r} not found in {rel}")
+    path.write_text(text.replace(old, new, count))
+
+
+def append(root: pathlib.Path, rel: str, text: str) -> None:
+    path = root / rel
+    path.write_text(path.read_text() + text)
+
+
+# Built from two pieces so that this file does not itself contain the name
+# the checker looks for.
+EXCLUDED_HOST = "ten" + "able.com"
+
+# (name, mutation, text that must appear in a failure)
+CASES = [
+    ("compose privileged",
+     lambda r: edit(r, "docker-compose.yml", "    read_only: true\n", "    read_only: true\n    privileged: true\n"),
+     "privileged must not be set"),
+    ("compose writable root filesystem",
+     lambda r: edit(r, "docker-compose.yml", "    read_only: true\n", "    read_only: false\n"),
+     "read_only must be true"),
+    ("compose keeps capabilities",
+     lambda r: edit(r, "examples/ssh/docker-compose.yml", "      - ALL\n", "      - NET_RAW\n"),
+     "cap_drop must be [ALL]"),
+    ("compose runs as root",
+     lambda r: edit(r, "docker-compose.yml", "    restart: unless-stopped\n", "    restart: unless-stopped\n    user: \"0:0\"\n"),
+     "must not run as uid 0"),
+    ("compose host mount is writable",
+     lambda r: edit(r, "examples/host-rootfs/docker-compose.yml",
+                    "        source: /\n        target: /host\n        read_only: true\n",
+                    "        source: /\n        target: /host\n        read_only: false\n"),
+     "/host must be read-only"),
+    ("compose mounts the Docker socket",
+     lambda r: edit(r, "docker-compose.yml", "    volumes:\n", "    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n"),
+     "Docker socket"),
+    ("compose stores a token value",
+     lambda r: edit(r, "docker-compose.yml", "      - VSCAN_CONTENT_TOKEN\n", "      - VSCAN_CONTENT_TOKEN=abc\n"),
+     "environment must not carry values"),
+    ("compose runs another command",
+     lambda r: edit(r, "docker-compose.yml", 'command: ["run", "--config", "/config/vscan.yaml"]', 'command: ["version"]'),
+     "command must be"),
+    ("dockerfile runs as root",
+     lambda r: edit(r, "Dockerfile", "USER 65532:65532", "USER 0:0"),
+     "USER must be a numeric id that is not 0"),
+    ("dockerfile without healthcheck",
+     lambda r: edit(r, "Dockerfile", "HEALTHCHECK --interval=5m", "# HEALTHCHECK --interval=5m"),
+     "no HEALTHCHECK"),
+    ("dockerfile with cgo",
+     lambda r: edit(r, "Dockerfile", "CGO_ENABLED=0", "CGO_ENABLED=1"),
+     "CGO_ENABLED=0"),
+    ("dockerfile on a full base image",
+     lambda r: edit(r, "Dockerfile", "FROM scratch", "FROM debian:12"),
+     "final image must be minimal"),
+    ("dockerfile copies a missing path",
+     lambda r: edit(r, "Dockerfile", "COPY schema/ ./schema/", "COPY schemas/ ./schemas/"),
+     "does not exist in the repository"),
+    ("dockerfile copies an ignored path",
+     lambda r: edit(r, "Dockerfile", "COPY schema/ ./schema/", "COPY schema/ ./schema/\nCOPY docs/ ./docs/"),
+     "excluded by .dockerignore"),
+    ("dockerignore lets keys in",
+     lambda r: edit(r, ".dockerignore", "!schema/\n", "!schema/\n!.dev-keys/\n"),
+     ".dev-keys must stay out"),
+    ("workflow action on a branch",
+     lambda r: edit(r, ".github/workflows/ci.yml", "actions/checkout@v6.0.1", "actions/checkout@main"),
+     "not pinned to a full version tag"),
+    ("workflow third-party action",
+     lambda r: edit(r, ".github/workflows/ci.yml", "actions/setup-go@v6.1.0", "someone/setup-go@v1.0.0"),
+     "not a first-party action"),
+    ("ci gets a write permission",
+     lambda r: edit(r, ".github/workflows/ci.yml", "permissions:\n  contents: read\n", "permissions:\n  contents: write\n"),
+     "top-level permissions must not grant write"),
+    ("ci uses a secret",
+     lambda r: edit(r, ".github/workflows/ci.yml", "      - name: Build\n        run: go build ./...\n",
+                    "      - name: Build\n        env:\n          K: ${{ secrets.VFORGE_SIGNING_KEY }}\n        run: go build ./...\n"),
+     "uses secrets it should not"),
+    ("ci keeps the token in the checkout",
+     lambda r: edit(r, ".github/workflows/ci.yml", "persist-credentials: false", "persist-credentials: true"),
+     "persist-credentials: false"),
+    ("release without the path filter",
+     lambda r: edit(r, ".github/workflows/content-release.yml", '      - "content/detections/**"\n', '      - "content/**"\n'),
+     "limited to content/detections/**"),
+    ("release on pull requests",
+     lambda r: edit(r, ".github/workflows/content-release.yml", "  workflow_dispatch:\n", "  workflow_dispatch:\n  pull_request:\n"),
+     "triggers must be push and workflow_dispatch"),
+    ("release without the bot guard",
+     lambda r: edit(r, ".github/workflows/content-release.yml", "      && github.actor != 'github-actions[bot]'\n", ""),
+     "skip pushes made by the Actions bot"),
+    ("release signs without lint",
+     lambda r: edit(r, ".github/workflows/content-release.yml", "run: make lint-content", "run: echo skipped"),
+     "linted before it is signed"),
+    ("release key in job env",
+     lambda r: edit(r, ".github/workflows/content-release.yml", "      RELEASE_BRANCH: content-release/next\n",
+                    "      RELEASE_BRANCH: content-release/next\n      VFORGE_SIGNING_KEY: ${{ secrets.VFORGE_SIGNING_KEY }}\n"),
+     "sets a secret in job-level env"),
+    ("propose on a schedule",
+     lambda r: edit(r, ".github/workflows/content-propose.yml", "on:\n  workflow_dispatch:\n", "on:\n  schedule:\n    - cron: \"0 3 * * *\"\n  workflow_dispatch:\n"),
+     "only trigger must be workflow_dispatch"),
+    ("propose without the switch",
+     lambda r: edit(r, ".github/workflows/content-propose.yml", "vars.VFORGE_PROPOSE_ENABLED == 'true' && inputs.confirm_spend", "inputs.confirm_spend"),
+     "repository variable switch is missing"),
+    ("propose confirmed by default",
+     lambda r: edit(r, ".github/workflows/content-propose.yml",
+                    'description: "I understand that this run calls a paid model API"\n        type: boolean\n        default: false',
+                    'description: "I understand that this run calls a paid model API"\n        type: boolean\n        default: true'),
+     "confirm_spend must default to false"),
+    ("propose pastes an input into a script",
+     lambda r: edit(r, ".github/workflows/content-propose.yml", "          make content-draft WORK=work", "          echo ${{ inputs.cve_ids }} && make content-draft WORK=work"),
+     "pastes an input or event field into a script"),
+    ("propose gives the publish job the API key",
+     lambda r: edit(r, ".github/workflows/content-propose.yml", "          GH_TOKEN: ${{ github.token }}\n",
+                    "          GH_TOKEN: ${{ github.token }}\n          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n"),
+     "publish job must not see the API key"),
+    ("propose draft job can write",
+     lambda r: edit(r, ".github/workflows/content-propose.yml", "    permissions:\n      contents: read\n", "    permissions:\n      contents: write\n"),
+     "draft job must be read-only"),
+    ("makefile clean widened",
+     lambda r: edit(r, "Makefile", '\trm -rf "$(ROOT)dist"\n', '\trm -rf "$(ROOT)dist"\n\trm -rf content\n'),
+     "clean must remove only the binary and dist"),
+    ("makefile another target deletes",
+     lambda r: edit(r, "Makefile", "test:\n\t$(GO) test ./...\n", "test:\n\trm -rf work\n\t$(GO) test ./...\n"),
+     "target test must not delete anything"),
+    ("makefile target removed",
+     lambda r: edit(r, "Makefile", "\ne2e: build\n", "\nend2end: build\n"),
+     "target e2e is missing"),
+    ("makefile syntax error",
+     lambda r: append(r, "Makefile", "\nifeq (\n"),
+     "make -n"),
+    ("config unknown key",
+     lambda r: edit(r, "examples/vscan.yaml", "  on_start: true\n", "  on_start: true\n  cron: \"0 * * * *\"\n"),
+     "unknown keys in scan"),
+    ("config bad duration",
+     lambda r: edit(r, "examples/ssh/vscan.yaml", "  pull_interval: 1h\n", "  pull_interval: hourly\n"),
+     "not a Go duration"),
+    ("config holds a secret",
+     lambda r: edit(r, "examples/ssh/vscan.yaml", "ssh:\n", "ssh:\n  # password: hunter2\n"),
+     "must not hold a secret"),
+    ("config bad target",
+     lambda r: edit(r, "examples/host-rootfs/vscan.yaml", "  - rootfs:/host\n", "  - /host\n"),
+     "not a target"),
+    ("doc with an em dash",
+     lambda r: append(r, "README.md", "\nOne thing \u2014 another.\n"),
+     "contains an em dash"),
+    ("doc names a missing file",
+     lambda r: append(r, "docs/LIMITS.md", "\nSee `docs/NOPE.md`.\n"),
+     "names a path that does not exist"),
+    ("doc with broken json",
+     lambda r: append(r, "docs/ARCHITECTURE.md", "\n```json\n{\"a\": }\n```\n"),
+     "json block does not parse"),
+    ("security doc loses a STRIDE row",
+     lambda r: edit(r, "docs/SECURITY.md", "| R | No record of what was signed |", "| X | No record of what was signed |"),
+     "lacks rows for ['R']"),
+    ("limits doc loses the licence statement",
+     lambda r: edit(r, "docs/LIMITS.md", "CC BY-SA 4.0", "an open licence", count=10),
+     "does not mention: CC BY-SA 4.0"),
+    ("worked example drifts from the guide",
+     lambda r: edit(r, "examples/detections/VSCAN-EXAMPLE-0001.json", '"fixed": "2.4.1-1+deb12u2"', '"fixed": "2.4.1-1+deb12u3"'),
+     "differs from"),
+    ("worked example breaks the schema",
+     lambda r: edit(r, "examples/detections/VSCAN-EXAMPLE-0001.json", '"tier": "T3"', '"tier": "T9"'),
+     "does not validate against schema/detection.schema.json"),
+    ("worked example points at a real host",
+     lambda r: edit(r, "examples/detections/VSCAN-EXAMPLE-0001.json", "https://example.com/tracker/", "https://tracker.example.org/", count=20),
+     "every URL must be under example.com"),
+    ("private key in an example",
+     lambda r: (r / "examples" / "key.json").write_text(
+         '{"key_id": "x", "algorithm": "ed25519", "private_key": "' + "A" * 43 + '="}\n'),
+     "a vscan private key file"),
+    ("pem key in a doc",
+     lambda r: append(r, "docs/RUNBOOK.md", "\n-----BEGIN OPENSSH " + "PRIVATE KEY-----\n"),
+     "a PEM private key"),
+    ("link to an excluded vendor",
+     lambda r: append(r, "docs/LIMITS.md", "\nCompare with https://www." + EXCLUDED_HOST + "/.\n"),
+     "refers to " + EXCLUDED_HOST),
+    ("required file removed",
+     lambda r: (r / "docs" / "RUNBOOK.md").rename(r / "docs" / "RUNBOOK.txt"),
+     "missing file: docs/RUNBOOK.md"),
+]
+
+
+class CheckerSelfTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.tmp = tempfile.TemporaryDirectory(prefix="vscan-check-")
+        cls.base = pathlib.Path(cls.tmp.name) / "base"
+        cls.base.mkdir()
+        make_copy(cls.base)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+        # Leave the module pointing at the real tree again.
+        check_packaging.ROOT = REPO
+
+    def fresh(self, name: str) -> pathlib.Path:
+        dst = pathlib.Path(self.tmp.name) / name.replace(" ", "-")
+        shutil.copytree(self.base, dst)
+        return dst
+
+    def test_unmodified_copy_passes(self) -> None:
+        count, failures, _notes, _sections = check_packaging.run(self.fresh("clean copy"))
+        self.assertEqual(failures, [])
+        self.assertGreater(count, 500)
+
+    def test_each_mutation_is_reported(self) -> None:
+        for name, mutate, expected in CASES:
+            with self.subTest(case=name):
+                root = self.fresh(name)
+                mutate(root)
+                _count, failures, _notes, _sections = check_packaging.run(root)
+                self.assertTrue(failures, f"{name}: the checker reported nothing")
+                self.assertTrue(any(expected in f for f in failures),
+                                f"{name}: no failure mentions {expected!r}; got {failures[:5]}")
+
+    def test_case_names_are_unique(self) -> None:
+        names = [name for name, _m, _e in CASES]
+        self.assertEqual(len(names), len(set(names)))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

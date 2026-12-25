@@ -1,0 +1,327 @@
+package content
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"vscan/internal/model"
+	"vscan/schema"
+)
+
+// keyIDPattern is the key_id rule of schema/index.schema.json.
+var keyIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+// rfc8032Test1Public is the public key of RFC 8032 section 7.1 TEST 1. Its
+// private half is printed in the RFC and stored in testdata/vectors, so it
+// can never be a trust anchor. LoadTrust refuses it.
+var rfc8032Test1Public = []byte{
+	0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07, 0x3a,
+	0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
+}
+
+// GenerateKeyPair creates a new Ed25519 key pair and returns it as the two
+// key file values of SPEC section 7. It is for development, the lab and
+// tests. A key made here must never sign released content: release keys are
+// created and held outside the scanner. The caller decides where the files
+// go. A private key belongs under .dev-keys/ and never in the repository.
+func GenerateKeyPair(keyID string) (model.PublicKey, model.PrivateKey, error) {
+	if !keyIDPattern.MatchString(keyID) {
+		return model.PublicKey{}, model.PrivateKey{}, fmt.Errorf("key id %q must match %s", keyID, keyIDPattern)
+	}
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return model.PublicKey{}, model.PrivateKey{}, fmt.Errorf("generate key: %w", err)
+	}
+	pub, privFile := model.NewKeyFiles(keyID, priv)
+	return pub, privFile, nil
+}
+
+// SignIndex signs the exact bytes of an index with an Ed25519 private key
+// and returns the value to store as index.json.sig. The scanner never signs.
+// This exists for tests, the lab and development tooling. The release
+// pipeline has its own implementation of the same format.
+//
+// Ed25519 signatures are deterministic: the same key and bytes always give
+// the same signature, in Go and in any other RFC 8032 implementation.
+func SignIndex(indexBytes []byte, key model.PrivateKey) (model.Signature, error) {
+	if len(indexBytes) == 0 {
+		return model.Signature{}, errors.New("content.SignIndex: the index is empty")
+	}
+	if len(indexBytes) > model.MaxIndexBytes {
+		return model.Signature{}, fmt.Errorf("content.SignIndex: %w: the index is %d bytes, the cap is %d",
+			ErrTooLarge, len(indexBytes), model.MaxIndexBytes)
+	}
+	if !keyIDPattern.MatchString(key.KeyID) {
+		return model.Signature{}, fmt.Errorf("content.SignIndex: key id %q must match %s", key.KeyID, keyIDPattern)
+	}
+	priv, err := key.Key()
+	if err != nil {
+		return model.Signature{}, fmt.Errorf("content.SignIndex: %w", err)
+	}
+	return model.NewSignature(key.KeyID, ed25519.Sign(priv, indexBytes)), nil
+}
+
+// VerifyIndex checks the detached signature sigBytes (the content of
+// index.json.sig) over the exact bytes of the index against the trusted
+// keys, and returns the id of the key that verified. It parses the
+// signature file only. The index bytes are not parsed here, so it is safe to
+// call before anything looks inside the index.
+//
+// Errors: ErrMissingSignature, ErrBadSignature, ErrUnknownKey,
+// ErrNoTrustedKeys, ErrTooLarge.
+func VerifyIndex(indexBytes, sigBytes []byte, trusted []model.PublicKey) (keyID string, err error) {
+	if len(bytes.TrimSpace(sigBytes)) == 0 {
+		return "", fmt.Errorf("%w: %s is absent or empty", ErrMissingSignature, SignatureFile)
+	}
+	if len(sigBytes) > model.MaxSignatureBytes {
+		return "", fmt.Errorf("%w: %s is %d bytes, the cap is %d", ErrTooLarge, SignatureFile, len(sigBytes), model.MaxSignatureBytes)
+	}
+	if len(indexBytes) > model.MaxIndexBytes {
+		return "", fmt.Errorf("%w: %s is %d bytes, the cap is %d", ErrTooLarge, IndexFile, len(indexBytes), model.MaxIndexBytes)
+	}
+	if err := schema.Validate(schema.SignatureRef, sigBytes); err != nil {
+		return "", fmt.Errorf("%w: %s is malformed: %s", ErrBadSignature, SignatureFile, clip(err.Error(), 300))
+	}
+	var sig model.Signature
+	if err := model.DecodeStrict(sigBytes, &sig); err != nil {
+		return "", fmt.Errorf("%w: %s is malformed: %s", ErrBadSignature, SignatureFile, clip(err.Error(), 300))
+	}
+	raw, err := sig.Bytes()
+	if err != nil {
+		return "", fmt.Errorf("%w: %s", ErrBadSignature, clip(err.Error(), 300))
+	}
+	if len(trusted) == 0 {
+		return "", fmt.Errorf("%w: nothing to verify key %q against", ErrNoTrustedKeys, sig.KeyID)
+	}
+	matched := false
+	for _, k := range trusted {
+		if k.KeyID != sig.KeyID {
+			continue
+		}
+		pub, err := k.Key()
+		if err != nil {
+			return "", fmt.Errorf("%w: %s", errInvalidTrust, clip(err.Error(), 300))
+		}
+		matched = true
+		if ed25519.Verify(pub, indexBytes, raw) {
+			return k.KeyID, nil
+		}
+	}
+	if !matched {
+		return "", fmt.Errorf("%w: key id %q", ErrUnknownKey, sig.KeyID)
+	}
+	return "", fmt.Errorf("%w: key id %q", ErrBadSignature, sig.KeyID)
+}
+
+// LoadTrust reads every *.json public key file in dir. A file that is not a
+// valid model.PublicKey is an error, not a skip. It returns ErrNoTrustedKeys
+// when the directory holds none.
+//
+// Sub-directories and files whose name starts with a dot are ignored. A
+// private key file in the trust directory is an error: a scanner host holds
+// public keys only. The published RFC 8032 test key that signs
+// testdata/vectors is refused, because its private half is public.
+func LoadTrust(dir string) ([]model.PublicKey, error) {
+	return loadKeys(dir, true)
+}
+
+// loadKeys reads the public key files in dir. refuseTestKey is true when the
+// result is used as a trust anchor.
+func loadKeys(dir string, refuseTestKey bool) ([]model.PublicKey, error) {
+	if strings.TrimSpace(dir) == "" {
+		return nil, fmt.Errorf("%w: no trust directory was given", ErrNoTrustedKeys)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%w: trust directory %s does not exist", ErrNoTrustedKeys, dir)
+		}
+		return nil, fmt.Errorf("%w: %v", errInvalidTrust, err)
+	}
+	var keys []model.PublicKey
+	byID := map[string]model.PublicKey{}
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		fi, err := os.Stat(path)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", errInvalidTrust, err)
+		}
+		if fi.IsDir() {
+			continue
+		}
+		if !fi.Mode().IsRegular() {
+			return nil, fmt.Errorf("%w: %s is not a regular file", errInvalidTrust, path)
+		}
+		if fi.Size() > model.MaxSignatureBytes {
+			return nil, fmt.Errorf("%w: %s is %d bytes, a key file is at most %d", errInvalidTrust, path, fi.Size(), model.MaxSignatureBytes)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", errInvalidTrust, err)
+		}
+		key, err := parsePublicKey(data)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: %v", errInvalidTrust, path, err)
+		}
+		if refuseTestKey {
+			if pub, _ := key.Key(); bytes.Equal(pub, rfc8032Test1Public) {
+				return nil, fmt.Errorf("%w: %s holds the published RFC 8032 test key, whose private half is public; it cannot be trusted", errInvalidTrust, path)
+			}
+		}
+		if prev, ok := byID[key.KeyID]; ok {
+			if prev.PublicKey != key.PublicKey {
+				return nil, fmt.Errorf("%w: %s: key id %q is already used by a different key", errInvalidTrust, path, key.KeyID)
+			}
+			continue
+		}
+		byID[key.KeyID] = key
+		keys = append(keys, key)
+	}
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("%w: %s holds no public key file", ErrNoTrustedKeys, dir)
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i].KeyID < keys[j].KeyID })
+	return keys, nil
+}
+
+// parsePublicKey decodes and checks one public key file. The error never
+// quotes the file, so a private key put there by mistake is not echoed.
+func parsePublicKey(data []byte) (model.PublicKey, error) {
+	if err := schema.Validate(schema.PublicKeyRef, data); err != nil {
+		if schema.Validate(schema.PrivateKeyRef, data) == nil {
+			return model.PublicKey{}, errors.New("this is a private key file; a trust directory holds public keys only")
+		}
+		var se *schema.Error
+		if errors.As(err, &se) {
+			paths := make([]string, 0, len(se.Violations))
+			for _, v := range se.Violations {
+				p := v.Path
+				if p == "" {
+					p = "/"
+				}
+				paths = append(paths, p)
+			}
+			return model.PublicKey{}, fmt.Errorf("not a public key file (schema violations at %s)", clip(strings.Join(paths, ", "), 200))
+		}
+		return model.PublicKey{}, errors.New("not a public key file (not valid JSON)")
+	}
+	var key model.PublicKey
+	if err := model.DecodeStrict(data, &key); err != nil {
+		return model.PublicKey{}, errors.New("not a public key file")
+	}
+	if _, err := key.Key(); err != nil {
+		return model.PublicKey{}, err
+	}
+	return key, nil
+}
+
+// parseIndex schema-validates and decodes index bytes whose signature (or
+// stored digest) has already been checked, then applies the rules the schema
+// cannot express. Every failure is ErrInvalidIndex.
+func parseIndex(indexBytes []byte) (*model.Index, error) {
+	if err := schema.Validate(schema.IndexID, indexBytes); err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrInvalidIndex, clip(err.Error(), 500))
+	}
+	var idx model.Index
+	if err := model.DecodeStrict(indexBytes, &idx); err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrInvalidIndex, clip(err.Error(), 300))
+	}
+	if err := checkIndex(&idx); err != nil {
+		return nil, err
+	}
+	idx.Normalize()
+	return &idx, nil
+}
+
+// checkIndex holds the index rules that do not depend on the schema: entry
+// paths stay inside the content base and name their own id, ids are unique,
+// sizes are within the cap, and the index does not expire before it was
+// generated. It repeats the path and size rules of the schema on purpose, so
+// that a loosened schema cannot open a path traversal.
+func checkIndex(idx *model.Index) error {
+	if idx.ContentVersion < 1 {
+		return fmt.Errorf("%w: content_version %d is not positive", ErrInvalidIndex, idx.ContentVersion)
+	}
+	if idx.GeneratedAt.IsZero() || idx.ExpiresAt.IsZero() {
+		return fmt.Errorf("%w: generated_at and expires_at are required", ErrInvalidIndex)
+	}
+	if !idx.ExpiresAt.After(idx.GeneratedAt) {
+		return fmt.Errorf("%w: expires_at is not after generated_at", ErrInvalidIndex)
+	}
+	if _, err := model.CompareEngineVersions(idx.MinEngine, idx.MinEngine); err != nil {
+		return fmt.Errorf("%w: min_engine: %s", ErrInvalidIndex, clip(err.Error(), 200))
+	}
+	seen := make(map[string]bool, len(idx.Entries))
+	for i, e := range idx.Entries {
+		if !safeRelPath(e.Path) {
+			return fmt.Errorf("%w: entry %d: path %q leaves the content base", ErrInvalidIndex, i, clip(e.Path, 120))
+		}
+		if e.Path != model.EntryPath(e.ID) {
+			return fmt.Errorf("%w: entry %d: path %q is not %q", ErrInvalidIndex, i, clip(e.Path, 120), clip(model.EntryPath(e.ID), 120))
+		}
+		if seen[e.ID] {
+			return fmt.Errorf("%w: entry %d: id %q is listed twice", ErrInvalidIndex, i, clip(e.ID, 80))
+		}
+		seen[e.ID] = true
+		if e.Size < 1 || e.Size > model.MaxDetectionBytes {
+			return fmt.Errorf("%w: entry %d: size %d is outside 1..%d", ErrInvalidIndex, i, e.Size, model.MaxDetectionBytes)
+		}
+		if !e.Tier.Released() {
+			return fmt.Errorf("%w: entry %d: tier %q is not a released tier", ErrInvalidIndex, i, clip(string(e.Tier), 20))
+		}
+	}
+	return nil
+}
+
+// safeRelPath reports whether p is a relative, slash-separated path that
+// stays inside the directory it is joined to: not absolute, no "..", no
+// empty or "." segment, no backslash, colon or control character.
+func safeRelPath(p string) bool {
+	if p == "" || len(p) > 255 || strings.HasPrefix(p, "/") {
+		return false
+	}
+	for i := 0; i < len(p); i++ {
+		c := p[i]
+		if c < 0x20 || c == 0x7f || c == '\\' || c == ':' {
+			return false
+		}
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return filepath.IsLocal(filepath.FromSlash(p))
+}
+
+// clip shortens s to at most max bytes and replaces control characters, so
+// text taken from an untrusted file cannot flood or garble an error, a
+// report or the state file.
+func clip(s string, max int) string {
+	var b strings.Builder
+	for _, r := range s {
+		if b.Len() >= max {
+			b.WriteString("...")
+			break
+		}
+		if r < 0x20 || r == 0x7f || r == '\uFFFD' {
+			b.WriteByte(' ')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}

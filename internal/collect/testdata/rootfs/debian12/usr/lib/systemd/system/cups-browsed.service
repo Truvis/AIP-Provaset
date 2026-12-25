@@ -1,0 +1,9 @@
+[Unit]
+Description=Make remote CUPS printers available locally
+After=cups.service
+
+[Service]
+ExecStart=/usr/sbin/cups-browsed
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,311 @@
+"""The vforge command line. One subcommand per stage, plus run and keygen."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from . import __version__
+from .config import EFFORT_LEVELS, HostPolicy, Settings
+from .util import PipelineError
+
+
+def _print(value: Any) -> None:
+    json.dump(value, sys.stdout, indent=2, ensure_ascii=False)
+    sys.stdout.write("\n")
+
+
+def _add_common(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--work", type=Path, default=Path("work"), help="work directory (default: work)")
+    parser.add_argument("--scope", type=Path, default=None, help="YAML scope file of packages and products")
+
+
+def _add_ids(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--id", dest="ids", action="append", default=[], metavar="CVE", help="CVE id, repeatable; default: the candidates of the last discover")
+
+
+def _add_model(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--backend", choices=("anthropic", "replay", "record"), default=None, help="model backend (default: VFORGE_BACKEND or anthropic)")
+    parser.add_argument("--replay-dir", type=Path, default=None, help="directory of recorded responses for replay and record")
+    parser.add_argument("--model", default=None, help="model id (default: VFORGE_MODEL or claude-opus-5-6)")
+    parser.add_argument("--effort", choices=EFFORT_LEVELS, default=None, help="thinking effort (default: VFORGE_EFFORT or medium)")
+    parser.add_argument("--no-refusal-fallback", action="store_true", help="do not ask the API to retry a declined request on its fallback model")
+
+
+def _add_vscan(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--vscan-bin", default=None, help="path of the vscan binary (default: VSCAN_BIN)")
+    parser.add_argument("--require-vscan", action="store_true", help="fail when the vscan binary is absent instead of skipping lint and tests")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="vforge", description="Content pipeline for the vscan scanner.")
+    parser.add_argument("--version", action="version", version=f"vforge {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("discover", help="list candidate CVE ids")
+    _add_common(p)
+    p.add_argument("--source", choices=("ids", "kev", "delta"), required=True)
+    p.add_argument("--id", dest="ids", action="append", default=[], metavar="CVE")
+    p.add_argument("--since", default=None, help="delta: only log runs after this RFC 3339 time")
+    p.add_argument("--limit", type=int, default=None)
+    p.add_argument("--max-records", type=int, default=300, help="delta: most CVE records to examine in one run")
+    p.add_argument("--refresh", action="store_true", help="ignore the HTTP cache")
+
+    p = sub.add_parser("research", help="gather the evidence bundle")
+    _add_common(p)
+    _add_ids(p)
+    p.add_argument("--url", dest="urls", action="append", default=[], help="extra advisory URL on an allowlisted host, repeatable")
+    p.add_argument("--refresh", action="store_true", help="ignore the HTTP cache")
+
+    p = sub.add_parser("rows", help="build version rows from the structured feeds")
+    _add_common(p)
+    _add_ids(p)
+
+    p = sub.add_parser("extract", help="draft exposure logic with the model, twice, and compare")
+    _add_common(p)
+    _add_ids(p)
+    _add_model(p)
+    p.add_argument("--accept", choices=("a", "b"), default=None, help="resolve a disagreement by accepting one recorded run")
+    p.add_argument("--reviewer", default="", help="name of the person accepting a run")
+
+    p = sub.add_parser("assemble", help="build and validate the detection JSON")
+    _add_common(p)
+    _add_ids(p)
+    _add_vscan(p)
+    p.add_argument("--rows-only", action="store_true", help="ignore the model draft and build a T2 detection")
+
+    p = sub.add_parser("publish", help="commit to a proposal branch and open a pull request")
+    _add_common(p)
+    _add_ids(p)
+    p.add_argument("--repo", type=Path, default=Path("."), help="git working copy of the content repository")
+    p.add_argument("--base", default=None, help="branch to propose against (default: the default branch)")
+    p.add_argument("--no-push", action="store_true")
+    p.add_argument("--no-pr", action="store_true")
+
+    p = sub.add_parser("release", help="rebuild and sign content/index.json")
+    p.add_argument("--content", type=Path, default=Path("content"), help="content directory (default: content)")
+    p.add_argument("--key-file", type=Path, default=None, help="signing key JSON (default: VFORGE_SIGNING_KEY)")
+    p.add_argument("--expires-days", type=int, default=14)
+    p.add_argument("--min-engine", default="0.1.0")
+    p.add_argument("--revoke", action="append", default=[], metavar="ID", help="detection id to revoke, repeatable")
+    _add_vscan(p)
+
+    p = sub.add_parser("run", help="run every stage for a batch of candidates")
+    _add_common(p)
+    p.add_argument("--source", choices=("ids", "kev", "delta"), required=True)
+    p.add_argument("--id", dest="ids", action="append", default=[], metavar="CVE")
+    p.add_argument("--since", default=None)
+    p.add_argument("--limit", type=int, default=None, help="most candidates to process")
+    p.add_argument("--dry-run", action="store_true", help="stop after assemble: no commit, no push, no pull request")
+    p.add_argument("--rows-only", action="store_true", help="no model calls, T2 detections only")
+    p.add_argument("--repo", type=Path, default=None)
+    p.add_argument("--base", default=None)
+    p.add_argument("--no-push", action="store_true")
+    p.add_argument("--no-pr", action="store_true")
+    p.add_argument("--refresh", action="store_true", help="ignore the HTTP cache")
+    _add_model(p)
+    _add_vscan(p)
+
+    p = sub.add_parser("keygen", help="create a development signing key pair")
+    p.add_argument("--out", type=Path, default=Path(".dev-keys"))
+    p.add_argument("--key-id", default="dev-1")
+    p.add_argument("--force", action="store_true")
+    return parser
+
+
+def _ids(args: argparse.Namespace) -> list[str]:
+    from .discover import load_candidates
+    from .util import require_cve_id
+
+    if args.ids:
+        return [require_cve_id(i.strip().upper()) for i in args.ids]
+    return load_candidates(args.work)
+
+
+def _fetcher(args: argparse.Namespace, scope):
+    from .fetch import HttpFetcher
+    from .workdir import WorkDir
+
+    policy = HostPolicy(extra_advisory_hosts=scope.advisory_hosts)
+    return HttpFetcher(policy, WorkDir(args.work).http_cache, refresh=getattr(args, "refresh", False)), policy
+
+
+def _backend(args: argparse.Namespace, settings: Settings):
+    from .model import make_backend
+
+    name = args.backend or settings.backend
+    return make_backend(
+        name,
+        replay_dir=args.replay_dir or settings.replay_dir,
+        refusal_fallback=settings.refusal_fallback and not args.no_refusal_fallback,
+    )
+
+
+def _each(ids: list[str], action) -> tuple[list[dict[str, Any]], int]:
+    """Run action for every id. One id failing does not stop the others."""
+    results: list[dict[str, Any]] = []
+    failures = 0
+    for cve_id in ids:
+        try:
+            results.append({"id": cve_id, **action(cve_id)})
+        except PipelineError as exc:
+            from .model import ModelFatalError
+
+            if isinstance(exc, ModelFatalError):
+                raise
+            failures += 1
+            results.append({"id": cve_id, "status": "failed", "detail": str(exc)})
+    return results, failures
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return _dispatch(args)
+    except PipelineError as exc:
+        print(f"vforge: error: {exc}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"vforge: error: {exc}", file=sys.stderr)
+        return 2
+
+
+def _dispatch(args: argparse.Namespace) -> int:
+    from .scope import load_scope
+
+    if args.command == "keygen":
+        from .release import keygen
+
+        _print(keygen(args.out, args.key_id, args.force))
+        return 0
+
+    if args.command == "release":
+        from .release import load_signing_key, release
+
+        key = load_signing_key(args.key_file)
+        _print(
+            release(
+                args.content,
+                key=key,
+                expires_days=args.expires_days,
+                min_engine=args.min_engine,
+                revoke=args.revoke,
+                vscan_bin=args.vscan_bin,
+                require_vscan=args.require_vscan,
+            )
+        )
+        return 0
+
+    settings = Settings.from_env()
+    scope = load_scope(args.scope)
+
+    if args.command == "discover":
+        from .discover import discover
+
+        fetcher = None
+        if args.source != "ids":
+            fetcher, _ = _fetcher(args, scope)
+        result = discover(
+            args.work, source=args.source, scope=scope, ids=args.ids, fetcher=fetcher,
+            since=args.since, limit=args.limit, max_records=args.max_records,
+        )
+        _print(result)
+        return 0
+
+    if args.command == "research":
+        from .research import research
+
+        fetcher, policy = _fetcher(args, scope)
+
+        def action(cve_id: str) -> dict[str, Any]:
+            bundle = research(args.work, cve_id, fetcher=fetcher, scope=scope, policy=policy, extra_urls=args.urls)
+            counts: dict[str, int] = {}
+            for item in bundle["items"]:
+                counts[item["status"]] = counts.get(item["status"], 0) + 1
+            return {"status": "ok", "items": counts}
+
+        results, failures = _each(_ids(args), action)
+        _print(results)
+        return 1 if failures else 0
+
+    if args.command == "rows":
+        from .rows import rows
+
+        def action(cve_id: str) -> dict[str, Any]:
+            built = rows(args.work, cve_id, scope=scope)
+            return {"status": "ok", "rows": len(built["rows"]), "skipped": len(built["skipped"])}
+
+        results, failures = _each(_ids(args), action)
+        _print(results)
+        return 1 if failures else 0
+
+    if args.command == "extract":
+        from .extract import STATUS_ACCEPTED, STATUS_AGREED, accept_run, extract
+
+        if args.accept:
+            results, failures = _each(_ids(args), lambda cve_id: accept_run(args.work, cve_id, args.accept, args.reviewer))
+        else:
+            backend = _backend(args, settings)
+
+            def action(cve_id: str) -> dict[str, Any]:
+                return extract(
+                    args.work, cve_id, backend=backend, model=args.model or settings.model,
+                    effort=args.effort or settings.effort, max_tokens=settings.max_tokens,
+                )
+
+            results, failures = _each(_ids(args), action)
+        _print(results)
+        blocked = [r for r in results if r.get("status") not in (STATUS_AGREED, STATUS_ACCEPTED)]
+        return 1 if failures or blocked else 0
+
+    if args.command == "assemble":
+        from .assemble import assemble
+
+        results, failures = _each(
+            _ids(args),
+            lambda cve_id: assemble(
+                args.work, cve_id, scope=scope, rows_only=args.rows_only,
+                vscan_bin=args.vscan_bin or settings.vscan_bin, require_vscan=args.require_vscan,
+            ),
+        )
+        _print(results)
+        return 1 if failures else 0
+
+    if args.command == "publish":
+        from .publish import publish
+
+        results, failures = _each(
+            _ids(args),
+            lambda cve_id: publish(
+                args.work, cve_id, repo=args.repo, base=args.base, push=not args.no_push, pull_request=not args.no_pr
+            ),
+        )
+        _print(results)
+        return 1 if failures else 0
+
+    if args.command == "run":
+        from .run import run
+
+        fetcher, _ = _fetcher(args, scope)
+        backend = None if args.rows_only else _backend(args, settings)
+        summary = run(
+            args.work, source=args.source, scope=scope, fetcher=fetcher, backend=backend,
+            model=args.model or settings.model, effort=args.effort or settings.effort, max_tokens=settings.max_tokens,
+            ids=args.ids, since=args.since, limit=args.limit, dry_run=args.dry_run, rows_only=args.rows_only,
+            repo=args.repo, base=args.base, push=not args.no_push, pull_request=not args.no_pr,
+            vscan_bin=args.vscan_bin or settings.vscan_bin, require_vscan=args.require_vscan,
+        )
+        _print(summary)
+        if summary["fatal"]:
+            return 2
+        done = {"published", "assembled"}
+        return 0 if all(r["status"] in done for r in summary["results"]) else 1
+
+    raise PipelineError(f"unknown command {args.command!r}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

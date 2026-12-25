@@ -1,0 +1,219 @@
+{
+  "key": "9dd14fa26a5ed22a72ce01be5bc09297c32340c478f97e8a331ce3f45d6c4c62",
+  "label": "CVE-2024-47176",
+  "sample": 0,
+  "model": "claude-opus-5-6",
+  "prompt_version": "2026-12-24.1",
+  "recorded_from": "authored",
+  "result": {
+    "status": "ok",
+    "output": {
+      "requires": [
+        {
+          "fact": "unit",
+          "name": "cups-browsed.service",
+          "path": null,
+          "format": null,
+          "key": null
+        },
+        {
+          "fact": "kv",
+          "name": null,
+          "path": "/etc/cups/cups-browsed.conf",
+          "format": "space",
+          "key": null
+        }
+      ],
+      "exposure": {
+        "expr": "(unit[\"cups-browsed.service\"].enabled || unit[\"cups-browsed.service\"].active) && (!(\"browseremoteprotocols\" in kv[\"/etc/cups/cups-browsed.conf\"]) || \"cups\" in kv[\"/etc/cups/cups-browsed.conf\"][\"browseremoteprotocols\"])",
+        "description": "cups-browsed is enabled or running, and BrowseRemoteProtocols includes cups or is left at its default",
+        "origin": "quoted",
+        "evidence": [
+          {
+            "quote": "If systemctl indicates that the service is “running” or “enabled”, examine /etc/cups/cups-browsed.conf and search for the “BrowseRemoteProtocols” directive. If this directive has the value “cups” in the configuration file, the system is vulnerable.",
+            "url": "https://access.redhat.com/security/vulnerabilities/RHSB-2024-002"
+          },
+          {
+            "quote": "Set the option to none (the default value is “dnssd cups”)",
+            "url": "https://ubuntu.com/blog/cups-remote-code-execution-vulnerability-fix-available"
+          }
+        ]
+      },
+      "mitigations": [],
+      "scenarios": [
+        {
+          "name": "cups-browsed enabled with the legacy cups protocol",
+          "expect": "exposed",
+          "facts": {
+            "unit": [
+              {
+                "name": "cups-browsed.service",
+                "enabled": true,
+                "active": true
+              }
+            ],
+            "listeners": null,
+            "sshd": null,
+            "nginx": null,
+            "kv": [
+              {
+                "path": "/etc/cups/cups-browsed.conf",
+                "entries": [
+                  {
+                    "key": "browseremoteprotocols",
+                    "tokens": [
+                      "dnssd",
+                      "cups"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "file": [],
+            "sysctl": [],
+            "proc": []
+          },
+          "unknown": []
+        },
+        {
+          "name": "cups-browsed enabled and BrowseRemoteProtocols not set",
+          "expect": "exposed",
+          "facts": {
+            "unit": [
+              {
+                "name": "cups-browsed.service",
+                "enabled": true,
+                "active": true
+              }
+            ],
+            "listeners": null,
+            "sshd": null,
+            "nginx": null,
+            "kv": [
+              {
+                "path": "/etc/cups/cups-browsed.conf",
+                "entries": []
+              }
+            ],
+            "file": [],
+            "sysctl": [],
+            "proc": []
+          },
+          "unknown": []
+        },
+        {
+          "name": "BrowseRemoteProtocols none",
+          "expect": "affected_not_exposed",
+          "facts": {
+            "unit": [
+              {
+                "name": "cups-browsed.service",
+                "enabled": true,
+                "active": true
+              }
+            ],
+            "listeners": null,
+            "sshd": null,
+            "nginx": null,
+            "kv": [
+              {
+                "path": "/etc/cups/cups-browsed.conf",
+                "entries": [
+                  {
+                    "key": "browseremoteprotocols",
+                    "tokens": [
+                      "none"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "file": [],
+            "sysctl": [],
+            "proc": []
+          },
+          "unknown": []
+        },
+        {
+          "name": "cups-browsed disabled and stopped",
+          "expect": "affected_not_exposed",
+          "facts": {
+            "unit": [
+              {
+                "name": "cups-browsed.service",
+                "enabled": false,
+                "active": false
+              }
+            ],
+            "listeners": null,
+            "sshd": null,
+            "nginx": null,
+            "kv": [
+              {
+                "path": "/etc/cups/cups-browsed.conf",
+                "entries": [
+                  {
+                    "key": "browseremoteprotocols",
+                    "tokens": [
+                      "dnssd",
+                      "cups"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "file": [],
+            "sysctl": [],
+            "proc": []
+          },
+          "unknown": []
+        },
+        {
+          "name": "offline image, unit disabled, running state unknown",
+          "expect": "affected_exposure_unknown",
+          "facts": {
+            "unit": [
+              {
+                "name": "cups-browsed.service",
+                "enabled": false,
+                "active": null
+              }
+            ],
+            "listeners": null,
+            "sshd": null,
+            "nginx": null,
+            "kv": [
+              {
+                "path": "/etc/cups/cups-browsed.conf",
+                "entries": [
+                  {
+                    "key": "browseremoteprotocols",
+                    "tokens": [
+                      "dnssd",
+                      "cups"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "file": [],
+            "sysctl": [],
+            "proc": []
+          },
+          "unknown": [
+            "unit.cups-browsed.service.active"
+          ]
+        }
+      ],
+      "notes": "The Ubuntu article says a firewall or NAT router that blocks UDP port 631 prevents the remote attack. The catalogue has no firewall fact, so that barrier is not part of the draft."
+    },
+    "model": "authored-fixture (written by the build agent, not an API response)",
+    "backend": "authored",
+    "stop_reason": "end_turn",
+    "detail": "",
+    "attempts": 1,
+    "fallback_used": false,
+    "request_id": "",
+    "usage": {}
+  }
+}

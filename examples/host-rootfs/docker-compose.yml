@@ -1,0 +1,95 @@
+# Scan the Docker host itself by mounting its root filesystem read-only at
+# /host and using the rootfs: target.
+#
+# This example needs no network: content is read from a mounted directory.
+# From the repository root, with the image built (make docker):
+#
+#   docker compose -f examples/host-rootfs/docker-compose.yml up -d
+#   docker compose -f examples/host-rootfs/docker-compose.yml logs -f scanner
+#   docker compose -f examples/host-rootfs/docker-compose.yml cp scanner:/data/reports ./reports
+#
+# One scan without a service or a state directory:
+#
+#   docker run --rm --network none --read-only --cap-drop ALL \
+#     --security-opt no-new-privileges:true \
+#     -v /:/host:ro -v "$PWD/content:/content:ro" \
+#     vscan:dev scan --target rootfs:/host --content /content --format table
+#
+# What a rootfs: scan can and cannot see:
+#   - Installed packages, files and configuration are read from the mount.
+#   - Runtime state is not collected: listeners, running processes, active
+#     units and sysctl values are reported as unknown. A detection that needs
+#     one of them returns affected_exposure_unknown, never "not exposed".
+#   - The scanner runs as uid 65532. A file only root can read (for example
+#     /etc/ssh/sshd_config on the RHEL family) is reported as unknown.
+
+name: vscan-host
+
+services:
+  scanner:
+    image: ${VSCAN_IMAGE:-vscan:dev}
+    command: ["run", "--config", "/config/vscan.yaml"]
+    restart: unless-stopped
+
+    # Content comes from a mounted directory, so the container gets no
+    # network at all. Remove this line when content.source is a URL.
+    network_mode: none
+
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+
+    # Opt-in, to read files that only root can read. uid 0 with every
+    # capability dropped can still read root-owned files on the read-only
+    # mount, and group 65532 keeps /data writable. Understand the trade
+    # before enabling it: a scanner bug would then expose those files too.
+    # Use one identity per state volume and do not switch back and forth.
+    # user: "0:65532"
+    #
+    # On a host with SELinux enforcing, the container cannot read host files
+    # under its default label. Never relabel / with :z or :Z. Run this one
+    # container without label separation instead:
+    # security_opt:
+    #   - no-new-privileges:true
+    #   - label=disable
+
+    volumes:
+      - type: bind
+        source: ./vscan.yaml
+        target: /config/vscan.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      # Signed content from the checkout. In production use a URL, or a
+      # directory that your own process fills with a verified offline copy.
+      - type: bind
+        source: ${VSCAN_CONTENT_DIR:-../../content}
+        target: /content
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${VSCAN_TRUST_DIR:-../../content/keys}
+        target: /trust
+        read_only: true
+        bind:
+          create_host_path: false
+      # The host's root filesystem, read-only.
+      - type: bind
+        source: /
+        target: /host
+        read_only: true
+      - type: volume
+        source: state
+        target: /data/state
+      - type: volume
+        source: reports
+        target: /data/reports
+
+volumes:
+  state:
+  reports:

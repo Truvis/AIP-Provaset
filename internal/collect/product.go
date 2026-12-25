@@ -1,0 +1,100 @@
+package collect
+
+import (
+	"context"
+	"errors"
+	"regexp"
+
+	"vscan/internal/model"
+)
+
+// productProbe is the fixed way to ask one product for its version.
+type productProbe struct {
+	// commands are tried in order until one is found on the target. Each
+	// only prints a version and exits.
+	commands [][]string
+	// version extracts the version from the combined stderr and stdout.
+	version *regexp.Regexp
+	// other matches output of a compatible product with its own version
+	// numbers, which must not be reported under this product's name.
+	other *regexp.Regexp
+}
+
+// productProbes is the closed table behind the product fact. The names are
+// model.KnownProducts.
+//
+// "sshd -V" prints the version on every OpenSSH release: as its answer since
+// 9.2, and before that as the first line of the usage text it prints for an
+// option it does not know. Both end without starting a daemon.
+var productProbes = map[string]productProbe{
+	model.ProductNginx: {
+		commands: [][]string{{"nginx", "-v"}, {"/usr/local/nginx/sbin/nginx", "-v"}},
+		version:  nginxVersionRE,
+		other:    nginxOtherRE,
+	},
+	model.ProductOpenSSH: {
+		commands: [][]string{{"sshd", "-V"}},
+		version:  regexp.MustCompile(`(?m)^OpenSSH_([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:p[0-9]+)?)`),
+	},
+	model.ProductHTTPD: {
+		commands: [][]string{{"httpd", "-v"}, {"apache2", "-v"}, {"/usr/local/apache2/bin/httpd", "-v"}},
+		version:  regexp.MustCompile(`(?m)^Server version: Apache/([0-9]+\.[0-9]+\.[0-9]+)`),
+	},
+}
+
+// collectProduct fills facts.Product[name] with the version the product
+// reports about itself.
+//
+// A product whose command is not on the target has no entry: it is known
+// not to be installed in any location the engine looks at. A command that
+// runs and gives no usable version is unknown. Offline, every product is
+// unknown, because no command can run.
+func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) error {
+	if err := recheck(r, model.FactProduct); err != nil {
+		return err
+	}
+	unknownPath := model.UnknownProduct(r.Name)
+	probe, ok := productProbes[r.Name]
+	if !ok {
+		// ValidateRequest only lets known products through, so this is a
+		// table that is out of step with the catalogue.
+		c.unknown(unknownPath, "the engine has no version command for this product")
+		return nil
+	}
+	if !c.live {
+		c.unknown(unknownPath, reasonOfflineCommand)
+		return nil
+	}
+	ensure := func() {
+		if c.facts.Product == nil {
+			c.facts.Product = map[string]model.ProductFact{}
+		}
+	}
+	for _, argv := range probe.commands {
+		res, err := c.run(ctx, argv...)
+		if errors.Is(err, ErrCommandNotFound) {
+			continue
+		}
+		if err != nil {
+			c.unknown(unknownPath, argv[0]+" "+argv[1]+": "+why(err))
+			return nil
+		}
+		out := string(res.Stderr) + "\n" + string(res.Stdout)
+		if m := probe.version.FindStringSubmatch(out); m != nil && productVerRE.MatchString(m[1]) {
+			ensure()
+			c.facts.Product[r.Name] = model.ProductFact{Version: m[1]}
+			return nil
+		}
+		if probe.other != nil {
+			if m := probe.other.FindStringSubmatch(out); m != nil {
+				c.unknown(unknownPath, "the binary reports "+m[1]+", which has its own version numbers")
+				return nil
+			}
+		}
+		c.unknown(unknownPath, argv[0]+" "+argv[1]+" printed no version this engine recognises")
+		return nil
+	}
+	// None of the commands exists: not installed.
+	ensure()
+	return nil
+}

@@ -1,0 +1,16 @@
+# known_hosts for the scanner, OpenSSH format: one line per host key.
+#
+# Copy this file to secrets/known_hosts and replace the lines below with the
+# real host keys of your targets. Get each key from the host itself, for
+# example on its console:
+#
+#   cat /etc/ssh/ssh_host_ed25519_key.pub
+#
+# Do not fill this file with the output of ssh-keyscan unless you compare
+# every fingerprint with the host's own. A key taken from the network
+# without that check proves nothing.
+#
+# A target on a port other than 22 is written as [host]:port.
+#
+# host1.example.internal ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...replace-with-the-real-key...
+# [host2.example.internal]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...replace-with-the-real-key...

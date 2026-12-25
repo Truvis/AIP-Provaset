@@ -1,0 +1,18 @@
+# The image build needs the Go module files and three source trees.
+# Everything else stays out of the build context, so a key, a report or a
+# work directory can never reach an image layer by accident.
+*
+
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!schema/
+
+# Not needed to compile, and never wanted in a context.
+**/*_test.go
+**/__pycache__/
+**/.dev-keys/
+**/*.private.json
+**/*.pem
+**/*.key

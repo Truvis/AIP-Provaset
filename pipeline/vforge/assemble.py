@@ -1,0 +1,466 @@
+"""Stage 5, assemble: one detection document from rows, evidence and the accepted draft.
+
+The result is tier T3 when it has exposure logic and T2 when it has only
+version rows. It is validated against the detection schema and then handed
+to the scanner's own "vscan lint" and "vscan test" through the binary named
+by VSCAN_BIN. A detection that fails any of these is written with the suffix
+.rejected.json and is never picked up by publish.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from . import __version__, config, schemas
+from .extract import STATUS_ACCEPTED, STATUS_AGREED
+from .prompt import PROMPT_VERSION
+from .research import KIND_ADVISORY, KIND_DEBIAN, KIND_OSV, KIND_REDHAT, Evidence, load_evidence
+from .scope import Scope
+from .util import PipelineError, loud_warning, pretty_json, read_json, sha256_hex, truncate, write_bytes_atomic, write_json
+from .workdir import WorkDir
+
+_URL_RE = re.compile(r"^https?://[^\s]+$")
+_VECTOR_RE = re.compile(r"^CVSS:[0-9]+\.[0-9]+/")
+_MANAGER = {"deb": "dpkg", "rpm": "rpm", "apk": "apk"}
+_UNFIXED_SAMPLE = {"deb": "1.0-1", "rpm": "1.0-1", "apk": "1.0-r0", "product": "1.0"}
+MAX_REFERENCES = 32
+MAX_OTHER_REFERENCES = 8
+VSCAN_TIMEOUT_SECONDS = 120
+
+
+# --- pieces of the document -----------------------------------------------------
+
+
+def severity_label(score: float | None) -> str:
+    """CVSS qualitative band for a base score."""
+    if score is None:
+        return "unknown"
+    if score >= 9.0:
+        return "critical"
+    if score >= 7.0:
+        return "high"
+    if score >= 4.0:
+        return "medium"
+    if score > 0.0:
+        return "low"
+    return "info"
+
+
+def build_severity(cvss: dict[str, Any] | None) -> dict[str, Any]:
+    if not cvss or not isinstance(cvss.get("score"), (int, float)):
+        return {"label": "unknown", "cvss_v3": None, "vector": None}
+    score = float(cvss["score"])
+    vector = cvss.get("vector")
+    return {
+        "label": severity_label(score),
+        "cvss_v3": score if str(cvss.get("version", "")).startswith("3") else None,
+        "vector": vector if isinstance(vector, str) and _VECTOR_RE.match(vector) and len(vector) <= 256 else None,
+    }
+
+
+def build_title(cve_id: str, summary: dict[str, Any]) -> str:
+    title = (summary.get("title") or "").strip()
+    if not title:
+        description = (summary.get("description") or "").strip()
+        match = re.match(r"^(.+?[.!?])(\s|$)", description)
+        title = match.group(1) if match else description
+    return truncate(" ".join(title.split()), 200) or cve_id
+
+
+def build_references(cve_id: str, evidence: Evidence, scope: Scope) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    def add(url: str, kind: str) -> None:
+        if url in seen or len(out) >= MAX_REFERENCES:
+            return
+        if not _URL_RE.match(url) or len(url) > 2048:
+            return
+        seen.add(url)
+        out.append({"url": url, "kind": kind})
+
+    add(config.CVE_ORG_URL.format(id=cve_id), "cve")
+    if evidence.items(KIND_DEBIAN):
+        add(config.DEBIAN_TRACKER_CVE_URL.format(id=cve_id), "tracker")
+    if evidence.items(KIND_REDHAT):
+        add(f"https://access.redhat.com/security/cve/{cve_id}", "tracker")
+    if evidence.items(KIND_OSV):
+        add(f"https://ubuntu.com/security/{cve_id}", "tracker")
+    for item in evidence.items(KIND_ADVISORY):
+        add(item["url"], "advisory")
+    # Of the many other URLs a CVE record carries, keep only those on vendor
+    # and distribution hosts the pipeline knows. Mailing list threads, news
+    # articles and exploit archives are left out.
+    vendor_hosts = {host for host, _ in config.DEFAULT_ADVISORY_RULES} | set(scope.advisory_hosts)
+    others = 0
+    for url in evidence.summary.get("references", []):
+        if others >= MAX_OTHER_REFERENCES:
+            break
+        if (urlsplit(url).hostname or "").lower() in vendor_hosts and url not in seen:
+            add(url, "other")
+            others += 1
+    return out
+
+
+def _condition(draft: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "expr": draft["expr"],
+        "description": draft["description"].strip(),
+        "origin": draft["origin"],
+        "evidence": [{"quote": e["quote"], "url": e["url"]} for e in draft["evidence"]],
+    }
+
+
+# --- embedded tests ---------------------------------------------------------------
+
+
+def version_below(ecosystem: str, fixed: str, introduced: str | None) -> str:
+    """A version that is affected for a row: at or above introduced, below fixed.
+
+    Without a stated start of range the result sits just below the fixed
+    version, so the embedded test also exercises the comparator at the
+    boundary: a tilde suffix sorts before the bare version in dpkg and rpm,
+    an apk revision is lowered by one, and a plain version has its last
+    number lowered by one.
+    """
+    if introduced:
+        return introduced
+    if ecosystem in ("deb", "rpm"):
+        return fixed + "~0"
+    if ecosystem == "apk":
+        match = re.match(r"^(.*)-r([0-9]+)$", fixed)
+        if match and int(match.group(2)) > 0:
+            return f"{match.group(1)}-r{int(match.group(2)) - 1}"
+        head = match.group(1) if match else fixed
+        lowered = _lower_last_number(head)
+        return f"{lowered}-r0" if lowered else "0-r0"
+    return _lower_last_number(fixed) or "0"
+
+
+def _lower_last_number(version: str) -> str | None:
+    """Lower the last run of digits by one, or None when it is zero or absent."""
+    match = re.match(r"^(.*?)([0-9]+)([^0-9]*)$", version)
+    if not match or int(match.group(2)) == 0:
+        return None
+    return f"{match.group(1)}{int(match.group(2)) - 1}{match.group(3)}"
+
+
+def _test_binary(row: dict[str, Any], scope: Scope, hints: dict[str, Any]) -> str:
+    package = row["package"]
+    if row["package_kind"] != "source":
+        return package
+    preferred = scope.binaries_for(package)
+    if preferred:
+        return preferred[0]
+    known = hints.get("binaries", {}).get(package) or []
+    if package in known or not known:
+        return package
+    return sorted(known)[0]
+
+
+def _version_facts(row: dict[str, Any], version: str, scope: Scope, hints: dict[str, Any]) -> dict[str, Any]:
+    """The os, pkg and product facts that make one row apply with one installed version."""
+    if row["ecosystem"] == "product":
+        return {"os": {"id": "linux"}, "product": {row["package"]: {"version": version}}}
+    entry: dict[str, Any] = {"version": version}
+    if row["package_kind"] == "source":
+        entry["source"] = row["package"]
+    entry["manager"] = _MANAGER[row["ecosystem"]]
+    return {
+        "os": {"id": row["distro"], "version_id": row["release"]},
+        "pkg": {_test_binary(row, scope, hints): entry},
+    }
+
+
+def _merge(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for key, value in extra.items():
+        if key in out and isinstance(out[key], dict) and isinstance(value, dict):
+            out[key] = {**out[key], **value}
+        else:
+            out[key] = value
+    return out
+
+
+def build_tests(
+    rows: list[dict[str, Any]], draft: dict[str, Any] | None, scope: Scope, hints: dict[str, Any]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Embedded tests for a detection. Returns (tests, warnings).
+
+    Version facts come from the rows, never from a model. For the first fixed
+    row of each ecosystem there is one test just below the fixed version and
+    one at it. The draft's scenarios are added on the first of those rows.
+    """
+    warnings: list[str] = []
+    scenarios = (draft or {}).get("scenarios") or []
+    exposed_scenario = next((s for s in scenarios if s["expect"] == "exposed"), None)
+    base_facts = exposed_scenario["facts"] if exposed_scenario else {}
+    base_unknown = exposed_scenario["unknown"] if exposed_scenario else []
+
+    anchors: list[dict[str, Any]] = []
+    for row in rows:
+        if row["status"] == "fixed" and row["ecosystem"] not in {a["ecosystem"] for a in anchors}:
+            anchors.append(row)
+
+    tests: list[dict[str, Any]] = []
+
+    def add(name: str, facts: dict[str, Any], unknown: list[str], verdict: str) -> None:
+        tests.append({"name": truncate(name, 120), "facts": facts, "unknown": list(unknown), "expect": {"verdict": verdict}})
+
+    for row in anchors:
+        affected = version_below(row["ecosystem"], row["fixed"], row["introduced"])
+        add(
+            f"{row['id']}: affected version {affected}",
+            _merge(_version_facts(row, affected, scope, hints), base_facts),
+            base_unknown,
+            "exposed",
+        )
+        add(
+            f"{row['id']}: fixed version {row['fixed']}",
+            _merge(_version_facts(row, row["fixed"], scope, hints), base_facts),
+            base_unknown,
+            "not_affected",
+        )
+
+    if not anchors:
+        unfixed = next((r for r in rows if r["status"] == "unfixed"), None)
+        spared = next((r for r in rows if r["status"] == "not_affected"), None)
+        if unfixed is not None:
+            version = unfixed["introduced"] or _UNFIXED_SAMPLE[unfixed["ecosystem"]]
+            add(f"{unfixed['id']}: no fix released", _merge(_version_facts(unfixed, version, scope, hints), base_facts), base_unknown, "exposed")
+        else:
+            warnings.append("no row is affected, so no test can expect exposed")
+        if spared is not None:
+            version = _UNFIXED_SAMPLE[spared["ecosystem"]]
+            add(f"{spared['id']}: release not affected", _merge(_version_facts(spared, version, scope, hints), base_facts), base_unknown, "not_affected")
+        else:
+            warnings.append("no row has a fixed version or is not affected, so no test can expect not_affected")
+
+    primary = anchors[0] if anchors else next((r for r in rows if r["status"] == "unfixed"), None)
+    if scenarios and primary is not None:
+        if primary["status"] == "fixed":
+            version = version_below(primary["ecosystem"], primary["fixed"], primary["introduced"])
+        else:
+            version = primary["introduced"] or _UNFIXED_SAMPLE[primary["ecosystem"]]
+        for scenario in scenarios:
+            add(
+                f"{primary['id']}: {scenario['name']}",
+                _merge(_version_facts(primary, version, scope, hints), scenario["facts"]),
+                scenario["unknown"],
+                scenario["expect"],
+            )
+    return tests, warnings
+
+
+# --- the document -----------------------------------------------------------------
+
+
+def build_detection(
+    evidence: Evidence,
+    rows_doc: dict[str, Any],
+    extraction: dict[str, Any] | None,
+    scope: Scope,
+) -> tuple[dict[str, Any], list[str]]:
+    """The detection document, in the key order of the SPEC example. Returns (document, warnings)."""
+    cve_id = evidence.cve
+    summary = evidence.summary
+    rows = rows_doc["rows"]
+    draft = extraction["output"] if extraction else None
+    has_logic = bool(draft and (draft["exposure"] or draft["mitigations"]))
+
+    requires = list(draft["requires"]) if has_logic else []
+    requested = {(r["fact"], r.get("name")) for r in requires}
+    for row in rows:
+        if row["ecosystem"] == "product" and ("product", row["package"]) not in requested:
+            requires.append({"fact": "product", "name": row["package"]})
+            requested.add(("product", row["package"]))
+
+    tests, warnings = build_tests(rows, draft if has_logic else None, scope, rows_doc.get("hints", {}))
+    description = " ".join((summary.get("description") or "").split())
+    pipeline_version = f"vforge/{__version__}"
+    if extraction:
+        pipeline_version += f" prompt/{extraction.get('prompt_version', PROMPT_VERSION)}"
+
+    document: dict[str, Any] = {
+        "schema_version": "1.0",
+        "id": cve_id,
+        "aliases": [],
+        "title": build_title(cve_id, summary),
+        "summary": truncate(description, 2000) or f"{cve_id}: the CVE record has no description.",
+        "severity": build_severity(summary.get("cvss")),
+        "kev": bool(summary.get("kev")),
+        "references": build_references(cve_id, evidence, scope),
+        "applicability": {"rows": rows},
+        "requires": requires,
+        "exposure": _condition(draft["exposure"]) if has_logic and draft["exposure"] else None,
+        "mitigations": [{"id": m["id"], **_condition(m)} for m in draft["mitigations"]] if has_logic else [],
+        "probes": [],
+        "validation": {"tier": "T3" if has_logic else "T2", "may_lower": False, "fixtures": [], "approved_by": []},
+        "provenance": {
+            "authored_by": "pipeline",
+            "pipeline_version": pipeline_version[:64],
+            "model": (str(extraction.get("model") or "")[:128] or None) if extraction else None,
+            "reviewed_by": [],
+            "sources": evidence.sources()[:128],
+        },
+        "tests": tests,
+    }
+    return document, warnings
+
+
+def local_problems(document: dict[str, Any]) -> list[str]:
+    """Rules of the scanner's lint that can be checked without the scanner."""
+    problems: list[str] = []
+    for label, items in (("row", document["applicability"]["rows"]), ("mitigation", document["mitigations"])):
+        ids = [item["id"] for item in items]
+        for duplicate in sorted({i for i in ids if ids.count(i) > 1}):
+            problems.append(f"{label} id {duplicate!r} is used more than once")
+    verdicts = {t["expect"]["verdict"] for t in document["tests"]}
+    wanted = ["exposed", "not_affected"]
+    if document["exposure"] or document["mitigations"]:
+        wanted += ["affected_not_exposed", "affected_exposure_unknown"]
+    for verdict in wanted:
+        if verdict not in verdicts:
+            problems.append(f"no embedded test expects {verdict}")
+    names = [t["name"] for t in document["tests"]]
+    if len(names) != len(set(names)):
+        problems.append("two embedded tests share a name")
+    return problems
+
+
+# --- vscan ------------------------------------------------------------------------
+
+
+def find_vscan(explicit: str | None = None) -> str | None:
+    """Path of the scanner binary from the argument or VSCAN_BIN, or None when there is none to run."""
+    candidate = explicit or os.environ.get(config.ENV_VSCAN_BIN, "").strip()
+    if not candidate:
+        return None
+    path = Path(candidate)
+    if path.is_file() and os.access(path, os.X_OK):
+        return str(path)
+    return None
+
+
+def run_vscan(binary: str, detection: Path) -> dict[str, Any]:
+    """Run "vscan lint" and "vscan test" on one detection file."""
+    report: dict[str, Any] = {"bin": binary, "status": "passed"}
+    for command in ("lint", "test"):
+        try:
+            done = subprocess.run(
+                [binary, command, str(detection)],
+                capture_output=True,
+                text=True,
+                timeout=VSCAN_TIMEOUT_SECONDS,
+                check=False,
+            )
+            entry = {"exit_code": done.returncode, "output": (done.stdout + done.stderr)[-4000:]}
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            entry = {"exit_code": -1, "output": f"{type(exc).__name__}: {exc}"}
+        report[command] = entry
+        if entry["exit_code"] != 0:
+            report["status"] = "failed"
+    return report
+
+
+# --- the stage ----------------------------------------------------------------------
+
+
+def assemble(
+    work: Path,
+    cve_id: str,
+    *,
+    scope: Scope,
+    rows_only: bool = False,
+    vscan_bin: str | None = None,
+    require_vscan: bool = False,
+) -> dict[str, Any]:
+    """Write <work>/<id>/detection/<id>.json and assemble.json. Returns the report.
+
+    Raises PipelineError when the detection cannot be assembled or fails a
+    check. With rows_only the draft is ignored and a T2 detection is built
+    from the version rows alone.
+    """
+    layout = WorkDir(Path(work)).cve(cve_id)
+    evidence = load_evidence(work, cve_id)
+    if not layout.rows.is_file():
+        raise PipelineError(f"{layout.rows} does not exist; run vforge rows first")
+    rows_doc = read_json(layout.rows)
+    if not rows_doc.get("rows"):
+        raise PipelineError(f"{cve_id}: the structured feeds gave no applicability rows, nothing to assemble")
+
+    extraction = None
+    if not rows_only:
+        status = read_json(layout.extract_status) if layout.extract_status.is_file() else None
+        if status is None:
+            raise PipelineError(f"{cve_id}: no extraction found; run vforge extract, or assemble with --rows-only")
+        if status.get("status") not in (STATUS_AGREED, STATUS_ACCEPTED) or not layout.extraction.is_file():
+            reasons = "; ".join(status.get("reasons", [])[:3])
+            raise PipelineError(
+                f"{cve_id}: extraction status is {status.get('status')!r} ({reasons}). Assembly is blocked until a "
+                "person resolves it with vforge extract --accept, or use --rows-only for a T2 detection."
+            )
+        extraction = read_json(layout.extraction)
+
+    document, warnings = build_detection(evidence, rows_doc, extraction, scope)
+    data = pretty_json(document)
+    rejected = layout.detection_dir / f"{cve_id}.rejected.json"
+    for stale in (layout.detection, rejected, layout.assemble_report):
+        if stale.exists():
+            stale.unlink()
+
+    report: dict[str, Any] = {
+        "cve": cve_id,
+        "status": "failed",
+        "tier": document["validation"]["tier"],
+        "rows": len(document["applicability"]["rows"]),
+        "tests": len(document["tests"]),
+        "bytes": len(data),
+        "sha256": sha256_hex(data),
+        "warnings": warnings,
+        "problems": [],
+        "vscan": {"status": "not_run"},
+    }
+
+    problems = [f"schema: {m}" for m in schemas.schema_errors(schemas.DETECTION_REF, document)]
+    if len(data) > config.MAX_DETECTION_BYTES:
+        problems.append(f"the file is {len(data)} bytes, over the cap of {config.MAX_DETECTION_BYTES}")
+    if not problems:
+        problems = local_problems(document)
+
+    def fail(messages: list[str]) -> None:
+        report["problems"] = messages
+        write_bytes_atomic(rejected, data)
+        write_json(layout.assemble_report, report)
+        raise PipelineError(f"{cve_id}: assembled detection rejected: " + "; ".join(messages[:5]))
+
+    if problems:
+        fail(problems)
+
+    write_bytes_atomic(layout.detection, data)
+    binary = find_vscan(vscan_bin)
+    if binary is None:
+        if require_vscan:
+            layout.detection.unlink()
+            fail([f"--require-vscan is set and no scanner binary was found ({config.ENV_VSCAN_BIN} is unset or not executable)"])
+        loud_warning(
+            f"{cve_id}: vscan lint and vscan test were SKIPPED because no scanner binary was found. "
+            f"Set {config.ENV_VSCAN_BIN} to the vscan binary. The detection has only passed schema validation."
+        )
+        report["vscan"] = {"status": "skipped", "reason": f"{config.ENV_VSCAN_BIN} is unset or not executable"}
+    else:
+        report["vscan"] = run_vscan(binary, layout.detection)
+        if report["vscan"]["status"] != "passed":
+            layout.detection.unlink()
+            failed = [c for c in ("lint", "test") if report["vscan"].get(c, {}).get("exit_code") != 0]
+            tail = " | ".join(report["vscan"][c]["output"].strip()[-300:] for c in failed)
+            fail([f"vscan {' and '.join(failed)} failed: {tail}"])
+
+    report["status"] = "ok"
+    write_json(layout.assemble_report, report)
+    return report

@@ -1,0 +1,4 @@
+total 5532
+-rw-r--r-- 1 root root 5632000 Dec 24 23:46 rpmdb.sqlite
+-rw-r--r-- 1 root root   32768 Dec 24 23:58 rpmdb.sqlite-shm
+-rw-r--r-- 1 root root       0 Dec 24 23:46 rpmdb.sqlite-wal

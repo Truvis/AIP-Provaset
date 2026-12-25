@@ -1,0 +1,21 @@
+Name        : openssl-libs
+Epoch       : 1
+Version     : 3.0.7
+Release     : 24.el9
+Architecture: x86_64
+Install Date: Sun Nov 19 22:28:33 2023
+Group       : Unspecified
+Size        : 6771148
+License     : ASL 2.0
+Signature   : RSA/SHA256, Sat Oct 28 08:21:31 2023, Key ID 702d426d350d275d
+Source RPM  : openssl-3.0.7-24.el9.src.rpm
+Build Date  : Sat Oct 28 08:11:21 2023
+Build Host  : pb-ec227dc6-5d8e-46c9-ae79-ce4b6de2098d-b-x86-64
+Packager    : Rocky Linux Build System (Peridot) <releng@rockylinux.org>
+Vendor      : Rocky Enterprise Software Foundation
+URL         : http://www.openssl.org/
+Summary     : A general purpose cryptography library with TLS implementation
+Description :
+OpenSSL is a toolkit for supporting cryptography. The openssl-libs
+package contains the libraries that are used by various applications which
+support cryptographic algorithms and protocols.

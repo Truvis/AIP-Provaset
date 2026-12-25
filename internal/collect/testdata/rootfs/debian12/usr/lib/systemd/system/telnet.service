@@ -1,0 +1,8 @@
+[Unit]
+Description=Example unit that is masked on this system
+
+[Service]
+ExecStart=/usr/sbin/in.telnetd
+
+[Install]
+WantedBy=multi-user.target

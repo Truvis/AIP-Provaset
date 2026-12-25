@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "scanner_version": "0.1.0-dev",
+  "generated_at": "2026-12-24T01:00:00+01:00",
+  "strict": false,
+  "content": {
+    "content_version": 0,
+    "verified": false,
+    "stale": false,
+    "source": "./content",
+    "detections_loaded": 1,
+    "detections_skipped": []
+  },
+  "targets": [
+    {
+      "target": "local:",
+      "transport": "local",
+      "facts_summary": {"packages": 0, "facts": [], "unknown": 1},
+      "unknown": [{"path": "pkg", "reason": "no package database found"}],
+      "findings": [],
+      "counts": {
+        "exposed": 0, "potential": 0, "affected_exposure_unknown": 0, "affected_not_exposed": 0,
+        "version_unknown": 0, "not_affected": 0, "not_applicable": 1
+      },
+      "detections_evaluated": 1,
+      "detections_failed": []
+    }
+  ],
+  "summary": {
+    "targets": 1,
+    "targets_failed": 0,
+    "counts": {
+      "exposed": 0, "potential": 0, "affected_exposure_unknown": 0, "affected_not_exposed": 0,
+      "version_unknown": 0, "not_affected": 0, "not_applicable": 1
+    }
+  }
+}

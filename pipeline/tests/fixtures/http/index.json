@@ -1,0 +1,282 @@
+{
+  "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-23017.json": {
+    "file": "067900c24efd61a0.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:03:00Z",
+    "final_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-23017.json",
+    "original_sha256": "69c177a9dd66f051a1dbad247903297a0be89a6d700d1169fb62855151b366ff",
+    "original_bytes": 8866
+  },
+  "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-47176.json": {
+    "file": "f52d729802227acd.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:55Z",
+    "final_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-47176.json",
+    "original_sha256": "8060cd496b1ff2ada3198da5ddda60a86d808ea8a3cd9eae2d24c25216a03bfc",
+    "original_bytes": 7080
+  },
+  "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json": {
+    "file": "9db7a617980853d6.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:50Z",
+    "final_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json",
+    "original_sha256": "0abd73d48f28f0f6153ec59e83530a8df0ede0630e8f9b9bf4df4d4ad3d38626",
+    "original_bytes": 7233
+  },
+  "https://access.redhat.com/security/vulnerabilities/RHSB-2024-002": {
+    "file": "c3d68d42fdc17799.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:02:56Z",
+    "final_url": "https://access.redhat.com/security/vulnerabilities/RHSB-2024-002",
+    "original_sha256": "9e17416e7d26b2c804fc4217ecbf224cd11bf0012497636d8006c653510cd783",
+    "original_bytes": 88591
+  },
+  "https://api.osv.dev/v1/vulns/UBUNTU-CVE-2021-23017": {
+    "file": "f1e4e28260e8235f.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:03:00Z",
+    "final_url": "https://api.osv.dev/v1/vulns/UBUNTU-CVE-2021-23017",
+    "original_sha256": "49007fb2c542cc6e577109a7ac1cec9a6b4c33b0e7e8e50d78db4ee275514687",
+    "original_bytes": 9130
+  },
+  "https://api.osv.dev/v1/vulns/UBUNTU-CVE-2024-47176": {
+    "file": "8ff316aed3ada4cb.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:56Z",
+    "final_url": "https://api.osv.dev/v1/vulns/UBUNTU-CVE-2024-47176",
+    "original_sha256": "ebfc75ea72f16292a232142a2ccc0dde5e2315b53c8e77f5790ab16824149d27",
+    "original_bytes": 6918
+  },
+  "https://api.osv.dev/v1/vulns/UBUNTU-CVE-2024-6387": {
+    "file": "5fd7a17dff91fdc4.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:52Z",
+    "final_url": "https://api.osv.dev/v1/vulns/UBUNTU-CVE-2024-6387",
+    "original_sha256": "4ece5179f53c5265d13eb6628fe471be542a01fbd6bb359a33b854beb8129975",
+    "original_bytes": 3326
+  },
+  "https://cveawg.mitre.org/api/cve/CVE-2021-23017": {
+    "file": "ec19190c8913e2e9.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:03:00Z",
+    "final_url": "https://cveawg.mitre.org/api/cve/CVE-2021-23017",
+    "original_sha256": "850bab807e14bfddf54d71739e68e21f2ca558055079d44084e299f04f62cf70",
+    "original_bytes": 11364
+  },
+  "https://cveawg.mitre.org/api/cve/CVE-2024-47176": {
+    "file": "7de9e8d533db4194.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:55Z",
+    "final_url": "https://cveawg.mitre.org/api/cve/CVE-2024-47176",
+    "original_sha256": "303048af0cf0ec1ee83382053339aac3b0f885ce1da8779e882e5c14b5b9d0e3",
+    "original_bytes": 4448
+  },
+  "https://cveawg.mitre.org/api/cve/CVE-2024-6387": {
+    "file": "d1d1a23e4bfa0a5c.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:47Z",
+    "final_url": "https://cveawg.mitre.org/api/cve/CVE-2024-6387",
+    "original_sha256": "3e59742094a9e4ac23b630d1504e2ca90983b54bc576b83bb88746e20a6077ab",
+    "original_bytes": 20212
+  },
+  "https://lists.debian.org/debian-lts-announce/2024/09/msg00048.html": {
+    "file": "b288c415a5984e8e.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:03:00Z",
+    "final_url": "https://lists.debian.org/debian-lts-announce/2024/09/msg00048.html",
+    "original_sha256": "92779f614bbe91409bc351609d1425bdc6919837622149a152e261acc1af8346",
+    "original_bytes": 7048
+  },
+  "https://mailman.nginx.org/pipermail/nginx-announce/2021/000300.html": {
+    "file": "e93663f8e11a3591.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:03:00Z",
+    "final_url": "https://mailman.nginx.org/pipermail/nginx-announce/2021/000300.html",
+    "original_sha256": "f649c0f9110f3e7682389fdcacf5771dc3ee3da7ab4f27cac1d183c21448b481",
+    "original_bytes": 3311
+  },
+  "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json": {
+    "file": "dddc2ccd42c79e8d.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:47Z",
+    "final_url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json",
+    "original_sha256": "4d7914b49340df464144142cbd9c934d3a8052a0ae633e7cf6306c5329cb2fab",
+    "original_bytes": 26966646
+  },
+  "https://secdb.alpinelinux.org/v3.20/community.json": {
+    "file": "2b9ccbf2bfe240cc.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:51Z",
+    "final_url": "https://secdb.alpinelinux.org/v3.20/community.json",
+    "original_sha256": "da5783ab862c06b886e9ea2e5eabeadcda733d7f777e23abfabcd41a164bdbb5",
+    "original_bytes": 131745
+  },
+  "https://secdb.alpinelinux.org/v3.20/main.json": {
+    "file": "d527999a47e9f6e4.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:51Z",
+    "final_url": "https://secdb.alpinelinux.org/v3.20/main.json",
+    "original_sha256": "006511dfed3e828bcf08fa498f69710102496a03a2a2581466b88fd7323f8fd6",
+    "original_bytes": 81305
+  },
+  "https://secdb.alpinelinux.org/v3.21/community.json": {
+    "file": "994a5987ee46edc6.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:51Z",
+    "final_url": "https://secdb.alpinelinux.org/v3.21/community.json",
+    "original_sha256": "6d96682aed5ed08d8f8e20b9525d00e8515ecbfb4288e3c0b0fad352e1ce5da7",
+    "original_bytes": 138461
+  },
+  "https://secdb.alpinelinux.org/v3.21/main.json": {
+    "file": "e7bba124b6560fd0.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:51Z",
+    "final_url": "https://secdb.alpinelinux.org/v3.21/main.json",
+    "original_sha256": "bfedbead35d06c4766096ba1b14d25fcbe61af2cba25c1da678a98963587c89e",
+    "original_bytes": 95089
+  },
+  "https://secdb.alpinelinux.org/v3.22/community.json": {
+    "file": "300ba4708cbfcf36.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:52Z",
+    "final_url": "https://secdb.alpinelinux.org/v3.22/community.json",
+    "original_sha256": "96daf06a147af1a0fc2a34cb9dade57eccb89f29c26db7739e1f9d7f6d2400ba",
+    "original_bytes": 151125
+  },
+  "https://secdb.alpinelinux.org/v3.22/main.json": {
+    "file": "ad068720970c2633.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:52Z",
+    "final_url": "https://secdb.alpinelinux.org/v3.22/main.json",
+    "original_sha256": "6d9d35714c055faa9864f99c71bdfeeb05a2e65c2a36238713bb3249088dd23b",
+    "original_bytes": 99588
+  },
+  "https://security-tracker.debian.org/tracker/data/json": {
+    "file": "ee3809c240f01036.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:48Z",
+    "final_url": "https://security-tracker.debian.org/tracker/data/json",
+    "original_sha256": "d26a3a30dc1fae1239a2e80458ea53fec16fe028a18036a0d55fe3d7355f9bb4",
+    "original_bytes": 104549209
+  },
+  "https://ubuntu.com/blog/cups-remote-code-execution-vulnerability-fix-available": {
+    "file": "b37a4c127a0e9978.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:02:59Z",
+    "final_url": "https://ubuntu.com/blog/cups-remote-code-execution-vulnerability-fix-available",
+    "original_sha256": "8cbab2bda24eb8c4584bb376b87d284a09f859d2053f112ec4cf5b5a84584330",
+    "original_bytes": 85475
+  },
+  "https://ubuntu.com/blog/ubuntu-regresshion-security-fix": {
+    "file": "83de1591aa8213b8.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:02:54Z",
+    "final_url": "https://ubuntu.com/blog/ubuntu-regresshion-security-fix",
+    "original_sha256": "4ebaf16de6edbc8cdc6acd6c078f8f8d5f56a28cf7bca0ad2493cfe853b5ea79",
+    "original_bytes": 80565
+  },
+  "https://ubuntu.com/security/CVE-2021-23017": {
+    "file": "d6df9cce12d6652c.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:03:01Z",
+    "final_url": "https://ubuntu.com/security/CVE-2021-23017",
+    "original_sha256": "7dc0c18632a11332eadd8348970992c2ae8df90709b078ecd4b81457eb6bc663",
+    "original_bytes": 90596
+  },
+  "https://ubuntu.com/security/CVE-2024-47176": {
+    "file": "f271affa0b9d4854.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:02:57Z",
+    "final_url": "https://ubuntu.com/security/CVE-2024-47176",
+    "original_sha256": "60d0dbc1b594047c2c44050fb193f06d46d059af6226ac1e477680bc313e836e",
+    "original_bytes": 92014
+  },
+  "https://ubuntu.com/security/CVE-2024-6387": {
+    "file": "673b41042bb4fd9b.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:02:54Z",
+    "final_url": "https://ubuntu.com/security/CVE-2024-6387",
+    "original_sha256": "8705c86ce9025d2e20bcf2d499b9993e643b0c998c0405c6674b694466883872",
+    "original_bytes": 93383
+  },
+  "https://ubuntu.com/security/notices/USN-4967-1": {
+    "file": "4f37f820b27b78a3.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:03:01Z",
+    "final_url": "https://ubuntu.com/security/notices/USN-4967-1",
+    "original_sha256": "c59368cf9b2cc9b5843b51f2f31357f6b0322e91251afc728622c4b7c6e7e291",
+    "original_bytes": 86231
+  },
+  "https://ubuntu.com/security/notices/USN-4967-2": {
+    "file": "30a33a1dc5413a6b.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:03:02Z",
+    "final_url": "https://ubuntu.com/security/notices/USN-4967-2",
+    "original_sha256": "d63d5e04b7be9a80ac425cde941b7b4e75564f789ce6ecd819d514b863a90589",
+    "original_bytes": 86385
+  },
+  "https://ubuntu.com/security/notices/USN-6859-1": {
+    "file": "85c86a3f50089a9b.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:02:54Z",
+    "final_url": "https://ubuntu.com/security/notices/USN-6859-1",
+    "original_sha256": "642bdfe7f532f7b11f62f48e355c8d22665b9495f78595987308be6be8565b3b",
+    "original_bytes": 74959
+  },
+  "https://ubuntu.com/security/notices/USN-7042-1": {
+    "file": "fa8c96a16ab4ffff.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:02:57Z",
+    "final_url": "https://ubuntu.com/security/notices/USN-7042-1",
+    "original_sha256": "feeb68f7587fb1245336ce65371554c4209678409b2232166ec3b2c720973ec2",
+    "original_bytes": 74496
+  },
+  "https://ubuntu.com/security/notices/USN-7043-1": {
+    "file": "7c65d182839655ce.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:02:57Z",
+    "final_url": "https://ubuntu.com/security/notices/USN-7043-1",
+    "original_sha256": "119c1db0646b7145d22568614ac5b25565c7e900b42050a4c93391b23b3c3b06",
+    "original_bytes": 78479
+  },
+  "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json": {
+    "file": "16519bf46eaff909.json",
+    "content_type": "application/json",
+    "fetched_at": "2026-12-25T00:02:47Z",
+    "final_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+    "original_sha256": "a3f9e35384b410faf0a31248ec922163be10495022af76ba2086c2890a20ca4b",
+    "original_bytes": 2012516
+  },
+  "https://www.openssh.com/txt/release-9.8": {
+    "file": "3ec0603eb8523431.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "fetched_at": "2026-12-25T00:02:53Z",
+    "final_url": "https://www.openssh.org/txt/release-9.8",
+    "original_sha256": "88033a755cd66705c50106b5caa4f030915ffe57a921b28fd07cbcca6004cdfa",
+    "original_bytes": 11120
+  },
+  "https://github.com/OpenPrinting/cups-browsed/security/advisories/GHSA-rj88-6mr5-rcw8": {
+    "error": {
+      "kind": "http_status",
+      "status": 403
+    }
+  },
+  "https://github.com/OpenPrinting/cups-filters/security/advisories/GHSA-p9rh-jxmq-gq47": {
+    "error": {
+      "kind": "http_status",
+      "status": 403
+    }
+  },
+  "https://github.com/OpenPrinting/libcupsfilters/security/advisories/GHSA-w63j-6g73-wmg5": {
+    "error": {
+      "kind": "http_status",
+      "status": 403
+    }
+  },
+  "https://github.com/OpenPrinting/libppd/security/advisories/GHSA-7xfx-47qg-grp6": {
+    "error": {
+      "kind": "http_status",
+      "status": 403
+    }
+  }
+}

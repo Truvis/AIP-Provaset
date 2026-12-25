@@ -1,0 +1,23 @@
+# Scope used by the tests and by the fixture capture tool.
+packages:
+  - name: openssh
+    match: [openssh]
+    binaries: [openssh-server]
+  - name: cups-filters
+    match: [cups-filters, cups-browsed]
+    binaries: [cups-browsed]
+  - name: cups-browsed
+    match: [cups-browsed]
+    binaries: [cups-browsed]
+  - name: nginx
+    match: [nginx]
+    binaries: [nginx]
+products:
+  - name: nginx
+    match: [nginx]
+  - name: openssh
+    match: [openssh]
+alpine_releases: ["3.20", "3.21", "3.22"]
+extra_advisories:
+  CVE-2024-47176:
+    - https://access.redhat.com/security/vulnerabilities/RHSB-2024-002

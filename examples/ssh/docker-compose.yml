@@ -1,0 +1,74 @@
+# Scan live Linux hosts over SSH with a key file and a known_hosts file, both
+# mounted read-only.
+#
+# Prepare the secrets directory once (see examples/README.md for the steps
+# and for the account to create on each target):
+#
+#   examples/ssh/secrets/id_ed25519     private key of the scan account
+#   examples/ssh/secrets/known_hosts    host keys you have checked yourself
+#
+# Both files must be readable by uid 65532, the user the image runs as:
+#
+#   sudo chown -R 65532:65532 examples/ssh/secrets
+#   sudo chmod 0400 examples/ssh/secrets/id_ed25519
+#
+# Then, from the repository root, with the image built (make docker):
+#
+#   docker compose -f examples/ssh/docker-compose.yml up -d
+#
+# The secrets directory holds a private key. Keep it out of version control
+# and out of any image.
+
+name: vscan-ssh
+
+services:
+  scanner:
+    image: ${VSCAN_IMAGE:-vscan:dev}
+    command: ["run", "--config", "/config/vscan.yaml"]
+    restart: unless-stopped
+
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+
+    environment:
+      # Names only. The values come from the caller's environment.
+      - VSCAN_CONTENT_TOKEN
+      # Passphrase of the private key, when the key file is encrypted.
+      - VSCAN_SSH_KEY_PASSPHRASE
+
+    volumes:
+      - type: bind
+        source: ./vscan.yaml
+        target: /config/vscan.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${VSCAN_TRUST_DIR:-../../content/keys}
+        target: /trust
+        read_only: true
+        bind:
+          create_host_path: false
+      # Private key and known_hosts, read-only. The scanner refuses a host
+      # whose key is not in known_hosts.
+      - type: bind
+        source: ${VSCAN_SSH_DIR:-./secrets}
+        target: /secrets/ssh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: state
+        target: /data/state
+      - type: volume
+        source: reports
+        target: /data/reports
+
+volumes:
+  state:
+  reports:

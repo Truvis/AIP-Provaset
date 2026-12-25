@@ -1,0 +1,96 @@
+{
+  "applicability": {
+    "rows": [
+      {
+        "distro": "debian",
+        "ecosystem": "deb",
+        "fixed": "1.2.3-1+deb12u1",
+        "id": "debian-12",
+        "introduced": null,
+        "package": "example",
+        "package_kind": "source",
+        "release": "12",
+        "source": {
+          "licence": "unstated",
+          "name": "example-tracker",
+          "url": "https://example.com/tracker/0001"
+        },
+        "status": "fixed"
+      }
+    ]
+  },
+  "id": "VSCAN-TEST-0002",
+  "provenance": {
+    "authored_by": "pipeline",
+    "model": null,
+    "pipeline_version": "0.1.0",
+    "sources": [
+      {
+        "url": "https://example.com/tracker/0002"
+      }
+    ]
+  },
+  "references": [
+    {
+      "kind": "tracker",
+      "url": "https://example.com/tracker/0002"
+    }
+  ],
+  "requires": [],
+  "schema_version": "1.0",
+  "severity": {
+    "label": "medium"
+  },
+  "summary": "Synthetic T2 detection with rows only. It does not describe a real vulnerability.",
+  "tests": [
+    {
+      "expect": {
+        "basis": "unconditional",
+        "verdict": "exposed"
+      },
+      "facts": {
+        "os": {
+          "family": "debian",
+          "id": "debian",
+          "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+          "version_id": "12"
+        },
+        "pkg": {
+          "example-daemon": {
+            "arch": "amd64",
+            "manager": "dpkg",
+            "source": "example",
+            "source_version": "1.2.3-1",
+            "version": "1.2.3-1"
+          }
+        }
+      },
+      "name": "old package"
+    },
+    {
+      "expect": {
+        "verdict": "not_affected"
+      },
+      "facts": {
+        "os": {
+          "family": "debian",
+          "id": "debian",
+          "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+          "version_id": "12"
+        },
+        "pkg": {
+          "example-daemon": {
+            "source": "example",
+            "version": "1.2.3-1+deb12u1"
+          }
+        }
+      },
+      "name": "fixed package"
+    }
+  ],
+  "title": "Synthetic fixture: version-only detection",
+  "validation": {
+    "may_lower": false,
+    "tier": "T2"
+  }
+}

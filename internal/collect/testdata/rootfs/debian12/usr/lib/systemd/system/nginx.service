@@ -1,0 +1,8 @@
+[Unit]
+Description=A high performance web server and a reverse proxy server
+
+[Service]
+ExecStart=/usr/sbin/nginx -g 'daemon on; master_process on;'
+
+[Install]
+WantedBy=multi-user.target

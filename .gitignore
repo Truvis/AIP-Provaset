@@ -12,3 +12,7 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .venv/
+
+# Python packaging
+*.egg-info/
+.ruff_cache/

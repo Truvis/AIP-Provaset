@@ -1,0 +1,144 @@
+Publication date 1 July 2024
+
+Last updated 26 August 2025
+
+Ubuntu priority
+
+High
+
+Why this priority?
+
+CVSS 3 severity score
+
+8.1 · High
+
+Score breakdown
+
+Toggle side navigation
+
+Toggle table of contents
+
+Description
+
+Mitigation
+
+Status
+
+Notes
+
+Severity score breakdown
+
+References
+
+Description
+
+A security regression (CVE-2006-5051) was discovered in OpenSSH's server
+(sshd). There is a race condition which can lead sshd to handle some
+signals in an unsafe manner. An unauthenticated, remote attacker may be
+able to trigger it by failing to authenticate within a set time period.
+
+From the Ubuntu Security Team
+
+It was discovered that OpenSSH incorrectly handled signal management. A
+remote attacker could use this issue to bypass authentication and remotely
+access systems without proper credentials.
+
+Read the notes from the security team
+
+Why is this CVE high priority?
+
+Potential remote code execution
+
+Learn more about Ubuntu priority
+
+Mitigation
+
+Set LoginGraceTime to 0 in /etc/ssh/sshd_config. This makes sshd
+vulnerable to a denial of service (the exhaustion of all MaxStartups
+connections), but it makes it safe from this vulnerability.
+
+Status
+
+Show unmaintained releases
+
+Package
+
+Ubuntu Release
+
+Status
+
+openssh
+
+24.04
+LTS
+noble
+
+Fixed in 1:9.6p1-3ubuntu13.3
+
+23.10
+
+mantic
+
+Fixed in 1:9.3p1-1ubuntu3.6
+
+22.04
+LTS
+jammy
+
+Fixed in 1:8.9p1-3ubuntu0.10
+
+20.04
+LTS
+focal
+
+Not affected
+
+18.04
+LTS
+bionic
+
+Not affected
+
+16.04
+LTS
+xenial
+
+Not affected
+
+14.04
+LTS
+trusty
+
+Not affected
+
+openssh-ssh1
+
+24.04
+LTS
+noble
+
+Not affected
+
+23.10
+
+mantic
+
+Not affected
+
+22.04
+LTS
+jammy
+
+Not affected
+
+20.04
+LTS
+focal
+
+Not affected
+
+18.04
+LTS
+bionic
+
+Not affected
