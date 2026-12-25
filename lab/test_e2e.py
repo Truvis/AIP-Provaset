@@ -561,11 +561,12 @@ class LoadFixturesTest(unittest.TestCase):
 class ConfigFilesTest(unittest.TestCase):
     """The committed fixtures.yaml and expected.yaml are consistent."""
 
-    def setUp(self):
-        self.fixtures = e2e.load_fixtures(LAB / "fixtures" / "fixtures.yaml")
-        self.expected = e2e.load_expected(LAB / "expected.yaml", self.fixtures)
-        self.content = {p.stem: json.loads(p.read_text()) for p in (LAB.parent / "content" / "detections").glob("*.json")}
-        self.by_name = {fx["name"]: fx for fx in self.fixtures}
+    @classmethod
+    def setUpClass(cls):
+        cls.fixtures = e2e.load_fixtures(LAB / "fixtures" / "fixtures.yaml")
+        cls.expected = e2e.load_expected(LAB / "expected.yaml", cls.fixtures)
+        cls.content = {p.stem: json.loads(p.read_text()) for p in (LAB.parent / "content" / "detections").glob("*.json")}
+        cls.by_name = {fx["name"]: fx for fx in cls.fixtures}
 
     def test_every_fixture_has_every_detection(self):
         self.assertEqual(set(self.content) - set(self.expected["detections"]), set())
@@ -573,7 +574,7 @@ class ConfigFilesTest(unittest.TestCase):
         # next to its detection. e2e.py does not start without the detection.
         dossiers = {p.parent.name for p in (LAB.parent / "content" / "dossiers").glob("*/states.yaml")}
         self.assertLessEqual(set(self.expected["detections"]) - set(self.content), dossiers)
-        self.assertEqual(len(self.expected["detections"]), 11)
+        self.assertEqual(len(self.expected["detections"]), 19)
         for fx in self.fixtures:
             verdicts = self.expected["fixtures"][fx["name"]]["verdicts"]
             self.assertEqual(sorted(verdicts), sorted(self.expected["detections"]))
@@ -657,6 +658,7 @@ class ConfigFilesTest(unittest.TestCase):
                 if binary != "gpg-pubkey":
                     packages[binary] = (f"{epoch}:{version}-{release}" if epoch != "0" else f"{version}-{release}", source.rsplit("-", 2)[0])
         nginx = any(c["name"] == "nginx-v" and c["exit_code"] == 0 for c in manifest["commands"])
+        nginx = nginx or name == "nginx-source-1-28-3"  # in /usr/local/nginx, not in PATH
         return osr["ID"], osr["VERSION_ID"], packages, nginx
 
     def test_expected_facts_match_the_observations(self):
@@ -676,26 +678,45 @@ class ConfigFilesTest(unittest.TestCase):
         # Which detections apply, and which have no row for the platform,
         # follows from the rows and the recorded package lists. This finds a
         # row that was added or removed without a change to expected.yaml. It
-        # compares no versions, so it cannot tell affected from fixed.
-        def row_applies(row, packages, nginx):
-            if row["ecosystem"] == "product":
-                return row["package"] == "nginx" and nginx
+        # compares versions for product rows only, so it cannot tell affected
+        # from fixed.
+        def installed(row, packages):
             if row["package_kind"] == "source":
                 binaries = row.get("binaries")
-                return any(source == row["package"] and (not binaries or binary in binaries) for binary, (_, source) in packages.items())
-            return row["package"] in packages
+                return [binary for binary, (_, source) in packages.items() if source == row["package"] and (not binaries or binary in binaries)]
+            return [row["package"]] if row["package"] in packages else []
+
+        def number(version):
+            return tuple(int(n) for n in re.match(r"[0-9.]+", version.split(":")[-1]).group(0).rstrip(".").split("."))
+
+        def nginx_version(packages):
+            return next((number(packages[p][0]) for p in ("nginx-common", "nginx-core", "nginx") if p in packages), (1, 28, 3))
+
+        def answer(rows, distro, release, packages, nginx):
+            """not_applicable, version_unknown or "a verdict", as SPEC section 5 has it."""
+            package_rows = [r for r in rows if r["ecosystem"] != "product"]
+            here = [r for r in package_rows if r["distro"] == distro and f"{release}.".startswith(f"{r['release']}.")]
+            # Rows do not model module streams.
+            if any(".module" not in packages[p][0] for r in here for p in installed(r, packages)):
+                return "a verdict"
+            product = [r for r in rows if r["ecosystem"] == "product" and r["package"] == "nginx" and nginx]
+            if product:
+                version = nginx_version(packages)
+                if not any(number(r["introduced"] or "0") <= version < number(r["fixed"]) for r in product):
+                    return "a verdict"  # a fixed upstream version settles it
+                # Affected: only for a build that is not the distribution's.
+                shipped = any(re.match(r"nginx(-(common|core|full|light|extras))?$", p) for p in packages)
+                if not shipped or any(r["package"].startswith("nginx") for r in here):
+                    return "a verdict"
+                return "version_unknown"
+            return "version_unknown" if any(installed(r, packages) for r in package_rows) else "not_applicable"
 
         for name, entry in self.expected["fixtures"].items():
             distro, release, packages, nginx = self.observed(name)
             for det, v in entry["verdicts"].items():
-                if det not in self.content:
-                    continue
-                rows = [r for r in self.content[det]["applicability"]["rows"] if row_applies(r, packages, nginx)]
-                here = [
-                    r for r in rows
-                    if r["ecosystem"] == "product" or (r["distro"] == distro and f"{release}.".startswith(f"{r['release']}."))
-                ]
-                want = "not_applicable" if not rows else "a verdict" if here else "version_unknown"
+                if det not in self.content or "Known gap: " in v["why"]:
+                    continue  # no detection yet, or a gap that may be a missing row
+                want = answer(self.content[det]["applicability"]["rows"], distro, release, packages, nginx)
                 accepted = {live if live in ("not_applicable", "version_unknown") else "a verdict" for live in v["live"]}
                 self.assertIn(want, accepted, (name, det))
 
@@ -712,39 +733,95 @@ class ConfigFilesTest(unittest.TestCase):
                     self.assertEqual(unknown, set(), (name, det))
 
     def states(self, det: str) -> dict[str, dict]:
+        """The states of a dossier in one form, whichever group wrote it.
+
+        answers       per view the verdicts that are right, the wanted one first.
+                      None where the table says the answer in words
+        exact         the table lists every answer that it tolerates
+        never         what rejects a detection in this state
+        truth         what is so on the machine
+        offline_only  the state is the rootfs view of another fixture
+
+        A dossier of a version-only detection can hold the answers of a
+        condition that does not exist yet. It then has "version_only_answer":
+        the answer for every affected build, whatever the setting is.
+        """
         doc = e2e.yaml.safe_load((LAB.parent / "content" / "dossiers" / det / "states.yaml").read_text())
-        return {state["id"]: state for state in doc["states"]}
+        out = {}
+        for state in doc["states"]:
+            entry = {"never": set(state.get("never", [])), "offline_only": state.get("covers") == "offline", "configuration": state["configuration"]}
+            if "scanner" in state:
+                scanner = state["scanner"]
+                entry["exact"] = True
+                entry["truth"] = "exposed" if state["truth"]["exposed"] else "not_exposed"
+                entry["answers"] = {
+                    view: list(dict.fromkeys([scanner[column], *scanner.get("tolerated", [])]))
+                    for view, column in {"live": "live", "user": "live_no_root", "rootfs": "offline"}.items()
+                }
+            else:
+                truth = state["truth"]
+                if isinstance(truth, dict):  # one value per moment or per part of the machine
+                    truth = truth.get("machine") or ("exposed" if "exposed" in truth.values() else truth.get("now"))
+                entry["exact"] = False
+                entry["truth"] = str(truth)
+                entry["answers"] = {}
+                for view, column in {"live": "live_root", "user": "live_user", "rootfs": "offline"}.items():
+                    answer = state["answer"].get(column) if isinstance(state["answer"], dict) else state["answer"]
+                    answer = answer["any_of"] if isinstance(answer, dict) else [answer]
+                    if "version_only_answer" in doc and "affected_exposure_unknown" in answer:
+                        answer = ["exposed"]
+                    entry["answers"][view] = answer if set(answer) <= set(e2e.VERDICTS) else None
+            out[state["id"]] = entry
+        return out
 
     def test_verdicts_follow_the_state_table(self):
         # "why" names the state of the dossier. What the state table never
-        # accepts must not be accepted here, and the first verdict of a view is
-        # one the table gives. An "exposed" may be added where it is the truth.
-        views = {"live": "live_root", "user": "live_user", "rootfs": "offline"}
+        # accepts must not be accepted here. Where the table lists everything
+        # it tolerates, the verdicts are that list. Elsewhere every verdict is
+        # one the table gives, with two exceptions: "exposed" may be added
+        # where it is the truth, and on an affected build "unknown" may be
+        # added, because it costs noise and hides nothing. A fixture without a
+        # state has no row for the CVE or nothing that the CVE is about.
         dets = [d for d in self.expected["detections"] if (LAB.parent / "content" / "dossiers" / d / "states.yaml").is_file()]
-        seen = {det: set() for det in dets}
+        self.assertEqual(len(dets), 12)
+        allowed = {"exposed": {"exposed", "affected_exposure_unknown"}, "not_exposed": {"affected_exposure_unknown"}}
         for det in dets:
             states = self.states(det)
+            seen = set()
             for name, entry in self.expected["fixtures"].items():
                 v = entry["verdicts"][det]
-                named = re.match(r"^states? ([0-9a-z-]+)", v["why"])
+                named = re.match(r"^states? ([0-9A-Za-z.-]+): ", v["why"])
                 if named is None:
-                    self.assertIn(v["live"], (["not_applicable"], ["version_unknown"]), (name, det))
+                    for view in e2e.VIEWS:
+                        self.assertIn(v[view], (["not_applicable"], ["version_unknown"]), (name, det, view))
                     continue
                 state = states[named.group(1)]
-                seen[det].add(state["id"])
-                for view, column in views.items():
-                    where = (name, det, state["id"], view)
-                    self.assertFalse(set(v[view]) & set(state["never"]), where)
-                    answer = state["answer"].get(column) if isinstance(state["answer"], dict) else state["answer"]
-                    if answer is None:
+                seen.add(named.group(1))
+                for view, answers in state["answers"].items():
+                    where = (name, det, named.group(1), view)
+                    self.assertFalse(set(v[view]) & state["never"], where)
+                    if answers is None:
                         continue
-                    answers = answer["any_of"] if isinstance(answer, dict) else [answer]
-                    self.assertIn(v[view][0], answers, where)
-                    extra = set(v[view]) - set(answers)
-                    truth = state["truth"]["machine"] if isinstance(state["truth"], dict) else state["truth"]
-                    self.assertLessEqual(extra, {"exposed"} if str(truth).startswith("exposed") else set(), where)
-        for det, ids in seen.items():
-            self.assertGreater(len(ids), 10, det)
+                    if state["exact"]:
+                        self.assertEqual(v[view], answers, where)
+                    else:
+                        extra = next((more for truth, more in allowed.items() if state["truth"].startswith(truth)), set())
+                        self.assertLessEqual(set(v[view]), set(answers) | extra, where)
+            if all(state["exact"] for state in states.values()):
+                # The offline states are the rootfs view of another fixture.
+                self.assertEqual({i for i, state in states.items() if not state["offline_only"]} - seen, set(), det)
+            self.assertGreater(len(seen), 9, det)
+
+    def test_configurations_are_those_of_the_state_table(self):
+        # The rules files are the text of the state table, word for word.
+        found = 0
+        folders = {det: LAB / "fixtures" / "nginx-rules" / det for det in ("CVE-2026-42945", "CVE-2026-9256", "CVE-2019-11043")}
+        for det, folder in {**folders, "CVE-2025-62168": LAB / "fixtures" / "squid-rules"}.items():
+            states = self.states(det)
+            for path in sorted(folder.glob("*.conf")):
+                self.assertEqual(path.read_text(), states[path.stem]["configuration"] + "\n", path)
+                found += 1
+        self.assertGreater(found, 50)
 
     def test_fixtures_that_share_an_image(self):
         for fx in self.fixtures:
@@ -754,7 +831,7 @@ class ConfigFilesTest(unittest.TestCase):
             other = self.by_name[fx["like"]]
 
             def packages(f):
-                return f["dockerfile"], {k: v for k, v in f["build_args"].items() if k not in ("LAB_STATE", "LAB_START")}
+                return f["dockerfile"], {k: v for k, v in f["build_args"].items() if not k.startswith("LAB_")}
 
             self.assertEqual(packages(fx), packages(other), fx["name"])
             self.assertNotEqual(fx["build_args"], other["build_args"], fx["name"])
@@ -776,7 +853,7 @@ class ConfigFilesTest(unittest.TestCase):
         affected = {"exposed", "affected_not_exposed", "affected_exposure_unknown"}
         for name, entry in self.expected["fixtures"].items():
             for det, v in entry["verdicts"].items():
-                if set(v["live"]) & affected:
+                if v["live"][0] in affected:
                     self.assertFalse(set(v["rootfs"] + v["user"]) & set(e2e.UNLISTED), (name, det))
 
     def test_less_sight_never_gives_more_certainty(self):

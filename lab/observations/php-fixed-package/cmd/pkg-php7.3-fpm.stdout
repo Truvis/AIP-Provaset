@@ -1,0 +1,31 @@
+Package: php7.3-fpm
+Status: install ok installed
+Priority: optional
+Section: php
+Installed-Size: 4754
+Maintainer: Debian PHP Maintainers <team+pkg-php@tracker.debian.org>
+Architecture: amd64
+Source: php7.3
+Version: 7.3.11-1~deb10u1
+Provides: php-fpm, phpapi-20180731
+Depends: libmagic1, mime-support, php7.3-cli, php7.3-common (= 7.3.11-1~deb10u1), php7.3-json, php7.3-opcache, tzdata, ucf, libapparmor1 (>= 2.7.0~beta1+bzr1772), libargon2-1 (>= 0~20171227), libc6 (>= 2.27), libpcre2-8-0 (>= 10.32), libsodium23 (>= 1.0.14), libssl1.1 (>= 1.1.0), libsystemd0, libxml2 (>= 2.8.0), zlib1g (>= 1:1.1.4)
+Suggests: php-pear
+Conffiles:
+ /etc/apache2/conf-available/php7.3-fpm.conf fddcdc9f64188bf211b39ed99564da60
+ /etc/init.d/php7.3-fpm ceb0289f2b0bdd9e180758837ff74709
+ /etc/init/php7.3-fpm.conf 7add454cacc57286b61064975f21d6f6
+ /etc/logrotate.d/php7.3-fpm 254572c8b1594dc1f1a01c3326ed8d24
+ /etc/php/7.3/fpm/php-fpm.conf 82885a0b6fa8d6103f2f7c73759ad81c
+ /etc/php/7.3/fpm/pool.d/www.conf 23f6b9423ea44eb165f55c52c3e95240
+Description: server-side, HTML-embedded scripting language (FPM-CGI binary)
+ This package provides the Fast Process Manager interpreter that runs
+ as a daemon and receives Fast/CGI requests.  Note that MOST Apache users
+ probably want the libapache2-mod-php7.3 package.
+ .
+ The following extensions are built in: Core date filter hash libxml openssl
+ pcre Reflection session sodium SPL standard zlib.
+ .
+ PHP (recursive acronym for PHP: Hypertext Preprocessor) is a widely-used
+ open source general-purpose scripting language that is especially suited
+ for web development and can be embedded into HTML.
+Homepage: http://www.php.net/

@@ -1,0 +1,179 @@
+{
+  "fixture": "nginx-org-1-31-1",
+  "family": "debian",
+  "proves": "package of nginx.org, first fixed mainline version",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "dpkg-query",
+        "-W",
+        "-f",
+        "${binary:Package}\\t${Version}\\t${source:Package}\\t${source:Version}\\t${Architecture}\\t${db:Status-Abbrev}\\n"
+      ],
+      "exit_code": 0,
+      "note": "columns: binary package, version, source package, source version, architecture, status (ii = installed)",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "pkg-nginx",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "nginx"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-nginx.stdout"
+    },
+    {
+      "name": "nginx-v",
+      "argv": [
+        "nginx",
+        "-v"
+      ],
+      "exit_code": 0,
+      "note": "nginx writes the version to stderr",
+      "stderr": "cmd/nginx-v.stderr"
+    },
+    {
+      "name": "nginx-V",
+      "argv": [
+        "nginx",
+        "-V"
+      ],
+      "exit_code": 0,
+      "note": "version and build options, on stderr",
+      "stderr": "cmd/nginx-V.stderr"
+    },
+    {
+      "name": "nginx-T",
+      "argv": [
+        "nginx",
+        "-T"
+      ],
+      "exit_code": 0,
+      "note": "the parsed configuration with includes, on stdout",
+      "stdout": "cmd/nginx-T.stdout",
+      "stderr": "cmd/nginx-T.stderr"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": 0,
+      "note": "the command in the SPEC fact catalogue",
+      "stdout": "cmd/ss-lntu.stdout"
+    },
+    {
+      "name": "ss-lntup",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntup"
+      ],
+      "exit_code": 0,
+      "note": "with process names (needs root)",
+      "stdout": "cmd/ss-lntup.stdout"
+    },
+    {
+      "name": "systemctl-is-enabled-nginx.service",
+      "argv": [
+        "systemctl",
+        "is-enabled",
+        "nginx.service"
+      ],
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "systemctl is not installed in this fixture; enabled comes from the symlinks, active is unknown"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled",
+      "stdout": "cmd/unit-symlinks.stdout"
+    },
+    {
+      "name": "unit-file-nginx.service",
+      "argv": [
+        "sh",
+        "-c",
+        "for p in /etc/systemd/system /usr/lib/systemd/system /lib/systemd/system; do [ -e \"$p/nginx.service\" ] && echo \"$p/nginx.service\"; done; true"
+      ],
+      "exit_code": 0,
+      "note": "where the unit file exists",
+      "stdout": "cmd/unit-file-nginx.service.stdout"
+    },
+    {
+      "name": "ps",
+      "argv": [
+        "ps",
+        "-e",
+        "-o",
+        "pid,ppid,user,comm,args"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/ps.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0777",
+      "size": 21,
+      "type": "symbolic link",
+      "symlink_to": "../usr/lib/os-release"
+    },
+    {
+      "path": "/var/lib/dpkg/status",
+      "exists": true,
+      "mode": "0644",
+      "size": 94505,
+      "type": "regular file",
+      "note": "not copied for this fixture; see cmd/packages.stdout and the pkg-* entries"
+    },
+    {
+      "path": "/etc/nginx/nginx.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 644,
+      "type": "regular file",
+      "copy": "files/etc/nginx/nginx.conf"
+    },
+    {
+      "path": "/etc/nginx/conf.d/lab.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 309,
+      "type": "regular file",
+      "copy": "files/etc/nginx/conf.d/lab.conf"
+    },
+    {
+      "path": "/etc/nginx/conf.d/marker.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 262,
+      "type": "regular file",
+      "copy": "files/etc/nginx/conf.d/marker.conf"
+    }
+  ]
+}

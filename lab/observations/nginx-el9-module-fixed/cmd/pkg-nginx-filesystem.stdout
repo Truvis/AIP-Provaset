@@ -1,0 +1,22 @@
+Name        : nginx-filesystem
+Epoch       : 1
+Version     : 1.24.0
+Release     : 7.module+el9.8.0+40319+5de55ea3.5.rocky.0.1
+Architecture: noarch
+Install Date: Fri Dec 25 07:00:38 2026
+Group       : Unspecified
+Size        : 0
+License     : BSD
+Signature   : RSA/SHA256, Mon Sep 14 17:48:43 2026, Key ID 702d426d350d275d
+Source RPM  : nginx-1.24.0-7.module+el9.8.0+40319+5de55ea3.5.rocky.0.1.src.rpm
+Build Date  : Mon Sep 14 14:52:18 2026
+Build Host  : ord1-prod-a64build006.svc.aws.rockylinux.org
+Packager    : Rocky Linux Build System <releng@rockylinux.org>
+Vendor      : Rocky Enterprise Software Foundation
+URL         : https://nginx.org
+Bug URL     : https://bugs.rockylinux.org
+Summary     : The basic directory layout for the Nginx server
+Description :
+The nginx-filesystem package contains the basic directory layout
+for the Nginx server including the correct permissions for the
+directories.
