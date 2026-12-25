@@ -339,7 +339,7 @@ func olderHas(p Package, here, other Release) bool {
 		n := upstreamNumbers(p.Ecosystem, p.Version)
 		same = func(k string) bool {
 			o := upstreamNumbers(p.Ecosystem, k)
-			return len(n) > 2 && len(o) == len(n) && compareSeries(n, o, len(n)) == 0
+			return slices.Equal(n, o) || len(n) > 2 && len(o) == len(n) && compareSeries(n, o, len(n)) == 0
 		}
 	default:
 		return false

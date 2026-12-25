@@ -13,12 +13,20 @@ func TestFollows(t *testing.T) {
 	bounds := func(list ...string) func() []string { return func() []string { return list } }
 	haproxy := New("debian", []Release{latest("13", "3.0.11-1+deb13u6"), {Name: "sid", Versions: []string{"3.4.11-1"}, Bounds: bounds("2.8.1-1", "3.0.2-1", "3.2.4-1", "3.2.11-2", "3.4.7-1", "")}})
 	none := World{Distro: "debian"}
+	line := New("debian", []Release{{Name: "sid", Bounds: bounds("2.6.1-1", "2.8.1-1", "3.0.2-1", "1:9.9.9-1", "unknown")}})
+	trixie := New("debian", []Release{latest("13", "5.40.1-6+deb13u2")})
+	own := New("debian", []Release{latest("13", "5.40.1-0+deb13u2")})
 	for _, c := range []struct {
-		name          string
-		w             World
-		build, fix    string
-		want, unknown bool
+		name       string
+		w          World
+		build, fix string
+		want       bool
 	}{
+		{name: "the highest series between the two counts", w: line, build: "3.1.9-1", fix: "2.8.4-2", want: true},
+		{name: "one of another epoch does not", w: line, build: "9.9.9-1", fix: "3.0.4-2"},
+		{name: "a version that Debian 13 took from the line and has updated", w: trixie, build: "5.40.1-6", fix: "5.38.2-4", want: true},
+		{name: "one that Debian 13 made itself", w: own, build: "5.40.1-1", fix: "5.38.2-4"},
+		{name: "a patch of a version with two numbers", w: haproxy, build: "3.3.2-1", fix: "3.2-4"},
 		{name: "the version that the line has now", w: haproxy, build: "3.4.11-1", fix: "3.2.26-1", want: true},
 		{name: "one that a row names", w: haproxy, build: "3.4.7-1", fix: "3.2.26-1", want: true},
 		{name: "a new build of it", w: haproxy, build: "3.4.7-1+b2", fix: "3.2.26-1", want: true},

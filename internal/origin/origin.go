@@ -227,8 +227,9 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 		}
 	} else if a.State == Undetermined && a.By < 0 && o.Kind != Foreign &&
 		(w.mainLine(p, here.Release, here.Bound) || slices.ContainsFunc(others, func(c Claim) bool {
-			// Two releases with one fixed version took it from the same line.
-			return here.Bound != "" && c.Bound == here.Bound && w.follows(p, c.Bound) || c.State == Clean && w.mainLine(p, c.Release, c.Bound)
+			// Two releases with one fixed version took it from the same line, before
+			// they began. A build that nothing speaks against is from after that.
+			return here.Bound != "" && c.Bound == here.Bound && (o.Kind == Open || w.follows(p, c.Bound)) || c.State == Clean && w.mainLine(p, c.Release, c.Bound)
 		})) {
 		return Answer{State: Clean, By: -1}
 	}
