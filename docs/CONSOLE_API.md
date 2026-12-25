@@ -2070,3 +2070,35 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 - **A person who is deleted** leaves tasks and comments with the name. A team that is deleted leaves its tasks to nobody.
 - **Limits**: 2,000 open tasks, 50 new ones at once, 8 pins, 1,000 links in one call, 200 members of a team in the form.
 - **Migration 2** (`0002_work.sql`) has the tables of all of this. Another team that adds a migration takes the next free number when the branches meet. Migration 1 changed too (the pages of a saved filter), so a database of an earlier build is refused. No version was released.
+
+### 12.11 Times with 500 machines and 50,000 open findings
+
+```
+PROVASET_FILL=/path/to/pages.db go test ./internal/console/store -run TestFillForPages -timeout 30m
+PROVASET_PAGE_TIMING_ONLY=work PROVASET_PAGE_TIMING=/path/to/pages.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
+```
+
+The first command makes a file of 210 MB with 50,000 open and 30,000 closed findings, 120 scans and 20,000 entries in the audit log. The second one adds 7 teams, 168 tasks and 200 comments and measures the answers of the API, 20 times each. Results of 25 December 2026, one user, **with a load of 20 to 30 from other programs on the 4 cores**, so the time on the clock says little. Processor time in milliseconds:
+
+| Answer | Processor | Answer | Processor |
+| --- | --- | --- | --- |
+| "For me", its count | 55, 1 | Groups by machine, system, attacks | 98, 114, 117 |
+| Tasks, board of tasks, one task | 34, 36, 4 | Groups by product, fix, unit, owner | 151, 137, 161, 180 |
+| Findings of a task | 127 | Groups by due date, tag, detection | 187, 308, 340 |
+| Board of the machines | 34 | Groups by scan | 600 |
+| Activity of 14 days | 127 | Product then fix, owner then fix | 123, 405 |
+| Activity of 92 days with a tag | 441 | Due date then owner, attacks then detection | 361, 441 |
+| Views with pins, teams | 1, 7 | Owner then fix, one package searched | 17 |
+| Start: my work | 327 | Start: security, management | 609, 450 |
+| Start: audit | 530 | Start: programme | 635 |
+
+**The limit of 300 ms (N16) is not proven for the start pages, for groups by scan and for two of the pairs.** The same run with a load of 15 gave 210 (my work), 340 (audit), 410 (management and security) and 560 (programme) with 736 tasks. The overview of the first version needs 690 to 860 on the same file and machine. Measure again on a machine that does nothing else before the release. What a start page does is about 15 looks at all open findings or their numbers. The dearest blocks are "why the number moved" (110 to 190, its query is that of the first version), the figures, the trend and the updates.
+
+What was done for it, and has to stay:
+
+- The numbers come from the tables `open_by_...` when these can answer. `TestGroupsAnswerTheSame` compares them with a look at every finding for every pair of levels.
+- SQLite groups by numbers and looks up the names once for each group (`level.shown`).
+- The machines and names of groups are asked only for those on the page, the second level only for the groups that are open.
+- `run` in `svc_start.go` asks once for what several blocks need. A new block uses `totals`, `trend` and `boardMachines`.
+- `+f.fix IN (...)` in `fixConds`: without the plus, a list of updates for a tag took five times as long. The page of the updates profits too.
+- The list of exceptions looked at every finding for each of its lines (1.5 seconds). It takes two looks into an index now.
