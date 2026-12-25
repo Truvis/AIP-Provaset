@@ -4,7 +4,7 @@
 
 The rest of this file is for the people and agents who build the content. It is the contract for places, names and labels. `docs/SPEC.md` stays the contract for the format of a detection. A "check" in this file is what the code calls a detection.
 
-Marks: **[R1]** and **[R2]** are the two research reports of 2026-12-25. R1 looked at how large open collections do it, R2 measured our own content. **[M]** was measured for this document on the branch `content-layout`. **[D]** is a decision or a judgement, not a measurement.
+Marks: **[R1]** (`docs/research/content-layout-others.md`) and **[R2]** (`docs/research/content-layout-own.md`) are the two research reports of 2026-12-25. R1 looked at how large open collections do it, R2 measured our own content. **[M]** was measured for this document on the branch `content-layout`. **[D]** is a decision or a judgement, not a measurement.
 
 ## 1. What is the truth, and what is built from it
 
