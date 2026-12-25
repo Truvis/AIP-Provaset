@@ -22,7 +22,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 NET = "provaset-plf-record"
 # name of the recordings, image, system, its version as people write it, maker
 RELEASES = {
-    "debian-11": ("debian:11", "Debian", "11", "Debian"),
     "debian-12": ("debian:12", "Debian", "12", "Debian"),
     "debian-13": ("debian:13", "Debian", "13", "Debian"),
     "ubuntu-22.04": ("ubuntu:22.04", "Ubuntu", "22.04", "Canonical"),
@@ -93,6 +92,12 @@ def main():
     if not tool:
         tool = "/tmp/provaset-plf-fingerprints"
         run("go", "build", "-o", tool, "./internal/tools/fingerprints", cwd=ROOT)
+    # ippeveprinter does not start without IPv6. The recording says when it got help.
+    shim, noipv6 = [], ""
+    if not os.path.exists("/proc/net/if_inet6"):
+        library = "/tmp/provaset-plf-noipv6.so"
+        run("cc", "-shared", "-fPIC", "-o", library, os.path.join(ROOT, "lab/outside/servers/noipv6.c"), "-ldl")
+        shim, noipv6 = ["-v", library + ":/noipv6.so:ro"], "sockets for IPv6 made into ones for IPv4 (lab/outside/servers/noipv6.c), invented maker and model"
     run("docker", "network", "create", "--subnet", "172.30.77.0/24", NET)
     try:
         for release in sys.argv[1:] or RELEASES:
@@ -102,7 +107,7 @@ def main():
             digest = run("docker", "image", "inspect", "-f", "{{index .RepoDigests 0}}", image)
             for hide in ("", "yes"):
                 c = "provaset-plf-" + re.sub(r"[^a-z0-9]", "", release)
-                run("docker", "run", "-d", "--rm", "--name", c, "--network", NET, "--dns", "127.0.0.1", "-v", os.path.join(ROOT, "lab/outside/servers/start.sh") + ":/start.sh:ro", "-e", "HIDE=" + hide, tag)
+                run("docker", "run", "-d", "--rm", "--name", c, "--network", NET, "--dns", "127.0.0.1", "-v", os.path.join(ROOT, "lab/outside/servers/start.sh") + ":/start.sh:ro", *shim, "-e", "HIDE=" + hide, tag)
                 try:
                     for _ in range(60):
                         if run("docker", "exec", c, "ls", "/tmp/ready", check=False):
@@ -118,7 +123,7 @@ def main():
                         if not name:
                             truth = {"kind": "printer", "maker": "Example Maker", "product": "LaserThing 400", "version": "", "programs": []}
                         out = subprocess.run([tool, "record", "-address", address, "-ask", f"{question}:{port}", "-name", f"{sid}-{release}" + ("-hidden" if hide else ""),
-                                              "-image", digest, "-package", f"{pkg} {v}", "-setting", "version switched off" if hide else "as shipped",
+                                              "-image", digest, "-package", f"{pkg} {v}", "-setting", "version switched off" if hide else noipv6 if not name and noipv6 else "as shipped",
                                               "-truth", json.dumps(truth), "-out", os.path.join(ROOT, "lab/recordings")], capture_output=True, text=True)
                         print((out.stdout or f"{sid}-{release}: {out.stderr}").strip(), flush=True)
                 finally:

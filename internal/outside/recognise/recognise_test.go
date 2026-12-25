@@ -126,7 +126,7 @@ func TestAVerdict(t *testing.T) {
 	}
 }
 
-// Every rule on every recording, on those that its author has seen and on all
+// Every rule on every recording, on those that it was written from and on all
 // others. One wrong name fails.
 func TestTheRulesOnAllRecordings(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
@@ -162,7 +162,7 @@ func TestTheRulesOnAllRecordings(t *testing.T) {
 		}
 	}
 	if len(unseen)*3 < len(recordings) {
-		t.Errorf("only %d of %d recordings are new to the rules", len(unseen), len(recordings))
+		t.Errorf("only %d of %d recordings are named by no rule, which shows too little about how the rules do elsewhere", len(unseen), len(recordings))
 	}
 }
 

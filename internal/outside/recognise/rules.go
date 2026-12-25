@@ -86,9 +86,11 @@ type Rule struct {
 	Program *Program `json:"program,omitempty"`
 	// Device is what the whole device is.
 	Device *Device `json:"device,omitempty"`
-	// Recordings are the names of the recordings that the author has read. The
-	// tests try the rule on all others as well.
+	// Recordings are the names of the recordings that the rule was written from.
+	// The tests try it on all others as well.
 	Recordings []string `json:"recordings"`
+	// Note says to the next reader why the rule is as it is.
+	Note string `json:"note,omitempty"`
 
 	patterns map[string]*regexp.Regexp
 }
@@ -303,6 +305,9 @@ func (r *Rule) prepare(product string) error {
 		if strings.Contains(filled.ReplaceAllString(v, ""), "$") {
 			return errors.New("a $ stands only in front of {group}")
 		}
+	}
+	if len(r.Note) > 300 || r.Note != greet.Clean(r.Note) {
+		return errors.New("the note is one line of at most 300 characters")
 	}
 	if len(r.Recordings) == 0 || len(r.Recordings) > maxRecordings {
 		return errors.New("no recording proves it")

@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "id": "postfix",
+  "name": "Postfix",
+  "maker": "Wietse Venema",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "postfix-debian",
+      "service": "smtp",
+      "match": {
+        "line": "^220 \\S{1,255} ESMTP Postfix \\(Debian\\)$"
+      },
+      "program": {},
+      "device": {
+        "kind": "server",
+        "maker": "Debian",
+        "product": "Debian",
+        "grade": "said"
+      },
+      "recordings": [
+        "postfix-debian-13"
+      ]
+    },
+    {
+      "id": "postfix",
+      "service": "smtp",
+      "match": {
+        "line": "^220 \\S{1,255} ESMTP Postfix( \\([A-Za-z/]{1,20}\\))?$"
+      },
+      "program": {},
+      "recordings": [
+        "postfix-debian-13"
+      ]
+    }
+  ]
+}

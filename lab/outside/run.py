@@ -121,7 +121,7 @@ def search(tmp, tag, wire, **env):
     os.chmod(out, 0o777)
     wire.frames.clear()
     args = ["docker", "run", "--rm", "--name", f"{NAME}-search", "--network", NAME, "--ip", SCANNER, "--user", "65532:65532", "--cap-drop", "ALL", "--read-only", "--security-opt", "no-new-privileges",
-            "--dns", "127.0.0.1", "--tmpfs", "/tmp:mode=1777", "-v", f"{tmp}/lab.test:/lab.test:ro", "-v", f"{ROOT}/content/fingerprints:/rules:ro", "-v", f"{out}:/out", "-e", f"LAB_NET={NET}0/24", "-e", "LAB_OUT=/out", "-e", "LAB_RULES=/rules"]
+            "--dns", "127.0.0.1", "--tmpfs", "/tmp:mode=1777", "-v", f"{tmp}/lab.test:/lab.test:ro", "-v", f"{tmp}/rules:/rules:ro", "-v", f"{out}:/out", "-e", f"LAB_NET={NET}0/24", "-e", "LAB_OUT=/out", "-e", "LAB_RULES=/rules"]
     for k, v in env.items():
         args += ["-e", f"{k}={v}"]
     started = time.time()
@@ -205,6 +205,7 @@ def main():
     try:
         subprocess.run(["go", "build", "-trimpath", "-ldflags=-s -w", "-o", f"{tmp}/device", "./lab/outside/device"], cwd=ROOT, env=env, check=True)
         subprocess.run(["go", "test", "-c", "-tags", "lab", "-ldflags=-s -w", "-o", f"{tmp}/lab.test", "./internal/console/discover"], cwd=ROOT, env=env, check=True)
+        shutil.copytree(os.path.join(ROOT, "content/fingerprints"), f"{tmp}/rules")
         with open(f"{tmp}/Dockerfile", "w") as f:
             f.write("FROM scratch\nCOPY device /device\n")
         run("docker", "build", "-q", "-t", NAME + ":device", tmp)

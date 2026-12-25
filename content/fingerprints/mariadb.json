@@ -8,10 +8,10 @@
   },
   "rules": [
     {
-      "id": "mariadb-debian-deb",
+      "id": "mariadb-debian-12",
       "service": "mysql",
       "match": {
-        "version": "^(5\\.5\\.5-)?(?P<version>1[0-9]\\.[0-9]+\\.[0-9]+)-MariaDB-(?P<revision>0\\+deb(?P<release>[0-9]{1,2})u[0-9]+)$"
+        "version": "^(5\\.5\\.5-)?(?P<version>10\\.11\\.[0-9]+)-MariaDB-(?P<revision>0\\+deb(?P<release>12)u[0-9]+)$"
       },
       "program": {
         "version": "${version}",
@@ -28,6 +28,27 @@
       "recordings": [
         "mariadb-debian-12"
       ]
+    },
+    {
+      "id": "mariadb-debian-deb",
+      "service": "mysql",
+      "match": {
+        "version": "^(5\\.5\\.5-)?(?P<version>1[0-9]\\.[0-9]+\\.[0-9]+)-MariaDB-0\\+deb(?P<release>[0-9]{1,2})u[0-9]+( from Debian)?$"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "device": {
+        "kind": "server",
+        "maker": "Debian",
+        "product": "Debian",
+        "version": "${release}",
+        "grade": "derived"
+      },
+      "recordings": [
+        "mariadb-debian-13"
+      ],
+      "note": "The package of Debian 13 is 11.8.9+ds-0+deb13u1 and the greeting leaves out +ds, so it does not name the package exactly."
     },
     {
       "id": "mariadb-ubuntu",

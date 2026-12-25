@@ -66,7 +66,10 @@ if command -v ippeveprinter >/dev/null; then
 	dbus-daemon --system
 	avahi-daemon -D --no-drop-root --no-chroot 2>/dev/null
 	sleep 1
-	ippeveprinter -r off -p 631 -M "Example Maker" -m "LaserThing 400" -f application/pdf lab >/dev/null 2>&1 &
+	# It wants IPv6. record.py brings a library where the machine has none.
+	[ -e /noipv6.so ] && export LD_PRELOAD=/noipv6.so
+	ippeveprinter -p 631 -M "Example Maker" -m "LaserThing 400" -f application/pdf lab >/dev/null 2>&1 &
+	unset LD_PRELOAD
 	sleep 1
 fi
 touch /tmp/ready

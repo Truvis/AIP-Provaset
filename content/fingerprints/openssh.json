@@ -8,6 +8,63 @@
   },
   "rules": [
     {
+      "id": "openssh-10-0p1-debian",
+      "service": "ssh",
+      "match": {
+        "line": "^SSH-2\\.0-OpenSSH_10\\.0p2 Debian-(?P<revision>[0-9][0-9A-Za-z.~]*\\+deb(?P<release>[0-9]{1,2})u[0-9]+)$"
+      },
+      "program": {
+        "version": "10.0p1",
+        "package": "openssh",
+        "package_version": "10.0p1-${revision}"
+      },
+      "device": {
+        "kind": "server",
+        "maker": "Debian",
+        "product": "Debian",
+        "version": "${release}",
+        "grade": "derived"
+      },
+      "recordings": [
+        "openssh-debian-13"
+      ],
+      "note": "OpenSSH 10.0p1 calls itself 10.0p2: the package 10.0p1-7+deb13u4 greets with 10.0p2. The version of the package counts."
+    },
+    {
+      "id": "openssh-10-0p1-debian-first",
+      "service": "ssh",
+      "match": {
+        "line": "^SSH-2\\.0-OpenSSH_10\\.0p2 Debian-"
+      },
+      "program": {
+        "version": "10.0p1"
+      },
+      "device": {
+        "kind": "server",
+        "maker": "Debian",
+        "product": "Debian",
+        "grade": "said"
+      },
+      "recordings": [
+        "openssh-debian-13"
+      ],
+      "note": "OpenSSH 10.0p1 calls itself 10.0p2: the package 10.0p1-7+deb13u4 greets with 10.0p2. The version of the package counts."
+    },
+    {
+      "id": "openssh-10-0p1",
+      "service": "ssh",
+      "match": {
+        "line": "^SSH-2\\.0-OpenSSH_10\\.0p2$"
+      },
+      "program": {
+        "version": "10.0p1"
+      },
+      "recordings": [
+        "openssh-debian-13-hidden"
+      ],
+      "note": "OpenSSH 10.0p1 calls itself 10.0p2: the package 10.0p1-7+deb13u4 greets with 10.0p2. The version of the package counts."
+    },
+    {
       "id": "openssh-debian-deb",
       "service": "ssh",
       "match": {
@@ -48,6 +105,28 @@
       },
       "recordings": [
         "openssh-debian-12"
+      ]
+    },
+    {
+      "id": "openssh-ubuntu-22-04",
+      "service": "ssh",
+      "match": {
+        "line": "^SSH-2\\.0-OpenSSH_(?P<version>8\\.9p1) Ubuntu-(?P<revision>[0-9][0-9A-Za-z.+~]*)$"
+      },
+      "program": {
+        "version": "${version}",
+        "package": "openssh",
+        "package_version": "${version}-${revision}"
+      },
+      "device": {
+        "kind": "server",
+        "maker": "Canonical",
+        "product": "Ubuntu",
+        "version": "22.04",
+        "grade": "derived"
+      },
+      "recordings": [
+        "openssh-ubuntu-22.04"
       ]
     },
     {
