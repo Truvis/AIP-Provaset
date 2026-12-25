@@ -5,11 +5,19 @@ $script:Machine = Get-Content -LiteralPath $env:PVS_MACHINE -Raw | ConvertFrom-J
 $env:COMPUTERNAME = 'PVS-HOST-77'; $env:USERNAME = 'erika.mustermann'; $env:USERDOMAIN = 'EXAMPLECORP'; $env:USERDNSDOMAIN = 'corp.example.org'
 if ($Machine['names']) { foreach ($k in $Machine.names.Keys) { Set-Item "env:$k" $Machine.names[$k] } }
 
+# What the commands for the management interface of Windows raise: a CimException without a number of its own.
+# The number is in the id and the kind in the category. Source: github.com/PowerShell/MMI, CimException.cs, and
+# github.com/PowerShell/PowerShell, CimWriteError.cs.
+function New-CimError {
+    param([string]$Id, [string]$Category)
+    return [System.Management.Automation.ErrorRecord]::new([Microsoft.Management.Infrastructure.CimException]::new("PVS-MARKER-7431 $env:USERNAME"), $Id, $Category, $null)
+}
 function Stop-Refused { throw [System.UnauthorizedAccessException]::new("Access to the path 'C:\Users\$env:USERNAME' is denied.") }
 
 function Open-PvsKey {
     param([string]$Path)
     if (@($Machine['refused_keys']) -contains $Path) { throw [System.Security.SecurityException]::new("Requested registry access is not allowed for $env:USERNAME") }
+    if (@($Machine['broken_keys']) -contains $Path) { throw [System.IO.IOException]::new("PVS-MARKER-7431 $Path") }
     $values = $Machine.registry[$Path]
     if ($null -eq $values) { return $null }
     $key = [pscustomobject]@{ Values = $values; SubKeyCount = [int]$values['(keys)'] }
@@ -21,6 +29,8 @@ function Open-PvsKey {
         if ($v -is [long]) { if ($v -gt 2147483647) { return [int]($v - 4294967296) } else { return [int]$v } }
         return $v
     }
+    $key | Add-Member NoteProperty Below @($Machine.registry.Keys | Where-Object { $_.StartsWith($Path + '\') } | ForEach-Object { $_.Substring($Path.Length + 1).Split('\')[0] } | Sort-Object -Unique)
+    $key | Add-Member ScriptMethod GetSubKeyNames { return $this.Below }
     $key | Add-Member ScriptMethod Close { }
     return $key
 }
@@ -44,35 +54,62 @@ function Get-PvsLines {
 }
 function Get-PvsPlace { param([string]$Name) return @{ system = 'C:\Windows\system32'; programs = 'C:\Program Files'; data = 'C:\ProgramData' }[$Name] }
 function Get-PvsAccount { return $Machine.account }
+function Get-PvsShell { return @($Machine.shell) }
+function Get-PvsSids { param([switch]$Unused) if ($Unused) { return @($Machine.sids_unused) } return @($Machine.sids) }
+function Get-PvsAgentRestart {
+    if ('refused' -eq $Machine['agent']) { throw [System.Runtime.InteropServices.COMException]::new("PVS-MARKER-7431 $env:USERNAME", -2147024891) }
+    if ($null -eq $Machine['agent']) { throw [System.Runtime.InteropServices.COMException]::new("PVS-MARKER-7431 $env:USERNAME", -2147023838) }
+    return $Machine.agent
+}
 
 function Get-Answer {
-    param([string]$Name)
+    param([string]$Name, $Asked)
     $v = $Machine[$Name]
-    if ($v -eq 'refused') { Stop-Refused }
-    if ($null -eq $v) { throw [System.InvalidOperationException]::new("no answer of the kind $Name for $env:USERNAME") }
-    return $v
+    if ($v -eq 'refused') { $Asked.WriteError((New-CimError 'HRESULT 0x80041003' 'PermissionDenied')); return }
+    if ($null -eq $v) { $Asked.WriteError((New-CimError 'HRESULT 0x80041010' 'MetadataError')); return }
+    return , $v
 }
 function Get-CimInstance {
-    [CmdletBinding()] param([string]$ClassName)
+    [CmdletBinding()] param([string]$ClassName, [string[]]$Property, [uint32]$OperationTimeoutSec)
+    # Only what was asked for is filled in, and the key of the class, which holds the name of the computer.
+    if ($OperationTimeoutSec -lt 1) { throw 'the script asks without a limit of time' }
     if ($ClassName -eq 'Win32_QuickFixEngineering') {
-        foreach ($u in (Get-Answer 'updates')) {
-            $on = $u.InstalledOn
-            if ($u['as_date']) { $on = [datetime]::ParseExact($on, 'yyyy-MM-dd', [cultureinfo]::InvariantCulture) }
-            [pscustomobject]@{ HotFixID = $u.HotFixID; InstalledOn = $on; InstalledBy = "EXAMPLECORP\$env:USERNAME PVS-MARKER-7431"; Description = 'Security Update'; CSName = $env:COMPUTERNAME }
+        if ("$Property" -ne 'HotFixID InstalledOn') { throw "the script asks for $Property" }
+        foreach ($u in (Get-Answer 'updates' $PSCmdlet)) {
+            $fix = [pscustomobject]@{ HotFixID = $u.HotFixID; InstalledBy = $null; CSName = $env:COMPUTERNAME; CimInstanceProperties = @{ InstalledOn = [pscustomobject]@{ Value = $u.InstalledOn } } }
+            # PowerShell adds this property to the class (Types.ps1xml). It fails for a day that comes before the month.
+            $fix | Add-Member ScriptProperty InstalledOn { [datetime]::Parse($this.CimInstanceProperties['InstalledOn'].Value, [System.Globalization.DateTimeFormatInfo]::new()) }
+            $fix
         }
     }
-    elseif ($ClassName -eq 'Win32_OperatingSystem') { [pscustomobject]@{ LastBootUpTime = [datetime]::Parse((Get-Answer 'boot'), [cultureinfo]::InvariantCulture); CSName = $env:COMPUTERNAME; RegisteredUser = $env:USERNAME } }
+    elseif ($ClassName -eq 'Win32_OperatingSystem') {
+        if ("$Property" -ne 'LastBootUpTime') { throw "the script asks for $Property" }
+        $boot = Get-Answer 'boot' $PSCmdlet
+        [pscustomobject]@{ LastBootUpTime = [datetime]::Parse($boot, [cultureinfo]::InvariantCulture); CSName = $env:COMPUTERNAME; RegisteredUser = $null; SerialNumber = $null }
+    }
     else { throw "the script asks for $ClassName" }
+}
+function Get-WinEvent {
+    [CmdletBinding()] param([string]$LogName, [string]$FilterXPath, [long]$MaxEvents)
+    if ($LogName -ne 'System' -or $FilterXPath -notmatch 'Kernel-General.*EventID=12\D' -or $MaxEvents -ne 1) { throw 'the script asks for other events' }
+    $v = $Machine['started']
+    if ($v -eq 'refused') { Stop-Refused }
+    if ($null -eq $v) { $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new([System.Exception]::new('No events were found that match the specified selection criteria.'), 'NoMatchingEventsFound', 'ObjectNotFound', $null)); return }
+    $xml = "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Microsoft-Windows-Kernel-General' Guid='{a68ca8b7-004f-d7b6-a698-07e2de0f1f5d}'/><EventID>12</EventID><Computer>$env:COMPUTERNAME</Computer><Security UserID='S-1-5-18'/></System><EventData>"
+    foreach ($k in $v.Keys) { $xml += "<Data Name='$k'>$($v[$k])</Data>" }
+    $event12 = [pscustomobject]@{ Id = 12; MachineName = $env:COMPUTERNAME; Text = "$xml</EventData></Event>" }
+    $event12 | Add-Member ScriptMethod ToXml { return $this.Text }
+    return $event12
 }
 function Get-Service {
     [CmdletBinding()] param([string]$Name)
     $v = $Machine.services[$Name]
-    if ($null -eq $v) { throw [Microsoft.PowerShell.Commands.ServiceCommandException]::new("Cannot find any service with service name '$Name'.") }
+    if ($null -eq $v) { $PSCmdlet.WriteError([System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new("Cannot find any service with service name '$Name' for $env:USERNAME."), 'NoServiceFoundForGivenName', 'ObjectNotFound', $Name)); return }
     [pscustomobject]@{ Name = $Name; Status = $v }
 }
-function Get-NetTCPConnection { [CmdletBinding()] param([string]$State) foreach ($a in (Get-Answer 'tcp')) { [pscustomobject]@{ LocalAddress = $a[0]; LocalPort = [uint16]$a[1]; OwningProcess = 4 } } }
-function Get-NetUDPEndpoint { [CmdletBinding()] param() foreach ($a in (Get-Answer 'udp')) { [pscustomobject]@{ LocalAddress = $a[0]; LocalPort = [uint16]$a[1] } } }
-function Get-SmbServerConfiguration { [CmdletBinding()] param() [void](Get-Answer 'smb'); [pscustomobject]@{ EnableSMB1Protocol = $false; AuditSmb1Access = $false; ServerName = $env:COMPUTERNAME } }
+function Get-NetTCPConnection { [CmdletBinding()] param([string]$State) foreach ($a in (Get-Answer 'tcp' $PSCmdlet)) { [pscustomobject]@{ LocalAddress = $a[0]; LocalPort = [uint16]$a[1]; OwningProcess = 4 } } }
+function Get-NetUDPEndpoint { [CmdletBinding()] param() foreach ($a in (Get-Answer 'udp' $PSCmdlet)) { [pscustomobject]@{ LocalAddress = $a[0]; LocalPort = [uint16]$a[1] } } }
+function Get-SmbServerConfiguration { [CmdletBinding()] param() [void](Get-Answer 'smb' $PSCmdlet); [pscustomobject]@{ EnableSMB1Protocol = $false; AuditSmb1Access = $false; ServerName = $env:COMPUTERNAME } }
 function Get-SecureBootUEFI {
     [CmdletBinding()] param([string]$Name)
     $v = $Machine['dbx']
@@ -83,7 +120,8 @@ function Get-SecureBootUEFI {
 function Get-ScheduledTask {
     [CmdletBinding()] param([string]$TaskPath)
     $v = $Machine['task']
-    if ($null -eq $v) { throw [System.InvalidOperationException]::new("No MSFT_ScheduledTask objects found with property 'TaskPath' equal to '$TaskPath' for $env:USERNAME") }
+    if ($v -eq 'refused' -or $v -eq 'broken') { [void](Get-Answer $(if ($v -eq 'refused') { 'task' } else { 'no such answer' }) $PSCmdlet); return }
+    if ($null -eq $v) { $PSCmdlet.WriteError((New-CimError 'CmdletizationQuery_NotFound_TaskPath' 'ObjectNotFound')); return }
     [pscustomobject]@{ TaskName = 'PVS-MARKER-7431'; Principal = [pscustomobject]@{ UserId = $v }; Author = $env:USERNAME }
 }
 function Get-Acl {
@@ -99,3 +137,5 @@ function Get-Acl {
     }
     return $acl
 }
+# A machine can have a flaw that lets a secret through every form, to see the last look at work.
+if ($Machine['leak']) { function Read-PvsSmbSettings { return New-PvsAnswer 'ok' ('password=' + $Machine.leak) } }

@@ -11,7 +11,8 @@
    "InstallationType": "Server",
    "EditionID": "ServerStandardEval",
    "ProductId": "00454-40000-00001-AAPVS-MARKER-7431",
-   "RegisteredOwner": "Erika Mustermann PVS-MARKER-7431"
+   "RegisteredOwner": "Erika Mustermann PVS-MARKER-7431",
+   "LCUVer": "10.0.20348.5870"
   },
   "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment": {
    "PROCESSOR_ARCHITECTURE": "AMD64"
@@ -71,18 +72,37 @@
   "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
    "(keys)": 9
   },
-  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending": {}
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending": {},
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages": {},
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.20348.1": {
+   "CurrentState": 112
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~20348.587.1.1": {
+   "CurrentState": 80,
+   "InstallTimeHigh": 31269276,
+   "InstallTimeLow": 2210402304
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~20348.5870.1.9": {
+   "CurrentState": 112,
+   "InstallTimeHigh": 31289728,
+   "InstallTimeLow": 1539264512
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~20348.6016.1.8": {
+   "CurrentState": 96,
+   "InstallTimeHigh": 31295614,
+   "InstallTimeLow": 2361760256
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\PackagesPending": {}
  },
  "refused_keys": [],
  "updates": [
   {
    "HotFixID": "KB5075942",
-   "InstalledOn": "12/9/2026"
+   "InstalledOn": "12/10/2026"
   },
   {
    "HotFixID": "KB5074204",
-   "InstalledOn": "2026-12-09",
-   "as_date": true
+   "InstalledOn": "2026-12-09"
   },
   {
    "HotFixID": "KB5012170",
@@ -246,5 +266,27 @@
     ]
    ]
   }
+ },
+ "shell": [
+  "5.1.20348.2110",
+  "en-US",
+  "en-US"
+ ],
+ "sids": [
+  "S-1-1-0",
+  "S-1-5-32-545",
+  "S-1-5-4",
+  "S-1-5-11"
+ ],
+ "sids_unused": [],
+ "agent": true,
+ "started": {
+  "MajorVersion": "10",
+  "MinorVersion": "0",
+  "BuildVersion": "20348",
+  "QfeVersion": "5870",
+  "ServiceVersion": "0",
+  "BootMode": "0",
+  "StartTime": "2026-12-09T03:12:44.5000000Z"
  }
 }

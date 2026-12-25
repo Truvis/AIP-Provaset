@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Records facts about this Windows test machine for the tests W1 to W5 of Provaset. Changes nothing.
+Records facts about this Windows test machine for the tests W1 to W5 of Provaset. Changes no setting.
 
 .DESCRIPTION
 Read docs/WINDOWS_TESTING.md first. The script
@@ -10,28 +10,31 @@ Read docs/WINDOWS_TESTING.md first. The script
   4. shows the whole result and asks again,
   5. writes one text file and says in plain words what is in it.
 
+Windows itself notes in its logs that a script ran and that the list of updates was asked for, and may start
+its update service for a moment. That is all that a comparison before and after can find.
+
 This script has never run on a real Windows machine. It was tested with recorded answers on Linux. When
-something does not work it says so, writes nothing and leaves the machine as it was.
+something does not work it says so and writes nothing.
 
 .PARAMETER Test
-The step of docs/WINDOWS_TESTING.md that you are at. It only goes into the name of the file.
+The step of docs/WINDOWS_TESTING.md that you are at. It only goes into the file and its name.
 
 .PARAMETER Folder
-Where the file goes. Without it: the folder that you are in.
+Where the file goes, on this machine. Without it: the folder that you are in.
 
 .PARAMETER Yes
 Does not ask. Needed over SSH without a screen. The result is still shown.
 
 .EXAMPLE
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Record-Provaset.ps1 -WhatIf
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Record-Provaset.ps1 -WhatIf
 Shows what would be read. Reads nothing and writes nothing.
 
 .EXAMPLE
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Record-Provaset.ps1 -Test W1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Record-Provaset.ps1 -Test W5-before
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [ValidateSet('W1', 'W2', 'W3', 'W4', 'W5-before', 'W5-installed', 'W5-restarted')]
+    [ValidateSet('W1', 'W2-password', 'W2-key', 'W3', 'W4', 'W5-before', 'W5-installed', 'W5-restarted')]
     [string]$Test = 'W1',
     [string]$Folder = '',
     [switch]$Yes
@@ -41,16 +44,23 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-# region PROVASET READER 1.0
+# region PROVASET READER 1.1
 # This part stands word for word in Read-ProvasetFacts.ps1 and in Record-Provaset.ps1.
 # It only reads. It holds the complete list of what is read: nothing else can be asked for.
 
-$PvsReaderVersion = '1.0'
+$PvsReaderVersion = '1.1'
 
-# Keys below HKEY_LOCAL_MACHINE. Never read: product keys, the registered owner, names of people.
+# Keys below HKEY_LOCAL_MACHINE. Never asked for: product keys, the registered owner, names of people.
 $PvsNt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 $PvsServices = 'SYSTEM\CurrentControlSet\Services'
 $PvsControl = 'SYSTEM\CurrentControlSet\Control'
+$PvsCbs = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing'
+
+$PvsVersion = '^[0-9]{1,5}(\.[0-9]{1,7}){3}$'
+# The name of an edition is made of these words and nothing else, so the name of a person cannot pass.
+$PvsEdition = '^(Server|Enterprise|Professional|Education|Core|IoT|Cloud|PPIPro)(Standard|Datacenter|Solution|Turbine|Storage|Workgroup|Web|Rdsh|HyperCore|HyperV|AzureStackHCI|Enterprise|Education|Workstation|SingleLanguage|CountrySpecific|Edition|UAP|Eval|ACor|Cor){0,4}(N|S|SN|G|GN|K|SK)?(Eval)?$'
+# Seconds for one question to the management interface of Windows.
+$PvsPatience = 120
 
 # id in the file -> key, name of the value, form of the answer
 $PvsValues = [ordered]@{
@@ -60,8 +70,9 @@ $PvsValues = [ordered]@{
     'os.ubr'          = @($PvsNt, 'UBR', 'number')
     'os.display'      = @($PvsNt, 'DisplayVersion', '^[0-9]{2}H[12]$')
     'os.installation' = @($PvsNt, 'InstallationType', '^(Server|Server Core|Client)$')
-    'os.edition'      = @($PvsNt, 'EditionID', '^[A-Za-z0-9]{1,64}$')
+    'os.edition'      = @($PvsNt, 'EditionID', $PvsEdition)
     'os.arch'         = @("$PvsControl\Session Manager\Environment", 'PROCESSOR_ARCHITECTURE', 'arch')
+    'update.lcu_version' = @($PvsNt, 'LCUVer', $PvsVersion)
     'reg.dns_tcp_receive_size'       = @("$PvsServices\DNS\Parameters", 'TcpReceivePacketSize', 'number')
     'reg.http_trailer_support'       = @("$PvsServices\HTTP\Parameters", 'EnableTrailerSupport', 'number')
     'reg.ipv6_disabled_components'   = @("$PvsServices\Tcpip6\Parameters", 'DisabledComponents', 'number')
@@ -84,8 +95,10 @@ $PvsServiceNames = [ordered]@{ 'dns' = 'DNS'; 'http' = 'HTTP'; 'lanmanserver' = 
 $PvsRoles = [ordered]@{ 'ad-cs' = @('CertSvc'); 'ad-ds' = @('NTDS'); 'dns' = @('DNS'); 'hyper-v' = @('vmms'); 'rds' = @('TermServLicensing', 'Tssdis', 'TSGateway'); 'web' = @('W3SVC'); 'wsus' = @('WsusService') }
 
 $PvsRestart = [ordered]@{
-    'update.reboot_pending'  = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
-    'update.reboot_required' = 'SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+    'update.packages_pending'   = "$PvsCbs\PackagesPending"
+    'update.reboot_in_progress' = "$PvsCbs\RebootInProgress"
+    'update.reboot_pending'     = "$PvsCbs\RebootPending"
+    'update.reboot_required'    = 'SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
 }
 
 $PvsCounts = [ordered]@{
@@ -129,6 +142,25 @@ function Test-PvsOpen {
     $stream.Close()
 }
 
+function Get-PvsSids {
+    # The groups of the account that runs this, also the ones that it has and does not use. They stay in
+    # memory: only one word and one yes or no is made of them.
+    param([switch]$Unused)
+    $kind = [System.Security.Claims.ClaimTypes]::GroupSid
+    if ($Unused) { $kind = [System.Security.Claims.ClaimTypes]::DenyOnlySid }
+    return @([System.Security.Principal.WindowsIdentity]::GetCurrent().Claims | Where-Object { $_.Type -eq $kind } | ForEach-Object { $_.Value })
+}
+
+function Get-PvsShell {
+    # The version of PowerShell, the language of Windows, and the language that dates and numbers follow
+    return @([string]$PSVersionTable.PSVersion, [System.Globalization.CultureInfo]::InstalledUICulture.Name, [System.Globalization.CultureInfo]::CurrentCulture.Name)
+}
+
+function Get-PvsAgentRestart {
+    # Asks the Windows Update Agent of this machine. It looks for no updates and needs no network.
+    return (New-Object -ComObject 'Microsoft.Update.SystemInfo').RebootRequired
+}
+
 # --- answers --------------------------------------------------------------------------
 
 function New-PvsAnswer {
@@ -141,23 +173,41 @@ function New-PvsAnswer {
 
 function New-PvsFailure {
     # Says what kind of error it was. The text of an error can hold names and is not used.
-    param($ErrorRecord)
+    # -File: a file was read, so "not found" is an answer. Anywhere else it is an error like others, for
+    # example a part of PowerShell that is not there.
+    param($ErrorRecord, [switch]$File)
     $kind = 'Unknown'
+    # The category is the same in every language. An error of the management interface of Windows
+    # (CimException) carries its number only in the id of the error, not in the exception.
+    $category = [string]$ErrorRecord.CategoryInfo.Category
+    $code = ''
+    if ([string]$ErrorRecord.FullyQualifiedErrorId -match '(?i)\bHRESULT (0x[0-9A-F]{8})\b') { $code = $Matches[1].ToLowerInvariant() }
+    if ($category -eq 'PermissionDenied') { return New-PvsAnswer 'refused' $null 'AccessDenied' }
     $e = $ErrorRecord.Exception
     while ($null -ne $e) {
         $kind = $e.GetType().Name
-        $code = 0
-        try { $code = $e.HResult } catch { $code = 0 }
-        if ($e -is [System.UnauthorizedAccessException] -or $e -is [System.Security.SecurityException] -or $code -eq -2147024891 -or $code -eq -2147217405) {
+        $number = ''
+        try { $number = '0x{0:x8}' -f $e.HResult } catch { $number = '' }
+        # Numbers that begin with 0x8013 are of .NET and say no more than the kind
+        if ($number -and -not $number.StartsWith('0x8013')) { $code = $number }
+        if ($e -is [System.UnauthorizedAccessException] -or $e -is [System.Security.SecurityException] -or $code -eq '0x80070005' -or $code -eq '0x80041003') {
             return New-PvsAnswer 'refused' $null 'AccessDenied'
         }
-        if ($e -is [System.IO.FileNotFoundException] -or $e -is [System.IO.DirectoryNotFoundException]) {
+        if ($File -and ($e -is [System.IO.FileNotFoundException] -or $e -is [System.IO.DirectoryNotFoundException])) {
             return New-PvsAnswer 'missing'
         }
         $e = $e.InnerException
     }
+    if ($category -and $category -ne 'NotSpecified') { $kind = "$kind.$category" }
+    if ($code) { $kind = "$kind.$code" }
     if ($kind -notmatch '^[A-Za-z][A-Za-z0-9.-]{0,79}$') { $kind = 'Unknown' }
     return New-PvsAnswer 'failed' $null $kind
+}
+
+function Test-PvsNothingFound {
+    # "There is none", in every language
+    param($ErrorRecord)
+    return [string]$ErrorRecord.CategoryInfo.Category -eq 'ObjectNotFound'
 }
 
 function ConvertTo-PvsForm {
@@ -242,23 +292,40 @@ function Read-PvsRunning {
     catch {
         # The service is registered. An account with few rights is told that there is none.
         $a = New-PvsFailure $_
-        if ($a.state -eq 'refused') { return $a }
-        return New-PvsAnswer 'failed' $null 'NotListed'
+        if ($a.state -eq 'failed' -and (Test-PvsNothingFound $_)) { return New-PvsAnswer 'failed' $null 'NotListed' }
+        return $a
     }
+}
+
+function ConvertTo-PvsDay {
+    # The day on which an update was installed, from the text that Windows gives. Windows has more than one
+    # way to write it. The sign between the numbers tells them apart: 12/9/2026, 9.12.2026, 9-12-2026, 2026-12-09.
+    param([string]$Text)
+    $day = [datetime]::MinValue
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    if ($Text -match '^[0-9A-Fa-f]{16}$') {
+        try { $day = [datetime]::FromFileTimeUtc([Convert]::ToInt64($Text, 16)) } catch { return $null }
+    }
+    elseif (-not [datetime]::TryParseExact($Text, [string[]]@('M/d/yyyy', 'd.M.yyyy', 'd-M-yyyy', 'yyyy-M-d'), $invariant, [System.Globalization.DateTimeStyles]::None, [ref]$day)) { return $null }
+    if ($day.Year -le 2000 -or $day.Year -ge 2200) { return $null }
+    return $day.ToString('yyyy-MM-dd', $invariant)
 }
 
 function Read-PvsUpdates {
     try {
         $list = New-Object System.Collections.ArrayList
-        foreach ($fix in @(Get-CimInstance -ClassName Win32_QuickFixEngineering -ErrorAction Stop)) {
+        # Only two properties are asked for. Windows adds the key of the list by itself, and the name of the computer is part of it.
+        foreach ($fix in @(Get-CimInstance -ClassName Win32_QuickFixEngineering -Property HotFixID, InstalledOn -OperationTimeoutSec $PvsPatience -ErrorAction Stop)) {
             $id = [string]$fix.HotFixID
-            if ($id -cnotmatch '^KB[0-9]{5,9}$') { continue }
+            if ($id -cnotmatch '^KB[0-9]{5,9}$' -or $id.EndsWith("`n")) { continue }
             $entry = [ordered]@{ id = $id }
-            $on = $fix.InstalledOn
-            $day = [datetime]::MinValue
-            if ($on -is [datetime]) { $day = $on }
-            elseif ($on) { [void][datetime]::TryParseExact([string]$on, 'M/d/yyyy', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$day) }
-            if ($day.Year -gt 2000 -and $day.Year -lt 2200) { $entry['installed'] = $day.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) }
+            # The raw text. PowerShell itself makes a date of it, and fails for the whole list or swaps day and month.
+            $raw = $fix.CimInstanceProperties['InstalledOn']
+            $text = ''
+            if ($null -ne $raw) { $text = ([string]$raw.Value).Trim() }
+            $day = ConvertTo-PvsDay -Text $text
+            if ($day) { $entry['installed'] = $day }
+            if ($text -match '^[0-9]{1,4}[./-][0-9]{1,2}[./-][0-9]{1,4}$') { $entry['text'] = $text }
             [void]$list.Add($entry)
         }
         return New-PvsAnswer 'ok' $list.ToArray()
@@ -268,11 +335,98 @@ function Read-PvsUpdates {
 
 function Read-PvsLastBoot {
     try {
-        $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem -Property LastBootUpTime -OperationTimeoutSec $PvsPatience -ErrorAction Stop
         if ($os.LastBootUpTime -isnot [datetime]) { return New-PvsAnswer 'failed' $null 'UnexpectedForm' }
         return New-PvsAnswer 'ok' (ConvertTo-PvsTime $os.LastBootUpTime)
     }
     catch { return New-PvsFailure $_ }
+}
+
+function Read-PvsAgentRestart {
+    try {
+        $due = Get-PvsAgentRestart
+        if ($due -isnot [bool]) { return New-PvsAnswer 'failed' $null 'UnexpectedForm' }
+        return New-PvsAnswer 'ok' $due
+    }
+    catch { return New-PvsFailure $_ }
+}
+
+function Read-PvsRollups {
+    # The monthly updates that the store of Windows knows: version, number of the state, time. Microsoft does
+    # not describe these keys. Nothing is decided from them. They are a second witness for test W5.
+    $key = $null
+    try {
+        $key = Open-PvsKey -Path "$PvsCbs\Packages"
+        if ($null -eq $key) { return New-PvsAnswer 'missing' }
+        $list = New-Object System.Collections.ArrayList
+        foreach ($name in $key.GetSubKeyNames()) {
+            if (-not ($name -cmatch '^Package_for_RollupFix~[0-9a-f]{16}~[a-z0-9]{3,5}~~([0-9]{1,5}(\.[0-9]{1,7}){3})$')) { continue }
+            $entry = [ordered]@{ version = $Matches[1] }
+            $part = @{}
+            foreach ($n in 'CurrentState', 'InstallTimeHigh', 'InstallTimeLow') {
+                $part[$n] = Read-PvsValue -Path "$PvsCbs\Packages\$name" -Name $n -Form 'number'
+                if ($part[$n].state -eq 'refused') { return $part[$n] }
+            }
+            if ($part['CurrentState'].state -eq 'ok') { $entry['state'] = $part['CurrentState'].value }
+            if ($part['InstallTimeHigh'].state -eq 'ok' -and $part['InstallTimeLow'].state -eq 'ok' -and $part['InstallTimeHigh'].value -lt 100000000) {
+                $at = [datetime]::FromFileTimeUtc($part['InstallTimeHigh'].value * 4294967296 + $part['InstallTimeLow'].value)
+                if ($at.Year -gt 2000 -and $at.Year -lt 2200) { $entry['at'] = ConvertTo-PvsTime $at }
+            }
+            [void]$list.Add($entry)
+        }
+        return New-PvsAnswer 'ok' $list.ToArray()
+    }
+    catch { return New-PvsFailure $_ }
+    finally { if ($null -ne $key) { $key.Close() } }
+}
+
+function Read-PvsStarted {
+    # The build that was started last, as Windows itself wrote it into its System log (event 12). A repaired
+    # file that waits on the disk cannot change it. Only four numbers and the time are kept.
+    param([System.Collections.IDictionary]$Answers)
+    try {
+        $query = "*[System[Provider[@Name='Microsoft-Windows-Kernel-General'] and EventID=12]]"
+        $found = @(Get-WinEvent -LogName System -FilterXPath $query -MaxEvents 1 -ErrorAction Stop)[0]
+        $part = @{}
+        foreach ($d in ([xml]$found.ToXml()).GetElementsByTagName('Data')) { $part[$d.GetAttribute('Name')] = $d.InnerText }
+        $Answers['update.started_build'] = ConvertTo-PvsForm -Value ('{0}.{1}.{2}.{3}' -f $part['MajorVersion'], $part['MinorVersion'], $part['BuildVersion'], $part['QfeVersion']) -Form $PvsVersion
+        $at = [datetime]::MinValue
+        $how = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
+        if ([datetime]::TryParse([string]$part['StartTime'], [System.Globalization.CultureInfo]::InvariantCulture, $how, [ref]$at) -and $at.Year -gt 2000 -and $at.Year -lt 2200) { $Answers['update.started_at'] = New-PvsAnswer 'ok' (ConvertTo-PvsTime $at) }
+        else { $Answers['update.started_at'] = New-PvsAnswer 'failed' $null 'UnexpectedForm' }
+    }
+    catch {
+        $a = New-PvsFailure $_
+        if ($a.state -eq 'failed' -and (Test-PvsNothingFound $_)) { $a = New-PvsAnswer 'missing' }
+        $Answers['update.started_build'] = $a
+        $Answers['update.started_at'] = $a
+    }
+}
+
+function Read-PvsRun {
+    # About this run, so that an answer that is missing can be explained from far away.
+    param([System.Collections.IDictionary]$Answers)
+    $shell = Get-PvsShell
+    $language = '^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$'
+    $Answers['run.powershell'] = ConvertTo-PvsForm -Value $shell[0] -Form '^[0-9]{1,2}(\.[0-9]{1,5}){1,3}$'
+    $Answers['run.language'] = ConvertTo-PvsForm -Value $shell[1] -Form $language
+    $Answers['run.dates'] = ConvertTo-PvsForm -Value $shell[2] -Form $language
+    try {
+        $groups = @(Get-PvsSids)
+        $login = 'other'
+        if ($groups -contains 'S-1-5-4') { $login = 'interactive' }
+        if ($groups -contains 'S-1-5-2') { $login = 'network' }
+        if ($groups -contains 'S-1-5-3') { $login = 'batch' }
+        if ($groups -contains 'S-1-5-6') { $login = 'service' }
+        $Answers['run.login'] = New-PvsAnswer 'ok' $login
+        # An administrator whose window was not opened "as administrator"
+        $Answers['run.admin_unused'] = New-PvsAnswer 'ok' (@(Get-PvsSids -Unused) -contains 'S-1-5-32-544')
+    }
+    catch {
+        $a = New-PvsFailure $_
+        $Answers['run.login'] = $a
+        $Answers['run.admin_unused'] = $a
+    }
 }
 
 function ConvertTo-PvsTime {
@@ -314,11 +468,11 @@ function Read-PvsOldCertificate {
 function Read-PvsFile {
     param([string]$Path, [string]$What)
     try {
-        if ($What -eq 'version') { return ConvertTo-PvsForm -Value (Get-PvsFileVersion -Path $Path) -Form '^[0-9]{1,5}(\.[0-9]{1,7}){3}$' }
+        if ($What -eq 'version') { return ConvertTo-PvsForm -Value (Get-PvsFileVersion -Path $Path) -Form $PvsVersion }
         Test-PvsOpen -Path $Path
         return New-PvsAnswer 'ok' $true
     }
-    catch { return New-PvsFailure $_ }
+    catch { return New-PvsFailure $_ -File }
 }
 
 function Read-PvsSmbSettings {
@@ -332,7 +486,7 @@ function Read-PvsSshServer {
     $ids = 'ssh.block_present', 'ssh.force_command', 'ssh.permit_tty_no', 'ssh.tcp_forwarding_no', 'ssh.only_public_key', 'ssh.password_off_everywhere'
     try { $lines = Get-PvsLines -Path ((Get-PvsPlace 'data') + '\ssh\sshd_config') }
     catch {
-        $a = New-PvsFailure $_
+        $a = New-PvsFailure $_ -File
         foreach ($id in $ids) { $Answers[$id] = $a }
         return
     }
@@ -373,8 +527,10 @@ function Read-PvsTask {
     }
     catch {
         $a = New-PvsFailure $_
-        # "Not found" from an ordinary account can also mean that it may not see the task.
-        if ($a.state -eq 'failed' -and $Account -ne 'standard') { $a = New-PvsAnswer 'missing' }
+        if ($a.state -eq 'failed' -and (Test-PvsNothingFound $_)) {
+            # From an ordinary account it can also mean that it may not see the task.
+            if ($Account -eq 'standard') { $a = New-PvsAnswer 'failed' $null 'NotListed' } else { $a = New-PvsAnswer 'missing' }
+        }
         $Answers['task.present'] = $a
         $Answers['task.as_system'] = $a
     }
@@ -411,19 +567,25 @@ function Get-PvsAccount {
 }
 
 function Get-PvsAnswers {
-    param([string]$Account)
+    # $Tell gets a word about each group before it is read, so that a person sees where it hangs.
+    param([string]$Account, [scriptblock]$Tell = { })
     $a = [ordered]@{}
+    & $Tell 'the release, the build and the settings'
     foreach ($id in $PvsValues.Keys) { $v = $PvsValues[$id]; $a[$id] = Read-PvsValue -Path $v[0] -Name $v[1] -Form $v[2] }
+    & $Tell 'whether a restart is waiting'
     foreach ($id in $PvsRestart.Keys) { $a[$id] = Read-PvsKey -Path $PvsRestart[$id] }
     $renames = Read-PvsValue -Path "$PvsControl\Session Manager" -Name 'PendingFileRenameOperations' -Form 'number'
     # The value lists files. Only whether it is there is kept.
     if ($renames.state -eq 'missing') { $a['update.file_renames'] = New-PvsAnswer 'ok' $false }
-    elseif ($renames.state -eq 'refused') { $a['update.file_renames'] = $renames }
-    else { $a['update.file_renames'] = New-PvsAnswer 'ok' $true }
-    $a['update.kb'] = Read-PvsUpdates
+    elseif ($renames.state -eq 'ok' -or $renames['why'] -eq 'UnexpectedForm') { $a['update.file_renames'] = New-PvsAnswer 'ok' $true }
+    else { $a['update.file_renames'] = $renames }
+    $a['update.rollups'] = Read-PvsRollups
+    & $Tell 'the last start'
+    Read-PvsStarted -Answers $a
     $a['update.last_boot'] = Read-PvsLastBoot
     $system = Get-PvsPlace 'system'
     $a['update.kernel_file'] = Read-PvsFile -Path "$system\ntoskrnl.exe" -What 'version'
+    & $Tell 'services and roles'
     foreach ($id in $PvsServiceNames.Keys) {
         $name = $PvsServiceNames[$id]
         $start = Read-PvsValue -Path "$PvsServices\$name" -Name 'Start' -Form 'number'
@@ -432,11 +594,15 @@ function Get-PvsAnswers {
         $a["svc.$id.running"] = Read-PvsRunning -Service $name -Start $start
     }
     foreach ($id in $PvsRoles.Keys) { $a["role.$id"] = Read-PvsRole -Service $PvsRoles[$id] }
-    foreach ($id in $PvsCounts.Keys) { $a[$id] = Read-PvsKey -Path $PvsCounts[$id] -Count }
+    & $Tell 'open ports'
     $a['net.listeners'] = Read-PvsListeners
+    & $Tell 'what this account may open'
+    Read-PvsRun -Answers $a
+    foreach ($id in $PvsCounts.Keys) { $a[$id] = Read-PvsKey -Path $PvsCounts[$id] -Count }
     $a['secureboot.ca2011_in_dbx'] = Read-PvsOldCertificate
     $a['rights.smb_settings'] = Read-PvsSmbSettings
     $a['rights.iis_config'] = Read-PvsFile -Path "$system\inetsrv\config\applicationHost.config" -What 'open'
+    & $Tell 'the SSH server and the files of Provaset'
     $a['ssh.server_file'] = Read-PvsFile -Path "$system\OpenSSH\sshd.exe" -What 'version'
     Read-PvsSshServer -Answers $a
     Read-PvsTask -Answers $a -Account $Account
@@ -445,6 +611,11 @@ function Get-PvsAnswers {
     $a['guard.facts_writable_by_others'] = Read-PvsGuard -Path "$data\Provaset\facts.json"
     $a['guard.ssh_config_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\sshd_config"
     $a['guard.ssh_key_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\provaset_authorized_keys"
+    # At the very end, because these two wake the update service of Windows. What they start cannot
+    # change an answer above.
+    & $Tell 'the list of updates. Windows can take some minutes for it'
+    $a['update.agent_restart'] = Read-PvsAgentRestart
+    $a['update.kb'] = Read-PvsUpdates
     return $a
 }
 
@@ -528,7 +699,8 @@ function Test-PvsSystem {
 # What is read, in words for a person. Every question of the file belongs to one line.
 $PvsPlan = @(
     @('os.', 'Which Windows this is: release, build, number of the last update, edition, processor type'),
-    @('update.', 'Which updates are installed and when, whether a restart is due, when the machine was started last'),
+    @('update.', 'Which updates are installed and when, whether a restart is waiting, what was started last and when'),
+    @('run.', 'About this run: version of PowerShell, language of Windows, kind of login'),
     @('reg.', 'Twelve settings of the registry that decide about known flaws, for example old file sharing (SMB 1)'),
     @('svc.', 'Seven services: whether they exist, start with Windows, and run'),
     @('role.', 'Seven roles of a server: whether they are installed'),
@@ -541,27 +713,40 @@ $PvsPlan = @(
 )
 
 $DoNotAsk = [bool]$Yes
+# Why the script stops, in a sentence without a name and without a folder. Empty: an error that nobody expected.
+$script:Sentence = ''
 
 function Write-Plain { param([string]$Text) Write-Host $Text }
 
+function Stop-Pvs {
+    param([string]$Sentence)
+    $script:Sentence = $Sentence
+    throw $Sentence
+}
+
 function Show-Plan {
     Write-Plain ''
-    Write-Plain 'PROVASET RECORDER FOR WINDOWS. It reads and changes nothing.'
+    Write-Plain 'PROVASET RECORDER FOR WINDOWS. It reads. It changes no setting, and it writes one file.'
     Write-Plain ''
     Write-Plain 'It will read:'
     foreach ($line in $PvsPlan) { Write-Plain ('  - ' + $line[1]) }
     Write-Plain ''
-    Write-Plain 'It will NOT read: names of people, computers or domains, passwords, keys, product keys,'
-    Write-Plain 'serial numbers, documents, browser data, mail. It opens no connection to another computer.'
+    Write-Plain 'It will NOT keep or show: names of people, computers or domains, serial numbers. Windows puts'
+    Write-Plain 'some of them beside an answer, and they stay in memory until the script ends.'
+    Write-Plain 'It never asks for passwords, keys, product keys, documents, browser data or mail.'
+    Write-Plain 'It opens no connection to another computer.'
+    Write-Plain ''
+    Write-Plain 'Windows itself notes in its logs that a script ran and that the list of updates was asked for,'
+    Write-Plain 'and may start its update service for a moment.'
     Write-Plain ''
 }
 
 function Read-Consent {
     param([string]$Question)
     if ($DoNotAsk) { return $true }
-    $answer = ''
-    try { $answer = Read-Host ($Question + ' Type yes or no') }
-    catch { throw 'Nobody can be asked in this window. Start the script again with -Yes at the end.' }
+    $answer = $null
+    try { $answer = Read-Host ($Question + ' Type yes or no') } catch { $answer = $null }
+    if ($null -eq $answer) { Stop-Pvs 'Nobody can be asked in this window. Start the script again with -Yes at the end.' }
     return ([string]$answer).Trim() -in @('yes', 'y')
 }
 
@@ -586,84 +771,155 @@ function Hide-PvsAddress {
 }
 
 function Hide-PvsName {
-    # No question asks for a name. This is a second look: an answer that is the name of the
-    # computer, the user or the domain is thrown away. Returns how many there were.
+    # No question asks for a name. This is a second look: an answer that is the name of the computer, the
+    # user or the domain, or holds it, is thrown away. Signs do not count: SRV-BERLIN-01 is SRVBERLIN01.
+    # Returns how many there were.
     param([System.Collections.IDictionary]$Answers)
-    $common = 'server', 'server core', 'client', 'x64', 'x86', 'arm64'
-    $names = @($env:COMPUTERNAME, $env:USERNAME, $env:USERDOMAIN, $env:USERDNSDOMAIN) | Where-Object { $_ -and $_.Length -gt 2 -and $_.ToLowerInvariant() -notin $common }
+    $signs = '[^\p{L}\p{Nd}]'
+    $common = 'server', 'servercore', 'client', 'x64', 'x86', 'arm64', 'standard', 'datacenter', 'enterprise', 'professional', 'education', 'core', 'eval', 'interactive', 'network', 'batch', 'service', 'other'
+    $names = @(foreach ($name in $env:COMPUTERNAME, $env:USERNAME, $env:USERDOMAIN, $env:USERDNSDOMAIN) {
+            $name = ([string]$name).ToLowerInvariant() -replace $signs, ''
+            if ($name.Length -gt 2 -and $name -notin $common) { $name }
+        })
     $count = 0
     foreach ($id in @($Answers.Keys)) {
         $a = $Answers[$id]
-        if ($a.state -eq 'ok' -and $a.value -is [string] -and $a.value -in $names) {
-            $Answers[$id] = New-PvsAnswer 'failed' $null 'HoldsAName'
-            $count++
+        if ($a.state -ne 'ok' -or $a.value -isnot [string]) { continue }
+        $value = $a.value.ToLowerInvariant() -replace $signs, ''
+        foreach ($name in $names) {
+            if ($value -eq $name -or $name.Length -gt 3 -and $value.Contains($name)) {
+                $Answers[$id] = New-PvsAnswer 'failed' $null 'HoldsAName'
+                $count++
+                break
+            }
         }
     }
     return $count
 }
 
+function Get-PvsDriveKind {
+    param([string]$Root)
+    return [string](New-Object System.IO.DriveInfo($Root)).DriveType
+}
+
+function Test-PvsNetworkFolder {
+    # A folder on another computer. Only the text and the kind of the drive are looked at: nothing is opened.
+    param([string]$Path)
+    if ($Path -match '^([^:]*::)?[\\/]{2}') { return $true }
+    $root = [System.IO.Path]::GetPathRoot($Path)
+    if (-not $root) { return $false }
+    return (Get-PvsDriveKind -Root $root) -eq 'Network'
+}
+
 function Get-PvsTarget {
     # A new name for each run. An older file is never touched.
     param([string]$Folder, [string]$Test, [string]$Account)
+    $elsewhere = 'The folder is on another computer. Choose a folder on this machine, for example -Folder C:\ProvasetTest'
     $place = $Folder
     if (-not $place) { $place = (Get-Location -PSProvider FileSystem).ProviderPath }
-    if (-not (Test-Path -LiteralPath $place -PathType Container)) { throw "The folder $place does not exist." }
-    $place = (Resolve-Path -LiteralPath $place).ProviderPath
+    if (Test-PvsNetworkFolder $place) { Stop-Pvs $elsewhere }
+    try { $place = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($place) } catch { Stop-Pvs 'The folder does not exist.' }
+    if (Test-PvsNetworkFolder $place) { Stop-Pvs $elsewhere }
+    if (-not (Test-Path -LiteralPath $place -PathType Container)) { Stop-Pvs 'The folder does not exist.' }
     foreach ($n in 1..99) {
         $extra = ''
         if ($n -gt 1) { $extra = "-$n" }
         $path = Join-Path $place ("provaset-facts-$Test-$Account$extra.json")
         if (-not (Test-Path -LiteralPath $path)) { return $path }
     }
-    throw "There are already 99 recorded files in $place. Use another folder: -Folder"
+    Stop-Pvs 'There are already 99 recorded files in the folder. Use another one: -Folder'
+}
+
+function Get-PvsSaveSentence {
+    # Why a file could not be written, without the path that Windows puts into its own sentence.
+    param($ErrorRecord)
+    $e = $ErrorRecord.Exception
+    while ($null -ne $e.InnerException) { $e = $e.InnerException }
+    if ($e -is [System.UnauthorizedAccessException]) { return 'This account may not write into the folder. Choose another one, for example -Folder C:\Users\Public' }
+    if ($e -is [System.IO.DirectoryNotFoundException]) { return 'The folder is not there any more.' }
+    # The lower half of the number is the error of Windows: 39 and 112 disk full, 80 and 183 the file exists
+    $number = $e.HResult -band 0xFFFF
+    if ($e -is [System.IO.IOException] -and ($number -eq 39 -or $number -eq 112)) { return 'The disk is full.' }
+    if ($e -is [System.IO.IOException] -and ($number -eq 80 -or $number -eq 183)) { return 'A file with the same name appeared in this very moment. Start the script again.' }
+    return ''
 }
 
 function Save-PvsText {
     param([string]$Path, [string]$Text)
-    # CreateNew: fails when the file exists, also when it appears in this very moment.
     $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($Text)
-    $stream = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
-    try { $stream.Write($bytes, 0, $bytes.Length) }
-    catch {
-        # A full disk: half a file is worse than none. It is the one that this script has just made.
+    $stream = $null
+    $whole = $false
+    try {
+        # CreateNew: fails when the file exists, also when it appears in this very moment.
+        $stream = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+        $stream.Write($bytes, 0, $bytes.Length)
         $stream.Close()
-        [System.IO.File]::Delete($Path)
-        throw
+        $whole = $true
     }
-    finally { $stream.Close() }
+    finally {
+        # A full disk, or Ctrl+C, which runs this part and no catch. Half a file is worse than none, and it is
+        # the one that this script has just made.
+        if ($null -ne $stream -and -not $whole) {
+            try { $stream.Close() } catch { $whole = $false }
+            [System.IO.File]::Delete($Path)
+        }
+    }
 }
 
-function Get-PvsWord {
-    param([System.Collections.IDictionary]$Answers, [string]$Id, [string]$IfTrue, [string]$IfFalse)
-    $a = $Answers[$Id]
-    if ($a.state -eq 'missing') { return $IfFalse }
-    if ($a.state -ne 'ok') { return 'NOT KNOWN (' + $a.state + ')' }
-    if ($a.value) { return $IfTrue }
-    return $IfFalse
+function Get-PvsRestart {
+    # "yes" when one of the three signs that Microsoft describes says so, "no" when both keys were read and say no.
+    param([System.Collections.IDictionary]$Answers)
+    foreach ($id in 'update.reboot_pending', 'update.reboot_required', 'update.agent_restart') { if ($Answers[$id].state -eq 'ok' -and $Answers[$id].value) { return 'yes' } }
+    foreach ($id in 'update.reboot_pending', 'update.reboot_required') { if ($Answers[$id].state -ne 'ok') { return 'NOT KNOWN (' + $Answers[$id].state + ')' } }
+    return 'no'
+}
+
+function Get-PvsNotes {
+    # Sentences for the person, when the step and the machine do not fit together.
+    param([System.Collections.IDictionary]$Answers, [string]$Account, [string]$Test)
+    $restart = Get-PvsRestart $Answers
+    if ($Account -eq 'standard' -and $Answers['run.admin_unused'].state -eq 'ok' -and $Answers['run.admin_unused'].value) {
+        'This account is an administrator, and the window was not opened "as administrator". So this is neither the answer of an administrator nor of an ordinary user.'
+    }
+    if ($Test -eq 'W5-before' -and $restart -eq 'yes') { 'Windows already waits for a restart. Restart it, and record this step again.' }
+    if ($Test -eq 'W5-installed' -and $restart -ne 'yes') { 'No sign says that a restart is waiting. Has the machine restarted, or is an update still being installed? If neither is so, this is an important result: keep the file and go on.' }
+    if ($Test -eq 'W5-restarted' -and $restart -eq 'yes') { 'Windows still waits for a restart. Restart it once more, and record this step again.' }
 }
 
 function Show-Summary {
-    param([System.Collections.IDictionary]$Answers, [string]$Account, [int]$Replaced, [string]$Path)
+    param([System.Collections.IDictionary]$Answers, [string]$Account, [string]$Test, [int]$Replaced)
     $count = @{ ok = 0; missing = 0; refused = 0; failed = 0 }
-    foreach ($id in $Answers.Keys) { $count[$Answers[$id].state]++ }
+    $broken = @()
+    foreach ($id in $Answers.Keys) {
+        $state = $Answers[$id].state
+        if ($Answers[$id]['why'] -eq 'NotListed') { $state = 'refused' } # Windows does not show it to this account
+        $count[$state]++
+        if ($state -eq 'failed') { $broken += '      ' + $id + ' (' + $Answers[$id]['why'] + ')' }
+    }
     $build = @('os.major', 'os.minor', 'os.build', 'os.ubr') | ForEach-Object { if ($Answers[$_].state -eq 'ok') { [string]$Answers[$_].value } else { '?' } }
+    $started = '?'
+    if ($Answers['update.started_build'].state -eq 'ok') { $started = $Answers['update.started_build'].value }
     Write-Plain ''
     Write-Plain 'SUMMARY'
-    Write-Plain ('  Windows build:       ' + ($build -join '.'))
-    Write-Plain ('  Restart waiting:     ' + $(if ((Get-PvsWord $Answers 'update.reboot_pending' 'yes' 'no') -eq 'yes' -or (Get-PvsWord $Answers 'update.reboot_required' 'yes' 'no') -eq 'yes') { 'yes' } else { Get-PvsWord $Answers 'update.reboot_pending' 'yes' 'no' }))
-    Write-Plain ('  Account:             ' + $Account)
-    Write-Plain ('  Questions answered:  ' + ($count.ok + $count.missing) + ' of ' + $Answers.Count + ' (' + $count.missing + ' times the answer is "not there")')
-    Write-Plain ('  Refused by Windows:  ' + $count.refused + '. That is normal for an ordinary account')
-    Write-Plain ('  Did not work:        ' + $count.failed)
-    foreach ($id in $Answers.Keys) { if ($Answers[$id].state -eq 'failed') { Write-Plain ('      ' + $id + ' (' + $Answers[$id]['why'] + ')') } }
-    Write-Plain ('  Addresses replaced:  ' + $Replaced)
-    if ($Path) { Write-Plain ('  File:                ' + $Path) }
-    Write-Plain '  Nothing on this machine was changed, apart from this one new file.'
+    Write-Plain ('  Step and account:       ' + $Test + ', ' + $Account)
+    Write-Plain ('  Windows build:          ' + ($build -join '.'))
+    Write-Plain ('  Started with:           ' + $started)
+    Write-Plain ('  Restart waiting:        ' + (Get-PvsRestart $Answers))
+    Write-Plain ('  Questions answered:     ' + ($count.ok + $count.missing) + ' of ' + $Answers.Count + ' (' + $count.missing + ' times the answer is "not there")')
+    Write-Plain ('  Refused or not shown:   ' + $count.refused + '. That is normal, above all for an ordinary user')
+    Write-Plain ('  Did not work:           ' + $count.failed)
+    foreach ($line in $broken) { Write-Plain $line }
+    Write-Plain ('  Addresses replaced:     ' + $Replaced)
+    foreach ($note in @(Get-PvsNotes -Answers $Answers -Account $Account -Test $Test)) {
+        Write-Plain ''
+        Write-Plain ('PLEASE NOTE: ' + $note)
+    }
 }
 
+$target = ''
 try {
     $reason = Test-PvsSystem
-    if ($reason) { throw $reason }
+    if ($reason) { Stop-Pvs $reason }
     Show-Plan
     if ($WhatIfPreference) {
         Write-Plain 'You asked only to look (-WhatIf). Nothing was read and nothing was written.'
@@ -677,8 +933,8 @@ try {
     $through = 'console'
     if ($env:SSH_CONNECTION) { $through = 'ssh' }
     $target = Get-PvsTarget -Folder $Folder -Test $Test -Account $account
-    Write-Plain 'Reading. This can take a minute.'
-    $answers = Get-PvsAnswers -Account $account
+    Write-Plain ''
+    $answers = Get-PvsAnswers -Account $account -Tell { param($What) Write-Plain ('Reading ' + $What + ' ...') }
     $replaced = (Hide-PvsAddress -Answers $answers) + (Hide-PvsName -Answers $answers)
     $head = New-PvsHead -Recorder 'record-provaset' -Account $account -Through $through
     $head['test'] = $Test
@@ -686,8 +942,11 @@ try {
     $text = ConvertTo-PvsDocument -Head $head -Answers $answers
     $secret = Find-PvsSecret -Text $text
     if ($secret) {
+        # The name of the question helps to find a false alarm. Its answer is never shown.
+        $where = @(foreach ($id in $answers.Keys) { if (Find-PvsSecret -Text (ConvertTo-PvsJson $answers[$id])) { $id } }) -join ', '
+        if (-not $where) { $where = 'none alone' }
         Write-Plain ''
-        Write-Plain ('STOPPED. The result holds something that looks like ' + $secret + '.')
+        Write-Plain ('STOPPED. The result holds something that looks like ' + $secret + '. Question: ' + $where + '.')
         Write-Plain 'No file was written. Please report this sentence, and nothing else from this machine.'
         exit 3
     }
@@ -695,7 +954,7 @@ try {
     Write-Plain 'This is the whole content of the file:'
     Write-Plain ''
     Write-Plain $text
-    Show-Summary -Answers $answers -Account $account -Replaced $replaced -Path ''
+    Show-Summary -Answers $answers -Account $account -Test $Test -Replaced $replaced
     Write-Plain ''
     if (-not (Read-Consent "Write this to $target ?")) {
         Write-Plain 'Stopped. No file was written.'
@@ -705,18 +964,28 @@ try {
         Write-Plain 'Stopped. No file was written.'
         exit 1
     }
-    Save-PvsText -Path $target -Text $text
+    try { Save-PvsText -Path $target -Text $text }
+    catch {
+        $script:Sentence = Get-PvsSaveSentence $_
+        throw
+    }
     Write-Plain ''
     Write-Plain ('Done. The file is ' + $target)
-    Write-Plain 'Open it with Notepad and read it before you give it to anybody. docs/WINDOWS_TESTING.md says how.'
+    Write-Plain 'The script changed no setting and wrote this one file. Read it with Notepad before you give it to anybody.'
     exit 0
 }
 catch {
     Write-Plain ''
-    Write-Plain 'THE SCRIPT STOPPED AND WROTE NOTHING. The machine is as it was before.'
-    Write-Plain ('Reason: ' + $_.Exception.Message)
-    Write-Plain ('Place:  line ' + $_.InvocationInfo.ScriptLineNumber + ', ' + $_.Exception.GetType().Name)
-    Write-Plain 'This script has never run on a real Windows before, so a mistake in it is likely.'
-    Write-Plain 'Please report the two lines above. Do not try to repair the machine: nothing was changed.'
+    Write-Plain 'THE SCRIPT STOPPED AND WROTE NOTHING. It changed no setting.'
+    if ($script:Sentence) { Write-Plain ('Reason: ' + $script:Sentence) }
+    else {
+        # Never the text of the error: it can hold a name or a folder.
+        $kind = 'unknown'
+        try { $a = New-PvsFailure $_; $kind = $a.state + ' ' + $a['why'] } catch { $kind = 'unknown' }
+        Write-Plain ('Reason: an error that nobody expected, ' + $kind + ', in line ' + $_.InvocationInfo.ScriptLineNumber)
+        Write-Plain 'This script has never run on a real Windows before, so a mistake in it is likely.'
+    }
+    Write-Plain 'Please report the line "Reason". It holds no name and no folder.'
+    if ($target) { Write-Plain ('Only for you, do not report this line: the file would have been ' + $target) }
     exit 2
 }

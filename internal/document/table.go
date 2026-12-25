@@ -68,6 +68,23 @@ type listener struct {
 	Port    int    `json:"port"`
 }
 
+// update is one entry of the list of updates.
+type update struct {
+	ID        string `json:"id"`
+	Installed string `json:"installed,omitempty"`
+	// Text is the day as Windows wrote it. The order of day and month follows
+	// no rule that holds everywhere, so the text is kept beside the day.
+	Text string `json:"text,omitempty"`
+}
+
+// rollup is one monthly update in the servicing store of Windows. Microsoft does
+// not describe the numbers of the state. Only recorded, for test W5.
+type rollup struct {
+	Version string    `json:"version"`
+	State   *int64    `json:"state,omitempty"`
+	At      time.Time `json:"at,omitzero"`
+}
+
 const (
 	maxUpdates   = 2000
 	maxListeners = 20000
@@ -75,18 +92,34 @@ const (
 )
 
 var (
-	kbRE  = regexp.MustCompile(`^KB[0-9]{5,9}$`)
-	dayRE = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$`)
+	kbRE      = regexp.MustCompile(`^KB[0-9]{5,9}$`)
+	dayRE     = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$`)
+	dayTextRE = regexp.MustCompile(`^[0-9]{1,4}[./-][0-9]{1,2}[./-][0-9]{1,4}$`)
+	packageRE = regexp.MustCompile("^" + fileVersion + "$")
 )
 
 func updates(v jsontext.Value) error {
-	return decode(v, func(list []model.WinKB) error {
+	return decode(v, func(list []update) error {
 		if len(list) > maxUpdates {
 			return errors.New("the list is too long")
 		}
 		for _, kb := range list {
-			if !kbRE.MatchString(kb.ID) || kb.Installed != "" && !dayRE.MatchString(kb.Installed) {
+			if !kbRE.MatchString(kb.ID) || kb.Installed != "" && !dayRE.MatchString(kb.Installed) || kb.Text != "" && !dayTextRE.MatchString(kb.Text) {
 				return errors.New("an update has no usable number or day")
+			}
+		}
+		return nil
+	})
+}
+
+func rollups(v jsontext.Value) error {
+	return decode(v, func(list []rollup) error {
+		if len(list) > maxUpdates {
+			return errors.New("the list is too long")
+		}
+		for _, r := range list {
+			if !packageRE.MatchString(r.Version) || r.State != nil && (*r.State < 0 || *r.State > dword) || !r.At.IsZero() && !usable(r.At) {
+				return errors.New("a package has no usable version, state or time")
 			}
 		}
 		return nil
@@ -110,14 +143,23 @@ func listeners(v jsontext.Value) error {
 
 func moment(v jsontext.Value) error {
 	return decode(v, func(t time.Time) error {
-		if t.Year() < 2000 || t.Year() > 2200 {
+		if !usable(t) {
 			return errors.New("the time is out of range")
 		}
 		return nil
 	})
 }
 
-const fileVersion = `[0-9]{1,5}(\.[0-9]{1,7}){3}`
+func usable(t time.Time) bool { return t.Year() >= 2000 && t.Year() <= 2200 }
+
+const (
+	fileVersion = `[0-9]{1,5}(\.[0-9]{1,7}){3}`
+	// editions is made of the words of which Microsoft makes the names of its
+	// editions. A free text would be the one place where a name could pass. The
+	// scripts have the same line, and a test compares them.
+	editions = `(Server|Enterprise|Professional|Education|Core|IoT|Cloud|PPIPro)(Standard|Datacenter|Solution|Turbine|Storage|Workgroup|Web|Rdsh|HyperCore|HyperV|AzureStackHCI|Enterprise|Education|Workstation|SingleLanguage|CountrySpecific|Edition|UAP|Eval|ACor|Cor){0,4}(N|S|SN|G|GN|K|SK)?(Eval)?`
+	language = `[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?`
+)
 
 // questions is everything that a document can answer.
 var questions = table()
@@ -131,7 +173,7 @@ func table() map[string]question {
 		"os.ubr":          {number(9_999_999)},
 		"os.display":      {text(`[0-9]{2}H[12]`)},
 		"os.installation": {text(`Server|Server Core|Client`)},
-		"os.edition":      {text(`[A-Za-z0-9]{1,64}`)},
+		"os.edition":      {text(editions)},
 		"os.arch":         {text(`x64|arm64|x86`)},
 		// Updates and restarts.
 		"update.kb":              {updates},
@@ -139,7 +181,22 @@ func table() map[string]question {
 		"update.reboot_required": {boolean},
 		"update.file_renames":    {boolean}, // weak sign: any program can set it. Only recorded
 		"update.last_boot":       {moment},
-		"update.kernel_file":     {text(fileVersion)}, // of ntoskrnl.exe. Only recorded, for test W5
+		// The next eight are only recorded, for test W5. The build that was
+		// started comes from event 12 of the System log.
+		"update.agent_restart":      {boolean}, // of the Windows Update Agent. A yes counts
+		"update.packages_pending":   {boolean},
+		"update.reboot_in_progress": {boolean},
+		"update.kernel_file":        {text(fileVersion)}, // of ntoskrnl.exe on the disk
+		"update.lcu_version":        {text(fileVersion)}, // LCUVer in the registry
+		"update.rollups":            {rollups},
+		"update.started_build":      {text(fileVersion)},
+		"update.started_at":         {moment},
+		// About the run, to explain from far away why an answer is missing.
+		"run.powershell":   {text(`[0-9]{1,2}(\.[0-9]{1,5}){1,3}`)},
+		"run.language":     {text(language)}, // of Windows
+		"run.dates":        {text(language)}, // that dates and numbers follow
+		"run.login":        {text(`interactive|network|batch|service|other`)},
+		"run.admin_unused": {boolean}, // an administrator without the rights of one
 		// What can be reached.
 		"net.listeners":               {listeners},
 		"secureboot.enabled":          {boolean},

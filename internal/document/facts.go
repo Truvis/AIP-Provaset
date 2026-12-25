@@ -118,10 +118,12 @@ func (r reader) os() {
 func (r reader) updates() {
 	u := &model.WinUpdateFact{}
 	r.f.WinUpdate = u
-	switch r.get("update.kb", &u.KB) {
+	var list []update
+	switch r.get("update.kb", &list) {
 	case StateOK:
-		if u.KB == nil {
-			u.KB = []model.WinKB{}
+		u.KB = make([]model.WinKB, 0, len(list))
+		for _, kb := range list {
+			u.KB = append(u.KB, model.WinKB{ID: kb.ID, Installed: kb.Installed})
 		}
 	default:
 		r.unknown("winupdate.kb", "update.kb")
@@ -129,10 +131,11 @@ func (r reader) updates() {
 	if r.get("update.last_boot", &u.LastBoot) != StateOK {
 		r.unknown("winupdate.last_boot", "update.last_boot")
 	}
-	// Two signs of Windows. One yes is enough. No needs both.
-	pending, required := r.known("update.reboot_pending"), r.known("update.reboot_required")
+	// Three signs of Windows. One yes is enough. No needs both keys of the
+	// registry: an ordinary account may not be allowed to ask the update agent.
+	pending, required, agent := r.known("update.reboot_pending"), r.known("update.reboot_required"), r.known("update.agent_restart")
 	switch {
-	case pending != nil && *pending, required != nil && *required:
+	case pending != nil && *pending, required != nil && *required, agent != nil && *agent:
 		u.RestartDue = model.Bool(true)
 	case pending == nil:
 		r.unknown("winupdate.restart_due", "update.reboot_pending")

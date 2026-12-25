@@ -37,8 +37,8 @@ def available() -> bool:
 
 @pytest.mark.skipif(not available(), reason=f"needs Docker and the image {IMAGE}")
 def test_the_scripts_on_invented_machines(tmp_path: Path) -> None:
-    name = "provaset-plf-pwsh-" + uuid.uuid4().hex[:8]
-    command = ["docker", "run", "--rm", "--name", name, "--network", "none", "--memory", "3g", "--cpus", "2", "-v", f"{HERE.parent}:/src:ro", "-v", f"{tmp_path}:/out"]
+    name = "provaset-wrc-pwsh-" + uuid.uuid4().hex[:8]
+    command = ["docker", "run", "--rm", "--name", name, "--network", "none", "--memory", "3g", "--cpus", "2", "--tmpfs", "/small:size=4k", "-v", f"{HERE.parent}:/src:ro", "-v", f"{tmp_path}:/out"]
     analyzer = os.environ.get("PROVASET_PSSA")
     if analyzer:
         command += ["-v", f"{analyzer}:/mod:ro"]

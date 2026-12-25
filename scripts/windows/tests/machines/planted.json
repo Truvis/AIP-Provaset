@@ -11,7 +11,8 @@
    "InstallationType": "PVS-MARKER-7431",
    "EditionID": "PVS-MARKER-7431",
    "ProductId": "PVS-MARKER-7431",
-   "RegisteredOwner": "PVS-MARKER-7431"
+   "RegisteredOwner": "PVS-MARKER-7431",
+   "LCUVer": "PVS-MARKER-7431"
   },
   "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment": {
    "PROCESSOR_ARCHITECTURE": "PVS-MARKER-7431"
@@ -65,6 +66,18 @@
   },
   "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
    "(keys)": 9
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages": {},
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.20348.1": {
+   "CurrentState": 112
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~20348.6016.1.8": {
+   "CurrentState": "PVS-MARKER-7431",
+   "InstallTimeHigh": "PVS-MARKER-7431",
+   "InstallTimeLow": "PVS-MARKER-7431"
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~PVS-MARKER-7431": {
+   "CurrentState": 112
   }
  },
  "refused_keys": [],
@@ -169,5 +182,26 @@
  },
  "names": {
   "COMPUTERNAME": "PVS-MARKER-7431"
- }
+ },
+ "started": {
+  "MajorVersion": "PVS-MARKER-7431",
+  "MinorVersion": "PVS-MARKER-7431",
+  "BuildVersion": "PVS-MARKER-7431",
+  "QfeVersion": "PVS-MARKER-7431",
+  "ServiceVersion": "PVS-MARKER-7431",
+  "BootMode": "PVS-MARKER-7431",
+  "StartTime": "PVS-MARKER-7431"
+ },
+ "agent": "PVS-MARKER-7431",
+ "shell": [
+  "PVS-MARKER-7431",
+  "PVS-MARKER-7431",
+  "PVS-MARKER-7431"
+ ],
+ "sids": [
+  "PVS-MARKER-7431"
+ ],
+ "sids_unused": [
+  "PVS-MARKER-7431"
+ ]
 }
