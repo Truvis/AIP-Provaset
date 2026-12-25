@@ -276,7 +276,7 @@ func words(p *page.Page, format core.ReportFormat) []string {
 			}
 		}
 	}
-	add(p.Title, strings.TrimSuffix(p.Subtitle, "."), p.State, p.Brand.Name, p.Number)
+	add(p.Title, strings.TrimSuffix(p.Subtitle, "."), p.State[max(strings.LastIndex(p.State, "State of "), 0):], p.Brand.Name, p.Number) // the head of a page can cut the name in front of the date
 	add(p.Cover...)
 	add(p.Brand.By...)
 	for _, s := range p.Sections {

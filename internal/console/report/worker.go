@@ -1,6 +1,7 @@
 package report
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -330,6 +331,14 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 	}
 	if out.Document, err = marshal(doc); err != nil {
 		return out, nil, err
+	}
+	// JSON cannot hold a byte that is no UTF-8 and has U+FFFD in its place. A file
+	// that is made now has to say the same as one that is made from the stored
+	// document next year.
+	if bytes.Contains(out.Document, []byte(`\ufffd`)) || bytes.Contains(out.Document, []byte("\uFFFD")) {
+		if doc, err = unmarshal(out.Document); err != nil {
+			return out, nil, err
+		}
 	}
 	for _, f := range r.Definition.Formats {
 		if f == core.FormatZIP {
