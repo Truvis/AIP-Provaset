@@ -46,7 +46,7 @@ function options(argv) {
     while (jobs.length) {
       const { width, theme, page, first } = jobs.shift(), where = `${page.name}@${width}${theme[0]}`;
       const context = await browser.newContext({ viewport: DEVICE(width), colorScheme: theme, javaScriptEnabled: o.js !== "off", reducedMotion: "reduce" });
-      const tab = await context.newPage(), log = listen(tab, server.base, page.status);
+      const tab = await context.newPage(), log = listen(tab, server.base, page.status, page.refused);
       try {
         let status = 200;
         tab.on("response", (r) => { if (r.request().isNavigationRequest() && r.request().frame() === tab.mainFrame() && r.status() !== 303) status = r.status(); });
@@ -74,7 +74,8 @@ function options(argv) {
     }
   };
   await Promise.all(Array.from({ length: o.jobs }, work));
-  const said = server.said();
+  // The pages of broken=slow and broken=fail are errors on purpose.
+  const said = server.said().split("\n").filter((l) => !/told to fail|context deadline exceeded/.test(l)).join("\n").trim();
   if (said) report("SERVER " + said.trim().slice(0, 600), "log");
   await browser.close(); design.stop(); await server.stop();
   for (const { text, at } of problems.values()) console.log(`${text}\n    ${at.length}x ${at.slice(0, 6).join(" ")}`);

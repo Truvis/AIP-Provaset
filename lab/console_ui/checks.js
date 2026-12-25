@@ -55,13 +55,14 @@ function inPage() {
   return { out, lowest };
 }
 
-/* Listens to a tab: errors, warnings, refused content, other hosts. */
-function listen(tab, base, expected = 200) {
+/* Listens to a tab: errors, warnings, refused content, other hosts. expected
+   is the status of the page, before one that a step on the way to it has. */
+function listen(tab, base, expected = 200, before = 200) {
   const log = [];
-  tab.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !(expected !== 200 && m.text().includes(`status of ${expected}`))) log.push("CONSOLE " + m.text().slice(0, 200)); });
+  tab.on("console", (m) => { if (["error", "warning"].includes(m.type()) && ![expected, before].some((n) => n !== 200 && m.text().includes(`status of ${n}`))) log.push("CONSOLE " + m.text().slice(0, 200)); });
   tab.on("pageerror", (e) => log.push("SCRIPT " + e.message));
   tab.on("request", (r) => { if (!r.url().startsWith(base) && !r.url().startsWith("data:")) log.push("FOREIGN " + r.url()); });
-  tab.on("response", (r) => { if (r.status() >= 500) log.push(`STATUS ${r.status()} ${r.url().replace(base, "")}`); });
+  tab.on("response", (r) => { if (r.status() >= 500 && r.status() !== expected) log.push(`STATUS ${r.status()} ${r.url().replace(base, "")}`); });
   return log;
 }
 
