@@ -811,6 +811,20 @@ function Test-PvsNetworkFolder {
     return (Get-PvsDriveKind -Root $root) -eq 'Network'
 }
 
+function Test-PvsLink {
+    # A folder that only points to another place, or that lies below one. The other place can be on another
+    # computer or be copied into a cloud. From the top down, so that nothing behind a link is opened.
+    param([string]$Path)
+    $chain = New-Object System.Collections.ArrayList
+    for ($d = New-Object System.IO.DirectoryInfo($Path); $null -ne $d; $d = $d.Parent) { $chain.Insert(0, $d) }
+    foreach ($d in $chain) {
+        $marks = [int]$d.Attributes
+        if ($marks -eq -1) { return $false } # it is not there, and the next check says so
+        if (($marks -band [int][System.IO.FileAttributes]::ReparsePoint) -ne 0) { return $true }
+    }
+    return $false
+}
+
 function Get-PvsTarget {
     # A new name for each run. An older file is never touched.
     param([string]$Folder, [string]$Test, [string]$Account)
@@ -820,6 +834,7 @@ function Get-PvsTarget {
     if (Test-PvsNetworkFolder $place) { Stop-Pvs $elsewhere }
     try { $place = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($place) } catch { Stop-Pvs 'The folder does not exist.' }
     if (Test-PvsNetworkFolder $place) { Stop-Pvs $elsewhere }
+    if (Test-PvsLink $place) { Stop-Pvs 'The folder is a link to another place, which can be on another computer. Choose a folder that is none, for example -Folder C:\ProvasetTest' }
     if (-not (Test-Path -LiteralPath $place -PathType Container)) { Stop-Pvs 'The folder does not exist.' }
     foreach ($n in 1..99) {
         $extra = ''
@@ -874,6 +889,18 @@ function Get-PvsRestart {
     return 'no'
 }
 
+function Test-PvsNothingNew {
+    # Whether the store of Windows was read and names no monthly update above the build that runs.
+    param([System.Collections.IDictionary]$Answers)
+    if ($Answers['update.rollups'].state -ne 'ok' -or $Answers['update.started_build'].state -ne 'ok') { return $false }
+    $runs = [version]$Answers['update.started_build'].value # 10.0.20348.587
+    foreach ($entry in $Answers['update.rollups'].value) {
+        $has = [version]$entry.version # 20348.6016.1.8
+        if ($has.Major -eq $runs.Build -and $has.Minor -gt $runs.Revision) { return $false }
+    }
+    return $true
+}
+
 function Get-PvsNotes {
     # Sentences for the person, when the step and the machine do not fit together.
     param([System.Collections.IDictionary]$Answers, [string]$Account, [string]$Test)
@@ -882,7 +909,11 @@ function Get-PvsNotes {
         'This account is an administrator, and the window was not opened "as administrator". So this is neither the answer of an administrator nor of an ordinary user.'
     }
     if ($Test -eq 'W5-before' -and $restart -eq 'yes') { 'Windows already waits for a restart. Restart it, and record this step again.' }
-    if ($Test -eq 'W5-installed' -and $restart -ne 'yes') { 'No sign says that a restart is waiting. Has the machine restarted, or is an update still being installed? If neither is so, this is an important result: keep the file and go on.' }
+    if ($Test -eq 'W5-installed' -and $restart -like 'NOT KNOWN*') { 'It is not known here whether a restart is waiting. For an ordinary user that is a result and no mistake: keep the file and go on.' }
+    if ($Test -eq 'W5-installed' -and $restart -eq 'yes' -and (Test-PvsNothingNew $Answers)) {
+        'Windows waits for a restart, but its store names no monthly update that is newer than the Windows that runs. Does Windows Update say that the monthly update for Windows itself, not only the one for .NET, waits for a restart? If so, keep the file and go on. If not, let it finish or try it again, and record this step again.'
+    }
+    if ($Test -eq 'W5-installed' -and $restart -eq 'no') { 'No sign says that a restart is waiting. Has the machine restarted, or is an update still being installed? If neither is so, this is an important result: keep the file and go on.' }
     if ($Test -eq 'W5-restarted' -and $restart -eq 'yes') { 'Windows still waits for a restart. Restart it once more, and record this step again.' }
 }
 

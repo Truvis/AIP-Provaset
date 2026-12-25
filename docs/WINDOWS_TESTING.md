@@ -22,7 +22,7 @@ Your own work is about one hour. With the waiting it takes about half a day (our
 1. **Make the machine** (10 minutes). VirtualBox, "New". Name `provaset-test`, choose the ISO file, and **remove the tick at "Install OS Using Unattended Installation"** (older versions: set the tick at "Skip Unattended Installation"). 4096 MB of memory, 2 processors, 60 GB of disk. Leave all the rest as it is.
 2. **Install Windows** (30 minutes, mostly waiting). Start the machine. Choose "Windows Server 2022 **Standard** Evaluation (**Desktop Experience**)", then "Custom", then the empty disk. Save the licence text or take a picture of it. Invent a password that you use nowhere else. To sign in, use the menu Input, Keyboard, "Insert Ctrl+Alt+Delete".
 3. **Connect the folder** (10 minutes). Menu Devices, "Insert Guest Additions CD Image". In the machine open the CD, start `VBoxWindowsAdditions`, click through it and restart. Then menu Devices, Shared Folders: add your folder `provaset` and tick "Make Machine-permanent". Menu Devices, Shared Clipboard: "Bidirectional". Now you can paste the lines below.
-4. **Bring the script and make a second user** (5 minutes). Right-click Start, "Windows PowerShell (Admin)". Paste these lines **one by one**, the next one when the one before is finished. The last one asks twice for a new password: at least 8 characters with a capital letter, a small letter and a digit, and without the word `provaset`. You see nothing while you type.
+4. **Bring the script and make a second user** (5 minutes). Right-click Start, "Windows PowerShell (Admin)". Paste these lines **one by one**, the next one when the one before is finished. The last one asks twice for a new password: 8 to 14 characters with a capital letter, a small letter and a digit, and without the word `provaset`. You see nothing while you type.
 
    ```powershell
    mkdir C:\ProvasetTest
@@ -39,7 +39,7 @@ Your own work is about one hour. With the waiting it takes about half a day (our
    ```
 
 6. **Install the updates** (1 to 2 hours of waiting). Start, Settings, Update & Security, Windows Update, "Check for updates". When the downloads are finished and there is a button "Install now", click it. Wait until **every** line is finished or says that it waits for a restart. **Do not click "Restart now".** If Windows restarts by itself: go back to the snapshot `before` and do this step again.
-7. **Record "installed"** (10 minutes). The same three lines with another name, one by one. Then take a snapshot, name `installed`.
+7. **Record "installed"** (10 minutes). The same three lines with another name, one by one. If the window of step 4 is closed, open it again as there. Then take a snapshot, name `installed`.
 
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-installed -Folder C:\ProvasetTest
@@ -48,7 +48,7 @@ Your own work is about one hour. With the waiting it takes about half a day (our
    ```
 
 8. **Restart** (10 to 30 minutes of waiting). Click "Restart now". Sign in again. If Windows offers more updates, leave them.
-9. **Record "restarted"** (10 minutes), then a snapshot, name `restarted`.
+9. **Record "restarted"** (10 minutes), then a snapshot, name `restarted`. Open the window as in step 4. The line "Windows build" of the summary must now end with a higher number than in step 5. If it does not, tell us before you go on.
 
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-restarted -Folder C:\ProvasetTest
@@ -56,7 +56,7 @@ Your own work is about one hour. With the waiting it takes about half a day (our
    copy C:\ProvasetTest\*.json \\vboxsvr\provaset\
    ```
 
-10. **Look and send** (10 minutes). In the folder `provaset` on your computer are six files. Look through them as part 3 says, and attach them where you got this page. Keep the machine and its three snapshots until we say that the files are good. A question that comes up later then costs minutes and no second round.
+10. **Look and send** (10 minutes). In the folder `provaset` on your computer are six files. If one is missing, do the third line of step 9 again. Look through them as part 3 says, and attach them where you got this page. Keep the machine and its three snapshots until we say that the files are good. A question that comes up later then costs minutes and no second round.
 
 **Something looks wrong?** Part 2. The script has never run on a real Windows, so a mistake in it is likely. That is a useful result too.
 
@@ -83,7 +83,10 @@ It changes no setting, installs nothing, sends nothing and writes one file. Wind
 | `STOPPED. The result holds something that looks like ...` | Report this one sentence and nothing else |
 | "is not digitally signed" | Windows takes the file for one from the internet. If it is the one that you copied yourself: `Unblock-File C:\ProvasetTest\Record-Provaset.ps1`, then the line again |
 | "running scripts is disabled", or red text and nothing else | The line or the file was not copied in full. Copy it again |
-| Nothing happens for 10 minutes | Press Ctrl+C. No file is written. Report the last line that begins with "Reading" |
+| Nothing happens for 10 minutes | Press Esc once: a click into the window makes it stand still. If it still does not go on, press Ctrl+C. No file is written. Report the last line that begins with "Reading" |
+| "Stopped. Nothing was read" | The answer was not `yes`. Mostly the next line was pasted too early. Do the line again |
+| An update says that it failed (step 6) | Try it once more on the same page. If it fails again, report its number (KB...) and the number of the error, and do not go on |
+| You have to go back to a snapshot | Close the machine and choose "Power off". In VirtualBox click the machine, "Snapshots", then `before`, "Restore" ([manual](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/working-with-vms.html)). Start it. The files on your computer stay |
 | "This is the 32 bit PowerShell" | Take the entry without "(x86)" |
 | `RUNAS ERROR` | Mostly a wrong password. Do the line again |
 | "does not meet the password policy" | Take a longer password, as step 4 says |

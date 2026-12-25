@@ -72,6 +72,12 @@ Test-Report (Start-Script 'Record-Provaset' $m @('-Folder', 'Mustermann:\x', '-Y
 foreach ($far in '\\server\Mustermann', '//server/Mustermann', '\\?\UNC\server\Mustermann', 'Microsoft.PowerShell.Core\FileSystem::\\server\Mustermann') {
     Test-Report (Start-Script 'Record-Provaset' $m @('-Folder', $far, '-Yes')) 'on another computer' "the folder $far"
 }
+# A folder on this disk that leads to another computer, itself or through a folder above it.
+$away = New-Item -ItemType Directory "$Out/away/below" -Force
+New-Item -ItemType SymbolicLink -Path "$dir/link" -Target "$Out/away" | Out-Null
+foreach ($far in "$dir/link", "$dir/link/", "$dir/link/below", "$dir/link/not there") { Test-Report (Start-Script 'Record-Provaset' $m @('-Folder', $far, '-Yes')) 'is a link to another place' "the folder $($far.Substring($dir.FullName.Length))" }
+Check (@(Get-ChildItem $away.Parent -Recurse -File).Count -eq 0) 'no file behind a link'
+Remove-Item "$dir/link"
 if (Test-Path /small) {
     # 4 KB: less than one file. On Linux the number of the error is another one than on Windows.
     $full = New-Item -ItemType Directory '/small/Erika Mustermann'
@@ -250,7 +256,7 @@ Check ($wrong -eq 0) "$($errors.Count) kinds of errors at $($places.Count) place
 
 # 7. The functions of the recorder that Linux cannot bring to work.
 $tree = [System.Management.Automation.Language.Parser]::ParseFile("$windows/Record-Provaset.ps1", [ref]$null, [ref]$null)
-$own = @($tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | Where-Object { $_.Name -in 'Hide-PvsName', 'Get-PvsSaveSentence', 'Test-PvsNetworkFolder', 'Save-PvsText', 'Get-PvsNotes', 'Get-PvsRestart' })
+$own = @($tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | Where-Object { $_.Name -in 'Hide-PvsName', 'Get-PvsSaveSentence', 'Test-PvsNetworkFolder', 'Save-PvsText', 'Get-PvsNotes', 'Get-PvsRestart', 'Test-PvsNothingNew' })
 foreach ($f in $own) { [IO.File]::AppendAllText("$Out/own.ps1", $f.Extent.Text + "`n") }
 . "$Out/own.ps1"
 function Get-PvsDriveKind { param([string]$Root) return $script:Drive }
@@ -286,7 +292,7 @@ try { Save-PvsText -Path "$Out/there.json" -Text 'new' } catch { $failed = $true
 Check ($failed -and [IO.File]::ReadAllText("$Out/there.json") -eq 'old') 'a file that is there is neither changed nor deleted'
 foreach ($try in @('W5-before', $false, 'standard', $false, ''), @('W5-before', $true, 'standard', $false, 'already waits'), @('W5-installed', $true, 'standard', $false, ''), @('W5-installed', $false, 'standard', $false, 'No sign says'), @('W5-restarted', $true, 'standard', $false, 'still waits'), @('W5-restarted', $false, 'administrator', $false, ''), @('W1', $false, 'standard', $true, 'neither the answer of an administrator')) {
     foreach ($sign in 'update.reboot_pending', 'update.reboot_required', 'update.agent_restart') {
-        $a = @{ 'run.admin_unused' = New-PvsAnswer 'ok' $try[3] }
+        $a = @{ 'run.admin_unused' = New-PvsAnswer 'ok' $try[3]; 'update.started_build' = New-PvsAnswer 'ok' '10.0.20348.587'; 'update.rollups' = New-PvsAnswer 'ok' @([ordered]@{ version = '20348.587.1.12' }, [ordered]@{ version = '20348.6016.1.8' }) }
         foreach ($id in 'update.reboot_pending', 'update.reboot_required', 'update.agent_restart') { $a[$id] = New-PvsAnswer 'ok' ($try[1] -and $id -eq $sign) }
         $notes = @(Get-PvsNotes -Answers $a -Account $try[2] -Test $try[0])
         Check ($(if ($try[4]) { $notes.Count -eq 1 -and $notes[0] -match $try[4] } else { $notes.Count -eq 0 })) "the note at $($try[0]), $sign $($try[1]): '$($try[4])'"
@@ -294,6 +300,18 @@ foreach ($try in @('W5-before', $false, 'standard', $false, ''), @('W5-before', 
 }
 $a = @{ 'update.reboot_pending' = New-PvsAnswer 'refused' $null 'AccessDenied'; 'update.reboot_required' = New-PvsAnswer 'ok' $false; 'update.agent_restart' = New-PvsAnswer 'ok' $false }
 Check ((Get-PvsRestart $a) -eq 'NOT KNOWN (refused)') 'a sign that was refused is no "no"'
+$a['run.admin_unused'] = New-PvsAnswer 'ok' $false
+$notes = @(Get-PvsNotes -Answers $a -Account 'standard' -Test 'W5-installed')
+Check ($notes.Count -eq 1 -and $notes[0] -match 'not known here' -and $notes[0] -notmatch 'No sign says') 'an account that is not told about the restart does not say that there is none'
+# Another update waits for the restart, and the monthly one is not installed: the round would be for nothing.
+foreach ($try in @('only the old one', '10.0.20348.587', @([ordered]@{ version = '20348.587.1.12' }), 1), @('none', '10.0.20348.587', @(), 1), @('another line', '10.0.20348.587', @([ordered]@{ version = '26100.6016.1.8' }), 1), @('a newer one', '10.0.20348.5870', @([ordered]@{ version = '20348.6016.1.8' }), 0), @('refused', '10.0.20348.587', $null, 0), @('no start', $null, @(), 0)) {
+    $a = @{ 'run.admin_unused' = New-PvsAnswer 'ok' $false; 'update.reboot_pending' = New-PvsAnswer 'ok' $true; 'update.started_build' = New-PvsAnswer 'missing'; 'update.rollups' = New-PvsAnswer 'refused' $null 'AccessDenied' }
+    if ($null -ne $try[1]) { $a['update.started_build'] = New-PvsAnswer 'ok' $try[1] }
+    if ($null -ne $try[2]) { $a['update.rollups'] = New-PvsAnswer 'ok' $try[2] }
+    $notes = @(Get-PvsNotes -Answers $a -Account 'administrator' -Test 'W5-installed')
+    Check ($notes.Count -eq $try[3] -and ($try[3] -eq 0 -or $notes[0] -match 'names no monthly update')) "a restart is waiting, and the store names $($try[0]): $($try[3]) note"
+    Check (@(Get-PvsNotes -Answers $a -Account 'administrator' -Test 'W5-restarted').Count -eq 1) "the step after the restart does not ask for it, $($try[0])"
+}
 
 # 8. Static check against what the PowerShell of four versions of Windows knows.
 if (Test-Path /mod/PSScriptAnalyzer) {

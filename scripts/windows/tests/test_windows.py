@@ -51,7 +51,7 @@ def test_the_guide_and_the_scripts_agree() -> None:
     assert not re.search(r"\bssh|W2|W3|W4", first), "page one is about W1 and W5 only"
     assert len(first.splitlines()) <= 80 and len(first.split()) <= 1100, "page one has grown"
     # What a person is told to look for is what the script says.
-    for words in "THE SCRIPT STOPPED AND WROTE NOTHING", "STOPPED. The result holds something that looks like", "Reason", "Only for you", "Reading", "This is the 32 bit PowerShell", "PLEASE NOTE", "Windows build", "Started with", "Restart waiting", "Refused or not shown", "Did not work", "Done":
+    for words in "THE SCRIPT STOPPED AND WROTE NOTHING", "STOPPED. The result holds something that looks like", "Reason", "Only for you", "Reading", "This is the 32 bit PowerShell", "PLEASE NOTE", "Stopped. Nothing was read", "Windows build", "Started with", "Restart waiting", "Refused or not shown", "Did not work", "Done":
         assert words in guide and words in recorder, words
     questions = set(re.findall(r"'([a-z0-9]+\.[a-z0-9_-]+)'", recorder))
     named = set(re.findall(r"[`\"]((?:os|update|run)\.[a-z_]+)[`\"]", guide))
