@@ -1,0 +1,100 @@
+package core
+
+import (
+	"context"
+	"time"
+)
+
+// HostKeyState is the decision about one host key.
+type HostKeyState string
+
+const (
+	HostKeyPending  HostKeyState = "pending"
+	HostKeyTrusted  HostKeyState = "trusted"
+	HostKeyRejected HostKeyState = "rejected"
+)
+
+// HostKeyStatus sums the keys of a machine up.
+type HostKeyStatus string
+
+const (
+	// HostKeyNone: no key was fetched yet, or the machine has none.
+	HostKeyNone HostKeyStatus = "none"
+	// HostKeyWaiting: a key waits for its first approval.
+	HostKeyWaiting HostKeyStatus = "pending"
+	// HostKeyApproved: a key is trusted and no other one waits.
+	HostKeyApproved HostKeyStatus = "approved"
+	// HostKeyChanged: a key is trusted and the machine has shown another one
+	// that nobody decided about. Scans fail until somebody does.
+	HostKeyChanged HostKeyStatus = "changed"
+	// HostKeyRefused: only rejected keys are known.
+	HostKeyRefused HostKeyStatus = "rejected"
+)
+
+// HostKey is an SSH host key that a machine has shown.
+type HostKey struct {
+	ID      string     `json:"id"`
+	Machine MachineRef `json:"machine"`
+	// Type is the key type of the SSH protocol, for example "ssh-ed25519".
+	Type string `json:"type"`
+	// Key is the key in SSH wire format.
+	Key []byte `json:"key"`
+	// Fingerprint is "SHA256:..." as ssh-keygen prints it.
+	Fingerprint string       `json:"fingerprint"`
+	State       HostKeyState `json:"state"`
+	FirstSeenAt time.Time    `json:"first_seen_at"`
+	LastSeenAt  time.Time    `json:"last_seen_at"`
+	DecidedBy   Actor        `json:"decided_by,omitzero"`
+	DecidedAt   time.Time    `json:"decided_at,omitzero"`
+}
+
+// HostKeys decides which host keys are trusted. internal/console/core
+// implements it with the Engine.
+//
+//console:service
+type HostKeys interface {
+	// List returns every key a machine has shown. Needs viewer.
+	List(ctx context.Context, p Principal, machineID string) ([]HostKey, error)
+	// Waiting lists keys that need a decision, over all machines. Needs
+	// viewer.
+	Waiting(ctx context.Context, p Principal, page Page) (List[HostKey], error)
+	// Fetch asks the machine for its host key without logging in and stores
+	// it as pending. Needs operator.
+	Fetch(ctx context.Context, p Principal, machineID string) (HostKey, error)
+	// ApproveFirst trusts the first key of a machine. Needs operator. It is a
+	// conflict when the machine has a trusted key: that is a changed key.
+	// fingerprint is the one the user saw.
+	ApproveFirst(ctx context.Context, p Principal, keyID, fingerprint string) error
+	// ApproveChanged trusts a changed key and rejects the old ones. Needs
+	// admin and a fresh proof of identity.
+	ApproveChanged(ctx context.Context, p Principal, keyID, fingerprint string) error
+	// Reject refuses a key for good. Needs operator.
+	Reject(ctx context.Context, p Principal, keyID string) error
+	// Verify is what a connection asks before it authenticates. It returns
+	// nil for a trusted key. Any other key is stored as pending, and the
+	// result is ErrHostKeyNotApproved or ErrHostKeyChanged. Only the system
+	// may call it.
+	Verify(ctx context.Context, p Principal, machineID, keyType string, key []byte) error
+}
+
+// Results of HostKeys.Verify. The connection ends before authentication.
+var (
+	ErrHostKeyNotApproved = &Error{Code: CodeConflict, Message: "Nobody has approved the host key of this machine yet."}
+	ErrHostKeyChanged     = &Error{Code: CodeConflict, Message: "The machine shows another host key than the approved one. It may have been reinstalled, or somebody is in between."}
+)
+
+// HostKeyReader reads host keys.
+type HostKeyReader interface {
+	HostKey(ctx context.Context, id string) (HostKey, error)
+	HostKeysOf(ctx context.Context, machineID string) ([]HostKey, error)
+	WaitingHostKeys(ctx context.Context, page Page) (List[HostKey], error)
+}
+
+// HostKeyWriter changes host keys and keeps Machine.HostKey in step.
+type HostKeyWriter interface {
+	// SeeHostKey records that a machine showed a key. An unknown key is stored
+	// as pending, with the given id. It returns the stored row and whether it
+	// is new.
+	SeeHostKey(ctx context.Context, k HostKey) (HostKey, bool, error)
+	DecideHostKey(ctx context.Context, id string, state HostKeyState, by Actor, at time.Time) error
+}

@@ -5,6 +5,7 @@
 //	vscan lint | test | eval          work on detection files
 //	vscan facts | scan                look at targets
 //	vscan run                         the long-running service
+//	vscan console                     the web console and its subcommands
 //
 // Exit codes are model.ExitOK, ExitFindings, ExitError and ExitContent.
 //
@@ -72,6 +73,7 @@ func init() {
 		"facts":   {factsUsage, (*app).facts},
 		"scan":    {scanUsage, (*app).scan},
 		"run":     {runUsage, (*app).service},
+		"console": {consoleUsage, (*app).console},
 	}
 }
 
@@ -86,6 +88,7 @@ const mainUsage = `usage: vscan <command> [arguments]
   facts            collect facts from a target and print them
   scan             scan targets and write a report
   run              pull content and scan on a schedule
+  console          run the web console, or prepare and maintain it
 
 "vscan help <command>" explains one command.
 

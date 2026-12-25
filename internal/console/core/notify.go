@@ -1,0 +1,157 @@
+package core
+
+import (
+	"context"
+	"time"
+)
+
+// NoticeKind is an event that a destination can subscribe to.
+type NoticeKind string
+
+const (
+	NoticeNewExposed      NoticeKind = "finding.exposed"
+	NoticeNewKEV          NoticeKind = "finding.known_exploited"
+	NoticeScanFailed      NoticeKind = "scan.failed"
+	NoticeMachineUnheard  NoticeKind = "machine.unreachable"
+	NoticeHostKeyChanged  NoticeKind = "host_key.changed"
+	NoticeContentStale    NoticeKind = "content.stale"
+	NoticeReportReady     NoticeKind = "report.ready"
+	NoticeDestinationTest NoticeKind = "destination.test"
+)
+
+// NoticeKinds returns the events a user can pick.
+func NoticeKinds() []NoticeKind {
+	return []NoticeKind{NoticeNewExposed, NoticeNewKEV, NoticeScanFailed, NoticeMachineUnheard, NoticeHostKeyChanged, NoticeContentStale, NoticeReportReady}
+}
+
+// Notice is one message to the outside. It carries names, counts and links
+// and no value that was read from a machine.
+type Notice struct {
+	Kind NoticeKind `json:"kind"`
+	At   time.Time  `json:"at"`
+	// Subject is one line, for example "3 new exposed findings on web-01".
+	Subject string `json:"subject"`
+	// Lines are short facts, one per line.
+	Lines []string `json:"lines"`
+	// Path is the page of the console it is about, for example
+	// "/scans/abc". The sender puts public_url in front.
+	Path string `json:"path,omitempty"`
+	// ReportID attaches the finished file to a mail.
+	ReportID string `json:"report_id,omitempty"`
+}
+
+// DestinationKind is a way to deliver a notice.
+type DestinationKind string
+
+const (
+	DestinationSMTP    DestinationKind = "smtp"
+	DestinationWebhook DestinationKind = "webhook"
+)
+
+// Destination is a mail server with recipients, or a webhook.
+type Destination struct {
+	ID   string          `json:"id"`
+	Name string          `json:"name"`
+	Kind DestinationKind `json:"kind"`
+	// Address is "host:port" of the mail server or the https URL.
+	Address string `json:"address"`
+	// The fields below are for mail.
+	From       string   `json:"from,omitempty"`
+	Recipients []string `json:"recipients,omitempty"`
+	Username   string   `json:"username,omitempty"`
+	// ImplicitTLS starts TLS with the first byte. Otherwise STARTTLS is
+	// required. There is no way to send without TLS.
+	ImplicitTLS bool `json:"implicit_tls,omitempty"`
+	// Events are the kinds it gets.
+	Events []NoticeKind `json:"events"`
+	// HasSecret is true when a mail password or a webhook key is stored.
+	HasSecret bool      `json:"has_secret"`
+	Enabled   bool      `json:"enabled"`
+	CreatedBy Actor     `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// DestinationInput is the form of a destination. Secret is nil to keep the
+// stored one.
+type DestinationInput struct {
+	Destination Destination
+	Secret      []byte
+}
+
+// DeliveryState is the state of one delivery.
+type DeliveryState string
+
+const (
+	DeliveryPending   DeliveryState = "pending"
+	DeliveryDelivered DeliveryState = "delivered"
+	// DeliveryFailed: given up after the last attempt.
+	DeliveryFailed DeliveryState = "failed"
+)
+
+// Delivery is one notice on its way to one destination.
+type Delivery struct {
+	ID              string        `json:"id"`
+	DestinationID   string        `json:"destination_id"`
+	DestinationName string        `json:"destination_name"`
+	Notice          Notice        `json:"notice"`
+	State           DeliveryState `json:"state"`
+	Attempts        int           `json:"attempts"`
+	NextAttemptAt   time.Time     `json:"next_attempt_at,omitzero"`
+	LastError       string        `json:"last_error,omitempty"`
+	CreatedAt       time.Time     `json:"created_at"`
+	DeliveredAt     time.Time     `json:"delivered_at,omitzero"`
+}
+
+// Destinations manages where notices go. All methods need admin.
+// internal/console/notify implements it.
+//
+//console:service
+type Destinations interface {
+	List(ctx context.Context, p Principal, page Page) (List[Destination], error)
+	Get(ctx context.Context, p Principal, id string) (Destination, error)
+	// Save makes a destination when its ID is empty and changes it otherwise.
+	Save(ctx context.Context, p Principal, in DestinationInput) (Destination, error)
+	Delete(ctx context.Context, p Principal, id string) error
+	// Test sends one test notice now and returns the outcome.
+	Test(ctx context.Context, p Principal, id string) (Delivery, error)
+	Deliveries(ctx context.Context, p Principal, destinationID string, page Page) (List[Delivery], error)
+}
+
+// Notifier queues notices. internal/console/notify implements it, the engine,
+// the host key service and the reports call it.
+//
+//console:service
+type Notifier interface {
+	// Notify writes one delivery per subscribed destination into the
+	// transaction of the caller, so a notice exists exactly when the change
+	// it tells of was stored. Sending happens later in a worker and never
+	// blocks the caller.
+	Notify(ctx context.Context, tx Tx, n Notice) error
+}
+
+// DestinationReader reads destinations and deliveries.
+type DestinationReader interface {
+	Destination(ctx context.Context, id string) (Destination, error)
+	Destinations(ctx context.Context, page Page) (List[Destination], error)
+	DestinationSecret(ctx context.Context, id string) (Sealed, error)
+	// SubscribedDestinations returns enabled destinations for a kind.
+	SubscribedDestinations(ctx context.Context, kind NoticeKind) ([]Destination, error)
+	// Deliveries lists the newest first. An empty id means all destinations.
+	Deliveries(ctx context.Context, destinationID string, page Page) (List[Delivery], error)
+	// DueDeliveries returns pending deliveries whose next attempt is due.
+	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]Delivery, error)
+}
+
+// DestinationWriter changes destinations and deliveries.
+type DestinationWriter interface {
+	// SaveDestination inserts or replaces by id. A nil secret keeps the
+	// stored one.
+	SaveDestination(ctx context.Context, d Destination, secret Sealed) error
+	DeleteDestination(ctx context.Context, id string) error
+	InsertDelivery(ctx context.Context, d Delivery) error
+	// UpdateDelivery stores State, Attempts, NextAttemptAt, LastError and
+	// DeliveredAt.
+	UpdateDelivery(ctx context.Context, d Delivery) error
+	// DeleteOldDeliveries removes ended deliveries made before t.
+	DeleteOldDeliveries(ctx context.Context, before time.Time) (int, error)
+}

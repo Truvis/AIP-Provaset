@@ -3,6 +3,7 @@
 | Path | What it shows |
 | --- | --- |
 | `vscan.yaml` | The reference configuration for `vscan run`, with every key explained and one target of each kind |
+| `console.yaml` | The reference configuration for `vscan console`, with every key explained. `vscan console init --dir <dir>` writes it with your paths |
 | `host-rootfs/` | Scan the Docker host by mounting its root filesystem read-only at `/host` and using the `rootfs:` target |
 | `ssh/` | Scan live hosts over SSH with a key file and a `known_hosts` file mounted read-only |
 | `detections/VSCAN-EXAMPLE-0001.json` | The worked example from `docs/AUTHORING.md`. Synthetic, and linted in CI |

@@ -15,11 +15,11 @@ These are imported by vscan code. `internal/deps/deps.go` blank-imports them so 
 | github.com/knqyf263/go-rpm-version | v0.0.0-20260811110310-1815e1f1b790 | MIT | RPM version comparison (`internal/vercmp`) |
 | github.com/knqyf263/go-apk-version | v0.0.0-20200609155635-041fdbb8563f | Apache-2.0 | Alpine version comparison (`internal/vercmp`) |
 | github.com/knqyf263/go-rpmdb | v0.1.1 | MIT | Reading the rpm database: bdb, ndb, sqlite (`internal/collect`) |
-| github.com/glebarez/go-sqlite | v1.23.0 | BSD-3-Clause | Pure Go `database/sql` driver named `sqlite`, needed by go-rpmdb for the sqlite rpm database |
+| github.com/glebarez/go-sqlite | v1.23.0 | BSD-3-Clause | Pure Go `database/sql` driver named `sqlite`: the database of the console (`internal/console/store`), and needed by go-rpmdb for the sqlite rpm database |
 | github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 | JSON Schema draft 2020-12 validation (`schema`) |
 | golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`) |
 | golang.org/x/text | v0.45.0 | BSD-3-Clause | Message printer for schema error text (`schema`) |
-| gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 (dual notice in LICENSE, plus NOTICE) | `vscan run` configuration file |
+| gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 (dual notice in LICENSE, plus NOTICE) | The configuration files of `vscan run` and `vscan console` |
 
 ## Go modules compiled in indirectly
 

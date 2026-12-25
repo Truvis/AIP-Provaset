@@ -1,0 +1,207 @@
+// Package store keeps the data of the console in one SQLite file. It is the
+// only package that writes SQL. It implements core.Store.
+//
+// How it is set up:
+//
+//   - Write-ahead log, so that readers never wait for the writer and see one
+//     snapshot per View.
+//   - One connection writes. Update takes the write lock when it begins, so
+//     two updates run one after the other and never fail halfway because of
+//     each other. A second process, for example "console backup", waits for
+//     the lock up to the busy timeout.
+//   - Every commit reaches the disk before Update returns (synchronous=FULL).
+//     A crash or a power cut loses the transaction in progress and nothing
+//     that was reported as done.
+//   - Foreign keys are on, tables are STRICT, and the connections of View are
+//     query_only.
+//
+// A time is stored in milliseconds. A caller that compares a time it read
+// with one it wrote must expect it to be cut to a millisecond.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "github.com/glebarez/go-sqlite" // the driver "sqlite"
+
+	"vscan/internal/console/core"
+)
+
+const (
+	// readers is the number of read connections.
+	readers = 4
+	// busyTimeout is how long a statement waits for another process.
+	busyTimeout = 10 * time.Second
+)
+
+// Options configures Open.
+type Options struct {
+	// Now is the clock that decides whether an accepted risk is in force. Nil
+	// means time.Now.
+	Now func() time.Time
+}
+
+// Store is an open database. It is safe for concurrent use.
+type Store struct {
+	path  string
+	now   func() time.Time
+	read  *sql.DB
+	write *sql.DB
+}
+
+var _ core.Store = (*Store)(nil)
+
+// Open opens the database file and brings its schema up to date. A missing
+// file is created, readable by its owner only. The directory must exist.
+//
+// It refuses a file that is no Provaset database (ErrForeign) and one that a
+// newer version of the program has written (ErrNewer), and changes neither.
+func Open(ctx context.Context, path string, opts Options) (*Store, error) {
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	// SQLite would create the file with the mode the umask leaves. The log
+	// files next to it get the mode of the database.
+	f, err := os.OpenFile(abs, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	s := &Store{path: abs, now: opts.Now}
+	if s.write, err = sql.Open("sqlite", dsn(abs, "immediate", "synchronous(FULL)")); err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	s.write.SetMaxOpenConns(1)
+	s.write.SetConnMaxIdleTime(0)
+	if err := s.prepare(ctx); err != nil {
+		s.write.Close()
+		return nil, err
+	}
+	if s.read, err = sql.Open("sqlite", dsn(abs, "deferred", "query_only(1)")); err != nil {
+		s.write.Close()
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	s.read.SetMaxOpenConns(readers)
+	s.read.SetMaxIdleConns(readers)
+	return s, nil
+}
+
+// dsn names the file and the settings of each connection. The path is
+// escaped, so no character in it can add a setting.
+func dsn(path, lock string, pragmas ...string) string {
+	q := url.Values{"_txlock": {lock}}
+	for _, p := range append([]string{
+		fmt.Sprintf("busy_timeout(%d)", busyTimeout.Milliseconds()),
+		"foreign_keys(1)",
+		"trusted_schema(0)",
+		"temp_store(MEMORY)", // the image has no writable temporary directory by default
+		"cache_size(-16000)", // 16 MB
+	}, pragmas...) {
+		q.Add("_pragma", p)
+	}
+	return "file:" + (&url.URL{Path: path}).EscapedPath() + "?" + q.Encode()
+}
+
+// Close closes the database. Nothing else may be running.
+func (s *Store) Close() error {
+	return errors.Join(s.read.Close(), s.write.Close())
+}
+
+// Ping runs a trivial query, for the health check.
+func (s *Store) Ping(ctx context.Context) error {
+	var n int
+	return s.read.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n)
+}
+
+// tx implements core.Tx on one transaction. View hands it out as a
+// core.Reader on a connection that cannot write.
+type tx struct {
+	db  *sql.Tx
+	now time.Time
+}
+
+var _ core.Tx = (*tx)(nil)
+
+// View runs f on one snapshot of the database.
+func (s *Store) View(ctx context.Context, f func(core.Reader) error) error {
+	t, err := s.read.BeginTx(ctx, nil)
+	if err != nil {
+		return translate(err)
+	}
+	defer t.Rollback()
+	return translate(f(&tx{db: t, now: s.now()}))
+}
+
+// Update runs f in a write transaction and commits when it returns nil.
+func (s *Store) Update(ctx context.Context, f func(core.Tx) error) error {
+	t, err := s.write.BeginTx(ctx, nil)
+	if err != nil {
+		return translate(err)
+	}
+	defer t.Rollback() // does nothing after Commit, and runs after a panic
+	if err := f(&tx{db: t, now: s.now()}); err != nil {
+		return translate(err)
+	}
+	return translate(t.Commit())
+}
+
+// Backup writes a consistent copy of the database file path to a new file,
+// while the console may be running. The copy is readable by its owner only. An
+// existing file is never replaced, and nothing is left behind after an error.
+//
+// It changes nothing in the database, not even its schema: a backup made with
+// a newer program before an upgrade can still be used by the old one. The copy
+// holds the encrypted secrets and not the master key.
+func Backup(ctx context.Context, path, dest string) (err error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	if fi, err := os.Stat(abs); err != nil {
+		return fmt.Errorf("store: there is no database to back up: %w", err)
+	} else if !fi.Mode().IsRegular() {
+		return fmt.Errorf("store: %s is not a file", abs)
+	}
+	db, err := sql.Open("sqlite", dsn(abs, "deferred"))
+	if err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	defer db.Close()
+	if err := checkOwner(ctx, db, false); err != nil {
+		return fmt.Errorf("store: %s: %w", abs, err)
+	}
+	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("store: %s exists already and is not replaced", dest)
+	}
+	if err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(dest)
+		}
+	}()
+	// SQLite accepts an existing target when it is empty.
+	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
+		return fmt.Errorf("store: backup: %w", err)
+	}
+	return f.Sync()
+}

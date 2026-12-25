@@ -1,0 +1,143 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+
+	"vscan/internal/console/core"
+	"vscan/internal/model"
+)
+
+var (
+	ctx  = context.Background()
+	now  = time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	anna = core.Actor{Kind: core.KindUser, ID: "anna-id", Name: "anna"}
+)
+
+// clock is a time that a test moves.
+type clock struct{ t time.Time }
+
+func (c *clock) now() time.Time { return c.t }
+
+func newStore(t testing.TB) (*Store, *clock) {
+	t.Helper()
+	c := &clock{now}
+	return openAt(t, filepath.Join(t.TempDir(), "console.db"), c), c
+}
+
+func openAt(t testing.TB, path string, c *clock) *Store {
+	t.Helper()
+	s, err := Open(ctx, path, Options{Now: c.now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// update and view run one transaction and fail the test on an error.
+func update(t testing.TB, s *Store, f func(tx core.Tx) error) {
+	t.Helper()
+	if err := s.Update(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func view(t testing.TB, s *Store, f func(r core.Reader) error) {
+	t.Helper()
+	if err := s.View(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// get runs one query.
+func get[T any](t testing.TB, s *Store, f func(r core.Reader) (T, error)) T {
+	t.Helper()
+	var out T
+	view(t, s, func(r core.Reader) (err error) { out, err = f(r); return err })
+	return out
+}
+
+// wantCode checks the code of an error.
+func wantCode(t testing.TB, err error, code core.Code) {
+	t.Helper()
+	var e *core.Error
+	if !errors.As(err, &e) || e.Code != code {
+		t.Fatalf("got error %v, want code %s", err, code)
+	}
+	if e.Message == "" {
+		t.Errorf("error %v has no message for the user", err)
+	}
+}
+
+func same(t testing.TB, what string, got, want any) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s:\ngot  %+v\nwant %+v", what, got, want)
+	}
+}
+
+// pages reads a list page by page and checks that no page is too long.
+func pages[T any](t testing.TB, s *Store, limit int, f func(r core.Reader, p core.Page) (core.List[T], error)) []T {
+	t.Helper()
+	var out []T
+	page := core.Page{Limit: limit}
+	for range 10_000 {
+		list := get(t, s, func(r core.Reader) (core.List[T], error) { return f(r, page) })
+		if len(list.Items) > limit {
+			t.Fatalf("a page of %d has %d rows", limit, len(list.Items))
+		}
+		if list.Next != "" && len(list.Items) != limit {
+			t.Fatalf("a page with %d of %d rows says there are more", len(list.Items), limit)
+		}
+		out = append(out, list.Items...)
+		if list.Next == "" {
+			return out
+		}
+		page.Cursor = list.Next
+	}
+	t.Fatal("the list does not end")
+	return nil
+}
+
+func addMachine(t testing.TB, s *Store, name string, tags ...string) core.Machine {
+	t.Helper()
+	m := core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessSSH, Target: "ssh://provaset@" + name + ":22", Tags: tags,
+		Enabled: true, HostKey: core.HostKeyNone, CreatedBy: anna, CreatedAt: now}
+	if m.Tags == nil {
+		m.Tags = []string{}
+	}
+	update(t, s, func(tx core.Tx) error { return tx.InsertMachine(ctx, m) })
+	return m
+}
+
+func newFinding(m core.Machine, detection string, v model.Verdict, p model.Level) core.Finding {
+	return core.Finding{ID: core.NewID(), Machine: m.Ref(), DetectionID: detection, Title: "Title of " + detection, State: core.FindingOpen, Status: core.FindingOpen,
+		Verdict: v, Basis: model.BasisConditionMet, Severity: p, Priority: p, Tier: model.TierT3, Package: "openssh-server",
+		InstalledVersion: "1.0", FixedVersion: "1.5", FirstSeenAt: now, LastSeenAt: now}
+}
+
+func save(t testing.TB, s *Store, fs ...core.Finding) {
+	t.Helper()
+	var changes []core.FindingChange
+	for _, f := range fs {
+		changes = append(changes, core.FindingChange{Finding: f, New: true, Result: &model.Finding{ID: f.DetectionID, Title: f.Title},
+			Events: []core.FindingEvent{{FindingID: f.ID, At: f.FirstSeenAt, Kind: core.EventOpened, After: f.Snapshot()}}})
+	}
+	update(t, s, func(tx core.Tx) error { return tx.SaveFindings(ctx, changes) })
+}
+
+func addScan(t testing.TB, s *Store, created time.Time, machines ...core.Machine) core.Scan {
+	t.Helper()
+	scan := core.Scan{ID: core.NewID(), Trigger: core.TriggerManual, RequestedBy: anna, State: core.ScanQueued, Machines: len(machines), CreatedAt: created}
+	var targets []core.ScanTarget
+	for i, m := range machines {
+		targets = append(targets, core.ScanTarget{ScanID: scan.ID, Position: i, Machine: m.Ref(), Target: m.Target, State: core.TargetQueued})
+	}
+	update(t, s, func(tx core.Tx) error { return tx.InsertScan(ctx, scan, targets) })
+	return scan
+}
