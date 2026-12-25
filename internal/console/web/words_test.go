@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/url"
 	"regexp"
 	"slices"
@@ -244,6 +245,35 @@ func TestAScanHasAName(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	m := regexp.MustCompile(`href="(/findings/[a-z2-7]{26})[?"]`).FindStringSubmatch(v.get("/findings?group=none").Body)
 	v.get(m[1]).has(t, 200, "Checked, no changeNightly scan")
+}
+
+// An exception does not change a verdict, so "none is known to be exposed" is
+// wrong where the exposed ones are accepted.
+func TestAnswerAboutACVE(t *testing.T) {
+	for want, tt := range map[string]struct {
+		n                 map[model.Verdict]int
+		accepted, covered int
+	}{
+		"Yes, CVE-1 is on your machines. 300 of 500 are exposed.":                        {map[model.Verdict]int{model.VerdictExposed: 300}, 2, 2},
+		"Yes, CVE-1 is on your machines. 1 of 500 is exposed by version.":                {map[model.Verdict]int{core.ExposedByVersion: 1}, 0, 0},
+		"Yes, CVE-1 is on your machines. The one that is exposed is under an exception.": {map[model.Verdict]int{model.VerdictVersionUnknown: 1}, 1, 1},
+		"Yes, CVE-1 is on your machines. All 2 that are exposed are under an exception.": {nil, 3, 2},
+		"CVE-1 was found on your machines, and none of them is known to be exposed.":     {map[model.Verdict]int{model.VerdictAffectedNotExposed: 1}, 1, 0},
+	} {
+		if _, lead, text := cveWords("CVE-1", tt.n, tt.accepted, tt.covered, core.DataState{Machines: 500}); lead != want || tt.accepted > 0 && !strings.Contains(text, "under an exception") {
+			t.Errorf("%q, want %q. Then %q", lead, want, text)
+		}
+	}
+	// The numbers are those of all machines, and not of one page.
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	v.s.opts.Services.Findings = manyFindingsOfOne{v.s.opts.Services.Findings}
+	v.get("/search?q=CVE-2024-6387").has(t, 200, "433 of 500 are exposed.")
+}
+
+type manyFindingsOfOne struct{ core.Findings }
+
+func (manyFindingsOfOne) Count(context.Context, core.Principal, core.FindingFilter) ([]core.FindingCount, error) {
+	return []core.FindingCount{{Status: core.FindingOpen, Verdict: model.VerdictExposed, Priority: model.LevelHigh, N: 400}, {Status: core.FindingOpen, Verdict: model.VerdictExposed, Priority: model.LevelLow, N: 33}}, nil
 }
 
 func TestTitlesKeepTheDotsOfACut(t *testing.T) {

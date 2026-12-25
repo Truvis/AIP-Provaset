@@ -561,11 +561,16 @@ func (b *builder) notCheckedTail() string {
 }
 
 // versionTail says that flaws can be missing because the version data does not
-// cover a checked machine, "" when it covers all.
+// cover a checked machine, and that an update is no end while the old program
+// runs. "" when there is nothing of both.
 func (b *builder) versionTail() string {
 	m := b.doc.Machines
+	restart := ""
+	if m.Restart > 0 {
+		restart = "On " + count(m.Restart, "machine") + " a program runs since before its update, so the old code is still there."
+	}
 	if m.VersionGaps == 0 {
-		return ""
+		return restart
 	}
 	var why []string
 	if m.NoVersionData > 0 {
@@ -578,7 +583,7 @@ func (b *builder) versionTail() string {
 	if len(why) > 0 {
 		out += ": " + strings.Join(why, ", ")
 	}
-	return out + ". Flaws can be missing there."
+	return strings.TrimSpace(out + ". Flaws can be missing there. " + restart)
 }
 
 func (b *builder) versionTailAfter() string {

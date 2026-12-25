@@ -288,13 +288,14 @@ var digits = regexp.MustCompile(`[0-9]+`)
 // its releases. Other vendors write the release too: 2.14.2-1+ubuntu22.04 is a
 // package of Icinga. Ubuntu keeps to a form per package. When none of its
 // versions is known, its convention counts, and so it does for a version of the
-// software that the release has.
-func (w World) marksItself(v, release string) bool {
+// software that the release has. Kernels for an older release have a convention of
+// their own: 6.8.0-40.40~22.04.3.
+func (w World) marksItself(source, v, release string) bool {
 	form := markForm(v)
 	if w.has(func(k string) bool { return markForm(k) == form }) {
 		return true
 	}
-	if !convention.MatchString(form) {
+	if !convention.MatchString(form) && !(form == "~" && kernels.IsSource(model.EcosystemDeb, source)) {
 		return false
 	}
 	var published []string
@@ -319,11 +320,31 @@ func leftOver(p Package, here Claim, others []Claim) int {
 	return slices.IndexFunc(others, func(c Claim) bool { return olderHas(p, here.Release, c.Release) })
 }
 
-// olderHas reports whether an older release has published a build and the release
-// itself, whose versions are known, has not.
+// olderHas reports whether a build is from an older release: that one has it, and
+// the release itself, whose versions are known, has a later one. Debian shows it
+// by the version, with or without the mark of an update. Alpine names the last
+// version alone, so there the upstream series tells.
 func olderHas(p Package, here, other Release) bool {
-	v := rebuilt.ReplaceAllString(p.Version, "")
-	return p.Ecosystem == model.EcosystemDeb && Later(here.Name, other.Name) && len(here.Versions) > 0 && slices.Contains(other.Versions, v) && !slices.Contains(here.Versions, v)
+	if !Later(here.Name, other.Name) || len(here.Versions) == 0 {
+		return false
+	}
+	var same func(string) bool
+	switch p.Ecosystem {
+	case model.EcosystemDeb:
+		v := rebuilt.ReplaceAllString(p.Version, "")
+		// 6.8.2-1+deb12u1 is an update of 6.8.2-1 in Debian 12. 2.4.68-1~deb12u1 is
+		// a build of a version that a newer release has.
+		same = func(k string) bool { return k == v || strings.HasPrefix(k, v+"+deb") }
+	case model.EcosystemAPK:
+		n := upstreamNumbers(p.Ecosystem, p.Version)
+		same = func(k string) bool {
+			o := upstreamNumbers(p.Ecosystem, k)
+			return slices.Equal(n, o) || len(n) > 2 && len(o) == len(n) && compareSeries(n, o, len(n)) == 0
+		}
+	default:
+		return false
+	}
+	return slices.ContainsFunc(other.Versions, same) && !slices.ContainsFunc(here.Versions, same)
 }
 
 // hint returns the first claim that the development line has the fix of a flaw in
@@ -342,6 +363,22 @@ func (w World) hint(p Package, claims []Claim) *Claim {
 
 func (w World) hinted(here Claim, c *Claim) string {
 	return fmt.Sprintf(". %s has no fix, and the first version with one in %s is %s, which is older than this build", Title(w.Distro, here.Release.Name), Title(w.Distro, c.Release.Name), c.Bound)
+}
+
+// otherKernel recognises a kernel that the release does not have, by its upstream
+// series. A release keeps the series that it came with. The rows of a newer release can decide about
+// a kernel of Debian or Ubuntu. One for Enterprise Linux in another series is from
+// nobody whose rows are here.
+func (w World) otherKernel(p Package, r Release) (Origin, bool) {
+	have, want := series(p.Version), kernels.Series(w.Distro, r.Name, p.Source)
+	if want == "" || have == "" || have == want {
+		return Origin{}, false
+	}
+	o := Origin{Kind: Elsewhere, Why: fmt.Sprintf("is a kernel of the series %s, and %s has %s", have, Title(w.Distro, r.Name), want)}
+	if p.Ecosystem == model.EcosystemRPM {
+		o.Kind, o.Vendor = Foreign, true
+	}
+	return o, true
 }
 
 // isKernel reports whether a package is a kernel, whose versions follow rules of

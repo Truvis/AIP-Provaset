@@ -22,7 +22,7 @@ var (
 		"work: none, in_progress or reported_fixed. Repeat it for several",
 		"detection: the id of a detection, for example a CVE",
 		"fix: the key of a group of /fixes",
-		"fix_kind: update, subscription, setting, release, no_fix, other_build or unknown. Repeat it for several",
+		"fix_kind: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several",
 		"exception: accepted_risk or false_alarm. Repeat it for several",
 		"platform: the release that the update is for, such as debian 12. Repeat it for several",
 		"origin: detection, or feed for what only the version data has",

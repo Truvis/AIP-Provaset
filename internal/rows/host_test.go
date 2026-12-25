@@ -754,3 +754,55 @@ func TestPackageFromALaterMinorRelease(t *testing.T) {
 		t.Run(c.release+" "+c.installed, func(t *testing.T) { expect(t, r, c.affected, clean, "") })
 	}
 }
+
+// Kernels that the rows of the release say nothing about. One line per kernel
+// says so, and none of its CVEs counts as affected or as not affected.
+func TestKernelsOfAnotherOrigin(t *testing.T) {
+	d := data(nil,
+		published(t, "debian", "12", "latest", `{"package":"linux","published":["6.1.176-1"],"fixed":{"6.1.90-1":["2099-0001"]},"unfixed":["2099-0002"],"not_affected":["2099-0003"]}`,
+			`{"package":"linux-6.12","published":["6.12.122-1~deb12u1"],"fixed":{"6.12.90-1~deb12u1":["2099-0001"]},"unfixed":["2099-0004"]}`),
+		published(t, "debian", "13", "latest", `{"package":"linux","published":["6.12.57-1"],"fixed":{"6.12.41-1":["2099-0001"]},"unfixed":["2099-0002"]}`),
+		published(t, "ubuntu", "22.04", "all", `{"package":"linux","published":["5.15.0-25.25","5.15.0-97.107"],"fixed":{"5.15.0-60.66":["2099-0001"]},"unfixed":["2099-0002"]}`),
+		parseRows(t, "rhel", "9", `{"package":"kernel","fixed":{"0:5.14.0-503.11.1.el9_5":["2099-0001"]},"unfixed":["2099-0002"]}`))
+	from := func(vendor string, p model.PkgFact) model.PkgFact { p.Vendor = vendor; return p }
+	for _, c := range []struct {
+		name, distro, release, image string
+		fact                         model.PkgFact
+		affected, clean, why         string
+	}{
+		{"Raspberry Pi OS", "debian", "12", "linux-image-6.12.25+rpt-rpi-v8", pkg("1:6.12.25-1+rpt1", "linux", ""), "", "", "has the epoch 1"},
+		{"Proxmox", "debian", "12", "proxmox-kernel-6.8.12-9-pve-signed", pkg("6.8.12-9", "proxmox-kernel-signed-6.8", ""), "", "", "the feed of the release has no rows for the kernel proxmox-kernel-signed-6.8"},
+		{"a plain kernel of Ubuntu", "ubuntu", "22.04", "linux-image-unsigned-5.15.60-051560-generic", pkg("5.15.60-051560.202208110735", "linux", ""), "", "", "is a plain kernel that Ubuntu builds for tests"},
+		{"the Kmods group", "rhel", "9.6", "kernel-core", from("CentOS Kmods SIG", pkg("0:6.12.20-1.el9", "kernel", "")), "", "", "was built by CentOS Kmods SIG"},
+		{"the same without a vendor", "rhel", "9.6", "kernel-core", pkg("0:6.12.20-1.el9", "kernel", ""), "", "", "is a kernel of the series 6.12"},
+		{"the one of Debian 13 on 12 is judged by its rows", "debian", "12", "linux-image-6.12.38-amd64", pkg("6.12.38-1", "linux-signed-amd64", "6.12.38+1"), "2099-0001 2099-0002", "", "is newer than 6.1.176-1"},
+		{"the second one of Debian 12", "debian", "12", "linux-image-6.12.57+deb12-amd64", pkg("6.12.57-1~deb12u1", "linux-signed-6.12-amd64", "6.12.57+1~deb12u1"), "2099-0001 2099-0004", "", ""},
+		{"and with a fix", "debian", "12", "linux-image-6.12.95+deb12-amd64", pkg("6.12.95-1~deb12u1", "linux-signed-6.12-amd64", "6.12.95+1~deb12u1"), "2099-0004", "2099-0001", ""},
+	} {
+		r := d.Host(hostFacts(c.distro, c.release, map[string]model.PkgFact{c.image: c.fact}))
+		if got := strings.Join(shown(r, Affected), " "); got != c.affected {
+			t.Errorf("%s: affected %q", c.name, got)
+		}
+		if got := strings.Join(shown(r, NotAffected), " "); got != c.clean {
+			t.Errorf("%s: not affected %q", c.name, got)
+		}
+		said := ""
+		for _, n := range r.NotChecked {
+			said += n.Package + ": " + n.Reason + "\n"
+		}
+		if c.why == "" && said != "" || !strings.Contains(said, c.why) || c.affected == "" && len(r.NotChecked) != 1 {
+			t.Errorf("%s: not checked %q", c.name, said)
+		}
+	}
+}
+
+// shown returns the CVEs that have a state on a host.
+func shown(r *HostResult, s State) []string {
+	var out []string
+	for _, id := range []string{"2099-0001", "2099-0002", "2099-0003", "2099-0004"} {
+		if r.State("CVE-"+id, nil) == s {
+			out = append(out, id)
+		}
+	}
+	return out
+}

@@ -208,9 +208,9 @@ func walked(t *testing.T, n int) *client {
 // empty are fields of a page with nothing in them.
 var empty = regexp.MustCompile(`(?s)<(dd|dt|td|h1|h2|h3|li|b|summary|label|option|a|button|figcaption|caption)(?: [^>]*)?>\s*</`)
 
-// choices are lists of values behind a text field. A value is all that they
-// have.
-var choices = regexp.MustCompile(`(?s)<datalist.*?</datalist>`)
+// choices are lists of values behind a text field, which have a value and
+// nothing else, and the patterns that the script fills.
+var choices = regexp.MustCompile(`(?s)<datalist.*?</datalist>|<template.*?</template>`)
 
 // loose are the seams of a sentence that had a value to fill in and got none.
 // Tags are gone without a trace before it looks, so that a full stop behind a
@@ -222,7 +222,21 @@ var tags = regexp.MustCompile(`(?s)<svg.*?</svg>|<[^>]*>`)
 var links = regexp.MustCompile(`<a [^>]*href="([^"]+)"`)
 
 func walk(t *testing.T, n int) {
-	c := walked(t, n)
+	crawl(t, walked(t, n), n)
+}
+
+// TestWalkOfHistory opens the pages on a database with months behind it, which
+// TestPageTimes of the store has filled: the trend, the closed findings and the
+// lists with more than one page.
+func TestWalkOfHistory(t *testing.T) {
+	from := os.Getenv(timingVariable)
+	if from == "" {
+		t.Skipf("set %s to a database that the store test has filled", timingVariable)
+	}
+	crawl(t, onCopyOf(t, from), 0)
+}
+
+func crawl(t *testing.T, c *client, n int) {
 	keep := os.Getenv(walkDir)
 	queue, seen := []string{"/", "/access", "/host-keys", "/search?q=openssl", "/search?q=CVE-2024-6387", "/findings/closed", "/settings/due-dates", "/settings/reports", "/account", "/machines/import", "/reports/new", "/reports/brands", "/reauth", "/fixes/save-filter?owner=Web", "/findings?group=update", "/findings?group=none", "/findings?group=machine"}, map[string]bool{}
 	visited := map[string]int{} // pages of a route
@@ -301,6 +315,19 @@ func walk(t *testing.T, n int) {
 		// What a closed finding was compared with, and under which content.
 		closed := text(c.want("/api/v1/findings?state=resolved"), "items.0.id")
 		c.page("/findings/"+closed, "Resolved", "Content 1 2", "3.0.99-1~deb12u9")
+	}
+	if n > 0 {
+		// The pages while a scan runs.
+		id := text(c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 201), "id")
+		for _, path := range []string{"/scans/" + id, "/", "/scans", "/machines", "/access", "/findings", "/fixes", "/scans/" + id} {
+			a := c.page(path)
+			if m := empty.FindString(choices.ReplaceAllString(string(a.body), "")); m != "" && !strings.Contains(m, "aria-live") && !strings.Contains(m, "c-pick") {
+				t.Errorf("%s has an empty field while a scan runs: %s", path, m)
+			}
+			if p := c.want("/api/v1/scans/" + id + "/progress"); len(text(p, "marks")) != n+3 || at(p, "total") != float64(n+3) {
+				t.Errorf("the progress: %v", p)
+			}
+		}
 	}
 	// Every page of the route table was open, except those that need a state
 	// that this estate does not have.

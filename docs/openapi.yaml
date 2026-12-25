@@ -1008,7 +1008,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, release, no_fix, other_build or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1264,7 +1264,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, release, no_fix, other_build or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1531,7 +1531,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, release, no_fix, other_build or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1757,7 +1757,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, release, no_fix, other_build or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -5835,9 +5835,11 @@ components:
             - update
             - setting
             - subscription
+            - restart
             - release
             - no_fix
             - other_build
+            - disputed
             - unknown
         ecosystem:
           type: string
@@ -5868,9 +5870,11 @@ components:
             - update
             - setting
             - subscription
+            - restart
             - release
             - no_fix
             - other_build
+            - disputed
             - unknown
         ecosystem:
           type: string

@@ -14,6 +14,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/content"
+	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/rows"
 	"provaset/internal/scan"
@@ -74,6 +75,8 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 	}
 	one := contentSet(1)
 	one.Detections = []*model.Detection{det}
+	both := versionData(t, 1, "a", `{"package":"openssh","fixed":{"1:9.2p1-2+deb12u9":["2024-6387"]}}`)
+	both.Detections = one.Detections
 	feed := versionData(t, 1, "a", `{"package":"curl","undetermined":["2099-0002"]}`, `{"package":"vim","fixed":{"9-2":["2099-0001"]}}`)
 	for name, tt := range map[string]struct {
 		set    *content.Set
@@ -86,6 +89,7 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 		"a build of somebody else":      {one, debian12, "openssh-server/openssh 1:9.7p1-2+example1", core.FixBuild, core.UnfixedBuild},
 		"a feed, and another builder":   {feed, debian12, "vim 9-3+example1", core.FixBuild, core.UnfixedBuild},
 		"a feed that has no answer yet": {feed, debian12, "curl 7-1", core.FixUnknown, core.UnfixedUndecided},
+		"two sources that disagree":     {both, debian12, "openssh-server/openssh 1:9.2p1-2+deb12u5", core.FixDisputed, core.UnfixedDisputed},
 		"an update":                     {feed, debian12, "vim 9-1", core.FixUpdate, ""},
 	} {
 		r := report(tt.set, tt.system, tt.pkg)
@@ -99,6 +103,17 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 		if fix.Kind != tt.want || why != tt.why {
 			t.Errorf("%s: %s, %q, for %s %q", name, fix.Kind, why, f.Verdict, f.Notes)
 		}
+	}
+
+	// The update is there, and what runs is from before it.
+	yes := true
+	f, err := eval.EvaluateContext(bg, det, &model.Facts{OS: &model.OSFact{ID: "debian", VersionID: "12"},
+		Pkg:       map[string]model.PkgFact{"openssh-server": {Version: "1:9.2p1-2+deb12u9", Manager: model.ManagerDpkg, Source: "openssh"}},
+		Unit:      map[string]model.UnitFact{"ssh.service": {Enabled: &yes, Active: &yes}},
+		Instances: map[string][]model.Instance{"sshd": {{Start: model.StartSystemd, Name: "ssh.service", Enabled: &yes, Running: &yes, Exe: "/usr/sbin/sshd", Replaced: &yes}}}}, eval.Options{})
+	no(t, err)
+	if fix := core.FixOf(f, false); f.Verdict != model.VerdictVersionUnknown || fix.Kind != core.FixRestart {
+		t.Errorf("an old program: %s, for %s %q", fix.Kind, f.Verdict, f.Notes)
 	}
 }
 

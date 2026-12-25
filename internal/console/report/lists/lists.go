@@ -333,7 +333,7 @@ func coverageRow(d *frozen.Document, i int) map[string]any {
 }
 
 var machineColumns = []string{"machine_id", "machine", "address", "access_kind", "platform", "tags", "owner", "importance", "state", "last_scan_at", "last_good_scan_at", "reason", "access_level", "facts_not_read", "facts_lost",
-	"access_since", "detections_evaluated", "detections_failed", "detections_not_run", "added_at", "open_findings", "version_data", "end_of_support", "version_gap"}
+	"access_since", "detections_evaluated", "detections_failed", "detections_not_run", "added_at", "open_findings", "version_data", "end_of_support", "version_gap", "waits_for_restart"}
 
 func machineCells(m frozen.Machine) []any {
 	var ran, failed, not any
@@ -341,7 +341,7 @@ func machineCells(m frozen.Machine) []any {
 		ran, failed, not = m.Checks.Evaluated, m.Checks.Failed, m.Checks.NotRun
 	}
 	return []any{m.ID, m.Name, m.Address, string(m.Kind), m.OS, strings.Join(m.Tags, ", "), m.Owner, string(m.Importance), string(m.State), m.LastScan, m.LastGood, m.Reason, string(m.Access), strings.Join(m.Unknown, ", "),
-		strings.Join(m.Lost, ", "), m.Since, ran, failed, not, m.AddedAt, m.Open, string(m.VersionState), m.EndOfSupport, m.VersionGap}
+		strings.Join(m.Lost, ", "), m.Since, ran, failed, not, m.AddedAt, m.Open, string(m.VersionState), m.EndOfSupport, m.VersionGap, m.Restart}
 }
 
 // Readme says what the files of an evidence pack are and what they cannot

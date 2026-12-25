@@ -177,16 +177,25 @@ func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnsw
 	if out.Title == "" { // the detection left the content, and its findings are there
 		out.Title = list.Items[0].Title
 	}
+	// The list has a page of them, the numbers all.
+	counts, err := services.Findings.Count(ctx, p, f)
+	if err != nil {
+		return nil, err
+	}
 	numbers := map[model.Verdict]int{}
-	accepted := 0
-	for _, x := range list.Items {
-		if x.Status == core.FindingOpen {
-			numbers[x.Shown()]++
-		} else {
-			accepted++
+	accepted, covered := 0, 0
+	for _, x := range counts {
+		switch {
+		case x.Status == core.FindingOpen:
+			numbers[x.Verdict] += x.N
+		default:
+			accepted += x.N
+			if x.Verdict == model.VerdictExposed || x.Verdict == core.ExposedByVersion {
+				covered += x.N
+			}
 		}
 	}
-	out.Shown, out.Lead, out.Text = cveWords(id, numbers, accepted, state)
+	out.Shown, out.Lead, out.Text = cveWords(id, numbers, accepted, covered, state)
 	out.Text = core.Visible(strings.TrimSuffix(out.Title, "."), 300) + ". " + out.Text + more
 	sortForWork(list.Items)
 	for _, x := range list.Items[:min(len(list.Items), searchCVE)] {
@@ -218,7 +227,9 @@ func (s *Server) searchCVE(ctx context.Context, r *Request, id string) (*cveAnsw
 }
 
 // cveWords is the answer in words: the mark, the first sentence and the rest.
-func cveWords(id string, n map[model.Verdict]int, accepted int, state core.DataState) (shown, lead, text string) {
+// accepted are the findings under an exception, covered those of them that are
+// exposed: an exception does not change a verdict.
+func cveWords(id string, n map[model.Verdict]int, accepted, covered int, state core.DataState) (shown, lead, text string) {
 	of := " of " + num(state.Machines)
 	switch exposed, versions := n[model.VerdictExposed], n[core.ExposedByVersion]; {
 	case exposed > 0:
@@ -227,6 +238,8 @@ func cveWords(id string, n map[model.Verdict]int, accepted int, state core.DataS
 	case versions > 0:
 		shown, lead = string(core.ExposedByVersion), "Yes, "+id+" is on your machines. "+num(versions)+of+plural(versions, " is exposed by version.", " are exposed by version.")
 		n[core.ExposedByVersion] = 0
+	case covered > 0:
+		shown, lead = "", "Yes, "+id+" is on your machines. "+plural(covered, "The one that is exposed is under an exception.", "All %s that are exposed are under an exception.")
 	default:
 		shown, lead = string(model.VerdictAffectedExposureUnknown), id+" was found on your machines, and none of them is known to be exposed."
 	}

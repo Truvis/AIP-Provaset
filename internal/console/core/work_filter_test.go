@@ -3,6 +3,7 @@ package core
 import (
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
 	"provaset/internal/model"
@@ -48,6 +49,21 @@ func TestExceptionAndDetectionFilters(t *testing.T) {
 	}
 }
 
+// Each reason has words of its own, and "no vendor data" is said only of missing
+// data.
+func TestWordsOfUnknown(t *testing.T) {
+	seen := map[UnknownWords]Fix{}
+	for _, f := range []Fix{{Kind: FixUnknown}, {Kind: FixUnknown, Package: "openssl"}, {Kind: FixBuild}, {Kind: FixRestart}, {Kind: FixDisputed}} {
+		w := WordsOfUnknown(f)
+		if other, twice := seen[w]; twice || w.State == "" || w.Text == "" || w.Lead == "" || w.Do == "" {
+			t.Errorf("%+v and %+v: %+v", f, other, w)
+		}
+		if seen[w] = f; strings.Contains(w.Text+w.Lead, "No vendor data") != (f == Fix{Kind: FixUnknown}) {
+			t.Errorf("%+v: %+v", f, w)
+		}
+	}
+}
+
 func TestWhyUnfixed(t *testing.T) {
 	for _, tc := range []struct {
 		f    Finding
@@ -58,6 +74,8 @@ func TestWhyUnfixed(t *testing.T) {
 		{Finding{Fix: Fix{Kind: FixUnknown}, Verdict: model.VerdictPotential}, UnfixedBanner},
 		{Finding{Fix: Fix{Kind: FixUnknown, Package: "openssl"}, Verdict: model.VerdictVersionUnknown}, UnfixedUndecided},
 		{Finding{Fix: Fix{Kind: FixBuild}, Verdict: model.VerdictVersionUnknown}, UnfixedBuild},
+		{Finding{Fix: Fix{Kind: FixRestart}, Verdict: model.VerdictVersionUnknown}, UnfixedRestart},
+		{Finding{Fix: Fix{Kind: FixDisputed}, Verdict: model.VerdictVersionUnknown}, UnfixedDisputed},
 		{Finding{Fix: Fix{Kind: FixRelease}, Verdict: model.VerdictExposed}, UnfixedRelease},
 		{Finding{Fix: Fix{Kind: FixNone}, Verdict: model.VerdictExposed}, UnfixedNoFix},
 		{Finding{Fix: Fix{Kind: FixSetting}, Verdict: model.VerdictExposed}, UnfixedSetting},

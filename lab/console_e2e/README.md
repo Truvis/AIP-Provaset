@@ -11,7 +11,7 @@
 | Access check | Packages and system are read, no finding is made |
 | Scan | Exposed with the right versions, the chain of checks with values and sources, the fix, the overview, an export that states its number of rows |
 | Version data | With `-release` only. The page of the content names feeds, licences and the approval. A Debian of June 2024 has hundreds of findings by version, counted apart from the exposed one, each with who approved its batch. The update of OpenSSL names its installed packages |
-| Repair | The true Debian update is installed with `dpkg`. "Check again" resolves the finding, on this machine only. With `-release`, OpenSSL 3.0.13 ends exactly the findings that name it |
+| Repair | The true Debian update is installed with `dpkg`. The old sshd still runs, so the finding stays open and the pages ask for a restart. After it "Check again" resolves the finding, on this machine only. With `-release`, OpenSSL 3.0.13 ends exactly the findings that name it |
 | Stop | The finding stays open with its old date, the machine and the access page say why |
 | Another host key | No login, a message, both fingerprints. An operator's way does not work, an admin has to give a reason |
 | Exception | Needs a reason, takes the finding off the open list, survives a scan, and gives it back |

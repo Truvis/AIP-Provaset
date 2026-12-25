@@ -44,6 +44,11 @@ func TestKernelPackageOnDpkg(t *testing.T) {
 		{"the installed build runs", "6.1.0-50-amd64", unameDebian,
 			[]string{"linux-image-6.1.0-50-amd64=6.1.176-1", "linux-image-amd64=6.1.176-1"},
 			"linux-image-6.1.0-50-amd64", "6.1.176-1", "false"},
+		// The text of Proxmox was not read from a machine. When it is another one, the
+		// package is known and the build is not.
+		{"Proxmox", "6.8.12-9-pve", "#1 SMP PREEMPT_DYNAMIC PMX 6.8.12-9 (2025-03-16T19:18Z)",
+			[]string{"proxmox-kernel-6.8.12-9-pve-signed=6.8.12-9", "proxmox-kernel-6.8=6.8.12-9"}, "proxmox-kernel-6.8.12-9-pve-signed", "6.8.12-9", "false"},
+		{"an older Proxmox", "5.15.158-2-pve", "something else", []string{"pve-kernel-5.15.158-2-pve=5.15.158-2"}, "pve-kernel-5.15.158-2-pve", "", "unknown"},
 		{"a newer release waits for a restart", "6.1.0-50-amd64", unameDebian,
 			[]string{"linux-image-6.1.0-50-amd64=6.1.176-1", "linux-image-6.1.0-51-amd64=6.1.180-1"},
 			"linux-image-6.1.0-50-amd64", "6.1.176-1", "true"},

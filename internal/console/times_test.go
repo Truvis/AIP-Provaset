@@ -29,26 +29,7 @@ func TestTimesOfThePages(t *testing.T) {
 	if from == "" {
 		t.Skipf("set %s to a database that the store test has filled", timingVariable)
 	}
-	_, cfg := environment(t)
-	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	src, err := os.Open(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer src.Close()
-	dst, err := os.OpenFile(cfg.DatabaseFile(), os.O_WRONLY|os.O_CREATE, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.Copy(dst, src); err != nil {
-		t.Fatal(err)
-	}
-	dst.Close()
-	r := runWithin(t, cfg, nil, patient)
-	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
-	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	c := onCopyOf(t, from)
 
 	fix := text(c.want("/api/v1/fixes"), "items.0.key")
 	finding := text(c.want("/api/v1/findings?state=open"), "items.0.id")
@@ -101,4 +82,30 @@ func TestTimesOfThePages(t *testing.T) {
 		}
 	}
 	t.Logf("%s", table.String())
+}
+
+// onCopyOf starts a console on a copy of a database and signs somebody in.
+func onCopyOf(t *testing.T, from string) *client {
+	t.Helper()
+	_, cfg := environment(t)
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.Open(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(cfg.DatabaseFile(), os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		t.Fatal(err)
+	}
+	dst.Close()
+	r := runWithin(t, cfg, nil, patient)
+	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	return c
 }

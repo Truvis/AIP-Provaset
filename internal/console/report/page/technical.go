@@ -418,7 +418,8 @@ func (b *builder) versionLink(x *Link, f frozen.Finding, c frozen.Chain, l froze
 	pkg := vis(f.Package, 100)
 	switch {
 	case f.Verdict == model.VerdictVersionUnknown:
-		check("Cannot be compared.", "No vendor data fits this build.")
+		words := core.WordsOfUnknown(f.Fix)
+		check(words.State, words.Text)
 		for _, r := range l.Reads[:min(len(l.Reads), 6)] {
 			x.Reads = append(x.Reads, read(r))
 		}

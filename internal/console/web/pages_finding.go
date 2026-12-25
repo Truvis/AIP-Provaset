@@ -297,19 +297,15 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	}
 	if f.FixedVersion == "" || f.Fix.Kind != core.FixUpdate {
 		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: "The fixed version needs a subscription of the vendor.",
-			core.FixRelease: "This release gets no security fixes any more.", core.FixBuild: "Another build is installed than the vendor data is for."}[f.Fix.Kind]
-		if f.Fix.Kind == core.FixUnknown && f.Fix.Package != "" {
-			page.FixLead = "The vendor has not decided yet."
-		}
-		page.FixLead = cmp.Or(page.FixLead, "No fixed version is known for this release.")
-		page.FixText = []FixSentence{{Before: "Ask the vendor, or accept the risk with a reason and an end date."}}
+			core.FixRelease: "This release gets no security fixes any more."}[f.Fix.Kind]
+		unknown := core.WordsOfUnknown(f.Fix)
+		page.FixLead = cmp.Or(page.FixLead, unknown.Lead)
+		page.FixText = []FixSentence{{Before: unknown.Do}}
 		switch f.Fix.Kind {
 		case core.FixSetting:
 			page.FixText = []FixSentence{{Before: "It is named below under Mitigation. The finding stays open as not exposed until the update is there."}}
 		case core.FixRelease:
 			page.FixText = []FixSentence{{Before: "Move to a release that still gets them, or accept the risk with a reason and an end date."}}
-		case core.FixBuild:
-			page.FixText = []FixSentence{{Before: "Ask who built it whether it has the fix, or install the package of this release."}}
 		}
 		return nil
 	}

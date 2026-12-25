@@ -43,8 +43,15 @@ func Alias(source, version string) (string, string) {
 	case slices.Contains(debianArches, rest[1:]):
 		return "linux", strings.Replace(version, "+", "-", 1)
 	}
+	// Debian 12 has a second kernel: linux-signed-6.12-amd64 is built from
+	// linux-6.12.
+	if m := secondRE.FindStringSubmatch(rest[1:]); m != nil && slices.Contains(debianArches, m[2]) {
+		return "linux-" + m[1], strings.Replace(version, "+", "-", 1)
+	}
 	return "linux" + rest, version // Ubuntu: linux-signed-aws, linux-signed-hwe-6.8
 }
+
+var secondRE = regexp.MustCompile(`^([0-9]+\.[0-9]+)-([a-z0-9]+)$`)
 
 // kernelFamilies are the words after "linux-" in the names of kernel sources of
 // Debian and Ubuntu. Many other sources start with "linux-" too: linux-ftpd,
@@ -55,8 +62,9 @@ func Alias(source, version string) (string, string) {
 const kernelFamilies = `[0-9]+\.[0-9]+|allwinner|aws|azure|bluefield|fips|gcp|gke|gkeop|hwe|ibm|intel|iot|kvm|laptop|lowlatency|nvidia|oem|oracle|raspi[0-9]?|realtime|riscv|snapdragon|starfive|ti|unstable|vmware|xilinx`
 
 var (
-	debSource = regexp.MustCompile(`^linux(-(` + kernelFamilies + `)(-[a-z0-9.+-]+)?)?$`)
-	debImage  = regexp.MustCompile(`^linux-image-(unsigned-|uc-)?[0-9]`)
+	debSource = regexp.MustCompile(`^(linux(-(` + kernelFamilies + `)(-[a-z0-9.+-]+)?)?|(proxmox|pve)-kernel(-signed)?(-[0-9]+\.[0-9]+)?)$`)
+	// Proxmox builds kernels of its own for Debian and names them in its own way.
+	debImage  = regexp.MustCompile(`^(linux-image-(unsigned-|uc-)?[0-9]|(proxmox|pve)-kernel-[0-9].*-pve(-signed)?$)`)
 	rpmSource = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml)?$`)
 	// The unified kernel image (kernel-uki-virt) holds the same kernel as
 	// kernel-core. Virtual and confidential machines boot it, and it does not
@@ -118,6 +126,47 @@ func ecosystemOf(manager string) model.Ecosystem {
 	}
 	return ""
 }
+
+// series is the upstream series of the kernel that a release came with and keeps.
+// Every other one comes from somewhere else: from a newer release, from the
+// kernel developers themselves, from a group that builds newer ones. Kernels with
+// a series in the name of their source are not in the table.
+var series = map[string]string{
+	"debian 10": "4.19", "debian 11": "5.10", "debian 12": "6.1", "debian 13": "6.12",
+	"ubuntu 14.04": "3.13", "ubuntu 16.04": "4.4", "ubuntu 18.04": "4.15", "ubuntu 20.04": "5.4", "ubuntu 22.04": "5.15", "ubuntu 24.04": "6.8",
+	"rhel 7": "3.10", "rhel 8": "4.18", "rhel 9": "5.14", "rhel 10": "6.12",
+}
+
+var namedSeriesRE = regexp.MustCompile(`^linux-(?:[a-z][a-z0-9-]*-)?([0-9]+\.[0-9]+)$`)
+
+// Series returns the upstream series that the kernel of a source package has in a
+// release, "" when it is not known. release is a VERSION_ID or the release of a
+// row.
+func Series(distro, release, source string) string {
+	if m := namedSeriesRE.FindStringSubmatch(source); m != nil {
+		return m[1]
+	}
+	switch distro {
+	case "rocky", "almalinux", "centos", "ol":
+		distro = "rhel"
+	}
+	if distro == "rhel" {
+		release, _, _ = strings.Cut(release, ".")
+	}
+	if source != "linux" && source != "kernel" && source != "kernel-rt" {
+		return ""
+	}
+	return series[distro+" "+release]
+}
+
+// mainlineRE matches a build of the plain kernel that Ubuntu offers for tests:
+// 6.8.0-060800.202403131158 and 6.9.0-060900rc1.202403241812. It has none of the
+// fixes that Ubuntu adds.
+var mainlineRE = regexp.MustCompile(`-0[0-9]{5}(rc[0-9]+)?\.[0-9]{12}$`)
+
+// Mainline reports whether a version is one of a plain kernel without the changes
+// of the distribution.
+func Mainline(version string) bool { return mainlineRE.MatchString(version) }
 
 // Installed reports whether any kernel image is installed. Containers have
 // none: they run on the kernel of their host.

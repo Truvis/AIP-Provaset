@@ -344,7 +344,8 @@ func newChain(in chainInput) []ChainLink {
 	switch f.Verdict {
 	case model.VerdictVersionUnknown:
 		rows, _ := readings(base, nil, eco)
-		first := ChainLink{Name: "Version", State: "Cannot be compared.", Text: "No vendor data fits this build.", Class: "gap-here", Node: "gap", Reads: rows}
+		words := core.WordsOfUnknown(f.Fix)
+		first := ChainLink{Name: "Version", State: words.State, Text: words.Text, Class: "gap-here", Node: "gap", Reads: rows}
 		if first.Says = core.WhyNotCompared(r); first.Says == "" && d != nil {
 			first.Says = fmt.Sprintf("The detection has data for %d releases. %s is not one of them, so nobody can say from this data whether the installed version has the fix.", len(d.Applicability.Rows), core.Visible(in.system(), 80))
 		}
