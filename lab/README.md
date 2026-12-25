@@ -250,7 +250,7 @@ Measured on 25 December 2026 on 4 CPUs, base images present and builds cached, w
 
 The `docker:` scans take most of the time of a full run: each file and command is one `docker exec`.
 
-A run of all 114 fixtures in one go has not been measured. The dry run of the 80 new ones, with all builds, took 20 minutes in five parts with `--jobs 2` on a machine that was busy with other work. Expect a full run to take several times as long as before, and use `--fixtures` while you work on one part. The new fixtures need an estimated 2 to 3 GB for images and build cache, judged by the free disk space during the builds and not measured on its own. Of the exported file systems only the ones in use lie on disk, one per job.
+All 404 fixtures took 87 minutes in the modes `docker`, `user` and `rootfs`, in 29 groups of 14 with `--jobs 3`, on a machine that was very busy with other work. A group took between 1 and 6 minutes, most of the builds came from the cache. They were not run in one go: the images of all fixtures together need more disk than was free, so the images of a group were removed after it. Use `--fixtures` while you work on one part, and add `ssh-vuln` when you use the mode `ssh`, because it carries the client. Of the exported file systems only the ones in use lie on disk, one per job.
 
 ## Expected verdicts
 

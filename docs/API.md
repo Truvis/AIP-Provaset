@@ -13,7 +13,7 @@ This file lists the exported Go API each package provides, the shared types, and
 
 ## 2. Packages
 
-Every package below is written and tested on its own. Status of the whole, on 25 December 2026: `make e2e` passes on 14 fixtures in all four modes, and `make demo` passes. `docs/LIMITS.md` section 7 lists what is known not to work.
+Every package below is written and tested on its own. Status of the whole, on 25 December 2026: the lab passes on 404 fixtures in all modes (run in groups, see `docs/research/batch-1.md`), and the steps of `make demo` pass. `docs/LIMITS.md` section 7 lists what is known not to work.
 
 | Package | What it does |
 | --- | --- |

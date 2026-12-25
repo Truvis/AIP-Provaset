@@ -26,11 +26,11 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 
 ## What this is not
 
-- **Not Nessus parity.** The content set is a few sample detections. No scanner covers every CVE, and this one covers very few.
+- **Not Nessus parity.** The content set is 19 detections. No scanner covers every CVE, and this one covers very few.
 - **Not for Windows, macOS or network devices.** Linux only: distributions that use dpkg, rpm or apk.
 - **Not an agent that researches at your site.** No model and no research runs in the scanner. It executes signed, declarative content and nothing else.
 - **Not an exploitation tool.** Collection is read-only. Remote checks are non-destructive HTTP fingerprints. There is no exploit code and nothing evasive.
-- **Not production ready.** One signing key, one content origin, unsigned binaries, seven sample detections that a model wrote and no person has reviewed, and data sources whose licence terms for commercial use are unresolved. See `docs/LIMITS.md` and `docs/SECURITY.md`.
+- **Not production ready.** One signing key, one content origin, unsigned binaries, 19 detections that a model wrote and no person has reviewed, and data sources whose licence terms for commercial use are unresolved. See `docs/LIMITS.md` and `docs/SECURITY.md`.
 
 Scan only systems you are authorised to scan.
 
@@ -219,7 +219,7 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 - Coverage is the handful of detections in `content/detections/`. This is not parity with Nessus or any commercial scanner.
 - Linux only, with a closed catalogue of facts. A new kind of fact needs an engine release.
 - Version data from the Debian tracker carries no stated licence. Ubuntu and Alpine data are CC BY-SA 4.0. Microsoft data is not used. These terms are unresolved for a commercial product.
-- AI-authored content must be reviewed by a person before release. None of the seven samples has been.
+- AI-authored content must be reviewed by a person before release. None of the 19 detections has been.
 - A third-party package with the same name as a distribution's package can be judged by the wrong row. A detection drafted by the pipeline can call a vulnerable nginx.org build `not_affected` for that reason.
 - No finding is lowered without lab validation and a named approver.
 - Content signing uses a single key. `docs/SECURITY.md` section 4 lists what a production design adds.
