@@ -66,7 +66,7 @@ def write_windows(directory: Path, result: Any, feed_time: str) -> dict[str, Any
         files.write(directory, rows.path, b"\n".join(lines) + b"\n", len(lines) - 1, header)
         releases[release.key] = {
             "rows": len(rows), "statements": item.bounds_read, "unreadable": item.unreadable, "doubts": dict(sorted(item.doubts.items())),
-            "builds": len(item.months), "rare": dict(sorted(item.rare.items())), "other_lines": dict(sorted(item.other_lines.items())),
+            "builds": len(item.months), "rare": dict(sorted(item.rare.items())), "out_of_order": dict(sorted(item.out_of_order.items())), "other_lines": dict(sorted(item.other_lines.items())),
             "months_out_of_order": item.disorder,
         }  # fmt: skip
     summary = {

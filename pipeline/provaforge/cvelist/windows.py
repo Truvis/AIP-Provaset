@@ -130,6 +130,7 @@ NO_BUILD = "the bound is no build number"
 OTHER_LINE = "the bound belongs to another build line"
 STATUS = "the entry has a form that this reader does not know"
 RARE_BOUND = f"the bound is named by at most {RARE} CVEs"
+OUT_OF_ORDER = "the bound is from a later month than higher builds with more CVEs"
 
 
 class Reader:
@@ -244,10 +245,15 @@ class Reader:
                 users[bound].add(cve)
         rare = {b: sorted(c) for b, c in users.items() if len(c) <= RARE and self.reviewed.get((release.key, b)) != "ok"}
         out = ReleaseResult(release, ReleaseRows(release.distro, release.release), rare=rare, other_lines=dict(self.other_lines[release.key]))
+        believed = {b: c for b, c in users.items() if len(c) > RARE}
+        odd = {b for b in self._out_of_order(believed) if self.reviewed.get((release.key, b)) != "ok"}
+        out.out_of_order = {b: sorted(users[b]) for b in odd}
         for (package, cve), what in said.items():
             doubts = set(what.doubts)
             if what.bounds & set(rare):
                 doubts.add(RARE_BOUND)
+            if what.bounds & odd:
+                doubts.add(OUT_OF_ORDER)
             out.bounds_read += len(what.bounds) + len(what.doubts)
             out.unreadable += len(doubts)
             for doubt in doubts:
@@ -258,8 +264,24 @@ class Reader:
                 out.rows.add(package, cve, (UNDETERMINED, ""))
             else:
                 out.rows.add(package, cve, (FIXED, max(what.bounds, key=lambda b: parse("winbuild", b) or ())))
-        out.months, out.disorder = self._months({b: c for b, c in users.items() if len(c) > RARE})
+        out.months, out.disorder = self._months({b: c for b, c in believed.items() if b not in odd})
         return out
+
+    def _main_month(self, cves: set[str]) -> str:
+        """The month in which most of the CVEs were published, the later one of two, "" when no record has a date."""
+        count = Counter(self.month[cve] for cve in cves if self.month[cve])
+        return max(count, key=lambda m: (count[m], m)) if count else ""
+
+    def _out_of_order(self, users: dict[str, set[str]]) -> set[str]:
+        """Bounds that cannot be builds of this release: later than a higher one that more CVEs name.
+
+        The June build of Windows 11, 10.0.26100.8655, has the line of Server 2025, whose own builds were at 32860 in
+        May. In a record about the server it would call every server since January repaired. One CVE has this mistake
+        today, which rule 3 catches. This rule catches it when more of them have it.
+        """
+        month = {b: self._main_month(c) for b, c in users.items()}
+        order = sorted((b for b in users if month[b]), key=lambda b: parse("winbuild", b) or ())
+        return {b for i, b in enumerate(order) if any(month[h] < month[b] and len(users[h]) > len(users[b]) for h in order[i + 1 :])}
 
     def _months(self, users: dict[str, set[str]]) -> tuple[dict[str, str], list[str]]:
         """The month of every monthly build: the one in which most of its CVEs were published.
@@ -276,11 +298,9 @@ class Reader:
         disorder: list[str] = []
         last = ""
         for bound in sorted(users, key=lambda b: parse("winbuild", b) or ()):
-            count = Counter(self.month[cve] for cve in users[bound] if self.month[cve])
-            if not count:
+            month = self._main_month(users[bound])
+            if not month:
                 continue
-            best = max(count.values())
-            month = max(m for m, n in count.items() if n == best)
             if month < last:
                 disorder.append(f"{bound}: most of its CVEs are from {month}, and a lower build is from {last}")
                 month = last
@@ -296,6 +316,7 @@ class ReleaseResult:
     rare: dict[str, list[str]] = field(default_factory=dict)
     other_lines: dict[str, int] = field(default_factory=dict)
     disorder: list[str] = field(default_factory=list)
+    out_of_order: dict[str, list[str]] = field(default_factory=dict)
     doubts: Counter[str] = field(default_factory=Counter)
     bounds_read: int = 0
     unreadable: int = 0

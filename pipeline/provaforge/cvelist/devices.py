@@ -87,6 +87,28 @@ def _chain(ranges: set[tuple[str, str]]) -> set[tuple[str, str]]:
     return {(a, b) for a, b in out if compare("vsphere", a, b) == -1}
 
 
+def _next_release(hotfix: str) -> str:
+    """10.1.10 for 10.1.9-h3: a hotfix repairs its own maintenance release, and the next one needs a repair of its own."""
+    head, _, number = hotfix.partition("-h")[0].rpartition(".")
+    return f"{head}.{int(number) + 1}"
+
+
+def _hotfixes(ranges: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """Some records of Palo Alto have an entry for each repaired version: "10.1.0 below 10.1.9-h3" and "10.1.0 below
+    10.1.10". Read one by one, the second would call 10.1.9-h3 affected."""
+    out: set[tuple[str, str]] = set()
+    behind: dict[str, str] = {}
+    for start, end in sorted(ranges, key=lambda r: (r[0], r[1] == "", parse("panos", r[1]) or ())):
+        first = behind.get(start, start)
+        if not end or compare("panos", first, end) == -1:
+            out.add((first, end))
+        if "-h" in end:
+            behind[start] = _next_release(end)
+        else:
+            behind.pop(start, None)
+    return out
+
+
 class _Unreadable(Exception):
     pass
 
@@ -206,6 +228,9 @@ class Reader:
                 points.append((at, change["status"]))
         points.append((end, "unaffected"))
         points.sort(key=cmp_to_key(lambda a, b: compare(system.scheme, a[0], b[0]) or 0))
+        # Palo Alto writes the lowest repaired version as the end in some records, "below 12.1.4-h10", and the
+        # others behind it: 12.1.7-h5 and 12.1.10. What lies between them is affected.
+        end = points[-1][0]
         spans: list[tuple[str, str]] = []
         start: str | None = first
         for at, status in points:
@@ -221,9 +246,7 @@ class Reader:
             start = None
             if system.scheme == "panos" and "-h" in at and at != end:
                 # The hotfix repairs its own maintenance release. The next one is affected again, until a point of its own.
-                release, _, _ = at.partition("-h")
-                head, _, number = release.rpartition(".")
-                start = f"{head}.{int(number) + 1}"
+                start = _next_release(at)
         return spans
 
     def line(self, system: System) -> dict[str, Any]:
@@ -235,7 +258,7 @@ class Reader:
             if not said.ranges and not said.listed:
                 undetermined.append(cve)
                 continue
-            for limits in _chain(said.ranges) if system.scheme == "vsphere" else said.ranges:
+            for limits in {"vsphere": _chain, "panos": _hotfixes}.get(system.scheme, set)(said.ranges):
                 ranges.setdefault(limits, []).append(cve)
             for version in said.listed:
                 listed.setdefault(version, []).append(cve)

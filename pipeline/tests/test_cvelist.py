@@ -132,6 +132,19 @@ def test_months_never_go_backwards() -> None:
     assert item.months == {"10.0.26100.32995": "2026-06", "10.0.26100.33158": "2026-06"} and len(item.disorder) == 1
 
 
+def test_a_build_of_another_product_that_many_cves_name() -> None:
+    """The June build of Windows 11 in five records about the server: 8655 is below the server's 32230 of January."""
+    january = month(SERVER, "10.0.26100.0", "10.0.26100.32230", 7, "2026-01-13", 40)
+    client = month(SERVER, "10.0.26100.0", "10.0.26100.8655", 5, "2026-06-09", 5)
+    item = read(*january, *client, *JUNE)["windows-server-2025"]
+    rows = item.rows.packages[("windows-x64", "")]
+    assert rows["2099-5000"] == (UNDETERMINED, "") and rows["2099-7000"] == (FIXED, "10.0.26100.32230")
+    assert list(item.out_of_order) == ["10.0.26100.8655"] and item.rare == {} and item.disorder == []
+    assert item.months == {"10.0.26100.32230": "2026-01", "10.0.26100.32995": "2026-06"}
+    asked = read(*january, *client, *JUNE, reviewed={("windows-server-2025", "10.0.26100.8655"): "ok"})["windows-server-2025"]
+    assert asked.rows.packages[("windows-x64", "")]["2099-5000"] == (FIXED, "10.0.26100.8655")
+
+
 # --- names -----------------------------------------------------------------------------
 
 
@@ -241,6 +254,21 @@ def test_a_hotfix_of_panos_repairs_its_own_maintenance_release_only() -> None:
         got.append(spans(line("panos", "PAN-OS", [{"version": "10.2.0", "lessThan": "10.2.8", "status": "affected", "changes": list(changes)}], "palo_alto")))
     assert all(g == got[0] for g in got)
     assert got[0][:2] == want and got[0][2:] == []
+
+
+def test_the_lowest_fix_of_panos_as_the_end() -> None:
+    """CVE-2026-0309: the end is the lowest repaired version. 12.1.5 to 12.1.7-h4 have the flaw."""
+    changes = [{"at": at, "status": "unaffected"} for at in ("12.1.10", "12.1.7-h5", "12.1.4-h10")]
+    item = line("panos", "PAN-OS", [{"version": "12.1.0", "lessThan": "12.1.4-h10", "status": "affected", "changes": changes}], "palo_alto")
+    assert spans(item) == [("12.1.0", "12.1.4-h10"), ("12.1.5", "12.1.7-h5"), ("12.1.8", "12.1.10")]
+
+
+def test_an_entry_for_each_fix_of_panos() -> None:
+    """CVE-2024-3386: 10.1.9-h3 is repaired, although it is below 10.1.10."""
+    entries = [{"version": "10.1.0", "lessThan": end, "status": "affected"} for end in ("10.1.10", "10.1.9-h3")]
+    assert spans(line("panos", "PAN-OS", entries, "palo_alto")) == [("10.1.0", "10.1.9-h3")]
+    entries = [{"version": "10.1.0", "lessThan": end, "status": "affected"} for end in ("10.1.12", "10.1.9-h3")]
+    assert spans(line("panos", "PAN-OS", entries, "palo_alto")) == [("10.1.0", "10.1.9-h3"), ("10.1.10", "10.1.12")]
 
 
 def test_a_list_in_one_change_of_panos() -> None:
