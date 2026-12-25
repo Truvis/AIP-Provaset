@@ -130,7 +130,7 @@
           "description": "Fact groups present in the collected document.",
           "type": "array",
           "uniqueItems": true,
-          "items": {"enum": ["os", "pkg", "unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product", "kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf", "instances"]}
+          "items": {"enum": ["os", "pkg", "unit", "listeners", "sshd", "nginx", "kv", "file", "sysctl", "proc", "product", "kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf", "instances", "winupdate", "winreg", "winsvc", "winrole", "secureboot"]}
         },
         "unknown": {"$ref": "#/$defs/count"},
         "collected_at": {"$ref": "facts.schema.json#/$defs/timestamp"}
@@ -205,7 +205,7 @@
       "required": ["source", "package", "installed_version"],
       "properties": {
         "source": {"description": "Source package, which is what an update replaces.", "type": "string", "minLength": 1, "maxLength": 256},
-        "ecosystem": {"description": "Package manager of the package. It says how its versions are compared.", "enum": ["deb", "rpm", "apk"]},
+        "ecosystem": {"description": "Package manager of the package. It says how its versions are compared. windows for the system itself.", "enum": ["deb", "rpm", "apk", "windows"]},
         "module": {"description": "Red Hat module stream, name:stream.", "type": "string", "maxLength": 129},
         "package": {"description": "The installed binary package with the lowest version.", "type": "string", "minLength": 1, "maxLength": 256},
         "installed_version": {"type": "string", "minLength": 1, "maxLength": 256},
@@ -247,7 +247,7 @@
       "properties": {
         "target": {"description": "The target as given on the command line. Never contains a secret.", "type": "string", "minLength": 1, "maxLength": 2048},
         "id": {"type": "string", "maxLength": 256},
-        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "http"]},
+        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "facts", "http"]},
         "error": {"description": "Set when the target could not be scanned at all.", "type": "string", "maxLength": 2000},
         "facts_summary": {"$ref": "#/$defs/facts_summary"},
         "unknown": {"type": "array", "items": {"$ref": "facts.schema.json#/$defs/unknown_item"}},

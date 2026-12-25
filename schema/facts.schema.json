@@ -81,6 +81,43 @@
       "propertyNames": {"$ref": "#/$defs/program_name"},
       "additionalProperties": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/instance"}}
     },
+    "winupdate": {"$ref": "#/$defs/winupdate"},
+    "winreg": {
+      "description": "Named settings of the Windows registry. A name stands for a fixed key and value of the engine.",
+      "type": "object",
+      "propertyNames": {"enum": ["dns_tcp_receive_size", "http_trailer_support", "ipv6_disabled_components", "ldap_channel_binding", "ldap_signing", "point_and_print_admin_only", "rdp_enabled", "rdp_nla", "smb1_server", "smb_server_compression_off", "wintrust_padding_check", "wintrust_padding_check_32"]},
+      "additionalProperties": {"$ref": "#/$defs/winreg"}
+    },
+    "winsvc": {
+      "description": "Windows services, read from their keys in the registry.",
+      "type": "object",
+      "propertyNames": {"enum": ["dns", "http", "lanmanserver", "spooler", "sshd", "termservice", "winrm"]},
+      "additionalProperties": {"$ref": "#/$defs/winsvc"}
+    },
+    "winrole": {
+      "description": "Roles of a Windows server.",
+      "type": "object",
+      "propertyNames": {"enum": ["ad-cs", "ad-ds", "dns", "hyper-v", "rds", "web", "wsus"]},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["installed"],
+        "properties": {"installed": {"type": "boolean"}}
+      }
+    },
+    "secureboot": {
+      "description": "A field that is absent is listed in unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"enabled": {"type": "boolean"}, "ca2011_revoked": {"type": "boolean"}}
+    },
+    "not_applicable": {
+      "description": "Groups that this kind of target cannot have. They are neither unknown nor empty.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {"type": "string", "pattern": "^[a-z]{1,32}$"}
+    },
     "unknown": {
       "type": "array",
       "items": {"$ref": "#/$defs/unknown_item"}
@@ -322,7 +359,7 @@
       "description": "Canonical path of a fact that could not be collected.",
       "type": "string",
       "maxLength": 320,
-      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php|instances\\.[a-z-]{1,32}(\\.complete)?)$"
+      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php|instances\\.[a-z-]{1,32}(\\.complete)?|winupdate(\\.(kb|restart_due|last_boot))?|(winreg|winrole)\\.[a-z0-9_-]{1,64}|winsvc\\.[a-z0-9_-]{1,64}(\\.(start|running))?|secureboot(\\.(enabled|ca2011_revoked))?|os\\.(build|installation|edition|arch))$"
     },
     "unknown_item": {
       "type": "object",
@@ -339,7 +376,7 @@
       "required": ["id", "transport"],
       "properties": {
         "id": {"type": "string", "minLength": 1, "maxLength": 256},
-        "transport": {"enum": ["local", "rootfs", "ssh", "docker"]},
+        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "facts"]},
         "collected_at": {"$ref": "#/$defs/timestamp"}
       }
     },
@@ -351,7 +388,11 @@
         "id": {"description": "os-release ID, lower case.", "type": "string", "minLength": 1, "maxLength": 64},
         "version_id": {"description": "os-release VERSION_ID. Absent on rolling releases.", "type": "string", "maxLength": 64},
         "family": {"description": "debian, rhel, alpine, suse or empty when not recognised.", "type": "string", "maxLength": 64},
-        "pretty_name": {"type": "string", "maxLength": 256}
+        "pretty_name": {"type": "string", "maxLength": 256},
+        "build": {"description": "Windows only: build and update number.", "type": "string", "pattern": "^[0-9]{1,5}(\\.[0-9]{1,5}){3}$"},
+        "installation": {"description": "Windows only.", "enum": ["Server", "Server Core", "Client"]},
+        "edition": {"description": "Windows only: EditionID.", "type": "string", "pattern": "^[A-Za-z0-9]{1,64}$"},
+        "arch": {"description": "Windows only: processor architecture of the system.", "enum": ["x64", "arm64", "x86"]}
       }
     },
     "pkg": {
@@ -366,6 +407,44 @@
         "arch": {"type": "string", "maxLength": 64},
         "module": {"description": "Module stream an rpm was built for, name:stream. Absent for every other package.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"},
         "vendor": {"description": "Who built the package: VENDOR of an rpm, Origin of a deb. (none) for an rpm that names nobody and for an apk without the commit of a package tree. Absent when it is not known.", "type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "winupdate": {
+      "description": "State of the updates of a Windows machine. A field that is absent is listed in unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kb": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^KB[0-9]{5,9}$"},
+              "installed": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+            }
+          }
+        },
+        "restart_due": {"type": "boolean"},
+        "last_boot": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "winreg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exists"],
+      "properties": {"exists": {"type": "boolean"}, "value": {"type": "string", "pattern": "^[0-9A-Za-z_-]{1,64}$"}}
+    },
+    "winsvc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exists"],
+      "properties": {
+        "exists": {"type": "boolean"},
+        "start": {"enum": ["boot", "system", "auto", "manual", "disabled"]},
+        "running": {"type": "boolean"}
       }
     },
     "unit": {

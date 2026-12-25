@@ -3,6 +3,7 @@ package model_test
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -91,14 +92,18 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"kv format", schema.Facts, "/$defs/fact_request/properties/format/enum", allFormats()},
 		{"product", schema.Facts, "/$defs/product_name/enum", model.KnownProducts()},
 		{"facts transport", schema.Facts, "/$defs/target/properties/transport/enum", []string{
-			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker}},
+			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker, model.TransportFacts}},
 		{"package manager", schema.Facts, "/$defs/pkg/properties/manager/enum", []string{
 			model.ManagerDpkg, model.ManagerRPM, model.ManagerAPK}},
 		{"report transport", schema.Report, "/$defs/target/properties/transport/enum", []string{
-			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker, model.TransportHTTP}},
+			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker, model.TransportFacts, model.TransportHTTP}},
 		{"confidence", schema.Report, "/$defs/finding/properties/confidence/enum", strs(
 			model.ConfidenceLocal, model.ConfidenceRemoteBanner)},
-		{"fact group", schema.Report, "/$defs/facts_summary/properties/facts/items/enum", model.FactNames()},
+		{"fact group", schema.Report, "/$defs/facts_summary/properties/facts/items/enum", append(model.FactNames(), model.WindowsFactNames()...)},
+		{"registry setting", schema.Facts, "/properties/winreg/propertyNames/enum", model.WinRegNames()},
+		{"windows service", schema.Facts, "/properties/winsvc/propertyNames/enum", model.WinSvcNames()},
+		{"windows role", schema.Facts, "/properties/winrole/propertyNames/enum", model.WinRoleNames()},
+		{"service start", schema.Facts, "/$defs/winsvc/properties/start/enum", model.WinStarts()},
 		{"counts", schema.Report, "/$defs/counts/required", strs(model.Verdicts()...)},
 		{"finding kind", schema.Report, "/$defs/finding/properties/kind/enum", strs(
 			model.FindingDetection, model.FindingRows, model.FindingPlatform)},
@@ -129,7 +134,7 @@ func TestFactNamesMatchFactsSchema(t *testing.T) {
 	}
 	var groups []string
 	for k := range doc.Properties {
-		if k != "target" && k != "unknown" {
+		if k != "target" && k != "unknown" && k != "not_applicable" && !slices.Contains(model.WindowsFactNames(), k) {
 			groups = append(groups, k)
 		}
 	}

@@ -270,7 +270,8 @@ const (
 	TransportRootfs = "rootfs"
 	TransportSSH    = "ssh"
 	TransportDocker = "docker"
-	TransportHTTP   = "http" // probe-only targets. Never appears in a facts document.
+	TransportFacts  = "facts" // a recorded document
+	TransportHTTP   = "http"  // probe-only targets. Never appears in a facts document.
 )
 
 // Signature algorithm of the prototype trust scheme.

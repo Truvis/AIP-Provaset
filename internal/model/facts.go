@@ -2,6 +2,7 @@ package model
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -69,6 +70,15 @@ type Facts struct {
 	// holds every place that runs the program or can start it. When there may
 	// be more places than it has, UnknownInstancesComplete is in Unknown.
 	Instances map[string][]Instance `json:"instances,omitzero"`
+	// Facts of Windows. See windows.go.
+	WinUpdate  *WinUpdateFact         `json:"winupdate,omitempty"`
+	WinReg     map[string]WinRegFact  `json:"winreg,omitzero"`
+	WinSvc     map[string]WinSvcFact  `json:"winsvc,omitzero"`
+	WinRole    map[string]WinRoleFact `json:"winrole,omitzero"`
+	SecureBoot *SecureBootFact        `json:"secureboot,omitempty"`
+	// NotApplicable lists groups that this kind of target cannot have, as a
+	// Windows machine has no pkg. Only the engine puts a name on it.
+	NotApplicable []string `json:"not_applicable,omitzero"`
 	// Unknown lists every fact that could not be collected.
 	Unknown []UnknownFact `json:"unknown,omitzero"`
 }
@@ -91,6 +101,11 @@ type OSFact struct {
 	VersionID  string `json:"version_id,omitempty"`  // os-release VERSION_ID: "12", "22.04", "9.4", "3.19.1"
 	Family     string `json:"family,omitempty"`      // "debian", "rhel", "alpine", "suse" or ""
 	PrettyName string `json:"pretty_name,omitempty"` // os-release PRETTY_NAME
+	// The rest is for Windows only.
+	Build        string `json:"build,omitempty"`        // "10.0.20348.6016"
+	Installation string `json:"installation,omitempty"` // "Server", "Server Core" or "Client"
+	Edition      string `json:"edition,omitempty"`      // "ServerStandard"
+	Arch         string `json:"arch,omitempty"`         // "x64", "arm64" or "x86"
 }
 
 // PkgFact is one installed package.
@@ -246,7 +261,7 @@ func UnknownProduct(name string) string { return "product." + name }
 var unknownPathRE = regexp.MustCompile(`^(os|pkg|listeners|sshd|nginx|nginx\.version|nginx\.modules|unit\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\.(enabled|active)|(kv|file)\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|` +
 	`kernel(\.(release|package|package_version|newer_installed|args))?|kmod\.[A-Za-z0-9_]{1,64}\.(loaded|builtin|available|blocked|blacklisted)|` +
 	`(ini|directives|xmlconf|jsonconf|yamlconf)\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|` +
-	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php|instances\.[a-z-]{1,32}(\.complete)?)$`)
+	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php|instances\.[a-z-]{1,32}(\.complete)?|` + windowsUnknown + `)$`)
 
 // MaxUnknownPathLen bounds a canonical unknown path: a fact name, a path of at
 // most MaxParamLen and a key of at most MaxKeyLen.
@@ -278,7 +293,7 @@ func ParseUnknownPath(p string) (ref UnknownRef, ok bool) {
 	switch fact {
 	case FactNginx:
 		return UnknownRef{Fact: fact, Field: rest}, true
-	case FactKernel:
+	case FactKernel, FactOS, FactWinUpdate, FactSecureBoot:
 		return UnknownRef{Fact: fact, Field: rest}, true
 	case FactHTTPD:
 		field, name, _ := strings.Cut(rest, ".")
@@ -288,6 +303,9 @@ func ParseUnknownPath(p string) (ref UnknownRef, ok bool) {
 		return UnknownRef{Fact: fact, Param: file, Key: key}, true
 	case FactInstances:
 		return parseInstancesPath(rest), true
+	case FactWinSvc:
+		name, field, _ := strings.Cut(rest, ".")
+		return UnknownRef{Fact: fact, Param: name, Field: field}, true
 	case FactUnit, FactKmod:
 		i := strings.LastIndex(rest, ".")
 		return UnknownRef{Fact: fact, Param: rest[:i], Field: rest[i+1:]}, true
@@ -343,7 +361,7 @@ func UnknownCovers(listed, want string) bool {
 	if l, ok := ParseUnknownPath(listed); ok && l.Field == "" && l.Key == "" && keyedByFile(l.Fact) {
 		return strings.HasPrefix(want, listed+"#")
 	}
-	if listed == FactKernel || listed == FactHTTPD {
+	if slices.Contains([]string{FactKernel, FactHTTPD, FactOS, FactWinUpdate, FactSecureBoot}, listed) || strings.HasPrefix(listed, FactWinSvc+".") {
 		return strings.HasPrefix(want, listed+".")
 	}
 	if l, ok := ParseUnknownPath(listed); ok && l.Fact == FactInstances && l.Field == "" {
@@ -382,6 +400,7 @@ func (f *Facts) Groups() []string {
 	add(f.JSONConf != nil, FactJSONConf)
 	add(f.YAMLConf != nil, FactYAMLConf)
 	add(f.Instances != nil, FactInstances)
+	f.windowsGroups(add)
 	return out
 }
 
