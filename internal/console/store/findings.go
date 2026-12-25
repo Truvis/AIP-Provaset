@@ -158,10 +158,10 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 		return nil, err
 	}
 	// These fields say nothing about a closed finding.
-	if f.Overdue || !f.DueBefore.IsZero() || f.DueWithin > 0 || f.NoDue || len(f.Exceptions) > 0 {
+	if f.Overdue || !f.DueBefore.IsZero() || f.DueWithin > 0 || f.NoDue || len(f.Exceptions) > 0 || len(f.Due) > 0 {
 		resolved, retired = false, false
 	}
-	if !f.ClosedSince.IsZero() || f.ClosedWithin > 0 || len(f.Resolutions) > 0 || f.DueMet != nil {
+	if len(f.ClosedIn) > 0 || !f.ClosedSince.IsZero() || f.ClosedWithin > 0 || len(f.Resolutions) > 0 || f.DueMet != nil {
 		open, accepted, alarm = false, false, false
 	}
 	plain := len(rest.parts) == 0
@@ -316,6 +316,22 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 			parts, args = append(parts, `fix LIKE ? ESCAPE '\'`), append(args, "%"+contains("|" + distro + "|" + release + "|")[1:])
 		}
 		c.add("f.fix IN (SELECT seq FROM fixes WHERE "+strings.Join(parts, " OR ")+")", args...)
+	}
+	placeConds(&c, "f.machine", f)
+	if len(f.Detections) > 0 {
+		c.add("f.detection IN (SELECT seq FROM detections WHERE id IN (SELECT value FROM json_each(?)))", asJSON{f.Detections})
+	}
+	if len(f.Due) > 0 {
+		c.add(t.dueSpan()+" IN (SELECT value FROM json_each(?))", asJSON{f.Due})
+	}
+	if len(f.OpenedIn) > 0 {
+		c.add("f.seq IN (SELECT e.finding FROM finding_events e JOIN findings g ON g.seq = e.finding AND g.opened_at = e.at WHERE e.scan IN ("+scansByID+") AND e.kind IN ('opened', 'reopened'))", asJSON{f.OpenedIn})
+	}
+	if len(f.ClosedIn) > 0 {
+		c.add("f.seq IN (SELECT e.finding FROM finding_events e JOIN findings g ON g.seq = e.finding AND g.closed_at = e.at WHERE e.scan IN ("+scansByID+") AND e.kind IN ('resolved', 'retired'))", asJSON{f.ClosedIn})
+	}
+	if f.TaskID != "" {
+		c.add(`EXISTS (SELECT 1 FROM tasks k JOIN task_machines km ON km.task = k.seq WHERE k.id = ? AND km.machine = f.machine AND CASE k.kind WHEN 'update' THEN k.fix = f.fix ELSE k.detection = f.detection END)`, f.TaskID)
 	}
 	in(&c, "f.resolution", f.Resolutions)
 	if f.DueMet != nil {

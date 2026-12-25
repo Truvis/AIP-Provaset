@@ -295,6 +295,8 @@ type TaskFilter struct {
 	DueWithin int
 	MachineID string
 	FixKey    string
+	// NotFixed selects open tasks that a scan has sent back.
+	NotFixed bool
 	// Query matches a part of the title, the package or the assignee.
 	Query string
 	// EndedWithin is how many days back ended tasks are listed. 0 means
@@ -317,7 +319,7 @@ const (
 
 // EncodeTaskFilter and ParseTaskFilter turn it into the query of a URL and
 // back. Names: state (repeated), who (mine, team or nobody), user, team, kev,
-// overdue, due_within, machine, fix, q and ended_within.
+// overdue, not_fixed, due_within, machine, fix, q and ended_within.
 func EncodeTaskFilter(f TaskFilter) url.Values {
 	q := url.Values{}
 	addAll(q, "state", f.States)
@@ -335,8 +337,10 @@ func EncodeTaskFilter(f TaskFilter) url.Values {
 	if f.KEV != nil {
 		q.Set("kev", strconv.FormatBool(*f.KEV))
 	}
-	if f.Overdue {
-		q.Set("overdue", "true")
+	for name, on := range map[string]bool{"overdue": f.Overdue, "not_fixed": f.NotFixed} {
+		if on {
+			q.Set(name, "true")
+		}
 	}
 	for name, v := range map[string]int{"due_within": f.DueWithin, "ended_within": f.EndedWithin} {
 		if v != 0 {
@@ -360,9 +364,10 @@ func ParseTaskFilter(q url.Values, ignore ...string) (TaskFilter, error) {
 	p.text("fix", &f.FixKey)
 	p.text("q", &f.Query)
 	p.flag("kev", &f.KEV)
-	var late *bool
+	var late, back *bool
 	p.flag("overdue", &late)
-	f.Overdue = late != nil && *late
+	p.flag("not_fixed", &back)
+	f.Overdue, f.NotFixed = late != nil && *late, back != nil && *back
 	p.days("due_within", &f.DueWithin)
 	p.days("ended_within", &f.EndedWithin)
 	return f, p.done(ignore)
@@ -412,6 +417,7 @@ func (f TaskFilter) matches(t Task, v viewer, now time.Time) bool {
 		f.KEV != nil && t.KEV != *f.KEV,
 		f.Overdue && !t.Overdue(now),
 		f.DueWithin > 0 && (!t.State.Open() || t.DueAt.IsZero() || !t.DueAt.Before(now.AddDate(0, 0, f.DueWithin))),
+		f.NotFixed && (t.NotFixedAt.IsZero() || !t.State.Open()),
 		f.FixKey != "" && t.FixKey != f.FixKey:
 		return false
 	case text != "" && !strings.Contains(strings.ToLower(t.Title), text) && !strings.Contains(strings.ToLower(t.Package), text) && !strings.Contains(strings.ToLower(t.Assignee.Label()), text):

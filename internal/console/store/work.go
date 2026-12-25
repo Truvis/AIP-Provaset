@@ -205,6 +205,23 @@ func (t *tx) DeleteFilter(ctx context.Context, id string) error {
 	return t.change(ctx, "saved filter", "DELETE FROM saved_filters WHERE id = ?", id)
 }
 
+func (t *tx) PinsOf(ctx context.Context, userID string) ([]core.PinRef, error) {
+	return all(ctx, t, func(row scanner) (p core.PinRef, err error) { return p, row.Scan(orEmpty{&p.FilterID}, &p.Standard) },
+		"SELECT p.filter_id, p.standard FROM pins p LEFT JOIN saved_filters f ON f.id = p.filter_id WHERE p.user_id = ?1 AND (p.filter_id IS NULL OR f.shared = 1 OR f.user_id = ?1) ORDER BY p.place", userID)
+}
+
+func (t *tx) SetPinsOf(ctx context.Context, userID string, pins []core.PinRef) error {
+	if _, err := t.exec(ctx, "DELETE FROM pins WHERE user_id = ?", userID); err != nil {
+		return err
+	}
+	for i, p := range pins {
+		if _, err := t.exec(ctx, "INSERT INTO pins (user_id, place, filter_id, standard) VALUES (?, ?, ?, ?)", userID, i, null(p.FilterID), p.Standard); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *tx) Search(ctx context.Context, text string) (core.SearchResult, error) {
 	out := core.SearchResult{Machines: []core.MachineRef{}, Detections: []core.DetectionHit{}, Packages: []core.PackageHit{}}
 	if text == "" {

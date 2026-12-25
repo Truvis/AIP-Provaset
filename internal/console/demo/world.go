@@ -173,7 +173,7 @@ func Services(w *World) core.Services {
 	s := services{usual: w}
 	new := core.NewUnimplementedServices()
 	return core.Services{
-		Appearances: new.Appearances, Teams: new.Teams, Tasks: new.Tasks, Comments: new.Comments, Inbox: new.Inbox, Requests: new.Requests,
+		Appearances: new.Appearances, Teams: new.Teams, Tasks: new.Tasks, Comments: new.Comments, Inbox: new.Inbox, Requests: new.Requests, Groups: new.Groups, Activity: new.Activity,
 		Setup: setup{services: s}, Auth: auth{services: s}, Users: users{services: s}, Tokens: tokens{services: s}, Machines: machines{services: s},
 		Credentials: credentials{services: s}, HostKeys: hostKeys{services: s}, Scans: scans{services: s}, Schedules: schedules{services: s},
 		Findings: findings{services: s}, Exceptions: exceptions{services: s}, Targets: targets{services: s}, SavedFilters: savedFilters{services: s},

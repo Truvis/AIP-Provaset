@@ -858,7 +858,10 @@ func (t *tx) ChangeWork(ctx context.Context, sel core.FindingSelection, change c
 		return 0, err
 	}
 	machines := map[string]core.Machine{}
-	n := 0
+	n, reason := 0, ""
+	if change.ByTask {
+		reason = core.ReasonTask
+	}
 	for _, p := range parts {
 		if p.closed {
 			continue
@@ -897,7 +900,7 @@ func (t *tx) ChangeWork(ctx context.Context, sel core.FindingSelection, change c
 			// Only these columns: the rest of the row is as it was.
 			rows.add(f.Kept.Seq, string(f.Work.State), ms(f.Work.StateAt), f.Work.Owner, f.Work.Note, f.Work.TicketURL, ms(f.DueAt), f.DueRule, f.DueDays)
 			values, _, err := t.valuesOfEvent(ctx, f.Kept.Seq, &core.FindingEvent{FindingID: f.ID, At: when, Kind: core.EventWork, Cause: core.CausePerson, By: by,
-				Before: &snapshots[i], After: snapshots[i], WorkBefore: &x.was, WorkAfter: &x.is}, by)
+				Before: &snapshots[i], After: snapshots[i], WorkBefore: &x.was, WorkAfter: &x.is, Reason: reason}, by)
 			if err != nil {
 				return n, err
 			}

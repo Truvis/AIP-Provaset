@@ -47,6 +47,8 @@ type Reader interface {
 	CommentReader
 	InboxReader
 	RequestReader
+	GroupReader
+	ActivityReader
 }
 
 // Tx has every query and every change. Queries see the changes made before

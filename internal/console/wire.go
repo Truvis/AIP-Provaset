@@ -142,6 +142,8 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.services.Comments = core.NewCommentService(c.store, p.notifier, c.opts.Now)
 	p.services.Inbox = core.NewInboxService(c.store, c.opts.Now)
 	p.services.Requests = core.NewRequestService(c.store, tasks, p.services.Machines, p.notifier, c.opts.Now)
+	p.services.Groups = core.NewGroupService(c.store)
+	p.services.Activity = core.NewActivityService(c.store, c.opts.Now)
 	p.services.Appearances = core.NewAppearanceService(c.store, c.opts.Now)
 	p.workers = append(p.workers, engine.NewKeeper(engine.KeeperOptions{Store: c.store, Exceptions: p.services.Exceptions, Tasks: tasks, Log: c.log, Now: c.opts.Now,
 		ScanReports: c.cfg.Retention.ScanReports, Audit: c.cfg.Retention.Audit}))

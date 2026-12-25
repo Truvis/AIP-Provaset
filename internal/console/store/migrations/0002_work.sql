@@ -246,4 +246,7 @@ CREATE UNIQUE INDEX intel_links_external ON intel_links(external_id, target_kind
 -- The time line reads what people did without the thousands of rows of a scan.
 CREATE INDEX finding_events_person ON finding_events(at, seq) WHERE scan IS NULL;
 CREATE INDEX scans_finished ON scans(finished_at) WHERE finished_at > 0;
-CREATE INDEX exceptions_ended ON exceptions(ended_at) WHERE ended_at > 0;
+CREATE INDEX scan_targets_news ON scan_targets(finished_at) WHERE alert != '' OR new_json != '{"exposed":0,"known_exploited":0}';
+CREATE INDEX reports_finished ON reports(finished_at) WHERE finished_at > 0;
+CREATE INDEX discoveries_finished ON discoveries(finished_at) WHERE finished_at > 0;
+CREATE INDEX content_versions_activated ON content_versions(activated_at);

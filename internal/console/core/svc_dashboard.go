@@ -216,6 +216,17 @@ func countFilter(ctx context.Context, r Reader, f SavedFilter) (FindingTotal, er
 	if err != nil {
 		return FindingTotal{}, err
 	}
+	switch f.Page {
+	case FilterScans:
+		sf, err := ParseScanFilter(q, PageParameters()...)
+		if err != nil {
+			return FindingTotal{}, err
+		}
+		n, err := r.CountScans(ctx, sf)
+		return FindingTotal{N: n}, err
+	case FilterActivity, FilterLogs, FilterTasks:
+		return FindingTotal{}, nil // PinnedView.Total says which ones have a number
+	}
 	if f.Page == FilterMachines {
 		mf, err := ParseMachineFilter(q, PageParameters()...)
 		if err != nil {

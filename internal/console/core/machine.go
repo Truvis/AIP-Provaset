@@ -211,6 +211,10 @@ type MachineFilter struct {
 	Checked *bool
 	// NoOwner, NoTag and NoOS select machines about which this is not known.
 	NoOwner, NoTag, NoOS bool
+	// Unit is a business unit, the part of a tag behind "unit:". NoUnit selects
+	// machines without one.
+	Unit   string
+	NoUnit bool
 	// OS is the whole name of a system, as in Machine.OS.
 	OS string
 	// AddedWithin is a number of days.

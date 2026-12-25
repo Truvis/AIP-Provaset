@@ -147,6 +147,8 @@ var actionLabels = map[Action]string{
 	ActionRequestAnswer: "Answered a question",
 	ActionAppearance:    "Changed the appearance for everybody",
 
+	ActionActivityExport: "Exported the time line",
+
 	// Written by internal/console/report.
 	"report.create":          "Asked for a report",
 	"report.release":         "Stopped keeping a report",

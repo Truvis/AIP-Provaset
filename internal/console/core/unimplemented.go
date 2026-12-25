@@ -12,6 +12,22 @@ import (
 	"provaset/internal/model"
 )
 
+// UnimplementedActivity answers every method of Activity with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedActivity struct{}
+
+var _ Activity = UnimplementedActivity{}
+
+func (UnimplementedActivity) List(context.Context, Principal, ActivityFilter, Page) (_ ActivityPage, err error) {
+	err = NotImplemented("Activity.List")
+	return
+}
+
+func (UnimplementedActivity) Export(context.Context, Principal, ActivityFilter, ExportOptions, io.Writer) (_ int, err error) {
+	err = NotImplemented("Activity.Export")
+	return
+}
+
 // UnimplementedAppearances answers every method of Appearances with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedAppearances struct{}
@@ -500,6 +516,16 @@ func (UnimplementedSavedFilters) Delete(context.Context, Principal, string) (err
 	return
 }
 
+func (UnimplementedSavedFilters) Pins(context.Context, Principal) (_ []PinnedView, err error) {
+	err = NotImplemented("SavedFilters.Pins")
+	return
+}
+
+func (UnimplementedSavedFilters) SetPins(context.Context, Principal, []PinRef) (_ []PinnedView, err error) {
+	err = NotImplemented("SavedFilters.SetPins")
+	return
+}
+
 // UnimplementedFindings answers every method of Findings with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedFindings struct{}
@@ -598,6 +624,22 @@ func (UnimplementedFindings) CheckAgain(context.Context, Principal, FindingSelec
 
 func (UnimplementedFindings) Export(context.Context, Principal, FindingFilter, ExportOptions, io.Writer) (_ int, err error) {
 	err = NotImplemented("Findings.Export")
+	return
+}
+
+// UnimplementedGroups answers every method of Groups with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedGroups struct{}
+
+var _ Groups = UnimplementedGroups{}
+
+func (UnimplementedGroups) Findings(context.Context, Principal, GroupQuery, Page) (_ GroupedFindings, err error) {
+	err = NotImplemented("Groups.Findings")
+	return
+}
+
+func (UnimplementedGroups) Board(context.Context, Principal, BoardQuery) (_ Board, err error) {
+	err = NotImplemented("Groups.Board")
 	return
 }
 

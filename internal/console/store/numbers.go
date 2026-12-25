@@ -74,6 +74,7 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 	rest := f
 	rest.States, rest.Verdicts, rest.Priorities, rest.KEV, rest.Reviewed, rest.Exceptions = nil, nil, nil, nil, nil, nil
 	rest.Machines, rest.Tags, rest.Owners, rest.NoOwner, rest.FixKey, rest.FixKinds = nil, nil, nil, false, "", nil
+	rest.Units, rest.WithTags, rest.Systems, rest.Importances, rest.Products, rest.Fixes = nil, nil, nil, nil, nil, nil
 	if !emptyFilter(rest) {
 		return n, false, nil
 	}
@@ -111,6 +112,7 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 	if len(f.Tags) > 0 {
 		machine.add("f.machine IN ("+machinesByTag+")", asJSON{f.Tags})
 	}
+	placeConds(&machine, "f.machine", f)
 	owners := len(f.Owners) > 0 || f.NoOwner
 	if owners {
 		var parts []string
@@ -123,7 +125,7 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 		}
 		owned.add("f.machine IN ("+strings.Join(parts, " UNION ")+")", args...)
 	}
-	if f.FixKey != "" || len(f.FixKinds) > 0 {
+	if f.FixKey != "" || len(f.FixKinds) > 0 || len(f.Products) > 0 || len(f.Fixes) > 0 {
 		if err := t.fixConds(&fix, f); err != nil {
 			return n, false, err
 		}
@@ -270,8 +272,51 @@ func (t *tx) fixConds(c *conds, f core.FindingFilter) error {
 		}
 		c.add("f.fix IN (SELECT seq FROM fixes WHERE "+strings.Join(parts, " OR ")+")", args...)
 	}
+	if len(f.Fixes) > 0 {
+		stored := make([]string, len(f.Fixes))
+		for i, key := range f.Fixes {
+			fix, err := core.ParseFixKey(key)
+			if err != nil {
+				return err
+			}
+			stored[i] = core.StoredFix(fix)
+		}
+		c.add("f.fix IN (SELECT seq FROM fixes WHERE fix IN (SELECT value FROM json_each(?)))", asJSON{stored})
+	}
+	if len(f.Products) > 0 {
+		c.add("f.fix IN (SELECT seq FROM fixes x WHERE "+packageOfFix+" IN (SELECT value FROM json_each(?)))", asJSON{f.Products})
+	}
 	return nil
 }
+
+// packageOfFix is what stands behind the last "|" of fixes.fix.
+const packageOfFix = "replace(x.fix, rtrim(x.fix, replace(x.fix, '|', '')), '')"
+
+// placeConds adds what a filter says about units, further tags, systems and
+// importance. machine is the column with the number of the machine.
+func placeConds(c *conds, machine string, f core.FindingFilter) {
+	// some adds the machines of a subquery, and with "" in the list those that
+	// are in none.
+	some := func(list []string, named, none string) {
+		if len(list) == 0 {
+			return
+		}
+		cond, args := machine+" IN ("+named+")", []any{asJSON{list}}
+		if slices.Contains(list, "") {
+			cond = "(" + cond + " OR " + none + ")"
+		}
+		c.add(cond, args...)
+	}
+	some(f.Units, "SELECT machine FROM machine_tags WHERE tag IN (SELECT 'unit:' || value FROM json_each(?) WHERE value != '')", machine+" NOT IN (SELECT machine FROM machine_tags WHERE "+unitTags+")")
+	some(f.WithTags, "SELECT machine FROM machine_tags WHERE tag IN (SELECT value FROM json_each(?))", machine+" NOT IN (SELECT machine FROM machine_tags)")
+	some(f.Systems, "SELECT seq FROM machines WHERE os IN (SELECT value FROM json_each(?))", "0")
+	if len(f.Importances) > 0 {
+		c.add(machine+" IN (SELECT seq FROM machines WHERE importance IN (SELECT value FROM json_each(?)))", asJSON{f.Importances})
+	}
+}
+
+// unitTags are the tags with the name of a business unit: ";" follows ":".
+const unitTags = "tag > 'unit:' AND tag < 'unit;'"
 
 // someOwned reports whether an open finding has an owner of its own.
 func (t *tx) someOwned(ctx context.Context) (some bool, err error) {

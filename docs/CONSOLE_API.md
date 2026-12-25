@@ -172,6 +172,19 @@ type AccessWriter interface {
 }
 ```
 
+`activity.go`:
+
+```go
+type Activity interface {
+	List(ctx context.Context, p Principal, f ActivityFilter, page Page) (ActivityPage, error)
+	Export(ctx context.Context, p Principal, f ActivityFilter, opts ExportOptions, w io.Writer) (int, error)
+}
+
+type ActivityReader interface {
+	ActivityRows(ctx context.Context, q ActivityQuery) (ActivityRows, error)
+}
+```
+
 `appearance.go`:
 
 ```go
@@ -460,16 +473,20 @@ type SavedFilters interface {
 	Counts(ctx context.Context, p Principal, page FilterPage) ([]FilterCount, error)
 	Save(ctx context.Context, p Principal, in SavedFilter) (SavedFilter, error)
 	Delete(ctx context.Context, p Principal, id string) error
+	Pins(ctx context.Context, p Principal) ([]PinnedView, error)
+	SetPins(ctx context.Context, p Principal, pins []PinRef) ([]PinnedView, error)
 }
 
 type SavedFilterReader interface {
 	SavedFilter(ctx context.Context, id string) (SavedFilter, error)
 	SavedFilters(ctx context.Context, userID string, page FilterPage) ([]SavedFilter, error)
+	PinsOf(ctx context.Context, userID string) ([]PinRef, error)
 }
 
 type SavedFilterWriter interface {
 	SaveFilter(ctx context.Context, f SavedFilter) error
 	DeleteFilter(ctx context.Context, id string) error
+	SetPinsOf(ctx context.Context, userID string, pins []PinRef) error
 }
 ```
 
@@ -530,6 +547,22 @@ type FindingWriter interface {
 	SaveFindings(ctx context.Context, changes []FindingChange, by Actor) error
 	SweepResults(ctx context.Context) (int, error)
 	ChangeWork(ctx context.Context, sel FindingSelection, change WorkChange, by Actor, at time.Time) (int, error)
+}
+```
+
+`grouping.go`:
+
+```go
+type Groups interface {
+	Findings(ctx context.Context, p Principal, q GroupQuery, page Page) (GroupedFindings, error)
+	Board(ctx context.Context, p Principal, q BoardQuery) (Board, error)
+}
+
+type GroupReader interface {
+	GroupCells(ctx context.Context, f FindingFilter, by, then GroupBy) ([]GroupCell, error)
+	GroupSizes(ctx context.Context, f FindingFilter, by, then GroupBy) ([]GroupSize, error)
+	FirstOf(ctx context.Context, filters []FindingFilter, each int) ([][]Finding, error)
+	BoardMachines(ctx context.Context, tag, owner string) ([]BoardMachine, error)
 }
 ```
 
@@ -938,6 +971,14 @@ type ActiveContent interface {
 ```go
 type Addresses interface {
 	Addresses(ctx context.Context, host string) ([]netip.Addr, error)
+}
+```
+
+`svc_pins.go`:
+
+```go
+type writeCounter interface {
+	Writes() uint64
 }
 ```
 

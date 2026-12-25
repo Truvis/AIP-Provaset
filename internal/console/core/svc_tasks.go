@@ -516,6 +516,7 @@ func (s *TaskService) toFindings(ctx context.Context, tx Tx, p Principal, t Task
 }
 
 func workOn(ctx context.Context, tx Tx, by Actor, t Task, change WorkChange, machines []string, now time.Time) error {
+	change.ByTask = true
 	for part := range slices.Chunk(machines, 500) {
 		f := t.findings(part...)
 		if _, err := tx.ChangeWork(ctx, FindingSelection{Filter: &f}, change, by, now); err != nil {

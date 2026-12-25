@@ -30,6 +30,8 @@ type Services struct {
 	Comments     Comments
 	Inbox        Inbox
 	Requests     Requests
+	Groups       Groups
+	Activity     Activity
 }
 
 // NewUnimplementedServices returns services that all answer with an error of
@@ -63,5 +65,7 @@ func NewUnimplementedServices() Services {
 		Comments:     UnimplementedComments{},
 		Inbox:        UnimplementedInbox{},
 		Requests:     UnimplementedRequests{},
+		Groups:       UnimplementedGroups{},
+		Activity:     UnimplementedActivity{},
 	}
 }

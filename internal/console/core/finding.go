@@ -439,6 +439,26 @@ type FindingFilter struct {
 	// ones that had a target date and were closed before it, or after it.
 	Resolutions []Resolution
 	DueMet      *bool
+	// Units are business units: the part of a tag behind "unit:". WithTags are
+	// tags, combined with Tags. Systems are names of the systems of machines and
+	// Products source packages on every system. "" in one of these means "none".
+	Units       []string
+	WithTags    []string
+	Systems     []string
+	Products    []string
+	Importances []Importance
+	// Due selects by the time that is left, see DueSpan.
+	Due []DueSpan
+	// OpenedIn and ClosedIn are scans that opened the present episode, or closed
+	// the finding.
+	OpenedIn []string
+	ClosedIn []string
+	// TaskID selects the findings of a task.
+	TaskID string
+	// Fixes and Detections are lists of FixKey and DetectionID. They have no
+	// parameter in an address.
+	Fixes      []string
+	Detections []string
 	// WithoutVersion leaves out what a report only counts: findings that are
 	// exposed by version alone, not known to be used by attackers and under no
 	// exception. VersionSums has them. It is for reports and has no parameter in

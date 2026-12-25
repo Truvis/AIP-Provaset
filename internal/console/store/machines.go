@@ -228,6 +228,12 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	if f.NoOS {
 		c.add("m.os = ''")
 	}
+	if f.Unit != "" {
+		placeConds(&c, "m.seq", core.FindingFilter{Units: []string{f.Unit}})
+	}
+	if f.NoUnit {
+		placeConds(&c, "m.seq", core.FindingFilter{Units: []string{""}})
+	}
 	if f.AddedWithin > 0 {
 		c.add("m.created_at >= ?", ms(t.now.AddDate(0, 0, -f.AddedWithin)))
 	}
