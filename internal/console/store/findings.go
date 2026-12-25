@@ -164,7 +164,7 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 	if !f.ClosedSince.IsZero() || f.ClosedWithin > 0 || len(f.Resolutions) > 0 || f.DueMet != nil {
 		open, accepted, alarm = false, false, false
 	}
-	plain := len(rest.parts) == 0 && len(narrow.ownedOpen.parts) == 0
+	plain := len(rest.parts) == 0
 	undated := f
 	undated.States, undated.ClosedSince, undated.ClosedWithin = nil, time.Time{}, 0
 	dated := emptyFilter(undated)
@@ -195,7 +195,6 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 		}
 		p.where.join(narrow.hint)
 		p.where.join(rest)
-		p.where.join(narrow.ownedOpen)
 		out = append(out, p)
 	}
 	if resolved || retired {
@@ -210,7 +209,6 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 			p.where.add("+f.state = 'retired'")
 		}
 		p.where.join(rest)
-		p.where.join(narrow.ownedClosed)
 		out = append(out, p)
 	}
 	if len(out) == 0 { // the filter contradicts itself
@@ -251,8 +249,6 @@ type narrowing struct {
 	// hint is a condition that follows from the filter and that a partial
 	// index asks for.
 	hint conds
-	// ownedOpen and ownedClosed are the condition about the owner.
-	ownedOpen, ownedClosed conds
 }
 
 // findingConds turns everything but the states into conditions on f. empty is
@@ -300,10 +296,7 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 		}
 	}
 	if len(f.Owners) > 0 || f.NoOwner {
-		t.ownerConds(&narrow.ownedClosed, f)
-		if err := t.openOwnerConds(ctx, &narrow.ownedOpen, f); err != nil {
-			return c, narrow, false, err
-		}
+		t.ownerConds(&c, f)
 	}
 	in(&c, "f.work_state", f.Work)
 	if err := t.fixConds(&c, f); err != nil {
@@ -571,6 +564,10 @@ func firstOf(parts []part, o order, after []any, limit int) (string, []any) {
 // thousands. When there are fewer matches, all of them are read and sorted.
 var early = 200
 
+// manyOpen is the number of open findings from which on quickList is worth its
+// many small queries. Reading over fewer in one go is quicker.
+var manyOpen = 150_000
+
 // quickList finds the first open findings of a list in an index that has them
 // in the order of the list, one group of equal keys after the other. Without
 // it, SQLite reads all matches and sorts them, which is right for thousands
@@ -585,8 +582,11 @@ func (t *tx) quickList(ctx context.Context, f core.FindingFilter, parts []part, 
 	if p == nil {
 		return nil
 	}
+	if o.sort == core.SortFindingLastSeen && p.index == "findings_open" {
+		return t.seenList(ctx, p, o, after, limit)
+	}
 	var total int
-	if err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM open_by_machine").Scan(&total); err != nil || total < fewMatches {
+	if err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM open_by_machine").Scan(&total); err != nil || total < manyOpen {
 		return err
 	}
 	index := p.index
@@ -731,6 +731,62 @@ func (t *tx) quickList(ctx context.Context, f core.FindingFilter, parts []part, 
 		return nil
 	}
 	p.first = append([]position{}, out...)
+	return nil
+}
+
+// seenList is quickList for the order by last seen. Nearly all open findings
+// were seen by the last good scan of their machine, so the machines give the
+// order. The few with a time of their own have an index.
+func (t *tx) seenList(ctx context.Context, p *part, o order, after []any, limit int) error {
+	compare, sign := ">", 1
+	if o.desc {
+		compare, sign = "<", -1
+	}
+	out := []position{}
+	take := func(from, key, and string, args ...any) error {
+		where := conds{slices.Clone(p.where.parts), slices.Clone(p.where.args)}
+		where.add(and, args...)
+		if after != nil {
+			where.add("("+key+", f.seq) "+compare+" (?, ?)", after...)
+		}
+		rows, err := all(ctx, t, func(row scanner) (x position, err error) { return x, row.Scan(&x.seq, &x.key) },
+			"SELECT f.seq, "+key+" FROM "+from+where.where()+" ORDER BY "+key+o.direction()+", f.seq"+o.direction()+" LIMIT ?", append(where.args, limit)...)
+		out = append(out, rows...)
+		return err
+	}
+	if err := take("findings f INDEXED BY findings_open_seen", "f.last_seen_at", "f.last_seen_at > 0"); err != nil {
+		return err
+	}
+	type seen struct{ machine, at int64 }
+	machines, err := all(ctx, t, func(row scanner) (m seen, err error) { return m, row.Scan(&m.machine, &m.at) },
+		"SELECT seq, last_good_scan_at FROM machines WHERE removed_at = 0 ORDER BY last_good_scan_at"+o.direction())
+	if err != nil {
+		return err
+	}
+	if after != nil {
+		machines = slices.DeleteFunc(machines, func(m seen) bool { return sign*cmp.Compare(m.at, number(after[0])) < 0 })
+	}
+	// One machine has a page of findings, unless the filter leaves few of them.
+	own := len(out)
+	for n := 1; len(machines) > 0 && len(out)-own < limit; n *= 4 {
+		n = min(n, len(machines))
+		for n < len(machines) && machines[n].at == machines[n-1].at {
+			n++
+		}
+		var batch []int64
+		for _, m := range machines[:n] {
+			batch = append(batch, m.machine)
+		}
+		machines = machines[n:]
+		if err := take("machines m CROSS JOIN findings f INDEXED BY findings_open_machine ON f.machine = m.seq", "m.last_good_scan_at",
+			"m.seq IN "+numberList(batch)+" AND f.seq NOT IN (SELECT seq FROM findings INDEXED BY findings_open_seen WHERE state = 'open' AND last_seen_at > 0)"); err != nil {
+			return err
+		}
+	}
+	slices.SortFunc(out, func(a, b position) int {
+		return sign * cmp.Or(cmp.Compare(number(a.key), number(b.key)), cmp.Compare(number(a.seq), number(b.seq)))
+	})
+	p.first = out[:min(len(out), limit)]
 	return nil
 }
 
@@ -883,9 +939,26 @@ func (t *tx) position(ctx context.Context, parts []part, o order, at []any) (int
 // when the filter is about states, verdicts, priorities, flags and machines
 // only.
 func (t *tx) findingRows(ctx context.Context, f core.FindingFilter, columns, and, open string) (string, []any, error) {
+	// The index of open does not have the owner of a finding, so the condition
+	// about it takes another form there.
+	owner := f
+	byOwner := open != "" && (len(f.Owners) > 0 || f.NoOwner) && aboutPlaces(f)
+	if byOwner {
+		f.Owners, f.NoOwner = nil, false
+	}
 	parts, err := t.findingParts(ctx, f)
 	if err != nil {
 		return "", nil, err
+	}
+	for i := range parts {
+		if !byOwner || parts[i].empty {
+			continue
+		}
+		if parts[i].closed {
+			t.ownerConds(&parts[i].where, owner)
+		} else if err := t.openOwnerConds(ctx, &parts[i].where, owner); err != nil {
+			return "", nil, err
+		}
 	}
 	var queries []string
 	var args []any
@@ -1934,30 +2007,28 @@ func (t *tx) changeRows() paged[core.FindingChangeRow] {
 
 func (t *tx) ScanChanges(ctx context.Context, scanID string, kinds []core.EventKind, page core.Page) (core.ScanChanges, error) {
 	out := core.ScanChanges{Counts: map[core.EventKind]int{}}
-	var number, from, to int64
-	if err := t.db.QueryRowContext(ctx, "SELECT seq, started_at, finished_at FROM scans WHERE id = ?", scanID).Scan(&number, &from, &to); err != nil {
+	var number int64
+	if err := t.db.QueryRowContext(ctx, "SELECT seq FROM scans WHERE id = ?", scanID).Scan(&number); err != nil {
 		return out, missing(err, "scan")
 	}
-	if to == 0 {
-		to = forever
-	}
-	// The events have an index by time and none by scan. A scan is a short time.
 	var c conds
-	c.add("e.at >= ? AND e.at <= ? AND e.scan = ?", from, to, number)
+	c.add("e.scan = ?", number)
 	type count struct {
 		kind core.EventKind
 		n    int
 	}
 	rows, err := all(ctx, t, func(row scanner) (x count, err error) { return x, row.Scan(&x.kind, &x.n) },
-		"SELECT e.kind, count(*) FROM finding_events e JOIN findings f ON f.seq = e.finding"+c.where()+" GROUP BY e.kind", c.args...)
+		"SELECT e.kind, count(*) FROM finding_events e INDEXED BY finding_events_scan"+c.where()+" GROUP BY e.kind", c.args...)
 	if err != nil {
 		return out, err
 	}
 	for _, x := range rows {
 		out.Counts[x.kind] = x.n
 	}
+	// Within a scan the events are in the order in which they were written.
 	p := t.changeRows()
-	p.where = c
+	p.name, p.keys, p.where = "scan", []string{"e.seq"}, c
+	p.from = strings.Replace(p.from, "finding_events e", "finding_events e INDEXED BY finding_events_scan", 1)
 	in(&p.where, "e.kind", kinds)
 	out.List, err = p.page(ctx, t, page)
 	return out, err

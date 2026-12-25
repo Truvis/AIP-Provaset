@@ -1129,9 +1129,9 @@ func TestFindings(t *testing.T) {
 	c.t = now.Add(48 * time.Hour)
 	t.Run("two days later", check)
 	// The same lists as a database with millions of findings finds them.
-	size, rare := fewMatches, early
-	defer func() { fewMatches, early = size, rare }()
-	fewMatches, early = 1, 1<<30
+	size, many, rare := fewMatches, manyOpen, early
+	defer func() { fewMatches, manyOpen, early = size, many, rare }()
+	fewMatches, manyOpen, early = 1, 1, 1<<30
 	t.Run("the quick way, two days later", check)
 	c.t = now
 	t.Run("the quick way", check)
