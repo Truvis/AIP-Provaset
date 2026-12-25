@@ -720,3 +720,25 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - [ ] A change that removes a finding (a deleted row, a status changed to `not_affected`, a new mitigation) has the same evidence as a new condition would need.
 - [ ] `provaset lint` passes with no error, and you have read the warnings.
 - [ ] Your name is in `provenance.reviewed_by`.
+
+## 9. Rules that say what a device is
+
+A search of a network reads the greeting of each device. What a greeting means stands in `content/fingerprints/<product>.json`, one file per product. A rule names nothing that is sent: the questions are a closed table in `internal/outside/greet`.
+
+```json
+{
+  "id": "openssh-debian-deb",
+  "service": "ssh",
+  "match": {"line": "^SSH-2\\.0-OpenSSH_(?P<version>[0-9]+\\.[0-9]+p[0-9]+) Debian-(?P<revision>[0-9][0-9A-Za-z.~]*\\+deb(?P<release>[0-9]{1,2})u[0-9]+)$"},
+  "program": {"version": "${version}", "package": "openssh", "package_version": "${version}-${revision}"},
+  "device": {"kind": "server", "maker": "Debian", "product": "Debian", "version": "${release}", "grade": "derived"},
+  "recordings": ["openssh-debian-12"]
+}
+```
+
+- `service` and the fields of `match` are those of `greet.Fields`. A pattern is RE2, begins with `^`, and every pattern of the rule has to fit. The first rule of a file that fits an answer counts, so the exact ones stand first.
+- `program` is what answers on the port, `device` what the whole thing is. Leave out what the greeting does not say. **No rule is better than a guess.** `grade` is `said` for a word of the device and `derived` for a conclusion.
+- **No rule without a recording.** `make outside-record` starts the real programs of a release in containers and keeps what they say. The truth comes from the package manager there, never from the greeting. `recordings` names those that you have read before you wrote the rule.
+- `make lint-fingerprints` tries every rule on every recording, also on those of all other products and releases. **One wrong name rejects a rule.** A missing name does not. An example of why: ProFTPD on Ubuntu greets with "(Debian)", so its greeting proves no system.
+- A person reads the rules before a release and sets `"review": {"state": "approved", "by": "Name"}`. `fingerprints pack` refuses a file without that, except for development.
+- Never take a pattern, a list or a hash from another scanner or fingerprint collection, whatever its licence says (`docs/research/platforms/outside.md` section 5).

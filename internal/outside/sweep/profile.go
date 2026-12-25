@@ -142,15 +142,19 @@ func Estimate(p Plan, addresses int, local bool) time.Duration {
 		ports, asked = len(carefulPorts), 3
 	}
 	alive := addresses/20 + 1
-	contacts := 2 * (addresses - alive)
+	contacts := func(n int) time.Duration { return time.Duration(n) * time.Second / time.Duration(p.rate(local)) }
+	// In an own segment one ping shows that nobody has an address.
+	finding := 7*time.Second + contacts(addresses)
 	if !local {
-		contacts += len(lifePorts) * (addresses - alive)
+		finding = 4*time.Second + contacts(alive+(2+len(lifePorts))*(addresses-alive))
+		if len(p.Ports) > 0 {
+			finding = 4*time.Second + contacts(alive+(2+len(p.Ports))*(addresses-alive))
+		}
 	}
-	contacts += alive * (1 + ports + asked)
-	oneHost := time.Duration(ports+asked) * (HostPause + 100*time.Millisecond)
+	looking, oneHost := ports+asked, time.Duration(ports+asked)*(HostPause+400*time.Millisecond)
 	if p.Profile == Normal && len(p.Ports) == 0 {
-		contacts += alive * len(serverPorts)
+		looking += len(serverPorts)
 		oneHost += time.Duration(len(serverPorts)) * ServerPause
 	}
-	return 4*time.Second + max(time.Duration(contacts)*time.Second/time.Duration(p.rate(local)), oneHost)
+	return finding + max(contacts(alive*looking), oneHost)
 }

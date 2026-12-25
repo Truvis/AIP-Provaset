@@ -14,6 +14,7 @@ Marks: **[R1]** (`docs/research/content-layout-others.md`) and **[R2]** (`docs/r
 | Labels | `content/taxonomy.yaml`, and the `taxonomy` field of each check | product groups in lists and pages | yes |
 | What was taken back | `content/withdrawn.yaml` | `revoked` in the index, a note in the catalogue | yes |
 | Version rows, titles, "known exploited" | the public feeds | packed files per feed and release (`docs/COVERAGE.md` section 1) | **never** |
+| Rules that say what a device is | one JSON file per product in `content/fingerprints/`, proven by `lab/recordings/` | `fingerprints.json` with its signature, by `internal/tools/fingerprints pack` | source yes, built files no |
 | End of support of each release | `content/platforms.json` (branch `coverage`) | copied into the index | yes |
 | The big searchable list | none, it is an output | built by the console on the customer's machine | never |
 | The list of our checks for customers | none, it is an output | `catalogue.json` and `coverage.md`, by `provaforge catalogue` | never |
@@ -31,6 +32,7 @@ content/
   taxonomy.yaml                         the closed lists
   withdrawn.yaml                        what was taken back, and why
   platforms.json                        end of support per release
+  fingerprints/<product>.json           rules that say what a device is
   detections/<year>/<ID>/
       <ID>.json                         the check. Only this file is shipped
       research.md  states.yaml  break.md    its dossier
@@ -39,6 +41,7 @@ content/
 lab/
   fixtures/<name>/                      one directory per fixture, with its own fixture.yaml
   observations/<name>/                  what the scanner saw there
+  recordings/<name>.json                what real servers and devices say, byte by byte. Never shipped
 dist/                                   everything that is built, ignored by git
 ```
 

@@ -154,6 +154,16 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 - **A stopped scan returns at once, a connection attempt may linger.** The connection step of an SSH or docker target ends by its own limit of 15 seconds.
 - **`docker:` targets are slow.** Every file and command is one `docker exec`, about 0.1 s each, so one fixture takes 1 to 9 seconds. The same scan takes about 1 second over SSH.
 
+### 7.4a What the search for devices cannot tell
+
+- **It does not find every device.** One that is switched off, or silent behind a router, is missing. Inside of a Docker bridge network the console sees no network card of the real network, so there silent devices are missing too.
+- **"Refused" can come from a firewall.** Some answer in the name of addresses that nobody has. Such an address is listed with the sign `refused` alone.
+- **It can disturb a device.** It asks gently, and some devices fail when somebody only connects. The kind is looked for first, but finding out that something is a controller takes a ping and one connection to one of its ports. A network with controllers or medical devices belongs on `lists-only`.
+- **A version from outside is what a program says.** Distributions repair flaws without changing it, and nothing in a search says that a device is affected or fine.
+- **The rules know few products**, those of `content/fingerprints`. No rule was written for a switch, a camera, a phone, a storage box or a management board, because nobody has recorded one. A port alone gives them a probable kind or none. The printer rules were proven on a printer program and on no real printer.
+- **MySQL and MariaDB count connections that end without a login.** After 100 in a row from one address (`max_connect_errors`) the server refuses that address until somebody resets it. The profile `careful` never tries port 3306, `normal` does it once per search, on servers only.
+- **Not tried on real devices, in a real office network, through a real firewall, or with IPv6.** The proof ran in containers on one machine (`lab/outside/run.py`).
+
 ### 7.5 What version rows from feeds cannot tell
 
 - **They say "affected" and never "reachable".** A finding from a row has no condition, so it is `exposed` at the severity of the CVE. That is the reason to write detections.

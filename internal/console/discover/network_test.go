@@ -174,7 +174,7 @@ func TestWhyARunStopped(t *testing.T) {
 		stop core.DiscoveryStop
 		want string
 	}{
-		{sweep.ErrSilent, core.StopSilent, "3 of the devices"},
+		{sweep.ErrSilent, core.StopSilent, "3 devices that answered before"},
 		{errHours, core.StopHours, "hours"},
 		{errors.New("too many open files"), core.StopFault, ""},
 	} {

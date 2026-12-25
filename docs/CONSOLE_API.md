@@ -1635,13 +1635,65 @@ A webhook is a POST with a JSON body. `events` is a list also for one event:
 
 `Provaset-Timestamp` is the time in seconds since 1970. `Provaset-Signature` is `sha256=` and the HMAC-SHA256 in hex of the timestamp, a dot and the body, with the shared secret as the key. A receiver computes it, compares both in constant time, refuses a timestamp that is more than 5 minutes old, and answers with a status from 200 to 299.
 
-Discovery:
+### 10.4 Discovery: what the pages get
 
-- **`core.DiscoveryRate`** is 20 tries in a second, and `core.DiscoveryTime` computes the duration for the page. `core.DiscoveryPorts` has the ports that the page offers. Without a choice they are 22 and 2222. At most 10 ports.
-- **Addresses that `denied_networks` excludes** are left out and not counted. A network of which nothing is left is refused.
-- **"Found" is an address that accepted a connection.** One that only refuses is not listed.
+Built: `internal/console/discover` (service, queue, store), `internal/outside/sweep` (what is sent), `internal/outside/greet` (the questions), `internal/outside/recognise` (the rules). The pages of today still work and show ports and names only. This section is for whoever draws the new ones. The sample data has a search called "Office floor" with one device of every case below.
+
+**Networks.** `Discoveries.NamedNetworks`, `GET /api/v1/discovery-networks`.
+
+| Field | For the page |
+| --- | --- |
+| `name`, `network` | The name goes first. A network without a name has its address as name |
+| `profile` | `lists-only`: "Nothing is ever sent there", and no button. `careful`: "One contact at a time for each device, a second apart". `normal`: "Servers get a longer look" |
+| `open`, `hours`, `opens_at` | Not open: the search can be started and waits until `opens_at`. Say so on the button |
+| `too_large`, `addresses` | Ask for a part, at most a /20 |
+| `own_segment` | "The console stands in this network": it sees network cards, and silent devices too. In a Docker bridge network this is false for every real network |
+| `seconds` | About how long it takes, for all of it or a /20 |
+
+`Discoveries.Networks` still gives the addresses of those that may be searched, for the page of today.
+
+**Start.** `NewDiscovery{Network, Name, Ports}`. A name alone means all of that network. **No ports is the better choice and should be the usual one**: the profile then looks for the kind of a device first. With chosen ports (at most 10) a search tries these on every address, asks at most one question per device, and tells less. `core.DiscoveryPorts` has the ports to offer. 2222 is one of them, called "EtherNet/IP or SSH" and not ticked.
+
+**A run**, `core.Discovery` with `core.DiscoveryDetails`:
+
+| Field | Meaning |
+| --- | --- |
+| `state` | As before. `failed` with `stop` = `devices_silent`, `hours` or `fault` has a sentence for people in `error`. The first of them deserves an alarm colour: a device may have failed because of us |
+| `stop` | `person`, `devices_silent`, `hours`, `fault`, `console`. Empty when the run got to its end |
+| `starts_at` | Set while the run waits for the hours of its network |
+| `step` | `finding` (who is there), then `looking` (what it is). `done` grows mostly at the end of the first step, so show the step beside the bar |
+| `total`, `left_out` | `left_out` addresses were not tried, because the configuration forbids them or gives them to another network. Say it when it is not 0 |
+| `found`, `new`, `recognised` | "10 devices, 5 of them recognised, 3 new" |
+| `contacts` | Lines of the record. Link: `/api/v1/discoveries/{id}/record` |
+| `silent`, `untried` | Not 0: name them. Nothing is known about an untried address |
+| `ping` | False: "This machine may not send pings. Devices that are silent on the usual ports can be missing" |
+| `rules` | 0: "The content has no rules for recognising devices" |
+
+**A device**, `core.DiscoveredHost` with `core.DeviceDetails`:
+
+| Field | Meaning |
+| --- | --- |
+| `known` | False: the words are **"found, not known"**, and `answers` is shown, so that a person can decide |
+| `kind`, `maker`, `product`, `version` | Each is `{text, grade, source, rule}`. An empty `text` is "not known" and never "none". `grade` is `said`, `derived` or `port`. Show `source` as the proof: "Debian 12, from the SSH greeting on port 22" |
+| `kind.text` | One of `server`, `computer`, `virtualisation`, `management`, `printer`, `camera`, `phone`, `network`, `firewall`, `storage`, `power`, `industrial`. With grade `port` it is a rule about usual ports: write "probably" |
+| `disagree` | Two answers speak of different systems. Show the sentence |
+| `programs` | What answers on which port. A version here is what the program says. **It is no finding**, and no colour may say "fine" or "affected" |
+| `answers` | Hostile text in named fields, cleaned to one line. Templates escape it like everything else |
+| `signs` | `ping`, `port`, `refused`, `neighbour`. When `refused` is the only one: "Something refuses connections there. It can be a firewall and not a device" |
+| `card`, `card_note` | The card address. `random`: made up, as phones and virtual machines do. `shared`: belongs to a pair of routers |
+| `ending` | `industrial`: "A port of a controller is open, so the contact ended there". `errors`: three in a row. `silent`: "answered before and does not any more", with an alarm colour. `stopped`: the run was, so little is known |
+| `machine` | As before |
+
+**The record** has one line of JSON per contact: `{"n": 7, "at": "...", "to": "10.0.0.5", "port": 22, "what": "connect", "bytes": 0, "result": "open"}`. `what` is `ping`, `connect`, or a question on the connection before it: `web`, `web-tls`, `tls`, `printer`. `bytes` is what was sent inside. `result` is `answer`, `open`, `refused`, `no answer`, `broken off` or `not sent`. Lines are nearly in order, `n` says the exact one. The kernel can repeat a packet that got no answer, which the record does not count, and the question for the name of an address goes to the name server and not to the device. A record is deleted after `retention.audit_days`.
+
+What else holds:
+
+- **`core.DiscoveryRate`** is 20 contacts in a second, the limit of `careful`. `core.DiscoveryTime` is a rough estimate for the page of today, and `seconds` of a network or a run knows its profile.
+- **"Found" is an address at which something answered**: a ping, a connection, a refusal or a network card. Until now it was one that accepted a connection.
 - **A machine is known** by the address in its target, by the address that its name has now, or by the name that the address has.
-- **A run that the end of the process cuts off** is marked as interrupted and does not go on by itself.
+- **A run that the end of the process cuts off** is marked as interrupted and does not go on by itself. The same holds for one that waits for its hours.
+- **The rules** come with the content as `fingerprints.json` and its signature, bound to the index like the catalogue. `engine.Content.DeviceRules` has those in use.
+- **The migration is `0002_devices.sql`.** The branch `console-next` has a `0002` of its own: whoever merges gives this one the next free number.
 
 ## 11. Open points
 

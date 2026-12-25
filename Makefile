@@ -155,6 +155,21 @@ CATALOGUE_ARGS ?=
 catalogue: dev-keys
 	$(PROVAFORGE) catalogue --content content --out dist/catalogue --key-file .dev-keys/$(KEY_ID).private.json $(CATALOGUE_ARGS)
 
+.PHONY: lint-fingerprints outside-lab outside-record
+
+## lint-fingerprints: try every rule for recognising devices on every recording
+lint-fingerprints:
+	$(GO) run ./internal/tools/fingerprints check
+
+## outside-lab: prove on a real wire what the search for devices sends (needs Docker and root)
+outside-lab:
+	$(PYTHON) lab/outside/run.py
+
+## outside-record: record what real servers say, in containers (needs Docker). RELEASES="debian-13" for one of them
+RELEASES ?=
+outside-record:
+	$(PYTHON) lab/outside/record.py $(RELEASES)
+
 ## check-packaging: check the Dockerfile, compose files, workflows, examples and docs
 # The second command is the checker's own test: it breaks a copy of the files
 # one rule at a time and expects each break to be reported.
@@ -214,6 +229,7 @@ content-release-dev: build dev-keys
 	$(PROVAFORGE) catalogue --content content --index $(DEV_CONTENT) --out $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json \
 		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)",) \
 		|| echo "content-release-dev: there is no catalogue for this release. The console works without its groups and tags."; \
+	$(GO) run ./internal/tools/fingerprints pack -index $(DEV_CONTENT) -out $(DEV_CONTENT) -key-file .dev-keys/$(KEY_ID).private.json -allow-unreviewed; \
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
 	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
 

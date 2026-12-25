@@ -123,7 +123,11 @@ func (s *Service) search(run, life context.Context, id string) (err error) {
 		d.State, d.Stop = core.DiscoveryCancelled, core.StopPerson
 	case errors.Is(failure, sweep.ErrSilent):
 		d.State, d.Stop = core.DiscoveryFailed, core.StopSilent
-		d.Error = fmt.Sprintf("The search stopped by itself. %d of the devices that answered before are silent now, and that can be because of the search. Look at them before you search this network again.", d.Silent)
+		what := "1 device that answered before is silent now, and that can be because of the search. Look at it"
+		if d.Silent != 1 {
+			what = fmt.Sprintf("%d devices that answered before are silent now, and that can be because of the search. Look at them", d.Silent)
+		}
+		d.Error = "The search stopped by itself. " + what + " before you search this network again."
 	case errors.Is(failure, errHours):
 		d.State, d.Stop = core.DiscoveryFailed, core.StopHours
 		d.Error = "The hours in which this network may be searched were over before the search was done. Search it again, or a smaller part of it."

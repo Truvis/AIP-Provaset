@@ -222,12 +222,13 @@ def main():
                 state, log = run("docker", "inspect", "-f", "{{.State.Status}}", f"{NAME}-{role}"), run("docker", "logs", f"{NAME}-{role}")
                 expect(f"{tag}: the {role} is well", state == "running" and "BROKEN" not in log, "" if state == "running" else log)
 
-        devices()
         wire = Wire("br-plflab")
         wire.start()
         time.sleep(2)
 
         for tag, extra in [("own segment, careful", {"LAB_PROFILE": "careful"}), ("behind a router, careful", {"LAB_PROFILE": "careful", "LAB_ROUTED": "yes"}), ("own segment, normal", {"LAB_PROFILE": "normal"})]:
+            devices()  # new ones: they count what comes to them
+            time.sleep(1)
             result, record = search(tmp, tag.replace(" ", "-").replace(",", ""), wire, LAB_LISTS_ONLY=QUIET, **extra)
             d, hosts = result["discovery"], {h["address"]: h for h in result["hosts"]}
             took = when(d["finished_at"]) - when(d["started_at"])
@@ -261,6 +262,7 @@ def main():
         def kill():
             time.sleep(18)
             run("docker", "kill", f"{NAME}-slow", check=False)
+        devices()
         killer = threading.Thread(target=kill)
         killer.start()
         result, record = search(tmp, "silent", wire, LAB_PROFILE="careful", LAB_LISTS_ONLY=QUIET)
@@ -269,9 +271,9 @@ def main():
         print()
         expect("a device falls silent: the search stops by itself and says why", d["state"] == "failed" and d["stop"] == "devices_silent" and d["silent"] == 1, (d["state"], d.get("stop"), d["silent"], d["error"]))
         expect("a device falls silent: it is named", [h["address"] for h in result["hosts"] if h.get("ending") == "silent"] == [DEVICES["slow"][0]])
-        devices(["slow"])
 
         for after in (4, 16):
+            devices()
             result, record = search(tmp, f"stop-{after}", wire, LAB_PROFILE="careful", LAB_STOP_AFTER=after, LAB_LISTS_ONLY=QUIET)
             d = result["discovery"]
             stopped = when(result["stopped"])
