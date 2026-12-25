@@ -266,14 +266,33 @@ type SettingFix struct {
 	Title       string `json:"title"`
 	// Description is what the detection says about the mitigation.
 	Description string `json:"description"`
-	// Setting, File and SideEffect are the short texts of the design, such as
-	// "LoginGraceTime 0" in "/etc/ssh/sshd_config". They are empty as long as
-	// the detection has no such text. The page then shows the description.
+	// Setting, File and SideEffect are the short texts of the detection, such
+	// as "LoginGraceTime 0" in "/etc/ssh/sshd_config". They are empty when it
+	// has none. The page then shows the description.
 	Setting    string `json:"setting,omitempty"`
 	File       string `json:"file,omitempty"`
 	SideEffect string `json:"side_effect,omitempty"`
 	// Exposed is the number of findings that it would take the exposure from.
 	Exposed int `json:"exposed"`
+}
+
+// SettingOf describes a mitigation of a detection. The number of findings is
+// for the caller.
+func SettingOf(det *model.Detection, m model.Mitigation) SettingFix {
+	return SettingFix{DetectionID: det.ID, Title: det.Title, Description: m.Description, Setting: m.Setting, File: m.File, SideEffect: m.SideEffect}
+}
+
+// Words is a setting in one text: what to write and where, and what it costs.
+// Without the short texts it is the description.
+func (s SettingFix) Words() string {
+	if s.Setting == "" {
+		return s.Description
+	}
+	text := s.Setting
+	if s.File != "" {
+		text += " in " + s.File
+	}
+	return strings.TrimSpace(text + ". " + s.SideEffect)
 }
 
 // Gone are findings that left the open list without a fix.

@@ -3678,6 +3678,8 @@ components:
           type: string
         text:
           type: string
+        short:
+          type: string
         reads:
           type: array
           items:
@@ -3720,6 +3722,10 @@ components:
         expr:
           type: string
         description:
+          type: string
+        met:
+          type: string
+        not_met:
           type: string
         origin:
           type: string
@@ -5863,12 +5869,22 @@ components:
           type: string
         description:
           type: string
+        met:
+          type: string
+        not_met:
+          type: string
         origin:
           type: string
         evidence:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+        setting:
+          type: string
+        file:
+          type: string
+        side_effect:
+          type: string
     NewFindings:
       type: object
       required:

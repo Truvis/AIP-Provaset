@@ -141,6 +141,7 @@ var reviewChecklist = []string{
 	"The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.",
 	"The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.",
 	"`origin` is `model` wherever the vendor did not name the observable.",
+	"Each short text (`met`, `not_met`, `setting`, `file`, `side_effect`) is true in every case in which its expression has that value, and a setting is the one that the vendor names.",
 	"No `kv` request targets a file that stores secrets as values, or one with sections or repeated keys.",
 	"Every default given to `setting` and `setting_on` is the default of the packaged version, with its source.",
 	"The exposure condition does not rest on runtime state alone.",

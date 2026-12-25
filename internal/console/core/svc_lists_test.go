@@ -283,13 +283,15 @@ func TestFindingsBesideTheUpdates(t *testing.T) {
 	a, b := l.machine("a"), l.machine("b")
 	none := benchFinding("CVE-3", model.VerdictExposed, model.LevelLow)
 	none.FixedVersion, none.MatchedRow.Fixed, none.MatchedRow.Status = "", "", model.StatusUnfixed
-	l.content.dets = map[string]*model.Detection{"CVE-1": {ID: "CVE-1", Mitigations: []model.Mitigation{{Description: "The setting is off."}}}}
+	l.content.dets = map[string]*model.Detection{"CVE-1": {ID: "CVE-1", Mitigations: []model.Mitigation{{Condition: model.Condition{Description: "The setting is off."}}, {Condition: model.Condition{Description: "The mode is safe."}, Setting: "mode safe", File: "/etc/x.conf", SideEffect: "It is slower."}}}}
 	fs := l.scanned(a, "d", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh), benchFinding("CVE-2", model.VerdictExposed, model.LevelLow), none)
 	l.scanned(b, "d", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh))
 
 	w, err := l.findings.WithoutUpdate(bg, viewer, core.FindingFilter{})
-	if err != nil || w.Findings != 1 || len(w.Groups) != 1 || w.More || len(w.Settings) != 1 || w.Settings[0].Exposed != 2 || w.Settings[0].Description != "The setting is off." {
+	if err != nil || w.Findings != 1 || len(w.Groups) != 1 || w.More || len(w.Settings) != 2 || w.Settings[0].Exposed != 2 || w.Settings[0].Description != "The setting is off." || w.Settings[0].Words() != "The setting is off." {
 		t.Errorf("%+v, %v", w, err)
+	} else if x := w.Settings[1]; x.Setting != "mode safe" || x.File != "/etc/x.conf" || x.SideEffect != "It is slower." || x.Words() != "mode safe in /etc/x.conf. It is slower." {
+		t.Errorf("the short texts of a mitigation: %+v", x)
 	}
 	if w, err = l.findings.WithoutUpdate(bg, viewer, core.FindingFilter{Verdicts: []model.Verdict{core.ExposedByVersion}}); err != nil || w.Findings != 0 || len(w.Settings) != 0 {
 		t.Errorf("%+v, %v", w, err)

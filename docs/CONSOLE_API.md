@@ -127,7 +127,7 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `Schedule.ChangedBy`, `ChangedAt` | `core` | The last change by a person. The store keeps them |
 | `ContentStatus.Reviewed`, `Rows` | `engine` | How many detections a person has reviewed. Version data with the person who approved the batch, nil without version data |
 | `TrendPoint.ContentVersion` | store | The content whose new detections opened findings on that day, for the line "Content 41: a new detection found 2". Not set when two versions did it on one day |
-| `Findings.WithoutUpdate` | `core` | What no update ends, for the page of fixes: groups with the reason (`core.WhyUnfixedOf`, from `Reader.FindingsWithoutUpdate`) and the settings that end an exposure until the update is there. Setting, file and side effect of a mitigation need decision U16. Until then `Setting` is empty and the page shows `Description` |
+| `Findings.WithoutUpdate` | `core` | What no update ends, for the page of fixes: groups with the reason (`core.WhyUnfixedOf`, from `Reader.FindingsWithoutUpdate`) and the settings that end an exposure until the update is there. Setting, file and side effect of a mitigation are the short texts of the detection (decision U16). Without them `Setting` is empty and the page shows `Description` |
 | `FixGroup.Installed` | `core` | Only from `Findings.Fix`: the names of the installed packages that the update command needs. `FixGroup.Names` and `Worst` are filled by the store |
 | `Findings.Gone` | `core` | Findings that left without a fix: the machine was deleted, or the package is gone. It reads spans, because these findings are in no list |
 | `Finding.ClosedVersion` | store | The version that the closing scan read. Filled in lists of closed findings |
@@ -1583,7 +1583,7 @@ Review workspace:
 - **The record and the file belong together.** The file is replaced inside the transaction that stores the record, as the last step. When the commit fails after that, the old bytes are put back.
 - **Only plain names of the listing** are opened, through `os.Root`. A link is followed inside the directory, and the file behind it is replaced, not the link. Links that lead out are not listed.
 - **A token cannot decide.** A review is made by a person who is signed in.
-- **An approval needs a yes to all thirteen questions.** They are the lines of `docs/AUTHORING.md` section 8 without the last one. A test compares them.
+- **An approval needs a yes to all fourteen questions.** They are the lines of `docs/AUTHORING.md` section 8 without the last one. A test compares them.
 
 ### 10.3 Reports, messages and discovery
 
@@ -1645,7 +1645,7 @@ Discovery:
 - The session cookie has the prefix `__Host-` and is `Secure`. Chromium accepts it over `http://localhost`, and the browser tests rest on that. Firefox and Safari were not tested. HTTPS is the default.
 - `core.FixOf` groups by the release that a row names. When one row says RHEL "9" and another one "9.4", the same update stands in the list twice.
 - A closed finding keeps the versions and the verdict and not the facts that the last scan read. The comparison "before and after" therefore has no line for a setting or a service, which the design shows.
-- The sentences of a chain ("Condition", "Mitigation") are the first sentence of the description in the detection. The short ones of the design need the fields of decision U16.
+- A detection without the short texts of decision U16 has the first sentence of its description in the chain ("Condition", "Mitigation") and in the list of settings.
 - A report carries its styles in the page, and the Content Security Policy allows none. The console therefore gives the HTML of a report as a file and does not open it in the browser.
 - Files of a planned report go to the addresses of a destination. The design also sends them to the owner of the machines and to free addresses, and an owner has no address in the data.
 - Of the design these facts are not kept, so no page shows them: since when one-time codes are on, when a recovery code was used last, since when a key for content is trusted, since when a plan is off, how often fetching the content failed, and how long each step of a report took.
@@ -1668,7 +1668,7 @@ Discovery:
 - An export of all 62,000 detections reads `Content.Detections` in pages of 200. A service that filters and sorts everything for each page needs minutes for it. Keep the last list, as the stand-in does.
 - When only the port of a new machine is wrong, the service is not asked, so a wrong name or tag is said on the next try.
 - A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time. It is done in parts, and the person waits for all of them.
-- Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U8, U10, U12, U13, U15, U11 for reports, U14, and U18: `Fixes.Get` and `Findings.Get` have the installed binary packages, at most 60. The command itself is text of the page. U16 and U17 need the detection format.
+- Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U8, U10, U12, U13, U15, U11 for reports, U14, and U18: `Fixes.Get` and `Findings.Get` have the installed binary packages, at most 60. The command itself is text of the page. U16 is in the detection format (`docs/AUTHORING.md` sections 2.4 and 2.5), and U17 follows from `binaries` of a row.
 - Selections of reports can be kept, released and deleted. One ZIP of several reports, as the design shows it, is not made.
 - The design has things that no data stands behind yet: the export of the list of detections, the page "by platform" with the source and time of the vendor data, when and by whom a schedule was switched off, and the version of a package at the time a finding was closed (only the history has it).
 - A scan of machines behind one address, or of many machines at once, does not limit how many logins one network sees. `scan.machines_at_once` is the only limit.

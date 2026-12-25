@@ -263,8 +263,8 @@ type Row struct {
 }
 type RowSource  struct { Name, URL, Licence string }
 type Quote      struct { Quote, URL string }
-type Condition  struct { Expr, Description string; Origin Origin; Evidence []Quote }
-type Mitigation struct { ID string; Condition }  // Condition is embedded, JSON is flat
+type Condition  struct { Expr, Description, Met, NotMet string; Origin Origin; Evidence []Quote }
+type Mitigation struct { ID string; Condition; Setting, File, SideEffect string }  // Condition is embedded, JSON is flat
 type Probe struct {
     ID, Protocol string; Request ProbeRequest; Match ProbeMatch
     Affected *ProbeAffected; Result Verdict

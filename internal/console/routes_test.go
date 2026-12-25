@@ -709,7 +709,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	}
 	page.submit(item+"/evaluate#tried", url.Values{"machine": {machine[1]}}, 200, "")
 	page.submit(item, url.Values{"do": {"reject"}}, 400, "").has("The decision needs a look: the comment")
-	page.submit(item, url.Values{"do": {"approve"}}, 400, "").has("13 questions have no answer yet")
+	page.submit(item, url.Values{"do": {"approve"}}, 400, "").has("14 questions have no answer yet")
 	yes := url.Values{"do": {"approve"}}
 	for _, m := range regexp.MustCompile(`name="(q-[a-z0-9-]+)" value="yes"`).FindAllStringSubmatch(string(page.body), -1) {
 		yes.Set(m[1], "yes")

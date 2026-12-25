@@ -48,7 +48,7 @@ const both = {
   async "review: every question first"({ tab, go, ok }) {
     await go(REVIEW);
     await submit(tab, "button[value=approve]");
-    ok((await main(tab)).includes("13 questions have no answer yet"), "nothing is recorded without answers");
+    ok((await main(tab)).includes("14 questions have no answer yet"), "nothing is recorded without answers");
     for (const id of await tab.$$eval(".ask", (l) => l.map((x) => x.id))) await tab.check(`#${id} input[value=yes]`);
     await submit(tab, "button[value=approve]");
     ok((await main(tab)).includes("CVE-2024-6387 is approved."), "all answers are enough", (await main(tab)).slice(0, 300));
@@ -84,10 +84,10 @@ const tests = {
   },
   async "review: the bar counts"({ tab, go, ok }) {
     await go(REVIEW);
-    ok((await count(tab)) === "0 of 13 questions answered", "nothing is answered", await count(tab));
+    ok((await count(tab)) === "0 of 14 questions answered", "nothing is answered", await count(tab));
     await tab.check("#q-rows input[value=yes]");
     await tab.check("#q-memory input[value=no]");
-    ok((await count(tab)) === "2 of 13 questions answered, 1 with no", "the bar counts along", await count(tab));
+    ok((await count(tab)) === "2 of 14 questions answered, 1 with no", "the bar counts along", await count(tab));
     await tab.click("[data-next]");
     ok(await tab.evaluate(() => document.activeElement.closest(".ask")?.id === "q-quotes" || document.querySelector("#q-quotes").getBoundingClientRect().top < innerHeight), "the link leads to the next open question");
     await tab.reload();

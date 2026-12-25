@@ -179,6 +179,7 @@ Results that do not need exposure logic:
 
 - `origin` is `quoted` when the vendor states the observable itself (the setting, the directive, the service). It is `model` when the author or a model had to work out what to look at. Reviewers look hardest at `model`.
 - `evidence` holds at least one verbatim quote and the URL it was read at. Quote the sentence that states the condition. Do not paraphrase inside `quote`.
+- `met` and `not_met` are optional: what it means that the expression is true, and that it is false, in one sentence of at most 120 characters each. The console and the reports show them beside the values that were read, for example "The administration interface is switched on." Write a sentence that is true for every way in which the expression can get that value: for `a || b`, "a or b", never "a and b". Without them people see the description. No verdict depends on them. An index with a detection that has them needs `min_engine` 0.3.0, and `provaforge release` sets it.
 - Leave `exposure` out, or set it to null, when the advisory states no condition. An affected host is then `exposed` without conditions.
 
 ### 2.5 Mitigations
@@ -200,6 +201,8 @@ Results that do not need exposure logic:
 ```
 
 A mitigation is a condition that, when true, makes an affected host `affected_not_exposed` even though the exposure condition holds. Each one has an `id` that is unique in the detection, and the same `origin` and `evidence` fields as `exposure`. A mitigation that is unknown does not help: the finding stays `exposed` and the report notes the unknown mitigation.
+
+Besides `met` and `not_met` it can have three more texts for people, for the list of settings that end an exposure until the update is there: `setting` is what a person writes (`"admin_bind 127.0.0.1"`), `file` is the absolute path of the file it belongs in, and `side_effect` is what it costs (`"The interface can then be reached from this machine only."`). Take the setting from the vendor.
 
 ### 2.6 Validation and provenance
 
@@ -693,6 +696,7 @@ A match gives a `potential` finding with confidence `remote_banner`. A version o
 | `row_release` | error | An Ubuntu or Alpine row without the exact release (`24.04`, `3.19`) |
 | `row_unreachable` | warning | An earlier row for the same package covers this row's release, or `fixed` is a module build |
 | `redacted_value` | warning | An expression reads the value of a setting that names a secret |
+| `short_text` | error, warning | `met`, `not_met`, `setting`, `file` or `side_effect` is longer than 120 characters, is not one plain line, is not a sentence with a full stop (not for `setting` and `file`), or there is a `file` or a `side_effect` without a `setting`. A warning when only one of `met` and `not_met` is there |
 | `runtime_only` | warning | The exposure expression reads only runtime facts |
 
 The code strings are defined in `internal/model`. If this table and the code disagree, the code is right.
@@ -707,6 +711,7 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - [ ] The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.
 - [ ] The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.
 - [ ] `origin` is `model` wherever the vendor did not name the observable.
+- [ ] Each short text (`met`, `not_met`, `setting`, `file`, `side_effect`) is true in every case in which its expression has that value, and a setting is the one that the vendor names.
 - [ ] No `kv` request targets a file that stores secrets as values, or one with sections or repeated keys.
 - [ ] Every default given to `setting` and `setting_on` is the default of the packaged version, with its source.
 - [ ] The exposure condition does not rest on runtime state alone.

@@ -352,6 +352,9 @@ def _needs_new_engine(document: dict[str, Any]) -> bool:
     for request in document["requires"]:
         if request["fact"] not in _OLD_FACTS or request.get("format", "space") not in _OLD_FORMATS:
             return True
+    conditions = [document.get("exposure") or {}, *(document.get("mitigations") or [])]
+    if any(name in condition for condition in conditions for name in ("met", "not_met", "setting", "file", "side_effect")):
+        return True
     packages = [p for test in document["tests"] for p in (test["facts"].get("pkg") or {}).values()]
     return "taxonomy" in document or any("vendor" in p for p in packages)
 

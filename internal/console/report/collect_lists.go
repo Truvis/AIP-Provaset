@@ -152,7 +152,7 @@ func (c *collector) settingOf(detection string) string {
 		return ""
 	}
 	if d := c.content.detail(detection); d != nil && len(d.Mitigations) > 0 {
-		return d.Mitigations[0].Description
+		return core.SettingOf(d, d.Mitigations[0]).Words()
 	}
 	return ""
 }

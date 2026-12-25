@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"provaset/internal/model"
@@ -39,9 +40,11 @@ const (
 type ChainLink struct {
 	Kind    string `json:"kind"`
 	Outcome string `json:"outcome"`
-	// Text is the description from the detection. Reads are the values from
-	// the machine, Missing the facts that could not be read.
+	// Text is the description from the detection. Short is its sentence for
+	// this outcome (decision U16), "" when it has none. Reads are the values
+	// from the machine, Missing the facts that could not be read.
 	Text    string        `json:"text,omitempty"`
+	Short   string        `json:"short,omitempty"`
 	Reads   []ChainRead   `json:"reads,omitempty"`
 	Missing []string      `json:"missing,omitempty"`
 	Quotes  []model.Quote `json:"quotes,omitempty"`
@@ -154,11 +157,11 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 		condition.Text, condition.Quotes, condition.Worded = exposure.Description, exposure.Evidence, exposure.Origin == model.OriginModel
 		switch {
 		case f.Basis == model.BasisPreconditionFalse:
-			condition.Outcome = ChainStops
-		case f.Basis == model.BasisExposureUnknown && len(condition.Missing) > 0:
+			condition.Outcome, condition.Short = ChainStops, exposure.NotMet
+		case f.Basis == model.BasisExposureUnknown:
 			condition.Outcome = ChainUnknown
 		default:
-			condition.Outcome = ChainHolds
+			condition.Outcome, condition.Short = ChainHolds, exposure.Met
 		}
 	} else {
 		// The detection left the content, or changed. The verdict still says
@@ -184,11 +187,12 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 		mitigation.Text, mitigation.Quotes, mitigation.Worded = m.Description, m.Evidence, m.Origin == model.OriginModel
 		switch {
 		case f.Basis == model.BasisMitigationApplied:
-			mitigation.Outcome = ChainStops
-		case len(mitigation.Missing) > 0:
+			mitigation.Outcome, mitigation.Short = ChainStops, m.Met
+		case slices.ContainsFunc(f.MissingFacts, func(p string) bool { return uses(m.Expr, p) }) || !slices.ContainsFunc(rest, func(r ChainRead) bool { return uses(m.Expr, r.Path) }):
+			// The condition can rest on the same value.
 			mitigation.Outcome = ChainUnknown
 		default:
-			mitigation.Outcome = ChainOpen
+			mitigation.Outcome, mitigation.Short = ChainOpen, m.NotMet
 		}
 	}
 	if len(mitigations) == 0 && f.Basis == model.BasisMitigationApplied {

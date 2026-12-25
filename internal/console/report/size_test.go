@@ -190,8 +190,13 @@ func TestPDFProperties(t *testing.T) {
 		if !bytes.Contains(data, []byte("/MediaBox [0 0 "+box+"]")) {
 			t.Errorf("%s: no page of %s: %q", size, box, regexp.MustCompile(`/MediaBox[^]]*]`).Find(data))
 		}
+		// Three bytes such as "/JS" can stand in compressed data by chance.
+		names := regexp.MustCompile(`(?s)stream\r?\n.*?endstream`).ReplaceAll(data, nil)
+		if len(names) == len(data) || !bytes.Contains(names, []byte("/MediaBox")) {
+			t.Fatalf("%s: %d of %d bytes are no compressed data", size, len(names), len(data))
+		}
 		for _, bad := range []string{"/JavaScript", "/JS", "/Launch", "/OpenAction", "/EmbeddedFile", "/AcroForm"} {
-			if bytes.Contains(data, []byte(bad)) {
+			if bytes.Contains(names, []byte(bad)) {
 				t.Errorf("the PDF has %s", bad)
 			}
 		}

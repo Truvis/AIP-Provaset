@@ -248,6 +248,10 @@ func shortly(s string) string {
 	return s
 }
 
+// short is a short text of a detection (decision U16). The lint has checked its
+// length.
+func short(s string) string { return core.Visible(strings.TrimSpace(s), 160) }
+
 var inBrackets = regexp.MustCompile(` \([^()]*\)`)
 
 func said(c *model.Condition) *Said {
@@ -433,10 +437,10 @@ func newChain(in chainInput) []ChainLink {
 		c.Reads, c.Also = readings(condition, missing, eco)
 	case f.Verdict == model.VerdictAffectedNotExposed && f.Basis != model.BasisMitigationApplied:
 		stop = true
-		c.State, c.Text, c.Class, c.Node, c.Quote = "Not met.", "It asks: "+shortly(exposure.Description), "stop-here", "stop", said(exposure)
+		c.State, c.Text, c.Class, c.Node, c.Quote = "Not met.", cmp.Or(short(exposure.NotMet), "It asks: "+shortly(exposure.Description)), "stop-here", "stop", said(exposure)
 		c.Reads, c.Also = readings(condition, nil, eco)
 	default:
-		c.State, c.Text, c.Quote = "Met.", shortly(exposure.Description), said(exposure)
+		c.State, c.Text, c.Quote = "Met.", cmp.Or(short(exposure.Met), shortly(exposure.Description)), said(exposure)
 		c.Reads, c.Also = readings(condition, nil, eco)
 	}
 	links = append(links, c)
@@ -463,13 +467,18 @@ func newChain(in chainInput) []ChainLink {
 		m.Reads, m.Also = readings(prevents, nil, eco)
 		switch {
 		case f.Basis == model.BasisMitigationApplied:
-			m.State, m.Text, m.Class, m.Node = "In place.", shortly(x.Description), "stop-here", "stop"
+			m.State, m.Text, m.Class, m.Node = "In place.", cmp.Or(short(x.Met), shortly(x.Description)), "stop-here", "stop"
 			after = "after-stop"
+			if x.SideEffect != "" {
+				m.Also = append(m.Also, "Side effect: "+short(x.SideEffect))
+			}
 		case len(r.MitigationsApplied) > 0:
-			m.State, m.Text = "In place.", "The documented setting of the vendor is there."
-		case gap:
+			m.State, m.Text = "In place.", cmp.Or(short(x.Met), "The documented setting of the vendor is there.")
+		case slices.ContainsFunc(r.MissingFacts, func(fact string) bool {
+			return asks(x.Expr, fact) || strings.Contains(x.Expr, strings.TrimPrefix(fact, "kv."))
+		}):
 			m.State, m.Text = "Not known.", "It depends on the same value."
-		case len(prevents) == 0:
+		case !slices.ContainsFunc(rest, func(e model.FactValue) bool { return asks(x.Expr, e.Path) }):
 			m.State, m.Text = "Not known.", "The setting could not be read. An unknown mitigation does not lower a verdict."
 			for path, why := range in.reasons {
 				if slices.ContainsFunc(mitigations, func(m model.Mitigation) bool { return strings.Contains(m.Expr, path) }) {
@@ -477,10 +486,10 @@ func newChain(in chainInput) []ChainLink {
 				}
 			}
 		default:
-			m.State, m.Text = "Not in place.", "This would prevent it: "+shortly(x.Description)
+			m.State, m.Text = "Not in place.", cmp.Or(short(x.NotMet), "This would prevent it: "+shortly(x.Description))
 		}
 		if len(m.Reads) == 0 {
-			m.Unread = "Not read, see above."
+			m.Unread = map[bool]string{true: "Not read, see above.", false: "Nothing more was read, see above."}[m.State == "Not known."]
 		}
 	}
 	links = append(links, m)

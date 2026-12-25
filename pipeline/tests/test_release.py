@@ -673,6 +673,8 @@ def test_new_words_in_a_detection_need_the_new_engine(content):
     for change in (
         lambda d: d.update(taxonomy={"type": "configuration", "products": ["cups"]}),
         lambda d: next(iter(d["tests"][0]["facts"]["pkg"].values())).update(vendor="Example"),
+        lambda d: d.update(exposure={"expr": "false", "description": "x", "met": "It is on.", "origin": "quoted", "evidence": [{"quote": "x", "url": "https://example.com/"}]}),
+        lambda d: d.update(mitigations=[{"id": "m1", "expr": "false", "description": "x", "setting": "a b", "origin": "quoted", "evidence": [{"quote": "x", "url": "https://example.com/"}]}]),
         lambda d: d["requires"].append({"fact": "jsonconf", "path": "/etc/new.json", "format": "new", "keys": ["a"]}),
     ):
         path = content / "detections" / f"{CVES[0]}.json"

@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,6 +110,67 @@ func TestAChainIsShort(t *testing.T) {
 	} {
 		if got := shortly(text); got != want {
 			t.Errorf("%q", got)
+		}
+	}
+}
+
+// Decision U16: a link has the short text of the detection for its outcome, and
+// the description when the author wrote none.
+func TestAChainHasTheShortTexts(t *testing.T) {
+	c := model.Condition{Expr: `kv["/etc/x"]["mode"] == ["open"]`, Description: "The mode is open.", Met: "The mode is open here.", NotMet: "The mode is closed here."}
+	m := model.Mitigation{ID: "m1", Condition: model.Condition{Expr: `kv["/etc/x"]["guard"] == ["on"]`, Description: "The guard is on.", Met: "The guard stands.", NotMet: "No guard stands."}, SideEffect: "It is slower."}
+	bareC, bareM := c, m
+	bareC.Met, bareC.NotMet, bareM.Met, bareM.NotMet, bareM.SideEffect = "", "", "", "", ""
+	guard := []model.FactValue{{Path: "kv./etc/x.mode", Value: "open"}, {Path: "kv./etc/x.guard", Value: "on"}}
+	for name, tt := range map[string]struct {
+		verdict     model.Verdict
+		basis       model.Basis
+		bare        bool
+		first, next string
+	}{
+		"exposed":                {model.VerdictExposed, model.BasisConditionMet, false, "Met. The mode is open here.", "Not in place. No guard stands."},
+		"exposed, no texts":      {model.VerdictExposed, model.BasisConditionMet, true, "Met. The mode is open.", "Not in place. This would prevent it: The guard is on."},
+		"not met":                {model.VerdictAffectedNotExposed, model.BasisPreconditionFalse, false, "Not met. The mode is closed here.", "Not in place. No guard stands."},
+		"not met, no texts":      {model.VerdictAffectedNotExposed, model.BasisPreconditionFalse, true, "Not met. It asks: The mode is open.", "Not in place. This would prevent it: The guard is on."},
+		"prevented":              {model.VerdictAffectedNotExposed, model.BasisMitigationApplied, false, "Met. The mode is open here.", "In place. The guard stands."},
+		"prevented, no texts":    {model.VerdictAffectedNotExposed, model.BasisMitigationApplied, true, "Met. The mode is open.", "In place. The guard is on."},
+		"not known":              {model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, false, "Not known. It asks: The mode is open.", "Not in place. No guard stands."},
+		"the guard is unknown":   {model.VerdictExposed, model.BasisConditionMet, false, "Met. The mode is open here.", "Not known. The setting could not be read. An unknown mitigation does not lower a verdict."},
+		"one value decides both": {model.VerdictExposed, model.BasisConditionMet, false, "Met. The mode is open here.", "Not in place. No guard stands."},
+		"nothing is known":       {model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, false, "Not known. It asks: The mode is open.", "Not known. It depends on the same value."},
+	} {
+		det := &model.Detection{Exposure: &c, Mitigations: []model.Mitigation{m}}
+		if tt.bare {
+			det = &model.Detection{Exposure: &bareC, Mitigations: []model.Mitigation{bareM}}
+		}
+		r := &model.Finding{Verdict: tt.verdict, Basis: tt.basis, Evidence: guard}
+		if tt.basis == model.BasisMitigationApplied {
+			r.MitigationsApplied = []string{"m1"}
+		}
+		switch name {
+		case "nothing is known":
+			r.Evidence, r.MissingFacts = nil, []string{"kv./etc/x"}
+		case "the guard is unknown":
+			r.Evidence = guard[:1]
+		case "one value decides both":
+			det.Mitigations[0].Expr = `kv["/etc/x"]["mode"] == ["shut"]`
+			r.Evidence = guard[:1]
+		}
+		chain := newChain(chainInput{detail: core.FindingDetail{Finding: core.Finding{Verdict: tt.verdict, Basis: tt.basis}, Result: r, Detection: det}})
+		if got := chain[1].State + " " + chain[1].Text; got != tt.first {
+			t.Errorf("%s: the condition is %q, want %q", name, got, tt.first)
+		}
+		if got := chain[2].State + " " + chain[2].Text; got != tt.next {
+			t.Errorf("%s: the mitigation is %q, want %q", name, got, tt.next)
+		}
+		if side := slices.Contains(chain[2].Also, "Side effect: It is slower."); side != (name == "prevented") {
+			t.Errorf("%s: what else is said: %q", name, chain[2].Also)
+		}
+		// The API and the reports say the same.
+		links := core.ChainOf(r, det, "").Links
+		want := map[string][2]string{"exposed": {c.Met, m.NotMet}, "not met": {c.NotMet, m.NotMet}, "prevented": {c.Met, m.Met}, "not known": {"", m.NotMet}, "the guard is unknown": {c.Met, ""}, "one value decides both": {c.Met, m.NotMet}}[name]
+		if links[1].Short != want[0] || links[2].Short != want[1] || links[1].Text != c.Description {
+			t.Errorf("%s: %+v", name, links)
 		}
 	}
 }
