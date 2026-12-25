@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/intel.schema.json",
+  "title": "provaset links to threat reports",
+  "description": "content/intel/<feed>.json (docs/INTEL.md, SPEC section 7.3): which published report proves that a CVE is exploited. provaforge writes it, a person reviews the change, and it is shipped as it is, without packing. The file that people edit, content/intel/tti-review.yaml, is described under $defs. That a link leads to the site of the publisher, the order of the links and that none stands twice are rules of the readers and are not expressed here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "schema_version", "feed", "feed_time", "url", "licence", "publisher", "reports", "links"],
+  "properties": {
+    "kind": {"const": "intel"},
+    "schema_version": {"const": "1.0"},
+    "feed": {"$ref": "index.schema.json#/$defs/feed"},
+    "feed_time": {"description": "When the publisher built the site that was read.", "$ref": "facts.schema.json#/$defs/timestamp"},
+    "url": {"description": "The site of the publisher. Every report has an address on it.", "type": "string", "pattern": "^https://[a-z0-9.-]+/$", "maxLength": 200},
+    "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+    "publisher": {"description": "Named with every link.", "$ref": "index.schema.json#/$defs/person"},
+    "reports": {"description": "How many reports the index of the site listed.", "type": "integer", "minimum": 1, "maximum": 1000000},
+    "links": {"description": "In ascending order of CVE id and report.", "type": "array", "maxItems": 20000, "items": {"$ref": "#/$defs/link"}}
+  },
+  "$defs": {
+    "line": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+    },
+    "report_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+    "activity": {"description": "The words of the report.", "enum": ["exploited in the wild", "observed in the wild"]},
+    "month_or_day": {"description": "YYYY-MM-DD, or YYYY-MM when the report names no day.", "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$"},
+    "page": {"description": "The page of the report. Always https.", "type": "string", "maxLength": 2000, "pattern": "^https://[a-z0-9.-]+/[A-Za-z0-9/._-]+$"},
+    "proof": {
+      "description": "An address that the report gives as proof. Provaset never opens it by itself.",
+      "type": "string",
+      "maxLength": 2000,
+      "pattern": "^https?://[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\\[\\]-]+$"
+    },
+    "proofs": {"type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/$defs/proof"}},
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "report", "title", "url", "activity", "as_of", "proofs", "made_by", "read_at"],
+      "properties": {
+        "id": {"$ref": "index.schema.json#/$defs/cve_id"},
+        "report": {"$ref": "#/$defs/report_id"},
+        "title": {"$ref": "#/$defs/line"},
+        "url": {"$ref": "#/$defs/page"},
+        "activity": {"$ref": "#/$defs/activity"},
+        "last_reported": {"description": "Absent when the report calls the latest activity undated.", "$ref": "#/$defs/month_or_day"},
+        "as_of": {"description": "The day for which the report makes its statement.", "$ref": "index.schema.json#/$defs/date"},
+        "proofs": {"$ref": "#/$defs/proofs"},
+        "made_by": {
+          "description": "rule: the head of the report says it (docs/INTEL.md section 1). person: a named person read the sentence and confirmed it.",
+          "enum": ["rule", "person"]
+        },
+        "confirmed_by": {"$ref": "index.schema.json#/$defs/person"},
+        "confirmed_on": {"$ref": "index.schema.json#/$defs/date"},
+        "read_at": {"description": "When this state of the report was read.", "$ref": "facts.schema.json#/$defs/timestamp"}
+      },
+      "if": {"required": ["made_by"], "properties": {"made_by": {"const": "person"}}},
+      "then": {"required": ["confirmed_by", "confirmed_on"]},
+      "else": {"properties": {"confirmed_by": false, "confirmed_on": false, "activity": {"const": "exploited in the wild"}}}
+    },
+    "review_file": {
+      "description": "content/intel/tti-review.yaml",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "confirmed", "refused"],
+      "properties": {
+        "format": {"const": "provaset-intel-review/1"},
+        "confirmed": {
+          "type": "array",
+          "maxItems": 20000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["report", "cve", "statement", "confirmed_by", "confirmed_on"],
+            "properties": {
+              "report": {"$ref": "#/$defs/report_id"},
+              "cve": {"$ref": "index.schema.json#/$defs/cve_id"},
+              "statement": {
+                "description": "From the change report: digest of the CVEs line, the words of the activity and the status that the person read.",
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "confirmed_by": {"$ref": "index.schema.json#/$defs/person"},
+              "confirmed_on": {"$ref": "index.schema.json#/$defs/date"},
+              "note": {"$ref": "#/$defs/line"}
+            }
+          }
+        },
+        "refused": {
+          "type": "array",
+          "maxItems": 20000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["report", "cve", "refused_by", "refused_on", "reason"],
+            "properties": {
+              "report": {"$ref": "#/$defs/report_id"},
+              "cve": {"$ref": "index.schema.json#/$defs/cve_id"},
+              "refused_by": {"$ref": "index.schema.json#/$defs/person"},
+              "refused_on": {"$ref": "index.schema.json#/$defs/date"},
+              "reason": {"$ref": "#/$defs/line"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

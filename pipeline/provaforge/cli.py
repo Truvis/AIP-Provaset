@@ -111,6 +111,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--jobs", type=int, default=2, help="processes that parse the archives (default: 2)")
     p.add_argument("--offline", action="store_true", help="use the downloaded files only, whatever their age")
 
+    p = sub.add_parser("intel", help="link CVEs to the threat reports that prove their exploitation, with a change report (docs/INTEL.md)")
+    p.add_argument("--content", type=Path, default=Path("content"), help="content directory; its intel/tti.json is written, its intel/tti-review.yaml is read (default: content)")
+    p.add_argument("--work", type=Path, default=Path("work/intel"), help="directory for the cache and the change report (default: work/intel)")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--refresh", action="store_true", help="ask for every report again, also when the site map names no change")
+    group.add_argument("--offline", action="store_true", help="use the cache only, whatever its age, and open no connection")
+    group.add_argument("--check", action="store_true", help="only check the files in the content directory, read and write nothing else")
+    p.add_argument("--pause", type=float, default=None, metavar="SECONDS", help="pause between two requests, at least 1 (default: 1)")
+    p.add_argument("--accept-missing", action="store_true", help="go on although more than a tenth of the reports left the index")
+
     p = sub.add_parser("release", help="rebuild and sign content/index.json")
     p.add_argument("--content", type=Path, default=Path("content"), help="content directory (default: content)")
     p.add_argument("--key-file", type=Path, default=None, help="signing key JSON (default: PROVAFORGE_SIGNING_KEY)")
@@ -248,6 +258,27 @@ def _dispatch(args: argparse.Namespace) -> int:
         _print(summary)
         # 1: the output is complete and usable, and a person has to look at something first.
         return 1 if summary["stops"] or any(state != "new" for state in summary["feeds"].values()) else 0
+
+    if args.command == "intel":
+        from .intel import links
+        from .util import utc_now
+
+        if args.check:
+            entries = links.index_entries(args.content, utc_now())
+            _print({"file": str(args.content / links.PATH), "links": sum(e["records"] for e in entries), "sha256": entries[0]["sha256"] if entries else None})
+            return 0
+        from .intel.build import build
+        from .intel.site import Site
+
+        pause = {} if args.pause is None else {"pause": max(args.pause, 1.0)}
+        site = Site(args.work, offline=args.offline, refresh=args.refresh, **pause)
+        try:
+            summary = build(args.content, args.work, site, accept_missing=args.accept_missing)
+        finally:
+            site.close()
+        _print(summary)
+        # 1: the links are written, and the change report has something to look at first.
+        return 1 if summary["trouble"] else 0
 
     if args.command == "release":
         from .release import load_signing_key, release

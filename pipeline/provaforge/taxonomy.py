@@ -68,17 +68,22 @@ _StrictLoader.yaml_implicit_resolvers = {
 }
 
 
-def _read_yaml(path: Path, definition: str) -> dict[str, Any]:
+def read_yaml(path: Path, ref: str) -> dict[str, Any]:
+    """A YAML file that people edit, read strictly and checked against a schema definition."""
     try:
         document = yaml.load(path.read_text(encoding="utf-8"), Loader=_StrictLoader)
     except OSError as exc:
         raise PipelineError(f"cannot read {path}: {exc.strerror}") from None
     except (yaml.YAMLError, UnicodeDecodeError, RecursionError) as exc:
         raise PipelineError(f"{path} cannot be used: {' '.join(str(exc).split())}") from None
-    errors = schemas.schema_errors(f"{CATALOGUE_REF}#/$defs/{definition}", document)
+    errors = schemas.schema_errors(ref, document)
     if errors:
         raise PipelineError(f"{path}: {errors[0]}")
     return document
+
+
+def _read_yaml(path: Path, definition: str) -> dict[str, Any]:
+    return read_yaml(path, f"{CATALOGUE_REF}#/$defs/{definition}")
 
 
 @dataclass(frozen=True)

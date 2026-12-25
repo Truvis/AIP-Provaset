@@ -112,7 +112,7 @@ def check_url(url: str, policy: HostPolicy, purpose: str, *, redirect: bool = Fa
         raise FetchError("purpose", f"unknown fetch purpose {purpose!r}")
 
 
-def _read_body(response: httpx.Response, url: str, max_bytes: int) -> bytes:
+def read_body(response: httpx.Response, url: str, max_bytes: int) -> bytes:
     """The decoded body, never more than max_bytes of it in memory.
 
     The body is read as it comes over the wire and decompressed here in
@@ -286,7 +286,7 @@ class HttpFetcher:
                         raise FetchError(
                             "http_status", f"{current}: HTTP {response.status_code}", status=response.status_code
                         )
-                    body = _read_body(response, current, max_bytes)
+                    body = read_body(response, current, max_bytes)
                     result = FetchResult(
                         url=url,
                         final_url=current,

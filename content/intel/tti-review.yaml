@@ -1,0 +1,30 @@
+# Decisions of people about links to TRUV.IS threat reports (docs/INTEL.md section 1).
+#
+# "provaforge intel" links a CVE by itself only when the head of a report proves its
+# exploitation. Everything else waits here. The change report in work/intel/report.md
+# lists what waits, with the line to judge and with the entry to copy.
+#
+# confirmed: you read the line, and it says that the CVE was used in a real attack.
+#
+#   - report: TT-20990101-1
+#     cve: CVE-2099-0001
+#     statement: <64 characters from the change report>
+#     confirmed_by: Jane Example
+#     confirmed_on: 2099-01-02
+#     note: One sentence, optional.
+#
+# A confirmation holds for the statement you read. When the CVEs line, the words of the
+# activity or the status of the report change, the link goes out and waits again.
+#
+# refused: the CVE is not linked through this report, also when the rule would do it.
+#
+#   - report: TT-20990101-1
+#     cve: CVE-2099-0002
+#     refused_by: Jane Example
+#     refused_on: 2099-01-02
+#     reason: The report names an attempt that failed.
+#
+# Your name is shipped with a link you confirm.
+format: provaset-intel-review/1
+confirmed: []
+refused: []
