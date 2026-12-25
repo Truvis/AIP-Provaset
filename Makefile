@@ -65,10 +65,11 @@ DOCKER_BUILD_ARGS ?=
 
 # Extra options for the lab harness and for the demo.
 E2E_ARGS  ?=
+CONSOLE_E2E_ARGS ?=
 DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
-	check-packaging pytest dev-keys content-release-dev content-release \
+	check-packaging pytest console-e2e dev-keys content-release-dev content-release \
 	content-release-index lock content-draft content-publish docker e2e demo clean
 
 all: vet test build
@@ -90,7 +91,7 @@ vet: fmt-check
 	$(GO) vet ./...
 
 fmt-check:
-	@out="$$(gofmt -l cmd internal schema)"; \
+	@out="$$(gofmt -l cmd internal lab schema)"; \
 	if [ -n "$$out" ]; then echo "gofmt needed on:"; echo "$$out"; exit 1; fi
 
 ## schema-check: check the JSON Schemas and their fixtures with Python jsonschema
@@ -203,6 +204,11 @@ docker:
 # E2E_ARGS="--fixtures ssh-vuln --modes docker".
 e2e: content-release-dev
 	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(DEV_CONTENT) $(E2E_ARGS)
+
+## console-e2e: the web console with real machines, without a browser (needs Docker and the image ssh-vuln of the lab)
+# CONSOLE_E2E_ARGS="-race" builds the binary with the race detector.
+console-e2e:
+	$(GO) run ./lab/console_e2e $(CONSOLE_E2E_ARGS)
 
 ## demo: the signed content loop and the pipeline loop, start to end (needs Docker and "make docker")
 # Works in a temporary directory with its own throwaway keys and cleans up

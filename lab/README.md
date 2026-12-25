@@ -157,3 +157,7 @@ docker build --network host --build-arg HTTPS_PROXY="$HTTPS_PROXY" \
 ```
 
 Base images are pulled by the daemon and not by the build, so the daemon needs the proxy too: start `dockerd` from a shell where `HTTPS_PROXY` and `SSL_CERT_FILE` are set. Containers on the lab network have no way out and need none of this.
+
+## The web console
+
+`console_e2e/` runs the web console from the outside against two of these machines: `make console-e2e`. [Its README](console_e2e/README.md) lists what each step proves.

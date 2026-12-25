@@ -1,0 +1,797 @@
+// Command console_e2e runs the web console from the outside, without a browser
+// and without its Go packages behind it: it starts the real binary with a
+// fresh configuration, claims it with the setup token, and works with real
+// machines in Docker containers over SSH.
+//
+//	go run ./lab/console_e2e
+//	go run ./lab/console_e2e -race          # the binary with the race detector
+//	go run ./lab/console_e2e -keep          # leave files and containers for a look
+//
+// It needs the docker CLI and an image of lab/fixtures: ssh-vuln, OpenSSH with
+// CVE-2024-6387. lab/run.sh builds it. The update that repairs a machine is
+// fetched from snapshot.debian.org once and is pinned by its digest.
+//
+// Every step says what it proves. The first one that fails ends the run with
+// exit code 1. Containers, network and files of the run are removed. Nothing is
+// contacted but the containers of the run, a webhook server inside this program
+// and snapshot.debian.org.
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const (
+	password = "a tram to the harbour"
+	cve      = "CVE-2024-6387"
+	oldBuild = "1:9.2p1-2+deb12u2"
+	newBuild = "1:9.2p1-2+deb12u3"
+	hookKey  = "a shared key of enough letters"
+)
+
+// failure is what stop panics with.
+type failure string
+
+func stop(format string, args ...any) { panic(failure(fmt.Sprintf(format, args...))) }
+
+// check ends the run when something is not as it has to be.
+func check(ok bool, format string, args ...any) {
+	if !ok {
+		stop(format, args...)
+	}
+}
+
+func wait(what string, limit time.Duration, f func() bool) {
+	for end := time.Now().Add(limit); ; time.Sleep(200 * time.Millisecond) {
+		if f() {
+			return
+		}
+		if time.Now().After(end) {
+			stop("%s: nothing after %s", what, limit)
+		}
+	}
+}
+
+// run is one run of this program.
+type run struct {
+	dir        string
+	c          *console
+	l          *lab
+	seen       *transcript
+	admin, api *client
+	hook       *hook
+	// repaired gets the update, stays is switched off and replaced.
+	repaired, stays *machine
+	key             string
+	publicKey       any
+	secrets         []string
+	image           string
+	packages        string
+}
+
+func main() {
+	race := flag.Bool("race", false, "build the binary with the race detector")
+	binary := flag.String("binary", "", "use this binary and build none")
+	image := flag.String("image", "provaset-lab/ssh-vuln:lab", "image with the vulnerable ssh server")
+	scratch := flag.String("dir", "", "make the directory of the run in this one. Without it in the temporary directory of the system")
+	cache := flag.String("cache", filepath.Join(os.TempDir(), "provaset-console-e2e-packages"), "directory that keeps the update between runs")
+	keep := flag.Bool("keep", false, "leave containers and files for a look")
+	flag.Parse()
+
+	r := &run{image: *image, seen: &transcript{}, packages: *cache}
+	code := 0
+	func() {
+		defer r.clean(*keep)
+		defer func() {
+			if p := recover(); p != nil {
+				f, ok := p.(failure)
+				if !ok {
+					r.clean(*keep)
+					panic(p)
+				}
+				fmt.Printf("  FAILED: %s\n", string(f))
+				if r.c != nil && r.c.log != nil {
+					file := filepath.Join(os.TempDir(), "provaset-console-e2e.log")
+					os.WriteFile(file, []byte(r.c.log.String()), 0o600)
+					fmt.Printf("  the log of the console is in %s\n", file)
+				}
+				code = 1
+			}
+		}()
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+		go func() {
+			<-signals
+			r.clean(*keep)
+			os.Exit(130)
+		}()
+		r.all(*binary, *scratch, *race)
+	}()
+	os.Exit(code)
+}
+
+var cleaning sync.Once
+
+func (r *run) clean(keep bool) {
+	cleaning.Do(func() {
+		if keep {
+			fmt.Printf("kept: the files in %s, containers with the prefix %s\n", r.dir, r.l.name)
+			return
+		}
+		if r.c != nil && r.c.cmd != nil {
+			r.c.end(syscall.SIGKILL)
+		}
+		if r.l != nil {
+			r.l.remove()
+		}
+		if r.dir != "" {
+			os.RemoveAll(r.dir)
+		}
+	})
+}
+
+func (r *run) all(binary, scratch string, race bool) {
+	for _, s := range []struct {
+		name string
+		f    func()
+	}{
+		{"prepare the binary, the configuration and signed content", func() { r.prepare(binary, scratch, race) }},
+		{"claim the fresh console with its setup token", r.setup},
+		{"make a key, a token for programs and a webhook", r.keys},
+		{"add two machines and run the commands of the console on them", r.machines},
+		{"approve their host keys after a comparison", r.hostKeys},
+		{"check the access through the API", r.access},
+		{"scan through the API and read findings, fixes and the chain of checks", r.scan},
+		{"repair a machine with the update and check it again: resolved", r.repair},
+		{"stop a machine: its finding stays, and the access page says why", r.stopped},
+		{"replace its host key: no login, an alert, and an admin decides", r.replaced},
+		{"accept a risk and take it back", r.exception},
+		{"make every type of report in every format", r.reports},
+		{"let a schedule start a scan on its own", r.schedule},
+		{"check the messages that the webhook got", r.messages},
+		{"what each role and each token may do", r.roles},
+		{"kill the console in the middle of a scan", r.killed},
+		{"stop it in the middle of a scan with SIGTERM", r.terminated},
+		{"back up while it runs, lose the data, restore", r.backup},
+		{"replace the master key", r.rotate},
+		{"look for secrets in everything that the console sent, logged and stored", r.leaks},
+	} {
+		begin := time.Now()
+		fmt.Printf("- %s\n", s.name)
+		s.f()
+		fmt.Printf("  ok, %s\n", time.Since(begin).Round(100*time.Millisecond))
+	}
+	if race {
+		check(!strings.Contains(r.c.log.String(), "DATA RACE"), "the race detector has found something:\n%.4000s", r.c.log)
+		fmt.Println("no data race was reported")
+	}
+	fmt.Println("everything works")
+}
+
+func (r *run) prepare(binary, scratch string, race bool) {
+	if scratch != "" {
+		if err := os.MkdirAll(scratch, 0o700); err != nil {
+			stop("%v", err)
+		}
+	}
+	// Always a new directory: it is deleted at the end, and what stands next to
+	// it is not.
+	var err error
+	if r.dir, err = os.MkdirTemp(scratch, "provaset-console-e2e-"); err != nil {
+		stop("%v", err)
+	}
+	if binary == "" {
+		binary = filepath.Join(r.dir, "provaset")
+		args := []string{"build", "-o", binary}
+		if race {
+			args = append(args, "-race")
+		}
+		if out, err := exec.Command("go", append(args, "./cmd/provaset")...).CombinedOutput(); err != nil {
+			stop("go build: %v\n%s", err, out)
+		}
+	}
+	if out, err := tryDocker("image", "inspect", "--format", "{{.Id}}", r.image); err != nil {
+		stop("the image %s is not there. lab/run.sh builds it. %s", r.image, out)
+	}
+	fetchPackages(r.packages)
+
+	home := filepath.Join(r.dir, "console")
+	r.c = &console{binary: binary, dir: home, config: filepath.Join(home, "console.yaml"), env: append(os.Environ(), "GORACE=halt_on_error=0", "SSL_CERT_FILE="+filepath.Join(r.dir, "hook.pem"))}
+	r.c.must("init", "--dir", home)
+	signContent(filepath.Join("content", "detections"), filepath.Join(r.dir, "content"), filepath.Join(home, "trust"))
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		stop("%v", err)
+	}
+	r.c.port = ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	r.l = newLab("provaset-ce2e-" + strconv.FormatInt(time.Now().UnixNano()%1e9, 36))
+	r.hook = newHook(filepath.Join(r.dir, "hook.pem"))
+
+	raw, err := os.ReadFile(r.c.config)
+	if err != nil {
+		stop("%v", err)
+	}
+	config := string(raw)
+	for _, change := range [][2]string{
+		{`(?m)^  listen: .*$`, fmt.Sprintf("  listen: 127.0.0.1:%d", r.c.port)},
+		{`(?m)^  public_url: .*$`, "  public_url: " + r.c.address()},
+		{`(?m)^  source: .*$`, "  source: " + filepath.Join(r.dir, "content")},
+		{`(?m)^  notification_networks: \[\]$`, "  notification_networks: [127.0.0.1/32]"},
+	} {
+		re := regexp.MustCompile(change[0])
+		check(len(re.FindAllString(config, -1)) == 1, "the configuration of init has another form: %s", change[0])
+		config = re.ReplaceAllLiteralString(config, change[1])
+	}
+	if err := os.WriteFile(r.c.config, []byte(config), 0o644); err != nil {
+		stop("%v", err)
+	}
+	r.c.must("check-config", "--config", r.c.config)
+	fmt.Printf("  machines on %s0/24, console on port %d\n", r.l.prefix, r.c.port)
+}
+
+func (r *run) setup() {
+	r.c.start()
+	r.admin = newClient(r.c.address(), r.c.roots, r.seen)
+	token := regexp.MustCompile(`one-time setup token:\s+(\S+)`).FindStringSubmatch(r.c.log.String())
+	check(token != nil, "the console prints no setup token:\n%s", r.c.log)
+
+	a := r.admin.do("GET", "/", "", nil)
+	check(a.status == 503, "a console without a user answers %d", a.status)
+	fields := url.Values{"token": {"guessed"}, "name": {"admin"}, "display_name": {"Lab Admin"}, "password": {password}, "repeat": {password}}
+	r.admin.form("/setup", fields, 400)
+	time.Sleep(1100 * time.Millisecond) // the wait after a wrong token
+	fields.Set("token", token[1])
+	r.admin.form("/setup", fields, 303)
+	check(r.admin.cookies["__Host-session"] != "", "no session after the setup")
+	check(r.admin.do("GET", "/setup", "", nil).status == 404, "the setup is still open")
+	page := r.admin.get("/")
+	check(at(page, "clean") == false, "a console without a machine shows the green state")
+	r.secrets = append(r.secrets, password)
+	wait("the first content", 30*time.Second, func() bool { return at(r.admin.get("/settings/content"), "status.active") == true })
+}
+
+// idIn returns the id at the end of an address.
+func idIn(address string) string {
+	id := regexp.MustCompile(`[a-z2-7]{26}`).FindString(address)
+	check(id != "", "there is no id in %q", address)
+	return id
+}
+
+func (r *run) keys() {
+	r.key = idIn(r.admin.form("/credentials/generate", url.Values{"name": {"fleet"}}, 303).next())
+	page := r.admin.get("/credentials/" + r.key)
+	check(strings.HasPrefix(text(page, "credential.public_key"), "ssh-ed25519 "), "the page does not show the public key: %v", page)
+
+	a := r.admin.form("/settings/tokens", url.Values{"name": {"e2e"}, "roles": {"operator"}, "expires_at": {time.Now().AddDate(0, 0, 2).Format(time.DateOnly)}}, 200)
+	r.api = newClient(r.c.address(), r.c.roots, &transcript{}) // it never sees a page
+	r.api.seen = r.seen
+	r.api.token = text(a.data, "text")
+	check(strings.HasPrefix(r.api.token, "provaset_"), "no token: %s", a.body)
+	r.seen.mu.Lock()
+	r.seen.all.Reset() // the token is shown once, here. From now on it must not appear again
+	r.seen.mu.Unlock()
+	r.secrets = append(r.secrets, r.api.token, hookKey)
+
+	a = r.admin.form("/settings/notifications", url.Values{"kind": {"webhook"}, "name": {"Lab"}, "url": {r.hook.url}, "secret": {hookKey}, "enabled": {"1"}, "zone": {"UTC"},
+		"events": {"finding.exposed", "scan.failed", "machine.unreachable", "host_key.changed", "report.ready"}}, 303)
+	to := a.next()
+	r.admin.form(to+"/test", nil, 303)
+	check(text(r.admin.get(to), "deliveries.0.state") == "delivered", "the test message did not arrive: %v", at(r.admin.get(to), "deliveries.0"))
+	check(r.hook.count("destination.test") == 1, "the webhook has got no test message")
+}
+
+func (r *run) machines() {
+	r.repaired, r.stays = r.l.host("web-01", r.image, 10), r.l.host("db-01", r.image, 11)
+	for _, m := range []*machine{r.repaired, r.stays} {
+		made := r.api.call("POST", "/api/v1/machines", map[string]any{"kind": "ssh", "name": m.name, "address": m.address, "credential_id": r.key, "tags": []string{"lab"}, "owner": "Lab", "importance": "high", "internet": "no"}, 201)
+		m.id = text(made, "id")
+		page := r.admin.get("/machines/" + m.id + "/setup")
+		commands := list(page, "setup.systems.0.commands")
+		check(len(commands) >= 2, "the page has no commands: %v", at(page, "setup"))
+		for _, c := range commands[:2] { // the third one is for systems with SELinux
+			m.sh(text(c, "text"))
+		}
+	}
+	again := r.api.do("POST", "/api/v1/machines", "application/json", strings.NewReader(`{"kind":"ssh","address":"`+r.stays.address+`"}`))
+	check(again.status >= 400, "one address is there twice")
+	refused := r.api.do("POST", "/api/v1/machines", "application/json", strings.NewReader(`{"kind":"ssh","address":"169.254.169.254"}`))
+	check(refused.status == 400, "the address of cloud metadata is accepted: %s", refused.body)
+}
+
+func (r *run) hostKeys() {
+	for _, m := range []*machine{r.repaired, r.stays} {
+		at0 := "/machines/" + m.id
+		r.admin.form(at0+"/host-key/fetch", nil, 303)
+		key := at(r.admin.get(at0+"/setup"), "waiting.0")
+		check(text(key, "state") == "pending", "the host key does not wait: %v", key)
+		scan := r.api.call("POST", "/api/v1/scans", map[string]any{"machine_ids": []string{m.id}}, 201)
+		r.ended(text(scan, "id"))
+		check(m.logins() == 0, "somebody has logged in to %s before its host key was approved", m.name)
+		refused := r.admin.form("/host-keys/"+text(key, "id")+"/approve", url.Values{"fingerprint": {text(key, "fingerprint")}}, 400)
+		check(strings.Contains(string(refused.body), "compare"), "an approval without a comparison: %s", refused.body)
+
+		kind := map[string]string{"ssh-ed25519": "ed25519", "ecdsa-sha2-nistp256": "ecdsa", "ssh-rsa": "rsa"}[text(key, "type")]
+		printed := m.sh("ssh-keygen -l -f /etc/ssh/ssh_host_" + kind + "_key.pub")
+		check(strings.Contains(printed, text(key, "fingerprint")), "the machine prints %s, the console shows %s", printed, text(key, "fingerprint"))
+		r.admin.form("/host-keys/"+text(key, "id")+"/compare", url.Values{"text": {printed}}, 303)
+		r.admin.form("/host-keys/"+text(key, "id")+"/approve", url.Values{"fingerprint": {text(key, "fingerprint")}}, 303)
+		check(text(r.api.get("/api/v1"+at0), "host_key") == "approved", "the host key of %s is not approved", m.name)
+	}
+}
+
+// ended waits for the end of a scan and returns it.
+func (r *run) ended(id string) any {
+	var scan any
+	wait("the end of the scan "+id, 3*time.Minute, func() bool {
+		scan = r.api.get("/api/v1/scans/" + id)
+		s := text(scan, "state")
+		return s != "queued" && s != "running"
+	})
+	return scan
+}
+
+func (r *run) checkAgain(m *machine) any {
+	return r.ended(text(r.api.call("POST", "/api/v1/scans", map[string]any{"machine_ids": []string{m.id}}, 201), "id"))
+}
+
+func (r *run) finding(m *machine) any {
+	return at(r.api.get("/api/v1/findings?detection="+cve+"&machine="+m.id), "items.0")
+}
+
+func (r *run) access() {
+	scan := r.ended(text(r.api.call("POST", "/api/v1/access/check", map[string]any{"ids": []string{r.repaired.id, r.stays.id}}, 201), "id"))
+	check(text(scan, "state") == "completed" && text(scan, "kind") == "access", "the access check: %v", scan)
+	for _, m := range []*machine{r.repaired, r.stays} {
+		result := r.api.get("/api/v1/machines/" + m.id + "/access")
+		check(text(result, "error") == "" && number(result, "facts_summary.packages") > 50 && text(result, "facts_summary.os.version_id") == "12", "%s: %v", m.name, result)
+		check(m.logins() > 0, "no login at %s", m.name)
+	}
+	total := number(r.api.get("/api/v1/findings/counts"), "total")
+	check(total == 0, "an access check has made %d findings", total)
+}
+
+func (r *run) scan() {
+	scan := r.ended(text(r.api.call("POST", "/api/v1/scans", map[string]any{"tags": []string{"lab"}}, 201), "id"))
+	check(text(scan, "state") == "completed" && number(scan, "machines") == 2, "the scan: %v", scan)
+	for _, m := range []*machine{r.repaired, r.stays} {
+		f := r.finding(m)
+		check(text(f, "verdict") == "exposed" && text(f, "state") == "open" && text(f, "installed_version") == oldBuild && text(f, "fixed_version") == newBuild, "%s: %v", m.name, f)
+	}
+	d := r.api.get("/api/v1/findings/" + text(r.finding(r.stays), "id"))
+	links := list(d, "chain.links")
+	check(len(links) == 3 && text(links[0], "kind") == "version" && text(links[0], "outcome") == "holds", "the first link of the chain: %v", at(d, "chain"))
+	check(text(links[1], "outcome") == "holds" && len(list(links[1], "reads")) > 0 && len(list(links[1], "missing")) == 0, "the condition: %v", links[1])
+	check(strings.HasPrefix(text(links[1], "quotes.0.url"), "https://") && text(links[1], "quotes.0.quote") != "", "the condition has no source: %v", links[1])
+	fixes := list(r.api.get("/api/v1/fixes"), "items")
+	found := false
+	for _, f := range fixes {
+		if text(f, "package") == "openssh" && text(f, "kind") == "update" {
+			found = true
+			check(number(f, "machines") == 2 && at(r.api.get("/api/v1/fixes/"+text(f, "key")), "key") == at(f, "key"), "the fix: %v", f)
+		}
+	}
+	check(found, "no update for openssh: %v", fixes)
+	overview := r.admin.get("/")
+	check(number(overview, "exposed") >= 2 && at(overview, "clean") == false && len(list(overview, "strip")) == 2 && text(overview, "strip.0.mark") == "x", "the overview: %v", at(overview, "strip"))
+	a := r.api.do("GET", "/api/v1/findings/export?state=open&columns=machine,detection_id,verdict", "", nil)
+	rows, _ := strconv.Atoi(a.header.Get("Provaset-Rows"))
+	check(rows > 0 && strings.Count(string(a.body), "\n") == rows+1, "the export says %d rows: %s", rows, a.body)
+}
+
+func (r *run) repair() {
+	files := ""
+	for _, p := range packages {
+		files += " /tmp/" + p.name + ".deb"
+		docker("cp", filepath.Join(r.packages, p.name+".deb"), r.repaired.container+":/tmp/"+p.name+".deb")
+	}
+	out := r.repaired.sh("dpkg --force-confold -i" + files + " 2>&1 || true")
+	version := r.repaired.sh("dpkg-query -W -f '${Version} ${Status}' openssh-server")
+	check(version == newBuild+" install ok installed", "the update was not installed (%s):\n%s", version, out)
+	r.repaired.sh("kill -HUP 1") // sshd takes the new program
+	time.Sleep(time.Second)
+	r.repaired.up()
+	before := r.finding(r.repaired)
+	// "Check again" on the finding.
+	scan := r.ended(text(r.api.call("POST", "/api/v1/findings/check", map[string]any{"ids": []string{text(before, "id")}}, 201), "id"))
+	check(text(scan, "state") == "completed" && number(scan, "machines") == 1, "check again: %v", scan)
+	f := r.finding(r.repaired)
+	check(text(f, "state") == "resolved" && text(f, "resolution") == "fixed_version" && text(f, "id") == text(before, "id"), "after the update: %v", f)
+	check(text(r.finding(r.stays), "state") == "open", "the finding of the other machine is gone too")
+	changes := r.api.get("/api/v1/scans/" + text(scan, "id") + "/changes?kind=resolved")
+	check(number(changes, "counts.resolved") >= 1, "what the scan changed: %v", changes)
+	history := r.api.get("/api/v1/findings/" + text(f, "id") + "/history")
+	check(len(list(history, "items")) == 2, "the history: %v", history)
+}
+
+func (r *run) stopped() {
+	before := r.finding(r.stays)
+	docker("stop", "-t", "2", r.stays.container)
+	scan := r.checkAgain(r.stays)
+	check(text(scan, "state") == "failed" || text(scan, "state") == "completed_with_errors", "a scan of a machine that is off: %v", scan)
+	f := r.finding(r.stays)
+	check(text(f, "state") == "open" && text(f, "last_seen_at") == text(before, "last_seen_at"), "the finding of a machine that is off: %v", f)
+	m := r.api.get("/api/v1/machines/" + r.stays.id)
+	check(text(m, "last_error") != "" && text(m, "access.error_kind") == "unreachable" && text(m, "last_good_scan_at") != "", "the machine: %v", m)
+	groups := fmt.Sprint(at(r.admin.get("/access"), "groups"))
+	check(strings.Contains(groups, "unreachable") && strings.Contains(groups, r.stays.id), "the access page: %s", groups)
+	strip := fmt.Sprint(at(r.admin.get("/"), "strip"))
+	check(strings.Contains(strip, "mark:n"), "the overview shows a machine that is off as checked: %s", strip)
+	r.hook.expect("machine.unreachable")
+}
+
+func (r *run) replaced() {
+	docker("start", r.stays.container)
+	r.stays.up()
+	r.stays.sh("rm /etc/ssh/ssh_host_*_key*; ssh-keygen -A >/dev/null; kill -HUP 1")
+	time.Sleep(time.Second)
+	r.stays.up()
+	logins := r.stays.logins()
+	scan := r.checkAgain(r.stays)
+	check(text(scan, "state") == "failed", "a scan of a machine with another host key: %v", scan)
+	check(r.stays.logins() == logins, "somebody has logged in to a machine with an unknown host key")
+	check(text(r.finding(r.stays), "state") == "open", "a refused scan has closed the finding")
+	check(text(r.api.get("/api/v1/machines/"+r.stays.id), "host_key") == "changed", "the change is not visible")
+	r.hook.expect("host_key.changed")
+
+	key := at(r.admin.get("/host-keys"), "changed.0")
+	id, fingerprint := text(key, "id"), text(key, "fingerprint")
+	page := r.admin.get("/host-keys/" + id)
+	check(text(page, "trusted.0.fingerprint") != "" && text(page, "trusted.0.fingerprint") != fingerprint, "the page does not show both keys: %v", page)
+	r.admin.form("/host-keys/"+id+"/approve", url.Values{"fingerprint": {fingerprint}, "by_hand": {"1"}}, 409)
+	r.admin.form("/host-keys/"+id+"/approve-changed", url.Values{"fingerprint": {fingerprint}, "history": {"keep"}}, 400) // nobody compared, no reason
+	to := r.admin.form("/host-keys/"+id+"/approve-changed", url.Values{"fingerprint": {fingerprint}, "history": {"keep"}, "reason": {"The lab made new keys"}}, 303).next()
+	check(to == "/machines/"+r.stays.id, "the machine with its history: %s", to)
+	scan = r.checkAgain(r.stays)
+	check(text(scan, "state") == "completed" && text(r.finding(r.stays), "state") == "open", "after the approval: %v", scan)
+}
+
+func (r *run) exception() {
+	id := text(r.finding(r.stays), "id")
+	end := time.Now().AddDate(0, 0, 30).Format(time.DateOnly)
+	open := number(r.api.get("/api/v1/findings/counts?state=open"), "total")
+	bad := r.api.do("POST", "/api/v1/exceptions", "application/json", strings.NewReader(`{"kind":"accepted_risk","scope":"finding","ids":["`+id+`"],"expires_at":"`+end+`"}`))
+	check(bad.status == 400 && text(bad.data, "error.field") == "reason", "an exception without a reason: %s", bad.body)
+	made := r.api.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": []string{id}, "reason": "Only the lab can reach it", "expires_at": end}, 201)
+	f := r.finding(r.stays)
+	check(text(f, "state") == "accepted" && text(f, "verdict") == "exposed" && number(made, "findings") == 1, "an accepted finding: %v", f)
+	check(number(r.api.get("/api/v1/findings/counts?state=open"), "total") == open-1, "it is still counted as open")
+	r.checkAgain(r.stays)
+	check(text(r.finding(r.stays), "state") == "accepted", "a scan has ended the exception")
+	r.api.call("POST", "/api/v1/exceptions/revoke", map[string]any{"ids": []string{text(made, "exceptions.0.id")}}, 200)
+	check(text(r.finding(r.stays), "state") == "open", "the finding does not come back")
+}
+
+func (r *run) reports() {
+	r.api.call("PATCH", "/api/v1/findings/"+text(r.finding(r.stays), "id"), map[string]any{"owner": "Lab", "due_at": time.Now().AddDate(0, 0, 14).Format(time.DateOnly), "note": "waits for the window"}, 200)
+	begins := map[string]string{"pdf": "%PDF-", "html": "<!doctype html>", "csv": "report_id,", "xlsx": "PK\x03\x04", "json": "{", "zip": "PK\x03\x04"}
+	files := 0
+	types := list(r.admin.get("/reports/new"), "choices.types")
+	check(len(types) == 9, "%d types of reports", len(types))
+	for _, t := range types {
+		kind := text(t, "type")
+		formats := list(t, "formats")
+		made := r.api.call("POST", "/api/v1/reports", map[string]any{"type": kind, "title": "Lab " + kind, "formats": formats, "period": at(t, "period")}, 201)
+		id := text(made, "reports.0.id")
+		var report any
+		wait("the report "+kind, 3*time.Minute, func() bool {
+			report = r.api.get("/api/v1/reports/" + id)
+			return text(report, "state") == "ready" || text(report, "state") == "failed"
+		})
+		check(text(report, "state") == "ready", "the report %s: %v", kind, report)
+		for _, f := range formats {
+			format := f.(string)
+			a := r.api.do("GET", "/api/v1/reports/"+id+"/files/"+format, "", nil)
+			check(a.status == 200 && strings.HasPrefix(strings.ToLower(string(a.body[:min(20, len(a.body))])), strings.ToLower(begins[format])), "%s as %s: %d %.60q", kind, format, a.status, a.body)
+			check(a.header.Get("Provaset-SHA256") == fmt.Sprintf("%x", sha256.Sum256(a.body)), "%s as %s has another digest", kind, format)
+			check(strings.HasPrefix(a.header.Get("Content-Disposition"), "attachment;"), "%s as %s is no download", kind, format)
+			switch format {
+			case "zip", "xlsx":
+				z, err := zip.NewReader(bytes.NewReader(a.body), int64(len(a.body)))
+				check(err == nil && len(z.File) > 2, "%s as %s: %v", kind, format, err)
+			case "json":
+				check(json.Valid(a.body), "%s: the JSON is broken", kind)
+			case "html":
+				check(!regexp.MustCompile(`(?i)<script|src=["']?http|url\(["']?http`).Match(a.body), "%s as HTML asks another server or has a script", kind)
+			}
+			files++
+		}
+	}
+	fmt.Printf("  %d files of %d types\n", files, len(types))
+	r.hook.expect("report.ready")
+}
+
+func (r *run) schedule() {
+	when := time.Now().UTC().Add(time.Minute).Truncate(time.Minute)
+	if time.Until(when) < 15*time.Second {
+		when = when.Add(time.Minute)
+	}
+	s := r.api.call("POST", "/api/v1/schedules", map[string]any{"name": "Lab", "tags": []string{"lab"}, "enabled": true, "cadence": map[string]any{"kind": "daily", "hour": when.Hour(), "minute": when.Minute(), "zone": "UTC"}}, 201)
+	id := text(s, "id")
+	check(text(s, "next_run_at") == when.Format(time.RFC3339), "the next run is %s and not %s", text(s, "next_run_at"), when)
+	var scan any
+	wait("the schedule", 3*time.Minute, func() bool {
+		scan = at(r.api.get("/api/v1/scans?schedule="+id), "items.0")
+		return scan != nil
+	})
+	scan = r.ended(text(scan, "id"))
+	check(text(scan, "trigger") == "schedule" && text(scan, "state") == "completed" && number(scan, "machines") == 2, "the scan of the schedule: %v", scan)
+	s = r.api.get("/api/v1/schedules/" + id)
+	check(text(s, "next_run_at") == when.AddDate(0, 0, 1).Format(time.RFC3339), "the run after it: %v", s)
+	off := false
+	r.api.call("PATCH", "/api/v1/schedules/"+id, map[string]any{"enabled": off}, 200)
+}
+
+func (r *run) messages() {
+	r.hook.mu.Lock()
+	defer r.hook.mu.Unlock()
+	check(len(r.hook.problems) == 0, "messages that cannot be trusted: %v", r.hook.problems)
+	check(r.hook.kinds["finding.exposed"] > 0, "no message about an exposed finding: %v", r.hook.kinds)
+	for _, never := range []string{hookKey, r.api.token, "/home/provaset", "LoginGraceTime"} {
+		check(!strings.Contains(r.hook.all.String(), never), "a message has %q", never)
+	}
+	fmt.Printf("  %v\n", r.hook.kinds)
+}
+
+func (r *run) roles() {
+	page := r.admin.form("/settings/users", url.Values{"name": {"vera"}, "display_name": {"V. Example"}, "roles": {"viewer"}}, 200)
+	first := text(page.data, "password")
+	viewer := newClient(r.c.address(), r.c.roots, r.seen)
+	viewer.form("/login", url.Values{"name": {"vera"}, "password": {first}}, 303)
+	check(viewer.do("GET", "/machines", "", nil).status == 403, "a one-time password opens the console")
+	viewer.form("/account/password", url.Values{"new": {"nine grey herons"}, "repeat": {"nine grey herons"}}, 303)
+	r.secrets = append(r.secrets, "nine grey herons")
+	viewer.get("/machines")
+	for _, x := range [][2]string{{"POST", "/api/v1/scans"}, {"POST", "/api/v1/exceptions"}, {"PATCH", "/api/v1/findings"}, {"GET", "/api/v1/credentials"}, {"GET", "/settings/users"}, {"GET", "/settings/audit"}, {"POST", "/credentials/generate"}} {
+		a := viewer.do(x[0], x[1], "application/json", strings.NewReader("{}"))
+		check(a.status == 403, "a viewer gets %d for %s %s", a.status, x[0], x[1])
+	}
+	check(r.api.do("POST", "/api/v1/targets", "application/json", strings.NewReader(`{"off":true}`)).status == 403, "a token of an operator sets due dates")
+	check(r.api.do("GET", "/machines", "", nil).status == 401, "a token opens a page")
+	nobody := newClient(r.c.address(), r.c.roots, r.seen)
+	check(nobody.do("GET", "/api/v1/machines", "", nil).status == 401, "the API answers without a token")
+	audit := fmt.Sprint(at(r.admin.get("/settings/audit?outcome=denied"), "entries"))
+	check(strings.Contains(audit, "vera") && strings.Contains(audit, "request.denied"), "the audit log does not have the denied requests: %s", audit)
+}
+
+// slowScan starts a scan that hangs: one machine is paused.
+func (r *run) slowScan() string {
+	docker("pause", r.stays.container)
+	id := text(r.api.call("POST", "/api/v1/scans", map[string]any{"tags": []string{"lab"}}, 201), "id")
+	wait("the scan to run", 30*time.Second, func() bool {
+		p := r.api.get("/api/v1/scans/" + id + "/progress")
+		return text(p, "state") == "running" && number(p, "done") == 1 && number(p, "counts.running") == 1
+	})
+	return id
+}
+
+func (r *run) killed() {
+	before := r.finding(r.stays)
+	id := r.slowScan()
+	r.c.end(syscall.SIGKILL)
+	docker("unpause", r.stays.container)
+	r.c.start()
+	r.afterRestart(id, before)
+}
+
+func (r *run) afterRestart(id string, before any) {
+	scan := r.api.get("/api/v1/scans/" + id)
+	check(text(scan, "state") == "interrupted", "the scan after a restart: %v", scan)
+	states := map[string]int{}
+	for _, t := range list(r.api.get("/api/v1/scans/"+id+"/targets"), "items") {
+		states[text(t, "state")]++
+	}
+	check(states["interrupted"] == 1 && states["completed"] == 1, "its machines: %v", states)
+	f := r.finding(r.stays)
+	check(text(f, "state") == "open" && text(f, "last_seen_at") == text(before, "last_seen_at"), "a scan that was cut off has changed the finding: %v", f)
+	r.admin.get("/") // the session is still there
+	check(text(r.checkAgain(r.stays), "state") == "completed", "no scan works after the restart")
+}
+
+func (r *run) terminated() {
+	before := r.finding(r.stays)
+	id := r.slowScan()
+	begin := time.Now()
+	err := r.c.end(syscall.SIGTERM)
+	docker("unpause", r.stays.container)
+	check(err == nil, "the console does not end with 0: %v", err)
+	took := time.Since(begin)
+	check(took < 10*time.Second, "it took %s to end, and Docker would have killed it", took)
+	fmt.Printf("  it ended after %s\n", took.Round(10*time.Millisecond))
+	r.c.start()
+	r.afterRestart(id, before)
+}
+
+func (r *run) backup() {
+	file := filepath.Join(r.dir, "backup.db")
+	r.c.must("backup", "--config", r.c.config, "--output", file)
+	marked := r.api.call("PATCH", "/api/v1/machines/"+r.stays.id, map[string]any{"notes": "after the backup"}, 200)
+	check(text(marked, "notes") != "", "the change after the backup")
+	total := number(r.api.get("/api/v1/findings/counts"), "total")
+	check(r.c.end(syscall.SIGTERM) == nil, "the console does not end")
+	data := filepath.Join(r.c.dir, "data")
+	if err := os.Rename(data, data+"-lost"); err != nil {
+		stop("%v", err)
+	}
+	if err := os.Mkdir(data, 0o700); err != nil {
+		stop("%v", err)
+	}
+	raw, err := os.ReadFile(file)
+	check(err == nil, "%v", err)
+	if err := os.WriteFile(filepath.Join(data, "console.db"), raw, 0o600); err != nil {
+		stop("%v", err)
+	}
+	r.c.roots = nil // the self-signed certificate was lost too, and a new one is made
+	r.c.start()
+	r.admin.http.Transport.(*http.Transport).TLSClientConfig = r.c.roots
+	r.api.http.Transport.(*http.Transport).TLSClientConfig = r.c.roots
+	m := r.api.get("/api/v1/machines/" + r.stays.id)
+	check(text(m, "notes") == "", "the backup has a change that was made after it")
+	check(number(r.api.get("/api/v1/findings/counts"), "total") == total, "findings are missing after the restore")
+	r.admin.get("/reports")
+	check(text(r.checkAgain(r.stays), "state") == "completed", "the restored key does not open the machine")
+}
+
+func (r *run) rotate() {
+	check(r.c.end(syscall.SIGTERM) == nil, "the console does not end")
+	fresh := make([]byte, 32)
+	rand.Read(fresh)
+	next := filepath.Join(r.c.dir, "master-2.key")
+	if err := os.WriteFile(next, []byte(base64.StdEncoding.EncodeToString(fresh)+"\n"), 0o600); err != nil {
+		stop("%v", err)
+	}
+	r.c.must("rotate-master-key", "--config", r.c.config, "--new-key-file", next)
+	if out, err := r.c.run("check-config", "--config", r.c.config); err != nil {
+		stop("%s", out)
+	}
+	cmd := exec.Command(r.c.binary, "console", "--config", r.c.config)
+	cmd.Env = r.c.env
+	out, err := cmd.CombinedOutput()
+	check(err != nil && strings.Contains(string(out), "master"), "the console starts with the old master key: %v %s", err, out)
+	raw, err := os.ReadFile(r.c.config)
+	check(err == nil, "%v", err)
+	if err := os.WriteFile(r.c.config, regexp.MustCompile(`(?m)^master_key_file: .*$`).ReplaceAll(raw, []byte("master_key_file: "+next)), 0o644); err != nil {
+		stop("%v", err)
+	}
+	r.c.start()
+	check(text(r.checkAgain(r.stays), "state") == "completed", "the key does not open the machine after the rotation")
+	r.secrets = append(r.secrets, base64.StdEncoding.EncodeToString(fresh), string(fresh))
+}
+
+func (r *run) leaks() {
+	first := r.hook.count("destination.test")
+	to := ""
+	for _, d := range list(r.admin.get("/settings/notifications"), "destinations") {
+		to = "/settings/notifications/" + text(d, "id")
+	}
+	r.admin.form(to+"/test", nil, 303) // the secret of the webhook survived the rotation
+	check(r.hook.count("destination.test") == first+1, "the webhook gets nothing after the rotation")
+	r.messages()
+
+	r.publicKey = r.admin.get("/credentials/" + r.key)
+	audit := r.admin.do("GET", "/settings/audit/export", "", nil)
+	check(audit.status == 200 && bytes.Count(audit.body, []byte("\n")) > 50, "the audit log: %d", audit.status)
+	check(r.c.end(syscall.SIGTERM) == nil, "the console does not end")
+	backup, _ := os.ReadFile(filepath.Join(r.dir, "backup.db"))
+	// The search itself: what has to be there is found.
+	public := strings.Fields(text(r.publicKey, "credential.public_key"))[1]
+	check(bytes.Contains(r.seen.all.Bytes(), []byte(public)) && bytes.Contains(backup, []byte(public)) && strings.Contains(r.c.log.String(), "msg=request"), "the search for secrets does not see the text it looks through")
+	never := append([]string{"OPENSSH PRIVATE KEY", "openssh-key-v1", "$argon2id$"}, r.secrets...)
+	for where, body := range map[string][]byte{"an answer": r.seen.all.Bytes(), "the log": []byte(r.c.log.String()), "the database": backup} {
+		for _, s := range never {
+			if where == "the database" && s == "$argon2id$" { // the hashes of passwords belong there
+				continue
+			}
+			check(!bytes.Contains(body, []byte(s)), "%s has %.12q...", where, s)
+		}
+	}
+	check(!strings.Contains(r.c.log.String(), "panic") && !strings.Contains(r.c.log.String(), "level=ERROR"), "the log has an error:\n%s", errorsOf(r.c.log.String()))
+	fmt.Printf("  looked at %d answers with %d KB\n", r.seen.n, r.seen.all.Len()>>10)
+}
+
+func errorsOf(log string) string {
+	var out []string
+	for _, l := range strings.Split(log, "\n") {
+		if strings.Contains(l, "level=ERROR") || strings.Contains(l, "panic") {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// hook is a receiver of webhooks that checks every signature.
+type hook struct {
+	url      string
+	mu       sync.Mutex
+	kinds    map[string]int
+	problems []string
+	all      bytes.Buffer
+}
+
+func newHook(certFile string) *hook {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		stop("%v", err)
+	}
+	cert := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "webhook of the lab"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
+	if err != nil {
+		stop("%v", err)
+	}
+	writePEM(certFile, "CERTIFICATE", der)
+	h := &hook{kinds: map[string]int{}}
+	s := httptest.NewUnstartedServer(http.HandlerFunc(h.serve))
+	s.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.StartTLS()
+	h.url = s.URL + "/hook"
+	return h
+}
+
+func (h *hook) serve(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.all.Write(body)
+	problem := func(format string, args ...any) { h.problems = append(h.problems, fmt.Sprintf(format, args...)) }
+	stamp := r.Header.Get("Provaset-Timestamp")
+	mac := hmac.New(sha256.New, []byte(hookKey))
+	fmt.Fprintf(mac, "%s.%s", stamp, body)
+	if want := fmt.Sprintf("sha256=%x", mac.Sum(nil)); !hmac.Equal([]byte(want), []byte(r.Header.Get("Provaset-Signature"))) {
+		problem("a wrong signature")
+	}
+	if n, _ := strconv.ParseInt(stamp, 10, 64); time.Since(time.Unix(n, 0)).Abs() > 5*time.Minute {
+		problem("the timestamp %q", stamp)
+	}
+	var message struct {
+		Events []struct{ Kind, Subject, URL string }
+	}
+	if err != nil || json.Unmarshal(body, &message) != nil || len(message.Events) == 0 {
+		problem("a message without events: %.200s", body)
+	}
+	for _, e := range message.Events {
+		h.kinds[e.Kind]++
+	}
+}
+
+func (h *hook) count(kind string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.kinds[kind]
+}
+
+func (h *hook) expect(kind string) {
+	wait("a message of the kind "+kind, time.Minute, func() bool { return h.count(kind) > 0 })
+}
