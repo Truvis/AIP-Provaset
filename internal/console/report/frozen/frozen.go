@@ -167,7 +167,9 @@ type MachineNumbers struct {
 	// VersionGaps counts checked machines of which the version data leaves
 	// something open. NoVersionData are those of them without any, Unsupported
 	// those whose release gets no security fixes any more.
-	VersionGaps   int `json:"with_version_gaps"`
+	VersionGaps int `json:"with_version_gaps"`
+	// Restart counts checked machines with Machine.Restart.
+	Restart       int `json:"waiting_for_restart"`
 	NoVersionData int `json:"without_version_data"`
 	Unsupported   int `json:"unsupported"`
 }
@@ -245,6 +247,9 @@ type Machine struct {
 	VersionState core.VersionState `json:"version_state,omitempty"`
 	EndOfSupport string            `json:"end_of_support,omitempty"`
 	VersionGap   string            `json:"version_gap,omitempty"`
+	// Restart says what ran since before its update at the last good scan. A
+	// finding can be closed there and the old code still runs.
+	Restart string `json:"waits_for_restart,omitempty"`
 }
 
 // Checks are the detections of the last good scan of a machine.

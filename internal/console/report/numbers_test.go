@@ -673,21 +673,25 @@ func TestMachinesWithVersionGaps(t *testing.T) {
 			if err := tx.InsertMachine(ctx, m); err != nil {
 				return err
 			}
-			if err := tx.MarkScanned(ctx, m.ID, core.ScanMark{At: sampleNow, OS: "Example Linux 7", Access: core.AccessState{Level: core.AccessFull}, Versions: v}); err != nil {
+			if err := tx.MarkScanned(ctx, m.ID, core.ScanMark{At: sampleNow, OS: "Example Linux 7", Access: core.AccessState{Level: core.AccessFull}, Versions: v,
+				OldPrograms: map[string][]core.OldProgram{"covered": {{Name: "sshd", Unit: "ssh.service"}}}[name]}); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
-	const tail = "The version data does not cover 4 checked machines in full: for 2 there is none, 2 get no security fixes any more. Flaws can be missing there."
+	const tail = "The version data does not cover 4 checked machines in full: for 2 there is none, 2 get no security fixes any more. Flaws can be missing there. On 1 machine a program runs since before its update, so the old code is still there."
 	for _, typ := range []core.ReportType{core.ReportExecutive, core.ReportTechnical, core.ReportRemediation, core.ReportCoverage} {
 		r := b.make(t, core.ReportDefinition{Type: typ})
 		doc := b.document(t, r)
-		if m := doc.Machines; m.Checked != 6 || m.VersionGaps != 4 || m.NoVersionData != 2 || m.Unsupported != 2 {
+		if m := doc.Machines; m.Checked != 6 || m.VersionGaps != 4 || m.NoVersionData != 2 || m.Unsupported != 2 || m.Restart != 1 {
 			t.Errorf("%s: %+v", typ, m)
 		}
 		if html := htmlText(b.download(t, r, core.FormatHTML)); !strings.Contains(html, squeeze(tail)) {
 			t.Errorf("the report %s does not say what the version data leaves open", typ)
+		}
+		if i := slices.IndexFunc(doc.MachineList, func(m frozen.Machine) bool { return m.Name == "covered" }); i < 0 || !strings.Contains(doc.MachineList[i].Restart, "sshd (ssh.service) runs since before it") {
+			t.Errorf("%s: no word about the old program: %+v", typ, doc.MachineList)
 		}
 		if typ != core.ReportCoverage {
 			continue
