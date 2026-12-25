@@ -210,6 +210,9 @@ type TrendPoint struct {
 	// how many of them had a good scan within the freshness limit.
 	Machines int `json:"machines"`
 	Checked  int `json:"checked"`
+	// ContentVersion is the content that opened findings on that day. 0 when
+	// no new detection found anything, or when it is not known.
+	ContentVersion int64 `json:"content_version,omitempty"`
 }
 
 // Total is the number of open findings of the day.

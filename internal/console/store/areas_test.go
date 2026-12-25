@@ -603,7 +603,14 @@ func TestFindings(t *testing.T) {
 	s, c := newStore(t)
 	web, db := addMachine(t, s, "web-01", "prod", "web"), addMachine(t, s, "db-01", "prod")
 	db.Owner = "db team"
-	update(t, s, func(tx core.Tx) error { return tx.UpdateMachine(ctx, db, anna, now) })
+	web.Internet = core.ReachYes
+	update(t, s, func(tx core.Tx) error {
+		// The last scan of db failed, the one before was good.
+		return errors.Join(tx.UpdateMachine(ctx, db, anna, now), tx.UpdateMachine(ctx, web, anna, now),
+			tx.MarkScanned(ctx, web.ID, core.ScanMark{At: now, OS: "Debian 12", Access: core.AccessState{Level: core.AccessFull}}),
+			tx.MarkScanned(ctx, db.ID, core.ScanMark{At: now.Add(-time.Hour), OS: "RHEL 9", Access: core.AccessState{Level: core.AccessFull}}),
+			tx.MarkScanned(ctx, db.ID, core.ScanMark{At: now, Error: "no route", Access: core.AccessState{Level: core.AccessNone, ErrorKind: core.ErrorUnreachable}}))
+	})
 	scan := addScan(t, s, now, web, db)
 
 	var all []core.Finding
@@ -611,6 +618,9 @@ func TestFindings(t *testing.T) {
 	for i := range 60 {
 		m := []core.Machine{web, db}[i%2]
 		f := newFinding(m, fmt.Sprintf("CVE-2024-%04d", i/2), verdicts[i%5], model.Levels()[i%6])
+		if f.OS, f.UncheckedSince = "Debian 12", (time.Time{}); m.ID == db.ID {
+			f.OS, f.UncheckedSince = "RHEL 9", now.Add(-time.Hour)
+		}
 		f.KEV, f.Reviewed, f.NotChecked = i%7 == 0 || i%30 == 4, i%3 == 0, i%11 == 0
 		f.State = []core.FindingState{core.FindingOpen, core.FindingOpen, core.FindingResolved, core.FindingOpen, core.FindingRetired}[i/3%5]
 		f.Status = f.State
@@ -733,6 +743,20 @@ func TestFindings(t *testing.T) {
 		"due soon": {core.FindingFilter{DueBefore: now.Add(5 * time.Hour)}, func(f core.Finding) bool {
 			return f.State == core.FindingOpen && !f.DueAt.IsZero() && f.DueAt.Before(now.Add(5*time.Hour))
 		}},
+		"due in a day": {core.FindingFilter{DueWithin: 1}, func(f core.Finding) bool {
+			return f.State == core.FindingOpen && !f.DueAt.IsZero() && f.DueAt.Before(c.t.Add(24*time.Hour))
+		}},
+		"no date":          {core.FindingFilter{NoDue: true}, func(f core.Finding) bool { return f.State == core.FindingOpen && f.DueAt.IsZero() }},
+		"version data":     {core.FindingFilter{Origin: core.OriginFeed}, func(f core.Finding) bool { return f.Origin == core.OriginFeed }},
+		"from a detection": {core.FindingFilter{Origin: core.OriginDetection, Reviewed: &no}, func(f core.Finding) bool { return f.Origin == core.OriginDetection && !f.Reviewed }},
+		"internet":         {core.FindingFilter{Internet: core.ReachYes}, func(f core.Finding) bool { return f.Machine.ID == web.ID }},
+		"checked":          {core.FindingFilter{Checked: &yes}, func(f core.Finding) bool { return f.Machine.ID == web.ID && !f.NotChecked }},
+		"unchecked":        {core.FindingFilter{Checked: &no}, func(f core.Finding) bool { return f.Machine.ID == db.ID || f.NotChecked }},
+		"opened in 5 days": {core.FindingFilter{OpenedWithin: 5}, func(f core.Finding) bool { return !f.OpenedAt.Before(c.t.AddDate(0, 0, -5)) }},
+		"open for 5 days":  {core.FindingFilter{OpenedBefore: 5}, func(f core.Finding) bool { return f.OpenedAt.Before(c.t.AddDate(0, 0, -5)) }},
+		"closed in 5 days": {core.FindingFilter{ClosedWithin: 5}, func(f core.Finding) bool {
+			return !f.ClosedAt.IsZero() && !f.ClosedAt.Before(c.t.AddDate(0, 0, -5))
+		}},
 		"overdue and resolved": {core.FindingFilter{Overdue: true, States: []core.FindingState{core.FindingResolved}}, func(core.Finding) bool { return false }},
 		"one fix":              {core.FindingFilter{FixKey: all[5].Fix.Key()}, func(f core.Finding) bool { return f.Fix.Package == "odd" }},
 		"kinds of fix":         {core.FindingFilter{FixKinds: []core.FixKind{core.FixUnknown, core.FixNone}}, func(f core.Finding) bool { return f.Fix.Kind == core.FixUnknown }},
@@ -799,7 +823,7 @@ func TestFindings(t *testing.T) {
 						if len(got) == 0 {
 							break
 						}
-						var want core.Neighbours
+						want := core.Neighbours{Position: k + 1, Total: core.FindingTotal{N: len(got)}}
 						if k > 0 {
 							want.Previous = got[k-1].ID
 						}
@@ -818,7 +842,10 @@ func TestFindings(t *testing.T) {
 				counts[core.FindingCount{Status: f.StatusAt(c.t), Verdict: f.Shown(), Priority: f.Priority, KEV: f.KEV, Reviewed: f.Reviewed}]++
 				m, ok := byMachine[f.Machine.ID]
 				if !ok {
-					m = core.MachineGroup{Machine: f.Machine, Verdicts: map[model.Verdict]int{}}
+					m = core.MachineGroup{Machine: f.Machine, OS: f.OS, CheckedAt: now, UncheckedSince: f.UncheckedSince, Verdicts: map[model.Verdict]int{}}
+					if !m.UncheckedSince.IsZero() {
+						m.CheckedAt = m.UncheckedSince
+					}
 				}
 				d, ok := byDetection[f.DetectionID]
 				if !ok {
@@ -826,8 +853,18 @@ func TestFindings(t *testing.T) {
 				}
 				m.Findings++
 				d.Machines++
-				m.Verdicts[f.Shown()]++
-				d.Verdicts[f.Shown()]++
+				d.Reviewed = d.Reviewed || f.Reviewed
+				switch f.StatusAt(c.t) {
+				case core.FindingAccepted:
+					m.Accepted++
+					d.Accepted++
+				case core.FindingFalseAlarm:
+					m.FalseAlarms++
+					d.FalseAlarms++
+				default:
+					m.Verdicts[f.Shown()]++
+					d.Verdicts[f.Shown()]++
+				}
 				if f.KEV {
 					m.KEV++
 					d.KEV = true
@@ -907,6 +944,12 @@ func TestFindings(t *testing.T) {
 				if f.KEV {
 					preview.KEV++
 				}
+				if f.Overdue(c.t) {
+					preview.Overdue++
+				}
+				if f.Owner != "" {
+					preview.Owned++
+				}
 			}
 			preview.Machines = len(touched)
 			for _, sel := range []core.FindingSelection{{Filter: &tc.f}, {IDs: listed}} {
@@ -947,6 +990,8 @@ func TestFindings(t *testing.T) {
 func TestFindingGroups(t *testing.T) {
 	s, _ := newStore(t)
 	a, b := addMachine(t, s, "a"), addMachine(t, s, "b")
+	b.Owner = "team b"
+	update(t, s, func(tx core.Tx) error { return tx.UpdateMachine(ctx, b, anna, now) })
 	x := newFinding(a, "CVE-1", model.VerdictExposed, model.LevelMedium)
 	y := newFinding(b, "CVE-1", model.VerdictAffectedNotExposed, model.LevelHigh)
 	z := newFinding(b, "CVE-2", model.VerdictExposed, model.LevelLow)
@@ -980,9 +1025,9 @@ func TestFindingGroups(t *testing.T) {
 		return r.FindingsByFix(ctx, core.FindingFilter{}, p)
 	})
 	same(t, "by fix", fixes, []core.FixGroup{
-		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Priority: model.LevelHigh, DueAt: z.DueAt},
-		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Priority: model.LevelLow},
-		{Key: odd1.Fix.Key(), Fix: odd1.Fix, Versions: []string{"1.0", "not a version"}, Machines: 2, Findings: 2, Detections: 1, Priority: model.LevelLow},
+		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Priority: model.LevelHigh, DueAt: z.DueAt, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
+		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}}},
+		{Key: odd1.Fix.Key(), Fix: odd1.Fix, Versions: []string{"1.0", "not a version"}, Machines: 2, Findings: 2, Detections: 1, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
 	})
 	same(t, "by fix, on one page", get(t, s, func(r core.Reader) (core.List[core.FixGroup], error) {
 		return r.FindingsByFix(ctx, core.FindingFilter{}, core.Page{})

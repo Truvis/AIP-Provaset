@@ -137,7 +137,7 @@ func addMachine(t testing.TB, s *Store, name string, tags ...string) core.Machin
 }
 
 func newFinding(m core.Machine, detection string, v model.Verdict, p model.Level) core.Finding {
-	return core.Finding{ID: core.NewID(), Machine: m.Ref(), DetectionID: detection, Title: "Title of " + detection, State: core.FindingOpen, Status: core.FindingOpen,
+	return core.Finding{ID: core.NewID(), Machine: m.Ref(), Kind: m.Kind, DetectionID: detection, Title: "Title of " + detection, State: core.FindingOpen, Status: core.FindingOpen,
 		Verdict: v, Origin: core.OriginDetection, Basis: model.BasisConditionMet, Severity: p, Priority: p, Tier: model.TierT3, Package: "openssh-server",
 		InstalledVersion: "1.0", FixedVersion: "1.5", FirstSeenAt: now, OpenedAt: now, LastSeenAt: now, Work: core.Work{State: core.WorkNone},
 		Fix: core.Fix{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh"}}

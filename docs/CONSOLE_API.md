@@ -205,6 +205,9 @@ type CredentialWriter interface {
 ```go
 type Dashboard interface {
 	Overview(ctx context.Context, p Principal) (Overview, error)
+	State(ctx context.Context, p Principal) (DataState, error)
+	Estate(ctx context.Context, p Principal) ([]MachineMark, error)
+	Movement(ctx context.Context, p Principal, from, to Day) (Movement, error)
 	Trend(ctx context.Context, p Principal, f SpanFilter, from, to Day) ([]TrendPoint, error)
 	Search(ctx context.Context, p Principal, text string) (SearchResult, error)
 }
@@ -294,6 +297,7 @@ type ExceptionWriter interface {
 ```go
 type SavedFilters interface {
 	List(ctx context.Context, p Principal, page FilterPage) ([]SavedFilter, error)
+	Counts(ctx context.Context, p Principal, page FilterPage) ([]FilterCount, error)
 	Save(ctx context.Context, p Principal, in SavedFilter) (SavedFilter, error)
 	Delete(ctx context.Context, p Principal, id string) error
 }
@@ -325,6 +329,7 @@ type Findings interface {
 	History(ctx context.Context, p Principal, id string, page Page) (List[FindingEvent], error)
 	Owners(ctx context.Context, p Principal) ([]string, error)
 	Preview(ctx context.Context, p Principal, sel FindingSelection) (SelectionPreview, error)
+	Selected(ctx context.Context, p Principal, sel FindingSelection, page Page) (List[Finding], error)
 	Change(ctx context.Context, p Principal, sel FindingSelection, change WorkChange) (int, error)
 	CheckAgain(ctx context.Context, p Principal, sel FindingSelection) (Scan, error)
 	Export(ctx context.Context, p Principal, f FindingFilter, opts ExportOptions, w io.Writer) (int, error)

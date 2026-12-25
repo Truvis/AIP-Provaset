@@ -214,6 +214,21 @@ func (UnimplementedDashboard) Overview(context.Context, Principal) (_ Overview, 
 	return
 }
 
+func (UnimplementedDashboard) State(context.Context, Principal) (_ DataState, err error) {
+	err = NotImplemented("Dashboard.State")
+	return
+}
+
+func (UnimplementedDashboard) Estate(context.Context, Principal) (_ []MachineMark, err error) {
+	err = NotImplemented("Dashboard.Estate")
+	return
+}
+
+func (UnimplementedDashboard) Movement(context.Context, Principal, Day, Day) (_ Movement, err error) {
+	err = NotImplemented("Dashboard.Movement")
+	return
+}
+
 func (UnimplementedDashboard) Trend(context.Context, Principal, SpanFilter, Day, Day) (_ []TrendPoint, err error) {
 	err = NotImplemented("Dashboard.Trend")
 	return
@@ -353,6 +368,11 @@ func (UnimplementedSavedFilters) List(context.Context, Principal, FilterPage) (_
 	return
 }
 
+func (UnimplementedSavedFilters) Counts(context.Context, Principal, FilterPage) (_ []FilterCount, err error) {
+	err = NotImplemented("SavedFilters.Counts")
+	return
+}
+
 func (UnimplementedSavedFilters) Save(context.Context, Principal, SavedFilter) (_ SavedFilter, err error) {
 	err = NotImplemented("SavedFilters.Save")
 	return
@@ -426,6 +446,11 @@ func (UnimplementedFindings) Owners(context.Context, Principal) (_ []string, err
 
 func (UnimplementedFindings) Preview(context.Context, Principal, FindingSelection) (_ SelectionPreview, err error) {
 	err = NotImplemented("Findings.Preview")
+	return
+}
+
+func (UnimplementedFindings) Selected(context.Context, Principal, FindingSelection, Page) (_ List[Finding], err error) {
+	err = NotImplemented("Findings.Selected")
 	return
 }
 

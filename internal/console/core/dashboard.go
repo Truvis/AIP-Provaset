@@ -8,7 +8,16 @@ import (
 // MachineIssue is a machine without a current answer, and why.
 type MachineIssue struct {
 	Machine MachineRef `json:"machine"`
-	Reason  string     `json:"reason"`
+	// Reason is the error text of the last scan. It comes from outside, and a
+	// page shows it small and below the words for Trouble.
+	Reason  string  `json:"reason"`
+	Trouble Trouble `json:"trouble"`
+	// Step is where "Add a machine" goes on, for one that is not set up.
+	Step  SetupStep `json:"step"`
+	Owner string    `json:"owner,omitempty"`
+	OS    string    `json:"os,omitempty"`
+	// Since is when the trouble began, or when the machine was added.
+	Since time.Time `json:"since,omitzero"`
 	// LastGoodScanAt is zero when there never was one.
 	LastGoodScanAt time.Time `json:"last_good_scan_at,omitzero"`
 }
@@ -19,17 +28,30 @@ type MachineIssue struct {
 type Overview struct {
 	// Counts are the open findings and those under an exception.
 	Counts []FindingCount `json:"counts"`
+	// ExposedMachines is the number of machines with an open exposed finding,
+	// without those that are exposed by version alone.
+	ExposedMachines int `json:"exposed_machines"`
 	// Fixes are the most urgent updates, Overdue the number of findings whose
-	// target date has passed.
-	Fixes    []FixGroup     `json:"fixes"`
-	Overdue  int            `json:"overdue"`
-	Machines MachineHealth  `json:"machines"`
-	Issues   []MachineIssue `json:"issues"`
+	// target date has passed. Updates is how many updates there are in all,
+	// UpdatesByVersion how many of them close findings by version.
+	Fixes            []FixGroup    `json:"fixes"`
+	Updates          int           `json:"updates"`
+	UpdatesByVersion int           `json:"updates_by_version"`
+	Overdue          int           `json:"overdue"`
+	Machines         MachineHealth `json:"machines"`
+	// Issues are the enabled machines without a current answer when there are
+	// at most MaxIssues of them, else it is empty. IssueGroups has all of them
+	// by cause.
+	Issues      []MachineIssue `json:"issues"`
+	IssueGroups []IssueGroup   `json:"issue_groups"`
+	// ReadLess are the first machines by name that were read less well than
+	// before, at most MaxIssues. Machines.ReadLess is their number.
+	ReadLess []MachineRef   `json:"read_less"`
 	Access   AccessOverview `json:"access"`
 	Content  ContentStatus  `json:"content"`
 	Running  []Scan         `json:"running"`
-	// Filters are the saved filters that the user put on the dashboard, with
-	// their numbers.
+	// Filters are the standard filters and the saved ones that the user put
+	// on the dashboard, with their numbers.
 	Filters []FilterCount `json:"filters"`
 	// Clean is true only when every enabled machine has a good last scan, the
 	// content is not stale and nothing is open. A page may show a green state
@@ -48,6 +70,13 @@ const FreshDays = 8
 //console:service
 type Dashboard interface {
 	Overview(ctx context.Context, p Principal) (Overview, error)
+	// State is the line at the top of every page.
+	State(ctx context.Context, p Principal) (DataState, error)
+	// Estate has one mark for every enabled machine, by name.
+	Estate(ctx context.Context, p Principal) ([]MachineMark, error)
+	// Movement explains the difference of the exposed findings between the
+	// ends of two days, at most MaxTrendDays apart.
+	Movement(ctx context.Context, p Principal, from, to Day) (Movement, error)
 	// Trend is a line of findings together with the machines that were
 	// checked, from finding_spans (decision C8). At most 400 days.
 	Trend(ctx context.Context, p Principal, f SpanFilter, from, to Day) ([]TrendPoint, error)

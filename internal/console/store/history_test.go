@@ -319,13 +319,17 @@ func TestExceptionScopes(t *testing.T) {
 	scan("lab-1", 0, notExposed, medium)
 	scan("prod-1", 0, notExposed, medium)
 
-	tag := core.Exception{ID: core.NewID(), Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeTag, Tag: "LAB", DetectionID: id, Reason: "a lab", CreatedBy: anna, CreatedAt: now, ExpiresAt: now.Add(20 * day)}
+	tag := core.Exception{ID: core.NewID(), Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeTag, Tag: "LAB", DetectionID: id, Reason: "a lab", CreatedBy: anna, CreatedAt: now, ExpiresAt: now.Add(20 * day),
+		Fault: core.FaultOther, TicketURL: "https://tickets.example.com/1"}
 	insert := func(x core.Exception) (n int, err error) {
 		err = s.Update(ctx, func(tx core.Tx) error { n, err = tx.InsertException(ctx, x); return err })
 		return n, err
 	}
 	if n, err := insert(tag); n != 1 || err != nil {
 		t.Fatalf("the tag covers %d findings: %v", n, err)
+	}
+	if x := get(t, s, func(r core.Reader) (core.Exception, error) { return r.Exception(ctx, tag.ID) }); x.Fault != tag.Fault || x.TicketURL != tag.TicketURL {
+		t.Errorf("fault and ticket: %+v", x)
 	}
 	if _, err := insert(func() core.Exception { x := tag; x.ID = core.NewID(); return x }()); !errors.Is(err, core.ErrConflict) {
 		t.Errorf("the same exception twice: %v", err)

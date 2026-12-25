@@ -20,9 +20,25 @@ type ContentStatus struct {
 	LastAttemptAt time.Time `json:"last_attempt_at,omitzero"`
 	LastError     string    `json:"last_error,omitempty"`
 	NextPullAt    time.Time `json:"next_pull_at,omitzero"`
+	// Reviewed is how many of the loaded detections a person has reviewed.
+	Reviewed int `json:"reviewed"`
+	// Rows describes the version data of the feeds, nil without any.
+	Rows *RowsStatus `json:"rows,omitempty"`
 	// Refused is true when the content is older than content.max_content_age,
 	// so that no scan starts.
 	Refused bool `json:"refused"`
+}
+
+// RowsStatus is the version data in the content.
+type RowsStatus struct {
+	// Platforms is the number of distribution releases with data.
+	Platforms int `json:"platforms"`
+	// ApprovedBy is who approved the batch. That is not a review of single
+	// rows.
+	ApprovedBy string    `json:"approved_by,omitempty"`
+	ApprovedAt time.Time `json:"approved_at,omitzero"`
+	// ReadAt is when the feeds were read.
+	ReadAt time.Time `json:"read_at,omitzero"`
 }
 
 // DetectionRow is one detection of the active content in a list.

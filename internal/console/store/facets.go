@@ -111,11 +111,11 @@ func numberList[T ~int | ~int64](list []T) string {
 }
 
 // countVerdicts are the columns that add up f.n by verdict, the first of
-// facetVerdicts first.
+// facetVerdicts first. Those under an exception, f.x, are left out.
 var countVerdicts = func() string {
 	columns := make([]string, len(facetVerdicts))
 	for i := range columns {
-		columns[i] = fmt.Sprintf("coalesce(sum(f.n) FILTER (WHERE f.facet / 72 = %d), 0)", i)
+		columns[i] = fmt.Sprintf("coalesce(sum(f.n - f.x) FILTER (WHERE f.facet / 72 = %d), 0)", i)
 	}
 	return strings.Join(columns, ", ")
 }()

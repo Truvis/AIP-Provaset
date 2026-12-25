@@ -19,8 +19,9 @@ import (
 //
 // Names of the finding filter: state, verdict, priority, machine, tag, owner,
 // work, detection, fix, fix_kind, exception, q, kev, reviewed, not_checked,
-// overdue, due_before, seen_since, opened_since, closed_since. Lists repeat
-// the name. "owner=" selects findings without an owner. Times are days or
+// overdue, due_before, seen_since, opened_since, closed_since, origin,
+// internet, checked, no_due, and in days due_within, opened_within,
+// opened_before, closed_within. Lists repeat the name. "owner=" selects findings without an owner. Times are days or
 // RFC 3339.
 
 // EncodeFindingFilter returns the query of a filter, in a fixed order.
@@ -38,18 +39,26 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 	addAll(q, "work", f.Work)
 	addAll(q, "fix_kind", f.FixKinds)
 	addAll(q, "exception", f.Exceptions)
-	for name, v := range map[string]string{"detection": f.DetectionID, "fix": f.FixKey, "q": f.Query} {
+	for name, v := range map[string]string{"detection": f.DetectionID, "fix": f.FixKey, "q": f.Query, "origin": string(f.Origin), "internet": string(f.Internet)} {
 		if v != "" {
 			q.Set(name, v)
 		}
 	}
-	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked} {
+	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked, "checked": f.Checked} {
 		if v != nil {
 			q.Set(name, strconv.FormatBool(*v))
 		}
 	}
 	if f.Overdue {
 		q.Set("overdue", "true")
+	}
+	if f.NoDue {
+		q.Set("no_due", "true")
+	}
+	for name, v := range map[string]int{"due_within": f.DueWithin, "opened_within": f.OpenedWithin, "opened_before": f.OpenedBefore, "closed_within": f.ClosedWithin} {
+		if v != 0 {
+			q.Set(name, strconv.Itoa(v))
+		}
 	}
 	for name, v := range map[string]time.Time{"due_before": f.DueBefore, "seen_since": f.SeenSince, "opened_since": f.OpenedSince, "closed_since": f.ClosedSince} {
 		if !v.IsZero() {
@@ -86,9 +95,18 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	p.flag("kev", &f.KEV)
 	p.flag("reviewed", &f.Reviewed)
 	p.flag("not_checked", &f.NotChecked)
-	var overdue *bool
+	p.flag("checked", &f.Checked)
+	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})
+	one(&p, "internet", &f.Internet, Reaches())
+	var overdue, noDue *bool
 	p.flag("overdue", &overdue)
 	f.Overdue = overdue != nil && *overdue
+	p.flag("no_due", &noDue)
+	f.NoDue = noDue != nil && *noDue
+	p.days("due_within", &f.DueWithin)
+	p.days("opened_within", &f.OpenedWithin)
+	p.days("opened_before", &f.OpenedBefore)
+	p.days("closed_within", &f.ClosedWithin)
 	p.time("due_before", &f.DueBefore)
 	p.time("seen_since", &f.SeenSince)
 	p.time("opened_since", &f.OpenedSince)
@@ -232,6 +250,21 @@ func (p *filterParser) flag(name string, dest **bool) {
 	}
 }
 
+// days reads a number of days, from 1 to 3650.
+func (p *filterParser) days(name string, dest *int) {
+	var s string
+	p.text(name, &s)
+	if s == "" {
+		return
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > MaxTargetDays || strconv.Itoa(n) != s {
+		p.problem(name, s)
+		return
+	}
+	*dest = n
+}
+
 func (p *filterParser) time(name string, dest *time.Time) {
 	var s string
 	p.text(name, &s)
@@ -301,7 +334,21 @@ const (
 
 // PageParameters are the names in the query of a list that are no filter.
 func PageParameters() []string {
-	return []string{"sort", "order", "group", "columns", "cursor", "limit"}
+	return []string{"sort", "order", "group", "columns", "cursor", "limit", "open", "panel", "from"}
+}
+
+// StandardFilters are the filters of a page that every user has, without an
+// id. A list shows them before the saved ones.
+func StandardFilters(page FilterPage) []SavedFilter {
+	if page != FilterFindings {
+		return nil
+	}
+	return []SavedFilter{
+		{Name: "known exploited", Page: page, Query: "state=open&kev=true&verdict=exposed&verdict=exposed_by_version", Dashboard: true},
+		{Name: "past the due date", Page: page, Query: "overdue=true", Dashboard: true},
+		{Name: "without an owner", Page: page, Query: "state=open&owner=", Dashboard: true},
+		{Name: "reported fixed", Page: page, Query: "state=open&work=reported_fixed", Dashboard: true},
+	}
 }
 
 // Check reports the first problem of the filter.
@@ -338,6 +385,9 @@ type SavedFilters interface {
 	// List returns the user's own filters and the shared ones, by name. "" as
 	// page means every page.
 	List(ctx context.Context, p Principal, page FilterPage) ([]SavedFilter, error)
+	// Counts returns the standard filters of the page and then those of List,
+	// each with the number of its matches now.
+	Counts(ctx context.Context, p Principal, page FilterPage) ([]FilterCount, error)
 	// Save makes a filter when in.ID is empty and changes it otherwise.
 	Save(ctx context.Context, p Principal, in SavedFilter) (SavedFilter, error)
 	Delete(ctx context.Context, p Principal, id string) error

@@ -120,6 +120,8 @@ type FixGroup struct {
 	Priority   model.Level `json:"priority"`
 	// DueAt is the earliest target date in the group.
 	DueAt time.Time `json:"due_at,omitzero"`
+	// Owners are the owners of its machines, the one with the most first.
+	Owners []OwnerCount `json:"owners,omitempty"`
 }
 
 // Highest returns the version that ends every finding of a group. ok is false

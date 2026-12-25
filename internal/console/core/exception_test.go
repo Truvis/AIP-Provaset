@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +51,9 @@ func TestExceptionCovers(t *testing.T) {
 func TestNewExceptionChecks(t *testing.T) {
 	day := 24 * time.Hour
 	good := NewException{Kind: ExceptionAcceptedRisk, Scope: ScopeFinding, Findings: FindingSelection{IDs: []string{"f"}}, Reason: "behind a firewall", ExpiresAt: t1.Add(MaxExceptionDays * day)}
-	if err := good.Check(t1); err != nil {
+	alarm := good
+	alarm.Kind, alarm.Fault, alarm.TicketURL = ExceptionFalseAlarm, FaultPatched, "https://tickets.example.com/1"
+	if err := errors.Join(good.Check(t1), alarm.Check(t1)); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -67,6 +70,9 @@ func TestNewExceptionChecks(t *testing.T) {
 		{"reason", func(n *NewException) { n.Reason = strings.Repeat("x", MaxReason+1) }},
 		{"expires_at", func(n *NewException) { n.ExpiresAt = t1 }},
 		{"expires_at", func(n *NewException) { n.ExpiresAt = t1.Add(MaxExceptionDays*day + time.Second) }},
+		{"fault", func(n *NewException) { n.Fault = FaultPatched }},
+		{"fault", func(n *NewException) { n.Kind, n.Fault = ExceptionFalseAlarm, "new" }},
+		{"ticket_url", func(n *NewException) { n.TicketURL = "http://tickets.example.com/1" }},
 	} {
 		n := good
 		tc.f(&n)

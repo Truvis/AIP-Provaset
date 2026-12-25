@@ -110,7 +110,10 @@ type ScanTarget struct {
 	Target  string      `json:"target"`
 	State   TargetState `json:"state"`
 	// Phase says in a few words what is being done while it runs.
-	Phase     string    `json:"phase,omitempty"`
+	Phase string `json:"phase,omitempty"`
+	// Step is the number of the current step, from 1: see ScanSteps. 0 when
+	// the machine has not started.
+	Step      int       `json:"step,omitempty"`
 	Error     string    `json:"error,omitempty"`
 	ErrorKind ErrorKind `json:"error_kind,omitempty"`
 	// Access is full, reduced or none once the machine has ended. Facts are
@@ -145,6 +148,34 @@ type ScanProgress struct {
 	// Targets has the machines that are running now and the ones that ended
 	// last, at most MaxPageSize of them.
 	Targets []ScanTarget `json:"targets"`
+	// Marks has one letter per machine in scan order (decision U6): see
+	// ProgressMark. Counts counts them by the names in ProgressCounts.
+	Marks  string         `json:"marks"`
+	Counts map[string]int `json:"counts"`
+}
+
+// ScanSteps are the steps of one machine in a scan.
+func ScanSteps() []string {
+	return []string{"Connecting", "Reading packages and settings", "Checking against the content", "Storing the result"}
+}
+
+// ProgressMark is the letter of one machine in ScanProgress.Marks.
+type ProgressMark byte
+
+const (
+	ProgressExposed   ProgressMark = 'x'
+	ProgressByVersion ProgressMark = 'v'
+	ProgressOther     ProgressMark = 'u' // other open findings
+	ProgressNothing   ProgressMark = 'k'
+	ProgressFailed    ProgressMark = 'n' // not checked
+	ProgressRunning   ProgressMark = 'r'
+	ProgressWaiting   ProgressMark = 'w'
+)
+
+// ProgressCounts names the letters in ScanProgress.Counts.
+func ProgressCounts() map[ProgressMark]string {
+	return map[ProgressMark]string{ProgressExposed: "exposed", ProgressByVersion: "byversion", ProgressOther: "other", ProgressNothing: "none",
+		ProgressFailed: "failed", ProgressRunning: "running", ProgressWaiting: "waiting"}
 }
 
 // NewScan is a request for a scan. Machines are named by id, by tag or both.

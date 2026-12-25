@@ -317,9 +317,9 @@ CREATE INDEX findings_exception ON findings(exception_id) WHERE exception_id IS 
 -- offers has an index, and these cost little, because a closed finding does
 -- not change. Every order ends with seq.
 CREATE INDEX findings_open ON findings(urgency, facet, accepted_until, not_checked, machine, work_state, owner, due_at, fix, fixed_version, detection, package,
-    first_seen_at, opened_at, last_seen_at) WHERE state = 'open';
-CREATE INDEX findings_closed ON findings(closed_at, state, detection, package, machine, facet, fix, owner, not_checked, urgency, first_seen_at, opened_at, last_seen_at)
-    WHERE state IN ('resolved', 'retired');
+    first_seen_at, opened_at, last_seen_at, origin) WHERE state = 'open';
+CREATE INDEX findings_closed ON findings(closed_at, state, detection, package, machine, facet, fix, owner, not_checked, urgency, first_seen_at, opened_at, last_seen_at,
+    origin) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_urgency ON findings(urgency, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_priority ON findings(priority_rank, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_first_seen ON findings(first_seen_at, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
@@ -495,6 +495,8 @@ CREATE TABLE exceptions (
     finding          INTEGER REFERENCES findings(seq) ON DELETE CASCADE,   -- for scope finding
     tag              TEXT NOT NULL DEFAULT '' COLLATE NOCASE,              -- for scope tag
     reason           TEXT NOT NULL,
+    fault            TEXT NOT NULL DEFAULT '',         -- what is wrong, for a false alarm
+    ticket_url       TEXT NOT NULL DEFAULT '',
     created_by       TEXT NOT NULL,
     created_at       INTEGER NOT NULL,
     expires_at       INTEGER NOT NULL,

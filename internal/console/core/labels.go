@@ -174,6 +174,103 @@ func AccessLabel(l AccessLevel) string {
 	return "Unknown access"
 }
 
+// TroubleLabel names the cause in a list of machines that were not checked.
+func TroubleLabel(t Trouble) string {
+	switch t {
+	case TroubleKeyChanged:
+		return "Host key changed"
+	case TroubleKeyWaits, TroubleNotSetUp, TroubleNeverScanned:
+		return "Never scanned"
+	case TroubleLogin:
+		return "Login failed"
+	case TroubleNoAnswer, TroubleRefused:
+		return "No connection"
+	case TroubleTimeout:
+		return "Not finished in time"
+	case TroublePlatform:
+		return "System cannot be read"
+	case TroubleNoFacts:
+		return "Nothing could be read"
+	}
+	return "Another problem"
+}
+
+// NextStepLabel is the next step for a machine that was not checked. It has
+// one name on every page.
+func NextStepLabel(t Trouble) string {
+	switch t {
+	case TroubleKeyChanged:
+		return "Compare the two keys"
+	case TroubleKeyWaits:
+		return "Approve the host key"
+	case TroubleNotSetUp:
+		return "Finish adding it"
+	case TroubleNeverScanned:
+		return "Scan it"
+	case TroubleLogin:
+		return "Install the key again"
+	case TroubleNoAnswer, TroubleTimeout:
+		return "Check the network path"
+	case TroubleRefused:
+		return "Check that sshd runs"
+	}
+	return "Look at the error"
+}
+
+// ScanStateLabel is the name of the state of a scan. A scan with errors is
+// better named by their number, "6 not checked".
+func ScanStateLabel(s ScanState) string {
+	switch s {
+	case ScanQueued:
+		return "Waiting"
+	case ScanRunning:
+		return "Running"
+	case ScanCompleted:
+		return "Completed"
+	case ScanCompletedWithErrors:
+		return "Completed, not every machine was checked"
+	case ScanFailed:
+		return "Failed"
+	case ScanCancelled:
+		return "Cancelled"
+	case ScanInterrupted:
+		return "Interrupted"
+	}
+	return "Unknown state"
+}
+
+// FaultLabel says for people what is wrong with a false alarm.
+func FaultLabel(f Fault) string {
+	switch f {
+	case FaultPatched:
+		return "The package has the patch, and its version does not show it"
+	case FaultCondition:
+		return "The condition is not met, although the scan says so"
+	case FaultRead:
+		return "The wrong package or version was read"
+	}
+	return "Something else"
+}
+
+// MovementLabel says for people why the number of exposed findings changed.
+func MovementLabel(k MovementKind) string {
+	switch k {
+	case MoveNew:
+		return "New on a machine"
+	case MoveContent:
+		return "Found by a new detection"
+	case MoveBack:
+		return "Came back"
+	case MoveFixed:
+		return "Closed, fixed version read"
+	case MoveAccepted:
+		return "Risk accepted"
+	case MoveUncovered:
+		return "An exception ended"
+	}
+	return "Verdict changed, detection or machine gone"
+}
+
 // ErrorKindLabel says for people why a machine could not be read.
 func ErrorKindLabel(k ErrorKind) string {
 	switch k {

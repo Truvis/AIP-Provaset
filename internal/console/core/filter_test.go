@@ -18,6 +18,7 @@ func TestFilterRoundTrip(t *testing.T) {
 		Machines: []string{"m1", "m2"}, Tags: []string{"a&b=c", "ü"}, DetectionID: det, KEV: &yes, Reviewed: new(bool), NotChecked: &yes, Owners: []string{"db team"}, NoOwner: true,
 		Work: []WorkState{WorkReportedFixed}, DueBefore: t0, Overdue: true, FixKey: Fix{Kind: FixUpdate, Package: "x"}.Key(), FixKinds: []FixKind{FixNone},
 		Exceptions: []ExceptionKind{ExceptionFalseAlarm}, Query: "100% _", SeenSince: t0, OpenedSince: t1, ClosedSince: DayOf(t1).Time(),
+		Origin: OriginFeed, Internet: ReachNo, Checked: &yes, DueWithin: 7, NoDue: true, OpenedWithin: 30, OpenedBefore: 90, ClosedWithin: 3650,
 	}
 	m := MachineFilter{Query: "web", Kind: AccessSSH, Tag: "prod", CredentialID: "c", HostKey: HostKeyChanged, Enabled: new(bool), Problem: ProblemLastFailed,
 		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true}
@@ -52,9 +53,17 @@ func TestBadFilters(t *testing.T) {
 	for query, field := range map[string]string{
 		"state=new": "state", "state=removed": "state", "verdict=not_affected": "verdict", "priority=urgent": "priority", "kev=yes": "kev", "kev=true&kev=false": "kev",
 		"stat=open": "stat", "due_before=soon": "due_before", "fix=%25": "fix", "work=done": "work", "sort=urgency": "sort",
+		"origin=": "", "origin=rows": "origin", "internet=maybe": "internet", "checked=1": "checked", "due_within=0": "due_within", "due_within=-7": "due_within", "opened_within=07": "opened_within",
+		"opened_before=1e3": "opened_before", "closed_within=99999": "closed_within",
 		"q=" + strings.Repeat("x", 801): "q", strings.Repeat("&tag=a", 101)[1:]: "tag",
 	} {
 		q, _ := url.ParseQuery(query)
+		if field == "" { // no value is no filter
+			if f, err := ParseFindingFilter(q); err != nil || !reflect.DeepEqual(f, FindingFilter{}) {
+				t.Errorf("%s: %+v %v", query, f, err)
+			}
+			continue
+		}
 		if _, err := ParseFindingFilter(q); err == nil || AsError(err).Field != field {
 			t.Errorf("%.40s: %v", query, err)
 		}
@@ -65,6 +74,18 @@ func TestBadFilters(t *testing.T) {
 	q := url.Values{"sort": {"urgency"}, "cursor": {"x"}, "state": {"open"}}
 	if f, err := ParseFindingFilter(q, PageParameters()...); err != nil || len(f.States) != 1 {
 		t.Errorf("parameters of the page: %+v %v", f, err)
+	}
+}
+
+// TestStandardFilters: everybody gets them, so each must be a good filter.
+func TestStandardFilters(t *testing.T) {
+	for _, f := range StandardFilters(FilterFindings) {
+		if err := f.Check(); err != nil || f.ID != "" {
+			t.Errorf("%s: %v", f.Name, err)
+		}
+	}
+	if n := len(StandardFilters(FilterFindings)); n != 4 {
+		t.Errorf("%d standard filters", n)
 	}
 }
 

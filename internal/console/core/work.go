@@ -49,9 +49,12 @@ type Work struct {
 
 // WorkChange is an edit of one or many findings. A nil field stays as it is.
 type WorkChange struct {
-	State     *WorkState
-	Owner     *string
-	Note      *string
+	State *WorkState
+	Owner *string
+	Note  *string
+	// AddNote adds a line to the note that is there. It is for many findings
+	// at once, and not together with Note.
+	AddNote   *string
 	TicketURL *string
 	// DueAt sets a date of its own. The zero time goes back to the date of
 	// the target policy.
@@ -60,7 +63,7 @@ type WorkChange struct {
 
 // Empty reports whether the change does nothing.
 func (c WorkChange) Empty() bool {
-	return c.State == nil && c.Owner == nil && c.Note == nil && c.TicketURL == nil && c.DueAt == nil
+	return c.State == nil && c.Owner == nil && c.Note == nil && c.AddNote == nil && c.TicketURL == nil && c.DueAt == nil
 }
 
 // Check reports the first problem of the input and trims the text.
@@ -75,6 +78,15 @@ func (c *WorkChange) Check() error {
 	p.Add(checkOwner(c.Owner))
 	if c.Note != nil && utf8.RuneCountInString(*c.Note) > MaxNotes {
 		p.Addf("note", "A note has at most %d characters.", MaxNotes)
+	}
+	if c.AddNote != nil {
+		*c.AddNote = strings.TrimSpace(*c.AddNote)
+		switch {
+		case c.Note != nil:
+			p.Addf("note", "Set the note or add to it, not both.")
+		case *c.AddNote == "" || utf8.RuneCountInString(*c.AddNote) > MaxNotes:
+			p.Addf("note", "Write a note with at most %d characters.", MaxNotes)
+		}
 	}
 	if c.TicketURL != nil && *c.TicketURL != "" {
 		link, ok := SafeLink(strings.TrimSpace(*c.TicketURL))
@@ -111,6 +123,11 @@ func (c WorkChange) Apply(f *Finding, m Machine, policy *TargetPolicy, at time.T
 	}
 	if c.Note != nil {
 		f.Work.Note = *c.Note
+	}
+	if c.AddNote != nil {
+		// The new line comes first, so that a cut at the limit loses the oldest.
+		note := []rune(strings.TrimSpace(*c.AddNote + "\n" + f.Work.Note))
+		f.Work.Note = string(note[:min(len(note), MaxNotes)])
 	}
 	if c.TicketURL != nil {
 		f.Work.TicketURL = *c.TicketURL
@@ -176,4 +193,7 @@ type SelectionPreview struct {
 	// Accepted are covered by an exception already.
 	Accepted int `json:"accepted"`
 	KEV      int `json:"kev"`
+	// Overdue are open and past their target date. Owned have an owner now.
+	Overdue int `json:"overdue"`
+	Owned   int `json:"owned"`
 }

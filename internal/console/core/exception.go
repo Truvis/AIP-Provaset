@@ -90,9 +90,13 @@ type Exception struct {
 	Machine   *MachineRef `json:"machine,omitempty"`
 	Tag       string      `json:"tag,omitempty"`
 	Reason    string      `json:"reason"`
-	CreatedBy Actor       `json:"created_by"`
-	CreatedAt time.Time   `json:"created_at"`
-	ExpiresAt time.Time   `json:"expires_at"`
+	// Fault says what is wrong with a false alarm. TicketURL is an https link
+	// into another system.
+	Fault     Fault     `json:"fault,omitempty"`
+	TicketURL string    `json:"ticket_url,omitempty"`
+	CreatedBy Actor     `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
 	// Extensions are the later decisions to go on, the oldest first.
 	Extensions []ExceptionExtension `json:"extensions,omitempty"`
 	// DetectionSHA256 is the detection at the time of the decision.
@@ -187,8 +191,28 @@ type NewException struct {
 	DetectionID string
 	Tag         string
 	Reason      string
-	ExpiresAt   time.Time
+	// Fault is for a false alarm, TicketURL is optional.
+	Fault     Fault
+	TicketURL string
+	ExpiresAt time.Time
 }
+
+// Fault says what is wrong with a finding that somebody calls a false alarm.
+type Fault string
+
+const (
+	// FaultPatched: the package has the patch, and its version does not show
+	// it.
+	FaultPatched Fault = "patched"
+	// FaultCondition: the condition is not met, although the scan says so.
+	FaultCondition Fault = "condition"
+	// FaultRead: the wrong package or version was read.
+	FaultRead  Fault = "wrong_value"
+	FaultOther Fault = "other"
+)
+
+// Faults returns every fault in the order a page lists them.
+func Faults() []Fault { return []Fault{FaultPatched, FaultCondition, FaultRead, FaultOther} }
 
 // Check reports every problem of the input.
 func (n NewException) Check(now time.Time) error {
@@ -210,6 +234,14 @@ func (n NewException) Check(now time.Time) error {
 		p.Addf("scope", "The scope is finding, tag or all.")
 	}
 	p.Add(CheckExceptionTerms(n.Reason, n.ExpiresAt, now))
+	if n.Fault != "" && (n.Kind != ExceptionFalseAlarm || !slices.Contains(Faults(), n.Fault)) {
+		p.Addf("fault", "Say what is wrong for a false alarm only.")
+	}
+	if n.TicketURL != "" {
+		if link, ok := SafeLink(n.TicketURL); !ok || len(link) > MaxTicketURL {
+			p.Addf("ticket_url", "A ticket link starts with https:// and has at most %d characters.", MaxTicketURL)
+		}
+	}
 	return p.Err()
 }
 

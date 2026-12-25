@@ -103,6 +103,12 @@ type Finding struct {
 	Machine     MachineRef `json:"machine"`
 	DetectionID string     `json:"detection_id"`
 	Title       string     `json:"title"`
+	// OS, Kind and UncheckedSince say about the machine what a list shows next
+	// to its name. UncheckedSince is the last good scan when the last scan of
+	// the machine failed, and zero otherwise.
+	OS             string     `json:"os,omitempty"`
+	Kind           AccessKind `json:"kind,omitempty"`
+	UncheckedSince time.Time  `json:"unchecked_since,omitzero"`
 	// State is open, resolved, retired or removed as stored. Status has
 	// "accepted" and "false_alarm" too.
 	State FindingState `json:"-"`
@@ -359,6 +365,13 @@ type FindingFilter struct {
 	KEV         *bool
 	Reviewed    *bool
 	NotChecked  *bool
+	// Origin selects findings of a detection or of version data.
+	Origin Origin
+	// Internet selects by what people said about the machine. Checked selects
+	// findings whose detection the last scan of the machine evaluated, or
+	// those that it did not, also because it failed.
+	Internet Reach
+	Checked  *bool
 	// Owners are compared with the owner that counts, which can be that of
 	// the machine. NoOwner selects findings without one, next to Owners.
 	Owners  []string
@@ -368,6 +381,10 @@ type FindingFilter struct {
 	// selects those whose date has passed.
 	DueBefore time.Time
 	Overdue   bool
+	// DueWithin selects findings whose target date is less than so many days
+	// away or has passed, NoDue those without a date.
+	DueWithin int
+	NoDue     bool
 	// FixKey is the key of one group of /fixes, FixKinds a kind of group.
 	FixKey   string
 	FixKinds []FixKind
@@ -381,6 +398,12 @@ type FindingFilter struct {
 	SeenSince   time.Time
 	OpenedSince time.Time
 	ClosedSince time.Time
+	// OpenedWithin and ClosedWithin do the same in days before now, so that a
+	// saved filter still means what it says next month. OpenedBefore selects
+	// findings that are open for more than so many days.
+	OpenedWithin int
+	OpenedBefore int
+	ClosedWithin int
 }
 
 // FindingSort is the order of a finding list.
@@ -410,17 +433,30 @@ type DetectionGroup struct {
 	KEV         bool        `json:"kev"`
 	Priority    model.Level `json:"priority"`
 	Machines    int         `json:"machines"`
-	// Verdicts counts the findings by shown verdict.
-	Verdicts map[model.Verdict]int `json:"verdicts"`
+	// Reviewed is false when no person has read the detection.
+	Reviewed bool `json:"reviewed"`
+	// Verdicts counts the findings by shown verdict, without those under an
+	// exception. Accepted and FalseAlarms count these.
+	Verdicts    map[model.Verdict]int `json:"verdicts"`
+	Accepted    int                   `json:"accepted"`
+	FalseAlarms int                   `json:"false_alarms"`
 }
 
 // MachineGroup is one machine with the findings a filter leaves of it.
 type MachineGroup struct {
-	Machine  MachineRef            `json:"machine"`
-	KEV      int                   `json:"kev"`
-	Findings int                   `json:"findings"`
-	Verdicts map[model.Verdict]int `json:"verdicts"`
-	Priority model.Level           `json:"priority"`
+	Machine MachineRef `json:"machine"`
+	// OS and UncheckedSince are as in Finding. CheckedAt is the last good
+	// scan.
+	OS             string    `json:"os,omitempty"`
+	CheckedAt      time.Time `json:"checked_at,omitzero"`
+	UncheckedSince time.Time `json:"unchecked_since,omitzero"`
+	KEV            int       `json:"kev"`
+	Findings       int       `json:"findings"`
+	// Verdicts, Accepted and FalseAlarms are as in DetectionGroup.
+	Verdicts    map[model.Verdict]int `json:"verdicts"`
+	Accepted    int                   `json:"accepted"`
+	FalseAlarms int                   `json:"false_alarms"`
+	Priority    model.Level           `json:"priority"`
 }
 
 // FindingCount is the number of findings with the same key values. Verdict is
@@ -445,6 +481,20 @@ type FindingDetail struct {
 	Detection *model.Detection `json:"-"`
 	// Exception is the one in force, if any.
 	Exception *Exception `json:"exception,omitempty"`
+	// Installed are the installed binary packages that are built from the
+	// package of the version row, for the command that updates them. Empty
+	// when it is not known.
+	Installed []string `json:"installed,omitempty"`
+	// Running is set while a scan of the machine waits or runs.
+	Running *RunningCheck `json:"running,omitempty"`
+}
+
+// RunningCheck is a scan of one machine that has not ended.
+type RunningCheck struct {
+	ScanID string `json:"scan_id"`
+	// Step is the number of the step in ScanSteps, 0 while the machine waits.
+	Step      int       `json:"step"`
+	StartedAt time.Time `json:"started_at,omitzero"`
 }
 
 // FindingTotal is a number of findings that can be too large to count while
@@ -460,6 +510,11 @@ type FindingTotal struct {
 type Neighbours struct {
 	Previous string `json:"previous,omitempty"`
 	Next     string `json:"next,omitempty"`
+	// Position is the place in the list from 1, and Total its length. Position
+	// is 0 when the finding is not in the list, or when the list is longer
+	// than MaxTotal.
+	Position int          `json:"position,omitempty"`
+	Total    FindingTotal `json:"total,omitzero"`
 }
 
 // ExportFormat is a format of the finding export.
@@ -504,7 +559,9 @@ type Findings interface {
 	// one report per owner.
 	Owners(ctx context.Context, p Principal) ([]string, error)
 	// Preview says what a selection covers, before something is done to it.
+	// Selected lists its findings, the most urgent first.
 	Preview(ctx context.Context, p Principal, sel FindingSelection) (SelectionPreview, error)
+	Selected(ctx context.Context, p Principal, sel FindingSelection, page Page) (List[Finding], error)
 	// Change sets owner, target date, note, ticket link or work state on
 	// every finding of the selection and returns their number.
 	Change(ctx context.Context, p Principal, sel FindingSelection, change WorkChange) (int, error)
