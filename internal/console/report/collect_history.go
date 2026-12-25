@@ -105,16 +105,15 @@ type history struct {
 }
 
 type event struct {
-	x              *info
-	at             time.Time
-	kind           core.EventKind
-	cause          core.Cause
-	reason, scan   string
-	by             string
-	content        int64
-	before, after  snap
-	fixed          string
-	acceptedBefore bool
+	x             *info
+	at            time.Time
+	kind          core.EventKind
+	cause         core.Cause
+	reason, scan  string
+	by            string
+	content       int64
+	before, after snap
+	fixed         string
 }
 
 func (c *collector) readHistory() error {

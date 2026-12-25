@@ -25,7 +25,6 @@ type source struct {
 	t                  *testing.T
 	dir, trust, state  string
 	key                model.PrivateKey
-	version            int64
 	generated, expires time.Time
 }
 

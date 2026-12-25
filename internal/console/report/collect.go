@@ -109,15 +109,6 @@ func (s snap) state() frozen.State {
 	return frozen.State{Verdict: s.verdict, Priority: s.priority, Installed: s.installed}
 }
 
-// collect makes the document of a report.
-func collect(ctx context.Context, r core.Reader, in input, now time.Time) (*frozen.Document, error) {
-	c, err := newCollector(ctx, r, in, now)
-	if err != nil {
-		return nil, err
-	}
-	return c.collect()
-}
-
 func newCollector(ctx context.Context, r core.Reader, in input, now time.Time) (*collector, error) {
 	c := &collector{input: in, ctx: ctx, r: r, def: in.report.Definition, now: now.UTC().Truncate(time.Millisecond), index: map[string]int{}, findings: map[string]*info{}}
 	if c.maxFindings == 0 {

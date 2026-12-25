@@ -198,17 +198,11 @@ func (c *composer) place(s section) error {
 		fits := c.y+gap+extra+h <= c.bottom
 		if !fits && !atTop && h+extra <= c.whole() {
 			turn(p)
-			open, gap, extra = nil, 0, 0
-			if p.table != nil {
-				extra = p.table.head.height
-			}
+			open, gap = nil, 0
 		} else if !fits && !atTop && c.y+gap+extra+p.height > c.bottom {
 			// More than a page has to stay together: that cannot be.
 			turn(p)
-			open, gap, extra = nil, 0, 0
-			if p.table != nil {
-				extra = p.table.head.height
-			}
+			open, gap = nil, 0
 		}
 		c.y += gap
 		if p.table != nil && open != p.table {

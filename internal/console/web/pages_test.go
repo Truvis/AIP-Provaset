@@ -98,20 +98,16 @@ func TestFormsAndPages(t *testing.T) {
 		}
 		into := reflect.New(reflect.TypeOf(r.Form))
 		body := url.Values{}
-		var walk func(reflect.Type)
-		walk = func(typ reflect.Type) {
-			for f := range fields(typ) {
-				name := f.Tag.Get("form")
-				secret := f.Type == reflect.TypeFor[Secret]()
-				if secret != slices.Contains(secretNames, name) {
-					t.Errorf("%s: the field %s is a %s", r.name(), name, f.Type)
-				}
-				if secret {
-					body.Set(name, "do not repeat this")
-				}
+		for f := range fields(into.Elem().Type()) {
+			name := f.Tag.Get("form")
+			secret := f.Type == reflect.TypeFor[Secret]()
+			if secret != slices.Contains(secretNames, name) {
+				t.Errorf("%s: the field %s is a %s", r.name(), name, f.Type)
+			}
+			if secret {
+				body.Set(name, "do not repeat this")
 			}
 		}
-		walk(into.Elem().Type())
 		hr := httptest.NewRequest("POST", "/", strings.NewReader(body.Encode()))
 		hr.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if err := readForm(&Request{Request: hr}, into.Interface()); err != nil {

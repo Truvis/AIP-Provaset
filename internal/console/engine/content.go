@@ -292,7 +292,7 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 		if before == nil && set != nil {
 			// The new set verified and could not be stored. This is the one
 			// before it, which nothing had loaded yet.
-			before = c.use(set, c.activatedAt())
+			c.use(set, c.activatedAt())
 		}
 		c.log.Error("the content pull failed", "error", err)
 		problem := &core.Error{Code: core.CodeUnavailable, Message: "The content could not be pulled, and the content that was in use stays in use. " + pullProblem(err), Err: err}
@@ -431,9 +431,11 @@ func (c *Content) tellStale(ctx context.Context) error {
 // refused is why no scan may start with a set, nil when one may.
 func (c *Content) refused(a *activeSet, now time.Time) error {
 	if a == nil {
+		//lint:ignore ST1005 a person reads this sentence as the reason of the scan
 		return errors.New("There is no detection content yet. It has to be pulled first, see Settings, Detection content.")
 	}
 	if err := a.set.CheckAge(now, c.opts.MaxAge); err != nil {
+		//lint:ignore ST1005 a person reads this sentence as the reason of the scan
 		return fmt.Errorf("The detection content is %d days old, and the configuration accepts at most %d days. Old content misses new flaws, so no scan starts until new content was pulled.",
 			int(now.Sub(a.set.Index.GeneratedAt).Hours()/24), int(c.opts.MaxAge.Hours()/24))
 	}

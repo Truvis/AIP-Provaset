@@ -7,8 +7,6 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-
-	"provaset/internal/console/core"
 )
 
 // pageTypes has every page: the name of its file in templates/pages and the
@@ -208,14 +206,4 @@ func back(next, otherwise string) string {
 		return to
 	}
 	return otherwise
-}
-
-// optional returns the value of a call and turns "not implemented" into nothing:
-// a part that is switched off leaves its place on a page empty.
-func optional[T any](v T, err error) (T, error) {
-	if e := core.AsError(err); e != nil && e.Code == core.CodeNotImplemented {
-		var none T
-		return none, nil
-	}
-	return v, err
 }

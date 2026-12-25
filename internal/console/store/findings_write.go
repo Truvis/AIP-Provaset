@@ -471,7 +471,7 @@ func (s spanEnd) Scan(src any) error {
 		*s.dest = time.Time{}
 		return nil
 	}
-	return at{s.dest}.Scan(src)
+	return at(s).Scan(src)
 }
 
 func scanSpan(row scanner) (spanRow, error) {

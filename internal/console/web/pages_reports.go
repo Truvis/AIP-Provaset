@@ -42,13 +42,14 @@ func (s *Server) changeReports(w http.ResponseWriter, r *Request) error {
 
 func (s *Server) doReports(w http.ResponseWriter, r *Request, f ReportsForm) error {
 	reports := s.opts.Services.Reports
-	action, notice := func(string) error { return nil }, ""
+	keep := func(id string) error { return reports.Keep(r.Context(), r.Principal, id, f.Do == "keep") }
+	var action func(id string) error
+	var notice string
 	switch f.Do {
-	case "keep", "release":
-		action, notice = func(id string) error { return reports.Keep(r.Context(), r.Principal, id, f.Do == "keep") }, "report_kept"
-		if f.Do == "release" {
-			notice = "report_released"
-		}
+	case "keep":
+		action, notice = keep, "report_kept"
+	case "release":
+		action, notice = keep, "report_released"
 	case "delete":
 		action, notice = func(id string) error { return reports.Delete(r.Context(), r.Principal, id) }, "report_deleted"
 	default:
@@ -76,7 +77,7 @@ type ReportDefinitionForm struct {
 	Title      string   `form:"title" json:"title"`
 	Intro      string   `form:"intro" json:"intro"`
 	Handling   string   `form:"handling" json:"handling"`
-	Covers     string   `form:"covers" json:"covers"`
+	Covers     string   `form:"covers" also:"scope" json:"covers"`
 	Machines   []string `form:"machine_ids" json:"machine_ids"`
 	Tags       []string `form:"tags" json:"tags"`
 	Owners     []string `form:"owners" json:"owners"`
@@ -93,7 +94,7 @@ type ReportDefinitionForm struct {
 	Sections   []string `form:"sections" json:"sections"`
 	Columns    []string `form:"columns" json:"columns"`
 	Formats    []string `form:"formats" json:"formats"`
-	Zone       string   `form:"report_zone" json:"report_zone"`
+	Zone       string   `form:"report_zone" also:"zone" json:"report_zone"`
 	PageSize   string   `form:"page_size" json:"page_size"`
 	BrandID    string   `form:"brand_id" json:"brand_id"`
 	TemplateID string   `form:"template_id" json:"template_id"`

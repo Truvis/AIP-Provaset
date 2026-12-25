@@ -106,6 +106,45 @@ func problemsOf(e *core.Error) Problems {
 	return p
 }
 
+// rename moves problems to the inputs that the form has. A service knows the
+// field "address" of a webhook, and the form calls it "url". The tag
+// `also:"address"` on the field of the form says so.
+func (p Problems) rename(form any) {
+	if form == nil {
+		return
+	}
+	names, also := map[string]bool{}, map[string][]string{}
+	var walk func(t reflect.Type)
+	walk = func(t reflect.Type) {
+		for i := range t.NumField() {
+			f := t.Field(i)
+			if f.Anonymous {
+				walk(f.Type)
+				continue
+			}
+			names[f.Tag.Get("form")] = true
+			if other := f.Tag.Get("also"); other != "" {
+				also[other] = append(also[other], f.Tag.Get("form"))
+			}
+		}
+	}
+	walk(reflect.TypeOf(form))
+	for other, to := range also {
+		text := p.Fields[other]
+		if text == "" {
+			continue
+		}
+		for _, name := range to {
+			if p.Fields[name] == "" {
+				p.Fields[name] = text
+			}
+		}
+		if !names[other] {
+			delete(p.Fields, other)
+		}
+	}
+}
+
 // again shows the page of a form once more, with everything that was typed and
 // every problem. Other errors are for the general handling.
 func (s *Server) again(w http.ResponseWriter, r *Request, err error, page, title string, data func(Problems) (any, error)) error {
@@ -113,6 +152,7 @@ func (s *Server) again(w http.ResponseWriter, r *Request, err error, page, title
 	if !ok {
 		return err
 	}
+	problems.rename(r.route.Form)
 	e := core.AsError(err)
 	if e.Err != nil {
 		s.log.Warn("a form was refused", "request", r.ID, "route", r.route.name(), "error", e)
@@ -297,7 +337,7 @@ func words(text string) []string {
 // a list, which means every row that matches it ("select all that match" is a
 // separate choice). Next is the list to come back to.
 type Selection struct {
-	IDs []string `form:"ids" json:"ids,omitempty"`
+	IDs []string `form:"ids" also:"findings" json:"ids,omitempty"`
 	// All is true when Filter counts and not the ids. An empty filter then
 	// means every row.
 	All    bool   `form:"all" json:"all"`

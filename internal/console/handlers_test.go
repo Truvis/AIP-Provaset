@@ -23,7 +23,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -124,6 +126,36 @@ func (k *tracker) called1(req *http.Request) string {
 	return pattern
 }
 
+// problems checks that every problem of a form stands at an input that the
+// form has. Otherwise nobody would see it there.
+func (k *tracker) problems(pattern string, a answer) {
+	route := k.routes[pattern]
+	fields, _ := at(a.data, "problems.fields").(map[string]any)
+	if fields == nil {
+		fields, _ = at(a.data, "password.fields").(map[string]any)
+	}
+	if a.status < 400 || route.Form == nil || len(fields) == 0 {
+		return
+	}
+	names := map[string]bool{}
+	var walk func(t reflect.Type)
+	walk = func(t reflect.Type) {
+		for i := range t.NumField() {
+			if f := t.Field(i); f.Anonymous {
+				walk(f.Type)
+			} else {
+				names[f.Tag.Get("form")] = true
+			}
+		}
+	}
+	walk(reflect.TypeOf(route.Form))
+	for name := range fields {
+		if !names[name] {
+			k.t.Errorf("%s: a problem of the field %q, which the form does not have: %v", pattern, name, fields)
+		}
+	}
+}
+
 // answer is what the console sent.
 type answer struct {
 	status int
@@ -182,6 +214,7 @@ func (c *client) send(method, path, contentType string, body io.Reader) answer {
 				c.t.Fatal(err)
 			}
 			a.data, _ = a.page.Data.(map[string]any)
+			c.tracker.problems(pattern, a)
 			c.tracker.pages[a.page.Page] = a.body
 		}
 	}
@@ -756,6 +789,39 @@ func TestEveryRoute(t *testing.T) {
 		}
 	}
 	k.write()
+
+	r.stop()
+	if err := r.wait(t); err != nil {
+		t.Errorf("the console does not end cleanly: %v", err)
+	}
+	if err := r.Close(); err != nil {
+		t.Error(err)
+	}
+	r.client.CloseIdleConnections()
+	var left []string
+	for range 50 {
+		if left = goroutines(); len(left) == 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if len(left) > 0 {
+		t.Errorf("%d goroutines are left behind, the first one:\n%s", len(left), left[0])
+	}
+}
+
+// goroutines returns the stacks of all goroutines that run code of the
+// console or that its database and its web server have started. Those of the
+// tests are left out.
+func goroutines() []string {
+	buf := make([]byte, 8<<20)
+	var out []string
+	for _, g := range strings.Split(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
+		if !strings.Contains(g, "_test.go") && !strings.Contains(g, "httptest.") && (strings.Contains(g, "provaset/internal/") || strings.Contains(g, "database/sql.") || strings.Contains(g, "net/http.(*Server)")) {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 func must1[T any](v T, err error) T {
@@ -818,6 +884,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	}
 	c.post("/reports", url.Values{"type": {"changes"}, "covers": {"tags"}}, 400, "")
 	c.example("report-new", "report-new.error")
+	c.post("/reports", url.Values{"type": {"technical"}, "title": {"x"}, "covers": {"machines"}, "machine_ids": {"nope"}, "report_zone": {"Moon/Crater"}, "page_size": {"a9"}, "formats": {"docx"}, "sections": {"nope"}, "columns": {"nope"}, "verdicts": {"nope"}, "priorities": {"nope"}}, 400, "")
 	c.want("/reports/new?type=technical&machine=" + machine)
 	a := c.post("/reports", url.Values{"type": {"technical"}, "title": {"Machine web-01"}, "covers": {"machines"}, "machine_ids": {machine}, "formats": {"pdf", "html"}, "report_zone": {"UTC"}, "page_size": {"a4"}}, 303, "/reports/[a-z2-7]{26}")
 	id := strings.TrimPrefix(a.header.Get("Location"), "/reports/")
@@ -922,6 +989,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	c.want("/settings/notifications/new?kind=webhook")
 	c.post("/settings/notifications", url.Values{"kind": {"webhook"}, "name": {"Chat"}, "url": {"http://127.0.0.1/"}, "events": {"scan.failed"}}, 400, "")
 	c.example("settings-destination", "settings-destination.error")
+	c.post("/settings/notifications", url.Values{"kind": {"smtp"}, "name": {"Mail"}, "host": {"mail example"}, "port": {"0"}, "from": {"nobody"}, "recipients": {"x"}, "daily": {"scan.failed"}, "daily_at": {"07:00"}, "zone": {"Moon/Crater"}, "tls": {"starttls"}}, 400, "")
 	send := url.Values{"kind": {"webhook"}, "name": {"Chat"}, "url": {hook.URL + "/hook"}, "secret": {"a shared key of enough letters"}, "events": {"scan.failed", "report.ready"}, "daily": {"finding.exposed"}, "daily_at": {"07:00"}, "zone": {"UTC"}, "enabled": {"1"}}
 	a = c.post("/settings/notifications", send, 303, "/settings/notifications/[a-z2-7]{26}")
 	to := a.header.Get("Location")
@@ -1015,6 +1083,7 @@ func settingsAndPeople(t *testing.T, c *client, password string) {
 	c.example("review-item", "review-item.tried")
 	other.post("/review/"+item, url.Values{"sha256": {digest}, "decision": {"rejected"}}, 400, "") // without a comment
 	c.example("review-item", "review-item.error")
+	other.post("/review/"+item, url.Values{"sha256": {digest}, "decision": {"approved"}, "yes": {"0"}}, 400, "") // eleven questions are open
 	other.want("/review/" + item)
 	yes := url.Values{"sha256": {digest}, "decision": {"approved"}, "yes": {}}
 	for i := range questions {

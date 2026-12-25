@@ -121,7 +121,7 @@ func (s *Server) review(w http.ResponseWriter, r *Request) error {
 // Decision is "approved" or "rejected".
 type ReviewForm struct {
 	SHA256   string   `form:"sha256" json:"sha256"`
-	Answers  []int    `form:"yes" json:"yes"`
+	Answers  []int    `form:"yes" also:"answers" json:"yes"`
 	Notes    []string `form:"notes" json:"notes"`
 	Decision string   `form:"decision" json:"decision"`
 	Comment  string   `form:"comment" json:"comment"`
@@ -775,8 +775,8 @@ func (s *Server) notifications(w http.ResponseWriter, r *Request) error {
 type DestinationForm struct {
 	Kind       string   `form:"kind" json:"kind"`
 	Name       string   `form:"name" json:"name"`
-	URL        string   `form:"url" json:"url"`
-	Host       string   `form:"host" json:"host"`
+	URL        string   `form:"url" also:"address" json:"url"`
+	Host       string   `form:"host" also:"address" json:"host"`
 	Port       int      `form:"port" json:"port"`
 	TLS        string   `form:"tls" json:"tls"`
 	From       string   `form:"from" json:"from"`
