@@ -88,7 +88,7 @@ func parseShell(text string) (node *shNode, err error) {
 		return nil, err
 	}
 	if p.pos < len(p.s) {
-		return nil, p.fail("an unexpected " + printable(p.peekToken(), 20))
+		return nil, p.fail("a word or a sign where none can stand")
 	}
 	return node, nil
 }

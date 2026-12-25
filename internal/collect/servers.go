@@ -348,6 +348,15 @@ func (s *server) showOperand(arg string) string {
 	return Redacted
 }
 
+// optionName returns an option without its value, for a reason.
+func optionName(arg string) string {
+	name, _, _ := strings.Cut(arg, "=")
+	if !strings.HasPrefix(name, "--") && len(name) > 2 {
+		name = name[:2]
+	}
+	return printable(name, 40)
+}
+
 func hasKey[V any](m map[string]V, key string) bool { _, ok := m[key]; return ok }
 
 // parseRedisArgs reads "[file] [--name value...]... [-]".
@@ -474,7 +483,7 @@ func postfixCommand(args []string, env map[string]string) ([]string, error) {
 		case !strings.HasPrefix(arg, "-"):
 			return nil, nil // stop, reload, check
 		default:
-			return nil, fmt.Errorf("postfix has the option %s, which this engine does not know", printable(arg, 40))
+			return nil, fmt.Errorf("postfix has the option %s, which this engine does not know", optionName(arg))
 		}
 	}
 	return nil, nil

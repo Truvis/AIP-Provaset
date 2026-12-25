@@ -1716,7 +1716,7 @@ func (d *discovery) unwrap(p place) (more []place, done bool) {
 				q.dir = args[i]
 			case word == "--":
 			case strings.HasPrefix(word, "-"):
-				return unclear("env has the option %s, which this engine does not know", printable(word, 40)), false
+				return unclear("env has the option %s, which this engine does not know", optionName(word)), false
 			case strings.Contains(word, "="):
 				k, v, _ := strings.Cut(word, "=")
 				q.env[k] = v

@@ -744,3 +744,34 @@ func TestSettingsOfAnSSHD(t *testing.T) {
 		}
 	}
 }
+
+// Command lines, scripts and environments hold passwords. Nothing of them is
+// returned but what the catalogue knows to be harmless, also not in a reason.
+func TestNoSecretInInstances(t *testing.T) {
+	files := map[string]string{"/usr/bin/env": programBytes("env"), "/usr/bin/x": programBytes("x"), "/etc/rc.local": "#!/bin/sh\nTOKEN=" + marker + "\nexport TOKEN\n/usr/sbin/sshd -o Banner=" + marker + " $(cat /" + marker + ")\n",
+		"/etc/cron.d/a":    "PASS=" + marker + "\n@reboot root /usr/sbin/sshd -o 'X " + marker + "' ; echo " + marker + " | x\n",
+		"/etc/default/ssh": "SSHD_OPTS=\"-o Banner=" + marker + "\"\nTOKEN=" + marker + "\n"}
+	for i, line := range []string{
+		"/usr/sbin/sshd -D $SSHD_OPTS", "/usr/sbin/sshd -D --token=" + marker, "/usr/sbin/sshd -D -Y" + marker, "/usr/sbin/sshd -D " + marker + "%Z", "/usr/sbin/sshd -D '" + marker,
+		"/usr/bin/env -Z" + marker + " /usr/sbin/sshd -D", "/usr/bin/env --zzz=" + marker + " /usr/sbin/sshd", "/usr/bin/env A=" + marker + " /usr/sbin/sshd -D", "/usr/bin/x --pass " + marker + " /usr/sbin/sshd",
+		"/bin/sh -c '/usr/sbin/sshd -D ; fi " + marker + "'", "/bin/sh -c '/usr/sbin/sshd -o Banner=" + marker + "'", "/usr/sbin/sshd -D -- " + marker, "/usr/bin/redis-server --requirepass " + marker,
+		"/usr/bin/redis-server '--masterauth " + marker + "'", "/usr/bin/redis-server /etc/redis/redis.conf " + marker, "/usr/sbin/nginx -g 'env X=" + marker + ";'", "/usr/sbin/smbd --option='ldap admin password=" + marker + "'",
+	} {
+		name := fmt.Sprintf("s%02d.service", i)
+		files["/etc/systemd/system/"+name] = "[Service]\nEnvironmentFile=/etc/default/ssh\nEnvironment=PW=" + marker + "\nExecStart=" + line + "\n"
+		files[wants+name] = "-> ../" + name
+	}
+	procs := []fakeProc{sshdOn(90, "", 1, "/usr/sbin/sshd", "-o", "Banner="+marker), {pid: 91, ppid: 1, comm: "x", exe: "/usr/bin/x", argv: []string{"x", "--p=" + marker, "/usr/sbin/sshd"}, environ: "T=" + marker + "\x00"},
+		{pid: 92, ppid: 1, comm: "sshd", exe: "/usr/sbin/sshd", argv: []string{"/usr/sbin/sshd", "-Y" + marker}, environ: "T=" + marker + "\x00"}}
+	tr := fakeHost(t, withProcs(debianHost(files), procs...), withNginx(booted("SECRET="+marker+"\n")))
+	facts := collectOK(t, tr, instReq("sshd", "port", "banner"), instReq("redis-server", "port"), instReq("nginx", "listen"), instReq("smbd", "global/server role"))
+	raw, _ := json.MarshalIndent(facts, "", " ")
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.Contains(line, marker) && !strings.Contains(line, "\"value\"") { // a banner is a setting that was asked for
+			t.Error(line)
+		}
+	}
+	if n := len(facts.Instances["sshd"]); n < 12 {
+		t.Errorf("only %d instances of sshd", n)
+	}
+}

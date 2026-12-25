@@ -1000,7 +1000,7 @@ func (s *systemd) command(line string, u *sdUnit, env map[string]string, files [
 		for i := range argv {
 			text, ok := s.specifiers(argv[i], u)
 			if !ok {
-				cmd.why = "it has a part that depends on the instance or the machine: " + printable(argv[i], 60)
+				cmd.why = "it has a specifier (%) whose value this engine does not know"
 				break
 			}
 			argv[i] = text
