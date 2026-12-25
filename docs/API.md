@@ -530,6 +530,7 @@ type Options struct {
     ProbeInsecureTLS bool
     HTTPClient       *http.Client         // sends the probes. nil: the client of package probe
     OnResult         func(target string, r Result)   // every loaded detection of every target that could be scanned
+    OnStep           func(target string, s Step)     // StepRead, StepCheck: for somebody who watches
     Warn             io.Writer            // one line per warning, safe for concurrent targets
     Now              func() time.Time
 }
@@ -541,6 +542,8 @@ type Result struct {
 
 func Run(ctx context.Context, set *content.Set, targets []string, opts Options) (*model.Report, error)
 func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error)
+func Unread(ctx context.Context, dets []*model.Detection, facts *model.Facts, strict bool) (needed, affected []string)
+                                                                 // what the unknown facts of Facts mean for a scan of the same target
 func Validate(raw []byte) (*model.Detection, []model.Issue)      // eval.Lint plus probe.Lint, a content.Validator
 func CheckTarget(target string) error                            // every target form, wraps ErrTarget
 func Version() string

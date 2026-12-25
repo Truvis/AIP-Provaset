@@ -99,6 +99,9 @@ type Options struct {
 	// that follows findings over time needs to know which detection was
 	// evaluated and what it said.
 	OnResult func(target string, r Result)
+	// OnStep, when set, is called when a target gets to a step, from its
+	// goroutine. It is for somebody who watches, and nothing depends on it.
+	OnStep func(target string, s Step)
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
 	// Now is the clock. Nil means time.Now.
@@ -108,6 +111,21 @@ type Options struct {
 	// package's own tests.
 	openTransport func(target string, opts collect.OpenOptions) (collect.Transport, error)
 	runProbes     func(ctx context.Context, baseURL string, det *model.Detection, opts probe.Options) ([]model.Finding, error)
+}
+
+// Step is how far the scan of a target is. Until the first call the
+// connection is being made.
+type Step int
+
+const (
+	StepRead  Step = iota + 1 // connected and logged in, the facts are read
+	StepCheck                 // the detections are evaluated
+)
+
+func (s *scanner) step(target string, step Step) {
+	if s.opts.OnStep != nil {
+		s.opts.OnStep(target, step)
+	}
 }
 
 // Result is what a scan says about one detection on one target.

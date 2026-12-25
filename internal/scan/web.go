@@ -25,7 +25,7 @@ const maxSilent = 2
 // make the target a failed one: nothing was learned about it.
 func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *results) {
 	opts := probe.Options{Compare: vercmp.Compare, HTTPClient: s.opts.HTTPClient, InsecureTLS: s.opts.ProbeInsecureTLS}
-	silent, answered := 0, false
+	silent, answered, told := 0, false, false
 	var silence error
 	for _, det := range s.dets {
 		if len(det.Probes) == 0 {
@@ -37,6 +37,10 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *result
 			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, reasonSilent))
 			found.missing(det, reasonSilent)
 			continue
+		}
+		if answered && !told {
+			told = true
+			s.step(tr.Target, StepCheck)
 		}
 		answer, err := s.probe(ctx, tr.Target, det, opts)
 		found.probed(det, answer, err)

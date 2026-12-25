@@ -22,6 +22,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *resul
 	}
 	defer t.Close()
 
+	s.step(tr.Target, StepRead)
 	facts, err := s.guard(ctx, t, func() (*model.Facts, error) { return s.collect(ctx, t) })
 	if err != nil {
 		tr.Error = err.Error()
@@ -36,6 +37,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *resul
 		tr.Error = "nothing on the target could be identified: " + reasons(facts, model.UnknownOS, model.UnknownPkg)
 		return
 	}
+	s.step(tr.Target, StepCheck)
 	for _, det := range s.dets {
 		finding, err := evaluate(ctx, det, facts, s.eval)
 		if err != nil {
@@ -209,6 +211,7 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 		return nil, err
 	}
 	defer t.Close()
+	s.step(target, StepRead)
 	var reqs []model.FactRequest
 	for _, det := range dets {
 		reqs = append(reqs, det.Requires...)
