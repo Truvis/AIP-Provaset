@@ -223,6 +223,20 @@ def form_problems(form: dict[str, Any], claims: dict[str, Any] | None = None) ->
     return out
 
 
+def example_form(shape_id: str) -> dict[str, Any]:
+    """A valid form of a shape, made from the example in its file. For tests of the back half: it describes no real flaw."""
+    entry = library.shape(shape_id)
+    if not entry["example"]:
+        raise ContractError(f"the shape {shape_id!r} has no example")
+    return require("form", {
+        "schema_version": "1.0", "cve": "CVE-2099-0001", "made_at": "2026-12-25T00:00:00Z",
+        "shape": {"id": shape_id, "version": entry["version"], "sha256": library.shape_sha256(shape_id)},
+        "claims_sha256": "0" * 64, "complete_statement": {"value": False, "claims": []}, "origin": "model",
+        "slots": [{"slot": name, "value": value, "claims": [], "by": "code"} for name, value in entry["example"].items()],
+        "open": [], "fallback": library.FALLBACK, "in_addition": [], "needs_person": [],
+    })
+
+
 def _example_problems(rules: list[dict[str, Any]], examples: list[dict[str, Any]]) -> list[str]:
     """The patterns against the example lines that the documents give. Both kinds of line have to be there."""
     import re

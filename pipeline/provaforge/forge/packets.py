@@ -21,10 +21,10 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
 
@@ -129,6 +129,35 @@ class Packet:
             max_tokens=MAX_TOKENS[self.kind], prompt_version=f"{self.kind}-{self.rules_version}",
             sample=READERS.index(self.label) if self.label in READERS else 0, label=f"{self.cve}/{self.label}",
         )
+
+
+@dataclass
+class Answer:
+    """What came back for one packet. Only status "ok" has an output, and it fits the schema.
+
+    refused         the model declined. In a batch: ask again alone, with the provider's fallback model
+    cut_off         max_tokens was reached. Never read what is there
+    schema_failed   the output never matched the schema. Sent once more, then recorded
+    error           the request failed after the retries of the SDK, or expired in a batch
+    waiting         a hand-off folder or a batch without an answer yet
+    """
+
+    status: str
+    output: dict[str, Any] | None = None
+    model: str = ""
+    detail: str = ""
+    usage: dict[str, int] = field(default_factory=dict)
+    seconds: float = 0.0
+
+
+class Reader(Protocol):
+    """One of the ways to a model: api, batch, handoff, replay (F11). The front half builds them."""
+
+    way: str
+
+    def ask(self, packets: list[Packet]) -> list[Answer]:
+        """The answers in the order of the packets. A packet that fails is an answer with a status, not an exception."""
+        ...
 
 
 # --- documents --------------------------------------------------------------------

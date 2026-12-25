@@ -120,6 +120,11 @@ def refused(form, claims=None):
     return " ".join(contracts.form_problems(form, claims))
 
 
+@pytest.mark.parametrize("name", [n for n, s in library.shapes().items() if s["example"]])
+def test_every_shape_has_a_form_to_test_with(name):
+    assert contracts.form_problems(contracts.example_form(name)) == []
+
+
 def test_a_form_needs_its_slots(chain):
     form = chain["form"]
     form["slots"] = [slot for slot in form["slots"] if slot["slot"] != "check"]

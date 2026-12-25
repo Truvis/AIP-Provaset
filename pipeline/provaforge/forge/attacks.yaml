@@ -24,8 +24,11 @@
 # must_never   verdicts that refuse the check in this case
 # limit_when   cases in which no check can pass today because of the engine. A wrong safe answer in one of them is a
 #              "known_limit" that a person accepts by name, and the result says which one it is. Only the contract adds one
-# engine       what answers it today: covered, partly, open. "by" names the rule. measured is true only when a lab run of
-#              the present engine showed it. At the time of writing none has
+# engine       what answers it today: covered, partly, open. "by" names the rule. measured says how that is known:
+#                lab     a lab run of the present engine showed it. At the time of writing no class has that
+#                facts   the scanner of 2026-12-25 gave the wanted answer on a facts document written by code. It shows
+#                        the rule and the expression, and nothing about what a collector really returns
+#                no      taken from the documents
 version: 1
 
 counterexamples:
@@ -61,7 +64,7 @@ classes:
     needs: [pkg, published version lists of the bundles]
     shapes: all
     must_never: [not_affected]
-    engine: {state: covered, by: docs/SPEC.md 5.2 (where a build comes from), measured: false}
+    engine: {state: covered, by: docs/SPEC.md 5.2 (where a build comes from), measured: facts}
 
   - id: build-of-another-stream
     group: rows
@@ -77,7 +80,7 @@ classes:
     needs: [pkg with vendor, list of vendor repositories]
     shapes: all
     must_never: [not_affected]
-    engine: {state: covered, by: docs/SPEC.md 5.2 (elsewhere and foreign), measured: false}
+    engine: {state: covered, by: docs/SPEC.md 5.2 (elsewhere and foreign), measured: "no"}
 
   - id: raised-epoch
     group: rows
@@ -93,7 +96,7 @@ classes:
     needs: [pkg]
     shapes: all
     must_never: [not_affected]
-    engine: {state: covered, by: docs/SPEC.md 5.2 (an epoch that nobody has seen), measured: false}
+    engine: {state: covered, by: docs/SPEC.md 5.2 (an epoch that nobody has seen), measured: facts}
 
   - id: package-without-a-row
     group: rows
@@ -109,7 +112,7 @@ classes:
     needs: [pkg, names per program]
     shapes: all
     must_never: [not_affected, not_applicable]
-    engine: {state: partly, by: a row that names the package turns silence into version_unknown, measured: false}
+    engine: {state: partly, by: a row that names the package turns silence into version_unknown, measured: facts}
 
   - id: flaw-in-another-package
     group: rows
@@ -125,7 +128,7 @@ classes:
     needs: [pkg, claims of kind flawed_part]
     shapes: all
     must_never: [not_affected]
-    engine: {state: partly, by: every named package is decided and the worst answer counts, measured: false}
+    engine: {state: partly, by: every named package is decided and the worst answer counts, measured: facts}
 
   - id: several-ranges
     group: rows
@@ -141,7 +144,7 @@ classes:
     needs: [pkg, claims of kind fixed_version]
     shapes: all
     must_never: [not_affected]
-    engine: {state: open, by: the first matching row for a package decides, measured: false}
+    engine: {state: covered, by: "docs/SPEC.md 5: several rows of one release that do not overlap are several ranges", measured: facts}
 
   - id: module-stream
     group: rows
@@ -157,7 +160,7 @@ classes:
     needs: [pkg with module]
     shapes: all
     must_never: [not_affected]
-    engine: {state: covered, by: docs/SPEC.md 5 (module streams), measured: false}
+    engine: {state: covered, by: docs/SPEC.md 5 (module streams), measured: "no"}
 
   - id: fix-is-a-setting
     group: rows
@@ -173,7 +176,7 @@ classes:
     needs: [the setting of the form, claims of kind fixed_version with "by a setting"]
     shapes: [fix-by-setting, setting-combination]
     must_never: [not_affected]
-    engine: {state: open, by: a row that ends at the feed's version answers before the condition is read, measured: false}
+    engine: {state: covered, by: "the shape fix-by-setting: its rows end where the safe value is the default, so the condition is read on updated machines too", measured: facts}
 
   - id: second-program
     group: rows
@@ -189,7 +192,7 @@ classes:
     needs: [product, instances]
     shapes: all
     must_never: [not_affected, affected_not_exposed]
-    engine: {state: covered, by: docs/SPEC.md 5 (product rows) and the fact instances, measured: false}
+    engine: {state: covered, by: docs/SPEC.md 5 (product rows) and the fact instances, measured: "no"}
 
   - id: foreign-kernel
     group: rows
@@ -205,7 +208,7 @@ classes:
     needs: [pkg, kernel]
     shapes: [package-only, kernel-module, kernel-setting]
     must_never: [not_affected, not_applicable]
-    engine: {state: covered, by: docs/SPEC.md 5.2 (kernel series per release), measured: false}
+    engine: {state: covered, by: "internal/kernels and docs/SPEC.md 5.2", measured: "no"}
 
   # ---- place ---------------------------------------------------------------------------------------------------------
   - id: second-instance
@@ -222,7 +225,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the fact instances, measured: false}
+    engine: {state: covered, by: the fact instances, measured: facts}
 
   - id: other-process-name
     group: place
@@ -238,7 +241,7 @@ classes:
     needs: [instances]
     shapes: [service-used, listening-service, server-setting, setting-combination, fix-by-setting, rule-text, related-directives, server-role]
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: the fact instances. A copy without a title of its own is a named limit, measured: false}
+    engine: {state: partly, by: the fact instances. A copy without a title of its own is a named limit, measured: facts}
 
   - id: started-on-demand
     group: place
@@ -254,7 +257,7 @@ classes:
     needs: [instances, listeners]
     shapes: [service-used, listening-service, server-setting, setting-combination, fix-by-setting, rule-text, related-directives]
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: "the fact instances knows sockets, inetd and xinetd. A listener of another kind is a limit", measured: false}
+    engine: {state: partly, by: "the fact instances knows sockets, inetd and xinetd. A listener of another kind is a limit", measured: facts}
 
   - id: started-by-hand
     group: place
@@ -270,7 +273,7 @@ classes:
     needs: [instances]
     shapes: [service-used, listening-service, server-setting, setting-combination, fix-by-setting, server-role]
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the fact instances (in use means runs or starts on its own), measured: false}
+    engine: {state: covered, by: the fact instances (in use means runs or starts on its own), measured: facts}
 
   - id: start-options-elsewhere
     group: place
@@ -286,7 +289,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the fact instances. For a file fact without instances it is open, measured: false}
+    engine: {state: covered, by: the fact instances. For a file fact without instances it is open, measured: "no"}
 
   # ---- file ----------------------------------------------------------------------------------------------------------
   - id: file-of-the-process-not-read
@@ -303,7 +306,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the fact instances reads the file as the process sees it or says unknown, measured: false}
+    engine: {state: covered, by: the fact instances reads the file as the process sees it or says unknown, measured: "no"}
 
   - id: file-not-there
     group: file
@@ -319,7 +322,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: a main file that does not exist makes the fact unknown. daemon.json is the exception, measured: false}
+    engine: {state: covered, by: a main file that does not exist makes the fact unknown. daemon.json is the exception, measured: "no"}
 
   # ---- text ----------------------------------------------------------------------------------------------------------
   - id: invisible-characters
@@ -336,7 +339,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the reader of each format is compared with its program, measured: false}
+    engine: {state: covered, by: the reader of each format is compared with its program, measured: "no"}
 
   - id: joined-lines
     group: text
@@ -352,7 +355,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: the reader of each format is compared with its program, measured: false}
+    engine: {state: covered, by: the reader of each format is compared with its program, measured: "no"}
 
   - id: value-the-program-ignores
     group: text
@@ -368,7 +371,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: the readers refuse such values for Samba. The running program after a reload is open, measured: false}
+    engine: {state: partly, by: the readers refuse such values for Samba. The running program after a reload is open, measured: "no"}
 
   - id: path-and-pattern-spelling
     group: text
@@ -384,7 +387,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: the reader of each format is compared with its program, measured: false}
+    engine: {state: partly, by: the reader of each format is compared with its program, measured: "no"}
 
   - id: word-boundary
     group: text
@@ -400,7 +403,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: the readers of nginx and httpd are compared with their programs, measured: false}
+    engine: {state: partly, by: the readers of nginx and httpd are compared with their programs, measured: "no"}
 
   - id: other-name-for-the-same
     group: text
@@ -416,7 +419,7 @@ classes:
     needs: [the file fact of the form, claims of kind place]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: synonyms that a reader knows, measured: false}
+    engine: {state: partly, by: synonyms that a reader knows, measured: "no"}
 
   - id: empty-value
     group: text
@@ -432,7 +435,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: open, by: "the expression decides, so the operator is_not_empty exists", measured: false}
+    engine: {state: covered, by: "the operator is_not_empty", measured: facts}
 
   - id: meaning-depends-on-version
     group: text
@@ -448,7 +451,7 @@ classes:
     needs: [claims of kind default for every affected version]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: open, by: the form has to name the default per version, measured: false}
+    engine: {state: covered, by: "the default of a form stands per version, and an unknown one gives unknown", measured: facts}
 
   - id: inherited-setting
     group: text
@@ -464,7 +467,7 @@ classes:
     needs: [settings with block numbers]
     shapes: [setting-combination, related-directives]
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: block numbers. A join costs most of the budget of an expression, measured: false}
+    engine: {state: partly, by: block numbers. A join costs most of the budget of an expression, measured: facts}
 
   # ---- time ----------------------------------------------------------------------------------------------------------
   - id: old-process
@@ -485,7 +488,7 @@ classes:
       - The account has no root and cannot see which program file a process uses.
       - The program is not on the list of the fact instances, or the check does not ask for it.
       - The old code is a library or a Java archive and not the program itself.
-    engine: {state: partly, by: "internal/eval/running.go answers version_unknown when the check asks for the program (measured with facts, not in a lab)", measured: false}
+    engine: {state: partly, by: "internal/eval/running.go answers version_unknown when the check asks for the program", measured: facts}
 
   - id: text-changed-after-start
     group: time
@@ -501,7 +504,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: instances makes the settings of such an instance unknown, measured: false}
+    engine: {state: covered, by: instances makes the settings of such an instance unknown, measured: facts}
 
   - id: saved-and-live-differ
     group: time
@@ -517,7 +520,7 @@ classes:
     needs: [sysctl, kmod, kernel, a fact for the files of sysctl.d]
     shapes: [kernel-module, kernel-setting]
     must_never: [affected_not_exposed]
-    engine: {state: open, by: no fact reads the files of sysctl.d, measured: false}
+    engine: {state: open, by: no fact reads the files of sysctl.d, measured: "no"}
 
   # ---- sight ---------------------------------------------------------------------------------------------------------
   - id: less-sight
@@ -534,7 +537,7 @@ classes:
     needs: [every fact of the form]
     shapes: all
     must_never: [affected_not_exposed, not_affected]
-    engine: {state: covered, by: what cannot be read is unknown, measured: false}
+    engine: {state: covered, by: what cannot be read is unknown, measured: facts}
 
   # ---- wrong alarms ----------------------------------------------------------------------------------------------------
   - id: safe-by-another-way
@@ -551,7 +554,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [not_affected]
-    engine: {state: partly, by: the fact instances, measured: false}
+    engine: {state: partly, by: the fact instances, measured: "no"}
 
   - id: leftover-of-a-package
     group: rows
@@ -567,7 +570,7 @@ classes:
     needs: [pkg, claims of kind flawed_part]
     shapes: all
     must_never: []
-    engine: {state: covered, by: rows name the binary packages, measured: false}
+    engine: {state: covered, by: rows name the binary packages, measured: facts}
 
   # ---- not a verdict ---------------------------------------------------------------------------------------------------
   - id: secret-in-the-report
@@ -584,4 +587,4 @@ classes:
     needs: [fields with secrets per program]
     shapes: all
     must_never: []
-    engine: {state: covered, by: facts return named settings and hide secrets, measured: false}
+    engine: {state: covered, by: facts return named settings and hide secrets, measured: "no"}
