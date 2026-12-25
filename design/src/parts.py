@@ -58,7 +58,7 @@ def host(m, href=None, full=False):
     n = m["name"] if isinstance(m, dict) else m; a, _, b = n.partition("."); br = lambda s: re.sub(r"([-.])", r"\1<wbr>", e(s)) if len(n) > 24 else e(s)
     t = br(a) + (f'<span>.<wbr>{br(b)}</span>' if b and full else ""); return f'<a class="host" href="{href}">{t}</a>' if href else f'<span class="host">{t}</span>'
 short = lambda m: e((m["name"] if isinstance(m, dict) else m).partition(".")[0])
-PEOPLE = {"J. Hale": "JH", "M. Okafor": "MO", "S. Brandt": "SB", "T. Nakamura": "TN", "L. Costa": "LC", "A. Moreau": "AM", "R. Lindqvist": "RL", "P. Ahmadi": "PA", "C. Ferrer": "CF"}
+PEOPLE = {"J. Hale": "JH", "M. Okafor": "MO", "S. Brandt": "SB", "T. Nakamura": "TN", "L. Costa": "LC", "A. Moreau": "AM", "R. Lindqvist": "RL", "P. Ahmadi": "PA", "C. Ferrer": "CF", "T. Brandt": "TB", "D. Park": "DP"}
 def avatar(who, small=True):
     """Round is a person, square is a team, dashed is nobody. The name stands beside it."""
     s = " s" if small else ""
@@ -84,7 +84,7 @@ def rows(items, cls=""):
 def kv(items, cls=""): return f'<dl class="kv{" " + cls if cls else ""}">' + "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in items if b) + "</dl>"
 def table(head, body, cls="", caption="", foot=""):
     """head: (name, class). A cell is text or (text, class). In a narrow window each row becomes an entry with its labels, but for a table of small numbers ("keep")."""
-    th = "".join(f'<th scope="col"{f" class={Q}{c}{Q}" if c else ""}>{n}</th>' for n, c in head)
+    th = "".join(f'<th scope="col"{f" class={Q}{c}{Q}" if c else ""}>{n or "<span class=" + Q + "sr" + Q + ">Action</span>"}</th>' for n, c in head)
     def cell(x, i):
         t, c = x if isinstance(x, tuple) else (x, head[i][1]); lab = re.sub("<[^>]+>", "", head[i][0])
         return (f'<th scope="row" class="n{" " + c if c else ""}">{t}</th>' if i == 0 else f'<td{f" class={Q}{c}{Q}" if c else ""} data-l="{e(lab)}">{t}</td>')

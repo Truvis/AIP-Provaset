@@ -17,6 +17,7 @@ def estate(n):
             did.add((key, kind, name))
             if f"{n}/{name}" in parts.PAGES: continue
             {"finding": lambda: finding.build(w, name, v), "cve": lambda: cve.build(w, name, v), "list": lambda: findings.filtered(w, name, v), "fix": lambda: fixes.fix(w, name, v), "task": lambda: tasks.task(w, name, v)}[kind]()
+    if n == "500": settings.checking(w)
     return w
 def main():
     bad = themes.check(False)

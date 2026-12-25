@@ -71,7 +71,7 @@ def listbar(count, order="", *right): return f'<div class="gbar"><p class="cnt">
 def pick(name, value, label): return f'<label class="pick"><input class="box" type="checkbox" name="{name}" value="{e(value)}" data-item="{e(label)}" aria-label="Select {e(label)}"></label>'
 def pick_table(head_, body, cls="", all_="Select all on this page"):
     """A table whose rows can be selected. body: (box, cell, cell ...). The second cell names the row."""
-    th = f'<th class="pk"><label class="pick js-only"><input class="box" type="checkbox" data-all aria-label="{all_}"></label><span class="sr no-script">Select</span></th>' + "".join(f'<th scope="col"{f" class={Q}{c}{Q}" if c else ""}>{n}</th>' for n, c in head_)
+    th = f'<th class="pk"><label class="pick js-only"><input class="box" type="checkbox" data-all aria-label="{all_}"></label><span class="sr no-script">Select</span></th>' + "".join(f'<th scope="col"{f" class={Q}{c}{Q}" if c else ""}>{n or "<span class=" + Q + "sr" + Q + ">Action</span>"}</th>' for n, c in head_)
     def cell(x, i):
         t, c = x if isinstance(x, tuple) else (x, head_[i][1]); lab = re.sub("<[^>]+>", "", head_[i][0])
         return f'<th scope="row" class="n{" " + c if c else ""}">{t}</th>' if i == 0 else f'<td{f" class={Q}{c}{Q}" if c else ""}{f" data-l={Q}{e(lab)}{Q}" if lab else ""}>{t}</td>'

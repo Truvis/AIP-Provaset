@@ -20,6 +20,7 @@ const inside = () => {
   }
   for (const e of document.querySelectorAll("a,button,input,select,summary,textarea")) { const x = e.getBoundingClientRect(); if (!x.width || e.closest(".sr,.skip,p,td,th,dd,small,h1,h2,h3,.crumb,.facts,.key,.reps,.l,.p-f,.p-h,.in-f,.why,.hb,.nm,.quad li,label,.toks,.foot") || !e.checkVisibility()) continue; if (x.height < 23.5 || x.width < 23.5) out.fails.push(`target ${Math.round(x.width)}x${Math.round(x.height)} ${name(e)}`); }
   for (const e of document.querySelectorAll(".btn,.chip,.seg a,.tag,.v,.mid,.big,.p-h h2,.gc,.att,.lv,td,.reads dd")) if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== "inline" && e.clientWidth) out.fails.push(`cut ${name(e)}`);
+  if (innerWidth > 900) for (const e of document.querySelectorAll(".a4")) if (e.offsetHeight > 1124) out.fails.push(`sheet is ${e.offsetHeight} high, A4 is 1123`);
   const bx = [...document.querySelectorAll(".plot text.val, .xt span, .stat, .p-h h2, .card h3, .mini li, .tl li, .btn")].filter((e) => e.checkVisibility({ contentVisibilityAuto: true })).map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width);
   for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) { const [p, q] = [bx[i][1], bx[j][1]]; if (bx[i][0].className === bx[j][0].className && p.left + 1 < q.right && q.left + 1 < p.right && p.top + 1 < q.bottom && q.top + 1 < p.bottom) out.fails.push(`overlap ${name(bx[i][0])} and ${name(bx[j][0])}`); }
   return out;

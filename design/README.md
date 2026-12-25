@@ -7,17 +7,19 @@ Start with `index.html`. Direction B ("command centre"), with the finding page o
 | File | What |
 | --- | --- |
 | `themes.css` | Every colour. Written by `src/themes.py`, never by hand |
-| `app.css` | The only other style sheet. It holds no colour |
+| `app.css` | The style sheet of the console. It holds no colour |
+| `paper.css` | The style sheet of the reports, always light |
+| `PAGES.md` | For the people who build the pages: each sample with its address, the template of today, what stays, what grows, what is new |
 | `app.js` | The only script. Every page works without it |
 | `fonts/`, `icons/` | Instrument Sans with its width axis and Spline Sans Mono, both OFL 1.1. One file for each icon, and `icons/all.svg` with all of them as symbols |
 | `index.html`, `parts.html`, `themes.html` | All pages, all components with their markup, all themes |
 | `500/`, `41/` | The same pages with 500 and with 41 machines |
 | `login*.html` | Before the sign-in |
 | `data/`, `src/` | The samples, and the generator that makes every page from them |
-| `first/` | The first design. Binding for the pages that are not drawn here yet, for the printed reports (`first/report-docs/`) and for the console that runs today, whose tests read it. A page leaves it when it has been drawn again |
+| `first/` | The first design. The tests of the console that runs today read it. Every page has been drawn again, so it goes when the last template has moved |
 
 ```
-python3 design/src/build.py           # writes all pages in two seconds. Python 3.12 or later, no package
+python3 design/src/build.py           # writes all pages in three seconds. Python 3.12 or later, no package
 python3 design/src/check/links.py     # no link leads nowhere
 node design/src/check/check.mjs harbour:light:1440 cobalt:dark:390     # contrast, width, cut text, targets, requests
 AXE=axe.min.js node design/src/check/check.mjs --axe harbour:light:1440
@@ -25,7 +27,9 @@ node design/src/check/behave.mjs      # keyboard, drawer, selection, look, no sc
 node design/src/check/shots.mjs OUT 2 500/findings:cobalt:dark:1440x900:full
 ```
 
-Pictures are not kept in git. Change a page by changing `src/`, then build.
+Pictures are not kept in git. Change a page by changing `src/`, then build. `build.py` stops when a page that is not a finding, a CVE, a fix, a task, a machine or a detection is missing on `index.html`.
+
+A page whose content does not depend on the size of the estate, such as a form, is drawn once, in `500/`. The pages in `41/` lead there.
 
 ## 1. Rules above all others
 
@@ -101,7 +105,7 @@ Hatching is on by default here, although it is usually only a fallback. It means
 | Window | Navigation | Page |
 | --- | --- | --- |
 | 1600 px and wider | 224 px, words beside the icons, sub entries of the open area, up to eight pinned views with their number | All columns |
-| 1024 to 1599 | 84 px, words under the icons. Sub entries as a choice above the page from 1240 down | From 1240 down the filters fold into one line, wide panels take the full width |
+| 1024 to 1599 | 84 px, words under the icons. Sub entries as a choice above the page | From 1240 down the filters fold into one line, wide panels take the full width |
 | 768 to 1023 | The same | One column, small panels in pairs |
 | below 768 | Bar at the bottom: Start, Findings, Work, Machines, More | A row of a table becomes an entry with its labels (`data-l`), a chain and a time line run downwards |
 
@@ -133,6 +137,24 @@ Order: Start, Findings, Fixes, Machines, Scans, Work, Activity, Reports, Detecti
 | `.drawer`, `.bulk` | Beside the list, actions for a selection | |
 | `.flash`, `.note`, `.empty` | Message, fact, nothing to show | |
 | `.gate` | Before the sign-in | |
+| `.tabs` | Parts of one thing: a machine, a detection | Each has an address. A word in amber when somebody should look |
+| `.steps` | Pages of one form in their order | A finished step leads back |
+| `.form`, `.fsec`, `.f`, `.f2` | Form, section with its title at the side, field, fields in a row | Error above the field, hint below it. What the form does stands beside it, not below |
+| `.ways`, `.way` | One of several ways, with a line that says what it does | Its own fields stand in `.inner` and always show |
+| `.fbar`, `.toks`, `.gbar`, `.pager` | Filters, what is set, count with its tools, pages of a list | |
+| `table.sel`, `.pick`, `[data-all]` | A table whose rows can be selected | The bar for the selection has one main button |
+| `.work-on` | Work that takes a while | A sentence with the number, a bar, "Show the current state" |
+| `.prints` | Fingerprints under each other | Blocks of four |
+| `.tline`, `.day-h`, `.heat` | Time line, day, 14 days as squares | An amber line below a square: somebody should look |
+| `.nights` | The last 30 scans of a machine | Full is read, half is read less well, hatched is not checked |
+| `.stages`, `.log`, `.ln-r`, `.cure`, `.runs` | Log of a machine | Never the output of a command or the content of a file |
+| `.say3` | One of the ten answers to "why not" | Four tones: has it, does not have it, not known, see there |
+| `.layers` | A machine from outside to inside | A part has the colour of its worst finding |
+| `.week7`, `.filet`, `.leaf`, `.rpart` | Days of a schedule, kind of a file, small page, section of a report | |
+| `.qa` | A question of the review | Amber until it is answered |
+| `.oops`, `.band-top` | Page of an error, band above every page | |
+| `.wall` | Screen in a room | No link |
+| `.a4`, `.cover`, `.about`, `.decide` | A page of a report, in `paper.css` | |
 
 **Icons.** A page carries the symbols that it uses and points to them: `<svg class="i" aria-hidden="true"><use href="#i-flag"/></svg>`. An icon stands beside a word. Alone it needs a label.
 
@@ -172,7 +194,7 @@ Order: Start, Findings, Fixes, Machines, Scans, Work, Activity, Reports, Detecti
 | `cve-2023-4911.html` | `/cve/CVE-2023-4911` |
 | `board.html`, `tasks.html` | `/tasks?as=board`, `/tasks` |
 | `actions.html#…` | A form with `method="post"`. That page says for each button what happens, who may, and the message |
-| `fixes.html`, `machines.html`, `scans.html`, `activity.html`, `reports.html`, `detections.html`, `settings.html`, `search.html`, `later-*.html` | Drawn in the next step. Each says what will stand there and links to the page of the first design |
+| All others | `PAGES.md` |
 
 ## 6. Words
 
@@ -204,11 +226,11 @@ Order: Start, Findings, Fixes, Machines, Scans, Work, Activity, Reports, Detecti
 
 ## 8. States
 
-Every page needs: normal with 41 and 500 machines, nothing yet, no match, working, refused input, an action that worked, an action that was refused, data that is old, and no right to do it. Drawn here: both sizes, no match, refused input, both kinds of message, session ended. A button that a role may not use is left out, and the page says who may when that matters.
+Every page needs: normal with 41 and 500 machines, nothing yet, no match, working, refused input, an action that worked, an action that was refused, data that is old, and no right to do it. All of them are drawn, `index.html` lists them behind their page. A button that a role may not use is left out, and the page says who may when that matters.
 
 ## 9. The script
 
-`app.js` reads these attributes and nothing else: `data-set` (the look), `data-tip`, `data-m`, `data-copy`, `data-select`, `data-item`, `data-count`, `data-beside`, `data-open`, `data-part`, `data-full`, `data-pos`, `data-up`, `data-down`, `data-close`, `data-find`. The class `js` on `<html>` shows `.js-only` and hides `.no-script`. Keys: `/` search, `[` and `]` previous and next, Escape closes. In the samples the look is taken from the address (`?palette=kiln&theme=dark&density=compact`) or from this browser. In the console the server writes it, and `store()` goes away.
+`app.js` reads these attributes and nothing else: `data-set` (the look), `data-tip`, `data-m`, `data-copy`, `data-select`, `data-item`, `data-count`, `data-noun` (the words for one and for many of a selection), `data-all` (the box that selects a table), `data-beside`, `data-open`, `data-part`, `data-full`, `data-pos`, `data-up`, `data-down`, `data-close`, `data-find`. The class `js` on `<html>` shows `.js-only` and hides `.no-script`. Keys: `/` search, `[` and `]` previous and next, Escape closes. `data-live` on `.work-on` holds the address that the console asks every two seconds. The samples do not ask. In the samples the look is taken from the address (`?palette=kiln&theme=dark&density=compact`) or from this browser. In the console the server writes it, and `store()` goes away.
 
 Used without a fallback: `light-dark()`, `:has()`, container queries, `color-mix()`. `::details-content` keeps the filters open on wide screens, and a browser that does not know it gets them opened by the script.
 
@@ -224,7 +246,7 @@ Used without a fallback: `light-dark()`, `:has()`, container queries, `color-mix
 
 1. **By version and red.** `docs/CONSOLE_UI.md` U1 and the printed reports show it with a red ring. Here it is a violet grey and half. The reports should follow.
 2. **Units** need tags with a name in front (`unit:finance`). Machines without one stand under "No unit".
-3. **Importance** of a machine is used in the table of closed findings. The samples set it by tag.
+3. **Importance** of a machine is used in the table of closed findings and in the due dates. The samples set it by tag.
 4. **"Used" in the four numbers** counts exposed and by version. Findings that are used in attacks and undecided are named in a sentence: "On 7 more nobody can tell yet".
 5. Values of the sample that are assumptions: 14 days for flaws that attackers use, 15, 30, 90 and 180 by priority, a session of 30 minutes, five attempts to sign in.
 6. The block for Management shows 12 weeks as weekly points. The contract asks for 90 days with machines checked. The columns show the machines that were **not** checked, because that is what a reader has to know.
