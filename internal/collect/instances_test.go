@@ -62,6 +62,12 @@ func sshdOn(pid int, unit string, port int, argv ...string) fakeProc {
 		argv: []string{fmt.Sprintf("sshd: %s [listener] 0 of 10-100 startups", strings.Join(argv, " "))}}
 }
 
+// withNginx adds the answer of the nginx of Debian.
+func withNginx(cmds map[string]fakeCmd) map[string]fakeCmd {
+	cmds["nginx -V"] = fakeCmd{stderr: "nginx version: nginx/1.22.1\nconfigure arguments: --prefix=/usr/share/nginx --conf-path=/etc/nginx/nginx.conf\n"}
+	return cmds
+}
+
 const systemctlShow = "systemctl --no-pager show --property=Id,ActiveState,UnitFileState,FragmentPath,DropInPaths,ExecStart,ExecStartPre,ExecStartPost,ExecReload,MainPID -- *.service *.socket"
 
 // booted are the answers of a running systemd 252: units are the blocks of the
@@ -250,6 +256,19 @@ func TestInstancesOfSystemd(t *testing.T) {
 			procs: []fakeProc{sshdOn(100, "ssh.service", 2222, "/usr/sbin/sshd", "-D", "-p", "2222")},
 			want: "process ssh.service enabled? running /usr/sbin/sshd -D -p 2222 | /etc/ssh/sshd_config | passwordauthentication=no | port=2222\n" +
 				"systemd ssh.service enabled /usr/sbin/sshd -D | /etc/ssh/sshd_config | passwordauthentication=no | port=22"},
+		{name: "an option that is not known", files: map[string]string{
+			"/etc/systemd/system/t.service": "[Service]\nExecStart=/usr/sbin/sshd -D -Y\n[Install]\nWantedBy=multi-user.target\n", wants + "t.service": "-> ../t.service"},
+			want: "systemd t.service enabled /usr/sbin/sshd | ?args | ?config | ?settings", why: []string{"args: the option -Y is not one"}},
+		{name: "a program that is not there", files: map[string]string{
+			"/etc/systemd/system/t.service": "[Service]\nExecStart=/opt/gone/sshd -D\n[Install]\nWantedBy=multi-user.target\n", wants + "t.service": "-> ../t.service"}, want: ""},
+		{name: "nginx with directives in -g", program: "nginx", files: map[string]string{"/etc/nginx/extra.conf": "stream { server { listen 99; } }\n",
+			"/etc/systemd/system/n.service": "[Service]\nExecStart=/usr/sbin/nginx -g 'daemon off; include /etc/nginx/extra.conf;'\n[Install]\nWantedBy=multi-user.target\n", wants + "n.service": "-> ../n.service"},
+			cmds: withNginx(booted("")), want: "systemd n.service enabled /usr/sbin/nginx -g <redacted> | /etc/nginx/nginx.conf | listen=99@stream/server | 80@http/server | rewrite="},
+		{name: "a file system of its own", files: unit(map[string]string{"/etc/systemd/system/ssh.service.d/x.conf": "[Service]\nBindReadOnlyPaths=/etc/ssh/mgmt:/etc/ssh/sshd_config\n"}),
+			want: "systemd ssh.service enabled /usr/sbin/sshd -D | ?config | ?settings", why: []string{"config: ssh.service gives the program a file system of its own (BindReadOnlyPaths)"}},
+		{name: "a file in its own /tmp", files: map[string]string{
+			"/etc/systemd/system/t.service": "[Service]\nPrivateTmp=yes\nExecStart=/usr/sbin/sshd -D -f /tmp/x\n[Install]\nWantedBy=multi-user.target\n", wants + "t.service": "-> ../t.service", "/tmp/x": "Port 1\n"},
+			want: "systemd t.service enabled /usr/sbin/sshd -D -f /tmp/x | ?config | ?settings"},
 		{name: "a super-server that is not known", files: map[string]string{"/usr/bin/nc": programBytes("nc")},
 			procs: []fakeProc{{pid: 300, ppid: 1, comm: "nc", exe: "/usr/bin/nc", argv: []string{"nc", "-lk", "-p", "2222", "-e", "/usr/sbin/sshd", "-i"}}},
 			want:  "process nc enabled? running  | ?exe | ?args | ?config | ?settings"},
@@ -287,12 +306,32 @@ func TestInstancesThatChanged(t *testing.T) {
 		t.Errorf("a unit that was changed after the start: %s", got)
 	}
 
+	// nginx starts new workers when it reads its files again.
+	for worker, want := range map[int64]string{0: "?settings", 550: "?settings", 700: "listen=80"} {
+		procs := []fakeProc{{pid: 10, ppid: 1, start: 100, comm: "nginx", exe: "/usr/sbin/nginx", argv: []string{"nginx: master process /usr/sbin/nginx"}}}
+		if worker != 0 {
+			procs = append(procs, fakeProc{pid: 11, ppid: 10, start: worker, comm: "nginx", exe: "/usr/sbin/nginx", argv: []string{"nginx: worker process"}})
+		}
+		tr := fakeHost(t, withProcs(debianHost(nil), procs...), withNginx(booted("")))
+		touch(t, tr.dir+"/etc/nginx/nginx.conf", fakeBoot+600)
+		if got := instText(collectOK(t, tr, instReq("nginx", "listen")), "nginx"); !strings.Contains(got, want) {
+			t.Errorf("a worker of second %d: %s, want %s", worker, got, want)
+		}
+	}
+
 	// The program file was replaced, or removed.
 	files, p = host()
 	p.exe = "/usr/sbin/sshd (deleted)"
 	files["/usr/sbin/sshd (deleted)"] = programBytes("sshd older")
 	if got := instText(ask(t, files, p, func(string) {}), "sshd"); !strings.Contains(got, " replaced running") {
 		t.Errorf("a program file that is gone: %s", got)
+	}
+
+	files, p = host()
+	p.exe = "/usr/sbin/sshd (deleted)" // and nothing is known about the old one
+	delete(files, "/usr/sbin/sshd")
+	if got := instText(ask(t, files, p, func(string) {}), "sshd"); !strings.Contains(got, " replaced running") {
+		t.Errorf("a program that was removed: %s", got)
 	}
 
 	// The process sees another file under the same name.
@@ -330,6 +369,16 @@ func TestInstancesOfOtherManagers(t *testing.T) {
 		{name: "a script in /etc/init.d", procs: []fakeProc{init}, files: map[string]string{"/etc/init.d/ssh": script, "/etc/rc2.d/S02ssh": "-> ../init.d/ssh",
 			"/etc/default/ssh": "SSHD_OPTS='-f /etc/ssh/mgmt'\n", "/etc/inittab": "id:2:initdefault:\n"},
 			want: "sysv /etc/init.d/ssh enabled /usr/sbin/sshd -f /etc/ssh/mgmt | /etc/ssh/mgmt | passwordauthentication=yes | port=2222"},
+		{name: "two builds with the same options", procs: []fakeProc{init, {pid: 9, ppid: 1, comm: "sshd", exe: "/opt/ssh/sbin/sshd", argv: []string{"/opt/ssh/sbin/sshd", "-f", "/etc/ssh/mgmt"}}},
+			files: map[string]string{"/opt/ssh/sbin/sshd": programBytes("sshd of its own"), "/etc/inittab": "id:2:initdefault:\n",
+				"/etc/init.d/a": "#!/bin/sh\n/usr/sbin/sshd -f /etc/ssh/mgmt\n", "/etc/init.d/b": "#!/bin/sh\n/opt/ssh/sbin/sshd -f /etc/ssh/mgmt\n", "/etc/rc2.d/S01a": "-> ../init.d/a", "/etc/rc2.d/S01b": "-> ../init.d/b"},
+			want: "sysv /etc/init.d/a enabled /usr/sbin/sshd -f /etc/ssh/mgmt | /etc/ssh/mgmt | passwordauthentication=yes | port=2222\n" +
+				"sysv /etc/init.d/b enabled running /opt/ssh/sbin/sshd -f /etc/ssh/mgmt | /etc/ssh/mgmt | passwordauthentication=yes | port=2222"},
+		{name: "a loop that starts one after the other", procs: []fakeProc{init, {pid: 9, ppid: 1, comm: "sshd", exe: "/usr/sbin/sshd", argv: []string{"/usr/sbin/sshd"}}},
+			files: map[string]string{"/etc/inittab": "id:2:initdefault:\n", "/etc/rc2.d/S01a": "-> ../init.d/a",
+				"/etc/init.d/a": "#!/bin/sh\nfor i in $(cat /srv/list); do if [ \"$i\" = a ]; then /usr/sbin/sshd; else /usr/sbin/sshd -f /etc/ssh/mgmt; fi; done\n"},
+			want: "sysv /etc/init.d/a enabled running /usr/sbin/sshd | /etc/ssh/sshd_config | passwordauthentication=no | port=22\n" +
+				"sysv /etc/init.d/a enabled /usr/sbin/sshd -f /etc/ssh/mgmt | /etc/ssh/mgmt | passwordauthentication=yes | port=2222"},
 		{name: "a script that is not linked", procs: []fakeProc{init}, files: map[string]string{"/etc/init.d/ssh": script, "/etc/rc2.d/K02ssh": "-> ../init.d/ssh",
 			"/etc/inittab": "id:2:initdefault:\n"},
 			want: "sysv /etc/init.d/ssh /usr/sbin/sshd | /etc/ssh/sshd_config | passwordauthentication=no | port=22"},
@@ -536,9 +585,18 @@ func TestFactsAndASecondServer(t *testing.T) {
 			}
 		})
 	}
+	// With hidepid nothing can be said about any of them.
+	tr := fakeHost(t, withProcs(debianHost(nil), sshdOn(11, "", 22, "/usr/sbin/sshd", "-D")), cmds())
+	tr.fail["/proc"] = fs.ErrPermission
+	facts := collectOK(t, tr, reqs...)
+	for _, p := range []string{"nginx", "sshd", "product.nginx", "product.openssh", "proc.nginx", "proc.sshd", "ini./etc/samba/smb.conf"} {
+		if !facts.IsUnknown(p) {
+			t.Errorf("the processes cannot be listed, and %s is known", p)
+		}
+	}
 	// What an sshd has from its command line is not in the file.
-	tr := fakeHost(t, withProcs(debianHost(nil), sshdOn(11, "", 2222, "/usr/sbin/sshd", "-D", "-oPasswordAuthentication=yes", "-p", "2222")), cmds())
-	facts := collectOK(t, tr, sshdReq)
+	tr = fakeHost(t, withProcs(debianHost(nil), sshdOn(11, "", 2222, "/usr/sbin/sshd", "-D", "-oPasswordAuthentication=yes", "-p", "2222")), cmds())
+	facts = collectOK(t, tr, sshdReq)
 	if _, ok := facts.SSHD["passwordauthentication"]; ok || facts.SSHD["permitemptypasswords"] != "no" || facts.SSHD["port"] != "" {
 		t.Errorf("sshd = %v, unknown %v", facts.SSHD, facts.Unknown)
 	}
@@ -649,4 +707,40 @@ func TestInstancesOfUpstart(t *testing.T) {
 		{name: "a second job with a script", files: map[string]string{"/etc/init/remote.conf": "start on runlevel [2345]\nenv OPT=\"-f /etc/ssh/mgmt\"\nscript\n  exec /usr/sbin/sshd -D $OPT\nend script\n"},
 			procs: []fakeProc{init, plain}, want: "upstart /etc/init/remote.conf enabled /usr/sbin/sshd -D" + mgmt + "\nupstart /etc/init/ssh.conf enabled running /usr/sbin/sshd -D" + rest},
 	})
+}
+
+// The settings of an sshd come from its command line, its file with includes,
+// and Match blocks, which count for some connections.
+func TestSettingsOfAnSSHD(t *testing.T) {
+	for _, c := range []struct{ name, conf, args, want string }{
+		{"a Match block", "PasswordAuthentication no\nMatch User " + marker + "\n PasswordAuthentication yes\nMatch Address 10.0.0.0/8\n X11Forwarding yes\n", "",
+			"allowusers? | ciphers? | passwordauthentication=no | yes@match | port=22 | x11forwarding=no | yes@match"},
+		{"Match all is no condition", "PasswordAuthentication no\nMatch all\n PasswordAuthentication yes\n", "",
+			"allowusers? | ciphers? | passwordauthentication=yes | port=22 | x11forwarding=no"},
+		{"a change to a list", "Ciphers +aes256-cbc\n", "", "allowusers? | ciphers? | passwordauthentication=yes | port=22 | x11forwarding=no"},
+		{"a list", "Ciphers aes256-ctr\n", "", "allowusers? | ciphers=aes256-ctr | passwordauthentication=yes | port=22 | x11forwarding=no"},
+		{"the command line first", "Ciphers aes256-ctr\nPort 1\nPort 2\nAllowUsers a\n", "-p 7 -o Ciphers=aes128-ctr -oPasswordAuthentication=no",
+			"allowusers=a | ciphers=aes128-ctr | passwordauthentication=no | port=7 | x11forwarding=no"},
+		{"both add up", "AllowUsers a\nPort 1\n", "-p 7 -o AllowUsers=b", "allowusers? | ciphers? | passwordauthentication=yes | port=7 | x11forwarding=no"},
+		{"a port as an option", "Port 1\n", "-o Port=7", "allowusers? | ciphers? | passwordauthentication=yes | port? | x11forwarding=no"},
+	} {
+		tr := fakeHost(t, withProcs(debianHost(map[string]string{"/etc/ssh/sshd_config": c.conf, wants + "s.service": "-> ../s.service",
+			"/etc/systemd/system/s.service": "[Service]\nExecStart=/usr/sbin/sshd -D " + c.args + "\n"})), booted(""))
+		facts := collectOK(t, tr, instReq("sshd", "port", "ciphers", "passwordauthentication", "x11forwarding", "allowusers"))
+		i := facts.Instances["sshd"][0]
+		var got []string
+		for _, key := range []string{"allowusers", "ciphers", "passwordauthentication", "port", "x11forwarding"} {
+			if i.WhyUnknown(model.InstanceSetting(key)) != "" {
+				got = append(got, key+"?")
+			} else {
+				got = append(got, key+"="+settingText(i.Settings[key]))
+			}
+		}
+		if text := strings.Join(got, " | "); text != c.want {
+			t.Errorf("%s: %s, want %s", c.name, text, c.want)
+		}
+		if raw, _ := json.Marshal(facts); strings.Contains(string(raw), marker) {
+			t.Errorf("%s: the name of an account is in the facts", c.name)
+		}
+	}
 }

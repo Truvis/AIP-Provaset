@@ -129,6 +129,9 @@ func (c *collector) otherBuild(ctx context.Context, name, asked string) string {
 		}
 	}
 	if d.table == nil {
+		if c.live && !isNotExist(d.tableErr) {
+			return d.tableWhy
+		}
 		return ""
 	}
 	mine, _, why := d.processesOf(s, files)
