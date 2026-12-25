@@ -185,6 +185,24 @@ func (c *Content) current(ctx context.Context) (*activeSet, error) {
 	return c.active.Load(), nil
 }
 
+// Asking implements core.ActiveContent.
+func (c *Content) Asking(fact string) []string {
+	a := c.active.Load()
+	if a == nil {
+		return nil
+	}
+	var out []string
+	for _, d := range a.set.Detections {
+		if slices.ContainsFunc(d.Requires, func(r model.FactRequest) bool {
+			return slices.ContainsFunc(r.UnknownPaths(), func(path string) bool { return model.UnknownCovers(fact, path) || model.UnknownCovers(path, fact) })
+		}) {
+			out = append(out, d.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // ActiveDetection implements core.ActiveContent.
 func (c *Content) ActiveDetection(id string) *model.Detection {
 	if a := c.active.Load(); a != nil {
@@ -461,8 +479,14 @@ func (c *Content) status() core.ContentStatus {
 	default:
 		s.Loading = true
 	}
+	s.Info.DetectionsSkipped = []model.SkippedDetection{} // a list, also before the first pull
 	if a == nil {
 		return s
+	}
+	for _, r := range a.rows {
+		if r.Reviewed {
+			s.Reviewed++
+		}
 	}
 	s.Active, s.PulledAt, s.Refused = true, a.since, c.refused(a, now) != nil
 	s.Info = a.set.Info(now)

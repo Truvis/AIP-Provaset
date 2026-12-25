@@ -146,10 +146,24 @@ func sourceName(fact string) string {
 		return "Settings of the ssh server"
 	case "nginx":
 		return "Settings of nginx"
+	case "httpd":
+		return "Settings of Apache"
+	case "php":
+		return "Settings of PHP"
+	case "product":
+		return "Versions of programs"
+	case "file":
+		return "Files: owner and rights"
+	case "sysctl":
+		return "Settings of the kernel"
+	case "kernel":
+		return "Running kernel"
+	case "kmod":
+		return "Modules of the kernel"
 	case "http":
 		return "Name and version of the web server"
 	}
-	file, ok := strings.CutPrefix(fact, "kv.")
+	file, ok := settingsFile(fact)
 	if !ok {
 		if head, _, found := strings.Cut(fact, "."); found && head != fact {
 			if name := sourceName(head); name != head {
@@ -168,6 +182,16 @@ func sourceName(fact string) string {
 	return "Settings in " + core.Visible(file, 120)
 }
 
+// settingsFile is the file whose settings a fact has, if it is one of a file.
+func settingsFile(fact string) (file string, ok bool) {
+	kind, file, _ := strings.Cut(fact, ".")
+	switch kind {
+	case model.FactKV, model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
+		return file, strings.HasPrefix(file, "/")
+	}
+	return "", false
+}
+
 // sourceShort is the same for a narrow column.
 func sourceShort(fact string) string {
 	switch fact {
@@ -178,7 +202,7 @@ func sourceShort(fact string) string {
 	case "unit":
 		return "services"
 	}
-	if file, ok := strings.CutPrefix(fact, "kv."); ok {
+	if file, ok := settingsFile(fact); ok {
 		return core.Visible(path.Base(file), 40)
 	}
 	return core.Visible(fact, 40)
@@ -201,10 +225,20 @@ func sourceFrom(fact string, eco model.Ecosystem) (text string, mono bool) {
 		return "sshd -T", true
 	case "nginx":
 		return "nginx -T", true
+	case "httpd", "php":
+		return "its configuration files", false
+	case "product":
+		return "the programs themselves", false
+	case "sysctl":
+		return "/proc/sys", true
+	case "kernel":
+		return "uname -r", true
+	case "kmod":
+		return "/proc/modules", true
 	case "http":
 		return "header Server of one request", true
 	}
-	if file, ok := strings.CutPrefix(fact, "kv."); ok {
+	if file, ok := settingsFile(fact); ok {
 		return core.Visible(file, 200), true
 	}
 	return "", false
@@ -222,7 +256,7 @@ type SourceRow struct {
 func newSourceRow(x core.AccessSource, eco model.Ecosystem) SourceRow {
 	row := SourceRow{Name: sourceName(x.Fact), Result: Mark{Icon: "check"}}
 	row.From, row.Mono = sourceFrom(x.Fact, eco)
-	nouns := map[string][2]string{"pkg": {"package", "packages"}, "unit": {"service", "services"}, "listeners": {"port", "ports"}, "listening": {"port", "ports"}, "proc": {"program", "programs"}}
+	nouns := map[string][2]string{"pkg": {"package", "packages"}, "unit": {"service", "services"}, "listeners": {"port", "ports"}, "listening": {"port", "ports"}, "proc": {"program", "programs"}, "file": {"file", "files"}, "kmod": {"module", "modules"}}
 	noun, ok := nouns[x.Fact]
 	if !ok {
 		noun = [2]string{"setting", "settings"}

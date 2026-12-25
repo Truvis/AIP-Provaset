@@ -16,24 +16,24 @@ import (
 )
 
 const scanColumns = `s.id, s.kind, s.trigger, s.requested_by, s.schedule_id, s.state, s.strict, s.content_version, s.content_key_id, s.content_stale,
-	s.counts_json, s.by_version, s.new_exposed, s.new_kev, s.machines, s.machines_failed, s.machines_skipped, s.start_before, s.error, s.created_at, s.started_at, s.finished_at, s.ended_by,
+	s.counts_json, s.by_version, s.new_exposed, s.new_kev, s.scope_json, s.findings_opened, s.findings_closed, s.machines, s.machines_failed, s.machines_skipped, s.start_before, s.error, s.created_at, s.started_at, s.finished_at, s.ended_by,
 	EXISTS (SELECT 1 FROM scan_reports r WHERE r.scan_id = s.id)`
 
 func scanScan(row scanner) (core.Scan, error) {
 	var s core.Scan
 	return s, row.Scan(&s.ID, &s.Kind, &s.Trigger, fromJSON{&s.RequestedBy}, orEmpty{&s.ScheduleID}, &s.State, &s.Strict, &s.ContentVersion,
-		&s.ContentKeyID, &s.ContentStale, fromJSON{&s.Counts}, &s.ByVersion, &s.NewExposed, &s.NewKEV, &s.Machines, &s.MachinesFailed, &s.MachinesSkipped, at{&s.StartBefore}, &s.Error, at{&s.CreatedAt},
+		&s.ContentKeyID, &s.ContentStale, fromJSON{&s.Counts}, &s.ByVersion, &s.NewExposed, &s.NewKEV, fromJSON{&s.Scope}, &s.Opened, &s.Closed, &s.Machines, &s.MachinesFailed, &s.MachinesSkipped, at{&s.StartBefore}, &s.Error, at{&s.CreatedAt},
 		at{&s.StartedAt}, at{&s.FinishedAt}, fromJSON{&s.EndedBy}, &s.HasReport)
 }
 
 const targetColumns = `t.scan_id, t.position, t.machine_id, t.machine_name, t.target, t.state, t.error, t.error_kind, t.access_level, t.facts_json,
-	t.unknown_facts, t.unknown_json, t.lost_json, t.evaluated, t.failed, t.without_probe, t.evaluated_set, t.counts_json, t.by_version, t.new_json, t.alert, t.started_at, t.finished_at`
+	t.unknown_facts, t.unknown_json, t.lost_json, t.evaluated, t.failed, t.without_probe, t.evaluated_set, t.counts_json, t.by_version, t.new_json, t.opened, t.closed, t.os, t.before_json, t.alert, t.started_at, t.finished_at`
 
 func scanTarget(row scanner) (core.ScanTarget, error) {
 	var t core.ScanTarget
 	return t, row.Scan(&t.ScanID, &t.Position, orEmpty{&t.Machine.ID}, &t.Machine.Name, &t.Target, &t.State, &t.Error,
 		&t.ErrorKind, &t.Access, names{&t.Facts}, &t.UnknownFacts, names{&t.Unknown}, names{&t.Lost}, &t.Evaluated, &t.Failed, &t.WithoutProbe,
-		orEmpty{&t.EvaluatedSet}, fromJSON{&t.Counts}, &t.ByVersion, fromJSON{&t.New}, &t.Alert, at{&t.StartedAt}, at{&t.FinishedAt})
+		orEmpty{&t.EvaluatedSet}, fromJSON{&t.Counts}, &t.ByVersion, fromJSON{&t.New}, &t.Opened, &t.Closed, &t.OS, fromJSON{&t.Before}, &t.Alert, at{&t.StartedAt}, at{&t.FinishedAt})
 }
 
 func (t *tx) Scan(ctx context.Context, id string) (core.Scan, error) {
@@ -144,10 +144,10 @@ func (t *tx) InsertScan(ctx context.Context, s core.Scan, targets []core.ScanTar
 		s.Kind = core.KindScan
 	}
 	if _, err := t.exec(ctx, `INSERT INTO scans (id, kind, trigger, requested_by, schedule_id, state, strict, content_version, content_key_id, content_stale,
-			counts_json, by_version, new_exposed, new_kev, machines, machines_failed, machines_skipped, start_before, error, created_at, started_at, finished_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			counts_json, by_version, new_exposed, new_kev, scope_json, findings_opened, findings_closed, machines, machines_failed, machines_skipped, start_before, error, created_at, started_at, finished_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.ID, string(s.Kind), string(s.Trigger), actor(s.RequestedBy), null(s.ScheduleID), string(s.State), s.Strict, s.ContentVersion, s.ContentKeyID, s.ContentStale,
-		asJSON{s.Counts}, s.ByVersion, s.NewExposed, s.NewKEV, len(targets), s.MachinesFailed, s.MachinesSkipped, ms(s.StartBefore), s.Error, ms(s.CreatedAt), ms(s.StartedAt), ms(s.FinishedAt)); err != nil {
+		asJSON{s.Counts}, s.ByVersion, s.NewExposed, s.NewKEV, asJSON{s.Scope}, s.Opened, s.Closed, len(targets), s.MachinesFailed, s.MachinesSkipped, ms(s.StartBefore), s.Error, ms(s.CreatedAt), ms(s.StartedAt), ms(s.FinishedAt)); err != nil {
 		return err
 	}
 	into := rows{insert: "INSERT INTO scan_targets (scan_id, position, machine_id, machine_name, target, kind, " + targetValues + ")", width: 6 + targetValueCount}
@@ -163,19 +163,19 @@ func (t *tx) InsertScan(ctx context.Context, s core.Scan, targets []core.ScanTar
 
 // targetValues are the columns of a target that change while it runs.
 const targetValues = `state, mark, error, error_kind, access_level, facts_json, unknown_facts, unknown_json, lost_json, evaluated, failed, without_probe, evaluated_set,
-	counts_json, by_version, new_json, alert, started_at, finished_at`
-const targetValueCount = 19
+	counts_json, by_version, new_json, opened, closed, os, before_json, alert, started_at, finished_at`
+const targetValueCount = 23
 
 func valuesOf(x core.ScanTarget) []any {
 	return []any{string(x.State), string(x.Mark()), x.Error, string(x.ErrorKind), string(x.Access), asJSON{notNil(x.Facts)}, x.UnknownFacts, asJSON{notNil(x.Unknown)}, asJSON{notNil(x.Lost)},
-		x.Evaluated, x.Failed, x.WithoutProbe, null(x.EvaluatedSet), asJSON{x.Counts}, x.ByVersion, asJSON{x.New}, string(x.Alert), ms(x.StartedAt), ms(x.FinishedAt)}
+		x.Evaluated, x.Failed, x.WithoutProbe, null(x.EvaluatedSet), asJSON{x.Counts}, x.ByVersion, asJSON{x.New}, x.Opened, x.Closed, x.OS, asJSON{x.Before}, string(x.Alert), ms(x.StartedAt), ms(x.FinishedAt)}
 }
 
 func (t *tx) UpdateScan(ctx context.Context, s core.Scan) error {
 	return t.change(ctx, "scan", `UPDATE scans SET state = ?, strict = ?, content_version = ?, content_key_id = ?, content_stale = ?, counts_json = ?,
-			by_version = ?, new_exposed = ?, new_kev = ?, machines_failed = ?, machines_skipped = ?, error = ?, started_at = ?, finished_at = ?, ended_by = ? WHERE id = ?`,
+			by_version = ?, new_exposed = ?, new_kev = ?, findings_opened = ?, findings_closed = ?, machines_failed = ?, machines_skipped = ?, error = ?, started_at = ?, finished_at = ?, ended_by = ? WHERE id = ?`,
 		string(s.State), s.Strict, s.ContentVersion, s.ContentKeyID, s.ContentStale, asJSON{s.Counts},
-		s.ByVersion, s.NewExposed, s.NewKEV, s.MachinesFailed, s.MachinesSkipped, s.Error, ms(s.StartedAt), ms(s.FinishedAt), actor(s.EndedBy), s.ID)
+		s.ByVersion, s.NewExposed, s.NewKEV, s.Opened, s.Closed, s.MachinesFailed, s.MachinesSkipped, s.Error, ms(s.StartedAt), ms(s.FinishedAt), actor(s.EndedBy), s.ID)
 }
 
 func (t *tx) ClaimScanTarget(ctx context.Context, when time.Time) (core.ScanTarget, bool, error) {

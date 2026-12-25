@@ -74,14 +74,14 @@ const machineFrom = "machines m LEFT JOIN credentials c ON c.id = m.credential_i
 const machineColumns = `m.id, m.name, m.kind, m.target, m.credential_id, c.name,
 	(SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)),
 	m.enabled, m.notes, m.importance, m.internet, m.owner, m.host_key, m.access_checked_at,
-	m.access_level, m.error_kind, m.facts_json, m.unknown_json, m.lost_json, m.access_since,
+	m.access_level, m.error_kind, m.facts_json, m.unknown_json, m.lost_json, m.access_since, m.read_until,
 	m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at, m.disabled_at, m.removed_at`
 
 func scanMachine(row scanner) (core.Machine, error) {
 	var m core.Machine
 	err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Target, orEmpty{&m.CredentialID}, orEmpty{&m.CredentialName},
 		fromJSON{&m.Tags}, &m.Enabled, &m.Notes, &m.Importance, &m.Internet, &m.Owner, &m.HostKey, at{&m.AccessCheckedAt},
-		&m.Access.Level, &m.Access.ErrorKind, names{&m.Access.Facts}, names{&m.Access.Unknown}, names{&m.Access.Lost}, at{&m.Access.Since},
+		&m.Access.Level, &m.Access.ErrorKind, names{&m.Access.Facts}, names{&m.Access.Unknown}, names{&m.Access.Lost}, at{&m.Access.Since}, at{&m.Access.ReadUntil},
 		at{&m.LastScanAt}, at{&m.LastGoodScanAt}, &m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt}, at{&m.DisabledAt}, at{&m.RemovedAt})
 	return m, err
 }
@@ -253,9 +253,9 @@ const troubleOf = `CASE
 	WHEN m.host_key = 'changed' THEN 'host_key_changed'
 	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.credential_id IS NULL THEN 'not_set_up'
 	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.host_key != 'approved' THEN 'host_key_waits'
-	WHEN m.last_good_scan_at = 0 AND m.access_checked_at = 0 THEN 'not_set_up'
-	WHEN m.last_good_scan_at = 0 AND m.last_error = '' THEN 'never_scanned'
-	WHEN m.last_error = '' THEN ''
+	WHEN m.last_good_scan_at = 0 AND m.access_checked_at = 0 AND m.last_error = '' AND m.access_level != 'none' THEN 'not_set_up'
+	WHEN m.last_good_scan_at = 0 AND m.access_level != 'none' AND (m.last_error = '' OR m.access_level != '') THEN 'never_scanned'
+	WHEN m.last_error = '' AND m.access_level != 'none' THEN ''
 	WHEN m.error_kind = 'host_key' THEN 'host_key_waits'
 	WHEN m.error_kind = 'unreachable' THEN CASE WHEN instr(m.last_error, 'refused') > 0 THEN 'refused' ELSE 'no_answer' END
 	WHEN m.error_kind IN ('login', 'timeout', 'platform', 'no_facts') THEN m.error_kind
@@ -469,12 +469,12 @@ func (t *tx) SetAccessResult(ctx context.Context, machineID string, r core.Acces
 }
 
 func (t *tx) SetAccess(ctx context.Context, machineID string, s core.AccessState) error {
-	return t.change(ctx, "machine", "UPDATE machines SET access_level = ?, error_kind = ?, facts_json = ?, unknown_json = ?, lost_json = ?, access_since = ? WHERE id = ? AND removed_at = 0",
-		string(s.Level), string(s.ErrorKind), asJSON{notNil(s.Facts)}, asJSON{notNil(s.Unknown)}, asJSON{notNil(s.Lost)}, ms(s.Since), machineID)
+	return t.change(ctx, "machine", "UPDATE machines SET access_level = ?, error_kind = ?, facts_json = ?, unknown_json = ?, lost_json = ?, access_since = ?, read_until = ? WHERE id = ? AND removed_at = 0",
+		string(s.Level), string(s.ErrorKind), asJSON{notNil(s.Facts)}, asJSON{notNil(s.Unknown)}, asJSON{notNil(s.Lost)}, ms(s.Since), ms(s.ReadUntil), machineID)
 }
 
 func (t *tx) AcknowledgeAccess(ctx context.Context, machineID string, when time.Time) error {
-	return t.change(ctx, "machine", "UPDATE machines SET lost_json = '[]', access_since = ? WHERE id = ? AND removed_at = 0", ms(when), machineID)
+	return t.change(ctx, "machine", "UPDATE machines SET lost_json = '[]', access_since = ?, read_until = 0 WHERE id = ? AND removed_at = 0", ms(when), machineID)
 }
 
 func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
@@ -500,16 +500,29 @@ func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
 	type lists struct {
 		unknown, lost []string
 		since         time.Time
+		os            string
 	}
 	rows, err := all(ctx, t, func(row scanner) (l lists, err error) {
-		return l, row.Scan(names{&l.unknown}, names{&l.lost}, at{&l.since})
+		return l, row.Scan(names{&l.unknown}, names{&l.lost}, at{&l.since}, &l.os)
 	},
-		"SELECT unknown_json, lost_json, access_since FROM machines WHERE enabled = 1 AND removed_at = 0 AND access_level = 'reduced'")
+		"SELECT unknown_json, lost_json, access_since, os FROM machines WHERE enabled = 1 AND removed_at = 0 AND access_level = 'reduced'")
 	if err != nil {
 		return o, err
 	}
 	never := map[string]*core.AccessGroup{}
+	systems := func(g *core.AccessGroup, os string) {
+		i := slices.IndexFunc(g.Systems, func(c core.SystemCount) bool { return c.OS == os })
+		if i < 0 {
+			i, g.Systems = len(g.Systems), append(g.Systems, core.SystemCount{OS: os})
+		}
+		g.Systems[i].Machines++
+	}
 	for _, l := range rows {
+		for i := range o.Groups {
+			if g := &o.Groups[i]; g.Fact != "" && slices.Contains(l.lost, g.Fact) {
+				systems(g, l.os)
+			}
+		}
 		for _, fact := range l.unknown {
 			if slices.Contains(l.lost, fact) {
 				continue
@@ -522,6 +535,7 @@ func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
 			if g.Machines++; l.since.After(g.Since) {
 				g.Since = l.since
 			}
+			systems(g, l.os)
 		}
 	}
 	for _, g := range never {
@@ -530,6 +544,11 @@ func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
 	slices.SortFunc(o.Unreadable, func(a, b core.AccessGroup) int {
 		return cmp.Or(cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Fact, b.Fact))
 	})
+	for _, groups := range [][]core.AccessGroup{o.Groups, o.Unreadable} {
+		for _, g := range groups {
+			slices.SortFunc(g.Systems, func(a, b core.SystemCount) int { return cmp.Or(b.Machines-a.Machines, strings.Compare(a.OS, b.OS)) })
+		}
+	}
 	o.Unreadable = o.Unreadable[:min(len(o.Unreadable), core.MaxUnreadable)]
 	return o, nil
 }

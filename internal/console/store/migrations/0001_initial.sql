@@ -101,6 +101,7 @@ CREATE TABLE machines (
     unknown_json      TEXT NOT NULL DEFAULT '[]',      -- names of facts that it could not read
     lost_json         TEXT NOT NULL DEFAULT '[]',      -- those that could be read before
     access_since      INTEGER NOT NULL DEFAULT 0,
+    read_until        INTEGER NOT NULL DEFAULT 0,        -- the last good scan that could read what is lost now
     last_scan_at      INTEGER NOT NULL DEFAULT 0,
     last_good_scan_at INTEGER NOT NULL DEFAULT 0,
     last_error        TEXT NOT NULL DEFAULT '',
@@ -173,6 +174,7 @@ CREATE TABLE scans (
     kind            TEXT NOT NULL CHECK (kind IN ('scan', 'access')),
     trigger         TEXT NOT NULL CHECK (trigger IN ('manual', 'schedule', 'api')),
     requested_by    TEXT NOT NULL,
+    scope_json      TEXT NOT NULL DEFAULT '{}',        -- core.ScanScope, what somebody asked for
     schedule_id     TEXT REFERENCES schedules(id) ON DELETE SET NULL,
     state           TEXT NOT NULL CHECK (state IN ('queued', 'running', 'completed', 'completed_with_errors', 'failed', 'cancelled', 'interrupted')),
     strict          INTEGER NOT NULL DEFAULT 0,
@@ -183,6 +185,8 @@ CREATE TABLE scans (
     by_version      INTEGER NOT NULL DEFAULT 0,        -- of the exposed ones
     new_exposed     INTEGER NOT NULL DEFAULT 0,
     new_kev         INTEGER NOT NULL DEFAULT 0,
+    findings_opened INTEGER NOT NULL DEFAULT 0,        -- those of its machines together
+    findings_closed INTEGER NOT NULL DEFAULT 0,
     machines        INTEGER NOT NULL,
     machines_failed INTEGER NOT NULL DEFAULT 0,
     machines_skipped INTEGER NOT NULL DEFAULT 0,
@@ -231,6 +235,10 @@ CREATE TABLE scan_targets (
     counts_json   TEXT NOT NULL DEFAULT '{}',
     by_version    INTEGER NOT NULL DEFAULT 0,
     new_json      TEXT NOT NULL DEFAULT '{}',          -- core.NewFindings, for the notice at the end of the scan
+    opened        INTEGER NOT NULL DEFAULT 0,          -- findings that this scan opened, or opened again
+    closed        INTEGER NOT NULL DEFAULT 0,
+    os            TEXT NOT NULL DEFAULT '',            -- as in machines, at that time
+    before_json   TEXT NOT NULL DEFAULT 'null',        -- core.AccessBefore, for an access check
     alert         TEXT NOT NULL DEFAULT '',            -- core.NoticeKind
     started_at    INTEGER NOT NULL DEFAULT 0,
     finished_at   INTEGER NOT NULL DEFAULT 0,
@@ -703,6 +711,7 @@ CREATE TABLE discoveries (
     total        INTEGER NOT NULL DEFAULT 0,
     done         INTEGER NOT NULL DEFAULT 0,
     found        INTEGER NOT NULL DEFAULT 0,
+    new_hosts    INTEGER NOT NULL DEFAULT 0,           -- those that were not in the inventory then
     created_at   INTEGER NOT NULL,
     started_at   INTEGER NOT NULL DEFAULT 0,
     finished_at  INTEGER NOT NULL DEFAULT 0

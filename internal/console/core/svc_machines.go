@@ -25,6 +25,8 @@ type MachineOptions struct {
 	Network Addresses
 	// Mounts are the offline mounts of the configuration.
 	Mounts []MachineMount
+	// Content says which detections ask for a fact. It may be nil.
+	Content ActiveContent
 	// Limits is what the configuration says about the way to the machines.
 	Limits MachineLimits
 	// Imported is called after an import, so that somebody fetches the host
@@ -578,7 +580,18 @@ func (s *MachineService) Access(ctx context.Context, p Principal) (AccessOvervie
 	if err := p.Require(RoleViewer); err != nil {
 		return AccessOverview{}, err
 	}
-	return query(ctx, s.Store, func(ctx context.Context, r Reader) (AccessOverview, error) { return r.AccessOverview(ctx) })
+	o, err := query(ctx, s.Store, func(ctx context.Context, r Reader) (AccessOverview, error) { return r.AccessOverview(ctx) })
+	if err != nil || s.Content == nil {
+		return o, err
+	}
+	for _, groups := range [][]AccessGroup{o.Groups, o.Unreadable} {
+		for i := range groups {
+			if fact := groups[i].Fact; fact != "" {
+				groups[i].Detections = s.Content.Asking(fact)
+			}
+		}
+	}
+	return o, nil
 }
 
 func (s *MachineService) CheckAccessMany(ctx context.Context, p Principal, sel MachineSelection) (Scan, error) {

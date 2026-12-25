@@ -66,6 +66,21 @@ type AccessState struct {
 	// Since is when the level, the error kind or the lost facts became what
 	// they are.
 	Since time.Time `json:"since,omitzero"`
+	// ReadUntil is the last good scan that could read what is lost now. Zero
+	// while nothing is lost.
+	ReadUntil time.Time `json:"read_until,omitzero"`
+}
+
+// After remembers when the machine could be read as before. m is the machine
+// as it was before the scan that made the change.
+func (s AccessState) After(m Machine, c AccessChange) AccessState {
+	switch {
+	case len(s.Lost) == 0:
+		s.ReadUntil = time.Time{}
+	case len(c.Lost) > 0 || s.ReadUntil.IsZero():
+		s.ReadUntil = m.LastGoodScanAt
+	}
+	return s
 }
 
 // AccessRead is what one scan learned about the access.
@@ -121,6 +136,7 @@ func (r AccessResult) Read() AccessRead {
 // access of the machine. A single check and one of many machines both use it.
 func RecordAccess(ctx context.Context, tx Tx, m Machine, r AccessResult) (AccessState, AccessChange, error) {
 	state, change := NextAccess(m.Access, r.Read(), r.CheckedAt)
+	state = state.After(m, change)
 	if err := tx.SetAccessResult(ctx, m.ID, r); err != nil {
 		return state, change, err
 	}

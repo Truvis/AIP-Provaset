@@ -66,7 +66,9 @@ func readFindingQuery(q url.Values) (findingQuery, error) {
 	if out.sort != "" && !slices.Contains(core.FindingSorts(), out.sort) {
 		return out, core.Invalidf("sort", "Findings cannot be sorted by %q.", core.Visible(string(out.sort), 40))
 	}
-	out.order = core.Order(q.Get("order") == "desc")
+	if out.order, err = orderOf(q); err != nil {
+		return out, err
+	}
 	if out.group = q.Get("group"); !contains([]string{"", byDetection, byMachine, byUpdate, byNothing}, out.group) {
 		return out, core.Invalidf("group", "Findings cannot be grouped by %q.", core.Visible(out.group, 40))
 	}
@@ -77,6 +79,18 @@ func readFindingQuery(q url.Values) (findingQuery, error) {
 		out.columns = append(out.columns, c)
 	}
 	return out, nil
+}
+
+// orderOf reads the direction of a list. A mistyped one is an error, as every
+// other part of a query.
+func orderOf(q url.Values) (core.Order, error) {
+	switch q.Get("order") {
+	case "", "asc":
+		return core.Ascending, nil
+	case "desc":
+		return core.Descending, nil
+	}
+	return core.Ascending, core.Invalidf("order", "The order is asc or desc.")
 }
 
 // href is the address of the list with other values.
@@ -429,8 +443,12 @@ func (v *findingView) flat(ctx context.Context, order core.FindingSort, desc cor
 	for _, f := range list.Items {
 		v.page.Rows = append(v.page.Rows, v.row(f, false))
 	}
-	v.page.What = map[core.FindingSort]string{core.SortFindingUrgency: "The most urgent first", core.SortFindingPriority: "The highest priority first", core.SortFindingDue: "Earliest due date first",
-		core.SortFindingFirstSeen: "By the day they were first seen", core.SortFindingLastSeen: "By the last check", core.SortFindingClosed: "By the day they were closed", core.SortFindingDetection: "By detection", core.SortFindingMachine: "By machine"}[order]
+	words := map[core.FindingSort][2]string{core.SortFindingUrgency: {"The least urgent first", "The most urgent first"}, core.SortFindingPriority: {"The lowest priority first", "The highest priority first"},
+		core.SortFindingDue: {"Earliest due date first", "Latest due date first"}, core.SortFindingFirstSeen: {"The oldest first", "The newest first"}, core.SortFindingLastSeen: {"The last checks last", "The last checks first"},
+		core.SortFindingClosed: {"By the day they were closed", "The last closed first"}, core.SortFindingDetection: {"By detection", "By detection, backwards"}, core.SortFindingMachine: {"By machine", "By machine, backwards"}}[order]
+	if v.page.What = words[0]; desc == core.Descending {
+		v.page.What = words[1]
+	}
 	v.page.Pager = newPager(v.r, len(list.Items), list.Next, v.ofAll("finding", "findings"))
 	return nil
 }

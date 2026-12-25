@@ -3414,6 +3414,9 @@ components:
         since:
           type: string
           format: date-time
+        read_until:
+          type: string
+          format: date-time
     Actor:
       type: object
       required:

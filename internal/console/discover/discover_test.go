@@ -248,7 +248,7 @@ func TestSearch(t *testing.T) {
 	})
 	b.work(t)
 	d := b.wait(t, b.start(t, "127.77.1.0/28", port, web).ID, ended)
-	if d.State != core.DiscoveryCompleted || d.Total != 13 || d.Done != 13 || d.Found != 4 || d.StartedAt.IsZero() || d.FinishedAt.IsZero() {
+	if d.State != core.DiscoveryCompleted || d.Total != 13 || d.Done != 13 || d.Found != 4 || d.New != 1 || d.StartedAt.IsZero() || d.FinishedAt.IsZero() {
 		t.Errorf("%+v", d)
 	}
 	hosts, err := b.Hosts(ctx, operator, d.ID, core.Page{})

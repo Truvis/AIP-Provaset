@@ -213,10 +213,13 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 		return Scan{}, Conflictf("There is no machine to scan. No machine that is switched on was named or has one of the tags.")
 	}
 	scan := Scan{ID: NewID(), Kind: in.Kind, Trigger: in.Trigger, RequestedBy: p.Actor(), ScheduleID: in.ScheduleID, State: ScanQueued, Strict: in.Strict,
-		Machines: len(machines), StartBefore: in.StartBefore, CreatedAt: now}
+		Scope: ScopeOf(in, machines), Machines: len(machines), StartBefore: in.StartBefore, CreatedAt: now}
 	targets := make([]ScanTarget, len(machines))
 	for i, m := range machines {
-		targets[i] = ScanTarget{ScanID: scan.ID, Position: i, Machine: m.Ref(), Target: m.Target, State: TargetQueued}
+		targets[i] = ScanTarget{ScanID: scan.ID, Position: i, Machine: m.Ref(), Target: m.Target, State: TargetQueued, OS: m.OS}
+		if in.Kind == KindAccess {
+			targets[i].Before = m.Before()
+		}
 	}
 	if err := tx.InsertScan(ctx, scan, targets); err != nil {
 		return Scan{}, err

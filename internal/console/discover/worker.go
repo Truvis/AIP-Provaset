@@ -201,6 +201,9 @@ func (s *Service) connect(ctx context.Context, d *core.Discovery) (err error) {
 			d.Done++
 			if host != nil {
 				d.Found++
+				if host.Machine == nil {
+					d.New++
+				}
 				found = append(found, *host)
 			}
 		})

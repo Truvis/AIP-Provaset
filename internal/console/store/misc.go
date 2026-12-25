@@ -11,11 +11,11 @@ import (
 	"provaset/internal/console/core"
 )
 
-const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, created_at, started_at, finished_at"
+const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, new_hosts, created_at, started_at, finished_at"
 
 func scanDiscovery(row scanner) (core.Discovery, error) {
 	var d core.Discovery
-	return d, row.Scan(&d.ID, &d.Network, fromJSON{&d.Ports}, &d.State, &d.Error, fromJSON{&d.RequestedBy}, &d.Total, &d.Done, &d.Found,
+	return d, row.Scan(&d.ID, &d.Network, fromJSON{&d.Ports}, &d.State, &d.Error, fromJSON{&d.RequestedBy}, &d.Total, &d.Done, &d.Found, &d.New,
 		at{&d.CreatedAt}, at{&d.StartedAt}, at{&d.FinishedAt})
 }
 
@@ -50,8 +50,8 @@ func (t *tx) DiscoveredHosts(ctx context.Context, discoveryID string, page core.
 }
 
 func (t *tx) InsertDiscovery(ctx context.Context, d core.Discovery) error {
-	_, err := t.exec(ctx, "INSERT INTO discoveries ("+discoveryColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		d.ID, d.Network, asJSON{ports(d.Ports)}, string(d.State), d.Error, actor(d.RequestedBy), d.Total, d.Done, d.Found,
+	_, err := t.exec(ctx, "INSERT INTO discoveries ("+discoveryColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		d.ID, d.Network, asJSON{ports(d.Ports)}, string(d.State), d.Error, actor(d.RequestedBy), d.Total, d.Done, d.Found, d.New,
 		ms(d.CreatedAt), ms(d.StartedAt), ms(d.FinishedAt))
 	return err
 }
@@ -64,8 +64,8 @@ func ports(p []int) []int {
 }
 
 func (t *tx) UpdateDiscovery(ctx context.Context, d core.Discovery) error {
-	return t.change(ctx, "discovery run", "UPDATE discoveries SET state = ?, error = ?, total = ?, done = ?, found = ?, started_at = ?, finished_at = ? WHERE id = ?",
-		string(d.State), d.Error, d.Total, d.Done, d.Found, ms(d.StartedAt), ms(d.FinishedAt), d.ID)
+	return t.change(ctx, "discovery run", "UPDATE discoveries SET state = ?, error = ?, total = ?, done = ?, found = ?, new_hosts = ?, started_at = ?, finished_at = ? WHERE id = ?",
+		string(d.State), d.Error, d.Total, d.Done, d.Found, d.New, ms(d.StartedAt), ms(d.FinishedAt), d.ID)
 }
 
 func (t *tx) AddDiscoveredHosts(ctx context.Context, hosts []core.DiscoveredHost) error {

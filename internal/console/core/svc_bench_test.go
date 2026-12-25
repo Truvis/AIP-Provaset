@@ -224,11 +224,13 @@ type benchContent struct {
 	core.UnimplementedContent
 	status core.ContentStatus
 	dets   map[string]*model.Detection
+	asking map[string][]string
 }
 
 func (c *benchContent) Status(context.Context, core.Principal) (core.ContentStatus, error) {
 	return c.status, nil
 }
+func (c *benchContent) Asking(fact string) []string                { return c.asking[fact] }
 func (c *benchContent) ActiveDetection(id string) *model.Detection { return c.dets[id] }
 
 type benchNotifier struct {

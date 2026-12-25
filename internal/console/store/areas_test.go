@@ -447,6 +447,7 @@ func TestScans(t *testing.T) {
 
 	first.State, first.Strict, first.ContentVersion, first.ContentKeyID, first.ContentStale = core.ScanCompletedWithErrors, true, 42, "key-1", true
 	first.ByVersion, first.NewExposed, first.NewKEV, first.EndedBy = 1, 2, 3, anna
+	first.Opened, first.Closed = 5, 6
 	first.Counts, first.MachinesFailed, first.StartedAt, first.FinishedAt = model.Counts{Exposed: 3}, 1, now, now.Add(time.Hour)
 	report := bytes.Repeat([]byte(`{"a":1}`), 1000)
 	update(t, s, func(tx core.Tx) error {
@@ -1414,7 +1415,7 @@ func TestDiscoveries(t *testing.T) {
 	m := addMachine(t, s, "web-01")
 	d := core.Discovery{ID: "d", Network: "10.0.0.0/24", Ports: []int{22, 443}, State: core.DiscoveryQueued, RequestedBy: anna, Total: 256, CreatedAt: now}
 	update(t, s, func(tx core.Tx) error { return tx.InsertDiscovery(ctx, d) })
-	d.State, d.StartedAt, d.Done, d.Found = core.DiscoveryRunning, now, 10, 2
+	d.State, d.StartedAt, d.Done, d.Found, d.New = core.DiscoveryRunning, now, 10, 2, 1
 	ref := m.Ref()
 	hosts := []core.DiscoveredHost{
 		{DiscoveryID: "d", Address: "10.0.0.10", OpenPorts: []int{22}, SeenAt: now},

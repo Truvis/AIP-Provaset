@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -116,7 +117,9 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 				return false, err
 			}
 		}
+		t.OS = cmp.Or(osOf(out.report), t.OS)
 		state, change = core.NextAccess(m.Access, core.ReadOf(&out.report, t.ErrorKind), now)
+		state = state.After(m, change)
 		if err := tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, Error: t.Error, OS: osOf(out.report), Access: state}); err != nil {
 			return false, err
 		}
@@ -159,6 +162,17 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	if t.New, err = news(ctx, tx, m.ID, changes); err != nil {
 		return err
 	}
+	for _, c := range changes {
+		if n := len(c.Events); n > 0 {
+			was := c.Events[0].Before != nil && c.Events[0].Before.State == core.FindingOpen
+			switch is := c.Finding.State == core.FindingOpen; {
+			case is && !was:
+				t.Opened++
+			case was && !is:
+				t.Closed++
+			}
+		}
+	}
 	if opened, retired := byContent(changes); opened+retired > 0 {
 		if err := tx.CountContentEffect(ctx, r.content.version, opened, retired); err != nil {
 			return err
@@ -177,6 +191,8 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	s.ByVersion += t.ByVersion
 	s.NewExposed += t.New.Exposed
 	s.NewKEV += t.New.KEV
+	s.Opened += t.Opened
+	s.Closed += t.Closed
 	// One machine can have been scanned after the content ran out, and the
 	// ones before it not.
 	s.Strict, s.ContentStale = s.Strict || out.strict, s.ContentStale || out.stale

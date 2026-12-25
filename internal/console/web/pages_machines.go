@@ -46,7 +46,9 @@ func readMachineQuery(q url.Values) (machineQuery, error) {
 		return out, core.Invalidf("sort", "Machines cannot be sorted by %q.", core.Visible(string(out.sort), 40))
 	}
 	out.sort = cmp.Or(out.sort, core.SortMachineName)
-	out.order = core.Order(q.Get("order") == "desc")
+	if out.order, err = orderOf(q); err != nil {
+		return out, err
+	}
 	if out.group = cmp.Or(q.Get("group"), groupNone); !contains([]string{groupNone, groupOwner, groupTag, groupOS}, out.group) {
 		return out, core.Invalidf("group", "Machines cannot be grouped by %q.", core.Visible(out.group, 40))
 	}

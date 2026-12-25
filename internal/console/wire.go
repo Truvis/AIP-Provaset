@@ -121,7 +121,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 		mounts[i] = core.MachineMount{Name: m.Name, Path: m.Path}
 	}
 	p.services.Machines = core.NewMachineService(core.MachineOptions{
-		Store: c.store, Engine: p.engine, Network: dialer, Mounts: mounts, Imported: fetcher.Wake, Now: c.opts.Now,
+		Store: c.store, Engine: p.engine, Network: dialer, Mounts: mounts, Imported: fetcher.Wake, Content: set, Now: c.opts.Now,
 		Limits: core.MachineLimits{Networks: prefixes(c.cfg.Network.Allowed), Sources: ownAddresses(), AtOnce: c.cfg.Scan.MachinesAtOnce},
 	})
 	p.services.Scans = core.NewScanService(c.store, p.engine, c.opts.Now)

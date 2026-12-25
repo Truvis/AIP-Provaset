@@ -206,6 +206,9 @@ func whatHappened(now time.Time, x core.MachineIssue) string {
 	case core.TroubleKeyChanged:
 		return "The host key changed. The login was refused."
 	case core.TroubleKeyWaits:
+		if x.Step != "" && x.Step != core.StepHostKey {
+			return "A person has decided about its host key. The next scan tries the login again."
+		}
 		return since("Its host key waits for approval")
 	case core.TroubleNotSetUp:
 		if x.Since.IsZero() {

@@ -150,6 +150,9 @@ func TestScanEnds(t *testing.T) {
 	if s.State != core.ScanCompletedWithErrors || s.Machines != 3 || s.MachinesFailed != 1 || s.Counts.Exposed != 1 || s.NewExposed != 1 || s.NewKEV != 1 || !s.HasReport || s.StartedAt.IsZero() || s.FinishedAt.IsZero() {
 		t.Errorf("the scan: %+v", s)
 	}
+	if s.Opened != 2 || s.Closed != 0 || s.Scope.All || s.Scope.Machine != "bad" {
+		t.Errorf("what it was, and what it changed: %+v", s)
+	}
 	ts := b.targets(s.ID) // in the order of the names: bad, good, half
 	if x := ts[0]; x.State != core.TargetFailed || x.ErrorKind != core.ErrorTimeout || x.Error != "not finished within 5s: reading" || x.Access != core.AccessNone {
 		t.Errorf("bad: %+v", x)
@@ -159,6 +162,9 @@ func TestScanEnds(t *testing.T) {
 	}
 	if x := ts[2]; x.Access != core.AccessReduced || !slices.Equal(x.Unknown, []string{"sshd"}) || x.UnknownFacts != 1 || len(x.Lost) != 0 {
 		t.Errorf("half: %+v", x)
+	}
+	if x := ts[1]; x.Opened != 2 || x.Closed != 0 || x.OS != "Debian GNU/Linux 12" || x.Before != nil {
+		t.Errorf("good: %+v", x)
 	}
 	if m := b.read(good); m.OS != "Debian GNU/Linux 12" || m.LastError != "" || m.LastGoodScanAt.IsZero() {
 		t.Errorf("good: %+v", m)
@@ -180,6 +186,15 @@ func TestScanEnds(t *testing.T) {
 	}
 	if s = b.scan(good); s.State != core.ScanCompleted || s.NewExposed != 0 {
 		t.Errorf("only a good machine, again: %+v", s)
+	}
+	b.host(good, finds(result("CVE-3", model.VerdictExposed), result("CVE-1", model.VerdictNotAffected)))
+	if s = b.scan(good); s.Opened != 1 || s.Closed != 2 {
+		t.Errorf("two findings go and one comes: %+v", s)
+	}
+	check, err := b.scans.Start(bg, operator, core.NewScan{Kind: core.KindAccess, MachineIDs: []string{bad.ID}})
+	no(t, err)
+	if x := b.targets(b.done(check.ID).ID)[0]; x.Before == nil || x.Before.Trouble != core.TroubleTimeout {
+		t.Errorf("an access check does not remember how the machine was before: %+v", x)
 	}
 }
 

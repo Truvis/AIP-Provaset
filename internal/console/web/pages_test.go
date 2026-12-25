@@ -475,7 +475,7 @@ func TestExport(t *testing.T) {
 	for format, kind := range map[string]string{"csv": "text/csv; charset=utf-8", "json": "application/json"} { // the sample writes no xlsx
 		for _, path := range []string{"/findings/export?kev=true&format=", "/api/v1/findings/export?kev=true&format="} {
 			a := v.get(path + format)
-			if a.Status != 200 || a.Header.Get("Content-Type") != kind || a.Header.Get("Content-Disposition") != `attachment; filename="provaset-findings-2026-12-25.`+format+`"` || a.Body == "" {
+			if a.Status != 200 || a.Header.Get("Content-Type") != kind || a.Header.Get("Content-Disposition") != `attachment; filename="provaset-findings-2026-12-25-17-rows.`+format+`"` || a.Body == "" {
 				t.Errorf("%s%s: %d %v", path, format, a.Status, a.Header)
 			}
 		}

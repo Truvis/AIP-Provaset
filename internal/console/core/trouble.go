@@ -41,28 +41,30 @@ func Troubles() []Trouble {
 }
 
 // TroubleOf tells why an enabled machine has no current answer. It is
-// TroubleNone for one whose last scan was good.
+// TroubleNone for one whose last scan was good, unless an access check has
+// found since then that Provaset does not get in any more: the next scan will
+// find nothing new, and nobody should learn that a day later.
 func TroubleOf(m Machine) Trouble {
 	if m.HostKey == HostKeyChanged {
 		return TroubleKeyChanged
 	}
 	if m.LastGoodScanAt.IsZero() {
-		switch m.NextStep() {
-		case StepCredential, StepCheck:
-			return TroubleNotSetUp
-		case StepHostKey:
+		switch step := m.NextStep(); {
+		case step == StepHostKey:
 			return TroubleKeyWaits
+		case step == StepCredential, step == StepCheck && m.LastError == "" && m.Access.Level != AccessNone:
+			return TroubleNotSetUp
 		}
-		if m.LastError == "" {
-			return TroubleNeverScanned
+		if m.Access.Level != AccessNone && (m.LastError == "" || m.Access.Level != AccessUnknown) {
+			return TroubleNeverScanned // or repaired since the scan that failed
 		}
 	}
-	if m.LastError == "" {
+	if m.LastError == "" && m.Access.Level != AccessNone {
 		return TroubleNone
 	}
 	switch m.Access.ErrorKind {
 	case ErrorHostKey:
-		return TroubleKeyWaits
+		return TroubleKeyWaits // or decided since then, see NextStep
 	case ErrorLogin:
 		return TroubleLogin
 	case ErrorUnreachable:

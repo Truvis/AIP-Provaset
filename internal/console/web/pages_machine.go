@@ -255,7 +255,9 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 		page.Next = Segment{Text: core.NextStepLabel(issue.Trouble), Href: nextStepHref(issue)}
 		switch issue.Trouble {
 		case core.TroubleKeyWaits:
-			page.Next.Href = "/machines/new?machine=" + id
+			if page.Next.Href = "/machines/new?machine=" + id; m.HostKey == core.HostKeyApproved {
+				page.Next = Segment{} // decided, so that a check of the access is what comes next
+			}
 		case core.TroubleKeyChanged, core.TroubleNotSetUp:
 		default:
 			page.Next = Segment{Text: "Repair the access", Href: machineHref(id) + "/access"}
@@ -642,6 +644,9 @@ func (s *Server) repairOf(ctx context.Context, r *Request, page *machinePage) (*
 		if !page.Operator {
 			next = Segment{}
 		}
+		if page.Trouble == core.TroubleKeyWaits && m.HostKey == core.HostKeyApproved {
+			return &repair{Head: "Try the login again", Text: whatHappened(now, issue)}, nil
+		}
 		return &repair{Head: "Finish adding it", Text: whatHappened(now, issue), Main: next}, nil
 	case core.TroubleLogin:
 		out.Head, out.Journal = "Repair the login", true
@@ -705,7 +710,7 @@ func (s *Server) lostFacts(ctx context.Context, r *Request, m core.Machine, resu
 		if i == 10 {
 			break
 		}
-		x := LostFact{Fact: fact, Name: sourceName(fact), Since: day(r.Now, m.Access.Since), Until: day(r.Now, m.Access.Since.AddDate(0, 0, -1))}
+		x := LostFact{Fact: fact, Name: sourceName(fact), Since: day(r.Now, m.Access.Since), Until: day(r.Now, m.Access.ReadUntil)}
 		for _, u := range result.Unknown {
 			if u.Path == fact || model.UnknownCovers(u.Path, fact) {
 				x.Reason = core.Visible(u.Reason, 300)

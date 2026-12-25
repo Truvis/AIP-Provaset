@@ -622,7 +622,7 @@ func (e *Engine) CheckAccess(ctx context.Context, m core.Machine) (core.AccessRe
 // cannot be read is a result with an error. An error of its own means that the
 // console could not try.
 func (e *Engine) access(ctx context.Context, set *activeSet, j *job, m core.Machine, limit time.Duration) (core.AccessResult, error) {
-	r := core.AccessResult{Unknown: []model.UnknownFact{}, Needed: []string{}, Affected: []string{}}
+	r := core.AccessResult{Unknown: []model.UnknownFact{}, Needed: []string{}, Affected: []string{}, Sources: []core.AccessSource{}}
 	var dets []*model.Detection
 	if set != nil {
 		dets, r.ContentVersion = set.set.Detections, set.version
@@ -668,6 +668,7 @@ func (e *Engine) access(ctx context.Context, set *activeSet, j *job, m core.Mach
 	}
 	needed, affected := scan.Unread(ctx, dets, facts, e.opts.Strict)
 	r.Needed, r.Affected = append(r.Needed, needed...), append(r.Affected, affected...)
+	r.Sources = sourcesOf(dets, facts, e.opts.Strict)
 	return r, nil
 }
 

@@ -25,6 +25,9 @@ type ActiveContent interface {
 	// ActiveDetection returns nil for a detection that is not in the active
 	// content. The caller must not change what it gets.
 	ActiveDetection(id string) *model.Detection
+	// Asking lists the detections of the active content that ask a machine for
+	// a fact, a name as in Facts.Unknown, in the order of their ids.
+	Asking(fact string) []string
 }
 
 // FindingService implements Findings.

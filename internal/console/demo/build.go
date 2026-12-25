@@ -162,6 +162,7 @@ func (w *World) addMachine(s sampleMachine) *machine {
 	}
 	if r := s.Reduced; r != nil {
 		m.Access.Level, m.Access.Lost, m.Access.Since = core.AccessReduced, r.Facts, r.Since.Add(5*time.Hour)
+		m.Access.ReadUntil = m.Access.Since.AddDate(0, 0, -1)
 		if len(m.unknown) == 0 {
 			m.unknown = []model.UnknownFact{{Path: r.Facts[0], Reason: r.Reason}}
 			m.Access.Unknown = r.Facts

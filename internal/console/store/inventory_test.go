@@ -25,18 +25,20 @@ func TestTroubleInTheStore(t *testing.T) {
 				for _, host := range []core.HostKeyStatus{core.HostKeyNone, core.HostKeyWaiting, core.HostKeyApproved, core.HostKeyChanged, core.HostKeyRefused} {
 					for _, checked := range []int64{0, 5} {
 						for _, good := range []int64{0, 5} {
-							for i, kindOf := range append([]core.ErrorKind{""}, core.ErrorKinds()...) {
-								text := ""
-								if i > 0 {
-									text = map[bool]string{true: "connect: connection refused", false: "i/o timeout"}[n/8%2 == 0]
-								}
-								n++
-								m := core.Machine{ID: core.NewID(), Name: fmt.Sprintf("m%04d", n), Kind: kind, Target: fmt.Sprintf("ssh://provaset@m%d:22", n), Tags: []string{}, Enabled: true, HostKey: host, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: anna, CreatedAt: now}
-								if err := w.InsertMachine(ctx, m); err != nil {
-									return err
-								}
-								if _, err := w.(*tx).exec(ctx, "UPDATE machines SET credential_id = ?, host_key = ?, access_checked_at = ?, last_good_scan_at = ?, error_kind = ?, last_error = ? WHERE id = ?", key, string(host), checked, good, string(kindOf), text, m.ID); err != nil {
-									return err
+							for _, level := range []core.AccessLevel{core.AccessUnknown, core.AccessNone, core.AccessReduced} {
+								for i, kindOf := range append([]core.ErrorKind{""}, core.ErrorKinds()...) {
+									text := ""
+									if i > 0 {
+										text = []string{"connect: connection refused", "i/o timeout", ""}[n/8%3] // "": an access check has failed, and no scan
+									}
+									n++
+									m := core.Machine{ID: core.NewID(), Name: fmt.Sprintf("m%04d", n), Kind: kind, Target: fmt.Sprintf("ssh://provaset@m%d:22", n), Tags: []string{}, Enabled: true, HostKey: host, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: anna, CreatedAt: now}
+									if err := w.InsertMachine(ctx, m); err != nil {
+										return err
+									}
+									if _, err := w.(*tx).exec(ctx, "UPDATE machines SET credential_id = ?, host_key = ?, access_checked_at = ?, last_good_scan_at = ?, error_kind = ?, last_error = ?, access_level = ? WHERE id = ?", key, string(host), checked, good, string(kindOf), text, string(level), m.ID); err != nil {
+										return err
+									}
 								}
 							}
 						}

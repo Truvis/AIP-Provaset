@@ -130,6 +130,9 @@ func (s *Server) reportNew(w http.ResponseWriter, r *Request) error {
 			return err
 		}
 		form.Values.Set("machine", m.Name)
+		if q.Get("type") == string(core.ReportTechnical) && form.Get("title") == reportTitles[core.ReportTechnical] {
+			form.Values.Set("title", "Findings of "+m.Name+", in detail")
+		}
 	}
 	return s.reportForm(w, r, http.StatusOK, form, plan)
 }

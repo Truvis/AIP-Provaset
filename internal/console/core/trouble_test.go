@@ -31,6 +31,16 @@ func TestTrouble(t *testing.T) {
 		{"key not tried", with(func(m *Machine) { m.AccessCheckedAt, m.LastGoodScanAt = time.Time{}, time.Time{} }), TroubleNotSetUp, good.CreatedAt},
 		{"host key waits", with(func(m *Machine) { m.HostKey, m.LastGoodScanAt = HostKeyWaiting, time.Time{} }), TroubleKeyWaits, later},
 		{"never scanned", with(func(m *Machine) { m.LastGoodScanAt = time.Time{} }), TroubleNeverScanned, good.CreatedAt},
+		{"refused before the first scan", with(func(m *Machine) {
+			m.LastGoodScanAt, m.Access = time.Time{}, AccessState{Level: AccessNone, ErrorKind: ErrorLogin, Since: t1}
+		}), TroubleLogin, t1},
+		{"repaired before the first good scan", with(func(m *Machine) {
+			m.LastGoodScanAt, m.LastError, m.Access = time.Time{}, "x", AccessState{Level: AccessFull}
+		}), TroubleNeverScanned, good.CreatedAt},
+		{"scanned without a check of its access", with(func(m *Machine) {
+			m.LastGoodScanAt, m.AccessCheckedAt, m.LastError, m.Access = time.Time{}, time.Time{}, "x", AccessState{Level: AccessNone, ErrorKind: ErrorTimeout, Since: t1}
+		}), TroubleTimeout, t1},
+		{"refused after a good scan", failed(ErrorLogin, ""), TroubleLogin, t1},
 		{"login", failed(ErrorLogin, "unable to authenticate"), TroubleLogin, t1},
 		{"silence", failed(ErrorUnreachable, "i/o timeout"), TroubleNoAnswer, t1},
 		{"closed port", failed(ErrorUnreachable, "connect: connection refused"), TroubleRefused, t1},

@@ -439,6 +439,7 @@ func (s *Server) addMessages(r *Request, page *destinationPage) error {
 		return err
 	}
 	page.Health = healthOf(sent)
+	page.Health.Error = strings.TrimRight(page.Health.Error, ". ") // the page writes the full stop
 	if strings.HasPrefix(page.Health.Error, "401") || strings.HasPrefix(page.Health.Error, "403") {
 		page.Hint = "The secret on the other side may have been changed."
 	}

@@ -137,9 +137,10 @@ func (s *Server) hostKeysForm(w http.ResponseWriter, r *Request, status int, for
 		page.Title = plural(page.NNew, "1 host key waits for you", "%s host keys wait for you")
 	}
 	if page.Lead != "" || page.NNew > 0 {
-		page.Lead = strings.TrimSpace(page.Lead + " Until then Provaset does not log in to these machines.")
-		if page.NNew > 0 && changed == 0 {
+		if page.Lead == "" {
 			page.Lead = "Provaset does not log in to these machines before a person has compared their keys."
+		} else {
+			page.Lead += " Until then Provaset does not log in to these machines."
 		}
 	}
 	title := "Host keys"
