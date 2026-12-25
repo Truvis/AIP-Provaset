@@ -26,15 +26,25 @@ type SecretRef struct {
 	Field string
 }
 
-// The places that hold a sealed secret. The store keeps the list of columns
-// that WalkSecrets visits next to its migrations, and a test compares both.
-const (
-	SecretCredentialKey        = "credentials.private_key_sealed"
-	SecretCredentialPassphrase = "credentials.passphrase_sealed"
-	SecretUserTOTP             = "users.totp_secret_sealed"
-	SecretDestination          = "destinations.secret_sealed"
-	SecretSetting              = "settings.value_sealed"
-)
+// The places that hold a sealed secret. Field is the name of the column
+// without its suffix "_sealed". The store has the list of these columns for
+// WalkSecrets, and a test compares it with the schema.
+
+// CredentialKeyRef is the private key of a credential.
+func CredentialKeyRef(id string) SecretRef { return SecretRef{"credentials", id, "private_key"} }
+
+// CredentialPassphraseRef is the passphrase of an imported key.
+func CredentialPassphraseRef(id string) SecretRef { return SecretRef{"credentials", id, "passphrase"} }
+
+// TOTPSecretRef is the one-time code secret of a user.
+func TOTPSecretRef(userID string) SecretRef { return SecretRef{"users", userID, "totp_secret"} }
+
+// DestinationSecretRef is the mail password or the webhook key.
+func DestinationSecretRef(id string) SecretRef { return SecretRef{"destinations", id, "secret"} }
+
+// SettingRef is a sealed setting, for example the value with which the vault
+// recognises a wrong master key.
+func SettingRef(key string) SecretRef { return SecretRef{"settings", key, "value"} }
 
 // Vault encrypts and decrypts stored secrets with the master key
 // (CONSOLE.md section 5, "Stored keys"). internal/console/vault implements

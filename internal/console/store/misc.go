@@ -1,0 +1,312 @@
+package store
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"net/netip"
+	"strings"
+	"time"
+
+	"vscan/internal/console/core"
+)
+
+const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, created_at, started_at, finished_at"
+
+func scanDiscovery(row scanner) (core.Discovery, error) {
+	var d core.Discovery
+	return d, row.Scan(&d.ID, &d.Network, fromJSON{&d.Ports}, &d.State, &d.Error, fromJSON{&d.RequestedBy}, &d.Total, &d.Done, &d.Found,
+		at{&d.CreatedAt}, at{&d.StartedAt}, at{&d.FinishedAt})
+}
+
+func (t *tx) Discovery(ctx context.Context, id string) (core.Discovery, error) {
+	d, err := scanDiscovery(t.db.QueryRowContext(ctx, "SELECT "+discoveryColumns+" FROM discoveries WHERE id = ?", id))
+	return d, missing(err, "discovery run")
+}
+
+func (t *tx) Discoveries(ctx context.Context, page core.Page) (core.List[core.Discovery], error) {
+	return paged[core.Discovery]{
+		columns: discoveryColumns, from: "discoveries", name: "created", keys: []string{"created_at", "id"}, desc: true, scan: scanDiscovery,
+	}.page(ctx, t, page)
+}
+
+func (t *tx) DiscoveredHosts(ctx context.Context, discoveryID string, page core.Page) (core.List[core.DiscoveredHost], error) {
+	p := paged[core.DiscoveredHost]{
+		columns: "h.discovery_id, h.address, h.name, h.ports_json, h.machine_id, m.name, h.seen_at",
+		from:    "discovered_hosts h LEFT JOIN machines m ON m.id = h.machine_id",
+		name:    "address", keys: []string{"h.address_key"},
+		scan: func(row scanner) (core.DiscoveredHost, error) {
+			var h core.DiscoveredHost
+			var m core.MachineRef
+			err := row.Scan(&h.DiscoveryID, &h.Address, &h.Name, fromJSON{&h.OpenPorts}, orEmpty{&m.ID}, orEmpty{&m.Name}, at{&h.SeenAt})
+			if m.ID != "" {
+				h.Machine = &m
+			}
+			return h, err
+		},
+	}
+	p.where.add("h.discovery_id = ?", discoveryID)
+	return p.page(ctx, t, page)
+}
+
+func (t *tx) InsertDiscovery(ctx context.Context, d core.Discovery) error {
+	_, err := t.exec(ctx, "INSERT INTO discoveries ("+discoveryColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		d.ID, d.Network, asJSON{ports(d.Ports)}, string(d.State), d.Error, actor(d.RequestedBy), d.Total, d.Done, d.Found,
+		ms(d.CreatedAt), ms(d.StartedAt), ms(d.FinishedAt))
+	return err
+}
+
+func ports(p []int) []int {
+	if p == nil {
+		return []int{}
+	}
+	return p
+}
+
+func (t *tx) UpdateDiscovery(ctx context.Context, d core.Discovery) error {
+	return t.change(ctx, "discovery run", "UPDATE discoveries SET state = ?, error = ?, total = ?, done = ?, found = ?, started_at = ?, finished_at = ? WHERE id = ?",
+		string(d.State), d.Error, d.Total, d.Done, d.Found, ms(d.StartedAt), ms(d.FinishedAt), d.ID)
+}
+
+func (t *tx) AddDiscoveredHosts(ctx context.Context, hosts []core.DiscoveredHost) error {
+	for _, h := range hosts {
+		addr, err := netip.ParseAddr(h.Address)
+		if err != nil {
+			return core.Invalidf("address", "%q is not an IP address.", core.Visible(h.Address, 60))
+		}
+		key := addr.Unmap().WithZone("").As16()
+		var machine any
+		if h.Machine != nil {
+			machine = null(h.Machine.ID)
+		}
+		if _, err := t.exec(ctx, `INSERT INTO discovered_hosts (discovery_id, address_key, address, name, ports_json, machine_id, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (discovery_id, address_key) DO UPDATE SET name = excluded.name, ports_json = excluded.ports_json, machine_id = excluded.machine_id, seen_at = excluded.seen_at`,
+			h.DiscoveryID, hex.EncodeToString(key[:]), addr.Unmap().String(), h.Name, asJSON{ports(h.OpenPorts)}, machine, ms(h.SeenAt)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *tx) InterruptDiscoveries(ctx context.Context, when time.Time) (int, error) {
+	return t.exec(ctx, "UPDATE discoveries SET state = 'interrupted', finished_at = ? WHERE state IN ('queued', 'running')", ms(when))
+}
+
+// destinationSettings are the fields of a destination that differ by kind.
+type destinationSettings struct {
+	Address     string   `json:"address"`
+	From        string   `json:"from,omitempty"`
+	Recipients  []string `json:"recipients,omitempty"`
+	Username    string   `json:"username,omitempty"`
+	ImplicitTLS bool     `json:"implicit_tls,omitempty"`
+}
+
+const destinationColumns = "id, name, kind, settings_json, events_json, secret_sealed IS NOT NULL, enabled, created_by, created_at"
+
+func scanDestination(row scanner) (core.Destination, error) {
+	var d core.Destination
+	var s destinationSettings
+	err := row.Scan(&d.ID, &d.Name, &d.Kind, fromJSON{&s}, fromJSON{&d.Events}, &d.HasSecret, &d.Enabled, fromJSON{&d.CreatedBy}, at{&d.CreatedAt})
+	d.Address, d.From, d.Recipients, d.Username, d.ImplicitTLS = s.Address, s.From, s.Recipients, s.Username, s.ImplicitTLS
+	return d, err
+}
+
+func (t *tx) Destination(ctx context.Context, id string) (core.Destination, error) {
+	d, err := scanDestination(t.db.QueryRowContext(ctx, "SELECT "+destinationColumns+" FROM destinations WHERE id = ?", id))
+	return d, missing(err, "destination")
+}
+
+func (t *tx) Destinations(ctx context.Context, page core.Page) (core.List[core.Destination], error) {
+	return paged[core.Destination]{
+		columns: destinationColumns, from: "destinations", name: "name", keys: []string{"name", "id"}, scan: scanDestination,
+	}.page(ctx, t, page)
+}
+
+func (t *tx) DestinationSecret(ctx context.Context, id string) (core.Sealed, error) {
+	var s []byte
+	err := t.db.QueryRowContext(ctx, "SELECT secret_sealed FROM destinations WHERE id = ?", id).Scan(&s)
+	return s, missing(err, "destination")
+}
+
+func (t *tx) SubscribedDestinations(ctx context.Context, kind core.NoticeKind) ([]core.Destination, error) {
+	return all(ctx, t, scanDestination, "SELECT "+destinationColumns+` FROM destinations
+		WHERE enabled = 1 AND EXISTS (SELECT 1 FROM json_each(events_json) WHERE value = ?) ORDER BY name, id`, string(kind))
+}
+
+func (t *tx) SaveDestination(ctx context.Context, d core.Destination, secret core.Sealed) error {
+	if d.Events == nil {
+		d.Events = []core.NoticeKind{}
+	}
+	settings := destinationSettings{d.Address, d.From, d.Recipients, d.Username, d.ImplicitTLS}
+	_, err := t.exec(ctx, `INSERT INTO destinations (id, name, kind, settings_json, events_json, secret_sealed, enabled, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind, settings_json = excluded.settings_json, events_json = excluded.events_json,
+			secret_sealed = coalesce(excluded.secret_sealed, secret_sealed), enabled = excluded.enabled`,
+		d.ID, d.Name, string(d.Kind), asJSON{settings}, asJSON{d.Events}, sealed(secret), d.Enabled, actor(d.CreatedBy), ms(d.CreatedAt))
+	return taken(err, "name", "There is a destination named %s already.", d.Name)
+}
+
+func (t *tx) DeleteDestination(ctx context.Context, id string) error {
+	return t.change(ctx, "destination", "DELETE FROM destinations WHERE id = ?", id)
+}
+
+const deliveryFrom = "deliveries y JOIN destinations d ON d.id = y.destination_id"
+const deliveryColumns = "y.id, y.destination_id, d.name, y.notice_json, y.state, y.attempts, y.next_attempt_at, y.last_error, y.created_at, y.delivered_at"
+
+func scanDelivery(row scanner) (core.Delivery, error) {
+	var y core.Delivery
+	return y, row.Scan(&y.ID, &y.DestinationID, &y.DestinationName, fromJSON{&y.Notice}, &y.State, &y.Attempts, at{&y.NextAttemptAt},
+		&y.LastError, at{&y.CreatedAt}, at{&y.DeliveredAt})
+}
+
+func (t *tx) Deliveries(ctx context.Context, destinationID string, page core.Page) (core.List[core.Delivery], error) {
+	p := paged[core.Delivery]{
+		columns: deliveryColumns, from: deliveryFrom, name: "created", keys: []string{"y.created_at", "y.id"}, desc: true, scan: scanDelivery,
+	}
+	if destinationID != "" {
+		p.where.add("y.destination_id = ?", destinationID)
+	}
+	return p.page(ctx, t, page)
+}
+
+func (t *tx) DueDeliveries(ctx context.Context, now time.Time, limit int) ([]core.Delivery, error) {
+	return all(ctx, t, scanDelivery, "SELECT "+deliveryColumns+" FROM "+deliveryFrom+` WHERE y.state = 'pending' AND y.next_attempt_at <= ? AND d.enabled = 1
+		ORDER BY y.next_attempt_at, y.id LIMIT ?`, ms(now), limit)
+}
+
+func (t *tx) InsertDelivery(ctx context.Context, y core.Delivery) error {
+	_, err := t.exec(ctx, `INSERT INTO deliveries (id, destination_id, event, notice_json, state, attempts, next_attempt_at, last_error, created_at, delivered_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		y.ID, y.DestinationID, string(y.Notice.Kind), asJSON{y.Notice}, string(y.State), y.Attempts, ms(y.NextAttemptAt), y.LastError, ms(y.CreatedAt), ms(y.DeliveredAt))
+	return err
+}
+
+func (t *tx) UpdateDelivery(ctx context.Context, y core.Delivery) error {
+	return t.change(ctx, "delivery", "UPDATE deliveries SET state = ?, attempts = ?, next_attempt_at = ?, last_error = ?, delivered_at = ? WHERE id = ?",
+		string(y.State), y.Attempts, ms(y.NextAttemptAt), y.LastError, ms(y.DeliveredAt), y.ID)
+}
+
+func (t *tx) DeleteOldDeliveries(ctx context.Context, before time.Time) (int, error) {
+	return t.exec(ctx, "DELETE FROM deliveries WHERE state != 'pending' AND created_at < ?", ms(before))
+}
+
+func scanAudit(row scanner) (core.AuditEntry, error) {
+	var e core.AuditEntry
+	return e, row.Scan(at{&e.At}, &e.By.Kind, &e.By.ID, &e.By.Name, &e.Address, &e.Action, &e.Object.Kind, &e.Object.ID, &e.Object.Name,
+		&e.Outcome, fromJSON{&e.Details})
+}
+
+const auditColumns = "at, actor_kind, actor_id, actor_name, address, action, object_kind, object_id, object_name, outcome, details_json"
+
+func (t *tx) AuditEntries(ctx context.Context, f core.AuditFilter, page core.Page) (core.List[core.AuditEntry], error) {
+	p := paged[core.AuditEntry]{
+		columns: auditColumns, from: "audit", name: "seq", keys: []string{"seq"}, desc: true, scan: scanAudit,
+	}
+	switch a := string(f.Action); {
+	case a == "":
+	case strings.HasSuffix(a, "."):
+		// "/" follows "." in ASCII, so this is every action of the area.
+		p.where.add("action >= ? AND action < ?", a, strings.TrimSuffix(a, ".")+"/")
+	default:
+		p.where.add("action = ?", a)
+	}
+	if f.ActorID != "" {
+		p.where.add("actor_id = ?", f.ActorID)
+	}
+	if f.ObjectID != "" {
+		p.where.add("object_id = ?", f.ObjectID)
+	}
+	if f.Outcome != "" {
+		p.where.add("outcome = ?", string(f.Outcome))
+	}
+	if !f.From.IsZero() {
+		p.where.add("at >= ?", ms(f.From))
+	}
+	if !f.To.IsZero() {
+		p.where.add("at < ?", ms(f.To))
+	}
+	return p.page(ctx, t, page)
+}
+
+func (t *tx) AddAudit(ctx context.Context, e core.AuditEntry) error {
+	var details any = ""
+	if len(e.Details) > 0 {
+		details = asJSON{e.Details}
+	}
+	_, err := t.exec(ctx, "INSERT INTO audit ("+auditColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		ms(e.At), string(e.By.Kind), e.By.ID, e.By.Name, e.Address, string(e.Action), e.Object.Kind, e.Object.ID, e.Object.Name, string(e.Outcome), details)
+	return err
+}
+
+func (t *tx) Setting(ctx context.Context, key string) (core.Setting, error) {
+	s := core.Setting{Key: key}
+	var value string
+	err := t.db.QueryRowContext(ctx, "SELECT value_json, value_sealed, updated_at, updated_by FROM settings WHERE key = ?", key).
+		Scan(&value, (*[]byte)(&s.Sealed), at{&s.UpdatedAt}, fromJSON{&s.UpdatedBy})
+	if value != "" {
+		s.Value = []byte(value)
+	}
+	return s, missing(err, "setting")
+}
+
+func (t *tx) SetSetting(ctx context.Context, s core.Setting) error {
+	if (len(s.Value) == 0) == (len(s.Sealed) == 0) {
+		return core.Invalidf("value", "A setting has either a value or a sealed secret.")
+	}
+	if len(s.Value) > 0 && !json.Valid(s.Value) {
+		return core.Invalidf("value", "The value of a setting must be JSON.")
+	}
+	_, err := t.exec(ctx, `INSERT INTO settings (key, value_json, value_sealed, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, value_sealed = excluded.value_sealed, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+		s.Key, string(s.Value), sealed(s.Sealed), ms(s.UpdatedAt), actor(s.UpdatedBy))
+	return err
+}
+
+func (t *tx) DeleteSetting(ctx context.Context, key string) error {
+	_, err := t.exec(ctx, "DELETE FROM settings WHERE key = ?", key)
+	return err
+}
+
+// sealedColumn is a column that holds secrets of the vault. key is the
+// column that names the row in core.SecretRef.
+type sealedColumn struct{ table, key, column string }
+
+// sealedColumns lists all of them. A test compares it with the schema: every
+// column that ends in "_sealed" must be here, or a rotation of the master key
+// would leave a secret behind that nobody can open.
+var sealedColumns = []sealedColumn{
+	{"credentials", "id", "private_key_sealed"},
+	{"credentials", "id", "passphrase_sealed"},
+	{"users", "id", "totp_secret_sealed"},
+	{"destinations", "id", "secret_sealed"},
+	{"settings", "key", "value_sealed"},
+}
+
+func (t *tx) WalkSecrets(ctx context.Context, f func(core.SecretRef, core.Sealed) (core.Sealed, error)) (int, error) {
+	type secret struct {
+		key    string
+		sealed core.Sealed
+	}
+	total := 0
+	for _, c := range sealedColumns {
+		// The names come from the list above and never from input.
+		rows, err := all(ctx, t, func(row scanner) (s secret, err error) { return s, row.Scan(&s.key, (*[]byte)(&s.sealed)) },
+			"SELECT "+c.key+", "+c.column+" FROM "+c.table+" WHERE "+c.column+" IS NOT NULL ORDER BY "+c.key)
+		if err != nil {
+			return total, err
+		}
+		for _, s := range rows {
+			next, err := f(core.SecretRef{Table: c.table, Row: s.key, Field: strings.TrimSuffix(c.column, "_sealed")}, s.sealed)
+			if err != nil {
+				return total, err
+			}
+			if len(next) == 0 {
+				return total, core.Internal(errNoSecret)
+			}
+			if err := t.change(ctx, "secret", "UPDATE "+c.table+" SET "+c.column+" = ? WHERE "+c.key+" = ?", sealed(next), s.key); err != nil {
+				return total, err
+			}
+			total++
+		}
+	}
+	return total, nil
+}
