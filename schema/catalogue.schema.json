@@ -17,6 +17,10 @@
     "feeds": {
       "description": "What the row bundles cover, as numbers. Null when no bundles were read. The CVEs themselves are not listed here.",
       "oneOf": [{"type": "null"}, {"$ref": "#/$defs/feeds"}]
+    },
+    "threat_reports": {
+      "description": "The CVEs that a published threat report proves to be exploited (docs/INTEL.md), and which of our checks answer for them. Absent when the content has no links. It stands here and not in the entries, because it changes without them.",
+      "$ref": "#/$defs/threat_reports"
     }
   },
   "$defs": {
@@ -136,6 +140,49 @@
         "lab_tested": {"type": "boolean"},
         "reviewed": {"description": "A person is named as reviewer.", "type": "boolean"},
         "sha256": {"description": "Digest of the detection file.", "$ref": "#/$defs/sha256"}
+      }
+    },
+    "threat_reports": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["publisher", "feed", "feed_time", "url", "licence", "cves"],
+      "properties": {
+        "publisher": {"$ref": "index.schema.json#/$defs/person"},
+        "feed": {"$ref": "index.schema.json#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"$ref": "intel.schema.json#/properties/url"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "cves": {
+          "description": "In ascending order of year and number.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "checks", "in_feeds", "reports"],
+            "properties": {
+              "id": {"$ref": "#/$defs/cve"},
+              "checks": {"description": "Entries that answer for the CVE. Empty when there is no own check.", "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+              "in_feeds": {"description": "Whether a row of the bundles can become a finding for it. Null when no bundles were read.", "type": ["boolean", "null"]},
+              "reports": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["report", "url", "activity", "as_of"],
+                  "properties": {
+                    "report": {"$ref": "intel.schema.json#/$defs/report_id"},
+                    "url": {"$ref": "intel.schema.json#/$defs/page"},
+                    "activity": {"$ref": "intel.schema.json#/$defs/activity"},
+                    "last_reported": {"$ref": "intel.schema.json#/$defs/month_or_day"},
+                    "as_of": {"$ref": "index.schema.json#/$defs/date"}
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "feeds": {
