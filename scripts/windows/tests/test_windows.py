@@ -35,6 +35,32 @@ def available() -> bool:
     return bool(shutil.which("docker")) and subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True).returncode == 0
 
 
+GUIDE = HERE.parents[2] / "docs" / "WINDOWS_TESTING.md"
+
+
+def test_the_guide_and_the_scripts_agree() -> None:
+    guide = GUIDE.read_text(encoding="ascii")
+    recorder = (HERE.parent / "Record-Provaset.ps1").read_text(encoding="ascii")
+    first, _, behind = guide.partition("\n---\n")
+    steps = set(re.findall(r"'([^']+)'", re.search(r"ValidateSet\((.*?)\)\]", recorder).group(1)))
+    assert set(re.findall(r"-Test (W[\w-]+)", guide)) <= steps
+    # Page one is the round of W1 and W5: three steps, each with both accounts, and nothing about SSH.
+    for step in "W5-before", "W5-installed", "W5-restarted":
+        lines = [line for line in first.splitlines() if f"-Test {step} " in line and "-Folder C:\\ProvasetTest" in line]
+        assert [line.strip().split()[0] for line in lines] == ["powershell.exe", "runas"], step
+    assert not re.search(r"\bssh|W2|W3|W4", first), "page one is about W1 and W5 only"
+    assert len(first.splitlines()) <= 80 and len(first.split()) <= 1100, "page one has grown"
+    # What a person is told to look for is what the script says.
+    for words in "THE SCRIPT STOPPED AND WROTE NOTHING", "STOPPED. The result holds something that looks like", "Reason", "Only for you", "Reading", "This is the 32 bit PowerShell", "PLEASE NOTE", "Windows build", "Started with", "Restart waiting", "Refused or not shown", "Did not work", "Done":
+        assert words in guide and words in recorder, words
+    questions = set(re.findall(r"'([a-z0-9]+\.[a-z0-9_-]+)'", recorder))
+    named = set(re.findall(r"[`\"]((?:os|update|run)\.[a-z_]+)[`\"]", guide))
+    assert named and named <= questions, named - questions
+    # The narrowest rule that lets the script run, everywhere.
+    policies = re.findall(r"-ExecutionPolicy (\w+)", guide + recorder)
+    assert policies and set(policies) == {"RemoteSigned"}
+
+
 @pytest.mark.skipif(not available(), reason=f"needs Docker and the image {IMAGE}")
 def test_the_scripts_on_invented_machines(tmp_path: Path) -> None:
     name = "provaset-wrc-pwsh-" + uuid.uuid4().hex[:8]

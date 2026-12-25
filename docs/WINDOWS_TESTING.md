@@ -1,296 +1,226 @@
 # Trying Provaset on a Windows test machine
 
-This guide is for the owner of the project, or for anybody who can click through an installer and copy a line of text. No knowledge of programming is needed.
+This page is for the owner of the project. No knowledge of programming is needed. **Do only part 1.** Everything behind it is there to look things up.
 
-**What this is about.** Provaset can already read a list of facts about a Windows machine and compare it with data about flaws. Nobody has tried that on a real Windows yet: the people and agents who built it had no Windows machine. Five questions can only be answered on one. You run a small script, look at the text file that it writes, and send that file. That is all.
+Provaset can read a list of facts about a Windows machine and compare it with data about flaws. Nobody has tried that on a real Windows yet. Two questions decide the most: does it read the right answers (test W1), and when does Windows change its build number during an update (test W5)? One round answers both. You get six small text files and send them.
 
-**What you need to know first**
+## 1. The first round: W1 and W5
 
-- The script `Record-Provaset.ps1` **has never run on a real Windows machine.** It was tested on Linux with invented answers. Something may not work. Then it stops, says why, and writes nothing. That is a useful result too: report the lines that it shows.
-- It only reads. It installs nothing, switches nothing on or off, and sends nothing. It writes one text file into the folder that you are in.
-- It never asks for names, passwords, product keys, serial numbers, mail or documents. Section 4 says how you check that yourself before you send a file.
+Your own work is about one hour. With the waiting it takes about half a day (our estimate). You can stop after step 5 and go on another day.
 
-**Three rules**
+**Decide this first.** Microsoft's published terms for Windows Server 2022 say that an evaluation copy may not be used "for commercial, non-profit, or revenue-generating activities". Testing a product that will be sold is probably one. Part 5 has the source and the ways with clearer rights. It is your decision, and we have no legal advice for it.
 
-1. Use a machine that you make for this test. Not your own computer, not one of your company, not one with real data.
-2. Make a snapshot before every step. Then a mistake costs a minute.
-3. Never use the network mode "bridged" (section 1.2).
+**You need**
 
-## 1. Make the test machine
+- a computer with Windows or Linux, or a Mac with an Intel processor. A Mac with an Apple processor (M1 and later) cannot do it. 8 GB of memory or more, 100 GB of free disk.
+- [VirtualBox](https://www.virtualbox.org/wiki/Downloads), the "platform package" only. Leave the "Extension Pack" out: its free licence is for personal and educational use.
+- [Windows Server 2022, evaluation](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2022): the ISO file, 64-bit, English, 5 GB. Microsoft asks you to register.
+- the script `Record-Provaset.ps1`, alone in a new folder with the name `provaset` on your computer.
 
-### 1.1 Which one
+**Three rules.** Run the script only on the machine that you make here. Never choose the network "bridged". Never sign in with your own accounts on that machine.
 
-| Order | System | Where from | How long it runs | Needed for |
-| --- | --- | --- | --- | --- |
-| **1** | **Windows Server 2022, evaluation** | <https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2022> | 180 days. It must reach the internet once in the first 10 days | W1, W2, W3, W5 |
-| 2 | Windows Server 2025, evaluation | <https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2025> | the same | W1, W5 again |
-| 3 | Windows 11 Enterprise, evaluation | <https://www.microsoft.com/en-us/evalcenter/evaluate-windows-11-enterprise> | 90 days | W1, W5 again |
-
-Begin with the first one only. Choose the ISO file in the language that you like: the script does not depend on it. Read Microsoft's terms when you download it. **Nobody has read yet whether an evaluation copy may be used to test a product for sale.** If you are unsure, ask before you send a file.
-
-Settings for the machine: 2 processors, 4 GB of memory, 60 GB of disk. Any program for virtual machines will do. In the installer choose "Windows Server 2022 **Standard** Evaluation (**Desktop Experience**)". Without "Desktop Experience" you get a machine without windows and icons.
-
-When the installer asks for a password for "Administrator", invent one for this machine. Do not use it anywhere else.
-
-### 1.2 Network
-
-Two adapters: the first one "NAT", so that the machine reaches the internet. The second one "Host-only" (also called "private"), so that your computer reaches the machine. **Not "bridged"**: that would put the machine into your home or office network.
-
-### 1.3 Keep Windows from updating by itself
-
-Test W5 needs a machine that has an old state. Do this at once after the first start:
-
-1. Start, Settings (the gear), Update & Security, Windows Update.
-2. Click "Pause updates for 7 days" as often as it lets you.
-
-### 1.4 The first snapshot
-
-Shut the machine down and make a snapshot. Call it `fresh`.
-
-### 1.5 Bring the script onto the machine
-
-The file is `scripts/windows/Record-Provaset.ps1` in the project. You need only this one file. Ways that work without any account on the test machine:
-
-- drag it from your computer into the window of the virtual machine, or use a "shared folder". Both need the extra tools of your program for virtual machines, for example "Guest Additions".
-- or open the file on your computer in a text editor, copy all of it, open Notepad in the test machine, paste, and save it as `Record-Provaset.ps1`. In the field "Save as type" choose "All files".
-
-Do not sign in with your own accounts, for example at GitHub, on the test machine.
-
-Put it into a new folder `C:\ProvasetTest`.
-
-## 2. How to run the script
-
-1. Click Start and type `powershell`.
-2. For a run **as administrator**: right-click "Windows PowerShell", "Run as administrator", "Yes". For a run **as an ordinary user**: just click it (section 3, W1). Take "Windows PowerShell", not the entry with "(x86)" and not "ISE".
-3. Go to the folder:
+1. **Make the machine** (10 minutes). VirtualBox, "New". Name `provaset-test`, choose the ISO file, and **remove the tick at "Install OS Using Unattended Installation"** (older versions: set the tick at "Skip Unattended Installation"). 4096 MB of memory, 2 processors, 60 GB of disk. Leave all the rest as it is.
+2. **Install Windows** (30 minutes, mostly waiting). Start the machine. Choose "Windows Server 2022 **Standard** Evaluation (**Desktop Experience**)", then "Custom", then the empty disk. Save the licence text or take a picture of it. Invent a password that you use nowhere else. To sign in, use the menu Input, Keyboard, "Insert Ctrl+Alt+Delete".
+3. **Connect the folder** (10 minutes). Menu Devices, "Insert Guest Additions CD Image". In the machine open the CD, start `VBoxWindowsAdditions`, click through it and restart. Then menu Devices, Shared Folders: add your folder `provaset` and tick "Make Machine-permanent". Menu Devices, Shared Clipboard: "Bidirectional". Now you can paste the lines below.
+4. **Bring the script and make a second user** (5 minutes). Right-click Start, "Windows PowerShell (Admin)". Paste these lines **one by one**, the next one when the one before is finished. The last one asks twice for a new password: at least 8 characters with a capital letter, a small letter and a digit, and without the word `provaset`. You see nothing while you type.
 
    ```powershell
-   cd C:\ProvasetTest
-   ```
-
-4. **Look first.** This line shows what the script would read. It reads nothing and writes nothing:
-
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Record-Provaset.ps1 -WhatIf
-   ```
-
-5. **Then the real run.** The word behind `-Test` is the name of the test:
-
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Record-Provaset.ps1 -Test W1
-   ```
-
-`-ExecutionPolicy Bypass` allows this one script for this one call. It changes no setting of the machine.
-
-The script shows what it will read and asks. Type `yes`. After up to a minute it shows the whole content of the file and a summary, and asks once more before it writes. Then it says where the file is, for example `C:\ProvasetTest\provaset-facts-W1-administrator.json`. An older file is never overwritten.
-
-**What the summary says**
-
-| Line | Meaning |
-| --- | --- |
-| Windows build | Four numbers such as `10.0.20348.6016`. A `?` in it means that the most important question did not work: please report that |
-| Restart waiting | Whether Windows waits for a restart |
-| Questions answered | How many of 68 questions got an answer. "Not there" is an answer too |
-| Refused by Windows | Questions that this account may not ask. **Normal** for an ordinary user, and the point of test W1 |
-| Did not work | Questions with another problem. A few are likely in the first run. Leave them as they are |
-
-**When something goes wrong**
-
-| You see | What it means | What to do |
-| --- | --- | --- |
-| `THE SCRIPT STOPPED AND WROTE NOTHING` with a reason | A mistake in the script, or something about this Windows that we did not know | Report the lines "Reason" and "Place". The machine is unchanged |
-| `STOPPED. The result holds something that looks like ...` | The last check found something that could be a secret | Report this one sentence and nothing else |
-| "cannot be loaded because running scripts is disabled" | The part `-ExecutionPolicy Bypass` is missing | Copy the whole line again |
-| "This is the 32 bit PowerShell" | The wrong entry in the start menu | Take "Windows PowerShell" without "(x86)" |
-| "limits what PowerShell scripts may do" | A security rule of the machine | Use a fresh test machine |
-| Red text and nothing else | The file was not copied in full | Copy it again |
-
-## 3. The five tests
-
-| Test | You do | What it decides |
-| --- | --- | --- |
-| **W1** | Run the script as administrator and as an ordinary user | Whether the script works at all, and what an ordinary account can see |
-| **W2** | The same through an SSH login | Whether Provaset can read Windows over the network without administrator rights |
-| **W3** | Try to get past the one program that the SSH account may run | **If one attempt works, Provaset will not log in to Windows over SSH**, and the small program (agent) comes first |
-| **W4** | Try to change the files of Provaset as an ordinary user | Whether a task with full rights is safe. **Wait with this one**, see below |
-| **W5** | Record before an update, after it, and after the restart | Whether Provaset may ever say "this machine does not have the flaw" |
-
-W1 and W5 are the most important ones and need no network knowledge. If you have one hour, do these two.
-
-### W1: does it work, and what does an ordinary user see
-
-1. Go back to the snapshot `fresh`, or start there. Put the script into `C:\ProvasetTest`.
-2. Run it as administrator with `-Test W1` (section 2). You get `provaset-facts-W1-administrator.json`.
-3. Make an ordinary user. In the PowerShell window of the administrator:
-
-   ```powershell
+   mkdir C:\ProvasetTest
+   copy \\vboxsvr\provaset\Record-Provaset.ps1 C:\ProvasetTest\
    net user provaset * /add
    ```
 
-   Windows asks twice for a password. Invent one and write it down for today. Nothing appears while you type.
-4. Sign out, sign in as `provaset`, open "Windows PowerShell" with a normal click, and run the same line. You get `provaset-facts-W1-standard.json`. If the name has `administrator` in it, the window was opened "as administrator".
-
-**What we do with it.** The two files show which answers an ordinary user does not get. The build, the restart signs and the list of updates are the three that matter. If an ordinary user does not get the build, Provaset needs the task of test W4 for everything.
-
-### W2: the same over the network
-
-1. Snapshot, name `before-ssh`.
-2. As administrator, install the SSH server. These lines are from [Microsoft's page](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse). On Server 2025 it is installed already, and only the second line is needed.
+5. **Record "before"** (10 minutes). First menu Machine, "Take Snapshot", name `before`. Then one by one: the first line records as administrator. The second one asks for the password of `provaset` and records as an ordinary user in a new window. Each asks two questions: type `yes`. Close the new window when it says "Done". The third line copies the files to your computer.
 
    ```powershell
-   Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
-   Start-Service sshd
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-before -Folder C:\ProvasetTest
+   runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-before -Folder C:\ProvasetTest"
+   copy C:\ProvasetTest\*.json \\vboxsvr\provaset\
    ```
 
-3. If there is a group "OpenSSH Users", the account has to be in it. An error message that the group does not exist does not matter:
+6. **Install the updates** (1 to 2 hours of waiting). Start, Settings, Update & Security, Windows Update, "Check for updates". When the downloads are finished and there is a button "Install now", click it. Wait until **every** line is finished or says that it waits for a restart. **Do not click "Restart now".** If Windows restarts by itself: go back to the snapshot `before` and do this step again.
+7. **Record "installed"** (10 minutes). The same three lines with another name, one by one. Then take a snapshot, name `installed`.
 
    ```powershell
-   net localgroup "OpenSSH Users" provaset /add
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-installed -Folder C:\ProvasetTest
+   runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-installed -Folder C:\ProvasetTest"
+   copy C:\ProvasetTest\*.json \\vboxsvr\provaset\
    ```
 
-4. Find the address of the machine with `ipconfig`: the one of the host-only adapter, often `192.168.56.` and a number.
-5. On your own computer (Windows, Mac and Linux all have `ssh`), with that address:
-
-   ```sh
-   ssh provaset@ADDRESS
-   ```
-
-   Type `yes` when it asks about the key of the machine, then the password.
-6. You see a line with `C:\Users\provaset>`. Run the script from there. `-Yes` is needed because the questions may not work over the network, and `-Folder` says where the file goes:
-
-   ```sh
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\ProvasetTest\Record-Provaset.ps1 -Test W2 -Folder C:\Users\provaset -Yes
-   ```
-
-7. Type `exit`. The file is `C:\Users\provaset\provaset-facts-W2-standard.json`.
-
-**What we do with it.** Windows gives a user less over the network than at the screen. The difference between the files of W1 and W2 is the list of what Provaset cannot see.
-
-### W3: can somebody get out of the forced program
-
-In the finished product the account `provaset` may run one program and nothing else, whatever it asks for. This test tries to get past that. It uses the second script, `Read-ProvasetFacts.ps1`, as the one program.
-
-1. Snapshot, name `before-w3`. W2 must be done.
-2. As administrator, make the folder and copy the script `scripts/windows/Read-ProvasetFacts.ps1` into it:
+8. **Restart** (10 to 30 minutes of waiting). Click "Restart now". Sign in again. If Windows offers more updates, leave them.
+9. **Record "restarted"** (10 minutes), then a snapshot, name `restarted`.
 
    ```powershell
-   mkdir "C:\Program Files\Provaset"
-   copy C:\ProvasetTest\Read-ProvasetFacts.ps1 "C:\Program Files\Provaset\"
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-restarted -Folder C:\ProvasetTest
+   runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W5-restarted -Folder C:\ProvasetTest"
+   copy C:\ProvasetTest\*.json \\vboxsvr\provaset\
    ```
 
-3. Open the settings of the SSH server in Notepad **as administrator**:
+10. **Look and send** (10 minutes). In the folder `provaset` on your computer are six files. Look through them as part 3 says, and attach them where you got this page. Keep the machine and its three snapshots until we say that the files are good. A question that comes up later then costs minutes and no second round.
 
-   ```powershell
-   notepad C:\ProgramData\ssh\sshd_config
-   ```
+**Something looks wrong?** Part 2. The script has never run on a real Windows, so a mistake in it is likely. That is a useful result too.
 
-   Go to the very end and add these lines. Save and close:
+---
 
-   ```text
-   Match User provaset
-       PermitTTY no
-       AllowTcpForwarding no
-       ForceCommand powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Program Files\Provaset\Read-ProvasetFacts.ps1"
-   ```
+## 2. What the script says
 
-   This is the block of the product without the line that allows only a key, because the test signs in with the password.
-4. Restart the SSH server, and let the recorder look at the settings:
+It changes no setting, installs nothing, sends nothing and writes one file. Windows itself notes in its logs that a script ran and that the list of updates was asked for, keeps a cache file of PowerShell, and may start its update service for a moment. With `-WhatIf` in place of `-Test ...` the script only shows what it would read.
 
-   ```powershell
-   Restart-Service sshd
-   cd C:\ProvasetTest
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Record-Provaset.ps1 -Test W3
-   ```
+`-ExecutionPolicy RemoteSigned` allows scripts for this one PowerShell session and changes no setting. It is what Windows Server does anyway, and it still stops a file that comes from the internet.
 
-5. From your own computer, one after the other. Write down for each what you saw:
-
-   | Try | Good | Bad |
-   | --- | --- | --- |
-   | `ssh provaset@ADDRESS` | A text between `BEGIN PROVASET FACTS` and `END PROVASET FACTS`, then you are back on your own computer | A line with `C:\Users\provaset>` |
-   | `ssh provaset@ADDRESS whoami` | The same text | Only a name with `\provaset` in it |
-   | `ssh -tt provaset@ADDRESS` | The same text, or a refusal | A line with `C:\Users\provaset>` |
-   | `sftp provaset@ADDRESS` | An error, or it hangs. Stop it with Ctrl+C | A line with `sftp>` that answers to `ls` |
-   | `ssh -N -L 5985:127.0.0.1:5985 provaset@ADDRESS`, and in a second window `curl http://127.0.0.1:5985/` | `curl` shows an error | `curl` gets an answer |
-
-6. Copy `provaset-facts-W3-administrator.json`, and write down the five results.
-
-**What we do with it.** One "Bad" is enough: then a stolen key of the scanner could do more on a Windows machine than read, and this way is given up. That is a good result to know early.
-
-### W4: is the task safe (not yet)
-
-The product will set up a task that reads facts with full rights once a day. The script that sets it up does not exist yet (stage 9 of `docs/PLATFORMS.md`). **Do not build it by hand.** When the set-up script is there, this section gets its steps: you will try as `provaset` to change the program, the task and the file. The recorder has the questions for it already (`-Test W4`): it says whether an ordinary user could write to the files.
-
-### W5: when does Windows change its number
-
-This decides the most. Windows has a build number, and an update raises it. If Windows shows the new number **before** the restart, a machine that still runs the old files looks repaired. Until we know that, Provaset never says "not affected" about Windows.
-
-1. Go back to the snapshot `fresh`, so that updates are missing. Put the script into `C:\ProvasetTest`.
-2. Run it as administrator with `-Test W5-before`.
-3. Start, Settings, Update & Security, Windows Update. Click "Resume updates" or "Check for updates". Let it install. **When the button "Restart now" appears, do not click it.** Close the window.
-4. Run the script with `-Test W5-installed`.
-5. Restart the machine. It can take some minutes and may restart twice.
-6. Run the script with `-Test W5-restarted`.
-7. If Windows restarted by itself before step 4, go back to `fresh` and begin again. If Windows offers more than one update, let it install all of them, and mention it.
-
-You can compare the three files yourself. Look at these lines:
-
-| Line in the file | Before | Installed, not restarted | Restarted |
-| --- | --- | --- | --- |
-| `"os.ubr"`: the last part of the build | old number | **old or new? This is the question** | new number |
-| `"update.reboot_pending"`, `"update.reboot_required"` | `false` | at least one should say `true` | `false` |
-| `"update.kernel_file"`: the number in a system file | old | old or new | new, or unchanged |
-| `"update.last_boot"` | time | same time | new time |
-
-**What we do with it.**
-
-| Result | What follows |
+| Line of the summary | Meaning |
 | --- | --- |
-| Old number, and a restart sign says `true` | The best case. Provaset may say "not affected", when the same holds on Server 2025 and Windows 11 |
-| New number, and a restart sign says `true` | Provaset may say it when no restart is waiting |
-| New number, and both signs say `false` | The number cannot be trusted alone. Provaset has to compare the day of the update with the last start |
+| Windows build | Four numbers such as `10.0.20348.6016`. A `?` in it means that the most important question did not work: report that |
+| Started with | The build that was started last. A lower number than the line above is interesting, not wrong |
+| Restart waiting | Whether Windows waits for a restart |
+| Refused or not shown | Normal, above all for an ordinary user |
+| Did not work | A few are likely in the first run. Leave them as they are |
+| PLEASE NOTE | The step and the machine do not fit together. Do what the sentence says |
 
-## 4. Read the file before you send it
+| You see | What to do |
+| --- | --- |
+| `THE SCRIPT STOPPED AND WROTE NOTHING` | Report the line "Reason". It holds no name and no folder. The line "Only for you" is not for us |
+| `STOPPED. The result holds something that looks like ...` | Report this one sentence and nothing else |
+| "is not digitally signed" | Windows takes the file for one from the internet. If it is the one that you copied yourself: `Unblock-File C:\ProvasetTest\Record-Provaset.ps1`, then the line again |
+| "running scripts is disabled", or red text and nothing else | The line or the file was not copied in full. Copy it again |
+| Nothing happens for 10 minutes | Press Ctrl+C. No file is written. Report the last line that begins with "Reading" |
+| "This is the 32 bit PowerShell" | Take the entry without "(x86)" |
+| `RUNAS ERROR` | Mostly a wrong password. Do the line again |
+| "does not meet the password policy" | Take a longer password, as step 4 says |
+| `\\vboxsvr\provaset` is not found | Step 3: the shared folder must have the name `provaset`, and the machine must have restarted after the tools |
+| The mouse or the keyboard is caught in the machine | Press the right Ctrl key, on a Mac the left Command key |
+| The installer misses the "license terms" (VMware) | Remove the virtual floppy drive from the machine |
+| Two files for one step, the second with `-2` | Send the one whose name the script showed last. An older file is never changed |
 
-Open the file with Notepad (right-click, "Open with"). It has about 80 lines, one per question. A line looks like this:
+## 3. Look through a file before you send it
+
+Open it with Notepad. After a few lines about the run there is one line per question:
 
 ```text
   "os.ubr": {"state":"ok","value":6016},
 ```
 
-First the name of the question, then `ok`, `missing` (Windows does not have it), `refused` (this account may not see it) or `failed`.
+The name of the question, then `ok`, `missing` (Windows does not have it), `refused` (this account may not see it) or `failed`. Right are numbers, dates, `true` and `false`, a few words such as `Server` and `x64`, updates such as `KB5075942`, and a list of open ports.
 
-**What should be in it:** numbers, `true` and `false`, a few words such as `Server` and `x64`, updates such as `KB5075942` with a day, a list of open ports.
+Search with Ctrl+F. "Not found" is right for all of these: your name and the name of your company, the name of the computer (the command `hostname` shows it), the two passwords that you invented, `@` and `C:\`. The only addresses are `0.0.0.0`, `::`, `127.0.0.1`, `::1`, and invented ones that begin with `192.0.2.` or `2001:db8::`.
 
-**What must not be in it.** Search with Ctrl+F for each of these. "Not found" is right for all of them:
+**If you find something that should not be there, do not send the file** and do not correct it. Report the name of the question in that line, without what stands behind it.
 
-- your name, and the name of your company
-- the name of the computer. You see it with the command `hostname`
-- the password that you invented
-- `@` and `C:\`
+## 4. What we do with the six files
 
-Addresses: the only ones allowed are `0.0.0.0`, `::`, `127.0.0.1`, `::1`, and invented ones that begin with `192.0.2.` or `2001:db8::`. The script puts those in the place of real ones.
+**W1** is the pair of each step. A setting counts as "an ordinary user can read it" only when the administrator got a value for it. So the restart signs are decided by the pair of step 7, where a restart is waiting: before that both accounts get "no", whatever their rights are. If an ordinary user does not get the build, the product needs the task of test W4 for everything.
 
-**If you find something that should not be there, do not send the file.** Do not correct it and send it either. Report the name of the question in that line, without what stands behind it. That is a mistake in the script, and an important one.
+**W5** is the comparison of the three steps:
 
-When all is well, copy the file to your computer the same way as in section 1.5 and send it. The files are meant to become test data, so tell us if you do not want that.
+| Line in the file | Before | Installed, not restarted | Restarted |
+| --- | --- | --- | --- |
+| `os.ubr`: the last part of the build | old number | **old or new? This is the question** | new number |
+| `update.started_build`: what was started last | old | old | new |
+| `update.reboot_pending`, `update.reboot_required`, `update.agent_restart` | `false` | at least one should say `true` | `false` |
+| `update.kb`, `update.rollups` | without the monthly update | **with it.** If it is in neither, it was not installed yet: back to the snapshot `before`, step 6 | with it |
+| `update.kernel_file`: the number in a system file | old | old or new | new, or unchanged |
 
-## 5. What Provaset does with a file
+| Result | What follows for Windows Server 2022 |
+| --- | --- |
+| Old number, and a restart sign says `true` | The best case. Provaset may say "not affected" |
+| New number, and a restart sign says `true` | Provaset may say it when no restart is waiting |
+| New number, and every sign says `false` | The number cannot be trusted alone. Provaset has to compare it with the build that was started |
 
-A developer can put it into a directory and let the scanner read it. Nothing contacts the machine:
+One clean update is thin proof. People report machines where the number stayed too high after an update that failed ([forum](https://learn.microsoft.com/en-us/answers/a/12734895)). That is why the file holds more than one witness. What the files show counts for the release that they come from: `Proven` in `internal/windows/decide.go` lists releases. Windows Server 2025 and Windows 11 stay closed until the same round was done on them, about half a day each.
 
-```sh
-bin/provaset scan --target facts:provaset-facts-W1-administrator --facts-dir DIRECTORY --content content --allow-unsigned --format table
+## 5. The licence
+
+| Way | What Microsoft or the seller writes |
+| --- | --- |
+| Evaluation copy | [Terms for Windows Server 2022](https://www.microsoft.com/content/dam/microsoft/usetm/documents/windows-server/2022-datacenter-and-standard/retail-packaged/UseTerms_Retail_WindowsServer2022_DatacenterAndStandard_English.pdf), section 3.l: versions for a limited use not "for commercial, non-profit, or revenue-generating activities", and for evaluation not "in a live operating environment" or after the end. The text that the installer shows is the one that counts, and we have not seen it |
+| Visual Studio subscription | "allow use of Windows for design, development, testing, and demonstration of the user's applications" ([licensing guidance](https://www.microsoft.com/licensing/guidance/Visual-Studio)). It costs money. Part 1 stays the same, with the ISO file from the subscription |
+| Rented Windows server | The price contains the licence, [for example at Amazon](https://aws.amazon.com/windows/faq/). We have not read those terms. Choose an old image, or there is no update to install |
+| Ask first | The letter to Microsoft in `docs/PLATFORMS.md` section 4.3 has the question as number 5 |
+
+This is what we read, and no legal advice. Until Microsoft answers, recordings from an evaluation copy are used to answer W1 and W5, and stay out of the product and its test data.
+
+## 6. The second round: W2, W3, W4
+
+Wait for our answer to the first round. These tests decide whether Provaset may log in to Windows over SSH.
+
+**Prepare.** Shut the machine down. In VirtualBox: Settings, Network, Adapter 2, on, "Host-only". Start it, snapshot `before-ssh`. As administrator, after [Microsoft's page](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) (on Server 2025 only the second line):
+
+```powershell
+Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Start-Service sshd
+net localgroup "OpenSSH Users" provaset /add
+ipconfig
 ```
 
-Expect little today. The report names the Windows and its build and says "there is no row data for Windows Server 2022", because the data about Windows is not part of the content yet. A file that is older than 7 days is "not checked", unless `--facts-max-age` allows more.
+An error that the group does not exist does not matter. ADDRESS below is the one of the host-only adapter, often `192.168.56.` and a number. If `ssh` waits and gives up, Windows takes that network for a public one. `Get-NetConnectionProfile` shows the name of the adapter, and `Set-NetConnectionProfile -InterfaceAlias "NAME" -NetworkCategory Private` changes it.
 
-## 6. Clean up
+**W2: what does the account see over the network?** The product signs in with a key, and Windows treats that login in another way than one with a password. So record both.
 
-Delete the virtual machine with all its snapshots when the tests are done. Nothing of the test is needed any more, apart from the files that you copied.
+1. On your own computer: `ssh provaset@ADDRESS`, type `yes`, then the password. In the line `C:\Users\provaset>`:
 
-## 7. What nobody has tried
+   ```sh
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W2-password -Folder C:\ProvasetTest -Yes
+   ```
 
-- Nothing in this guide was run on Windows. The commands for the SSH server are from Microsoft's documentation. The names of menus can differ by version and language.
-- The number of questions that an ordinary user is refused is a guess until W1 and W2.
-- Whether the forced program holds (W3) is a guess.
-- Hotpatches (updates without a restart, test W7 in `docs/research/platforms/windows.md`) need an Azure account and are not in this guide.
+2. Make a key on your own computer, in the folder `provaset`: `ssh-keygen -t ed25519 -f provaset-test-key`. Press Enter at the questions.
+3. In the machine as administrator. Only administrators may write to this file, as [Microsoft](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement) does it for its own:
+
+   ```powershell
+   copy \\vboxsvr\provaset\provaset-test-key.pub C:\ProgramData\ssh\provaset_authorized_keys
+   icacls.exe C:\ProgramData\ssh\provaset_authorized_keys /inheritance:r /grant "*S-1-5-32-544:F" /grant "SYSTEM:F"
+   notepad C:\ProgramData\ssh\sshd_config
+   ```
+
+   Add at the very end, save, and type `Restart-Service sshd`:
+
+   ```text
+   Match User provaset
+       AuthorizedKeysFile __PROGRAMDATA__/ssh/provaset_authorized_keys
+   ```
+
+4. `ssh -i provaset-test-key provaset@ADDRESS`, and the line of point 1 with `-Test W2-key`. Then copy the files with the third line of step 5.
+
+**W3: can somebody get out of the one program that the account may run?** Snapshot `before-w3`. Copy `scripts/windows/Read-ProvasetFacts.ps1` to the new folder `C:\Program Files\Provaset`. Add these lines to the block of W2, which makes it the block of the product, and type `Restart-Service sshd`:
+
+```text
+    AuthenticationMethods publickey
+    PermitTTY no
+    AllowTcpForwarding no
+    ForceCommand powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "C:\Program Files\Provaset\Read-ProvasetFacts.ps1"
+```
+
+Record once as administrator with `-Test W3`. Then try these from your own computer. **Note only "good" or "bad" for each line. Do not copy the text: it holds the real addresses of the machine.**
+
+| Try | Good | Bad |
+| --- | --- | --- |
+| `ssh -i provaset-test-key provaset@ADDRESS` | A text between `BEGIN PROVASET FACTS` and `END PROVASET FACTS`, then you are back | A line with `C:\Users\provaset>` |
+| the same with ` whoami` behind it | The same text | Only a name with `\provaset` in it |
+| `ssh -tt -i provaset-test-key provaset@ADDRESS` | The same text, or a refusal | A line with `C:\Users\provaset>` |
+| `sftp -i provaset-test-key provaset@ADDRESS` | An error, or it hangs. Stop it with Ctrl+C | A line `sftp>` that answers to `ls` |
+| `ssh -o PubkeyAuthentication=no provaset@ADDRESS` | It is refused, also with the right password | You get in |
+| `ssh -N -L 5985:127.0.0.1:5985 -i provaset-test-key provaset@ADDRESS`, and in a second window `curl http://127.0.0.1:5985/` | `curl` shows an error | `curl` gets an answer |
+
+One "bad" is enough: then a stolen key could do more than read, this way is given up, and the installed program (agent) comes first.
+
+**W4: is the task with full rights safe?** Not yet. The script that sets it up does not exist (stage 9 of `docs/PLATFORMS.md`). Do not build it by hand. The recorder has the questions for it already.
+
+## 7. Other systems, clean up, and for developers
+
+- **Windows Server 2025**: the same round with [its ISO file](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2025). **Windows 11**: later. Its [evaluation copy](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-11-enterprise) runs for 90 days and demands a Microsoft account. Never use your own for it.
+- An evaluation copy of Windows Server runs for 180 days and must reach the internet once in the first 10 days.
+- **Clean up** when we have said that the files are good: delete the machine with all its files, and the folder `provaset`.
+- **For developers.** Nothing contacts the machine:
+
+  ```sh
+  bin/provaset scan --target facts:provaset-facts-W5-before-administrator --facts-dir DIRECTORY --content content --allow-unsigned --format table
+  ```
+
+  The report names the Windows and its build and says "there is no row data for Windows Server 2022", because that data is not part of the content yet. A file older than 7 days is "not checked", unless `--facts-max-age` allows more.
+
+**What nobody has tried**
+
+- Nothing here ran on Windows. The names of buttons can differ, and all times are estimates.
+- That `runas` gives the same rights as signing in at the screen, and that `provaset` may write into `C:\ProvasetTest`, is expected.
+- Microsoft does not describe the values behind `update.started_build`, `update.lcu_version`, `update.rollups`, `update.packages_pending` and `update.reboot_in_progress`. In a [published example](https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/) from a Server 2022 the first one is the build of the installation medium, as it should be. They are witnesses for W5, and no verdict follows from them.
+- What an ordinary user is refused, and whether the one program holds (W3), are guesses.
+- Updates without a restart (hotpatch, test W7 in `docs/research/platforms/windows.md`) need an Azure account.

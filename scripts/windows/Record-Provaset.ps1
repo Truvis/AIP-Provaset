@@ -10,8 +10,8 @@ Read docs/WINDOWS_TESTING.md first. The script
   4. shows the whole result and asks again,
   5. writes one text file and says in plain words what is in it.
 
-Windows itself notes in its logs that a script ran and that the list of updates was asked for, and may start
-its update service for a moment. That is all that a comparison before and after can find.
+Windows itself notes in its logs that a script ran and that the list of updates was asked for, keeps a cache
+file of PowerShell, and may start its update service for a moment. A comparison before and after can find that.
 
 This script has never run on a real Windows machine. It was tested with recorded answers on Linux. When
 something does not work it says so and writes nothing.
@@ -737,7 +737,7 @@ function Show-Plan {
     Write-Plain 'It opens no connection to another computer.'
     Write-Plain ''
     Write-Plain 'Windows itself notes in its logs that a script ran and that the list of updates was asked for,'
-    Write-Plain 'and may start its update service for a moment.'
+    Write-Plain 'keeps a cache file of PowerShell, and may start its update service for a moment.'
     Write-Plain ''
 }
 
