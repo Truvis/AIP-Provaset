@@ -132,6 +132,19 @@ def test_builds_that_do_not_agree_are_not_given(put):
     assert "image note whose name and build do not fit together" in made.notes.counts
 
 
+def test_a_day_that_cannot_be_right_is_left_out(put):
+    more = (
+        b"| Rel 25-12 | [5071547] | Latest Cumulative Update (LCU) | [7.60] | 11-Nov-25 |\n| Rel 25-11 | [5068787] | Latest Cumulative Update (LCU) | [7.59] | 11-Nov-25 |\n"
+        b"| Rel 25-08 | [5063880] | Latest Cumulative Update (LCU) | [7.55] | 6-Sep-25 |\n| Rel 25-07 | [5062572] | Latest Cumulative Update (LCU) | [7.54] | 8-Jul-25 |\n"
+    )
+    lines = windows_made(put, **{GUEST: (LISTS / "guestos.md").read_bytes() + more}).lines
+    # Two monthly updates on one day, and one that is not from a second Tuesday.
+    assert not [kb for kb in ("5071547", "5068787", "5063880") if "released" in lines[kb]["systems"][0]]
+    assert lines["5062572"]["systems"][0]["released"] == "2025-07-08"
+    # An update outside of the cycle comes on any day.
+    assert lines["5143584"]["systems"][0]["released"] == "2026-12-10"
+
+
 def test_a_new_family_of_windows_is_not_passed_over(put):
     text = (LISTS / "guestos.md").read_bytes() + b"| Rel 27-01 | [5150000] | Latest Cumulative Update (LCU) | [8.1] | 12-Jan-27 |\n"
     assert windows_made(put, **{GUEST: text}).unusable.counts

@@ -55,7 +55,7 @@ Limits of the register and the lists:
 - `provaforge sources check` finds a sentence that is gone. It does not find a sentence that was added.
 - No scanner reads the lists yet. They are not signed and not in the index. Before that, the index needs a place for them, and three branches change the index at the same time.
 - A fixed version in `libraries` or `server-software` is what the publisher says. None was checked against a real installation. Two lists that agree can have the same origin.
-- `windows-updates` names a build for 53 of 84 cumulative updates of Server 2019, 42 of 54 of Server 2022, all 12 of 2026 for Server 2025 and none for Server 2016. The page behind most KB numbers may end with its service on 2027-03-31.
+- `windows-updates` names a build for 53 of 84 cumulative updates of Server 2019, 42 of 54 of Server 2022, all 12 of 2026 for Server 2025 and none for Server 2016. Compared with the CVE records of Microsoft, 96 of the 107 builds stand there too, and the other 11 have no record to compare with. The page behind most KB numbers may end with its service on 2027-03-31.
 - `settings-windows` and `settings-linux` are material for policy checks and no checks. PowerSTIG's last edition is of June 2026, older than the STIGs of October. For PowerShell transcripts Microsoft's baseline and the STIG ask for the opposite, and the list says so.
 - `malicious-packages` needs a reader of installed libraries, which the scanner does not have.
 - `end-of-support` is kept by volunteers. For nine Ubuntu releases its last day differs from `content/platforms.json` by up to four weeks, never with another answer today.

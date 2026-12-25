@@ -10,6 +10,12 @@ Three other publications of Microsoft do, and together they say the same:
 Only the second and the third name a build. A build is given to a KB number
 when exactly one cumulative update of its system is in the image, and it is
 taken back when two images or two sources do not agree.
+
+The day comes from the first page, which has mistakes. Compared on 2026-12-25
+with Microsoft's own CVE records, 96 of 107 builds stand there as a fixed build,
+and 8 of 92 days were wrong by one day to four weeks. A monthly update comes out
+on the second Tuesday, and two of them never on one day, so a day that breaks
+one of these rules is left out. That took away all eight.
 """
 
 from __future__ import annotations
@@ -121,6 +127,23 @@ def read_nodes(path: Path, made: Made) -> list[tuple[str, str, frozenset[str]]]:
     return out
 
 
+def _drop_wrong_days(guest: dict[tuple[str, str], dict[str, Any]], made: Made) -> None:
+    """Take the day away from a monthly update when it cannot be right."""
+    monthly: dict[tuple[str, str], list[tuple[str, str]]] = defaultdict(list)
+    for key, entry in guest.items():
+        if entry["kind"] == CUMULATIVE and "extra" not in entry and "released" in entry:
+            day = datetime.strptime(entry["released"], "%Y-%m-%d")
+            if day.weekday() != 1 or not 8 <= day.day <= 14:
+                made.notes.add("Azure Guest OS: a monthly update that is not from a second Tuesday, its day is left out", f"{key[0]} KB{key[1]}: {entry.pop('released')}")
+            else:
+                monthly[(key[0], entry["released"])].append(key)
+    for (release, day), keys in monthly.items():
+        if len(keys) > 1:
+            made.notes.add("Azure Guest OS: two monthly updates on one day, the day is left out", f"{release}, {day}: {', '.join('KB' + kb for _, kb in sorted(keys))}")
+            for key in keys:
+                del guest[key]["released"]
+
+
 def join(guest: dict[tuple[str, str], dict[str, Any]], nodes: list[tuple[str, str, frozenset[str]]], local: list[tuple[str, str, str, str]], made: Made) -> None:
     """Put the three together. local holds (release, build, day, KB)."""
     builds: dict[tuple[str, str], dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
@@ -174,6 +197,7 @@ def read(guest: Path, nodes: Path, local: Path) -> Made:
     for name, found in ((GUEST, tables), (NODES, images), (LOCAL, listed)):
         if len(found) < LEAST[name]:
             raise FeedError(f"windows-updates: {name} gave only {len(found)} entries, at least {LEAST[name]} are expected. The page has another structure")
+    _drop_wrong_days(tables, made)
     join(tables, images, listed, made)
     return made
 
