@@ -1,0 +1,144 @@
+# Detection content
+
+This directory is what the scanner pulls: one JSON file per detection in `detections/`, the signed index (`index.json` and `index.json.sig`, written by the release step) and the public keys in `keys/`.
+
+The format is defined in `docs/SPEC.md` sections 3 to 6 and validated by `schema/detection.schema.json`. `docs/AUTHORING.md` explains every field with a worked example. This file says how the detections in this directory are written and reviewed, and what a reviewer must check before a change is merged.
+
+## Status of the sample set
+
+The seven detections here were written from primary sources on 2026-12-24 and 2026-12-25. A model did the writing, outside the pipeline, so `provenance.authored_by` is `ai-assisted`. **No person has reviewed them yet**: `provenance.reviewed_by` and `validation.approved_by` are empty in every file, and none of them may lower a priority. Until a reviewer has gone through the checklist below and added their name, treat every file as a draft. `vforge release` refuses to sign them for that reason. `make content-release-dev` signs a copy for the lab with a development key, and every finding from it is marked as unreviewed.
+
+Three files are tier `T1`. That says one thing: the scanner gave the right verdict on the lab fixtures listed in `validation.fixtures`, which cover the vulnerable, the fixed and the feature-off state. It does not say that a person agreed, and it changes no priority while `may_lower` is false.
+
+| File | Tier | What it shows |
+| --- | --- | --- |
+| `CVE-2024-6387.json` | T1 | OpenSSH sshd race. Exposure: an sshd server is enabled or running. Mitigation: `LoginGraceTime 0`, quoted from Ubuntu and Red Hat. Rows for a minor release stand before the row of the major release. |
+| `CVE-2024-47176.json` | T1 | cups-browsed. Exposure: the service is enabled, active or listening on UDP 631, and the browse protocols include `cups`. Shows a value match that follows how the daemon reads its file (case, commas, a second directive). |
+| `CVE-2021-23017.json` | T1 | nginx resolver. Distribution rows first, then a product row on the version nginx reports. Exposure: a `resolver` directive. One HTTP banner probe. |
+| `CVE-2022-41741.json` | T3 | nginx mp4 module (also CVE-2022-41742). Exposure: an `mp4` directive. No product row, because the fix exists on two release branches and one range cannot express that. |
+| `CVE-2021-3156.json` | T2 | sudo. Version only. In the CISA KEV catalogue. |
+| `CVE-2023-4911.json` | T2 | glibc. Version only. In the CISA KEV catalogue. |
+| `CVE-2025-26465.json` | T3 | OpenSSH client option `VerifyHostKeyDNS`. The precondition is a per-user client setting that the fact catalogue cannot observe, so the usual verdict is `affected_exposure_unknown`. |
+
+## How a detection is written
+
+1. **Collect primary sources.** The upstream or vendor advisory, the CVE record, and the distribution trackers. Record each one in `provenance.sources` with its URL, SHA-256 and fetch time. No scanner vendor's content, output or site text is used, for anything (clean room, `docs/SPEC.md` section 1).
+2. **Write the rows from structured feeds.** One row per distribution release, taken from the Debian security tracker, the Red Hat Security Data API, the Ubuntu OSV records or the Alpine secdb. Check each value against the feed on the day you write it. A version range is never typed from memory and never taken from a model.
+3. **Decide whether there is a precondition.** If the vendor says the flaw needs a setting, a module or a running service, write it as `exposure`. If the vendor documents a setting that neutralises the flaw, write it as a mitigation. If there is neither, leave both out and use tier T2.
+4. **Quote the evidence.** Every `exposure` and every mitigation carries at least one quote and the URL it was read at.
+5. **Write the tests.** Use facts that a real target would produce. Where a lab fixture exists (`lab/observations/`), use its values.
+6. **Check the file** (see "Checking a file" below), then open a pull request. The release step signs the index only after a person has reviewed the change.
+
+## Rules for rows
+
+- A row holds what the feed says: package name, first fixed version in the package manager's own format, status. Keep the epoch when it is not zero (`1:9.2p1-2+deb12u3`). Red Hat's API writes `openssh-0:8.7p1-38.el9_4.1`; the row holds `8.7p1-38.el9_4.1`.
+- `source.url` points at the document the value was read from, and `source.licence` says what that source states about reuse: `CC-BY-4.0` for Red Hat security data, `CC-BY-SA-4.0` for the Ubuntu security notices repository and for Alpine secdb, `unstated` for the Debian tracker.
+- Use `package_kind: source` when the feed is keyed on source packages. The evaluator then compares every installed binary package built from that source.
+- **The first matching row decides, so order matters.** A row for one minor release (`release: "9.2"`) goes before the row for the major release (`release: "9"`). Red Hat publishes separate fixes for its extended update streams, and a host on such a stream is fixed at a lower version than the main stream.
+- **A package name can belong to someone else.** nginx.org publishes packages called `nginx` for Debian and Ubuntu. They sort above the distribution's backported fix while still being affected upstream, so a row keyed on the source package `nginx` would report them as fixed. The nginx detections key their Debian and Ubuntu rows on the binary package `nginx-common`, which only the distribution builds, and leave everything else to the product row. Check for this before you add a row for any software that has a popular third-party repository.
+- A release that the feed marks as never affected gets a row with status `not_affected`. A release the feed does not mention gets no row. The scanner then reports `version_unknown` there, which is true. Do not invent a row to make that verdict go away.
+- A product row (`ecosystem: product`) has one range. When a fix exists on two release branches, one range is either too wide or too narrow. Leave the product row out and say so in the summary.
+- When a vendor states a limit in prose that the feed does not carry (for example "8.4 and older are not affected"), do not turn the prose into a version bound. Say in the summary what the row gets wrong.
+
+## Rules for conditions
+
+- An expression is true, false or unknown. **Unknown is never written as false.** A fact that was not collected, a key that is not in a file and an expression that fails at run time are all unknown.
+- **A stopped service is not proof of not exposed.** It may start at the next boot, or it may be started by something other than the service manager, as in most containers. Base `exposure` on what is persisted (`unit[..].enabled`, configuration files) and add runtime facts (`unit[..].active`, `listeners`, `proc`) as further ways to be true. A condition that reads runtime facts alone is false on every stopped host and unknown on every offline scan.
+- Match a configuration value the way the software reads it. cups-browsed compares protocol names without regard to case and accepts commas, so the detection matches with a case-insensitive pattern and not with `"cups" in ...`. Read the parser, or test it, before you trust a plain comparison.
+- Leave a missing key unknown unless the built-in default is established for every version the rows cover. Guard a key with `"key" in kv[path] && ...` only when absent has a known meaning.
+- **When an observable can prove the precondition and can never disprove it, the expression must be true or unknown, never false.** A system-wide client setting is the usual case: a user's own file or a command line option overrides it. `CVE-2025-26465.json` does this with a lookup in a map that holds only the proving values: `{"yes": true, "ask": true}[kv[path]["verifyhostkeydns"][0]]`. Any other value, and a missing key, fail the lookup, and a failed lookup is unknown. Say in the description what cannot be observed.
+- `origin` is `quoted` only when the vendor or the upstream project names the observable: the directive, the option, the service. When the vendor names only the component and the author chose what to look at, `origin` is `model`.
+- A mitigation may repeat part of the exposure condition only if it can never be true while the exposure is true. `CVE-2024-47176.json` records the vendors' mitigation this way so that a report can name it.
+
+## Evidence rule
+
+Every `exposure` and every mitigation has at least one evidence item: a short quote and the URL of the document it was read in.
+
+- The quote is verbatim. The only change allowed is that each run of white space becomes one space, so a quote may run across a line break in the source.
+- The URL is one that was fetched, and it is also listed in `provenance.sources` with the SHA-256 of what was fetched.
+- A quote supports the condition it is attached to. A quote that says a service is "disabled by default" supports a condition on the service state, not one on a configuration key.
+- Sources are primary: the upstream project, the vendor, the distribution, the CVE record. Blog posts and news are not evidence.
+- A summary or a description is written in the author's own words and says nothing the sources do not say.
+
+## Tier rules
+
+| Tier | Meaning | Requirements |
+| --- | --- | --- |
+| `T1` | Validated in the lab | Proven on fixtures in vulnerable, fixed and feature-off states, and the fixtures are listed in `validation.fixtures`. |
+| `T2` | Structured data only | Rows from feeds. No `exposure`, no mitigations. |
+| `T3` | Advisory-derived and reviewed | Rows from feeds, conditions with evidence, and a person named in `provenance.reviewed_by` before the file is released. |
+| `draft` | Not released | Never enters the index. |
+
+- `may_lower` is false unless the tier is `T1` and a named approver is in `validation.approved_by`. Without it an `affected_not_exposed` finding keeps the vendor severity as its priority.
+- A detection with a condition is never `T2`, and a detection without one is never `T3`.
+- `T1` follows from a lab run in which every listed fixture passed. `lab/test_e2e.py` checks that the listed fixtures cover the three states. Setting `may_lower` and `approved_by` is a person's decision and never follows from a lab run.
+
+## Tests
+
+Every detection carries its own tests and the scanner runs them before it activates a content set.
+
+- Always: one test that expects `exposed` and one that expects `not_affected`.
+- With a condition: also `affected_not_exposed` and `affected_exposure_unknown`.
+- One test with the unknowns of an offline scan (`listeners`, `unit.<name>.active`, `proc.<name>`).
+- One test per row feature the detection relies on: a minor-release row that must win over the major-release row, a `not_affected` row, a platform with no row.
+- Package versions in test facts are versions that existed. Take them from a feed, an archive listing or a lab observation.
+- `expect.missing_facts` is asserted only where one unknown path decides the result.
+
+## Checking a file
+
+```
+make lint-content                               # builds bin/vscan, then lints every file here
+bin/vscan lint content/detections/CVE-2024-6387.json
+bin/vscan test content/detections/CVE-2024-6387.json
+```
+
+`vscan lint` checks the schema, type-checks the expressions, checks that every fact an expression reads is requested, checks the mandatory tests and runs the embedded tests. A file that fails is skipped by the scanner and reported; it does not stop a pull.
+
+The schema alone can be checked without the scanner, with the snippet in `docs/API.md` section 3.
+
+## Checklist for reviewers
+
+Reject the change unless every line holds.
+
+Rows
+
+- [ ] I opened each `source.url` and the package, release, fixed version and status in the row are what the feed says today.
+- [ ] No version came from memory, a blog or a model.
+- [ ] Rows for a minor release stand before the row for its major release.
+- [ ] I checked whether a third-party repository ships a package of the same name, and the rows cannot mistake it for the distribution's package.
+- [ ] Each row has a licence note that matches what the source states.
+- [ ] A `not_affected` row is backed by the feed, not by the absence of an entry.
+
+Conditions
+
+- [ ] Each quote is word for word at its URL, and the URL is in `provenance.sources`.
+- [ ] The expression tests the setting the quote names, in the file and under the key where the software keeps it.
+- [ ] `origin` is `quoted` only where the vendor names the observable.
+- [ ] A stopped service is not proof of not exposed: the condition does not become false on runtime facts alone.
+- [ ] Unknown is never turned into false. A missing key is false only where the default is known for every version the rows cover.
+- [ ] Where a setting can be overridden somewhere the scanner cannot see, the expression cannot be false on that setting.
+- [ ] The value match follows the software's own parsing (case, separators, repeated or alternative directives).
+- [ ] A mitigation is the vendor's, and it cannot be true while the exposure condition is true unless it really neutralises the flaw.
+- [ ] No `kv` request targets a file whose values are secrets.
+
+Tests and metadata
+
+- [ ] The mandatory tests are present, and one test has offline unknowns.
+- [ ] Each expected verdict is the one I would defend to the owner of that host.
+- [ ] Severity and vector are the CVE record's (the CNA's score, otherwise the CISA ADP's, otherwise NVD's), and `kev` matches the CISA catalogue today.
+- [ ] Tier is `T2` without conditions, and with them `T3`, or `T1` when `make e2e` passes on the listed fixtures. `may_lower` is false. `approved_by` is empty unless this is a `T1` approval.
+- [ ] `vscan lint` reports no error and I have read its warnings.
+- [ ] A change that removes or weakens a finding (a deleted row, a new `not_affected`, a new mitigation) has the same evidence a new detection would need.
+- [ ] My name is in `provenance.reviewed_by`.
+
+## Known limits of the sample set
+
+- **Rebuild distributions have no rows.** Rocky Linux, AlmaLinux and Oracle Linux publish their own errata and are not covered by Red Hat's data. A Rocky host reports `version_unknown`.
+- **Releases newer than a fix have no rows when the feed does not list them.** `CVE-2021-3156.json` reports `version_unknown` on Ubuntu 22.04 and later, because Ubuntu's data for that CVE lists only releases up to 20.10.
+- **RHEL module streams are not modelled.** nginx on RHEL 8 comes as module streams whose fixes Red Hat publishes as stream builds, not package versions. `CVE-2021-23017.json` falls back to the product row there, which flags a stream build that carries a backported fix under an old upstream version. `CVE-2022-41741.json` has no RHEL rows.
+- **A lower bound stated only in prose is missing.** `CVE-2023-4911.json` also flags glibc builds of RHEL 8.4 and older, which Red Hat says are not affected.
+- **Same-named third-party packages** are handled for nginx only. The sudo project offers prebuilt packages of its own; a host that runs one under the name `sudo` is compared against the distribution's fixed version.
+- **The cups-browsed source package builds more than the daemon.** A host that has only its filter libraries is version-affected. Live, the condition is false there. Offline it is unknown.
+- **`CVE-2024-47176.json` reads one configuration file.** An option given on the cups-browsed command line is not seen, and where both `BrowseProtocols` and `BrowseRemoteProtocols` are set the detection reports exposed if either includes `cups`, whichever comes last in the file.
+- **`CVE-2024-6387.json` knows four unit names** (`ssh.service`, `sshd.service`, `ssh.socket`, `sshd.socket`) and the process name `sshd`. A server that is started by a unit with another name and is not running at scan time gives false on a live scan and unknown offline.
+- **The nginx banner probe cannot see a backport.** A Debian 11 host with the fixed package answers `nginx/1.18.0` and the probe reports `potential`. That is by design: a probe may add a finding and never clears one.

@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Check the vscan JSON Schemas with the Python jsonschema package.
+
+Run from anywhere:  python3 schema/check.py
+
+It does four things and exits non-zero if any of them fails:
+  1. Checks each schema against the draft 2020-12 metaschema.
+  2. Validates the example documents in docs/SPEC.md (sections 3, 4, 6, 7).
+  3. Validates schema/testdata/valid/*.json and expects every file under
+     schema/testdata/invalid/ to be rejected. The schema is chosen by the
+     file name prefix (detection., facts., index., report.).
+  4. Runs schema/testdata/cases.json: small documents checked against one
+     definition each, with the expected outcome.
+
+The Go test in this directory runs the same fixtures through the Go
+validator, so both implementations are known to agree on them.
+"""
+import json
+import pathlib
+import re
+import sys
+
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent
+BASE = "https://vscan.example/schema/"
+NAMES = ["detection", "index", "facts", "report"]
+# The SPEC examples use two placeholders that cannot satisfy a pattern:
+# "<hex>" where a digest goes and "..." where a mitigation evidence URL goes.
+# They are replaced before validation. Nothing else is changed.
+PLACEHOLDER_HEX = "0" * 64
+PLACEHOLDER_URL = ('"url": "..."', '"url": "https://..."')
+
+
+def load_schemas():
+    return {n: json.loads((HERE / f"{n}.schema.json").read_text()) for n in NAMES}
+
+
+def make_registry(schemas):
+    return Registry().with_resources(
+        (s["$id"], Resource.from_contents(s)) for s in schemas.values()
+    )
+
+
+def validator(registry, ref):
+    """ref is '<name>.schema.json' optionally followed by '#/$defs/<x>'."""
+    return Draft202012Validator({"$ref": BASE + ref}, registry=registry)
+
+
+def errors(registry, ref, doc):
+    out = []
+    for e in validator(registry, ref).iter_errors(doc):
+        path = "/" + "/".join(str(p) for p in e.absolute_path)
+        out.append(f"{path}: {e.message[:200]}")
+    return sorted(out)
+
+
+def spec_examples():
+    """Return {kind: document} for the fenced json blocks in docs/SPEC.md."""
+    text = (ROOT / "docs" / "SPEC.md").read_text()
+    found = {}
+    for block in re.findall(r"```json\n(.*?)```", text, flags=re.S):
+        if '"applicability"' in block:
+            kind = "detection"
+            block = block.replace(*PLACEHOLDER_URL)
+        elif '"collected_at"' in block:
+            kind = "facts"
+        elif '"protocol"' in block:
+            kind = "probe"
+        elif '"content_version"' in block:
+            kind = "index"
+            block = block.replace("<hex>", PLACEHOLDER_HEX)
+        else:
+            raise SystemExit(f"unrecognised json block in SPEC.md: {block[:60]!r}")
+        found[kind] = json.loads(block)
+    return found
+
+
+SPEC_REFS = {
+    "detection": "detection.schema.json",
+    "facts": "facts.schema.json",
+    "probe": "detection.schema.json#/$defs/probe",
+    "index": "index.schema.json",
+}
+
+
+def main():
+    failures = []
+    checked = 0
+    schemas = load_schemas()
+
+    for name, s in schemas.items():
+        Draft202012Validator.check_schema(s)
+        if s.get("$id") != f"{BASE}{name}.schema.json":
+            failures.append(f"{name}: unexpected $id {s.get('$id')!r}")
+        checked += 1
+    registry = make_registry(schemas)
+
+    examples = spec_examples()
+    for kind, ref in SPEC_REFS.items():
+        if kind not in examples:
+            failures.append(f"SPEC example for {kind} not found")
+            continue
+        errs = errors(registry, ref, examples[kind])
+        checked += 1
+        if errs:
+            failures.append(f"SPEC {kind} example rejected: {errs}")
+
+    for expect_valid, sub in ((True, "valid"), (False, "invalid")):
+        for path in sorted((HERE / "testdata" / sub).glob("*.json")):
+            kind = path.name.split(".")[0]
+            if kind not in NAMES:
+                failures.append(f"{path.name}: unknown prefix {kind!r}")
+                continue
+            errs = errors(registry, f"{kind}.schema.json", json.loads(path.read_text()))
+            checked += 1
+            if expect_valid and errs:
+                failures.append(f"{sub}/{path.name} rejected: {errs}")
+            if not expect_valid and not errs:
+                failures.append(f"{sub}/{path.name} was accepted but must be rejected")
+
+    cases = json.loads((HERE / "testdata" / "cases.json").read_text())
+    for case in cases:
+        errs = errors(registry, case["ref"], case["doc"])
+        checked += 1
+        if case["valid"] and errs:
+            failures.append(f"case {case['name']!r} rejected: {errs}")
+        if not case["valid"] and not errs:
+            failures.append(f"case {case['name']!r} was accepted but must be rejected")
+
+    for f in failures:
+        print("FAIL", f)
+    print(f"{checked} checks, {len(failures)} failures")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
