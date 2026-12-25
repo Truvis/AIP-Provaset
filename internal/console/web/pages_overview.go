@@ -29,6 +29,9 @@ const (
 
 // overviewPage is the data of pages/overview.html.
 type overviewPage struct {
+	// Gap says which machines the version data does not cover in full, "" when
+	// it covers all of them.
+	Gap string
 	core.Overview
 	State core.DataState
 	// None is a console without a machine, First one whose first scan was the
@@ -159,6 +162,7 @@ func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 		return s.Render(w, r, http.StatusOK, "overview-none", "Overview", page)
 	}
 	page.issues(r.Principal, now, o)
+	page.Gap = core.VersionDataText(o.Machines.NoVersionData, o.Machines.PartVersionData, o.Machines.Unsupported)
 	by := r.URL.Query().Get("by")
 	switch {
 	case len(marks) <= namedMachines:
@@ -314,7 +318,12 @@ func saysOf(m core.MachineMark) string {
 	if m.ByVersion > 0 {
 		words = append(words, count(m.ByVersion, "finding", "findings")+" by version")
 	}
-	say := cmp.Or(strings.Join(words, ", "), "nothing open")
+	say := strings.Join(words, ", ")
+	if say == "" {
+		if say = "nothing open"; m.Uncovered {
+			say = "nothing open in what could be compared"
+		}
+	}
 	switch {
 	case m.Checked:
 		return say
@@ -338,6 +347,9 @@ func foundIn(m core.MachineMark) string {
 		return "Found in " + enumerate(names) + "."
 	case m.ByVersion > 0:
 		return sentence(count(m.ByVersion, "finding", "findings")) + " by version."
+	}
+	if m.Uncovered {
+		return "Nothing is open in what could be compared. The version data does not cover all of it."
 	}
 	return "Every check ran, and nothing is open."
 }
@@ -415,7 +427,7 @@ func estate(marks []core.MachineMark) []estateGroup {
 		text, href string
 	}{
 		{core.MachineExposed, "with an exposed finding", "/findings?group=machine&verdict=exposed"}, {core.MachineOther, "with other open findings", "/findings?group=machine"},
-		{core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
+		{core.MachineUncovered, "nothing open, and not covered by the version data in full", "/machines?findings=none"}, {core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
 	} {
 		list := groups[g.kind]
 		if len(list) == 0 {
@@ -438,6 +450,9 @@ func estate(marks []core.MachineMark) []estateGroup {
 			e := estateMachine{Name: core.Visible(m.Machine.Name, 200), Href: "/machines/" + m.Machine.ID, Say: saysOf(m), Unchecked: !m.Checked}
 			for _, p := range m.Packages {
 				e.Blocks = append(e.Blocks, blockOf(p.Verdict, !m.Checked))
+			}
+			if g.kind == core.MachineUncovered {
+				e.Blocks = []string{"u"} // an empty column would look like a clean machine
 			}
 			x.Machines = append(x.Machines, e)
 		}
@@ -472,7 +487,7 @@ func newFleet(marks []core.MachineMark, by string) *fleet {
 		return len(groups[b]) - len(groups[a])
 	})
 	order := core.MarkKinds()
-	class := map[core.MarkKind]string{core.MachineExposed: "x", core.MachineByVersion: "xv", core.MachineOther: "u", core.MachineNothing: "ok", core.MachineNotChecked: "n"}
+	class := map[core.MarkKind]string{core.MachineExposed: "x", core.MachineByVersion: "xv", core.MachineOther: "u", core.MachineUncovered: "u", core.MachineNothing: "ok", core.MachineNotChecked: "n"}
 	for _, name := range names {
 		list := groups[name]
 		slices.SortStableFunc(list, func(a, b core.MachineMark) int {
@@ -494,7 +509,7 @@ func newFleet(marks []core.MachineMark, by string) *fleet {
 			}
 			row.Ticks = append(row.Ticks, Tick{Class: class[k], Title: core.Visible(m.Machine.Name, 100) + ": " + saysOf(m)})
 		}
-		row.Exposed, row.ByVersion, row.Rest, row.No = n[core.MachineExposed], n[core.MachineByVersion], n[core.MachineOther]+n[core.MachineNothing], n[core.MachineNotChecked]
+		row.Exposed, row.ByVersion, row.Rest, row.No = n[core.MachineExposed], n[core.MachineByVersion], n[core.MachineOther]+n[core.MachineUncovered]+n[core.MachineNothing], n[core.MachineNotChecked]
 		f.Rows = append(f.Rows, row)
 	}
 	return f

@@ -382,7 +382,7 @@ func TestCancelBeforeTheConnection(t *testing.T) {
 	var claimed core.ScanTarget
 	b.update(func(tx core.Tx) (err error) { claimed, _, err = tx.ClaimScanTarget(bg, b.time()); return err })
 	no(t, b.scans.Cancel(bg, operator, s.ID)) // the engine knows no job
-	r := &run{content: b.content.active.Load(), running: map[int]*job{}, reports: map[int][]byte{}}
+	r := &run{content: b.content.active.Load(), running: map[int]*job{}}
 	ctx, cancel := context.WithCancel(bg)
 	b.engine.do(bg, ctx, r, &job{cancel: cancel}, s, claimed, m)
 	if len(b.scanned) != 0 {
@@ -400,7 +400,7 @@ func TestCancelBeforeTheConnection(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 	no(t, b.engine.store(bg, r, s2, claimed, out))
-	if x := b.targets(s2.ID)[0]; x.State != core.TargetCancelled || len(b.findings(m)) != 0 || len(r.reports) != 0 {
+	if x := b.targets(s2.ID)[0]; x.State != core.TargetCancelled || len(b.findings(m)) != 0 || r.report.Len() != 0 {
 		t.Errorf("a result of a cancelled scan was stored: %+v, %d findings", x, len(b.findings(m)))
 	}
 }
@@ -1011,7 +1011,7 @@ func TestExposedByVersion(t *testing.T) {
 	s := b.queue(m)
 	var claimed core.ScanTarget
 	b.update(func(tx core.Tx) (err error) { claimed, _, err = tx.ClaimScanTarget(bg, b.time()); return err })
-	r := &run{content: b.content.active.Load(), running: map[int]*job{}, reports: map[int][]byte{}}
+	r := &run{content: b.content.active.Load(), running: map[int]*job{}}
 	b.host(m, finds(result("CVE-1", model.VerdictExposed), result("CVE-2", model.VerdictExposed), result("CVE-3", model.VerdictExposed)))
 	out := b.engine.scan(bg, r.content, &job{}, s, m)
 	for i := range out.results {

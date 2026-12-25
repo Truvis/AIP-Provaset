@@ -40,6 +40,13 @@ func checkNumbers(t testing.TB, s *Store) {
 		"closed_by_machine":   "SELECT machine, state, facet, urgency, count(*) FROM findings WHERE state IN ('resolved', 'retired') GROUP BY 1, 2, 3, 4",
 		"closed_by_detection": "SELECT detection, state, facet, urgency, count(*) FROM findings WHERE state IN ('resolved', 'retired') GROUP BY 1, 2, 3, 4",
 		"closed_in_all":       "SELECT state, facet, count(*) FROM findings WHERE state IN ('resolved', 'retired') GROUP BY 1, 2",
+		"open_by_machine":     "SELECT machine, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3",
+		"open_by_fix":         "SELECT fix, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3",
+		"open_by_detection":   "SELECT detection, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3",
+		"open_by_machine_fix": "SELECT machine, fix, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3, 4",
+		"open_fix_versions":   "SELECT fix, fixed_version, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3, 4",
+		"open_fix_detections": "SELECT fix, detection, facet, urgency, count(*) FROM findings WHERE state = 'open' GROUP BY 1, 2, 3, 4",
+		"open_by_package":     "SELECT package, count(*) FROM findings WHERE state = 'open' GROUP BY 1",
 		"span_days": `SELECT 0, facet, start_day, begins, count(*) FROM finding_spans GROUP BY 1, 2, 3, 4
 			UNION ALL SELECT 1, facet, end_day, closing, count(*) FROM finding_spans GROUP BY 1, 2, 3, 4`,
 	} {

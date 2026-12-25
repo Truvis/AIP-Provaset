@@ -192,3 +192,91 @@ func TestHTTPClientSendsTheProbes(t *testing.T) {
 		t.Error("a client of the caller and the lab option for the built-in one were accepted together")
 	}
 }
+
+// What a caller that follows findings hears about version rows: every CVE
+// that the target has, and what became of those that it had.
+func TestOnResultOfRows(t *testing.T) {
+	const own, broken = "CVE-2099-0001", "CVE-2099-0002"
+	set := contentSet(t, detection(t, own, withKV("/etc/demo.conf", "space")), detection(t, broken))
+	bad := *set.Detections[1]
+	bad.Exposure = &model.Condition{Expr: "nosuch == 1"}
+	set.Detections[1] = &bad
+	set.Skipped = []model.SkippedDetection{{ID: "CVE-2099-0030", Reason: "wrong digest"}}
+	idx := &model.Index{Platforms: []model.PlatformSupport{{Distro: "debian", Release: "12", EndOfSupport: "2020-01-01", URL: "https://example.org/"}}}
+	withRows(t, set, idx, map[string][]string{"debian 12": {
+		`{"package":"demo","unfixed":["2099-0001","2099-0002"]}`,
+		`{"package":"lib","fixed":{"0.9-1":["2099-0010"],"2.0-1":["2099-0011"]},"undetermined":["2099-0012"]}`,
+	}})
+	host := hostWith(debian12, [3]string{"demo", "1.0-1", ""}, [3]string{"liblib1", "1.0-1", "lib"})
+	var r recorder
+	facts := 0
+	earlier := func(id string, packages ...string) Earlier {
+		return Earlier{ID: id, Distro: "debian", Release: "12", Packages: packages}
+	}
+	tr := scanOne(t, set, host, func(o *Options) {
+		r.set(o)
+		o.OnResult = func(_ string, res Result) {
+			s := strings.TrimPrefix(res.DetectionID, "CVE-2099-")
+			switch f := res.Finding; {
+			case f != nil && res.Reason == "" && !res.Gone:
+				s += "=" + string(f.Verdict) + "/" + string(f.Kind)
+			case f == nil && res.Reason != "" && res.Gone:
+				s += "=gone"
+			case f == nil && res.Reason != "":
+				s += "=open"
+			default:
+				s += "=INCONSISTENT"
+			}
+			r.got[""] = append(r.got[""], s)
+			r.all[res.DetectionID] = res
+		}
+		o.OnFacts = func(_ string, f *model.Facts) { facts = len(f.Pkg) }
+		o.Earlier = func(string) []Earlier {
+			return []Earlier{earlier("CVE-2099-0011", "lib"), earlier("CVE-2099-0010", "lib"), earlier("CVE-2099-0040", "gone"),
+				earlier("CVE-2099-0050", "lib"), earlier("CVE-2099-0030", "lib"), earlier("CHK-2026-0001"), earlier(own, "demo"), earlier(model.PlatformEOLID)}
+		}
+	})
+	want := "0001=affected_not_exposed/detection 0002=exposed/rows 0011=exposed/rows 0012=version_unknown/rows PLATFORM-EOL=exposed/platform " +
+		"CHK-2026-0001=gone 0010=not_affected/rows 0030=open 0040=not_applicable/rows 0050=gone"
+	if got := strings.Join(r.got[""], " "); got != want {
+		t.Errorf("\ngot  %s\nwant %s", got, want)
+	}
+	if facts != 2 {
+		t.Errorf("OnFacts was called with %d packages", facts)
+	}
+	if len(tr.DetectionsFailed) != 1 {
+		t.Errorf("failed: %+v", tr.DetectionsFailed)
+	}
+	if f := r.all["CVE-2099-0010"].Finding; f.InstalledVersion != "1.0-1" || f.MatchedRow == nil || f.MatchedRow.Fixed != "0.9-1" {
+		t.Errorf("why it is fixed: %+v", f)
+	}
+	if f := r.all["CVE-2099-0012"].Finding; f.Origin == nil || f.Origin.Row == nil || f.Origin.Row.Package != "lib" || f.MatchedRow != nil {
+		t.Errorf("the package of an open question: %+v", f.Origin)
+	}
+	// The report has the same findings as the caller hears of.
+	listed := 0
+	for _, x := range r.all {
+		if x.Finding != nil && x.Finding.Verdict.Listed() {
+			listed++
+		}
+	}
+	if listed != len(tr.Findings) {
+		t.Errorf("%d listed results and %d findings in the report", listed, len(tr.Findings))
+	}
+
+	// The release is left behind, and nothing is known about the new one.
+	r.got[""] = nil
+	next := hostWith("ID=debian\nVERSION_ID=\"13\"\n", [3]string{"liblib1", "3.0-1", "lib"})
+	scanOne(t, set, next, func(o *Options) {
+		o.OnResult = func(_ string, res Result) { r.all[res.DetectionID] = res }
+		o.Earlier = func(string) []Earlier {
+			return []Earlier{earlier("CVE-2099-0011", "lib"), earlier(model.PlatformEOLID)}
+		}
+	})
+	if x := r.all["CVE-2099-0011"]; x.Finding != nil || x.Gone || !strings.Contains(x.Reason, "no version data for debian 13") {
+		t.Errorf("a release without data: %+v", x)
+	}
+	if x := r.all[model.PlatformEOLID]; x.Finding == nil || x.Finding.Verdict != model.VerdictNotAffected {
+		t.Errorf("a release that was left behind: %+v", x)
+	}
+}

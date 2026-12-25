@@ -13,7 +13,8 @@ import (
 func TestExceptionAndDetectionFilters(t *testing.T) {
 	yes, no := true, false
 	x := ExceptionFilter{InForce: &no, Kind: ExceptionFalseAlarm, DetectionID: det, Scope: ScopeTag, Query: "own build & patch", Covers: &yes, EndsWithin: 14, EndedWithin: 60}
-	d := DetectionFilter{Query: "expat", Severity: model.LevelUnknown, Tier: model.TierT1, KEV: &yes, Reviewed: &no, Probe: &yes, Conditions: &no, Platform: "debian 12", Found: &yes, Origin: OriginFeed}
+	d := DetectionFilter{Query: "expat", Severity: model.LevelUnknown, Tier: model.TierT1, KEV: &yes, Reviewed: &no, Probe: &yes, Conditions: &no, Platform: "debian 12", Found: &yes, Origin: OriginFeed,
+		Group: "security", Product: "openssl", Type: "version", Tag: "code-execution"}
 	for _, v := range []any{x, d} {
 		r := reflect.ValueOf(v)
 		for i := range r.NumField() {

@@ -127,14 +127,15 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 
 // EncodeMachineFilter and ParseMachineFilter do the same for machines. Names:
 // q, kind, tag, credential, host_key, enabled, problem, importance, internet,
-// owner, access, error, lost, read_less, trouble, checked, os, findings and in
-// days added_within. "owner=", "tag=" and "os=" select machines without one.
+// owner, access, error, lost, read_less, trouble, checked, os, findings,
+// versions, unsupported and in days added_within. "owner=", "tag=" and "os="
+// select machines without one.
 func EncodeMachineFilter(f MachineFilter) url.Values {
 	q := url.Values{}
 	for name, v := range map[string]string{
 		"q": f.Query, "kind": string(f.Kind), "tag": f.Tag, "credential": f.CredentialID, "host_key": string(f.HostKey), "problem": string(f.Problem),
 		"importance": string(f.Importance), "internet": string(f.Internet), "owner": f.Owner, "access": string(f.Access), "error": string(f.ErrorKind), "lost": f.LostFact,
-		"trouble": string(f.Trouble), "os": f.OS, "findings": string(f.Findings),
+		"trouble": string(f.Trouble), "os": f.OS, "findings": string(f.Findings), "versions": string(f.Versions),
 	} {
 		if v != "" {
 			q.Set(name, v)
@@ -149,6 +150,9 @@ func EncodeMachineFilter(f MachineFilter) url.Values {
 		if v != nil {
 			q.Set(name, strconv.FormatBool(*v))
 		}
+	}
+	if f.Unsupported != nil {
+		q.Set("unsupported", strconv.FormatBool(*f.Unsupported))
 	}
 	if f.ReadLess {
 		q.Set("read_less", "true")
@@ -182,9 +186,11 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 	one(&p, "error", &f.ErrorKind, ErrorKinds())
 	one(&p, "trouble", &f.Trouble, Troubles())
 	one(&p, "findings", &f.Findings, MachineFindingsKinds())
+	one(&p, "versions", &f.Versions, VersionStates())
 	p.flag("enabled", &f.Enabled)
 	p.flag("checked", &f.Checked)
 	p.days("added_within", &f.AddedWithin)
+	p.flag("unsupported", &f.Unsupported)
 	var less *bool
 	p.flag("read_less", &less)
 	f.ReadLess = less != nil && *less
@@ -274,7 +280,8 @@ func ParseExceptionFilter(q url.Values, ignore ...string) (ExceptionFilter, erro
 // and found.
 func EncodeDetectionFilter(f DetectionFilter) url.Values {
 	q := url.Values{}
-	for name, v := range map[string]string{"q": f.Query, "severity": string(f.Severity), "tier": string(f.Tier), "platform": f.Platform, "origin": string(f.Origin)} {
+	for name, v := range map[string]string{"q": f.Query, "severity": string(f.Severity), "tier": string(f.Tier), "platform": f.Platform, "origin": string(f.Origin),
+		"group": f.Group, "product": f.Product, "type": f.Type, "tag": f.Tag} {
 		if v != "" {
 			q.Set(name, v)
 		}
@@ -293,6 +300,10 @@ func ParseDetectionFilter(q url.Values, ignore ...string) (DetectionFilter, erro
 	p := filterParser{q: q}
 	p.text("q", &f.Query)
 	p.text("platform", &f.Platform)
+	p.text("group", &f.Group)
+	p.text("product", &f.Product)
+	p.text("type", &f.Type)
+	p.text("tag", &f.Tag)
 	one(&p, "severity", &f.Severity, model.Levels())
 	one(&p, "tier", &f.Tier, []model.Tier{model.TierT1, model.TierT2, model.TierT3})
 	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})

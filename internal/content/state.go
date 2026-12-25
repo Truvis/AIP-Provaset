@@ -579,9 +579,9 @@ func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, 
 		Skipped:    out.skipped,
 		Rows:       bundles.data,
 		Source:     rec.Source,
-		KeyID:      rec.KeyID,
-		Verified:   true,
-		Stale:      now.After(idx.ExpiresAt),
+		KeyID:      rec.KeyID, IndexSHA256: rec.IndexSHA256,
+		Verified: true,
+		Stale:    now.After(idx.ExpiresAt),
 	}
 	sortSet(set)
 	return set, nil

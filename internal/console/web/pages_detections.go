@@ -195,7 +195,7 @@ func (s *Server) coverage(ctx context.Context, r *Request, page *detectionsPage)
 		page.Systems = c.Without
 		return nil
 	}
-	page.Covers = num(c.Covered) + " of your " + count(all, "machine runs", "machines run") + " a platform with version data."
+	page.Covers = num(c.Covered) + " of the " + count(all, "machine", "machines") + " whose system is known " + map[bool]string{true: "runs", false: "run"}[c.Covered == 1] + " a platform with version data."
 	var others, lacking []string
 	for _, x := range c.Platforms {
 		line := platformLine{PlatformCoverage: x, Name: platformName(x.Platform), Href: address("/detections", url.Values{"platform": {x.Platform}}), Feed: feedName(&model.Row{Source: x.Source})}
@@ -210,7 +210,7 @@ func (s *Server) coverage(ctx context.Context, r *Request, page *detectionsPage)
 	}
 	page.Others = joinAnd(others)
 	for _, x := range c.Without[:min(len(c.Without), 12)] {
-		lacking = append(lacking, num(x.Machines)+" with "+core.Visible(x.System, 60))
+		lacking = append(lacking, num(x.Machines)+" with "+core.Visible(systemName(x.System), 60))
 	}
 	if n := len(c.Without) - len(lacking); n > 0 {
 		lacking = append(lacking, count(n, "more system", "more systems"))
@@ -365,7 +365,26 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 		choose(&form, "kev", "kev", "Known exploited", "Any", yesNo, u["kev"]),
 		choose(&form, "found", "found", "Found here", "Any", yesNo, u["found"]),
 	}
-	form.keepRest(u, "q", "platform", "conditions", "probe", "severity", "kev", "found")
+	words, err := s.opts.Services.Content.Words(ctx, r.Principal)
+	if err != nil {
+		return FilterForm{}, err
+	}
+	// The catalogue of the content sorts the detections. Without one there are
+	// no words, and no fields for them.
+	for _, x := range []struct {
+		name, text string
+		list       []core.DetectionWord
+	}{{"group", "Product group", words.Groups}, {"product", "Product", words.Products}, {"type", "How it is decided", words.Types}, {"tag", "Effect", words.Tags}} {
+		var options []Option
+		for _, w := range x.list {
+			options = append(options, Option{Value: w.Word, Text: core.Visible(cmp.Or(w.Label, w.Word), 80)})
+		}
+		if len(options) > 0 {
+			form.Wider = append(form.Wider, choose(&form, x.name, x.name, x.text, "Any", options, u[x.name]))
+			form.WiderOpen = form.WiderOpen || len(u[x.name]) > 0
+		}
+	}
+	form.keepRest(u, "q", "platform", "conditions", "probe", "severity", "kev", "found", "group", "product", "type", "tag")
 	add := func(name, text string, params ...string) {
 		if text != "" {
 			var out []string
@@ -394,6 +413,18 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 	if f.Tier != "" {
 		add("Tier", string(f.Tier), "tier")
 	}
+	label := func(list []core.DetectionWord, word string) string {
+		for _, w := range list {
+			if w.Word == word {
+				return cmp.Or(w.Label, word)
+			}
+		}
+		return word
+	}
+	add("Product group", label(words.Groups, f.Group), "group")
+	add("Product", label(words.Products, f.Product), "product")
+	add("How it is decided", label(words.Types, f.Type), "type")
+	add("Effect", label(words.Tags, f.Tag), "tag")
 	add("Known exploited", flag(f.KEV, "Yes", "No"), "kev")
 	add("Reviewed by a person", flag(f.Reviewed, "Yes", "No"), "reviewed")
 	add("Found here", flag(f.Found, "Yes", "No"), "found")

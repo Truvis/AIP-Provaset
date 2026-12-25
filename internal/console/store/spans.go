@@ -320,7 +320,7 @@ func (t *tx) Episodes(ctx context.Context, f core.EpisodeFilter, page core.Page)
 // exposedAs says in SQL whether a snapshot of a finding counts as exposed: it
 // is open, under no exception, and not exposed by version alone.
 func exposedAs(column string) string {
-	return "CASE WHEN " + column + " = '' THEN 0 ELSE " + column + "->>'$.state' = 'open' AND coalesce(" + column + "->>'$.accepted', 0) = 0 AND " + column + "->>'$.verdict' = 'exposed' AND coalesce(" + column + "->>'$.origin', '') != 'feed' END"
+	return "CASE WHEN " + column + " IS NULL THEN 0 ELSE " + column + "->>'$.state' = 'open' AND coalesce(" + column + "->>'$.accepted', 0) = 0 AND " + column + "->>'$.verdict' = 'exposed' AND coalesce(" + column + "->>'$.origin', '') != 'feed' END"
 }
 
 // ExposedMoves reads the events of a period that took a finding into the
@@ -335,9 +335,9 @@ func (t *tx) ExposedMoves(ctx context.Context, after, until time.Time) ([]core.E
 			m.Package = x.Package
 		}
 		return m, err
-	}, `SELECT f.id, e.at, e.kind, e.cause, e.content_version, e.reason, `+exposedAs("e.after_json")+`, m.id, m.name, p.name, x.fix, f.accepted_until
-		FROM finding_events e JOIN findings f ON f.seq = e.finding JOIN machines m ON m.seq = f.machine JOIN packages p ON p.seq = f.package JOIN fixes x ON x.seq = f.fix
-		WHERE e.at > ? AND e.at <= ? AND e.kind NOT IN ('work', 'not_fixed', 'acceptance_extended') AND `+exposedAs("e.before_json")+` != `+exposedAs("e.after_json")+`
+	}, `SELECT f.id, e.at, e.kind, e.cause, e.content_version, e.reason, `+exposedAs("ea.snapshot")+`, m.id, m.name, p.name, x.fix, f.accepted_until
+		FROM finding_events e JOIN snapshots ea ON ea.seq = e.after LEFT JOIN snapshots eb ON eb.seq = e.before JOIN findings f ON f.seq = e.finding JOIN machines m ON m.seq = f.machine JOIN packages p ON p.seq = f.package JOIN fixes x ON x.seq = f.fix
+		WHERE e.at > ? AND e.at <= ? AND e.kind NOT IN ('work', 'not_fixed', 'acceptance_extended') AND `+exposedAs("eb.snapshot")+` != `+exposedAs("ea.snapshot")+`
 		ORDER BY e.at, e.seq`, ms(after), ms(until))
 }
 

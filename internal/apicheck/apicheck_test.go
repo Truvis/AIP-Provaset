@@ -57,19 +57,24 @@ var (
 	_ func(collect.Transport) error                                                                     = collect.Transport.Close
 
 	// content
-	_ func(context.Context, content.PullOptions) (*content.Set, error)             = content.Pull
-	_ func(string) (*content.Set, error)                                           = content.LoadActive
-	_ func(string, bool) (*content.Set, error)                                     = content.LoadDir
-	_ func(string, string) (*content.Set, error)                                   = content.LoadDirTrusted
-	_ func(string) error                                                           = content.CheckSource
-	_ func(string) (*content.State, error)                                         = content.Status
-	_ func(string) ([]model.PublicKey, error)                                      = content.LoadTrust
-	_ func([]byte, model.PrivateKey) (model.Signature, error)                      = content.SignIndex
-	_ func(indexBytes, sigBytes []byte, trusted []model.PublicKey) (string, error) = content.VerifyIndex
-	_ func(*content.Set, time.Time) model.ContentInfo                              = (*content.Set).Info
-	_ func(*content.Set, content.Validator) error                                  = (*content.Set).Revalidate
-	_ func(*content.Set, time.Time, time.Duration) error                           = (*content.Set).CheckAge
-	_ func(*content.Set) bool                                                      = (*content.Set).Empty
+	_ func(context.Context, content.PullOptions, *content.Set) (*content.Catalogue, error) = content.PullCatalogue
+	_ func(string, string, *content.Set) (*content.Catalogue, error)                       = content.LoadCatalogue
+	_ func(*rows.Data, *rows.HostResult, rows.Question) rows.Answer                        = (*rows.Data).Answer
+	_ func(*rows.Data) *rows.Listing                                                       = (*rows.Data).Listing
+	_ func(*rows.Data, string) []rows.Statement                                            = (*rows.Data).Statements
+	_ func(context.Context, content.PullOptions) (*content.Set, error)                     = content.Pull
+	_ func(string) (*content.Set, error)                                                   = content.LoadActive
+	_ func(string, bool) (*content.Set, error)                                             = content.LoadDir
+	_ func(string, string) (*content.Set, error)                                           = content.LoadDirTrusted
+	_ func(string) error                                                                   = content.CheckSource
+	_ func(string) (*content.State, error)                                                 = content.Status
+	_ func(string) ([]model.PublicKey, error)                                              = content.LoadTrust
+	_ func([]byte, model.PrivateKey) (model.Signature, error)                              = content.SignIndex
+	_ func(indexBytes, sigBytes []byte, trusted []model.PublicKey) (string, error)         = content.VerifyIndex
+	_ func(*content.Set, time.Time) model.ContentInfo                                      = (*content.Set).Info
+	_ func(*content.Set, content.Validator) error                                          = (*content.Set).Revalidate
+	_ func(*content.Set, time.Time, time.Duration) error                                   = (*content.Set).CheckAge
+	_ func(*content.Set) bool                                                              = (*content.Set).Empty
 
 	// The injected functions fit without an adapter.
 	_ content.Validator  = eval.Lint

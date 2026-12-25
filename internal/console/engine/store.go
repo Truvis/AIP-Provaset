@@ -1,14 +1,10 @@
 package engine
 
 import (
-	"bytes"
 	"cmp"
-	"compress/gzip"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -30,30 +26,18 @@ func (e *Engine) store(ctx context.Context, r *run, s core.Scan, t core.ScanTarg
 	}
 	// The entry of the report has to be there before anybody can see that the
 	// machine has ended: the scan may be closed right after.
-	var packed []byte
 	if s.Kind == core.KindScan && !out.cancelled {
-		var err error
-		if packed, err = packTarget(out.report); err != nil {
+		if err := r.report.Add(t.Position, out.report); err != nil {
 			return err
 		}
 	}
-	keep := func(entry []byte) {
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		if entry == nil {
-			delete(r.reports, t.Position)
-		} else {
-			r.reports[t.Position] = entry
-		}
-	}
-	keep(packed)
 	dropped := false
 	err := e.opts.Store.Update(ctx, func(tx core.Tx) (err error) {
 		dropped, err = e.apply(ctx, tx, r, s, t, out)
 		return err
 	})
 	if err != nil || dropped {
-		keep(nil)
+		r.report.Remove(t.Position)
 	}
 	return err
 }
@@ -120,7 +104,12 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 		t.OS = cmp.Or(osOf(out.report), t.OS)
 		state, change = core.NextAccess(m.Access, core.ReadOf(&out.report, t.ErrorKind), now)
 		state = state.After(m, change)
-		if err := tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, Error: t.Error, OS: osOf(out.report), Access: state}); err != nil {
+		mark := core.ScanMark{At: now, ScanID: s.ID, Error: t.Error, OS: osOf(out.report), Access: state}
+		if t.State == core.TargetCompleted {
+			mark.Versions = core.VersionCheckOf(&out.report, r.content.bundles)
+			t.VersionState = mark.Versions.State
+		}
+		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {
 			return false, err
 		}
 	}
@@ -151,13 +140,18 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	} else if !errors.Is(err, core.ErrNotFound) {
 		return err
 	}
-	result := core.MachineResult{State: core.TargetCompleted, Results: out.results, Report: &out.report}
+	result := core.MachineResult{State: core.TargetCompleted, Results: out.results, Report: &out.report, Files: r.content.filesOf(&out.report), Inventory: out.inventory}
 	changes := core.ApplyScan(m, current, result, core.ScanStamp{
 		ScanID: s.ID, At: now, ReadAt: t.StartedAt, ContentVersion: r.content.version, Strict: out.strict,
 		Content: r.content.entry, Compare: vercmp.Compare, Previous: previous, Policy: policy,
 	}, core.NewID)
 	if err := tx.SaveFindings(ctx, changes, self.Actor()); err != nil {
 		return err
+	}
+	if m.Kind != core.AccessWeb {
+		if err := tx.SaveInventory(ctx, m.ID, out.inventory); err != nil {
+			return err
+		}
 	}
 	if t.New, err = news(ctx, tx, m.ID, changes); err != nil {
 		return err
@@ -231,7 +225,7 @@ func news(ctx context.Context, tx core.Reader, machineID string, changes []core.
 		return n, nil
 	}
 	// SaveFindings has put new findings under the exceptions that fit them.
-	stored, err := tx.FindingsOfMachine(ctx, machineID)
+	stored, err := tx.FindingsOn(ctx, machineID, slices.Collect(maps.Keys(found)))
 	if err != nil {
 		return n, err
 	}
@@ -302,82 +296,13 @@ func osOf(r model.TargetReport) string {
 	return core.Visible(strings.TrimSpace(os.ID+" "+os.VersionID), 100)
 }
 
-// packTarget is one entry of the report as compressed JSON. The reports of
-// hundreds of machines wait in memory for the end of their scan.
-func packTarget(tr model.TargetReport) ([]byte, error) {
-	one := model.Report{Targets: []model.TargetReport{tr}}
-	one.Normalize()
-	data, err := json.Marshal(one.Targets[0])
-	if err != nil {
-		return nil, err
-	}
-	var b bytes.Buffer
-	z, _ := gzip.NewWriterLevel(&b, gzip.BestSpeed)
-	if _, err := z.Write(data); err != nil {
-		return nil, err
-	}
-	err = z.Close()
-	return b.Bytes(), err
-}
-
-// packReport joins the entries, in scan order, into the report that one run of
-// internal/scan over all machines would have made. It is written as a stream,
-// because it can have more than 100 MB.
-func packReport(s core.Scan, set *activeSet, now time.Time, entries [][]byte) ([]byte, error) {
+// packReport makes the stored report of a scan from the entries of its machines,
+// the one that a single run of internal/scan over all of them would have made.
+func packReport(s core.Scan, set *activeSet, now time.Time, entries *core.ReportPacker) ([]byte, error) {
 	rep := model.Report{ScannerVersion: scan.Version(), GeneratedAt: now.UTC().Truncate(time.Second), Strict: s.Strict, Content: set.set.Info(now)}
 	rep.Content.Stale = s.ContentStale
 	rep.Normalize()
-	var b bytes.Buffer
-	z := gzip.NewWriter(&b)
-	// The numbers are known after the entries were read, and the summary
-	// stands behind them in the document.
-	const mark = `"targets":[]`
-	head, err := json.Marshal(&rep)
-	if err != nil {
-		return nil, err
-	}
-	before, _, ok := bytes.Cut(head, []byte(mark))
-	if !ok {
-		return nil, errors.New("the form of the scan report has changed")
-	}
-	if _, err := z.Write(append(before, mark[:len(mark)-1]...)); err != nil {
-		return nil, err
-	}
-	var sums []model.TargetReport
-	for i, entry := range entries {
-		in, err := gzip.NewReader(bytes.NewReader(entry))
-		if err != nil {
-			return nil, err
-		}
-		if i > 0 {
-			if _, err := io.WriteString(z, ","); err != nil {
-				return nil, err
-			}
-		}
-		// Only the few fields that the summary needs are decoded.
-		var sum struct {
-			Error  string       `json:"error"`
-			Counts model.Counts `json:"counts"`
-		}
-		if err := json.NewDecoder(io.TeeReader(in, z)).Decode(&sum); err != nil {
-			return nil, err
-		}
-		if _, err := io.Copy(z, in); err != nil {
-			return nil, err
-		}
-		sums = append(sums, model.TargetReport{Error: sum.Error, Counts: sum.Counts})
-	}
-	rep.Targets = sums
-	rep.Tally()
-	summary, err := json.Marshal(rep.Summary)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := fmt.Fprintf(z, `],"summary":%s}`, summary); err != nil {
-		return nil, err
-	}
-	err = z.Close()
-	return b.Bytes(), err
+	return entries.Pack(rep)
 }
 
 // retry is when something is tried again.
@@ -415,12 +340,6 @@ func (e *Engine) closeScans(ctx context.Context) error {
 func (e *Engine) closeScan(ctx context.Context, s core.Scan) error {
 	e.mu.Lock()
 	r := e.runs[s.ID]
-	var entries [][]byte
-	if r != nil {
-		for _, i := range slices.Sorted(maps.Keys(r.reports)) {
-			entries = append(entries, r.reports[i])
-		}
-	}
 	e.mu.Unlock()
 	now := e.now()
 	var targets []core.ScanTarget
@@ -439,9 +358,10 @@ func (e *Engine) closeScan(ctx context.Context, s core.Scan) error {
 		return err
 	}
 	var report []byte
-	if len(entries) > 0 && r.content != nil {
+	// All machines have ended, so nothing is added any more.
+	if r != nil && r.content != nil && r.report.Len() > 0 {
 		var err error
-		if report, err = packReport(s, r.content, now, entries); err != nil {
+		if report, err = packReport(s, r.content, now, &r.report); err != nil {
 			// The findings are stored. A report that cannot be written must not
 			// leave the scan open for ever.
 			e.log.Error("the report of a scan could not be made", "scan", s.ID, "error", err)

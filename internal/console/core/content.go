@@ -22,8 +22,15 @@ type ContentStatus struct {
 	NextPullAt    time.Time `json:"next_pull_at,omitzero"`
 	// Reviewed is how many of the loaded detections a person has reviewed.
 	Reviewed int `json:"reviewed"`
-	// Rows describes the version data of the feeds, nil without any.
-	Rows *RowsStatus `json:"rows,omitempty"`
+	// Rows describes the version data of the feeds, nil without any. Feeds
+	// has it by feed. Info.Bundles has every single file with what was
+	// skipped in it.
+	Rows  *RowsStatus  `json:"rows,omitempty"`
+	Feeds []FeedStatus `json:"feeds"`
+	// Catalogue is true when the content brought the lists that detections are
+	// sorted by. Without it nothing can be filtered by product group, and the
+	// products of version data are not known.
+	Catalogue bool `json:"catalogue"`
 	// Refused is true when the content is older than content.max_content_age,
 	// so that no scan starts.
 	Refused bool `json:"refused"`
@@ -69,6 +76,12 @@ type ContentVersion struct {
 	AddedN   int      `json:"added_n"`
 	ChangedN int      `json:"changed_n"`
 	RemovedN int      `json:"removed_n"`
+	// Files is the number of files with version data, FilesChanged how many of
+	// them are new or different. FilesRemoved names those that were taken out,
+	// at most MaxVersionNames: findings that rested on them are retired.
+	Files        int      `json:"files"`
+	FilesChanged int      `json:"files_changed"`
+	FilesRemoved []string `json:"files_removed"`
 	// Opened counts findings on machines that had been checked before and that
 	// only this content found, Retired those whose detection it took away.
 	Opened  int `json:"opened"`
@@ -89,6 +102,37 @@ type RowsStatus struct {
 	// ReadAt is when the feeds were read.
 	ReadAt time.Time `json:"read_at,omitzero"`
 }
+
+// FeedStatus is the version data of one feed.
+type FeedStatus struct {
+	Feed    string `json:"feed"`
+	URL     string `json:"url"`
+	Licence string `json:"licence"`
+	// Oldest and Newest are when its files were read from the publisher.
+	Oldest time.Time `json:"oldest"`
+	Newest time.Time `json:"newest"`
+	// ApprovedBy names who approved the batches. Unapproved counts the files
+	// that nobody approved.
+	ApprovedBy []string `json:"approved_by"`
+	Unapproved int      `json:"unapproved"`
+	// Files is their number, Old how many of them are older copies because the
+	// newer file was bad, and Missing how many cannot be used at all.
+	Files   int `json:"files"`
+	Old     int `json:"old"`
+	Missing int `json:"missing"`
+	// Platforms are the releases with rows, written as Fix.Platform.
+	Platforms []string `json:"platforms"`
+	// Rows counts statements about one flaw in one package, Skipped the lines
+	// that could not be used.
+	Rows    int `json:"rows"`
+	Skipped int `json:"skipped"`
+	// Problems says in sentences what is wrong with a file, at most
+	// MaxFeedProblems.
+	Problems []string `json:"problems"`
+}
+
+// MaxFeedProblems bounds FeedStatus.Problems.
+const MaxFeedProblems = 20
 
 // DetectionRow is one detection of the active content in a list, or one flaw
 // of its version data.
@@ -116,6 +160,14 @@ type DetectionRow struct {
 	Probe      bool `json:"probe"`
 	// Mitigations is the number of settings that prevent an exposure.
 	Mitigations int `json:"mitigations"`
+	// Type, Products and Tags are the words of docs/CONTENT_LAYOUT.md section
+	// 3, Groups the shelves on which the products stand. Words has their
+	// labels. Type is "" for a detection that nobody has sorted, and a flaw of
+	// the version data has the products of its packages and no tags.
+	Type     string   `json:"type,omitempty"`
+	Products []string `json:"products"`
+	Groups   []string `json:"groups"`
+	Tags     []string `json:"tags"`
 	// OpenFindings is the number of machines it hits now.
 	OpenFindings int `json:"open_findings"`
 }
@@ -137,6 +189,33 @@ type DetectionFilter struct {
 	// Origin selects detections that were studied one by one, or flaws that
 	// only the version data has.
 	Origin Origin
+	// Group, Product, Type and Tag are words from Words.
+	Group   string
+	Product string
+	Type    string
+	Tag     string
+}
+
+// DetectionWords are the closed lists that detections are sorted by, each in
+// the order of a page. All of them are empty when the content has no
+// catalogue, except those that the detections themselves name.
+type DetectionWords struct {
+	Groups    []DetectionWord `json:"groups"`
+	Products  []DetectionWord `json:"products"`
+	Types     []DetectionWord `json:"types"`
+	Tags      []DetectionWord `json:"tags"`
+	Platforms []DetectionWord `json:"platforms"`
+}
+
+// DetectionWord is one word with its label.
+type DetectionWord struct {
+	Word  string `json:"word"`
+	Label string `json:"label"`
+	// Group is the product group of a product, Meaning explains a type.
+	Group   string `json:"group,omitempty"`
+	Meaning string `json:"meaning,omitempty"`
+	// Detections is how many entries of the list have it.
+	Detections int `json:"detections"`
 }
 
 // DetectionCounts are the numbers of the detections that a filter leaves.
@@ -149,6 +228,11 @@ type DetectionCounts struct {
 	Found      int `json:"found"`
 	// Platforms counts them by platform.
 	Platforms map[string]int `json:"platforms"`
+	// Groups, Products, Types and Tags do the same for the words.
+	Groups   map[string]int `json:"groups"`
+	Products map[string]int `json:"products"`
+	Types    map[string]int `json:"types"`
+	Tags     map[string]int `json:"tags"`
 	// Studied is how many are detections of their own. The others are found by
 	// version alone. Packages is the number of different packages, Machines the
 	// number of machines with an open finding of one of them.
@@ -246,6 +330,11 @@ type DetectionPlatform struct {
 	Row model.Row `json:"row"`
 	// ReadAt is when the feed was read, for version data.
 	ReadAt time.Time `json:"read_at,omitzero"`
+	// Subscription names the service that publishes the fixed version, ""
+	// when everybody gets it. Undetermined is true when the feed names the
+	// package and has no answer yet.
+	Subscription string `json:"subscription,omitempty"`
+	Undetermined bool   `json:"undetermined,omitempty"`
 	// Listed is false for a release with version data that does not name the
 	// flaw. Only Row.Distro, Row.Release and Row.Source are then set.
 	Listed bool `json:"listed"`
@@ -271,6 +360,8 @@ type Content interface {
 	// newest id. Counts has the numbers for the same filter.
 	Detections(ctx context.Context, p Principal, f DetectionFilter, page Page) (List[DetectionRow], error)
 	Counts(ctx context.Context, p Principal, f DetectionFilter) (DetectionCounts, error)
+	// Words lists the words that detections can be filtered by.
+	Words(ctx context.Context, p Principal) (DetectionWords, error)
 	// Coverage compares the version data with the systems of the machines.
 	Coverage(ctx context.Context, p Principal) (Coverage, error)
 	Detection(ctx context.Context, p Principal, id string) (DetectionDetail, error)
@@ -279,6 +370,17 @@ type Content interface {
 // ContentReader reads which content was in use.
 type ContentReader interface {
 	ContentVersions(ctx context.Context, page Page) (List[ContentVersion], error)
+	// Systems counts the enabled machines by system, written as Fix.Platform
+	// when a scan has read it.
+	Systems(ctx context.Context) ([]SystemMachines, error)
+	// OpenDetections counts the open findings of every detection that has
+	// any, also those under an exception.
+	OpenDetections(ctx context.Context) (map[string]int, error)
+	// MachinesWith counts the machines with an open finding that f accepts.
+	// Nil accepts every detection.
+	MachinesWith(ctx context.Context, f func(detectionID string) bool) (int, error)
+	// OpenBySystem counts the open findings of one detection by system.
+	OpenBySystem(ctx context.Context, detectionID string) (map[string]int, error)
 }
 
 // ContentWriter records it.

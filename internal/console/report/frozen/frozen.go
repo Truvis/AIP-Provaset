@@ -164,6 +164,12 @@ type MachineNumbers struct {
 	Off     int `json:"off"`
 	// Reduced counts checked machines of which some facts could not be read.
 	Reduced int `json:"reduced"`
+	// VersionGaps counts checked machines of which the version data leaves
+	// something open. NoVersionData are those of them without any, Unsupported
+	// those whose release gets no security fixes any more.
+	VersionGaps   int `json:"with_version_gaps"`
+	NoVersionData int `json:"without_version_data"`
+	Unsupported   int `json:"unsupported"`
 }
 
 // Enabled is the number of machines that should be checked.
@@ -184,19 +190,23 @@ type FindingNumbers struct {
 	// leaves out.
 	LeftOut int `json:"left_out"`
 	// The numbers below are about Open.
-	ByVerdict    []VerdictNumbers `json:"by_verdict"`
-	Exposed      int              `json:"exposed"`
-	ByVersion    int              `json:"exposed_by_version"`
-	KEV          int              `json:"known_exploited"`
-	ExposedKEV   int              `json:"exposed_known_exploited"`
-	ExposedOn    int              `json:"exposed_on_machines"`
-	OpenOn       int              `json:"open_on_machines"`
-	Overdue      int              `json:"overdue"`
-	OverdueExp   int              `json:"overdue_exposed"`
-	OldChecks    int              `json:"on_machines_not_checked"`
-	NotReviewed  int              `json:"not_reviewed"`
-	FromFeed     int              `json:"from_version_data"`
-	BatchReviews []string         `json:"batch_reviews,omitempty"`
+	ByVerdict   []VerdictNumbers `json:"by_verdict"`
+	Exposed     int              `json:"exposed"`
+	ByVersion   int              `json:"exposed_by_version"`
+	KEV         int              `json:"known_exploited"`
+	ExposedKEV  int              `json:"exposed_known_exploited"`
+	ExposedOn   int              `json:"exposed_on_machines"`
+	OpenOn      int              `json:"open_on_machines"`
+	Overdue     int              `json:"overdue"`
+	OverdueExp  int              `json:"overdue_exposed"`
+	OldChecks   int              `json:"on_machines_not_checked"`
+	NotReviewed int              `json:"not_reviewed"`
+	FromFeed    int              `json:"from_version_data"`
+	// Summed are open findings that are exposed by version alone and that are
+	// too many to list. Every number about the present has them. No list of
+	// findings, and nothing about the past, has them.
+	Summed       int      `json:"only_counted,omitempty"`
+	BatchReviews []string `json:"batch_reviews,omitempty"`
 }
 
 // VerdictNumbers are the open findings of one verdict by priority, in the
@@ -229,6 +239,12 @@ type Machine struct {
 	RemovedAt  time.Time        `json:"removed_at,omitzero"`
 	Open       int              `json:"open_findings"`
 	Checks     *Checks          `json:"checks,omitempty"`
+	// VersionState says how far the version data covers the machine, after the
+	// last good scan, and VersionGap in words what it leaves open. A machine
+	// with a gap can have flaws that no list here names.
+	VersionState core.VersionState `json:"version_state,omitempty"`
+	EndOfSupport string            `json:"end_of_support,omitempty"`
+	VersionGap   string            `json:"version_gap,omitempty"`
 }
 
 // Checks are the detections of the last good scan of a machine.
@@ -659,10 +675,13 @@ type Coverage struct {
 	Bands   []time.Time `json:"bands"`
 	Marks   []string    `json:"marks"`
 	// Platforms are releases with findings of the verdict version_unknown.
-	Platforms []Platform    `json:"platforms,omitempty"`
-	Content   ContentDetail `json:"content"`
-	Strangers []Stranger    `json:"not_in_inventory,omitempty"`
-	Searches  []Search      `json:"searches,omitempty"`
+	Platforms []Platform `json:"platforms,omitempty"`
+	// VersionGaps are systems of checked machines that the version data does
+	// not cover, or not any more.
+	VersionGaps []VersionGap  `json:"version_gaps,omitempty"`
+	Content     ContentDetail `json:"content"`
+	Strangers   []Stranger    `json:"not_in_inventory,omitempty"`
+	Searches    []Search      `json:"searches,omitempty"`
 }
 
 // Letters of Coverage.Marks.
@@ -678,6 +697,14 @@ type Platform struct {
 	OS       string `json:"os"`
 	Machines int    `json:"machines"`
 	Findings int    `json:"version_unknown"`
+}
+
+// VersionGap is what the version data leaves open on the machines of one
+// system.
+type VersionGap struct {
+	OS       string `json:"os"`
+	Machines int    `json:"machines"`
+	Text     string `json:"text"`
 }
 
 // ContentDetail counts the detections of the content.

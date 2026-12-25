@@ -96,7 +96,9 @@ type Options struct {
 	// go through it too. It cannot be combined with ProbeInsecureTLS.
 	HTTPClient *http.Client
 	// OnResult, when set, is called for every loaded detection of every
-	// target that could be scanned, in the order of the content set, from the
+	// target that could be scanned, in the order of the content set, and then
+	// for every finding of the version rows and of the platform table and for
+	// the rest of Earlier, by id. No id comes twice. It is called from the
 	// goroutine of the target and before Run returns. It is not called for a
 	// target whose report ends with Error. Several targets call it at the
 	// same time. When Run returns an error, what was reported before does not
@@ -106,6 +108,16 @@ type Options struct {
 	// that follows findings over time needs to know which detection was
 	// evaluated and what it said.
 	OnResult func(target string, r Result)
+	// Earlier, when set, returns the findings that the caller has of a target
+	// from earlier scans, whatever became of them. It is called once for each
+	// target that could be read, before OnResult. Version rows are about tens
+	// of thousands of CVEs, so OnResult is called for those that a target has,
+	// and for those that Earlier names: fixed, not decided this time, or no
+	// longer in the content. Without it a caller could not tell them apart.
+	Earlier func(target string) []Earlier
+	// OnFacts, when set, gets the facts of every target that could be read,
+	// before OnResult. The caller must not change them.
+	OnFacts func(target string, facts *model.Facts)
 	// OnStep, when set, is called when a target gets to a step, from its
 	// goroutine. It is for somebody who watches, and nothing depends on it.
 	OnStep func(target string, s Step)
@@ -150,8 +162,24 @@ type Result struct {
 	// affected range. A banner proves no fix, so the report has no such
 	// finding.
 	Finding *model.Finding
+	// Finding.Kind says whether a version row gave the answer and not the
+	// detection, and Finding.Origin which one.
 	// Reason says why Finding is nil.
 	Reason string
+	// Gone is true when the content makes no statement about this id on the
+	// target any more, although nothing shows that the flaw is gone: the
+	// detection or the row was taken out. Finding is nil then.
+	Gone bool
+}
+
+// Earlier is a finding that the caller knows from an earlier scan.
+type Earlier struct {
+	ID string
+	// Distro, Release and Packages are those of the version row that the
+	// finding rested on. Packages is empty for a finding without one, and for
+	// a program that no package manager installed.
+	Distro, Release string
+	Packages        []string
 }
 
 // answers collects the results of one target until it is known whether the
@@ -178,6 +206,9 @@ type scanner struct {
 	// started is the time of the run. It decides which releases are past
 	// their support.
 	started time.Time
+	// skipped holds the detections of the index that could not be loaded, with
+	// the reason.
+	skipped map[string]string
 }
 
 func newScanner(dets []*model.Detection, opts Options) *scanner {
@@ -230,7 +261,10 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	}
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
-	s.data, s.started = set.Rows, started
+	s.data, s.started, s.skipped = set.Rows, started, map[string]string{}
+	for _, x := range set.Skipped {
+		s.skipped[x.ID] = x.Reason
+	}
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}

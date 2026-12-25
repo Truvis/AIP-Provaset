@@ -102,7 +102,7 @@ func TestMarkKind(t *testing.T) {
 	x, u := PackageMark{"a", "exposed"}, PackageMark{"b", "version_unknown"}
 	for want, m := range map[MarkKind]MachineMark{
 		MachineExposed: {Checked: true, Packages: []PackageMark{x, u}, ByVersion: 3}, MachineByVersion: {Checked: true, Packages: []PackageMark{u}, ByVersion: 1},
-		MachineOther: {Checked: true, Packages: []PackageMark{u}}, MachineNothing: {Checked: true}, MachineNotChecked: {Packages: []PackageMark{x}},
+		MachineOther: {Checked: true, Packages: []PackageMark{u}}, MachineUncovered: {Checked: true, Uncovered: true}, MachineNothing: {Checked: true}, MachineNotChecked: {Packages: []PackageMark{x}},
 	} {
 		if got := m.Kind(); got != want {
 			t.Errorf("%+v is %s, want %s", m, got, want)

@@ -233,6 +233,15 @@ func platformName(p string) string {
 	return core.FixSystem(core.Fix{Distro: distro, Release: release})
 }
 
+// systemName is a system as people write it. The store has the short name of a
+// release, "alpine 3.19.1", or the name that the machine gave itself.
+func systemName(s string) string {
+	if distro, _, ok := strings.Cut(s, " "); ok && distro == strings.ToLower(distro) {
+		return platformName(s)
+	}
+	return s
+}
+
 // Piece is a part of a text. Hit is set when it is what somebody looked for.
 type Piece struct {
 	Text string

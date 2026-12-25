@@ -76,6 +76,24 @@ type Finding struct {
 	// cannot be compared with the installed build. Rows of a feed may be able
 	// to. It is not part of the report.
 	Undecided []string `json:"-"`
+	// Origin is set for a finding from version rows and for the one about the
+	// release. It is not part of the report, which has the same in words.
+	Origin *RowOrigin `json:"-"`
+}
+
+// RowOrigin says which statement of a feed a finding rests on, for a caller
+// that follows findings from scan to scan.
+type RowOrigin struct {
+	// ApprovedBy is who approved the batch of the rows, "" for nobody.
+	ApprovedBy string
+	// Digest changes when a statement behind the finding does: another fixed
+	// version, or one more package. It stays when only other rows of the file
+	// changed.
+	Digest string
+	// Row is the statement about the first package, also when the feed names
+	// the package and has no answer. MatchedRow is nil then. For the finding
+	// about the release it has the release and no package.
+	Row *Row
 }
 
 // FindingKind says what a finding comes from.

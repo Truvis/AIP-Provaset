@@ -54,7 +54,7 @@ func (b *builder) changesAnswer() []Block {
 	if len(parts) > 0 {
 		lead = "Counting every verdict, " + list(parts) + "."
 	}
-	return answer(now, lead, b.notCheckedTail())
+	return answer(now, lead, b.summedTail(), b.notCheckedTail())
 }
 
 // ended reports whether the period lies in the past.
@@ -337,7 +337,7 @@ func (b *builder) closedAnswer() []Block {
 	one := count(len(rows), "finding") + " " + is(len(rows), "was", "were") + " closed"
 	switch {
 	case len(rows) == 0:
-		return answer("No finding was closed with a fix in the period.", b.halfSentence())
+		return answer("No finding was closed with a fix in the period.", b.halfSentence(), b.summedTail())
 	case exposed == len(rows):
 		one += ", " + is(exposed, "and it had been exposed.", "and all of them had been exposed.")
 	case exposed > 0:
@@ -349,7 +349,7 @@ func (b *builder) closedAnswer() []Block {
 	if len(rows) == 1 {
 		lead = "A later scan read a version that has the fix."
 	}
-	return answer(one, lead, b.halfSentence())
+	return answer(one, lead, b.halfSentence(), b.summedTail())
 }
 
 func (b *builder) halfSentence() string {

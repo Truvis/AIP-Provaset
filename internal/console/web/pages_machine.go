@@ -363,7 +363,15 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		page.Lead, page.Answer = "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept
 		return nil
 	}
-	worst := worstOf(g)
+	worst, gap := worstOf(g), m.VersionText()
+	if m.Versions != nil {
+		gap = m.Versions.Text()
+	}
+	defer func() {
+		if gap != "" {
+			page.Answer = strings.TrimSpace(page.Answer + " " + gap)
+		}
+	}()
 	page.Shown = string(worst)
 	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})
 	if err != nil {
@@ -388,6 +396,10 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 	case "":
 		page.Shown, page.Lead = "nothing", "Nothing open."
 		page.Answer = "The last scan found no flaw that the detection content knows."
+		if gap != "" { // no green mark for a machine that was compared in part
+			page.Shown, page.Lead = "", "Nothing open in what could be compared."
+			page.Answer = ""
+		}
 		if g.Findings > 0 {
 			page.Answer = plural(g.Findings, "1 finding is open, and an exception covers it.", "%s findings are open, and exceptions cover all of them.")
 		}

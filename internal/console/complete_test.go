@@ -13,9 +13,7 @@ import (
 // missing are the methods that the pages ask for and the services do not have
 // yet. Section 3.2 of docs/CONSOLE_API.md says what each one has to do. The
 // list only gets shorter: a method that is there has to leave it.
-var missing = []string{
-	"Content.Coverage",
-}
+var missing = []string{}
 
 // A service embeds the Unimplemented type of its interface, so that a method
 // which is added later does not break the build. The other side of that: a

@@ -24,7 +24,7 @@ func (c *collector) updates() {
 	machines := map[key]*frozen.UpdateMachine{}
 	owners := map[core.Fix]map[string]int{}
 	urgency := map[core.Fix]int{}
-	for _, x := range c.open {
+	for x := range c.allOpen() {
 		s := x.now
 		if !c.selected(s) {
 			continue
@@ -40,11 +40,12 @@ func (c *collector) updates() {
 			m = &frozen.UpdateMachine{Machine: x.machine, Installed: s.installed}
 			machines[k] = m
 		}
-		p := c.pair(s)
+		p, n := c.pair(s), x.weight()
+		p.All, p.Exposed = n*p.All, n*p.Exposed
 		u.All, u.Exposed, m.All, m.Exposed = u.All+p.All, u.Exposed+p.Exposed, m.All+p.All, m.Exposed+p.Exposed
 		if s.verdict == core.ExposedByVersion {
-			u.ByVersion++
-			m.ByVersion++
+			u.ByVersion += n
+			m.ByVersion += n
 		}
 		u.KEV, m.KEV = u.KEV || s.kev, m.KEV || s.kev
 		if s.priority.Rank() > u.Priority.Rank() || u.Priority == "" {
@@ -57,10 +58,16 @@ func (c *collector) updates() {
 		if m.Owner == "" {
 			m.Owner = x.owner
 		}
-		m.Detections = append(m.Detections, x.detection)
-		owners[x.fix][x.owner]++
+		if x.detection != "" {
+			m.Detections = append(m.Detections, x.detection)
+		}
+		owners[x.fix][x.owner] += n
 		if x.fixed != "" {
 			versions[x.fix][x.fixed] = true
+		} else if x.n > 0 {
+			for _, v := range c.fixed[x.fix.Key()] {
+				versions[x.fix][v] = true
+			}
 		}
 		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev))
 	}
@@ -390,6 +397,18 @@ func (c *collector) coverage() error {
 	}
 	slices.SortFunc(v.Platforms, func(a, b frozen.Platform) int {
 		return cmp.Or(cmp.Compare(b.Findings, a.Findings), strings.Compare(a.OS, b.OS))
+	})
+	gaps := map[[2]string]int{}
+	for _, m := range c.doc.MachineList[:c.inScope] {
+		if m.State == frozen.Checked && m.VersionGap != "" {
+			gaps[[2]string{m.OS, m.VersionGap}]++
+		}
+	}
+	for gap, n := range gaps {
+		v.VersionGaps = append(v.VersionGaps, frozen.VersionGap{OS: gap[0], Machines: n, Text: gap[1]})
+	}
+	slices.SortFunc(v.VersionGaps, func(a, b frozen.VersionGap) int {
+		return cmp.Or(cmp.Compare(b.Machines, a.Machines), strings.Compare(a.OS, b.OS), strings.Compare(a.Text, b.Text))
 	})
 	for _, d := range c.content.rows {
 		if d.Reviewed {

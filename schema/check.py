@@ -29,7 +29,7 @@ from referencing import Registry, Resource
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 BASE = "https://provaset.example/schema/"
-NAMES = ["detection", "index", "facts", "report", "bundle"]
+NAMES = ["detection", "index", "facts", "report", "bundle", "catalogue"]
 # The SPEC examples use two placeholders that cannot satisfy a pattern:
 # "<hex>" where a digest goes and "..." where a mitigation evidence URL goes.
 # They are replaced before validation. Nothing else is changed.

@@ -208,6 +208,16 @@ paths:
           description: never_scanned or last_failed
           schema:
             type: string
+        - name: versions
+          in: query
+          description: full, partial or none, how far the version data covers the machine
+          schema:
+            type: string
+        - name: unsupported
+          in: query
+          description: true for machines whose release gets no security fixes any more
+          schema:
+            type: string
         - name: trouble
           in: query
           description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, host_key_waits, not_set_up, never_scanned'
@@ -2940,14 +2950,34 @@ paths:
           description: a platform as the list shows it
           schema:
             type: string
-        - name: origin
-          in: query
-          description: detection, or feed for flaws that only the version data has
-          schema:
-            type: string
         - name: found
           in: query
           description: true or false, whether a machine here has it
+          schema:
+            type: string
+        - name: origin
+          in: query
+          description: detection for those with a file of their own, feed for flaws that only version data has
+          schema:
+            type: string
+        - name: group
+          in: query
+          description: a product group of /api/v1/detections/words
+          schema:
+            type: string
+        - name: product
+          in: query
+          description: a product of /api/v1/detections/words
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: a type of /api/v1/detections/words
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of /api/v1/detections/words
           schema:
             type: string
         - name: cursor
@@ -3028,14 +3058,34 @@ paths:
           description: a platform as the list shows it
           schema:
             type: string
-        - name: origin
-          in: query
-          description: detection, or feed for flaws that only the version data has
-          schema:
-            type: string
         - name: found
           in: query
           description: true or false, whether a machine here has it
+          schema:
+            type: string
+        - name: origin
+          in: query
+          description: detection for those with a file of their own, feed for flaws that only version data has
+          schema:
+            type: string
+        - name: group
+          in: query
+          description: a product group of /api/v1/detections/words
+          schema:
+            type: string
+        - name: product
+          in: query
+          description: a product of /api/v1/detections/words
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: a type of /api/v1/detections/words
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of /api/v1/detections/words
           schema:
             type: string
       responses:
@@ -3045,6 +3095,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetectionCounts'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/detections/words:
+    get:
+      operationId: getDetectionsWords
+      summary: The words that detections can be filtered by
+      tags:
+        - detections
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetectionWords'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/detections/coverage:
+    get:
+      operationId: getDetectionsCoverage
+      summary: What the content covers, by system and product, and the systems without version data
+      tags:
+        - detections
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Coverage'
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -3686,6 +3784,8 @@ components:
         - info
         - revoked
         - reviewed
+        - feeds
+        - catalogue
         - refused
         - loading
         - source
@@ -3716,6 +3816,12 @@ components:
           anyOf:
             - $ref: '#/components/schemas/RowsStatus'
             - type: "null"
+        feeds:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedStatus'
+        catalogue:
+          type: boolean
         refused:
           type: boolean
         loading:
@@ -3743,6 +3849,9 @@ components:
         - added_n
         - changed_n
         - removed_n
+        - files
+        - files_changed
+        - files_removed
         - opened
         - retired
       properties:
@@ -3783,6 +3892,14 @@ components:
           type: integer
         removed_n:
           type: integer
+        files:
+          type: integer
+        files_changed:
+          type: integer
+        files_removed:
+          type: array
+          items:
+            type: string
         opened:
           type: integer
         retired:
@@ -3835,6 +3952,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FindingCount'
+    Coverage:
+      type: object
+      required:
+        - platforms
+        - products
+        - covered
+        - without
+      properties:
+        platforms:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformCoverage'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductCoverage'
+        covered:
+          type: integer
+        without:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemMachines'
     CoveredFinding:
       type: object
       required:
@@ -4001,6 +4140,10 @@ components:
         - probe
         - found
         - platforms
+        - groups
+        - products
+        - types
+        - tags
         - studied
         - packages
         - machines
@@ -4018,6 +4161,22 @@ components:
         found:
           type: integer
         platforms:
+          type: object
+          additionalProperties:
+            type: integer
+        groups:
+          type: object
+          additionalProperties:
+            type: integer
+        products:
+          type: object
+          additionalProperties:
+            type: integer
+        types:
+          type: object
+          additionalProperties:
+            type: integer
+        tags:
           type: object
           additionalProperties:
             type: integer
@@ -4095,6 +4254,10 @@ components:
         read_at:
           type: string
           format: date-time
+        subscription:
+          type: string
+        undetermined:
+          type: boolean
         listed:
           type: boolean
         machines:
@@ -4116,6 +4279,9 @@ components:
         - conditions
         - probe
         - mitigations
+        - products
+        - groups
+        - tags
         - open_findings
       properties:
         id:
@@ -4162,6 +4328,20 @@ components:
           type: boolean
         mitigations:
           type: integer
+        type:
+          type: string
+        products:
+          type: array
+          items:
+            type: string
+        groups:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
         open_findings:
           type: integer
     DetectionRowList:
@@ -4175,6 +4355,52 @@ components:
             $ref: '#/components/schemas/DetectionRow'
         next:
           type: string
+    DetectionWord:
+      type: object
+      required:
+        - word
+        - label
+        - detections
+      properties:
+        word:
+          type: string
+        label:
+          type: string
+        group:
+          type: string
+        meaning:
+          type: string
+        detections:
+          type: integer
+    DetectionWords:
+      type: object
+      required:
+        - groups
+        - products
+        - types
+        - tags
+        - platforms
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectionWord'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectionWord'
+        types:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectionWord'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectionWord'
+        platforms:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectionWord'
     Discovery:
       type: object
       required:
@@ -4672,6 +4898,60 @@ components:
         collected_at:
           type: string
           format: date-time
+    FeedStatus:
+      type: object
+      required:
+        - feed
+        - url
+        - licence
+        - oldest
+        - newest
+        - approved_by
+        - unapproved
+        - files
+        - old
+        - missing
+        - platforms
+        - rows
+        - skipped
+        - problems
+      properties:
+        feed:
+          type: string
+        url:
+          type: string
+        licence:
+          type: string
+        oldest:
+          type: string
+          format: date-time
+        newest:
+          type: string
+          format: date-time
+        approved_by:
+          type: array
+          items:
+            type: string
+        unapproved:
+          type: integer
+        files:
+          type: integer
+        old:
+          type: integer
+        missing:
+          type: integer
+        platforms:
+          type: array
+          items:
+            type: string
+        rows:
+          type: integer
+        skipped:
+          type: integer
+        problems:
+          type: array
+          items:
+            type: string
     FieldError:
       type: object
       required:
@@ -5127,6 +5407,7 @@ components:
             - update
             - setting
             - subscription
+            - release
             - no_fix
             - unknown
         ecosystem:
@@ -5158,6 +5439,7 @@ components:
             - update
             - setting
             - subscription
+            - release
             - no_fix
             - unknown
         ecosystem:
@@ -5381,6 +5663,14 @@ components:
           type: string
         os:
           type: string
+        version_state:
+          type: string
+        end_of_support:
+          type: string
+        version_check:
+          anyOf:
+            - $ref: '#/components/schemas/VersionCheck'
+            - type: "null"
         created_by:
           $ref: '#/components/schemas/Actor'
         created_at:
@@ -5621,6 +5911,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/NginxDirective'
+    NotChecked:
+      type: object
+      required:
+        - package
+        - reason
+      properties:
+        package:
+          type: string
+        reason:
+          type: string
     OSFact:
       type: object
       required:
@@ -5729,6 +6029,42 @@ components:
           type: string
         module:
           type: string
+    PlatformCoverage:
+      type: object
+      required:
+        - platform
+        - distro
+        - release
+        - machines
+        - fix_known
+        - exploited
+        - packages
+        - no_fix
+        - source
+      properties:
+        platform:
+          type: string
+        distro:
+          type: string
+        release:
+          type: string
+        machines:
+          type: integer
+        fix_known:
+          type: integer
+        exploited:
+          type: integer
+        packages:
+          type: integer
+        no_fix:
+          anyOf:
+            - type: integer
+            - type: "null"
+        source:
+          $ref: '#/components/schemas/RowSource'
+        read_at:
+          type: string
+          format: date-time
     Probe:
       type: object
       required:
@@ -5801,6 +6137,28 @@ components:
       properties:
         running:
           type: boolean
+    ProductCoverage:
+      type: object
+      required:
+        - name
+        - studied
+        - conditions
+        - by_version
+        - probe
+        - machines
+      properties:
+        name:
+          type: string
+        studied:
+          type: integer
+        conditions:
+          type: integer
+        by_version:
+          type: integer
+        probe:
+          type: boolean
+        machines:
+          type: integer
     ProductFact:
       type: object
       required:
@@ -6643,6 +7001,8 @@ components:
           anyOf:
             - $ref: '#/components/schemas/AccessBefore'
             - type: "null"
+        version_state:
+          type: string
         started_at:
           type: string
           format: date-time
@@ -6989,6 +7349,19 @@ components:
           type: string
         machines:
           type: integer
+    SystemMachines:
+      type: object
+      required:
+        - system
+        - machines
+        - studied
+      properties:
+        system:
+          type: string
+        machines:
+          type: integer
+        studied:
+          type: integer
     TargetInfo:
       type: object
       required:
@@ -7333,6 +7706,47 @@ components:
           type: array
           items:
             type: string
+    VersionCheck:
+      type: object
+      required:
+        - state
+        - files
+        - packages
+        - not_checked
+        - not_checked_n
+        - undetermined
+        - without_row
+        - reasons
+      properties:
+        state:
+          type: string
+        platform:
+          type: string
+        files:
+          type: array
+          items:
+            type: string
+        read_at:
+          type: string
+          format: date-time
+        packages:
+          type: integer
+        not_checked:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotChecked'
+        not_checked_n:
+          type: integer
+        undetermined:
+          type: integer
+        without_row:
+          type: integer
+        reasons:
+          type: array
+          items:
+            type: string
+        end_of_support:
+          type: string
     Work:
       type: object
       required:

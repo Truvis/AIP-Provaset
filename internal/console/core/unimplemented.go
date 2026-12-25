@@ -197,6 +197,11 @@ func (UnimplementedContent) Counts(context.Context, Principal, DetectionFilter) 
 	return
 }
 
+func (UnimplementedContent) Words(context.Context, Principal) (_ DetectionWords, err error) {
+	err = NotImplemented("Content.Words")
+	return
+}
+
 func (UnimplementedContent) Coverage(context.Context, Principal) (_ Coverage, err error) {
 	err = NotImplemented("Content.Coverage")
 	return

@@ -262,12 +262,17 @@ type Content interface {
 	Versions(ctx context.Context, p Principal, page Page) (List[ContentVersion], error)
 	Detections(ctx context.Context, p Principal, f DetectionFilter, page Page) (List[DetectionRow], error)
 	Counts(ctx context.Context, p Principal, f DetectionFilter) (DetectionCounts, error)
+	Words(ctx context.Context, p Principal) (DetectionWords, error)
 	Coverage(ctx context.Context, p Principal) (Coverage, error)
 	Detection(ctx context.Context, p Principal, id string) (DetectionDetail, error)
 }
 
 type ContentReader interface {
 	ContentVersions(ctx context.Context, page Page) (List[ContentVersion], error)
+	Systems(ctx context.Context) ([]SystemMachines, error)
+	OpenDetections(ctx context.Context) (map[string]int, error)
+	MachinesWith(ctx context.Context, f func(detectionID string) bool) (int, error)
+	OpenBySystem(ctx context.Context, detectionID string) (map[string]int, error)
 }
 
 type ContentWriter interface {
@@ -467,12 +472,17 @@ type FindingReader interface {
 	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)
+	EarlierFindings(ctx context.Context, machineID string) ([]EarlierFinding, error)
+	FindingsOn(ctx context.Context, machineID string, detectionIDs []string) (map[string]Finding, error)
 	FindingEvents(ctx context.Context, findingID string, page Page) (List[FindingEvent], error)
-	FindingChanges(ctx context.Context, from, to time.Time, kinds []EventKind, page Page) (List[FindingChangeRow], error)
+	FindingChanges(ctx context.Context, f ChangeFilter, page Page) (List[FindingChangeRow], error)
+	VersionSums(ctx context.Context, machineID string) ([]VersionSum, error)
+	FixedVersions(ctx context.Context) (map[string][]string, error)
 }
 
 type FindingWriter interface {
 	SaveFindings(ctx context.Context, changes []FindingChange, by Actor) error
+	SweepResults(ctx context.Context) (int, error)
 	ChangeWork(ctx context.Context, sel FindingSelection, change WorkChange, by Actor, at time.Time) (int, error)
 }
 ```
@@ -535,6 +545,8 @@ type Machines interface {
 }
 
 type MachineReader interface {
+	Inventory(ctx context.Context, machineID string) (*Inventory, error)
+	InstalledPackages(ctx context.Context, fix Fix, machineID string) ([]string, error)
 	Machine(ctx context.Context, id string) (Machine, error)
 	MachineByTarget(ctx context.Context, target string) (Machine, error)
 	Machines(ctx context.Context, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
@@ -555,6 +567,7 @@ type MachineWriter interface {
 	ReplaceMachine(ctx context.Context, oldID string, m Machine, by Actor, at time.Time) error
 	PurgeMachines(ctx context.Context, before time.Time) (int, error)
 	SetAccessResult(ctx context.Context, machineID string, r AccessResult) error
+	SaveInventory(ctx context.Context, machineID string, inv *Inventory) error
 	MarkScanned(ctx context.Context, machineID string, mark ScanMark) error
 }
 ```

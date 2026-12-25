@@ -157,6 +157,8 @@ type ScanTarget struct {
 	// Before is how the machine could be read when an access check of many
 	// machines was asked for. It is nil in a scan.
 	Before *AccessBefore `json:"before,omitempty"`
+	// VersionState says how far the version data covered the machine.
+	VersionState VersionState `json:"version_state,omitempty"`
 	// Alert is the notice that the change of the access is worth, "" when the
 	// machine is read as before.
 	Alert      NoticeKind `json:"-"`
@@ -204,8 +206,8 @@ type Mark byte
 const (
 	MarkExposed    Mark = 'x' // something is exposed
 	MarkByVersion  Mark = 'v' // exposed by version, and nothing else is
-	MarkOther      Mark = 'u' // other findings
-	MarkNone       Mark = 'k' // nothing was found
+	MarkOther      Mark = 'u' // other findings, or packages that nothing could be compared with
+	MarkNone       Mark = 'k' // everything was looked at, and nothing was found
 	MarkNotChecked Mark = 'n' // failed, cancelled, interrupted or left over
 	MarkRunning    Mark = 'r'
 	MarkWaiting    Mark = 'w'
@@ -241,7 +243,7 @@ func (t ScanTarget) Mark() Mark {
 		return MarkExposed
 	case t.ByVersion > 0:
 		return MarkByVersion
-	case c.Potential+c.AffectedExposureUnknown+c.AffectedNotExposed+c.VersionUnknown > 0:
+	case c.Potential+c.AffectedExposureUnknown+c.AffectedNotExposed+c.VersionUnknown > 0 || t.VersionState.Open():
 		return MarkOther
 	}
 	return MarkNone

@@ -122,7 +122,7 @@ func (c *collector) readHistory() error {
 	from, to := c.doc.Period.From, c.doc.Period.To
 	kinds := []core.EventKind{core.EventOpened, core.EventChanged, core.EventResolved, core.EventReopened, core.EventRetired, core.EventAccepted, core.EventAcceptanceEnded, core.EventMachineRemoved}
 	err := each(c.ctx, func(p core.Page) (core.List[core.FindingChangeRow], error) {
-		return c.r.FindingChanges(c.ctx, from, c.now.Add(time.Millisecond), kinds, p)
+		return c.r.FindingChanges(c.ctx, core.ChangeFilter{From: from, To: c.now.Add(time.Millisecond), Kinds: kinds, WithoutVersion: c.summed}, p)
 	}, func(row core.FindingChangeRow) error {
 		x := c.add(&row.Finding)
 		if x == nil {
@@ -682,21 +682,23 @@ func (c *collector) targets() error {
 		}
 	}
 	within := func(at time.Time) bool { return !at.IsZero() && !at.Before(from) && at.Before(to) }
-	for _, x := range c.open {
+	for x := range c.allOpen() {
 		s := x.now
 		if !c.selected(s) {
 			continue
 		}
 		switch {
 		case x.dueAt.IsZero():
-			t.NoDate++
+			t.NoDate += x.weight()
 		case within(x.dueAt) && !x.dueAt.After(c.now):
-			count(x, s, false, false, time.Time{})
+			if x.n == 0 { // no share has the sums: those that were closed in time are not known
+				count(x, s, false, false, time.Time{})
+			}
 			if c.doc.MachineList[x.machine].State != frozen.Checked {
-				t.LateUnconfirmed++
+				t.LateUnconfirmed += x.weight()
 			}
 		case !x.dueAt.After(c.now) && c.doc.MachineList[x.machine].State != frozen.Checked:
-			t.LateUnconfirmed++
+			t.LateUnconfirmed += x.weight()
 		}
 	}
 	// A finding whose date lies in the period can have been closed long before.
@@ -705,7 +707,7 @@ func (c *collector) targets() error {
 		longest = min(max(longest, 180), core.MaxReportDays)
 		kinds := []core.EventKind{core.EventResolved, core.EventRetired, core.EventMachineRemoved}
 		err = each(c.ctx, func(p core.Page) (core.List[core.FindingChangeRow], error) {
-			return c.r.FindingChanges(c.ctx, from.AddDate(0, 0, -longest), c.now.Add(time.Millisecond), kinds, p)
+			return c.r.FindingChanges(c.ctx, core.ChangeFilter{From: from.AddDate(0, 0, -longest), To: c.now.Add(time.Millisecond), Kinds: kinds, WithoutVersion: c.summed}, p)
 		}, func(row core.FindingChangeRow) error {
 			f := &row.Finding
 			if !within(f.DueAt) || seen[f.ID] || f.State == core.FindingOpen {
@@ -767,13 +769,18 @@ func (c *collector) targets() error {
 }
 
 func (c *collector) anyDate() bool {
-	return slices.ContainsFunc(c.open, func(x *info) bool { return !x.dueAt.IsZero() })
+	for x := range c.allOpen() {
+		if !x.dueAt.IsZero() {
+			return true
+		}
+	}
+	return false
 }
 
 // ages puts the open findings into bands by the days since they opened.
 func (c *collector) ages(t *frozen.Targets) {
 	t.Ages = []frozen.Age{{From: 0, To: 7}, {From: 8, To: 30}, {From: 31, To: 90}, {From: 91, To: 180}, {From: 181}}
-	for _, x := range c.open {
+	for x := range c.allOpen() {
 		p := c.pair(x.now)
 		if p.All == 0 {
 			continue
@@ -781,8 +788,8 @@ func (c *collector) ages(t *frozen.Targets) {
 		days := frozen.Days(x.openedAt, c.now)
 		for i := range t.Ages {
 			if a := &t.Ages[i]; days >= a.From && (a.To == 0 || days <= a.To) {
-				a.All += p.All
-				a.Exposed += p.Exposed
+				a.All += p.All * x.weight()
+				a.Exposed += p.Exposed * x.weight()
 			}
 		}
 	}

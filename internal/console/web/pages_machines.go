@@ -98,6 +98,7 @@ type machineRow struct {
 	Host     Host
 	System   string
 	Worst    string // the verdict of its worst open finding, "" without one
+	Gap      string // why "nothing open" would say too much
 	Open     int
 	OpenHref string
 	Exposed  int
@@ -351,8 +352,24 @@ func (v *machineView) rows(ctx context.Context, list []core.Machine) ([]machineR
 func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRow {
 	row := machineRow{Machine: m, Now: now, Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), State: accessMark(m), LastGood: newLastGood(now, m), Open: g.Findings,
 		OpenHref: "/findings?machine=" + m.ID, Exposed: g.Verdicts[model.VerdictExposed]}
-	row.Worst = string(worstOf(g))
+	if row.Worst = string(worstOf(g)); row.Worst == "" && g.Findings == 0 && !m.LastGoodScanAt.IsZero() {
+		row.Gap = gapOf(m)
+	}
 	return row
+}
+
+// gapOf says in a few words why an empty list of findings says little about a
+// machine, "" when the version data covers it in full.
+func gapOf(m core.Machine) string {
+	switch {
+	case m.VersionState == core.VersionNone:
+		return "No version data"
+	case m.EndOfSupport != "":
+		return "Release without support"
+	case m.VersionState == core.VersionPartial:
+		return "Compared in part"
+	}
+	return ""
 }
 
 // worstOf is the most urgent verdict of a group that no exception covers.
@@ -589,11 +606,16 @@ func (s *Server) machineFilters(ctx context.Context, r *Request, q machineQuery)
 		choose(&form, "importance", "importance", "Importance", "Any", []Option{option("high", "High"), option("normal", "Normal"), option("low", "Low")}, u["importance"]),
 		choose(&form, "net", "internet", "Reachable from the internet", "Any", []Option{option("yes", "Yes"), option("no", "No"), option("unknown", "Not known")}, u["internet"]),
 		choose(&form, "enabled", "enabled", "Scans", "Any", []Option{option("true", "On"), option("false", "Paused")}, u["enabled"]),
+		choose(&form, "versions", "versions", "Version data", "Any", versionWords, u["versions"]),
+		choose(&form, "unsupported", "unsupported", "Release", "Any", []Option{option("false", "Gets security fixes"), option("true", "Gets none any more")}, u["unsupported"]),
 		choose(&form, "added", "added_within", "Added", "Any time", []Option{option("7", "In the last 7 days"), option("30", "In the last 30 days")}, u["added_within"]))
-	form.WiderOpen = len(u["kind"])+len(u["credential"])+len(u["importance"])+len(u["internet"])+len(u["enabled"])+len(u["added_within"]) > 0
+	form.WiderOpen = len(u["kind"])+len(u["credential"])+len(u["importance"])+len(u["internet"])+len(u["enabled"])+len(u["added_within"])+len(u["versions"])+len(u["unsupported"]) > 0
 	form.Tokens = machineTokens(q, keys)
 	return form, nil
 }
+
+// versionWords say how far the version data covers a machine.
+var versionWords = []Option{{Value: string(core.VersionFull), Text: "Covers it"}, {Value: string(core.VersionPartial), Text: "Covers it in part"}, {Value: string(core.VersionNone), Text: "None for its system"}}
 
 // machineTokens are the filters that are set, in the words of the form.
 func machineTokens(q machineQuery, keys []core.Credential) []Token {
@@ -642,6 +664,12 @@ func machineTokens(q machineQuery, keys []core.Credential) []Token {
 	}
 	if f.Checked != nil {
 		add("Last scan", map[bool]string{true: "Checked", false: "Not checked"}[*f.Checked], "checked")
+	}
+	if f.Versions != "" {
+		add("Version data", word(versionWords, string(f.Versions)), "versions")
+	}
+	if f.Unsupported != nil {
+		add("Release", map[bool]string{true: "Gets no security fixes any more", false: "Gets security fixes"}[*f.Unsupported], "unsupported")
 	}
 	if f.LostFact != "" {
 		add("No longer readable", sourceName(f.LostFact), "lost")

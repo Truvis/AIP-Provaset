@@ -45,6 +45,10 @@ type MachineMark struct {
 	// first. Findings by version are only counted, in ByVersion.
 	Packages  []PackageMark `json:"packages,omitempty"`
 	ByVersion int           `json:"by_version"`
+	// Uncovered is true when the version data does not cover all of the
+	// machine, or when its release gets no fixes any more. An empty list of
+	// findings then says little.
+	Uncovered bool `json:"uncovered,omitempty"`
 }
 
 // PackageMark is the worst open finding of one package.
@@ -60,13 +64,14 @@ const (
 	MachineExposed    MarkKind = "exposed"
 	MachineByVersion  MarkKind = "by_version" // exposed by version alone
 	MachineOther      MarkKind = "other"
-	MachineNothing    MarkKind = "nothing" // checked, and nothing is open
+	MachineUncovered  MarkKind = "uncovered" // checked in part, and nothing is open in it
+	MachineNothing    MarkKind = "nothing"   // checked, and nothing is open
 	MachineNotChecked MarkKind = "not_checked"
 )
 
 // MarkKinds returns every kind, the most urgent first.
 func MarkKinds() []MarkKind {
-	return []MarkKind{MachineExposed, MachineByVersion, MachineOther, MachineNothing, MachineNotChecked}
+	return []MarkKind{MachineExposed, MachineByVersion, MachineOther, MachineUncovered, MachineNothing, MachineNotChecked}
 }
 
 // Kind is the mark of the machine.
@@ -80,6 +85,8 @@ func (m MachineMark) Kind() MarkKind {
 		return MachineByVersion
 	case len(m.Packages) > 0:
 		return MachineOther
+	case m.Uncovered:
+		return MachineUncovered
 	}
 	return MachineNothing
 }

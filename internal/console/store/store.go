@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	_ "github.com/glebarez/go-sqlite" // the driver "sqlite"
@@ -63,7 +64,12 @@ type Store struct {
 	compare model.CompareFunc
 	read    *sql.DB
 	write   *sql.DB
+	writes  atomic.Uint64
 }
+
+// Writes counts the transactions that changed something. Who keeps the answer
+// of a query can tell from it that the answer is still good.
+func (s *Store) Writes() uint64 { return s.writes.Load() }
 
 var _ core.Store = (*Store)(nil)
 
@@ -143,6 +149,11 @@ type tx struct {
 	compare model.CompareFunc
 	// numbers remembers seq of machines and scans by id.
 	numbers map[string]int64
+	// snapshots has the numbers of the snapshots that were written.
+	snapshots map[core.FindingSnapshot]int64
+	// lapsed remembers whether an exception has run out that no event has
+	// ended yet: 1 yes, -1 no, 0 not asked.
+	lapsed int
 }
 
 var _ core.Tx = (*tx)(nil)
@@ -167,7 +178,9 @@ func (s *Store) Update(ctx context.Context, f func(core.Tx) error) error {
 	if err := f(&tx{db: t, now: s.now(), compare: s.compare}); err != nil {
 		return translate(err)
 	}
-	return translate(t.Commit())
+	err = translate(t.Commit())
+	s.writes.Add(1)
+	return err
 }
 
 // Backup writes a consistent copy of the database file path to a new file,

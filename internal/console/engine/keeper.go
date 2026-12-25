@@ -70,6 +70,10 @@ func (k *Keeper) Run(ctx context.Context) error {
 // purge deletes what is too old, each kind in a transaction of its own, and
 // says so in the audit log when there was something.
 func (k *Keeper) purge(ctx context.Context) error {
+	// This is no data of anybody: parts that nothing points to any more.
+	if err := k.opts.Store.Update(ctx, func(tx core.Tx) error { _, err := tx.SweepResults(ctx); return err }); err != nil {
+		return err
+	}
 	now, by := k.now(), core.System("retention")
 	for _, x := range []struct {
 		what string

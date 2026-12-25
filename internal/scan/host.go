@@ -38,6 +38,9 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		return
 	}
 	s.step(tr.Target, StepCheck)
+	if s.opts.OnFacts != nil {
+		s.opts.OnFacts(tr.Target, facts)
+	}
 	results := newResults(s.data, facts)
 	for _, det := range s.dets {
 		finding, err := evaluate(ctx, det, facts, s.eval)
@@ -46,11 +49,17 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 			found.missing(det, err.Error())
 			continue
 		}
-		found.add(det, finding)
 		tr.DetectionsEvaluated++
-		results.detection(det, finding)
+		*found = append(*found, results.detection(det, finding))
 	}
 	results.finish(tr, s.started)
+	if s.opts.OnResult != nil {
+		var earlier []Earlier
+		if s.opts.Earlier != nil {
+			earlier = s.opts.Earlier(tr.Target)
+		}
+		*found = results.follow(*found, earlier, s.skipped)
+	}
 }
 
 // open opens a transport and gives up when ctx ends. collect.Open has its own

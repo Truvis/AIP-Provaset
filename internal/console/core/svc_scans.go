@@ -1,10 +1,7 @@
 package core
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
-	"fmt"
 	"io"
 	"slices"
 	"strconv"
@@ -128,12 +125,7 @@ func (s *ScanService) Report(ctx context.Context, p Principal, id string, w io.W
 	if err != nil {
 		return err
 	}
-	z, err := gzip.NewReader(bytes.NewReader(packed))
-	if err != nil {
-		return fmt.Errorf("the stored report of the scan is damaged: %w", err)
-	}
-	_, err = io.Copy(w, z)
-	return err
+	return WriteScanReport(w, packed)
 }
 
 // Start queues a scan of machines by id, by tag or both.

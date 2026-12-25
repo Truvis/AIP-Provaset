@@ -10,6 +10,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -651,5 +652,118 @@ func TestFewCases(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A machine without version data was checked, and an empty list of findings
+// says little about it. No report may read as if nothing were wrong.
+func TestMachinesWithVersionGaps(t *testing.T) {
+	b := newBench(t, estate{})
+	marks := map[string]core.VersionCheck{
+		"covered":   {State: core.VersionFull},
+		"partly":    {State: core.VersionPartial, NotCheckedN: 2},
+		"none":      {State: core.VersionNone},
+		"old":       {State: core.VersionFull, EndOfSupport: "2024-06-30"},
+		"old-none":  {State: core.VersionNone, EndOfSupport: "2024-06-30"},
+		"web-check": {},
+	}
+	b.do(t, func(tx core.Tx) error {
+		for name, v := range marks {
+			m := core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessSSH, Target: "ssh://root@" + name + ":22", Enabled: true, HostKey: core.HostKeyApproved, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: hale, CreatedAt: sampleNow.Add(-60 * day)}
+			if err := tx.InsertMachine(ctx, m); err != nil {
+				return err
+			}
+			if err := tx.MarkScanned(ctx, m.ID, core.ScanMark{At: sampleNow, OS: "Example Linux 7", Access: core.AccessState{Level: core.AccessFull}, Versions: v}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	const tail = "The version data does not cover 4 checked machines in full: for 2 there is none, 2 get no security fixes any more. Flaws can be missing there."
+	for _, typ := range []core.ReportType{core.ReportExecutive, core.ReportTechnical, core.ReportRemediation, core.ReportCoverage} {
+		r := b.make(t, core.ReportDefinition{Type: typ})
+		doc := b.document(t, r)
+		if m := doc.Machines; m.Checked != 6 || m.VersionGaps != 4 || m.NoVersionData != 2 || m.Unsupported != 2 {
+			t.Errorf("%s: %+v", typ, m)
+		}
+		if html := htmlText(b.download(t, r, core.FormatHTML)); !strings.Contains(html, squeeze(tail)) {
+			t.Errorf("the report %s does not say what the version data leaves open", typ)
+		}
+		if typ != core.ReportCoverage {
+			continue
+		}
+		if len(doc.Coverage.VersionGaps) != 4 {
+			t.Errorf("%+v", doc.Coverage.VersionGaps)
+		}
+		html := htmlText(b.download(t, r, core.FormatHTML))
+		for _, want := range []string{"What the version data leaves open", "The version data covers this system only in part.", "The content has no version data for Example Linux 7."} {
+			if !strings.Contains(html, squeeze(want)) {
+				t.Errorf("the coverage report does not have %q", want)
+			}
+		}
+	}
+}
+
+// With more findings than a report can hold, those that are exposed by
+// version alone are counted and not listed. Every number about the present
+// stays the same, and the report says what it leaves out.
+func TestSummedReports(t *testing.T) {
+	b := newBench(t, estate{machines: 30, days: 40, feed: 60})
+	b.do(t, func(tx core.Tx) error { // dates for some, so that they count too
+		_, _, err := tx.InsertTargetPolicy(ctx, core.TargetPolicy{Rules: core.SuggestedTargets(), ValidFrom: sampleNow.Add(-30 * day), SetBy: hale})
+		return err
+	})
+	types := []core.ReportType{core.ReportExecutive, core.ReportTechnical, core.ReportRemediation, core.ReportChanges, core.ReportClosed, core.ReportTargets, core.ReportAccepted, core.ReportCoverage}
+	owner := ""
+	for _, typ := range types {
+		b.svc.maxFindings = 0
+		def := core.ReportDefinition{Type: typ}
+		whole := b.document(t, b.make(t, def))
+		if whole.Findings.Summed != 0 || whole.Findings.ByVersion < 200 {
+			t.Fatalf("%s: %+v", typ, whole.Findings)
+		}
+		for _, m := range whole.MachineList {
+			owner = m.Owner
+		}
+		b.svc.maxFindings = whole.Findings.Open - whole.Findings.ByVersion + 60
+		r := b.make(t, def)
+		doc := b.document(t, r)
+		if doc.Findings.Summed == 0 || doc.Findings.Summed > doc.Findings.ByVersion {
+			t.Errorf("%s: %d of %d are only counted", typ, doc.Findings.Summed, doc.Findings.ByVersion)
+		}
+		summed := doc.Findings.Summed
+		doc.Findings.Summed = 0
+		if !reflect.DeepEqual(doc.Findings, whole.Findings) || doc.Machines != whole.Machines {
+			t.Errorf("%s:\ngot  %+v %+v\nwant %+v %+v", typ, doc.Findings, doc.Machines, whole.Findings, whole.Machines)
+		}
+		if !reflect.DeepEqual(doc.Groups, whole.Groups) || !reflect.DeepEqual(doc.Coverage, whole.Coverage) || !reflect.DeepEqual(doc.Accepted, whole.Accepted) || !reflect.DeepEqual(doc.Settings, whole.Settings) {
+			t.Errorf("%s: other groups, exceptions, settings or another coverage", typ)
+		}
+		if doc.Targets != nil && (!reflect.DeepEqual(doc.Targets.Ages, whole.Targets.Ages) || doc.Targets.NoDate != whole.Targets.NoDate) {
+			t.Errorf("%s: %+v, want %+v", typ, doc.Targets.Ages, whole.Targets.Ages)
+		}
+		if len(doc.Updates) != len(whole.Updates) {
+			t.Fatalf("%s: %d updates, want %d", typ, len(doc.Updates), len(whole.Updates))
+		}
+		for i, u := range doc.Updates {
+			w := whole.Updates[i]
+			for k := range w.Machines { // only the ids of the flaws are missing
+				w.Machines[k].Detections, u.Machines[k].Detections = nil, nil
+			}
+			if !reflect.DeepEqual(u, w) {
+				t.Errorf("%s:\ngot  %+v\nwant %+v", typ, u, w)
+				break
+			}
+		}
+		if len(doc.FindingList) > 0 && len(doc.FindingList)+summed != len(whole.FindingList) {
+			t.Errorf("%s: %d findings are listed and %d counted, want %d", typ, len(doc.FindingList), summed, len(whole.FindingList))
+		}
+		html := htmlText(b.download(t, r, core.FormatHTML))
+		if !strings.Contains(html, squeeze("they are counted and not listed one by one")) {
+			t.Errorf("the report %s does not say what it leaves out", typ)
+		}
+	}
+	if owner == "" {
+		t.Fatal("no machine has an owner")
 	}
 }

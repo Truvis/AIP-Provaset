@@ -307,7 +307,7 @@ func (c *collector) packFindings(e *frozen.Evidence, covered map[string][]interv
 	var fixed []frozen.ClosedRow
 	kinds := []core.EventKind{core.EventResolved, core.EventRetired, core.EventMachineRemoved}
 	err = each(c.ctx, func(p core.Page) (core.List[core.FindingChangeRow], error) {
-		return c.r.FindingChanges(c.ctx, from, c.now.Add(time.Millisecond), kinds, p)
+		return c.r.FindingChanges(c.ctx, core.ChangeFilter{From: from, To: c.now.Add(time.Millisecond), Kinds: kinds}, p)
 	}, func(row core.FindingChangeRow) error {
 		f := &row.Finding
 		x := c.infoOf(f)
@@ -382,7 +382,7 @@ func (c *collector) packEvents() (*packTable, error) {
 		return nil, err
 	}
 	err = each(c.ctx, func(p core.Page) (core.List[core.FindingChangeRow], error) {
-		return c.r.FindingChanges(c.ctx, c.doc.Period.From, c.doc.Period.To, nil, p)
+		return c.r.FindingChanges(c.ctx, core.ChangeFilter{From: c.doc.Period.From, To: c.doc.Period.To}, p)
 	}, func(row core.FindingChangeRow) error {
 		if c.infoOf(&row.Finding) == nil {
 			return nil
@@ -400,7 +400,7 @@ func (c *collector) packEvents() (*packTable, error) {
 
 func (c *collector) packMachines(e *frozen.Evidence) (*packTable, error) {
 	t, err := newPackTable("machines.csv", "Every machine, with the day it was added and removed", "machine_id", "machine", "address", "access_kind", "platform", "tags", "owner", "importance", "state", "last_scan_at", "last_good_scan_at",
-		"reason", "access_level", "facts_not_read", "facts_lost", "open_findings", "added_at", "removed_at")
+		"reason", "access_level", "facts_not_read", "facts_lost", "open_findings", "added_at", "removed_at", "version_data", "end_of_support", "version_gap")
 	if err != nil {
 		return nil, err
 	}
@@ -411,7 +411,7 @@ func (c *collector) packMachines(e *frozen.Evidence) (*packTable, error) {
 			e.RemovedInTime = append(e.RemovedInTime, i)
 		}
 		if err := t.row(m.ID, m.Name, m.Address, string(m.Kind), m.OS, strings.Join(m.Tags, ", "), m.Owner, string(m.Importance), state, m.LastScan, m.LastGood, m.Reason, string(m.Access), strings.Join(m.Unknown, ", "), strings.Join(m.Lost, ", "),
-			m.Open, m.AddedAt, m.RemovedAt); err != nil {
+			m.Open, m.AddedAt, m.RemovedAt, string(m.VersionState), m.EndOfSupport, m.VersionGap); err != nil {
 			return nil, err
 		}
 	}

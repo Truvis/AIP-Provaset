@@ -3,6 +3,9 @@ package report
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -34,6 +37,9 @@ type input struct {
 	compare model.CompareFunc
 	// maxFindings is MaxFindings outside of tests.
 	maxFindings int
+	// summed is set when there are more findings than that: the ones that are
+	// exposed by version alone are then counted and not read one by one.
+	summed bool
 }
 
 // contentState is what the content service says. It is read before the
@@ -62,7 +68,9 @@ type collector struct {
 
 	// findings has every finding that the report knows of, by id.
 	findings map[string]*info
-	open     []*info // open now, also under an exception, the most urgent first
+	open     []*info             // open now, also under an exception, the most urgent first
+	sums     []*info             // with summed, the others, many in each
+	fixed    map[string][]string // with sums, the versions of each update
 	history  *history
 	attempts map[string][]attempt // by machine id, the oldest first
 }
@@ -82,9 +90,29 @@ type info struct {
 	dueDays              int
 	state                core.FindingState
 	resolution           core.Resolution
+	approved             string
 	acceptedSince        time.Time
 	now                  snap
 	full                 *core.Finding // for open findings only
+	// n is set for a sum: that many open findings that are alike. It has no
+	// id, no detection and no full.
+	n int
+}
+
+// weight is the number of findings that x stands for.
+func (x *info) weight() int { return max(x.n, 1) }
+
+// allOpen visits the open findings and the sums.
+func (c *collector) allOpen() iter.Seq[*info] {
+	return func(yield func(*info) bool) {
+		for _, list := range [][]*info{c.open, c.sums} {
+			for _, x := range list {
+				if !yield(x) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // snap is a finding at a moment, as the history has it.
@@ -235,8 +263,11 @@ func each[T any](ctx context.Context, list func(core.Page) (core.List[T], error)
 	}
 }
 
+// errTooLarge marks the error of a report that holds more than it can.
+var errTooLarge = errors.New("too large")
+
 func (c *collector) tooLarge(what string) error {
-	return core.Invalidf("scope", "This report would hold more than %d %s. Choose fewer machines, a shorter period or a filter. The evidence pack has no such limit.", c.maxFindings, what)
+	return fmt.Errorf("%w%w", core.Invalidf("scope", "This report would hold more than %d %s. Choose fewer machines, a shorter period or a filter. The evidence pack has no such limit.", c.maxFindings, what), errTooLarge)
 }
 
 // period turns the period of the definition into two moments.
@@ -346,6 +377,7 @@ func (c *collector) readMachines() error {
 		x := frozen.Machine{
 			ID: m.ID, Name: m.Name, Kind: m.Kind, Address: addressOf(m.Target), Tags: m.Tags, Owner: m.Owner, Importance: m.Importance, OS: m.OS,
 			LastScan: m.LastScanAt, LastGood: m.LastGoodScanAt, Access: m.Access.Level, Unknown: m.Access.Unknown, Lost: m.Access.Lost, Since: m.Access.Since, AddedAt: m.CreatedAt, RemovedAt: m.RemovedAt,
+			VersionState: m.VersionState, EndOfSupport: m.EndOfSupport, VersionGap: m.VersionText(),
 		}
 		x.State, x.Reason = c.machineState(m)
 		c.doc.MachineList = append(c.doc.MachineList, x)
@@ -433,13 +465,26 @@ func (c *collector) infoOf(f *core.Finding) *info {
 		return nil
 	}
 	x := &info{id: f.ID, detection: f.DetectionID, title: f.Title, machine: at, owner: f.Owner, pkg: f.Package, fix: f.Fix, fixed: f.FixedVersion, firstSeen: f.FirstSeenAt, openedAt: f.OpenedAt,
-		closedAt: f.ClosedAt, reopened: f.Reopened, dueAt: f.DueAt, dueDays: f.DueDays, state: f.State, resolution: f.Resolution, acceptedSince: f.AcceptedSince}
+		closedAt: f.ClosedAt, reopened: f.Reopened, dueAt: f.DueAt, dueDays: f.DueDays, state: f.State, resolution: f.Resolution, acceptedSince: f.AcceptedSince, approved: f.ApprovedBy}
 	s := f.Snapshot(c.now)
 	x.now = snapOf(&s)
 	return x
 }
 
 func (c *collector) readFindings() error {
+	if !c.summed {
+		// This count is quick, and reading 200,000 findings in vain is not.
+		all, err := c.r.TotalFindings(c.ctx, c.openFilter(), 1<<30)
+		if err != nil {
+			return err
+		}
+		c.summed = all.N > c.maxFindings
+	}
+	if c.summed {
+		if err := c.readSums(); err != nil {
+			return err
+		}
+	}
 	return c.eachOpen(func(f core.Finding) error {
 		x := c.add(&f)
 		if x == nil {
@@ -457,6 +502,38 @@ func (c *collector) readFindings() error {
 // eachOpen visits the open findings of the scope, those under an exception too.
 // The store can narrow a scope of one kind; add looks at every finding again.
 func (c *collector) eachOpen(visit func(f core.Finding) error) error {
+	f := c.openFilter()
+	f.WithoutVersion = c.summed
+	return each(c.ctx, func(p core.Page) (core.List[core.Finding], error) {
+		return c.r.Findings(c.ctx, f, core.SortFindingUrgency, core.Descending, p)
+	}, visit)
+}
+
+// readSums reads the findings that a summed report does not list.
+func (c *collector) readSums() (err error) {
+	if c.fixed, err = c.r.FixedVersions(c.ctx); err != nil {
+		return err
+	}
+	for i, m := range c.machines {
+		if !m.RemovedAt.IsZero() {
+			continue
+		}
+		list, err := c.r.VersionSums(c.ctx, m.ID)
+		if err != nil {
+			return err
+		}
+		for _, s := range list {
+			if c.report.Owner != "" && !strings.EqualFold(s.Owner, c.report.Owner) {
+				continue
+			}
+			c.sums = append(c.sums, &info{n: s.N, machine: i, owner: s.Owner, pkg: s.Fix.Package, fix: s.Fix, openedAt: s.OpenedAt, firstSeen: s.OpenedAt, dueAt: s.DueAt, dueDays: s.DueDays, state: core.FindingOpen,
+				approved: s.ApprovedBy, now: snap{open: true, verdict: core.ExposedByVersion, priority: s.Priority, installed: s.InstalledVersion}})
+		}
+	}
+	return nil
+}
+
+func (c *collector) openFilter() core.FindingFilter {
 	f := core.FindingFilter{States: []core.FindingState{core.FindingOpen, core.FindingAccepted, core.FindingFalseAlarm}}
 	switch s := c.def.Scope; {
 	case len(s.Machines) > 0 && len(s.Tags) == 0 && len(s.Owners) == 0:
@@ -467,9 +544,7 @@ func (c *collector) eachOpen(visit func(f core.Finding) error) error {
 	if c.report.Owner != "" {
 		f.Owners = []string{c.report.Owner}
 	}
-	return each(c.ctx, func(p core.Page) (core.List[core.Finding], error) {
-		return c.r.Findings(c.ctx, f, core.SortFindingUrgency, core.Descending, p)
-	}, visit)
+	return f
 }
 
 // numbers counts machines and findings, and drops the machines that have
@@ -479,7 +554,7 @@ func (c *collector) numbers() {
 		c.keepMachines(owner)
 	}
 	n := newCounter(c)
-	for _, x := range c.open {
+	for x := range c.allOpen() {
 		n.add(x)
 	}
 	n.end()
@@ -496,6 +571,15 @@ func (c *collector) machineNumbers() {
 			n.Checked++
 			if m.Access == core.AccessReduced {
 				n.Reduced++
+			}
+			if m.VersionGap != "" {
+				n.VersionGaps++
+			}
+			if m.VersionState == core.VersionNone {
+				n.NoVersionData++
+			}
+			if m.EndOfSupport != "" {
+				n.Unsupported++
 			}
 		case frozen.Failed:
 			n.Failed++
@@ -531,59 +615,62 @@ func newCounter(c *collector) *counter {
 }
 
 func (n *counter) add(x *info) {
-	c, f, s := n.c, n.f, x.now
+	c, f, s, w := n.c, n.f, x.now, x.weight()
 	if !c.passes(s) {
 		if !s.accepted {
-			f.LeftOut++
+			f.LeftOut += w
 		}
 		return
 	}
 	switch {
 	case s.alarm:
-		f.FalseAlarms++
+		f.FalseAlarms += w
 		return
 	case s.accepted:
-		f.Accepted++
+		f.Accepted += w
 		return
 	}
-	f.Open++
-	c.doc.MachineList[x.machine].Open++
+	f.Open += w
+	c.doc.MachineList[x.machine].Open += w
 	n.openOn[x.machine] = true
 	if v := n.byVerdict[s.verdict]; v != nil {
-		v.Total++
-		v.Levels[max(slices.Index(model.Levels(), s.priority), 0)]++
+		v.Total += w
+		v.Levels[max(slices.Index(model.Levels(), s.priority), 0)] += w
 	}
 	late := !x.dueAt.IsZero() && !x.dueAt.After(c.now)
 	if s.kev {
-		f.KEV++
+		f.KEV += w
 	}
 	if late {
-		f.Overdue++
+		f.Overdue += w
 	}
 	switch s.verdict {
 	case model.VerdictExposed:
-		f.Exposed++
+		f.Exposed += w
 		n.exposedOn[x.machine] = true
 		if s.kev {
-			f.ExposedKEV++
+			f.ExposedKEV += w
 		}
 		if late {
-			f.OverdueExp++
+			f.OverdueExp += w
 		}
 	case core.ExposedByVersion:
-		f.ByVersion++
+		f.ByVersion += w
 	}
 	if c.doc.MachineList[x.machine].State != frozen.Checked {
-		f.OldChecks++
+		f.OldChecks += w
+	}
+	if x.n > 0 {
+		f.Summed += w
 	}
 	switch {
-	case x.full.Origin == core.OriginFeed:
-		f.FromFeed++
-		if name := strings.TrimSpace(x.full.ApprovedBy); name != "" {
+	case x.n > 0 || x.full.Origin == core.OriginFeed:
+		f.FromFeed += w
+		if name := strings.TrimSpace(x.approved); name != "" {
 			n.approved[name] = true
 		}
 	case !x.full.Reviewed:
-		f.NotReviewed++
+		f.NotReviewed += w
 	}
 }
 
@@ -600,6 +687,9 @@ func (n *counter) end() {
 func (c *collector) keepMachines(owner string) {
 	used := map[int]bool{}
 	for _, x := range c.findings {
+		used[x.machine] = true
+	}
+	for _, x := range c.sums {
 		used[x.machine] = true
 	}
 	moved := map[int]int{}
@@ -619,6 +709,9 @@ func (c *collector) keepMachines(owner string) {
 		}
 	}
 	for _, x := range c.findings {
+		x.machine = moved[x.machine]
+	}
+	for _, x := range c.sums {
 		x.machine = moved[x.machine]
 	}
 	c.machines, c.doc.MachineList, c.inScope = machines, list, inScope
@@ -691,7 +784,7 @@ func (c *collector) groups() {
 	}
 	type machineNumbers struct{ exposed, late int }
 	numbers := make([]machineNumbers, len(c.doc.MachineList))
-	for _, x := range c.open {
+	for x := range c.allOpen() {
 		if !c.selected(x.now) {
 			continue
 		}
@@ -699,7 +792,7 @@ func (c *collector) groups() {
 			numbers[x.machine].exposed++
 		}
 		if !x.dueAt.IsZero() && !x.dueAt.After(c.now) {
-			numbers[x.machine].late++
+			numbers[x.machine].late += x.weight()
 		}
 	}
 	rows := map[string]*frozen.Group{}

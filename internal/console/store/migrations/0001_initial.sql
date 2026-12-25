@@ -104,8 +104,13 @@ CREATE TABLE machines (
     read_until        INTEGER NOT NULL DEFAULT 0,        -- the last good scan that could read what is lost now
     last_scan_at      INTEGER NOT NULL DEFAULT 0,
     last_good_scan_at INTEGER NOT NULL DEFAULT 0,
+    last_good_scan    INTEGER,                         -- scans.seq. Open findings refer to it, see findings.last_seen_at
     last_error        TEXT NOT NULL DEFAULT '',
     os                TEXT NOT NULL DEFAULT '',
+    -- What the version data covered at the last good scan: core.VersionCheck.
+    version_state     TEXT NOT NULL DEFAULT '' CHECK (version_state IN ('', 'full', 'partial', 'none')),
+    end_of_support    TEXT NOT NULL DEFAULT '',        -- the last day of support, once it is over
+    version_json      TEXT NOT NULL DEFAULT '',
     created_by        TEXT NOT NULL,
     created_at        INTEGER NOT NULL,
     removed_at        INTEGER NOT NULL DEFAULT 0       -- not 0: hidden, and purged later
@@ -115,6 +120,14 @@ CREATE UNIQUE INDEX machines_target ON machines(target) WHERE removed_at = 0;
 CREATE INDEX machines_name ON machines(name, id);
 CREATE INDEX machines_credential ON machines(credential_id);
 CREATE INDEX machines_removed ON machines(removed_at) WHERE removed_at > 0;
+
+-- What was installed at the last good scan (core.Inventory). The next scan
+-- tells from it whether a new finding is new on the machine or in the data.
+CREATE TABLE machine_inventory (
+    machine  INTEGER PRIMARY KEY REFERENCES machines(seq) ON DELETE CASCADE,
+    sha256   TEXT NOT NULL,                            -- of the contents, so that the same is not written again
+    contents BLOB NOT NULL                             -- gzip of the JSON
+) STRICT;
 
 CREATE TABLE machine_tags (
     machine INTEGER NOT NULL REFERENCES machines(seq) ON DELETE CASCADE,
@@ -239,6 +252,7 @@ CREATE TABLE scan_targets (
     closed        INTEGER NOT NULL DEFAULT 0,
     os            TEXT NOT NULL DEFAULT '',            -- as in machines, at that time
     before_json   TEXT NOT NULL DEFAULT 'null',        -- core.AccessBefore, for an access check
+    version_state TEXT NOT NULL DEFAULT '',            -- core.VersionState
     alert         TEXT NOT NULL DEFAULT '',            -- core.NoticeKind
     started_at    INTEGER NOT NULL DEFAULT 0,
     finished_at   INTEGER NOT NULL DEFAULT 0,
@@ -263,7 +277,8 @@ CREATE TABLE scan_reports (
 CREATE TABLE detections (
     seq   INTEGER PRIMARY KEY,
     id    TEXT NOT NULL UNIQUE,
-    title TEXT NOT NULL                                -- that of the last scan
+    title TEXT NOT NULL,                               -- that of the last scan
+    text  TEXT NOT NULL DEFAULT ''                     -- what version data says about the flaw itself: core.ResultText as JSON
 ) STRICT;
 CREATE TABLE packages (
     seq  INTEGER PRIMARY KEY,
@@ -272,6 +287,33 @@ CREATE TABLE packages (
 CREATE TABLE fixes (
     seq INTEGER PRIMARY KEY,
     fix TEXT NOT NULL UNIQUE                           -- core.StoredFix: kind|ecosystem|distro|release|package
+) STRICT;
+
+-- The installed binary packages behind an update on a machine, as a JSON list
+-- of names. They make the command that installs it. Rows are only there for
+-- updates that had an open finding at the last good scan.
+CREATE TABLE fix_installed (
+    fix      INTEGER NOT NULL REFERENCES fixes(seq),
+    machine  INTEGER NOT NULL REFERENCES machines(seq) ON DELETE CASCADE,
+    packages TEXT NOT NULL,
+    PRIMARY KEY (fix, machine)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX fix_installed_machine ON fix_installed(machine);
+
+-- A result of the scanner about version data without what belongs to the flaw.
+-- Every flaw of one package on one machine has the same one, and so have
+-- machines that are alike. See results.go.
+CREATE TABLE finding_shapes (
+    seq    INTEGER PRIMARY KEY,
+    sha256 TEXT NOT NULL UNIQUE,
+    shape  TEXT NOT NULL                               -- model.Finding with "{id}" for the id
+) STRICT;
+
+-- What the history keeps before and after a change: core.FindingSnapshot as
+-- JSON. The same few come up again and again.
+CREATE TABLE snapshots (
+    seq      INTEGER PRIMARY KEY,
+    snapshot TEXT NOT NULL UNIQUE
 ) STRICT;
 
 -- One row per machine and detection. There is no "accepted" here: a finding is
@@ -299,6 +341,9 @@ CREATE TABLE findings (
     detection_sha256   TEXT NOT NULL DEFAULT '',
     first_seen_at      INTEGER NOT NULL,
     opened_at          INTEGER NOT NULL,               -- start of the current episode
+    -- 0: the last good scan of the machine saw it. That is so for nearly every
+    -- open finding, and a scan that says the same as before writes nothing.
+    -- last_scan is then NULL.
     last_seen_at       INTEGER NOT NULL,
     last_scan          INTEGER,                        -- scans.seq. A scan is never deleted
     not_checked        INTEGER NOT NULL DEFAULT 0,
@@ -320,6 +365,7 @@ CREATE TABLE findings (
     due_at             INTEGER NOT NULL DEFAULT 0,
     due_rule           TEXT NOT NULL DEFAULT '',       -- 'person': somebody set it
     due_days           INTEGER NOT NULL DEFAULT 0,
+    shape              INTEGER NOT NULL DEFAULT 0,     -- finding_shapes.seq. 0: the result is in finding_results
     -- See facets.go. A generated column would do, but SQLite does not take an
     -- index with one for a covering index.
     facet              INTEGER NOT NULL,
@@ -328,35 +374,157 @@ CREATE TABLE findings (
 ) STRICT;
 CREATE UNIQUE INDEX findings_id ON findings(id);
 CREATE UNIQUE INDEX findings_machine ON findings(machine, detection);
-CREATE INDEX findings_detection ON findings(detection, state);
+CREATE INDEX findings_shape ON findings(shape) WHERE shape > 0;
 CREATE INDEX findings_exception ON findings(exception_id) WHERE exception_id IS NOT NULL;
 
 -- Lists. findings_open and findings_closed hold every column that a filter
 -- looks at, so that a filter which matches little reads the index and not the
 -- rows. The rows of a page are fetched at the end.
 --
--- An open finding is wanted in many orders. There are few of them, so any
--- order is made by sorting. The closed ones are many: each order that a list
--- offers has an index, and these cost little, because a closed finding does
--- not change. Every order ends with seq.
-CREATE INDEX findings_open ON findings(urgency, facet, accepted_until, not_checked, machine, work_state, owner, due_at, fix, fixed_version, detection, package,
+-- There can be millions of open findings, because version data finds thousands
+-- on one machine. findings_open has them in the order of urgency, so a page of
+-- the usual list ends after fifty rows. The other orders and the filters that
+-- match little have small indexes, most of them over few rows. The closed ones
+-- have an index for each order that a list offers. Every order ends with seq.
+CREATE INDEX findings_open ON findings(urgency, seq, facet, accepted_until, not_checked, machine, work_state, owner, due_at, fix, fixed_version, detection, package,
     first_seen_at, opened_at, last_seen_at, origin) WHERE state = 'open';
+CREATE INDEX findings_open_first_seen ON findings(first_seen_at, seq, facet, accepted_until) WHERE state = 'open';
+CREATE INDEX findings_open_due ON findings(due_at, seq, facet, accepted_until, machine, fix) WHERE state = 'open' AND due_at > 0;
+CREATE INDEX findings_open_fix_due ON findings(fix, due_at, accepted_until, machine, facet) WHERE state = 'open' AND due_at > 0;
+CREATE INDEX findings_open_covered ON findings(accepted_until) WHERE state = 'open' AND accepted_until > 0;
+CREATE INDEX findings_open_owned ON findings(owner, machine, fix, detection, facet, urgency) WHERE state = 'open' AND owner != '';
+CREATE INDEX findings_open_work ON findings(work_state, urgency) WHERE state = 'open' AND work_state != 'none';
+CREATE INDEX findings_open_unchecked ON findings(machine, urgency) WHERE state = 'open' AND not_checked = 1;
 CREATE INDEX findings_closed ON findings(closed_at, state, detection, package, machine, facet, fix, owner, not_checked, urgency, first_seen_at, opened_at, last_seen_at,
     origin, resolution, due_at) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_urgency ON findings(urgency, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_priority ON findings(priority_rank, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_first_seen ON findings(first_seen_at, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_last_seen ON findings(last_seen_at, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
--- Groups and counts, each in the order of its groups, so that nothing is
--- sorted.
-CREATE INDEX findings_open_facet ON findings(facet, accepted_until) WHERE state = 'open';
-CREATE INDEX findings_open_fix ON findings(fix, machine, detection, fixed_version, urgency, facet, accepted_until, due_at) WHERE state = 'open';
-CREATE INDEX findings_open_package ON findings(package) WHERE state = 'open';
-CREATE INDEX findings_open_detection ON findings(detection, urgency, facet, accepted_until, machine) WHERE state = 'open';
-CREATE INDEX findings_open_machine ON findings(machine, urgency, facet, accepted_until) WHERE state = 'open';
-CREATE INDEX findings_open_machine_detection ON findings(machine, detection, urgency, facet, accepted_until) WHERE state = 'open';
+-- The findings of one group, the most urgent first.
+CREATE INDEX findings_open_fix ON findings(fix, machine, urgency, seq, facet, accepted_until, detection, fixed_version) WHERE state = 'open';
+CREATE INDEX findings_open_package ON findings(package, urgency, seq, facet, accepted_until) WHERE state = 'open';
+CREATE INDEX findings_open_detection ON findings(detection, urgency, seq, facet, accepted_until, machine) WHERE state = 'open';
+CREATE INDEX findings_open_machine ON findings(machine, urgency, seq, facet, accepted_until, detection) WHERE state = 'open';
 CREATE INDEX findings_closed_machine ON findings(machine, detection, state, facet, urgency) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_detection ON findings(detection, state) WHERE state IN ('resolved', 'retired');
 
+-- How many open findings there are, by each group that a page shows. No page
+-- may count millions of rows. n is never 0. The triggers below are the only
+-- ones that write these tables, except for the findings of a machine that are
+-- all new: these are added up once when all of them are there (findings_bulk).
+CREATE TABLE open_by_machine (
+    machine INTEGER NOT NULL,
+    facet   INTEGER NOT NULL,
+    urgency INTEGER NOT NULL,                          -- follows from facet
+    n       INTEGER NOT NULL,
+    PRIMARY KEY (machine, facet)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE open_by_fix (
+    fix     INTEGER NOT NULL,
+    facet   INTEGER NOT NULL,
+    urgency INTEGER NOT NULL,
+    n       INTEGER NOT NULL,
+    PRIMARY KEY (fix, facet)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE open_by_detection (
+    detection INTEGER NOT NULL,
+    facet     INTEGER NOT NULL,
+    urgency   INTEGER NOT NULL,
+    n         INTEGER NOT NULL,
+    PRIMARY KEY (detection, facet)
+) STRICT, WITHOUT ROWID;
+-- The finest one: for an update on some machines.
+CREATE TABLE open_by_machine_fix (
+    machine INTEGER NOT NULL,
+    fix     INTEGER NOT NULL,
+    facet   INTEGER NOT NULL,
+    urgency INTEGER NOT NULL,
+    n       INTEGER NOT NULL,
+    PRIMARY KEY (machine, fix, facet)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX open_by_machine_fix_fix ON open_by_machine_fix(fix, machine, facet, urgency, n);
+-- What an update has to reach, and how many different flaws it ends.
+CREATE TABLE open_fix_versions (
+    fix           INTEGER NOT NULL,
+    fixed_version TEXT NOT NULL,
+    facet         INTEGER NOT NULL,
+    urgency       INTEGER NOT NULL,
+    n             INTEGER NOT NULL,
+    PRIMARY KEY (fix, fixed_version, facet)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE open_fix_detections (
+    fix       INTEGER NOT NULL,
+    detection INTEGER NOT NULL,
+    facet     INTEGER NOT NULL,
+    urgency   INTEGER NOT NULL,
+    n         INTEGER NOT NULL,
+    PRIMARY KEY (fix, detection, facet)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE open_by_package (
+    package INTEGER PRIMARY KEY,
+    n       INTEGER NOT NULL
+) STRICT;
+-- 1 while the triggers for new findings and spans are off.
+CREATE TABLE findings_bulk (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    active INTEGER NOT NULL
+) STRICT;
+INSERT INTO findings_bulk VALUES (1, 0);
+CREATE TRIGGER findings_open_in AFTER INSERT ON findings WHEN NEW.state = 'open' AND (SELECT active FROM findings_bulk) = 0
+BEGIN
+    INSERT INTO open_by_machine VALUES (NEW.machine, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_by_fix VALUES (NEW.fix, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_by_detection VALUES (NEW.detection, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_by_machine_fix VALUES (NEW.machine, NEW.fix, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_fix_versions VALUES (NEW.fix, NEW.fixed_version, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_fix_detections VALUES (NEW.fix, NEW.detection, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_by_package VALUES (NEW.package, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+END;
+CREATE TRIGGER findings_open_to AFTER UPDATE OF state, facet, fix, fixed_version, package ON findings WHEN NEW.state = 'open' AND (OLD.state != NEW.state OR OLD.facet != NEW.facet OR OLD.fix != NEW.fix OR OLD.fixed_version != NEW.fixed_version OR OLD.package != NEW.package)
+BEGIN
+    INSERT INTO open_by_machine VALUES (NEW.machine, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_by_fix VALUES (NEW.fix, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_by_detection VALUES (NEW.detection, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_by_machine_fix VALUES (NEW.machine, NEW.fix, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_fix_versions VALUES (NEW.fix, NEW.fixed_version, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_fix_detections VALUES (NEW.fix, NEW.detection, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO open_by_package VALUES (NEW.package, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+END;
+CREATE TRIGGER findings_open_from AFTER UPDATE OF state, facet, fix, fixed_version, package ON findings WHEN OLD.state = 'open' AND (OLD.state != NEW.state OR OLD.facet != NEW.facet OR OLD.fix != NEW.fix OR OLD.fixed_version != NEW.fixed_version OR OLD.package != NEW.package)
+BEGIN
+    DELETE FROM open_by_machine WHERE machine = OLD.machine AND facet = OLD.facet AND n = 1;
+    UPDATE open_by_machine SET n = n - 1 WHERE machine = OLD.machine AND facet = OLD.facet;
+    DELETE FROM open_by_fix WHERE fix = OLD.fix AND facet = OLD.facet AND n = 1;
+    UPDATE open_by_fix SET n = n - 1 WHERE fix = OLD.fix AND facet = OLD.facet;
+    DELETE FROM open_by_detection WHERE detection = OLD.detection AND facet = OLD.facet AND n = 1;
+    UPDATE open_by_detection SET n = n - 1 WHERE detection = OLD.detection AND facet = OLD.facet;
+    DELETE FROM open_by_machine_fix WHERE machine = OLD.machine AND fix = OLD.fix AND facet = OLD.facet AND n = 1;
+    UPDATE open_by_machine_fix SET n = n - 1 WHERE machine = OLD.machine AND fix = OLD.fix AND facet = OLD.facet;
+    DELETE FROM open_fix_versions WHERE fix = OLD.fix AND fixed_version = OLD.fixed_version AND facet = OLD.facet AND n = 1;
+    UPDATE open_fix_versions SET n = n - 1 WHERE fix = OLD.fix AND fixed_version = OLD.fixed_version AND facet = OLD.facet;
+    DELETE FROM open_fix_detections WHERE fix = OLD.fix AND detection = OLD.detection AND facet = OLD.facet AND n = 1;
+    UPDATE open_fix_detections SET n = n - 1 WHERE fix = OLD.fix AND detection = OLD.detection AND facet = OLD.facet;
+    DELETE FROM open_by_package WHERE package = OLD.package AND n = 1;
+    UPDATE open_by_package SET n = n - 1 WHERE package = OLD.package;
+END;
+CREATE TRIGGER findings_open_out AFTER DELETE ON findings WHEN OLD.state = 'open'
+BEGIN
+    DELETE FROM open_by_machine WHERE machine = OLD.machine AND facet = OLD.facet AND n = 1;
+    UPDATE open_by_machine SET n = n - 1 WHERE machine = OLD.machine AND facet = OLD.facet;
+    DELETE FROM open_by_fix WHERE fix = OLD.fix AND facet = OLD.facet AND n = 1;
+    UPDATE open_by_fix SET n = n - 1 WHERE fix = OLD.fix AND facet = OLD.facet;
+    DELETE FROM open_by_detection WHERE detection = OLD.detection AND facet = OLD.facet AND n = 1;
+    UPDATE open_by_detection SET n = n - 1 WHERE detection = OLD.detection AND facet = OLD.facet;
+    DELETE FROM open_by_machine_fix WHERE machine = OLD.machine AND fix = OLD.fix AND facet = OLD.facet AND n = 1;
+    UPDATE open_by_machine_fix SET n = n - 1 WHERE machine = OLD.machine AND fix = OLD.fix AND facet = OLD.facet;
+    DELETE FROM open_fix_versions WHERE fix = OLD.fix AND fixed_version = OLD.fixed_version AND facet = OLD.facet AND n = 1;
+    UPDATE open_fix_versions SET n = n - 1 WHERE fix = OLD.fix AND fixed_version = OLD.fixed_version AND facet = OLD.facet;
+    DELETE FROM open_fix_detections WHERE fix = OLD.fix AND detection = OLD.detection AND facet = OLD.facet AND n = 1;
+    UPDATE open_fix_detections SET n = n - 1 WHERE fix = OLD.fix AND detection = OLD.detection AND facet = OLD.facet;
+    DELETE FROM open_by_package WHERE package = OLD.package AND n = 1;
+    UPDATE open_by_package SET n = n - 1 WHERE package = OLD.package;
+END;
 -- How many closed findings there are: in all, by machine and by detection.
 -- Counting half a million rows for every page that shows a number takes too
 -- long. The triggers below are the only ones that write these tables.
@@ -415,7 +583,7 @@ END;
 
 CREATE TABLE finding_results (
     finding     INTEGER PRIMARY KEY REFERENCES findings(seq) ON DELETE CASCADE,
-    result_json TEXT NOT NULL                          -- model.Finding, apart to keep findings narrow
+    result_json TEXT NOT NULL                          -- model.Finding, apart to keep findings narrow. Only where findings.shape is 0
 ) STRICT;
 
 CREATE TABLE finding_events (
@@ -427,8 +595,8 @@ CREATE TABLE finding_events (
     scan            INTEGER,                           -- scans.seq
     content_version INTEGER NOT NULL DEFAULT 0,
     by_actor        TEXT NOT NULL DEFAULT '',
-    before_json     TEXT NOT NULL DEFAULT '',
-    after_json      TEXT NOT NULL,
+    before          INTEGER REFERENCES snapshots(seq),   -- NULL for the first event of a finding
+    after           INTEGER NOT NULL REFERENCES snapshots(seq),
     work_json       TEXT NOT NULL DEFAULT '',          -- {"before", "after"} for work and not_fixed
     reason          TEXT NOT NULL DEFAULT ''
 ) STRICT;
@@ -487,7 +655,7 @@ CREATE TABLE span_days (
     n     INTEGER NOT NULL,
     PRIMARY KEY (side, facet, day, what)
 ) STRICT, WITHOUT ROWID;
-CREATE TRIGGER finding_spans_in AFTER INSERT ON finding_spans
+CREATE TRIGGER finding_spans_in AFTER INSERT ON finding_spans WHEN (SELECT active FROM findings_bulk) = 0
 BEGIN
     INSERT INTO span_days VALUES (0, NEW.facet, NEW.start_day, NEW.begins, 1) ON CONFLICT DO UPDATE SET n = n + 1;
     INSERT INTO span_days VALUES (1, NEW.facet, NEW.end_day, NEW.closing, 1) ON CONFLICT DO UPDATE SET n = n + 1;
@@ -614,6 +782,9 @@ CREATE TABLE content_versions (
     added        INTEGER NOT NULL,
     changed      INTEGER NOT NULL,
     removed      INTEGER NOT NULL,
+    files        INTEGER NOT NULL DEFAULT 0,           -- files with version data, how many of them are new or
+    files_changed INTEGER NOT NULL DEFAULT 0,          -- different, and the names of those that were taken out
+    files_removed_json TEXT NOT NULL DEFAULT '[]',
     opened       INTEGER NOT NULL DEFAULT 0,
     retired      INTEGER NOT NULL DEFAULT 0
 ) STRICT;

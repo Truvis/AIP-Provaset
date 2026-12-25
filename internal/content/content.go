@@ -225,6 +225,9 @@ type Set struct {
 	Rows *rows.Data
 	// Source is where the set came from. It never contains the token.
 	Source string
+	// IndexSHA256 is the digest of the bytes of the index. The catalogue of a
+	// release names it. Empty when unsigned.
+	IndexSHA256 string
 	// KeyID is the key that signed the index. Empty when unsigned.
 	KeyID string
 	// Verified is true when the index signature verified against a trusted

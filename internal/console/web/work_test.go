@@ -250,7 +250,7 @@ func TestSearch(t *testing.T) {
 
 func TestDetections(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Large}, "l.costa")
-	v.get("/detections").has(t, 200, "Provaset checks 62,491 flaws with content 42. 7 of them were studied one by one, 5 of these with the settings that decide.", "483 of your 494 machines run a platform with version data.", "Also covered, without a machine here", "11 machines run a system without version data.", "All 62,484, found here first").hasNot(t, "0xc")
+	v.get("/detections").has(t, 200, "Provaset checks 62,491 flaws with content 42. 7 of them were studied one by one, 5 of these with the settings that decide.", "483 of the 494 machines whose system is known run a platform with version data.", "Also covered, without a machine here", "11 machines run a system without version data.", "All 62,484, found here first").hasNot(t, "0xc")
 	v.get("/detections?q=expat").has(t, 200, "flaws in ", "of them are open on", "The update of expat on Debian 12")
 	v.get("/detections?platform=debian+12&found=true").has(t, 200, "Platform: Debian 12", "Found here: Yes")
 	v.get("/detections?platform=nonsense").has(t, 200, "No detection matches.")

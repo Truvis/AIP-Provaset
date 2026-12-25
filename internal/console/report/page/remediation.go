@@ -31,7 +31,17 @@ func (b *builder) planSummary() Section {
 	_, none := b.byKind(core.FixNone)
 	_, paid := b.byKind(core.FixSubscription)
 	_, unknown := b.byKind(core.FixUnknown)
+	releases, ended := b.byKind(core.FixRelease)
 	var rest []string
+	if ended > 0 {
+		on := map[int]bool{}
+		for _, u := range releases {
+			for _, m := range u.Machines {
+				on[m.Machine] = true
+			}
+		}
+		rest = append(rest, count(len(on), "machine")+" "+is(len(on), "runs", "run")+" a release that gets no fixes any more: only a newer release helps there.")
+	}
 	if none > 0 {
 		rest = append(rest, "For "+num(none)+" the vendor has no fixed version yet.")
 	}
@@ -44,7 +54,7 @@ func (b *builder) planSummary() Section {
 	if unknown > 0 {
 		rest = append(rest, "For "+num(unknown)+" it is not known, because the vendor data does not cover the release or only a banner was seen.")
 	}
-	s.Blocks = answer(count(len(list), "update")+" "+is(len(list), "closes", "close")+" "+num(closes)+" of "+count(d.Findings.Open, "open finding")+".", append(rest, b.staleTail())...)
+	s.Blocks = answer(count(len(list), "update")+" "+is(len(list), "closes", "close")+" "+num(closes)+" of "+count(d.Findings.Open, "open finding")+".", append(rest, b.staleTail(), b.versionTail())...)
 	if len(list) == 0 {
 		s.Blocks = answer("No update closes any of the "+count(d.Findings.Open, "open finding")+".", rest...)
 		return s
@@ -191,7 +201,7 @@ func (b *builder) settings() Section {
 }
 
 func (b *builder) noFix() Section {
-	list, _ := b.byKind(core.FixNone, core.FixSubscription, core.FixUnknown, core.FixSetting)
+	list, _ := b.byKind(core.FixRelease, core.FixNone, core.FixSubscription, core.FixUnknown, core.FixSetting)
 	if len(list) == 0 {
 		return Section{Blocks: []Block{say("None. There is an update for every open finding.")}}
 	}
@@ -217,11 +227,18 @@ func (b *builder) noFix() Section {
 				}
 				what = append(what, Span{Text: vis(id, 60), Style: Mono | Quiet | Whole})
 			}
-			if more := len(m.Detections) - 3; more > 0 {
+			switch more := max(len(m.Detections), m.All) - min(len(m.Detections), 3); {
+			case more > 0 && len(m.Detections) == 0:
+				what = append(what, quiet(count(more, "flaw")))
+			case more > 0:
 				what = append(what, quiet(" and "+num(more)+" more"))
 			}
-			why := map[core.FixKind]string{core.FixNone: "The vendor has no fixed version", core.FixSubscription: "The fix needs a subscription", core.FixSetting: "A setting ends the exposure"}[u.Fix.Kind]
-			if why == "" {
+			why := map[core.FixKind]string{core.FixNone: "The vendor has no fixed version", core.FixSubscription: "The fix needs a subscription", core.FixSetting: "A setting ends the exposure",
+				core.FixRelease: "This release gets no fixes any more"}[u.Fix.Kind]
+			switch {
+			case why == "" && u.Fix.Package != "":
+				why = "The vendor has not decided yet"
+			case why == "":
 				why = "Package or version not known"
 			}
 			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machineOS(m.Machine)...), cell(what...), words(why), number(m.Exposed)}})

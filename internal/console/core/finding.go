@@ -96,6 +96,9 @@ const (
 	// ResolvedBanner: the server announces a version outside the affected
 	// range. That is weaker than a look at the installed package.
 	ResolvedBanner Resolution = "banner_changed"
+	// ResolvedRelease: the machine runs a release that gets security fixes.
+	// It ends the finding about a release without support.
+	ResolvedRelease Resolution = "supported_release"
 	// ResolvedOther: not affected, and the result does not say why.
 	ResolvedOther Resolution = "not_affected"
 )
@@ -149,7 +152,8 @@ type Finding struct {
 	// MissingFacts are the facts that keep the verdict open.
 	MissingFacts []string `json:"missing_facts,omitempty"`
 	// DetectionSHA256 is the digest of the detection that LastScanID
-	// evaluated. "" when the scan could not say.
+	// evaluated, or of the rows for OriginFeed. "" when the scan could not
+	// say.
 	DetectionSHA256 string `json:"detection_sha256,omitempty"`
 
 	FirstSeenAt time.Time `json:"first_seen_at"`
@@ -193,6 +197,19 @@ type Finding struct {
 	DueAt   time.Time `json:"due_at,omitzero"`
 	DueRule string    `json:"due_rule,omitempty"`
 	DueDays int       `json:"due_days,omitempty"`
+
+	// Kept is for the store alone, see KeptFinding.
+	Kept KeptFinding `json:"-"`
+}
+
+// KeptFinding is how the store has a finding. FindingsOfMachine fills it and
+// SaveFindings reads it, so that thousands of findings about which a scan says
+// nothing new cost nothing.
+type KeptFinding struct {
+	Seq, Shape int64
+	// Follows is true when the row does not name the last scan itself but
+	// says "the last good scan of the machine".
+	Follows bool
 }
 
 // Episode is the number of the current episode, from 1.
@@ -422,6 +439,35 @@ type FindingFilter struct {
 	// ones that had a target date and were closed before it, or after it.
 	Resolutions []Resolution
 	DueMet      *bool
+	// WithoutVersion leaves out what a report only counts: findings that are
+	// exposed by version alone, not known to be used by attackers and under no
+	// exception. VersionSums has them. It is for reports and has no parameter in
+	// an address.
+	WithoutVersion bool
+}
+
+// ChangeFilter selects events: From is inclusive, To exclusive, and no kinds
+// means all. WithoutVersion is the one of FindingFilter, by what the finding
+// is now.
+type ChangeFilter struct {
+	From, To       time.Time
+	Kinds          []EventKind
+	WithoutVersion bool
+}
+
+// VersionSum is a number of open findings of one machine that are alike:
+// exposed by version alone, not known to be used by attackers, under no
+// exception.
+type VersionSum struct {
+	Owner            string // the one that counts
+	Priority         model.Level
+	Fix              Fix
+	InstalledVersion string // one of them
+	DueAt            time.Time
+	DueDays          int
+	OpenedAt         time.Time // of the oldest. All of them opened on the same day
+	ApprovedBy       string
+	N                int
 }
 
 // FindingSort is the order of a finding list.
@@ -672,11 +718,26 @@ type FindingReader interface {
 	// FindingsOfMachine returns every finding of a machine in any state, by
 	// detection id. It is the input of ApplyScan.
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)
+	// EarlierFindings names every finding of a machine, closed ones too, with
+	// what a scan needs to say what became of it.
+	EarlierFindings(ctx context.Context, machineID string) ([]EarlierFinding, error)
+	// FindingsOn returns the findings of some detections on a machine.
+	FindingsOn(ctx context.Context, machineID string, detectionIDs []string) (map[string]Finding, error)
 	// FindingEvents lists the history of one finding, newest first.
 	FindingEvents(ctx context.Context, findingID string, page Page) (List[FindingEvent], error)
-	// FindingChanges lists events from (inclusive) to (exclusive), oldest
-	// first. No kinds means all.
-	FindingChanges(ctx context.Context, from, to time.Time, kinds []EventKind, page Page) (List[FindingChangeRow], error)
+	// FindingChanges lists events, the oldest first.
+	FindingChanges(ctx context.Context, f ChangeFilter, page Page) (List[FindingChangeRow], error)
+	// VersionSums adds up the findings of a machine that WithoutVersion leaves
+	// out, and FixedVersions names the versions that end open findings by the
+	// key of the fix.
+	VersionSums(ctx context.Context, machineID string) ([]VersionSum, error)
+	FixedVersions(ctx context.Context) (map[string][]string, error)
+}
+
+// EarlierFinding is a finding as the scanner has to know it.
+type EarlierFinding struct {
+	DetectionID string
+	Fix         Fix
 }
 
 // FindingWriter changes findings. Every event it writes also writes the
@@ -687,6 +748,9 @@ type FindingWriter interface {
 	// it covers nothing else, and a finding that opens is covered by an
 	// exception that fits it. by is the actor of these ends and starts.
 	SaveFindings(ctx context.Context, changes []FindingChange, by Actor) error
+	// SweepResults deletes parts of scanner results that no finding uses any
+	// more and returns their number.
+	SweepResults(ctx context.Context) (int, error)
 	// ChangeWork applies a change to every finding of the selection that is
 	// open and returns their number.
 	ChangeWork(ctx context.Context, sel FindingSelection, change WorkChange, by Actor, at time.Time) (int, error)

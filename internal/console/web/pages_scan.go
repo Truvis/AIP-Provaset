@@ -186,7 +186,12 @@ func tickOf(t core.ScanTarget) Tick {
 		if n := otherOpen(t); n > 0 {
 			words = append(words, num(n)+" other open")
 		}
-		out.Title += cmp.Or(strings.Join(words, ", "), "nothing open")
+		if len(words) == 0 {
+			if words = []string{"nothing open"}; t.VersionState.Open() {
+				words = []string{"nothing open in what could be compared"}
+			}
+		}
+		out.Title += strings.Join(words, ", ")
 	default:
 		out.Title += "not checked"
 	}

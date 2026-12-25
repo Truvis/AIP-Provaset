@@ -268,6 +268,16 @@ func (w *World) systems() map[string]int {
 	return out
 }
 
+// Words are empty lists: the sample content has no catalogue, and the page then
+// offers no fields for them.
+func (s content) Words(_ context.Context, p core.Principal) (core.DetectionWords, error) {
+	if err := p.Require(core.RoleViewer); err != nil {
+		return core.DetectionWords{}, err
+	}
+	none := []core.DetectionWord{}
+	return core.DetectionWords{Groups: none, Products: none, Types: none, Tags: none, Platforms: none}, nil
+}
+
 func (s content) Coverage(ctx context.Context, p core.Principal) (core.Coverage, error) {
 	w, done := s.open(ctx)
 	defer done()

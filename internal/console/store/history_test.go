@@ -214,7 +214,7 @@ func TestLifeCycleThroughTheStore(t *testing.T) {
 		t.Errorf("the scanner's result: %+v", detail)
 	}
 	changes := pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.FindingChangeRow], error) {
-		return r.FindingChanges(ctx, now.Add(3*day), now.Add(6*day), []core.EventKind{core.EventResolved, core.EventReopened, core.EventRetired}, p)
+		return r.FindingChanges(ctx, core.ChangeFilter{From: now.Add(3 * day), To: now.Add(6 * day), Kinds: []core.EventKind{core.EventResolved, core.EventReopened, core.EventRetired}}, p)
 	})
 	if len(changes) != 2 || changes[0].Event.Kind != core.EventResolved || changes[1].Finding.ID != f.ID || changes[1].Finding.Machine != e.m.Ref() {
 		t.Errorf("changes in the window: %+v", changes)
