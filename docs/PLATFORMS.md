@@ -51,7 +51,7 @@ The sizes in section 5 are "agent days". They compare stages with each other and
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| 1 | `docs/LIMITS.md` says "no Windows content until the terms are settled". May Windows data from the CVE List be used, whose terms allow commercial use? | Yes for the CVE List. Microsoft's own files stay forbidden until Microsoft answers. Let counsel confirm it before a sale |
+| 1 | `docs/LIMITS.md` says "no Windows content until the terms are settled". May Windows data from the CVE List be used, whose terms allow commercial use? | Yes for the CVE List. Microsoft's own files stay forbidden until Microsoft answers. Let counsel confirm it before a sale **Decided by the product owner on 2026-12-25: yes, for the CVE List.** |
 | 2 | Which networks may be searched? Is a factory, a building control or a hospital among them? | Write the list, and mark those as "lists only" |
 | 3 | May the Windows set-up create a task that runs with full rights on the machine and leaves a file for Provaset to read? | Yes. The alternative is a stored administrator, which is worse |
 | 4 | Which virtual machines come first? | Table 5.3, from the top |

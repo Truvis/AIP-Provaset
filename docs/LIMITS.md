@@ -43,7 +43,8 @@ Version rows are generated from structured feeds. The licence terms of some of t
 | Ubuntu data (read through OSV) | Ubuntu rows | CC BY-SA 4.0 | Share-alike. The study's recommendation is to ship share-alike data as separate open files with attribution, apart from proprietary content |
 | Alpine secdb | Alpine rows | CC BY-SA 4.0 | Same as Ubuntu |
 | OSV as an aggregate | Transport for Ubuntu data | Each record keeps the licence of its source | Check the licence per source, not for the aggregate |
-| Microsoft security data | Not used yet | Reuse terms unresolved | No Windows content exists. Do not add any until the terms are settled |
+| Windows builds in the CVE List | Windows rows, from 2026-12-25 on | The terms of the CVE List allow commercial use. The product owner decided on 2026-12-25 to use it | The builds that Microsoft itself wrote into its CVE records. Follow the rules of `docs/PLATFORMS.md` section 4.2. Let counsel confirm before a sale |
+| Microsoft's own data (CVRF, CSAF, update catalogue, release health pages) | Not used | Reuse terms unresolved, a letter is drafted in `docs/PLATFORMS.md` section 4.3 | No field of it goes into content, also not as a comparison result, until Microsoft has answered. What only it knows (KB, hotpatch, replaced updates) stays "version unknown" |
 | Red Hat Security Data | RHEL family rows | Listed as clear to use with attribution in the study | Attribution is carried per row |
 | CVE List, CISA KEV | Discovery and the `kev` flag | Listed as clear to use in the study | |
 | Vendor advisory text | Evidence quotes | Mostly all rights reserved | Detections store short verbatim quotes and a link. Keep a quote to the sentence that states the condition. Get counsel's view on quoting before commercial release |
