@@ -57,7 +57,25 @@ func loadStatic(files fs.FS) (map[string]staticFile, error) {
 		out[strings.TrimPrefix(name, "static/")] = staticFile{data, contentType, hex.EncodeToString(sum[:8])}
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	// The style sheet names its fonts. With their digests a browser keeps them
+	// for good, too.
+	for name, css := range out {
+		if path.Ext(name) != ".css" {
+			continue
+		}
+		for font, f := range out {
+			if path.Ext(font) == ".woff2" {
+				css.data = bytes.ReplaceAll(css.data, []byte(font), []byte(font+"?v="+f.digest))
+			}
+		}
+		sum := sha256.Sum256(css.data)
+		css.digest = hex.EncodeToString(sum[:8])
+		out[name] = css
+	}
+	return out, nil
 }
 
 // asset returns the address of a static file. It contains the digest, so a

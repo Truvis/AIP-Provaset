@@ -7,12 +7,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/demo"
 	"provaset/internal/model"
 )
 
@@ -38,6 +40,13 @@ func TestStaticIsTheDesign(t *testing.T) {
 	for _, f := range fonts {
 		if sha256.Sum256(read(f)) != sha256.Sum256(read(filepath.Join("static", "fonts", filepath.Base(f)))) {
 			t.Errorf("%s is another file than in static/fonts", f)
+		}
+	}
+	// Every font of the style sheet is there, at an address that can be kept.
+	served := visit(t, demo.Options{Size: demo.Empty}, "")
+	for _, m := range regexp.MustCompile(`url\("?([^")]+)"?\)`).FindAllStringSubmatch(served.get("/static/app.css").Body, -1) {
+		if a := served.get("/static/" + m[1]); a.Status != 200 || !strings.Contains(a.Header.Get("Cache-Control"), "immutable") {
+			t.Errorf("%s: status %d, %q", m[1], a.Status, a.Header.Get("Cache-Control"))
 		}
 	}
 	licences, err := filepath.Glob("static/fonts/*.txt")
