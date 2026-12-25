@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import config, platforms, schemas, versions
-from ..feeds import alpine, debian, redhat_vex
+from ..feeds import alpine, debian, redhat_vex, suse_oval
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import files, meta, readers, report
+from . import files, meta, readers, rebuilds, report, suse
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
 
@@ -38,7 +38,10 @@ MANIFEST_FORMAT = 1
 CLOCK_SKEW = timedelta(hours=1)
 
 DEBIAN, UBUNTU, REDHAT, ALPINE, KEV = "debian", "ubuntu", "redhat", "alpine", "kev"
-FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, KEV)
+ALMALINUX, ROCKY, AZURELINUX, SUSE = "almalinux", "rocky", "azurelinux", "suse"
+FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, ALMALINUX, ROCKY, AZURELINUX, SUSE, KEV)
+# The distributions of a feed that has another name than its only one.
+DISTROS = {AZURELINUX: ("mariner", "azurelinux"), SUSE: ("sles", "sles_sap", "sled", "sl-micro", "sle-micro", "opensuse-leap", "opensuse-tumbleweed")}
 
 # What the header of a file says, per feed. "{id}" stands for the CVE id.
 HEADERS: dict[str, dict[str, str]] = {
@@ -46,9 +49,13 @@ HEADERS: dict[str, dict[str, str]] = {
     UBUNTU: {"feed": "ubuntu-osv", "url": "https://ubuntu.com/security/{id}", "licence": "CC-BY-SA-4.0, attribution: Canonical Ltd.", "ecosystem": versions.DEB},
     REDHAT: {"feed": redhat_vex.SOURCE_NAME, "url": "https://access.redhat.com/security/cve/{id}", "licence": redhat_vex.LICENCE, "ecosystem": versions.RPM},
     ALPINE: {"feed": alpine.SOURCE_NAME, "url": "https://security.alpinelinux.org/vuln/{id}", "licence": "CC-BY-SA-4.0, attribution: Alpine Linux", "ecosystem": versions.APK},
+    ALMALINUX: {"feed": "almalinux-errata", "url": "https://osv.dev/list?ecosystem=AlmaLinux&q={id}", "licence": "MIT, attribution: AlmaLinux OS", "ecosystem": versions.RPM},
+    ROCKY: {"feed": "rocky-osv", "url": "https://osv.dev/list?ecosystem=Rocky%20Linux&q={id}", "licence": "BSD (as osv.dev states it), attribution: Rocky Enterprise Software Foundation", "ecosystem": versions.RPM},
+    AZURELINUX: {"feed": "azurelinux-osv", "url": "https://osv.dev/list?ecosystem=Azure%20Linux&q={id}", "licence": "MIT, attribution: Microsoft Corporation", "ecosystem": versions.RPM},
+    SUSE: {"feed": suse_oval.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": suse_oval.LICENCE, "ecosystem": versions.RPM},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
-SUBSCRIPTIONS = {UBUNTU: "Ubuntu Pro"}
+SUBSCRIPTIONS = {UBUNTU: "Ubuntu Pro", SUSE: "SUSE long-term support (LTSS)"}
 _VEX_ARCHIVE = r"csaf_vex_[0-9]{4}-[0-9]{2}-[0-9]{2}\.tar\.zst"
 
 
@@ -191,9 +198,9 @@ class Builder:
         for cves in rows.packages.values():
             self.cves.update(cve for cve, statement in cves.items() if statement[0] != NOT_AFFECTED)
 
-    def keep(self, state: FeedState, reason: str, release: str = "", *, asked: bool = True) -> None:
-        """Copy the bundles in use of a feed that could not be read, or that nobody asked for."""
-        kept = [e for e in (self.previous.of_feed(state.feed) if self.previous else []) if not release or e["release"] == release]
+    def keep(self, state: FeedState, reason: str, only: Callable[[dict[str, Any]], bool] = lambda entry: True, *, asked: bool = True) -> None:
+        """Copy the bundles in use of a feed that could not be read, or that nobody asked for. only chooses among its files."""
+        kept = [e for e in (self.previous.of_feed(state.feed) if self.previous else []) if only(e)]
         state.status, state.message = ("kept" if kept else "missing"), reason
         state.files, state.left_out = [], []
         state.feed_time = max((e["feed_time"] for e in kept), default=None)
@@ -214,7 +221,8 @@ class Builder:
 
     # -- the feeds -----------------------------------------------------------------------
 
-    def _rows_feed(self, name: str, read: Callable[[FeedState], FeedData], release: str = "") -> None:
+    def _rows_feed(self, name: str, read: Callable[[FeedState], FeedData], release: str = "", only: Callable[[dict[str, Any]], bool] | None = None) -> None:
+        """Read one feed, or one file of it. release says which one, and only which bundles in use belong to it."""
         state = FeedState(name, f"{name} {release}".strip(), HEADERS[name]["feed"])
         self.states.append(state)
         written, raw_total = len(self.entries), self.raw_total
@@ -227,7 +235,7 @@ class Builder:
                 (self.staging / entry["path"]).unlink()
             del self.entries[written:]
             self.raw_total = raw_total
-            self.keep(state, str(exc), release)
+            self.keep(state, str(exc), only or (lambda entry: not release or entry["release"] == release))
             return
         state.left_out = data.unusable.as_list() + data.notes.as_list()
         self.texts[name] = data.meta
@@ -282,6 +290,43 @@ class Builder:
                 return readers.read_alpine(paths, release)
 
             self._rows_feed(ALPINE, read, release)
+
+    def almalinux(self) -> None:
+        for release in self.releases.get(ALMALINUX, ()):
+            def read(state: FeedState, release: str = release) -> FeedData:
+                stored = self._get(state, config.ALMALINUX_ERRATA_URL.format(release=release), config.MAX_ALMALINUX_ERRATA_BYTES)
+                return rebuilds.read_almalinux(self.downloads.path(stored), release)
+
+            self._rows_feed(ALMALINUX, read, release)
+
+    def rocky(self) -> None:
+        def read(state: FeedState) -> FeedData:
+            stored = self._get(state, config.ROCKY_OSV_URL, config.MAX_OSV_ARCHIVE_BYTES)
+            return rebuilds.read_rocky(self.downloads.path(stored), self.releases[ROCKY])
+
+        if self.releases.get(ROCKY):
+            self._rows_feed(ROCKY, read)
+
+    def azurelinux(self) -> None:
+        hosts = [(distro, release) for distro in DISTROS[AZURELINUX] for release in self.releases.get(distro, ())]
+
+        def read(state: FeedState) -> FeedData:
+            stored = self._get(state, config.AZURELINUX_OSV_URL, config.MAX_OSV_ARCHIVE_BYTES)
+            return rebuilds.read_azurelinux(self.downloads.path(stored), hosts)
+
+        if hosts:
+            self._rows_feed(AZURELINUX, read)
+
+    def suse(self) -> None:
+        for file, holds in config.SUSE_OVAL_FILES.items():
+            hosts = [(distro, release) for distro, major in holds for release in self.releases.get(distro, ()) if release == major or release.startswith(major + ".")]
+
+            def read(state: FeedState, file: str = file, hosts: list[tuple[str, str]] = hosts) -> FeedData:
+                stored = self._get(state, config.SUSE_OVAL_URL.format(file=file), config.MAX_SUSE_OVAL_BYTES)
+                return suse.read_suse(self.downloads.path(stored), hosts)
+
+            if hosts:
+                self._rows_feed(SUSE, read, file, lambda entry, hosts=hosts: (entry["distro"], entry["release"]) in hosts)  # type: ignore[misc]
 
     def kev(self) -> None:
         state = FeedState(KEV, KEV, HEADERS[KEV]["feed"])
@@ -383,6 +428,8 @@ def build(
         staging.mkdir()
         builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs, now=now or utc_now())
         for feed in FEEDS:
+            if feed not in (*releases, KEV) and not any(d in releases for d in DISTROS.get(feed, ())):
+                continue  # no release of it gets rows
             if feed in only:
                 getattr(builder, feed)()
             else:

@@ -11,10 +11,11 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import schemas
+from . import config, schemas
 from .util import PipelineError, parse_json
 
 FILE = "platforms.json"
+ROLLING = "all"  # the release of a distribution that has none
 _REF = schemas.INDEX_REF + "#/$defs/platform"
 # The os-release ID of each feed's distribution.
 _DISTRO = {"redhat": "rhel"}
@@ -56,9 +57,11 @@ def out_of_step(table: list[dict[str, Any]], releases: dict[str, tuple[str, ...]
     with_rows = {(_DISTRO.get(feed, feed), release) for feed, names in releases.items() for release in names}
     for distro, release in sorted(with_rows):
         end = ends.get((distro, release))
+        if release == ROLLING or (distro, release) in config.NO_END_STATED:
+            continue
         if end is None:
             out.append(f"{distro} {release} gets rows and is not in content/platforms.json")
-        elif end < today:
+        elif end < today and (distro, release) not in config.ROWS_AFTER_THE_END:
             out.append(f"{distro} {release} gets rows and its support ended on {end}")
     distros = {distro for distro, _ in with_rows}
     for (distro, release), end in sorted(ends.items()):

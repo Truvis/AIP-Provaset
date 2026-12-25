@@ -53,6 +53,25 @@ UBUNTU_OSV_ARCHIVE_URL = "https://security-metadata.canonical.com/osv/osv-all.ta
 REDHAT_VEX_BASE_URL = "https://security.access.redhat.com/data/csaf/v2/vex/"
 REDHAT_VEX_URL = REDHAT_VEX_BASE_URL + "{year}/{name}.json"
 
+# The errata of one release of AlmaLinux with the source and the module of every package. The OSV records of
+# AlmaLinux (MIT) are made from this file and leave both out.
+ALMALINUX_ERRATA_URL = "https://errata.almalinux.org/{release}/errata.full.json"
+ROCKY_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Rocky%20Linux/all.zip"
+AZURELINUX_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Azure%20Linux/all.zip"
+SUSE_OVAL_URL = "https://ftp.suse.com/pub/projects/security/oval/{file}-affected.xml.bz2"
+# Which file has which releases. SLES for SAP and SLED stand in the file of the server.
+SUSE_OVAL_FILES: dict[str, tuple[tuple[str, str], ...]] = {
+    "suse.linux.enterprise.server.12": (("sles", "12"), ("sles_sap", "12")),
+    "suse.linux.enterprise.server.15": (("sles", "15"), ("sles_sap", "15"), ("sled", "15")),
+    "suse.linux.enterprise.server.16": (("sles", "16"), ("sles_sap", "16")),
+    "suse.linux.micro.6": (("sl-micro", "6"),),
+    "suse.linux.enterprise.micro.5": (("sle-micro", "5"),),
+    "opensuse.leap.15.6": (("opensuse-leap", "15.6"),),
+    "opensuse.leap.16.0": (("opensuse-leap", "16.0"),),
+    "opensuse.leap.16.1": (("opensuse-leap", "16.1"),),
+    "opensuse.tumbleweed": (("opensuse-tumbleweed", "all"),),
+}
+
 ALPINE_REPOS = ("main", "community")
 DEFAULT_ALPINE_RELEASES = ("3.22", "3.23", "3.24", "3.25")
 # Long-term support releases in their standard support period. A release that
@@ -66,7 +85,28 @@ BUNDLE_RELEASES: dict[str, tuple[str, ...]] = {
     "ubuntu": ("22.04", "24.04", "26.04", "26.10"),
     "redhat": ("8", "9", "10"),
     "alpine": DEFAULT_ALPINE_RELEASES,
+    "almalinux": ("8", "9", "10"),
+    "rocky": ("8", "9", "10"),
+    # Azure Linux 2 calls itself "mariner" on the host.
+    "azurelinux": ("3",),
+    "mariner": ("2",),
+    "sles": ("12.5", "15.5", "15.6", "15.7", "16.0", "16.1"),
+    "sles_sap": ("12.5", "15.5", "15.6", "15.7", "16.0", "16.1"),
+    "sled": ("15.7",),
+    "sl-micro": ("6.0", "6.1", "6.2"),
+    "sle-micro": ("5.5",),
+    "opensuse-leap": ("15.6", "16.0", "16.1"),
+    # A distribution without releases. Its file is for every one of its snapshots.
+    "opensuse-tumbleweed": ("all",),
 }
+# Releases that get rows although the support for everybody has ended. SUSE goes on for customers with a contract
+# and says in the same feed what these get. The feeds of the two others still hold what was fixed until the end.
+ROWS_AFTER_THE_END = {
+    ("sles", "12.5"), ("sles", "15.5"), ("sles", "15.6"), ("sles_sap", "12.5"), ("sles_sap", "15.5"), ("sles_sap", "15.6"),
+    ("mariner", "2"), ("opensuse-leap", "15.6"),
+}
+# No page of the maker was found that names a last day (looked at on 2026-12-25). A guess would be worse than a gap.
+NO_END_STATED = {("azurelinux", "3")}
 
 # The line that a distribution develops on. It gets a rows file too, under its
 # own name, which is no number. No host is of it. The scanner asks it about builds
@@ -88,6 +128,13 @@ MAX_UBUNTU_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_UBUNTU_UNPACKED_BYTES = 64 * 1024 * 1024 * 1024
 MAX_REDHAT_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_REDHAT_UNPACKED_BYTES = 128 * 1024 * 1024 * 1024
+# The errata of one release of AlmaLinux, about 50 MB in December 2026.
+MAX_ALMALINUX_ERRATA_BYTES = 256 * 1024 * 1024
+MAX_OSV_ARCHIVE_BYTES = 256 * 1024 * 1024
+MAX_OSV_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024
+# The OVAL files of SUSE: 30 MB packed and 1.2 GB unpacked for SLES 15.
+MAX_SUSE_OVAL_BYTES = 256 * 1024 * 1024
+MAX_SUSE_OVAL_UNPACKED_BYTES = 8 * 1024 * 1024 * 1024
 MAX_ARCHIVE_MEMBER_BYTES = 512 * 1024 * 1024
 MAX_ARCHIVE_MEMBERS = 2_000_000
 MAX_VEX_DOCUMENT_BYTES = 64 * 1024 * 1024
@@ -126,6 +173,9 @@ FEED_HOSTS = (
     "api.osv.dev",
     "security-metadata.canonical.com",
     "security.access.redhat.com",
+    "errata.almalinux.org",
+    "osv-vulnerabilities.storage.googleapis.com",
+    "ftp.suse.com",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

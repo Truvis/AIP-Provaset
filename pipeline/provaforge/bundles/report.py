@@ -258,7 +258,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
             major = new
         base = major if group_of(path) != path else None
         distro = (entry or was or {})["distro"]
-        change = Change(path, {"rhel": versions.RPM, "alpine": versions.APK}.get(distro, versions.DEB), old, new, base)
+        change = Change(path, {"debian": versions.DEB, "ubuntu": versions.DEB, "alpine": versions.APK}.get(distro, versions.RPM), old, new, base)
         changes.append(change)
         group = group_of(path)
         old_size[group] += change.old
