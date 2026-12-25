@@ -40,14 +40,19 @@ type testBundle struct {
 // rowsBundle builds a rows file with invented statements about Debian.
 func rowsBundle(t testing.TB, release string, at time.Time, lines ...string) testBundle {
 	t.Helper()
+	return rowsBundleOf(t, "test-feed", release, at, lines...)
+}
+
+func rowsBundleOf(t testing.TB, feed, release string, at time.Time, lines ...string) testBundle {
+	t.Helper()
 	yes := true
 	e := model.Bundle{
 		Kind: model.BundleRows, Distro: "debian", Release: release, Complete: &yes, Records: len(lines),
-		Feed: "test-feed", FeedTime: at, URL: "https://feed.example/{id}", Licence: "CC0-1.0",
+		Feed: feed, FeedTime: at, URL: "https://feed.example/{id}", Licence: "CC0-1.0",
 	}
 	e.Path = model.BundlePath(e)
-	raw := fmt.Sprintf(`{"kind":"rows","schema_version":"1.0","distro":"debian","release":%q,"ecosystem":"deb","package_kind":"source","feed":"test-feed","feed_time":%q,"url":"https://feed.example/{id}","licence":"CC0-1.0"}`,
-		release, at.UTC().Format(time.RFC3339)) + "\n" + strings.Join(lines, "\n") + "\n"
+	raw := fmt.Sprintf(`{"kind":"rows","schema_version":"1.0","distro":"debian","release":%q,"ecosystem":"deb","package_kind":"source","feed":%q,"feed_time":%q,"url":"https://feed.example/{id}","licence":"CC0-1.0"}`,
+		release, feed, at.UTC().Format(time.RFC3339)) + "\n" + strings.Join(lines, "\n") + "\n"
 	b := testBundle{entry: e, data: packed(t, raw)}
 	b.entry.RawSize = int64(len(raw))
 	return b.sealed()
@@ -369,6 +374,102 @@ func TestRemovedFeedIsGone(t *testing.T) {
 	matches, err := filepath.Glob(filepath.Join(f.state, setsDirName, "*", "rows", "*"))
 	if err != nil || len(matches) != 0 {
 		t.Errorf("files of a removed feed are left: %v %v", matches, err)
+	}
+}
+
+// Data that an index took out does not come back, whatever happens to the file
+// that replaces it. The set with it is still there as the last known good one.
+func TestRemovedCopyStaysGone(t *testing.T) {
+	for name, next := range map[string]func() testBundle{
+		"the new file arrives damaged": func() testBundle {
+			b := rowsBundle(t, "12", feedTime.Add(time.Hour), opensslLine)
+			b.data = append(bytes.Clone(b.data), 0)
+			return b
+		},
+		"the new file is older": func() testBundle { return rowsBundle(t, "12", feedTime.Add(-time.Hour), opensslLine) },
+	} {
+		f := newFixture(t)
+		f.publishBundles(1, rowsBundle(t, "12", feedTime, opensslFixed("0.5-1"))) // wrong: the host counts as clean
+		f.mustPull()
+		f.publishBundles(2)
+		if set := f.mustPull(); set.Rows.Covers(debian("12").OS) {
+			t.Fatalf("%s: the path is not gone", name)
+		}
+		b := next()
+		f.publishBundles(3, b)
+		info, set := bundleInfo(t, f.mustPull(), deb12), mustLoad(t, f)
+		if name == "the new file is older" {
+			// Nothing is in use that it could be older than.
+			if info.Status != model.BundleCurrent || affected(set, "12") == "" {
+				t.Errorf("%s: %+v", name, info)
+			}
+			continue
+		}
+		if info.Status != model.BundleMissing || set.Rows.Covers(debian("12").OS) {
+			t.Errorf("%s: %+v", name, info)
+		}
+	}
+}
+
+// A time after the one of the index is wrong. It must not keep the correct
+// files out that follow.
+func TestFeedTimeInTheFuture(t *testing.T) {
+	far := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	f := newFixture(t)
+	f.publishBundles(1, rowsBundle(t, "12", far, opensslFixed("0.5-1")), rowsBundle(t, "13", feedTime, opensslLine))
+	set := f.mustPull()
+	if info := bundleInfo(t, set, deb12); info.Status != model.BundleMissing || !strings.Contains(info.Reason, "later than the index") {
+		t.Errorf("%+v", info)
+	}
+	if affected(set, "13") == "" {
+		t.Error("the other file is not in use")
+	}
+	f.publishBundles(2, rowsBundle(t, "12", feedTime, opensslLine))
+	if set := f.mustPull(); bundleInfo(t, set, deb12).Status != model.BundleCurrent || affected(set, "12") == "" {
+		t.Errorf("the correct file: %+v", bundleInfo(t, set, deb12))
+	}
+
+	// An engine without this rule has stored such a copy.
+	entry := rowsBundle(t, "12", far, opensslFixed("0.5-1"))
+	want := rowsBundle(t, "12", feedTime, opensslLine)
+	l := &bundleLoader{idx: &model.Index{GeneratedAt: feedTime.Add(time.Hour)}, previous: func(string) []held {
+		return []held{{entry: entry.entry, read: func() ([]byte, error) { return entry.data, nil }}}
+	}}
+	w := &bundleWork{want: want.entry, packed: want.data}
+	if l.open(w); w.err != nil || w.file == nil {
+		t.Errorf("next to a stored copy from 2099: %v", w.err)
+	}
+	w = &bundleWork{want: want.entry, packed: want.data[1:]}
+	if l.open(w); w.err == nil || w.file != nil {
+		t.Errorf("a damaged file next to it: %v, in use %v", w.err, w.file != nil)
+	}
+}
+
+// The clocks of two publishers have nothing to do with each other.
+func TestPathMovesToAnotherFeed(t *testing.T) {
+	f := newFixture(t)
+	f.publishBundles(1, rowsBundle(t, "12", feedTime, opensslFixed("9-1")))
+	f.mustPull()
+	f.publishBundles(2, rowsBundleOf(t, "other-feed", "12", feedTime.Add(-time.Second), opensslLine))
+	set := f.mustPull()
+	if info := bundleInfo(t, set, deb12); info.Status != model.BundleCurrent || info.Feed != "other-feed" || affected(set, "12") == "" {
+		t.Errorf("%+v", info)
+	}
+}
+
+// Two members with one name: a person who reads the index sees both, and only
+// one is in force.
+func TestNegativeRepeatedNameInIndex(t *testing.T) {
+	f := newFixture(t)
+	raw := f.publishBundles(1, rowsBundle(t, "12", feedTime, opensslLine))
+	for name, twice := range map[string]string{"bundles": `"bundles": [], "revoked":`, "revoked": `"revoked": ["CVE-2099-0001"], "revoked":`} {
+		changed := bytes.Replace(raw, []byte(`"revoked":`), []byte(twice), 1)
+		if bytes.Equal(raw, changed) {
+			t.Fatal("nothing was changed")
+		}
+		if _, err := parseIndex(changed, model.EngineVersion); !errors.Is(err, ErrInvalidIndex) || !strings.Contains(err.Error(), "duplicate") {
+			t.Errorf("%s twice: %v", name, err)
+		}
 	}
 }
 

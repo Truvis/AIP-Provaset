@@ -75,12 +75,12 @@ func (r *HostResult) State(id string, except map[string]bool) State {
 		return NoRow
 	}
 	for _, h := range r.affected[c] {
-		if !except[h.pkg.name] {
+		if !except[h.pkg.source] {
 			return Affected
 		}
 	}
 	for _, h := range r.undecided[c] {
-		if !except[h.pkg.name] {
+		if !except[h.pkg.source] {
 			return Undetermined
 		}
 	}
@@ -130,13 +130,13 @@ func (d *Data) Finding(r *HostResult, id string, except map[string]bool) *model.
 	}
 	var hits []*hit
 	for _, h := range r.affected[c] {
-		if !except[h.pkg.name] {
+		if !except[h.pkg.source] {
 			hits = append(hits, h)
 		}
 	}
 	var open []*hit
 	for _, h := range r.undecided[c] {
-		if !except[h.pkg.name] {
+		if !except[h.pkg.source] {
 			open = append(open, h)
 		}
 	}
@@ -182,7 +182,13 @@ func (d *Data) finding(c ID, id string, first *hit, hits, open []*hit) *model.Fi
 		f.KEV, f.Exploited = true, k.report()
 	}
 	for i, h := range hits {
-		f.Affected = append(f.Affected, h.affected())
+		// A feed that names binary packages names several of one source. They
+		// are one update.
+		if a := h.affected(); !slices.ContainsFunc(f.Affected, func(b model.AffectedPackage) bool { b.Package = a.Package; return a == b }) {
+			f.Affected = append(f.Affected, a)
+		} else {
+			continue
+		}
 		if i > 0 {
 			f.Evidence = merge(f.Evidence, h.evidence)
 			if other := review(h.file.File.Entry); other != f.Review {
@@ -224,7 +230,7 @@ func merge(a, b []model.FactValue) []model.FactValue {
 
 func (h *hit) affected() model.AffectedPackage {
 	a := model.AffectedPackage{
-		Source: h.pkg.name, Ecosystem: h.file.File.ecosystem, Module: h.pkg.module, Package: h.bin.name,
+		Source: h.pkg.source, Ecosystem: h.file.File.ecosystem, Module: h.pkg.module, Package: h.bin.name,
 		InstalledVersion: h.bin.version, FixedVersion: h.g.fixed,
 	}
 	if h.g.kind == groupSubscription {
@@ -243,6 +249,9 @@ func (h *hit) row(id ID) *model.Row {
 		Package: h.pkg.name, PackageKind: h.file.File.packageKind, Module: h.pkg.module,
 		Introduced: h.g.introduced, Fixed: h.g.fixed, Status: model.StatusFixed,
 		Source: model.RowSource{Name: e.Feed, URL: model.BundleURL(e.URL, id.String()), Licence: e.Licence},
+	}
+	if h.pkg.binary {
+		r.PackageKind = model.PackageBinary
 	}
 	if h.g.fixed == "" {
 		r.Status = model.StatusUnfixed

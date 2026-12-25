@@ -57,6 +57,7 @@ from .util import (
     info,
     loud_warning,
     parse_json,
+    parse_rfc3339,
     pretty_json,
     read_json,
     rfc3339,
@@ -136,6 +137,11 @@ def check_index(index_bytes: bytes, signature_bytes: bytes, trusted: list[dict[s
         return "unknown_key"
     if not any(verify_signature(index_bytes, signature, key) for key in keys):
         return "bad_signature"
+    return check_content(index_bytes)
+
+
+def check_content(index_bytes: bytes) -> str:
+    """"ok" or "invalid_index" for the bytes of an index, whoever signed them."""
     try:
         index = parse_json(index_bytes)
     except ValueError:
@@ -225,6 +231,10 @@ def _previous(directory: Path, trusted: list[dict[str, Any]], accept_unverified:
     index_bytes = index_path.read_bytes()
     signature_path = directory / SIGNATURE_FILE
     result = check_index(index_bytes, signature_path.read_bytes() if signature_path.is_file() else b"", trusted)
+    if accept_unverified and result != "ok" and check_content(index_bytes) != "ok":
+        # The option stands in for the signature and never for the form: the
+        # paths of an index that somebody edited would be read and deleted.
+        result = "invalid_index"
     if result == "invalid_index" or (result != "ok" and not accept_unverified):
         raise PipelineError(
             f"{index_path} cannot be used as the previous index: {result.replace('_', ' ')}. Its version and its revoked list "
@@ -486,11 +496,15 @@ def release(
             f"The index is signed with development key {key.key_id if key else ''!r}. Never serve it to a scanner outside your own lab."
         )
 
+    moment = now or utc_now()
+    ahead = [f"{e['path']} ({e['feed_time']})" for e in listed if parse_rfc3339(e["feed_time"]) > moment]
+    if ahead:
+        raise PipelineError(f"the data of {', '.join(ahead)} is from the future. Scanners refuse such a bundle, and one that did not would refuse every correct file after it. Look at the clock of this machine and at the feed")
+
     supported = platforms.load(content)
     extended = bool(listed or taken_back or supported)
     if extended and _engine(min_engine) < _engine(MIN_ENGINE_11):
         min_engine = MIN_ENGINE_11
-    moment = now or utc_now()
     index = {
         "schema_version": "1.1" if extended else "1.0",
         "content_version": previous_version + 1,

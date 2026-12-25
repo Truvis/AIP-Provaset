@@ -574,6 +574,12 @@ def check_workflows() -> None:
             check(len(installs) == 1 and installs[0].endswith("pipeline/requirements-signing.lock"),
                   "content-release.yml: the sign job may install pipeline/requirements-signing.lock only")
             check("python -m provaforge.signing" in sign_runs, "content-release.yml: the sign job must sign with provaforge.signing")
+            # What may be revoked comes from the person who started the run, never from the index job.
+            signing = next((s for s in sign["steps"] if "python -m provaforge.signing" in str(s.get("run", ""))), {})
+            named = signing.get("env") or {}
+            check(named.get("IN_REVOKE") == "${{ inputs.revoke }}" and named.get("IN_UNREVOKE") == "${{ inputs.unrevoke }}"
+                  and '--revoke "$IN_REVOKE"' in sign_runs and '--unrevoke "$IN_UNREVOKE"' in sign_runs and "needs." not in json.dumps(signing),
+                  "content-release.yml: the signer must get the ids to revoke and to restore from the inputs of the run")
 
             order = [str(s.get("run", "")) for s in index["steps"]]
             lint = next((n for n, r in enumerate(order) if "make lint-content" in r), None)

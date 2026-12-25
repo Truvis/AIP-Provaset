@@ -4819,5 +4819,87 @@
   "ref": "facts.schema.json#/$defs/unknown_path",
   "valid": false,
   "doc": "kv./etc/x#a"
+ },
+ {
+  "name": "rows line: about a source package",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": true,
+  "doc": {
+   "package": "python-ldap",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line: about a binary package",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": true,
+  "doc": {
+   "package": "python3-ldap",
+   "package_kind": "binary",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line: about a binary package of a module stream",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": true,
+  "doc": {
+   "package": "php-fpm",
+   "module": "php:7.2",
+   "package_kind": "binary",
+   "fixed": {
+    "0:7.2.11-4.module+el8.1.0+4555+f5cb8e18": [
+     "2019-11043"
+    ]
+   }
+  }
+ },
+ {
+  "name": "rows line rejected: the kind of the file is not repeated",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": false,
+  "doc": {
+   "package": "python-ldap",
+   "package_kind": "source",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line rejected: another kind",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": false,
+  "doc": {
+   "package": "python-ldap",
+   "package_kind": "container",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line rejected: the kind in the name",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": false,
+  "doc": {
+   "package": "binary:python3-ldap",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line rejected: no statement",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": false,
+  "doc": {
+   "package": "python3-ldap",
+   "package_kind": "binary"
+  }
  }
 ]

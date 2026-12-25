@@ -41,6 +41,7 @@
       "properties": {
         "package": {"$ref": "#/$defs/package"},
         "module": {"$ref": "index.schema.json#/$defs/module"},
+        "package_kind": {"description": "Only in a file about source packages: the line is about the binary package with this name, because the feed does not say what it was built from.", "const": "binary"},
         "fixed": {"$ref": "#/$defs/by_version"},
         "fixed_subscription": {"$ref": "#/$defs/by_version"},
         "unfixed": {"$ref": "#/$defs/cves"},

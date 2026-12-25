@@ -3,6 +3,7 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -240,7 +241,12 @@ func (d *Detection) HasExposureLogic() bool {
 func (d *Detection) FileName() string { return d.ID + ".json" }
 
 // DecodeStrict decodes exactly one JSON value from data into v. It rejects
-// unknown object fields and anything but white space after the value.
+// unknown object fields, a name that stands twice in one object, and anything
+// but white space after the value.
+//
+// Of two members with one name the last one counts for most programs. A person
+// who reads a signed index with two lists of revocations cannot tell which one
+// is in force, so neither is.
 func DecodeStrict(data []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -249,6 +255,10 @@ func DecodeStrict(data []byte, v any) error {
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return errors.New("unexpected data after the JSON value")
+	}
+	names := jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(true))
+	if _, err := names.ReadValue(); err != nil {
+		return err
 	}
 	return nil
 }

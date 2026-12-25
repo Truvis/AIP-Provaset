@@ -121,7 +121,8 @@ func (d *Data) revoke(idx *model.Index) {
 	for _, t := range d.tables {
 		wg.Go(func() {
 			f := t.File
-			for name, lines := range f.packages {
+			for _, lines := range f.packages {
+				name := lines[0].name // a row is taken back for a source and a binary package alike
 				byRow := names[name]
 				if len(ids) == 0 && !byRow {
 					continue

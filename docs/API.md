@@ -91,7 +91,7 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 - Optional slices and maps use `omitzero`: nil is left out, empty non-nil is written as `[]` or `{}`. In `Facts` this carries meaning: nil is "not collected", empty is "collected, nothing there".
 - Required slices have no omit tag. Call `Normalize()` on a `Report`, `Finding`, `Facts` or `Index` before encoding so nil slices become `[]` and not `null`.
 - Timestamps are `time.Time` (RFC 3339). Optional ones use `omitzero`.
-- `model.DecodeStrict(data, &v)` rejects unknown fields and trailing data. `model.ParseDetection(data)` is the strict decode of a detection.
+- `model.DecodeStrict(data, &v)` rejects unknown fields, a name that stands twice in one object, and trailing data. `model.ParseDetection(data)` is the strict decode of a detection.
 
 ### 4.2 Constants and enums
 
@@ -540,7 +540,7 @@ var ErrActivation                      // the set verified and could not be stor
 - `errors.Is(err, content.ErrVerification)` maps to exit code `model.ExitContent`.
 - `LoadActive` and `LoadDir` take no validator, as specified. They check hashes and decode strictly. Call `set.Revalidate(validator)` to lint what they loaded.
 - `state.json` holds the last accepted version and the digest of its index (`last_accepted_index`). A state directory from before that field takes the digest from its active set.
-- A bundle that cannot be used never aborts a pull either. The last good copy of its path stays in use, `Set.Rows` and `state.json` say so, and `Pull` keeps the copy in the new set directory. A path the index no longer lists is gone with the next set.
+- A bundle that cannot be used never aborts a pull either. The last good copy of its path stays in use, `Set.Rows` and `state.json` say so, and `Pull` keeps the copy in the new set directory. The copy comes from the active set and from the same feed, and not when its `feed_time` is later than `generated_at` of the new index. A path the index no longer lists is gone with the next set, also when the last known good set still has it.
 - `state.json` has format 2 since bundles exist. Format 1 is still read. An engine from before that refuses format 2.
 - The token from `PROVASET_CONTENT_TOKEN` is sent only to the source host and is never written to state, reports or logs.
 

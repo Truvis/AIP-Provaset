@@ -45,8 +45,8 @@ type bundleLoader struct {
 	// read returns the packed bytes of one bundle from the source, never
 	// more than model.MaxBundleBytes.
 	read func(b model.Bundle) ([]byte, error)
-	// previous returns the copies the state directory holds for a path, the
-	// one of the active set first. Nil when there is no state directory.
+	// previous returns the copy the active set of the state directory holds
+	// for a path. Nil when there is no state directory.
 	previous func(path string) []held
 	// records is set when a stored set is read back. The set then holds the
 	// copies the records name, and a file that does not match its record is
@@ -168,7 +168,20 @@ func (l *bundleLoader) load(ctx context.Context) (*bundleResult, error) {
 func (l *bundleLoader) open(w *bundleWork) {
 	var older []held
 	if l.previous != nil {
-		older = l.previous(w.want.Path)
+		for _, h := range l.previous(w.want.Path) {
+			// Another feed under the same path is not an older copy of this
+			// one: the index took it out, and the clocks of two publishers
+			// say nothing about each other. A copy that claims to be newer
+			// than this index is wrong about its time. If it counted, it
+			// would keep every correct file away until that day.
+			if h.entry.Feed == w.want.Feed && !h.entry.FeedTime.After(l.idx.GeneratedAt) {
+				older = append(older, h)
+			}
+		}
+	}
+	if w.err == nil && w.want.FeedTime.After(l.idx.GeneratedAt) {
+		w.err = fmt.Errorf("feed_time %s is later than the index, which was made at %s",
+			w.want.FeedTime.UTC().Format(time.RFC3339), l.idx.GeneratedAt.UTC().Format(time.RFC3339))
 	}
 	if w.err == nil {
 		// Rule 6. The copy counts also when its file is damaged by now.
@@ -188,11 +201,6 @@ func (l *bundleLoader) open(w *bundleWork) {
 	}
 	w.packed = nil
 	for _, h := range older {
-		// Another feed under the same path is not an older copy of this one.
-		// The index took it out.
-		if h.entry.Feed != w.want.Feed {
-			continue
-		}
 		packed, err := h.read()
 		if err != nil {
 			continue
@@ -280,12 +288,18 @@ func sameRecords(a, b []bundleRecord) bool {
 	})
 }
 
-// previousCopies returns the copies the state directory holds for the paths
-// of bundles, the active set first.
+// previousCopies returns the copy that the active set holds for the path of a
+// bundle. That set carries every last good copy that is in use. The last known
+// good set is not looked at: a path that the active set does not have was taken
+// out by an index, perhaps because the data was wrong, and must not come back
+// from there.
 func (sd *stateDir) previousCopies(doc *stateDoc, cache *stateCache) func(path string) []held {
 	return func(path string) []held {
 		var out []held
 		for i, rec := range cache.records {
+			if cache.origins[i] != cacheActive {
+				continue
+			}
 			for _, r := range rec.Bundles {
 				if r.Entry.Path != path || r.Status == model.BundleMissing {
 					continue

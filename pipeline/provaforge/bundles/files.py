@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from .. import config, versions
-from ..feeds import valid_package
+from ..feeds import BINARY, split_kind, valid_package
 from ..util import parse_json, sha256_hex
-from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, FeedError, ReleaseRows
+from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, FeedError, ReleaseRows, file_order
 
 FORMAT = "1.0"
 _GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
@@ -63,9 +63,12 @@ def package_line(package: str, module: str, cves: dict[str, tuple[str, str]]) ->
     for cve in sorted(cves):
         status, version = cves[cve]
         by_status.setdefault(status, {}).setdefault(version, []).append(cve)
-    line: dict[str, Any] = {"package": package}
+    name, is_binary = split_kind(package)
+    line: dict[str, Any] = {"package": name}
     if module:
         line["module"] = module
+    if is_binary:
+        line["package_kind"] = "binary"
     for status in (FIXED, SUBSCRIPTION):
         if status in by_status:
             line[status] = {version: by_status[status][version] for version in sorted(by_status[status])}
@@ -83,7 +86,7 @@ def package_line(package: str, module: str, cves: dict[str, tuple[str, str]]) ->
 def rows_raw(rows: ReleaseRows, header: dict[str, Any]) -> tuple[bytes, int]:
     """(text of a rows file, number of its package lines)."""
     lines = [dump(header)]
-    for package, module in sorted(rows.packages):
+    for package, module in sorted(rows.packages, key=file_order):
         line = dump(package_line(package, module, rows.packages[(package, module)]))
         if len(line) > config.MAX_BUNDLE_LINE_BYTES:
             raise FeedError(f"{rows.path}: the line of {package} has {len(line)} bytes, over the cap of {config.MAX_BUNDLE_LINE_BYTES}")
@@ -153,14 +156,16 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
     if ecosystem not in (versions.DEB, versions.RPM, versions.APK) or header.get("package_kind") != "source":
         raise FeedError(f"{entry['path']}: the header names another kind of package")
     rows = ReleaseRows(entry["distro"], entry["release"])
-    last = ("", "")
+    last = ("", "", False)
     for number, raw in enumerate(lines[1:], 2):
         try:
             line = parse_json(raw)
-            key = (line["package"], line.get("module", ""))
-            if key <= last or not valid_package(key[0]) or set(line) - {"package", "module", FIXED, SUBSCRIPTION, UNFIXED, NOT_AFFECTED, UNDETERMINED, "ranges"}:
-                raise ValueError("the order, the name or the keys are wrong")
-            last = key
+            if line.get("package_kind", "binary") != "binary" or not valid_package(line["package"]):
+                raise ValueError("the kind or the name of the package is wrong")
+            key = ((BINARY if "package_kind" in line else "") + line["package"], line.get("module", ""))
+            if file_order(key) <= last or set(line) - {"package", "module", "package_kind", FIXED, SUBSCRIPTION, UNFIXED, NOT_AFFECTED, UNDETERMINED, "ranges"}:
+                raise ValueError("the order or the keys are wrong")
+            last = file_order(key)
             cves: dict[str, tuple[str, str]] = {}
 
             def take(status: str, version: str, ids: list[str]) -> None:

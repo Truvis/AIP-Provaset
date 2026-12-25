@@ -160,11 +160,13 @@ make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT=<the sha256>
 
 **What to look at in the report**, before you give your name:
 
-1. *Gate.* "STOPPED" means that a release moved by more than 10%. Find out why. A real reason is, for example, a mass update of kernel CVEs. When it is right, run `make content-bundle BUNDLE_ARGS="--accept-move rows/debian-12"`. The report then says that the move was accepted, so read it again.
+1. *Gate.* "STOPPED" means that more than 10% of a release changed, or that more than 1% of a group changed in a way that hides findings: fixes in old versions, lower severities, entries that left the KEV data. Find out why. A real reason is, for example, a mass update of kernel CVEs. When it is right, run `make content-bundle BUNDLE_ARGS="--accept-move rows/debian-12"`. The report then says that the move was accepted, so read it again.
 2. *Feeds.* "old bundles kept" means that a feed was not read. The reason stands next to it. The batch can be released, and hosts of that platform get older data.
 3. *Every removed row* and *Every lowered row.* Each one can take a finding away or make it weaker: a package that was affected and is undetermined now counts as lowered. *Decided* in the table of releases is the way back and needs no look: the feed had no answer before and has one now. Open the source page of some of them, and of every one that concerns software you know to be exposed.
-4. *Rows drawn by lot.* Open all of them and compare. One that is wrong means that the reader of that feed is wrong: stop, and do not sign.
-5. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
+4. *Got a fix*, *Fixes in an older version* and *Packages with their first fix.* A fixed version that is too low ends the finding on every host, as if the row were gone. The number in the column *Got a fix* should fit the time since the last batch: some hundred for a release in a week. Open the source page of every fix in an older version, and of some of the first fixes. A version that looks like nothing the package ever had is a reason to stop.
+5. *Titles and severities* and *Known exploited CVEs.* Red Hat lowers a severity now and then, and an entry hardly ever leaves the KEV data. Look up every one that left it.
+6. *Rows drawn by lot.* Open all of them and compare. One that is wrong means that the reader of that feed is wrong: stop, and do not sign.
+7. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
 
 **A check that is not our own.** `debsecan --suite bookworm --status <copy of /var/lib/dpkg/status>` lists the CVEs of a Debian host from Debian's data, and the OVAL files at `security-metadata.canonical.com/oval/` hold Canonical's answers for Ubuntu. Compare one host now and then, above all after a reader changed. `docs/research/coverage.md` part E has the known differences and their reasons.
 
@@ -175,6 +177,8 @@ The name goes into the index and into the reports of every scanner. The digest m
 | Situation | What happens | What to do |
 | --- | --- | --- |
 | A feed answers with an error, is cut off or has another structure | Its bundles in use stay, a warning in a box names the reason, exit status 1 | Run again later. When the structure changed, the reader in `pipeline/provaforge/bundles/readers.py` or in `provaforge/feeds` has to follow |
+| A feed says that it is from the future | The same. The download is thrown away, so the next run reads it again | Look at the clock of this machine, then run again later |
+| A batch with a wrong `feed_time` was released | Scanners refuse a bundle whose time is later than its index. One that is only too late by hours or days goes in, and the correct file after it counts as older and is refused | Release once more after that time has passed, or take the bundle out with `--drop-bundle`, release, and put it back with the next batch. A scanner that pulled the index without the path takes the next file whatever its time is |
 | A feed shrank by more than 10% | The same | Look at the page of the feed. When it is right: `--accept-move` |
 | A download breaks off | It is resumed at the byte where it stopped, also by the next run | Nothing |
 | Red Hat's archive has another sha256 than its publisher states | The file is thrown away and RHEL keeps its old bundles | Run again. When it happens twice, the publisher is replacing the file or somebody is in between |
@@ -219,6 +223,7 @@ Revoke when a released detection is wrong in a way that hides risk or cannot be 
 
 1. Start `content-release` by hand on the default branch and put the id in the `revoke` input (several ids are separated by spaces). Locally the same is `make content-release-dev REVOKE="<ID>"`.
 2. The release stage adds the id to `revoked` in the index and leaves its entry out of `entries`, whether or not the file is still in `content/detections/`.
+   The job that signs gets the names from the same input. It refuses an index that revokes anything else, so code that runs in the job before it cannot switch a detection off.
 3. In the release pull request, check that the id is in `revoked` and no longer in `entries`. State the reason in the pull request. Merge.
 4. Scanners drop the detection at their next pull: at most one pull interval plus jitter later. To force it on one scanner, run `provaset content pull` there.
 5. Remove `content/detections/<ID>.json` in an ordinary pull request afterwards, so the repository does not keep a file that is never released.

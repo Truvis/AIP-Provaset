@@ -1,8 +1,15 @@
 """The change report: what a person reads before a batch of rows is signed, and the gate.
 
 Nobody can read two million rows. The report says what is different from the
-bundles in use, names every row that was taken away or lowered, and draws a
-few rows by lot with the address of the page they come from.
+bundles in use, names every row that was taken away or lowered, every fix that
+looks wrong, every CVE that got less severe and every entry that left the list
+of exploited ones, and draws a few rows by lot with the address of the page
+they come from.
+
+A feed that is wrong or was tampered with can hide findings in more ways than
+by removing rows: a fixed version below every installed one ends a finding
+just as well, and a lower severity moves it to the end of the list. So each of
+these counts for the gate.
 
 It is a pure function of the manifest, the new files and the files in use. The
 release step makes it again and signs only when the bytes are the ones that
@@ -18,11 +25,18 @@ from pathlib import Path
 from typing import Any
 
 from .. import versions
+from ..feeds import split_kind
 from ..util import sha256_hex
 from . import files
 from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, ReleaseRows, Statement
 
 MAX_MOVE = 0.10
+# Changes that are rare in ordinary work and make findings vanish or fade: a
+# fix in a version older than one the package already had, a lower severity, an
+# entry that leaves the list of exploited CVEs. The gate closes at this share
+# of a group, and never for a handful.
+MAX_SUSPICIOUS = 0.01
+FEW_SUSPICIOUS = 20
 DRAWN = 50
 
 ADDED, REMOVED, LOWERED, RAISED, GOT_FIX, REOPENED, DECIDED, SAME_ANSWER = (
@@ -70,12 +84,19 @@ class Change:
         self.new = len(new) if new else 0
         self.counts: Counter[str] = Counter()
         self.quiet = 0  # removed rows that said "not affected"
+        # Fixes in a version below the highest one that already fixed something
+        # in the package. A new fix comes in a new build. Publishers do find out
+        # later that an old build had it, a few at a time.
+        self.older_fix: list[tuple[str, str, str, str, str]] = []
+        # The first fixed version of a package has nothing to be compared with.
+        self.first_fix: Counter[tuple[str, str, str]] = Counter()
         self.removed: list[tuple[str, str, str, Statement]] = []
         self.lowered: list[tuple[str, str, str, Statement, Statement]] = []
         before, after = old.packages if old else {}, new.packages if new else {}
         for key in sorted(before.keys() | after.keys()):
             was, now = before.get(key, {}), after.get(key, {})
             fallback = major.packages.get(key, {}) if major else {}
+            highest: str | None = None
             for cve in sorted(was.keys() | now.keys()):
                 x, y = was.get(cve), now.get(cve)
                 if x == y:
@@ -93,8 +114,54 @@ class Change:
                 else:
                     kind = classify(ecosystem, x, y)
                     self.counts[kind] += 1
+                    if kind in (GOT_FIX, DECIDED) and y[0] in (FIXED, SUBSCRIPTION):
+                        if highest is None:
+                            known = {version for status, version in was.values() if status in (FIXED, SUBSCRIPTION)}
+                            highest = versions.highest(ecosystem, sorted(known)) if known else ""
+                        if not highest:
+                            self.first_fix[(*key, y[1])] += 1
+                        elif versions.compare(ecosystem, y[1], highest) < 0:
+                            self.older_fix.append((*key, cve, y[1], highest))
                     if kind == LOWERED:
                         self.lowered.append((*key, cve, x, y))
+
+
+_LEVELS = {"critical": 5, "high": 4, "medium": 3, "low": 2, "none": 1}
+
+
+class Titles:
+    """The difference between the meta files of two batches: what makes a finding look less urgent."""
+
+    def __init__(self, old: dict[str, dict[str, Any]], new: dict[str, dict[str, Any]]) -> None:
+        self.faded: list[tuple[str, str, str]] = []  # (CVE, before, now)
+        self.removed = sorted(old.keys() - new.keys())
+        self.changed = 0
+        for cve in sorted(old.keys() & new.keys()):
+            was, now = old[cve], new[cve]
+            if was == now:
+                continue
+            self.changed += 1
+            before, after = _LEVELS.get(was.get("severity", ""), 0), _LEVELS.get(now.get("severity", ""), 0)
+            if after < before or now.get("cvss_v3", 0) < was.get("cvss_v3", 0):
+                self.faded.append((cve, _rating(was), _rating(now)))
+
+
+def _rating(line: dict[str, Any]) -> str:
+    return f"{line.get('severity', 'no severity')} {line.get('cvss_v3', '')}".strip()
+
+
+class Exploited:
+    """The difference between two copies of the list of exploited CVEs."""
+
+    def __init__(self, old: dict[str, dict[str, Any]], new: dict[str, dict[str, Any]]) -> None:
+        self.removed = sorted(old.keys() - new.keys())
+        self.no_ransomware = sorted(cve for cve in old.keys() & new.keys() if old[cve]["ransomware"] and not new[cve]["ransomware"])
+
+
+def _suspicious(group: str, count: int, total: int, what: str, accepted: list[str]) -> list[tuple[str, str, bool]]:
+    if count <= max(FEW_SUSPICIOUS, total * MAX_SUSPICIOUS):
+        return []
+    return [(group, f"{count} of {total} entries: {what}", group in accepted)]
 
 
 def group_of(path: str) -> str:
@@ -153,7 +220,8 @@ def _cell(text: object) -> str:
 
 
 def _package(package: str, module: str) -> str:
-    return f"{package} ({module})" if module else package
+    name, is_binary = split_kind(package)
+    return ("binary package " if is_binary else "") + name + (f" ({module})" if module else "")
 
 
 def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tuple[bytes, list[str]]:
@@ -170,10 +238,12 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     quotas = _quotas(list(new_rows.values()))
 
     changes: list[Change] = []
+    suspicious: list[tuple[str, str, bool]] = []
     drawn: list[tuple[dict[str, Any], tuple[str, str, str, Statement]]] = []
     old_size: Counter[str] = Counter()
     new_size: Counter[str] = Counter()
     churn: Counter[str] = Counter()
+    older: Counter[str] = Counter()
     major: ReleaseRows | None = None
 
     def order(path: str) -> tuple:
@@ -193,16 +263,39 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
         group = group_of(path)
         old_size[group] += change.old
         new_size[group] += change.new
-        churn[group] += sum(change.counts[k] for k in (REMOVED, LOWERED, RAISED, REOPENED))
+        churn[group] += sum(change.counts[k] for k in (REMOVED, LOWERED, RAISED, REOPENED, GOT_FIX, DECIDED))
+        older[group] += len(change.older_fix)
         if new is not None and entry is not None:
             drawn += [(entry, row) for row in _draw(new, seed, quotas.get(path, 0))]
         del old, new
+
+    accept = manifest["accepted_moves"]
+    for group in sorted(older):
+        suspicious += _suspicious(group, older[group], old_size[group], "got a fix in a version older than one the package already had", accept)
+
+    def others(kind: str, read: Any) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+        """The lines of the meta or signals files that are not the same file in both batches."""
+        now, then = ({e["path"]: e for e in listed if e["kind"] == kind} for listed in (entries, in_use))
+        out: tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]] = ({}, {})
+        for path in sorted(now.keys() | then.keys()):
+            if path in now and path in then and now[path]["sha256"] == then[path]["sha256"]:
+                continue
+            for side, listed, where in ((0, then, previous), (1, now, directory)):
+                if path in listed and where:
+                    out[side].update(read(where, listed[path]))
+        return out
+
+    titles, exploited = Titles(*others("meta", files.read_meta)), Exploited(*others("signals", files.read_signals))
+    churn["meta"] += titles.changed + len(titles.removed)
+    churn[files.SIGNALS_PATH] += len(exploited.removed) + len(exploited.no_ransomware)
 
     for listed, size in ((in_use, old_size), (entries, new_size)):
         for entry in listed:
             if entry["kind"] != "rows":
                 size[group_of(entry["path"])] += entry["records"]
-    moves = _gate(old_size, new_size, churn, manifest["accepted_moves"], first=not in_use)
+    suspicious += _suspicious("meta", len(titles.faded), old_size["meta"], "less severe than before", accept)
+    suspicious += _suspicious(files.SIGNALS_PATH, churn[files.SIGNALS_PATH], old_size[files.SIGNALS_PATH], "no longer listed as exploited, or no longer as used by ransomware", accept)
+    moves = _gate(old_size, new_size, churn, accept, first=not in_use) + suspicious
     stops = [f"{group}: {what}" for group, what, accepted in moves if not accepted]
 
     total = Counter()
@@ -229,7 +322,10 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     for group, what, accepted in moves:
         lines.append(f"- `{group}`: {what}." + (" Accepted by option --accept-move." if accepted else ""))
     if not moves:
-        lines.append(f"- No release, and neither the titles nor the KEV data, moved by more than {MAX_MOVE:.0%}." if in_use else "- First batch: no move can be measured.")
+        lines += [
+            f"- In no release, nor in the titles or the KEV data, more than {MAX_MOVE:.0%} of the entries came, went or changed.",
+            f"- Fixes in older versions, lower severities and entries that left the KEV data are below {MAX_SUSPICIOUS:.0%} of their group or not more than {FEW_SUSPICIOUS}. They are listed below.",
+        ] if in_use else ["- First batch: no move can be measured."]
     lines += ["", "## Feeds", "", "| Feed | State | Data from | Files read |", "| --- | --- | --- | --- |"]
     for feed in manifest["feeds"]:
         sources = "<br>".join(f"{_cell(f['url'])}, {f['size']} bytes, sha256 `{f['sha256']}`" for f in feed["files"]) or "none"
@@ -240,7 +336,8 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     lines += [
         "A row is one CVE in one package of one release. *Lowered*: the fixed version went down, or an affected package is now",
         "called not affected or undetermined. *Got a fix*: there was none before. *Reopened*: the fix was taken back, or a",
-        "package that was called not affected no longer is. *Decided*: the feed had no answer before.",
+        "package that was called not affected no longer is. *Decided*: the feed had no answer before. A fix ends the findings of",
+        "every host that has its version or a later one, so a wrong one hides a flaw as well as a removed row does.",
         "",
         "| File | Before | Now | Added | Removed | Lowered | Raised | Got a fix | Reopened | Decided |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
@@ -270,6 +367,37 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
             by_step[(package, module, old_statement, new_statement)].append(cve)
         for (package, module, old_statement, new_statement), cves in sorted(by_step.items()):
             lines.append(f"- `{change.path}` {_package(package, module)}, was \"{says(old_statement)}\", now \"{says(new_statement)}\": " + ", ".join(f"CVE-{c}" for c in cves))
+
+    lines += ["", "## Fixes in an older version", ""]
+    lines += ["A new fix comes in a new build. These came in a version below one that already fixed something else in the package. That happens when a publisher finds out later that an old build had the fix.", ""]
+    if not any(c.older_fix for c in changes):
+        lines.append("None.")
+    for change in changes:
+        by_version: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
+        for package, module, cve, version, highest in change.older_fix:
+            by_version[(package, module, version, highest)].append(cve)
+        for (package, module, version, highest), cves in sorted(by_version.items()):
+            lines.append(f"- `{change.path}` {_package(package, module)}, fixed in {version}, had {highest}: " + ", ".join(f"CVE-{c}" for c in cves))
+    lines += ["", "## Packages with their first fix", "", "There is no older fixed version to compare these with.", ""]
+    if not any(c.first_fix for c in changes):
+        lines.append("None.")
+    for change in changes:
+        for (package, module, version), count in sorted(change.first_fix.items()):
+            lines.append(f"- `{change.path}` {_package(package, module)}: {count} CVEs fixed in {version}")
+
+    lines += ["", "## Titles and severities", ""]
+    lines.append(f"{titles.changed} CVEs have another title, severity, score or reference, and {len(titles.removed)} lost their entry. Every one that is less severe now:" if in_use else "First batch, nothing to compare with.")
+    lines.append("")
+    if in_use and not titles.faded:
+        lines.append("None.")
+    by_step2: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for cve, before, after in titles.faded:
+        by_step2[(before, after)].append(cve)
+    for (before, after), cves in sorted(by_step2.items()):
+        lines.append(f"- was {_cell(before)}, now {_cell(after)}: " + ", ".join(f"CVE-{c}" for c in cves))
+    lines += ["", "## Known exploited CVEs", ""]
+    for what, cves in (("No longer in the catalogue", exploited.removed), ("No longer marked as used by ransomware", exploited.no_ransomware)):
+        lines.append(f"- {what}: " + (", ".join(f"CVE-{c}" for c in cves) or "none"))
 
     lines += ["", f"## {len(drawn)} rows drawn by lot", "", "Open each page and compare. The digests of the files below are the seed of the draw, so it can be repeated.", ""]
     lines += ["| File | Package | CVE | The row says | Source page |", "| --- | --- | --- | --- | --- |"]

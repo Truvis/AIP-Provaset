@@ -24,6 +24,11 @@ release whose successors were still open. A host that stays on 9.2 has the
 build of 9.2, which is lower. So every minor release that has a build of its
 own gets a row of its own, and the scanner looks at that one first.
 
+Some statements name only binary packages: java-1.8.0-ibm in the advisories of
+that package, whose sources are not published, and python3-ldap for a flaw
+nobody has fixed yet. Nothing in the documents says what they were built from,
+so the statement is written about the binary package itself (feeds.BINARY).
+
 An advisory for a module lists every package of the module, also those that
 nobody touched: CVE-2019-11043 is a flaw in php and its advisory lists libzip.
 packages_of_advisory keeps the ones that can hold the fix.
@@ -36,7 +41,7 @@ from collections import defaultdict
 from typing import Any, Iterator
 
 from .. import versions
-from . import make_row, skip, valid_package
+from . import BINARY, make_row, skip, split_kind, valid_package
 
 SOURCE_NAME = "redhat-csaf-vex"
 LICENCE = "CC-BY-4.0, attribution: Red Hat, Inc. (access.redhat.com/security/data)"
@@ -51,6 +56,7 @@ _MAIN_LINE = "enterprise_linux"
 _SUPPORT_LINES = {"enterprise_linux_eus", "rhel_eus", "rhel_eus_long_life", "rhel_e4s", "rhel_aus", "rhel_tus", "rhel_els"}
 _MINOR_RE = re.compile(r"[A-Za-z]+-([0-9]+\.[0-9]+)(?:\.[0-9]+)?(?:\..*)?")
 _BUILD_RE = re.compile(r"([A-Za-z0-9][A-Za-z0-9+._-]*)-([0-9]+:[^-:/\s]+-[^-:/\s]+)\.src")
+_BINARY_BUILD_RE = re.compile(r"([A-Za-z0-9][A-Za-z0-9+._-]*)-([0-9]+:[^-:/\s]+-[^-:/\s]+)\.(?:x86_64|aarch64|ppc64le|s390x|i686|noarch)")
 _MODULE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}")
 _MODULE_BUILD_RE = re.compile(r"\.module\+el[0-9.z]+\+([0-9]+)\+[0-9a-f]+")
 # A module build ends with the hash of its context. Two builds that differ
@@ -101,6 +107,41 @@ def _split(product: str) -> tuple[str, str, str]:
     platform, _, component = product.partition(":")
     component, _, module = component.partition("::")
     return platform, component, module
+
+
+def _no_program(name: str) -> bool:
+    """Debug information belongs to a package that is listed as well, and a container is no package."""
+    return name.endswith(("-debuginfo", "-debugsource", "-container")) or "-debuginfo-common" in name
+
+
+def _binaries_alone(flaw: dict[str, Any], products: dict[str, Any]) -> tuple[list[str], dict[str, list[str]]]:
+    """The product ids of binary packages that no source package stands next to: (fixed builds, other status -> ids).
+
+    A fixed build is looked at in its advisory: one for java-1.8.0-ibm holds
+    only its binary packages, while the CVE is also fixed in the sources of
+    other packages. The other lists name packages without a version, one list
+    for a release and a module stream. Where a list names sources, its binary
+    packages count as built from them.
+    """
+    status = flaw.get("product_status") or {}
+    fixed = [p for p in status.get("fixed") or [] if _split(p)[0] in products]
+    groups = [set(r.get("product_ids") or []) & set(fixed) for r in flaw.get("remediations") or [] if r.get("category") == "vendor_fix"]
+    rest: dict[str, set[str]] = defaultdict(set)
+    for product in set(fixed) - set().union(*groups):
+        rest[_split(product)[0]].add(product)
+    alone: set[str] = set()
+    for group in [*groups, *rest.values()]:
+        if not any(_split(p)[1].endswith(".src") for p in group):
+            alone |= group
+    others = {}
+    for key in ("known_affected", "under_investigation"):
+        lists: dict[tuple[str, str], list[str]] = defaultdict(list)
+        for product in status.get(key) or []:
+            platform, component, module = _split(product)
+            if platform in products and "/" not in component:
+                lists[(products[platform][0], module)].append(product)
+        others[key] = sorted(p for listed in lists.values() if not any(_split(p)[1].endswith(".src") for p in listed) for p in listed)
+    return sorted(alone), others
 
 
 def _named_in(title: str) -> set[str]:
@@ -200,6 +241,15 @@ def statements(document: dict[str, Any], majors: tuple[str, ...], minors: bool =
         if module and product not in seen:
             fixed[(platform, module)][package].add(version)
 
+    alone, others = _binaries_alone(flaw, products)
+    for product in alone:
+        platform, component, module = _split(product)
+        match = _BINARY_BUILD_RE.fullmatch(component)
+        if match is None or not valid_package(match.group(1)) or not versions.usable(versions.RPM, match.group(2)):
+            left_out.append(("fixed build of a binary package with an unusable name or version", product))
+        elif not _no_program(match.group(1)):
+            fixed[(platform, module)][BINARY + match.group(1)].add(match.group(2))
+
     main: dict[tuple[str, str, str], set[str]] = defaultdict(set)
     by_minor: dict[tuple[str, str, str], set[str]] = defaultdict(set)
     for (platform, module), packages in fixed.items():
@@ -249,6 +299,15 @@ def statements(document: dict[str, Any], majors: tuple[str, ...], minors: bool =
                 left_out.append(("under investigation", product))
                 if out.get(target, ("",))[0] != "unfixed":
                     out[target] = ("undetermined", None)
+    for key, name in (("known_affected", "unfixed"), ("under_investigation", "undetermined")):
+        for product in others[key]:
+            platform, component, module = _split(product)
+            if component.endswith("-container"):
+                left_out.append(("package inside a flatpak or a container", product))
+            elif not valid_package(component):
+                left_out.append(("package with an unusable name", product))
+            elif not _no_program(component):
+                out.setdefault((products[platform][0], BINARY + component, module), (name, None))
     for target, builds in main.items():
         if out.get(target, ("",))[0] == "unfixed":
             # Fixed in one place and affected in another. The minor release
@@ -271,8 +330,9 @@ def rows_from(cve_id: str, document: dict[str, Any], source_url: str, majors: tu
     for (release, package, module), (status, fixed) in sorted(decided.items()):
         if status == "undetermined":
             continue  # no row, so the scanner answers version_unknown. left_out names it
+        name, is_binary = split_kind(package)
         row = make_row(
-            ecosystem="rpm", distro="rhel", release=release, package=package, package_kind="source", introduced=None,
+            ecosystem="rpm", distro="rhel", release=release, package=name, package_kind="binary" if is_binary else "source", introduced=None,
             fixed=fixed, status=status, source_name=SOURCE_NAME, source_url=source_url, licence=LICENCE,
         )
         if module:
@@ -323,10 +383,15 @@ def trim(document: dict[str, Any], majors: tuple[str, ...]) -> dict[str, Any]:
     what the evidence of a CVE and the test fixtures hold.
     """
     products = _products(document, majors)
+    listed = document.get("vulnerabilities") or []
+    alone: set[str] = set()  # binary packages that a statement is about
+    for flaw in listed if isinstance(listed, list) else []:
+        builds, others = _binaries_alone(flaw, products)
+        alone |= {p for ids in (builds, *others.values()) for p in ids if not _no_program(_split(p)[1])}
 
     def wanted(product: str) -> bool:
         platform, component, _ = _split(product)
-        return platform in products and component.endswith(".src")
+        return platform in products and (component.endswith(".src") or product in alone)
 
     head = document.get("document") or {}
     out: dict[str, Any] = {"document": {key: head[key] for key in ("aggregate_severity", "category", "csaf_version", "distribution", "notes", "title") if key in head}}

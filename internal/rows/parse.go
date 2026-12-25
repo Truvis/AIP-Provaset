@@ -2,6 +2,7 @@ package rows
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -54,7 +55,7 @@ type File struct {
 	ecosystem    model.Ecosystem
 	packageKind  model.PackageKind
 	subscription string
-	packages     map[string][]*packageLine // by package, the line without a module first
+	packages     map[string][]*packageLine // by lineKey, the line without a module first
 	meta         map[ID]Meta
 	kev          map[ID]KEV
 }
@@ -64,6 +65,10 @@ type File struct {
 type packageLine struct {
 	name   string
 	module string
+	// binary is true for a line about a binary package in a file whose other
+	// lines are about source packages. A feed may name only the binary
+	// packages that have a flaw and never say what they were built from.
+	binary bool
 	groups []group
 	all    []ID // every id of the line, sorted and without duplicates
 }
@@ -78,6 +83,15 @@ const (
 	groupUndetermined // the feed names the package and gives no answer
 	groupRange
 )
+
+// lineKey is where a line stands in File.packages. A binary package and a
+// source package can have the same name.
+func lineKey(name string, binary bool) string {
+	if binary {
+		return "binary:" + name
+	}
+	return name
+}
 
 // group is a list of CVEs that share one statement.
 type group struct {
@@ -259,6 +273,9 @@ func (f *File) parseRows(data []byte) error {
 			}
 		} else {
 			pl, err = p.parse(line)
+			if err == nil && pl.binary && f.packageKind != model.PackageSource {
+				err = errors.New("package_kind stands in the header, and the line repeats it")
+			}
 			if err == nil && f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }) {
 				err = errors.New("fixed_subscription needs a subscription in the header")
 			}
@@ -267,16 +284,17 @@ func (f *File) parseRows(data []byte) error {
 			// The order is a property of the file. When it is broken, or a
 			// package comes twice, nobody can say which line is the right
 			// one.
-			if last != nil && (pl.name < last.name || pl.name == last.name && pl.module <= last.module) {
+			if last != nil && cmp.Or(strings.Compare(pl.name, last.name), strings.Compare(pl.module, last.module), compareBool(pl.binary, last.binary)) <= 0 {
 				return fmt.Errorf("line %d: %s comes after %s: lines are in ascending order and a package is not repeated",
-					number, describe(pl.name, pl.module), describe(last.name, last.module))
+					number, describe(pl), describe(last))
 			}
 			last = pl
 		}
 		if err != nil {
 			return f.skip(number, pl.name, err)
 		}
-		f.packages[pl.name] = append(f.packages[pl.name], pl)
+		key := lineKey(pl.name, pl.binary)
+		f.packages[key] = append(f.packages[key], pl)
 		for _, g := range pl.groups {
 			f.Rows += len(g.ids)
 		}
@@ -284,11 +302,26 @@ func (f *File) parseRows(data []byte) error {
 	})
 }
 
-func describe(name, module string) string {
-	if module == "" {
-		return name
+// compareBool puts false before true.
+func compareBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case b:
+		return -1
 	}
-	return name + " (" + module + ")"
+	return 1
+}
+
+func describe(l *packageLine) string {
+	name := l.name
+	if l.binary {
+		name = "the binary package " + name
+	}
+	if l.module != "" {
+		name += " (" + l.module + ")"
+	}
+	return name
 }
 
 // lineParser reads package lines. It keeps the results of the boundary tests,
@@ -371,6 +404,15 @@ func (p *lineParser) object(out *packageLine) error {
 				return fmt.Errorf("module %q is not of the form name:stream", clip(s, 60))
 			}
 			out.module = s
+		case "package_kind":
+			s, err := p.str()
+			if err != nil {
+				return err
+			}
+			if s != string(model.PackageBinary) {
+				return fmt.Errorf("package_kind %q of a line is not binary", clip(s, 40))
+			}
+			out.binary = true
 		case "fixed":
 			return p.byVersion(out, groupFixed)
 		case "fixed_subscription":

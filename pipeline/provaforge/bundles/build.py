@@ -19,7 +19,7 @@ import shutil
 import tempfile
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -33,6 +33,9 @@ from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
 MANIFEST = "manifest.json"
 REPORT = "report.md"
 MANIFEST_FORMAT = 1
+
+# A server whose clock is a little ahead is no reason to leave its feed out.
+CLOCK_SKEW = timedelta(hours=1)
 
 DEBIAN, UBUNTU, REDHAT, ALPINE, KEV = "debian", "ubuntu", "redhat", "alpine", "kev"
 FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, KEV)
@@ -98,8 +101,9 @@ def load_previous(content: Path) -> Previous | None:
 class Builder:
     def __init__(
         self, staging: Path, downloads: Downloads, previous: Previous | None, *, releases: dict[str, tuple[str, ...]],
-        accepted: list[str], meta_from: tuple[str, ...], jobs: int,
+        accepted: list[str], meta_from: tuple[str, ...], jobs: int, now: datetime,
     ) -> None:
+        self.now = now
         self.staging = staging
         self.downloads = downloads
         self.previous = previous
@@ -115,10 +119,26 @@ class Builder:
 
     # -- fetching ------------------------------------------------------------------------
 
+    def _not_ahead(self, state: FeedState, time: str) -> str:
+        """The time a feed gives for itself, never later than now.
+
+        One wrong header would otherwise become the feed_time of a bundle, and
+        every correct file that follows would count as older.
+        """
+        given = parse_rfc3339(time)
+        if given > self.now + CLOCK_SKEW:
+            raise FeedError(f"{state.name}: the feed says it is from {time}, and that is in the future")
+        return rfc3339(min(given, self.now))
+
     def _get(self, state: FeedState, url: str, max_bytes: int, sha256: str | None = None) -> Stored:
         stored = self.downloads.get(url, max_bytes, sha256=sha256)
         state.files.append({"url": url, "size": stored.size, "sha256": stored.sha256})
-        state.feed_time = max(state.feed_time or "", stored.time)
+        try:
+            state.feed_time = max(state.feed_time or "", self._not_ahead(state, stored.time))
+        except FeedError:
+            # The server would say that nothing changed, and the wrong time would stay.
+            self.downloads.forget(stored)
+            raise
         info(f"{state.name}: {url}, {stored.size} bytes, last changed {stored.time}")
         return stored
 
@@ -259,7 +279,7 @@ class Builder:
             stored = self._get(state, config.KEV_URL, config.MAX_SMALL_FEED_BYTES)
             listed, released, notes = readers.read_kev(self.downloads.path(stored))
             try:
-                state.feed_time = rfc3339(parse_rfc3339(released))
+                state.feed_time = self._not_ahead(state, rfc3339(parse_rfc3339(released)))
             except ValueError:
                 raise FeedError(f"kev: dateReleased {released!r} is no time") from None
             for old in self.previous.of_feed(state.feed) if self.previous else []:
@@ -350,7 +370,7 @@ def build(
     with tempfile.TemporaryDirectory(prefix=".provaforge-bundle-", dir=out.parent) as name:
         staging = Path(name) / "new"
         staging.mkdir()
-        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs)
+        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs, now=now or utc_now())
         for feed in FEEDS:
             if feed in only:
                 getattr(builder, feed)()

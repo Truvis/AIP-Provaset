@@ -186,6 +186,50 @@ def test_module_streams_have_statements_of_their_own_and_siblings_do_not():
     assert {item.split(":")[1].split(" ")[0] for reason, item in left_out if reason.startswith("sibling")} == {"libzip", "php-pear", "php-pecl-apcu", "php-pecl-zip"}
 
 
+def test_a_list_without_sources_is_about_binary_packages():
+    """CVE-2021-46823: python3-ldap has the flaw and no document says that it is built from python-ldap."""
+    assert vex("CVE-2021-46823") == ({(major, "binary:python3-ldap", ""): ("unfixed", None) for major in ("8", "9")}, [])
+
+
+def test_an_advisory_without_sources_is_about_binary_packages():
+    """CVE-2019-17631: Red Hat does not publish the sources of java-1.8.0-ibm."""
+    got, left_out = vex("CVE-2019-17631")
+    assert set(got.values()) == {("fixed", "1:1.8.0.6.0-3.el8_1")} and left_out == []
+    assert {("8", "binary:java-1.8.0-ibm", ""), ("8", "binary:java-1.8.0-ibm-headless", "")} <= set(got) and len(got) == 8
+    rows, _ = redhat_vex.rows_from("CVE-2019-17631", load("redhat/cve-2019-17631.json"), "https://example.org", ("8",))
+    assert {(r["package"], r["package_kind"]) for r in rows} >= {("java-1.8.0-ibm", "binary")} and all(":" not in r["package"] for r in rows)
+
+
+def _flaw(status, fixes=()):
+    """A document about RHEL 8 with these statements. fixes are the product ids of each advisory."""
+    names = {"AppStream-8.10.0.Z.MAIN.EUS": "cpe:/a:redhat:enterprise_linux:8::appstream", "red_hat_enterprise_linux_8": "cpe:/o:redhat:enterprise_linux:8"}
+    return {
+        "document": {"tracking": {"id": "CVE-2099-0001"}},
+        "product_tree": {"branches": [{"product": {"product_id": i, "product_identification_helper": {"cpe": cpe}}} for i, cpe in names.items()]},
+        "vulnerabilities": [{"cve": "CVE-2099-0001", "product_status": status,
+                             "remediations": [{"category": "vendor_fix", "url": f"https://example.org/{n}", "product_ids": ids} for n, ids in enumerate(fixes)]}],
+    }
+
+
+def test_a_binary_package_next_to_its_source_gets_no_statement_of_its_own():
+    fix, plain = "AppStream-8.10.0.Z.MAIN.EUS:", "red_hat_enterprise_linux_8:"
+    with_source = [fix + "openssl-1:1.1-2.el8.src", fix + "openssl-libs-1:1.1-2.el8.x86_64"]
+    alone = [fix + "java-ibm-1:8-3.el8.x86_64", fix + "java-ibm-1:8-3.el8.s390x", fix + "java-ibm-debuginfo-1:8-3.el8.x86_64"]
+    document = _flaw({"fixed": with_source + alone, "known_affected": [plain + "tool", plain + "tool-container", plain + "x/tool"],
+                      "under_investigation": [plain + "python3-x"]}, [with_source, alone])
+    got, left_out = redhat_vex.statements(document, ("8",))
+    assert got == {("8", "openssl", ""): ("fixed", "1:1.1-2.el8"), ("8", "binary:java-ibm", ""): ("fixed", "1:8-3.el8"),
+                   ("8", "binary:tool", ""): ("unfixed", None), ("8", "binary:python3-x", ""): ("undetermined", None)}
+    assert (("package inside a flatpak or a container", plain + "tool-container") in left_out)
+    document = _flaw({"fixed": with_source, "known_affected": [plain + "tool.src", plain + "tool-libs"]}, [with_source])
+    assert set(redhat_vex.statements(document, ("8",))[0]) == {("8", "openssl", ""), ("8", "tool", "")}
+    # Fixed builds that no advisory lists count as one list for each product.
+    assert set(redhat_vex.statements(_flaw({"fixed": alone}), ("8",))[0]) == {("8", "binary:java-ibm", "")}
+    assert set(redhat_vex.statements(_flaw({"fixed": with_source}), ("8",))[0]) == {("8", "openssl", "")}
+    broken = [fix + "java-ibm-8.x86_64"]
+    assert redhat_vex.statements(_flaw({"fixed": broken}, [broken]), ("8",)) == ({}, [("fixed build of a binary package with an unusable name or version", broken[0])])
+
+
 def test_every_stream_has_its_own_state():
     got, _ = vex("CVE-2021-23017")
     assert got[("8", "nginx", "nginx:1.14")] == ("unfixed", None)
@@ -390,6 +434,74 @@ def test_an_archive_cannot_fill_the_memory(tmp_path, monkeypatch, packing):
     monkeypatch.setattr(config, "MAX_ARCHIVE_MEMBER_BYTES", 1 << 20)
     with pytest.raises(FeedError, match="has 41943040 bytes"):
         list(archive.members(path, 1 << 30, wanted=lambda name: True))
+
+
+def _block(name: bytes, kind: bytes, size: int) -> bytes:
+    """A tar header as somebody would make it by hand."""
+    head = bytearray(512)
+    head[:len(name)] = name
+    head[100:108], head[108:116], head[116:124] = b"0000644\0", b"0000000\0", b"0000000\0"
+    head[124:136] = b"%011o\0" % size if size >= 0 else (size + (1 << 96)).to_bytes(12, "big")
+    head[136:148], head[148:156], head[156:157], head[257:265] = b"%011o\0" % 0, b" " * 8, kind, b"ustar\x0000"
+    head[148:156] = b"%06o\0 " % sum(head)
+    return bytes(head)
+
+
+@pytest.mark.parametrize("kind", [b"x", b"g", b"X", b"L", b"K"])
+def test_the_headers_of_an_archive_cannot_fill_the_memory(tmp_path, kind):
+    """A header can be as long as a file, and tarfile reads it in one piece before a member is seen."""
+    import tracemalloc
+
+    import zstandard
+
+    from provaforge.bundles import archive
+
+    path = tmp_path / "a.tar.zst"
+    path.write_bytes(zstandard.ZstdCompressor().compress(_block(b"././@Header", kind, 60 << 20) + bytes(61 << 20)))
+    tracemalloc.start()
+    try:
+        with pytest.raises(FeedError, match="a header in the archive has 62914560 bytes"):
+            list(archive.members(path, 1 << 30, wanted=lambda name: True))
+        assert tracemalloc.get_traced_memory()[1] < 10 << 20
+    finally:
+        tracemalloc.stop()
+
+
+def test_an_archive_with_long_names_is_read_and_a_sparse_one_is_not(tmp_path):
+    import io
+    import tarfile
+
+    from provaforge.bundles import archive
+
+    name = "osv/cve/" + "d/" * 200 + "x.json"
+    for form in (tarfile.GNU_FORMAT, tarfile.PAX_FORMAT):
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:xz", format=form) as made:
+            member = tarfile.TarInfo(name)
+            member.size = 2
+            made.addfile(member, io.BytesIO(b"{}"))
+        (tmp_path / "a.tar.xz").write_bytes(out.getvalue())
+        assert list(archive.members(tmp_path / "a.tar.xz", 1 << 20, wanted=lambda n: True)) == [(name, b"{}")]
+    (tmp_path / "a.tar.xz").write_bytes(__import__("lzma").compress(_block(b"osv/cve/s.json", b"S", 512) + bytes(2048)))
+    with pytest.raises(FeedError, match="sparse"):
+        list(archive.members(tmp_path / "a.tar.xz", 1 << 20, wanted=lambda n: True))
+    (tmp_path / "a.tar.xz").write_bytes(__import__("lzma").compress(_block(b"osv/cve/s.json", b"0", -512) + bytes(2048)))
+    with pytest.raises(FeedError, match="negative size|damaged"):
+        list(archive.members(tmp_path / "a.tar.xz", 1 << 20, wanted=lambda n: True))
+
+
+def test_lack_of_memory_is_an_error_of_the_feed(tmp_path, monkeypatch):
+    """Not the end of the run: the bundles of the feed stay as they are."""
+    from provaforge.bundles import archive
+
+    (tmp_path / "a.tar.xz").write_bytes(tar({"osv/cve/x.json": b"{}"}, "xz"))
+
+    def full(self, size=-1):
+        raise MemoryError
+
+    monkeypatch.setattr(archive._XzReader, "readinto", full)
+    with pytest.raises(FeedError, match="cannot be read with the memory of this machine"):
+        list(archive.members(tmp_path / "a.tar.xz", 1 << 20, wanted=lambda n: True))
 
 
 def test_only_plain_files_with_a_wanted_name_are_read(tmp_path):

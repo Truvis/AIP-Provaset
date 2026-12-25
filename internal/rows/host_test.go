@@ -1,6 +1,8 @@
 package rows
 
 import (
+	"encoding/json/v2"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -236,6 +238,96 @@ func TestModuleStreams(t *testing.T) {
 	if f.Affected[0].Module != "nodejs:18" || f.MatchedRow.Module != "nodejs:18" {
 		t.Errorf("the finding does not name the module: %+v", f.Affected)
 	}
+}
+
+// Red Hat names only binary packages for some flaws and never says what they
+// were built from: python3-ldap for CVE-2021-46823, java-1.8.0-ibm in the
+// advisories of that package. A line about a binary package is compared with
+// the version of that package.
+func TestLinesAboutBinaryPackages(t *testing.T) {
+	d := data(nil, parseRows(t, "rhel", "9",
+		`{"package":"java-1.8.0-ibm","package_kind":"binary","fixed":{"1:1.8.0.6.0-3.el9_1":["2019-17631"]}}`,
+		`{"package":"java-1.8.0-ibm-demo","package_kind":"binary","fixed":{"1:1.8.0.6.0-3.el9_1":["2019-17631"]}}`,
+		`{"package":"kernel","fixed":{"0:5.14.0-427.33.1.el9_4":["2099-0001"]}}`,
+		`{"package":"kernel-core","package_kind":"binary","fixed":{"0:5.14.0-427.33.1.el9_4":["2099-0002"]}}`,
+		`{"package":"kernel-tools","package_kind":"binary","unfixed":["2099-0002"]}`,
+		`{"package":"log4j","fixed":{"0:2.17.1-1.el9":["2099-0003"]}}`,
+		`{"package":"log4j","package_kind":"binary","unfixed":["2099-0003","2099-0004"]}`,
+		`{"package":"python3-ldap","package_kind":"binary","unfixed":["2021-46823"],"undetermined":["2099-0005"]}`))
+	host := func(pkgs map[string]model.PkgFact) *HostResult { return d.Host(hostFacts("rhel", "9.8", pkgs)) }
+
+	r := host(map[string]model.PkgFact{"python3-ldap": pkg("3.4.3-2.el9", "python-ldap", "")})
+	expect(t, r, "2021-46823", "", "")
+	f := d.Finding(r, "CVE-2021-46823", nil)
+	if len(f.Affected) != 1 || f.Affected[0].Source != "python-ldap" || f.Affected[0].Package != "python3-ldap" ||
+		f.MatchedRow.Package != "python3-ldap" || f.MatchedRow.PackageKind != model.PackageBinary || r.Packages != 1 {
+		t.Errorf("affected %+v, row %+v, %d packages", f.Affected, f.MatchedRow, r.Packages)
+	}
+	if r.State("CVE-2021-46823", map[string]bool{"python-ldap": true}) != NoRow || r.State("CVE-2099-0005", nil) != Undetermined {
+		t.Error("a detection that decides about the source package, or an open answer")
+	}
+
+	// Several binary packages of one source are one update.
+	old := func(source string) model.PkgFact { return pkg("1:1.8.0.5.40-3.el9_0", source, "") }
+	r = host(map[string]model.PkgFact{"java-1.8.0-ibm": old("java-1.8.0-ibm"), "java-1.8.0-ibm-demo": old("java-1.8.0-ibm")})
+	expect(t, r, "2019-17631", "", "")
+	if f := d.Finding(r, "CVE-2019-17631", nil); len(f.Affected) != 1 || f.Affected[0].FixedVersion != "1:1.8.0.6.0-3.el9_1" {
+		t.Errorf("affected %+v", f.Affected)
+	}
+	expect(t, host(map[string]model.PkgFact{"java-1.8.0-ibm": pkg("1:1.8.0.6.0-3.el9_1", "java-1.8.0-ibm", "")}), "", "2019-17631", "")
+
+	// A source and a binary package of one name. The versions differ.
+	expect(t, host(map[string]model.PkgFact{"log4j": pkg("0:2.17.2-1.el9", "log4j", "")}), "2099-0003 2099-0004", "", "")
+	expect(t, host(map[string]model.PkgFact{"log4j-api": pkg("0:2.17.2-1.el9", "log4j", "")}), "", "2099-0003", "")
+
+	// The kernel that runs, and no tool from its source.
+	kernels := map[string]model.PkgFact{"kernel-core": pkg("5.14.0-427.40.1.el9_4", "kernel", ""), "kernel-tools": pkg("5.14.0-427.40.1.el9_4", "kernel", "")}
+	expect(t, host(kernels), "", "2099-0001 2099-0002", "")
+	facts := hostFacts("rhel", "9.4", kernels)
+	facts.Kernel = &model.KernelFact{Release: "x", Package: "kernel-core", PackageVersion: "5.14.0-427.13.1.el9_4"}
+	expect(t, d.Host(facts), "2099-0001 2099-0002", "", "")
+
+	// What a line cannot be, and one that cannot be read.
+	bad := parseRows(t, "rhel", "8", `{"package":"bash","unfixed":["2099-0001"]}`, `{"package":"python3-ldap","package_kind":"source","unfixed":["2021-46823"]}`)
+	if len(bad.Skipped) != 1 || bad.Skipped[0].Name != "python3-ldap" {
+		t.Errorf("skipped %+v", bad.Skipped)
+	}
+	r = data(nil, bad).Host(hostFacts("rhel", "8.10", map[string]model.PkgFact{"python3-ldap": pkg("3.1.0-5.el8", "python-ldap", "")}))
+	if len(r.NotChecked) != 1 || r.NotChecked[0].Package != "python3-ldap" {
+		t.Errorf("a line that was skipped: %+v", r.NotChecked)
+	}
+	for _, lines := range [][]string{
+		{`{"package":"a","package_kind":"binary","unfixed":["2099-0001"]}`, `{"package":"a","unfixed":["2099-0001"]}`},
+		{`{"package":"a","package_kind":"binary","unfixed":["2099-0001"]}`, `{"package":"a","package_kind":"binary","unfixed":["2099-0002"]}`},
+	} {
+		if _, err := Parse(rowsEntry("rhel", "9", 2), []byte(rowsText("rhel", "9", lines...))); err == nil {
+			t.Errorf("accepted: %q", lines)
+		}
+	}
+	// The kind stands in the header or in the line and never in both.
+	text := rowsText("rhel", "9", `{"package":"a","package_kind":"binary","unfixed":["2099-0001"]}`, `{"package":"b","unfixed":["2099-0001"]}`)
+	f2, err := Parse(rowsEntry("rhel", "9", 2), []byte(strings.Replace(text, `"package_kind":"source"`, `"package_kind":"binary"`, 1)))
+	if err != nil || len(f2.Skipped) != 1 || f2.Skipped[0].Name != "a" {
+		t.Errorf("file %+v, error %v", f2, err)
+	}
+
+	// A line about a binary package is no answer about its source, and another
+	// source package with that name has nothing to do with it.
+	one := parseRows(t, "rhel", "8", `{"package":"npm","package_kind":"binary","fixed":{"1:8-1.el8":["2099-0001"]}}`)
+	r = data(nil, one, parseRows(t, "rhel", "9", `{"package":"npm","unfixed":["2099-0002"]}`)).Host(
+		hostFacts("rhel", "8.10", map[string]model.PkgFact{"npm": pkg("1:9-1.el8", "npm", "")}))
+	expect(t, r, "", "2099-0001", "2099-0002")
+	if r.Answers("CVE-2099-0001", "npm") {
+		t.Error("a row about the binary package npm speaks for the source npm")
+	}
+	r = data(nil, one, parseRows(t, "rhel", "9", `{"package":"npm","unfixed":["2099-0002"]}`)).Host(
+		hostFacts("rhel", "8.10", map[string]model.PkgFact{"npm": pkg("1:9-1.el8", "nodejs", "")}))
+	expect(t, r, "", "2099-0001", "")
+
+	// A row is taken back whatever kind of package it is about.
+	taken := data(&model.Index{RevokedRows: []model.RevokedRow{{ID: "CVE-2021-46823", Distro: "rhel", Release: "9", Package: "python3-ldap"}}},
+		parseRows(t, "rhel", "9", `{"package":"python3-ldap","package_kind":"binary","unfixed":["2021-46823","2099-0001"]}`))
+	expect(t, taken.Host(hostFacts("rhel", "9.8", map[string]model.PkgFact{"python3-ldap": pkg("3.4.3-2.el9", "python-ldap", "")})), "2099-0001", "", "")
 }
 
 // A host on 9.2 with extended support has fixed versions of its own. The rows
@@ -511,6 +603,35 @@ func TestPlatformFinding(t *testing.T) {
 	}
 	if d.PlatformFinding(&model.Facts{}, at("2030-01-01T00:00:00Z")) != nil {
 		t.Error("a finding for an unknown distribution")
+	}
+}
+
+// The table that is released. Its short names (alpine 3.1, rhel 6) must not
+// catch other releases.
+func TestReleasesOfThePlatformTable(t *testing.T) {
+	raw, err := os.ReadFile("../../content/platforms.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var idx model.Index
+	if err := json.Unmarshal(raw, &idx); err != nil {
+		t.Fatal(err)
+	}
+	d, now := New(nil, &idx), time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		distro, version, end string // end is empty while the release is supported
+	}{
+		{"ubuntu", "24.10", "2025-07-10"}, {"ubuntu", "25.04", "2026-01-15"}, {"ubuntu", "25.10", "2026-07-31"}, {"ubuntu", "12.04", "2017-04-28"},
+		{"ubuntu", "24.04", ""}, {"ubuntu", "26.10", ""},
+		{"debian", "7", "2018-05-31"}, {"debian", "8", "2020-06-30"}, {"debian", "11", "2026-08-31"}, {"debian", "12", ""},
+		{"alpine", "3.16.9", "2024-05-23"}, {"alpine", "3.1.4", "2016-11-01"}, {"alpine", "3.21.10", "2026-11-01"}, {"alpine", "3.22.8", ""},
+		{"rhel", "6.10", "2020-11-30"}, {"rhel", "7.9", "2024-06-30"}, {"rhel", "10.2", ""},
+	} {
+		facts := hostFacts(c.distro, c.version, nil)
+		p, ok := d.Support(facts.OS)
+		if f := d.PlatformFinding(facts, now); !ok || (f != nil) != (c.end != "") || c.end != "" && p.EndOfSupport != c.end {
+			t.Errorf("%s %s: %+v, finding %v", c.distro, c.version, p, f != nil)
+		}
 	}
 }
 

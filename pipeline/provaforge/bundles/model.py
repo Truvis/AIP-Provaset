@@ -7,6 +7,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterator
 
+from ..feeds import split_kind
+
 FIXED = "fixed"
 SUBSCRIPTION = "fixed_subscription"
 UNFIXED = "unfixed"
@@ -44,13 +46,20 @@ def short_id(text: object) -> str | None:
     return match.group(1) if match else None
 
 
+def file_order(key: tuple[str, str]) -> tuple[str, str, bool]:
+    """Where the line of a package stands: by name, then by module, then the source package before the binary one."""
+    name, is_binary = split_kind(key[0])
+    return name, key[1], is_binary
+
+
 class ReleaseRows:
     """The statements of one feed about one release of a distribution."""
 
     def __init__(self, distro: str, release: str) -> None:
         self.distro = distro
         self.release = release
-        # (package, module or "") -> CVE id without "CVE-" -> statement
+        # (package, module or "") -> CVE id without "CVE-" -> statement. The package is a source package,
+        # or a binary one with feeds.BINARY in front of its name.
         self.packages: dict[tuple[str, str], dict[str, Statement]] = {}
 
     @property
@@ -65,7 +74,7 @@ class ReleaseRows:
 
     def __iter__(self) -> Iterator[tuple[str, str, str, Statement]]:
         """(package, module, cve, statement) in the order of the file."""
-        for package, module in sorted(self.packages):
+        for package, module in sorted(self.packages, key=file_order):
             cves = self.packages[(package, module)]
             for cve in sorted(cves):
                 yield package, module, cve, cves[cve]

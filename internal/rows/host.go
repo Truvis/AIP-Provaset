@@ -1,6 +1,7 @@
 package rows
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -59,8 +60,14 @@ type binary struct {
 // installed is a source package, or a binary one for files that name binary
 // packages, with everything installed from it.
 type installed struct {
-	name     string
-	module   string
+	name   string
+	module string
+	// source is the source package. It differs from name when lines about
+	// binary packages are looked up.
+	source string
+	// binary is true for a binary package that is looked up in a file whose
+	// other lines are about source packages.
+	binary   bool
 	binaries []binary
 	kernel   bool
 	images   int // kernel images that are installed
@@ -116,8 +123,10 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 
 	h := host{r: r, d: d, facts: facts, tables: tables}
 	list := h.list()
-	r.Packages = len(list)
 	for _, p := range list {
+		if !p.binary {
+			r.Packages++
+		}
 		h.decide(p)
 	}
 	for _, p := range list {
@@ -175,11 +184,12 @@ func (h *host) list() []*installed {
 		kinds[t.File.packageKind] = true
 	}
 	byKey := map[string]*installed{}
-	add := func(name, module string, b binary, kernel bool) {
-		key := name + "\x00" + module
+	add := func(name, module string, b binary, kernel, isBinary bool) {
+		key := lineKey(name, isBinary) + "\x00" + module
 		p := byKey[key]
 		if p == nil {
-			p = &installed{name: name, module: module}
+			source, _ := kernels.Alias(b.fact.EffectiveSource(b.name), "")
+			p = &installed{name: name, module: module, source: source, binary: isBinary}
 			byKey[key] = p
 		}
 		p.kernel = p.kernel || kernel
@@ -207,11 +217,17 @@ func (h *host) list() []*installed {
 			continue
 		}
 		if kinds[model.PackageBinary] {
-			add(name, module, binary{name: name, version: fact.Version, fact: fact}, false)
+			add(name, module, binary{name: name, version: fact.Version, fact: fact}, false, false)
 		}
 		if kinds[model.PackageSource] {
+			h.nameInFiles(name, source)
+			// A tool from the source of the kernel does not count, as in the
+			// rows of the source.
+			if image := kernels.IsImage(eco, name); h.hasBinaryLine(name) && (image || !kernels.IsSource(eco, source)) {
+				add(name, module, binary{name: name, version: fact.Version, fact: fact}, image, true)
+			}
 			noEpoch := eco == model.EcosystemRPM && fact.SourceVersion != "" && !strings.Contains(version, ":")
-			add(source, module, binary{name: name, version: version, fact: fact, noEpoch: noEpoch}, kernels.IsSource(eco, source) || kernels.IsImage(eco, name))
+			add(source, module, binary{name: name, version: version, fact: fact, noEpoch: noEpoch}, kernels.IsSource(eco, source) || kernels.IsImage(eco, name), false)
 		}
 	}
 	out := make([]*installed, 0, len(byKey))
@@ -241,7 +257,7 @@ func (h *host) list() []*installed {
 		if c := strings.Compare(a.name, b.name); c != 0 {
 			return c
 		}
-		return strings.Compare(a.module, b.module)
+		return cmp.Or(strings.Compare(a.module, b.module), compareBool(a.binary, b.binary))
 	})
 	if !anyKernel {
 		return out
@@ -261,9 +277,11 @@ func (h *host) runningKernel(list []*installed) []*installed {
 	if now.State == kernels.NotKnown {
 		return list
 	}
-	var running *installed
+	found := false
+	out := list[:0]
 	for _, p := range list {
 		if !p.kernel {
+			out = append(out, p)
 			continue
 		}
 		for _, b := range p.binaries {
@@ -274,23 +292,16 @@ func (h *host) runningKernel(list []*installed) []*installed {
 				b.version = now.Version
 				b.fact.Version, b.fact.SourceVersion, b.noEpoch = now.Version, "", false
 			}
-			running = &installed{name: p.name, module: p.module, kernel: true, images: 1, binaries: []binary{b}, unsure: now.State == kernels.KnownPackage}
-		}
-	}
-	out := list[:0]
-	for _, p := range list {
-		switch {
-		case !p.kernel:
-			out = append(out, p)
-		case running != nil && p.name == running.name && p.module == running.module:
-			out = append(out, running)
+			p.images, p.binaries, p.unsure = 1, []binary{b}, now.State == kernels.KnownPackage
+			out, found = append(out, p), true
+			break
 		}
 	}
 	switch {
 	case now.State == kernels.Foreign:
 		h.notChecked("running kernel", kernels.ForeignNote(now))
 		h.r.Incomplete = append(h.r.Incomplete, "the kernel that runs was not checked, because it cannot be matched to an installed package")
-	case running == nil && !slices.ContainsFunc(h.r.NotChecked, func(n model.NotChecked) bool { return n.Package == now.Package }):
+	case !found && !slices.ContainsFunc(h.r.NotChecked, func(n model.NotChecked) bool { return n.Package == now.Package }):
 		h.notChecked(now.Package, "it holds the kernel that runs and cannot be compared with the rows of a kernel")
 	}
 	return out
@@ -310,7 +321,7 @@ func (h *host) linesFor(p *installed) (lines []*packageLine, files []*table) {
 			slices.ContainsFunc(p.binaries, func(b binary) bool { return vercmp.LaterMinor(r, b.version) }) {
 			continue
 		}
-		for _, line := range t.File.packages[p.name] {
+		for _, line := range t.File.packages[lineKey(p.name, p.binary)] {
 			if line.module == p.module {
 				lines, files = append(lines, line), append(files, t)
 			}
@@ -323,6 +334,21 @@ func (h *host) linesFor(p *installed) (lines []*packageLine, files []*table) {
 // host has a remark about it then.
 func (h *host) skipped(name string) bool {
 	return slices.ContainsFunc(h.tables, func(t *table) bool { _, bad := t.skipped[name]; return bad })
+}
+
+// hasBinaryLine reports whether a file has a line about a binary package.
+func (h *host) hasBinaryLine(name string) bool {
+	return slices.ContainsFunc(h.tables, func(t *table) bool { return len(t.File.packages[lineKey(name, true)]) > 0 })
+}
+
+// nameInFiles notes a binary package whose line was not usable. The line of
+// its source package is looked at in decide.
+func (h *host) nameInFiles(name, source string) {
+	for _, t := range h.tables {
+		if why, bad := t.skipped[name]; bad && name != source {
+			h.notChecked(name, "its line in "+t.File.Entry.Path+" was not usable: "+why)
+		}
+	}
 }
 
 func (h *host) decide(p *installed) {
@@ -415,7 +441,7 @@ func (h *host) decide(p *installed) {
 			}
 		}
 	}
-	if full && !unsure {
+	if full && !unsure && !p.binary { // a line about one binary package does not speak for its source
 		h.r.answered[p.name] = append(h.r.answered[p.name], lines...)
 	}
 	if unsure {
@@ -438,7 +464,7 @@ func (h *host) undecided(p *installed, c *comparison, t *table, line *packageLin
 // count notes the CVEs that rows of another release name for the package and
 // that this release has no row for.
 func (h *host) count(known []ID, p *installed) {
-	if len(known) == 0 {
+	if len(known) == 0 || p.binary {
 		return
 	}
 	for _, t := range h.tables {

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import subprocess
+from datetime import timedelta
 
 import pytest
-from conftest import NOW, fake_provaset
+from conftest import NOW, REPO_ROOT, fake_provaset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from feedsite import RELEASES, Site, pages
 
@@ -107,9 +108,9 @@ def test_the_separate_signing_step_refuses_them_too(made, tmp_path):
     (content / "keys" / "release-2026.json").write_bytes(pretty_json(PROD.public_document()))
     before = tree(content)
     with pytest.raises(SigningError, match="signed with a key whose id starts with 'dev-' only"):
-        sign_index(unsigned, content, PROD)
+        sign_index(unsigned, content, PROD, now=NOW)
     assert tree(content) == before
-    assert sign_index(unsigned, content, DEV)["content_version"] == 2
+    assert sign_index(unsigned, content, DEV, now=NOW)["content_version"] == 2
 
 
 @pytest.mark.parametrize("change, message", [
@@ -120,6 +121,9 @@ def test_the_separate_signing_step_refuses_them_too(made, tmp_path):
     (lambda i: i["bundles"][0]["batch"].update(approved_by=" "), "names nobody who approved"),
     (lambda i: i.update(platforms=[]), "platform table is not the one"),
     (lambda i: i.pop("revoked_rows"), "the row CVE-2024-6387/debian/12/openssh is revoked today"),
+    (lambda i: i["revoked_rows"].append({"id": "CVE-2024-6387", "distro": "debian", "release": "13", "package": "openssh"}),
+     "the row CVE-2024-6387/debian/13/openssh is newly revoked, and --revoke-row does not name it"),
+    (lambda i: i["bundles"][0].update(feed_time="2026-12-25T12:00:01Z"), "has data from 2026-12-25T12:00:01Z, after the index was made"),
 ])
 def test_the_signing_step_checks_the_new_parts_of_the_index(made, tmp_path, change, message):
     content = made[0]
@@ -129,7 +133,59 @@ def test_the_signing_step_checks_the_new_parts_of_the_index(made, tmp_path, chan
     change(index)
     (tmp_path / "unsigned.json").write_bytes(pretty_json(index))
     with pytest.raises(SigningError, match=message):
-        sign_index(tmp_path / "unsigned.json", content, DEV)
+        sign_index(tmp_path / "unsigned.json", content, DEV, now=NOW)
+
+
+def test_the_signing_step_takes_the_rows_that_are_named(made, tmp_path):
+    content = made[0]
+    sign(made)
+    row = "CVE-2019-11043/rhel/8/php/php:7.2"
+    unsigned = tmp_path / "unsigned.json"
+    unsigned.write_bytes(pretty_json({**index_of(content), "content_version": 2, "revoked_rows": [
+        {"id": "CVE-2019-11043", "distro": "rhel", "release": "8", "package": "php", "module": "php:7.2"}]}))
+    with pytest.raises(SigningError, match="php:7.2 is newly revoked"):
+        sign_index(unsigned, content, DEV, now=NOW, revoke_rows=["CVE-2019-11043/rhel/8/php"])
+    assert sign_index(unsigned, content, DEV, now=NOW, revoke_rows=[row])["content_version"] == 2
+
+
+def test_data_from_the_future_is_not_released(made, tmp_path):
+    """The clock went back after the bundles were made. Scanners would refuse the bundle, or everything after it."""
+    before = tree(made[0])
+    with pytest.raises(PipelineError, match="is from the future"):
+        sign(made, now=NOW - timedelta(days=30))
+    assert tree(made[0]) == before
+
+
+@pytest.mark.parametrize("path", ["../victim.txt", "/victim.txt", "index.json", "meta/1999.jsonl.gz"])
+def test_the_platform_table_of_the_repository_has_no_gaps():
+    """A host of a release that is left out hears that there are no rows for it, and not that its support has ended."""
+    listed = platforms.load(REPO_ROOT / "content")
+    of = {distro: [p["release"] for p in listed if p["distro"] == distro] for distro in ("alpine", "debian", "rhel", "ubuntu")}
+    assert of["alpine"] == [f"3.{n}" for n in range(len(of["alpine"]))] and len(of["alpine"]) >= 26
+    assert of["debian"] == [str(n) for n in range(7, 7 + len(of["debian"]))] and "13" in of["debian"]
+    assert of["rhel"] == ["6", "7", "8", "9", "10"]
+    years = [f"{year}.{month}" for year in range(12, 27) for month in ("04", "10")]
+    assert of["ubuntu"][: len(years)] == years
+    ends = {(p["distro"], p["release"]): p["end_of_support"] for p in listed}
+    assert ends[("ubuntu", "24.10")] == "2025-07-10" and ends[("debian", "8")] == "2020-06-30" and ends[("alpine", "3.16")] == "2024-05-23"
+
+
+def test_an_edited_previous_index_is_not_taken_with_other_paths(made, tmp_path, path):
+    """--accept-unverified-previous stands in for the signature and not for the form: the release deletes what the old index lists."""
+    content = made[0]
+    sign(made)
+    victim = tmp_path / "victim.txt"
+    victim.write_bytes(b"precious")
+    index = index_of(content)
+    path = str(victim) if path.startswith("/") else path
+    index["bundles"].append({**next(b for b in index["bundles"] if b["kind"] == "signals"), "path": path, "sha256": sha256_hex(b"precious"), "size": 8})
+    (content / "index.json").write_bytes(pretty_json(index))
+    before = tree(content)
+    for options in ({"drop_bundles": [path]}, {}):
+        with pytest.raises(PipelineError, match="invalid index"):
+            release(content, key=DEV, now=NOW, accept_unverified_previous=True, **options)
+    refuse(made, "invalid index", accept_unverified_previous=True)
+    assert victim.read_bytes() == b"precious" and tree(content) == before
 
 
 def test_an_approval_needs_a_name_and_the_report_that_was_read(made):

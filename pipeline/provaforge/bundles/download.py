@@ -141,10 +141,14 @@ class Downloads:
         if known.size > max_bytes:
             raise FeedError(f"{url}: {known.size} bytes is over the cap of {max_bytes}")
         if sha256 is not None and known.sha256 != sha256.lower():
-            for name in (known.file, f"{known.file}.json"):
-                (self.directory / name).unlink(missing_ok=True)
+            self.forget(known)
             raise FeedError(f"{url}: the file has sha256 {known.sha256} and its publisher states {sha256}")
         return known
+
+    def forget(self, stored: Stored) -> None:
+        """Delete a download that cannot be used, so that the next run asks for the whole file and not only for changes."""
+        for name in (stored.file, f"{stored.file}.json"):
+            (self.directory / name).unlink(missing_ok=True)
 
     def text(self, url: str, max_bytes: int = 64 * 1024) -> str:
         """A small text file."""
