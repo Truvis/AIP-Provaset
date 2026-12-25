@@ -1,7 +1,8 @@
 package web
 
-// machineRoutes are the inventory and the steps of "Add a machine". Services:
-// Machines, HostKeys, Credentials.
+// machineRoutes are the inventory, the steps of "Add a machine" and the page
+// about machines that cannot be read. Services: Machines, HostKeys,
+// Credentials.
 func (s *Server) machineRoutes() []Route {
 	return []Route{
 		{Method: get, Pattern: "/machines", Access: viewer},
@@ -9,11 +10,17 @@ func (s *Server) machineRoutes() []Route {
 		{Method: post, Pattern: "/machines", Access: operator},
 		{Method: get, Pattern: "/machines/import", Access: operator},
 		{Method: post, Pattern: "/machines/import", Access: operator, MaxBody: ImportMaxBody},
+		{Method: post, Pattern: "/machines/selection", Access: operator}, // says what a bulk action will do, changes nothing
+		{Method: post, Pattern: "/machines/change", Access: operator},
 		{Method: get, Pattern: "/machines/{id}", Access: viewer},
 		{Method: get, Pattern: "/machines/{id}/edit", Access: operator},
 		{Method: post, Pattern: "/machines/{id}", Access: operator},
 		{Method: post, Pattern: "/machines/{id}/delete", Access: operator},
 		{Method: post, Pattern: "/machines/{id}/check", Access: operator},
+
+		{Method: get, Pattern: "/access", Access: viewer},
+		{Method: post, Pattern: "/access/check", Access: operator}, // repeats the access check of many machines
+		{Method: post, Pattern: "/access/acknowledge", Access: operator},
 
 		// Host keys. Approving a first key and approving a changed one are
 		// two routes, because they need different roles.

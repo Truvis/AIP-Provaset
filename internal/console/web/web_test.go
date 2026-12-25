@@ -180,6 +180,8 @@ func body(t testing.TB, resp *http.Response) string {
 func fillPath(pattern string) string {
 	p := strings.ReplaceAll(pattern, "{id}", strings.Repeat("a", 26))
 	p = strings.ReplaceAll(p, "{path...}", "app.css")
+	p = strings.ReplaceAll(p, "{key}", core.Fix{Kind: core.FixUpdate, Package: "openssl"}.Key())
+	p = strings.ReplaceAll(p, "{format}", "pdf")
 	return strings.ReplaceAll(p, "{$}", "")
 }
 
@@ -279,6 +281,72 @@ func TestAuthorizationMatrix(t *testing.T) {
 	}
 	if checked < 1000 {
 		t.Errorf("only %d requests were made", checked)
+	}
+}
+
+// TestRolesOfSection5 holds the table against the sentences of CONSOLE.md
+// section 5, so that a new route cannot be added with the wrong role and then
+// be waved through with -update.
+func TestRolesOfSection5(t *testing.T) {
+	begins := func(pattern string, prefixes ...string) bool {
+		return slices.ContainsFunc(prefixes, func(p string) bool { return pattern == p || strings.HasPrefix(pattern, p+"/") })
+	}
+	for _, r := range newServer(t, nil).Routes() {
+		access := r.Access.String()
+		page := strings.TrimPrefix(r.Pattern, "/api/v1")
+		changes := r.Method != get
+		if access == "always" || access == "public" || access == "setup only" || access == "code pending" {
+			continue
+		}
+		// A viewer reads. The one thing that is a viewer's own is a filter.
+		if changes && access == "viewer" && !begins(page, "/filters") {
+			t.Errorf("%s changes something and needs only viewer", r.name())
+		}
+		// Only admin: credentials, users, tokens, changed host keys, mail and
+		// webhook destinations, the audit log, settings.
+		adminOnly := changes && begins(page, "/credentials") || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/audit", "/settings/reports") ||
+			changes && begins(page, "/settings/targets", "/targets") || page == "/host-keys/{id}/approve-changed"
+		if adminOnly != (access == "admin") {
+			t.Errorf("%s needs %s", r.name(), access)
+		}
+		if begins(page, "/review") != (access == "reviewer") {
+			t.Errorf("%s needs %s", r.name(), access)
+		}
+		// Discovery, schedules and the list of keys are for operators, also
+		// for reading.
+		if begins(page, "/discovery", "/schedules", "/credentials", "/report-templates", "/report-brands", "/report-plans") && access == "viewer" {
+			t.Errorf("%s is open to viewers", r.name())
+		}
+		// Fresh proof of identity.
+		proof := changes && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/host-keys/{id}/approve-changed" ||
+			page == "/account/totp/disable" || page == "/account/totp/recovery-codes")
+		if proof != r.Proof {
+			t.Errorf("%s: a fresh proof of identity is asked for: %v", r.name(), r.Proof)
+		}
+	}
+}
+
+// TestPathValues: what a path names is checked before a service sees it.
+func TestPathValues(t *testing.T) {
+	fix := core.Fix{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssl"}
+	request := func(name, value string) *Request {
+		hr := httptest.NewRequest("GET", "/", nil)
+		hr.SetPathValue(name, value)
+		return &Request{Request: hr}
+	}
+	if got, err := request("key", fix.Key()).PathFix(); err != nil || got != fix {
+		t.Errorf("fix: %+v %v", got, err)
+	}
+	if got, err := request("format", "xlsx").PathFormat(); err != nil || got != core.FormatXLSX {
+		t.Errorf("format: %q %v", got, err)
+	}
+	for _, bad := range []string{"", "..", "exe", "PDF", strings.Repeat("a", 5000)} {
+		if _, err := request("key", bad).PathFix(); !errors.Is(err, core.ErrNotFound) {
+			t.Errorf("fix %.20q: %v", bad, err)
+		}
+		if _, err := request("format", bad).PathFormat(); !errors.Is(err, core.ErrNotFound) {
+			t.Errorf("format %.20q: %v", bad, err)
+		}
 	}
 }
 
@@ -572,7 +640,7 @@ func TestRedirectsAndErrors(t *testing.T) {
 			t.Errorf("%s %s: %d %s, want %d %s", tc.q.method, tc.q.path, resp.StatusCode, resp.Header.Get("Location"), tc.status, tc.location)
 		}
 	}
-	if resp := f.do(req{method: "PATCH", path: "/api/v1/findings", session: "admin"}); resp.StatusCode != 405 || resp.Header.Get("Allow") != "GET, HEAD" {
+	if resp := f.do(req{method: "PATCH", path: "/api/v1/detections", session: "admin"}); resp.StatusCode != 405 || resp.Header.Get("Allow") != "GET, HEAD" {
 		t.Errorf("wrong method: %d, Allow %q", resp.StatusCode, resp.Header.Get("Allow"))
 	}
 	resp := f.do(req{path: "/api/v1/findings"})

@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -175,6 +176,18 @@ func (r *Request) PathID() (string, error) {
 		return "", core.NotFoundf("This does not exist, or no longer.")
 	}
 	return id, nil
+}
+
+// PathFix returns the group of fixes that the path value "key" names.
+func (r *Request) PathFix() (core.Fix, error) { return core.ParseFixKey(r.PathValue("key")) }
+
+// PathFormat returns the path value "format" of a report.
+func (r *Request) PathFormat() (core.ReportFormat, error) {
+	f := core.ReportFormat(r.PathValue("format"))
+	if !slices.Contains([]core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatCSV, core.FormatXLSX, core.FormatJSON, core.FormatZIP}, f) {
+		return "", core.NotFoundf("A report has no format of this name.")
+	}
+	return f, nil
 }
 
 type contextKey struct{}

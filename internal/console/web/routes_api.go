@@ -2,13 +2,24 @@ package web
 
 // apiRoutes are the JSON API of CONSOLE.md section 12. docs/openapi.yaml
 // describes them, and a test compares both.
+//
+// A change of many objects takes {"ids": [...]} with up to
+// core.MaxSelection ids, or {"filter": "..."} with the query of a list.
 func (s *Server) apiRoutes() []Route {
 	return []Route{
+		{Method: get, Pattern: "/api/v1/search", Access: viewer},
+		{Method: get, Pattern: "/api/v1/trend", Access: viewer},
+
 		{Method: get, Pattern: "/api/v1/machines", Access: viewer},
 		{Method: post, Pattern: "/api/v1/machines", Access: operator},
+		{Method: patch, Pattern: "/api/v1/machines", Access: operator}, // many
 		{Method: get, Pattern: "/api/v1/machines/{id}", Access: viewer},
 		{Method: patch, Pattern: "/api/v1/machines/{id}", Access: operator},
 		{Method: remove, Pattern: "/api/v1/machines/{id}", Access: operator},
+
+		{Method: get, Pattern: "/api/v1/access", Access: viewer},
+		{Method: post, Pattern: "/api/v1/access/check", Access: operator},
+		{Method: post, Pattern: "/api/v1/access/acknowledge", Access: operator},
 
 		{Method: get, Pattern: "/api/v1/credentials", Access: operator},
 
@@ -20,9 +31,37 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/scans/{id}/report", Access: viewer},
 		{Method: post, Pattern: "/api/v1/scans/{id}/cancel", Access: operator},
 
+		{Method: get, Pattern: "/api/v1/fixes", Access: viewer},
+		{Method: get, Pattern: "/api/v1/fixes/{key}", Access: viewer},
+
 		{Method: get, Pattern: "/api/v1/findings", Access: viewer},
+		{Method: get, Pattern: "/api/v1/findings/counts", Access: viewer},
+		{Method: get, Pattern: "/api/v1/findings/export", Access: viewer},
+		{Method: patch, Pattern: "/api/v1/findings", Access: operator},      // many: owner, target date, note, ticket link, work state
+		{Method: post, Pattern: "/api/v1/findings/check", Access: operator}, // check again
 		{Method: get, Pattern: "/api/v1/findings/{id}", Access: viewer},
+		{Method: patch, Pattern: "/api/v1/findings/{id}", Access: operator},
 		{Method: get, Pattern: "/api/v1/findings/{id}/history", Access: viewer},
+
+		{Method: get, Pattern: "/api/v1/exceptions", Access: viewer},
+		{Method: post, Pattern: "/api/v1/exceptions", Access: operator},
+		{Method: post, Pattern: "/api/v1/exceptions/extend", Access: operator},
+		{Method: post, Pattern: "/api/v1/exceptions/revoke", Access: operator},
+		{Method: get, Pattern: "/api/v1/exceptions/{id}", Access: viewer},
+		{Method: get, Pattern: "/api/v1/exceptions/{id}/findings", Access: viewer},
+
+		{Method: get, Pattern: "/api/v1/targets", Access: viewer},
+		{Method: post, Pattern: "/api/v1/targets", Access: admin},
+
+		{Method: get, Pattern: "/api/v1/reports", Access: viewer},
+		{Method: post, Pattern: "/api/v1/reports", Access: operator},
+		{Method: get, Pattern: "/api/v1/reports/{id}", Access: viewer},
+		{Method: patch, Pattern: "/api/v1/reports/{id}", Access: operator}, // keep
+		{Method: remove, Pattern: "/api/v1/reports/{id}", Access: operator},
+		{Method: get, Pattern: "/api/v1/reports/{id}/files/{format}", Access: viewer},
+		{Method: get, Pattern: "/api/v1/report-templates", Access: operator},
+		{Method: get, Pattern: "/api/v1/report-plans", Access: operator},
+		{Method: post, Pattern: "/api/v1/report-plans/{id}/run", Access: operator},
 
 		{Method: get, Pattern: "/api/v1/schedules", Access: operator},
 		{Method: post, Pattern: "/api/v1/schedules", Access: operator},

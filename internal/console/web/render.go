@@ -72,6 +72,13 @@ func (s *Server) functions() template.FuncMap {
 		"verdict":     core.VerdictLabel,
 		"status":      core.StatusLabel,
 		"resolution":  core.ResolutionLabel,
+		"cause":       core.CauseLabel,
+		"work":        core.WorkLabel,
+		"fixkind":     core.FixKindLabel,
+		"exception":   core.ExceptionKindLabel,
+		"endreason":   core.EndReasonLabel,
+		"access":      core.AccessLabel,
+		"errorkind":   core.ErrorKindLabel,
 	}
 }
 

@@ -1,7 +1,7 @@
 package web
 
 // settingRoutes are the pages below /settings. Services: Users, Tokens,
-// Content, Destinations, Audit.
+// Content, Targets, Reports, Destinations, Audit.
 func (s *Server) settingRoutes() []Route {
 	return []Route{
 		{Method: get, Pattern: "/settings/users", Access: admin},
@@ -19,6 +19,14 @@ func (s *Server) settingRoutes() []Route {
 
 		{Method: get, Pattern: "/settings/content", Access: viewer},
 		{Method: post, Pattern: "/settings/content/pull", Access: operator},
+
+		// Everybody may know which target dates are in force.
+		{Method: get, Pattern: "/settings/targets", Access: viewer},
+		{Method: post, Pattern: "/settings/targets", Access: admin},
+
+		// The mail domains that can get a report as an attachment.
+		{Method: get, Pattern: "/settings/reports", Access: admin},
+		{Method: post, Pattern: "/settings/reports", Access: admin},
 
 		{Method: get, Pattern: "/settings/notifications", Access: admin},
 		{Method: post, Pattern: "/settings/notifications", Access: admin},

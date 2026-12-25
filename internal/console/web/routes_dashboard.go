@@ -1,8 +1,10 @@
 package web
 
-// dashboardRoutes is the start page. Service: Dashboard.
+// dashboardRoutes are the start page and the search box of the header.
+// Service: Dashboard.
 func (s *Server) dashboardRoutes() []Route {
 	return []Route{
 		{Method: get, Pattern: "/{$}", Access: viewer},
+		{Method: get, Pattern: "/search", Access: viewer},
 	}
 }
