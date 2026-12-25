@@ -416,17 +416,22 @@ func FuzzLine(f *testing.F) {
 	})
 }
 
-func TestOnePrefix(t *testing.T) {
+func TestReadableTitle(t *testing.T) {
 	for title, want := range map[string]string{
-		"openssl: OpenSSL: Denial of service":      "OpenSSL: Denial of service",
-		"kernel: kernel: ipv4: validate checksum":  "kernel: ipv4: validate checksum",
-		"openssl: compat-openssl: openssl: Leak":   "openssl: compat-openssl: openssl: Leak",
-		"kernel: ipv4: validate checksum":          "kernel: ipv4: validate checksum",
-		"OpenSSH client accepts a forged host key": "OpenSSH client accepts a forged host key",
-		"glibc: glibc": "glibc: glibc",
+		"openssl: OpenSSL: Denial of service":        "OpenSSL: Denial of service",
+		"kernel: kernel: ipv4: validate checksum":    "kernel: ipv4: validate checksum",
+		"openssl: compat-openssl: openssl: Leak":     "openssl: compat-openssl: openssl: Leak",
+		"kernel: ipv4: validate checksum":            "kernel: ipv4: validate checksum",
+		"kernel: isdn: cpai: check ctr-&gt;cnr":      "kernel: isdn: cpai: check ctr->cnr",
+		"Don&#39;t corrupt it":                       "Don't corrupt it",
+		"DoS in SHIFT_JISX0213 -&gt":                 "DoS in SHIFT_JISX0213 ->",
+		"two&#10;lines":                              "two&#10;lines",
+		"hidden&#x202e;order":                        "hidden&#x202e;order",
+		"OpenSSH client accepts a forged host key":   "OpenSSH client accepts a forged host key",
+		"glibc: glibc":                               "glibc: glibc",
 		"a flaw in x: x allows more than it should.": "a flaw in x: x allows more than it should.",
 	} {
-		if got := onePrefix(title); got != want {
+		if got := readable(title); got != want {
 			t.Errorf("%q becomes %q and not %q", title, got, want)
 		}
 	}

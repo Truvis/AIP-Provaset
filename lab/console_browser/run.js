@@ -65,7 +65,7 @@ async function main() {
     if (!begun) { await lab.start().catch((e) => { throw new Error(`${e.message}\n${lab.log().slice(-1500)}`); }); fs.writeFileSync(file, "{}"); }
     // The browser trusts this one certificate and no other, as after a person
     // has compared its fingerprint. The step "start" shows the warning first.
-    const flags = (spki) => ["--no-proxy-server", ...(spki ? [`--ignore-certificate-errors-spki-list=${spki}`] : [])];
+    const flags = (spki) => ["--no-proxy-server", "--disable-auto-reload", ...(spki ? [`--ignore-certificate-errors-spki-list=${spki}`] : [])];
     const open = (spki) => chromium.launch({ args: flags(spki) });
     browser = await open(state.spki);
     const web = new Web(browser, lab, seen);
