@@ -9,11 +9,13 @@
 
 All commands below are run from the repository root. Build the image first with `make docker`.
 
-Content must be signed before any example can load it. A fresh checkout holds a signed index under `content/` once the first release has been made (`docs/RUNBOOK.md` section 3). Check with:
+Content must be signed before any example can load it. `content/` holds a signed index once the first release has been made (`docs/RUNBOOK.md` section 3.2). Until then, sign a copy for your own lab with `make content-release-dev`, which writes it to `dist/content`, and check it with:
 
 ```sh
-bin/vscan content pull --source content --trust content/keys --state "$(mktemp -d)"
+bin/vscan content pull --source dist/content --trust dist/content/keys --state "$(mktemp -d)"
 ```
+
+The commands below use that copy. After a release, leave the two `VSCAN_*_DIR` variables out and mount `content` in place of `dist/content`.
 
 ## Configuration reference
 
@@ -47,19 +49,20 @@ Durations use Go syntax (`90s`, `10m`, `6h`). Unknown keys are an error. No secr
 ## Scan the Docker host (`host-rootfs/`)
 
 ```sh
+export VSCAN_CONTENT_DIR="$PWD/dist/content" VSCAN_TRUST_DIR="$PWD/dist/content/keys"
 docker compose -f examples/host-rootfs/docker-compose.yml up -d
 docker compose -f examples/host-rootfs/docker-compose.yml logs -f scanner
 docker compose -f examples/host-rootfs/docker-compose.yml cp scanner:/data/reports ./reports
 ```
 
-The container gets the host's `/` read-only at `/host`, the content directory of this checkout read-only at `/content`, and no network. It runs as uid 65532 with every capability dropped.
+The container gets the host's `/` read-only at `/host`, the content directory read-only at `/content`, and no network. It runs as uid 65532 with every capability dropped.
 
 One scan, no service and no state directory:
 
 ```sh
 docker run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true \
-  -v /:/host:ro -v "$PWD/content:/content:ro" \
+  -v /:/host:ro -v "$PWD/dist/content:/content:ro" \
   vscan:dev scan --target rootfs:/host --content /content --format table
 ```
 

@@ -651,7 +651,7 @@ def check_docs() -> None:
             if (ROOT / clean).exists():
                 check(True, "path")
             elif clean.startswith(OTHER_OWNERS):
-                note(f"{rel} names {clean}, which does not exist yet (owned by another builder)")
+                note(f"{rel} names {clean}, which is not in this checkout")
             else:
                 check(False, f"{rel}: names a path that does not exist: {clean}")
 

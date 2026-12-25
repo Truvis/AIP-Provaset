@@ -41,6 +41,7 @@ VFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" VSCAN_
 #   LIMIT   most candidates to process in one run
 #   BASE    branch that proposals are made against (default: the default branch)
 #   REVOKE  detection ids to add to the index's revoked list at release
+#   UNREVOKE  detection ids to take off that list
 #   RELEASE_ARGS  extra options for "vforge release", for example --expires-days 30
 WORK   ?= work
 SOURCE ?= ids
@@ -48,6 +49,7 @@ IDS    ?=
 LIMIT  ?= 3
 BASE   ?=
 REVOKE ?=
+UNREVOKE ?=
 RELEASE_ARGS ?=
 
 # Image labels. Extra "docker build" options, for example a proxy and its CA:
@@ -142,7 +144,7 @@ content-release-dev: build dev-keys
 	done; \
 	cp content/detections/*.json $(DEV_CONTENT)/detections/; \
 	$(VFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-vscan \
-		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(RELEASE_ARGS); \
+		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
 	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
 
@@ -151,7 +153,7 @@ content-release: build
 	@if [ -z "$$VFORGE_SIGNING_KEY" ]; then \
 		echo "content-release: VFORGE_SIGNING_KEY is not set"; exit 2; fi
 	$(VFORGE) release --content content --require-vscan \
-		$(foreach id,$(REVOKE),--revoke $(id)) $(RELEASE_ARGS)
+		$(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS)
 
 ## content-draft: run the pipeline up to assembled detections in WORK, without publishing
 # Calls the model unless VFORGE_BACKEND=replay. Exit status 1 means that some

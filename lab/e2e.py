@@ -1916,7 +1916,6 @@ def main(argv=None) -> int:
     summary = summarise(lab.records)
     results = {
         "schema": "vscan-lab-results/1",
-        "run_id": lab.run_id,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "dry_run": bool(args.dry_run),
         "modes": args.modes,

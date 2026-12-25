@@ -29,7 +29,6 @@ It is here only so that a signer can be asked to reproduce a known signature.
 | --- | --- |
 | `vectors.json` | Manifest: key, digests, the expected signature and the negative cases |
 | `keys/rfc8032-test-1.json` | Public key file |
-| `private/rfc8032-test-1.private.json` | Private key file (published test value, see above) |
 | `index.json` | The signed index. The signature covers these exact bytes |
 | `index.json.sig` | Detached signature of `index.json` |
 | `detections/*.json` | Two synthetic detections listed in the index |
@@ -37,8 +36,8 @@ It is here only so that a signer can be asked to reproduce a known signature.
 
 ## How to check a signer
 
-1. Read `private/rfc8032-test-1.private.json`. The `private_key` field is the
-   standard base64 of the 32 byte Ed25519 seed.
+1. Build the private key in memory from `key.seed_hex` in `vectors.json`, the
+   32 byte seed that the RFC prints. No private key file is stored here.
 2. Sign the bytes of `index.json` exactly as they are on disk. Do not parse,
    re-encode or strip the trailing newline.
 3. The standard base64 of the 64 byte signature must equal

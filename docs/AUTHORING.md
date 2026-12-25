@@ -204,7 +204,7 @@ A mitigation is a condition that, when true, makes an affected host `affected_no
 | `T3` | Derived from an advisory and reviewed by a person | No |
 | `draft` | Work in progress. Never released | No |
 
-`authored_by` is `human` or `pipeline`. The pipeline fills `pipeline_version`, `model`, and the sha256 and fetch time of each source. A reviewer adds their name to `reviewed_by` before the merge.
+`authored_by` is `human`, `pipeline` (assembled by vforge) or `ai-assisted` (drafted by a model outside the pipeline). The pipeline fills `pipeline_version`, `model`, and the sha256 and fetch time of each source. A reviewer adds their name to `reviewed_by` before the merge. The release step refuses a detection without one, and the scanner marks its findings as unreviewed.
 
 ### 2.7 Tests
 
@@ -254,7 +254,7 @@ These are the only things a detection can ask for. `os` and `pkg` are always col
 | `{"fact":"file","path":P}` | `file` | `file[P].exists`, `.mode` (for example `"0644"`), `.size` | stat | same |
 | `{"fact":"sysctl","key":K}` | `sysctl` | `sysctl[K]`, a string | `/proc/sys` | unknown |
 | `{"fact":"proc","name":N}` | `proc` | `proc[N].running` | process list | unknown |
-| `{"fact":"product","name":N}` | `product` | `product[N].version` | fixed version commands: `nginx -v`, `sshd -V`, `httpd -v` | unknown |
+| `{"fact":"product","name":N}` | `product` | `product[N].version` | fixed version commands: `nginx -v`, `sshd -V`, `httpd -v` | absent when none of the product's known binaries exists, else unknown |
 
 `format` for `kv` is `space` (`Key value value`) or `equals` (`key = value`).
 
@@ -307,7 +307,7 @@ An unknown exposure with no true mitigation gives `affected_exposure_unknown`, a
 Two more things evaluate to unknown, never to false:
 
 - Reading a fact group that was not collected and is not listed as unknown.
-- An expression that fails at run time, for example a lookup of a key that is not in a map. No fact is missing in that case, so `missing_facts` is empty and the reason is in the finding's `notes`.
+- An expression that fails at run time, for example a lookup of a key that is not in a map. The finding's `missing_facts` names the fact that the failing part read (for a missing key, `kv.<path>`), although that fact was collected, and `notes` has the error.
 
 ### 4.2 Guard optional keys
 

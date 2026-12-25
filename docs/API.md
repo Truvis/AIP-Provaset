@@ -13,7 +13,7 @@ This file lists the exported Go API each package provides, the shared types, and
 
 ## 2. Packages
 
-Every package below is written and tested.
+Every package below is written and tested on its own. Status of the whole, on 25 December 2026: `make e2e` passes on 14 fixtures in all four modes, and `make demo` passes. `docs/LIMITS.md` section 7 lists what is known not to work.
 
 | Package | What it does |
 | --- | --- |
@@ -21,7 +21,7 @@ Every package below is written and tested.
 | `internal/model` | Types, enums, catalogue rules, helpers |
 | `internal/vercmp` | Version comparison |
 | `internal/eval` | CEL, three-valued evaluation, verdicts, lint, embedded tests, request planning |
-| `internal/collect` | Transports and fact collectors |
+| `internal/collect` | Transports and fact collectors. All four transports are run by the lab, `local:` by its unit tests and by hand only |
 | `internal/content` | Content sources, verification, state |
 | `internal/probe` | HTTP fingerprints and their safe-check |
 | `internal/report` | JSON and table output, exit code of a report |
@@ -591,4 +591,4 @@ Useful starting points: `schema/testdata/valid/detection.full.json` (rows for de
 
 ## 14. Make targets
 
-`make help` lists them. The ones for Go work: `build`, `test`, `vet` (with a gofmt check), `schema-check`, `lint-content`, `lint-examples`, `dev-keys`. Only `clean` deletes anything: the built binary and `dist/`.
+`make help` lists them. The ones for Go work: `build`, `test`, `vet` (with a gofmt check), `schema-check`, `lint-content`, `lint-examples`, `dev-keys`. `content-release-dev` signs a copy of the detections in `dist/content`. `e2e` does that too and then runs the lab over all fixtures. `demo` runs the signed content loop and the pipeline loop (`docs/DEMO.md`). Only `clean` deletes anything: the built binary and `dist/`.

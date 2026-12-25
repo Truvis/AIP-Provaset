@@ -85,7 +85,7 @@ install -m 0644 release-2027-01.public.json /etc/vscan/trust/
 
 Compare the fingerprint with the published one before you install the file. Do not fill the trust directory from the content URL: a key that arrives with the content it vouches for proves nothing. The `keys/` directory inside a content base exists for the repository's own consistency checks.
 
-Install release keys only. A development key such as `dev-1.json` may be present in `content/keys/` of a checkout that was signed for the lab. It must never reach the trust directory of a scanner that pulls content you did not sign yourself.
+Install release keys only. A development key such as `dev-1.json`, which `make content-release-dev` writes to `dist/content/keys/`, must never reach the trust directory of a scanner that pulls content you did not sign yourself.
 
 ## 3. First release
 
@@ -98,25 +98,30 @@ make lint-content
 make content-release-dev
 
 state="$(mktemp -d)"
-bin/vscan content pull --source content --trust content/keys --state "$state"
+bin/vscan content pull --source dist/content --trust dist/content/keys --state "$state"
 bin/vscan content status --state "$state"
 make docker
 make e2e
 ```
 
-`content-release-dev` runs the pipeline's release stage with the development key. The stage lints every detection with `bin/vscan`, refuses drafts, rebuilds `content/index.json` with the next `content_version` and a 14 day expiry, writes `content/index.json.sig`, and writes the public key to `content/keys/dev-1.json` when it is not there. When any detection fails a check it writes nothing. Content signed this way is for your own scanners only.
+`content-release-dev` copies the detections to `dist/content` (git-ignored) and runs the pipeline's release stage on the copy with the development key. `content/` is not touched, so an index signed with a throwaway key cannot be committed by accident. The stage lints every detection with `bin/vscan`, refuses drafts, writes `index.json` with the next `content_version` and a 14 day expiry, its signature, and the public key under `keys/`. When any detection fails a check it writes nothing.
+
+The target passes `--allow-unreviewed`, which switches the review gate off for a key whose id starts with `dev-` and prints a warning that names every detection no person has reviewed. Reports mark their findings. Content signed this way is for your own lab only.
+
+`make clean` removes `dist/`, and the next release starts at version 1 again. A state directory that has seen a higher version refuses it as a rollback, which is correct. Use a new state directory.
 
 Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the expiry, and `REVOKE="<ID> <ID>"` revokes ids (section 5).
 
 ### 3.2 In the repository, with the release key
 
 1. Finish section 1 and section 2.2. The public key must be merged as `content/keys/<key id>.json` before the first signing run. The run stops when the key in the secret has no reviewed public key in the repository.
-2. Start the release: merge a change under `content/detections/`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
-3. If the environment has required reviewers, approve the run.
-4. The run lints every detection, rebuilds and signs the index, checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
-5. Review that pull request: the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).
-6. Merge. Do not edit either file by hand and do not let a merge tool rewrite them: the signature covers the exact bytes of `index.json`.
-7. On one scanner, pull and check:
+2. Every detection in `content/detections/` must name its reviewer in `provenance.reviewed_by`. The release stage refuses the whole release when one does not. The seven samples name nobody today, so the first real release needs their review first.
+3. Start the release: merge a change under `content/detections/`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
+4. If the environment has required reviewers, approve the run.
+5. The run lints every detection, rebuilds and signs the index, checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
+6. Review that pull request: the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).
+7. Merge. Do not edit either file by hand and do not let a merge tool rewrite them: the signature covers the exact bytes of `index.json`.
+8. On one scanner, pull and check:
 
    ```sh
    bin/vscan content pull --source https://raw.githubusercontent.com/OWNER/REPO/main/content \
@@ -171,7 +176,7 @@ What revocation does on a scanner: the detection is not loaded, so it produces n
 
 Revocation is itself a change that removes findings. It needs the same review as any other.
 
-**Bringing an id back.** The revoked list carries over from each index to the next, and the release stage has no option to take an id off it. Until it has one, a corrected detection for the same id needs a hand edit: remove the id from `revoked` in `content/index.json` in the same pull request that restores the detection. From that merge until the release pull request that follows is merged, the index on the default branch does not match its signature. Scanners reject it and keep the content they have, so merge the two without delay. This is the one case in which `index.json` is edited by hand.
+**Bringing an id back.** The revoked list carries over from each index to the next. Merge the corrected detection, then start `content-release` by hand with the id in the `unrevoke` input. Locally the same is `make content-release-dev UNREVOKE="<ID>"`. The release stage takes the id off the list, and the detection is in the index again when its file is there and passes the gate. An id that is not on the list, or that is given to both inputs, is an error. Never edit `index.json` by hand.
 
 ## 6. When content verification fails
 

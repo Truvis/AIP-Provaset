@@ -2,7 +2,8 @@
 # default branch, and offer the result as a pull request.
 #
 # Flow:
-#   1. A person merges a detection change into the default branch.
+#   1. A person merges a detection change into the default branch. Every
+#      detection must name its reviewer, or nothing is released.
 #   2. This workflow lints the content, rebuilds content/index.json, signs it
 #      with the key in the VFORGE_SIGNING_KEY secret and checks the result
 #      with the scanner against the public keys in content/keys.
@@ -38,6 +39,10 @@ on:
     inputs:
       revoke:
         description: "Detection ids to revoke, separated by spaces (see docs/RUNBOOK.md section 5)"
+        type: string
+        default: ""
+      unrevoke:
+        description: "Detection ids to take off the revoked list, separated by spaces"
         type: string
         default: ""
 
@@ -81,23 +86,30 @@ jobs:
             echo "::warning::VFORGE_SIGNING_KEY is not set. Nothing was signed. See docs/RUNBOOK.md."
           fi
 
-      # The input reaches the shell through the environment and is checked
-      # before use. It is never pasted into a script.
-      - name: Check the revoke input
+      # The inputs reach the shell through the environment and are checked
+      # before use. They are never pasted into a script.
+      - name: Check the revoke and unrevoke inputs
         id: revoke
         if: steps.key.outputs.present == 'true'
         env:
           IN_REVOKE: ${{ inputs.revoke }}
+          IN_UNREVOKE: ${{ inputs.unrevoke }}
         run: |
           set -f
-          ids=""
-          for id in $IN_REVOKE; do
-            if ! printf '%s' "$id" | grep -Eq '^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$'; then
-              echo "::error::not a detection id: rejected"; exit 1
-            fi
-            ids="$ids $id"
-          done
-          echo "ids=${ids# }" >> "$GITHUB_OUTPUT"
+          checked() {
+            ids=""
+            for id in $1; do
+              if ! printf '%s' "$id" | grep -Eq '^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$'; then
+                echo "::error::not a detection id: rejected" >&2; exit 1
+              fi
+              ids="$ids $id"
+            done
+            echo "${ids# }"
+          }
+          revoke="$(checked "$IN_REVOKE")"
+          unrevoke="$(checked "$IN_UNREVOKE")"
+          echo "ids=$revoke" >> "$GITHUB_OUTPUT"
+          echo "unrevoke_ids=$unrevoke" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@v6.1.0
         if: steps.key.outputs.present == 'true'
@@ -128,7 +140,8 @@ jobs:
         env:
           VFORGE_SIGNING_KEY: ${{ secrets.VFORGE_SIGNING_KEY }}
           REVOKE_IDS: ${{ steps.revoke.outputs.ids }}
-        run: make content-release REVOKE="$REVOKE_IDS"
+          UNREVOKE_IDS: ${{ steps.revoke.outputs.unrevoke_ids }}
+        run: make content-release REVOKE="$REVOKE_IDS" UNREVOKE="$UNREVOKE_IDS"
 
       - name: Refuse a release that changed anything but the index
         if: steps.key.outputs.present == 'true'

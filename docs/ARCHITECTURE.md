@@ -61,7 +61,7 @@ Each stage is a subcommand and a pure function over files in a work directory, s
 4. `extract` asks Claude to draft `exposure`, `mitigations`, `requires` and test scenarios as structured output limited to the fact catalogue. The call has no tools. It runs twice, and disagreement between the runs is recorded and blocks automatic assembly. Every evidence quote must appear verbatim in the evidence bundle.
 5. `assemble` writes the detection with tier `T3`, or `T2` when there is no exposure logic, fills `provenance`, then runs schema validation, `vscan lint` and `vscan test`.
 6. `publish` writes `content/detections/<id>.json` on a new branch, commits, pushes and opens a pull request. It never writes to the default branch and never signs.
-7. `release` rebuilds `index.json`, increments `content_version`, sets the expiry, refuses `draft` items and signs with an Ed25519 key. It is meant to run in CI on the default branch, after a person has reviewed and merged.
+7. `release` rebuilds `index.json`, increments `content_version`, sets the expiry, refuses `draft` items and detections that no person has reviewed, and signs with an Ed25519 key. It is meant to run in CI on the default branch, after a person has reviewed and merged.
 
 Model calls go through one interface with three backends: `anthropic` (the official SDK), `replay` (recorded responses, used by the tests) and `record`. The test suite needs no API key and no network.
 
@@ -84,7 +84,7 @@ Trust comes from the trust directory on the scanner, which the operator fills on
 
 ### 2.3 From target to finding (vscan)
 
-1. **Plan.** `os` and `pkg` are always collected. The other fact requests are the union of `requires` over the loaded detections, with duplicates removed.
+1. **Plan.** `os` and `pkg` are always collected, and they come first. Then the scanner asks for the products that version rows still need, and last for the `requires` of the detections whose rows say "affected". Facts that no verdict depends on are not read.
 2. **Collect.** One transport per target kind (`local:`, `rootfs:`, `ssh://`, `docker:`). Collectors run fixed commands as an argv, or read files, and produce one typed facts document. A fact that could not be collected goes into `unknown` with a reason. A truncated or partly readable source is unknown, never empty.
 3. **Evaluate.** For each detection: find the first applicability row that matches the target's distribution, release and an installed package. Compare versions with the comparator of that ecosystem. Then evaluate `exposure` and `mitigations`, which are CEL expressions over the facts, in three-valued logic. The verdict table in section 3 turns the three inputs into one verdict.
 4. **Probe.** For `http://` and `https://` targets only: send the declared request, match one response header, compare the captured version. A match adds a `potential` finding.
@@ -111,7 +111,7 @@ Priority equals severity for every affected verdict. The one exception: `affecte
 
 A probe finding is `potential` with confidence `remote_banner`. It can add a finding or raise one. It can never clear or lower one.
 
-Exit codes: 0 no `exposed` or `potential` finding, 1 at least one, 2 usage or runtime error, 3 content verification failure.
+Exit codes: 0 no `exposed` or `potential` finding, 1 at least one, also when another target failed, 2 a usage or runtime error or a target that could not be scanned, 3 content verification failure. `docs/SPEC.md` section 8.1 has the full table.
 
 ## 4. Go packages
 
@@ -139,7 +139,7 @@ Packages other than `scan` do not import each other. Where one needs another's b
 | Internet to pipeline | CVE records, tracker data, advisory text | Host allowlist, size caps, text stored as data, sha256 per source |
 | Pipeline to model provider | Advisory text out, a draft back | Tool-less calls, structured output, verbatim quote check, two runs |
 | Pipeline to repository | A branch and a pull request | Never the default branch. A person reviews and merges |
-| Repository to signed release | Merged detections | `release` refuses drafts. The key is not in the repository and not available to the pipeline's propose step |
+| Repository to signed release | Merged detections | `release` refuses drafts and detections that name no reviewer. The key is not in the repository and not available to the pipeline's propose step |
 | Release to scanner | Index, signature, detections | Signature before parsing, hash before parsing, rollback floor, expiry, lint and self-test on the scanner |
 | Scanner to target | Read-only commands, file reads, HTTP fingerprints | Closed catalogue, path allowlist and deny list, fixed argv, host key check, no payloads |
 | Target to scanner | Command output, file content, banners | Size caps, unknown instead of empty, remote evidence can only raise |

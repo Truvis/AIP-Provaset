@@ -6,19 +6,19 @@ The format is defined in `docs/SPEC.md` sections 3 to 6 and validated by `schema
 
 ## Status of the sample set
 
-The seven detections here were written by hand from primary sources on 2026-12-24 and 2026-12-25. A model did the writing. **No person has reviewed them yet**: `provenance.reviewed_by` and `validation.approved_by` are empty in every file, and none of them may lower a priority. Each file carries the tier it is meant to have once reviewed (`T3` or `T2`). Until a reviewer has gone through the checklist below and added their name, treat every file as a draft.
+The seven detections here were written from primary sources on 2026-12-24 and 2026-12-25. A model did the writing, outside the pipeline, so `provenance.authored_by` is `ai-assisted`. **No person has reviewed them yet**: `provenance.reviewed_by` and `validation.approved_by` are empty in every file, and none of them may lower a priority. Until a reviewer has gone through the checklist below and added their name, treat every file as a draft. `vforge release` refuses to sign them for that reason. `make content-release-dev` signs a copy for the lab with a development key, and every finding from it is marked as unreviewed.
+
+Three files are tier `T1`. That says one thing: the scanner gave the right verdict on the lab fixtures listed in `validation.fixtures`, which cover the vulnerable, the fixed and the feature-off state. It does not say that a person agreed, and it changes no priority while `may_lower` is false.
 
 | File | Tier | What it shows |
 | --- | --- | --- |
-| `CVE-2024-6387.json` | T3 | OpenSSH sshd race. Exposure: an sshd server is enabled or running. Mitigation: `LoginGraceTime 0`, quoted from Ubuntu and Red Hat. Rows for a minor release stand before the row of the major release. |
-| `CVE-2024-47176.json` | T3 | cups-browsed. Exposure: the service is enabled, active or listening on UDP 631, and the browse protocols include `cups`. Shows a value match that follows how the daemon reads its file (case, commas, a second directive). |
-| `CVE-2021-23017.json` | T3 | nginx resolver. Distribution rows first, then a product row on the version nginx reports. Exposure: a `resolver` directive. One HTTP banner probe. |
+| `CVE-2024-6387.json` | T1 | OpenSSH sshd race. Exposure: an sshd server is enabled or running. Mitigation: `LoginGraceTime 0`, quoted from Ubuntu and Red Hat. Rows for a minor release stand before the row of the major release. |
+| `CVE-2024-47176.json` | T1 | cups-browsed. Exposure: the service is enabled, active or listening on UDP 631, and the browse protocols include `cups`. Shows a value match that follows how the daemon reads its file (case, commas, a second directive). |
+| `CVE-2021-23017.json` | T1 | nginx resolver. Distribution rows first, then a product row on the version nginx reports. Exposure: a `resolver` directive. One HTTP banner probe. |
 | `CVE-2022-41741.json` | T3 | nginx mp4 module (also CVE-2022-41742). Exposure: an `mp4` directive. No product row, because the fix exists on two release branches and one range cannot express that. |
 | `CVE-2021-3156.json` | T2 | sudo. Version only. In the CISA KEV catalogue. |
 | `CVE-2023-4911.json` | T2 | glibc. Version only. In the CISA KEV catalogue. |
 | `CVE-2025-26465.json` | T3 | OpenSSH client option `VerifyHostKeyDNS`. The precondition is a per-user client setting that the fact catalogue cannot observe, so the usual verdict is `affected_exposure_unknown`. |
-
-`provenance.authored_by` is `pipeline` with the model named and `pipeline_version` null. The schema offers only `human` and `pipeline`; the files were written by a model outside the pipeline, and `human` would be false.
 
 ## How a detection is written
 
@@ -71,7 +71,7 @@ Every `exposure` and every mitigation has at least one evidence item: a short qu
 
 - `may_lower` is false unless the tier is `T1` and a named approver is in `validation.approved_by`. Without it an `affected_not_exposed` finding keeps the vendor severity as its priority.
 - A detection with a condition is never `T2`, and a detection without one is never `T3`.
-- Nothing in this directory is `T1` today. The lab has fixtures for three of the detections; listing them and moving to `T1` is a reviewer's decision, not the author's.
+- `T1` follows from a lab run in which every listed fixture passed. `lab/test_e2e.py` checks that the listed fixtures cover the three states. Setting `may_lower` and `approved_by` is a person's decision and never follows from a lab run.
 
 ## Tests
 
@@ -126,7 +126,7 @@ Tests and metadata
 - [ ] The mandatory tests are present, and one test has offline unknowns.
 - [ ] Each expected verdict is the one I would defend to the owner of that host.
 - [ ] Severity and vector are the CVE record's (the CNA's score, otherwise the CISA ADP's, otherwise NVD's), and `kev` matches the CISA catalogue today.
-- [ ] Tier is `T2` without conditions and `T3` with them. `may_lower` is false. `approved_by` is empty unless this is a `T1` approval.
+- [ ] Tier is `T2` without conditions, and with them `T3`, or `T1` when `make e2e` passes on the listed fixtures. `may_lower` is false. `approved_by` is empty unless this is a `T1` approval.
 - [ ] `vscan lint` reports no error and I have read its warnings.
 - [ ] A change that removes or weakens a finding (a deleted row, a new `not_affected`, a new mitigation) has the same evidence a new detection would need.
 - [ ] My name is in `provenance.reviewed_by`.

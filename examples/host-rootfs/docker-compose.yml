@@ -2,8 +2,11 @@
 # /host and using the rootfs: target.
 #
 # This example needs no network: content is read from a mounted directory.
-# From the repository root, with the image built (make docker):
+# From the repository root, with the image built (make docker). The content has
+# to be signed. Before the first release that is a copy made for the lab with
+# "make content-release-dev":
 #
+#   export VSCAN_CONTENT_DIR="$PWD/dist/content" VSCAN_TRUST_DIR="$PWD/dist/content/keys"
 #   docker compose -f examples/host-rootfs/docker-compose.yml up -d
 #   docker compose -f examples/host-rootfs/docker-compose.yml logs -f scanner
 #   docker compose -f examples/host-rootfs/docker-compose.yml cp scanner:/data/reports ./reports
@@ -12,7 +15,7 @@
 #
 #   docker run --rm --network none --read-only --cap-drop ALL \
 #     --security-opt no-new-privileges:true \
-#     -v /:/host:ro -v "$PWD/content:/content:ro" \
+#     -v /:/host:ro -v "$PWD/dist/content:/content:ro" \
 #     vscan:dev scan --target rootfs:/host --content /content --format table
 #
 # What a rootfs: scan can and cannot see:

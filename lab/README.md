@@ -11,6 +11,7 @@ Docker containers in known states, and a harness that scans them and compares ev
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
 | `selftest.py`, `selftest/fake-vscan` | A test of the harness with a stand-in that prints canned reports |
 | `test_e2e.py` | Unit tests of the harness logic and consistency checks of the files above. No Docker needed |
+| `demo.sh`, `demo_tools.py` | `make demo`: the signed content loop and the pipeline loop from start to end, with every refusal. `docs/DEMO.md` shows a run |
 
 The harness scans containers it starts itself, on a Docker network with no route in or out. It never scans anything else.
 
@@ -21,16 +22,19 @@ The harness scans containers it starts itself, on a Docker network with no route
 | `ssh-vuln` | Debian 12, openssh 1:9.2p1-2+deb12u2, default configuration, sshd running | CVE-2024-6387 is found live, over SSH and offline |
 | `ssh-fixed` | The same with 1:9.2p1-2+deb12u3 | A backported fix is recognised although the upstream version is still 9.2p1. The same package is still affected by CVE-2025-26465 |
 | `ssh-vuln-lgt0` | `ssh-vuln` plus `LoginGraceTime 0` in a drop-in file | A mitigation is seen, and `Include` is followed offline |
+| `ssh-vuln-off` | `ssh-vuln` with `ssh.service` disabled and no sshd process | Affected and not exposed live. Offline nobody can say that no sshd runs, so the answer is `affected_exposure_unknown` |
 | `cups-vuln` | Debian 12, cups-browsed 1.28.17-3, default configuration, UDP 631 bound, no systemd | CVE-2024-47176 is found where unit state comes from symlinks only |
 | `cups-fixed` | The same with 1.28.17-3+deb12u1 | A backported fix with an unchanged upstream version |
 | `cups-vuln-off` | `cups-vuln` with `BrowseRemoteProtocols none` | Affected and not exposed. The unit is still enabled |
 | `cups-vuln-systemd` | `cups-vuln` with systemd as PID 1 (privileged) | `systemctl is-enabled` and `is-active` give the unit facts |
 | `nginx-vuln-on` | Official nginx 1.20.0 image with a `resolver` directive | CVE-2021-23017 is found through the product version and the parsed configuration, and as `potential` from the banner |
-| `nginx-vuln-off` | The same without the directive, and one that is commented out | A comment is not a directive. The banner still gives `potential`, because a remote probe cannot see the configuration |
+| `nginx-vuln-off` | The same without the directive, and one that is commented out right after another directive | A comment is not a directive. The banner still gives `potential`, because a remote probe cannot see the configuration |
 | `nginx-fixed-on` | Official nginx 1.20.1 image with the directive | A fixed version is not reported, live or from the banner. Offline the version is unknown and is not reported as fixed |
 | `nginx-backport` | Debian 11, nginx 1.18.0-6.1 with the directive | The package row decides before the upstream version. The banner says 1.18.0, so the probe reports `potential`: this is the known false positive of banners. It is also the fixture where CVE-2023-4911 is `exposed` and CVE-2022-41741 is affected with the feature unused |
 | `alpine` | Alpine 3.19.1 with nginx 1.24.0-r16, no service running | The apk database, and a system without glibc |
 | `rpm` | Rocky Linux 9.3 with openssh-server 8.7p1-34.el9_3.3, sshd not running | The sqlite rpm database, and `version_unknown` for a distribution the content has no rows for |
+
+Three detections have fixtures for the vulnerable, the fixed and the feature-off state and are tier `T1`: CVE-2024-6387, CVE-2024-47176 and CVE-2021-23017. `test_e2e.py` checks that the fixtures a `T1` detection names are those three states.
 
 No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not being reported.
 
@@ -43,7 +47,7 @@ No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not b
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker` and `rootfs` cover all 13 fixtures, `ssh` the three that run sshd, `http` the four that run nginx.
+`docker` and `rootfs` cover all 14 fixtures, `ssh` the three that run sshd, `http` the four that run nginx.
 
 For each scan the harness checks:
 
@@ -55,12 +59,12 @@ For each scan the harness checks:
 
 ## Run it
 
-Needs Docker with BuildKit, Python 3.11 or later and PyYAML.
+Needs Docker with BuildKit and a Python 3.11 or later with the pipeline installed (`pip install -e "./pipeline[dev]"`). `e2e.py` alone needs PyYAML only.
 
 ```
 make docker                 # the scanner image, vscan:dev
-make content-release-dev    # content/index.json, signed with a development key
-make e2e                    # builds bin/vscan and runs the harness
+make e2e                    # builds bin/vscan, signs dist/content, runs the harness
+make demo                   # the two loops
 
 lab/e2e.py --dry-run        # everything that needs no scanner
 lab/e2e.py --fixtures ssh-vuln,ssh-fixed --modes docker
@@ -69,6 +73,8 @@ python3 lab/selftest.py     # the harness against the stand-in; --all for every 
 ```
 
 Exit code 0 means every check passed, 1 that at least one did not, 2 that the harness could not run or was stopped. `lab/.out/` (git-ignored) gets `results.json`, the build logs and the scanner's output for every scan.
+
+`e2e.py` reads the signed content from `dist/content`, a git-ignored copy that `make content-release-dev` makes and `make e2e` renews. `--content` names another signed directory.
 
 Useful options:
 
@@ -81,17 +87,18 @@ Useful options:
 
 ### Run time
 
-Measured on 25 December 2026 on 4 CPUs, base images present and builds cached. Other work ran on the machine, so times vary by about ten seconds.
+Measured on 25 December 2026 on 4 CPUs, base images present and builds cached.
 
 | Run | Time |
 | --- | --- |
-| `e2e.py --dry-run`, 13 fixtures, 124 checks | 17 to 28 s |
-| The same with `--jobs 1` | 42 s |
-| `selftest.py`, 7 fixtures, three harness runs | 40 to 44 s |
-| `selftest.py --all`, 13 fixtures | 53 s, about 25 s for each full run of the harness |
+| `make e2e`, 14 fixtures, all modes, 460 checks | 49 to 52 s |
+| `make demo` | 51 s |
+| `e2e.py --dry-run`, 14 fixtures, 134 checks | 24 s |
+| `selftest.py`, 7 fixtures, three harness runs | 43 s |
+| `selftest.py --all` | 71 s |
 | `test_e2e.py` | 1 s |
 
-A run with the real scanner takes longer than one with the stand-in, by the time the scans themselves take. It had not been measured with the parallel harness when this was written. The last trial before that, one fixture after the other, took 234 s.
+The `docker:` scans take most of the time of a full run: each file and command is one `docker exec`.
 
 ## Expected verdicts
 
