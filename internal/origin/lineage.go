@@ -332,12 +332,14 @@ func olderHas(p Package, here, other Release) bool {
 	switch p.Ecosystem {
 	case model.EcosystemDeb:
 		v := rebuilt.ReplaceAllString(p.Version, "")
-		same = func(k string) bool { return k == v || plain(k) == v }
+		// 6.8.2-1+deb12u1 is an update of 6.8.2-1 in Debian 12. 2.4.68-1~deb12u1 is
+		// a build of a version that a newer release has.
+		same = func(k string) bool { return k == v || strings.HasPrefix(k, v+"+deb") }
 	case model.EcosystemAPK:
 		n := upstreamNumbers(p.Ecosystem, p.Version)
 		same = func(k string) bool {
 			o := upstreamNumbers(p.Ecosystem, k)
-			return len(n) > 2 && len(o) == len(n) && compareSeries(n, o, len(n)) == 0
+			return slices.Equal(n, o) || len(n) > 2 && len(o) == len(n) && compareSeries(n, o, len(n)) == 0
 		}
 	default:
 		return false

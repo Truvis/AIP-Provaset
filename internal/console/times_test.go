@@ -29,26 +29,7 @@ func TestTimesOfThePages(t *testing.T) {
 	if from == "" {
 		t.Skipf("set %s to a database that the store test has filled", timingVariable)
 	}
-	_, cfg := environment(t)
-	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	src, err := os.Open(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer src.Close()
-	dst, err := os.OpenFile(cfg.DatabaseFile(), os.O_WRONLY|os.O_CREATE, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.Copy(dst, src); err != nil {
-		t.Fatal(err)
-	}
-	dst.Close()
-	r := runWithin(t, cfg, nil, patient)
-	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
-	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	c := onCopyOf(t, from)
 
 	fix := text(c.want("/api/v1/fixes"), "items.0.key")
 	finding := text(c.want("/api/v1/findings?state=open"), "items.0.id")
@@ -56,14 +37,17 @@ func TestTimesOfThePages(t *testing.T) {
 	detection := text(c.want("/api/v1/findings?state=open"), "items.0.detection_id")
 	pages := []string{"/", "/fixes", "/fixes/" + fix, "/findings", "/findings?group=machine", "/findings?group=none", "/findings?verdict=exposed&kev=true", "/findings?q=openssl", "/findings/closed", "/findings/" + finding + "?state=open",
 		"/exceptions", "/exceptions/new?finding=" + finding, "/machines", "/machines?sort=last_scan&limit=200", "/machines/" + machine, "/machines/" + machine + "/scans", "/access", "/host-keys", "/scans", "/search?q=openssl", "/search?q=CVE-2024",
-		"/detections/" + detection, "/reports/new", "/settings/audit", "/api/v1/findings", "/api/v1/findings/counts", "/api/v1/fixes", "/api/v1/machines", "/api/v1/trend"}
+		"/detections/" + detection, "/reports", "/reports/new", "/reports/new?type=technical", "/reports/new?type=remediation", "/reports/new?type=closed", "/reports/new?type=coverage", "/schedules", "/detections", "/settings/audit", "/api/v1/findings", "/api/v1/findings/counts", "/api/v1/fixes", "/api/v1/machines", "/api/v1/trend"}
 	pages = slices.DeleteFunc(pages, func(p string) bool { // a detection that the sample content does not have
 		return strings.HasPrefix(p, "/detections/") && c.send("GET", p, "", nil).status != 200
 	})
+	if only := os.Getenv("PROVASET_PAGE_ONLY"); only != "" { // to look at one page, with -cpuprofile
+		pages = strings.Split(only, " ")
+	}
 	const rounds = 20
 	open := func(path string) {
 		if a := c.send("GET", path, "", nil); a.status != 200 {
-			t.Fatalf("%s: %d %s", path, a.status, a.main())
+			t.Fatalf("%s: %d %s\n%s", path, a.status, a.main(), c.r.log)
 		}
 	}
 	used := func() time.Duration {
@@ -101,4 +85,30 @@ func TestTimesOfThePages(t *testing.T) {
 		}
 	}
 	t.Logf("%s", table.String())
+}
+
+// onCopyOf starts a console on a copy of a database and signs somebody in.
+func onCopyOf(t *testing.T, from string) *client {
+	t.Helper()
+	_, cfg := environment(t)
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.Open(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(cfg.DatabaseFile(), os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		t.Fatal(err)
+	}
+	dst.Close()
+	r := runWithin(t, cfg, nil, patient)
+	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	return c
 }

@@ -377,7 +377,7 @@ func (c *collector) readMachines() error {
 		x := frozen.Machine{
 			ID: m.ID, Name: m.Name, Kind: m.Kind, Address: addressOf(m.Target), Tags: m.Tags, Owner: m.Owner, Importance: m.Importance, OS: m.OS,
 			LastScan: m.LastScanAt, LastGood: m.LastGoodScanAt, Access: m.Access.Level, Unknown: m.Access.Unknown, Lost: m.Access.Lost, Since: m.Access.Since, AddedAt: m.CreatedAt, RemovedAt: m.RemovedAt,
-			VersionState: m.VersionState, EndOfSupport: m.EndOfSupport, VersionGap: m.VersionText(),
+			VersionState: m.VersionState, EndOfSupport: m.EndOfSupport, VersionGap: m.VersionText(), Restart: core.OldProgramsText(m.OldPrograms),
 		}
 		x.State, x.Reason = c.machineState(m)
 		c.doc.MachineList = append(c.doc.MachineList, x)
@@ -574,6 +574,9 @@ func (c *collector) machineNumbers() {
 			}
 			if m.VersionGap != "" {
 				n.VersionGaps++
+			}
+			if m.Restart != "" {
+				n.Restart++
 			}
 			if m.VersionState == core.VersionNone {
 				n.NoVersionData++

@@ -67,6 +67,9 @@ type Options struct {
 	// PageLimit is how long the service calls of a page may take. 0 means 10
 	// seconds.
 	PageLimit time.Duration
+	// PreviewLimit is how long the form for a report waits for its numbers. 0
+	// means 2 seconds.
+	PreviewLimit time.Duration
 	// Health is asked by /healthz.
 	Health func(ctx context.Context) error
 	// Log gets one line per request. Nil discards them.
@@ -102,6 +105,9 @@ func New(opts Options) (*Server, error) {
 	}
 	if opts.PageLimit == 0 {
 		opts.PageLimit = 10 * time.Second
+	}
+	if opts.PreviewLimit == 0 {
+		opts.PreviewLimit = 2 * time.Second
 	}
 	if opts.Log == nil {
 		opts.Log = slog.New(slog.DiscardHandler)

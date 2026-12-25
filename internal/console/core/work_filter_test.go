@@ -2,8 +2,8 @@ package core
 
 import (
 	"net/url"
-	"strings"
 	"reflect"
+	"strings"
 	"testing"
 
 	"provaset/internal/model"

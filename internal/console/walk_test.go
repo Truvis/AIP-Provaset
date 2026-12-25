@@ -221,7 +221,21 @@ var tags = regexp.MustCompile(`(?s)<svg.*?</svg>|<[^>]*>`)
 var links = regexp.MustCompile(`<a [^>]*href="([^"]+)"`)
 
 func walk(t *testing.T, n int) {
-	c := walked(t, n)
+	crawl(t, walked(t, n), n)
+}
+
+// TestWalkOfHistory opens the pages on a database with months behind it, which
+// TestPageTimes of the store has filled: the trend, the closed findings and the
+// lists with more than one page.
+func TestWalkOfHistory(t *testing.T) {
+	from := os.Getenv(timingVariable)
+	if from == "" {
+		t.Skipf("set %s to a database that the store test has filled", timingVariable)
+	}
+	crawl(t, onCopyOf(t, from), 0)
+}
+
+func crawl(t *testing.T, c *client, n int) {
 	keep := os.Getenv(walkDir)
 	queue, seen := []string{"/", "/access", "/host-keys", "/search?q=openssl", "/search?q=CVE-2024-6387", "/findings/closed", "/settings/due-dates", "/settings/reports", "/account", "/machines/import", "/reports/new", "/reports/brands", "/reauth", "/fixes/save-filter?owner=Web", "/findings?group=update", "/findings?group=none", "/findings?group=machine"}, map[string]bool{}
 	visited := map[string]int{} // pages of a route
