@@ -25,7 +25,7 @@ DEV_CONTENT := dist/content
 # not depend on the working directory.
 ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
-DETECTIONS := $(wildcard content/detections/*.json)
+DETECTIONS := $(sort $(wildcard content/detections/*.json content/detections/*/*/*.json))
 EXAMPLES   := $(wildcard examples/detections/*.json)
 
 # The pipeline (provaforge), run from the checkout without installing it. Its
@@ -112,6 +112,20 @@ ifeq ($(strip $(EXAMPLES)),)
 else
 	$(BIN) lint $(EXAMPLES)
 endif
+
+.PHONY: lint-taxonomy catalogue
+
+## lint-taxonomy: check ids, places and words of the detections against content/taxonomy.yaml
+lint-taxonomy:
+	$(PROVAFORGE) catalogue --check --content content
+
+## catalogue: build the searchable catalogue and the coverage list in dist/catalogue, signed with the development key
+# A list of work in progress. CATALOGUE_ARGS passes options through, for example
+# CATALOGUE_ARGS="--index dist/content" for the catalogue of a signed release or
+# CATALOGUE_ARGS="--bundles dist/bundles" to count what the feeds cover.
+CATALOGUE_ARGS ?=
+catalogue: dev-keys
+	$(PROVAFORGE) catalogue --content content --out dist/catalogue --key-file .dev-keys/$(KEY_ID).private.json $(CATALOGUE_ARGS)
 
 ## check-packaging: check the Dockerfile, compose files, workflows, examples and docs
 # The second command is the checker's own test: it breaks a copy of the files

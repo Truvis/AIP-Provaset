@@ -45,6 +45,10 @@ The full file is `examples/detections/PROVASET-EXAMPLE-0001.json`. It is synthet
     "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
   },
   "kev": false,
+  "taxonomy": {
+    "type": "configuration",
+    "products": ["exampled"]
+  },
   "references": [
     {"url": "https://example.com/advisories/exampled-2026-001", "kind": "advisory"},
     {"url": "https://example.com/tracker/PROVASET-EXAMPLE-0001", "kind": "tracker"}
@@ -52,9 +56,10 @@ The full file is `examples/detections/PROVASET-EXAMPLE-0001.json`. It is synthet
 }
 ```
 
-- `id` is `CVE-YYYY-NNNN` for a CVE, or another stable identifier in upper case with hyphens.
+- `id` is `CVE-YYYY-NNNN` for a CVE. A check without a CVE, and a second detection for a CVE that needs one, gets `CHK-YYYY-NNNN` (`docs/CONTENT_LAYOUT.md` section 4).
 - `severity.label` is the vendor severity: `critical`, `high`, `medium`, `low`, `info` or `unknown`. Take it from the source. Do not adjust it for how likely you think exposure is: that is what `exposure` is for.
 - `kev` is true when the CVE is in the CISA Known Exploited Vulnerabilities catalogue.
+- `taxonomy` puts the detection into lists and filters. `type` is `version` when the installed version alone decides and `configuration` when there is an `exposure` or a mitigation. `products` names what has the flaw, `subsystems` the part of it as `product/part`, `tags` what an attack gives, as the sources say it. Use words from `content/taxonomy.yaml` only. A new product goes into that file first. `provaforge catalogue --check` finds unknown words and contradictions with the rows and conditions. Platforms, severity and "known exploited" do not belong here (`docs/CONTENT_LAYOUT.md`).
 - Reference kinds: `advisory`, `cve`, `tracker`, `vendor`, `patch`, `article`, `other`. At least one reference is required.
 
 ### 2.2 Applicability rows

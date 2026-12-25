@@ -22,6 +22,7 @@
     "summary": {"type": "string", "minLength": 1, "maxLength": 2000},
     "severity": {"$ref": "#/$defs/severity"},
     "kev": {"description": "Listed in the CISA Known Exploited Vulnerabilities catalogue.", "type": "boolean"},
+    "taxonomy": {"$ref": "#/$defs/taxonomy"},
     "references": {
       "type": "array",
       "minItems": 1,
@@ -93,6 +94,24 @@
       "pattern": "^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$",
       "if": {"pattern": "^CVE-"},
       "then": {"pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"}
+    },
+    "word": {
+      "description": "A name from one of the closed lists in content/taxonomy.yaml.",
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "taxonomy": {
+      "description": "Where the detection stands in lists and filters (docs/CONTENT_LAYOUT.md). No verdict depends on it. The scanner checks the form only. That each word is on its closed list is checked by provaforge before a release, so a new word never makes an installed scanner refuse a detection.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "products"],
+      "properties": {
+        "type": {"description": "What the check rests on: version, configuration, web, end-of-life or policy.", "$ref": "#/$defs/word"},
+        "products": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/word"}},
+        "subsystems": {"description": "Parts of those products, written product/part.", "type": "array", "maxItems": 16, "uniqueItems": true, "items": {"type": "string", "maxLength": 97, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$"}},
+        "tags": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/word"}}
+      }
     },
     "url": {
       "type": "string",

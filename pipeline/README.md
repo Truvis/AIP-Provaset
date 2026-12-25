@@ -238,6 +238,22 @@ provaforge release --content dist/content --key-file .dev-keys/dev-lab.private.j
 
 `keygen` and `make dev-keys` write the same files. `.dev-keys/` is ignored by git. How to make a release key is in `docs/RUNBOOK.md` section 2.
 
+### The catalogue and the coverage list
+
+`catalogue` is the stage behind every list of what Provaset can check. It reads `content/taxonomy.yaml`, `content/withdrawn.yaml` and all detections and builds the searchable `catalogue.json`, its signature and a readable `coverage.md`. `docs/CONTENT_LAYOUT.md` says why it is built that way.
+
+```sh
+make lint-taxonomy                                  # only check words, ids and places
+make catalogue                                      # work in progress, signed with the development key
+make catalogue CATALOGUE_ARGS="--index dist/content"      # the catalogue of a signed release
+make catalogue CATALOGUE_ARGS="--bundles dist/bundles"    # and count what the feeds cover
+```
+
+- Nothing is written while one detection contradicts the lists or itself.
+- With `--index` the catalogue holds exactly the detections of that signed index and names its digest. A console uses a catalogue only together with the index it belongs to.
+- A key whose id does not start with `dev-` signs only the catalogue of an index that it has signed itself.
+- The same content gives the same bytes, so anybody can build the catalogue again and compare.
+
 ## Costs and limits
 
 Each CVE costs two model requests, one per draft. `provaforge` sends a request a second time only when the API reports that the output never matched the schema, so four is the most. Rate limits and server errors are retried by the Anthropic SDK (two retries by default), and `provaforge` adds nothing on top.

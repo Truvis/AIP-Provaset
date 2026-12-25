@@ -252,6 +252,7 @@ Makefile              build, test, lint, release and lab targets
 | `docs/SPEC.md` | The build contract: formats, fact catalogue, verdict table, trust rules, command line |
 | `docs/ARCHITECTURE.md` | Components, data flow, trust boundaries |
 | `docs/AUTHORING.md` | How to write and review a detection, with a worked example |
+| `docs/CONTENT_LAYOUT.md` | Where detections lie, how they are sorted, and what is built from them |
 | `docs/SECURITY.md` | Threats per trust boundary, the verification order, what the prototype lacks |
 | `docs/RUNBOOK.md` | Keys, releases, rotation, revocation, verification failures |
 | `docs/VM_TESTING.md` | From an empty virtual machine to the first scan, and a test plan with expected results |

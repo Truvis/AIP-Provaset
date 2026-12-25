@@ -7,6 +7,14 @@ work/
 dist/
 lab/.out/
 
+# Feed data and lists that are built are published with a release and never
+# committed (docs/CONTENT_LAYOUT.md section 1).
+/content/rows/
+/content/meta/
+/content/signals.json.gz
+/content/catalogue.json
+/content/catalogue.json.sig
+
 # Reports copied out of a container. They describe real hosts.
 /reports/
 /report*.json
