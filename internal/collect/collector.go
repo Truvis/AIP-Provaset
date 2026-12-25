@@ -545,6 +545,13 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 	}
 	// Components after the last wildcard were appended unseen. Keep what is
 	// there.
+	var unseen []string
+	for _, d := range dirs {
+		if !listed[d] {
+			unseen = append(unseen, d)
+		}
+	}
+	c.prestat(ctx, unseen)
 	var out []string
 	for _, d := range dirs {
 		if listed[d] {

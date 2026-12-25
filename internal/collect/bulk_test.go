@@ -54,6 +54,73 @@ func TestReadMany(t *testing.T) {
 	}
 }
 
+func TestStatMany(t *testing.T) {
+	root := writeTree(t, map[string]string{"d/a": "one\n", "d/link": "-> a", "d/sub/": "", "d/tosub": "-> sub", "d/dangling": "-> nowhere"})
+	openWay(t, root)
+	count := 0
+	rfs := countingFS(t, &count)
+	paths := func(names ...string) (out []string) {
+		for _, n := range names {
+			out = append(out, root+"/d/"+n)
+		}
+		return out
+	}
+	got := rfs.statMany(t.Context(), paths("a", "link", "sub", "tosub"))
+	if count != 1 || len(got) != 4 {
+		t.Fatalf("%d commands, %d answers", count, len(got))
+	}
+	for _, p := range paths("a", "link", "sub", "tosub") {
+		want, err := rfs.Stat(t.Context(), p)
+		if err != nil || got[p] != want {
+			t.Errorf("%s: %+v, one by one %+v, %v", p, got[p], want, err)
+		}
+	}
+	// A link that leads nowhere ends the batch.
+	if got := rfs.statMany(t.Context(), paths("a", "dangling")); got != nil {
+		t.Errorf("a batch with an error returned %d answers", len(got))
+	}
+	// So does any other output than one line per path.
+	for name, res := range map[string]CommandResult{
+		"an error with all lines": {ExitCode: 1, Stdout: []byte("1 81a4\n1 81a4\n")},
+		"a line too few":          {Stdout: []byte("1 81a4\n")},
+		"a line too many":         {Stdout: []byte("1 81a4\n1 81a4\n1 81a4\n")},
+		"no number":               {Stdout: []byte("1 81a4\nx 81a4\n")},
+		"no mode":                 {Stdout: []byte("1 81a4\n1\n")},
+	} {
+		fake := remoteFS{run: func(context.Context, []string, time.Duration, int64) (*CommandResult, error) { return &res, nil }}
+		if got := fake.statMany(t.Context(), []string{"/a", "/b"}); got != nil {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// The links of a directory are looked at in one command, and a link that
+// leads nowhere costs the batch and not the answer.
+func TestGlobOfLinks(t *testing.T) {
+	files := map[string]string{}
+	for i := range 40 {
+		files[fmt.Sprintf("avail/m%02d.load", i)] = "x\n"
+		files[fmt.Sprintf("on/m%02d.load", i)] = fmt.Sprintf("-> ../avail/m%02d.load", i)
+	}
+	for _, c := range []struct {
+		name         string
+		dangling     bool
+		most, answer int
+	}{{"all lead somewhere", false, 5, 40}, {"one does not", true, 50, 40}} {
+		if c.dangling {
+			files["on/m99.load"] = "-> ../avail/none"
+		}
+		root := writeTree(t, files)
+		openWay(t, root)
+		count := 0
+		tree := &remoteTree{fakeTransport: liveTree(t, root, nil), fs: countingFS(t, &count), root: root}
+		got, err := (&collector{t: bulkTree{tree}}).glob(t.Context(), "/on/*.load")
+		if err != nil || len(got) != c.answer || count > c.most {
+			t.Errorf("%s: %d paths with %d commands, %v", c.name, len(got), count, err)
+		}
+	}
+}
+
 func openWay(t *testing.T, root string) {
 	t.Helper()
 	for dir := root; dir != "/" && dir != os.TempDir(); dir = dir[:strings.LastIndexByte(dir, '/')] {
@@ -113,8 +180,20 @@ func TestPrefetchChangesNoAnswer(t *testing.T) {
 	wantUnknown(t, facts, "httpd", "deny list")
 }
 
-// bulkTree adds readMany to a remoteTree.
+// bulkTree adds readMany and statMany to a remoteTree.
 type bulkTree struct{ *remoteTree }
+
+func (b bulkTree) statMany(ctx context.Context, paths []string) map[string]FileInfo {
+	below := make([]string, len(paths))
+	for i, p := range paths {
+		below[i] = b.root + p
+	}
+	out := map[string]FileInfo{}
+	for p, fi := range b.fs.statMany(ctx, below) {
+		out[strings.TrimPrefix(p, b.root)] = fi
+	}
+	return out
+}
 
 func (b bulkTree) readMany(ctx context.Context, paths []string, max int64) map[string][]byte {
 	below := make([]string, len(paths))
