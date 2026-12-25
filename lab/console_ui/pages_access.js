@@ -215,6 +215,7 @@ const STOP = [
   { name: "stop-bar", open: HALTED, path: "/" },
   { name: "stop-bar-viewer", open: "size=41&as=l.costa&stopped=1", path: "/findings" },
   { name: "stop-bar-long", open: SLOW, steps: async (tab, base) => { await stopAll(tab, base, "The storage of the second data centre answers slowly since the update of last night, and three databases have lost their connection to it. Please ask the storage team first, telephone 4711, before you go on here"); await tab.goto(`${base}/machines`); } },
+  { name: "stop-check-refused", open: HALTED, status: 409, steps: async (tab, base) => { await machine("web-01")(tab, base); await submit(tab, "form[action$='/check'] button"); } },
   { name: "stop-scan-refused", open: HALTED, status: 400, path: "/scans/new", steps: (tab) => submit(tab, main("Start the scan")) },
 ];
 

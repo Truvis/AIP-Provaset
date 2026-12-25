@@ -271,8 +271,18 @@ func TestStopAndHostKeys(t *testing.T) {
 	go func() { _, err := v.hostKeys.Fetch(bg, operator, a.ID); person <- err }()
 	<-slow.began
 	gate.Close(core.Stop{Since: v.now(), By: operator.Actor(), Reason: "storage alarm"})
-	no(t, <-round)
-	wantError(t, <-person, core.CodeConflict, "Everything is stopped")
+	soon := func(ch chan error) error {
+		t.Helper()
+		select {
+		case err := <-ch:
+			return err
+		case <-time.After(10 * time.Second):
+			t.Fatal("a fetch goes on after the stop")
+			return nil
+		}
+	}
+	no(t, soon(round))
+	wantError(t, soon(person), core.CodeConflict, "Everything is stopped")
 	entries := len(v.audit())
 	_, err := v.hostKeys.Fetch(bg, operator, b.ID)
 	wantError(t, err, core.CodeConflict, "Everything is stopped")

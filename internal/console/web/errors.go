@@ -93,7 +93,7 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 		SeeOther(w, r, to)
 		return
 	}
-	page := ErrorPage{Status: status, Code: e.Code, Message: e.Message}
+	page := ErrorPage{Status: status, Code: e.Code, Message: e.Message, Stopped: errors.Is(e, core.ErrStopped)}
 	if r.Method == http.MethodGet && (e.Code == core.CodeInternal || e.Code == core.CodeUnavailable || e.Code == core.CodeTooMany) {
 		page.Again = r.URL.RequestURI()
 	}
@@ -252,6 +252,8 @@ func errorTitle(p ErrorPage) string {
 		return "There is no page at this address."
 	case p.Limit != "":
 		return "This takes too long."
+	case p.Stopped:
+		return "Everything is stopped."
 	case p.Need != "" && p.Place != "":
 		return "Your role cannot open " + p.Place + "."
 	}

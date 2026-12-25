@@ -72,7 +72,7 @@ func TestStopPages(t *testing.T) {
 	v.as("j.hale")
 	v.post("/scans", url.Values{"what": {"names"}, "names": {"web-01"}}).has(t, 400, "The scan was not started.", "by j.hale: storage <b>alarm</b>. Nothing is scanned before an operator lifts that.")
 	v.post("/discovery", find).has(t, 409, "Nothing is scanned before an operator lifts that.")
-	v.post("/machines/"+machineOf("web-01")+"/check", nil).has(t, 409, "Nothing is scanned before an operator lifts that.")
+	v.post("/machines/"+machineOf("web-01")+"/check", nil).has(t, 409, "This was not started.", "Nothing is scanned before an operator lifts that.").hasNot(t, "If it happens again")
 	v.post("/stop", url.Values{"reason": {"again"}}).has(t, 200, "Everything was stopped before.", "storage <b>alarm</b>")
 
 	// The end: nothing starts by itself, and the page has the button for the rest.

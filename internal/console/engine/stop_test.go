@@ -128,6 +128,9 @@ func TestStopWithoutTheStore(t *testing.T) {
 	if len(began) != 0 {
 		t.Error("a machine that waited was contacted")
 	}
+	if n := ask(b, func(r core.Reader) (map[core.TargetState]int, error) { return r.CountScanTargets(bg, s.ID) }); n[core.TargetQueued] != 2 {
+		t.Errorf("the queue was worked off: %v", n)
+	}
 	for _, m := range ms {
 		if x := b.read(m); !x.LastScanAt.Equal(m.LastScanAt) || x.LastError != "" || x.Access.Level != core.AccessUnknown {
 			t.Errorf("a machine changed: %+v", x)

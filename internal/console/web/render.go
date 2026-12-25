@@ -77,6 +77,9 @@ type ErrorPage struct {
 	// it needs, "" when the refusal is not about a role. Admins is the begin of
 	// the sentence about the people who can give it.
 	Place, Need, Admins string
+	// Stopped is set when a person has stopped everything: there is no fault to
+	// look for.
+	Stopped bool
 	// Limit is set when a page took too long: the time after which the console
 	// stopped. Narrow and Instead lead to the same with less to read.
 	Limit           string
