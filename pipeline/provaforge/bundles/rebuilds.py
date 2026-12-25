@@ -271,7 +271,7 @@ def read_rocky(path: Path, releases: Iterable[str], *, least: int | None = None)
             if not valid_package(name) or isinstance(limits, str) or not limits[1] or limits[0]:
                 data.unusable.add(limits if isinstance(limits, str) else "entry without a name or a fixed version", f"{identifier} {name}")
                 continue
-            assert isinstance(package, dict)
+            assert isinstance(package, dict) and isinstance(name, str)
             entries.append((name, str(package.get("ecosystem", "")).removeprefix("Rocky Linux:"), limits[1], package))
         binary = any(name.endswith(_DEBUG) for name, *_ in entries)
         for name, release, version, package in entries:
