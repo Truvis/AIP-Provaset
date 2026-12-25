@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -122,7 +123,7 @@ func (r remoteFS) readMany(ctx context.Context, paths []string, maxBytes int64) 
 		}
 		return out
 	}
-	resolved := lines(append([]string{"readlink", "-f", "--"}, paths...))
+	resolved := r.realPaths(ctx, paths)
 	if resolved == nil {
 		return nil
 	}
@@ -163,6 +164,28 @@ func (r remoteFS) readMany(ctx context.Context, paths []string, maxBytes int64) 
 		return nil
 	}
 	return splitHeads(res.Stdout, names, read, sizes)
+}
+
+// realPaths follows the links of many paths. The answer has one path for each,
+// also for one whose last part is not there, or is nil.
+//
+// "readlink" of BusyBox takes one path only. Its "realpath" takes many, and
+// takes "--" for one of them. Every path begins with "/", so none is an option.
+func (r remoteFS) realPaths(ctx context.Context, paths []string) []string {
+	for _, command := range [][]string{{"readlink", "-f", "--"}, {"realpath"}} {
+		res, err := r.run(ctx, append(command, paths...), DefaultCommandTimeout, 0)
+		if err != nil || res.ExitCode != 0 {
+			if ctx.Err() != nil {
+				return nil
+			}
+			continue
+		}
+		out := strings.Split(strings.TrimSuffix(string(res.Stdout), "\n"), "\n")
+		if len(out) == len(paths) && !slices.ContainsFunc(out, func(p string) bool { return !strings.HasPrefix(p, "/") }) {
+			return out
+		}
+	}
+	return nil
 }
 
 // optionCount is the number of words in front of the paths, "--" included.

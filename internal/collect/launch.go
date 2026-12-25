@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -454,9 +455,11 @@ func (c *collector) unitLaunches(ctx context.Context, unit string, p program) ([
 			}
 			return nil, fmt.Errorf("the environment file of %s, %s: %w", unit, printable(file, 80), err)
 		}
-		for key, value := range parseEnvironmentFile(string(data)) {
-			env[key] = value
+		vars, sure := parseEnvironment(string(data), 0)
+		if !sure {
+			return nil, fmt.Errorf("the environment file of %s, %s, means something else to different versions of systemd: %w", unit, printable(file, 80), errConfSyntax)
 		}
+		maps.Copy(env, vars)
 	}
 	mine := map[string]string{}
 	for key, value := range env {
@@ -644,7 +647,7 @@ func systemdWords(s string) []string {
 			}
 		case ch == '"' || ch == '\'':
 			quote, started = ch, true
-		case ch == ' ' || ch == '\t':
+		case strings.IndexByte(" \t\n\r", ch) >= 0:
 			if started {
 				out = append(out, cur.String())
 				cur.Reset()
@@ -661,12 +664,14 @@ func systemdWords(s string) []string {
 	return out
 }
 
-// expandCommand puts the environment into a command line. "$NAME" as a word
-// of its own becomes the words of the value, "${NAME}" stays one word.
+// expandCommand puts the environment into a command line, as systemd does it. A
+// word that begins with "$" is the name of a variable up to its end, whatever
+// stands in it, and becomes the words of the value: none when there is no such
+// variable. "${NAME}" stays inside of its word, and "$$" is a plain "$".
 func (c *collector) expandCommand(argv []string, env map[string]string) ([]string, error) {
 	var out []string
 	for _, word := range argv {
-		if name, ok := strings.CutPrefix(word, "$"); ok && isEnvName(name) {
+		if name, ok := strings.CutPrefix(word, "$"); ok && !strings.HasPrefix(name, "{") && !strings.HasPrefix(name, "$") {
 			if err := c.countMade(len(env[name])); err != nil {
 				return nil, err
 			}
@@ -682,9 +687,10 @@ func (c *collector) expandCommand(argv []string, env map[string]string) ([]strin
 	return out, nil
 }
 
-// expandBraces puts variables into a word. "$$" is a plain "$".
+// expandBraces puts variables into a word.
 func (c *collector) expandBraces(word string, env map[string]string) (string, error) {
 	var b strings.Builder
+	last := strings.LastIndexByte(word, '}')
 	for i := 0; i < len(word); i++ {
 		rest := word[i:]
 		if strings.HasPrefix(rest, "$$") {
@@ -692,18 +698,15 @@ func (c *collector) expandBraces(word string, env map[string]string) (string, er
 			i++
 			continue
 		}
-		if strings.HasPrefix(rest, "${") {
-			// A name is short. Without the limit a word of many "${" would be
-			// searched to its end each time.
-			if end := strings.IndexByte(rest[:min(len(rest), 256)], '}'); end > 0 && isEnvName(rest[2:end]) {
-				value := env[rest[2:end]]
-				if err := c.countMade(len(value)); err != nil {
-					return "", err
-				}
-				b.WriteString(value)
-				i += end
-				continue
+		if strings.HasPrefix(rest, "${") && last > i {
+			end := strings.IndexByte(rest, '}')
+			value := env[rest[2:end]] // nothing for a name that no variable has
+			if err := c.countMade(len(value)); err != nil {
+				return "", err
 			}
+			b.WriteString(value)
+			i += end
+			continue
 		}
 		b.WriteByte(word[i])
 	}
@@ -718,25 +721,6 @@ func isEnvName(s string) bool {
 		}
 	}
 	return s != ""
-}
-
-// parseEnvironmentFile reads an EnvironmentFile= file: lines "NAME=value"
-// with shell quotes and no expansion.
-func parseEnvironmentFile(text string) map[string]string {
-	out := map[string]string{}
-	for _, line := range systemdLines(text) {
-		line = strings.TrimPrefix(line, "export ")
-		key, value, ok := strings.Cut(line, "=")
-		if key = strings.TrimSpace(key); !ok || !isEnvName(key) {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		if strings.ContainsAny(value, `"'\`) {
-			value = unquoteEnv(value)
-		}
-		out[key] = value
-	}
-	return out
 }
 
 // unquoteEnv removes the quotes of an environment file. Unlike in a list of

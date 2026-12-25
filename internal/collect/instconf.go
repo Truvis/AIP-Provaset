@@ -458,8 +458,8 @@ func locate(mounts []mountEntry, p string) string {
 // sameView returns why processes may see other files at the given paths than
 // this engine does, "" when they see the same.
 func (d *discovery) sameView(procs []*procEntry, paths []string) string {
-	if len(paths) == 0 {
-		return ""
+	if len(paths) == 0 || len(procs) == 0 {
+		return "" // nothing runs that could see something else
 	}
 	if d.mounts == nil {
 		if d.mounts = parseMounts(string(d.procFile("self", "mountinfo"))); d.mounts == nil {

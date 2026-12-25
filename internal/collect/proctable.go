@@ -378,15 +378,16 @@ func (c *collector) readProcs(ctx context.Context, paths []string, n int64) map[
 	return out
 }
 
-// exeLinkRE matches a line of "stat -c %N": the link and where it leads, each
-// in quotes. A name with a quote or a line break in it is written in another
-// way and does not match.
-var exeLinkRE = regexp.MustCompile(`^'/proc/([0-9]+)/exe'(?: -> '([^']*)')?$`)
+// exeLinkRE matches a line of "stat -c '%n %N'": the name, and then the link and
+// where it leads, each in quotes. A target with a quote or a line break in it is
+// written in another way and does not match. BusyBox prints nothing for %N when
+// the link cannot be read, and the name tells which one that is.
+var exeLinkRE = regexp.MustCompile(`^/proc/([0-9]+)/exe (?:'/proc/[0-9]+/exe'(?: -> '([^']*)')?)?$`)
 
 // exeLinks implements processBulk with one command. Links that cannot be read
 // make the command fail, and it prints the others all the same.
 func (r remoteFS) exeLinks(ctx context.Context) (map[int]string, error) {
-	argv := []string{"find", "-H", "/proc", "-mindepth", "2", "-maxdepth", "2", "-name", "exe", "-exec", "stat", "-c", "%N", "--", "{}", "+"}
+	argv := []string{"find", "-H", "/proc", "-mindepth", "2", "-maxdepth", "2", "-name", "exe", "-exec", "stat", "-c", "%n %N", "--", "{}", "+"}
 	res, err := r.run(ctx, argv, DefaultCommandTimeout, 0)
 	if err != nil {
 		return nil, err
@@ -401,7 +402,7 @@ func (r remoteFS) exeLinks(ctx context.Context) (map[int]string, error) {
 		if m == nil {
 			// The rest of a name with a line break says nothing. The process
 			// itself is read on its own.
-			if m := regexp.MustCompile(`^["']/proc/([0-9]+)/exe["'] -> `).FindStringSubmatch(line); m != nil {
+			if m := regexp.MustCompile(`^/proc/([0-9]+)/exe ["']`).FindStringSubmatch(line); m != nil {
 				pid, _ := strconv.Atoi(m[1])
 				odd = append(odd, pid)
 			}

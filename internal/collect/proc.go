@@ -60,15 +60,17 @@ func (c *collector) collectProc(ctx context.Context, r model.FactRequest) error 
 		want = want[:commLen]
 	}
 	running := c.procs.names[want]
-	if !running && !c.procs.complete {
-		c.unknown(unknownPath, "the process list is incomplete for this account (process 1 is not visible), so a missing name proves nothing")
-		return nil
-	}
 	if d := c.discoverProcesses(ctx); !running {
 		reason := ""
+		if !c.procs.complete {
+			reason = "the process list is incomplete for this account (process 1 is not visible), so a missing name proves nothing"
+		}
 		switch {
 		case d.table != nil:
-			running, reason = d.runs(r.Name)
+			var why string
+			if running, why = d.runs(r.Name); reason == "" {
+				reason = why
+			}
 		case !isNotExist(d.tableErr):
 			reason = d.tableWhy
 		}

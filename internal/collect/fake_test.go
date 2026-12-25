@@ -29,6 +29,7 @@ type fakeCmd struct {
 // tree, plus an overlay for runtime files such as /proc/sys. A command that
 // was not recorded does not exist on the target.
 type fakeTransport struct {
+	dir string // the tree, when liveTree made it
 	*rootfsTransport
 	kind    string
 	id      string
@@ -155,6 +156,7 @@ func liveTree(t *testing.T, dir string, cmds map[string]fakeCmd) *fakeTransport 
 	}
 	return &fakeTransport{
 		rootfsTransport: openTree(t, dir),
+		dir:             dir,
 		kind:            model.TransportSSH,
 		id:              "host1",
 		live:            true,

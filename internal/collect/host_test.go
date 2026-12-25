@@ -66,13 +66,18 @@ func withProcs(files map[string]string, procs ...fakeProc) map[string]string {
 		if room == 0 {
 			room = 4000
 		}
-		out[dir+"stat"] = fmt.Sprintf("%d (%s) S %d %d %d 0 -1 %d 0 0 0 0 0 0 0 0 20 0 1 0 %d 100 100 0 1 1 1 1 1 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 1 1 1 %d %d %d %d 0\n",
-			p.pid, p.comm, p.ppid, p.pid, p.pid, flags, p.start*clockTicks, 1000, 1100, 1100, 1000+room)
+		first, last := int64(1000), 1000+room
+		if p.hidden {
+			first, last = 0, 0 // the kernel does not tell others where they are
+		}
+		out[dir+"stat"] = fmt.Sprintf("%d (%s) S %d %d %d 0 -1 %d 0 0 0 0 0 0 0 0 20 0 1 0 %d 10493952 369 18446744073709551615 1 1 1 0 0 0 0 1073745920 402745863 1 0 0 17 0 0 0 0 0 0 1 1 1 %d %d %d %d 0\n",
+			p.pid, p.comm, p.ppid, p.pid, p.pid, flags, p.start*clockTicks, first, first, first, last)
 		line := ""
 		for _, a := range p.argv {
 			line += a + "\x00"
 		}
 		out[dir+"cmdline"] = line
+		out[dir+"comm"] = p.comm + "\n"
 		if !p.hidden && p.exe != "" {
 			out[dir+"exe"] = "-> " + p.exe
 		}

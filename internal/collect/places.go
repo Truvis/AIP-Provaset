@@ -45,6 +45,23 @@ type place struct {
 	ownFiles string   // why the program sees other files than everybody else
 	ownTmp   bool     // it has a /tmp of its own
 	raw      string   // as in sdCommand
+
+	script *shRunner   // the run of a script that starts it, with the ways it
+	ways   map[int]int // went there
+}
+
+// insteadOf reports whether a script starts one of two places or the other, and
+// never both in one run.
+func (p *place) insteadOf(o *place) bool {
+	if p.script == nil || p.script != o.script {
+		return false
+	}
+	for condition, way := range p.ways {
+		if other, ok := o.ways[condition]; ok && other != way {
+			return true
+		}
+	}
+	return false
 }
 
 // manager is a program that starts the places of one kind.
@@ -67,6 +84,10 @@ type discovery struct {
 	places []place
 	// gaps are reasons why there may be more places than the list has.
 	gaps []string
+	// only are those that concern one program.
+	only map[string][]string
+	// dumps are the answers of sshd -T by its command line.
+	dumps map[string]map[string][]string
 
 	real     map[string]string // path of a program -> the file it leads to, "" when there is none
 	heads    map[string]string // the first bytes of a program file
@@ -117,7 +138,7 @@ func (c *collector) discoverProcesses(ctx context.Context) *discovery {
 		c.found.ctx = ctx
 		return c.found
 	}
-	d := &discovery{c: c, ctx: ctx, real: map[string]string{}, heads: map[string]string{}, asked: map[string]bool{},
+	d := &discovery{c: c, ctx: ctx, only: map[string][]string{}, dumps: map[string]map[string][]string{}, real: map[string]string{}, heads: map[string]string{}, asked: map[string]bool{},
 		builds: map[string]*nginxBuild{}, buildErr: map[string]error{}, inside: map[int]bool{}, sized: map[int64]bool{}, begins: map[string]string{}, procFiles: map[string][]byte{}}
 	c.found = d
 	if c.live {
@@ -520,7 +541,7 @@ func (d *discovery) openrcService(base place, name, level string, conf *openrcFi
 	}
 	if err == nil {
 		// What the script starts while it is read is none of the service.
-		sh.commands = nil
+		sh.commands, sh.seen = nil, map[string]int{}
 		for _, step := range []string{"start_pre", "start"} {
 			body := "if " + step + "; then :; else return 1; fi"
 			if sh.funcs[step] == nil {
@@ -568,6 +589,7 @@ func (d *discovery) shellPlaces(base place, sh *shRunner, text string) []place {
 		p := base
 		p.argv, p.why, p.text = nil, "", ""
 		p.files = slices.Clone(base.files)
+		p.script, p.ways = sh, c.ways
 		p.env = map[string]string{}
 		for name, v := range base.env {
 			p.env[name] = v
@@ -933,11 +955,26 @@ func (d *discovery) bootScripts() error {
 	}
 	// Start scripts of Webmin and Usermin. The service calls one of them, and
 	// a second installation has its own.
-	files, err := d.c.glob(d.ctx, "/etc/*/miniserv.conf")
-	if err != nil {
+	entries, err := d.c.readDir(d.ctx, "/etc")
+	if err != nil && !isNotExist(err) {
 		return err
 	}
-	for _, conf := range files {
+	var confs []string
+	for _, e := range entries {
+		if e.IsDir || e.IsSymlink {
+			confs = append(confs, "/etc/"+e.Name+"/miniserv.conf")
+		}
+	}
+	d.c.look(d.ctx, confs)
+	for _, conf := range confs {
+		have, _, err := d.c.exists(d.ctx, conf)
+		if err != nil { // this says nothing about any other program
+			d.only["miniserv"] = append(d.only["miniserv"], "whether "+path.Dir(conf)+" is a Webmin is not known: "+cause(err))
+			continue
+		}
+		if !have {
+			continue
+		}
 		file := path.Dir(conf) + "/start"
 		base := place{kind: model.StartScript, name: file, dir: "/", files: []string{file},
 			enabledWhy: "it is a start script, and nothing shows whether something calls it"}
@@ -1442,17 +1479,15 @@ func (r remoteFS) resolveMany(ctx context.Context, paths []string) map[string]st
 	for len(paths) > 0 && ctx.Err() == nil {
 		batch := paths[:min(len(paths), bulkSize)]
 		paths = paths[len(batch):]
-		res, err := r.run(ctx, append([]string{"readlink", "-f", "--"}, batch...), DefaultCommandTimeout, 0)
-		if err != nil || res.ExitCode != 0 {
-			continue
-		}
-		lines := strings.Split(strings.TrimSuffix(string(res.Stdout), "\n"), "\n")
-		if len(lines) != len(batch) {
-			continue
-		}
-		for i, p := range batch {
-			if strings.HasPrefix(lines[i], "/") {
-				out[p] = cleanAbs(lines[i])
+		if real := r.realPaths(ctx, batch); real != nil {
+			for i, p := range batch {
+				out[p] = cleanAbs(real[i])
+			}
+		} else if len(batch) > 1 {
+			// One of them leads nowhere.
+			paths = slices.Concat(batch[len(batch)/2:], paths)
+			for p, file := range r.resolveMany(ctx, batch[:len(batch)/2]) {
+				out[p] = file
 			}
 		}
 	}

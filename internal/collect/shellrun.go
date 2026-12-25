@@ -36,6 +36,9 @@ func shKnown(s string) shText { return shText{s, true} }
 type shValue struct {
 	shText
 	exported bool
+	// unset is true for a variable that the script has taken away. "${x-y}"
+	// tells it from an empty one.
+	unset bool
 }
 
 // shTruth is the result of a command.
@@ -70,14 +73,54 @@ type shWorld struct {
 	args   []shText // $1 and so on
 	status shTruth
 	// left is 0 while the script goes on, else 'r' after return, 'x' after
-	// exit and 'b' after break.
+	// exit, 'b' after break and 'c' after continue.
 	left byte
+	// outer holds what the function that runs now has to put back when it
+	// returns: the variables that are local to it. nil outside of functions.
+	outer map[string]*shValue
+	// ways says which way this state went at the conditions that cannot be
+	// decided: condition -> branch. Two commands from two branches of one
+	// condition cannot both be started by one run of the script.
+	ways map[int]int
 }
 
 func (w *shWorld) copy() *shWorld {
 	out := *w
-	out.vars = maps.Clone(w.vars)
+	out.vars, out.outer = maps.Clone(w.vars), maps.Clone(w.outer)
 	return &out
+}
+
+// goes returns the state as it is in one branch of a condition.
+func (w *shWorld) goes(condition, way int) *shWorld {
+	if condition > 0 {
+		w.ways = maps.Clone(w.ways)
+		if w.ways == nil {
+			w.ways = map[int]int{}
+		}
+		w.ways[condition] = way
+	}
+	return w
+}
+
+// common returns the branches that two states have in common.
+func common(a, b map[int]int) map[int]int {
+	out := map[int]int{}
+	for condition, way := range a {
+		if other, ok := b[condition]; ok && other == way {
+			out[condition] = way
+		}
+	}
+	return out
+}
+
+// condition returns a number for a condition that cannot be decided, 0 in a
+// loop: its body runs again, and may go the other way then.
+func (r *shRunner) condition() int {
+	if r.loops > 0 {
+		return 0
+	}
+	r.conditions++
+	return r.conditions
 }
 
 func (w *shWorld) key() string {
@@ -85,7 +128,13 @@ func (w *shWorld) key() string {
 	fmt.Fprint(&b, w.status, w.left, w.args, "\x00")
 	for _, name := range sortedKeys(w.vars) {
 		v := w.vars[name]
-		fmt.Fprint(&b, name, "=", v.known, v.exported, v.text, "\x00")
+		fmt.Fprint(&b, name, "=", v.known, v.exported, v.unset, v.text, "\x00")
+	}
+	for _, name := range sortedKeys(w.outer) {
+		fmt.Fprint(&b, "\x01", name, "=")
+		if v := w.outer[name]; v != nil {
+			fmt.Fprint(&b, *v)
+		}
 	}
 	return b.String()
 }
@@ -94,13 +143,38 @@ func (w *shWorld) set(name string, v shText) {
 	if len(v.text) > maxShellValue {
 		v = shText{}
 	}
-	w.vars[name] = shValue{v, w.vars[name].exported}
+	w.vars[name] = shValue{shText: v, exported: w.vars[name].exported}
+}
+
+// local makes a variable one of the function that runs now.
+func (w *shWorld) local(name string) {
+	if w.outer == nil {
+		return
+	}
+	if _, already := w.outer[name]; already {
+		return
+	}
+	w.outer[name] = nil
+	if v, ok := w.vars[name]; ok {
+		w.outer[name] = &v
+	}
+}
+
+// back leaves a function: its variables get their old values.
+func (w *shWorld) back(args []shText, outer map[string]*shValue) {
+	for name, v := range w.outer {
+		if delete(w.vars, name); v != nil {
+			w.vars[name] = *v
+		}
+	}
+	w.args, w.outer = args, outer
 }
 
 // shCommand is a program that the script starts.
 type shCommand struct {
 	words []shText
 	env   map[string]shText // variables that it gets from the script
+	ways  map[int]int       // as in shWorld
 }
 
 // shRunner follows one script.
@@ -113,21 +187,24 @@ type shRunner struct {
 	openEnv  bool
 	funcs    map[string]*shNode
 	commands []shCommand
-	seen     map[string]bool
-	files    []string // files that the script reads as a part of itself
+	seen     map[string]int // index in commands
+	files    []string       // files that the script reads as a part of itself
 	steps    int
 	calls    int
 	err      error
+
+	conditions int // how many could not be decided
+	loops      int // how many loops around the place that is read now have an unknown number of turns
 }
 
 func (c *collector) newShell(ctx context.Context, name string) *shRunner {
-	return &shRunner{c: c, ctx: ctx, name: name, funcs: map[string]*shNode{}, seen: map[string]bool{}}
+	return &shRunner{c: c, ctx: ctx, name: name, funcs: map[string]*shNode{}, seen: map[string]int{}}
 }
 
 func newWorld(vars map[string]string, args ...string) *shWorld {
 	w := &shWorld{vars: map[string]shValue{}, status: shTrue}
 	for name, value := range vars {
-		w.vars[name] = shValue{shKnown(value), true}
+		w.vars[name] = shValue{shText: shKnown(value), exported: true}
 	}
 	for _, a := range args {
 		w.args = append(w.args, shKnown(a))
@@ -159,13 +236,16 @@ func (r *shRunner) merge(worlds []*shWorld) []*shWorld {
 	if len(worlds) < 2 {
 		return worlds
 	}
-	seen := map[string]bool{}
+	seen := map[string]*shWorld{}
 	out := worlds[:0:0]
 	for _, w := range worlds {
-		if key := w.key(); !seen[key] {
-			seen[key] = true
-			out = append(out, w)
+		key := w.key()
+		if first := seen[key]; first != nil {
+			first.ways = common(first.ways, w.ways)
+			continue
 		}
+		seen[key] = w
+		out = append(out, w)
 	}
 	if len(out) > maxShellWorlds {
 		r.fail("the script has more ways to run than this engine follows")
@@ -188,15 +268,16 @@ func (r *shRunner) each(worlds []*shWorld, do func(w *shWorld) []*shWorld) []*sh
 }
 
 // branch splits a state on its status.
-func branch(w *shWorld, yes, no func(w *shWorld) []*shWorld) []*shWorld {
+func (r *shRunner) branch(w *shWorld, yes, no func(w *shWorld) []*shWorld) []*shWorld {
 	switch w.status {
 	case shTrue:
 		return yes(w)
 	case shFalse:
 		return no(w)
 	}
-	other := w.copy()
-	return append(yes(w), no(other)...)
+	other, c := w.copy(), r.condition()
+	w.status, other.status = shTrue, shFalse // from here on it is known in each
+	return append(yes(w.goes(c, 1)), no(other.goes(c, 0))...)
 }
 
 func same(w *shWorld) []*shWorld { return []*shWorld{w} }
@@ -220,10 +301,10 @@ func (r *shRunner) run(n *shNode, w *shWorld) []*shWorld {
 			worlds = r.each(worlds, func(w *shWorld) []*shWorld {
 				do := func(w *shWorld) []*shWorld { return r.run(part, w) }
 				if i > 0 && n.ops[i-1] == "&&" {
-					return branch(w, do, same)
+					return r.branch(w, do, same)
 				}
 				if i > 0 && n.ops[i-1] == "||" {
-					return branch(w, same, do)
+					return r.branch(w, same, do)
 				}
 				return do(w)
 			})
@@ -273,7 +354,7 @@ func (r *shRunner) ifNode(n *shNode, i int, w *shWorld) []*shWorld {
 		return r.run(n.last, w)
 	}
 	return r.each(r.run(n.conds[i], w), func(w *shWorld) []*shWorld {
-		return branch(w,
+		return r.branch(w,
 			func(w *shWorld) []*shWorld { return r.run(n.bodies[i], w) },
 			func(w *shWorld) []*shWorld { return r.ifNode(n, i+1, w) })
 	})
@@ -282,6 +363,13 @@ func (r *shRunner) ifNode(n *shNode, i int, w *shWorld) []*shWorld {
 func (r *shRunner) caseNode(n *shNode, w *shWorld) []*shWorld {
 	value := joined(r.fields(n.word, w, true))
 	var out []*shWorld
+	c := -1
+	condition := func() int {
+		if c < 0 {
+			c = r.condition()
+		}
+		return c
+	}
 	for i, patterns := range n.patterns {
 		matches := shFalse
 		for _, p := range patterns {
@@ -303,12 +391,18 @@ func (r *shRunner) caseNode(n *shNode, w *shWorld) []*shWorld {
 		}
 		switch matches {
 		case shTrue:
+			if len(out) > 0 {
+				w.goes(condition(), i+1)
+			}
 			return r.merge(append(out, r.run(n.bodies[i], w)...))
 		case shUnsure:
-			out = append(out, r.run(n.bodies[i], w.copy())...)
+			out = append(out, r.run(n.bodies[i], w.copy().goes(condition(), i+1))...)
 		}
 	}
 	w.status = shTrue
+	if len(out) > 0 {
+		w.goes(condition(), 0)
+	}
 	return r.merge(append(out, w))
 }
 
@@ -349,9 +443,11 @@ func (r *shRunner) turn(body *shNode, w *shWorld) []*shWorld {
 	for name := range names {
 		w.set(name, shText{})
 	}
+	r.loops++
 	out := r.run(body, w)
+	r.loops--
 	for _, w := range out {
-		if w.left == 'b' {
+		if w.left == 'b' || w.left == 'c' {
 			w.left = 0
 		}
 		w.status = shUnsure
@@ -381,7 +477,13 @@ func (r *shRunner) forNode(n *shNode, w *shWorld) []*shWorld {
 	for _, item := range items {
 		worlds = r.each(worlds, func(w *shWorld) []*shWorld {
 			w.set(n.name, item)
-			return r.run(n.body, w)
+			out := r.run(n.body, w)
+			for _, w := range out {
+				if w.left == 'c' {
+					w.left = 0
+				}
+			}
+			return out
 		})
 	}
 	for _, w := range worlds {
@@ -420,14 +522,15 @@ var shQuiet = wordSet(":", "true", "echo", "printf", "umask", "ulimit", "trap", 
 func (r *shRunner) simple(n *shNode, w *shWorld) []*shWorld {
 	env := map[string]shText{}
 	unsure := false
+	seen := w // each assignment in front of a command sees those before it
+	if len(n.words) > 0 && len(n.assigns) > 0 {
+		seen = w.copy()
+	}
 	for _, a := range n.assigns {
-		v := joined(r.fields(a.value, w, true))
+		v := joined(r.fields(a.value, seen, true))
+		seen.set(a.name, v)
 		unsure = unsure || slices.ContainsFunc(a.value, func(p shPart) bool { return p.kind == 'c' })
-		if len(n.words) > 0 {
-			env[a.name] = v
-		} else {
-			w.set(a.name, v)
-		}
+		env[a.name] = v
 	}
 	if len(n.words) == 0 {
 		w.status = shTrue
@@ -463,17 +566,26 @@ func (r *shRunner) command(words []shText, env map[string]shText, w *shWorld) []
 			r.fail("functions call each other too often")
 			return []*shWorld{w}
 		}
-		outer := w.args
-		w.args = args
+		outerArgs, outer := w.args, w.outer
+		w.args, w.outer = args, map[string]*shValue{}
+		for name, v := range env {
+			w.local(name)
+			w.vars[name] = shValue{shText: v, exported: true}
+		}
 		out := r.run(body, w)
 		r.calls--
 		for _, w := range out {
-			w.args = outer
+			w.back(outerArgs, maps.Clone(outer))
 			if w.left == 'r' {
 				w.left = 0
 			}
 		}
 		return out
+	}
+	if name == "." || name == "source" || name == "eval" {
+		for v, value := range env {
+			w.vars[v] = shValue{shText: value, exported: true}
+		}
 	}
 	result := func(t shTruth) []*shWorld {
 		w.status = t
@@ -503,13 +615,20 @@ func (r *shRunner) command(words []shText, env map[string]shText, w *shWorld) []
 		}
 		return []*shWorld{w}
 	case "break", "continue":
-		w.left = 'b'
+		if len(args) > 0 && !(args[0].known && args[0].text == "1") {
+			r.fail("the script leaves more than one loop at once")
+		}
+		w.left = name[0]
 		return result(shTrue)
 	case "export", "readonly", "local", "typeset", "declare":
+		own := name != "export" && name != "readonly"
 		for _, a := range args {
 			if !a.known {
 				if at := strings.IndexByte(a.text, '='); at > 0 && isEnvName(a.text[:at]) {
-					w.vars[a.text[:at]] = shValue{shText{}, name == "export"}
+					if own {
+						w.local(a.text[:at])
+					}
+					w.vars[a.text[:at]] = shValue{shText: shText{}, exported: name == "export"}
 					continue
 				}
 				r.fail("the script sets a variable whose name is not known")
@@ -519,11 +638,18 @@ func (r *shRunner) command(words []shText, env map[string]shText, w *shWorld) []
 			if !isEnvName(v) {
 				continue // an option
 			}
-			old := w.vars[v]
-			if sets {
-				old.shText = shKnown(value)
-			} else if _, there := w.vars[v]; !there || name == "local" {
+			if own {
+				w.local(v)
+			}
+			old, there := w.vars[v]
+			switch {
+			case sets:
+				old.shText, old.unset = shKnown(value), false
+			case !there:
+				old.unset = true
 				old.shText = shKnown("")
+			case own && old.text != "":
+				old.shText = shText{} // some shells keep the value here and some do not
 			}
 			old.exported = old.exported || name == "export"
 			w.vars[v] = old
@@ -532,7 +658,7 @@ func (r *shRunner) command(words []shText, env map[string]shText, w *shWorld) []
 	case "unset":
 		for _, a := range args {
 			if a.known && isEnvName(a.text) {
-				w.vars[a.text] = shValue{shKnown(""), false}
+				w.vars[a.text] = shValue{shText: shKnown(""), unset: true}
 			}
 		}
 		return result(shTrue)
@@ -672,7 +798,7 @@ func (r *shRunner) source(args []shText, w *shWorld) []*shWorld {
 func (r *shRunner) record(words []shText, env map[string]shText, w *shWorld) {
 	all := maps.Clone(env)
 	for name, v := range w.vars {
-		if _, own := all[name]; v.exported && !own {
+		if _, own := all[name]; v.exported && !v.unset && !own {
 			all[name] = v.shText
 		}
 	}
@@ -680,10 +806,12 @@ func (r *shRunner) record(words []shText, env map[string]shText, w *shWorld) {
 	for _, name := range sortedKeys(all) {
 		key += "\x00" + name + fmt.Sprint(all[name])
 	}
-	if !r.seen[key] {
-		r.seen[key] = true
-		r.commands = append(r.commands, shCommand{slices.Clone(words), all})
+	if at, ok := r.seen[key]; ok && at < len(r.commands) {
+		r.commands[at].ways = common(r.commands[at].ways, w.ways)
+		return
 	}
+	r.seen[key] = len(r.commands)
+	r.commands = append(r.commands, shCommand{slices.Clone(words), all, maps.Clone(w.ways)})
 }
 
 // joined puts the words of a value into one text.
@@ -701,6 +829,12 @@ func joined(fields []shText) shText {
 // fields expands a word. whole keeps it one word, as in an assignment. A word
 // that is not known has what is known of its beginning as its text.
 func (r *shRunner) fields(word shWord, w *shWorld, whole bool) []shText {
+	return r.expand(word, w, whole, false)
+}
+
+// expand is fields, and splits also what stands in the word itself when it is
+// the default value of a parameter: ${x:-a b} are two words.
+func (r *shRunner) expand(word shWord, w *shWorld, whole, inside bool) []shText {
 	var out []shText
 	cur, started := shKnown(""), false
 	add := func(t shText) {
@@ -716,44 +850,17 @@ func (r *shRunner) fields(word shWord, w *shWorld, whole bool) []shText {
 		}
 		cur, started = shKnown(""), false
 	}
-	for _, p := range word {
-		if p.kind == 'l' {
-			if p.quoted || p.text != "" {
-				add(shKnown(p.text))
-			}
-			if !p.quoted && !whole && shGlob(p.text) {
-				cur.known = false
-			}
-			continue
+	blank := func(ch byte) bool { return strings.IndexByte(" \t\n", ch) >= 0 }
+	split := func(value shText) {
+		if !value.known || r.oddSplit(value.text, w) {
+			add(shText{})
+			return
 		}
-		if p.kind == 'p' && (p.text == "@" || p.text == "*") && p.op == "" && !whole {
-			for i, a := range w.args {
-				if i > 0 {
-					flush()
-				}
-				if p.quoted {
-					add(a)
-					continue
-				}
-				for j, f := range splitText(a) {
-					if j > 0 {
-						flush()
-					}
-					add(f)
-				}
-			}
-			continue
+		if value.text == "" {
+			return
 		}
-		value := r.value(p, w)
-		if p.quoted || whole || !value.known {
-			if value.known && value.text == "" && !p.quoted && !whole {
-				continue
-			}
-			add(value)
-			continue
-		}
-		parts := strings.Fields(value.text)
-		if len(value.text) > 0 && strings.IndexByte(" \t\n", value.text[0]) >= 0 {
+		parts := strings.FieldsFunc(value.text, func(c rune) bool { return c == ' ' || c == '\t' || c == '\n' })
+		if blank(value.text[0]) {
 			flush()
 		}
 		for i, f := range parts {
@@ -762,8 +869,49 @@ func (r *shRunner) fields(word shWord, w *shWorld, whole bool) []shText {
 			}
 			add(shText{f, !shGlob(f)})
 		}
-		if len(parts) > 0 && strings.IndexByte(" \t\n", value.text[len(value.text)-1]) >= 0 {
+		if len(parts) > 0 && blank(value.text[len(value.text)-1]) {
 			flush()
+		}
+	}
+	for _, p := range word {
+		if p.kind == 'l' {
+			switch {
+			case inside && !p.quoted && !whole:
+				split(shKnown(p.text))
+			case p.quoted || p.text != "":
+				add(shKnown(p.text))
+				if !p.quoted && !whole && shGlob(p.text) {
+					cur.known = false
+				}
+			}
+			continue
+		}
+		if p.kind == 'p' && (p.text == "@" || p.text == "*" && !p.quoted) && p.op == "" && !whole {
+			for i, a := range w.args {
+				if i > 0 {
+					flush()
+				}
+				if p.quoted {
+					add(a)
+				} else {
+					split(a)
+				}
+			}
+			continue
+		}
+		value, isDefault := r.value(p, w)
+		switch {
+		case p.quoted || whole:
+			add(value)
+		case isDefault:
+			for i, f := range r.expand(p.arg, w, false, true) {
+				if i > 0 {
+					flush()
+				}
+				add(f)
+			}
+		default:
+			split(value)
 		}
 	}
 	flush()
@@ -771,6 +919,16 @@ func (r *shRunner) fields(word shWord, w *shWorld, whole bool) []shText {
 		return []shText{shKnown("")}
 	}
 	return out
+}
+
+// oddSplit reports whether the script has changed what separates words, and the
+// text has something that this concerns.
+func (r *shRunner) oddSplit(text string, w *shWorld) bool {
+	ifs, ok := w.vars["IFS"]
+	if !ok || ifs.unset || ifs.known && ifs.text == " \t\n" {
+		return false
+	}
+	return !ifs.known || strings.ContainsAny(text, ifs.text+" \t\n")
 }
 
 // shGlob reports whether a word is a pattern that a shell replaces by the names
@@ -783,32 +941,24 @@ func shGlob(s string) bool {
 	return at >= 0 && strings.IndexByte(s[at:], ']') > 1
 }
 
-func splitText(t shText) []shText {
-	if !t.known {
-		return []shText{t}
-	}
-	var out []shText
-	for _, f := range strings.Fields(t.text) {
-		out = append(out, shKnown(f))
-	}
-	return out
-}
-
 // shOutside are variables that a script often has from outside. When it does
 // not set them, their value is not known.
 var shOutside = wordSet("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "LANG", "HOSTNAME", "PWD", "OLDPWD", "UID", "EUID", "PPID", "IFS",
 	"INVOCATION_ID", "NOTIFY_SOCKET", "RC_RUNLEVEL", "RUNLEVEL", "PREVLEVEL", "runlevel", "previous")
 
 // value returns the value of a parameter or of the output of a command.
-func (r *shRunner) value(p shPart, w *shWorld) shText {
+// isDefault is true when it is the word that stands behind the name, as in
+// ${x:-word}.
+func (r *shRunner) value(p shPart, w *shWorld) (v shText, isDefault bool) {
 	if p.kind == 'c' {
-		return r.output(p.text, w)
+		return r.output(p.text, w), false
 	}
-	var v shText
 	set := true
 	switch name := p.text; name {
 	case "@", "*":
-		v = joined(w.args)
+		if v = joined(w.args); r.oddSplit("  ", w) && len(w.args) > 1 {
+			v = shText{}
+		}
 	case "#":
 		v = shKnown(strconv.Itoa(len(w.args)))
 	case "?":
@@ -830,52 +980,53 @@ func (r *shRunner) value(p shPart, w *shWorld) shText {
 			break
 		}
 		if have, ok := w.vars[name]; ok {
-			v = have.shText
-			set = v.text != "" || !v.known // an empty one and an unset one are not told apart
+			v, set = have.shText, !have.unset
 			break
 		}
 		set = false
 		v = shText{"", !r.openEnv && !shOutside[name]}
 	}
-	if p.op == "" {
-		return v
-	}
-	if p.op == "len" {
-		if !v.known {
-			return shText{}
-		}
-		return shKnown(strconv.Itoa(len(v.text)))
-	}
 	arg := func() shText { return joined(r.fields(p.arg, w, true)) }
 	switch p.op {
+	case "", ":?", "?":
+		return v, false
+	case "len":
+		if !v.known {
+			return shText{}, false
+		}
+		return shKnown(strconv.Itoa(len(v.text))), false
 	case ":-", "-", ":=", "=":
 		if !v.known {
-			return shText{}
+			// Without a colon it only matters whether there is one.
+			return shText{}, false
 		}
-		if set && v.text != "" {
-			return v
+		if v.text != "" || set && p.op[0] != ':' {
+			return v, false
 		}
 		v = arg()
-		if strings.HasSuffix(p.op, "=") && isEnvName(p.text) {
-			w.set(p.text, v)
+		if strings.HasSuffix(p.op, "=") {
+			if isEnvName(p.text) {
+				w.set(p.text, v)
+			}
+			return v, false
 		}
-		return v
+		return v, true
 	case ":+", "+":
-		if !v.known {
-			return shText{}
+		switch {
+		case p.op == "+" && set:
+			return arg(), true
+		case !v.known:
+			return shText{}, false
+		case v.text == "":
+			return shKnown(""), false
 		}
-		if v.text == "" {
-			return shKnown("")
-		}
-		return arg()
-	case ":?", "?":
-		return v
+		return arg(), true
 	}
 	re, known := r.pattern(p.arg, w)
 	if !v.known || !known || len(v.text) > 4096 {
-		return shText{}
+		return shText{}, false
 	}
-	return shKnown(cutPattern(v.text, re, p.op))
+	return shKnown(cutPattern(v.text, re, p.op)), false
 }
 
 // cutPattern removes the shortest or longest part at one end that matches.
@@ -911,7 +1062,7 @@ func (r *shRunner) pattern(word shWord, w *shWorld) (*regexp.Regexp, bool) {
 	for _, p := range word {
 		text := p.text
 		if p.kind != 'l' {
-			v := r.value(p, w)
+			v, _ := r.value(p, w)
 			if !v.known {
 				return nil, false
 			}

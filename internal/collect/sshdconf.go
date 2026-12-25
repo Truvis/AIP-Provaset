@@ -21,7 +21,8 @@ var sshdLists = wordSet("ciphers", "macs", "kexalgorithms", "hostkeyalgorithms",
 // sshdSettings returns settings of one sshd: what sshd itself prints for this
 // configuration file and these options where it can be asked, else what the
 // files say, with the defaults that are the same in every release. A setting
-// whose default depends on the release or the build then has an empty list.
+// that is not set and whose default depends on the release or the build is then
+// unknown: an empty list would read as "no cipher at all".
 func (d *discovery) sshdSettings(sp *startPoint, file string, keys []string) (*confAnswer, error) {
 	out := newConfAnswer()
 	p := &sshdParser{c: d.c, conf: map[string]string{}, all: map[string]string{}, some: map[string][]string{}}
@@ -48,7 +49,8 @@ func (d *discovery) sshdSettings(sp *startPoint, file string, keys []string) (*c
 			// sshd reads its command line before the file, and the first
 			// value counts.
 			if line, ok := given[key]; ok {
-				if sshdRepeatable[key] && set {
+				_, byOption := sp.start.last("p")
+				if sshdRepeatable[key] && set && !(key == "port" && byOption) { // with -p the ports of the file do not count
 					out.setUnknown(key, "it is set on the command line and in the file")
 					continue
 				}
@@ -61,9 +63,11 @@ func (d *discovery) sshdSettings(sp *startPoint, file string, keys []string) (*c
 			if !set {
 				value, set = sshdDefaults[key]
 			}
-			if set {
-				out.add(key, model.Setting{Value: value})
+			if !set {
+				out.setUnknown(key, "it is not set, and the default of this build is not known")
+				continue
 			}
+			out.add(key, model.Setting{Value: value})
 		}
 	}
 	for _, key := range keys {
@@ -97,7 +101,7 @@ func (d *discovery) sshdDump(sp *startPoint, file string) map[string][]string {
 		}
 	}
 	argv := []string{"sshd", "-T"}
-	if len(sp.start.options) > 0 || file != "/etc/ssh/sshd_config" {
+	if file != "/etc/ssh/sshd_config" {
 		argv = append(argv, "-f", file)
 	}
 	for _, o := range sp.start.options {
@@ -108,6 +112,11 @@ func (d *discovery) sshdDump(sp *startPoint, file string) map[string][]string {
 			argv = append(argv, "-"+o.name)
 		}
 	}
+	line := strings.Join(argv, "\x00")
+	if out, asked := d.dumps[line]; asked {
+		return out
+	}
+	d.dumps[line] = nil
 	res, err := d.c.run(d.ctx, argv...)
 	if err != nil || res.ExitCode != 0 {
 		return nil
@@ -126,6 +135,7 @@ func (d *discovery) sshdDump(sp *startPoint, file string) map[string][]string {
 	if len(out) == 0 {
 		return nil
 	}
+	d.dumps[line] = out
 	return out
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"path"
 	"regexp"
@@ -101,7 +102,7 @@ func (d *discovery) instancesOf(s *server) ([]*startPoint, []string) {
 			list = append(list, p)
 		}
 	}
-	gaps := slices.Clone(d.gaps)
+	gaps := slices.Concat(d.gaps, d.only[s.Name])
 	if d.tableWhy != "" {
 		gaps = append(gaps, d.tableWhy)
 	}
@@ -454,7 +455,9 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 		return nil
 	}
 	if !is {
-		for _, n := range uniqueStrings(name, path.Base(file)) {
+		// The file goes before the name: /usr/sbin/apachectl of Debian is a link
+		// to apache2ctl, which is another script than the one of the project.
+		for _, n := range uniqueStrings(path.Base(file), name) {
 			start := s.starters[n]
 			if start == nil {
 				continue
@@ -462,7 +465,15 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 			if p.why != "" {
 				return unclear("")
 			}
-			argv, err := start(args, p.env)
+			env := p.env
+			if instance, ok := strings.CutPrefix(name, "apache2ctl-"); ok && env["APACHE_CONFDIR"] == "" {
+				env = maps.Clone(env)
+				if env == nil {
+					env = map[string]string{}
+				}
+				env["APACHE_CONFDIR"] = "/etc/apache2-" + instance
+			}
+			argv, err := start(args, env)
 			if err != nil {
 				return unclear(err.Error())
 			}
@@ -473,7 +484,7 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 				argv[0] = d.firstThere("/usr/lib/postfix/sbin/master", "/usr/libexec/postfix/master", "/usr/lib/postfix/master")
 			}
 			q := *p
-			q.argv = argv
+			q.argv, q.env = argv, env
 			if s.Name == "httpd" && p.envWhy != "" {
 				q.why = p.envWhy
 			}
@@ -522,6 +533,9 @@ func (d *discovery) firstThere(candidates ...string) string {
 func (d *discovery) parsed(s *server, p *place) *startPoint {
 	out := &startPoint{place: *p, args: p.argv[1:]}
 	out.exe = d.program(p.argv[0])
+	if out.exe == "" && strings.HasPrefix(p.argv[0], "/") {
+		return nil // it is not there, so nothing starts it
+	}
 	if out.exe == "" {
 		out.exeWhy = "the program file is not found"
 	}
@@ -625,8 +639,8 @@ func (d *discovery) isProgram(s *server, p *procEntry, files *programFiles) (boo
 		return false, d.hidden(p)
 	}
 	word := firstField(title)
-	if strings.HasPrefix(p.argv0(), "/") {
-		word = p.argv0()
+	if a := p.argv0(); strings.HasPrefix(a, "/") && (!p.titled() || strings.Contains(a, " ") && d.program(a) != "") {
+		word = a // its name has a blank
 	}
 	word = strings.TrimSuffix(word, ":")
 	if s.title != nil && s.title.MatchString(title) || s.child != nil && s.child.MatchString(p.raw) && s.child.String()[0] == '^' && !strings.HasPrefix(s.child.String(), `^\(`) {
@@ -826,6 +840,9 @@ func (d *discovery) join(s *server, list *[]*startPoint, running []*procEntry, p
 					continue
 				}
 			}
+			if s.interpreter == nil && sp.exe != "" && d.runsOther(s, p, sp.exe) {
+				continue // the same options, and another build of the program
+			}
 			switch {
 			case d.sameStart(s, sp, p, args, argsWhy):
 				if match == nil || len(match.procs) > 0 && len(sp.procs) == 0 {
@@ -862,6 +879,12 @@ func (d *discovery) join(s *server, list *[]*startPoint, running []*procEntry, p
 		}
 		*list = append(*list, sp)
 	}
+	// A script that can start one command or another, depending on something
+	// that this engine does not know, has shown which one it is.
+	all := slices.Clone(*list)
+	*list = slices.DeleteFunc(*list, func(sp *startPoint) bool {
+		return len(sp.procs) == 0 && slices.ContainsFunc(all, func(o *startPoint) bool { return len(o.procs) > 0 && sp.insteadOf(&o.place) })
+	})
 	// Whether a place runs is known when every process is accounted for.
 	loose := slices.ContainsFunc(*list, func(sp *startPoint) bool { return sp.process && len(sp.procs) > 0 })
 	for _, sp := range *list {
@@ -945,6 +968,20 @@ func (d *discovery) sameStart(s *server, sp *startPoint, p *procEntry, args []st
 		}
 	}
 	return false
+}
+
+// runsOther reports whether a process runs another program file than the given
+// one. An account that is not told goes by the command line.
+func (d *discovery) runsOther(s *server, p *procEntry, file string) bool {
+	own := p.exe
+	if own == "" {
+		word := p.argv0()
+		if title := titleOf(s, p); title != "" {
+			word = firstField(title)
+		}
+		own = d.program(word)
+	}
+	return own != "" && own != file
 }
 
 // titleFits reports whether the title of a process that hides its arguments

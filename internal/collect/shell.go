@@ -674,7 +674,11 @@ func (p *shParser) part(inQuotes bool) (shWord, error) {
 		}
 		text := p.s[p.pos+1 : end]
 		p.pos = end + 1
-		return shWord{{kind: 'c', text: strings.NewReplacer("\\`", "`", "\\$", "$", "\\\\", "\\").Replace(text), quoted: inQuotes}}, nil
+		plain := []string{"\\`", "`", "\\$", "$", "\\\\", "\\"}
+		if inQuotes {
+			plain = append(plain, "\\\"", "\"")
+		}
+		return shWord{{kind: 'c', text: strings.NewReplacer(plain...).Replace(text), quoted: inQuotes}}, nil
 	case ch == '$':
 		return p.dollar(inQuotes)
 	}
@@ -773,6 +777,9 @@ func (p *shParser) brace(inQuotes bool) (shWord, error) {
 		}
 		p.pos++
 		return shWord{out}, nil
+	}
+	if out.op[0] == '#' || out.op[0] == '%' {
+		inQuotes = false // quotes around the whole do not reach into a pattern
 	}
 	for {
 		if p.pos >= len(p.s) {
