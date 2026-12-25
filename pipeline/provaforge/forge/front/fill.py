@@ -20,9 +20,9 @@ import shlex
 from functools import lru_cache
 from typing import Any
 
-from ...schemas import find_schema_dir
+from ... import schemas
 from .. import contracts, library, templates
-from . import compare, names
+from . import compare, names, pages
 
 MANAGER = {"deb": "dpkg", "rpm": "rpm", "apk": "apk"}
 SWITCHES = ("is_on", "is_off", "is_set", "is_not_set", "is_not_empty")
@@ -42,7 +42,7 @@ def instance_programs() -> tuple[str, ...]:
     """The programs that the fact instances knows."""
     import json
 
-    return tuple(json.loads((find_schema_dir() / "facts.schema.json").read_text(encoding="utf-8"))["$defs"]["program_name"]["enum"])
+    return tuple(json.loads((schemas.find_schema_dir() / "facts.schema.json").read_text(encoding="utf-8"))["$defs"]["program_name"]["enum"])
 
 
 def with_settings(program: str | None) -> bool:
@@ -149,6 +149,17 @@ def _band(everything: list[dict[str, Any]], defaults: list[dict[str, Any]], plat
     return out
 
 
+def _request_problem(slot: str, program: str | None, file: dict[str, Any] | None, key: str) -> None:
+    """Refuses a name that the scanner cannot ask for, before it gets anywhere near an expression."""
+    if file:
+        request: dict[str, Any] = {"fact": file["fact"], "path": file["paths"][0], "format": file["format"]} | ({} if file["fact"] == "kv" else {"keys": [key]})
+        fine = file["fact"] != "kv" or re.fullmatch(r"[^\sA-Z\"\\]{1,200}", key)
+    else:
+        request, fine = {"fact": "instances", "name": program, "keys": [key]}, True
+    if not fine or schemas.schema_errors(schemas.FACT_REQUEST_REF, request):
+        raise _Open(slot, f"{key!r} is no name that the scanner can ask {program or file['fact']} for")  # type: ignore[index]
+
+
 def _opens(check: dict[str, Any], value: str) -> bool:
     try:
         return templates.value_means(check, value) == "true"
@@ -157,9 +168,13 @@ def _opens(check: dict[str, Any], value: str) -> bool:
 
 
 def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], program: str | None, platforms: set[str], lines: list[str], *,
-             everything: list[dict[str, Any]] | None = None, slot: str = "check", closing: bool = False) -> tuple[dict[str, Any], list[str]]:
+             everything: list[dict[str, Any]] | None = None, file: dict[str, Any] | None = None, slot: str = "check", closing: bool = False) -> tuple[dict[str, Any], list[str]]:
     """The slot type "check" from the conditions about one setting. closing: the claims say what closes the flaw, not what opens it."""
     key = names.key_for(program, conditions[0]["setting"])
+    if file and file["fact"] == "kv":
+        key = key.lower()
+    if file or program in instance_programs():
+        _request_problem(slot, program, file, key)
     ops = {names.test({"test": c["test"], "values": c["values"]}) for c in conditions}
     used = [c["id"] for c in conditions]
     if len({op for op, _ in ops}) != 1:
@@ -211,7 +226,7 @@ def _clauses(f: "_Filler", conditions: list[dict[str, Any]], program: str | None
     joined = {(c["group"] or {}).get("joined") for c in conditions}
     checks, used = [], []
     for entries in by_key.values():
-        check, behind = check_of(f.claims, entries, program, f.platforms, f.lines, everything=f.all, slot=slot)
+        check, behind = check_of(f.claims, entries, program, f.platforms, f.lines, everything=f.all, file=f.file, slot=slot)
         checks.append(check)
         used += behind
     if len(checks) == 1:
@@ -321,7 +336,12 @@ def _program(claims: list[dict[str, Any]], *kinds: str) -> tuple[str | None, lis
 
 
 def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]]) -> dict[str, Any]:
-    """Whether the vendor's words cover every machine for every part of the condition, and the claims that say so."""
+    """Whether the vendor's words cover every machine for every part of the condition, and the claims that say so.
+
+    A claim that names safe machines counts, and a condition only when its
+    words make it a needed one: "only if", "requires", "not without". That all
+    machines with a setting are open says nothing about the rest.
+    """
     out: list[str] = []
     for kind, name in needed:
         def about(claim: dict[str, Any], kind: str = kind, name: str = name) -> bool:
@@ -334,7 +354,8 @@ def _complete(claims: list[dict[str, Any]], needed: list[tuple[str, str]]) -> di
             return names.program(claim["about"]["program"]) == name or names.plain(claim["about"]["service"]) is not None
 
         for wanted in ("safe_when", "precondition"):
-            behind = [c["id"] for c in claims if c["kind"] == wanted and c["completeness"] == "complete" and c["basis"] == "quoted" and about(c)]
+            behind = [c["id"] for c in claims if c["kind"] == wanted and c["completeness"] == "complete" and c["basis"] == "quoted" and about(c)
+                      and (wanted == "safe_when" or any(pages.NECESSARY.search(s["quote"]) for s in c["sources"]))]
             if behind:
                 out += behind
                 break
@@ -353,6 +374,7 @@ class _Filler:
         self.slots: list[dict[str, Any]] = []
         self.needed: list[tuple[str, str]] = []
         self.wanted = document["shape"]["chosen"]
+        self.file: dict[str, Any] | None = None
 
     def put(self, slot: str, value: Any, used: list[str], by: str | None = None) -> None:
         self.slots.append({"slot": slot, "value": value, "claims": list(dict.fromkeys(used))[:32], "by": by or (_by(self.all, used) if used else "code")})
@@ -395,7 +417,7 @@ def _one_setting(f: _Filler) -> list[dict[str, Any]]:
 def _server_setting(f: _Filler) -> None:
     conditions = _one_setting(f)
     program = f.server()
-    check, used = check_of(f.claims, conditions, program, f.platforms, f.lines, everything=f.all)
+    check, used = check_of(f.claims, conditions, program, f.platforms, f.lines, everything=f.all, file=f.file)
     f.put("check", check, used)
     f.needed = [("setting", _key(conditions[0]) or "")]
     f.carriers(program)
@@ -404,9 +426,9 @@ def _server_setting(f: _Filler) -> None:
 def _file_setting(f: _Filler) -> None:
     conditions = _one_setting(f)
     program, _ = _program(f.claims, "precondition", "default", "place", "flawed_part", "affected_range")
-    file, used, by = _file(f.claims, program)
-    f.put("file", file, used, by)
-    check, used = check_of(f.claims, conditions, program, f.platforms, f.lines, everything=f.all)
+    f.file, used, by = _file(f.claims, program)
+    f.put("file", f.file, used, by)
+    check, used = check_of(f.claims, conditions, program, f.platforms, f.lines, everything=f.all, file=f.file)
     f.put("check", check, used)
     units = sorted({c["about"]["service"] for c in f.claims if c["kind"] == "precondition" and c["about"]["service"]})
     if units:
@@ -421,10 +443,10 @@ def _reader(f: _Filler) -> str | None:
     except _Open as first:
         program, _ = _program(f.claims, "precondition", "default", "mitigation", "place", "flawed_part", "affected_range")
         try:
-            file, used, by = _file(f.claims, program)
+            f.file, used, by = _file(f.claims, program)
         except _Open:
             raise first from None
-        f.put("file", file, used, by)
+        f.put("file", f.file, used, by)
         return program
 
 
@@ -446,7 +468,7 @@ def _fix_by_setting(f: _Filler) -> None:
     if len({_key(c) for c in closing}) > 1:
         raise _Open("clauses", "The claims name several settings that close the flaw, and none says whether one of them is enough")
     program = _reader(f)
-    check, used = check_of(f.claims, closing, program, f.platforms, f.lines, everything=f.all, slot="clauses", closing=True)
+    check, used = check_of(f.claims, closing, program, f.platforms, f.lines, everything=f.all, file=f.file, slot="clauses", closing=True)
     f.put("clauses", [{"any_of": [check]}], used)
     first = {(c["versions"] or {}).get("from"): c["id"] for c in f.claims if c["kind"] == "fixed_version" and not c["about"]["platform"]}
     first.pop(None, None)

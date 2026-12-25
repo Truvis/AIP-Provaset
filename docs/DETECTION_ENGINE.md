@@ -71,6 +71,8 @@ Everything here belongs to the contract and not to one half. `python -m provafor
 | `proof`, `attacks` | What the lab and the attacks showed, per state and per class |
 | `score` | The decision of the gate |
 | `workorders` | What the scanner lacks, and what each would open |
+| `inputs` | The pages, feeds, rules and programs that a form rests on, for opening it again |
+| `queue` | Every flaw with its state, and a reason for each one without a check |
 | `benchmark` | One run of the benchmark |
 | `shape` | An entry of the catalogue |
 

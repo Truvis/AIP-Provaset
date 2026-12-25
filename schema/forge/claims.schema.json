@@ -649,7 +649,15 @@
             "minimum": 1
           },
           "reader": {
-            "$ref": "common.schema.json#/$defs/reader"
+            "description": "code: the page was searched for text that speaks to a reader, whether a reader noticed it or not.",
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/reader"
+              },
+              {
+                "const": "code"
+              }
+            ]
           },
           "what": {
             "$ref": "common.schema.json#/$defs/line"

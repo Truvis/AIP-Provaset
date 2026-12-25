@@ -24,7 +24,7 @@ BASE_URL = "https://provaset.example/schema/forge/"
 
 # The documents of the chain in the order in which they are made, with the
 # field of the next one that holds the hash of the one before.
-DOCUMENTS = ("claims", "form", "states", "proof", "attacks", "score", "workorders", "benchmark", "reading", "answer", "shape")
+DOCUMENTS = ("claims", "form", "states", "proof", "attacks", "score", "workorders", "benchmark", "reading", "answer", "shape", "inputs", "queue")
 
 MAX_CLAIMS = 60
 
@@ -342,6 +342,20 @@ class ForgeDir:
     @property
     def readings(self) -> Path:
         return self.root / "readings"
+
+    @property
+    def inputs(self) -> Path:
+        return self.root / "inputs.json"
+
+    @property
+    def rows(self) -> Path:
+        """rows.json of the flaw with the second ranges for builds of other releases. Both halves read this one."""
+        return self.root / "rows.json"
+
+    @property
+    def decisions(self) -> Path:
+        """What a person decided about open differences: [{difference, result, about, at}]."""
+        return self.root / "decisions.json"
 
     @property
     def claims(self) -> Path:

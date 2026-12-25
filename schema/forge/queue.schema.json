@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/queue.schema.json",
+  "title": "provaset forge: the queue",
+  "description": "Every flaw that somebody asked for, in the order in which it is worked on, with a reason for each one without a check of its own (F12).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "made_at",
+    "flaws"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "flaws": {
+      "type": "array",
+      "maxItems": 1000000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cve",
+          "state",
+          "reason",
+          "waits_for",
+          "known_exploited",
+          "how_common",
+          "shape",
+          "recipe",
+          "work_orders",
+          "opened_again"
+        ],
+        "properties": {
+          "cve": {
+            "$ref": "common.schema.json#/$defs/cve"
+          },
+          "state": {
+            "enum": [
+              "new",
+              "waits_for_reader",
+              "waits_for_answer",
+              "waits_for_person",
+              "waits_for_proof",
+              "check",
+              "version_only",
+              "no_rows",
+              "refused",
+              "failed"
+            ],
+            "description": "check: a condition stands and the gate took it. version_only: only the rows are used. no_rows: no feed names a version. refused: the gate took nothing."
+          },
+          "reason": {
+            "description": "Why there is no check with a condition, or what comes next. Never empty.",
+            "$ref": "common.schema.json#/$defs/line"
+          },
+          "waits_for": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "enum": [
+                  "reader",
+                  "person",
+                  "lab",
+                  "scanner",
+                  "feed"
+                ]
+              }
+            ]
+          },
+          "known_exploited": {
+            "type": "boolean"
+          },
+          "how_common": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "The weight of the software in the scope file, 0 when nobody gave one."
+          },
+          "shape": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/shape_id"
+              }
+            ]
+          },
+          "recipe": {
+            "type": "boolean",
+            "description": "Whether the lab can build the states of the shape without a virtual machine."
+          },
+          "work_orders": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/work_order_id"
+            },
+            "maxItems": 16
+          },
+          "opened_again": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "weight",
+                "why"
+              ],
+              "properties": {
+                "weight": {
+                  "enum": [
+                    "must",
+                    "look"
+                  ],
+                  "description": "must: something that the check rests on is gone or has another value. look: a page changed and every quote still stands."
+                },
+                "why": {
+                  "$ref": "common.schema.json#/$defs/line"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

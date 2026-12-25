@@ -42,6 +42,11 @@ WHOLE = re.compile(
     r"\b(?:only|all|any|every|each|unless|never|always|none|no other|without|must be|has to be|required|requires|needs)\b"
     r"|\b(?:is|are) (?:not|un)[ -]?(?:affected|vulnerable|exposed|exploitable)\b|\bnot (?:be )?(?:affected|vulnerable|exposed|exploitable)\b", re.IGNORECASE)
 
+# "All servers with it on are vulnerable" says nothing about the others. These words do.
+NECESSARY = re.compile(
+    r"\b(?:only|unless|must|has to be|have to be|required|requires|needs|need to|necessary|prerequisite|except)\b"
+    r"|\bwithout\b[^.]*\bnot\b|\bnot\b[^.]*\bwithout\b", re.IGNORECASE)
+
 
 # --- documents --------------------------------------------------------------------
 
