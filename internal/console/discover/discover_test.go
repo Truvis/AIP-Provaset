@@ -484,3 +484,22 @@ func TestStopOfEverything(t *testing.T) {
 		t.Errorf("after the end: %+v", d)
 	}
 }
+
+// TestStopBeforeTheSearchIsTold: the gate closes some seconds before End when
+// the database is busy. An address that was refused meanwhile was not tried,
+// and nothing says that it did not answer.
+func TestStopBeforeTheSearchIsTold(t *testing.T) {
+	b := newBench(t)
+	b.gate, b.rate = b.dialer.(*core.CheckedDialer).Gate(), 100
+	port, _ := listen(t, "127.77.11.1:0")
+	b.work(t)
+	run, waiting := b.start(t, "127.77.11.0/24", port), b.start(t, "127.77.12.0/24", port)
+	b.wait(t, run.ID, func(d core.Discovery) bool { return d.State == core.DiscoveryRunning && d.Done > 0 })
+	b.gate.Close(core.Stop{Since: time.Now(), By: operator.Actor(), Reason: "storage alarm"})
+	if d := b.wait(t, run.ID, ended); d.State != core.DiscoveryCancelled || d.Done >= 254 {
+		t.Errorf("the search that ran: %+v", d)
+	}
+	if d := b.wait(t, waiting.ID, ended); d.State != core.DiscoveryCancelled || d.Done != 0 {
+		t.Errorf("the search that waited: %+v", d)
+	}
+}
