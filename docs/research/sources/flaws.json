@@ -115,10 +115,10 @@
    "format": "CSAF 2.0, index.txt, changes.csv",
    "size": "1,287 documents",
    "update": "daily",
-   "colour": "green",
+   "colour": "ask first",
    "terms_address": "https://www.ncsc.nl/copyright",
    "terms_sentence": "Creative Commons zero-verklaring (CC0) van toepassing",
-   "duty": "none (CC0)",
+   "duty": "",
    "adds": "Own estimate of chance (\"Kans\") and damage (\"Schade\") per advisory, product lists, one document per vendor release",
    "fetch": "changes.csv, then new files",
    "trap": "Dutch text. The legal note inside each file only limits liability. CC0 stands on the web page: keep a copy of it",
@@ -140,7 +140,8 @@
     }
    },
    "terms_remark": "",
-   "no": 2
+   "no": 2,
+   "second_reading": "Second reading: the CC0 sentence stands on www.ncsc.nl and speaks of \"deze website\". The host of the files, advisories.ncsc.nl, names no licence, and each file carries terms of its own about liability only. In doubt not green"
   },
   {
    "id": "bsiwid",
@@ -442,7 +443,8 @@
     }
    },
    "terms_remark": "",
-   "no": 11
+   "no": 11,
+   "second_reading": "Second reading failed: the site answers a program with 403, robots.txt included. Not used"
   },
   {
    "id": "ncscie",
@@ -3507,7 +3509,8 @@
     }
    },
    "terms_remark": "except otherwise specified ...",
-   "no": 106
+   "no": 106,
+   "second_reading": "Second reading: records taken over from GitHub are CC BY 4.0 and say so in the field license. Read that field per record"
   },
   {
    "id": "bitnami",
@@ -4541,10 +4544,10 @@
    "format": "JSON lines",
    "size": "5,117 CVEs, 2.6 MB",
    "update": "daily",
-   "colour": "green",
+   "colour": "facts only",
    "terms_address": "https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/LICENSE.md",
    "terms_sentence": "MIT License Copyright (c) 2025 ProjectDiscovery, Inc.",
-   "duty": "MIT: keep the notice",
+   "duty": "",
    "adds": "Says that a remote test exists: a good order of work for the outside view",
    "fetch": "one file a day",
    "trap": "Index only: names, no templates (clean room)",
@@ -4565,7 +4568,8 @@
     }
    },
    "terms_remark": "",
-   "no": 139
+   "no": 139,
+   "second_reading": "Second reading: MIT allows it, our own clean room rule does not (PLATFORMS 4.1: collections of other scanners are not used, also where their licence would allow it). Only the fact that a public test exists, with a link"
   },
   {
    "id": "pocgh",

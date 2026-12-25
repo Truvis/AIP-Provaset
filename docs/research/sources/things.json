@@ -4,9 +4,9 @@
  "read_on": "2026-12-25",
  "counts": {
   "opened": 140,
-  "green": 79,
-  "facts only": 33,
-  "ask first": 16,
+  "green": 77,
+  "facts only": 34,
+  "ask first": 17,
   "no": 12
  },
  "entries": [
@@ -281,14 +281,15 @@
    "update": "Several times a day, last commit 2026-12-25",
    "terms_address": "https://raw.githubusercontent.com/macadmins/sofa/HEAD/LICENSE",
    "terms": "Apache License 2.0",
-   "colour": "green",
-   "duty": "Keep licence and notices",
+   "colour": "ask first",
+   "duty": "",
    "new": "Known in appendix A as amber. The project's own licence is clear, the facts come from Apple's public pages",
    "function": "macOS rows and dates",
    "gain": "CVEs per macOS release and \"days since the last update\"",
    "fetch": "One GET a day with an honest user agent",
    "trap": "Use for versions and dates. Apple's words on the flaw stay out",
-   "opened": "2026-12-25"
+   "opened": "2026-12-25",
+   "second_reading": "Second reading: the two papers had two colours. Apache 2.0 covers the project, the feed is made from Apple's pages, whose terms bar commercial use"
   },
   {
    "id": "redhat-lifecycle",
@@ -941,14 +942,15 @@
    "update": "Continuous",
    "terms_address": "https://docs.deps.dev/api/v3/",
    "terms": "\"This generated data is available under a CC-BY 4.0 license\", \"Clients are expressly permitted to cache data served by the API\"",
-   "colour": "green",
-   "duty": "Name the source. The interface itself is under the Google API terms",
+   "colour": "facts only",
+   "duty": "",
    "new": "New. Answers \"which package has a file with this hash\"",
    "function": "Libraries that lie in a folder without a name",
    "gain": "A jar without a manifest gets name and version by its SHA-1 or SHA-256",
    "fetch": "robots.txt of api.deps.dev refuses programs, although the page offers the interface to them: ask first, or use the BigQuery copy. From our release step only, never from the console: a hash tells what a customer runs",
    "trap": "Data taken from the registries keeps the terms of the registry, only the generated part is CC BY",
-   "opened": "2026-12-25"
+   "opened": "2026-12-25",
+   "second_reading": "Second reading: robots.txt of api.deps.dev refuses programs, and the Google API terms, which hold for every call, forbid to \"scrape, build databases, or otherwise create permanent copies\". CC BY 4.0 covers only what deps.dev computes itself"
   },
   {
    "id": "nsrl-rds",
@@ -1568,7 +1570,8 @@
    "gain": "\"This address belongs to a cloud provider, do you own it?\" before a scan from outside",
    "fetch": "One git pull a month",
    "trap": "Some lists copy sources with other terms (top lists of websites): take single lists and check each",
-   "opened": "2026-12-25"
+   "opened": "2026-12-25",
+   "second_reading": "Second reading: the lists of VPN and data centre addresses come from X4BNet and keep its MIT notice"
   },
   {
    "id": "ccadb",
@@ -1888,7 +1891,8 @@
    "gain": "A free list for Macs, with the command that reads each setting",
    "fetch": "Clone at the tag of a macOS version",
    "trap": "Words marked \"Vendor Description content\" belong to Apple: \"no rights are granted hereunder\". The profiles named cis_* carry CIS numbers",
-   "opened": "2026-12-25"
+   "opened": "2026-12-25",
+   "second_reading": "Second reading: texts marked \"Vendor Description content Copyright 2020 Apple Inc.\" are not under the licence. Leave the field for vendor descriptions out"
   },
   {
    "id": "scubagear",
