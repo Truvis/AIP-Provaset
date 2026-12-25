@@ -224,6 +224,22 @@ func walk(t *testing.T, n int) {
 	crawl(t, walked(t, n), n)
 }
 
+// TestWalkWithoutContent opens the pages of a console that was installed a
+// minute ago: no machine, and no content yet. No page may name a version or a
+// day of content that does not exist.
+func TestWalkWithoutContent(t *testing.T) {
+	c := onCopyOf(t, "")
+	crawl(t, c, 0)
+	for path, never := range map[string]string{"/detections": "Content 0", "/detections?q=CVE-2024-9999": "Content 0", "/settings/content": "1970", "/": "Content 0"} {
+		if page := c.page(path).main(); strings.Contains(page, never) || strings.Contains(page, "1 January") {
+			t.Errorf("%s names content that is not there: %s", path, page)
+		}
+	}
+	if page := c.page("/detections?q=CVE-2024-9999").main(); !strings.Contains(page, "There is no content on this console yet.") {
+		t.Errorf("the answer about a flaw without content: %s", page)
+	}
+}
+
 // TestWalkOfHistory opens the pages on a database with months behind it, which
 // TestPageTimes of the store has filled: the trend, the closed findings and the
 // lists with more than one page.
