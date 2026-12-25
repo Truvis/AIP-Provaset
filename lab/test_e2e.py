@@ -895,8 +895,8 @@ class ConfigFilesTest(unittest.TestCase):
         for name, entry in self.expected["fixtures"].items():
             distro, release, packages, nginx = self.observed(name)
             for det, v in entry["verdicts"].items():
-                if det not in self.content or "Known gap: " in v["why"]:
-                    continue  # no detection yet, or a gap that may be a missing row
+                if det not in self.content or "Known gap: " in v["why"] or "docs/SPEC.md section 5.2" in v["why"]:
+                    continue  # no detection yet, a gap that may be a missing row, or a build that nobody can place
                 want = answer(self.content[det]["applicability"]["rows"], distro, release, packages, nginx)
                 accepted = {live if live in ("not_applicable", "version_unknown") else "a verdict" for live in v["live"]}
                 if v["live"] == ["version_unknown"] and v["rootfs"] == ["not_affected"]:

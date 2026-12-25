@@ -294,9 +294,9 @@ shared:
 
   alpine-321-openssh: &alpine-321-openssh
     CVE-2024-6387:
-      live: not_affected
-      rootfs: not_affected
-      why: 9.9_p2-r0 is above the Alpine 3.21 fix 9.8_p1-r0
+      live: version_unknown
+      rootfs: version_unknown
+      why: 9.9_p2-r0 is above the Alpine 3.21 fix 9.8_p1-r0 and is of another upstream version; without version rows of the release nobody says that the build is from it (docs/SPEC.md section 5.2, point 3), and no other release has the same fix
     CVE-2023-4911: *musl-no-glibc
     CVE-2025-26465: *alpine-no-row-26465
     CVE-2023-48795:
