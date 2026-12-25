@@ -161,7 +161,7 @@ situations:
     note: "Ends after two time limits in a row, 35 s in all. No second try before the next plan"
     stage: "3"
     fault: stall
-    test: {at: U, name: [internal/collect.TestMachineThatGoesSilent, internal/collect.TestTimeLimitsInARow, internal/console/engine.TestLostHasItsOwnWords], open: "3"}
+    test: {at: U, name: [internal/collect.TestMachineThatGoesSilent, internal/collect.TestTimeLimitsInARow, internal/console/engine.TestLostHasItsOwnWords, internal/console/engine.TestSilentMachineInTheConsole], open: "3"}
     from: "care N8"
   - id: net-09
     name: "Slow line"
@@ -2797,6 +2797,16 @@ situations:
     stage: "18"
     test: {at: U, open: "18"}
     from: "care P14"
+  - id: people-15
+    name: "Somebody switches a machine off or cancels while it waits or answers late"
+    seen_by: "The machine as it is when its turn comes, and the end of the scan"
+    does: stops
+    how: "A machine that is switched off is not contacted any more. A connection that a scan has opened ends with it, also before the login"
+    says: "The machine was switched off before its turn"
+    you_can: "Switch it on, then scan the rest"
+    today: "yes"
+    test: {at: U, name: [internal/console/engine.TestSwitchedOffInTheQueue, internal/console/engine.TestCancelBeforeTheLogin]}
+    from: "attack on version 1"
 
   # Load that many devices share
   - id: share-01
