@@ -200,7 +200,7 @@ All 17 were reproduced again before the fix, those of the rows with the same fee
 | 6 | high | Scripts named `start`, `service` or `startup.sh` were dropped (`internal/collect/places.go`) | Fixed. The file decides whether a name is the command of the system. | `d654d5d` | TestStartPlacesThatWereMissed |
 | 7 | high | An old file time or a new worker hid a changed configuration (`internal/collect/instconf.go`) | Fixed. The time of the last change in the kernel counts too, and only systemd tells about a reload. So the settings are unknown after `nginx -s reload` until the next start. A second way to see a reload was looked for and not found. | `2903019` | TestInstancesThatChanged |
 | 8 | high | A listening sshd under another name was missed as root (`internal/collect/instances.go`) | Fixed. | `2903019` | TestInstancesOfSystemd |
-| 9 | high | Scripts that cannot be followed left no doubt (`places.go`) | Fixed. Most of them are followed now (`2020798`), and the rest is an instance that is not understood when its text names the program. Of 47 scripts that did start nginx, one is still missed: the command comes out of `base64 -d` and nothing names the program. | `2020798`, `d654d5d` | TestShellOfScripts, TestStartPlacesThatWereMissed |
+| 9 | high | Scripts that cannot be followed left no doubt (`places.go`) | Fixed. Most of them are followed now (`2020798`), and the rest is an instance that is not understood when its text names the program. Of 41 scripts that did start nginx, one is still missed: the command comes out of `base64 -d` and nothing names the program. | `2020798`, `d654d5d` | TestShellOfScripts, TestStartPlacesThatWereMissed |
 | 10 | medium | Cron directories, cron scripts without a first line, waiting timers (`places.go`, `systemd.go`) | Fixed. | `d654d5d` | TestStartPlacesThatWereMissed |
 | 11 | medium | Supervisors with a file of their own, and an inetd that was not told (`places.go`) | Fixed. The files are searched for names and still not followed. | `d654d5d` | TestStartPlacesThatWereMissed, TestInetdThatWasNotTold |
 | 12 | medium | "Affected" for vendor packages without a word about the vendor (`origin.go`, `internal/rows`) | Fixed. The six CVEs of the official nginx image are `version_unknown` with the version of the fix in Debian. "Affected" that stands has a note. | `37b721f` | TestCounterexamples, TestRowsAboutOtherPackages |
@@ -227,6 +227,14 @@ Measured with the feeds of the attack:
 - The newest 20 builds of 148 packages of Debian on a host of Debian 13: 4,159 pairs of build and CVE went from not affected to unknown, in 403 of 2,945 builds. The tracker calls them fixed, if the build was on Debian's line. Most are from experimental, and 20 pairs concern backports.
 - Ubuntu's own builds on 22.04 and 24.04: no wrong "not affected" before and after, five answers more unknown per release, all for one entry of the feed whose version is a date.
 - A detection about nginx, sshd, Apache or Tomcat now asks what runs on hosts with a fixed package too. That takes about half a second on the machine itself. Through `docker exec` it is 250 commands, 37 seconds on a machine that was busy with other work.
+
+## Engine: found while the fixes were checked
+
+- The lab run showed that nginx 1.24.0 of Alpine 3.19 became unknown without version rows, for a flaw that every release has fixed in 1.22.1. `2213c73` believes a fixed version that two releases share, for a build that nothing speaks against.
+- The first version of the rule for packages that an older release left behind (finding 4) took a version of testing that Debian 12 had built for itself (`2.4.68-1~deb12u1`) for one of Debian 12. The sweep over real builds showed it (`8ce07aa`).
+- The word "named" in a Python script is no name server (`75fce7e`).
+- 145 single changes to `internal/origin/lineage.go` and 32 to `internal/eval/running.go` were tried. The tests did not notice 31 and 7 of them. Tests were added for the ones that change an answer (`3b314f9`, `2213c73`, `4a854ea`), and the rest was not tried again.
+- After the fixes: all Go tests, the race detector for the changed packages, all pipeline tests, the lint of the content, and the lab with 466 checks of detections and 677 of rows and settings. One fixture of the lab failed because the disk was full and passed alone. With the race detector TestMatchesRunTimeCost took 16 of its 10 seconds on a busy machine and passed without it.
 
 ## Engine: expectations that changed
 
