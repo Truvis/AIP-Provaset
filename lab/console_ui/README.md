@@ -9,7 +9,7 @@ node lab/console_ui/run.js                              every page, 1440, 1024 a
     --shots DIR                                         keep a picture of each view
     --diff                                              print where a page differs from its page of the design
     --form                                              compare tags and classes, not the words
-    --js off                                            without JavaScript
+    --js off                                            without JavaScript, and then without axe-core
     --no-axe                                            without axe-core
     --jobs 2                                            tabs at the same time, 3 without it
 node lab/console_ui/behave.js [name ...]                what the pages do: forms, panel, keys, sessions, no JavaScript
@@ -21,6 +21,7 @@ Both end with status 1 when something is wrong and 2 when they could not run.
 | --- | --- |
 | `pages.js` | Every page and state that is opened, with its page of the design. **Add yours here** |
 | `pages_work.js`, `behave_work.js` | The same for the pages about the work on findings: fixes, exceptions, closed findings, saved filters, search, detections, review |
+| `pages_access.js`, `behave_access.js` | The same for machines, "Add a machine", import, access, host keys, SSH keys, discovery, scans and schedules |
 | `checks.js` | What is checked on each: width, cut text, contrast, size of targets, ids, banned words, links that change something, the mark for sample data, errors in the console (a violation of the Content Security Policy is one), requests to other hosts, axe-core |
 | `compare.js` | Turns the `main` of two pages into outlines and compares them. It counts how much of the design is there, in any order. `--diff` prints the lines in their order |
 | `behave.js` | One function per behaviour |

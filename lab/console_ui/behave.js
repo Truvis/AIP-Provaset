@@ -7,6 +7,7 @@ const { listen } = require("./checks.js");
 const { finding, submit, fill, reportFixed, LONG } = require("./pages.js");
 const work = require("./behave_work.js");
 const office = require("./behave_office.js");
+const access = require("./behave_access.js");
 
 const wait = (tab, ms) => tab.waitForTimeout(ms);
 const main = (tab) => tab.locator("main").innerText();
@@ -218,7 +219,7 @@ const plain = {
   const server = await startConsole();
   const browser = await playwright().chromium.launch();
   let bad = 0, n = 0;
-  for (const [set, js] of [[{ ...tests, ...work.tests, ...office.tests }, true], [{ ...plain, ...work.plain, ...office.plain }, false]]) for (const [name, run] of Object.entries(set)) {
+  for (const [set, js] of [[{ ...tests, ...work.tests, ...office.tests, ...access.tests }, true], [{ ...plain, ...work.plain, ...office.plain, ...access.plain }, false]]) for (const [name, run] of Object.entries(set)) {
     if (wanted.length && !wanted.some((w) => name.includes(w))) continue;
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: js, permissions: ["clipboard-read", "clipboard-write"] });
     const tab = await context.newPage(), log = listen(tab, server.base);
