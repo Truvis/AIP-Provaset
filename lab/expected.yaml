@@ -541,7 +541,7 @@ shared:
   trusty: &trusty
     <<: *no-ssh-cups-sudo
     CVE-2021-3156: {live: version_unknown, rootfs: version_unknown, why: "the base image has sudo, and no row covers Ubuntu 14.04"}
-    CVE-2023-4911: {live: not_applicable, rootfs: not_applicable, why: "the C library of Ubuntu 14.04 is built from eglibc, and no package from glibc is installed"}
+    CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: "the C library of Ubuntu 14.04 is built from eglibc, and Ubuntu says that the code is not in it"}
     CVE-2021-23017: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, its version is in the affected upstream range, and no row covers Ubuntu 14.04"}
     CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "a package built from nginx is installed, and no row covers Ubuntu 14.04"}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
@@ -636,9 +636,9 @@ shared:
 
   glibc-ubuntu-14: &glibc-ubuntu-14
     CVE-2023-4911:
-      live: not_applicable
-      rootfs: not_applicable
-      why: libc6 of Ubuntu 14.04 is built from the source package eglibc, which no row names
+      live: not_affected
+      rootfs: not_affected
+      why: libc6 of Ubuntu 14.04 is built from the source package eglibc, and Ubuntu says that the code is not in it
 
   glibc-ubuntu-18: &glibc-ubuntu-18
     CVE-2023-4911:

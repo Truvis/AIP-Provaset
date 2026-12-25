@@ -140,7 +140,7 @@ products:
   glibc:
     label: GNU C Library
     group: base-system
-    packages: [glibc]
+    packages: [glibc, eglibc, libc6]
     subsystems:
       dynamic-loader: ld.so, which starts programs
   grub:
