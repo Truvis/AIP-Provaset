@@ -73,14 +73,13 @@ const steps = {
     const p = await signedIn(person, state, "m.okafor");
     // PDFs go only to addresses in named domains.
     await p.go("/settings/notifications");
-    await p.fill({ domains: "example.com" }).catch(async () => { throw new Error("no field for the domains: " + await p.tab.locator("main [name]").evaluateAll((l) => l.map((e) => e.name).join(" "))); });
-    await p.tab.locator("main form:has([name=domains]) button[type=submit]").click();
-    await p.tab.waitForLoadState();
+    await p.fill({ dom: "example.com" });
+    await p.click("main form:has(#dom) button[type=submit]");
     await p.go("/reports/new?type=executive&when=plan");
     await p.tab.check("main input[name=when][value=plan]");
     await p.fill({ pname: "Management, every Monday" });
     await p.tab.selectOption("#every", "week");
-    for (const box of await p.tab.locator("main form input[type=checkbox]").all()) if (/^(to|send|dest)/.test(await box.getAttribute("name") || "") && await box.isVisible()) await box.check();
+    await p.tab.selectOption("#dest", { label: "Mail to operations" }).catch(async () => p.tab.selectOption("#dest", (await p.tab.locator("#dest option").evaluateAll((l) => l.map((o) => [o.value, o.textContent]))).find(([, text]) => text.includes("Mail to operations"))[0]));
     await p.view("report-plan-form");
     await p.click(".form-end .btn-main");
     ok((await p.text()).includes("The report Management, every Monday is planned."), "it is planned", (await p.text()).slice(0, 300));
@@ -89,11 +88,12 @@ const steps = {
     await p.press("Run it now");
     await until("the mail with the report", 180, () => lab.mails.length > mails);
     await until("the message to the chat", 60, () => lab.hooks.slice(hooks).some((h) => h.body.includes("report.ready")));
-    const mail = lab.mails.at(-1).text;
+    const mail = lab.mails.at(-1).text.replace(/=\?utf-8\?q\?(.*?)\?=\s*/gi, (_, q) => decodeURIComponent(q.replace(/_/g, " ").replace(/%/g, "%25").replace(/=(..)/g, "%$1")));
     fs.writeFileSync(lab.file("report-mail.txt"), mail);
-    ok(/^Subject: .*Management/m.test(mail) || /Subject: .*report/i.test(mail), "the mail names the report", mail.slice(0, 400));
+    ok(/^Subject: .*(?:Management|Vulnerability summary)/m.test(mail), "the mail names the report", mail.slice(0, 400));
     await p.go(state.plan); await p.shot("planned-report", { full: true });
-    ok(/Delivered/.test(await p.text()), "the page says that it was delivered", (await p.text()).slice(0, 900));
+    await p.click("main tbody a.main");
+    ok(/Mail to operations[\s\S]*Delivered/.test(await p.text("#sent")), "the page of the report says that it was delivered", await p.text("#sent"));
     await p.go("/reports/plans"); await p.view("report-plans");
     void MAIL; void NAME;
   },

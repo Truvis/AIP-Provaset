@@ -3,6 +3,7 @@
 "use strict";
 const crypto = require("crypto"), fs = require("fs"), path = require("path");
 const { inPage } = require("../console_ui/checks.js");
+const { DROPPED, sleep } = require("./lab.js");
 
 const SIZES = { wide: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 
@@ -77,14 +78,22 @@ class Person {
   /* Opens an address, or clicks what leads to one, and looks at the page. */
   async go(to, options) {
     for (let i = 0; ; i++) { // Chromium drops a request when a container changes the network
-      try { this.answer = await this.tab.goto(this.base + to, { waitUntil: "load" }); break; } catch (e) { if (i === 3 || !/ERR_NETWORK|ERR_ABORTED|interrupted/.test(e.message)) throw e; }
+      try { this.answer = await this.tab.goto(this.base + to, { waitUntil: "load" }); break; } catch (e) { if (i === 8 || !DROPPED.test(e.message)) throw e; await sleep(400); }
     }
     return this.look(options);
   }
   async click(selector, options) {
     const what = this.tab.locator(selector).locator("visible=true").first();
-    const [answer] = await Promise.all([this.tab.waitForNavigation({ waitUntil: "load" }), what.click()]);
-    this.answer = answer;
+    await what.waitFor();
+    try {
+      [this.answer] = await Promise.all([this.tab.waitForNavigation({ waitUntil: "load" }), what.click()]);
+    } catch (e) {
+      // Another container has changed the network of this machine, and Chromium
+      // dropped the request. A person would press "Reload".
+      if (!DROPPED.test(e.message)) throw e;
+      await sleep(400);
+      this.answer = await this.tab.reload({ waitUntil: "load" });
+    }
     return this.look(options);
   }
   press(text, options) { return this.click(`main button:has-text("${text}"), main input[type=submit][value="${text}"]`, options); }
