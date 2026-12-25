@@ -339,10 +339,14 @@ func endsNotice(soon []Exception, now time.Time) Notice {
 	return n
 }
 
-// Plural is a number with its word.
+// Plural is a number with its word: "1 finding", "3,772 findings".
 func Plural(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
 	}
-	return strconv.Itoa(n) + " " + many
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s + " " + many
 }

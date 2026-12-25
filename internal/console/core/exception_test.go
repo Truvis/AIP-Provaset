@@ -110,3 +110,11 @@ func TestUncoverMovesTheTarget(t *testing.T) {
 		t.Error("the date of a person moved")
 	}
 }
+
+func TestPlural(t *testing.T) {
+	for n, want := range map[int]string{0: "0 days", 1: "1 day", 999: "999 days", 3772: "3,772 days", 1234567: "1,234,567 days", -300: "-300 days", -3000: "-3,000 days"} {
+		if got := Plural(n, "day", "days"); got != want {
+			t.Errorf("%d is %q, want %q", n, got, want)
+		}
+	}
+}
