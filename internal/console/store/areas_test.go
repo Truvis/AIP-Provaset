@@ -683,6 +683,11 @@ func TestSchedules(t *testing.T) {
 	if !busy() || due(now) != 0 {
 		t.Error("the schedule must be busy and not due")
 	}
+	origin := func() core.ScanOrigin {
+		return get(t, s, func(r core.Reader) (core.ScanOrigin, error) { return r.ScanOrigin(ctx, scan.ID) })
+	}
+	same(t, "who started the scan", origin(), core.ScanOrigin{Trigger: core.TriggerSchedule, By: anna, Schedule: "Nightly"})
+	wantCode(t, s.View(ctx, func(r core.Reader) error { _, err := r.ScanOrigin(ctx, core.NewID()); return err }), core.CodeNotFound)
 	update(t, s, func(tx core.Tx) error {
 		scan.State = core.ScanCompleted
 		return errors.Join(tx.UpdateScan(ctx, scan), tx.SetScheduleRun(ctx, x.ID, now.Add(time.Hour), now.Add(25*time.Hour), ""))

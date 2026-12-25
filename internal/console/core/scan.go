@@ -116,6 +116,14 @@ type Scan struct {
 	HasReport bool `json:"has_report"`
 }
 
+// ScanOrigin says who or what started a scan.
+type ScanOrigin struct {
+	Trigger ScanTrigger `json:"trigger"`
+	By      Actor       `json:"by"`
+	// Schedule is the name of the schedule, when it still exists.
+	Schedule string `json:"schedule,omitempty"`
+}
+
 // ScanTarget is one machine in a scan.
 type ScanTarget struct {
 	ScanID string `json:"scan_id"`
@@ -396,6 +404,7 @@ type Scans interface {
 // ScanReader reads scans.
 type ScanReader interface {
 	Scan(ctx context.Context, id string) (Scan, error)
+	ScanOrigin(ctx context.Context, id string) (ScanOrigin, error)
 	// Scans lists the newest first.
 	Scans(ctx context.Context, f ScanFilter, page Page) (List[Scan], error)
 	// CountScans is the length of that list, ScanNeighbours are the scans beside

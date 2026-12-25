@@ -5238,6 +5238,10 @@ components:
           type: array
           items:
             type: string
+        last_scan:
+          anyOf:
+            - $ref: '#/components/schemas/ScanOrigin'
+            - type: "null"
         running:
           anyOf:
             - $ref: '#/components/schemas/RunningCheck'
@@ -5284,6 +5288,10 @@ components:
           type: integer
         by:
           $ref: '#/components/schemas/Actor'
+        scan_of:
+          anyOf:
+            - $ref: '#/components/schemas/ScanOrigin'
+            - type: "null"
         before:
           anyOf:
             - $ref: '#/components/schemas/FindingSnapshot'
@@ -6946,6 +6954,22 @@ components:
           items:
             $ref: '#/components/schemas/Scan'
         next:
+          type: string
+    ScanOrigin:
+      type: object
+      required:
+        - trigger
+        - by
+      properties:
+        trigger:
+          type: string
+          enum:
+            - manual
+            - schedule
+            - api
+        by:
+          $ref: '#/components/schemas/Actor'
+        schedule:
           type: string
     ScanProgress:
       type: object

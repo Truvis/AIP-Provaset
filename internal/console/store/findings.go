@@ -1942,7 +1942,15 @@ func scanEvent(row scanner) (e core.FindingEvent, err error) {
 }
 
 func (t *tx) FindingEvents(ctx context.Context, findingID string, page core.Page) (core.List[core.FindingEvent], error) {
-	p := paged[core.FindingEvent]{columns: eventColumns, from: eventFrom, name: "seq", keys: []string{"e.seq"}, desc: true, scan: scanEvent}
+	p := paged[core.FindingEvent]{columns: eventColumns + ", " + originColumns, from: eventFrom + " LEFT JOIN schedules sch ON sch.id = es.schedule_id", name: "seq", keys: []string{"e.seq"}, desc: true,
+		scan: func(row scanner) (core.FindingEvent, error) {
+			var of core.ScanOrigin
+			e, err := scanEvent(followed{row, []any{&of.Trigger, fromJSON{&of.By}, &of.Schedule}})
+			if e.ScanID != "" {
+				e.ScanOf = &of
+			}
+			return e, err
+		}}
 	p.where.add("e.finding = (SELECT seq FROM findings WHERE id = ?)", findingID)
 	return p.page(ctx, t, page)
 }

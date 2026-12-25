@@ -357,6 +357,8 @@ type FindingEvent struct {
 	ScanID         string `json:"scan_id,omitempty"`
 	ContentVersion int64  `json:"content_version,omitempty"`
 	By             Actor  `json:"by,omitzero"`
+	// ScanOf says who or what started the scan. Only Findings.History has it.
+	ScanOf *ScanOrigin `json:"scan_of,omitempty"`
 	// Before is nil for the first event of a finding.
 	Before *FindingSnapshot `json:"before,omitempty"`
 	After  FindingSnapshot  `json:"after"`
@@ -569,6 +571,9 @@ type FindingDetail struct {
 	// package of the version row, for the command that updates them. Empty
 	// when it is not known.
 	Installed []string `json:"installed,omitempty"`
+	// LastScan says who or what started the scan Finding.LastScanID, nil when
+	// it is not known.
+	LastScan *ScanOrigin `json:"last_scan,omitempty"`
 	// Running is set while a scan of the machine waits or runs.
 	Running *RunningCheck `json:"running,omitempty"`
 }

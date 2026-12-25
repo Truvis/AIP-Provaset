@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -227,6 +228,22 @@ func TestAMessageBehindAnotherOne(t *testing.T) {
 			t.Errorf("%q: %+v", want, row)
 		}
 	}
+}
+
+// A history names the scan by its schedule, or by who asked for it.
+func TestAScanHasAName(t *testing.T) {
+	anna := core.Actor{Kind: core.KindUser, Name: "anna"}
+	for want, of := range map[string]*core.ScanOrigin{
+		"Scan": nil, "Every night": {Trigger: core.TriggerSchedule, By: anna, Schedule: "Every night"}, "Scan of a schedule": {Trigger: core.TriggerSchedule},
+		"Scan by anna": {Trigger: core.TriggerManual, By: anna},
+	} {
+		if got := scanOfText(of); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	v := visit(t, demo.Options{}, "j.hale")
+	m := regexp.MustCompile(`href="(/findings/[a-z2-7]{26})[?"]`).FindStringSubmatch(v.get("/findings?group=none").Body)
+	v.get(m[1]).has(t, 200, "Checked, no changeNightly scan")
 }
 
 func TestTitlesKeepTheDotsOfACut(t *testing.T) {

@@ -639,6 +639,21 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	return nil
 }
 
+// scanOfText names a scan in a history: by its schedule, or by who asked.
+func scanOfText(of *core.ScanOrigin) string {
+	switch {
+	case of == nil:
+		return "Scan"
+	case of.Schedule != "":
+		return core.Visible(of.Schedule, 80)
+	case of.Trigger == core.TriggerSchedule:
+		return "Scan of a schedule"
+	case of.By.Name != "":
+		return "Scan by " + core.Visible(of.By.Name, 60)
+	}
+	return "Scan"
+}
+
 // contentBefore is the content of the last scan that saw a closed finding, ""
 // when that scan is too long ago to look for.
 func (s *Server) contentBefore(ctx context.Context, r *Request, f core.Finding) (string, error) {
@@ -659,9 +674,9 @@ func (s *Server) contentBefore(ctx context.Context, r *Request, f core.Finding) 
 func historyOf(now time.Time, page *findingPage, events []core.FindingEvent, first bool) []historyRow {
 	f := page.Finding
 	var out []historyRow
-	scan := func(row *historyRow, id string) {
+	scan := func(row *historyRow, id string, of *core.ScanOrigin) {
 		if row.By = "The console"; id != "" {
-			row.By, row.Href = "Scan", "/scans/"+id
+			row.By, row.Href = scanOfText(of), "/scans/"+id
 		}
 	}
 	checked := page.Machine.LastGoodScanAt
@@ -674,14 +689,14 @@ func historyOf(now time.Time, page *findingPage, events []core.FindingEvent, fir
 		}
 		if checked.After(newest) {
 			row := historyRow{At: checked, What: "Checked, no change"}
-			scan(&row, f.LastScanID)
+			scan(&row, f.LastScanID, page.LastScan)
 			out = append(out, row)
 		}
 	}
 	for _, e := range events {
 		row := historyRow{At: e.At, Cause: map[core.Cause]string{core.CauseMachine: "Machine", core.CauseContent: "Content", core.CauseAccess: "Access", core.CausePerson: "Person", core.CauseMode: "Scan mode"}[e.Cause]}
 		if e.By.IsZero() || e.By.Kind == core.KindSystem {
-			scan(&row, e.ScanID)
+			scan(&row, e.ScanID, e.ScanOf)
 			if e.ScanID == "" && e.Cause != core.CausePerson {
 				row.By = "A scan" // it is no longer stored
 			}

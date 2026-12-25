@@ -730,6 +730,7 @@ type Scans interface {
 
 type ScanReader interface {
 	Scan(ctx context.Context, id string) (Scan, error)
+	ScanOrigin(ctx context.Context, id string) (ScanOrigin, error)
 	Scans(ctx context.Context, f ScanFilter, page Page) (List[Scan], error)
 	CountScans(ctx context.Context, f ScanFilter) (int, error)
 	ScanNeighbours(ctx context.Context, id string, f ScanFilter) (Neighbours, error)

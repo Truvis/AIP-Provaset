@@ -209,6 +209,11 @@ func TestLifeCycleThroughTheStore(t *testing.T) {
 	if e := events[2]; e.Before == nil || e.Before.InstalledVersion != "1.0" || e.After.InstalledVersion != "1.5" || e.ScanID == "" || e.ContentVersion != 42 || e.FindingID != f.ID {
 		t.Errorf("the event of the fix: %+v", e)
 	}
+	for _, x := range events {
+		if (x.ScanOf == nil) != (x.ScanID == "") || x.ScanOf != nil && (x.ScanOf.Trigger != core.TriggerManual || x.ScanOf.By != anna || x.ScanOf.Schedule != "") {
+			t.Errorf("who started the scan of %s: %+v", x.Kind, x.ScanOf)
+		}
+	}
 	detail := get(t, s, func(r core.Reader) (*model.Finding, error) { return r.FindingResult(ctx, f.ID) })
 	if detail.Verdict != model.VerdictExposed || len(detail.Evidence) != 1 || detail.Evidence[0].Value != "120" {
 		t.Errorf("the scanner's result: %+v", detail)

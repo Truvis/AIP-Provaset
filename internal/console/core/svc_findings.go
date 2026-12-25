@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -174,6 +175,15 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 				return d, err
 			}
 			d.Exception = &x
+		}
+		if d.Finding.LastScanID != "" {
+			of, err := r.ScanOrigin(ctx, d.Finding.LastScanID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return d, err
+			}
+			if err == nil {
+				d.LastScan = &of
+			}
 		}
 		if d.Finding.State == FindingOpen && (d.Finding.Fix.Kind == FixUpdate || d.Finding.Fix.Kind == FixSubscription) {
 			d.Installed, err = r.InstalledPackages(ctx, d.Finding.Fix, d.Finding.Machine.ID)
