@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/origin"
 )
 
 // Loaded is one bundle of the index with the copy that is used for it.
@@ -27,8 +28,9 @@ type Loaded struct {
 // Data is the feed data of one content set. It is read-only.
 type Data struct {
 	loaded    []Loaded
-	tables    []*table        // rows files, the more specific release first
-	meta      map[string]meta // by CVE year
+	tables    []*table            // rows files, the more specific release first
+	byDistro  map[string][]*table // the same, the older release first
+	meta      map[string]meta     // by CVE year
 	kev       map[ID]KEV
 	platforms []model.PlatformSupport
 	// known lists, per source package, every CVE that some release has an
@@ -49,10 +51,11 @@ type table struct {
 	nameless int
 }
 
-// New puts the files of one content set together and takes out what the
-// index revokes. The files must not be used in another Data afterwards.
+// New puts the files of one content set together and takes out the ids and the
+// single rows that the index withdraws. A revoked detection takes nothing out:
+// the rows speak again in its place. The files must not be used in another Data afterwards.
 func New(loaded []Loaded, idx *model.Index) *Data {
-	d := &Data{loaded: loaded, meta: map[string]meta{}, known: map[string][]ID{}}
+	d := &Data{loaded: loaded, meta: map[string]meta{}, known: map[string][]ID{}, byDistro: map[string][]*table{}}
 	if idx != nil {
 		d.platforms = idx.Platforms
 	}
@@ -86,6 +89,12 @@ func New(loaded []Loaded, idx *model.Index) *Data {
 			-cmp.Compare(len(a.File.Entry.Release), len(b.File.Entry.Release)),
 			strings.Compare(a.File.Entry.Release, b.File.Entry.Release))
 	})
+	for _, t := range d.tables {
+		d.byDistro[t.File.Entry.Distro] = append(d.byDistro[t.File.Entry.Distro], t)
+	}
+	for _, list := range d.byDistro {
+		sortReleases(list)
+	}
 	d.index()
 	return d
 }
@@ -98,8 +107,8 @@ type rowKey struct {
 // revoke removes the ids and the single rows that the index takes back.
 func (d *Data) revoke(idx *model.Index) {
 	ids := map[ID]bool{}
-	for _, s := range idx.Revoked {
-		if id, ok := ParseCVE(s); ok {
+	for _, w := range idx.Withdrawn {
+		if id, ok := ParseCVE(w.ID); ok {
 			ids[id] = true
 		}
 	}
@@ -153,7 +162,7 @@ func (d *Data) revoke(idx *model.Index) {
 func (d *Data) index() {
 	parts := map[string][][]ID{}
 	for _, t := range d.tables {
-		if t.File.packageKind != model.PackageSource {
+		if t.File.packageKind != model.PackageSource || origin.Developing(t.File.Entry.Release) {
 			continue
 		}
 		for name, lines := range t.File.packages {

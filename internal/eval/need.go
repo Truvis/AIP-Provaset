@@ -22,7 +22,7 @@ func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRe
 	if det == nil || facts == nil {
 		return nil
 	}
-	decision, err := decideApplicability(det, facts, opts.comparator())
+	decision, err := decideApplicability(det, facts, opts)
 	if err != nil {
 		return nil
 	}

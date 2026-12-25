@@ -24,7 +24,7 @@ import zlib
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import schemas, taxonomy
+from . import config, schemas, taxonomy
 from .release import DEV_KEY_PREFIX, check_index, is_reviewed
 from .signing import INDEX_FILE, SIGNATURE_FILE, SigningKey, signature_document, verify_signature
 from .taxonomy import CATALOGUE_REF, Checked, Detection
@@ -121,6 +121,8 @@ def count_feeds(directory: Path, words: taxonomy.Taxonomy) -> dict[str, Any]:
     manifest = Path(directory) / "manifest.json"
     try:
         listed = [entry for entry in parse_json(manifest.read_bytes())["bundles"] if entry["kind"] == "rows"]
+        # Nobody runs the line that a distribution develops on. It is there to judge packages, and no platform.
+        listed = [entry for entry in listed if config.DEVELOPMENT.get(entry["distro"]) != entry["release"]]
         listed.sort(key=lambda entry: _natural(f"{entry['distro']}-{entry['release']}"))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise PipelineError(f"{manifest} is not the manifest of row bundles: {type(exc).__name__}: {exc}") from None
@@ -194,8 +196,8 @@ def _released(checked: Checked, index: dict[str, Any]) -> list[dict[str, Any]]:
             problems.append(f"{listed['id']} is in the index, and content/{taxonomy.WITHDRAWN_FILE} takes it back")
         else:
             out.append(entry_of(detection, RELEASED))
-    unexplained = sorted(set(index["revoked"]) - {entry["id"] for entry in checked.withdrawn if entry["takes_back"] == "id"})
-    problems += [f"{name} is revoked in the index, and content/{taxonomy.WITHDRAWN_FILE} gives no reason (takes_back: id)" for name in unexplained]
+    unexplained = sorted(set(index["revoked"]) - gone)
+    problems += [f"{name} is revoked in the index, and content/{taxonomy.WITHDRAWN_FILE} gives no reason" for name in unexplained]
     if problems:
         raise PipelineError("the index does not fit the content directory:\n  " + "\n  ".join(problems))
     return out

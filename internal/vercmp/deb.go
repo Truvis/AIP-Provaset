@@ -2,7 +2,6 @@ package vercmp
 
 import (
 	"errors"
-	"regexp"
 	"strings"
 )
 
@@ -154,13 +153,3 @@ func nonDigitPrefix(s string) int {
 	}
 	return i
 }
-
-// backport matches the end of a version from the backports archive of Debian,
-// for example 254.16-1~bpo12+1.
-var backport = regexp.MustCompile(`~bpo[0-9]+\+`)
-
-// Backport reports whether a Debian version comes from the backports archive.
-// Such a package is newer than the release and gets its fixes on a schedule of
-// its own. It sorts above the fixed version of the release whether it has the
-// fix or not, so no row of the release says anything about it.
-func Backport(version string) bool { return backport.MatchString(version) }

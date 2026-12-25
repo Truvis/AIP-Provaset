@@ -9,6 +9,7 @@ import (
 
 	"provaset/internal/kernels"
 	"provaset/internal/model"
+	"provaset/internal/origin"
 	"provaset/internal/vercmp"
 )
 
@@ -29,6 +30,7 @@ type HostResult struct {
 	affected   map[ID][]*hit
 	undecided  map[ID][]*hit // the feed names the package and gives no answer
 	clean      map[ID]bool
+	open       map[ID]bool // of a kernel in NotChecked: neither affected nor clean
 	withoutRow map[ID]bool // no statement here, an affected row elsewhere
 	// answered holds the lines that were compared in full, by source package.
 	answered map[string][]*packageLine
@@ -43,6 +45,9 @@ type hit struct {
 	g    *group
 	bin  binary // the build with the lowest version
 	note string
+	// doubt is true for a statement that the feed does make, about builds of
+	// its release, when this build is none of them.
+	doubt bool
 	// evidence is shared by all findings of the package.
 	evidence []model.FactValue
 }
@@ -51,10 +56,21 @@ type hit struct {
 type binary struct {
 	name    string
 	version string // the version rows are compared with
-	fact    model.PkgFact
+	// backport is the version as it is installed, when version is the one that
+	// a package from backports was made of.
+	backport string
+	fact     model.PkgFact
 	// noEpoch is true for the source version of an rpm that is known without
 	// its epoch. The name of a source rpm does not have it.
 	noEpoch bool
+}
+
+// installed is the version for a reader.
+func (b *binary) installed() string {
+	if b.backport != "" {
+		return b.backport
+	}
+	return b.version
 }
 
 // theRunningKernel stands in NotChecked for a kernel that runs and belongs to no
@@ -90,7 +106,7 @@ var moduleBuild = regexp.MustCompile(`\.module[+_]`)
 // facts must hold os and pkg, or list them as unknown. The kernel fact is
 // used when it is there.
 func (d *Data) Host(facts *model.Facts) *HostResult {
-	r := &HostResult{affected: map[ID][]*hit{}, undecided: map[ID][]*hit{}, clean: map[ID]bool{}, withoutRow: map[ID]bool{}, answered: map[string][]*packageLine{}}
+	r := &HostResult{affected: map[ID][]*hit{}, undecided: map[ID][]*hit{}, clean: map[ID]bool{}, open: map[ID]bool{}, withoutRow: map[ID]bool{}, answered: map[string][]*packageLine{}}
 	os := facts.OS
 	if os == nil || facts.Pkg == nil {
 		what := "the distribution"
@@ -107,9 +123,12 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 	if caveat := kernels.Caveat(facts); caveat != "" {
 		r.Incomplete = append(r.Incomplete, caveat)
 	}
+	others := d.tablesOf(os.ID)
 	if len(tables) == 0 {
 		r.Incomplete = append(r.Incomplete, "there is no row data for "+platform(os)+": only single detections were checked")
-		return r
+		if len(others) == 0 {
+			return r
+		}
 	}
 	for _, t := range tables {
 		e := t.File.Entry
@@ -121,20 +140,22 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 			r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d line(s) of %s could not be read and do not name their package", t.nameless, e.Path))
 		}
 	}
-	if !d.Complete(os) {
+	if len(tables) > 0 && !d.Complete(os) {
 		r.Incomplete = append(r.Incomplete, "the feed was not read in full for "+platform(os)+": a CVE without a row may still affect the host")
 	}
 
-	h := host{r: r, d: d, facts: facts, tables: tables}
+	h := host{r: r, d: d, facts: facts, tables: tables, eco: others[0].File.ecosystem, worlds: map[string]*world{}, origins: map[seen]origin.Origin{}}
 	list := h.list()
 	for _, p := range list {
-		if !p.binary {
+		if !p.binary && len(tables) > 0 {
 			r.Packages++
 		}
 		h.decide(p)
 	}
-	for _, p := range list {
-		h.count(d.known[p.name], p)
+	if len(tables) > 0 {
+		for _, p := range list {
+			h.count(d.known[p.name], p)
+		}
 	}
 	for id := range r.withoutRow {
 		if len(r.affected[id]) > 0 || len(r.undecided[id]) > 0 || r.clean[id] {
@@ -159,7 +180,11 @@ type host struct {
 	r      *HostResult
 	d      *Data
 	facts  *model.Facts
-	tables []*table
+	tables []*table // of the release of the host
+	eco    model.Ecosystem
+
+	worlds  map[string]*world
+	origins map[seen]origin.Origin
 }
 
 // relevant reports whether any feed says something about a package. A
@@ -189,10 +214,13 @@ func (h *host) notChecked(name, why string) {
 // one release have one package manager. They could differ in package_kind,
 // so both names of a package are looked at when a file needs them.
 func (h *host) list() []*installed {
-	eco := h.tables[0].File.ecosystem
+	eco := h.eco
 	kinds := map[model.PackageKind]bool{}
 	for _, t := range h.tables {
 		kinds[t.File.packageKind] = true
+	}
+	if len(kinds) == 0 {
+		kinds[model.PackageSource] = true // builds of another release only
 	}
 	byKey := map[string]*installed{}
 	add := func(name, module string, b binary, kernel, isBinary bool) {
@@ -218,8 +246,6 @@ func (h *host) list() []*installed {
 		switch {
 		case eco == model.EcosystemRPM && module == "" && moduleBuild.MatchString(fact.Version):
 			why = "it is a module build and its module stream is not known: each stream has its own fixed versions"
-		case eco == model.EcosystemDeb && vercmp.Backport(fact.Version):
-			why = "version " + fact.Version + " comes from backports, which the feed of the release does not cover"
 		}
 		if why != "" {
 			if (h.relevant(source) || h.relevant(name)) && (!kernels.IsSource(eco, source) || kernels.IsImage(eco, name)) {
@@ -318,20 +344,14 @@ func (h *host) runningKernel(list []*installed) []*installed {
 	return out
 }
 
-// linesFor returns the lines that hold for a package, the most specific
-// release first.
-//
-// The rows of a minor release are left out for a package that was built for a
-// later one. A host that calls itself 9.4 can have it when it was updated in
-// part. The build of 9.4 with a fix sorts below every build of 9.5, also below
-// those without the fix, so it would prove nothing. The rows of the major
-// release name the highest build with the fix.
-func (h *host) linesFor(p *installed) (lines []*packageLine, files []*table) {
-	for _, t := range h.tables {
-		if r := t.File.Entry.Release; t.File.ecosystem == model.EcosystemRPM &&
-			slices.ContainsFunc(p.binaries, func(b binary) bool { return vercmp.LaterMinor(r, b.version) }) {
-			continue
-		}
+// linesFor returns the lines about a package in the files of a release, the most
+// specific one first. release is a VERSION_ID.
+func (h *host) linesFor(p *installed, release string) (lines []*packageLine, files []*table) {
+	tables := h.tables
+	if release != h.facts.OS.VersionID {
+		tables = h.d.tablesFor(&model.OSFact{ID: h.facts.OS.ID, VersionID: release})
+	}
+	for _, t := range tables {
 		for _, line := range t.File.packages[lineKey(p.name, p.binary)] {
 			if line.module == p.module {
 				lines, files = append(lines, line), append(files, t)
@@ -347,9 +367,10 @@ func (h *host) skipped(name string) bool {
 	return slices.ContainsFunc(h.tables, func(t *table) bool { _, bad := t.skipped[name]; return bad })
 }
 
-// hasBinaryLine reports whether a file has a line about a binary package.
+// hasBinaryLine reports whether a file of any release has a line about a binary
+// package.
 func (h *host) hasBinaryLine(name string) bool {
-	return slices.ContainsFunc(h.tables, func(t *table) bool { return len(t.File.packages[lineKey(name, true)]) > 0 })
+	return slices.ContainsFunc(h.d.tablesOf(h.facts.OS.ID), func(t *table) bool { return len(t.File.packages[lineKey(name, true)]) > 0 })
 }
 
 // nameInFiles notes a binary package whose line was not usable. The line of
@@ -368,18 +389,27 @@ func (h *host) decide(p *installed) {
 			h.notChecked(p.name, "its line in "+t.File.Entry.Path+" was not usable: "+why)
 		}
 	}
-	lines, files := h.linesFor(p)
-	if len(lines) == 0 {
+	all := h.parts(p)
+	if len(all) == 1 && len(all[0].lines) == 0 {
 		// A feed that says nothing about a program knows no flaw in it. That
 		// cannot be true of a kernel.
-		if p.kernel && !h.skipped(p.name) {
+		if p.kernel && !h.skipped(p.name) && len(h.tables) > 0 {
 			for _, b := range p.binaries {
 				h.notChecked(b.name, "the feed of the release has no rows for the kernel "+p.name)
 			}
 		}
 		return
 	}
-	c, err := compare(files[0].File.ecosystem.Scheme(), p.binaries)
+	for _, p := range all {
+		if len(p.lines) > 0 {
+			h.decidePart(p)
+		}
+	}
+}
+
+func (h *host) decidePart(p part) {
+	lines, files := p.lines, p.files
+	c, err := compare(h.eco.Scheme(), p.binaries)
 	if err != nil {
 		h.notChecked(p.name, err.Error())
 		return
@@ -401,7 +431,7 @@ func (h *host) decide(p *installed) {
 				continue
 			}
 			if g.kind == groupUndetermined {
-				h.undecided(p, c, files[i], line, g, said)
+				h.undecided(p.installed, c, files[i], line, g, said)
 				continue
 			}
 			bin, affected, err := c.affected(g)
@@ -417,12 +447,22 @@ func (h *host) decide(p *installed) {
 			var x *hit
 			if affected {
 				if evidence[bin.name] == nil {
-					evidence[bin.name] = h.packageEvidence(p, *bin)
+					evidence[bin.name] = h.packageEvidence(p.installed, *bin)
 				}
-				x = &hit{file: files[i], pkg: p, line: line, g: g, bin: *bin, evidence: evidence[bin.name], note: h.note(p, *bin, c, g)}
+				x = &hit{file: files[i], pkg: p.installed, line: line, g: g, bin: *bin, evidence: evidence[bin.name], note: h.note(p.installed, *bin, c, g)}
+				if x.note == "" && p.why != "" {
+					x.note = bin.name + " " + bin.installed() + " " + p.why
+				}
+			} else {
+				h.doubt(p, i, g, said)
 			}
+			newer := affected && h.fromElsewhere(p, i, *bin)
 			for _, id := range g.ids {
 				if said[id] {
+					continue
+				}
+				if newer && h.answeredElsewhere(p, i, g, id, *bin) {
+					h.r.clean[id] = true
 					continue
 				}
 				if g.kind == groupRange {
@@ -486,7 +526,7 @@ func (h *host) count(known []ID, p *installed) {
 			return // it is in NotChecked
 		}
 	}
-	lines, _ := h.linesFor(p)
+	lines, _ := h.linesFor(p, h.facts.OS.VersionID)
 	pos := make([]int, len(lines))
 	for _, id := range known {
 		found := false

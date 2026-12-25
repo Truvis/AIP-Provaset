@@ -87,11 +87,7 @@ func newService(cfg *config, stderr io.Writer, now func() time.Time) *service {
 		return content.Pull(ctx, pullOptions(c.Source, c.TrustDir, c.StateDir, time.Duration(c.MaxContentAge), now))
 	}
 	s.load = func() (*content.Set, error) {
-		set, err := content.LoadActive(c.StateDir)
-		if err != nil {
-			return nil, err
-		}
-		return set, set.Revalidate(scan.Validate)
+		return content.LoadActiveChecked(c.StateDir, scan.Validate, scan.Checks())
 	}
 	opts := scan.Options{Strict: cfg.Scan.Strict, Warn: s.log, Now: now,
 		Started: func(target string) { s.log.printf("scanning %s", target) }}

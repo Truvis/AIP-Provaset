@@ -44,7 +44,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
 			continue
 		}
 		tr.DetectionsEvaluated++
-		results.detection(det, finding)
+		results.answer(det, finding, eval.Decides(det, facts, s.eval))
 	}
 	results.finish(tr, s.started)
 }

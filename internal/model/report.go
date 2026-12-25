@@ -10,6 +10,9 @@ import (
 // true are written into a report by default.
 type Finding struct {
 	ID string `json:"id"`
+	// Aliases are the other CVEs that the detection answers for. They have no
+	// finding of their own unless a feed names another package for them.
+	Aliases []string `json:"aliases,omitempty"`
 	// Kind says what the finding comes from. Empty in a report of schema
 	// version 1.0, where every finding came from a detection.
 	Kind       FindingKind `json:"kind,omitempty"`

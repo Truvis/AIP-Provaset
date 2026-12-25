@@ -15,7 +15,8 @@ The index was built by a process that ran a lot of foreign code, so it is not
 taken at its word. Before it is signed it is compared with the content
 directory: every entry is the reviewed file, no file is missing without being
 revoked, the version goes up, nothing is revoked and no revocation disappears
-unless it is named, no name stands twice in one object, and the index does not
+unless it is named or stands in content/withdrawn.yaml, no id is withdrawn as a
+whole without a reason in that file, no name stands twice in one object, and the index does not
 stay valid for longer than a release needs.
 An index with row bundles is not signed here with a release key at all: whether
 a batch review is enough is not decided (docs/COVERAGE.md section 1).
@@ -47,6 +48,7 @@ ALGORITHM = "ed25519"
 ENV_SIGNING_KEY = "PROVAFORGE_SIGNING_KEY"
 INDEX_FILE = "index.json"
 SIGNATURE_FILE = "index.json.sig"
+WITHDRAWN_FILE = "withdrawn.yaml"
 MAX_INDEX_BYTES = 5 * 1024 * 1024
 DEV_KEY_PREFIX = "dev-"
 # A scanner that gets no new index goes on with this one until it expires. An
@@ -73,6 +75,77 @@ def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def _parse(raw: bytes) -> Any:
     """JSON without repeated names. Programs differ in which of two values they take, and a person sees both."""
     return json.loads(raw, object_pairs_hook=_unique)
+
+
+# --- content/withdrawn.yaml ----------------------------------------------------------
+
+_LINE_RE = re.compile(r"^(  - |    )([a-z_]+): (.+)$")
+_PLAIN_RE = re.compile(r"^[A-Za-z0-9][^#\\]*$")
+_WITHDRAWN_KEYS = ("id", "takes_back", "row", "date", "reason", "note", "replaced_by")
+
+
+def read_withdrawn(text: str) -> list[dict[str, str]]:
+    """The entries of content/withdrawn.yaml, read without a YAML library.
+
+    Only the plain form that the head of the file shows is accepted: one
+    "key: value" per line, two or four spaces in front, no quotes and no
+    comment behind a value. Anything else is an error and never skipped, so a
+    person who reads the file and this function see the same entries.
+    """
+    entries: list[dict[str, str]] = []
+    seen = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        wrong = SigningError(f"withdrawn.yaml, line {number}: not in the plain form that the head of the file shows")
+        if line in ("format: provaset-withdrawn/1", "entries: []", "entries:"):
+            if line.split(":")[0] in seen:
+                raise wrong
+            seen.append(line.split(":")[0])
+            empty = line.endswith("[]")
+            continue
+        match = _LINE_RE.match(line)
+        if match is None or seen != ["format", "entries"] or empty:
+            raise wrong
+        start, key, value = match.groups()
+        if start == "  - ":
+            if key != "id":
+                raise wrong
+            entries.append({})
+        if not entries or key not in _WITHDRAWN_KEYS or key in entries[-1] or value != value.strip() or not _PLAIN_RE.match(value) or ": " in value or value.endswith(":"):
+            raise wrong
+        entries[-1][key] = value
+    if seen != ["format", "entries"]:
+        raise SigningError("withdrawn.yaml has no format line or no entries")
+    for entry in entries:
+        takes_back = entry.get("takes_back")
+        if takes_back not in ("detection", "id", "row") or (takes_back == "row") != ("row" in entry) or not DETECTION_ID_RE.match(entry["id"]) or not entry.get("reason") or not entry.get("note"):
+            raise SigningError(f"withdrawn.yaml: the entry {entry['id']} is not complete")
+    return entries
+
+
+def load_withdrawn(content: Path) -> list[dict[str, str]]:
+    path = Path(content) / WITHDRAWN_FILE
+    try:
+        return read_withdrawn(path.read_bytes().decode("utf-8")) if path.is_file() else []
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SigningError(f"{path} cannot be read: {type(exc).__name__}") from None
+
+
+def _withdrawn_problems(index: dict[str, Any], entries: list[dict[str, str]]) -> list[str]:
+    """Where the index and the reviewed list of what was taken back do not agree."""
+    revoked = set(index["revoked"])
+    problems = [
+        f"withdrawn.yaml takes {entry['id']} back, and the index does not revoke it"
+        for entry in entries if entry["takes_back"] != "row" and entry["id"] not in revoked
+    ]
+    listed = {entry["id"]: entry["reason"] for entry in index.get("withdrawn", [])}
+    wanted = {entry["id"]: entry["reason"] for entry in entries if entry["takes_back"] == "id"}
+    problems += [f"{name} is withdrawn in the index, and withdrawn.yaml has no entry with takes_back: id for it" for name in sorted(listed.keys() - wanted.keys())]
+    problems += [f"withdrawn.yaml withdraws {name}, and the index does not" for name in sorted(wanted.keys() - listed.keys())]
+    problems += [f"{name} is withdrawn for {listed[name]!r} in the index and for {wanted[name]!r} in withdrawn.yaml" for name in sorted(listed.keys() & wanted.keys()) if listed[name] != wanted[name]]
+    rows = {_row_name(row) for row in index.get("revoked_rows", [])}
+    return problems + [f"withdrawn.yaml takes the row {name} back, and the index does not" for entry in entries if entry["takes_back"] == "row" and (name := f"{entry['id']}/{entry['row']}") not in rows]
 
 
 def _time(text: str) -> datetime:
@@ -293,6 +366,7 @@ def _problems(index: dict[str, Any], content: Path, unrevoke: list[str], accept_
     files = {path.stem for path in (content / "detections").glob("*.json")}
     problems += [f"{name} is in {content}/detections and is neither listed nor revoked" for name in sorted(files - listed - set(revoked))]
     problems += [f"{name} is listed and revoked" for name in sorted(listed & set(revoked))]
+    problems += _withdrawn_problems(index, load_withdrawn(content))
 
     current = content / INDEX_FILE
     if current.is_file():
@@ -337,9 +411,14 @@ def sign_index(
         known = [json.loads(current.read_bytes())] if current.is_file() else []  # _problems has looked at its signature
         if pending is not None and (waiting := _verified_index(Path(pending), content)) is not None:
             known.append(waiting)
-        problems += _revocation_problems(index, known, revoke or [], revoke_rows or [])
+        # The list of what was taken back is reviewed like a detection. What it names needs no option.
+        reviewed = load_withdrawn(content)
+        may_revoke = [*(revoke or []), *(e["id"] for e in reviewed if e["takes_back"] != "row")]
+        may_revoke_rows = [*(revoke_rows or []), *(f"{e['id']}/{e['row']}" for e in reviewed if e["takes_back"] == "row")]
+        problems += _revocation_problems(index, known, may_revoke, may_revoke_rows)
         summary = {
             "content_version": int(index["content_version"]), "entries": len(index["entries"]), "revoked": list(index["revoked"]),
+            "withdrawn": [entry["id"] for entry in index.get("withdrawn", [])],
             "key_id": key.key_id,
         }
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:

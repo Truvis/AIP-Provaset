@@ -191,7 +191,7 @@ func TestSpecIndexRoundTrip(t *testing.T) {
 	if equal, diff := spectest.JSONEqual(raw, out); !equal {
 		t.Errorf("index round trip is not exact: %s", diff)
 	}
-	if x.ContentVersion != 42 || x.MinEngine != model.IndexMinEngine11 || x.SchemaVersion != model.IndexSchema11 {
+	if x.ContentVersion != 42 || x.MinEngine != model.IndexMinEngine12 || x.SchemaVersion != model.IndexSchema12 {
 		t.Errorf("index header: %+v", x)
 	}
 	if !x.ExpiresAt.Equal(time.Date(2027, 1, 7, 0, 0, 0, 0, time.UTC)) || !x.GeneratedAt.Before(x.ExpiresAt) {
@@ -204,8 +204,8 @@ func TestSpecIndexRoundTrip(t *testing.T) {
 	if len(x.Entries) != 1 || x.Entries[0] != wantEntry {
 		t.Errorf("entries: %+v", x.Entries)
 	}
-	if !reflect.DeepEqual(x.Revoked, []string{"CVE-2020-0000"}) {
-		t.Errorf("revoked: %+v", x.Revoked)
+	if !reflect.DeepEqual(x.Revoked, []string{"CVE-2020-0000", "CVE-2020-0002"}) || !reflect.DeepEqual(x.Withdrawn, []model.Withdrawn{{ID: "CVE-2020-0002", Reason: "rejected"}}) {
+		t.Errorf("revoked: %+v, withdrawn: %+v", x.Revoked, x.Withdrawn)
 	}
 	if len(x.Bundles) != 3 || len(x.RevokedRows) != 1 || len(x.Platforms) != 1 {
 		t.Fatalf("%d bundles, %d revoked rows, %d platforms", len(x.Bundles), len(x.RevokedRows), len(x.Platforms))

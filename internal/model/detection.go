@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -35,6 +37,31 @@ type Detection struct {
 	Validation  Validation   `json:"validation"`
 	Provenance  Provenance   `json:"provenance"`
 	Tests       []Test       `json:"tests"`
+}
+
+var cveID = regexp.MustCompile(`^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$`)
+
+// CVEs returns the CVEs that the detection answers for: its id and its aliases,
+// as far as they are CVE ids.
+func (d *Detection) CVEs() []string {
+	var out []string
+	for _, id := range append([]string{d.ID}, d.Aliases...) {
+		if cveID.MatchString(id) && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// OtherCVEs returns the CVEs that the detection answers for besides its id.
+func (d *Detection) OtherCVEs() []string {
+	var out []string
+	for _, id := range d.CVEs() {
+		if id != d.ID {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // ApplicabilityRows is the "applicability" object of a detection. The first

@@ -27,9 +27,12 @@ package scan
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -72,6 +75,30 @@ func Validate(raw []byte) (*model.Detection, []model.Issue) {
 	}
 	return det, issues
 }
+
+// Checks names the checks of Validate and the program that makes them: the
+// engine version and the digest of the running program. content remembers under
+// this name which detections passed. Two builds with one version have different
+// names, so that a repaired check looks at every detection again. It is empty,
+// and nothing is remembered, when the program cannot read its own file.
+var Checks = sync.OnceValue(func() string {
+	file := "/proc/self/exe" // right also after the file was replaced by an upgrade
+	if _, err := os.Stat(file); err != nil {
+		if file, err = os.Executable(); err != nil {
+			return ""
+		}
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return model.EngineVersion + " " + hex.EncodeToString(h.Sum(nil))
+})
 
 // Options configures Run and Facts.
 type Options struct {
@@ -172,6 +199,9 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}
+	if s.data.HasRows() {
+		s.eval.Feeds = s.data
+	}
 	if s.opts.ProbeInsecureTLS && s.opts.Warn != nil && anyHTTPS(targets) {
 		fmt.Fprintln(s.opts.Warn, "warning: TLS certificates of https targets are not verified (--probe-insecure-tls). Anyone on the path can fake the answer. Use this option only in a lab.")
 	}
