@@ -320,11 +320,29 @@ func leftOver(p Package, here Claim, others []Claim) int {
 	return slices.IndexFunc(others, func(c Claim) bool { return olderHas(p, here.Release, c.Release) })
 }
 
-// olderHas reports whether an older release has published a build and the release
-// itself, whose versions are known, has not.
+// olderHas reports whether a build is from an older release: that one has it, and
+// the release itself, whose versions are known, has a later one. Debian shows it
+// by the version, with or without the mark of an update. Alpine names the last
+// version alone, so there the upstream series tells.
 func olderHas(p Package, here, other Release) bool {
-	v := rebuilt.ReplaceAllString(p.Version, "")
-	return p.Ecosystem == model.EcosystemDeb && Later(here.Name, other.Name) && len(here.Versions) > 0 && slices.Contains(other.Versions, v) && !slices.Contains(here.Versions, v)
+	if !Later(here.Name, other.Name) || len(here.Versions) == 0 {
+		return false
+	}
+	var same func(string) bool
+	switch p.Ecosystem {
+	case model.EcosystemDeb:
+		v := rebuilt.ReplaceAllString(p.Version, "")
+		same = func(k string) bool { return k == v || plain(k) == v }
+	case model.EcosystemAPK:
+		n := upstreamNumbers(p.Ecosystem, p.Version)
+		same = func(k string) bool {
+			o := upstreamNumbers(p.Ecosystem, k)
+			return len(n) > 2 && len(o) == len(n) && compareSeries(n, o, len(n)) == 0
+		}
+	default:
+		return false
+	}
+	return slices.ContainsFunc(other.Versions, same) && !slices.ContainsFunc(here.Versions, same)
 }
 
 // hint returns the first claim that the development line has the fix of a flaw in

@@ -880,7 +880,7 @@ func (w World) apk(p Package, r Release) Origin {
 	case last == "":
 		return Origin{Kind: Open}
 	case atMost(model.SchemeAPK, p.Version, last):
-		return Origin{Kind: Own}
+		return Origin{Kind: Own, leftover: slices.ContainsFunc(w.Releases, func(o Release) bool { return olderHas(p, r, o) })}
 	case apkStem(p.Version) == apkStem(last) && !newerHas(func(v string) bool { return apkStem(v) == apkStem(last) }):
 		return Origin{Kind: Own}
 	}
