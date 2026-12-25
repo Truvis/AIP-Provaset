@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -97,6 +98,68 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 		if fix.Kind != tt.want || why != tt.why {
 			t.Errorf("%s: %s, %q, for %s %q", name, fix.Kind, why, f.Verdict, f.Notes)
 		}
+	}
+}
+
+// TestAScanSaysWhatItRead: the access page of a machine is never behind its
+// last good scan, and a scan that fails leaves what the good one said.
+func TestAScanSaysWhatItRead(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "disk")
+	no(t, os.CopyFS(root, os.DirFS("../../collect/testdata/rootfs/debian12")))
+	b := newBench(t, func(b *bench, o *Options) { o.run, o.facts, o.Mounts = scan.Run, nil, []string{root} })
+	raw, err := os.ReadFile("../../../content/detections/CVE-2024-6387.json")
+	no(t, err)
+	det, issues := scan.Validate(raw)
+	if model.HasErrors(issues) {
+		t.Fatal(issues)
+	}
+	b.set = contentSet(7)
+	b.set.Detections = []*model.Detection{det}
+	b.start()
+	m := core.Machine{ID: core.NewID(), Name: "disk", Kind: core.AccessRootfs, Target: "rootfs:" + root, Tags: []string{}, Enabled: true,
+		HostKey: core.HostKeyNone, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: operator.Actor(), CreatedAt: b.time()}
+	b.update(func(tx core.Tx) error { return tx.InsertMachine(bg, m) })
+	result := func() core.AccessResult {
+		t.Helper()
+		return ask(b, func(r core.Reader) (core.AccessResult, error) { return r.AccessResult(bg, m.ID) })
+	}
+	read := func(x core.AccessResult, fact string) core.AccessSource {
+		i := slices.IndexFunc(x.Sources, func(s core.AccessSource) bool { return s.Fact == fact })
+		if i < 0 {
+			t.Fatalf("%s is not among the sources: %+v", fact, x.Sources)
+		}
+		return x.Sources[i]
+	}
+	b.scan(m)
+	first := result()
+	if x := read(first, "sshd"); !x.Read || x.N == 0 || !slices.Contains(x.Detections, "CVE-2024-6387") {
+		t.Errorf("the settings of sshd: %+v", x)
+	}
+	if x := read(first, "proc"); x.Read || x.Reason == "" {
+		t.Errorf("no program runs on a disk: %+v", x)
+	}
+	if first.Error != "" || first.ContentVersion != 7 || !first.CheckedAt.Equal(b.time()) || first.FactsSummary == nil || len(first.Unknown) == 0 || len(first.Needed) == 0 {
+		t.Errorf("after the first scan: %+v", first)
+	}
+	// An access check that follows says the same.
+	x, err := b.engine.CheckAccess(bg, m)
+	no(t, err)
+	if !reflect.DeepEqual(x.Sources, first.Sources) || !slices.Equal(x.Needed, first.Needed) || !slices.Equal(x.Affected, first.Affected) {
+		t.Errorf("the scan: %+v\nthe access check: %+v", first, x)
+	}
+
+	b.wait(time.Hour)
+	no(t, os.Remove(filepath.Join(root, "etc/ssh/sshd_config")))
+	b.scan(m)
+	if x := read(result(), "sshd"); x.Read || x.Reason == "" {
+		t.Errorf("the settings of sshd are gone: %+v", x)
+	}
+	last := result()
+	b.wait(time.Hour)
+	no(t, os.RemoveAll(root))
+	b.scan(m)
+	if x := result(); !reflect.DeepEqual(x, last) {
+		t.Errorf("a scan that failed: %+v", x)
 	}
 }
 

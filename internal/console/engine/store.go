@@ -112,6 +112,12 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {
 			return false, err
 		}
+		if t.State == core.TargetCompleted && out.read != nil {
+			out.read.CheckedAt = now
+			if err := tx.SetAccessResult(ctx, m.ID, *out.read); err != nil {
+				return false, err
+			}
+		}
 	}
 	t.Access, t.Alert = state.Level, alert(m.Access, state, change)
 	if t.State == core.TargetCompleted {

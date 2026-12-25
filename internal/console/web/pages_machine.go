@@ -885,6 +885,9 @@ func newMachineScanRow(now time.Time, x core.MachineScan) machineScanRow {
 	if len(x.Changes) > 0 {
 		c := x.Changes[0]
 		row.Code, row.Change, row.Changed = core.Visible(c.Finding.DetectionID, 60), changeWords(c.Event), core.CauseLabel(c.Event.Cause)
+		if c.Event.Reason == core.ReasonFirstScan {
+			row.Changed = "The first scan of this machine"
+		}
 	}
 	return row
 }

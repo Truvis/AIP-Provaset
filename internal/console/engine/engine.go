@@ -496,8 +496,10 @@ type outcome struct {
 	inventory *core.Inventory
 	strict    bool
 	stale     bool
-	// access is set for an access check.
-	access *core.AccessResult
+	// access is set for an access check, read for a scan that has read the
+	// machine: both say what could be read, and the page of the machine shows
+	// the last one.
+	access, read *core.AccessResult
 }
 
 func failed(target string, kind core.ErrorKind, format string, args ...any) outcome {
@@ -565,17 +567,23 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	}
 	var results []core.DetectionResult
 	var inventory *core.Inventory
+	read := newAccessResult(set)
+	web := core.AccessSource{Fact: "http", Detections: []string{}}
 	var mu sync.Mutex
 	opts.Earlier = func(string) []scan.Earlier { return earlier }
 	opts.OnFacts = func(_ string, f *model.Facts) {
 		mu.Lock()
 		defer mu.Unlock()
 		inventory = inventoryOf(f)
+		e.whatWasRead(ctx, set.set.Detections, f, &read)
 	}
 	opts.OnResult = func(_ string, r scan.Result) {
 		mu.Lock()
 		defer mu.Unlock()
 		results = append(results, core.NewDetectionResult(r.DetectionID, r.Finding, r.Reason, r.Gone))
+		if m.Kind == core.AccessWeb {
+			webAnswer(&web, r)
+		}
 	}
 	rep, err := e.opts.run(ctx, set.set, []string{m.Target}, opts)
 	switch {
@@ -593,8 +601,29 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	out.results, out.inventory = results, inventory
+	if m.Kind == core.AccessWeb {
+		read.Sources = append(read.Sources, web)
+	}
+	out.results, out.inventory, out.read = results, inventory, &read
 	return out
+}
+
+// newAccessResult is an access result in which nothing was read yet.
+func newAccessResult(set *activeSet) core.AccessResult {
+	r := core.AccessResult{Unknown: []model.UnknownFact{}, Needed: []string{}, Affected: []string{}, Sources: []core.AccessSource{}}
+	if set != nil {
+		r.ContentVersion = set.version
+	}
+	return r
+}
+
+// whatWasRead fills in what the facts of a machine say about the access to it.
+func (e *Engine) whatWasRead(ctx context.Context, dets []*model.Detection, facts *model.Facts, r *core.AccessResult) {
+	r.FactsSummary = model.Summarize(facts)
+	r.Unknown = append(r.Unknown, facts.Unknown...)
+	needed, affected := scan.Unread(ctx, dets, facts, e.opts.Strict)
+	r.Needed, r.Affected = append(r.Needed, needed...), append(r.Affected, affected...)
+	r.Sources = sourcesOf(dets, facts, e.opts.Strict)
 }
 
 // earlier names the findings of a machine for the scanner.
@@ -678,10 +707,10 @@ func (e *Engine) CheckAccess(ctx context.Context, m core.Machine) (core.AccessRe
 // cannot be read is a result with an error. An error of its own means that the
 // console could not try.
 func (e *Engine) access(ctx context.Context, set *activeSet, j *job, m core.Machine, limit time.Duration) (core.AccessResult, error) {
-	r := core.AccessResult{Unknown: []model.UnknownFact{}, Needed: []string{}, Affected: []string{}, Sources: []core.AccessSource{}}
+	r := newAccessResult(set)
 	var dets []*model.Detection
 	if set != nil {
-		dets, r.ContentVersion = set.set.Detections, set.version
+		dets = set.set.Detections
 	}
 	c, opts, err := e.connect(ctx, m)
 	if err != nil {
@@ -708,8 +737,6 @@ func (e *Engine) access(ctx context.Context, set *activeSet, j *job, m core.Mach
 		r.Error, r.ErrorKind = cut(c.words(text)), c.errorKind(text)
 		return r, nil
 	}
-	r.FactsSummary = model.Summarize(facts)
-	r.Unknown = append(r.Unknown, facts.Unknown...)
 	if facts.OS == nil && facts.Pkg == nil && len(facts.Product) == 0 {
 		// What a scan calls a failure is one here too.
 		var why []string
@@ -720,11 +747,10 @@ func (e *Engine) access(ctx context.Context, set *activeSet, j *job, m core.Mach
 		}
 		text := "nothing on the target could be identified: " + strings.Join(why, "; ")
 		r.Error, r.ErrorKind = cut(text), c.errorKind(text)
+		r.FactsSummary, r.Unknown = model.Summarize(facts), append(r.Unknown, facts.Unknown...)
 		return r, nil
 	}
-	needed, affected := scan.Unread(ctx, dets, facts, e.opts.Strict)
-	r.Needed, r.Affected = append(r.Needed, needed...), append(r.Affected, affected...)
-	r.Sources = sourcesOf(dets, facts, e.opts.Strict)
+	e.whatWasRead(ctx, dets, facts, &r)
 	return r, nil
 }
 
@@ -734,6 +760,8 @@ func (e *Engine) accessWeb(ctx context.Context, set *activeSet, c *connection, o
 	if set == nil {
 		return r, core.Conflictf("A web address is checked with the detection content, and there is none yet.")
 	}
+	web := core.AccessSource{Fact: "http", Detections: []string{}}
+	opts.OnResult = func(_ string, r scan.Result) { webAnswer(&web, r) } // one target, so one after the other
 	rep, err := e.opts.run(ctx, set.set, []string{m.Target}, opts)
 	if err != nil {
 		return r, err
@@ -741,8 +769,31 @@ func (e *Engine) accessWeb(ctx context.Context, set *activeSet, c *connection, o
 	r.CheckedAt = e.now()
 	if text := rep.Targets[0].Error; text != "" {
 		r.Error, r.ErrorKind = cut(c.words(text)), c.errorKind(text)
+		return r, nil
 	}
+	r.Sources = append(r.Sources, web)
 	return r, nil
+}
+
+// webAnswer takes from the result of a detection what a web server says about
+// itself. A server that names no version was asked and has not answered.
+func webAnswer(x *core.AccessSource, r scan.Result) {
+	if r.Finding == nil {
+		if !x.Read && x.Reason == "" && r.Reason != "" && r.Reason != scan.ReasonNoProbe {
+			x.Reason = cut(core.Visible(r.Reason, maxErrorText))
+		}
+		return
+	}
+	for _, v := range r.Finding.Evidence {
+		if probe, header, ok := strings.Cut(v.Path, ".header."); ok && header != "" && strings.HasPrefix(probe, "probe.") {
+			x.Read, x.Reason = true, ""
+			x.Detections = append(x.Detections, r.DetectionID)
+			if x.Value == "" {
+				x.N, x.Value = 1, core.Visible(fmt.Sprint(v.Value), 100)
+			}
+			return
+		}
+	}
 }
 
 // maxErrorText bounds the text of an error that is kept. A machine writes a

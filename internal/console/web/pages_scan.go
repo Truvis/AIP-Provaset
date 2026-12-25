@@ -897,7 +897,7 @@ func (p *scanPage) changes(c core.ScanChanges, kept int, never, some []string) {
 	for _, k := range []struct {
 		kind core.EventKind
 		text string
-	}{{core.EventResolved, "Closed"}, {core.EventOpened, "New"}, {core.EventReopened, "Came back"}, {core.EventChanged, "Verdict changed"}, {core.EventRetired, "No longer checked"}} {
+	}{{core.EventResolved, "Closed"}, {core.EventOpened, "New"}, {core.EventReopened, "Came back"}, {core.EventChanged, "Changed"}, {core.EventRetired, "No longer checked"}} {
 		n := c.Counts[k.kind]
 		if n == 0 && k.kind == core.EventRetired {
 			continue
@@ -941,6 +941,9 @@ func (p *scanPage) changes(c core.ScanChanges, kept int, never, some []string) {
 		}
 		if shown < n && len(row.Which) > 0 {
 			row.Text = "And " + num(n-shown) + " more."
+		}
+		if n > 0 && k.kind == core.EventChanged {
+			row.Text = strings.TrimSpace(row.Text + " Another version, verdict or priority. " + plural(n, "It stays open.", "They stay open."))
 		}
 		p.Change = append(p.Change, row)
 	}
