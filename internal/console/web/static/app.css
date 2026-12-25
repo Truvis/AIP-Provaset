@@ -1064,3 +1064,6 @@ progress::-moz-progress-bar { background: var(--ink); }
 .pop .links .act { min-height: 28px; }
 /* A console with invented data says so on every page. */
 .sample { padding: 3px var(--edge); background: var(--ink); color: var(--paper); font-size: var(--t-xs); }
+/* In a small window the bar for a selection has several rows. A field that
+   gets the focus must not end up behind it. */
+@media (max-width: 860px) { html:has(.bulk) { scroll-padding-bottom: 180px; } }
