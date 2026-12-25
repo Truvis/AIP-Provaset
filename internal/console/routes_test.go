@@ -200,6 +200,15 @@ func TestEveryRoute(t *testing.T) {
 		}
 	}
 
+	// An emergency: everything is stopped, seen on every page, and lifted.
+	halt := c.page("/stop", "Stop everything", "No scan runs or waits now.")
+	halt.submit("/stop", url.Values{"reason": {""}}, 400, "").has("Nothing was stopped")
+	halt.submit("/stop", url.Values{"reason": {"storage alarm"}}, 303, "/stop").follow("Every connection to a machine is closed", "The stop has ended no scan")
+	c.page("/findings", "Everything is stopped since", "by anna: storage alarm. No machine is contacted.")
+	c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 409)
+	c.page("/stop").submit("/stop/lift", nil, 303, "/scans").follow("Goes on since", "Nothing has started by that").hasNot("Everything is stopped")
+	c.page("/settings/audit", "Stopped everything", "Lifted the stop of everything")
+
 	// What is not checked is never shown as good.
 	c.page("/", "3 of 5 machines are checked", "2 exposed findings", "db-replica-03 Not checked", "mail-01 Not checked", "edge-01 Affected, exposure unknown")
 	c.page("/machines/"+mounts["debian12"], fmt.Sprintf("Exposed. 2 of %d open findings are exposed, 3 more are exposed by version alone.", onWeb))
