@@ -72,16 +72,39 @@ func (l *lab) remove() {
 	}
 }
 
-// host starts a machine with an ssh server.
-func (l *lab) host(name, image string, last int) *machine {
+// host starts a machine with an ssh server. command is for an image that does
+// not start it by itself.
+func (l *lab) host(name, image string, last int, command ...string) *machine {
 	m := &machine{name: name, container: l.name + "-" + name, address: fmt.Sprintf("%s%d", l.prefix, last)}
 	l.hosts = append(l.hosts, m.container)
-	docker("run", "-d", "--name", m.container, "--network", l.name, "--ip", m.address, image)
+	docker(append([]string{"run", "-d", "--name", m.container, "--network", l.name, "--ip", m.address, image}, command...)...)
 	// The commands of the console use sudo. The images of the lab have none,
 	// and here everything runs as root anyway.
 	m.sh(`printf '#!/bin/sh\nexec "$@"\n' > /usr/local/bin/sudo && chmod 755 /usr/local/bin/sudo`)
 	m.up()
 	return m
+}
+
+// files unpacks the file system of an image into a directory, as if the disk of
+// a machine that is off were mounted there.
+func (l *lab) files(image, dir string) {
+	name := l.name + "-files"
+	l.hosts = append(l.hosts, name)
+	docker("create", "--name", name, "--network", "none", image, "true")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		stop("%v", err)
+	}
+	export := exec.Command("docker", "export", name)
+	unpack := exec.Command("tar", "-x", "-C", dir, "--no-same-owner", "--exclude", "dev/*")
+	pipe, err := export.StdoutPipe()
+	if err != nil {
+		stop("%v", err)
+	}
+	unpack.Stdin = pipe
+	if err := errors.Join(unpack.Start(), export.Run(), unpack.Wait()); err != nil {
+		stop("the files of %s: %v", image, err)
+	}
+	docker("rm", "-f", name)
 }
 
 type machine struct {
@@ -256,6 +279,21 @@ func signContent(source, dir, trust string) {
 	must(err)
 	must(os.WriteFile(filepath.Join(dir, "index.json"), index, 0o644))
 	must(os.WriteFile(filepath.Join(dir, "index.json.sig"), signature, 0o644))
+}
+
+// useRelease takes content that "make content-release-dev" has made and signed,
+// with the version data of real feeds. trusted is the public key of it.
+func useRelease(release, trusted, trust string) {
+	data, err := os.ReadFile(trusted)
+	if err != nil {
+		stop("the key of the release: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(trust, "release.json"), data, 0o644); err != nil {
+		stop("%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(release, "index.json.sig")); err != nil {
+		stop("the release: %v", err)
+	}
 }
 
 // packages are the update that repairs the vulnerable machine: openssh

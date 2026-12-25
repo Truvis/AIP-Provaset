@@ -804,7 +804,7 @@ func (s *Server) apiRunSchedule(r *Request) (any, error) {
 }
 
 func (s *Server) apiDetections(r *Request) (any, error) {
-	q, err := apiQuery(r, "q", "severity", "tier", "kev", "reviewed", "probe", "conditions", "platform", "found")
+	q, err := apiQuery(r, detectionFilters...)
 	if err != nil {
 		return nil, err
 	}

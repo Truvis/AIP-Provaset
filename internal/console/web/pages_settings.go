@@ -26,8 +26,11 @@ type DetectionsPage struct {
 	Next       string               `json:"next,omitempty"`
 }
 
+// detectionFilters are the parameters that detectionFilter reads.
+var detectionFilters = []string{"q", "severity", "tier", "kev", "reviewed", "probe", "conditions", "platform", "found", "origin", "group", "product", "type", "tag"}
+
 func detectionFilter(q Query) (f core.DetectionFilter, err error) {
-	if err := only(q, "q", "severity", "tier", "kev", "reviewed", "probe", "conditions", "platform", "found", "origin", "group", "product", "type", "tag"); err != nil {
+	if err := only(q, detectionFilters...); err != nil {
 		return f, err
 	}
 	severity, err := pick(q, "severity", "", strs(model.Levels())...)
