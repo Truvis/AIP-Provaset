@@ -35,7 +35,9 @@ import (
 //	                    a product row without the matching product request
 //	tests_missing       no test expects exposed, or not_affected, or (with
 //	                    exposure or mitigations) affected_not_exposed and
-//	                    affected_exposure_unknown
+//	                    affected_exposure_unknown. A condition of the form
+//	                    {true: true}[...] without mitigations can never say
+//	                    affected_not_exposed and needs no test for it
 //	test_failed         an embedded test fails
 //	may_lower           may_lower without tier T1 and an approver
 //	evidence_missing    an exposure or mitigation without an evidence quote
@@ -229,9 +231,12 @@ func lintDetection(det *model.Detection) []Issue {
 		}
 		return c
 	}
+	conditionNeverFalse := false
 	if det.Exposure != nil {
 		checkEvidence("/exposure/evidence", det.Exposure.Evidence)
-		if c := checkExpr("/exposure/expr", det.Exposure.Expr); c != nil && runtimeOnly(c.refs) {
+		c := checkExpr("/exposure/expr", det.Exposure.Expr)
+		conditionNeverFalse = c != nil && neverFalse(c.ast.NativeRep().Expr())
+		if c != nil && runtimeOnly(c.refs) {
 			issues = append(issues, Issue{
 				Severity: model.SeverityWarning, Code: model.IssueRuntimeOnly, Path: "/exposure/expr",
 				Message: "the exposure expression reads only runtime facts (unit[].active, listeners, proc, kernel, kmod[].loaded): " +
@@ -254,7 +259,10 @@ func lintDetection(det *model.Detection) []Issue {
 		mandatory = append(mandatory, model.VerdictNotAffected)
 	}
 	if det.HasExposureLogic() {
-		mandatory = append(mandatory, model.VerdictAffectedNotExposed, model.VerdictAffectedExposureUnknown)
+		mandatory = append(mandatory, model.VerdictAffectedExposureUnknown)
+		if len(det.Mitigations) > 0 || !conditionNeverFalse {
+			mandatory = append(mandatory, model.VerdictAffectedNotExposed)
+		}
 	}
 	for _, verdict := range mandatory {
 		if !expected[verdict] {

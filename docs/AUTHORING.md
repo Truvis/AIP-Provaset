@@ -648,7 +648,7 @@ Tests are mandatory, and a failing test is a lint error. The scanner also runs t
 Required coverage:
 
 - At least one test that expects `exposed` and one that expects `not_affected`.
-- When the detection has `exposure` or `mitigations`: at least one test for `affected_not_exposed` and one for `affected_exposure_unknown`.
+- When the detection has `exposure` or `mitigations`: at least one test for `affected_not_exposed` and one for `affected_exposure_unknown`. A condition that is written `{true: true}[...]` cannot say `affected_not_exposed`, because false becomes unknown in it. It needs no test for that verdict, unless there are mitigations.
 
 Good practice beyond the minimum: one test per mitigation, one per applicability row family (deb, rpm, apk), one for a release with no row, and one for each way an optional key can be absent.
 
