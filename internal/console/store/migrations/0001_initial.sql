@@ -384,6 +384,7 @@ CREATE INDEX findings_open_fix_due ON findings(fix, due_at, accepted_until, mach
 CREATE INDEX findings_open_covered ON findings(accepted_until) WHERE state = 'open' AND accepted_until > 0;
 CREATE INDEX findings_open_owned ON findings(owner, machine, fix, detection, facet, urgency) WHERE state = 'open' AND owner != '';
 CREATE INDEX findings_open_work ON findings(work_state, urgency) WHERE state = 'open' AND work_state != 'none';
+CREATE INDEX findings_open_seen ON findings(last_seen_at, seq, facet, accepted_until) WHERE state = 'open' AND last_seen_at > 0;
 CREATE INDEX findings_open_unchecked ON findings(machine, urgency) WHERE state = 'open' AND not_checked = 1;
 CREATE INDEX findings_closed ON findings(closed_at, state, detection, package, machine, facet, fix, owner, not_checked, urgency, first_seen_at, opened_at, last_seen_at)
     WHERE state IN ('resolved', 'retired');
@@ -592,6 +593,7 @@ CREATE TABLE finding_events (
 ) STRICT;
 CREATE INDEX finding_events_finding ON finding_events(finding, seq);
 CREATE INDEX finding_events_at ON finding_events(at, seq);
+CREATE INDEX finding_events_scan ON finding_events(scan, seq, kind) WHERE scan IS NOT NULL;
 
 -- Periods in which a finding was open and nothing about it changed. They
 -- follow from the events (core.NextSpan) and can be computed again.
