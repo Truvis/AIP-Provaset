@@ -24,7 +24,10 @@ from . import (
     ModelResult,
 )
 
-SIGN_IN_HINT = "Sign in with: ant auth login   (or set ANTHROPIC_API_KEY)"
+SIGN_IN_HINT = (
+    "Sign in with: ant auth login   # or set ANTHROPIC_API_KEY, "
+    "ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart"
+)
 RETENTION_HINT = (
     "If the request itself looks valid, check the account's data retention setting: "
     "Claude Opus 5.6 requires 30-day data retention. VFORGE_MODEL selects another model."
@@ -37,7 +40,11 @@ class AnthropicBackend:
     def __init__(self, client: Any = None, *, refusal_fallback: bool = True) -> None:
         # The zero-argument client takes credentials from the environment:
         # ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an "ant auth login" profile.
-        self._client = client if client is not None else anthropic.Anthropic()
+        # A profile that is named but missing or damaged fails here already.
+        try:
+            self._client = client if client is not None else anthropic.Anthropic()
+        except anthropic.CredentialsError as exc:
+            raise ModelFatalError(f"the stored credentials could not be loaded: {exc}. {SIGN_IN_HINT}") from exc
         self._refusal_fallback = refusal_fallback
 
     # -- request -------------------------------------------------------------
@@ -136,18 +143,26 @@ class AnthropicBackend:
         # The SDK retries rate limits, overloads and connection errors
         # itself. An exception that arrives here is one it gave up on or one
         # that a retry cannot fix, so there is no retry loop in this module.
+        # The clauses run from the most specific class to the base class. A
+        # failure that every further request would repeat stops the batch.
         try:
             message = self._send(request)
         except anthropic.BadRequestError as exc:
             raise ModelFatalError(f"the API rejected the request (400): {exc.message}. {RETENTION_HINT}") from exc
         except anthropic.AuthenticationError as exc:
             raise ModelFatalError(f"authentication failed (401). {SIGN_IN_HINT}") from exc
+        except anthropic.PaymentRequiredError as exc:
+            raise ModelFatalError(f"the account has a billing problem (402): {exc.message}") from exc
         except anthropic.PermissionDeniedError as exc:
             raise ModelFatalError(f"the credential may not make this request (403): {exc.message}") from exc
         except anthropic.NotFoundError as exc:
             raise ModelFatalError(
                 f"model {request.model!r} was not found or is not available to this account (404)"
             ) from exc
+        except anthropic.EnforcedSpendLimitReachedError as exc:
+            # A 429 as well, but not a rate limit: every request fails until
+            # the cap is raised or the month ends.
+            raise ModelFatalError(f"the account reached its monthly spend limit (429, {exc.error_code})") from exc
         except anthropic.RateLimitError as exc:
             return self._failed(request, f"rate limited after the SDK's retries (429, {exc.type or 'rate_limit_error'})")
         except anthropic.APIStatusError as exc:
@@ -157,6 +172,11 @@ class AnthropicBackend:
             return self._failed(request, "the request timed out after the SDK's retries")
         except anthropic.APIConnectionError:
             return self._failed(request, "could not reach the API after the SDK's retries")
+        except anthropic.APIError as exc:
+            # No status and no connection failure: the body was not the shape the SDK expects.
+            return self._failed(request, f"unreadable API response ({type(exc).__name__})")
+        except anthropic.CredentialsError as exc:
+            raise ModelFatalError(f"the stored credentials could not be loaded: {exc}. {SIGN_IN_HINT}") from exc
         except (TypeError, ValueError) as exc:
             # The SDK raises these before sending: no credential could be
             # resolved, or a parameter cannot be sent as given.
@@ -170,8 +190,10 @@ class AnthropicBackend:
         result = self._attempt(request)
         if result.status != STATUS_SCHEMA_FAILED:
             return result
-        # A response that never matched the schema is discarded. Sending the
-        # same request once more can succeed. A second failure is recorded.
+        # Not an API error: a 200 whose output never matched the schema, which
+        # the SDK does not retry. The API documentation says to discard it and
+        # that sending the request again can succeed, so it is sent once more.
+        # A second failure is recorded.
         second = self._attempt(request)
         second.attempts = 2
         if second.status == STATUS_SCHEMA_FAILED:

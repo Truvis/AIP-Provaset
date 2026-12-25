@@ -96,7 +96,11 @@ def check_url(url: str, policy: HostPolicy, purpose: str, *, redirect: bool = Fa
 
 
 class HttpFetcher:
-    """Fetcher over HTTPS with policy checks, size caps and a cache directory."""
+    """Fetcher over HTTPS with policy checks, size caps and a cache directory.
+
+    With offline set, only the cache answers, whatever the age of an entry,
+    and a URL that is not in it fails with the kind "offline".
+    """
 
     def __init__(
         self,
@@ -105,13 +109,17 @@ class HttpFetcher:
         *,
         ttl_seconds: int = HTTP_CACHE_TTL_SECONDS,
         refresh: bool = False,
+        offline: bool = False,
         transport: httpx.BaseTransport | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._policy = policy
         self._cache_dir = cache_dir
         self._ttl = ttl_seconds
+        if offline and refresh:
+            raise ValueError("offline and refresh exclude each other")
         self._refresh = refresh
+        self._offline = offline
         self._clock = clock
         self._client = httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS,
@@ -141,7 +149,9 @@ class HttpFetcher:
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             age = (self._clock() - parse_rfc3339(meta["fetched_at"])).total_seconds()
-            if meta.get("url") != url or age > self._ttl or age < -300:
+            if meta.get("url") != url:
+                return None
+            if not self._offline and (age > self._ttl or age < -300):
                 return None
             if body_path.stat().st_size > max_bytes:
                 return None
@@ -188,6 +198,8 @@ class HttpFetcher:
         cached = self._from_cache(url, max_bytes)
         if cached is not None:
             return cached
+        if self._offline:
+            raise FetchError("offline", f"{url}: not in the HTTP cache, and offline mode opens no connection")
 
         current = url
         for _hop in range(HTTP_MAX_REDIRECTS + 1):

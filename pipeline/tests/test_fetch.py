@@ -174,3 +174,23 @@ def test_redirect_loops_end(tmp_path):
     with pytest.raises(FetchError) as caught:
         fetcher.get("https://ubuntu.com/security/notices/USN-1-1", max_bytes=1000, purpose=PURPOSE_ADVISORY)
     assert caught.value.kind == "redirect" and len(calls) == 6
+
+
+def test_offline_serves_the_cache_at_any_age_and_never_connects(tmp_path):
+    then = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    online, calls = make(lambda request: httpx.Response(200, content=b"{}"), tmp_path, clock=lambda: then)
+    online.get(FEED, max_bytes=100, purpose=PURPOSE_FEED)
+    offline, offline_calls = make(
+        lambda request: httpx.Response(200, content=b"new"), tmp_path, offline=True, clock=lambda: then + timedelta(days=400)
+    )
+    result = offline.get(FEED, max_bytes=100, purpose=PURPOSE_FEED)
+    assert result.from_cache and result.body == b"{}" and result.fetched_at == "2026-01-01T00:00:00Z"
+    with pytest.raises(FetchError) as caught:
+        offline.get(FEED + "0", max_bytes=100, purpose=PURPOSE_FEED)
+    assert caught.value.kind == "offline"
+    with pytest.raises(FetchError) as caught:
+        offline.get("https://www.tenable.com/x", max_bytes=100, purpose=PURPOSE_ADVISORY)
+    assert caught.value.kind == "denied_host"  # the host policy still comes first
+    assert offline_calls == [] and len(calls) == 1
+    with pytest.raises(ValueError):
+        HttpFetcher(HostPolicy(), tmp_path, offline=True, refresh=True)

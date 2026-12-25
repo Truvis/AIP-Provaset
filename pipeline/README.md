@@ -1,0 +1,244 @@
+# vforge: the content pipeline
+
+`vforge` turns a CVE id into a detection file for the `vscan` scanner and proposes it for review. It collects evidence, builds version rows from structured feeds, asks Claude to draft the configuration conditions, checks the draft with code, and opens a pull request. A separate step, run after a person has reviewed and merged the proposal, signs the content index.
+
+The formats are defined in `docs/SPEC.md`. How to write or review a detection is in `docs/AUTHORING.md`. Keys, CI and incidents are in `docs/RUNBOOK.md`.
+
+All commands below run from the repository root.
+
+## Install
+
+Python 3.11 or later.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e "./pipeline[dev]"
+vforge --version
+make build                    # bin/vscan, used to lint and test every detection
+```
+
+`[dev]` adds pytest. The package reads the JSON Schemas from `schema/` in this checkout and keeps no copy, so use an editable install. If you must install it elsewhere, set `VFORGE_SCHEMA_DIR`.
+
+Without a scanner binary the pipeline still runs, prints a warning in a box and records the check as `skipped`. Use `--require-vscan` wherever the result matters.
+
+## The stages
+
+Each stage is a subcommand. It reads the files of the stage before it and writes its own, so you can stop, look and run one again.
+
+| Stage | What it does | Writes, below the work directory | Network | Model |
+| --- | --- | --- | --- | --- |
+| `discover` | Lists candidate CVE ids: given ids, the CISA KEV feed, or the CVE List delta log | `candidates.json` | KEV and delta only | no |
+| `research` | Collects the CVE record, Debian, Red Hat, Alpine and Ubuntu data, and advisory pages from allowlisted hosts, each with URL, fetch time and sha256 | `<id>/evidence/` | yes | no |
+| `rows` | Builds the version rows from the structured feeds | `<id>/rows.json` | no | no |
+| `extract` | Asks the model twice for the exposure condition, the mitigations and the test scenarios, checks both drafts and compares them | `<id>/extract/` | API only | yes |
+| `assemble` | Writes the detection, validates it against the schema and runs `vscan lint` and `vscan test` on it | `<id>/detection/` | no | no |
+| `publish` | Commits the detection on a new branch, pushes it and opens a pull request | `<id>/publish.json` | git remote | no |
+| `release` | Rebuilds and signs `content/index.json`. Not part of `run` | files in `content/` | no | no |
+
+`vforge run` does everything from `discover` to `publish` for a batch and writes `run.json`. With `--dry-run` it stops after `assemble`. `vforge keygen` makes a development key pair. `vforge <stage> --help` lists the options.
+
+A CVE in a batch ends as one of these:
+
+- `assembled` or `published`: done.
+- `blocked`: a draft failed a check, the model declined, or the two drafts disagree. Nothing is assembled. The reasons are in `<id>/extract/status.json`.
+- `no_rows`: no feed has a version row for a package in scope. The pipeline does not invent one.
+- `failed`: a stage could not do its work. `stage` and `detail` say where and why.
+- `not_attempted`: an earlier CVE hit a failure that every further model call would repeat, for example a missing credential.
+
+Exit status: 0 when every CVE is done, 1 when at least one is not, 2 for a usage error or a failure that stopped the batch.
+
+When two drafts disagree, read `run-a.json`, `run-b.json` and `agreement.json`. Then accept one of them, or go without conditions:
+
+```sh
+vforge extract --id CVE-2024-6387 --accept a --reviewer "Your Name"
+vforge assemble --id CVE-2024-6387 --vscan-bin bin/vscan --require-vscan
+vforge assemble --id CVE-2024-6387 --rows-only      # instead: version rows alone, tier T2, no model involved
+```
+
+Accepting a draft is not the review that the release step asks for. See "The review gate".
+
+## The scope file
+
+The scope says which software the pipeline looks for. Without `--scope` the built-in default is used (`vforge/data/default_scope.yaml`). To change it, copy `pipeline/scope.example.yaml`, edit it and pass it with `--scope`.
+
+```yaml
+packages:
+  - name: openssh                  # source package name in the distribution feeds
+    match: [openssh]               # whole words a CVE record or KEV entry may use
+    binaries: [openssh-server]     # binary package used in the generated tests
+products:
+  - name: nginx                    # a product the scanner has a version command for
+    match: [nginx]
+alpine_releases: ["3.22", "3.23", "3.24", "3.25"]
+advisory_hosts: []                 # more hosts that advisory pages may be fetched from
+extra_advisories:                  # vendor bulletins that no structured record links to
+  CVE-2024-47176:
+    - https://access.redhat.com/security/vulnerabilities/RHSB-2024-002
+```
+
+`discover` filters the KEV feed and the delta log by the scope. Ids given with `--id` are not filtered. The scope cannot widen what the scanner collects, and it cannot allow a host that the clean-room rule excludes (`DENIED_HOST_SUFFIXES` in `vforge/config.py`).
+
+## Dry run with replay
+
+This needs no network, no credential and no money. It runs the whole pipeline for three CVEs on evidence captured on 2026-12-25 and on stored model outputs.
+
+```sh
+python pipeline/tests/fixtures/tools/seed_cache.py work/demo
+vforge run --work work/demo --offline --dry-run \
+  --scope pipeline/tests/fixtures/scope.yaml \
+  --backend replay --replay-dir pipeline/tests/fixtures/replay \
+  --source ids --id CVE-2024-6387 --id CVE-2024-47176 --id CVE-2021-23017 \
+  --vscan-bin bin/vscan
+ls work/demo/*/detection/
+```
+
+The first command fills the HTTP cache of the work directory. `--offline` makes `vforge` read that cache only, whatever its age, and open no connection.
+
+The stored outputs in `tests/fixtures/replay` were written by a build agent that followed the production prompt. They were not recorded from the API, so they show that the pipeline works and say nothing about how good the model's drafts are.
+
+A stored output is found by a hash of the whole request: model, effort, prompt, output schema and evidence. Change one of them and replay stops with "no recorded response". After a change to the prompt or the catalogue, `python pipeline/tests/fixtures/tools/make_replay.py` rebuilds the files from `tests/fixtures/authored/` and stops if one of those no longer passes the checks.
+
+To record your own responses, run once with `--backend record --replay-dir <directory>`. That makes real, billed calls.
+
+## Live run
+
+Sign in once:
+
+```sh
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+Then draft one CVE and look at it before doing more:
+
+```sh
+vforge run --source ids --id CVE-2024-6387 --dry-run --vscan-bin bin/vscan --require-vscan
+cat work/run.json
+```
+
+The first `research` downloads the Debian tracker, about 105 MB. Fetched files are cached in the work directory for six hours. `--refresh` ignores the cache.
+
+To let a feed choose the candidates:
+
+```sh
+vforge discover --source kev --limit 5
+vforge run --source delta --limit 3 --dry-run --vscan-bin bin/vscan --require-vscan
+```
+
+Claude Opus 5.6 requires 30-day data retention on the account. Without it the API answers every request with status 400. Another model can be chosen with `VFORGE_MODEL`.
+
+| Variable | Option | Default | Meaning |
+| --- | --- | --- | --- |
+| `VFORGE_MODEL` | `--model` | `claude-opus-5-6` | Model id |
+| `VFORGE_EFFORT` | `--effort` | `medium` | Thinking effort: `low`, `medium`, `high`, `xhigh` or `max` |
+| `VFORGE_MAX_TOKENS` | | `16000` | Output limit of one request, thinking included. At most 21000 |
+| `VFORGE_REFUSAL_FALLBACK` | `--no-refusal-fallback` | on | When the model declines a request, the API runs it again on the fallback model that Anthropic recommends. Set to `0` to turn it off |
+| `VFORGE_BACKEND` | `--backend` | `anthropic` | `anthropic`, `replay` or `record` |
+| `VFORGE_REPLAY_DIR` | `--replay-dir` | | Directory of stored responses |
+| `VSCAN_BIN` | `--vscan-bin` | | Scanner binary for lint and tests |
+| `VFORGE_SIGNING_KEY` | `--key-file` | | Signing key JSON. Read by `release` only |
+| `VFORGE_SCHEMA_DIR` | | `schema/` of the checkout | Directory of the JSON Schemas |
+
+### What the model can and cannot do
+
+The model gets no tools. It answers in a fixed JSON shape, and code decides whether the answer is used:
+
+- Version ranges never come from the model.
+- Every fact request must be in the scanner's closed catalogue and path allowlist.
+- Every expression may use catalogue variables and helpers only.
+- Every quote must appear, character for character, in the document it names.
+- Two independent runs must agree on the conditions, their origin and the requested facts.
+
+Fetched pages are untrusted. They reach the model between delimiter lines, as data, and a page that tries to give instructions cannot add a command, because no field of the answer can carry one. The quote check proves that a passage exists. It does not prove that the passage is true or relevant. That is what the review is for.
+
+## Publishing to GitHub
+
+`publish` needs a clone of the content repository with push access. For the pull request it also needs the GitHub CLI, signed in with `gh auth login`.
+
+```sh
+git fetch origin
+vforge publish --id CVE-2024-6387 --repo .
+```
+
+- The branch is `proposals/<id>-<UTC time>`, made from the remote's default branch or from `--base <branch>`.
+- The commit is made in a temporary worktree. Your checkout, your branch and your uncommitted changes are not touched.
+- The commit holds one file, `content/detections/<id>.json`.
+- `publish` never commits to or pushes the default branch, never writes the index or its signature, and never reads the signing key.
+- `--no-push` keeps the branch local. `--no-pr` pushes without a pull request. When the remote is not on github.com or `gh` is missing, the branch is pushed and the report says why there is no pull request.
+
+`vforge run` without `--dry-run` publishes everything it assembled and needs `--repo`:
+
+```sh
+vforge run --source kev --limit 3 --repo . --vscan-bin bin/vscan --require-vscan
+```
+
+## The review gate
+
+Nothing a model wrote reaches a scanner without a person's name on it.
+
+1. The reviewer works through the checklist in the pull request and in `docs/AUTHORING.md`.
+2. The reviewer adds their name to `provenance.reviewed_by` in the detection file, on the proposal branch, and merges.
+3. `vforge release` rebuilds and signs the index.
+
+`release` refuses to write anything when one file in `content/detections/` names no reviewer, has tier `draft`, fails the schema, or fails `vscan lint` or `vscan test`. This covers files whose id is revoked as well.
+
+`provenance.authored_by` says who wrote a detection. The gate is the same for every value:
+
+| Value | Written by |
+| --- | --- |
+| `pipeline` | This package |
+| `ai-assisted` | A model outside the pipeline, as the seven sample detections were |
+| `human` | A person |
+
+```sh
+vforge release --key-file /secure/release-2027-01.private.json --vscan-bin bin/vscan --require-vscan
+```
+
+Without `--key-file` the key is read from `VFORGE_SIGNING_KEY`. Each release raises `content_version` by one and sets the expiry (`--expires-days`, default 14). Scanners treat an expired index as stale, so release at least that often.
+
+`--revoke ID` puts an id on the revoked list and takes it out of the index. The list carries over from release to release. `--unrevoke ID` takes the id off the list again, and the detection is listed again if its file is still there and passes the gate. Both can be repeated.
+
+### Development content
+
+To try unreviewed detections in your own lab:
+
+```sh
+vforge keygen --out .dev-keys --key-id dev-lab
+vforge release --key-file .dev-keys/dev-lab.private.json --allow-unreviewed --vscan-bin bin/vscan
+```
+
+`--allow-unreviewed` prints a warning in a box that names every unreviewed detection. It works only with a key whose id starts with `dev-`, and it does not let a `draft` through. The scanner marks the findings of such detections as unreviewed. Never add a `dev-` key to the trust directory of a scanner outside your lab.
+
+`keygen` and `make dev-keys` write the same files. `.dev-keys/` is ignored by git. How to make a release key is in `docs/RUNBOOK.md` section 2.
+
+## Costs and limits
+
+Each CVE costs two model requests, one per draft. `vforge` sends a request a second time only when the API reports that the output never matched the schema, so four is the most. Rate limits and server errors are retried by the Anthropic SDK (two retries by default), and `vforge` adds nothing on top.
+
+Prices of Claude Opus 5.6 in December 2026, per million tokens: input $4, output $20, cache read $0.20. Thinking is billed as output. The task prompt and the fact catalogue are the same for every CVE and are cached. The evidence comes after them and is paid in full on both requests.
+
+| | Input per request | Output per request | Per CVE |
+| --- | --- | --- | --- |
+| The three fixture CVEs | about 22,000 to 34,000 characters, 6,000 to 11,000 tokens | an assumed 3,000 to 6,000 tokens | about $0.15 to $0.35 |
+| Largest request allowed | 150,000 characters of evidence, about 55,000 tokens with the prompt | 16,000 tokens | about $1.10, or twice that if both requests are sent again |
+
+These are estimates from sizes and list prices. No live call was made while this was built. The real token counts of a run are in `run-a.json` and `run-b.json` under `result.usage`. Start with `--limit` and check them before a large batch. A request that a fallback model answers is billed at that model's prices.
+
+Limits:
+
+- One evidence document is cut at 30,000 characters. Documents beyond 150,000 characters in total are left out of the prompt.
+- At most 10 advisory pages per CVE and 4 per host, from allowlisted hosts only. Links inside a page are not followed. Other limits are in `vforge/config.py`.
+- The first `delta` run looks at the newest 300 changed records (`--max-records`) and skips older ones. Later runs continue from there, oldest first.
+- A changed record that cannot be fetched is listed under `errors` in `candidates.json` and is not tried again by the next `delta` run. Candidates over `--limit` are named under `notes` and do not come back either. Run both with `--source ids`.
+- `publish` works from the remote branch as last fetched. Run `git fetch` first.
+- The replay fixtures cover three CVEs. They do not measure drafting quality.
+
+## Tests
+
+```sh
+make pytest
+```
+
+The suite opens no connection and needs no credential: a test that tries to connect fails. A few tests run the scanner's own lint, embedded tests and content pull. They use the binary named by `VFORGE_TEST_VSCAN_BIN` or `VSCAN_BIN`. Without one they build `tests/testdata/enginecheck`, a small program around the same engine packages. They are skipped only when there is neither a binary nor Go with the modules downloaded.
+
+`tests/test_vectors.py` checks the signature code against the vectors of the Go scanner in both directions.

@@ -23,6 +23,12 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--scope", type=Path, default=None, help="YAML scope file of packages and products")
 
 
+def _add_fetch(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--refresh", action="store_true", help="ignore the HTTP cache")
+    group.add_argument("--offline", action="store_true", help="read the HTTP cache of the work directory only, whatever its age; open no connection to a feed or an advisory page")
+
+
 def _add_ids(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--id", dest="ids", action="append", default=[], metavar="CVE", help="CVE id, repeatable; default: the candidates of the last discover")
 
@@ -52,13 +58,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--since", default=None, help="delta: only log runs after this RFC 3339 time")
     p.add_argument("--limit", type=int, default=None)
     p.add_argument("--max-records", type=int, default=300, help="delta: most CVE records to examine in one run")
-    p.add_argument("--refresh", action="store_true", help="ignore the HTTP cache")
+    _add_fetch(p)
 
     p = sub.add_parser("research", help="gather the evidence bundle")
     _add_common(p)
     _add_ids(p)
     p.add_argument("--url", dest="urls", action="append", default=[], help="extra advisory URL on an allowlisted host, repeatable")
-    p.add_argument("--refresh", action="store_true", help="ignore the HTTP cache")
+    _add_fetch(p)
 
     p = sub.add_parser("rows", help="build version rows from the structured feeds")
     _add_common(p)
@@ -91,6 +97,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--expires-days", type=int, default=14)
     p.add_argument("--min-engine", default="0.1.0")
     p.add_argument("--revoke", action="append", default=[], metavar="ID", help="detection id to revoke, repeatable")
+    p.add_argument("--unrevoke", action="append", default=[], metavar="ID", help="detection id to take off the revoked list, repeatable")
+    p.add_argument("--allow-unreviewed", action="store_true", help="development only: release detections that no person has reviewed; needs a key whose id starts with dev-")
     _add_vscan(p)
 
     p = sub.add_parser("run", help="run every stage for a batch of candidates")
@@ -105,7 +113,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--base", default=None)
     p.add_argument("--no-push", action="store_true")
     p.add_argument("--no-pr", action="store_true")
-    p.add_argument("--refresh", action="store_true", help="ignore the HTTP cache")
+    _add_fetch(p)
     _add_model(p)
     _add_vscan(p)
 
@@ -130,7 +138,7 @@ def _fetcher(args: argparse.Namespace, scope):
     from .workdir import WorkDir
 
     policy = HostPolicy(extra_advisory_hosts=scope.advisory_hosts)
-    return HttpFetcher(policy, WorkDir(args.work).http_cache, refresh=getattr(args, "refresh", False)), policy
+    return HttpFetcher(policy, WorkDir(args.work).http_cache, refresh=args.refresh, offline=args.offline), policy
 
 
 def _backend(args: argparse.Namespace, settings: Settings):
@@ -193,6 +201,8 @@ def _dispatch(args: argparse.Namespace) -> int:
                 expires_days=args.expires_days,
                 min_engine=args.min_engine,
                 revoke=args.revoke,
+                unrevoke=args.unrevoke,
+                allow_unreviewed=args.allow_unreviewed,
                 vscan_bin=args.vscan_bin,
                 require_vscan=args.require_vscan,
             )

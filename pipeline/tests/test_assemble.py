@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 
 import pytest
 from conftest import CVES, REPO_ROOT, fake_vscan, run_stages
@@ -169,12 +168,23 @@ def test_a_detection_that_fails_vscan_is_rejected(work, scope, tmp_path, lint_ex
     assert report["status"] == "failed" and report["vscan"]["status"] == "failed"
 
 
-@pytest.mark.skipif(not os.environ.get("VFORGE_TEST_VSCAN_BIN"), reason="set VFORGE_TEST_VSCAN_BIN to a real vscan binary")
 @pytest.mark.parametrize("cve_id", CVES)
-def test_real_scanner_accepts_the_assembled_detection(work, scope, cve_id):
+def test_real_scanner_accepts_the_assembled_detection(work, scope, cve_id, real_vscan):
     run_stages(work, scope, cve_id, upto="extract")
-    report = assemble(work, cve_id, scope=scope, vscan_bin=os.environ["VFORGE_TEST_VSCAN_BIN"], require_vscan=True)
+    report = assemble(work, cve_id, scope=scope, vscan_bin=real_vscan, require_vscan=True)
     assert report["vscan"]["status"] == "passed", report["vscan"]
+
+
+def test_real_scanner_rejects_a_broken_detection(work, scope, real_vscan):
+    """The accepting test means something only when the same program can say no."""
+    run_stages(work, scope, "CVE-2021-23017", upto="extract")
+    path = work / "CVE-2021-23017" / "extract" / "extraction.json"
+    extraction = read_json(path)
+    extraction["output"]["exposure"]["expr"] = 'nginx_has("resolver"'
+    path.write_text(json.dumps(extraction))
+    with pytest.raises(PipelineError, match="vscan lint"):
+        assemble(work, "CVE-2021-23017", scope=scope, vscan_bin=real_vscan)
+    assert not (work / "CVE-2021-23017" / "detection" / "CVE-2021-23017.json").exists()
 
 
 # --- pieces ---------------------------------------------------------------------------

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import socket
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -12,7 +15,7 @@ import pytest
 from vforge.config import HostPolicy
 from vforge.fetch import FetchError, FetchResult, check_url, normalise_url
 from vforge.scope import load_scope
-from vforge.util import sha256_hex
+from vforge.util import sha256_hex, write_bytes_atomic, write_json
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +26,9 @@ _ENV_TO_CLEAR = (
     "VFORGE_MODEL", "VFORGE_EFFORT", "VFORGE_MAX_TOKENS", "VFORGE_REFUSAL_FALLBACK", "VFORGE_BACKEND",
     "VFORGE_REPLAY_DIR", "VFORGE_SIGNING_KEY", "VSCAN_BIN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
 )
+
+# A scanner binary named by the caller, read before isolated() clears the variables.
+_SCANNER_FROM_ENV = os.environ.get("VFORGE_TEST_VSCAN_BIN", "").strip() or os.environ.get("VSCAN_BIN", "").strip()
 
 
 @pytest.fixture(autouse=True)
@@ -122,6 +128,83 @@ def run_stages(work, scope, cve_id, upto="rows", fetcher=None, backend=None):
     if last >= 3:
         out["assemble"] = assemble(work, cve_id, scope=scope)
     return out
+
+
+def seed_http_cache(cache_dir: Path) -> int:
+    """Fill an HTTP cache directory with the captured feeds and pages, as "vforge research" would have left it.
+
+    Together with --offline this lets the command line run on the fixture
+    evidence without a network. Returns the number of entries written.
+    """
+    count = 0
+    for url, entry in json.loads((FIXTURES / "http" / "index.json").read_text(encoding="utf-8")).items():
+        if "file" not in entry:
+            continue  # a recorded failure: offline mode reports the URL as missing
+        body = (FIXTURES / "http" / entry["file"]).read_bytes()
+        key = sha256_hex(url.encode("utf-8"))
+        write_bytes_atomic(cache_dir / f"{key}.body", body)
+        write_json(
+            cache_dir / f"{key}.meta.json",
+            {"url": url, "final_url": entry["final_url"], "status": 200, "content_type": entry["content_type"],
+             "fetched_at": entry["fetched_at"], "sha256": sha256_hex(body), "bytes": len(body)},
+        )
+        count += 1
+    return count
+
+
+@pytest.fixture(scope="session")
+def real_vscan(tmp_path_factory) -> str:
+    """A program that runs the scanner's own lint and embedded tests.
+
+    VFORGE_TEST_VSCAN_BIN or VSCAN_BIN names a vscan binary. Without one the
+    small program in testdata/enginecheck is built from this checkout. It
+    calls the same engine packages. The build uses downloaded Go modules only.
+    """
+    if _SCANNER_FROM_ENV:
+        path = Path(_SCANNER_FROM_ENV).resolve()
+        assert os.access(path, os.X_OK), f"{path} is not an executable file"
+        return str(path)
+    go = shutil.which("go")
+    if go is None:
+        pytest.skip("needs a scanner: set VFORGE_TEST_VSCAN_BIN, or install Go")
+    binary = tmp_path_factory.mktemp("engine") / "enginecheck"
+    built = subprocess.run(
+        [go, "build", "-o", str(binary), "./pipeline/tests/testdata/enginecheck"],
+        cwd=REPO_ROOT, env={**os.environ, "GOPROXY": "off", "CGO_ENABLED": "0"}, capture_output=True, text=True, check=False,
+    )
+    if built.returncode != 0 and "GOPROXY=off" in built.stderr:
+        pytest.skip("needs a scanner: set VFORGE_TEST_VSCAN_BIN, or run go mod download")
+    assert built.returncode == 0, built.stderr
+    return str(binary)
+
+
+def git(directory: Path, *args: str) -> str:
+    """Run git in a test repository and return its output."""
+    done = subprocess.run(["git", "-C", str(directory), *args], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, f"git {args}: {done.stderr}"
+    return done.stdout.strip()
+
+
+@pytest.fixture
+def content_repo(tmp_path, monkeypatch):
+    """(working copy, bare remote): a content repository with one signed-looking index on main."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    bare, clone = tmp_path / "remote.git", tmp_path / "clone"
+    subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(bare)], check=True)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "init", "--quiet", "--initial-branch=main", str(seed)], check=True)
+    (seed / "content" / "detections").mkdir(parents=True)
+    (seed / "content" / "keys").mkdir()
+    (seed / "content" / "detections" / ".gitkeep").write_text("")
+    (seed / "content" / "keys" / "k.json").write_text("{}\n")
+    (seed / "content" / "index.json").write_text('{"content_version": 1}\n')
+    (seed / "content" / "index.json.sig").write_text('{"signature": "unchanged"}\n')
+    git(seed, "add", "-A")
+    git(seed, "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "--quiet", "-m", "seed")
+    git(seed, "push", "--quiet", str(bare), "main:main")
+    subprocess.run(["git", "clone", "--quiet", str(bare), str(clone)], check=True)
+    return clone, bare
 
 
 def fake_vscan(directory: Path, lint_exit: int = 0, test_exit: int = 0) -> Path:

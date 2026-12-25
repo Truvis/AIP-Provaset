@@ -123,6 +123,8 @@ def run(
         "dry_run": dry_run,
         "rows_only": rows_only,
         "candidates": len(found["candidates"]),
+        "discover_notes": found["notes"],
+        "discover_errors": found["errors"],
         "fatal": fatal,
         "counts": {},
         "results": results,

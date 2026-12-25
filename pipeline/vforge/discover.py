@@ -20,7 +20,10 @@ DEFAULT_MAX_RECORDS = 300
 
 
 def _load_json(fetcher: Fetcher, url: str, max_bytes: int) -> Any:
-    result = fetcher.get(url, max_bytes=max_bytes, purpose=PURPOSE_FEED)
+    try:
+        result = fetcher.get(url, max_bytes=max_bytes, purpose=PURPOSE_FEED)
+    except FetchError as exc:
+        raise PipelineError(f"cannot fetch {url}: {exc}") from exc
     try:
         return json.loads(result.body.decode("utf-8"))
     except ValueError as exc:
@@ -79,7 +82,9 @@ def discover(
     kev: catalogue entries whose vendor or product matches the scope.
     delta: records the delta log lists as new or updated, whose affected
     products match the scope. Each one costs a CVE record fetch, so at most
-    max_records are examined per run, newest first.
+    max_records are examined per run (_delta_batch says which). A record that
+    could not be fetched is listed under errors and is not tried again by the
+    next delta run.
     """
     if source not in SOURCES:
         raise PipelineError(f"unknown discover source {source!r}; use one of {', '.join(SOURCES)}")
@@ -132,7 +137,7 @@ def discover(
             url = config.CVE_RECORD_URL.format(id=change["id"])
             try:
                 record = cve_feed.parse_cve_record(_load_json(fetcher, url, config.MAX_CVE_RECORD_BYTES))
-            except (FetchError, PipelineError) as exc:
+            except PipelineError as exc:
                 errors.append({"id": change["id"], "error": str(exc)})
                 continue
             if record.state != "PUBLISHED":
@@ -151,7 +156,11 @@ def discover(
             write_json(layout.state, state)
 
     if limit is not None:
-        candidates = candidates[: max(0, limit)]
+        kept = max(0, limit)
+        left_out = [c["id"] for c in candidates[kept:]]
+        candidates = candidates[:kept]
+        if left_out:
+            notes.append(f"limit {kept}: {len(left_out)} more candidates were found and not taken: {', '.join(left_out)}")
     result = {
         "generated_at": rfc3339(moment),
         "source": source,

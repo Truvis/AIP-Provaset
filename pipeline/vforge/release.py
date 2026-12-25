@@ -11,6 +11,11 @@ The signing key is JSON, {"key_id", "algorithm": "ed25519", "private_key":
 base64 of the 32 byte seed}, read from a file or from the VFORGE_SIGNING_KEY
 environment variable. This stage is meant to run in CI on the default branch
 after a person has reviewed and merged the proposals.
+
+Review gate: a detection whose provenance.reviewed_by names nobody stops the
+release, and so does one of tier draft. For development, allow_unreviewed
+lifts the first rule and only the first, and only for a signing key whose id
+starts with "dev-".
 """
 
 from __future__ import annotations
@@ -37,6 +42,8 @@ DEFAULT_EXPIRES_DAYS = 14
 DEFAULT_MIN_ENGINE = "0.1.0"
 INDEX_FILE = "index.json"
 SIGNATURE_FILE = "index.json.sig"
+DEV_KEY_PREFIX = "dev-"
+MAX_SIGNATURE_BYTES = 16 * 1024
 _KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -118,8 +125,10 @@ def keygen(directory: Path, key_id: str = "dev-1", force: bool = False) -> dict[
         for path in (private_path, public_path):
             if path.exists():
                 raise PipelineError(f"{path} exists; use --force to replace it")
-    directory.mkdir(parents=True, exist_ok=True)
-    os.chmod(directory, 0o700)
+    if not directory.exists():
+        # A directory that already exists keeps its mode. It may be shared.
+        directory.mkdir(parents=True)
+        os.chmod(directory, 0o700)
     key = SigningKey(key_id, Ed25519PrivateKey.generate())
     write_bytes_atomic(private_path, pretty_json(key.private_document()), mode=0o600)
     write_bytes_atomic(public_path, pretty_json(key.public_document()), mode=0o644)
@@ -141,13 +150,54 @@ def verify_signature(index_bytes: bytes, signature_document: dict[str, Any], pub
     return True
 
 
+def check_index(index_bytes: bytes, signature_bytes: bytes, trusted: list[dict[str, Any]]) -> str:
+    """The result a scanner reaches for an index, its signature file and a list of trusted public keys.
+
+    The steps run in the scanner's order: nothing looks inside the index
+    before the signature over its exact bytes has verified. The result names
+    are those of internal/content/testdata/vectors: ok, missing_signature,
+    bad_signature, unknown_key or invalid_index.
+    """
+    if not signature_bytes.strip():
+        return "missing_signature"
+    if len(signature_bytes) > MAX_SIGNATURE_BYTES:
+        return "bad_signature"
+    try:
+        signature = json.loads(signature_bytes.decode("utf-8"))
+    except ValueError:
+        return "bad_signature"
+    if schemas.schema_errors(schemas.SIGNATURE_REF, signature):
+        return "bad_signature"
+    keys = [key for key in trusted if key.get("key_id") == signature["key_id"]]
+    if not keys:
+        return "unknown_key"
+    if not any(verify_signature(index_bytes, signature, key) for key in keys):
+        return "bad_signature"
+    try:
+        index = json.loads(index_bytes.decode("utf-8"))
+    except ValueError:
+        return "invalid_index"
+    if len(index_bytes) > config.MAX_INDEX_BYTES or schemas.schema_errors(schemas.INDEX_REF, index):
+        return "invalid_index"
+    ids = [entry["id"] for entry in index["entries"]]
+    if len(ids) != len(set(ids)) or any(e["path"] != f"detections/{e['id']}.json" for e in index["entries"]):
+        return "invalid_index"
+    return "ok"
+
+
 # --- the index ------------------------------------------------------------------
 
 
-def _load_detections(content: Path) -> tuple[list[dict[str, Any]], list[str]]:
-    """Index entries for every detection file, plus the problems that block a release."""
+def is_reviewed(document: dict[str, Any]) -> bool:
+    """True when provenance.reviewed_by names at least one person."""
+    return any(name.strip() for name in document["provenance"].get("reviewed_by") or [])
+
+
+def _load_detections(content: Path, allow_unreviewed: bool) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """Index entries for every detection file, the problems that block a release, and the unreviewed ids let through."""
     entries: list[dict[str, Any]] = []
     problems: list[str] = []
+    unreviewed: list[str] = []
     directory = content / "detections"
     for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
         raw = path.read_bytes()
@@ -171,6 +221,11 @@ def _load_detections(content: Path) -> tuple[list[dict[str, Any]], list[str]]:
         if tier == "draft":
             problems.append(f"{name}: tier is draft; a draft is never released")
             continue
+        if not is_reviewed(document):
+            if not allow_unreviewed:
+                problems.append(f"{name}: provenance.reviewed_by is empty; a person has to review it and add their name")
+                continue
+            unreviewed.append(document["id"])
         entries.append(
             {
                 "id": document["id"],
@@ -180,7 +235,7 @@ def _load_detections(content: Path) -> tuple[list[dict[str, Any]], list[str]]:
                 "tier": tier,
             }
         )
-    return entries, problems
+    return entries, problems, unreviewed
 
 
 def release(
@@ -190,20 +245,43 @@ def release(
     expires_days: int = DEFAULT_EXPIRES_DAYS,
     min_engine: str = DEFAULT_MIN_ENGINE,
     revoke: list[str] | None = None,
+    unrevoke: list[str] | None = None,
+    allow_unreviewed: bool = False,
     vscan_bin: str | None = None,
     require_vscan: bool = False,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Rebuild <content>/index.json, sign it and write the signature and the public key file.
 
-    Nothing is written when any detection is a draft, fails the schema or
-    fails the scanner's lint. content_version is one more than the version of
-    the index that is being replaced. Returns a summary.
+    Nothing is written when any detection is a draft, names no reviewer,
+    fails the schema or fails the scanner's lint. The checks cover every file
+    in <content>/detections, including one whose id is revoked.
+    content_version is one more than the version of the index that is being
+    replaced, and the revoked list carries over from it: revoke adds ids to
+    the list and unrevoke takes ids off it. Returns a summary.
+
+    allow_unreviewed lifts the reviewer rule for development. It is refused
+    for a key whose id does not start with "dev-".
     """
     content = Path(content)
+    if allow_unreviewed and not key.key_id.startswith(DEV_KEY_PREFIX):
+        raise PipelineError(
+            f"--allow-unreviewed is for development keys only: key id {key.key_id!r} does not start with {DEV_KEY_PREFIX!r}"
+        )
+    revoke = list(dict.fromkeys(revoke or []))
+    unrevoke = list(dict.fromkeys(unrevoke or []))
+    both = sorted(set(revoke) & set(unrevoke))
+    if both:
+        raise PipelineError(f"{', '.join(both)}: named by both --revoke and --unrevoke")
     if expires_days < 1:
         raise PipelineError("--expires-days must be at least 1")
-    entries, problems = _load_detections(content)
+    entries, problems, unreviewed = _load_detections(content, allow_unreviewed)
+    if allow_unreviewed:
+        listed = f"{len(unreviewed)} detections that no person has reviewed: {', '.join(unreviewed)}" if unreviewed else "no unreviewed detection"
+        loud_warning(
+            f"release: --allow-unreviewed is set, the review gate is OFF. This run covers {listed}. "
+            f"The index is signed with development key {key.key_id!r}. Never serve it to a scanner outside your own lab."
+        )
 
     binary = find_vscan(vscan_bin)
     if binary is None:
@@ -234,9 +312,10 @@ def release(
             raise PipelineError(
                 f"{index_path} exists but cannot be read ({exc}); refusing to guess the next content_version"
             ) from exc
-    for cve_id in revoke or []:
-        if cve_id not in revoked:
-            revoked.append(cve_id)
+    not_revoked = [i for i in unrevoke if i not in revoked]
+    if not_revoked:
+        raise PipelineError(f"--unrevoke: {', '.join(not_revoked)} is not on the revoked list of {index_path}")
+    revoked = [i for i in revoked if i not in unrevoke] + [i for i in revoke if i not in revoked]
     entries = [e for e in entries if e["id"] not in revoked]
 
     moment = now or utc_now()
@@ -261,9 +340,11 @@ def release(
         "algorithm": ALGORITHM,
         "signature": base64.b64encode(key.sign(index_bytes)).decode("ascii"),
     }
+    signature_bytes = pretty_json(signature)
     public = key.public_document()
-    if not verify_signature(index_bytes, signature, public):
-        raise PipelineError("the new signature does not verify with its own public key")
+    check = check_index(index_bytes, signature_bytes, [public])
+    if check != "ok":
+        raise PipelineError(f"the new index does not pass the scanner's own check: {check}")
 
     key_path = content / "keys" / f"{key.key_id}.json"
     if key_path.is_file():
@@ -278,7 +359,7 @@ def release(
     # the new signature would reject it; the other order leaves a moment in
     # which the old index has a signature that does not match, which is the
     # same rejection. Both are safe: the scanner keeps its last good set.
-    write_bytes_atomic(content / SIGNATURE_FILE, pretty_json(signature))
+    write_bytes_atomic(content / SIGNATURE_FILE, signature_bytes)
     write_bytes_atomic(index_path, index_bytes)
 
     return {
@@ -287,6 +368,7 @@ def release(
         "expires_at": index["expires_at"],
         "entries": len(entries),
         "revoked": index["revoked"],
+        "unreviewed": [i for i in unreviewed if i not in revoked],
         "key_id": key.key_id,
         "index_sha256": sha256_hex(index_bytes),
     }

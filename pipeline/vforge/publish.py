@@ -56,6 +56,15 @@ def pick_remote(repo: Path) -> str | None:
     return "origin" if "origin" in remotes else remotes[0]
 
 
+def require_proposal_branch(branch: str, protected: set[str]) -> None:
+    """Raise unless branch is a proposal branch. protected holds the base branch and the default branch."""
+    if branch in protected or not branch.startswith(BRANCH_PREFIX):
+        raise PipelineError(
+            f"refusing to write to branch {branch!r}: a proposal goes on a new branch under {BRANCH_PREFIX}, "
+            "never on the default branch"
+        )
+
+
 def pull_request_body(cve_id: str, detection: dict[str, Any], report: dict[str, Any], extract_status: dict[str, Any] | None) -> str:
     rows = detection["applicability"]["rows"]
     lines = [
@@ -89,6 +98,8 @@ def pull_request_body(cve_id: str, detection: dict[str, Any], report: dict[str, 
         "- [ ] Expressions marked origin model use the right unit, path or process name on every listed distribution.",
         "- [ ] The version rows match the vendor trackers named in their source fields.",
         "- [ ] The embedded tests describe real configurations.",
+        "- [ ] The reviewer's name is in `provenance.reviewed_by` of this file, committed to this branch. "
+        "`vforge release` refuses a detection without one.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -125,8 +136,14 @@ def publish(
     base_branch = base or default_branch(repo, remote)
     moment = now or utc_now()
     branch = f"{BRANCH_PREFIX}{cve_id}-{moment.strftime('%Y%m%dT%H%M%SZ')}"
-    if branch == base_branch or not branch.startswith(BRANCH_PREFIX):
-        raise PipelineError(f"refusing to use {branch!r} as a proposal branch")
+    protected = {base_branch}
+    if base:
+        # --base may name another branch. The repository's default branch stays off limits.
+        try:
+            protected.add(default_branch(repo, remote))
+        except PipelineError:
+            pass
+    require_proposal_branch(branch, protected)
     if _git(repo, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}", check=False).returncode == 0:
         raise PipelineError(f"branch {branch} already exists")
 
@@ -154,6 +171,8 @@ def publish(
     try:
         _git(repo, "worktree", "add", "--quiet", "-b", branch, str(worktree), base_commit)
         branch_created = True
+        # What git will commit to, asked of git itself.
+        require_proposal_branch(_git(worktree, "symbolic-ref", "--short", "HEAD").stdout.strip(), protected)
         target = worktree / DETECTIONS_DIR / f"{cve_id}.json"
         existed = target.exists()
         write_bytes_atomic(target, detection_bytes)
