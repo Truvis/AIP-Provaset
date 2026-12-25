@@ -204,6 +204,7 @@
       "required": ["source", "package", "installed_version"],
       "properties": {
         "source": {"description": "Source package, which is what an update replaces.", "type": "string", "minLength": 1, "maxLength": 256},
+        "ecosystem": {"description": "Package manager of the package. It says how its versions are compared.", "enum": ["deb", "rpm", "apk"]},
         "module": {"description": "Red Hat module stream, name:stream.", "type": "string", "maxLength": 129},
         "package": {"description": "The installed binary package with the lowest version.", "type": "string", "minLength": 1, "maxLength": 256},
         "installed_version": {"type": "string", "minLength": 1, "maxLength": 256},

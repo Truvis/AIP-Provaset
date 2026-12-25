@@ -28,6 +28,7 @@ var (
 	_ model.CompareFunc                      = vercmp.Compare
 	_ func() []string                        = vercmp.Schemes
 	_ func(release, version string) bool     = vercmp.LaterMinor
+	_ func(version string) bool              = vercmp.Backport
 
 	// eval
 	_ func(*model.Detection, *model.Facts, eval.Options) (*model.Finding, error)                  = eval.Evaluate
@@ -35,6 +36,7 @@ var (
 	_ func([]byte) (*model.Detection, []model.Issue)                                              = eval.Lint
 	_ func(*model.Detection) []model.TestResult                                                   = eval.RunTests
 	_ func(*model.Detection, *model.Facts, eval.Options) []model.FactRequest                      = eval.Need
+	_ func(*model.Detection, *model.Facts) map[string]bool                                        = eval.Decides
 	_                                                                                             = eval.Options{Strict: true, ContentExpired: true, Compare: vercmp.Compare}
 
 	// collect
@@ -107,6 +109,7 @@ var (
 	_ func(*rows.HostResult) []string                                            = (*rows.HostResult).IDs
 	_ func(*rows.HostResult) []string                                            = (*rows.HostResult).Clean
 	_ func(*rows.HostResult, string, map[string]bool) rows.State                 = (*rows.HostResult).State
+	_ func(*rows.HostResult, string, string) bool                                = (*rows.HostResult).Answers
 	_ func(*rows.HostResult, string) bool                                        = (*rows.HostResult).WithoutRow
 	_ func(*rows.HostResult) (int, int, int, int)                                = (*rows.HostResult).Counts
 	_ func(string) (rows.ID, bool)                                               = rows.ParseCVE
@@ -114,7 +117,11 @@ var (
 	_ func(model.Ecosystem, string) bool                                         = kernels.IsSource
 	_ func(model.Ecosystem, string) bool                                         = kernels.IsImage
 	_ func(map[string]model.PkgFact) bool                                        = kernels.Installed
-	_ func(*model.Facts) (string, string, bool)                                  = kernels.Running
+	_ func(model.Ecosystem, string) bool                                         = kernels.IsModules
+	_ func(*model.Facts) kernels.Current                                         = kernels.Which
+	_ func(*model.Facts) string                                                  = kernels.Caveat
+	_ func(kernels.Current) string                                               = kernels.ForeignNote
+	_ func(kernels.Current) string                                               = kernels.BuildNote
 	_ func(*model.Facts, string, int) string                                     = kernels.Note
 
 	// scan

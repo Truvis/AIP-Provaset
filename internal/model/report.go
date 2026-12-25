@@ -71,6 +71,11 @@ type Finding struct {
 	// complete feed for the release counts such a CVE and does not list it.
 	// It is not part of a report.
 	NoStatement bool `json:"-"`
+	// Undecided names the source packages that kept a detection at
+	// version_unknown, when that is the only reason: its rows name them and
+	// cannot be compared with the installed build. Rows of a feed may be able
+	// to. It is not part of the report.
+	Undecided []string `json:"-"`
 }
 
 // FindingKind says what a finding comes from.
@@ -91,6 +96,11 @@ const PlatformEOLID = "PLATFORM-EOL"
 type AffectedPackage struct {
 	// Source is the source package, which is what an update replaces.
 	Source string `json:"source"`
+	// Ecosystem says how the versions of the package are compared. A program
+	// that a detection knows by the version it prints can come from a package,
+	// so the row that decided does not tell. Empty in reports that were
+	// written before the field existed.
+	Ecosystem Ecosystem `json:"ecosystem,omitempty"`
 	// Module is the module stream on Red Hat systems, as "name:stream".
 	Module string `json:"module,omitempty"`
 	// Package is the installed binary package with the lowest version.

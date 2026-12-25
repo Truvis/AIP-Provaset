@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/eval"
 	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/rows"
@@ -64,7 +65,7 @@ func (r *results) add(f *model.Finding) {
 func (r *results) detection(det *model.Detection, f *model.Finding) {
 	r.data.Mark(f)
 	r.done[det.ID] = true
-	except := r.decidedBy(det)
+	except := eval.Decides(det, r.facts)
 	state := r.rows.State(det.ID, except)
 	open := r.rows.WithoutRow(det.ID)
 	switch {
@@ -72,6 +73,12 @@ func (r *results) detection(det *model.Detection, f *model.Finding) {
 		r.add(r.merged(det, f, r.data.Finding(r.rows, det.ID, except)))
 	case state == rows.NotAffected && (f.NoStatement || f.Verdict == model.VerdictNotApplicable):
 		// The detection says nothing about the target and the feed does.
+		f.Verdict, f.Basis = model.VerdictNotAffected, model.BasisVersion
+		r.add(f)
+	case state == rows.NotAffected && r.feedAnswers(det.ID, f.Undecided):
+		// The detection has a row for the package and cannot use it, for
+		// example because the package was built for a later minor release.
+		// The feed has one that it can use.
 		f.Verdict, f.Basis = model.VerdictNotAffected, model.BasisVersion
 		r.add(f)
 	case f.NoStatement && r.data.Complete(r.facts.OS):
@@ -89,31 +96,15 @@ func (r *results) detection(det *model.Detection, f *model.Finding) {
 	}
 }
 
-// decidedBy returns the installed source packages that a detection has rows
-// for on this platform. A row of a module stream is about packages of that
-// stream only.
-func (r *results) decidedBy(det *model.Detection) map[string]bool {
-	os := r.facts.OS
-	if os == nil {
-		return nil
-	}
-	out := map[string]bool{}
-	for _, row := range det.Applicability.Rows {
-		if row.Ecosystem == model.EcosystemProduct || row.Distro != os.ID || !model.ReleaseMatches(row.Release, os.VersionID) {
-			continue
-		}
-		for name, p := range r.facts.Pkg {
-			source, _ := kernels.Alias(p.EffectiveSource(name), "")
-			named := source
-			if row.PackageKind == model.PackageBinary {
-				named = name
-			}
-			if named == row.Package && p.Module == row.Module {
-				out[source] = true
-			}
+// feedAnswers reports whether the feed decided one CVE for every one of the
+// packages. False for none.
+func (r *results) feedAnswers(id string, sources []string) bool {
+	for _, s := range sources {
+		if !r.rows.Answers(id, s) {
+			return false
 		}
 	}
-	return out
+	return len(sources) > 0
 }
 
 // merged makes one finding of the answer of a detection and that of a row for

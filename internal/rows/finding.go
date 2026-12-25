@@ -90,6 +90,13 @@ func (r *HostResult) State(id string, except map[string]bool) State {
 	return NoRow
 }
 
+// Answers reports whether a row about one CVE was compared with an installed
+// source package.
+func (r *HostResult) Answers(id, source string) bool {
+	c, ok := ParseCVE(id)
+	return ok && r != nil && slices.ContainsFunc(r.answered[source], func(l *packageLine) bool { return slices.Contains(l.all, c) })
+}
+
 // WithoutRow reports whether another release has a row for the CVE and an
 // installed package, and this one has none.
 func (r *HostResult) WithoutRow(id string) bool {
@@ -217,7 +224,7 @@ func merge(a, b []model.FactValue) []model.FactValue {
 
 func (h *hit) affected() model.AffectedPackage {
 	a := model.AffectedPackage{
-		Source: h.pkg.name, Module: h.pkg.module, Package: h.bin.name,
+		Source: h.pkg.name, Ecosystem: h.file.File.ecosystem, Module: h.pkg.module, Package: h.bin.name,
 		InstalledVersion: h.bin.version, FixedVersion: h.g.fixed,
 	}
 	if h.g.kind == groupSubscription {

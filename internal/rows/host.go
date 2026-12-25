@@ -29,6 +29,8 @@ type HostResult struct {
 	undecided  map[ID][]*hit // the feed names the package and gives no answer
 	clean      map[ID]bool
 	withoutRow map[ID]bool // no statement here, an affected row elsewhere
+	// answered holds the lines that were compared in full, by source package.
+	answered map[string][]*packageLine
 }
 
 // hit is one statement "affected" or "undetermined" about one installed
@@ -62,15 +64,14 @@ type installed struct {
 	binaries []binary
 	kernel   bool
 	images   int // kernel images that are installed
+	// unsure is true for the package of the running kernel when it is not
+	// known which build of it runs. The build on disk can prove that the host
+	// is affected, because an older one is too, and never that it is not.
+	unsure bool
 }
 
 // moduleBuild matches the release of an rpm built for a module stream.
 var moduleBuild = regexp.MustCompile(`\.module[+_]`)
-
-// backport matches a package from the backports archive of Debian. It is
-// newer than the release and gets its fixes on its own schedule, so the
-// rows of the release say nothing about it.
-var backport = regexp.MustCompile(`~bpo[0-9]+\+`)
 
 // Host decides every row for the packages of one host. It returns a result
 // also when there is no data for the platform: Incomplete then says so.
@@ -78,7 +79,7 @@ var backport = regexp.MustCompile(`~bpo[0-9]+\+`)
 // facts must hold os and pkg, or list them as unknown. The kernel fact is
 // used when it is there.
 func (d *Data) Host(facts *model.Facts) *HostResult {
-	r := &HostResult{affected: map[ID][]*hit{}, undecided: map[ID][]*hit{}, clean: map[ID]bool{}, withoutRow: map[ID]bool{}}
+	r := &HostResult{affected: map[ID][]*hit{}, undecided: map[ID][]*hit{}, clean: map[ID]bool{}, withoutRow: map[ID]bool{}, answered: map[string][]*packageLine{}}
 	os := facts.OS
 	if os == nil || facts.Pkg == nil {
 		what := "the distribution"
@@ -91,6 +92,9 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 	tables := d.tablesFor(os)
 	for _, l := range d.missingFor(os) {
 		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the row data file %s is not usable: %s", l.Entry.Path, l.Reason))
+	}
+	if caveat := kernels.Caveat(facts); caveat != "" {
+		r.Incomplete = append(r.Incomplete, caveat)
 	}
 	if len(tables) == 0 {
 		r.Incomplete = append(r.Incomplete, "there is no row data for "+platform(os)+": only single detections were checked")
@@ -175,22 +179,25 @@ func (h *host) list() []*installed {
 		key := name + "\x00" + module
 		p := byKey[key]
 		if p == nil {
-			p = &installed{name: name, module: module, kernel: kernel}
+			p = &installed{name: name, module: module}
 			byKey[key] = p
 		}
+		p.kernel = p.kernel || kernel
 		p.binaries = append(p.binaries, b)
 	}
+	anyKernel := false // also one that is not compared
 	for name, fact := range h.facts.Pkg {
 		if fact.Manager != "" && fact.Manager != eco.Manager() {
 			continue
 		}
+		anyKernel = anyKernel || kernels.IsImage(eco, name)
 		module := fact.Module
 		source, version := kernels.Alias(fact.EffectiveSource(name), fact.EffectiveSourceVersion())
 		why := ""
 		switch {
 		case eco == model.EcosystemRPM && module == "" && moduleBuild.MatchString(fact.Version):
 			why = "it is a module build and its module stream is not known: each stream has its own fixed versions"
-		case eco == model.EcosystemDeb && backport.MatchString(fact.Version):
+		case eco == model.EcosystemDeb && vercmp.Backport(fact.Version):
 			why = "version " + fact.Version + " comes from backports, which the feed of the release does not cover"
 		}
 		if why != "" {
@@ -204,16 +211,27 @@ func (h *host) list() []*installed {
 		}
 		if kinds[model.PackageSource] {
 			noEpoch := eco == model.EcosystemRPM && fact.SourceVersion != "" && !strings.Contains(version, ":")
-			add(source, module, binary{name: name, version: version, fact: fact, noEpoch: noEpoch}, kernels.IsSource(eco, source))
+			add(source, module, binary{name: name, version: version, fact: fact, noEpoch: noEpoch}, kernels.IsSource(eco, source) || kernels.IsImage(eco, name))
 		}
 	}
 	out := make([]*installed, 0, len(byKey))
 	for _, p := range byKey {
 		if p.kernel {
+			modules := ""
+			for _, b := range p.binaries {
+				if kernels.IsModules(eco, b.name) && (modules == "" || b.name < modules) {
+					modules = b.name
+				}
+			}
 			p.binaries = slices.DeleteFunc(p.binaries, func(b binary) bool { return !kernels.IsImage(eco, b.name) })
 			p.images = len(p.binaries)
 			if p.images == 0 {
-				continue // headers or tools, as in a container: no kernel to be affected
+				// Headers or tools, as in a container: no kernel to be
+				// affected. Modules are there for a kernel.
+				if modules != "" && h.relevant(p.name) {
+					h.notChecked(p.name, "modules of this kernel are installed ("+modules+") and no package that is known to hold the kernel itself")
+				}
+				continue
 			}
 		}
 		slices.SortFunc(p.binaries, func(a, b binary) int { return strings.Compare(a.name, b.name) })
@@ -225,15 +243,22 @@ func (h *host) list() []*installed {
 		}
 		return strings.Compare(a.module, b.module)
 	})
+	if !anyKernel {
+		return out
+	}
 	return h.runningKernel(out)
 }
 
 // runningKernel narrows the kernels to the one that runs, when the kernel
 // fact says which. A fixed kernel on disk does not make an old running one
 // fixed, and an old one that is still on disk does no harm.
+//
+// When the kernel that runs is none of the installed ones, or one that is not
+// compared, no kernel is left: what is on disk says nothing about it. The host
+// then has an entry in NotChecked and never a list of clean CVEs.
 func (h *host) runningKernel(list []*installed) []*installed {
-	name, version, ok := kernels.Running(h.facts)
-	if !ok {
+	now := kernels.Which(h.facts)
+	if now.State == kernels.NotKnown {
 		return list
 	}
 	var running *installed
@@ -242,25 +267,31 @@ func (h *host) runningKernel(list []*installed) []*installed {
 			continue
 		}
 		for _, b := range p.binaries {
-			if b.name != name {
+			if b.name != now.Package {
 				continue
 			}
-			b.version = version
-			b.fact.Version, b.fact.SourceVersion, b.noEpoch = version, "", false
-			running = &installed{name: p.name, module: p.module, kernel: true, images: 1, binaries: []binary{b}}
+			if now.State == kernels.Known {
+				b.version = now.Version
+				b.fact.Version, b.fact.SourceVersion, b.noEpoch = now.Version, "", false
+			}
+			running = &installed{name: p.name, module: p.module, kernel: true, images: 1, binaries: []binary{b}, unsure: now.State == kernels.KnownPackage}
 		}
-	}
-	if running == nil {
-		return list
 	}
 	out := list[:0]
 	for _, p := range list {
 		switch {
 		case !p.kernel:
 			out = append(out, p)
-		case p.name == running.name && p.module == running.module:
+		case running != nil && p.name == running.name && p.module == running.module:
 			out = append(out, running)
 		}
+	}
+	switch {
+	case now.State == kernels.Foreign:
+		h.notChecked("running kernel", kernels.ForeignNote(now))
+		h.r.Incomplete = append(h.r.Incomplete, "the kernel that runs was not checked, because it cannot be matched to an installed package")
+	case running == nil && !slices.ContainsFunc(h.r.NotChecked, func(n model.NotChecked) bool { return n.Package == now.Package }):
+		h.notChecked(now.Package, "it holds the kernel that runs and cannot be compared with the rows of a kernel")
 	}
 	return out
 }
@@ -288,6 +319,12 @@ func (h *host) linesFor(p *installed) (lines []*packageLine, files []*table) {
 	return lines, files
 }
 
+// skipped reports whether the line of a package was left out as unusable. The
+// host has a remark about it then.
+func (h *host) skipped(name string) bool {
+	return slices.ContainsFunc(h.tables, func(t *table) bool { _, bad := t.skipped[name]; return bad })
+}
+
 func (h *host) decide(p *installed) {
 	for _, t := range h.tables {
 		if why, bad := t.skipped[p.name]; bad {
@@ -296,6 +333,13 @@ func (h *host) decide(p *installed) {
 	}
 	lines, files := h.linesFor(p)
 	if len(lines) == 0 {
+		// A feed that says nothing about a program knows no flaw in it. That
+		// cannot be true of a kernel.
+		if p.kernel && !h.skipped(p.name) {
+			for _, b := range p.binaries {
+				h.notChecked(b.name, "the feed of the release has no rows for the kernel "+p.name)
+			}
+		}
 		return
 	}
 	c, err := compare(files[0].File.ecosystem.Scheme(), p.binaries)
@@ -310,6 +354,8 @@ func (h *host) decide(p *installed) {
 	if len(lines) > 1 {
 		said = map[ID]bool{}
 	}
+	full := true
+	unsure := false // a fix is on disk, and nobody knows whether it runs
 	for i, line := range lines {
 		state := map[ID]bool{} // ranges: affected in any of them
 		for j := range line.groups {
@@ -324,6 +370,11 @@ func (h *host) decide(p *installed) {
 			bin, affected, err := c.affected(g)
 			if err != nil {
 				h.notChecked(p.name, err.Error())
+				full = false
+				continue
+			}
+			if !affected && p.unsure && g.kind != groupNotAffected {
+				unsure = true
 				continue
 			}
 			var x *hit
@@ -363,6 +414,12 @@ func (h *host) decide(p *installed) {
 				said[id] = true
 			}
 		}
+	}
+	if full && !unsure {
+		h.r.answered[p.name] = append(h.r.answered[p.name], lines...)
+	}
+	if unsure {
+		h.notChecked(p.binaries[0].name, kernels.BuildNote(kernels.Which(h.facts)))
 	}
 }
 

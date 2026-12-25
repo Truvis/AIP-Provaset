@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"provaset/internal/content"
+	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/rows"
 )
@@ -26,7 +27,11 @@ func withRows(t testing.TB, set *content.Set, idx *model.Index, files map[string
 		e := model.Bundle{Kind: model.BundleRows, Distro: distro, Release: release, Complete: &complete, Records: len(lines),
 			Feed: "test-feed", FeedTime: rowsTime, URL: "https://feed.example/{id}", Licence: "CC0-1.0"}
 		e.Path = model.BundlePath(e)
-		text := fmt.Sprintf(`{"kind":"rows","schema_version":"1.0","distro":%q,"release":%q,"ecosystem":"deb","package_kind":"source","feed":"test-feed","feed_time":"2026-12-23T18:00:00Z","url":"https://feed.example/{id}","licence":"CC0-1.0"}`, distro, release)
+		eco := model.EcosystemDeb
+		if distro == "rhel" {
+			eco = model.EcosystemRPM
+		}
+		text := fmt.Sprintf(`{"kind":"rows","schema_version":"1.0","distro":%q,"release":%q,"ecosystem":%q,"package_kind":"source","feed":"test-feed","feed_time":"2026-12-23T18:00:00Z","url":"https://feed.example/{id}","licence":"CC0-1.0"}`, distro, release, eco)
 		f, err := rows.Parse(e, []byte(text+"\n"+strings.Join(lines, "\n")+"\n"))
 		if err != nil {
 			t.Fatal(err)
@@ -66,7 +71,7 @@ func TestRowsAlone(t *testing.T) {
 	for _, f := range tr.Findings {
 		ids = append(ids, f.ID)
 		if f.Kind != model.FindingRows || f.Verdict != model.VerdictExposed || f.Reviewed || f.Review != "feed data, no one approved the batch" ||
-			len(f.Affected) != 1 || f.Affected[0] != (model.AffectedPackage{Source: "demo", Package: "libdemo1", InstalledVersion: "1.0-1", FixedVersion: "2.0-1"}) {
+			len(f.Affected) != 1 || f.Affected[0] != (model.AffectedPackage{Source: "demo", Package: "libdemo1", Ecosystem: model.EcosystemDeb, InstalledVersion: "1.0-1", FixedVersion: "2.0-1"}) {
 			t.Errorf("%+v", f)
 		}
 	}
@@ -259,24 +264,55 @@ func TestKernelIsAskedFor(t *testing.T) {
 	}
 }
 
-// A detection with a row for one module stream says nothing about another
-// one, and the feed data does.
-func TestDecidedByModuleStream(t *testing.T) {
-	det := &model.Detection{ID: "CVE-2099-0001", Applicability: model.ApplicabilityRows{Rows: []model.Row{
-		{Ecosystem: model.EcosystemRPM, Distro: "rhel", Release: "9", Package: "nodejs", PackageKind: model.PackageSource, Module: "nodejs:18"},
-		{Ecosystem: model.EcosystemRPM, Distro: "rhel", Release: "9", Package: "openssl-libs", PackageKind: model.PackageBinary},
-		{Ecosystem: model.EcosystemRPM, Distro: "rhel", Release: "8", Package: "bash", PackageKind: model.PackageSource},
-	}}}
-	for module, want := range map[string]string{"nodejs:18": "nodejs openssl", "nodejs:20": "openssl", "": "openssl"} {
-		r := results{facts: &model.Facts{OS: &model.OSFact{ID: "rhel", VersionID: "9.4"}, Pkg: map[string]model.PkgFact{
-			"npm": {Version: "1", Source: "nodejs", Module: module}, "openssl-libs": {Version: "1", Source: "openssl"}, "bash": {Version: "1"}}}}
-		var got []string
-		for name := range r.decidedBy(det) {
-			got = append(got, name)
+// A detection answers for the packages it can compare. A row that is set aside
+// takes nothing away from the feed, and the feed answers what the detection
+// leaves open. The case is libxml2 2.9.13-6.el9_5 on a host that calls itself
+// 9.4: a row for 9.4 says nothing about it, and the feed has one for 9.
+func TestRowsThatAreSetAside(t *testing.T) {
+	const id = "CVE-2099-0001"
+	rhel := func(release, pkg, module, fixed string) model.Row {
+		return model.Row{ID: "rhel-" + release + "-" + module, Ecosystem: model.EcosystemRPM, Distro: "rhel", Release: release, Package: pkg, PackageKind: model.PackageSource,
+			Module: module, Fixed: fixed, Status: model.StatusFixed}
+	}
+	lib := func(v string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{"libxml2": {Version: v, Source: "libxml2", Manager: model.ManagerRPM}}
+	}
+	node := func(v, module string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{"nodejs": {Version: v, Source: "nodejs", Module: module, Manager: model.ManagerRPM}}
+	}
+	minor := rhel("9.4", "libxml2", "", "0:2.9.13-9.el9_4")
+	feed := map[string][]string{"rhel 9": {`{"package":"libxml2","fixed":{"0:2.9.13-6.el9_5.2":["2099-0001"]}}`, `{"package":"nodejs","module":"nodejs:20","fixed":{"1:20.16.0-1.module+el9.4.0+1+1":["2099-0001"]}}`}}
+	for _, c := range []struct {
+		name  string
+		row   model.Row
+		files map[string][]string
+		pkgs  map[string]model.PkgFact
+		want  model.Verdict // "" when not listed
+		kind  model.FindingKind
+		count model.Counts
+	}{
+		{"the feed says affected", minor, feed, lib("2.9.13-6.el9_5"), model.VerdictExposed, model.FindingRows, model.Counts{Exposed: 1}},
+		{"the feed says fixed", minor, feed, lib("2.9.13-6.el9_5.2"), "", "", model.Counts{NotAffected: 1}},
+		{"the feed says nothing", minor, map[string][]string{"rhel 9": {`{"package":"vim","unfixed":["2099-0002"]}`}}, lib("2.9.13-6.el9_5"), model.VerdictVersionUnknown, model.FindingDetection, model.Counts{VersionUnknown: 1}},
+		{"the feed says something about another package", minor, map[string][]string{"rhel 9": {`{"package":"nodejs","not_affected":["2099-0001"]}`}},
+			map[string]model.PkgFact{"libxml2": lib("2.9.13-6.el9_5")["libxml2"], "nodejs": node("1:22-1.el9", "")["nodejs"]}, model.VerdictVersionUnknown, model.FindingDetection, model.Counts{VersionUnknown: 1}},
+		{"a build of the release itself", minor, feed, lib("2.9.13-9.el9_4"), "", "", model.Counts{NotAffected: 1}},
+		{"another module stream, affected in the feed", rhel("9", "nodejs", "nodejs:18", "1:18.20.4-1.module+el9.4.0+1+1"), feed, node("1:20.15.1-1.module+el9.4.0+1+1", "nodejs:20"), model.VerdictExposed, model.FindingRows, model.Counts{Exposed: 1}},
+		{"another module stream, fixed in the feed", rhel("9", "nodejs", "nodejs:18", "1:18.20.4-1.module+el9.4.0+1+1"), feed, node("1:20.16.0-1.module+el9.4.0+1+1", "nodejs:20"), "", "", model.Counts{NotAffected: 1}},
+	} {
+		facts := &model.Facts{OS: &model.OSFact{ID: "rhel", VersionID: "9.4"}, Pkg: c.pkgs}
+		det := &model.Detection{ID: id, Title: "t", Severity: model.Severity{Label: model.LevelHigh}, Applicability: model.ApplicabilityRows{Rows: []model.Row{c.row}}}
+		f, err := eval.Evaluate(det, facts, eval.Options{})
+		if err != nil {
+			t.Fatal(err)
 		}
-		slices.Sort(got)
-		if strings.Join(got, " ") != want {
-			t.Errorf("stream %q: %v, want %s", module, got, want)
+		r := newResults(withRows(t, &content.Set{}, nil, c.files).Rows, facts)
+		r.detection(det, f)
+		var tr model.TargetReport
+		r.finish(&tr, rowsTime)
+		got := findingOf(tr, id)
+		if tr.Counts != c.count || (got == nil) != (c.want == "") || got != nil && (got.Verdict != c.want || got.Kind != c.kind) {
+			t.Errorf("%s: counts %+v, %d without a row, finding %+v", c.name, tr.Counts, tr.RowData.CVEsWithoutRow, got)
 		}
 	}
 }

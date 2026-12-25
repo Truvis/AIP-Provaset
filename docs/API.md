@@ -331,12 +331,13 @@ type Finding struct {
     MatchedRow *Row; Package, InstalledVersion, FixedVersion string
     Affected []AffectedPackage       // every affected package, to group findings by update
     NoStatement bool                 // not in the JSON: version_unknown only because no row is for the release
+    Undecided []string               // not in the JSON: the source packages that kept the answer at version_unknown
     Evidence []FactValue; MissingFacts []string
     MitigationsApplied, Notes []string; References []Reference
 }
 type FindingKind string              // FindingDetection, FindingRows, FindingPlatform
 const PlatformEOLID = "PLATFORM-EOL"
-type AffectedPackage struct { Source, Module, Package, InstalledVersion, FixedVersion, Subscription string }
+type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string }
 type Exploited struct { Added, Due string; Ransomware bool }
 type FactValue struct { Path string; Value any }
 type Counts struct { Exposed, Potential, AffectedExposureUnknown, AffectedNotExposed, VersionUnknown, NotAffected, NotApplicable int }
@@ -404,6 +405,7 @@ Issue codes: `IssueParse`, `IssueSchema`, `IssueCELCompile`, `IssueCELCost`, `Is
 func Compare(scheme, a, b string) (int, error)   // -1, 0, 1. Schemes: deb, rpm, apk, generic
 func Schemes() []string
 func LaterMinor(release, version string) bool    // an rpm built for a later minor release of Enterprise Linux: el9_5 on "9.4"
+func Backport(version string) bool               // a Debian version from the backports archive: ~bpo12+1
 var ErrUnknownScheme, ErrInvalidVersion          // returned wrapped
 ```
 
@@ -425,6 +427,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 func Lint(raw []byte) (*model.Detection, []Issue)
 func RunTests(det *model.Detection) []TestResult
 func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRequest
+func Decides(det *model.Detection, facts *model.Facts) map[string]bool   // installed source packages its rows can be compared with
 ```
 
 - `Need` returns the entries of `det.Requires` that can still change the result, given the facts so far: the products that the rows cannot be decided without, or, when the rows say "affected", the whole list, or nothing. A scan uses it to leave alone what no verdict depends on.
@@ -570,6 +573,7 @@ type HostResult struct { Files []string; NotChecked []model.NotChecked; Incomple
 func (*HostResult) IDs() []string                                // affected and undetermined CVEs, sorted
 func (*HostResult) Clean() []string                              // decided and not affected
 func (*HostResult) State(id string, except map[string]bool) State   // NoRow, NotAffected, Undetermined, Affected
+func (*HostResult) Answers(id, source string) bool               // a row about the CVE was compared with the package
 func (*HostResult) WithoutRow(id string) bool
 func (*HostResult) Counts() (affected, undetermined, notAffected, withoutRow int)
 func (*Data) Finding(r *HostResult, id string, except map[string]bool) *model.Finding
@@ -581,12 +585,18 @@ func Alias(source, version string) (string, string)              // linux-signed
 func IsSource(eco model.Ecosystem, source string) bool
 func IsImage(eco model.Ecosystem, name string) bool
 func Installed(pkgs map[string]model.PkgFact) bool
-func Running(facts *model.Facts) (name, version string, ok bool)
+func IsModules(eco model.Ecosystem, name string) bool
+type State int                                                   // NotKnown, Known, KnownPackage, Foreign
+type Current struct { State State; Release, Package, Version, Why string }
+func Which(facts *model.Facts) Current                           // the kernel that runs
+func Caveat(facts *model.Facts) string                           // for Incomplete: nobody knows which kernel runs
+func ForeignNote(c Current) string                               // why nothing installed speaks for the running kernel
+func BuildNote(c Current) string                                 // why a fix on disk may not be in use
 func Note(facts *model.Facts, name string, images int) string
 ```
 
 - `Finding` gives verdict `exposed` when an installed package is affected, and `version_unknown` with basis `undetermined` when a feed names one and has no answer. The second kind has no `affected` packages and no matched row, and the notes name the packages.
-- `except` holds the source packages a single detection has rows for on the release. Rows for those are left out.
+- `except` holds the source packages a single detection decides about (`eval.Decides`). Rows for those are left out.
 - `Host` looks up what is installed. Its cost does not depend on the number of CVEs that are loaded. `Data` is read-only once it is built, so all targets of a scan share it.
 - `go test ./internal/rows -run xxx -bench .` measures loading and one host on invented data of the size of the real feeds. `PROVASET_BENCH_BUNDLES` and `PROVASET_BENCH_FACTS` name a content directory and a facts document to use instead.
 

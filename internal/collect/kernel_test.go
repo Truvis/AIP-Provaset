@@ -123,6 +123,8 @@ func TestKernelPackageOnRPM(t *testing.T) {
 		{"removed after an update", "5.14.0-427.el9.x86_64", el9, "", "", "unknown"},
 		{"no kernel package", "5.14.0-427.el9.x86_64", "", "", "", "unknown"},
 		{"another architecture", "5.14.0-741.38.1.el9_9.aarch64", el9, "", "", "unknown"},
+		{"only the unified kernel image", "5.14.0-741.38.1.el9_9.x86_64", row("kernel-uki-virt", "5.14.0", "741.38.1.el9_9") + row("kernel-modules-core", "5.14.0", "741.38.1.el9_9") + row("kernel-uki-virt-addons", "5.14.0", "999.el9"), "kernel-uki-virt", "5.14.0-741.38.1.el9_9", "false"},
+		{"a newer unified kernel image waits", "5.14.0-741.38.1.el9_9.x86_64", row("kernel-uki-virt", "5.14.0", "741.38.1.el9_9") + row("kernel-uki-virt", "5.14.0", "741.40.1.el9_9"), "kernel-uki-virt", "5.14.0-741.38.1.el9_9", "true"},
 	}
 	for _, c := range cases {
 		tr := liveFixture(t, "rocky9", map[string]fakeCmd{

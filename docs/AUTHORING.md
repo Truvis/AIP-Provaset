@@ -123,7 +123,7 @@ A `product` row has `distro`, `release` and `package_kind` set to null. Its `pac
 
 Versions without a condition do not need a detection. The feeds of the distributions come as bundles of rows (`docs/SPEC.md` section 7.1). A detection decides about the packages and releases it has rows for, and the bundles about all others. So write the rows for every release you checked the condition on, and none for a release you did not look at: there the bundle reports the CVE without a condition.
 
-For a kernel name the source package of the feed (`linux`, `linux-aws`, `kernel`). The scanner matches the signed images to it and compares the kernel that runs.
+For a kernel name the source package of the feed (`linux`, `linux-aws`, `kernel`). The scanner matches the signed images to it and compares the kernel that runs. When that one is not an installed package, or comes from backports, the answer is `version_unknown`.
 
 Results that do not need exposure logic:
 

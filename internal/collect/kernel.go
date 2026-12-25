@@ -190,8 +190,9 @@ func dpkgKernel(release, build string, pkgs map[string]model.PkgFact) (*kernelID
 }
 
 // rpmImageRE matches the packages that hold a kernel image, not the headers,
-// tools and modules next to it. The group is the kind of kernel.
-var rpmImageRE = regexp.MustCompile(`^kernel(?:[0-9]+\.[0-9]+)?(?:-(uek|rt|64k|debug|rt-debug|64k-debug|rt-64k|rt-64k-debug|ml|lt))?(-core)?$`)
+// tools and modules next to it. The group is the kind of kernel. A machine that
+// boots the unified kernel image has kernel-uki-virt and no kernel-core.
+var rpmImageRE = regexp.MustCompile(`^kernel(?:[0-9]+\.[0-9]+)?(?:-(uek|rt|64k|debug|rt-debug|64k-debug|rt-64k|rt-64k-debug|ml|lt))?(-core|-uki-virt|-uki-dtbloader)?$`)
 
 // rpmKernel finds the package of a running kernel in the output of "rpm -qa"
 // for kernel packages. Several versions are installed side by side. The

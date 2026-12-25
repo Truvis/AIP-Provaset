@@ -101,8 +101,6 @@ func TestSignedKernels(t *testing.T) {
 			&model.KernelFact{Release: "6.1.0-18-amd64", Package: "linux-image-6.1.0-18-amd64", PackageVersion: "6.1.76-1", NewerInstalled: boolean(true)}, "2099-0001 2099-0002", "", "waits for a restart"},
 		{"the package was replaced by a newer build of the same name", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-48-amd64": image("6.1.195-1")},
 			&model.KernelFact{Release: "6.1.0-48-amd64", Package: "linux-image-6.1.0-48-amd64", PackageVersion: "6.1.190-1", NewerInstalled: boolean(true)}, "2099-0002", "2099-0001", "waits for a restart"},
-		{"the running kernel is not in the package list", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": image("6.1.76-1")},
-			&model.KernelFact{Release: "6.9.0-custom"}, "2099-0001 2099-0002", "", "not known"},
 		{"Ubuntu", ubu, "ubuntu", "22.04", map[string]model.PkgFact{"linux-image-5.15.0-91-generic": pkg("5.15.0-91.101", "linux-signed", "")}, nil, "2099-0001", "", ""},
 		{"Ubuntu, a flavour", ubu, "ubuntu", "22.04", map[string]model.PkgFact{"linux-image-5.15.0-1051-aws": pkg("5.15.0-1051.56", "linux-signed-aws", "")}, nil, "", "2099-0001", ""},
 		{"Ubuntu, a flavour with its modules", ubu, "ubuntu", "22.04", map[string]model.PkgFact{
@@ -122,6 +120,87 @@ func TestSignedKernels(t *testing.T) {
 				contains(t, "notes", strings.Join(f.Notes, "\n"), c.note)
 			}
 		})
+	}
+}
+
+// What is on disk says nothing about a kernel that comes from somewhere else.
+// The host never looks clean then: the reason is in NotChecked and in
+// Incomplete, and no CVE of a kernel is counted as not affected.
+func TestTheKernelThatRunsDecides(t *testing.T) {
+	deb := data(nil, parseRows(t, "debian", "12",
+		`{"package":"bash","fixed":{"5.2-1":["2099-0009"]}}`,
+		`{"package":"linux","fixed":{"6.1.76-1":["2024-1086"],"6.1.195-1":["2099-0002"]},"unfixed":["2099-0003"],"not_affected":["2099-0004"]}`,
+		`{"package":"linux-ftpd","fixed":{"0.17-37":["2099-0005"]}}`))
+	rhel := data(nil, parseRows(t, "rhel", "9", `{"package":"kernel","fixed":{"0:5.14.0-427.33.1.el9_4":["2024-26581"]}}`))
+	ubu := data(nil, parseRows(t, "ubuntu", "22.04", `{"package":"linux","fixed":{"5.15.0-100.110":["2024-1086"]}}`))
+	image := func(v string) model.PkgFact { return pkg(v, "linux-signed-amd64", strings.Replace(v, "-", "+", 1)) }
+	bash := pkg("5.2-1", "bash", "")
+	fixed := map[string]model.PkgFact{"bash": bash, "linux-image-6.1.0-50-amd64": image("6.1.200-1")}
+	backports := map[string]model.PkgFact{"bash": bash, "linux-image-6.1.0-50-amd64": image("6.1.200-1"), "linux-image-6.12.12+bpo-amd64": pkg("6.12.12-1~bpo12+1", "linux-signed-amd64", "6.12.12+1~bpo12+1")}
+	yes, no := boolean(true), boolean(false)
+	for _, c := range []struct {
+		name            string
+		d               *Data
+		distro, release string
+		pkgs            map[string]model.PkgFact
+		kernel          *model.KernelFact
+		unknown         string
+		affected, clean string
+		notChecked      string // package: part of the reason
+		incomplete      string
+	}{
+		{"the package of the old kernel was removed before the restart", deb, "debian", "12", fixed,
+			&model.KernelFact{Release: "6.1.0-17-amd64"}, model.UnknownKernelPackage, "", "2099-0009", "running kernel: 6.1.0-17-amd64", "the kernel that runs was not checked"},
+		{"the kernel from backports runs", deb, "debian", "12", backports,
+			&model.KernelFact{Release: "6.12.12+bpo-amd64", Package: "linux-image-6.12.12+bpo-amd64", PackageVersion: "6.12.12-1~bpo12+1", NewerInstalled: no}, "",
+			"", "2099-0009", "linux-image-6.12.12+bpo-amd64: backports", "1 installed package(s)"},
+		{"the kernel from backports is on disk and does not run", deb, "debian", "12", backports,
+			&model.KernelFact{Release: "6.1.0-50-amd64", Package: "linux-image-6.1.0-50-amd64", PackageVersion: "6.1.200-1", NewerInstalled: no}, "",
+			"2099-0003", "2024-1086 2099-0002 2099-0004 2099-0009", "linux-image-6.12.12+bpo-amd64: backports", "1 installed package(s)"},
+		{"which build of the package runs is not known", deb, "debian", "12", fixed,
+			&model.KernelFact{Release: "6.1.0-50-amd64", Package: "linux-image-6.1.0-50-amd64"}, model.UnknownKernelVersion, "2099-0003", "2099-0004 2099-0009", "linux-image-6.1.0-50-amd64: which build of it runs is not known", "1 installed package(s)"},
+		{"which build runs is not known, and the one on disk has the flaw", deb, "debian", "12", map[string]model.PkgFact{"linux-image-6.1.0-13-amd64": image("6.1.55-1")},
+			&model.KernelFact{Release: "6.1.0-13-amd64", Package: "linux-image-6.1.0-13-amd64"}, model.UnknownKernelVersion, "2024-1086 2099-0002 2099-0003", "2099-0004", "", ""},
+		{"offline", deb, "debian", "12", fixed, nil, model.UnknownKernel, "2099-0003", "2024-1086 2099-0002 2099-0004 2099-0009", "", "not known which kernel runs"},
+		{"a kernel of another vendor runs and one of Debian is on disk", deb, "debian", "12", map[string]model.PkgFact{
+			"bash": bash, "linux-image-6.1.0-17-amd64": image("6.1.69-1"), "linux-image-6.12.9-1-liquorix-amd64": pkg("6.12-12.1~bookworm", "linux-liquorix", "")},
+			&model.KernelFact{Release: "6.12.9-1-liquorix-amd64", Package: "linux-image-6.12.9-1-liquorix-amd64", PackageVersion: "6.12-12.1~bookworm"}, "",
+			"", "2099-0009", "linux-image-6.12.9-1-liquorix-amd64: no rows for the kernel linux-liquorix", "1 installed package(s)"},
+		{"a kernel for FIPS, which the feed does not have", ubu, "ubuntu", "22.04", map[string]model.PkgFact{"linux-image-5.15.0-73-fips": pkg("5.15.0-73.80+fips1", "linux-signed-fips", "")},
+			&model.KernelFact{Release: "5.15.0-73-fips", Package: "linux-image-5.15.0-73-fips", PackageVersion: "5.15.0-73.80+fips1", NewerInstalled: yes}, "", "", "", "linux-image-5.15.0-73-fips: no rows for the kernel linux-fips", "1 installed package(s)"},
+		{"the same offline", ubu, "ubuntu", "22.04", map[string]model.PkgFact{"linux-image-5.15.0-73-fips": pkg("5.15.0-73.80+fips1", "linux-signed-fips", "")}, nil, "", "", "", "linux-image-5.15.0-73-fips: no rows", "1 installed package(s)"},
+		{"the unified kernel image alone", rhel, "rhel", "9.4", map[string]model.PkgFact{"kernel-uki-virt": pkg("5.14.0-427.13.1.el9_4", "kernel", ""), "kernel-modules-core": pkg("5.14.0-427.13.1.el9_4", "kernel", "")}, nil, "", "2024-26581", "", "", ""},
+		{"an image of a kind that is not known", rhel, "rhel", "9.4", map[string]model.PkgFact{"kernel-newkind-virt": pkg("5.14.0-427.13.1.el9_4", "kernel", ""), "kernel-modules-core": pkg("5.14.0-427.13.1.el9_4", "kernel", "")}, nil, "", "", "", "kernel: modules of this kernel are installed (kernel-modules-core)", "1 installed package(s)"},
+		{"a program whose name starts like a kernel", deb, "debian", "12", map[string]model.PkgFact{"ftpd": pkg("0.17-36", "linux-ftpd", "")}, nil, "", "2099-0005", "", "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			facts := hostFacts(c.distro, c.release, c.pkgs)
+			facts.Kernel = c.kernel
+			if c.unknown != "" {
+				facts.Unknown = append(facts.Unknown, model.UnknownFact{Path: c.unknown, Reason: "a test"})
+			}
+			r := c.d.Host(facts)
+			expect(t, r, c.affected, c.clean, "")
+			if c.notChecked == "" {
+				if len(r.NotChecked) != 0 {
+					t.Errorf("not checked: %+v", r.NotChecked)
+				}
+			} else {
+				name, why, _ := strings.Cut(c.notChecked, ": ")
+				if len(r.NotChecked) != 1 || r.NotChecked[0].Package != name || !strings.Contains(r.NotChecked[0].Reason, why) {
+					t.Errorf("not checked: %+v", r.NotChecked)
+				}
+			}
+			if got := strings.Join(r.Incomplete, "\n"); (got == "") != (c.incomplete == "") || !strings.Contains(got, c.incomplete) {
+				t.Errorf("incomplete: %q", got)
+			}
+		})
+	}
+	// No kernel is installed: a container says nothing about the kernel below it.
+	facts := hostFacts("debian", "12", map[string]model.PkgFact{"bash": bash, "linux-libc-dev": pkg("6.1.76-1", "linux", "")})
+	facts.Kernel = &model.KernelFact{Release: "6.9.0-host"}
+	if r := deb.Host(facts); len(r.NotChecked)+len(r.Incomplete) != 0 {
+		t.Errorf("container: %+v %q", r.NotChecked, r.Incomplete)
 	}
 }
 

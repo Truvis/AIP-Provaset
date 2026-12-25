@@ -285,6 +285,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 	if decision.state == model.ApplicabilityVersionUnknown {
 		finding.MissingFacts = decision.missing
 		finding.NoStatement = decision.noStatement
+		finding.Undecided = decision.undecided
 	}
 
 	finding.Verdict, finding.Basis = verdictFor(decision.state, exposure, mitigated)

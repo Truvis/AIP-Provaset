@@ -30,8 +30,10 @@ type Update struct {
 	Package          string
 	InstalledVersion string
 	// FixedVersion is the lowest version that ends every finding of the
-	// group: the highest of their fixed versions. Empty for FixNone.
+	// group: the highest of their fixed versions. Versions that cannot be
+	// compared are all named, joined by " and ". Empty for FixNone.
 	FixedVersion string
+	fixed        []string
 	// Subscription names the service for FixSubscription.
 	Subscription string
 	// Priority is the highest priority in the group.
@@ -94,7 +96,7 @@ func Updates(findings []model.Finding) []*Update {
 				groups[k] = u
 				out = append(out, u)
 			}
-			u.FixedVersion = higher(f, u.FixedVersion, p.FixedVersion)
+			u.fixed = highest(scheme(f, p), u.fixed, p.FixedVersion)
 			if slices.Contains(seen, u) {
 				continue
 			}
@@ -121,6 +123,7 @@ func Updates(findings []model.Finding) []*Update {
 		)
 	})
 	for _, u := range out {
+		u.FixedVersion = strings.Join(u.fixed, " and ")
 		slices.SortStableFunc(u.Findings, func(a, b *model.Finding) int {
 			return cmp.Or(-cmp.Compare(a.Priority.Rank(), b.Priority.Rank()), compareBool(b.KEV, a.KEV), strings.Compare(a.ID, b.ID))
 		})
@@ -138,15 +141,35 @@ func compareBool(a, b bool) int {
 	return -1
 }
 
-// higher returns the higher of two fixed versions. The scheme is that of the
-// row that decided. Versions that cannot be compared leave the first one: the
-// JSON report has every version.
-func higher(f *model.Finding, a, b string) string {
-	if a == "" || b == "" || f.MatchedRow == nil {
-		return cmp.Or(a, b)
+// scheme returns the version scheme of an affected package. It is not always
+// that of the row that decided: a detection can know a program by the version
+// it prints and name a package the feeds call affected as well.
+func scheme(f *model.Finding, p model.AffectedPackage) string {
+	if p.Ecosystem != "" {
+		return p.Ecosystem.Scheme()
 	}
-	if c, err := vercmp.Compare(f.MatchedRow.Ecosystem.Scheme(), a, b); err == nil && c < 0 {
-		return b
+	if f.MatchedRow != nil && f.MatchedRow.Ecosystem != model.EcosystemProduct {
+		return f.MatchedRow.Ecosystem.Scheme()
 	}
-	return a
+	return ""
+}
+
+// highest adds a fixed version to the ones of a group and drops those that are
+// lower than another. More than one is left only when versions cannot be
+// compared: naming one of them would promise more than is known.
+func highest(scheme string, have []string, v string) []string {
+	if v == "" {
+		return have
+	}
+	var out []string
+	for _, a := range have {
+		c, err := vercmp.Compare(scheme, a, v)
+		switch {
+		case a == v || err == nil && c >= 0:
+			return have
+		case err != nil:
+			out = append(out, a)
+		}
+	}
+	return append(out, v)
 }

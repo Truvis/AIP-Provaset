@@ -2,6 +2,8 @@ package eval
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"provaset/internal/model"
@@ -50,7 +52,7 @@ func TestModuleRows(t *testing.T) {
 		}
 	}
 	got := mustEvaluate(t, withRows(m18), node(old18, "nodejs:18"), Options{})
-	want := []model.AffectedPackage{{Source: "nodejs", Module: "nodejs:18", Package: "nodejs", InstalledVersion: old18, FixedVersion: new18}}
+	want := []model.AffectedPackage{{Source: "nodejs", Ecosystem: model.EcosystemRPM, Module: "nodejs:18", Package: "nodejs", InstalledVersion: old18, FixedVersion: new18}}
 	if !reflect.DeepEqual(got.Affected, want) {
 		t.Errorf("affected %+v", got.Affected)
 	}
@@ -80,6 +82,16 @@ func TestKernelRows(t *testing.T) {
 		{"both, the old one runs", both, &model.KernelFact{Package: "linux-image-6.1.0-13-amd64", PackageVersion: "6.1.55-1", NewerInstalled: model.Bool(true)}, model.VerdictExposed, "linux-image-6.1.0-13-amd64", "waits for a restart"},
 		{"the running build is older than the package", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": new},
 			&model.KernelFact{Package: "linux-image-6.1.0-18-amd64", PackageVersion: "6.1.70-1", NewerInstalled: model.Bool(true)}, model.VerdictExposed, "linux-image-6.1.0-18-amd64", "waits for a restart"},
+		{"the running kernel is no installed one", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": new},
+			&model.KernelFact{Release: "6.1.0-13-amd64"}, model.VerdictVersionUnknown, "linux-image-6.1.0-18-amd64", "the kernel that runs (6.1.0-13-amd64)"},
+		{"which build of the package runs is not known", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": new},
+			&model.KernelFact{Release: "6.1.0-18-amd64", Package: "linux-image-6.1.0-18-amd64"}, model.VerdictVersionUnknown, "linux-image-6.1.0-18-amd64", "which build of it runs is not known"},
+		{"the same, and the one on disk has the flaw", map[string]model.PkgFact{"linux-image-6.1.0-13-amd64": old},
+			&model.KernelFact{Release: "6.1.0-13-amd64", Package: "linux-image-6.1.0-13-amd64"}, model.VerdictExposed, "linux-image-6.1.0-13-amd64", ""},
+		{"a kernel from backports runs", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": new, "linux-image-6.12.12+bpo-amd64": image("6.12.12-1~bpo12+1", "6.12.12+1~bpo12+1")},
+			&model.KernelFact{Package: "linux-image-6.12.12+bpo-amd64", PackageVersion: "6.12.12-1~bpo12+1"}, model.VerdictVersionUnknown, "linux-image-6.12.12+bpo-amd64", "comes from backports"},
+		{"a kernel of another source runs", map[string]model.PkgFact{"linux-image-6.1.0-18-amd64": new, "linux-image-6.12.9-1-liquorix-amd64": {Version: "6.12-12.1", Source: "linux-liquorix", Manager: model.ManagerDpkg}},
+			&model.KernelFact{Package: "linux-image-6.12.9-1-liquorix-amd64", PackageVersion: "6.12-12.1"}, model.VerdictVersionUnknown, "linux-image-6.12.9-1-liquorix-amd64", "built from linux-liquorix, and no row covers it"},
 	} {
 		f := target("debian", "12", c.pkgs)
 		f.Kernel = c.kernel
@@ -93,6 +105,70 @@ func TestKernelRows(t *testing.T) {
 	}
 }
 
+// A package from the backports archive sorts above the fix of the release,
+// whether it has the fix or not. The case is systemd 254.16-1~bpo12+1 and
+// CVE-2025-4598, fixed for Debian 12 in 252.38-1~deb12u1.
+func TestBackportsAreNotDecided(t *testing.T) {
+	src := row("debian-12", model.EcosystemDeb, "debian", "12", "systemd", model.PackageSource, "", "252.38-1~deb12u1", model.StatusFixed)
+	bin := row("debian-12", model.EcosystemDeb, "debian", "12", "systemd", model.PackageBinary, "", "252.38-1~deb12u1", model.StatusFixed)
+	const bpo, old, fixed = "254.16-1~bpo12+1", "252.36-1~deb12u1", "252.38-1~deb12u1"
+	for _, c := range []struct {
+		name string
+		row  model.Row
+		pkgs map[string]model.PkgFact
+		want model.Verdict
+		pkg  string
+	}{
+		{"all of it from backports", src, map[string]model.PkgFact{"systemd": debPkg(bpo, ""), "udev": debPkg(bpo, "systemd")}, model.VerdictVersionUnknown, "systemd"},
+		{"a row for the binary package", bin, map[string]model.PkgFact{"systemd": debPkg(bpo, "")}, model.VerdictVersionUnknown, "systemd"},
+		{"the rest is from the release and has the fix", src, map[string]model.PkgFact{"systemd": debPkg(bpo, ""), "udev": debPkg(fixed, "systemd")}, model.VerdictVersionUnknown, "systemd"},
+		{"the rest is from the release and does not have the fix", src, map[string]model.PkgFact{"systemd": debPkg(bpo, ""), "udev": debPkg(old, "systemd")}, model.VerdictExposed, "udev"},
+	} {
+		got := mustEvaluate(t, withRows(c.row), target("debian", "12", c.pkgs), Options{})
+		if got.Verdict != c.want || got.Package != c.pkg || got.NoStatement {
+			t.Errorf("%s: %s for %s, no statement %v, notes %v", c.name, got.Verdict, got.Package, got.NoStatement, got.Notes)
+		}
+		if c.want == model.VerdictVersionUnknown && !hasNote(got, "comes from backports") {
+			t.Errorf("%s: notes %v", c.name, got.Notes)
+		}
+	}
+}
+
+// Decides names the packages a detection answers for, and no package that a
+// row names and cannot be compared with.
+func TestDecides(t *testing.T) {
+	rpmRow := func(release, pkg string, kind model.PackageKind, module string) model.Row {
+		r := row("r-"+release+"-"+pkg+module, model.EcosystemRPM, "rhel", release, pkg, kind, "", "9-9", model.StatusFixed)
+		r.Module = module
+		return r
+	}
+	det := withRows(
+		rpmRow("9", "nodejs", model.PackageSource, "nodejs:18"),
+		rpmRow("9", "openssl-libs", model.PackageBinary, ""),
+		rpmRow("9.4", "libxml2", model.PackageSource, ""),
+		rpmRow("9.4", "zlib", model.PackageSource, ""), rpmRow("9", "zlib", model.PackageSource, ""),
+		rpmRow("8", "bash", model.PackageSource, ""),
+		model.Row{ID: "product", Ecosystem: model.EcosystemProduct, Package: "nginx", Fixed: "1.20.1", Status: model.StatusFixed})
+	for module, want := range map[string]string{"nodejs:18": "nodejs openssl zlib", "nodejs:20": "openssl zlib", "": "openssl zlib"} {
+		node := rpmPkg("1-1", "nodejs", "")
+		node.Module = module
+		facts := target("rhel", "9.4", map[string]model.PkgFact{
+			"npm": node, "openssl-libs": rpmPkg("1-1", "openssl", ""), "bash": rpmPkg("1-1", "bash", ""), "nginx": rpmPkg("1-1", "nginx", ""),
+			"libxml2": rpmPkg("2.9.13-6.el9_5", "libxml2", ""), "zlib": rpmPkg("1.2.11-40.el9_5", "zlib", "")})
+		var got []string
+		for name := range Decides(det, facts) {
+			got = append(got, name)
+		}
+		slices.Sort(got)
+		if strings.Join(got, " ") != want {
+			t.Errorf("stream %q: %v, want %s", module, got, want)
+		}
+	}
+	if n := len(Decides(det, &model.Facts{Pkg: map[string]model.PkgFact{"bash": {}}})) + len(Decides(det, &model.Facts{OS: &model.OSFact{ID: "rhel", VersionID: "9.4"}})); n != 0 {
+		t.Errorf("%d packages without a distribution or a package list", n)
+	}
+}
+
 // Every affected package is in the finding with the version that fixes it.
 func TestAffectedPackages(t *testing.T) {
 	src := func(id, pkg, fixed string, status model.RowStatus) model.Row {
@@ -103,9 +179,9 @@ func TestAffectedPackages(t *testing.T) {
 		"libbrotli1": debPkg("1.0-1", "brotli"), "nodejs": debPkg("18.1-1", "nodejs"), "zlib1g": debPkg("1.2-1", "zlib"), "vim": debPkg("2-1", "vim")})
 	got := mustEvaluate(t, det, f, Options{})
 	want := []model.AffectedPackage{
-		{Source: "brotli", Package: "libbrotli1", InstalledVersion: "1.0-1", FixedVersion: "1.1-1"},
-		{Source: "nodejs", Package: "nodejs", InstalledVersion: "18.1-1", FixedVersion: "18.2-1"},
-		{Source: "zlib", Package: "zlib1g", InstalledVersion: "1.2-1"},
+		{Source: "brotli", Ecosystem: model.EcosystemDeb, Package: "libbrotli1", InstalledVersion: "1.0-1", FixedVersion: "1.1-1"},
+		{Source: "nodejs", Ecosystem: model.EcosystemDeb, Package: "nodejs", InstalledVersion: "18.1-1", FixedVersion: "18.2-1"},
+		{Source: "zlib", Ecosystem: model.EcosystemDeb, Package: "zlib1g", InstalledVersion: "1.2-1"},
 	}
 	if !reflect.DeepEqual(got.Affected, want) {
 		t.Errorf("affected %+v", got.Affected)
@@ -196,8 +272,8 @@ func TestRowOfAnEarlierMinorRelease(t *testing.T) {
 		if got.Verdict != c.want || rowID(got) != c.row {
 			t.Errorf("%s: verdict %s by row %q, notes %v", c.name, got.Verdict, rowID(got), got.Notes)
 		}
-		if c.want == model.VerdictVersionUnknown && !hasNote(got, "later minor release") {
-			t.Errorf("%s: notes %v", c.name, got.Notes)
+		if c.want == model.VerdictVersionUnknown && (!hasNote(got, "later minor release") || got.NoStatement || !slices.Equal(got.Undecided, []string{"openssh"})) {
+			t.Errorf("%s: notes %v, no statement %v, undecided %v", c.name, got.Notes, got.NoStatement, got.Undecided)
 		}
 	}
 }

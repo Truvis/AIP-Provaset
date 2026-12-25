@@ -202,3 +202,42 @@ func TestOldReportStaysReadable(t *testing.T) {
 		}
 	}
 }
+
+// The version of an update ends every finding of its group. A detection can
+// decide by the version a program prints, and name a package that the feed
+// calls affected too. The scheme of its row says nothing about that package.
+func TestUpdateEndsAllItsFindings(t *testing.T) {
+	pkg := func(eco model.Ecosystem, fixed string) model.AffectedPackage {
+		p := affected("nginx", "1.22.1-9", fixed)
+		p.Ecosystem = eco
+		return p
+	}
+	byProduct := func(f model.Finding) model.Finding {
+		f.MatchedRow = &model.Row{ID: "product", Ecosystem: model.EcosystemProduct, Package: "nginx", Fixed: "1.31.0", Status: model.StatusFixed}
+		return f
+	}
+	for _, c := range []struct {
+		name     string
+		findings []model.Finding
+		want     string
+	}{
+		{"the higher one comes from the finding of a detection", []model.Finding{
+			rowFinding("CVE-2099-0001", model.LevelHigh, false, pkg(model.EcosystemDeb, "1.22.1-9+deb12u11")),
+			byProduct(rowFinding("CVE-2099-0002", model.LevelHigh, false, pkg(model.EcosystemDeb, "1.22.1-9+deb12u12")))}, "1.22.1-9+deb12u12"},
+		{"and comes first", []model.Finding{
+			byProduct(rowFinding("CVE-2099-0001", model.LevelHigh, false, pkg(model.EcosystemDeb, "1.22.1-9+deb12u12"))),
+			rowFinding("CVE-2099-0002", model.LevelHigh, false, pkg(model.EcosystemDeb, "1.22.1-9+deb12u11"))}, "1.22.1-9+deb12u12"},
+		{"an old report without the ecosystem", []model.Finding{
+			rowFinding("CVE-2099-0001", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u11")),
+			rowFinding("CVE-2099-0002", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u12"))}, "1.22.1-9+deb12u12"},
+		{"versions that cannot be compared are both named", []model.Finding{
+			byProduct(rowFinding("CVE-2099-0001", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u11"))),
+			byProduct(rowFinding("CVE-2099-0002", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u12"))),
+			byProduct(rowFinding("CVE-2099-0003", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u11")))}, "1.22.1-9+deb12u11 and 1.22.1-9+deb12u12"},
+	} {
+		got := Updates(c.findings)
+		if len(got) != 1 || got[0].FixedVersion != c.want || len(got[0].Findings) != len(c.findings) {
+			t.Errorf("%s: %d groups, update to %q", c.name, len(got), got[0].FixedVersion)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package kernels
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -42,7 +43,15 @@ func TestNames(t *testing.T) {
 		{deb, "linux-image-6.1.0-18-amd64 linux-image-5.15.0-91-generic linux-image-unsigned-6.8.0-40-generic", true, IsImage},
 		{deb, "linux-image-amd64 linux-image-generic linux-libc-dev linux-headers-6.1.0-18-amd64 linux-modules-5.15.0-91-generic linux-perf", false, IsImage},
 		{rpm, "kernel kernel-core kernel-rt-core kernel-64k-core kernel-debug-core", true, IsImage},
-		{rpm, "kernel-headers kernel-devel kernel-tools kernel-tools-libs kernel-modules bpftool", false, IsImage},
+		{rpm, "kernel-uki-virt kernel-debug-uki-virt kernel-64k-uki-virt kernel-rt-uki-virt kernel-uki-dtbloader", true, IsImage},
+		{rpm, "kernel-headers kernel-devel kernel-tools kernel-tools-libs kernel-modules bpftool kernel-uki-virt-addons kernel-modules-core kernel-uki", false, IsImage},
+		{deb, "linux-ftpd linux-ftpd-ssl linux-entra-sso linux-user-chroot linux-wlan-ng linux-restricted-modules", false, IsSource},
+		{deb, "linux-6.1 linux-6.12 linux-fips linux-aws-fips linux-gcp-5.15", true, IsSource},
+		{rpm, "kernel-modules kernel-modules-core kernel-rt-modules-core kernel-64k-modules", true, IsModules},
+		{rpm, "kernel-core kernel-modules-extra kernel-devel", false, IsModules},
+		{deb, "linux-modules-6.8.0-40-generic", true, IsModules},
+		{deb, "linux-modules-extra-6.8.0-40-generic linux-modules-nvidia-535-6.8.0-40-generic linux-image-6.8.0-40-generic", false, IsModules},
+		{apk, "linux-lts", false, IsModules},
 		{apk, "linux-lts linux-virt", true, IsImage},
 		{apk, "linux-lts-dev linux-headers", false, IsImage},
 		{model.EcosystemProduct, "linux kernel linux-lts", false, IsSource},
@@ -53,6 +62,64 @@ func TestNames(t *testing.T) {
 				t.Errorf("%s %s: %v", c.eco, name, got)
 			}
 		}
+	}
+}
+
+// Every name in the feeds that starts like a kernel source is known for what it
+// is. A program that counts as a kernel loses its flaws without a word, because
+// it has no kernel image.
+func TestLinuxSources(t *testing.T) {
+	raw, err := os.ReadFile("testdata/linux-sources.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := map[string]int{}
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		kind, name, _ := strings.Cut(line, " ")
+		n[kind]++
+		if got := IsSource(model.EcosystemDeb, name); got != (kind == "kernel") {
+			t.Errorf("%s is listed as %q, and IsSource says %v", name, kind, got)
+		}
+	}
+	if n["kernel"] < 90 || n["other"] < 6 || len(n) != 2 {
+		t.Errorf("read %v", n)
+	}
+}
+
+func TestWhich(t *testing.T) {
+	pkgs := map[string]model.PkgFact{"linux-image-6.1.0-48-amd64": {Version: "6.1.195-1", Source: "linux-signed-amd64", Manager: model.ManagerDpkg}}
+	open := func(path string) []model.UnknownFact {
+		return []model.UnknownFact{{Path: path, Reason: "because of x"}}
+	}
+	for _, c := range []struct {
+		name    string
+		facts   model.Facts
+		want    State
+		caveat  bool
+		because string
+	}{
+		{"never asked", model.Facts{Pkg: pkgs}, NotKnown, false, ""},
+		{"offline", model.Facts{Pkg: pkgs, Unknown: open(model.UnknownKernel)}, NotKnown, true, ""},
+		{"offline and no kernel installed", model.Facts{Unknown: open(model.UnknownKernel)}, NotKnown, false, ""},
+		{"all known", model.Facts{Pkg: pkgs, Kernel: &model.KernelFact{Release: "6.1.0-48-amd64", Package: "linux-image-6.1.0-48-amd64", PackageVersion: "6.1.190-1"}}, Known, false, ""},
+		{"which build is not known", model.Facts{Pkg: pkgs, Kernel: &model.KernelFact{Release: "6.1.0-48-amd64", Package: "linux-image-6.1.0-48-amd64"}, Unknown: open(model.UnknownKernelVersion)}, KnownPackage, false, "because of x"},
+		{"only the release", model.Facts{Pkg: pkgs, Kernel: &model.KernelFact{Release: "6.1.0-17-amd64"}, Unknown: open(model.UnknownKernelPackage)}, Foreign, false, "because of x"},
+		{"a package that is not installed", model.Facts{Pkg: pkgs, Kernel: &model.KernelFact{Release: "6.0", Package: "linux-image-6.0", PackageVersion: "1"}}, Foreign, false, "no installed package"},
+		{"nothing in the fact", model.Facts{Pkg: pkgs, Kernel: &model.KernelFact{}}, NotKnown, false, ""},
+	} {
+		got := Which(&c.facts)
+		if got.State != c.want || !strings.Contains(got.Why, c.because) || (got.Package != "") != (c.want == Known || c.want == KnownPackage) {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+		if caveat := Caveat(&c.facts); (caveat != "") != c.caveat || c.caveat && !strings.Contains(caveat, "because of x") {
+			t.Errorf("%s: caveat %q", c.name, caveat)
+		}
+	}
+	if n := ForeignNote(Current{Release: "6.1.0-17-amd64", Why: "it was removed"}); !strings.Contains(n, "6.1.0-17-amd64") || !strings.Contains(n, "it was removed") {
+		t.Errorf("note %q", n)
 	}
 }
 
@@ -80,9 +147,8 @@ func TestInstalledAndRunning(t *testing.T) {
 		{"known and old", &model.KernelFact{Package: "linux-image-6.1.0-48-amd64", PackageVersion: "6.1.190-1", NewerInstalled: &yes}, true, "restart"},
 	} {
 		facts := &model.Facts{Pkg: pkgs, Kernel: c.k}
-		name, version, ok := Running(facts)
-		if ok != c.ok || ok && (name != c.k.Package || version != "6.1.190-1") {
-			t.Errorf("%s: %s %s %v", c.name, name, version, ok)
+		if now := Which(facts); (now.State == Known) != c.ok || c.ok && (now.Package != c.k.Package || now.Version != "6.1.190-1") {
+			t.Errorf("%s: %+v", c.name, now)
 		}
 		note := Note(facts, "linux-image-6.1.0-48-amd64", 1)
 		if c.note == "" && note != "" || !strings.Contains(note, c.note) {

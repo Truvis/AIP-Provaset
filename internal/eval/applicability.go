@@ -42,6 +42,9 @@ type rowDecision struct {
 	// no row is for this distribution and release. Nothing about the target
 	// is unknown then, and nothing points at a flaw.
 	noStatement bool
+	// undecided names the source packages that no row could be compared with,
+	// when nothing else keeps the answer open.
+	undecided []string
 }
 
 // decideApplicability decides every package the rows name and keeps the
@@ -78,6 +81,12 @@ type rowDecision struct {
 //   - an installed package is an rpm module build and no row is for its
 //     stream. A row with a module holds for packages of that stream and for
 //     nothing else, and a row without one never holds for a module build;
+//   - an installed package comes from the backports archive of Debian, or was
+//     built for a later minor release of Enterprise Linux than the row is for,
+//     and no other row decides about it: both sort above the fixed version
+//     whether they have the fix or not;
+//   - the kernel that runs is none of the installed ones, or it is not known
+//     which build of it runs and the one on disk has the fix;
 //   - the version of the source package is only partly known.
 //
 // Kernels are a case of their own, see package kernels. A row that names the
@@ -123,6 +132,7 @@ func decideApplicability(det *model.Detection, facts *model.Facts, compare model
 			}
 		}
 	}
+	a.otherKernel(rows)
 	for i := range rows {
 		if rows[i].Ecosystem == model.EcosystemProduct {
 			if err := a.productRow(&rows[i], rows); err != nil {
@@ -158,9 +168,13 @@ type applicability struct {
 type openMatch struct {
 	installedMatch
 	why string
-	// module is true for a module build. Another package of the same source
-	// that a row does cover says nothing about it.
-	module bool
+	// apart is true for a module build and for a package from backports.
+	// Another package of the same source that a row does cover says nothing
+	// about it.
+	apart bool
+	// aside is true when a row is for this release and cannot be compared with
+	// the installed build.
+	aside bool
 	// doubt is true when a product row calls the build affected and the
 	// package may carry the fix.
 	doubt bool
@@ -198,29 +212,11 @@ func (a *applicability) packageRow(row *model.Row) error {
 		}
 		return nil
 	}
-	onPlatform := a.onPlatform(row)
-	if later := laterMinor(row, matches); onPlatform && later != nil {
-		// The fixed build of 9.4 sorts below every build of 9.5, with or
-		// without the fix. A row for the major release decides, if there is one.
-		for _, m := range matches {
-			a.open = append(a.open, openMatch{installedMatch: m, why: fmt.Sprintf(
-				"%s %s was built for a later minor release than %s, so the row for %s says nothing about it", later.name, later.version(row), row.Release, row.Release)})
-		}
-		return nil
-	}
-	var usable []installedMatch
-	for _, m := range matches {
-		switch {
-		case !onPlatform, m.fact.Manager != "" && m.fact.Manager != row.Ecosystem.Manager():
-			a.open = append(a.open, openMatch{installedMatch: m,
-				why: fmt.Sprintf("%s is installed and no row covers %s", m.name, describeOS(a.facts.OS))})
-		case row.Ecosystem == model.EcosystemRPM && !sameStream(row, m):
-			a.open = append(a.open, openMatch{installedMatch: m, module: true, why: streamNote(row, m)})
-		default:
-			usable = append(usable, m)
-			a.covered[m.source()] = true
-			a.settled[m.name] = true
-		}
+	usable, open := a.sort(row, matches)
+	a.open = append(a.open, open...)
+	for _, m := range usable {
+		a.covered[m.source()] = true
+		a.settled[m.name] = true
 	}
 	key := string(row.Ecosystem) + " " + string(row.PackageKind) + " " + row.Package + " " + row.Module
 	if len(usable) == 0 || a.decided[key] {
@@ -233,6 +229,86 @@ func (a *applicability) packageRow(row *model.Row) error {
 	}
 	a.decisions = append(a.decisions, d)
 	return nil
+}
+
+// sort divides the installed packages that a row names into those it decides
+// about and those it says nothing about, with the reason.
+func (a *applicability) sort(row *model.Row, matches []installedMatch) (usable []installedMatch, open []openMatch) {
+	onPlatform := a.onPlatform(row)
+	if later := laterMinor(row, matches); onPlatform && later != nil {
+		// The fixed build of 9.4 sorts below every build of 9.5, with or
+		// without the fix. A row for the major release decides, if there is one.
+		for _, m := range matches {
+			open = append(open, openMatch{installedMatch: m, aside: true, why: fmt.Sprintf(
+				"%s %s was built for a later minor release than %s, so the row for %s says nothing about it", later.name, later.version(row), row.Release, row.Release)})
+		}
+		return nil, open
+	}
+	running := kernels.Current{}
+	if isKernelRow(row) {
+		running = kernels.Which(a.facts)
+	}
+	for _, m := range matches {
+		switch {
+		case !onPlatform, m.fact.Manager != "" && m.fact.Manager != row.Ecosystem.Manager():
+			open = append(open, openMatch{installedMatch: m,
+				why: fmt.Sprintf("%s is installed and no row covers %s", m.name, describeOS(a.facts.OS))})
+		case running.State == kernels.Foreign:
+			open = append(open, openMatch{installedMatch: m, aside: true, why: kernels.ForeignNote(running)})
+		case row.Ecosystem == model.EcosystemRPM && !sameStream(row, m):
+			open = append(open, openMatch{installedMatch: m, aside: true, apart: true, why: streamNote(row, m)})
+		case row.Ecosystem == model.EcosystemDeb && vercmp.Backport(m.version(row)):
+			open = append(open, openMatch{installedMatch: m, aside: true, apart: true, why: fmt.Sprintf(
+				"%s %s comes from backports, which the row for %s %s does not cover", m.name, m.version(row), row.Distro, row.Release)})
+		default:
+			usable = append(usable, m)
+		}
+	}
+	return usable, open
+}
+
+// Decides returns the installed source packages that the rows of a detection
+// decide about on a target. The version rows of a feed answer for all others,
+// also for a package that a row names and cannot be compared with.
+func Decides(det *model.Detection, facts *model.Facts) map[string]bool {
+	a := applicability{facts: facts, osUnknown: facts.OS == nil || listedUnknown(facts, model.UnknownOS)}
+	out := map[string]bool{}
+	if a.osUnknown || facts.Pkg == nil || listedUnknown(facts, model.UnknownPkg) {
+		return out
+	}
+	for i := range det.Applicability.Rows {
+		row := &det.Applicability.Rows[i]
+		if row.Ecosystem == model.EcosystemProduct {
+			continue
+		}
+		usable, _ := a.sort(row, installedFor(row, facts))
+		for _, m := range usable {
+			out[m.source()] = true
+		}
+	}
+	return out
+}
+
+func isKernelRow(row *model.Row) bool {
+	return row.PackageKind == model.PackageSource && kernels.IsSource(row.Ecosystem, row.Package)
+}
+
+// otherKernel notes the kernel that runs when the rows for this platform name
+// kernels and none of them is the one it was built from. Without the note the
+// answer would be "not applicable".
+func (a *applicability) otherKernel(rows []model.Row) {
+	if a.osUnknown || a.pkgUnknown || !slices.ContainsFunc(rows, func(r model.Row) bool { return isKernelRow(&r) && a.onPlatform(&r) }) {
+		return
+	}
+	name := kernels.Which(a.facts).Package
+	if name == "" {
+		return
+	}
+	m := installedMatch{name: name, fact: a.facts.Pkg[name]}
+	if a.covered[m.source()] || slices.ContainsFunc(a.open, func(o openMatch) bool { return o.name == name }) {
+		return
+	}
+	a.open = append(a.open, openMatch{installedMatch: m, why: fmt.Sprintf("the kernel that runs comes from %s, built from %s, and no row covers it", name, m.source())})
 }
 
 // laterMinor returns a package that was built for a later minor release than
@@ -270,12 +346,18 @@ func (a *applicability) decidePackage(row *model.Row, matches []installedMatch) 
 		return rowDecision{}, err
 	}
 	d.evidence = append(osEvidence(a.facts), lowest.evidence(row)...)
+	if now := kernels.Which(a.facts); isKernelRow(row) && now.State == kernels.KnownPackage &&
+		d.state == model.ApplicabilityNotAffected && row.Status != model.StatusNotAffected {
+		d.state, d.row = model.ApplicabilityVersionUnknown, nil
+		d.notes = append(d.notes, lowest.name+" "+lowest.version(row)+" is on disk: "+kernels.BuildNote(now))
+		return d, nil
+	}
 	if d.state == model.ApplicabilityAffected {
 		d.affected = []model.AffectedPackage{{
-			Source: lowest.source(), Module: row.Module, Package: lowest.name,
+			Source: lowest.source(), Ecosystem: row.Ecosystem, Module: row.Module, Package: lowest.name,
 			InstalledVersion: lowest.version(row), FixedVersion: row.Fixed,
 		}}
-		if row.PackageKind == model.PackageSource && kernels.IsSource(row.Ecosystem, row.Package) {
+		if isKernelRow(row) {
 			if note := kernels.Note(a.facts, lowest.name, len(full)); note != "" {
 				d.notes = append(d.notes, note)
 			}
@@ -413,7 +495,15 @@ func (a *applicability) result() rowDecision {
 		return *affected
 	}
 
-	uncovered := a.uncovered(settled)
+	all := a.uncovered(settled)
+	var uncovered *openMatch
+	var sources []string
+	for _, m := range all {
+		if uncovered == nil {
+			uncovered = &m
+		}
+		sources = appendUnique(sources, m.source())
+	}
 	if len(a.undecided) > 0 {
 		sort.Strings(a.undecided)
 		d := rowDecision{state: model.ApplicabilityVersionUnknown, missing: a.undecided, passed: a.undecided}
@@ -439,7 +529,8 @@ func (a *applicability) result() rowDecision {
 			state: model.ApplicabilityVersionUnknown, pkg: m.name, installed: m.fact.Version,
 			evidence:    append(osEvidence(a.facts), model.FactValue{Path: "pkg." + m.name + ".version", Value: m.fact.Version}),
 			notes:       a.openNotes(m.source()),
-			noStatement: !slices.ContainsFunc(a.open, func(m openMatch) bool { return m.module || m.doubt }),
+			undecided:   sources,
+			noStatement: !slices.ContainsFunc(a.open, func(m openMatch) bool { return m.aside || m.doubt }),
 		}
 	}
 	if clean != nil {
@@ -448,28 +539,31 @@ func (a *applicability) result() rowDecision {
 	return rowDecision{state: model.ApplicabilityNotApplicable}
 }
 
-// uncovered returns the first installed package that a row names and nothing
-// decides, or nil. settled lists the products whose upstream version is not
-// affected.
-func (a *applicability) uncovered(settled []string) *openMatch {
-	for i, m := range a.open {
-		if a.covered[m.source()] && !m.module || a.settled[m.name] {
+// uncovered returns the installed packages that a row names and nothing
+// decides. settled lists the products whose upstream version is not affected.
+func (a *applicability) uncovered(settled []string) []openMatch {
+	var out []openMatch
+	for _, m := range a.open {
+		if a.covered[m.source()] && !m.apart || a.settled[m.name] {
 			continue
 		}
 		if slices.ContainsFunc(settled, func(p string) bool { return inFamily(p, m.name) || inFamily(p, m.source()) }) {
 			continue
 		}
-		return &a.open[i]
+		out = append(out, m)
 	}
-	return nil
+	return out
 }
 
 // openNotes says why the rows cannot be used for the packages built from one
 // source.
 func (a *applicability) openNotes(source string) []string {
 	var out []string
+	// That a row for another release says nothing is no news next to the reason
+	// why the row for this one does not either.
+	any := slices.ContainsFunc(a.open, func(m openMatch) bool { return m.source() == source && m.aside })
 	for _, m := range a.open {
-		if m.source() == source && !a.settled[m.name] && len(out) < 5 {
+		if m.source() == source && (m.aside || !any) && !a.settled[m.name] && len(out) < 5 {
 			out = appendUnique(out, m.why)
 		}
 	}
@@ -691,7 +785,7 @@ func installedFor(row *model.Row, facts *model.Facts) []installedMatch {
 		}
 		return nil
 	}
-	if kernels.IsSource(row.Ecosystem, row.Package) {
+	if isKernelRow(row) {
 		return kernelsFor(row, facts)
 	}
 	var out []installedMatch
@@ -707,18 +801,20 @@ func installedFor(row *model.Row, facts *model.Facts) []installedMatch {
 // kernelsFor returns the installed kernel images that a row for a kernel
 // source is about: the one that runs when that is known, else all of them.
 func kernelsFor(row *model.Row, facts *model.Facts) []installedMatch {
-	running, version, known := kernels.Running(facts)
+	running := kernels.Which(facts)
 	var out []installedMatch
 	for name, p := range facts.Pkg {
 		source, built := kernels.Alias(p.EffectiveSource(name), p.EffectiveSourceVersion())
 		if source != row.Package || !kernels.IsImage(row.Ecosystem, name) || len(row.Binaries) > 0 && !slices.Contains(row.Binaries, name) {
 			continue
 		}
-		if known {
-			if name != running {
+		if running.Package != "" {
+			if name != running.Package {
 				continue
 			}
-			built = version
+			if running.State == kernels.Known {
+				built = running.Version
+			}
 		}
 		out = append(out, installedMatch{name: name, fact: p, kernel: built})
 	}
