@@ -108,6 +108,11 @@ scripts/get-version-data.sh
 
 **Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`.
 
+- It pings each address, looks at a few ports of the devices that answer, one after the other with a second between, and reads what they say to everybody. It logs in nowhere and tries no password.
+- **Is there a factory, a building control or a medical device on a network?** Then write that network into the configuration with the profile `lists-only`. Nothing of the console sends a packet there any more, also when somebody adds a machine in it. Some of these devices fail when somebody only knocks.
+- Networks can have names and hours in which they may be searched. The comments in `console.yaml` show how.
+- The console has to stand in the network to see all of it. In Docker it usually stands behind the network of Docker and misses devices that answer neither a ping nor a connection.
+
 Give machines **tags**, for example `web` or `berlin`. Schedules and reports use them.
 
 ## 7. Schedules, reports, mail

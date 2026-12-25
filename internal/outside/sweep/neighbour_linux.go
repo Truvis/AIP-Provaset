@@ -13,9 +13,9 @@ const (
 	ndaDst      = 1
 	ndaAddress  = 2 // NDA_LLADDR
 	// States of an entry (linux/neighbour.h).
-	nudIncomplete = 0x01
-	nudFailed     = 0x20
-	nudNoARP      = 0x40
+	nudReachable = 0x02 // answered in the last half minute or so
+	nudFailed    = 0x20
+	nudNoARP     = 0x40
 )
 
 // ReadNeighbours reads the table of neighbours of this machine over netlink.
@@ -57,13 +57,12 @@ func ReadNeighbours() (map[netip.Addr]Neighbour, error) {
 		if !addr.IsValid() {
 			continue
 		}
-		there := len(card) == 6 && state&(nudIncomplete|nudFailed) == 0
-		if old, twice := out[addr]; twice && old.There { // on another interface
-			continue
-		}
-		n := Neighbour{There: there}
-		if there {
+		n := Neighbour{There: len(card) == 6 && state&nudReachable != 0, Gone: state&nudFailed != 0}
+		if len(card) == 6 && !n.Gone {
 			n.Card = card
+		}
+		if old, twice := out[addr]; twice && (old.There || !n.There && !old.Gone) { // on another interface
+			continue
 		}
 		out[addr] = n
 	}

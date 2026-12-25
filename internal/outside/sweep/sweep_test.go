@@ -356,7 +356,7 @@ func TestTheNeighbourTable(t *testing.T) {
 	w := &world{devices: map[netip.Addr]*device{
 		addr("10.0.0.1"): {}, addr("10.0.0.2"): {mute: true, quiet: true},
 	}}
-	table := map[netip.Addr]Neighbour{addr("10.0.0.0"): {}, addr("10.0.0.2"): {Card: card, There: true}, addr("10.0.0.3"): {}, addr("10.9.9.9"): {Card: card, There: true}}
+	table := map[netip.Addr]Neighbour{addr("10.0.0.0"): {Gone: true}, addr("10.0.0.2"): {Card: card, There: true}, addr("10.0.0.3"): {Gone: true}, addr("10.9.9.9"): {Card: card, There: true}}
 	for _, ping := range []bool{true, false} {
 		w.contacts = nil
 		out := sweepOf(t, t.Context(), w, Plan{Addresses: network("10.0.0.0/30"), Profile: Careful}, func(o *Options) {
@@ -381,6 +381,22 @@ func TestTheNeighbourTable(t *testing.T) {
 		if n := len(out.ports("10.0.0.3")); n != want {
 			t.Errorf("ping %v: the free address got %d connections", ping, n)
 		}
+	}
+}
+
+// An entry of a machine that was switched off a minute ago is no machine, and
+// one for which the kernel is still asking is no free address.
+func TestOldNeighboursAreNoDevices(t *testing.T) {
+	card, _ := net.ParseMAC("02:42:0a:00:00:02")
+	w := &world{devices: map[netip.Addr]*device{addr("10.0.0.1"): {mute: true}}}
+	out := sweepOf(t, t.Context(), w, Plan{Addresses: network("10.0.0.0/30"), Profile: Careful}, func(o *Options) {
+		o.Segments = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}
+		o.Neighbours = func() (map[netip.Addr]Neighbour, error) {
+			return map[netip.Addr]Neighbour{addr("10.0.0.1"): {}, addr("10.0.0.2"): {Card: card}}, nil
+		}
+	})
+	if out.err != nil || out.Hosts != 1 || out.Settled != 4 || !slices.Equal(out.hosts["10.0.0.1"].Signs, []Sign{SignRefused}) {
+		t.Errorf("%+v %v %+v", out.Result, out.err, out.hosts)
 	}
 }
 

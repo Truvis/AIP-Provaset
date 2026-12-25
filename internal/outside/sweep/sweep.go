@@ -38,10 +38,12 @@ type Pinger interface {
 
 // Neighbour is what the kernel knows about an address of an own segment.
 type Neighbour struct {
-	// Card is the address of the network card (MAC).
+	// Card is the address of the network card (MAC). It can be from a while ago.
 	Card net.HardwareAddr
-	// There is false when nobody said that the address is his.
-	There bool
+	// There: a card has answered just now. Gone: the kernel has asked three times
+	// and nobody answered. Neither: nothing is known, for example because the
+	// entry is old or the kernel is still asking.
+	There, Gone bool
 }
 
 // Dialer opens connections and knows the rules of the configuration. It is
@@ -417,13 +419,18 @@ func (r *run) neighbours() {
 	var free []*host
 	for a, n := range table {
 		h := r.hosts[a]
-		if h == nil || !h.local {
+		// What stood in the table before this run has asked says nothing about
+		// now.
+		if h == nil || !h.local || h.last.IsZero() {
 			continue
 		}
+		if len(n.Card) > 0 {
+			h.Card = n.Card
+		}
 		if n.There {
-			h.Card, h.free = n.Card, false
+			h.free = false
 			h.sign(SignCard)
-		} else if !h.alive {
+		} else if n.Gone && !h.alive {
 			h.free = true
 			free = append(free, h)
 		}
