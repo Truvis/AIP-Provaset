@@ -1,0 +1,106 @@
+# Which cases of the library count as finding a counterexample that an agent found by hand in batch 1.
+#
+# Written on 2026-12-25 from the break reports and committed BEFORE the library ran for the first time, so that no result
+# could shape it. A counterexample counts as found when the library builds a machine by one of its steps, for the same
+# check, and the scanner of that time gives the same kind of wrong answer. "all_of": every class has to break.
+#
+# commit   the last commit in which all twelve checks and the engine were as the breakers found them. f8ce569 repairs the
+#          checks and f7945aa the engine
+version: 1
+commit: 0dd90a2
+
+counterexamples:
+  CVE-2019-11043:
+    B1: {package-without-a-row: [vendor name, versioned name side by side]}
+  CVE-2019-15107:
+    W7: {second-instance: [second service enabled, second service running]}
+    W9: {start-options-elsewhere: [start script of the package]}
+  CVE-2020-1472:
+    Z1: {invisible-characters: [before the name]}
+    Z2: {value-the-program-ignores: [reload of a running program]}
+    Z3: {value-the-program-ignores: [comment behind the value, quotes]}
+    Z4: {invisible-characters: [in the section name, quotes in the section name]}
+    Z5: {start-options-elsewhere: [drop-in for a name prefix]}
+    Z6: {start-options-elsewhere: [drop-in below /usr or /run]}
+    Z7: {start-options-elsewhere: [environment of the manager]}
+    Z8: {start-options-elsewhere: [upstart override]}
+    Z9: {started-by-hand: [own unit that is not enabled and runs]}
+    Z10: {file-not-there: [link that leads nowhere, file missing, empty directory]}
+    Z11: {second-instance: [second service enabled, second service running, unit of the vendor edited in place]}
+    Z12: {joined-lines: [continued line, continued comment, word in front]}
+    Z13: {flaw-in-another-package: [library old and program fixed, unpacked and not configured]}
+  CVE-2023-48795:
+    T4A: {start-options-elsewhere: [environment of the manager]}
+    T4B: {start-options-elsewhere: [environment of the manager]}
+    T6A: {start-options-elsewhere: [drop-in below /usr or /run]}
+    T6B: {start-options-elsewhere: [drop-in below /usr or /run]}
+    T6C: {start-options-elsewhere: [whole unit below /usr/local]}
+    T7: {started-on-demand: [packaged socket with a changed template]}
+    T8: {started-on-demand: [socket of another name]}
+    T9: {other-process-name: [symbolic link]}
+    T17: {build-of-another-stream: [later minor release]}
+    T18: {build-of-another-stream: [later minor release]}
+    T19: {build-of-another-release: [next release, testing or edge]}
+    T31: {build-of-another-stream: [fips]}
+    T32: {safe-by-another-way: [command line, environment]}
+  CVE-2024-48990:
+    N1: {build-of-another-release: [next release, testing or edge]}
+    C3: {raised-epoch: [epoch raised by one, epoch where the release has none]}
+  CVE-2025-10230:
+    W1: {invisible-characters: [before the name]}
+    W2: {invisible-characters: [in the section name, quotes in the section name]}
+    W3: {start-options-elsewhere: [drop-in for a name prefix]}
+    W4: {start-options-elsewhere: [drop-in below /usr or /run]}
+    W5: {start-options-elsewhere: [environment of the manager]}
+    W6: {file-not-there: [link that leads nowhere, file missing, empty directory]}
+    W7: {value-the-program-ignores: [comment behind the value]}
+    W8:
+      all_of: true
+      second-instance: [second service enabled, second service running, unit of the vendor edited in place]
+      started-by-hand: [own unit that is not enabled and runs]
+      joined-lines: [continued line, continued comment, word in front]
+    W9: {build-of-another-release: [next release, testing or edge]}
+  CVE-2025-4598:
+    S1: {build-of-another-stream: [vendor repository]}
+    D4: {build-of-another-release: [next release, testing or edge, backports]}
+  CVE-2025-62168:
+    B1: {package-without-a-row: [source package renamed]}
+    B2: {build-of-another-release: [interim release]}
+    B3: {package-without-a-row: [name of an older release]}
+    B4: {leftover-of-a-package: [only a sibling]}
+  CVE-2026-123158:
+    M8B: {start-options-elsewhere: [second assignment on one line of rc.conf]}
+    M8C: {start-options-elsewhere: [second assignment on one line of rc.conf]}
+    M10B: {start-options-elsewhere: [conf.d file of a runlevel]}
+    M11: {second-instance: [second service enabled, second service running]}
+    M12: {started-on-demand: [any other listener that starts it]}
+    M13: {start-options-elsewhere: [changed init script]}
+    M14: {other-process-name: [symbolic link]}
+    M20: {old-process: [program replaced]}
+    M22: {build-of-another-release: [next release, testing or edge]}
+    M32: {safe-by-another-way: [command line, environment]}
+  CVE-2026-24061:
+    N6: {build-of-another-release: [next release, testing or edge]}
+  CVE-2026-42945: &nginx
+    B1: {file-of-the-process-not-read: [empty option before the file]}
+    B2: {file-of-the-process-not-read: [blank in the path, letter outside ASCII, file removed after the start, private temporary directory]}
+    B3: {file-of-the-process-not-read: [command line cut by the process title]}
+    B4: {second-program: [source build runs beside an affected package]}
+    B5: {second-program: [other build first in PATH]}
+    B6: {file-of-the-process-not-read: [changed root directory, file bound over another by the unit]}
+    B7: {path-and-pattern-spelling: [backslash]}
+    B8: {word-boundary: [dollar and brace]}
+    B9: {other-process-name: [copy without a title of its own]}
+    B10: {less-sight: [processes hidden]}
+    B11: {meaning-depends-on-version: [syntax that an old version accepts]}
+    B12: {text-changed-after-start: [main file changed, included file changed]}
+    B13: {second-program: [source build runs beside a fixed package]}
+    B14: {second-program: [other build first in PATH beside a package of the project]}
+    B15: {build-of-another-release: [interim release]}
+    B16: {raised-epoch: [epoch raised by one, epoch where the release has none]}
+    B17: {module-stream: [fixed build of the stream]}
+  CVE-2026-9256: *nginx
+  CVE-2024-6387:
+    sample: {other-process-name: [symbolic link]}
+  CVE-2021-23017:
+    sample: {file-of-the-process-not-read: [empty option before the file]}
