@@ -133,7 +133,7 @@ Exit codes: 0 no `exposed` or `potential` finding, 1 at least one, also when ano
 | `internal/report` | JSON and table output, exit code | `model`, `schema` |
 | `internal/scan` | Orchestration: wires the packages above | Everything |
 
-Packages other than `scan` do not import each other. Where one needs another's behaviour it takes a function: `content` gets a validator and a self-tester, `eval` and `probe` get a version comparator. That keeps each package testable without the rest, and keeps the trust-critical package (`content`) free of evaluation code.
+Packages other than `scan` do not import each other. Where one needs another's behaviour it takes a function: `content` gets a validator and a self-tester, `eval` and `probe` get a version comparator. `origin`, which only compares versions, is shared by `eval` and `rows`. That keeps each package testable without the rest, and keeps the trust-critical package (`content`) free of evaluation code.
 
 ## 5. Trust boundaries
 

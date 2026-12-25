@@ -109,7 +109,16 @@ The full file is `examples/detections/PROVASET-EXAMPLE-0001.json`. It is synthet
 }
 ```
 
-How rows are read: a row matches when its `ecosystem`, `distro` and `release` match the target and its package is installed. Among rows for the same package the first match decides, so order them from the most specific release to the least. A row for RHEL 9.4 is not used for a package that was built for 9.5 (`el9_5` in its release): add a row for `9` as well. Rows for different packages are all decided, and the worst answer counts: `affected`, then `version_unknown`, then `not_affected`. A flaw that sits in several packages needs a row for each of them on each release.
+How rows are read: a row matches when its `ecosystem`, `distro` and `release` match the target and its package is installed. Among rows for the same package the first match decides, so order them from the most specific release to the least. A row for RHEL 9.4 is not used for a package that was built for 9.5 (`el9_5` in its release): add a row for `9` as well.
+
+**A row says "not affected" only about builds of its release.** A package of a newer release, another stream or another vendor sorts above your fixed version whether it has the fix or not. The scanner sees from the version and the vendor where a build comes from (`docs/SPEC.md` section 5.2) and asks the rows of that release, yours first and then those of the feeds. When nobody can say, the answer is `version_unknown` with the reason. For you that means:
+
+- Write a row for every release the feed has, also for the newer ones. They decide about their packages on older hosts. Rows with ranges that you add for such packages by hand (`debian-12-other-origin`) are not needed and make a detection hard to read.
+- A package from backports (`~bpo12+1`) is judged by the row of the release that it was made from. Write a row with a `~bpo` bound only when the backport got its fix in another version.
+- `not_affected` for a release means "the package of this release never had the flaw". It is not believed for a build that is known to be from elsewhere.
+- In the embedded tests there are no feeds. A test sees the marks in the version and the `vendor` of the package, and nothing about what a release has published. Give `vendor` in a test of a package from elsewhere when the package manager records it: `"vendor": "CentOS Hyperscale SIG"`.
+- Test one build from elsewhere for each row that ends with "fixed": the package of the next release without the fix (expect the affected verdict), and one of a vendor (expect `version_unknown`, or what a product row says).
+ Rows for different packages are all decided, and the worst answer counts: `affected`, then `version_unknown`, then `not_affected`. A flaw that sits in several packages needs a row for each of them on each release.
 
 | Field | Meaning |
 | --- | --- |
@@ -126,16 +135,17 @@ How rows are read: a row matches when its `ecosystem`, `distro` and `release` ma
 
 A `product` row has `distro`, `release` and `package_kind` set to null. Its `package` is one of the known products (`nginx`, `openssh`, `httpd`, `tomcat`), versions are compared with the `generic` comparator, and `requires` must hold the matching `{"fact": "product", "name": ...}` request. Use a product row for software installed outside the package manager. It is read last. The scanner does not let it say "affected" about a distribution's own build, because distributions backport fixes without changing the upstream version. It tells such a build from a third-party one by the package rows, so name the distribution's package in them. Write one product row per version range when the fix exists on several upstream branches.
 
-Versions without a condition do not need a detection. The feeds of the distributions come as bundles of rows (`docs/SPEC.md` section 7.1). A detection decides about the packages and releases it has rows for, and the bundles about all others. So write the rows for every release you checked the condition on, and none for a release you did not look at: there the bundle reports the CVE without a condition.
+Versions without a condition do not need a detection. The feeds of the distributions come as bundles of rows (`docs/SPEC.md` section 7.1). A detection decides about the packages and releases it has rows for, and the bundles about all others. It does so for its id and for every CVE id in `aliases`: list a CVE there only when the condition and the rows hold for it too, because the rows of the feeds for that CVE are then not shown for these packages. So write the rows for every release you checked the condition on, and none for a release you did not look at: there the bundle reports the CVE without a condition.
 
-For a kernel name the source package of the feed (`linux`, `linux-aws`, `kernel`). The scanner matches the signed images to it and compares the kernel that runs. When that one is not an installed package, or comes from backports, the answer is `version_unknown`.
+For a kernel name the source package of the feed (`linux`, `linux-aws`, `kernel`). The scanner matches the signed images to it and compares the kernel that runs. When that one is not an installed package, the answer is `version_unknown`.
 
 Results that do not need exposure logic:
 
 - Package not installed for any row: `not_applicable`. Nothing is listed.
 - Package installed, no row for this distribution and release: `version_unknown`. It is listed, because the scanner cannot say the host is safe. When the content has a complete feed for the release, that feed decides, and a CVE it has no row for is counted and not listed.
 - An rpm module build without a row for its stream: `version_unknown`. Module streams have their own fixed versions. `module` names the stream.
-- Installed version at or above `fixed`, below `introduced`, or status `not_affected`: `not_affected`.
+- A build that is not from the release, and no row or feed that knows it: `version_unknown`, with a note that names the package and says why.
+- Installed version at or above `fixed` and from the release, below `introduced`, or status `not_affected`: `not_affected`.
 
 ### 2.3 Fact requests
 
@@ -247,6 +257,7 @@ The example has seven tests. Together they walk the verdict table:
 | vulnerable package, unit state could not be read | `unit` absent and listed in `unknown` | `affected_exposure_unknown` | `exposure_unknown` |
 | package not installed | `pkg` is empty | `not_applicable` | |
 | installed on a release with no row | Debian 11 | `version_unknown` | `no_row_for_platform` |
+| a build that Debian never made | version `2.5.0-1.examplevendor12+1` | `version_unknown` | `no_row_for_platform` |
 
 The two `affected_not_exposed` tests expect priority `high`. The detection is `T3`, so nothing is lowered.
 

@@ -16,11 +16,12 @@ As proposed in A5: `content/rows/<distro>-<release>.jsonl.gz`, one file per feed
 3. A bad line skips one package and names it. A bad file keeps the last good copy of that file and marks the platform. A platform without row data is said in every report and never looks like a clean host.
 4. `feed_time` of a bundle must not go backwards. The rollback rule of the index is unchanged.
 5. The engine derives the two boundary tests from each distinct version and runs them when it activates a set.
-6. `revoked` covers ids in bundles. `revoked_rows` takes back one row.
-7. A single detection with the same id wins over bundle rows for the platforms and packages it has rows for.
+6. `revoked` takes back our own detection, and the rows with the same id count again. `withdrawn` (index 1.2) covers ids in bundles too and needs a reason in `content/withdrawn.yaml`. `revoked_rows` takes back one row.
+7. A single detection wins over bundle rows for its id and for the CVE ids among its aliases, on the platforms and for the packages it has rows for and can place.
 8. `complete: true` means that no row is no statement by this feed. Such CVEs are counted for the platform and not listed as `version_unknown`.
-9. Rows are looked up by distribution, release and package. A finding is created only for a hit. Loading all bundles takes under 2 s and evaluating one host under 50 ms on the build machine. (Measured on 2026-12-25 on a busy machine: 1.2 s, and 0.3 to 60 ms. Only a server with more than 16,000 findings comes to the limit. Research, E3.)
-10. Licence, feed and URL are stated per file, so that one feed can be removed by removing one entry.
+9. Rows are looked up by distribution, release and package. A finding is created only for a hit. Loading all bundles takes under 2 s and evaluating one host under 50 ms on the build machine. (Measured on 2026-12-25 on a busy machine: 1.2 s, and 0.3 to 60 ms. With the check of the origin 0.8 s, and 1 to 4 ms for three official images. Only a server with more than 16,000 findings comes to the limit. Research, E3.)
+10. A row says "not affected" only about a build that can come from its release (`docs/SPEC.md` section 5.2). The files say which versions each release has published, and there is one more file for the development lines of Debian and Alpine.
+11. Licence, feed and URL are stated per file, so that one feed can be removed by removing one entry.
 
 The scanner side is built: `docs/SPEC.md` sections 5.1, 7.1 and 7.2 hold the exact format and rules. Three points differ from the proposal in A5. The KEV data is a bundle of kind `signals` in `bundles` and has no list of its own. The approval of a batch stands in the index entry of each file, because the change report is made after the file and an older copy keeps its own approval. A feed that was not read in full does not list its missing CVEs either: the host is marked as incomplete. A fourth point was added when the rows were compared with their publishers (research, part E): a CVE about which a feed names a package and gives no answer is a statement, `undetermined`, and becomes `version_unknown`.
 

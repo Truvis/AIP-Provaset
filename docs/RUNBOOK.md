@@ -185,7 +185,8 @@ The name goes into the index and into the reports of every scanner. The digest m
 | Red Hat's archive has another sha256 than its publisher states | The file is thrown away and RHEL keeps its old bundles | Run again. When it happens twice, the publisher is replacing the file or somebody is in between |
 | RHEL lacks a fix of the last days | Red Hat makes its archive about once a week, and rows are as old as `feed_time` of the file | Wait for the next archive. `https://security.access.redhat.com/data/csaf/v2/vex/changes.csv` shows when a document changed |
 | One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
-| One CVE is wrong everywhere | | `REVOKE="<ID>"`, as for a detection (section 5) |
+| One CVE is wrong everywhere | | An entry with `takes_back: id` in `content/withdrawn.yaml` (section 5). `REVOKE` does not do it: that takes back our own detection only |
+| "rows/debian-sid" or "rows/alpine-edge" is new and stops the gate | The first run with these files. They hold the development lines and are used to judge packages from newer releases | `--accept-move rows/debian-sid --accept-move rows/alpine-edge`, once |
 | One feed has to go, for example for its licence | | `RELEASE_ARGS="--drop-bundle rows/debian-12.jsonl.gz --drop-bundle rows/debian-13.jsonl.gz"`. For good, take the releases out of `BUNDLE_RELEASES`. The titles need `--meta-from redhat` |
 | Only the KEV data should be new | | `make content-bundle BUNDLE_ARGS="--only kev"` |
 
@@ -222,18 +223,27 @@ A scanner that was missed in step 2 fails every pull with "signed with a key tha
 
 Revoke when a released detection is wrong in a way that hides risk or cannot be fixed quickly: it reports `not_affected` or `affected_not_exposed` on hosts that are exposed, it lowers a priority it should not, or its source withdrew the advisory. If it is only noisy or incomplete, fix it and release as usual.
 
-1. Start `content-release` by hand on the default branch and put the id in the `revoke` input (several ids are separated by spaces). Locally the same is `make content-release-dev REVOKE="<ID>"`.
+There are three things to take back, and `content/withdrawn.yaml` is where they are written down with a reason:
+
+| `takes_back` | What stops | What goes on |
+| --- | --- | --- |
+| `detection` | our own detection | the rows of the feeds report the CVE again, without its condition |
+| `id` | everything under this id: detection, rows, aliases of other detections | nothing. Only for a CVE that was rejected or an id that means nothing |
+| `row` | one row of a feed | everything else |
+
+The normal way is a pull request that adds the entry. The next release does the rest, and the job that signs reads the file itself. When it cannot wait for a review, use the input:
+
+1. Start `content-release` by hand on the default branch and put the id in the `revoke` input (several ids are separated by spaces). Locally the same is `make content-release-dev REVOKE="<ID>"`. This works like `takes_back: detection` and never takes back an id. Add the entry to `content/withdrawn.yaml` afterwards: the catalogue is refused without a reason.
 2. The release stage adds the id to `revoked` in the index and leaves its entry out of `entries`, whether or not the file is still in `content/detections/`.
-   The job that signs gets the names from the same input. It refuses an index that revokes anything else, so code that runs in the job before it cannot switch a detection off.
+   The job that signs gets the names from the same input. It refuses an index that revokes anything else than these and what `content/withdrawn.yaml` names, so code that runs in the job before it cannot switch a detection off.
 3. In the release pull request, check that the id is in `revoked` and no longer in `entries`. State the reason in the pull request. Merge.
 4. Scanners drop the detection at their next pull: at most one pull interval plus jitter later. To force it on one scanner, run `provaset content pull` there.
-5. Remove `content/detections/<ID>.json` in an ordinary pull request afterwards, so the repository does not keep a file that is never released.
 
-What revocation does on a scanner: the detection is not loaded, so it produces no finding at all. Hosts that were reported under it drop out of the next report. Say so to the people who read the reports, and say what replaces it.
+What revocation does on a scanner: the detection is not loaded. When the content has rows for the CVE, hosts with an affected package are reported by those, as `exposed` and without the condition. Without rows, and after `takes_back: id`, hosts that were reported drop out of the next report. Say so to the people who read the reports, and say what replaces it. The file of the detection stays where it is. Scanners before 0.3.0 also silence the rows of a revoked id.
 
 Revocation is itself a change that removes findings. It needs the same review as any other.
 
-**Bringing an id back.** The revoked list carries over from each index to the next. Merge the corrected detection, then start `content-release` by hand with the id in the `unrevoke` input. Locally the same is `make content-release-dev UNREVOKE="<ID>"`. The release stage takes the id off the list, and the detection is in the index again when its file is there and passes the gate. An id that is not on the list, or that is given to both inputs, is an error. Never edit `index.json` by hand.
+**Bringing an id back.** The revoked list carries over from each index to the next. Merge the corrected detection, then start `content-release` by hand with the id in the `unrevoke` input. Locally the same is `make content-release-dev UNREVOKE="<ID>"`. The release stage takes the id off the list, and the detection is in the index again when its file is there and passes the gate. An id that is not on the list, that is given to both inputs, or that `content/withdrawn.yaml` still takes back, is an error. After an entry with `takes_back: id` was removed from the file, the release stops until the id is named here too. Never edit `index.json` by hand.
 
 ## 6. When content verification fails
 
