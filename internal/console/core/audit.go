@@ -25,8 +25,7 @@ const (
 	// ActionLogin and ActionLoginFailed are written by internal/console/auth.
 	ActionLogin       Action = "auth.login"
 	ActionLoginFailed Action = "auth.login_failed"
-	// ActionBackup and ActionRotateKey are written by the command line.
-	ActionBackup    Action = "console.backup"
+	// ActionRotateKey is written by the command line.
 	ActionRotateKey Action = "console.rotate_master_key"
 )
 

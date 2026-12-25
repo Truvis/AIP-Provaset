@@ -81,7 +81,7 @@ func (s *Store) prepare(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("store: %w", err)
 	}
-	if err := s.checkOwner(ctx); err != nil {
+	if err := checkOwner(ctx, s.write, true); err != nil {
 		return fmt.Errorf("store: %s: %w", s.path, err)
 	}
 	// The mode is stored in the file. Two processes that open a new file at
@@ -110,30 +110,22 @@ func (s *Store) prepare(ctx context.Context) error {
 	return nil
 }
 
-// checkOwner refuses a file that something else has written. It runs before
-// anything is changed.
-func (s *Store) checkOwner(ctx context.Context) error {
+// checkOwner refuses a file that something else has written. It changes
+// nothing. An empty database is fine only when empty is true: it is new.
+func checkOwner(ctx context.Context, db *sql.DB, empty bool) error {
 	var id int64
-	if err := s.write.QueryRowContext(ctx, "PRAGMA application_id").Scan(&id); err != nil {
-		if hasCode(err, sqliteNotADB) {
+	var tables int
+	for query, dest := range map[string]any{"PRAGMA application_id": &id, "SELECT count(*) FROM sqlite_schema": &tables} {
+		if err := db.QueryRowContext(ctx, query).Scan(dest); hasCode(err, sqliteNotADB) {
 			return ErrForeign
+		} else if err != nil {
+			return err
 		}
-		return err
 	}
-	if id == applicationID {
+	if id == applicationID || empty && id == 0 && tables == 0 {
 		return nil
 	}
-	var tables int
-	if err := s.write.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema").Scan(&tables); err != nil {
-		if hasCode(err, sqliteNotADB) {
-			return ErrForeign
-		}
-		return err
-	}
-	if id != 0 || tables != 0 {
-		return ErrForeign
-	}
-	return nil
+	return ErrForeign
 }
 
 // migrate applies all missing migrations in one transaction, so that a

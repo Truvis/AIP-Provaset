@@ -1,0 +1,133 @@
+# Configuration for "vscan console --config <file>", the web console of
+# Provaset.
+#
+# "vscan console init --dir <dir>" writes this file with the paths of <dir>,
+# a new master key and a directory for trusted keys.
+# "vscan console check-config --config <file>" checks it and changes nothing.
+#
+# Unknown keys are an error, so a typing mistake cannot silently switch a
+# setting off. Durations use Go syntax: 90s, 10m, 6h. The largest unit is the
+# hour. Paths are absolute. Inside a container they are paths in the container.
+#
+# No secret belongs in this file. The master key is named by its path. A token
+# for the content source comes from the VSCAN_CONTENT_TOKEN environment
+# variable. SSH keys, mail passwords and users are managed in the console and
+# stored encrypted.
+
+version: 1
+
+server:
+  # Address and port to listen on. 127.0.0.1 is reachable from this machine
+  # only. In a container use 0.0.0.0 and publish the port on 127.0.0.1.
+  listen: 127.0.0.1:8443
+
+  # The address of the console in a browser. Requests for any other name are
+  # refused. Links in mails and reports start with it.
+  public_url: https://localhost:8443
+
+  # Further names or addresses, with an optional port. Without a port, the one
+  # of public_url counts.
+  aliases: []
+
+  # Your own certificate and its key, as PEM files. Leave both empty for a
+  # self-signed certificate: the console makes it at the first start and
+  # prints its fingerprint, so that you can compare it in the browser.
+  tls:
+    cert_file: ""
+    key_file: ""
+
+  # Set behind_proxy when a reverse proxy ends TLS. The console then accepts
+  # connections from trusted_proxies only, reads the client address from
+  # X-Forwarded-For, and listens without TLS unless a certificate is named
+  # above. Plain HTTP is otherwise possible on 127.0.0.1 only, with a
+  # public_url of http://localhost:<port>.
+  behind_proxy: false
+  trusted_proxies: []
+
+# The database and the self-signed certificate. It is made with mode 0700.
+# Back it up with "vscan console backup".
+data_dir: /data/console
+
+# The key that encrypts stored secrets. It must lie outside data_dir and be
+# readable by its owner only, or the console does not start. Keep a copy of it
+# apart from the backups: without it no stored SSH key can be used again.
+master_key_file: /secrets/console/master.key
+
+content:
+  # Where the signed detection content lives: an https:// base URL, a
+  # directory or a file:// URL. Replace OWNER and REPO.
+  source: https://raw.githubusercontent.com/OWNER/REPO/main/content
+
+  # Public keys that may sign content, one JSON file per key. Put them there
+  # yourself. Do not fill the directory from the content source.
+  trust_dir: /trust
+
+  # Where the active content is kept. It must survive a restart, or the check
+  # against older content starts from zero.
+  state_dir: /data/state
+
+  # Time between two pulls, plus a random 0 to pull_jitter.
+  pull_interval: 1h
+  pull_jitter: 10m
+
+  # Content past its expiry is still used, every page says so, and strict mode
+  # is forced. With max_content_age set, such content that was made longer ago
+  # than this is refused, and no scan starts. 0 means it is never refused.
+  max_content_age: 720h
+
+scan:
+  # strict: report every affected finding at vendor severity and lower none.
+  strict: false
+
+  # How many machines are scanned at the same time, 1 to 64, and how long one
+  # machine may take, 1m to 2h.
+  machines_at_once: 4
+  machine_timeout: 15m
+
+network:
+  # The console connects to machines, mail servers and webhooks in these
+  # networks only. Names are resolved first, and the address is checked.
+  # Loopback, link-local (cloud metadata services live there), multicast and
+  # unspecified addresses stay refused unless an entry names a part of that
+  # range itself, for example 127.0.0.1/32.
+  allowed_networks:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - fc00::/7
+
+  # Exceptions from the list above. They always win.
+  denied_networks: []
+
+  # Networks that an operator may search for machines. Each must lie inside an
+  # allowed network. One run covers at most a /20. Empty: discovery is off.
+  discovery_networks: []
+
+# Filesystems that can be scanned offline, for example an unpacked image or
+# the root of another system, mounted read-only. Users pick them by name.
+#   mounts:
+#     - name: build-image
+#       path: /mnt/build-image
+mounts: []
+
+auth:
+  # A session ends after this time without activity, and at the latest after
+  # absolute_limit. Both are checked on the server.
+  idle_limit: 30m
+  absolute_limit: 8h
+
+  # true: users with the role admin or operator must set up one-time codes.
+  require_totp: false
+
+retention:
+  # Days that the report of a scan is kept. Findings and their history stay.
+  scan_report_days: 365
+
+  # Days that a report file made on the reports page is kept.
+  report_days: 90
+
+review:
+  # A directory of detection files, for example content/detections in a git
+  # working copy. It switches the review workspace on, which is for people who
+  # author content. Empty: off.
+  dir: ""

@@ -159,12 +159,31 @@ func (s *Store) Update(ctx context.Context, f func(core.Tx) error) error {
 	return translate(t.Commit())
 }
 
-// Backup writes a consistent copy of the database to a new file, while the
-// console may be running. The file is readable by its owner only. An existing
-// file is never replaced, and nothing is left behind after an error.
+// Backup writes a consistent copy of the database file path to a new file,
+// while the console may be running. The copy is readable by its owner only. An
+// existing file is never replaced, and nothing is left behind after an error.
 //
-// The copy holds the encrypted secrets and not the master key.
-func (s *Store) Backup(ctx context.Context, dest string) (err error) {
+// It changes nothing in the database, not even its schema: a backup made with
+// a newer program before an upgrade can still be used by the old one. The copy
+// holds the encrypted secrets and not the master key.
+func Backup(ctx context.Context, path, dest string) (err error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	if fi, err := os.Stat(abs); err != nil {
+		return fmt.Errorf("store: there is no database to back up: %w", err)
+	} else if !fi.Mode().IsRegular() {
+		return fmt.Errorf("store: %s is not a file", abs)
+	}
+	db, err := sql.Open("sqlite", dsn(abs, "deferred"))
+	if err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	defer db.Close()
+	if err := checkOwner(ctx, db, false); err != nil {
+		return fmt.Errorf("store: %s: %w", abs, err)
+	}
 	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("store: %s exists already and is not replaced", dest)
@@ -180,13 +199,6 @@ func (s *Store) Backup(ctx context.Context, dest string) (err error) {
 			os.Remove(dest)
 		}
 	}()
-	// A connection of its own: query_only forbids VACUUM, and the writer must
-	// stay free for the console.
-	db, err := sql.Open("sqlite", dsn(s.path, "deferred"))
-	if err != nil {
-		return fmt.Errorf("store: %w", err)
-	}
-	defer db.Close()
 	// SQLite accepts an existing target when it is empty.
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
 		return fmt.Errorf("store: backup: %w", err)

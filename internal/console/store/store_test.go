@@ -509,7 +509,7 @@ func TestBackup(t *testing.T) {
 			}
 		}
 	})
-	err := s.Backup(ctx, dest)
+	err := Backup(ctx, s.path, dest)
 	close(stop)
 	wg.Wait()
 	if err != nil {
@@ -522,7 +522,7 @@ func TestBackup(t *testing.T) {
 	copied := openAt(t, dest, &clock{now})
 	same(t, "machine in the backup", get(t, copied, func(r core.Reader) (core.Machine, error) { return r.Machine(ctx, m.ID) }), m)
 
-	if err := s.Backup(ctx, dest); err == nil || !strings.Contains(err.Error(), "exists already") {
+	if err := Backup(ctx, s.path, dest); err == nil || !strings.Contains(err.Error(), "exists already") {
 		t.Errorf("a second backup to the same file: %v", err)
 	}
 	if _, err := os.Stat(dest); err != nil {
@@ -530,11 +530,35 @@ func TestBackup(t *testing.T) {
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := s.Backup(cctx, filepath.Join(dir, "cancelled.db")); err == nil {
+	if err := Backup(cctx, s.path, filepath.Join(dir, "cancelled.db")); err == nil {
 		t.Error("a cancelled backup reports success")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "cancelled.db")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a failed backup leaves a file: %v", err)
+	}
+
+	// A backup of a file that is not there or not ours makes nothing.
+	other := filepath.Join(dir, "text.db")
+	if err := os.WriteFile(other, bytes.Repeat([]byte("no database "), 100), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{filepath.Join(dir, "none.db"), other, dir} {
+		if err := Backup(ctx, path, filepath.Join(dir, "out.db")); err == nil {
+			t.Errorf("a backup of %s succeeds", filepath.Base(path))
+		}
+		for _, name := range []string{"none.db", "out.db"} {
+			if _, err := os.Stat(filepath.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("a backup of %s left %s behind", filepath.Base(path), name)
+			}
+		}
+	}
+	// A database of a newer version can be backed up. That needs no knowledge
+	// of its schema.
+	if _, err := s.write.Exec("INSERT INTO schema_migrations VALUES (?, 'future', 'x', 0)", SchemaVersion()+1); err != nil {
+		t.Fatal(err)
+	}
+	if err := Backup(ctx, s.path, filepath.Join(dir, "newer.db")); err != nil {
+		t.Errorf("backup of a newer database: %v", err)
 	}
 }
 
