@@ -98,6 +98,8 @@ The two measured cases are **not** fixtures. With the right verdict they would f
 
 ## Not done, not verified
 
+**Done since, on 2026-12-25:** the merge with the present engine, both Samba conditions with `ini`, the rule on backports, and the gate again. [known-set.md](known-set.md) has the result. The first point below is history.
+
 - **This branch does not fit the present `main` yet.** `main` got the coverage work (commit aed6f1b) while the gate ran. A trial, without changing anything, showed conflicts in nine files: `internal/eval/applicability.go`, `schema/facts.schema.json`, `docs/SPEC.md`, `docs/AUTHORING.md`, `docs/LIMITS.md`, `lab/README.md`, `lab/e2e.py`, `lab/selftest.py` and `lab/test_e2e.py`. The scanner of `main` refuses 6 of the 19 detections as they are, and a refused detection is skipped in a scan:
   - CVE-2020-1472 and CVE-2025-10230: `kv` is not allowed for `smb.conf` any more. Both conditions have to be written again with the `ini` fact.
   - CVE-2025-10230, CVE-2024-48990 and CVE-2025-4598: `main` answers `version_unknown` for a package from backports. This branch has rows for these backports, and six tests expect "exposed" or "not affected" from them. Somebody has to decide which rule holds.

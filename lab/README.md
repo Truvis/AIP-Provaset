@@ -263,10 +263,13 @@ Useful options:
 - `--jobs N`: fixtures handled at the same time. The default is the number of CPUs, at most 4. Each phase (build, start, export, scan and so on) runs over the fixtures in parallel. The checks of one fixture run one after the other. The table, `results.json` and the log are always in the order of `fixtures.yaml`; only the measured times differ between runs.
 - `--keep`: leave containers, network and exports in place for a look around. `--purge` removes the containers and networks of every lab run on the machine later, also those of a run that was killed or of somebody else.
 - `--scan-arg ARG`: an extra argument for `provaset scan`.
+- `--inside`: the modes `docker` and `user` run the static binary in the container with the target `local:`, and not one `docker exec` for each file. The facts are the same and it is much faster. Use it for many fixtures, and run a few without it, because the transport `docker:` is then not tried.
 - `--name-prefix`, `--image-prefix`: names of containers, networks and images, for a machine that several people share.
 - `--observe`: record `observations/` again after a fixture changed. Fixtures with `like` are left out, because they have the packages of another one. Process ids and the ports of Docker's DNS change every time.
 
 `Ctrl-C` and `SIGTERM` stop the run within seconds and still clean up. Do not start two runs of `selftest.py`, or one next to `e2e.py`: it checks that no lab container is left on the machine.
+
+`lab/tools/attempts.py` tries the 91 ways of batch 1 to fool the web and proxy checks, and `--inside` works there too. **Run it after a change to a condition or to the collectors of nginx, PHP or Squid**: on 25 December 2026 it found a wrong "not exposed" and a token in a report that no fixture had shown.
 
 ### Run time
 
@@ -285,7 +288,7 @@ Measured on 25 December 2026 on 4 CPUs, base images present and builds cached, w
 
 The `docker:` scans take most of the time of a full run: each file and command is one `docker exec`.
 
-All 404 fixtures took 87 minutes in the modes `docker`, `user` and `rootfs`, in 29 groups of 14 with `--jobs 3`, on a machine that was very busy with other work. A group took between 1 and 6 minutes, most of the builds came from the cache. They were not run in one go: the images of all fixtures together need more disk than was free, so the images of a group were removed after it. Use `--fixtures` while you work on one part, and add `ssh-vuln` when you use the mode `ssh`, because it carries the client. Of the exported file systems only the ones in use lie on disk, one per job.
+All 404 fixtures of `det-1a` took 87 minutes in the modes `docker`, `user` and `rootfs`, in 29 groups of 14 with `--jobs 3`, on a machine that was very busy with other work. The 411 fixtures after the merge took 65 minutes in 38 groups with `--inside`. A group took between 1 and 6 minutes, most of the builds came from the cache. They were not run in one go: the images of all fixtures together need more disk than was free, so the images of a group were removed after it. Use `--fixtures` while you work on one part, and add `ssh-vuln` when you use the mode `ssh`, because it carries the client. Of the exported file systems only the ones in use lie on disk, one per job.
 
 ## Expected verdicts
 
@@ -299,12 +302,12 @@ To add a detection: add its id, a verdict in the blocks under `shared` for the f
 
 ## Known limits
 
-`expected.yaml` says what the state of a fixture deserves. Seven detections of the first batch cannot give that answer everywhere, because no fact proves it. `limits` in `expected.yaml` names them:
+`expected.yaml` says what the state of a fixture deserves. Seven detections of the first batch cannot give that answer everywhere: three have no condition, and four need a live scan as root for a "not exposed". `limits` in `expected.yaml` names them:
 
 | Detections | They answer | In place of |
 | --- | --- | --- |
 | CVE-2026-123158, CVE-2023-48795, CVE-2019-15107 (version only) | exposed | "not exposed" or "exposure unknown" |
-| CVE-2026-42945, CVE-2026-9256, CVE-2020-1472, CVE-2025-10230 | exposure unknown | "not exposed" |
+| CVE-2026-42945, CVE-2026-9256, CVE-2020-1472, CVE-2025-10230 | exposure unknown, offline and without root | "not exposed" |
 
 The harness counts such an answer as `limit` and not as a pass. Only an answer that hides less can be a limit. A wrong "not exposed" or "not affected" always fails, and `test_e2e.py` checks that a limit is never an answer that the state table rules out.
 
