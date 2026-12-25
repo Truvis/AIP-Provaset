@@ -85,7 +85,7 @@ func (b *builder) picked() string {
 // item builds one part of a custom report.
 func (b *builder) item(x core.ReportItem) []Section {
 	if x.Section == core.ReportText {
-		s := Section{Key: core.ReportText, Name: titleOf(x), Note: "A text of the sender. No scan says this."}
+		s := Section{Key: core.ReportText, Name: titleOf(x), Note: ownText}
 		for _, p := range paragraphs(x.Text) {
 			s.Blocks = append(s.Blocks, say(p))
 		}
@@ -99,8 +99,8 @@ func (b *builder) item(x core.ReportItem) []Section {
 		return nil
 	}
 	kind := b.kind
-	b.kind, b.chainless = part.Type, true
-	defer func() { b.kind, b.chainless = kind, false }()
+	b.kind, b.chainless, b.noSheet = part.Type, true, !part.List()
+	defer func() { b.kind, b.chainless, b.noSheet = kind, false, false }()
 	b.own.rows, b.own.total = 0, 0
 	left := b.left
 	most := x.Rows
@@ -122,7 +122,7 @@ func (b *builder) item(x core.ReportItem) []Section {
 		return nil
 	}
 	s := &out[0]
-	s.Name, s.Rows, s.Total = titleOf(x), b.own.rows, b.own.total
+	s.Name, s.Rows, s.Total, s.File = titleOf(x), b.own.rows, b.own.total, b.file()
 	if x.NoCharts {
 		for i := range out {
 			out[i].Blocks = withoutCharts(out[i].Blocks)
@@ -260,10 +260,29 @@ func (t *Table) withoutBars() *Table {
 }
 
 // tally are the numbers of a group of rows.
-type tally struct{ rows, findings, exposed, kev, late int }
+type tally struct {
+	rows, findings, exposed, kev, late int
+	// excepted are findings with an accepted risk and false alarms. No other
+	// number of a report counts them as exposed.
+	excepted int
+}
+
+func (t *tally) sum(x tally) {
+	t.rows, t.findings, t.exposed, t.kev, t.late, t.excepted = t.rows+x.rows, t.findings+x.findings, t.exposed+x.exposed, t.kev+x.kev, t.late+x.late, t.excepted+x.excepted
+}
+
+// excepted reports whether a row is a finding under an exception.
+func excepted(m map[string]any) bool {
+	s, _ := m["state"].(string)
+	return s == string(core.FindingAccepted) || s == string(core.FindingFalseAlarm)
+}
 
 func (t *tally) add(m map[string]any) {
 	t.rows++
+	if excepted(m) {
+		t.excepted++
+		return
+	}
 	switch n, ok := m["findings_closed"].(int); {
 	case ok: // a machine that needs an update
 		t.findings += n
@@ -374,7 +393,7 @@ func rowWord(part core.CustomPart) string {
 	switch part.Type {
 	case core.ReportRemediation:
 		if part.Name == "updates" {
-			return "update" // one on one machine
+			return "installation" // of one update on one machine
 		}
 		return "case"
 	case core.ReportCoverage, core.ReportExecutive:
@@ -402,6 +421,9 @@ func (g *group) numbers(part core.CustomPart) string {
 	if g.total.exposed > 0 {
 		out += ", " + num(g.total.exposed) + " exposed"
 	}
+	if g.total.excepted > 0 {
+		out += ", " + num(g.total.excepted) + " accepted or a false alarm"
+	}
 	if n := len(g.rows); n < g.total.rows {
 		out += ". " + num(n) + " shown"
 	}
@@ -420,6 +442,15 @@ func (b *builder) listed(part core.CustomPart, x core.ReportItem, rows lists.Row
 	if x.Group != "" {
 		groups = b.groupsOf(x.Group, rows, order, shown)
 		s.Note = "By " + lowerFirst(groupWord(x.Group)) + ": " + count(len(groups), "group") + "."
+		seen := 0
+		for _, g := range groups {
+			if len(g.rows) > 0 {
+				seen++
+			}
+		}
+		if seen < len(groups) {
+			s.Note += " The rows that are shown belong to " + num(seen) + " of them."
+		}
 	}
 	if x.Detail == core.DetailFull {
 		for _, g := range groups {
@@ -440,7 +471,7 @@ func (b *builder) listed(part core.CustomPart, x core.ReportItem, rows lists.Row
 		}
 		return s
 	}
-	t, cells := b.columns(part, x)
+	t, cells, names := b.columns(part, x)
 	for _, g := range groups {
 		if len(g.rows) == 0 {
 			continue
@@ -453,6 +484,10 @@ func (b *builder) listed(part core.CustomPart, x core.ReportItem, rows lists.Row
 			r := Row{Cells: make([]Cell, len(cells))}
 			for k, f := range cells {
 				r.Cells[k] = f(m)
+			}
+			if doubts := b.doubts(m, names); len(doubts) > 0 {
+				at := max(slices.IndexFunc(t.Cols, func(c Col) bool { return c.Head == "Finding" }), 0)
+				r.Cells[at] = r.Cells[at].and(doubts...)
 			}
 			t.Rows = append(t.Rows, r)
 		}
@@ -474,7 +509,7 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 	}
 	groups := b.groupsOf(by, rows, order, 0)
 	slices.SortStableFunc(groups, func(p, q *group) int {
-		return cmp.Or(cmp.Compare(q.total.exposed, p.total.exposed), cmp.Compare(q.total.kev, p.total.kev), cmp.Compare(max(q.total.findings, q.total.rows), max(p.total.findings, p.total.rows)))
+		return cmp.Or(cmp.Compare(q.total.exposed, p.total.exposed), cmp.Compare(q.total.kev, p.total.kev), cmp.Compare(q.total.findings, p.total.findings), cmp.Compare(q.total.rows, p.total.rows))
 	})
 	// Groups are no rows of the list. They have a limit of their own.
 	n := min(len(groups), 200)
@@ -482,13 +517,29 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 		n = min(n, x.Rows)
 	}
 	word := rowWord(part)
-	s.Note = "The numbers of " + count(len(order), word) + " in " + count(len(groups), "group") + ". Those with the most exposed findings come first."
 	var all tally
 	for _, g := range groups {
-		all.rows, all.findings, all.exposed, all.kev, all.late = all.rows+g.total.rows, all.findings+g.total.findings, all.exposed+g.total.exposed, all.kev+g.total.kev, all.late+g.total.late
+		all.sum(g.total)
 	}
+	// What a bar counts: the findings of a machine or an update, or the rows
+	// themselves. One drawing never mixes the two.
+	of, unit, size := "", upperFirst(plural(word)), func(t tally) int { return t.rows }
+	if word != "finding" && word != "exception" && all.findings > 0 {
+		of, unit, size = " The bars count findings.", "Findings", func(t tally) int { return t.findings }
+		if word == "machine" {
+			of, unit = " The bars count open findings.", "Open findings"
+		}
+	}
+	first := "Those with the most exposed findings come first."
 	if all.exposed == 0 {
-		s.Note = "The numbers of " + count(len(order), word) + " in " + count(len(groups), "group") + ". The largest come first."
+		first = "The largest come first."
+	}
+	s.Note = "The numbers of " + count(len(order), word) + " in " + count(len(groups), "group") + ". " + first
+	if !x.NoCharts {
+		s.Note += of
+	}
+	if word == "installation" {
+		s.Note += " An installation is one update on one machine."
 	}
 	type column struct {
 		head string
@@ -496,7 +547,11 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 	}
 	cols := []column{{upperFirst(plural(word)), func(t tally) int { return t.rows }}}
 	if word != "finding" && all.findings > 0 {
-		cols = append(cols, column{"Findings", func(t tally) int { return t.findings }})
+		head := "Findings"
+		if word == "machine" {
+			head = "Open findings"
+		}
+		cols = append(cols, column{head, func(t tally) int { return t.findings }})
 	}
 	if all.exposed > 0 || word == "finding" {
 		cols = append(cols, column{"Exposed", func(t tally) int { return t.exposed }})
@@ -507,11 +562,8 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 	if all.late > 0 {
 		cols = append(cols, column{"Late", func(t tally) int { return t.late }})
 	}
-	size := func(t tally) int {
-		if word == "exception" {
-			return t.rows
-		}
-		return max(t.findings, t.rows)
+	if all.excepted > 0 {
+		cols = append(cols, column{"Accepted or false alarm", func(t tally) int { return t.excepted }})
 	}
 	most := 1
 	for _, g := range groups[:n] {
@@ -521,7 +573,11 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 	for _, c := range cols {
 		t.Cols = append(t.Cols, Col{Head: c.head, Right: true, Fit: true})
 	}
-	t.Data = &Data{Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Others", Fill: FillOther}}}
+	t.Data = &Data{Unit: unit, Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Others", Fill: FillOther}}}
+	if all.exposed == 0 {
+		// Nothing here says that they are not exposed.
+		t.Data.Series = []Series{{Name: unit, Fill: FillOther}}
+	}
 	for i, g := range groups[:n] {
 		p := frozen.Pair{All: size(g.total), Exposed: g.total.exposed}
 		r := Row{Cells: []Cell{{Lines: []Line{{Spans: g.name}}}, {Bar: exposedBar(p, most)}}}
@@ -529,7 +585,11 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 			r.Cells = append(r.Cells, number(c.of(g.total)))
 		}
 		t.Rows = append(t.Rows, r)
-		if i < 12 {
+		switch {
+		case i >= 12:
+		case all.exposed == 0:
+			t.Data.add(PlainText(g.name), p.All)
+		default:
 			t.Data.add(PlainText(g.name), p.Exposed, p.All-p.Exposed)
 		}
 	}
@@ -554,7 +614,9 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 // columns makes the head of a table and one function for each of its cells. An
 // id behind a title, and a fixed version behind an installed one, share a
 // column.
-func (b *builder) columns(part core.CustomPart, x core.ReportItem) (*Table, []func(m map[string]any) Cell) {
+//
+// It also returns the names of the columns that a page has room for.
+func (b *builder) columns(part core.CustomPart, x core.ReportItem) (*Table, []func(m map[string]any) Cell, []string) {
 	names := x.Columns
 	if len(names) == 0 {
 		// The heading of a group says already what is the same for its rows.
@@ -612,7 +674,38 @@ func (b *builder) columns(part core.CustomPart, x core.ReportItem) (*Table, []fu
 			out = append(out, func(m map[string]any) Cell { return b.value(part, c, m[c], m) })
 		}
 	}
-	return t, out
+	return t, out, names
+}
+
+// doubts is what a reader has to know about a row, whatever columns somebody
+// chose: that the finding is under an exception, or that no scan has seen the
+// machine lately. It is empty when a column says it.
+func (b *builder) doubts(m map[string]any, names []string) []Span {
+	has := func(list ...string) bool {
+		return slices.ContainsFunc(list, func(c string) bool { return slices.Contains(names, c) })
+	}
+	var out []Span
+	if excepted(m) && !has("state") {
+		s, _ := m["state"].(string)
+		out = append(out, attend(core.StatusLabel(core.FindingState(s))))
+		if until, _ := m["accepted_until"].(time.Time); !until.IsZero() && !has("accepted_until") {
+			out = append(out, attend(" until "+b.day(until)))
+		}
+		out = append(out, attend(". "))
+	}
+	old := m["not_checked"] == true || m["confirmed_by_last_scan"] == false && m["closed_at"] == nil || m["machine_checked"] == false && m["findings_closed"] != nil
+	if old && !has("not_checked", "not_checked_reason", "confirmed_by_last_scan", "machine_checked", "last_good_scan_at", "last_seen_at") {
+		since, _ := m["last_good_scan_at"].(time.Time)
+		if since.IsZero() {
+			since, _ = m["last_seen_at"].(time.Time)
+		}
+		if since.IsZero() {
+			out = append(out, attend("Not checked by the last scan"))
+		} else {
+			out = append(out, attend("Not checked since "+b.day(since)))
+		}
+	}
+	return out
 }
 
 // numbers are the columns that hold numbers.
@@ -738,6 +831,12 @@ func (b *builder) say(part core.CustomPart, column, s string) Cell {
 	return words(vis(s, core.MaxReason))
 }
 
+// quietAnswers are the columns whose zero or "No" is the usual case. A "No"
+// everywhere else is news: that no scan has seen it, that it was not fixed.
+var quietAnswers = map[string]bool{
+	"not_checked": true, "open_again": true, "reopened": true, "extended": true, "accepted_before": true, "detections_failed": true, "detections_not_run": true, "exposed_by_version": true, "overdue_days": true,
+}
+
 // everything has all that is known about one row: for a finding the chain of
 // checks with the evidence, and the rest as facts.
 func (b *builder) everything(part core.CustomPart, x core.ReportItem, i int, m map[string]any) []Block {
@@ -791,7 +890,7 @@ func (b *builder) everything(part core.CustomPart, x core.ReportItem, i int, m m
 		columns = slices.DeleteFunc(slices.Clone(part.Columns), id)
 		columns = append(columns, slices.DeleteFunc(slices.Clone(part.Columns), func(c string) bool { return !id(c) })...)
 		for _, c := range columns {
-			if m[c] == 0 || m[c] == false && c != "kev" && c != "reviewed" {
+			if quietAnswers[c] && (m[c] == 0 || m[c] == false) {
 				skip[c] = true // it says that nothing is to be said
 			}
 		}

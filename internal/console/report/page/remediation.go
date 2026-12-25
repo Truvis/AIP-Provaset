@@ -66,7 +66,7 @@ func (b *builder) planSummary() Section {
 	version := false
 	t := &Table{Cols: []Col{{Head: "Update", Share: .5}, {Head: "Findings it closes", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}, {Head: "Added up", Right: true, Fit: true}}}
 	sum := 0
-	t.Data = &Data{Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other open findings", Fill: FillOther}}}
+	t.Data = &Data{Unit: "Findings that the update closes", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other open findings", Fill: FillOther}}}
 	for _, u := range list[:min(len(list), 10)] {
 		sum += u.All
 		t.Data.add(vis(u.Fix.Package, 40)+" on "+platform(u.Fix), u.Exposed, u.All-u.Exposed)

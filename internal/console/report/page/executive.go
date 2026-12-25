@@ -98,7 +98,15 @@ func (b *builder) trend() Section {
 		what, word = "Open findings per day", "open"
 		s.Note = "The line counts the open findings that the filters of this report let through."
 	}
-	first := slices.IndexFunc(days, func(d frozen.Day) bool { return d.Machines > 0 })
+	// A day on which no machine had been checked has no number, and a line at 0
+	// would say that somebody looked.
+	first := slices.IndexFunc(days, func(d frozen.Day) bool { return d.Machines > d.NotChecked })
+	added := slices.IndexFunc(days, func(d frozen.Day) bool { return d.Machines > 0 })
+	if first < 0 && added >= 0 {
+		s.Note = ""
+		s.Blocks = []Block{say("None of these machines was checked in the period, so nobody knows. There is no line to show.")}
+		return s
+	}
 	if first < 0 || len(days)-first < 2 {
 		s.Blocks = []Block{say("There is no history yet that a line could show. It begins with the second day after the first scan.")}
 		return s
@@ -154,7 +162,7 @@ func (b *builder) trend() Section {
 	}
 	s.Blocks = []Block{c}
 	if first > 0 {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("The line begins on " + b.longDay(b.dayTime(days[0].Day)) + ", when the first of these machines was added."))})
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("The line begins on " + b.longDay(b.dayTime(days[0].Day)) + ", when the first of these machines was " + is(btoi(added == first), "added", "checked") + "."))})
 	}
 	return s
 }
@@ -344,7 +352,7 @@ func (b *builder) byGroup() Section {
 		head = "Tag"
 	}
 	t := &Table{Cols: []Col{{Head: head, Share: .36}, {Head: "Machines", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}, {Head: "Late findings", Right: true, Fit: true}, {Head: "Not checked", Right: true, Fit: true}}}
-	t.Data = &Data{Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other open findings", Fill: FillOther}, {Name: "Nothing open", Fill: FillNothing}, {Name: "Not checked", Fill: FillAttend}, {Name: "Switched off", Fill: FillHollow}}}
+	t.Data = &Data{Unit: "Machines", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other open findings", Fill: FillOther}, {Name: "Nothing open", Fill: FillNothing}, {Name: "Not checked", Fill: FillAttend}, {Name: "Switched off", Fill: FillHollow}}}
 	line := func(name Cell, r frozen.Group, whole int) {
 		at := 0.0
 		bar := &Bar{Now: -1}
@@ -379,6 +387,17 @@ func (b *builder) byGroup() Section {
 	key := Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other open findings"}, {FillNothing, "Nothing open"}, {FillAttend, "Not checked"}}}
 	if off {
 		key.Items = append(key.Items, KeyItem{FillHollow, "Switched off"})
+	}
+	if g.By == "owner" {
+		// The answer counts every machine with an exposed finding, and the lines
+		// add up to less.
+		in := 0
+		for _, r := range g.Rows {
+			in += r.Exposed
+		}
+		if n := b.doc.Findings.ExposedOn - in; n > 0 {
+			s.Note += " " + count(n, "machine") + " with an exposed finding of an earlier scan " + is(n, "is", "are") + " under Not checked."
+		}
 	}
 	s.Blocks = []Block{key, t}
 	return s
@@ -430,6 +449,13 @@ func (b *builder) notChecked() Section {
 		t.Rows = append(t.Rows, Row{Cells: []Cell{words(r.Reason), number(len(r.Machines)), cell(names...), cell(Span{Text: last, Style: Whole})}})
 	}
 	s.Blocks = []Block{t}
+	if rest := d.NotChecked[len(t.Rows):]; len(rest) > 0 {
+		more := 0
+		for _, r := range rest {
+			more += len(r.Machines)
+		}
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + count(more, "machine") + " for " + count(len(rest), "other reason") + "."))})
+	}
 	return s
 }
 

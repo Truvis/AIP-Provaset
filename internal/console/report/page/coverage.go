@@ -273,6 +273,9 @@ func (b *builder) platforms() Section {
 		s.Blocks = append(s.Blocks, say(note))
 	}
 	s.Blocks = append(s.Blocks, t)
+	if n := len(list) - len(t.Rows); n > 0 {
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + count(n, "more release") + ", in " + b.file() + "."))})
+	}
 	return s
 }
 

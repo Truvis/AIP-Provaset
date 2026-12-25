@@ -54,6 +54,8 @@ type Section struct {
 	// Empty marks a section that has one sentence, which says that there is
 	// nothing to list.
 	Empty bool
+	// File says which file has the whole list, "" when no file has it.
+	File string
 	// Rows is how many rows of its list the section shows, Total how many there
 	// are. Both are 0 for a section without a list.
 	Rows, Total int
@@ -252,6 +254,9 @@ type Table struct {
 // Data are the numbers behind a drawing. PowerPoint draws them by itself, so
 // that people can change them.
 type Data struct {
+	// Unit is what the numbers count: "Machines". A chart without it can be read
+	// as anything.
+	Unit   string
 	Names  []string // of the places on the axis
 	Series []Series
 }

@@ -168,7 +168,7 @@ func (b *builder) aging() Section {
 		most = max(most, a.All)
 	}
 	t := &Table{Cols: []Col{{Head: "Open for", Share: .3}, {Head: "Open findings", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}}}
-	t.Data = &Data{Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other verdicts", Fill: FillOther}}}
+	t.Data = &Data{Unit: "Open findings", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other verdicts", Fill: FillOther}}}
 	for i, a := range ages {
 		name := num(a.From) + " to " + num(a.To)
 		switch {
