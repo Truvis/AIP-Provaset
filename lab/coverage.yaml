@@ -11,8 +11,12 @@
 #              there is none. "undetermined" is reported as version_unknown.
 #              "not_affected" lists CVEs that only rows decide: they are counted
 #              and never listed. "incomplete" has a part of each sentence that
-#              says what the version checks do not cover. Any other CVE from
-#              rows is an error.
+#              says what the version checks do not cover, and "not_checked"
+#              the packages the report names as left out. Any other CVE from
+#              rows is an error. All of it is about the files of the fixture.
+#              "live" says what differs in a scan of the running container:
+#              the CVEs that are "absent", and "incomplete" and "not_checked"
+#              in place of those for the files.
 #   other      findings that neither a detection nor a row makes
 #   requested  values that "provaset facts" has to give when it is asked for
 #              what the detections of the content need: both, live or rootfs
@@ -196,6 +200,11 @@ fixtures:
         CVE-2025-31115: {xz-utils: "5.4.1-1"}
       undetermined: [CVE-2025-8941]
       not_affected: [CVE-2024-1086]
+      incomplete: [it is not known which kernel runs]     # there is one on the disk, and it is compared
+      live:                                               # the container runs the kernel of the lab host, and no row is about that one
+        absent: [CVE-2024-38624, CVE-2024-1086]
+        incomplete: [the kernel that runs was not checked]
+        not_checked: [running kernel]
 
   # ---- settings ----------------------------------------------------------------------
 

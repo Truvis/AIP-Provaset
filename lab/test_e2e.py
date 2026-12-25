@@ -507,8 +507,14 @@ class LoadExpectedTest(unittest.TestCase):
         self.assertEqual(got["verdicts"]["CVE-A"]["live"], ["not_applicable"])
         self.assertEqual((got["other"], got["secrets"], got["feed"]["affected"]), ({"PLATFORM-EOL": "exposed"}, True, {"CVE-2099-0001": {"a": None}}))
         self.assertEqual((got["feed"]["undetermined"], got["feed"]["incomplete"]), ([], []))
+        # A live scan says the same as an offline one, unless the file has another list for it.
+        said = {"incomplete": ["x"], "not_checked": ["y"]}
+        for live, want in (({}, said), ({"incomplete": ["z"]}, {**said, "incomplete": ["z"]}), ({"not_checked": []}, {**said, "not_checked": []})):
+            feed = self.load(None, False, rest=rest, feed={**said, "live": live})["fixtures"]["f"]["feed"]
+            self.assertEqual({k: v for k, v in e2e.feed_in("ssh", feed).items() if k in said}, want)
+            self.assertEqual({k: v for k, v in e2e.feed_in("rootfs", feed).items() if k in said}, said)
         self.assertIsNone(self.load({}, False)["fixtures"]["f"]["feed"])
-        for bad in ({"feed": {"afected": {}}}, {"feed": []}, {"other": ["PLATFORM-EOL"]}, {"other": {"PLATFORM-EOL": "bad"}}, {"requested": {"offline": {}}}, {"sekrets": True}):
+        for bad in ({"feed": {"afected": {}}}, {"feed": []}, {"feed": {"live": {"gone": []}}}, {"feed": {"live": {"absent": ["CVE-2099-0002"]}}}, {"feed": {"not_checked": "x"}}, {"other": ["PLATFORM-EOL"]}, {"other": {"PLATFORM-EOL": "bad"}}, {"requested": {"offline": {}}}, {"sekrets": True}):
             with self.assertRaises(e2e.LabError, msg=bad):
                 self.load({}, False, **bad)
         for rest in ({}, {"rest": {"live": "exposed", "rootfs": "exposed"}}):  # nothing for CVE-A, and no reason
@@ -540,7 +546,8 @@ class CompareFeedTest(unittest.TestCase):
     EXP = {"CVE-A": ["not_applicable"], "CVE-B": ["not_affected"], "CVE-C": ["not_applicable"]}
     FEED = {
         "affected": {"CVE-1": {"openssl": "1.1", "nodejs (nodejs:18)": None}, "CVE-2": {"curl": "8"}},
-        "undetermined": ["CVE-3"], "not_affected": ["CVE-4", "CVE-5"], "known_exploited": ["CVE-2"], "incomplete": ["no row data"],
+        "undetermined": ["CVE-3"], "not_affected": ["CVE-4", "CVE-5"], "known_exploited": ["CVE-2"], "incomplete": ["no row data"], "not_checked": [],
+        "live": {"absent": [], "incomplete": [], "not_checked": []},
     }
     FINDINGS = [
         row("CVE-1", ("openssl", "1.1"), ("nodejs", "", "nodejs:18")), row("CVE-2", ("curl", "8"), kev=True), row("CVE-3", verdict="version_unknown"),
@@ -578,6 +585,29 @@ class CompareFeedTest(unittest.TestCase):
         self.assertEqual(self.failed(counts={**self.COUNTS, "not_affected": 4}), ["counts"])
         self.assertEqual(self.failed(incomplete=[]), ["incomplete"])
         self.assertEqual(self.failed(incomplete=["there is no row data for x", "and something else"]), ["incomplete"])
+
+    def test_packages_that_were_not_checked(self):
+        rep = rows_report(self.FINDINGS, self.COUNTS, ("there is no row data for x",))
+        rep["targets"][0]["row_data"] = {"not_checked": [{"package": "running kernel", "reason": "it has no package"}]}
+        for named, status in (([], e2e.FAIL), (["running kernel"], e2e.PASS), (["running kernel", "linux"], e2e.FAIL)):
+            recs = e2e.compare_report(rep, DETS, self.EXP, feed={**self.FEED, "not_checked": named})
+            self.assertEqual([r["status"] for r in recs if r["kind"] == "not_checked"], [status], named)
+
+    def test_a_live_scan_does_not_check_the_kernel_of_the_fixture(self):
+        live = {"absent": ["CVE-1", "CVE-2", "CVE-3", "CVE-4"], "incomplete": ["no row data", "the kernel"], "not_checked": ["running kernel"]}
+        feed = {**self.FEED, "live": live}
+        feed["incomplete"] = ["no row data", "it is not known which kernel runs"]
+        self.assertEqual(e2e.feed_in("rootfs", feed), feed)
+        self.assertIsNone(e2e.feed_in("docker", None))
+        for mode in ("docker", "ssh"):
+            got = e2e.feed_in(mode, feed)
+            self.assertEqual((got["affected"], got["undetermined"], got["not_affected"], got["known_exploited"]), ({}, [], ["CVE-5"], []))
+            self.assertEqual((got["incomplete"], got["not_checked"]), (["no row data", "the kernel"], ["running kernel"]))
+            # A CVE that is still listed is an error.
+            rep = rows_report([self.FINDINGS[0]], {"exposed": 1, "not_affected": 2, "not_applicable": 2}, ("no row data", "the kernel that runs"))
+            rep["targets"][0]["row_data"] = {"not_checked": [{"package": "running kernel"}]}
+            recs = e2e.compare_report(rep, DETS, self.EXP, feed=got)
+            self.assertEqual([r["detection"] for r in recs if r["status"] == e2e.FAIL], ["no other finding"])
 
     def test_findings_of_other_kinds(self):
         eol = {"id": "PLATFORM-EOL", "kind": "platform", "verdict": "exposed"}

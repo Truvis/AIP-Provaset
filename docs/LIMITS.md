@@ -140,6 +140,8 @@ A version row names a package, and the package database does not say which repos
 - **An http target is checked by few detections.** Only detections with a probe say anything about it, which is one of the seven samples. The report gives the number of the others and not their names.
 - **A banner cannot show a backport.** A Debian 11 host with the fixed nginx answers `nginx/1.18.0` and is reported as `potential`.
 - **A damaged detection is skipped, and the pull succeeds with exit code 0.** Whoever controls the content server can so withhold a detection from a scanner that does not hold it yet. The pull, the log and every report name the skipped detection. Watch `content.detections_skipped`.
+- **All targets of a scan are read by one process.** The readers have limits on text, memory and time, and the attacks that were found stay below them. An attack that nobody has found yet and that ends the process still costs the reports of all targets of that round. The log of `provaset run` names each target before it is read. A process of its own per target would contain this and does not exist.
+- **How the kernel reads `module_blacklist` was read in its source and not tried.** No kernel was started with that boot argument.
 - **A stopped scan returns at once, a connection attempt may linger.** The connection step of an SSH or docker target ends by its own limit of 15 seconds.
 - **`docker:` targets are slow.** Every file and command is one `docker exec`, about 0.1 s each, so one fixture takes 1 to 9 seconds. The same scan takes about 1 second over SSH.
 

@@ -193,6 +193,12 @@ func TestTheKernelThatRunsDecides(t *testing.T) {
 					t.Errorf("not checked: %+v", r.NotChecked)
 				}
 			}
+			for _, n := range r.NotChecked {
+				// It is said once, and not again as an installed package.
+				if n.Package == theRunningKernel && strings.Contains(strings.Join(r.Incomplete, "\n"), "installed package(s) could not be compared") != (len(r.NotChecked) > 1) {
+					t.Errorf("not checked %+v, incomplete %q", r.NotChecked, r.Incomplete)
+				}
+			}
 			if got := strings.Join(r.Incomplete, "\n"); (got == "") != (c.incomplete == "") || !strings.Contains(got, c.incomplete) {
 				t.Errorf("incomplete: %q", got)
 			}

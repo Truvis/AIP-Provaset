@@ -57,6 +57,10 @@ type binary struct {
 	noEpoch bool
 }
 
+// theRunningKernel stands in NotChecked for a kernel that runs and belongs to no
+// installed package.
+const theRunningKernel = "running kernel"
+
 // installed is a source package, or a binary one for files that name binary
 // packages, with everything installed from it.
 type installed struct {
@@ -138,7 +142,14 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		}
 	}
 	slices.SortFunc(r.NotChecked, func(a, b model.NotChecked) int { return strings.Compare(a.Package, b.Package) })
-	if n := len(r.NotChecked); n > 0 {
+	// The running kernel without a package has a sentence of its own.
+	n := 0
+	for _, c := range r.NotChecked {
+		if c.Package != theRunningKernel {
+			n++
+		}
+	}
+	if n > 0 {
 		r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d installed package(s) could not be compared with the row data", n))
 	}
 	return r
@@ -299,7 +310,7 @@ func (h *host) runningKernel(list []*installed) []*installed {
 	}
 	switch {
 	case now.State == kernels.Foreign:
-		h.notChecked("running kernel", kernels.ForeignNote(now))
+		h.notChecked(theRunningKernel, kernels.ForeignNote(now))
 		h.r.Incomplete = append(h.r.Incomplete, "the kernel that runs was not checked, because it cannot be matched to an installed package")
 	case !found && !slices.ContainsFunc(h.r.NotChecked, func(n model.NotChecked) bool { return n.Package == now.Package }):
 		h.notChecked(now.Package, "it holds the kernel that runs and cannot be compared with the rows of a kernel")

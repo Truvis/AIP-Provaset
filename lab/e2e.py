@@ -313,19 +313,52 @@ def load_feed(feed, where: str) -> dict | None:
     """The expected findings of version rows, or None when the content has no rows."""
     if feed is None:
         return None
-    known = {"affected", "undetermined", "not_affected", "known_exploited", "incomplete"}
+    known = {"affected", "undetermined", "not_affected", "known_exploited", "incomplete", "not_checked", "live"}
     if not isinstance(feed, dict) or set(feed) - known:
         raise LabError(f"{where}: feed must be a mapping with the keys {', '.join(sorted(known))}")
     affected = feed.get("affected") or {}
     if not isinstance(affected, dict) or not all(isinstance(p, dict) and p for p in affected.values()):
         raise LabError(f"{where}: feed.affected must map each CVE to its packages and their fixed versions")
     out = {"affected": affected}
-    for key in ("undetermined", "not_affected", "known_exploited", "incomplete"):
-        listed = feed.get(key) or []
-        if not (isinstance(listed, list) and all(isinstance(i, str) for i in listed)):
-            raise LabError(f"{where}: feed.{key} must be a list of texts")
-        out[key] = listed
+    for key in ("undetermined", "not_affected", "known_exploited", "incomplete", "not_checked"):
+        out[key] = texts(feed.get(key), f"{where}: feed.{key}")
+    live = feed.get("live") or {}
+    if not isinstance(live, dict) or set(live) - {"absent", "incomplete", "not_checked"}:
+        raise LabError(f"{where}: feed.live must be a mapping with the keys absent, incomplete, not_checked")
+    out["live"] = {"absent": texts(live.get("absent"), f"{where}: feed.live.absent")}
+    for key in ("incomplete", "not_checked"):
+        out["live"][key] = texts(live[key], f"{where}: feed.live.{key}") if key in live else out[key]
+    unknown = sorted(set(out["live"]["absent"]) - {*affected, *out["undetermined"], *out["not_affected"]})
+    if unknown:
+        raise LabError(f"{where}: feed.live.absent names {', '.join(unknown)}, which is expected nowhere")
     return out
+
+
+def texts(listed, where: str) -> list[str]:
+    listed = listed or []
+    if not (isinstance(listed, list) and all(isinstance(i, str) for i in listed)):
+        raise LabError(f"{where} must be a list of texts")
+    return listed
+
+
+def feed_in(mode: str, feed: dict | None) -> dict | None:
+    """What version rows find in one mode.
+
+    The expectations describe the files of the fixture. A container runs the
+    kernel of the machine that hosts the lab, so a live scan does not check the
+    kernel package of the fixture and has to say so: "live" names the CVEs
+    that are then neither listed nor counted, and what the report says is left
+    out, in place of the same two lists for the files.
+    """
+    if feed is None or mode == "rootfs":
+        return feed
+    live = feed["live"]
+    return {
+        **feed,
+        "affected": {cve: packages for cve, packages in feed["affected"].items() if cve not in live["absent"]},
+        **{key: [i for i in feed[key] if i not in live["absent"]] for key in ("undetermined", "not_affected", "known_exploited")},
+        "incomplete": live["incomplete"], "not_checked": live["not_checked"],
+    }
 
 
 def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
@@ -545,6 +578,8 @@ def compare_feed(target: dict, feed: dict, other: dict[str, str]) -> list[dict]:
         "incomplete", not open_ and len(sentences) == len(feed["incomplete"]), f"{len(feed['incomplete'])} reason(s)", f"{len(sentences)} reason(s)",
         f"expected {feed['incomplete']}, got {sentences}" if open_ or len(sentences) != len(feed["incomplete"]) else "",
     )
+    left = sorted(str(n.get("package")) for n in (target.get("row_data") or {}).get("not_checked") or [] if isinstance(n, dict))
+    rec("not_checked", left == sorted(feed["not_checked"]), ", ".join(sorted(feed["not_checked"])) or "nothing", ", ".join(left) or "nothing", "packages that no version check covers")
     return records
 
 
@@ -1586,7 +1621,7 @@ class Lab:
             recs = compare_http_report(report, detections, expected)
         else:
             missing = {det: v["missing_facts"] for det, v in entry["verdicts"].items() if "missing_facts" in v}
-            recs = compare_report(report, detections, expected, missing, entry["feed"], entry["other"])
+            recs = compare_report(report, detections, expected, missing, feed_in(mode, entry["feed"]), entry["other"])
         # Exit code 1 if and only if an exposed or potential finding is listed.
         actionable = any(
             isinstance(f, dict) and f.get("verdict") in ("exposed", "potential")

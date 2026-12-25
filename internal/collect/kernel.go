@@ -91,8 +91,8 @@ type kernelID struct {
 var errKernelPackage = errors.New("the running kernel cannot be matched to an installed package")
 
 func noKernelPackage(release string) error {
-	return fmt.Errorf("no installed package has the running release %s: in a container the kernel belongs to the host, and the package of a running kernel may have been removed: %w",
-		printable(release, 80), errKernelPackage)
+	// Shorter than the 200 characters that a reason of a fact has.
+	return fmt.Errorf("no installed package has the running release %s: a container runs the kernel of its host, and the package can have been removed", printable(release, 60))
 }
 
 // identifyKernel finds the installed package of the running kernel.
