@@ -96,6 +96,23 @@ Check ($r.Code -ne 0) 'an unknown test is refused'
 $r = Start-Script 'Record-Provaset' 'server-2022-standard' @('-Folder', $dir, '-Yes')
 Check ($r.Text -match 'Did not work:\s+0\b' -and $r.Text -match 'Refused or not shown:\s+[1-9]') 'what an ordinary account does not see is no mistake'
 
+# The own PC: what tells about the person is read and not kept, and the rest is as in every other file.
+$env:PVS_MACHINE = "$here/machines/windows-11-24h2-arm64.json"
+$private = 'net.listeners', 'update.last_boot', 'update.started_at', 'rights.uninstall_64', 'rights.uninstall_32'
+$own = New-Item -ItemType Directory "$Out/own"
+foreach ($step in 'W1', 'W1-own-pc') { $r = Start-Script 'Record-Provaset' 'windows-11-24h2-arm64' @('-Test', $step, '-Folder', $own, '-Yes') }
+$w1, $pc = foreach ($step in 'W1', 'W1-own-pc') { (Get-Content "$own/provaset-facts-$step-administrator.json" -Raw | ConvertFrom-Json -AsHashtable).answers }
+$changed = @($w1.Keys | Where-Object { ($w1[$_] | ConvertTo-Json -Depth 9) -ne ($pc[$_] | ConvertTo-Json -Depth 9) } | Sort-Object)
+Check (($changed -join ' ') -eq (@($private | Sort-Object) -join ' ') -and $w1.Count -eq $pc.Count) "the own PC: these answers differ and no other: $changed"
+Check (@($private | Where-Object { $w1[$_].state -ne 'ok' -or $pc[$_].state -ne 'failed' -or $pc[$_].why -ne 'NotKept' -or $pc[$_].Contains('value') }).Count -eq 0) 'the own PC: only that the account may read them is in the file'
+Check ($r.Code -eq 0 -and $r.Text -match 'own PC. So the open ports' -and $r.Text -match 'Read and not kept:\s+5\. They stay' -and $r.Text -notmatch '\(NotKept\)' -and $r.Text -notmatch '49667|2026-01-14') 'the own PC: the screen says so, and shows none of them'
+$r = Start-Script 'Record-Provaset' 'server-2022-standard' @('-Test', 'W1-own-pc', '-Folder', $own, '-Yes')
+$std = (Get-Content "$own/provaset-facts-W1-own-pc-standard.json" -Raw | ConvertFrom-Json -AsHashtable).answers
+$plain = (Get-Content "$Out/server-2022-standard.json" -Raw | ConvertFrom-Json -AsHashtable).answers
+Check (@($private | Where-Object { $plain[$_].state -ne 'ok' -and ($plain[$_] | ConvertTo-Json) -ne ($std[$_] | ConvertTo-Json) }).Count -eq 0) 'the own PC: what was refused or missing says so'
+$r = Start-Script 'Record-Provaset' $m @('-WhatIf')
+Check ($r.Text -notmatch 'own PC') 'no other step speaks of the own PC'
+
 # A secret that got through every form is stopped, and the question is named.
 $leak = Get-Content "$here/machines/$m.json" -Raw | ConvertFrom-Json -AsHashtable
 $leak['leak'] = 'PVS-MARKER-7431'
@@ -290,7 +307,7 @@ foreach ($case in 'stopped', 'whole') {
 $failed = $false
 try { Save-PvsText -Path "$Out/there.json" -Text 'new' } catch { $failed = $true }
 Check ($failed -and [IO.File]::ReadAllText("$Out/there.json") -eq 'old') 'a file that is there is neither changed nor deleted'
-foreach ($try in @('W5-before', $false, 'standard', $false, ''), @('W5-before', $true, 'standard', $false, 'already waits'), @('W5-installed', $true, 'standard', $false, ''), @('W5-installed', $false, 'standard', $false, 'No sign says'), @('W5-restarted', $true, 'standard', $false, 'still waits'), @('W5-restarted', $false, 'administrator', $false, ''), @('W1', $false, 'standard', $true, 'neither the answer of an administrator')) {
+foreach ($try in @('W5-before', $false, 'standard', $false, ''), @('W5-before', $true, 'standard', $false, 'already waits'), @('W5-installed', $true, 'standard', $false, ''), @('W5-installed', $false, 'standard', $false, 'No sign says'), @('W5-restarted', $true, 'standard', $false, 'still waits'), @('W5-restarted', $false, 'administrator', $false, ''), @('W1', $false, 'standard', $true, 'neither the answer of an administrator'), @('W1-own-pc', $false, 'standard', $true, '')) {
     foreach ($sign in 'update.reboot_pending', 'update.reboot_required', 'update.agent_restart') {
         $a = @{ 'run.admin_unused' = New-PvsAnswer 'ok' $try[3]; 'update.started_build' = New-PvsAnswer 'ok' '10.0.20348.587'; 'update.rollups' = New-PvsAnswer 'ok' @([ordered]@{ version = '20348.587.1.12' }, [ordered]@{ version = '20348.6016.1.8' }) }
         foreach ($id in 'update.reboot_pending', 'update.reboot_required', 'update.agent_restart') { $a[$id] = New-PvsAnswer 'ok' ($try[1] -and $id -eq $sign) }

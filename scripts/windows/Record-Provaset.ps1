@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Records facts about this Windows test machine for the tests W1 to W5 of Provaset. Changes no setting.
+Records facts about this Windows machine for the tests W1 to W5 of Provaset. Changes no setting.
 
 .DESCRIPTION
 Read docs/WINDOWS_TESTING.md first. The script
@@ -18,6 +18,8 @@ something does not work it says so and writes nothing.
 
 .PARAMETER Test
 The step of docs/WINDOWS_TESTING.md that you are at. It only goes into the file and its name.
+W1-own-pc is the step of docs/WINDOWS_OWN_PC.md. There the open ports, the times of the last start and the
+number of installed programs are read and not kept: the file only says that this account may read them.
 
 .PARAMETER Folder
 Where the file goes, on this machine. Without it: the folder that you are in.
@@ -34,7 +36,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Record-Provaset.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [ValidateSet('W1', 'W2-password', 'W2-key', 'W3', 'W4', 'W5-before', 'W5-installed', 'W5-restarted')]
+    [ValidateSet('W1', 'W1-own-pc', 'W2-password', 'W2-key', 'W3', 'W4', 'W5-before', 'W5-installed', 'W5-restarted')]
     [string]$Test = 'W1',
     [string]$Folder = '',
     [switch]$Yes
@@ -712,6 +714,10 @@ $PvsPlan = @(
     @('guard.', 'Whether an ordinary account could change the files of Provaset')
 )
 
+# What a private PC keeps for itself. For test W1 it is enough to know whether an account may read it.
+$PvsPrivate = 'net.listeners', 'update.last_boot', 'update.started_at', 'rights.uninstall_64', 'rights.uninstall_32'
+$OwnPc = $Test -eq 'W1-own-pc'
+
 $DoNotAsk = [bool]$Yes
 # Why the script stops, in a sentence without a name and without a folder. Empty: an error that nobody expected.
 $script:Sentence = ''
@@ -731,6 +737,11 @@ function Show-Plan {
     Write-Plain 'It will read:'
     foreach ($line in $PvsPlan) { Write-Plain ('  - ' + $line[1]) }
     Write-Plain ''
+    if ($OwnPc) {
+        Write-Plain 'This is your own PC. So the open ports, the times of the last start and the number of installed'
+        Write-Plain 'programs do not go into the file. It only says whether this account may read them.'
+        Write-Plain ''
+    }
     Write-Plain 'It will NOT keep or show: names of people, computers or domains, serial numbers. Windows puts'
     Write-Plain 'some of them beside an answer, and they stay in memory until the script ends.'
     Write-Plain 'It never asks for passwords, keys, product keys, documents, browser data or mail.'
@@ -748,6 +759,12 @@ function Read-Consent {
     try { $answer = Read-Host ($Question + ' Type yes or no') } catch { $answer = $null }
     if ($null -eq $answer) { Stop-Pvs 'Nobody can be asked in this window. Start the script again with -Yes at the end.' }
     return ([string]$answer).Trim() -in @('yes', 'y')
+}
+
+function Hide-PvsPrivate {
+    # Takes the value away and leaves that there was one. An answer that was refused, missing or failed stays.
+    param([System.Collections.IDictionary]$Answers)
+    foreach ($id in $PvsPrivate) { if ($Answers[$id].state -eq 'ok') { $Answers[$id] = New-PvsAnswer 'failed' $null 'NotKept' } }
 }
 
 function Hide-PvsAddress {
@@ -905,7 +922,9 @@ function Get-PvsNotes {
     # Sentences for the person, when the step and the machine do not fit together.
     param([System.Collections.IDictionary]$Answers, [string]$Account, [string]$Test)
     $restart = Get-PvsRestart $Answers
-    if ($Account -eq 'standard' -and $Answers['run.admin_unused'].state -eq 'ok' -and $Answers['run.admin_unused'].value) {
+    # On the own PC an administrator in an ordinary window stands in for the ordinary user, so that nobody has to
+    # make a second account. run.admin_unused says it in the file.
+    if ($Test -ne 'W1-own-pc' -and $Account -eq 'standard' -and $Answers['run.admin_unused'].state -eq 'ok' -and $Answers['run.admin_unused'].value) {
         'This account is an administrator, and the window was not opened "as administrator". So this is neither the answer of an administrator nor of an ordinary user.'
     }
     if ($Test -eq 'W5-before' -and $restart -eq 'yes') { 'Windows already waits for a restart. Restart it, and record this step again.' }
@@ -919,11 +938,12 @@ function Get-PvsNotes {
 
 function Show-Summary {
     param([System.Collections.IDictionary]$Answers, [string]$Account, [string]$Test, [int]$Replaced)
-    $count = @{ ok = 0; missing = 0; refused = 0; failed = 0 }
+    $count = @{ ok = 0; missing = 0; refused = 0; failed = 0; notkept = 0 }
     $broken = @()
     foreach ($id in $Answers.Keys) {
         $state = $Answers[$id].state
         if ($Answers[$id]['why'] -eq 'NotListed') { $state = 'refused' } # Windows does not show it to this account
+        if ($Answers[$id]['why'] -eq 'NotKept') { $state = 'notkept' }
         $count[$state]++
         if ($state -eq 'failed') { $broken += '      ' + $id + ' (' + $Answers[$id]['why'] + ')' }
     }
@@ -940,6 +960,7 @@ function Show-Summary {
     Write-Plain ('  Refused or not shown:   ' + $count.refused + '. That is normal, above all for an ordinary user')
     Write-Plain ('  Did not work:           ' + $count.failed)
     foreach ($line in $broken) { Write-Plain $line }
+    if ($count.notkept) { Write-Plain ('  Read and not kept:      ' + $count.notkept + '. They stay on this PC') }
     Write-Plain ('  Addresses replaced:     ' + $Replaced)
     foreach ($note in @(Get-PvsNotes -Answers $Answers -Account $Account -Test $Test)) {
         Write-Plain ''
@@ -966,6 +987,7 @@ try {
     $target = Get-PvsTarget -Folder $Folder -Test $Test -Account $account
     Write-Plain ''
     $answers = Get-PvsAnswers -Account $account -Tell { param($What) Write-Plain ('Reading ' + $What + ' ...') }
+    if ($OwnPc) { Hide-PvsPrivate -Answers $answers }
     $replaced = (Hide-PvsAddress -Answers $answers) + (Hide-PvsName -Answers $answers)
     $head = New-PvsHead -Recorder 'record-provaset' -Account $account -Through $through
     $head['test'] = $Test

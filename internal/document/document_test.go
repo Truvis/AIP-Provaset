@@ -79,6 +79,24 @@ func TestFactsOfRecordedMachines(t *testing.T) {
 }
 
 // Every text of this machine was the planted word.
+// A file from a private PC: what was read and not kept is unknown, with that reason, and never "no open ports".
+func TestWhatAPrivatePCKeepsIsUnknown(t *testing.T) {
+	d := load(t, "windows-11-24h2-arm64")
+	for _, id := range []string{"net.listeners", "update.last_boot"} {
+		d.Answers[id] = Answer{State: StateFailed, Why: "NotKept"}
+	}
+	f := d.Facts("own-pc")
+	found := 0
+	for _, u := range f.Unknown {
+		if (u.Path == model.UnknownListeners || u.Path == "winupdate.last_boot") && strings.Contains(u.Reason, "private PC") {
+			found++
+		}
+	}
+	if found != 2 || f.Listeners != nil || f.OS.Build != "10.0.26100.10248" {
+		t.Errorf("unknown %v, listeners %v, build %s", f.Unknown, f.Listeners, f.OS.Build)
+	}
+}
+
 func TestAPlantedWordIsNowhere(t *testing.T) {
 	raw, err := os.ReadFile("testdata/planted.json")
 	if err != nil {

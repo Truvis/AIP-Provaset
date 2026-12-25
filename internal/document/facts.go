@@ -59,6 +59,8 @@ func (r reader) why(id string) string {
 		return "the machine refused the answer to an ordinary account"
 	case a.State == StateRefused:
 		return "the machine refused the answer"
+	case a.Why == "NotKept": // docs/WINDOWS_OWN_PC.md
+		return "the recorder read it on a private PC and did not keep it"
 	case a.Why != "":
 		return "the question failed on the machine: " + a.Why
 	}
