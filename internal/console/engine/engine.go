@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -494,6 +495,7 @@ type outcome struct {
 	results []core.DetectionResult
 	// inventory is nil when the list of packages could not be read.
 	inventory *core.Inventory
+	old       []core.OldProgram
 	strict    bool
 	stale     bool
 	// access is set for an access check, read for a scan that has read the
@@ -567,6 +569,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	}
 	var results []core.DetectionResult
 	var inventory *core.Inventory
+	var old []core.OldProgram
 	read := newAccessResult(set)
 	web := core.AccessSource{Fact: "http", Detections: []string{}}
 	var mu sync.Mutex
@@ -574,7 +577,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	opts.OnFacts = func(_ string, f *model.Facts) {
 		mu.Lock()
 		defer mu.Unlock()
-		inventory = inventoryOf(f)
+		inventory, old = inventoryOf(f), oldPrograms(f)
 		e.whatWasRead(ctx, set.set.Detections, f, &read)
 	}
 	opts.OnResult = func(_ string, r scan.Result) {
@@ -604,7 +607,7 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	if m.Kind == core.AccessWeb {
 		read.Sources = append(read.Sources, web)
 	}
-	out.results, out.inventory, out.read = results, inventory, &read
+	out.results, out.inventory, out.old, out.read = results, inventory, old, &read
 	return out
 }
 
@@ -663,6 +666,33 @@ func inventoryOf(f *model.Facts) *core.Inventory {
 	}
 	slices.SortFunc(inv.Packages, func(a, b core.InstalledPackage) int { return strings.Compare(a.Name, b.Name) })
 	return inv
+}
+
+// oldPrograms lists what runs since before its update. The scanner looks at
+// the programs that a detection asks for, and at the kernel.
+func oldPrograms(f *model.Facts) []core.OldProgram {
+	var out []core.OldProgram
+	if f == nil {
+		return out
+	}
+	if k := f.Kernel; k != nil && k.NewerInstalled != nil && *k.NewerInstalled {
+		out = append(out, core.OldProgram{Name: core.KernelProgram, Unit: core.Visible(k.Release, 100)})
+	}
+	for _, name := range slices.Sorted(maps.Keys(f.Instances)) {
+		for _, x := range f.Instances[name] {
+			if x.Replaced == nil || !*x.Replaced {
+				continue
+			}
+			p := core.OldProgram{Name: core.Visible(name, 100)}
+			if x.Name != name {
+				p.Unit = core.Visible(x.Name, 100)
+			}
+			if !slices.Contains(out, p) && len(out) < core.MaxOldPrograms {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 // noWay is the outcome when a machine could not even be tried.

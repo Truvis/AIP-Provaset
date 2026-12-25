@@ -60,6 +60,7 @@ var (
 		"error: unreachable, host_key, login, timeout, platform, no_facts or other",
 		"lost: the name of a fact that is not read any more",
 		"read_less: true for machines that are read less well than before",
+		"restart: true for machines on which a program runs since before an update",
 		"problem: never_scanned or last_failed",
 		"versions: full, partial or none, how far the version data covers the machine",
 		"unsupported: true for machines whose release gets no security fixes any more",

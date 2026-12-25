@@ -71,11 +71,14 @@ type Machine struct {
 	// the last good scan. EndOfSupport is set when its release gets no
 	// security fixes any more: the last day on which it did. Versions has the
 	// details, and only Machines.Get and MachineReader.Machine fill it.
-	VersionState VersionState  `json:"version_state,omitempty"`
-	EndOfSupport string        `json:"end_of_support,omitempty"`
-	Versions     *VersionCheck `json:"version_check,omitempty"`
-	CreatedBy    Actor         `json:"created_by"`
-	CreatedAt    time.Time     `json:"created_at"`
+	VersionState VersionState `json:"version_state,omitempty"`
+	EndOfSupport string       `json:"end_of_support,omitempty"`
+	// OldPrograms are those that ran since before an update at the last good
+	// scan. Empty also when no detection looks at the programs of the machine.
+	OldPrograms []OldProgram  `json:"old_programs,omitempty"`
+	Versions    *VersionCheck `json:"version_check,omitempty"`
+	CreatedBy   Actor         `json:"created_by"`
+	CreatedAt   time.Time     `json:"created_at"`
 	// DisabledAt is set while the machine is not enabled.
 	DisabledAt time.Time `json:"disabled_at,omitzero"`
 	// RemovedAt is set when the machine was deleted. It is then in no list,
@@ -197,6 +200,8 @@ type MachineFilter struct {
 	ErrorKind ErrorKind
 	LostFact  string
 	ReadLess  bool
+	// WaitsForRestart selects machines with OldPrograms.
+	WaitsForRestart bool
 	// Versions selects by what the version data covers, Unsupported machines
 	// whose release gets no security fixes any more, or the others.
 	Versions    VersionState
@@ -434,8 +439,10 @@ type ScanMark struct {
 	OS string
 	// Access is the state that NextAccess returned.
 	Access AccessState
-	// Versions is what the version data covers. Ignored after a failed scan.
-	Versions VersionCheck
+	// Versions is what the version data covers, OldPrograms what runs since
+	// before an update. Both are ignored after a failed scan.
+	Versions    VersionCheck
+	OldPrograms []OldProgram
 }
 
 // MachineReader reads the inventory.
@@ -523,6 +530,9 @@ type MachineHealth struct {
 	NoVersionData   int `json:"no_version_data"`
 	PartVersionData int `json:"part_version_data"`
 	Unsupported     int `json:"unsupported"`
+	// WaitForRestart counts machines on which something runs since before an
+	// update.
+	WaitForRestart int `json:"wait_for_restart"`
 }
 
 // CheckMachineDetails checks what people say about a machine and fills the

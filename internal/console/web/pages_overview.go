@@ -31,7 +31,8 @@ const (
 type overviewPage struct {
 	// Gap says which machines the version data does not cover in full, "" when
 	// it covers all of them.
-	Gap string
+	Gap     string
+	Restart int // machines on which something runs since before its update
 	core.Overview
 	State core.DataState
 	// None is a console without a machine, First one whose first scan was the
@@ -165,6 +166,7 @@ func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 		return s.Render(w, r, http.StatusOK, "overview-none", "Overview", page)
 	}
 	page.issues(r.Principal, now, o)
+	page.Restart = o.Machines.WaitForRestart
 	page.Gap = core.VersionDataText(o.Machines.NoVersionData, o.Machines.PartVersionData, o.Machines.Unsupported)
 	by := r.URL.Query().Get("by")
 	switch {

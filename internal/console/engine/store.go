@@ -107,6 +107,7 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 		mark := core.ScanMark{At: now, ScanID: s.ID, Error: t.Error, OS: osOf(out.report), Access: state}
 		if t.State == core.TargetCompleted {
 			mark.Versions = core.VersionCheckOf(&out.report, r.content.bundles)
+			mark.OldPrograms = out.old
 			t.VersionState = mark.Versions.State
 		}
 		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {

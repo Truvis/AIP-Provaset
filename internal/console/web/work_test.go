@@ -623,3 +623,42 @@ func (f unfixedFindings) WithoutUpdate(context.Context, core.Principal, core.Fin
 		{Package: "sudo", System: "CentOS 7", Why: core.UnfixedRelease, Machines: 1, Findings: 1},
 		{Package: "vim", System: "Rocky 9", Why: core.UnfixedNoData, Machines: 1, Findings: 1}}}, nil
 }
+
+// oldMachines are machines on which sshd runs since before its update.
+type oldMachines struct{ core.Machines }
+
+func (m oldMachines) Get(ctx context.Context, p core.Principal, id string) (core.Machine, error) {
+	x, err := m.Machines.Get(ctx, p, id)
+	x.OldPrograms = []core.OldProgram{{Name: "sshd", Unit: "ssh.service" + demo.Hostile}}
+	return x, err
+}
+
+type oldOverview struct{ core.Dashboard }
+
+func (d oldOverview) Overview(ctx context.Context, p core.Principal) (core.Overview, error) {
+	o, err := d.Dashboard.Overview(ctx, p)
+	o.Machines.WaitForRestart = 2
+	return o, err
+}
+
+// A package that has the fix is not all: what runs since before the update has
+// the old code. The pages say so where they know it, and never that nothing
+// keeps the flaw alive.
+func TestAnUpdateThatWaitsForARestart(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	services := v.s.opts.Services
+	closed := v.get("/findings/closed").Body
+	m := regexp.MustCompile(`href="(/findings/[a-z2-7]{26})[?"]`).FindStringSubmatch(closed)
+	if m == nil {
+		t.Fatal("the sample has no closed finding")
+	}
+	v.get(m[1]).has(t, 200, "A program that runs since before the update has the old code until it is restarted.")
+	host := regexp.MustCompile(`href="(/machines/[a-z2-7]{26})"`).FindStringSubmatch(v.get("/machines").Body)
+	v.s.opts.Services.Machines = oldMachines{services.Machines}
+	v.get(m[1]).has(t, 200, "An update waits for a restart: sshd (ssh.service", "What runs has the old code until then.")
+	v.checkPage(v.get(host[1]).has(t, 200, "An update waits for a restart: sshd (ssh.service"))
+	v.get("/").hasNot(t, "since before its update")
+	v.s.opts.Services.Dashboard = oldOverview{services.Dashboard}
+	v.checkPage(v.get("/").has(t, 200, "On 2 machines a program runs since before its update. See what waits for a restart"))
+	v.get("/machines?restart=true").has(t, 200, "Update: Waits for a restart")
+}

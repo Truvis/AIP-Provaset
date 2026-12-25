@@ -189,6 +189,8 @@ func TestAMachineWithoutVersionData(t *testing.T) {
 		"no data, something open": {core.Machine{LastGoodScanAt: read, VersionState: core.VersionNone}, map[model.Verdict]int{model.VerdictExposed: 1}, "No version data"},
 		"in part":                 {core.Machine{LastGoodScanAt: read, VersionState: core.VersionPartial}, nil, "Compared in part"},
 		"an old release":          {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, EndOfSupport: "2024-06-30"}, nil, "Release without support"},
+		"an old program":          {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "Waits for a restart"},
+		"both":                    {core.Machine{LastGoodScanAt: read, VersionState: core.VersionNone, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "No version data, waits for a restart"},
 		"never read":              {core.Machine{VersionState: core.VersionNone}, nil, ""},
 	} {
 		if got := newMachineRow(demo.Now, tt.m, core.MachineGroup{Verdicts: tt.open, Findings: len(tt.open)}).Gap; got != tt.want {

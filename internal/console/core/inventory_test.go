@@ -40,8 +40,24 @@ func TestStandardMachineFilters(t *testing.T) {
 			t.Errorf("%s: %v", f.Name, err)
 		}
 	}
-	if len(list) != 4 {
+	if len(list) != 5 {
 		t.Errorf("%d standard filters", len(list))
+	}
+}
+
+func TestOldProgramsText(t *testing.T) {
+	sshd, kernel := OldProgram{Name: "sshd", Unit: "ssh.service"}, OldProgram{Name: KernelProgram, Unit: "6.1.0-13-amd64"}
+	for want, list := range map[string][]OldProgram{
+		"": nil,
+		"An update waits for a restart: sshd (ssh.service) runs since before it.":                                         {sshd, sshd},
+		"An update waits for a restart: nginx runs since before it.":                                                      {{Name: "nginx"}},
+		"An update waits for a restart: the kernel 6.1.0-13-amd64 and sshd (ssh.service) run since before it.":            {kernel, sshd},
+		"An update waits for a restart: the kernel 6.1.0-13-amd64, sshd (ssh.service), a and 2 more run since before it.": {kernel, sshd, {Name: "a"}, {Name: "b"}, {Name: "c"}},
+		"An update waits for a restart: a[U+202E] runs since before it.":                                                  {{Name: "a\u202e"}},
+	} {
+		if got := OldProgramsText(list); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
 	}
 }
 

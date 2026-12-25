@@ -586,8 +586,17 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 		}
 		return nil
 	}
-	page.Answer = map[bool]string{true: "A scan read the fixed version " + moment(now, f.ClosedAt) + " UTC. Nothing else on this machine keeps the flaw alive.",
+	// The package has the fix. What runs has it only after a restart, and the
+	// scanner looks at few programs.
+	rest := "A program that runs since before the update has the old code until it is restarted."
+	if old := core.OldProgramsText(page.Machine.OldPrograms); old != "" {
+		rest = old + " What runs has the old code until then."
+	} else if f.Fix.Kernel() { // the scanner decides by the kernel that runs
+		rest = ""
+	}
+	page.Answer = map[bool]string{true: "A scan read the fixed version " + moment(now, f.ClosedAt) + " UTC. " + rest,
 		false: core.ResolutionLabel(f.Resolution) + ". A scan read it " + moment(now, f.ClosedAt) + " UTC."}[f.Resolution == core.ResolvedFixedVersion]
+	page.Answer = strings.TrimSpace(page.Answer)
 	page.Chain = closedChain(page.FindingDetail, page.Machine.OS, installed)
 	v := newVersions(f.InstalledVersion, installed)
 	if installed != "" {

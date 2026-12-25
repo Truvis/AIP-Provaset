@@ -371,6 +371,9 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		if gap != "" {
 			page.Answer = strings.TrimSpace(page.Answer + " " + gap)
 		}
+		if old := core.OldProgramsText(m.OldPrograms); old != "" {
+			page.Answer = strings.TrimSpace(page.Answer + " " + old)
+		}
 	}()
 	page.Shown = string(worst)
 	fixes, err := s.opts.Services.Findings.Fixes(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: []string{m.ID}, FixKinds: []core.FixKind{core.FixUpdate}}, core.Page{Limit: core.MaxPageSize})

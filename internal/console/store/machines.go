@@ -75,14 +75,14 @@ const machineColumns = `m.id, m.name, m.kind, m.target, m.credential_id, c.name,
 	(SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)),
 	m.enabled, m.notes, m.importance, m.internet, m.owner, m.host_key, m.access_checked_at,
 	m.access_level, m.error_kind, m.facts_json, m.unknown_json, m.lost_json, m.access_since, m.read_until,
-	m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at, m.disabled_at, m.removed_at, m.version_state, m.end_of_support`
+	m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at, m.disabled_at, m.removed_at, m.version_state, m.end_of_support, m.old_programs_json`
 
 func scanMachine(row scanner) (core.Machine, error) {
 	var m core.Machine
 	err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Target, orEmpty{&m.CredentialID}, orEmpty{&m.CredentialName},
 		fromJSON{&m.Tags}, &m.Enabled, &m.Notes, &m.Importance, &m.Internet, &m.Owner, &m.HostKey, at{&m.AccessCheckedAt},
 		&m.Access.Level, &m.Access.ErrorKind, names{&m.Access.Facts}, names{&m.Access.Unknown}, names{&m.Access.Lost}, at{&m.Access.Since}, at{&m.Access.ReadUntil},
-		at{&m.LastScanAt}, at{&m.LastGoodScanAt}, &m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt}, at{&m.DisabledAt}, at{&m.RemovedAt}, &m.VersionState, &m.EndOfSupport)
+		at{&m.LastScanAt}, at{&m.LastGoodScanAt}, &m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt}, at{&m.DisabledAt}, at{&m.RemovedAt}, &m.VersionState, &m.EndOfSupport, fromJSON{&m.OldPrograms})
 	return m, err
 }
 
@@ -216,6 +216,9 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	if f.ReadLess {
 		c.add("m.access_level = 'reduced' AND m.lost_json != '[]'")
 	}
+	if f.WaitsForRestart {
+		c.add("m.old_programs_json != ''")
+	}
 	if f.Checked != nil {
 		c.add("m.enabled = 1 AND ("+troubleOf+" = '') = ?", *f.Checked)
 	}
@@ -334,9 +337,10 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND `+troubleOf+` != ''),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'none'),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'partial'),
-			count(*) FILTER (WHERE enabled = 1 AND end_of_support != '')
+			count(*) FILTER (WHERE enabled = 1 AND end_of_support != ''),
+			count(*) FILTER (WHERE enabled = 1 AND old_programs_json != '')
 		FROM machines m WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
-		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.Unsupported)
+		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.Unsupported, &h.WaitForRestart)
 	return h, err
 }
 
@@ -582,8 +586,12 @@ func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMa
 	if mark.Error != "" {
 		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?, last_error = ? WHERE id = ? AND removed_at = 0", ms(mark.At), mark.Error, machineID)
 	} else {
-		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7 WHERE id = ?3 AND removed_at = 0",
-			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions}, scan)
+		var old any = ""
+		if len(mark.OldPrograms) > 0 {
+			old = asJSON{mark.OldPrograms}
+		}
+		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7, old_programs_json = ?8 WHERE id = ?3 AND removed_at = 0",
+			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions}, scan, old)
 	}
 	if err != nil {
 		return err

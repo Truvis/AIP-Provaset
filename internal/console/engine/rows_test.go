@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -98,6 +99,67 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 		if fix.Kind != tt.want || why != tt.why {
 			t.Errorf("%s: %s, %q, for %s %q", name, fix.Kind, why, f.Verdict, f.Notes)
 		}
+	}
+}
+
+// TestOldPrograms: a program that runs since before its update is kept with the
+// machine, until a scan sees the new one.
+func TestOldPrograms(t *testing.T) {
+	yes, no1 := true, false
+	facts := func(old *bool) *model.Facts {
+		return &model.Facts{Kernel: &model.KernelFact{Release: "6.1.0-13-amd64", NewerInstalled: old}, Instances: map[string][]model.Instance{
+			"sshd":  {{Name: "ssh.service", Replaced: old}, {Name: "ssh.service", Replaced: old}, {Name: "old.service"}},
+			"nginx": {{Name: "nginx", Replaced: old}},
+		}}
+	}
+	want := []core.OldProgram{{Name: core.KernelProgram, Unit: "6.1.0-13-amd64"}, {Name: "nginx"}, {Name: "sshd", Unit: "ssh.service"}}
+	if got := oldPrograms(facts(&yes)); !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+	for name, f := range map[string]*model.Facts{"nothing": nil, "no facts": {}, "nothing is old": facts(&no1), "nobody knows": facts(nil)} {
+		if got := oldPrograms(f); len(got) != 0 {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+
+	b := newBench(t)
+	b.start()
+	m := b.machine("web")
+	now := facts(&yes)
+	reads := func(ctx context.Context, set *content.Set, o scan.Options) answer {
+		o.OnFacts(m.Target, now)
+		return finds()(ctx, set, o)
+	}
+	b.host(m, reads)
+	b.scan(m)
+	of := func() []core.OldProgram {
+		return ask(b, func(r core.Reader) (core.Machine, error) { return r.Machine(bg, m.ID) }).OldPrograms
+	}
+	waits := func() int {
+		x := ask(b, func(r core.Reader) (core.MachineHealth, error) { return r.MachineHealth(bg) })
+		list := ask(b, func(r core.Reader) (core.List[core.Machine], error) {
+			return r.Machines(bg, core.MachineFilter{WaitsForRestart: true}, "", core.Ascending, core.Page{})
+		})
+		if len(list.Items) != x.WaitForRestart {
+			t.Errorf("%d machines in the list, %d counted", len(list.Items), x.WaitForRestart)
+		}
+		return x.WaitForRestart
+	}
+	if got := of(); !slices.Equal(got, want) || waits() != 1 {
+		t.Errorf("after the scan: %+v, %d machines", got, waits())
+	}
+	b.wait(time.Hour)
+	b.host(m, fails("ssh: connection refused"))
+	b.scan(m)
+	if got := of(); !slices.Equal(got, want) {
+		t.Errorf("a failed scan has seen nothing: %+v", got)
+	}
+	b.wait(time.Hour)
+	now = facts(&no1)
+	b.host(m, reads)
+	b.scan(m)
+	if got := of(); len(got) != 0 || waits() != 0 {
+		t.Errorf("after the restart: %+v, %d machines", got, waits())
 	}
 }
 

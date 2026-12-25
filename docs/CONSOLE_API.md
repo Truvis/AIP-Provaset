@@ -116,6 +116,8 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `Machines.Mounts`, `CreateMany`, `Delete` with a reason, `PreviewImport`, `Import` with options | `core` | As on the branch of the services |
 | `MachineFilter`: `Trouble`, `Checked`, `NoOwner`, `NoTag`, `NoOS`, `OS`, `AddedWithin`, `Findings`; `SortMachineFindings`, `SortMachineAccess` | store | Filled. `Query` also looks into the note |
 | `AccessResult.Sources` | `core`, `engine` | One line for each source that the collectors ask: read or not, the result in a few words, and which detections need it. A scan that has read a machine stores an access result too, so that the page of a machine is never behind its last scan |
+| `Machine.OldPrograms`, `ScanMark.OldPrograms`, `MachineFilter.WaitsForRestart`, `MachineHealth.WaitForRestart` | `engine`, store | Programs and kernels that run since before their update (`oldPrograms` in `engine`, from `facts.instances` and `facts.kernel`). `core.OldProgramsText` makes the sentence |
+| `Fix.Kind` `other_build`, `WhyUnfixed` | `core` | Why no update ends a finding: no vendor data, another build than the data is for, not decided yet, no fixes for the release any more, no fix, a setting, a subscription. The kinds follow from the words of the scanner. `TestWhyNoUpdateEndsIt` in `engine` holds them against it |
 | `AccessGroup.Detections`, `Systems` | `core` | What it costs that a source cannot be read, and on which systems |
 | `HostKey.Address`, `Changed` | store | Filled. `HostKeys.Waiting` lists changed keys first |
 | `HostKeys.ApproveFirst`, `ApproveChanged`, `Compare`, `Get` | `core` | As on the branch of the services. A key that a comparison has found to be another one must never be approved as a first key |

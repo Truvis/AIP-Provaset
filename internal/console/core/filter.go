@@ -127,7 +127,7 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 
 // EncodeMachineFilter and ParseMachineFilter do the same for machines. Names:
 // q, kind, tag, credential, host_key, enabled, problem, importance, internet,
-// owner, access, error, lost, read_less, trouble, checked, os, findings,
+// owner, access, error, lost, read_less, restart, trouble, checked, os, findings,
 // versions, unsupported and in days added_within. "owner=", "tag=" and "os="
 // select machines without one.
 func EncodeMachineFilter(f MachineFilter) url.Values {
@@ -156,6 +156,9 @@ func EncodeMachineFilter(f MachineFilter) url.Values {
 	}
 	if f.ReadLess {
 		q.Set("read_less", "true")
+	}
+	if f.WaitsForRestart {
+		q.Set("restart", "true")
 	}
 	if f.AddedWithin != 0 {
 		q.Set("added_within", strconv.Itoa(f.AddedWithin))
@@ -191,9 +194,10 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 	p.flag("checked", &f.Checked)
 	p.days("added_within", &f.AddedWithin)
 	p.flag("unsupported", &f.Unsupported)
-	var less *bool
+	var less, restart *bool
 	p.flag("read_less", &less)
-	f.ReadLess = less != nil && *less
+	p.flag("restart", &restart)
+	f.ReadLess, f.WaitsForRestart = less != nil && *less, restart != nil && *restart
 	return f, p.done(ignore)
 }
 
@@ -498,6 +502,7 @@ func StandardFilters(page FilterPage) []SavedFilter {
 			{Name: "exposed", Page: page, Query: "findings=exposed"},
 			{Name: "not checked", Page: page, Query: "checked=false"},
 			{Name: "read less well", Page: page, Query: "read_less=true"},
+			{Name: "to be restarted", Page: page, Query: "restart=true"},
 			{Name: "without an owner", Page: page, Query: "owner="},
 		}
 	default:

@@ -203,6 +203,11 @@ paths:
           description: true for machines that are read less well than before
           schema:
             type: string
+        - name: restart
+          in: query
+          description: true for machines on which a program runs since before an update
+          schema:
+            type: string
         - name: problem
           in: query
           description: never_scanned or last_failed
@@ -5728,6 +5733,10 @@ components:
           type: string
         end_of_support:
           type: string
+        old_programs:
+          type: array
+          items:
+            $ref: '#/components/schemas/OldProgram'
         version_check:
           anyOf:
             - $ref: '#/components/schemas/VersionCheck'
@@ -6004,6 +6013,15 @@ components:
         family:
           type: string
         pretty_name:
+          type: string
+    OldProgram:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        unit:
           type: string
     OwnerCount:
       type: object

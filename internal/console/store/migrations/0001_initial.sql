@@ -111,6 +111,7 @@ CREATE TABLE machines (
     version_state     TEXT NOT NULL DEFAULT '' CHECK (version_state IN ('', 'full', 'partial', 'none')),
     end_of_support    TEXT NOT NULL DEFAULT '',        -- the last day of support, once it is over
     version_json      TEXT NOT NULL DEFAULT '',
+    old_programs_json TEXT NOT NULL DEFAULT '',        -- core.OldProgram: what runs since before an update. '': nothing
     created_by        TEXT NOT NULL,
     created_at        INTEGER NOT NULL,
     removed_at        INTEGER NOT NULL DEFAULT 0       -- not 0: hidden, and purged later

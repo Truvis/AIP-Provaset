@@ -22,7 +22,7 @@ func TestFilterRoundTrip(t *testing.T) {
 		Platforms: []string{"debian 12", "rhel 9.4"}, Resolutions: []Resolution{ResolvedPackageGone}, DueMet: new(bool),
 	}
 	m := MachineFilter{Query: "web", Kind: AccessSSH, Tag: "prod", CredentialID: "c", HostKey: HostKeyChanged, Enabled: new(bool), Problem: ProblemLastFailed,
-		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true,
+		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true, WaitsForRestart: true,
 		Trouble: TroubleLogin, Checked: &yes, OS: "Debian 12", AddedWithin: 7, Findings: FindingsByVersion, Versions: VersionNone, Unsupported: &yes}
 	// The name of an owner and "nobody" are one parameter, so they are two
 	// filters.

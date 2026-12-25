@@ -359,17 +359,25 @@ func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRo
 }
 
 // gapOf says in a few words that a list of findings is not complete, and that an
-// empty one says little. "" when the version data covers the machine in full.
+// empty one says little. "" when the version data covers the machine in full and
+// nothing runs since before its update.
 func gapOf(m core.Machine) string {
+	gap := ""
 	switch {
 	case m.VersionState == core.VersionNone:
-		return "No version data"
+		gap = "No version data"
 	case m.EndOfSupport != "":
-		return "Release without support"
+		gap = "Release without support"
 	case m.VersionState == core.VersionPartial:
-		return "Compared in part"
+		gap = "Compared in part"
 	}
-	return ""
+	if len(m.OldPrograms) > 0 {
+		if gap != "" {
+			return gap + ", waits for a restart"
+		}
+		return "Waits for a restart"
+	}
+	return gap
 }
 
 // worstOf is the most urgent verdict of a group that no exception covers.
@@ -670,6 +678,9 @@ func machineTokens(q machineQuery, keys []core.Credential) []Token {
 	}
 	if f.Unsupported != nil {
 		add("Release", map[bool]string{true: "Gets no security fixes any more", false: "Gets security fixes"}[*f.Unsupported], "unsupported")
+	}
+	if f.WaitsForRestart {
+		add("Update", "Waits for a restart", "restart")
 	}
 	if f.LostFact != "" {
 		add("No longer readable", sourceName(f.LostFact), "lost")
