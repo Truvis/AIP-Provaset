@@ -102,6 +102,7 @@ A scan is small: one login, some fifty short questions, and a rest after each of
 - Everybody who opens the console sees who stopped it, when and why.
 - The stop holds until a person lifts it, also when the console or its machine starts again.
 - Findings stay as they are. What was not read closes nothing.
+- It is a stop of this console. A scan with `scripts/scan-ssh.sh`, or of a second Provaset, knows nothing of it: end that one where it was started.
 - **Go on** lifts it. Nothing starts at that moment. The page of the scan that was cut off has a button that scans the rest, and plans run at their next time.
 
 **When the browser does not open,** end the console itself on its machine:

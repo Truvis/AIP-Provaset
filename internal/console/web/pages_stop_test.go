@@ -30,7 +30,7 @@ func TestStopPages(t *testing.T) {
 	}
 
 	v.as("j.hale")
-	v.get("/stop").has(t, 200, "Stop everything", "No scan runs or waits now.", "What was not read closes nothing.").hasNot(t, "Go on")
+	v.get("/stop").has(t, 200, "Stop everything", "No scan runs or waits now.", "What was not read closes nothing.", "A scan that runs outside of this console").hasNot(t, "Go on")
 	run := v.post("/scans", url.Values{"what": {"all"}}).has(t, 200, "Being checked now")
 	find := url.Values{"net": {"192.168.8.0/24"}, "port": {"22"}}
 	v.post("/discovery", find).has(t, 200, "Looking for machines")
