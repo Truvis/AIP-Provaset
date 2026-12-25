@@ -259,6 +259,12 @@ func (c *Console) Run(ctx context.Context) error {
 	}
 	<-served
 
+	// When one worker takes too long, the others still hear that it is over.
+	defer func() {
+		for _, w := range running {
+			w.stop()
+		}
+	}()
 	deadline := time.After(c.opts.limits.workers)
 	for _, w := range slices.Backward(running) {
 		w.stop()

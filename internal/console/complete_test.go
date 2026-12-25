@@ -15,7 +15,7 @@ import (
 // test finds them.
 func TestNoMethodIsLeftUnimplemented(t *testing.T) {
 	_, cfg := environment(t)
-	r := run(t, cfg, nil)
+	r := runWithin(t, cfg, nil, patient)
 	check := func(name string, iface reflect.Type, part any) {
 		for _, m := range unimplemented(iface, part) {
 			t.Errorf("%s.%s answers \"not implemented\"", name, m)

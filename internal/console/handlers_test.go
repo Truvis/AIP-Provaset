@@ -26,6 +26,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -411,7 +412,7 @@ func TestEveryRoute(t *testing.T) {
 	port := target.port
 	sshServer(t, "127.91.0.11:"+port)
 
-	r := run(t, cfg, nil)
+	r := runWithin(t, cfg, nil, patient)
 	k := newTracker(t, r, strings.NewReplacer(dir, "/data", "127.91.0.", "192.0.2.", port, "2222"))
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: k}
 
@@ -815,7 +816,7 @@ func TestEveryRoute(t *testing.T) {
 	r.client.CloseIdleConnections()
 	var left []string
 	for range 50 {
-		if left = goroutines(); len(left) == 0 {
+		if left = goroutines(ofTheConsole...); len(left) == 0 {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -825,14 +826,17 @@ func TestEveryRoute(t *testing.T) {
 	}
 }
 
-// goroutines returns the stacks of all goroutines that run code of the
-// console or that its database and its web server have started. Those of the
-// tests are left out.
-func goroutines() []string {
+// ofTheConsole are the goroutines that run code of the console or that its
+// database and its web server have started.
+var ofTheConsole = []string{"provaset/internal/", "database/sql.", "net/http.(*Server)"}
+
+// goroutines returns the stacks that have one of the names in them. Those of
+// the tests are left out.
+func goroutines(names ...string) []string {
 	buf := make([]byte, 8<<20)
 	var out []string
 	for _, g := range strings.Split(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
-		if !strings.Contains(g, "_test.go") && !strings.Contains(g, "httptest.") && (strings.Contains(g, "provaset/internal/") || strings.Contains(g, "database/sql.") || strings.Contains(g, "net/http.(*Server)")) {
+		if !strings.Contains(g, "_test.go") && !strings.Contains(g, "httptest.") && slices.ContainsFunc(names, func(name string) bool { return strings.Contains(g, name) }) {
 			out = append(out, g)
 		}
 	}

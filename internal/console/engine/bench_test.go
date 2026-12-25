@@ -334,7 +334,9 @@ func (b *bench) scan(ms ...core.Machine) core.Scan {
 
 func (b *bench) until(what string, f func() bool) {
 	b.t.Helper()
-	b.untilWithin(20*time.Second, what, f)
+	// Long, because the race detector on a busy machine needs it. A test that
+	// passes does not wait.
+	b.untilWithin(3*time.Minute, what, f)
 }
 
 func (b *bench) untilWithin(limit time.Duration, what string, f func() bool) {

@@ -610,10 +610,7 @@ func (s *Server) changeFindings(w http.ResponseWriter, r *Request) error {
 }
 
 func (s *Server) checkFindings(w http.ResponseWriter, r *Request) error {
-	var f struct {
-		Selection
-		Do string `form:"do"`
-	}
+	var f FindingsForm
 	if err := readForm(r, &f); err != nil {
 		return err
 	}

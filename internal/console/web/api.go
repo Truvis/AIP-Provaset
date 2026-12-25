@@ -494,16 +494,8 @@ func (s *Server) apiChangeFinding(r *Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	before, err := s.opts.Services.Findings.Get(r.Context(), r.Principal, id)
-	if err != nil {
+	if _, err := s.opts.Services.Findings.Change(r.Context(), r.Principal, core.FindingSelection{IDs: []string{id}}, change); err != nil {
 		return nil, err
-	}
-	n, err := s.opts.Services.Findings.Change(r.Context(), r.Principal, core.FindingSelection{IDs: []string{id}}, change)
-	if err != nil {
-		return nil, err
-	}
-	if n == 0 && before.Finding.Status != core.FindingOpen && before.Finding.Status != core.FindingAccepted && before.Finding.Status != core.FindingFalseAlarm {
-		return nil, core.Conflictf("This finding is closed. Nothing is left to work on.")
 	}
 	return s.opts.Services.Findings.Get(r.Context(), r.Principal, id)
 }

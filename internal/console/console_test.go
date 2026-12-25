@@ -59,10 +59,19 @@ type running struct {
 // short are limits that a test can wait for.
 var short = limits{header: time.Second, web: 2 * time.Second, workers: time.Second}
 
+// patient are limits for tests that are not about them. A busy machine with
+// the race detector needs seconds for what takes a moment otherwise.
+var patient = limits{header: 10 * time.Second, web: 20 * time.Second, workers: 60 * time.Second}
+
 func run(t *testing.T, cfg *Config, change func(*parts)) *running {
 	t.Helper()
+	return runWithin(t, cfg, change, short)
+}
+
+func runWithin(t *testing.T, cfg *Config, change func(*parts), within limits) *running {
+	t.Helper()
 	r := &running{log: &buffer{}, notice: &buffer{}, done: make(chan error, 1)}
-	c, err := New(context.Background(), cfg, Options{Log: slog.New(slog.NewTextHandler(r.log, nil)), Notice: r.notice, change: change, limits: short,
+	c, err := New(context.Background(), cfg, Options{Log: slog.New(slog.NewTextHandler(r.log, nil)), Notice: r.notice, change: change, limits: within,
 		listen: func(string, string) (net.Listener, error) {
 			ln, err := net.Listen("tcp", "127.0.0.1:0")
 			if err == nil {
@@ -96,7 +105,12 @@ func run(t *testing.T, cfg *Config, change func(*parts)) *running {
 		stop()
 		select { // a worker may still write into the directories of the test
 		case <-ended:
-		case <-time.After(10 * time.Second):
+		case <-time.After(within.web + within.workers + 10*time.Second):
+		}
+		// A worker that did not end in time, because the machine is busy, was
+		// left behind by Run. It has been told to stop.
+		for end := time.Now().Add(10 * time.Second); len(goroutines("provaset/internal/console.start.func1")) > 0 && time.Now().Before(end); {
+			time.Sleep(20 * time.Millisecond)
 		}
 	})
 	for range 6000 { // a large database needs some seconds after a copy
@@ -131,7 +145,7 @@ func (r *running) wait(t *testing.T) error {
 	select {
 	case err := <-r.done:
 		return err
-	case <-time.After(15 * time.Second):
+	case <-time.After(r.opts.limits.web + r.opts.limits.workers + 15*time.Second):
 		t.Fatalf("the console does not stop. Log:\n%s", r.log)
 		return nil
 	}
@@ -357,8 +371,12 @@ func TestWorkerHangs(t *testing.T) {
 	_, cfg := environment(t)
 	release := make(chan struct{})
 	defer close(release)
+	told := make(chan struct{})
 	r := run(t, cfg, func(p *parts) {
-		p.workers = []core.Worker{fakeWorker{"stuck", func(context.Context) error { <-release; return nil }}}
+		p.workers = []core.Worker{
+			fakeWorker{"other", func(ctx context.Context) error { <-ctx.Done(); close(told); return nil }},
+			fakeWorker{"stuck", func(context.Context) error { <-release; return nil }}, // it is asked to stop first
+		}
 	})
 	begin := time.Now()
 	r.stop()
@@ -367,6 +385,11 @@ func TestWorkerHangs(t *testing.T) {
 	}
 	if took := time.Since(begin); took < short.workers || took > short.web+short.workers {
 		t.Errorf("took %s", took)
+	}
+	select {
+	case <-told:
+	case <-time.After(10 * time.Second):
+		t.Error("a worker that hangs keeps the others from hearing that it is over")
 	}
 }
 

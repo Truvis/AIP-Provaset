@@ -3,6 +3,7 @@ package web
 import (
 	"encoding"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -179,7 +180,13 @@ const formMemory = 32 << 20
 // All problems come back as one error, and the struct holds what could be
 // read, so that the page can show it again. A field that the struct does not
 // know is a problem too: a mistyped name in a template must not be ignored.
+//
+// into has to be of the type that the route declares: the list of forms in
+// docs/CONSOLE_API.md is made from the route table.
 func readForm(r *Request, into any) error {
+	if declared := r.route.Form; declared != nil && reflect.TypeOf(into).Elem() != reflect.TypeOf(declared) {
+		return fmt.Errorf("web: %s declares the form %T and reads %T", r.route.name(), declared, into)
+	}
 	kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil && r.Header.Get("Content-Type") != "" {
 		return core.Invalidf("", "The form cannot be read.")

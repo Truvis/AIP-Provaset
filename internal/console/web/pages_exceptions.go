@@ -82,9 +82,7 @@ func (s *Server) deleteFilter(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	var f struct {
-		Next string `form:"next"`
-	}
+	var f NextForm
 	if err := readForm(r, &f); err != nil {
 		return err
 	}

@@ -46,7 +46,7 @@ func TestTimesOfThePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst.Close()
-	r := run(t, cfg, nil)
+	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r, strings.NewReplacer())}
 	const password = "a tram to the harbour"
 	c.post("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "display_name": {"Anna Example"}, "password": {password}, "repeat": {password}}, 303, "/")
