@@ -34,8 +34,8 @@
   /* Without a script the bar for a selection is always there. */
   const select = () => $$("[data-select]").forEach((f) => {
     const bar = $(".bulk", f), out = bar && $("[data-count]", bar); if (!bar) return;
-    const show = () => { const on = $$("input[data-item]:checked", f), m = new Set(on.map((r) => r.dataset.item)); bar.hidden = !on.length; out.textContent = `${on.length} finding${on.length === 1 ? "" : "s"} on ${m.size} machine${m.size === 1 ? "" : "s"} selected`; };
-    f.addEventListener("change", show); show();
+    const show = () => { const on = $$("input[data-item]:checked", f), m = new Set(on.map((r) => r.dataset.item)); bar.hidden = !on.length; const [one, many] = (bar.dataset.noun || "").split("|"); out.textContent = one ? `${on.length} ${on.length === 1 ? one : many} selected` : `${on.length} finding${on.length === 1 ? "" : "s"} on ${m.size} machine${m.size === 1 ? "" : "s"} selected`; $$("input[data-all]", f).forEach((a) => { const own = $$("input[data-item]", a.closest("table")), n = own.filter((x) => x.checked).length; a.checked = n > 0 && n === own.length; a.indeterminate = n > 0 && n < own.length; }); };
+    f.addEventListener("change", (ev) => { if (ev.target.matches("[data-all]")) $$("input[data-item]", ev.target.closest("table")).forEach((x) => { x.checked = ev.target.checked; }); show(); }); show();
   });
   /* The drawer: with "Beside the list" on, a finding opens next to its list. The page of the finding marks the parts that the drawer shows. When it cannot be fetched, the link goes its usual way. */
   const drawer = () => {

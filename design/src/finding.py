@@ -146,8 +146,8 @@ def work_side(w, f):
 def crumbs(w, f):
     """Where this finding stands: its list, its place in it, and the way to the ones before and after."""
     n = lambda *items: f'<nav class="crumb" aria-label="Position"><a href="findings.html">Findings</a>{"".join(ic("next") + x for x in items)}</nav>'
-    if f.get("exception"): return n('<a href="later-exceptions.html">Exceptions</a>')
-    if f["v"] == "resolved": return n('<a href="later-closed.html">Closed</a>')
+    if f.get("exception"): return n('<a href="exceptions.html">Exceptions</a>')
+    if f["v"] == "resolved": return n('<a href="closed.html">Closed</a>')
     used = f["att"] == "used"; ls = [x for x in w.f if (x["att"] == "used" if used else x["v"] == f["v"])]; i = ls.index(f)
     where_ = lhref(w, "used" if used else {"banner": "noversion"}.get(f["v"], f["v"])); known = lambda j: 0 <= j < min(8, len(ls))   # the samples have pages for the first ones of each list
     pn = lambda j, r, t: f'<a rel="{r}" href="{fhref(w, ls[j])}" aria-label="{t}">{ic(r)}</a>' if known(j) else f"<span>{ic(r)}</span>"

@@ -25,11 +25,11 @@ def board(w):
     for k, c, t, s, i in COLS:
         ts = [x for x in w.tasks if x["state"] == k]; ts = order(ts) if k != "done" else ts; show = ts[:3] if k == "done" else ts
         o += f'<section class="lane {c}" aria-labelledby="c-{k}"><header><h2 id="c-{k}">{ic(i)}{t} <span>{len(ts)}</span></h2><p>{s}</p></header><ul>{"".join(map(card, show))}</ul>{f"<p class={Q}rest{Q}><a href={Q}tasks.html#done{Q}>{len(ts) - 3} more</a></p>" if len(ts) > len(show) else ""}</section>'
-    page(w, "board.html", "Work, board", top(w, "Board") + f'<div class="kan">{o}</div>', "work", "Board")
+    page(w, "board.html", "Work, board", top(w, "Board") + f'<div class="kan">{o}</div>', "work", "Tasks")
 def tasks(w):
     ts = order([t for t in w.tasks if t["state"] != "done"]); dn = [t for t in w.tasks if t["state"] == "done"]
     st = lambda t: {"todo": "To do", "doing": "In progress", "wait": f'Waiting for a check<small>{t["proven"]} of {t["n"]} proven</small>'}[t["state"]]
     a = panel("Open", "work", table([("Task", ""), ("Attacks", ""), ("State", ""), ("Works on it", ""), ("Due", "nw")], [(f'<a class="host" href="board.html#{t["id"]}">{title(t)}</a><small>{about(t)}</small>', attacks("used" if t["used"] else "code") if t["used"] or t["code"] else '<span class="q">No report found</span>', st(t), person(t["who"]) if t["who"] else f'<span class="who">{avatar(None)}Nobody yet</span>', due(t["due"])) for t in ts]), count=pl(len(ts), "task"))
     b = panel("Done in 14 days", "v-resolved", table([("Task", ""), ("Proven by the scan of", ""), ("Machines", "r"), ("Works on it", "")], [(f'<b>{title(t)}</b>', f'{longdate(t["day"])}, 05:12 UTC', f'{t["n"]}', person(t["who"])) for t in dn]), count=pl(len(dn), "task"), id="done")
-    page(w, "tasks.html", "Work, list", top(w, "List") + f'<div class="fmain">{a}{b}</div>', "work", "List")
+    page(w, "tasks.html", "Work, list", top(w, "List") + f'<div class="fmain">{a}{b}</div>', "work", "Tasks")
 def build(w): board(w); tasks(w)
