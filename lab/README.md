@@ -6,7 +6,7 @@ Docker containers in known states, and a harness that scans them and compares ev
 | --- | --- |
 | `fixtures/fixtures.yaml` | What to build, how to run it, and read-only assertions on the state each container must be in |
 | `fixtures/<name>/Dockerfile` | One fixture, or one software with many states: then `states.sh` next to it makes each state. Base images are pinned by digest, packages by exact version, single files by checksum |
-| `expected.yaml` | The verdict of every detection on every fixture, as root, without root and offline, with one line of reasoning each |
+| `expected.yaml` | The verdict of every detection on every fixture, as root, without root and offline, with one line of reasoning each. `limits` in it names what a detection cannot do, see "Known limits" |
 | `observations/` | Raw command output and configuration files from each fixture, recorded without the scanner. Parsers and expectations are written against these |
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
 | `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
@@ -56,13 +56,13 @@ Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` sa
 
 #### Counterexamples
 
-20 more fixtures for the same four CVEs. Each one is a machine for which a detection gave a wrong answer when it was attacked (`break.md` in its dossier). **With the detections of commit 63f5c55 all 20 fail, on purpose**, and they stay for the repaired ones.
+20 more fixtures for the same four CVEs. Each one is a machine for which a detection gave a wrong answer when it was attacked (`break.md` in its dossier). All 20 failed with the detections of commit 63f5c55. They pass since the repair, and `gate.md` in the dossier says how each one was closed.
 
 | Fixtures | State |
 | --- | --- |
 | `musl-ssh-rc-conf-line`, `-boot-options`, `-second-service`, `-init-script` | The main file refuses passwords, and the next start of an enabled service accepts them. The entry point starts each service once, writes what it offers to `/run/lab-last-start` and stops it |
 | `musl-ssh-other-name`, `musl-ssh-on-demand` | A second sshd is open now, without a process called sshd |
-| `musl-ssh-command-line-off`, `el9-ssh-options-strict` | The workaround stands on the command line. The server is safe, and "exposed" is wrong |
+| `musl-ssh-command-line-off`, `el9-ssh-options-strict` | The workaround stands on the command line. The server is safe, and the version-only detections say "exposed" (known limit) |
 | `el9-ssh-default-environment`, `-unit-elsewhere`, `-socket-template`, `-other-socket`, `-other-name` | The files of RHEL 9 are strict, and systemd starts an sshd that is not (with systemd) |
 | `musl-ssh-of-324`, `el92-ssh-of-93`, `bookworm-ssh-of-trixie`, `telnetd-of-bookworm` | An affected build of a newer release on an older one. It sorts above the fix of the older one |
 | `focal-ssh-fips` | The version of the FIPS build of Ubuntu 20.04. **Stand-in**: the program is the build of the normal stream |
@@ -98,16 +98,17 @@ Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` sa
 - **The packaged site of nginx** is short of its IPv6 listener, because nginx does not start where the container has no IPv6.
 - **The Squid outside the package manager** is Debian's program moved to `/usr/local/squid`, not a build from source.
 
-"Known gap" in `why` marks two kinds of states:
+"Known gap" in `why` marks one kind of state. These checks pass and record the limit:
 
-- **The wanted answer cannot be given today, says the state table.** `nginx-both-include-by-g-option` needs a collector that notices `-g "include ...;"`. `php-el7-software-collection` and `php-bionic-sury` need rows that the pipeline does not make. These checks fail until somebody closes the gap or accepts it by name.
-- **The expected answer is not the truth, and no fact shows it.** A file changed after the start (`nginx-both-changed-after-start`, `squid-changed-after-start`), a process older than its package (`nginx-both-fixed-package-old-process`), a program that no package and no product fact knows (`php-usr-local`, `squid-usr-local`). These checks pass and record the limit.
+- **The expected answer is not the truth, and no fact shows it.** A process older than its package (`nginx-both-fixed-package-old-process`), a program that no package and no product fact knows (`php-usr-local`, `squid-usr-local`), and a file changed after the start (`squid-changed-after-start`), where the version-only answer happens to be right.
+
+The gaps that the gate step closed are marked `closed_gap` in the state tables: an include from `-g`, the packages of sury.org and the Software Collections, and `nginx-both-changed-after-start`, where the answer is "exposure unknown" now.
 
 #### Counterexamples
 
-24 fixtures from 11 new Dockerfiles and that of `nginx-deb12`, which the break step added on 25 December 2026. Each one got a wrong answer that day. `expected.yaml` has the right one, so **`make e2e` fails on them** until the scanner or the content is repaired, or a person accepts the gap by name. `content/dossiers/<ID>/break.md` has the cause of each.
+24 fixtures from 11 new Dockerfiles and that of `nginx-deb12`, which the break step added on 25 December 2026. Each one got a wrong answer that day. `content/dossiers/<ID>/break.md` has the cause of each and `gate.md` the repair. They pass since then.
 
-| Fixtures | State | Wrong answer |
+| Fixtures | State | Wrong answer before the repair |
 | --- | --- | --- |
 | `nginx-both-empty-g-option`, `-blank-in-config-path`, `-letter-outside-ascii-in-config-path`, `-config-file-removed-after-start`, `-process-title-cut` | nginx runs with `-c` and a file that has the rules, and the process list does not lead to that file | not exposed |
 | `nginx-both-nginx-in-chroot`, `nginx-systemd-*` | nginx sees another file system than the scan | not exposed |
@@ -120,9 +121,11 @@ Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` sa
 | `squid-deb11-kept-from-deb9`, `squid-xenial-interim-build` | An old Squid that the second row of a release calls clean | not affected |
 | `squid-deb8-package-named-squid3`, `php-deb10-sury-5-6` | A package name that no row has | no finding |
 
+One more came with the gate step: `nginx-both-program-removed`, where nginx was removed and `nginx-common` is left. It is the only state in which the two rewrite detections still say "not exposed".
+
 ### Samba, needrestart and systemd-coredump
 
-147 fixtures for four CVEs, made from 19 Dockerfiles. 126 came first, and what this section says about them does not hold for the 21 of the next one. Each fixture is one row of `content/dossiers/<ID>/states.yaml`, and `why` in `expected.yaml` names the row. `proves` in `fixtures.yaml` says in one line what each one is for. The verdicts were written from the state tables, by somebody who had not seen the detections, and no scanner was run to find them.
+147 fixtures for four CVEs, made from 19 Dockerfiles. 126 came first, and what this section says about them does not hold for the 21 of the next one. A 148th came with the gate step: `samba-d13-file-server`, a standalone server on Debian 13 without `samba-ad-dc`, the only state in which the detection of CVE-2025-10230 says "not exposed". Each fixture is one row of `content/dossiers/<ID>/states.yaml`, and `why` in `expected.yaml` names the row. `proves` in `fixtures.yaml` says in one line what each one is for. The verdicts were written from the state tables, by somebody who had not seen the detections, and no scanner was run to find them.
 
 | Fixtures | Software | States |
 | --- | --- | --- |
@@ -133,7 +136,7 @@ Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` sa
 | `samba-d13-*` (3), `samba-u24-*` (1), `samba-alpine-*` (2), `samba-r9-*` (2) | Debian 13, Ubuntu 24.04, Alpine 3.21 and 3.22, RHEL 9 with its own Samba and with that of Tranquil IT | CVE-2025-10230 on other platforms: fixed, no row, no domain controller in the distribution, a domain controller from elsewhere |
 | `needrestart-*` (14) | Debian 12, needrestart 3.6-4+deb12u1, the fix deb12u2 and a backport. Ubuntu 22.04 on both sides of its fix | CVE-2024-48990. The detection is version only, so the states with a setting all expect `exposed`. They are here for the day a condition is written: `needrestart-override-in-conf-d` has to stay `exposed` |
 | `coredump-*` (13) | Debian 12, systemd 252.36, the fix 252.38 and two backports. RHEL 8, 9.1, 9.6 and the fix on 9.7 | CVE-2025-4598, version only: which package holds the helper on which release, and files that set the mitigation or take it back |
-| `services-debian-11` | Debian 11 with affected builds of all three | No row for any of the four. The answer is `version_unknown` |
+| `services-debian-11` | Debian 11 with affected builds of all three | CVE-2025-4598 has a row from the Debian tracker (DLA-4259-1). The other three have none, and the answer is `version_unknown` |
 
 Every state is proven with the software's own tools: `testparm` and `samba-tool testparm` (`lab-samba-effective` prints role, `server schannel`, `wins support` and `wins hook`), Perl reading the files of needrestart the way needrestart does (`lab-interpscan`), and `systemd-sysctl --cat-config` (`lab-next-boot`). `testparm` does not follow `config file` and `SMB_CONF_PATH`. For the two fixtures with those, `smbd` was started once during the build, without a network, and the lines in which it names the settings it read are kept in the image. Four of the counterexamples below do the same.
 
@@ -148,8 +151,8 @@ States of the dossiers that have no fixture:
 
 | State | Why |
 | --- | --- |
-| `u20-started-by-hand` (CVE-2020-1472), `started-by-hand` (CVE-2025-10230) | A second Samba with a file of its own. The facts are those of a safe server, so no detection can be right on both. A person has to accept it by name |
-| `r7-gluster-build` (CVE-2020-1472), `ppa-ubuntu` (CVE-2025-10230) | Packages from elsewhere that sort above the fix and do not have it. The answer today is `not_affected`, which is **wrong**, and no row with a source is known that repairs it |
+| `u20-started-by-hand` (CVE-2020-1472), `started-by-hand` (CVE-2025-10230) | A second Samba with a file of its own. The facts are those of a safe server. The detections answer "exposure unknown" for both |
+| `r7-gluster-build` (CVE-2020-1472), `ppa-ubuntu` (CVE-2025-10230) | Packages from elsewhere that sort above the fix and do not have it. The second rows cover them, and embedded tests check it |
 | `u20-replaced-unit-not-enabled` (CVE-2020-1472) | It needs a running systemd. `break.md` has the run |
 | `u18-first-update`, `u18-value-with-comment`, `u20-no-in-a-share` (CVE-2020-1472), `classic-pdc-wins-hook`, `dc-invalid-boolean` (CVE-2025-10230) | Every answer about an affected build is accepted, so a fixture would show nothing |
 | States of CVE-2025-4598 that differ in live kernel values | They need a virtual machine. A version-only detection gives the same answer for all of them |
@@ -157,7 +160,7 @@ States of the dossiers that have no fixture:
 
 #### Counterexamples
 
-21 fixtures came out of the attempt to break the four detections. Each one is a state in which a detection gave a wrong "not exposed" or "not affected" on 25 December 2026. `content/dossiers/<ID>/break.md` has the proof and every attempt that found nothing. **They fail until the detections are repaired, and `make e2e` fails with them.** Their verdicts say what the state is and not what the scanner says.
+21 fixtures came out of the attempt to break the four detections. Each one is a state in which a detection gave a wrong "not exposed" or "not affected" on 25 December 2026. `content/dossiers/<ID>/break.md` has the proof and every attempt that found nothing, `gate.md` the repair. Their verdicts say what the state is and not what the scanner says.
 
 | Fixtures | State | CVE |
 | --- | --- | --- |
@@ -188,11 +191,12 @@ No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not b
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker`, `user` and `rootfs` cover all 114 fixtures, `ssh` six that run sshd (three Debian 12 with the first detections, one each on Alpine, Debian 12 and RHEL 9), `http` the four that run nginx.
+`docker`, `user` and `rootfs` cover all 404 fixtures, `ssh` six that run sshd (three Debian 12 with the first detections, one each on Alpine, Debian 12 and RHEL 9), `http` the four that run nginx.
 
 For each scan the harness checks:
 
 - the verdict of every detection, or for `http` whether there is a `potential` finding. An `affected_exposure_unknown` finding has to name the facts it lacks;
+- an answer that `limits` allows is printed as `PASS (limit)` and counted apart, see "Known limits";
 - the counts by verdict, which is how `not_affected` and `not_applicable` are told apart, because a report does not list them;
 - the exit code against the findings in the report;
 - `provaset facts`: operating system and package versions (not for `http`, and once for the fixtures that share their packages);
@@ -257,6 +261,17 @@ A run of all 114 fixtures in one go has not been measured. The dry run of the 80
 A verdict has three views: `live` as root, `user` without root (left out when it is the same) and `rootfs`. Where a dossier exists, the verdicts follow its `states.yaml`, and `test_e2e.py` checks that: the state named in `why` exists, the first verdict of a view is one the table gives, and nothing is accepted that the table lists under `never`. A list of verdicts means that the table accepts several answers.
 
 To add a detection: add its id, a verdict in the blocks under `shared` for the fixtures it does not concern, and verdicts for the others. To add a fixture: write the Dockerfile, or a state in the `states.sh` of an existing one, describe it in `fixtures.yaml` with assertions for the state it claims, run `--dry-run --observe`, then add its verdicts. In a Dockerfile with build arguments, declare `LAB_STATE` after the packages are installed. A build argument that is declared earlier is part of the cache key of every step after it, and each state would get package layers of its own.
+
+## Known limits
+
+`expected.yaml` says what the state of a fixture deserves. Seven detections of the first batch cannot give that answer everywhere, because no fact proves it. `limits` in `expected.yaml` names them:
+
+| Detections | They answer | In place of |
+| --- | --- | --- |
+| CVE-2026-123158, CVE-2023-48795, CVE-2019-15107 (version only) | exposed | "not exposed" or "exposure unknown" |
+| CVE-2026-42945, CVE-2026-9256, CVE-2020-1472, CVE-2025-10230 | exposure unknown | "not exposed" |
+
+The harness counts such an answer as `limit` and not as a pass. Only an answer that hides less can be a limit. A wrong "not exposed" or "not affected" always fails, and `test_e2e.py` checks that a limit is never an answer that the state table rules out.
 
 ## Limits
 

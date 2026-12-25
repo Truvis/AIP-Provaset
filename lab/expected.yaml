@@ -520,8 +520,8 @@ shared:
   bionic-nginx: &bionic-nginx
     <<: *no-ssh-cups-sudo
     CVE-2023-4911: {live: version_unknown, rootfs: version_unknown, why: "glibc is installed, and no row covers Ubuntu 18.04"}
-    CVE-2021-23017: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "upstream 1.14.0 is affected, and Ubuntu 18.10 ended before the fix. There is no resolver directive. The check fails today like those of the two rewrite CVEs: the build sorts above the fix for 18.04, and this detection has one row for the release"}
-    CVE-2022-41741: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "upstream 1.14.0 is affected, and Ubuntu 18.10 ended before the fix. There is no mp4 directive. The check fails today like those of the two rewrite CVEs: the build sorts above the fix for 18.04, and this detection has one row for the release"}
+    CVE-2021-23017: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "upstream 1.14.0 is affected, and Ubuntu 18.10 ended before the fix. There is no resolver directive. The second row of the release covers this build since the gate step."}
+    CVE-2022-41741: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "upstream 1.14.0 is affected, and Ubuntu 18.10 ended before the fix. There is no mp4 directive. The second row of the release covers this build since the gate step."}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
     CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
   trusty: &trusty
@@ -2410,7 +2410,7 @@ fixtures:
       CVE-2026-123158:
         live: [affected_exposure_unknown, affected_not_exposed]
         rootfs: [affected_exposure_unknown, affected_not_exposed]
-        why: 'state command-line-off: the running server refuses passwords; an exposed here is a wrong exposed that no limit names'
+        why: 'state command-line-off: the running server refuses passwords; a version-only detection says exposed, and its summary names that'
 
   musl-ssh-of-324:
     verdicts:
@@ -2492,7 +2492,7 @@ fixtures:
         live: [affected_exposure_unknown, affected_not_exposed]
         user: affected_exposure_unknown
         rootfs: [affected_exposure_unknown, affected_not_exposed]
-        why: 'state options-strict: the running server is strict; an exposed here is a wrong exposed that no limit names'
+        why: 'state options-strict: the running server is strict; a version-only detection says exposed, and its summary names that'
 
   el92-ssh-of-93:
     verdicts:

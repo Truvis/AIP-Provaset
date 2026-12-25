@@ -5,8 +5,8 @@ What this prototype does not do, and what must be true before anyone relies on i
 ## 1. This is not parity with Nessus or any commercial scanner
 
 - No scanner covers every CVE, and the commercial products do not claim to. The feasibility study puts parity on a declared, published scope at an estimated 30 to 40 R&D staff and 12M to 16M USD over 24 months. This repository is a working skeleton of the engine, the content format and the content pipeline. It is not that programme.
-- The content set is a handful of sample detections. Coverage is whatever is in `content/detections/`, and nothing else is detected.
-- No accuracy figure exists. Nothing here has been measured on a real estate. The lab proves three of the seven sample detections on vulnerable, fixed and feature-off containers (tier `T1`: CVE-2024-6387, CVE-2024-47176, CVE-2021-23017). The other four are checked on fewer states (section 7.3).
+- The content set is 19 detections: seven samples and the twelve of the first batch (`docs/research/batch-1.md`). Coverage is whatever is in `content/detections/`, and nothing else is detected. No person has reviewed any of them.
+- No accuracy figure exists. Nothing here has been measured on a real estate. The lab proves three of the seven sample detections on vulnerable, fixed and feature-off containers (tier `T1`: CVE-2024-6387, CVE-2024-47176, CVE-2021-23017). The other four are checked on fewer states (section 7.3). The twelve of the first batch are `T2` or `T3`, each with its own fixtures.
 - No time-to-coverage figure exists. The pipeline has not been run against the live CVE stream, and no live model call was made while it was built.
 - The functions a first enterprise sale needs are absent: persistent asset identity, a console, distributed engines, an agent, vault integration, role-based access, single sign-on, ticketing, an API and report export beyond JSON and a text table.
 
@@ -129,14 +129,50 @@ A version row names a package, and the package database does not say which repos
 ### 7.4 What the scanner's answers leave out
 
 - **A row for a source package matches any binary built from it.** A host with only the OpenSSH client is version-affected by the sshd flaw CVE-2024-6387. The condition then says `affected_not_exposed` on a live scan and may say `affected_exposure_unknown` offline. The report names one matching binary, the one with the lowest version and among equals the first by name. For OpenSSH that is `openssh-client`, also when the server is installed. A row can narrow the match with `binaries`.
-- **A package left over from an older release makes a patched host affected** when the row has no `binaries`. The scanner cannot tell a leftover from an upgrade that stopped half-way, so it reports the host and names the old package as the cause in a note. Of the seven samples only CVE-2023-4911 lists its binaries.
+- **A package left over from an older release makes a patched host affected** when the row has no `binaries`. The scanner cannot tell a leftover from an upgrade that stopped half-way, so it reports the host and names the old package as the cause in a note. Of the seven samples only CVE-2023-4911 lists its binaries. In the first batch the rows that name a source package do, except those of needrestart, which builds one package, and the one for `squid34` on RHEL 6.
 - **RHEL module builds are not judged.** An rpm whose release contains `.module` gets `version_unknown`, because each stream has its own fixed version and a row cannot name a stream. Only a product row that shows an unaffected upstream version settles it.
 - **A fixed package next to one without a row is `version_unknown`.** Rows of another distribution name packages too. A Debian host that has such a package, and no Debian row for it, stays open although every Debian row says fixed.
-- **Offline, a program that no package row covers has no version.** The file of an nginx.org or hand-built nginx is seen, its version command cannot run, and the answer is `version_unknown`. A program outside the places in `docs/SPEC.md` section 4 is not seen at all, live or offline.
-- **A daemon started with another configuration file.** For nginx the scanner looks at the running process and follows `-c` and `-p`. It cannot do that when the account does not see the process (a `/proc` mounted with `hidepid`), when nginx is stopped, or offline: it then reads the default file. For sshd it never does: `sshd -T` and the parser read `/etc/ssh/sshd_config`, also when sshd runs with `-f`.
+- **Offline, a program that no package row covers has no version.** The file of an nginx.org or hand-built nginx is seen, its version command cannot run, and the answer is `version_unknown`. A program outside the places in `docs/SPEC.md` section 4 is not seen at all, live or offline. Where a second program lies in one of those places next to a package, it is judged on its own: live by its version, offline as `version_unknown`.
+- **A daemon started with another configuration file.** For nginx the scanner looks at the running process and follows `-c` and `-p`, as far as the process list shows them. Section 7.5 lists where it shows something else than the truth. It cannot follow them when the account does not see the process (a `/proc` mounted with `hidepid`), when nginx is stopped, or offline: it then reads the default file. For sshd it never does: `sshd -T` and the parser read `/etc/ssh/sshd_config`, also when sshd runs with `-f`.
 - **Unset options are unknown.** A detection that looks up a key the configuration file does not set answers `affected_exposure_unknown` unless its author wrote down the default.
-- **An http target is checked by few detections.** Only detections with a probe say anything about it, which is one of the seven samples. The report gives the number of the others and not their names.
+- **An http target is checked by few detections.** Only detections with a probe say anything about it, which is one of the 19 (CVE-2021-23017). The report gives the number of the others and not their names.
 - **A banner cannot show a backport.** A Debian 11 host with the fixed nginx answers `nginx/1.18.0` and is reported as `potential`.
 - **A damaged detection is skipped, and the pull succeeds with exit code 0.** Whoever controls the content server can so withhold a detection from a scanner that does not hold it yet. The pull, the log and every report name the skipped detection. Watch `content.detections_skipped`.
 - **A stopped scan returns at once, a connection attempt may linger.** The connection step of an SSH or docker target ends by its own limit of 15 seconds.
 - **`docker:` targets are slow.** Every file and command is one `docker exec`, about 0.1 s each, so one fixture takes 1 to 9 seconds. The same scan takes about 1 second over SSH.
+
+### 7.5 What the attack on the first batch showed
+
+Twelve detections were attacked by somebody who had not written them. `docs/research/batch-1.md` has the result for each. What follows holds beyond the single CVE.
+
+**"Not exposed" cannot be proven for nginx, sshd and Samba with the present facts.** A fact names a file, a unit or a process. It cannot show that there is no other. The attacks found, each on a real machine state:
+
+| Fact | What it does not show |
+| --- | --- |
+| nginx | An empty `-g`, a blank or a letter outside ASCII in the path of `-c`, a file that is gone or was changed after the start, a title that was cut, a chroot or a private mount of the unit, a copy under another name, `/proc` with `hidepid` |
+| sshd, unit, process | An sshd under another name, a unit or a socket with another name, a super-server, options from `system.conf`, a unit file in `/usr/local/lib` or `/run` |
+| `kv` for `smb.conf` | A no-break space in front of a name, a section name in quotes, a comment behind a value, a file on another file system |
+
+So the detections of the batch say "exposed" or "exposure unknown" for these programs, and "not exposed" only where the program is not installed. **The price is noise**: an affected nginx with a clean configuration and a plain file server with an affected Samba are reported as "exposure unknown" at the severity of the vendor. For OpenSSH and Webmin the condition was dropped, and every affected build is reported as exposed.
+
+**Older samples still say "not exposed" on the same facts, and two wrong answers were measured.** They are not repaired, because that would take away the feature-off state on which their tier `T1` rests. It is a decision for the owner. None of them may lower a priority (`may_lower` is false).
+
+- CVE-2024-6387: sshd runs under the name `sshd-mgmt` and listens on a port. Answer: `affected_not_exposed`.
+- CVE-2021-23017: nginx runs with `-g "" -c /srv/other.conf`, and that file has a `resolver`. Answer: `affected_not_exposed`.
+- CVE-2022-41741 reads the same nginx fact. Not measured.
+
+**An old daemon that still runs after the update is not seen.** The scanner compares packages and files. After an update without a restart the old code still serves, and the answer is `not_affected`. The vendor of CVE-2026-123158 names the case. No fact shows the age of a process. This holds for every detection of a daemon.
+
+**A build that was made for another release.** It sorts above the fix of the release it is installed on, with or without the fix. The rows of the batch and of four samples have a second row for it (`lab/tools/other_builds.py`), and `lab/tools/published_versions.py` compares the rows with every version that Debian and Ubuntu published. What is left:
+
+- A build that its own release did fix, installed on another release, is reported as affected. The FIPS builds of OpenSSH for Ubuntu are an example.
+- CVE-2021-3156, CVE-2023-4911 and CVE-2024-47176 have no second rows, and neither has a detection that the pipeline drafts. There such a build can get a wrong `not_affected`.
+- For RHEL and Alpine the lower end of the second row follows a rule (the next release number, the next upstream release) and is printed on no page.
+- A package that somebody built again with a higher epoch gets `version_unknown`.
+
+**Smaller ones.**
+
+- An Ubuntu desktop with an old `samba-libs` and no server is listed as affected by CVE-2020-1472 and not exposed.
+- The empty package `squid3` that an upgrade leaves behind gives `version_unknown` for CVE-2025-62168.
+- Webmin, Squid, PHP and telnetd outside the package manager give no finding at all.
+- A tier `T3` detection has to have a test that expects "not exposed". A condition that can only say "exposed" or "unknown" is refused by the lint, which is why three detections of the batch have no condition.
