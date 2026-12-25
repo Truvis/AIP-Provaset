@@ -111,12 +111,11 @@ func (s *Server) accountForm(w http.ResponseWriter, r *Request, status int, form
 		Field{ID: "old", Label: "Password now", Type: "password", Autocomplete: "current-password", Required: true},
 		Field{ID: "new", Label: "New password", Type: "password", Hint: passwordHint, Autocomplete: "new-password", MinLength: 12, Required: true},
 		Field{ID: "rep", Label: "New password again", Type: "password", Autocomplete: "new-password", MinLength: 12, Required: true})}
-	var err error
-	if page.User, err = auth.Account(ctx, p); err != nil {
+	account, err := auth.Account(ctx, p)
+	if err != nil {
 		return err
 	}
-	page.Roles = roleNames(page.User.Roles)
-	page.Forced = s.opts.RequireTOTP && page.User.Roles.HasAny(core.RoleOperator, core.RoleAdmin)
+	page.User, page.Roles, page.Forced = account.User, roleNames(account.User.Roles), account.CodesRequired
 	title := "Your account"
 	switch page.Must {
 	case core.PendingPassword:

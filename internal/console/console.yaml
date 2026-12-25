@@ -88,8 +88,9 @@ network:
   # The console connects to machines in these networks only. Names are
   # resolved first, and the address is checked.
   # Loopback, link-local (cloud metadata services live there), multicast and
-  # unspecified addresses stay refused unless an entry names a part of that
-  # range itself, for example 127.0.0.1/32.
+  # unspecified addresses, and the metadata services of clouds that lie in
+  # private networks, stay refused unless an entry names a part of that range
+  # itself, for example 127.0.0.1/32.
   allowed_networks:
     - 10.0.0.0/8
     - 172.16.0.0/12

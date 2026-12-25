@@ -75,14 +75,14 @@ func (w *World) endSession(userID, id string) error {
 	return nil
 }
 
-func (s auth) Account(ctx context.Context, p core.Principal) (core.User, error) {
+func (s auth) Account(ctx context.Context, p core.Principal) (core.Account, error) {
 	w, done := s.open(ctx)
 	defer done()
 	u, err := w.user(p.UserID)
 	if err != nil {
-		return core.User{}, err
+		return core.Account{}, err
 	}
-	return u.User, nil
+	return core.Account{User: u.User}, nil
 }
 
 func (s auth) Sessions(ctx context.Context, p core.Principal) ([]core.SessionInfo, error) {

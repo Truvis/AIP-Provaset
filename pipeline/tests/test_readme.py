@@ -21,7 +21,7 @@ def commands() -> list[list[str]]:
 
 def test_every_documented_command_parses():
     found = [c for c in commands() if c != ["provaforge", "--version"]]
-    assert {c[1] for c in found} == {"run", "discover", "extract", "assemble", "publish", "release", "keygen"}
+    assert {c[1] for c in found} == {"run", "discover", "extract", "assemble", "publish", "release", "keygen", "bundle"}
     for command in found:
         build_parser().parse_args(command[1:])  # exits when an option does not exist
 

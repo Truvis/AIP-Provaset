@@ -195,23 +195,6 @@ func (w *World) reviewed(id string) (*reviewFile, error) {
 	return w.drafts[i], nil
 }
 
-// checklist are the questions of docs/AUTHORING.md section 8, without the last
-// one: the console writes the name itself.
-var checklist = []string{
-	"Each applicability row matches its feed today: package name, release, fixed version, status. The row's `source.url` opens the entry it was taken from.",
-	"No fixed version was typed from memory or taken from a model.",
-	"Every `quote` appears word for word at its `url`.",
-	"The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.",
-	"The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.",
-	"`origin` is `model` wherever the vendor did not name the observable.",
-	"No `kv` request targets a file that stores secrets as values.",
-	"The exposure condition does not rest on runtime state alone.",
-	"The tests cover every mitigation and every way a key can be absent, and each expected verdict is the one you would defend to a customer.",
-	"Tier is `T3` or `T2` unless lab fixtures exist and are listed. `may_lower` is false unless a named approver has signed off on a `T1` validation.",
-	"A change that removes a finding (a deleted row, a status changed to `not_affected`, a new mitigation) has the same evidence as a new condition would need.",
-	"`provaset lint` passes with no error, and you have read the warnings.",
-}
-
 func (s reviews) Get(ctx context.Context, p core.Principal, id string) (core.ReviewDetail, error) {
 	w, done := s.open(ctx)
 	defer done()
@@ -222,7 +205,7 @@ func (s reviews) Get(ctx context.Context, p core.Principal, id string) (core.Rev
 	if err != nil {
 		return core.ReviewDetail{}, err
 	}
-	out := core.ReviewDetail{Item: w.reviewItem(d), Detection: d.det, Tests: d.tests(), Earlier: []core.Review{}, Checklist: slices.Clone(checklist)}
+	out := core.ReviewDetail{Item: w.reviewItem(d), Detection: d.det, Tests: d.tests(), Earlier: []core.Review{}, Checklist: core.ReviewChecklist()}
 	for _, r := range w.reviews {
 		if r.DetectionID == id {
 			out.Earlier = append(out.Earlier, r)
@@ -269,7 +252,7 @@ func (s reviews) Decide(ctx context.Context, p core.Principal, in core.ReviewInp
 	in.Comment = strings.TrimSpace(in.Comment)
 	switch in.Decision {
 	case core.ReviewApproved:
-		for i, q := range checklist {
+		for i, q := range core.ReviewChecklist() {
 			at := slices.IndexFunc(in.Answers, func(a core.ChecklistAnswer) bool { return a.Question == q })
 			if at < 0 {
 				problems.Addf("answers", "Question %d of the checklist has no answer.", i+1)

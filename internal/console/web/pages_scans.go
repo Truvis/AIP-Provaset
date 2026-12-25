@@ -694,7 +694,7 @@ func (s *Server) scanReport(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	s.longAnswer(w)
+	s.takeTime(w)
 	out := &lazyFile{w: w, contentType: exportTypes[core.ExportJSON], name: "provaset-scan-" + id + ".json"}
 	if err := s.opts.Services.Scans.Report(r.Context(), r.Principal, id, out); err != nil {
 		if out.started {

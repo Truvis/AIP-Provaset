@@ -258,12 +258,12 @@ func (s reports) Sent(ctx context.Context, p core.Principal, f core.SentFilter) 
 	return out, nil
 }
 
-func (s reports) Destinations(ctx context.Context, p core.Principal) ([]core.PlanDestination, error) {
+func (s reports) Destinations(ctx context.Context, p core.Principal) ([]core.DestinationRef, error) {
 	w, done := s.open(ctx)
 	defer done()
-	out := []core.PlanDestination{}
+	out := []core.DestinationRef{}
 	for _, d := range w.destinations {
-		out = append(out, core.PlanDestination{ID: d.ID, Name: d.Name, Kind: d.Kind, Enabled: d.Enabled, Files: w.takesFiles(d)})
+		out = append(out, core.DestinationRef{ID: d.ID, Name: d.Name, Kind: d.Kind, Enabled: d.Enabled, Files: w.takesFiles(d)})
 	}
 	return out, p.Require(core.RoleOperator)
 }

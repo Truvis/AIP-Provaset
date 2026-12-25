@@ -4086,5 +4086,820 @@
   "ref": "facts.schema.json#/$defs/timestamp",
   "valid": false,
   "doc": 1766534400
+ },
+ {
+  "name": "request ok: {\"fact\": \"kernel\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "kernel"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"kmod\", \"name\": \"algif_aead\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "kmod",
+   "name": "algif_aead"
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"ini\", \"format\": \"samba\", \"keys\": [\"*/vfs objects\", \"global/server role\"], \"path\": \"/etc/samba/smb.conf\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    "*/vfs objects",
+    "global/server role"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"ini\", \"format\": \"grafana\", \"keys\": [\"auth.anonymous/enabled\"], \"path\": \"/etc/grafana/grafana.ini\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/grafana/grafana.ini",
+   "format": "grafana",
+   "keys": [
+    "auth.anonymous/enabled"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"directives\", \"format\": \"redis\", \"keys\": [\"rename-command\", \"user\"], \"path\": \"/etc/redis/redis.conf\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "directives",
+   "path": "/etc/redis/redis.conf",
+   "format": "redis",
+   "keys": [
+    "rename-command",
+    "user"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"httpd\", \"keys\": [\"rewriterule\", \"directory\"]}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "httpd",
+   "keys": [
+    "rewriterule",
+    "directory"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"php\", \"keys\": [\"memory_limit\", \"session.upload_progress.enabled\"]}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "php",
+   "keys": [
+    "memory_limit",
+    "session.upload_progress.enabled"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"xmlconf\", \"format\": \"tomcat-server\", \"keys\": [\"Connector@protocol\"], \"path\": \"/etc/tomcat9/server.xml\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "xmlconf",
+   "path": "/etc/tomcat9/server.xml",
+   "format": "tomcat-server",
+   "keys": [
+    "Connector@protocol"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"xmlconf\", \"format\": \"tomcat-web\", \"keys\": [\"init-param:readonly\", \"servlet-class\"], \"path\": \"/etc/tomcat9/web.xml\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "xmlconf",
+   "path": "/etc/tomcat9/web.xml",
+   "format": "tomcat-web",
+   "keys": [
+    "init-param:readonly",
+    "servlet-class"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"xmlconf\", \"format\": \"activemq\", \"keys\": [\"property:contextPath\"], \"path\": \"/opt/activemq/conf/jetty.xml\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "xmlconf",
+   "path": "/opt/activemq/conf/jetty.xml",
+   "format": "activemq",
+   "keys": [
+    "property:contextPath"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"jsonconf\", \"format\": \"docker\", \"keys\": [\"authorization-plugins\"], \"path\": \"/etc/docker/daemon.json\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "jsonconf",
+   "path": "/etc/docker/daemon.json",
+   "format": "docker",
+   "keys": [
+    "authorization-plugins"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"yamlconf\", \"format\": \"mongod\", \"keys\": [\"net.compression.compressors\"], \"path\": \"/etc/mongod.conf\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "yamlconf",
+   "path": "/etc/mongod.conf",
+   "format": "mongod",
+   "keys": [
+    "net.compression.compressors"
+   ]
+  }
+ },
+ {
+  "name": "request ok: {\"fact\": \"product\", \"name\": \"tomcat\"}",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": true,
+  "doc": {
+   "fact": "product",
+   "name": "tomcat"
+  }
+ },
+ {
+  "name": "request rejected: kernel with keys",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kernel",
+   "keys": [
+    "quiet"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: kernel with a name",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kernel",
+   "name": "x"
+  }
+ },
+ {
+  "name": "request rejected: module name with a hyphen",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kmod",
+   "name": "algif-aead"
+  }
+ },
+ {
+  "name": "request rejected: module name with a slash",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kmod",
+   "name": "a/b"
+  }
+ },
+ {
+  "name": "request rejected: kmod without a name",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kmod"
+  }
+ },
+ {
+  "name": "request rejected: kmod with a path",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kmod",
+   "name": "a",
+   "path": "/etc/a"
+  }
+ },
+ {
+  "name": "request rejected: ini without keys",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba"
+  }
+ },
+ {
+  "name": "request rejected: ini with no key",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": []
+  }
+ },
+ {
+  "name": "request rejected: ini without a format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "keys": [
+    "*/vfs objects",
+    "global/server role"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini without a path",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "format": "samba",
+   "keys": [
+    "*/vfs objects",
+    "global/server role"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini with a kv format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "equals",
+   "keys": [
+    "*/vfs objects",
+    "global/server role"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini with a directives format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "redis",
+   "keys": [
+    "*/vfs objects",
+    "global/server role"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini key without a section",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    "vfs objects"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini key with a trailing blank",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    "global/a "
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini key with two blanks",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    "global/a  b"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini key with a line break",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    "global/a\nb"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini key twice",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    "a/b",
+    "a/b"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini with 33 keys",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    "a/k0",
+    "a/k1",
+    "a/k2",
+    "a/k3",
+    "a/k4",
+    "a/k5",
+    "a/k6",
+    "a/k7",
+    "a/k8",
+    "a/k9",
+    "a/k10",
+    "a/k11",
+    "a/k12",
+    "a/k13",
+    "a/k14",
+    "a/k15",
+    "a/k16",
+    "a/k17",
+    "a/k18",
+    "a/k19",
+    "a/k20",
+    "a/k21",
+    "a/k22",
+    "a/k23",
+    "a/k24",
+    "a/k25",
+    "a/k26",
+    "a/k27",
+    "a/k28",
+    "a/k29",
+    "a/k30",
+    "a/k31",
+    "a/k32"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini key of 101 characters",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    "a/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini with a denied path",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/shadow",
+   "format": "samba",
+   "keys": [
+    "*/vfs objects",
+    "global/server role"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini outside the allowlist",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/root/smb.conf",
+   "format": "samba",
+   "keys": [
+    "*/vfs objects",
+    "global/server role"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: ini with a name",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    "*/vfs objects",
+    "global/server role"
+   ],
+   "name": "x"
+  }
+ },
+ {
+  "name": "request rejected: empty key",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "ini",
+   "path": "/etc/samba/smb.conf",
+   "format": "samba",
+   "keys": [
+    ""
+   ]
+  }
+ },
+ {
+  "name": "request rejected: directives key with a blank",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "directives",
+   "path": "/etc/redis/redis.conf",
+   "format": "redis",
+   "keys": [
+    "a b"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: httpd without keys",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "httpd"
+  }
+ },
+ {
+  "name": "request rejected: httpd key in upper case",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "httpd",
+   "keys": [
+    "RewriteRule"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: httpd with a path",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "httpd",
+   "path": "/etc/httpd/conf/httpd.conf",
+   "keys": [
+    "alias"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: php with a format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "php",
+   "format": "samba",
+   "keys": [
+    "memory_limit"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: php key with a hyphen",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "php",
+   "keys": [
+    "a-b"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: xmlconf key that holds a password",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "xmlconf",
+   "path": "/etc/tomcat9/server.xml",
+   "format": "tomcat-server",
+   "keys": [
+    "Connector@keystorePass"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: xmlconf key of another format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "xmlconf",
+   "path": "/etc/tomcat9/server.xml",
+   "format": "tomcat-server",
+   "keys": [
+    "policy@rights"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: xmlconf parameter where the format has none",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "xmlconf",
+   "path": "/etc/tomcat9/server.xml",
+   "format": "tomcat-server",
+   "keys": [
+    "init-param:readonly"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: jsonconf key with an empty part",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "jsonconf",
+   "path": "/etc/docker/daemon.json",
+   "format": "docker",
+   "keys": [
+    "a..b"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: yamlconf with the docker format",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "yamlconf",
+   "path": "/etc/mongod.conf",
+   "format": "docker",
+   "keys": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: kv with keys",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "kv",
+   "path": "/etc/x.conf",
+   "format": "space",
+   "keys": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "request rejected: unit with keys",
+  "ref": "facts.schema.json#/$defs/fact_request",
+  "valid": false,
+  "doc": {
+   "fact": "unit",
+   "name": "a.service",
+   "keys": [
+    "a"
+   ]
+  }
+ },
+ {
+  "name": "unknown path ok: kernel",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "kernel"
+ },
+ {
+  "name": "unknown path ok: kernel.args",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "kernel.args"
+ },
+ {
+  "name": "unknown path ok: kmod.nf_tables.blocked",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "kmod.nf_tables.blocked"
+ },
+ {
+  "name": "unknown path ok: ini./etc/samba/smb.conf",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "ini./etc/samba/smb.conf"
+ },
+ {
+  "name": "unknown path ok: ini./etc/samba/smb.conf#*/vfs objects",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "ini./etc/samba/smb.conf#*/vfs objects"
+ },
+ {
+  "name": "unknown path ok: httpd.directives.rewriterule",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "httpd.directives.rewriterule"
+ },
+ {
+  "name": "unknown path ok: httpd.version",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "httpd.version"
+ },
+ {
+  "name": "unknown path ok: php",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "php"
+ },
+ {
+  "name": "unknown path ok: yamlconf./etc/mongod.conf#net.port",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": true,
+  "doc": "yamlconf./etc/mongod.conf#net.port"
+ },
+ {
+  "name": "unknown path rejected: kernel.version",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "kernel.version"
+ },
+ {
+  "name": "unknown path rejected: kmod.nf-tables.blocked",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "kmod.nf-tables.blocked"
+ },
+ {
+  "name": "unknown path rejected: kmod.a.other",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "kmod.a.other"
+ },
+ {
+  "name": "unknown path rejected: ini",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "ini"
+ },
+ {
+  "name": "unknown path rejected: ini./etc/x#",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "ini./etc/x#"
+ },
+ {
+  "name": "unknown path rejected: httpd.directives",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "httpd.directives"
+ },
+ {
+  "name": "unknown path rejected: httpd.directives.RewriteRule",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "httpd.directives.RewriteRule"
+ },
+ {
+  "name": "unknown path rejected: php.sapis",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "php.sapis"
+ },
+ {
+  "name": "unknown path rejected: kv./etc/x#a",
+  "ref": "facts.schema.json#/$defs/unknown_path",
+  "valid": false,
+  "doc": "kv./etc/x#a"
+ },
+ {
+  "name": "rows line: about a source package",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": true,
+  "doc": {
+   "package": "python-ldap",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line: about a binary package",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": true,
+  "doc": {
+   "package": "python3-ldap",
+   "package_kind": "binary",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line: about a binary package of a module stream",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": true,
+  "doc": {
+   "package": "php-fpm",
+   "module": "php:7.2",
+   "package_kind": "binary",
+   "fixed": {
+    "0:7.2.11-4.module+el8.1.0+4555+f5cb8e18": [
+     "2019-11043"
+    ]
+   }
+  }
+ },
+ {
+  "name": "rows line rejected: the kind of the file is not repeated",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": false,
+  "doc": {
+   "package": "python-ldap",
+   "package_kind": "source",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line rejected: another kind",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": false,
+  "doc": {
+   "package": "python-ldap",
+   "package_kind": "container",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line rejected: the kind in the name",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": false,
+  "doc": {
+   "package": "binary:python3-ldap",
+   "unfixed": [
+    "2021-46823"
+   ]
+  }
+ },
+ {
+  "name": "rows line rejected: no statement",
+  "ref": "bundle.schema.json#/$defs/rows_line",
+  "valid": false,
+  "doc": {
+   "package": "python3-ldap",
+   "package_kind": "binary"
+  }
  }
 ]

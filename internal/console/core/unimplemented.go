@@ -90,7 +90,7 @@ func (UnimplementedAuth) SignOutEverywhere(context.Context, Principal) (err erro
 	return
 }
 
-func (UnimplementedAuth) Account(context.Context, Principal) (_ User, err error) {
+func (UnimplementedAuth) Account(context.Context, Principal) (_ Account, err error) {
 	err = NotImplemented("Auth.Account")
 	return
 }
@@ -325,6 +325,11 @@ func (UnimplementedEngine) Wake() {}
 
 func (UnimplementedEngine) CancelScan(string) {}
 
+func (UnimplementedEngine) Phases(context.Context, string) (_ map[int]ScanPhase, err error) {
+	err = NotImplemented("Engine.Phases")
+	return
+}
+
 func (UnimplementedEngine) FetchHostKey(context.Context, Machine) (_ HostKey, err error) {
 	err = NotImplemented("Engine.FetchHostKey")
 	return
@@ -446,6 +451,11 @@ func (UnimplementedFindings) ByDetection(context.Context, Principal, FindingFilt
 
 func (UnimplementedFindings) ByMachine(context.Context, Principal, FindingFilter, Page) (_ List[MachineGroup], err error) {
 	err = NotImplemented("Findings.ByMachine")
+	return
+}
+
+func (UnimplementedFindings) First(context.Context, Principal, FindingFilter, FindingGroup, []string, int) (_ map[string][]Finding, err error) {
+	err = NotImplemented("Findings.First")
 	return
 }
 
@@ -633,6 +643,16 @@ func (UnimplementedMachines) Update(context.Context, Principal, string, MachineC
 
 func (UnimplementedMachines) Mounts(context.Context, Principal) (_ []string, err error) {
 	err = NotImplemented("Machines.Mounts")
+	return
+}
+
+func (UnimplementedMachines) Health(context.Context, Principal) (_ MachineHealth, err error) {
+	err = NotImplemented("Machines.Health")
+	return
+}
+
+func (UnimplementedMachines) Preview(context.Context, Principal, MachineSelection) (_ MachinePreview, err error) {
+	err = NotImplemented("Machines.Preview")
 	return
 }
 
@@ -869,7 +889,7 @@ func (UnimplementedReports) DeletePlan(context.Context, Principal, string) (err 
 	return
 }
 
-func (UnimplementedReports) Destinations(context.Context, Principal) (_ []PlanDestination, err error) {
+func (UnimplementedReports) Destinations(context.Context, Principal) (_ []DestinationRef, err error) {
 	err = NotImplemented("Reports.Destinations")
 	return
 }

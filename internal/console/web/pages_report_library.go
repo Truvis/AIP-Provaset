@@ -631,16 +631,16 @@ func (x lastRun) mark(now time.Time, planned time.Time) *Mark {
 }
 
 // destinationNames are the names of the destinations by their id.
-func (s *Server) destinationNames(r *Request) (map[string]core.PlanDestination, error) {
+func (s *Server) destinationNames(r *Request) (map[string]core.DestinationRef, error) {
 	list, err := s.opts.Services.Reports.Destinations(r.Context(), r.Principal)
-	out := map[string]core.PlanDestination{}
+	out := map[string]core.DestinationRef{}
 	for _, d := range list {
 		out[d.ID] = d
 	}
 	return out, err
 }
 
-func namesOf(ids []string, known map[string]core.PlanDestination) string {
+func namesOf(ids []string, known map[string]core.DestinationRef) string {
 	var out []string
 	for _, id := range ids {
 		if d, ok := known[id]; ok {

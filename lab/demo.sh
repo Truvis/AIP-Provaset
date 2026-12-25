@@ -238,7 +238,7 @@ chmod 0644 "$WORK/provaset.yaml"
 docker volume create "$VOLUME" >/dev/null
 
 say "Before the first pull there is no content, and the health check says so."
-t 2 2 docker run --rm "${HARDENED[@]}" -v "$VOLUME:/data" "$IMAGE" content status --state /data/state
+t 2 2 docker run --rm --network none "${HARDENED[@]}" -v "$VOLUME:/data" "$IMAGE" content status --state /data/state
 
 say "The service: pull over HTTPS, scan the mounted file system, write a report."
 t 0 0 docker run -d --name "$SERVICE" --network host "${HARDENED[@]}" --health-interval 1s \

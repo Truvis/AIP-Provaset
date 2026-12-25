@@ -301,8 +301,8 @@ func reviewAnswers(t *testing.T, a answer, value string) url.Values {
 	for _, m := range regexp.MustCompile(`name="(q-[a-z0-9-]+)" value="yes"`).FindAllStringSubmatch(a.Body, -1) {
 		out.Set(m[1], value)
 	}
-	if len(out) != 13 {
-		t.Fatalf("the page asks %d questions, want 12", len(out)-1)
+	if len(out) != 14 {
+		t.Fatalf("the page asks %d questions, want 13", len(out)-1)
 	}
 	return out
 }
@@ -311,18 +311,18 @@ func TestReview(t *testing.T) {
 	const path = "/review/CVE-2024-6387"
 	v := visit(t, demo.Options{}, "r.lindqvist")
 	v.get("/review").has(t, 200, "5 files wait for a person, 3 of them are ready to read.", "changed since its review of 12 December", "lint and a test must be repaired first", "by A. Moreau on 23 December, not changed since", "/srv/provaset/detections", "Decided")
-	page := v.get(path).has(t, 200, "Changed since its last review. A. Moreau approved another version of this file on 12 December.", "Worded by a model, no vendor names this setting", "The vendor names this setting", "14 of 14 give the expected verdict.", "0 of 12 questions answered")
+	page := v.get(path).has(t, 200, "Changed since its last review. A. Moreau approved another version of this file on 12 December.", "Worded by a model, no vendor names this setting", "The vendor names this setting", "14 of 14 give the expected verdict.", "0 of 13 questions answered")
 
 	// Nothing answered: every open question is named at once.
 	form := url.Values{"sha256": reviewAnswers(t, page, "yes")["sha256"], "do": {"approve"}, "comment": {"Read <i>twice</i>."}}
-	a := v.post(path, form).has(t, 400, "Nothing was recorded. 12 questions have no answer yet: version rows, no version from memory", "Answer this before you approve.", "Read <i>twice</i>.")
+	a := v.post(path, form).has(t, 400, "Nothing was recorded. 13 questions have no answer yet: version rows, no version from memory", "Answer this before you approve.", "Read <i>twice</i>.")
 	v.checkPage(a)
 	form = reviewAnswers(t, page, "yes")
 	form.Set("do", "approve")
 	form.Set("q-tier", "no")
 	form.Set("q-tier-note", "The fixtures are not listed.")
 	form.Del("q-lint")
-	v.post(path, form).has(t, 400, "1 question has no answer yet: lint. 1 more is answered with no.", "Approve needs a yes here.", "11 of 12 questions answered")
+	v.post(path, form).has(t, 400, "1 question has no answer yet: lint. 1 more is answered with no.", "Approve needs a yes here.", "12 of 13 questions answered")
 	if a := v.post(path, form); !strings.Contains(a.Body, "The fixtures are not listed.") {
 		t.Error("the note of a question is gone")
 	}
@@ -338,7 +338,7 @@ func TestReview(t *testing.T) {
 	form = reviewAnswers(t, page, "yes")
 	form.Set("do", "approve")
 	v.w.EditReviewFile("CVE-2024-6387")
-	v.post(path, form).has(t, 409, "The file changed while you were reading, so nothing was recorded.", "Your answers are kept below.", "12 of 12 questions answered", "Load the new file")
+	v.post(path, form).has(t, 409, "The file changed while you were reading, so nothing was recorded.", "Your answers are kept below.", "13 of 13 questions answered", "Load the new file")
 	form.Set("sha256", "<script>")
 	v.post(path, form).has(t, 409, "You saw another version")
 	form = reviewAnswers(t, v.get(path), "yes")
@@ -378,7 +378,7 @@ func TestReviewEvaluate(t *testing.T) {
 		t.Fatal("bastion-02 cannot be chosen")
 	} else {
 		a := v.post(path+"/evaluate", url.Values{"sha256": {"x"}, "machine": {m[1]}, "q-rows": {"yes"}, "q-rows-note": {"Seen."}})
-		a.has(t, 200, "Affected, not exposed. Read today at", "nothing was stored.", "sshd.logingracetime", "1 of 12 questions answered")
+		a.has(t, 200, "Affected, not exposed. Read today at", "nothing was stored.", "sshd.logingracetime", "1 of 13 questions answered")
 		if !strings.Contains(a.Body, `value="Seen."`) && !strings.Contains(a.Body, ">Seen.<") {
 			t.Error("the note of a question is gone")
 		}
@@ -509,10 +509,10 @@ func TestWorkAPI(t *testing.T) {
 	if a.Status != 400 || !strings.Contains(a.Body, "ids") || !strings.Contains(a.Body, "reason") || !strings.Contains(a.Body, "expires_at") {
 		t.Errorf("three wrong fields: %d %s", a.Status, a.Body)
 	}
-	if a := v.json("POST", "/api/v1/exceptions/extend", `{"ids": ["`+id+`"], "reason": "The new image comes later.", "expires_at": "2027-07-30"}`, nil); a.Status != 200 || strings.TrimSpace(a.Body) != `{"extended":1}` {
+	if a := v.json("POST", "/api/v1/exceptions/extend", `{"ids": ["`+id+`"], "reason": "The new image comes later.", "expires_at": "2027-07-30"}`, nil); a.Status != 200 || strings.TrimSpace(a.Body) != `{"changed":1}` {
 		t.Errorf("extend: %d %s", a.Status, a.Body)
 	}
-	if a := v.json("POST", "/api/v1/exceptions/revoke", `{"ids": ["`+id+`"]}`, nil); a.Status != 200 || strings.TrimSpace(a.Body) != `{"revoked":1}` {
+	if a := v.json("POST", "/api/v1/exceptions/revoke", `{"ids": ["`+id+`"]}`, nil); a.Status != 200 || strings.TrimSpace(a.Body) != `{"changed":1}` {
 		t.Errorf("revoke: %d %s", a.Status, a.Body)
 	}
 	if v.json("GET", "/api/v1/exceptions/"+id, "", &x); x.EndReason != core.EndRevoked {

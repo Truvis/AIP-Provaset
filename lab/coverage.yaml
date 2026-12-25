@@ -1,0 +1,261 @@
+# Expected results of the coverage lab, read by lab/e2e.py with --expected.
+#
+# The content is lab/content, packed and signed by lab/make_content.py: a few
+# real rows per release, titles and two KEV entries, one invented detection for
+# each fact that returns settings, and the sample detection for CVE-2024-6387.
+#
+# The format is the one of expected.yaml, with these optional keys per fixture:
+#   rest       the verdict of every detection that "verdicts" does not list
+#   feed       what the version rows find. "affected" maps a CVE to all its
+#              affected packages and the version that fixes each, null when
+#              there is none. "undetermined" is reported as version_unknown.
+#              "not_affected" lists CVEs that only rows decide: they are counted
+#              and never listed. "incomplete" has a part of each sentence that
+#              says what the version checks do not cover, and "not_checked"
+#              the packages the report names as left out. Any other CVE from
+#              rows is an error. All of it is about the files of the fixture.
+#              "live" says what differs in a scan of the running container:
+#              the CVEs that are "absent", and "incomplete" and "not_checked"
+#              in place of those for the files.
+#   other      findings that neither a detection nor a row makes
+#   requested  values that "provaset facts" has to give when it is asked for
+#              what the detections of the content need: both, live or rootfs
+#   secrets    true when every secret field of the fixture has the marker
+#              PROVASET-LAB-MARKER. It must not be in any output.
+#
+# How the results were derived: the rows are in lab/content/rows, the installed
+# versions in lab/observations/<fixture>/cmd/packages.stdout, the settings in
+# lab/fixtures/settings, and the rules in docs/SPEC.md sections 5 and 5.1. None
+# was copied from a scanner's output. Keep it that way.
+
+version: 1
+
+detections:
+  - CVE-2024-6387
+  - PROVASET-LAB-DIRECTIVES-POSTFIX
+  - PROVASET-LAB-DIRECTIVES-REDIS
+  - PROVASET-LAB-HTTPD
+  - PROVASET-LAB-INI
+  - PROVASET-LAB-JSONCONF
+  - PROVASET-LAB-KERNEL
+  - PROVASET-LAB-KMOD-DCCP
+  - PROVASET-LAB-KMOD-TIPC
+  - PROVASET-LAB-NGINX-BLOCK
+  - PROVASET-LAB-PHP
+  - PROVASET-LAB-XMLCONF-TOMCAT
+  - PROVASET-LAB-YAMLCONF
+
+fixtures:
+
+  # ---- version rows on the fixtures of the first run --------------------------
+
+  ssh-vuln:
+    verdicts:
+      CVE-2024-6387:
+        live: exposed
+        rootfs: exposed
+        why: the rows have openssh 1:9.2p1-2+deb12u3 for this CVE too, and the detection wins for the package it covers; one finding, with the condition of the detection
+    rest: {live: not_applicable, rootfs: not_applicable, why: "the lab detections name samba, linux-base and Tomcat, and none is installed"}
+    feed:
+      affected:
+        CVE-2016-2781: {coreutils: null}
+        CVE-2023-6129: {openssl: "3.0.13-1~deb12u1"}
+        CVE-2024-6119: {openssl: "3.0.14-1~deb12u2"}
+        CVE-2025-26465: {openssh: "1:9.2p1-2+deb12u5"}
+        CVE-2025-31115: {xz-utils: "5.4.1-1"}
+      undetermined: [CVE-2025-8941]
+      not_affected: [CVE-2026-123158]
+
+  ssh-fixed:
+    verdicts:
+      CVE-2024-6387:
+        live: not_affected
+        rootfs: not_affected
+        why: openssh 1:9.2p1-2+deb12u3 is the fixed version, in the detection and in the rows
+    rest: {live: not_applicable, rootfs: not_applicable, why: "the lab detections name samba, linux-base and Tomcat, and none is installed"}
+    feed:
+      affected:
+        CVE-2016-2781: {coreutils: null}
+        CVE-2024-6119: {openssl: "3.0.14-1~deb12u2"}
+        CVE-2025-26465: {openssh: "1:9.2p1-2+deb12u5"}
+        CVE-2025-31115: {xz-utils: "5.4.1-1"}
+      undetermined: [CVE-2025-8941]
+      # openssl 3.0.13-1~deb12u1 is the version with the fix for CVE-2023-6129
+      not_affected: [CVE-2026-123158, CVE-2023-6129]
+
+  nginx-vuln-on:
+    verdicts: {}
+    rest: {live: not_applicable, rootfs: not_applicable, http: none, why: "nothing that a detection of this content names is installed, and none of them has a probe"}
+    other: {PLATFORM-EOL: exposed}
+    feed:
+      incomplete: ["there is no row data for debian 10", "debian 10 has had no security fixes since 2024-06-30"]
+
+  nginx-backport:
+    verdicts: {}
+    rest: {live: not_applicable, rootfs: not_applicable, http: none, why: "nothing that a detection of this content names is installed, and none of them has a probe"}
+    other: {PLATFORM-EOL: exposed}
+    feed:
+      affected:
+        # one flaw in two packages: one finding that names both
+        CVE-2022-1271: {gzip: "1.10-4+deb11u1", xz-utils: "5.2.5-2.1~deb11u1"}
+        CVE-2022-37434: {zlib: "1:1.2.11.dfsg-2+deb11u2"}
+        CVE-2022-41741: {nginx: "1.18.0-6.1+deb11u3"}
+        CVE-2023-4911: {glibc: "2.31-13+deb11u7"}
+        CVE-2024-6119: {openssl: null}
+      not_affected: [CVE-2021-23017]
+      known_exploited: [CVE-2023-4911]
+      incomplete: ["debian 11 has had no security fixes since 2026-08-31"]
+
+  alpine:
+    verdicts: {}
+    rest: {live: not_applicable, rootfs: not_applicable, why: "nothing that a detection of this content names is installed"}
+    other: {PLATFORM-EOL: exposed}
+    feed:
+      affected:
+        CVE-2023-42363: {busybox: "1.36.1-r17"}
+        CVE-2024-2511: {openssl: "3.1.4-r6"}
+        CVE-2024-6119: {openssl: "3.1.7-r0"}
+      # busybox 1.36.1-r15 is above r2, openssl is 3.1.4-r5 itself, nginx 1.24.0-r16 above 1.20.1-r0
+      not_affected: [CVE-2022-48174, CVE-2024-0727, CVE-2022-2274, CVE-2021-23017]
+      incomplete: ["alpine 3.19.1 has had no security fixes since 2025-11-01"]
+
+  rpm:
+    verdicts:
+      CVE-2024-6387:
+        live: version_unknown
+        rootfs: version_unknown
+        why: the rpm rows of the detection are for "rhel" and this is "rocky"; no feed covers rocky, so nothing takes the question off the list
+    rest: {live: not_applicable, rootfs: not_applicable, why: "nothing that the other detections name is installed"}
+    feed:
+      # openssl, glibc and zlib have rows for RHEL 8 here, and Rocky Linux is not RHEL
+      incomplete: ["there is no row data for rocky 9.3"]
+
+  # ---- version rows of Red Hat ---------------------------------------------------
+
+  rhel-module:
+    verdicts: {}
+    rest: {live: not_applicable, rootfs: not_applicable, why: "nothing that a detection of this content names is installed"}
+    facts:
+      os: {id: rhel, version_id: "8.10"}
+      pkg:
+        nodejs: {version: "1:18.20.8-1.module+el8.10.0+23091+f8fc3a53", module: "nodejs:18", manager: rpm}
+        npm: {version: "1:10.8.2-1.18.20.8.1.module+el8.10.0+23091+f8fc3a53", source: nodejs, module: "nodejs:18"}
+    feed:
+      # The rows also have CVE-2025-55130 and CVE-2026-21712 for nodejs:20 and
+      # CVE-2026-6733 for a nodejs outside of modules. 18.20.8 is below the
+      # fixed version of the first, so a scanner that ignores the stream lists it.
+      affected:
+        CVE-2024-21538: {"nodejs (nodejs:18)": null}
+      not_affected: [CVE-2025-22150, CVE-2023-4911, CVE-2022-40303, CVE-2018-25032]
+
+  rhel-minor:
+    verdicts:
+      PROVASET-LAB-XMLCONF-TOMCAT:
+        live: version_unknown
+        rootfs: not_applicable
+        why: no Tomcat is in the usual places, and live a Tomcat that runs from another one would be found by its command line; this image has no ps, so nobody can say
+    rest: {live: not_applicable, rootfs: not_applicable, why: "nothing that the other detections name is installed"}
+    facts:
+      os: {id: rhel, version_id: "8.6"}
+      pkg:
+        glibc: {version: {any_of: ["2.28-189.5.el8_6", "0:2.28-189.5.el8_6"]}, manager: rpm}
+    feed:
+      affected:
+        CVE-2022-40303: {libxml2: "0:2.9.7-13.el8_6.4"}   # and not 2.9.7-15.el8_7.1 of RHEL 8.7
+        CVE-2023-4911: {glibc: "0:2.28-189.6.el8_6"}      # and not 2.28-225.el8_8.6 of RHEL 8.8
+      known_exploited: [CVE-2023-4911]
+      not_affected: [CVE-2018-25032]                      # only the major release has a row
+
+  # ---- the kernel on disk ----------------------------------------------------------
+
+  kernel:
+    verdicts:
+      PROVASET-LAB-KERNEL:
+        live: exposed
+        rootfs: affected_exposure_unknown
+        missing_facts: [kernel]
+        why: live the boot arguments are those of the host of the lab, which has no initcall_blacklist; offline there is no running kernel
+      PROVASET-LAB-KMOD-DCCP:
+        live: affected_exposure_unknown
+        rootfs: exposed
+        missing_facts: [kmod.dccp.builtin]
+        why: blacklist does not keep a program from loading the module by name, and offline the only installed kernel has it; live the container has no modules for the kernel of its host
+      PROVASET-LAB-KMOD-TIPC:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kmod.tipc.loaded]
+        why: modprobe does not load it, but whether it was loaded before that nobody can say, offline because nothing runs and live because /lib/modules is not that of the running kernel
+    rest: {live: not_applicable, rootfs: not_applicable, why: "nothing that the other detections name is installed"}
+    requested:
+      rootfs:
+        kmod:
+          dccp: {builtin: false, available: true, blocked: false, blacklisted: true}
+          tipc: {builtin: false, available: true, blocked: true, blacklisted: false}
+    feed:
+      affected:
+        CVE-2016-2781: {coreutils: null}
+        CVE-2023-6129: {openssl: "3.0.13-1~deb12u1"}
+        CVE-2024-38624: {linux: "6.1.94-1"}               # the package comes from linux-signed-amd64 6.1.90+1
+        CVE-2024-6119: {openssl: "3.0.14-1~deb12u2"}
+        CVE-2025-31115: {xz-utils: "5.4.1-1"}
+      undetermined: [CVE-2025-8941]
+      not_affected: [CVE-2024-1086]
+      incomplete: [it is not known which kernel runs]     # there is one on the disk, and it is compared
+      live:                                               # the container runs the kernel of the lab host, and no row is about that one
+        absent: [CVE-2024-38624, CVE-2024-1086]
+        incomplete: [the kernel that runs was not checked]
+        not_checked: [running kernel]
+
+  # ---- settings ----------------------------------------------------------------------
+
+  settings-on:
+    verdicts:
+      PROVASET-LAB-DIRECTIVES-POSTFIX: {live: exposed, rootfs: exposed, why: "smtpd_forbid_bare_newline is no, on a line of its own"}
+      PROVASET-LAB-DIRECTIVES-REDIS: {live: exposed, rootfs: exposed, why: "no requirepass; masterauth is the password for another server"}
+      PROVASET-LAB-HTTPD: {live: exposed, rootfs: exposed, why: "mod_rewrite is enabled and a rule has the flag P"}
+      PROVASET-LAB-INI: {live: exposed, rootfs: exposed, why: "the share public has fruit in vfs objects, on a continuation line"}
+      PROVASET-LAB-JSONCONF: {live: exposed, rootfs: exposed, why: "daemon.json has authorization-plugins"}
+      PROVASET-LAB-NGINX-BLOCK: {live: exposed, rootfs: exposed, why: "alias and client_max_body_size stand in the same location"}
+      PROVASET-LAB-PHP: {live: exposed, rootfs: exposed, why: "99-lab.ini of PHP-FPM sets allow_url_include to On and the pool leaves it"}
+      PROVASET-LAB-XMLCONF-TOMCAT: {live: exposed, rootfs: exposed, why: "Tomcat 10.1.24 is in the range of the product row and the AJP connector has no secret; the version is read from a file, so offline agrees"}
+      PROVASET-LAB-YAMLCONF: {live: exposed, rootfs: exposed, why: "mongod.conf lists zlib"}
+    rest: {live: not_applicable, rootfs: not_applicable, why: "neither openssh-server nor linux-base is installed"}
+    secrets: true
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        samba-common: {version: "2:4.17.12+dfsg-0+deb12u1", source: samba}
+    requested:
+      both:
+        product: {tomcat: {version: "10.1.24"}}
+        directives: {/etc/redis/redis.conf: {requirepass: []}}
+        xmlconf: {/opt/tomcat/conf/server.xml: {"Connector@secret": []}}
+    feed: &settings
+      affected:
+        CVE-2016-2781: {coreutils: null}
+        CVE-2023-6129: {openssl: "3.0.13-1~deb12u1"}
+        CVE-2024-6119: {openssl: "3.0.14-1~deb12u2"}
+        CVE-2025-31115: {xz-utils: "5.4.1-1"}
+      undetermined: [CVE-2025-8941]
+
+  settings-off:
+    verdicts:
+      PROVASET-LAB-DIRECTIVES-POSTFIX: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "smtpd_forbid_bare_newline is normalize, on a line of its own"}
+      PROVASET-LAB-DIRECTIVES-REDIS: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "requirepass is set in the included file lab.conf"}
+      PROVASET-LAB-HTTPD: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "the rule with P is a comment, and the other one stands in <IfModule !mod_rewrite.c>, which does not hold"}
+      PROVASET-LAB-INI: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "no share uses fruit"}
+      PROVASET-LAB-JSONCONF: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "daemon.json has no authorization-plugins"}
+      PROVASET-LAB-NGINX-BLOCK: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "client_max_body_size stands in the server block and alias in a location"}
+      PROVASET-LAB-PHP: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "99-lab.ini says On and php_admin_flag of the only pool switches it off"}
+      PROVASET-LAB-XMLCONF-TOMCAT: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "the AJP connector has a secret, and the one without is inside a comment"}
+      PROVASET-LAB-YAMLCONF: {live: affected_not_exposed, rootfs: affected_not_exposed, why: "mongod.conf lists snappy only"}
+    rest: {live: not_applicable, rootfs: not_applicable, why: "neither openssh-server nor linux-base is installed"}
+    secrets: true
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        samba-common: {version: "2:4.17.12+dfsg-0+deb12u1", source: samba}
+    requested:
+      both:
+        product: {tomcat: {version: "10.1.24"}}
+    feed: *settings

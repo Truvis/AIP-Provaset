@@ -1,0 +1,674 @@
+package page
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"provaset/internal/brand"
+	"provaset/internal/console/core"
+	"provaset/internal/console/report/frozen"
+	"provaset/internal/model"
+)
+
+// builder makes one page.
+type builder struct {
+	doc *frozen.Document
+	loc *time.Location
+	// left is how many rows may still be shown.
+	left        int
+	rows, total int
+}
+
+// Build makes the page of a document. most is the largest number of rows of
+// the lists that it shows, core.MaxReportRows outside of tests.
+func Build(doc *frozen.Document, most int) (*Page, error) {
+	loc, err := time.LoadLocation(doc.Zone)
+	if err != nil {
+		return nil, err
+	}
+	b := &builder{doc: doc, loc: loc, left: most}
+	p := &Page{Title: vis(doc.Title, core.MaxReportTitle), Handling: vis(doc.Handling, 200), Number: Number(doc.ID), Footer: vis(doc.Brand.Footer, 200)}
+	p.Brand = b.brand()
+	p.State = "State of " + doc.AsOf.UTC().Format("2 January 2006, 15:04") + " UTC"
+	if p.Brand.Name != "" {
+		p.State = p.Brand.Name + ". " + p.State
+	}
+	if label := core.ReportTypeLabel(doc.Type); label != p.Title {
+		p.Subtitle = label + ". "
+	}
+	if doc.Owner != "" {
+		p.Subtitle += "Findings of " + vis(doc.Owner, 100) + ". "
+	}
+	if doc.Period != nil {
+		p.Subtitle += b.span()
+	} else {
+		p.Subtitle += "State of " + b.longDay(doc.AsOf)
+	}
+	p.Sections = append(p.Sections, b.about())
+	if intro := strings.TrimSpace(doc.Intro); intro != "" {
+		p.Sections = append(p.Sections, b.intro(intro))
+	}
+	for i := 0; i < len(doc.Sections); i++ {
+		name := doc.Sections[i]
+		// Two halves of one section stand side by side when they follow each
+		// other.
+		if name == "period_flow" && i+1 < len(doc.Sections) && doc.Sections[i+1] == "targets_short" {
+			p.Sections = append(p.Sections, b.flowAndTargets())
+			i++
+			continue
+		}
+		if name == "machines" && i+1 < len(doc.Sections) && doc.Sections[i+1] == "findings" {
+			continue // the findings bring their machines
+		}
+		p.Sections = append(p.Sections, b.section(name)...)
+	}
+	p.Sections = append(together(p.Sections), b.limits())
+	p.Rows, p.TotalRows = b.rows, b.total
+	return p, nil
+}
+
+// together puts sections that have nothing to show into one, when several
+// follow each other. Their names stay: nothing is left out in silence.
+func together(list []Section) []Section {
+	var out []Section
+	for i := 0; i < len(list); i++ {
+		n := i
+		for n < len(list) && list[n].Empty {
+			n++
+		}
+		if n-i < 2 {
+			out = append(out, list[i])
+			continue
+		}
+		s := Section{Key: list[i].Key, Name: "Nothing to list", Note: "The report looked for these and found none.", Empty: true}
+		for _, x := range list[i:n] {
+			s.Blocks = append(s.Blocks, Para{Spans: append(text(strong(x.Name+". ")), x.Blocks[0].(Para).Spans...)})
+		}
+		out = append(out, s)
+		i = n - 1
+	}
+	return out
+}
+
+// Number is the short name of a report that stands on every page and in the
+// names of its files.
+func Number(id string) string {
+	return "R-" + strings.ToUpper(id[:min(len(id), 8)])
+}
+
+func (b *builder) brand() Brand {
+	x := b.doc.Brand
+	out := Brand{Name: vis(x.Name, 100), Logo: x.Logo, LogoType: x.LogoType, Accent: x.Accent}
+	if out.Name == "" && !x.HideProduct {
+		out.Name = brand.Name
+	}
+	if x.PreparedBy != "" {
+		out.By = append(out.By, "Prepared by "+vis(x.PreparedBy, 200))
+	}
+	if x.Contact != "" {
+		out.By = append(out.By, vis(x.Contact, 200))
+	}
+	if x.Name != "" && !x.HideProduct {
+		out.By = append(out.By, "Made with "+brand.Name)
+	}
+	return out
+}
+
+// section builds a section of the catalogue.
+func (b *builder) section(name string) []Section {
+	one := func(s Section) []Section {
+		s.Key = name
+		if s.Name == "" {
+			for _, x := range core.ReportSections(b.doc.Type) {
+				if x.Name == name {
+					s.Name = x.Title
+				}
+			}
+		}
+		return []Section{s}
+	}
+	switch name {
+	case "answer":
+		return one(b.answer())
+	case "first_actions":
+		return one(b.firstActions())
+	case "trend":
+		return one(b.trend())
+	case "period_flow":
+		return one(b.periodFlow())
+	case "targets_short":
+		return one(b.targetsShort())
+	case "by_group":
+		return one(b.byGroup())
+	case "not_checked_short":
+		return one(b.notChecked())
+	case "summary_table":
+		return one(b.summaryTable())
+	case "machines":
+		return one(b.machineTable())
+	case "findings":
+		return b.findings()
+	case "definitions":
+		return one(b.definitions())
+	case "not_evaluated":
+		return one(b.notEvaluated())
+	case "plan_summary":
+		return one(b.planSummary())
+	case "updates":
+		return one(b.updateList())
+	case "config_changes":
+		return one(b.settings())
+	case "no_fix":
+		return one(b.noFix())
+	case "check_again":
+		return one(b.checkAgain())
+	case "comparability":
+		return one(b.comparability())
+	case "ledger":
+		return one(b.ledger())
+	case "new_on_machine", "new_by_content", "reopened", "resolved", "worse_better", "accepted_changes", "retired", "not_comparable":
+		return one(b.changeList(name))
+	case "unchanged":
+		return one(b.unchanged())
+	case "closed_summary":
+		return one(b.closedSummary())
+	case "closed_list":
+		return one(b.closedList())
+	case "closed_not_fixed":
+		return one(b.closedNotFixed())
+	case "reopened_later":
+		return one(b.reopenedLater())
+	case "policy":
+		return one(b.policy())
+	case "matrix":
+		return one(b.matrix())
+	case "overdue":
+		return one(b.overdue())
+	case "due_soon":
+		return one(b.dueSoon())
+	case "aging":
+		return one(b.aging())
+	case "paused":
+		return one(b.paused())
+	case "in_force":
+		return one(b.inForce())
+	case "timeline":
+		return one(b.timeline())
+	case "ending_soon":
+		return one(b.endingSoon())
+	case "ended":
+		return one(b.endedExceptions())
+	case "renewed":
+		return one(b.renewed())
+	case "machines_summary":
+		return one(b.machinesSummary())
+	case "scan_calendar":
+		return one(b.calendar())
+	case "access":
+		return one(b.access())
+	case "access_worse":
+		return one(b.accessWorse())
+	case "platforms":
+		return one(b.platforms())
+	case "content":
+		return one(b.content())
+	case "not_in_inventory":
+		return one(b.strangers())
+	case "files":
+		return one(b.files())
+	case "sums":
+		return one(b.sums())
+	case "scans":
+		return one(b.scans())
+	}
+	return nil
+}
+
+// ListFile is the name of the file that has the whole list of a type.
+func ListFile(t core.ReportType) string {
+	switch t {
+	case core.ReportTechnical, core.ReportEvidence:
+		return "findings.csv"
+	case core.ReportRemediation:
+		return "updates.csv"
+	case core.ReportExecutive:
+		return ""
+	}
+	return string(t) + ".csv"
+}
+
+// take asks for rows of a list and returns how many can be shown.
+func (b *builder) take(n int) int {
+	shown := min(n, b.left)
+	b.left -= shown
+	b.rows += shown
+	b.total += n
+	return shown
+}
+
+// cut says that a list is not complete. It is nil for a whole one.
+func (b *builder) cut(shown, all int) []Block {
+	if shown >= all {
+		return nil
+	}
+	return []Block{Para{Look: Small, Spans: text(attend("Showing "+num(shown)+" of "+num(all)+". "), plain("The full list is in "+ListFile(b.doc.Type)+"."))}}
+}
+
+func say(s string) Block { return Para{Spans: text(plain(s))} }
+
+// ---------- the first section ----------
+
+func (b *builder) about() Section {
+	d := b.doc
+	f := Facts{}
+	add := func(name string, spans ...Span) { f.Items = append(f.Items, Fact{name, spans}) }
+	if x := vis(d.Brand.PreparedFor, 200); x != "" {
+		add("Prepared for", plain(x))
+	}
+	add("State of", plain(b.clock(d.AsOf)))
+	if d.Period != nil {
+		add("Period", plain(b.span()+", "+count(b.periodDays(), "day")))
+	}
+	add("Scope", plain(b.scope()))
+	add("Machines", plain(b.machineSentence()))
+	add("Findings", plain(b.findingSentence()))
+	add("Detections", b.contentSentence()...)
+	add("Not reviewed", plain(b.reviewSentence()))
+	if d.Strict {
+		add("Mode", plain("Strict: every finding has the severity of the vendor, and none was lowered"))
+	}
+	how := "By hand"
+	switch {
+	case d.Made.Plan != "":
+		how = "By the plan " + vis(d.Made.Plan, 100)
+	case d.Made.Trigger == core.TriggerSchedule:
+		how = "By a plan"
+	case d.Made.Trigger == core.TriggerAPI:
+		how = "Through the API"
+	}
+	add("Made", plain(how+". Report "+Number(d.ID)))
+	return Section{Key: core.SectionAbout, Name: "About this report", Blocks: []Block{f}}
+}
+
+func (b *builder) intro(s string) Section {
+	sec := Section{Key: "intro", Name: "Introduction"}
+	for _, p := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			sec.Blocks = append(sec.Blocks, say(vis(p, 0)))
+		}
+	}
+	return sec
+}
+
+// scope says what was selected in the words of the form.
+func (b *builder) scope() string {
+	s := b.doc.Scope
+	var parts []string
+	names := func(what string, list []string) {
+		if len(list) == 0 {
+			return
+		}
+		shown := make([]string, 0, 6)
+		for _, x := range list[:min(len(list), 5)] {
+			shown = append(shown, vis(x, 60))
+		}
+		if n := len(list) - len(shown); n > 0 {
+			shown = append(shown, num(n)+" more")
+		}
+		if len(list) > 1 {
+			what = plural(what)
+		}
+		parts = append(parts, what+" "+list2(shown))
+	}
+	names("machine", s.Machines)
+	names("tag", s.Tags)
+	names("owner", s.Owners)
+	out := "All machines"
+	if len(parts) > 0 {
+		out = strings.Join(parts, " or ")
+		out = upperFirst(out)
+	}
+	if b.doc.Owner != "" {
+		out += ", findings of " + vis(b.doc.Owner, 100)
+	}
+	if len(s.Verdicts) == 0 {
+		out += ", all verdicts"
+	} else {
+		var v []string
+		for _, x := range s.Verdicts {
+			v = append(v, strings.ToLower(core.VerdictLabel(x)))
+		}
+		out += ". Verdict " + strings.Join(v, " or ")
+	}
+	if len(s.Priorities) == 0 {
+		out += ", all priorities"
+	} else {
+		var v []string
+		for _, x := range s.Priorities {
+			v = append(v, strings.ToLower(level(x)))
+		}
+		out += ". Priority " + strings.Join(v, " or ")
+	}
+	if s.KEVOnly {
+		out += ". Known exploited only"
+	}
+	return out
+}
+
+func list2(names []string) string { return list(names) }
+
+func (b *builder) filtered() bool {
+	s := b.doc.Scope
+	return len(s.Verdicts)+len(s.Priorities) > 0 || s.KEVOnly
+}
+
+func (b *builder) machineSentence() string {
+	n := b.doc.Machines
+	if n.InScope == 0 {
+		return "None. No machine matches the scope"
+	}
+	parts := []string{num(n.Checked) + " checked"}
+	if x := n.Failed + n.Late; x > 0 {
+		parts = append(parts, num(x)+" checked earlier and not now")
+	}
+	if n.Never > 0 {
+		parts = append(parts, num(n.Never)+" never checked")
+	}
+	if n.Off > 0 {
+		parts = append(parts, num(n.Off)+" switched off")
+	}
+	out := num(n.InScope) + " selected. " + strings.Join(parts, ", ")
+	if n.NotChecked() == 0 {
+		return out
+	}
+	switch b.doc.Type {
+	case core.ReportExecutive:
+		if slices.Contains(b.doc.Sections, "not_checked_short") {
+			out += ". See Not checked"
+		}
+	case core.ReportTechnical:
+		out += ". Each one says so under its name"
+	case core.ReportCoverage:
+		out += ". See Access of each machine"
+	case core.ReportEvidence:
+		out += ". See machines.csv"
+	default:
+		out += ". The report Coverage lists them"
+	}
+	return out
+}
+
+func (b *builder) findingSentence() string {
+	n := b.doc.Findings
+	if b.doc.Type == core.ReportEvidence && b.doc.Evidence != nil {
+		e := b.doc.Evidence
+		return count(e.Findings, "finding") + " open at any time in the period, " + num(e.Closed) + " of them closed with a fix"
+	}
+	parts := []string{num(n.Open) + " open"}
+	if n.Accepted > 0 {
+		parts = append(parts, num(n.Accepted)+" with an accepted risk")
+	}
+	if n.FalseAlarms > 0 {
+		parts = append(parts, num(n.FalseAlarms)+" called a false alarm")
+	}
+	out := strings.Join(parts, ", ")
+	switch {
+	case n.LeftOut > 0:
+		out += ". " + num(n.LeftOut) + " open " + is(n.LeftOut, "one is", "ones are") + " left out by the filters"
+	case b.filtered():
+		out += ". The filters leave none out"
+	default:
+		out += ". None left out by a filter"
+	}
+	return out
+}
+
+func (b *builder) contentSentence() []Span {
+	c := b.doc.Content
+	if !c.Known {
+		return text(attend("No detection content was loaded when this report was made"))
+	}
+	out := "Content " + num64(c.Version)
+	if !c.GeneratedAt.IsZero() {
+		out += " of " + b.longDay(c.GeneratedAt) + ", " + b.age(c.GeneratedAt)
+	}
+	spans := text(plain(out))
+	if c.Stale {
+		spans = append(spans, attend(", out of date"))
+	}
+	skipped := "none skipped"
+	if c.Skipped > 0 {
+		skipped = num(c.Skipped) + " skipped"
+	}
+	return append(spans, plain(". "+count(c.Loaded, "detection")+" loaded, "+skipped))
+}
+
+func num64(n int64) string { return fmt.Sprint(n) }
+
+func (b *builder) age(t time.Time) string {
+	h := int(b.doc.AsOf.Sub(t) / time.Hour)
+	switch {
+	case h < 1:
+		return "less than an hour old"
+	case h < 48:
+		return count(h, "hour") + " old"
+	}
+	return count(h/24, "day") + " old"
+}
+
+func (b *builder) reviewSentence() string {
+	n := b.doc.Findings
+	own := n.Open - n.FromFeed
+	var out string
+	switch {
+	case n.Open == 0:
+		return "No open finding rests on a detection that nobody reviewed"
+	case own == 0:
+	case n.NotReviewed == 0:
+		out = "Every one of the " + count(own, "finding") + " from a detection of its own rests on a reviewed one"
+		if own == 1 {
+			out = "The finding from a detection of its own rests on a reviewed one"
+		}
+	default:
+		out = num(n.NotReviewed) + " of " + count(own, "finding") + " " + is(n.NotReviewed, "rests", "rest") + " on detections that no person reviewed"
+	}
+	if n.FromFeed > 0 {
+		if out != "" {
+			out += ". "
+		}
+		out += num(n.FromFeed) + " " + is(n.FromFeed, "rests", "rest") + " on version data alone"
+		if len(n.BatchReviews) > 0 {
+			var names []string
+			for _, x := range n.BatchReviews[:min(len(n.BatchReviews), 3)] {
+				names = append(names, vis(x, 60))
+			}
+			out += ", batch review by " + list(names)
+		}
+	}
+	return out
+}
+
+// ---------- the last section ----------
+
+func (b *builder) limits() Section {
+	c := b.doc.Content
+	first := "It covers the machines named above, at the times named above. "
+	if c.Known {
+		first = "It covers the machines named above, at the times named above, with the detections of content version " + num64(c.Version) + ". That content holds " + count(c.Loaded, "detection") + ". "
+	}
+	p := func(spans ...Span) Block { return Para{Look: Limit, Spans: spans} }
+	return Section{Key: core.SectionLimits, Name: "What this report cannot tell", Blocks: []Block{
+		p(plain(first), strong("A flaw without a detection is not found"), plain(", and this report does not say so for each flaw.")),
+		p(strong("A machine that was not checked is not a machine without findings."), plain(fmt.Sprintf(" A machine counts as checked when its last scan worked and is at most %d days old.", frozen.CheckedDays))),
+		p(plain("\u201cFirst seen\u201d is when " + brand.Name + " first saw a finding, not when the flaw appeared. \u201cClosed\u201d is when a later scan no longer found it, not when the update was installed.")),
+		p(plain("This report is not a certificate, not an attestation and not a statement of compliance with any standard.")),
+	}}
+}
+
+// ---------- the answer ----------
+
+func (b *builder) answer() Section {
+	var s Section
+	switch b.doc.Type {
+	case core.ReportExecutive:
+		s.Blocks = b.executiveAnswer()
+	case core.ReportChanges:
+		s.Blocks = b.changesAnswer()
+	case core.ReportClosed:
+		s.Blocks = b.closedAnswer()
+	case core.ReportTargets:
+		s.Blocks = b.targetsAnswer()
+	case core.ReportAccepted:
+		s.Blocks = b.acceptedAnswer()
+	case core.ReportCoverage:
+		s.Blocks = b.coverageAnswer()
+	}
+	return s
+}
+
+func answer(one string, lead ...string) []Block {
+	out := []Block{Answer{one}}
+	if l := strings.TrimSpace(strings.Join(slices.DeleteFunc(lead, func(s string) bool { return s == "" }), " ")); l != "" {
+		out = append(out, Para{Look: Lead, Spans: text(plain(l))})
+	}
+	return out
+}
+
+// notCheckedTail is the sentence that no answer may leave out.
+func (b *builder) notCheckedTail() string {
+	n := b.doc.Machines.NotChecked()
+	if n == 0 {
+		return ""
+	}
+	return count(n, "machine") + " " + is(n, "was", "were") + " not checked, so the real number may be higher."
+}
+
+// executiveAnswer makes one sentence from fixed rules. The order matters:
+// what makes every other number doubtful comes first, and a good answer needs
+// that every machine was checked.
+func (b *builder) executiveAnswer() []Block {
+	m, f := b.doc.Machines, b.doc.Findings
+	exposedOn := "on " + num(f.ExposedOn) + " of " + count(m.InScope, "machine")
+	exposed := count(f.Exposed, "finding") + " " + is(f.Exposed, "is", "are") + " exposed " + exposedOn + "."
+	kev := ""
+	switch {
+	case f.Exposed == 0:
+	case f.ExposedKEV == 0:
+		kev = "None of them is known to be used by attackers."
+		if f.Exposed == 1 {
+			kev = "It is not known to be used by attackers."
+		}
+	case f.Exposed == 1:
+		kev = "Attackers are known to use it."
+	default:
+		kev = "Attackers are known to use " + num(f.ExposedKEV) + " of them."
+	}
+	version := ""
+	if f.ByVersion > 0 {
+		version = count(f.ByVersion, "finding") + " more " + is(f.ByVersion, "is", "are") + " exposed by version alone: no setting was looked at."
+	}
+	filter := ""
+	if b.filtered() {
+		filter = "This counts only what the filters of the report let through."
+	}
+	var out []Block
+	switch {
+	case m.InScope == 0:
+		return answer("No machine is in the scope of this report.", "So it says nothing about any machine. Choose other machines, tags or owners.")
+	case m.Checked == 0:
+		earlier := "Nothing is known about them."
+		if f.Open > 0 {
+			earlier = count(f.Open, "finding") + " of earlier scans " + is(f.Open, "is", "are") + " still open, " + num(f.Exposed) + " of them exposed."
+		}
+		out = answer("No machine was checked.", "This report cannot say what is exposed now.", earlier)
+	case b.doc.Content.Stale || !b.doc.Content.Known:
+		out = answer("The detections are out of date, so this answer is not complete.", "By what they know, "+lowerFirst(exposed), kev, version, b.notCheckedTail(), filter)
+	case f.Exposed > 0:
+		out = answer(exposed, kev, version, b.notCheckedTail(), filter)
+	case f.Open > 0:
+		unknown := b.verdictTotal(model.VerdictAffectedExposureUnknown) + b.verdictTotal(model.VerdictVersionUnknown)
+		u := ""
+		if unknown > 0 {
+			u = "For " + num(unknown) + " it is not known whether they are, because a value or the vendor data is missing."
+		}
+		out = answer(count(f.Open, "finding")+" "+is(f.Open, "is", "are")+" open, and none is known to be exposed.", version, u, b.notCheckedTail(), filter)
+	case m.NotChecked() > 0:
+		out = answer("No open findings on the "+count(m.Checked, "machine")+" that "+is(m.Checked, "was", "were")+" checked.", "Nothing is known about "+is(m.NotChecked(), "1 other machine", num(m.NotChecked())+" others")+", because no scan of "+is(m.NotChecked(), "it", "them")+" worked lately.", filter)
+	default:
+		out = answer("No open findings in what was checked.", "All "+count(m.Enabled(), "machine")+" were checked with "+count(b.doc.Content.Loaded, "detection")+".", filter)
+		if m.Enabled() == 1 {
+			out = answer("No open findings in what was checked.", "The machine was checked with "+count(b.doc.Content.Loaded, "detection")+".", filter)
+		}
+	}
+	late := "exposed and past the due date"
+	lateN := num(f.OverdueExp)
+	if t := b.doc.Targets; t != nil && len(t.Policies) == 0 && f.OverdueExp == 0 && t.Cases == 0 {
+		late, lateN = "no due dates are set", "None"
+	}
+	return append(out, Figures{
+		{num(f.Exposed), "exposed " + is(f.Exposed, "finding", "findings") + " on " + count(f.ExposedOn, "machine")},
+		{num(f.ExposedKEV), "of them known exploited"},
+		{lateN, late},
+		{num(m.NotChecked()), "of " + count(m.Enabled(), "machine") + " not checked"},
+	})
+}
+
+func upperFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
+}
+
+func lowerFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToLower(r)) + s[n:]
+}
+
+func (b *builder) verdictTotal(v model.Verdict) int {
+	for _, x := range b.doc.Findings.ByVerdict {
+		if x.Verdict == v {
+			return x.Total
+		}
+	}
+	return 0
+}
+
+// Summary returns the first section as names and values, for the sheet of a
+// workbook that says what the lists are about.
+func Summary(p *Page) [][2]string {
+	out := [][2]string{{"Report", p.Title}, {"Kind", p.Subtitle}}
+	if p.Brand.Name != "" {
+		out = append(out, [2]string{"From", p.Brand.Name})
+	}
+	for _, s := range p.Sections {
+		for _, b := range s.Blocks {
+			if f, ok := b.(Facts); ok && s.Key == core.SectionAbout {
+				for _, x := range f.Items {
+					out = append(out, [2]string{x.Name, PlainText(x.Text)})
+				}
+			}
+			if x, ok := b.(Para); ok && s.Key == core.SectionLimits {
+				out = append(out, [2]string{s.Name, PlainText(x.Spans)})
+			}
+		}
+	}
+	return append(out, [2]string{"Handling", p.Handling})
+}
+
+// PlainText is the text of spans without their looks.
+func PlainText(spans []Span) string {
+	var b strings.Builder
+	for _, s := range spans {
+		b.WriteString(s.Text)
+	}
+	return b.String()
+}

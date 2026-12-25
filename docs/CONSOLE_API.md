@@ -8,21 +8,35 @@ The code comments of `internal/console/core` have the rules of every method. `go
 
 Built and tested: `internal/brand`, `internal/console` (configuration, start, run, orderly end, certificate, `init`, `check-config`, `backup`, `health`), `internal/console/store` (all tables and queries), `internal/console/core` (types, interfaces, roles, errors, and the rules that need nothing but data: finding life cycle, spans, access, exceptions, target dates, fixes, filters) and `internal/console/web` (route table, checks, rendering, static files). The scanner has the hooks of section 9.1.
 
-Of the pages these are built: the frame, the overview, findings (list, selection, one finding, closed ones, saved filters, export), fixes, exceptions, search, detections, the review workspace, machines (list, one machine with its parts, "Add a machine", import), access and host keys, SSH keys, discovery, scans, schedules, reports (list, form with preview, one report, planned ones, templates, brands), the settings (users, tokens, content, due dates, notifications, audit log), the account, first start and sign-in, the error pages, and the JSON API of all of them. They run with sample data (section 6.6). With the real services they show what those services answer.
+Also built and tested: `internal/console/vault`, `internal/console/auth`, and in `core` the dialer and the services for SSH keys, host keys, machines and the audit log, with the subcommands `reset-password` and `rotate-master-key`.
 
-Not built: every service. A route without a handler answers `not_implemented`. The log line "this build is not complete" names what is missing.
+Also built and tested: `internal/console/engine` (queue, runner, content, schedules, retention) and in `core` the services for scans, findings and fixes, exceptions, due dates, saved filters, the overview with trend and search, and the review workspace. Section 10.2 has what they decide.
+
+Also built and tested: `internal/console/report`, `internal/console/notify` and `internal/console/discover`. Section 10.3 has what they decide.
+
+Also built and tested: every page of `web` with its templates, styles, script and forms, and the JSON API with `docs/openapi.yaml`. The tests of the pages run with sample data (section 6.6). `TestEveryRoute` in `internal/console` calls every route with real services, and `lab/console_e2e` does the same with the real binary and machines in containers.
+
+**Not filled: methods that the pages need and the services do not have yet.** Section 3.2 has the list. A page that needs one of them says "not built yet" with status 501. `TestNoMethodIsLeftUnimplemented` in `internal/console` holds the list: it fails when a method is missing that is not on it, and when one on it is there. The configuration can switch three parts off, which then answer `not_implemented` too: discovery, notifications and the review workspace.
 
 ## 2. Packages
 
 ```
 internal/tools/consolestubs   writes core/unimplemented.go and section 4 of this file
 internal/brand                name and versions. Imports internal/model
-internal/console/core         types, interfaces, rules. Imports internal/model and the standard library only
+internal/qr                   QR codes for one-time codes, made in the process. Standard library only
+internal/console/core         types, interfaces, rules, and the services that need nothing but the store and other interfaces.
+                              Imports internal/model, the standard library and golang.org/x/crypto/ssh (format of keys)
 internal/console/store        implements core.Store. Imports core
 internal/console/vault        implements core.Vault. Imports core
-internal/console/auth         implements Setup, Auth, Users, Tokens. Imports core
-internal/console/engine       Engine, Dialer, Content, Schedules. Imports core, internal/scan, collect, content, probe
-internal/console/report       Reports. Imports core
+internal/console/auth         implements Setup, Auth, Users, Tokens. Imports core and internal/qr
+internal/console/engine       Engine, Content, Schedules, Keeper. Imports core, internal/scan, collect, content, eval, probe, vercmp
+internal/console/report       Reports: collects the data, stores the frozen document, makes every format from it. Imports core
+  report/frozen               the frozen document and its types
+  report/metrics              time to fix, percentiles
+  report/page                 the sections of a report as blocks, the same for HTML and PDF
+  report/htmlout, pdfout      the two writers. pdfout is the only package that imports folio
+  report/lists                the tables for CSV, XLSX and the evidence pack
+  report/fonts                fonts with their licences
 internal/console/discover     Discoveries. Imports core
 internal/console/notify       Notifier, Destinations. Imports core
 internal/console/web          router, pages, JSON API. Imports core
@@ -40,14 +54,16 @@ Types that cross a package border live in `core`, one file per area. Each area f
 | Interface | Implemented in | Notes |
 | --- | --- | --- |
 | `Store`, `Reader`, `Tx` | `store` | Built. No other package writes SQL |
-| `Vault` | `vault` | Master key file format: section 9.2 |
-| `Setup`, `Auth`, `Users`, `Tokens` | `auth` | |
-| `Credentials`, `HostKeys`, `Audit` | `core` | `Credentials.Use` and `HostKeys.Verify` are for the engine |
-| `Machines`, `Scans`, `Findings`, `Exceptions`, `Targets`, `SavedFilters`, `Reviews`, `Dashboard` | `core` | They write the queue into the store and call `Engine.Wake` |
-| `Dialer` (twice: for machines and for notices), `Engine`, `Content`, `Schedules` | `engine` | Next to it the workers: queue, scheduler, content pull, retention, `Exceptions.Sweep` |
-| `Reports` | `report` | Worker: makes queued and planned reports |
-| `Discoveries` | `discover` | Worker: runs queued discoveries |
-| `Notifier`, `Destinations` | `notify` | Worker: sends deliveries |
+| `Vault` | `vault` | Built. `vault.Open` refuses a master key that is not the one of the database. Formats: section 9.2 |
+| `Setup`, `Auth`, `Users`, `Tokens` | `auth` | Built. `auth.New` makes all four |
+| `Credentials`, `HostKeys`, `Audit`, `Machines` | `core` | Built. `Credentials.Use` and `HostKeys.Verify` are for the engine. `HostKeyWorker` fetches the host keys of imported machines. `NewAccountSetup` makes the commands for a machine |
+| `Scans`, `Findings`, `Exceptions`, `Targets`, `SavedFilters`, `Reviews`, `Dashboard` | `core` | Built. Everything that starts a scan goes through `QueueScan`, which writes the queue into the store, and calls `Engine.Wake` after the transaction. `Reviews` gets lint, tests and evaluation as functions, because `core` does not import the scan engine |
+| `Dialer` (twice: for machines and for notices) | `core` | `NewDialer(NetworkPolicy{...})` in `network.go`. The rule is `NetworkPolicy.Check`. `Addresses` resolves a name and returns what may be dialled |
+| `Engine`, `Content`, `Schedules` | `engine` | Built: `New`, `NewContent`, `NewSchedules`. All three are workers too, and `NewKeeper` makes the one for retention and `Exceptions.Sweep` |
+| `ActiveContent` | `engine` | `Content` implements it: the active version of a detection without running its tests |
+| `Reports` | `report` | Built: `report.New`. Worker: makes queued and planned reports, deletes old ones |
+| `Discoveries` | `discover` | Built: `discover.New`. Worker: runs queued discoveries, one at a time |
+| `Notifier`, `Destinations` | `notify` | Built: `notify.New` makes both. Worker: sends deliveries |
 | `Worker` | every package with a loop | Added to `parts.workers` in `wire.go` |
 | Pages and JSON API | `web` | Section 6 |
 
@@ -191,7 +207,7 @@ type Auth interface {
 	LoginCode(ctx context.Context, p Principal, code string, c Client) (SignIn, error)
 	Logout(ctx context.Context, p Principal) error
 	SignOutEverywhere(ctx context.Context, p Principal) error
-	Account(ctx context.Context, p Principal) (User, error)
+	Account(ctx context.Context, p Principal) (Account, error)
 	Sessions(ctx context.Context, p Principal) ([]SessionInfo, error)
 	EndSession(ctx context.Context, p Principal, id string) error
 	Session(ctx context.Context, value string, c Client, extend bool) (Principal, error)
@@ -232,7 +248,7 @@ type TokenReader interface {
 
 type TokenWriter interface {
 	InsertAPIToken(ctx context.Context, t APIToken, hash [32]byte) error
-	TouchAPIToken(ctx context.Context, id string, at time.Time) error
+	TouchAPIToken(ctx context.Context, id string, at time.Time, from string) error
 	RevokeAPIToken(ctx context.Context, id string, at time.Time) error
 }
 ```
@@ -248,6 +264,15 @@ type Content interface {
 	Counts(ctx context.Context, p Principal, f DetectionFilter) (DetectionCounts, error)
 	Coverage(ctx context.Context, p Principal) (Coverage, error)
 	Detection(ctx context.Context, p Principal, id string) (DetectionDetail, error)
+}
+
+type ContentReader interface {
+	ContentVersions(ctx context.Context, page Page) (List[ContentVersion], error)
+}
+
+type ContentWriter interface {
+	AddContentVersion(ctx context.Context, v ContentVersion) error
+	CountContentEffect(ctx context.Context, version int64, opened, retired int) error
 }
 ```
 
@@ -326,6 +351,7 @@ type DiscoveryWriter interface {
 type Engine interface {
 	Wake()
 	CancelScan(scanID string)
+	Phases(ctx context.Context, scanID string) (map[int]ScanPhase, error)
 	FetchHostKey(ctx context.Context, m Machine) (HostKey, error)
 	CheckAccess(ctx context.Context, m Machine) (AccessResult, error)
 	CollectFacts(ctx context.Context, m Machine, det *model.Detection) (*model.Facts, error)
@@ -339,6 +365,10 @@ type Dialer interface {
 type Worker interface {
 	Name() string
 	Run(ctx context.Context) error
+}
+
+type Preparer interface {
+	Prepare(ctx context.Context) error
 }
 ```
 
@@ -399,6 +429,7 @@ type Findings interface {
 	List(ctx context.Context, p Principal, f FindingFilter, sort FindingSort, order Order, page Page) (List[Finding], error)
 	ByDetection(ctx context.Context, p Principal, f FindingFilter, page Page) (List[DetectionGroup], error)
 	ByMachine(ctx context.Context, p Principal, f FindingFilter, page Page) (List[MachineGroup], error)
+	First(ctx context.Context, p Principal, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
 	Fix(ctx context.Context, p Principal, key string) (FixGroup, error)
 	WithoutUpdate(ctx context.Context, p Principal, f FindingFilter) (WithoutUpdate, error)
@@ -424,11 +455,14 @@ type FindingReader interface {
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
 	FindingsWithoutUpdate(ctx context.Context, f FindingFilter, limit int) ([]UnfixedPart, int, error)
+	FirstFindings(ctx context.Context, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)
 	TotalFindings(ctx context.Context, f FindingFilter, limit int) (FindingTotal, error)
 	FindingNeighbours(ctx context.Context, id string, f FindingFilter, sort FindingSort, order Order) (Neighbours, error)
 	SelectionMachines(ctx context.Context, sel FindingSelection) ([]MachineRef, error)
 	PreviewSelection(ctx context.Context, sel FindingSelection) (SelectionPreview, error)
+	SelectedFindings(ctx context.Context, sel FindingSelection) ([]string, error)
+	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)
 	FindingEvents(ctx context.Context, findingID string, page Page) (List[FindingEvent], error)
@@ -484,6 +518,8 @@ type Machines interface {
 	Create(ctx context.Context, p Principal, in NewMachine) (Machine, error)
 	Update(ctx context.Context, p Principal, id string, in MachineChange) (Machine, error)
 	Mounts(ctx context.Context, p Principal) ([]string, error)
+	Health(ctx context.Context, p Principal) (MachineHealth, error)
+	Preview(ctx context.Context, p Principal, sel MachineSelection) (MachinePreview, error)
 	Delete(ctx context.Context, p Principal, sel MachineSelection, reason string) (int, error)
 	ChangeMany(ctx context.Context, p Principal, sel MachineSelection, change MachineBulkChange) (int, error)
 	PreviewImport(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (ImportPreview, error)
@@ -504,6 +540,7 @@ type MachineReader interface {
 	SelectedMachines(ctx context.Context, sel MachineSelection) ([]Machine, error)
 	MachineTags(ctx context.Context) ([]TagCount, error)
 	MachineHealth(ctx context.Context) (MachineHealth, error)
+	MachineMarks(ctx context.Context) ([]MachineMark, error)
 	AccessResult(ctx context.Context, machineID string) (AccessResult, error)
 }
 
@@ -540,6 +577,7 @@ type DestinationReader interface {
 	Destinations(ctx context.Context, page Page) (List[Destination], error)
 	DestinationSecret(ctx context.Context, id string) (Sealed, error)
 	SubscribedDestinations(ctx context.Context, kind NoticeKind) ([]Destination, error)
+	Delivery(ctx context.Context, id string) (Delivery, error)
 	Deliveries(ctx context.Context, destinationID string, page Page) (List[Delivery], error)
 	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]Delivery, error)
 }
@@ -582,7 +620,7 @@ type Reports interface {
 	SavePlan(ctx context.Context, p Principal, in ReportPlan) (ReportPlan, error)
 	RunPlan(ctx context.Context, p Principal, id string) ([]Report, error)
 	DeletePlan(ctx context.Context, p Principal, id string) error
-	Destinations(ctx context.Context, p Principal) ([]PlanDestination, error)
+	Destinations(ctx context.Context, p Principal) ([]DestinationRef, error)
 	Settings(ctx context.Context, p Principal) (ReportSettings, error)
 	SaveSettings(ctx context.Context, p Principal, in ReportSettings) error
 }
@@ -640,6 +678,7 @@ type Reviews interface {
 
 type ReviewReader interface {
 	Reviews(ctx context.Context, detectionID string, page Page) (List[Review], error)
+	ApprovedFiles(ctx context.Context) (map[string][]string, error)
 }
 
 type ReviewWriter interface {
@@ -670,6 +709,9 @@ type ScanReader interface {
 	Scans(ctx context.Context, f ScanFilter, page Page) (List[Scan], error)
 	ScanTargets(ctx context.Context, scanID string, states []TargetState, page Page) (List[ScanTarget], error)
 	CountScanTargets(ctx context.Context, scanID string) (map[TargetState]int, error)
+	ScanMarks(ctx context.Context, scanID string) (string, error)
+	ScanChanges(ctx context.Context, scanID string, kinds []EventKind, page Page) (ScanChanges, error)
+	ScansToClose(ctx context.Context, limit int) ([]Scan, error)
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
 	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
@@ -679,12 +721,13 @@ type ScanWriter interface {
 	InsertScan(ctx context.Context, s Scan, targets []ScanTarget) error
 	UpdateScan(ctx context.Context, s Scan) error
 	ClaimScanTarget(ctx context.Context, at time.Time) (t ScanTarget, ok bool, err error)
+	CloseScan(ctx context.Context, scanID string) error
 	UpdateScanTarget(ctx context.Context, t ScanTarget) error
 	CancelQueuedTargets(ctx context.Context, scanID string, at time.Time) (int, error)
 	SkipLateTargets(ctx context.Context, now time.Time) (map[string]int, error)
 	SaveDetectionSet(ctx context.Context, set DetectionSet) (string, error)
 	InterruptScans(ctx context.Context, at time.Time) (int, error)
-	SaveScanReport(ctx context.Context, scanID string, report []byte) error
+	SaveScanReport(ctx context.Context, scanID string, packed []byte) error
 	DeleteScanReports(ctx context.Context, before time.Time) (int, error)
 }
 ```
@@ -753,6 +796,30 @@ type Store interface {
 }
 ```
 
+`svc_dashboard.go`:
+
+```go
+type WaitingReviews interface {
+	Waiting(ctx context.Context, p Principal) (on bool, n int, err error)
+}
+```
+
+`svc_findings.go`:
+
+```go
+type ActiveContent interface {
+	ActiveDetection(id string) *model.Detection
+}
+```
+
+`svc_machines.go`:
+
+```go
+type Addresses interface {
+	Addresses(ctx context.Context, host string) ([]netip.Addr, error)
+}
+```
+
 `table.go`:
 
 ```go
@@ -775,6 +842,7 @@ type Targets interface {
 type TargetReader interface {
 	TargetPolicy(ctx context.Context) (TargetPolicy, error)
 	TargetPolicies(ctx context.Context, page Page) (List[TargetPolicy], error)
+	PreviewTargetPolicy(ctx context.Context, p TargetPolicy) (TargetPreview, error)
 }
 
 type TargetWriter interface {
@@ -857,15 +925,17 @@ type SecretWriter interface {
 
 A worker that returns or panics before the end stops the console with an error. A part that is silently missing is worse than a restart. A worker contains the panics of single jobs itself.
 
+A worker that implements `core.Preparer` is prepared before the web server takes a request and before any worker runs. The engine marks there what was left over by the process before. If it did so later, it would interrupt a scan that somebody has just started.
+
 `HostKeys` needs the engine (`FetchHostKey`), and the engine needs `HostKeys` (`Verify`). Build the core service first and give it the engine with a setter, in `wire.go` and nowhere else.
 
 | Package | Gets from the configuration |
 | --- | --- |
 | `vault` | `MasterKeyFile` |
-| `auth` | `Auth.IdleLimit`, `Auth.AbsoluteLimit`, `Auth.RequireTOTP` |
-| `engine` | `Content`, `Scan`, `Network.Allowed`, `Network.Denied`, `Network.Notification` (for the second dialer), `Retention.ScanReports`, `Retention.Audit` |
+| `auth` | `Auth.IdleLimit`, `Auth.AbsoluteLimit`, `Auth.RequireTOTP`, and the host of `Server.PublicURL` as the name in an authenticator app |
+| `engine` | `Content`, `Scan`, the paths of `Mounts`, `Retention.ScanReports`, `Retention.Audit` |
 | `core` services | `Mounts` (Machines), `ReviewDir` (Reviews) |
-| `report` | `Retention.Reports`, `Server.PublicURL` for links |
+| `report` | `Retention.Reports`. Notices carry a path, and `notify` puts `Server.PublicURL` in front |
 | `discover` | `Network.Discovery` |
 | `notify` | `Server.PublicURL` for links, and whether `Network.Notification` is empty: then every destination says that notifications are off |
 
@@ -877,15 +947,16 @@ The steps are in the package comment of `internal/console/web`: observe, securit
 
 ### 6.2 Adding a page
 
-The routes exist. Each area has a file `routes_<area>.go` with its lines of the table and no handler yet. To build a page:
+For a new page:
 
 1. Write the handler in `pages_<area>.go`: `func (s *Server) machineList(w http.ResponseWriter, r *Request) error`.
 2. Set `Handler: s.machineList` in the line of the table.
 3. Write `templates/pages/<name>.html`. It defines `{{define "content"}}` and begins with `{{template "flash" .Flash}}`. The markup and the words are those of the page in `design/`. The components are partials (section 6.5).
 4. End with `s.Render(w, r, http.StatusOK, "<name>", "Title", data)`, or after a change with `s.Done(w, r, "/machines/"+m.ID, Flash{Lead: "The machine is stored."})`.
 5. Add its addresses to `samplePages()` in `pages_test.go`, its states to `lab/console_ui/pages.js`, and a test for each form (section 6.6).
+6. Call the route in `TestEveryRoute` in `internal/console`. It fails for a route that no test calls.
 
-The findings pages are the pattern: `pages_findings.go` for a list, `pages_finding.go` for one thing with a form beside it, `pages_selection.go` for a question before many things change, `pages_exception.go` for a form with several sections, `api_findings.go` for the JSON API.
+The findings pages are the pattern: `pages_findings.go` for a list, `pages_finding.go` for one thing with a form beside it, `pages_selection.go` for a question before many things change, `pages_exception.go` for a form with several sections, `api.go` for the JSON API.
 
 The login page must handle `unauthenticated` from `Auth.Login` itself, because the general handling of that code is a redirect to `/login`.
 
@@ -914,7 +985,7 @@ The function that renders the page says what its fields are called with `form.Na
 
 **A page of the navigation.** The entries follow from the route table: an entry is there when its page may be opened by the role. The entry of a page follows from its address, the longest one wins. Data with a method `Place() string` names another one, and `elsewhere` in `render.go` has the pages that stand under another entry.
 
-API handlers live in `api_<area>.go` and use `ReadJSON` and `WriteJSON`. `Request` has `Principal`, `Client`, `Now`, `ID`, `Page()`, `PathID()`, `PathFix()` for `{key}` and `PathFormat()` for `{format}`.
+API handlers live in `api.go`. They return what they send, and `s.answer` writes it. The line of the table has a `Doc` with a summary, the parameters and the Go types of body and answer: `docs/openapi.yaml` is made from it with `go test ./internal/console/web -run TestOpenAPI -update`. `Request` has `Principal`, `Client`, `Now`, `ID`, `Page()`, `PathID()`, `PathFix()` for `{key}` and `PathFormat()` for `{format}`.
 
 **Filters.** The query of a list is `core.ParseFindingFilter(q, core.PageParameters()...)` or `core.ParseMachineFilter`, and a link to a list is made with the matching `Encode` function. Saved filters, reports, the API and "select all that match" use the same text. An unknown name or value is an error of code `invalid`: a mistyped filter must not show everything.
 
@@ -928,9 +999,11 @@ The form of a filter is `FilterForm` with the partial `filters`. It is sent with
 
 **Bulk actions.** The form around a list has `data-select` and posts to `/findings/selection`: `finding` with the ids that were ticked, `group` with the keys of closed groups (`detection:ID`, `machine:ID`, `fix:KEY`), `list` with the query of the list and `do` with the action. `chosenFindings` makes a selection of it. The API takes `ids` or `filter`. All of it becomes a `core.FindingSelection` (at most `core.MaxSelection` ids) or `core.MachineSelection`. "Select all that match" is a link to `GET /findings/selection?<query>`. `POST /findings/selection` and `POST /machines/selection` render the page that names number and effect (`Findings.Preview`) and change nothing. An exception for a selection is offered only when `SelectionPreview.Detections` is 1 (decision U2).
 
+**A page never hides its filter.** `/findings` without a state shows open findings, and the data of the page then says `state=open`, so every link, export and "select all that match" of the page means the same rows. A saved filter of that page gets the state too. The API has no such rule: a list without a state has every state.
+
 A new or changed route also changes `testdata/routes.txt`: `go test ./internal/console/web -run TestRouteTable -update`. That file is the place to review who may do what. `TestAuthorizationMatrix` then checks the behaviour of every line with every role, without a session, with an expired one and with tokens. `TestRolesOfSection5` holds the table against the sentences of the contract, so a new area needs a line there too. A route that needs no session must also be added to `openRoutes`.
 
-`NotBuilt()` lists the routes that still have no handler.
+`NotBuilt()` lists routes without a handler and pages without a template.
 
 ### 6.3 Rules for templates, scripts and styles
 
@@ -1153,6 +1226,31 @@ What to know about these numbers:
 
 Other work, in processor time, measured before the last changes to the indexes: a new target policy for 50,000 open findings 0.9 s, a new owner for 5,000 findings 1.4 s and for 45,000 findings 13 s, deleting a machine 0.2 s, computing all spans again 45 s. With the race detector the driver, which is C translated to Go, is about 30 times slower.
 
+### 7.2 Whole pages
+
+The table above has the queries. `TestTimesOfThePages` measures the handlers of the pages with everything in front of them, on the same database:
+
+```
+PROVASET_PAGE_TIMING=/path/to/keep.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
+```
+
+Its limit of 300 ms is on processor time, which other programs change less than the time on the clock. Results of 25 December 2026, one user, while other programs kept a load of about 18 on the 4 cores, in milliseconds:
+
+| Page | Processor | 50% | 95% |
+| --- | --- | --- | --- |
+| overview | 120 | 160 | 300 |
+| findings, grouped by detection with their rows | 105 | 98 | 251 |
+| search for "CVE-2024" | 86 | 100 | 152 |
+| machines, 200 on a page | 74 | 75 | 127 |
+| one fix with its machines | 62 | 65 | 102 |
+| findings, grouped by machine | 53 | 54 | 83 |
+| fixes | 30 | 40 | 56 |
+| one finding, opened from a list | 17 | 16 | 57 |
+
+The other pages need less. Ten users at once were not measured for whole pages, only for the queries (section 7.1). A template adds its own time.
+
+**A page never asks the store once for each of its rows.** The first version of the overview needed 413 ms, the one of a fix 259 ms, because they did. `Findings.First` returns the first findings of many groups with one query, and `Machines.Strip` the marks of all machines.
+
 ## 8. The rules that need nothing but data
 
 They are pure functions in `core`, so a test can go through every case, and the store and the reports use the same ones.
@@ -1210,6 +1308,8 @@ err = tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, Error: result.Error, OS: 
 | `collect.OpenOptions.SSHSigner` | The key from `Credentials.Use`, parsed with `ssh.ParseRawPrivateKey` to a `crypto.Signer` |
 | `collect.OpenOptions.SSHHostKey`, `SSHHostKeyTypes` | `HostKeys.Verify` with the machine id in a closure, and the types from `HostKeysOf`. The error of `scan.Run` is text in the report, so keep the one of `Verify` in the closure to tell `core.ErrorHostKey` from other causes |
 | `collect.OpenOptions.Dial` | `Dialer.DialContext` |
+| `scan.Options.OnStep` | The step of a machine on the page of a running scan |
+| `scan.Unread` | Which of the facts that an access check could not read a scan would ask for too, and which detections have no full answer because of one. An access check asks for every fact that the content knows, a scan only for those that matter on the machine. Without the difference, the first check after a scan would report facts as lost that nobody ever read |
 
 On a web address, a detection whose probe read a version outside the affected range comes back as a `Finding` with verdict `not_affected` and basis `remote_banner`. It resolves the finding with the reason "banner changed". A server that shows no version comes back without a `Finding`: the finding is then marked "not checked in the last scan" and stays open.
 
@@ -1222,22 +1322,25 @@ The engine calls `scan.Run` **once per machine** with one target. Every machine 
 ### 9.2 Formats that two packages share
 
 - **Master key file.** The standard base64 of 32 random bytes with an optional line break at the end. `provaset console init` writes it, `openssl rand -base64 32` makes the same. `console.CheckMasterKeyFile` checks place and mode, the vault checks the contents.
-- **Additional data of a sealed secret.** `SecretRef{Table, Row, Field}`. Use the constructors in `core/vault.go`: `CredentialKeyRef(id)` and so on. The vault may keep a sealed known value in the setting `vault.check` to recognise a wrong master key at start.
+- **Sealed secret.** One byte version, 8 bytes id of the master key, 12 bytes nonce and 48 bytes of the wrapped data key, 12 bytes nonce, then the secret with its tag. The package comment of `internal/console/vault` has the details. The id of a key is a hash of it and may be shown.
+- **Stored private key.** The text as OpenSSH writes it, with the passphrase in a secret of its own. `ssh.ParseRawPrivateKey` reads it, or `ssh.ParseRawPrivateKeyWithPassphrase` when `Use` hands out a passphrase.
+- **Session.** 43 characters of base64 without padding in the cookie, SHA-256 of that text in the store. **API token:** `provaset_` and 52 letters and digits, SHA-256 of the whole text in the store.
+- **Additional data of a sealed secret.** `SecretRef{Table, Row, Field}`. Use the constructors in `core/vault.go`: `CredentialKeyRef(id)` and so on. The vault keeps a sealed known value in the setting `vault.check` and recognises a wrong master key at start with it. The setting `auth.name_key` holds the key for the hash of names in failed logins.
 - **Rotation.** `Vault.Rotate` runs `tx.WalkSecrets` in one `Update`. The command takes the lock of the data directory, so it is refused while the console runs.
 - **Cookie.** `web.SetSession` and `web.ClearSession` write it, `Auth.Session` gets its value.
 
 ### 9.3 Rule for addresses
 
-`Dialer.Allowed` implements CONSOLE.md section 5, "Where the console may connect":
+`core.NetworkPolicy.Check` implements CONSOLE.md section 5, "Where the console may connect". `core.NewDialer` makes the `Dialer` that uses it:
 
-1. Unmap an IPv4-mapped address and drop the zone. An address in `64:ff9b::/96` or `2002::/16` carries an IPv4 address: check that one as well.
+1. Unmap an IPv4-mapped address and drop the zone. An address in `64:ff9b::/96`, `64:ff9b:1::/48`, `2002::/16`, `::ffff:0:0:0/96` or `::/96` carries an IPv4 address: check that one as well.
 2. An entry of `denied_networks` that contains the address refuses it.
-3. Special ranges: `0.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, `224.0.0.0/4`, `255.255.255.255/32`, `::/128`, `::1/128`, `fe80::/10`, `ff00::/8`. An address in one of them is allowed only by an entry of `allowed_networks` that contains the address and lies itself inside that range. `0.0.0.0/0` does not open `127.0.0.1`.
+3. Special ranges: `0.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, `224.0.0.0/4`, `255.255.255.255/32`, `::/128`, `::1/128`, `fe80::/10`, `ff00::/8`, and the metadata services of clouds outside of the link-local range: `fd00:ec2::254`, `fd20:ce::254`, `100.100.100.200`, `168.63.129.16`. The first two lie inside `fc00::/7`, which `init` writes into the configuration. An address in one of them is allowed only by an entry of `allowed_networks` that contains the address and lies itself inside that range. `0.0.0.0/0` does not open `127.0.0.1`.
 4. Any other address needs an entry of `allowed_networks` that contains it.
 
 For mail servers and webhooks the same rules hold with `notification_networks` in the place of `allowed_networks`. Neither list opens anything for the other use.
 
-The checked address is the one that is dialled. When a name has several addresses, the refused ones are skipped, and the error names the rule when none is left.
+The checked address is the one that is dialled, and the socket is checked once more right before it connects. When a name has several addresses, the refused ones are skipped, and the error names the rule when none is left.
 
 ## 10. Decisions where the contract is silent
 
@@ -1299,9 +1402,147 @@ Configuration and operation:
 45. **A backup changes no data**, not even the schema, so it can be made with the new program before an upgrade. It therefore leaves no entry in the audit log.
 46. **The master key file must lie outside `data_dir` after links are followed**, and so must the trust directory by its path: the console can write into its data directory and must not be able to add a key that it trusts.
 
+### 10.1 Identity, keys and machines
+
+- **A password hash costs 46 MiB and 2 passes**, more than the minimum of the contract. An unknown name costs the same as a known one, asks the same questions of the store, and gets the same answer. `TestLoginTiming` measures it.
+- **What makes a password too common:** a word of `auth/common.txt` with at most eight signs around it, the name of the user or the product in the same way, fewer than five different characters, a short piece repeated, a row of keys. The list was written for this product. There are no rules about digits and signs.
+- **A one-time password** (decision U14) works for 48 hours and opens nothing but the page for a new password. It ends when the new password is set and not at the first login: a browser that was closed too early would otherwise cost another reset. `ChangePassword` takes an empty current password in the ten minutes after such a login.
+- **The delays of failed logins:** account and address together 1, 2, 4 seconds and so on up to a minute; one address on any account 2, 4, 8 seconds and so on after 20 failures; one account from any address the same after 10. An hour without a failure is forgotten. The last one does not hold for an address from which the user has signed in during the last three months, which the audit log knows. One-time codes slow down to one try in five minutes. An attempt counts from the moment it begins, so attempts at the same time do not get around it. An IPv6 address counts as its /64. The counters are in memory and start again after a restart.
+- **The page for the one-time code** waits 10 minutes. Then the password is asked for again.
+- **The name of a failed login** is stored as HMAC with a key that the vault keeps, and not as a plain hash: a password that somebody typed into the wrong field could be found from a plain hash by trying. A login that fails for a user who exists names the user as the object.
+- **Activity of a session is written at most once a minute.** A session can end up to a minute early and never late.
+- **Requests with a token that expired or was revoked** are in the audit log once an hour for each token.
+- **The secret of one-time codes** belongs to the session that asked for it until it is confirmed. Another session of the same user does not see it.
+- **The last admin:** disabling, demoting and deleting are refused by a count in the same transaction.
+- **Approving first host keys** takes a list and approves all or none. For each key there is a stored comparison that matches, or the person says that they compared it, or gives a reason. A comparison that says "another key" stops the approval until somebody compares again. The other keys that wait for the machine are refused.
+- **Comparing a pasted list:** a line counts for the machine that it names, by name, address, `[address]:port` or the hashed form of known_hosts. A name without a dot also finds the machine whose name begins with it, when only one does. A line that names another machine never makes a match, because that machine could be the one that answers here. A line that names nobody we know counts when only one machine shows its key: images often carry the name of the system they were made on.
+- **A host key that was refused by mistake** can be approved by an admin with a reason, with the method for changed keys.
+- **At most 10 host keys of one machine wait.** Further ones are refused and not stored.
+- **Two accounts on one address are one machine.** The second one is refused, and the message names the first.
+- **An address is stored in one form:** lower case, no dot at the end, IPv4 never as IPv6. Short forms of numbers such as `127.1` are refused, and so are zones and names with letters outside of ASCII. A name that does not resolve yet is accepted, because every connection is checked again.
+- **Account names** have letters, digits and `. _ -` and at most 32 characters. They stand in commands that a person runs as root.
+- **The commands for a machine differ from the ones in `design/`.** There the account owns `authorized_keys`, and root writes and `chown`s that file again when the commands are repeated. Somebody who has the stored key could put a link in its place, break the login, and get any file of the machine when the administrator repeats the commands. Now the home directory belongs to root from the start, and the commands stop when it belongs to somebody else. `useradd` gets `PASS_MAX_DAYS=-1`, because an account whose password runs out cannot log in with a key either. `TestSetupCommands` runs them on Debian 12, Rocky 9 and Alpine.
+- **Deleting takes a selection and a reason**, one transaction for each machine. A bulk change writes 100 machines in one transaction. After an error the number says how many are done.
+- **Changing a key in bulk** leaves out machines that are not reached over SSH.
+
+### 10.2 Scans, content, schedules and the data of the pages
+
+How a scan runs:
+
+- **The store decides, not the memory.** A machine is taken from the queue in one transaction, and its result is stored in one transaction. That second one reads the scan and the machine again: when somebody has cancelled the scan or deleted the machine meanwhile, the result is dropped. `CancelScan` only makes it quick.
+- **The end of a scan is work of its own** (`closeScans`): state, report and notices, all in one transaction. The last machine can end in many ways, and each of them leads there: `ScansToClose` finds every scan that has no waiting or running machine and is not closed. A crash in between loses nothing.
+- **A scan with a machine that failed or was left over by a window is never `completed`**, but `completed_with_errors`. When no machine was checked it is `failed`. When all of its machines were deleted meanwhile it is `cancelled`, with a text that says so.
+- **A scan that cannot start** (no content, or content older than `content.max_content_age`) is `failed` with the reason. Its machines are `cancelled` and nothing about them changes, because none was contacted. An access check runs without content and then reads only the system and its packages.
+- **A result that cannot be stored** is tried again with growing pauses, eight times. After that only the failure is stored, so that one broken result does not keep the machine out of every later scan.
+- **A machine that does not come back** within `scan.machine_timeout` and 15 seconds is left behind and has failed. After a cancel the engine waits two seconds. The place is then free again, so a scanner that hangs can for a short time run next to the allowed number.
+- **The cause of a failure** (`ErrorKind`) comes from what the hooks saw: whether a connection was made, what the host key check said, whether the login went through. Only "this system cannot be read" and "logged in and learned nothing" are told apart by the text of the scanner.
+- **The private key is opened for one signature.** The scanner gets a `crypto.Signer` that calls `Credentials.Use` when the server asks for the signature, which is after the host key was approved. A machine that shows a wrong host key never causes a key to be decrypted.
+- **Host key types:** those of the approved keys are asked for first and the others after them. When only the approved type was asked for, a server that no longer has it would end the connection without showing a key, and nobody would see that it has changed.
+- **When the console itself ended a connection,** the text on the machine is its own sentence, for example the rule that refused an address. The report of the scan keeps the text of the scanner.
+- **Targets are checked once more** right before they are opened: `ssh://`, `http(s)://`, and `rootfs:` for a path that the configuration has now. A row that reached the database in another way opens nothing.
+- **One notice for each kind of event and scan,** never one for each machine. The numbers wait in `ScanTarget.New` and `ScanTarget.Alert`. A machine that stays unreachable is told of once. A finding that an exception covers is not told of.
+- **The report** is kept packed for each machine until the end and written as a stream. With 500 machines and 50,000 findings it has 88 MB. It holds the machines that were checked or failed, also after a cancel. An interrupted scan has none, because its parts were in memory. `Scans.Report` writes to an `io.Writer`.
+- **A list stops after 10 seconds** (decision U14, `query` in `svc_query.go`).
+
+Measured on 25 December 2026 on the build machine, with other programs using all of its cores: 500 machines with 100 findings each, eight at a time and a scanner that takes no time. The first scan took 43 and 67 seconds in two runs, a later one that finds the same 23 and 17. The heap stayed below 30 MB while the first scan ran. `PROVASET_TIMING=1 go test ./internal/console/engine -run TestManyMachines -v` repeats it.
+
+`TestLab` runs the engine with the real scanner against two containers over SSH and follows one of them as it is repaired, brought back, stopped and replaced by a machine with another host key. It needs the images of `lab/fixtures` and is off without them:
+
+```
+PROVASET_CONSOLE_LAB=provaset-lab/ssh-vuln:lab,provaset-lab/ssh-fixed:lab go test ./internal/console/engine -run TestLab -v
+```
+
+Schedules:
+
+- **`Cadence.Next` and `Cadence.Latest`** are in `core`, because reports need them too. When the clocks go forward over a run, it starts at the moment of the change. When its time comes twice, it starts at the first one. "Every hour" follows the hours that pass.
+- **A run that was missed starts once, unless its window is over.** The hours that somebody set count more than the run. It is then left out, the schedule says why (`SkippedAt`, `SkipReason`), and the notice "schedule ended before all machines were done" is sent.
+- **A run by hand** ignores the window, does not move the next run, and is refused while a scan of the schedule is still going.
+- **A schedule and a scan can mean all machines** (`All`), as the design shows it. That includes machines that are added later.
+- **`NewScan.NotCheckedBy`** scans the machines that another scan left without an answer ("Scan the other 29").
+- **Quarterly is for reports only.**
+
+Content:
+
+- **The first pull starts with the console.** Until the stored content was looked at, no scan starts and `ContentStatus.Loading` is true.
+- **`ContentVersions`** has every version that was in use, what it added, changed and took away, and how many findings only it opened or retired. It explains a jump in the trend.
+- **Detections are listed** with the most open findings here first and the newest id after that.
+- **An automatic pull** makes an entry in the audit log when it brings a new version. One by a person always does.
+
+Findings and work:
+
+- **A bulk change is done in parts** of 1,000 findings, so that others can write in between. The ids are read first: the change can take a finding out of the filter that chose it. There is one entry in the audit log, written with the first part. When a later part fails, the error says how many are done.
+- **One exception for each finding** of a selection, at most 1,000. For more, an exception for a tag or for all machines says what is meant.
+- **People are told of the end of an exception once,** 14 days before (`core.EndsSoonDays`), and again when the end was moved. One that was made for less than that is not told of.
+- **An export** reads one snapshot, so the number of rows is known before the first byte. `ExportOptions.Begin` gives it to the handler: a CSV file has no place that could state it, and the file name has. The JSON export has it in `about`, the workbook on its first sheet. Two exports run at the same time, a third one gets `too_many_requests`.
+- **`TableWriter`, `NewCSV` and `NewWorkbook`** write CSV and Excel files with the standard library. Text cells of a workbook have the type text and cannot be formulas. A table that is longer than a sheet goes on in the next one.
+- **The green state** (`Overview.Clean`) needs more than "nothing is open": every enabled machine has a good last scan that is at most 8 days old, no fact was lost, no host key waits, and the content is complete and not stale.
+- **`Targets.Preview`** computes what a new policy would change and stores nothing.
+
+Review workspace:
+
+- **The name goes in as one change of bytes.** `writeReviewer` replaces the value of `provenance.reviewed_by` and leaves every other byte alone, so that git shows one line. It then compares both documents and refuses when anything else is different. The name is the display name.
+- **"Changed after review"** (decision U10): a review keeps the digest of the file with the name in it (`Written`). A file with a name counts as reviewed while its digest is that of any approval, or while the console knows of no approval: a name that came with git counts.
+- **The record and the file belong together.** The file is replaced inside the transaction that stores the record, as the last step. When the commit fails after that, the old bytes are put back.
+- **Only plain names of the listing** are opened, through `os.Root`. A link is followed inside the directory, and the file behind it is replaced, not the link. Links that lead out are not listed.
+- **A token cannot decide.** A review is made by a person who is signed in.
+- **An approval needs a yes to all thirteen questions.** They are the lines of `docs/AUTHORING.md` section 8 without the last one. A test compares them.
+
+### 10.3 Reports, messages and discovery
+
+Reports:
+
+- **One read, one document.** `collect` reads everything in one `View` of the store and makes a `frozen.Document`. Every format is made from its JSON, also one that is asked for months later. The document holds no error text of a machine and no account of a login, because both could name one.
+- **A machine is "checked"** when its last scan worked and is at most 8 days old. "Selected" is the sum of checked, failed, late, never checked and switched off. "N of M machines were not checked" leaves out those that are switched off.
+- **Flow and trend come from the event history**, replayed backwards from the state now. The start, the steps and the end always add up, also for one owner. A test compares the trend with `SpanReader.Trend`.
+- **"Fixed" means that a scan read a fixed version** (`fixed_version` and `below_introduced`). Every other end is "closed for another reason" and never counts as progress.
+- **Time to fix** is a Kaplan-Meier estimate with delayed entry: a finding that was open before the period counts from the day on which the period sees it. No number under 20 cases, and none where fewer than 5 findings are still under observation.
+- **Limits:** 200,000 findings in one report. The evidence pack writes its rows as it reads them and has no limit. PDF and HTML list at most 5,000 rows and say so. One PDF is made at a time, in at most 3 minutes. A fault in the PDF library makes a failed report and does not end the console. With 50,000 open findings the whole process stays under 700 MiB (`TestFiftyThousandFindings`).
+- **PDF/A-2b, not tagged.** The files of all types were checked with veraPDF on 2026-12-25. folio leaves out a flag on links that the standard asks for, and `pdfout` adds it. The accessible form of a report is the HTML file.
+- **Letters that no font has** are printed as their code, `[U+0E40]`. Thai and the scripts of India are such a case in PDF.
+- **"Since the last run"** begins at the end of the last report of the plan that was made. The days of one that failed are in the next one.
+- **A plan after a schedule** runs when the last scan of the schedule has ended after the plan ran last. A failed scan counts too: the report says which machines were not checked.
+- **`NoticeReportFailed`** is new: a monthly report that is missing must not go unnoticed. `Notice.Destinations` names the destinations of a plan. They get the message whatever they subscribed to, and only they get files.
+- **A brand and a template that are in use cannot be deleted.**
+- **`ReportDefinition.Check`, `Brand.Check` and the catalogue** (`ReportSections`, `ReportColumns`) are in `core`, so that a page can use them.
+
+Messages:
+
+- **A row for each destination in the transaction of the change.** Without `network.notification_networks` nothing is written, and `Save`, `Test` and `Resend` answer `not_implemented` and name the setting.
+- **Tries:** after 30 seconds, 1, 2, 5, 15 and 30 minutes, 1, 2, 4 and 6 hours, and a last time after 24 hours: 12 in all. When the server cannot be reached at all, one message is tried and the others wait with it. `Resend` tries once more. A test that arrives sends what waits.
+- **At least once.** When the process ends between the answer of a server and the note about it, the message is sent again, with the same id.
+- **More than 10 events at once** for one destination come in one message, with at most 200 of them listed.
+- **Mail:** STARTTLS or TLS from the start, never without. PLAIN or LOGIN. One mail for all recipients of a destination. An address that the server refuses does not keep it from the others, and the delivery says which one it was. An answer "not now" for some addresses is waited out for an hour.
+- **A stored password belongs to its server and user.** Who changes one of them types the password again. Otherwise an admin could read it with a server of their own.
+- **Certificates** are those of the system. In a container, `SSL_CERT_FILE` names a file with a private authority.
+- **Webhooks** follow no redirect and use no proxy. The address stands in no log and no error, because many services put a secret into it.
+- **`Delivery` and `Resend`** are new in the interfaces. `DueDeliveries` has its limit for each destination.
+
+A webhook is a POST with a JSON body. `events` is a list also for one event:
+
+```json
+{"console": "https://scanner.example.com/", "sent_at": "2026-12-25T07:00:00Z", "summary": false, "more": 0,
+ "events": [{"id": "...", "kind": "scan.failed", "name": "Scan failed", "at": "2026-12-25T06:59:58Z",
+             "subject": "The scan Nightly failed on 3 machines", "lines": ["web-01: no connection"],
+             "url": "https://scanner.example.com/scans/..."}]}
+```
+
+`Provaset-Timestamp` is the time in seconds since 1970. `Provaset-Signature` is `sha256=` and the HMAC-SHA256 in hex of the timestamp, a dot and the body, with the shared secret as the key. A receiver computes it, compares both in constant time, refuses a timestamp that is more than 5 minutes old, and answers with a status from 200 to 299.
+
+Discovery:
+
+- **`core.DiscoveryRate`** is 20 tries in a second, and `core.DiscoveryTime` computes the duration for the page. `core.DiscoveryPorts` has the ports that the page offers. Without a choice they are 22 and 2222. At most 10 ports.
+- **Addresses that `denied_networks` excludes** are left out and not counted. A network of which nothing is left is refused.
+- **"Found" is an address that accepted a connection.** One that only refuses is not listed.
+- **A machine is known** by the address in its target, by the address that its name has now, or by the name that the address has.
+- **A run that the end of the process cuts off** is marked as interrupted and does not go on by itself.
+
 ## 11. Open points
 
-- `examples/console/docker-compose.yml`, `docs/openapi.yaml` and `docs/CONSOLE_GUIDE.md` do not exist yet. The compose file needs `healthcheck: test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--config", "/config/console.yaml"]`: the check in the image looks at the content state of `provaset run`.
+- Reports in HTML and PDF are in English only, and so are the messages.
+- Host keys cannot be approved or compared through the API: "nothing is trusted on first use without a person" (CONSOLE.md section 5). A machine that a program adds waits for somebody in the console. The API has no users, tokens, destinations and audit log either.
+- `restorecon` in the commands for Red Hat systems was run in a container without SELinux. On a system with SELinux it was not tried.
+- A reverse proxy that is not named in `trusted_proxies`, or an office behind one address, gives many people one address. They then share the delay of an address after 20 failed logins.
+- `examples/console/docker-compose.yml` and `docs/CONSOLE_GUIDE.md` do not exist yet. The compose file needs `healthcheck: test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--config", "/config/console.yaml"]`: the check in the image looks at the content state of `provaset run`.
 - The session cookie has the prefix `__Host-` and is `Secure`. Chromium accepts it over `http://localhost`, and the browser tests rest on that. Firefox and Safari were not tested. HTTPS is the default.
 - `core.FixOf` groups by the release that a row names. When one row says RHEL "9" and another one "9.4", the same update stands in the list twice.
 - A closed finding keeps the versions and the verdict and not the facts that the last scan read. The comparison "before and after" therefore has no line for a setting or a service, which the design shows.
@@ -1314,7 +1555,6 @@ Configuration and operation:
 - A certificate from files is read once, at start. A renewed one needs a restart.
 - Row bundles need the additions named in section 9.1 before their findings can be tracked.
 - The scanner result of a closed finding is kept in full, about 1 KB each. That is most of the size of a large database.
-- The page of an exception says that a message goes out 14 days before the end (`endsSoonDays` in `pages_exceptions.go`), as the design does. The service that sends the notice has to use the same number.
 - The design names the networks of a discovery ("Web", "Build") and explains more than one way out below a line of an import that has a problem. The configuration has no names for networks, and the page shows the words of the service.
 - The page of a scan that was cancelled or interrupted says that a later scan looked at all machines. It does not say which of them that scan could not read, as the design does.
 - A scan of one machine shows the versions before and now from its stored report. After `scan_report_days` the table has only what changed.
@@ -1322,14 +1562,14 @@ Configuration and operation:
 - A report is about what is open now. The design offers "Make a report from this scan", the page says "Make a report".
 - No service says on which machines a package is installed. The search answers with the machines that have open findings of it.
 - "Look at the findings" of a group without version data leads to all findings of the package without an update, because a finding without a row cannot be filtered by its system.
-- The pages ask each service once or twice and never once per row, so their time is the time of the services. With the stand-in and 50,000 findings the slowest pages need about a second of processor time, because it reads all findings again for each question. With the real store the times are those of section 7.1. A test with pages and store together has to follow when the services are there.
 - An export of all 62,000 detections reads `Content.Detections` in pages of 200. A service that filters and sorts everything for each page needs minutes for it. Keep the last list, as the stand-in does.
 - When only the port of a new machine is wrong, the service is not asked, so a wrong name or tag is said on the next try.
-- A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time in one transaction, and other writers wait. The service should do a large selection in parts or say how long it takes.
-- Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U5, U8, U12, U13, U15, and from U14 the retention times. Open are:
-  - U6: the pages and the live address are built. The engine has to fill the marks, the steps and the counts.
-  - U10: whether "changed after review" can be told from the reviews in the store was not checked.
-  - U14: one-time password (48 hours), end of a message (24 hours) and speed of discovery belong to the services that are not built.
+- A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time. It is done in parts, and the person waits for all of them.
+- Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U8, U10, U12, U13, U15, U11 for reports, and U14. Open are:
   - U16 to U18 need the detection format and the scanner.
+- The page of a fix has no command to copy (decision U18): it needs the installed binary packages of the machine, which no scan stores yet.
+- Selections of reports can be kept, released and deleted. One ZIP of several reports, as the design shows it, is not made.
+- The design has things that no data stands behind yet: the export of the list of detections, the page "by platform" with the source and time of the vendor data, when and by whom a schedule was switched off, and the version of a package at the time a finding was closed (only the history has it).
+- A scan of machines behind one address, or of many machines at once, does not limit how many logins one network sees. `scan.machines_at_once` is the only limit.
 - Updates that need a subscription cannot be recognised: `core.FixSubscription` exists, and no content row says it.
 - CISA KEV dates (added, due) have no place in the data yet. They need `signals.json` in the content (docs/research/reporting.md section 10.4).

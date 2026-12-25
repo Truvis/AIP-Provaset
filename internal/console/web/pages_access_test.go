@@ -452,13 +452,13 @@ func TestAccessAPI(t *testing.T) {
 	v.json("DELETE", "/api/v1/machines/"+made.ID, "", nil).has(t, 404)
 
 	v.json("GET", "/api/v1/access", "", nil).has(t, 200, `"groups"`)
-	v.json("POST", "/api/v1/access/check", `{"ids":["`+machineOf("print-gw-02")+`"]}`, nil).has(t, 202, `"kind":"access"`)
+	v.json("POST", "/api/v1/access/check", `{"ids":["`+machineOf("print-gw-02")+`"]}`, nil).has(t, 201, `"kind":"access"`)
 	v.json("POST", "/api/v1/access/check", `{}`, nil).has(t, 400, "Nothing is selected.")
-	v.json("POST", "/api/v1/access/acknowledge", `{"ids":["`+machineOf("print-gw-01")+`"]}`, nil).has(t, 200, `"acknowledged":1`)
+	v.json("POST", "/api/v1/access/acknowledge", `{"ids":["`+machineOf("print-gw-01")+`"]}`, nil).has(t, 200, `"changed":1`)
 	v.json("GET", "/api/v1/credentials", "", nil).has(t, 200, "public_key").hasNot(t, "PRIVATE")
 
 	var scan core.Scan
-	v.json("POST", "/api/v1/scans", `{"tags":["web"]}`, &scan).has(t, 202)
+	v.json("POST", "/api/v1/scans", `{"tags":["web"]}`, &scan).has(t, 201)
 	if scan.Trigger != core.TriggerAPI {
 		t.Errorf("started by %q", scan.Trigger)
 	}

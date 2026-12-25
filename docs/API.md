@@ -8,21 +8,23 @@ This file lists the exported Go API each package provides, the shared types, and
 
 - Go module path `provaset`, Go 1.27. All third-party modules are already in `go.mod` (see `docs/THIRD_PARTY.md`). You should not need `go get`.
 - Exported signatures use only `model` types and standard library types.
-- Packages do not import each other. The exceptions: everything may import `internal/model` and `schema`, `internal/eval` imports `internal/vercmp`, and `internal/scan` imports everything. Tests may import anything.
+- Packages do not import each other. The exceptions: everything may import `internal/model` and `schema`, `internal/eval` imports `internal/vercmp` and `internal/kernels`, `internal/rows` imports the same two, `internal/content` imports `internal/rows`, `internal/report` imports `internal/vercmp`, and `internal/scan` imports everything. Tests may import anything.
 - Run `go build ./... && go vet ./... && go test ./...` before you hand over.
 
 ## 2. Packages
 
-Every package below is written and tested on its own. Status of the whole, on 25 December 2026: `make e2e` passes on 14 fixtures in all four modes, and `make demo` passes. `docs/LIMITS.md` section 7 lists what is known not to work.
+Every package below is written and tested on its own. Status of the whole, on 25 December 2026: `make e2e` passes on 14 fixtures in all four modes and on 11 with version rows and settings, and `make demo` passes. `docs/LIMITS.md` section 7 lists what is known not to work.
 
 | Package | What it does |
 | --- | --- |
-| `schema` | Four schemas, `Validate`, fixtures, Go and Python checks |
+| `schema` | Five schemas, `Validate`, fixtures, Go and Python checks |
 | `internal/model` | Types, enums, catalogue rules, helpers |
 | `internal/vercmp` | Version comparison |
 | `internal/eval` | CEL, three-valued evaluation, verdicts, lint, embedded tests, request planning |
 | `internal/collect` | Transports and fact collectors. All four transports are run by the lab, `local:` by its unit tests and by hand only |
 | `internal/content` | Content sources, verification, state |
+| `internal/rows` | Bundles of feed data: reading, lookup, decision for one host (section 8.1) |
+| `internal/kernels` | Which packages hold a kernel, under which name the feeds know it, which one runs (section 8.1) |
 | `internal/probe` | HTTP fingerprints and their safe-check |
 | `internal/report` | JSON and table output, exit code of a report |
 | `internal/scan` | Orchestration of a scan (section 11) |
@@ -36,11 +38,12 @@ Every package below is written and tested on its own. Status of the whole, on 25
 
 ```go
 const BaseURL = "https://provaset.example/schema/"
-const DetectionID, IndexID, FactsID, ReportID                  // schema $ids
+const DetectionID, IndexID, FactsID, ReportID, BundleID        // schema $ids
 const SignatureRef, PublicKeyRef, PrivateKeyRef                // IndexID + "#/$defs/..."
 const FactRequestRef, ProbeRef, FindingRef
+const RowsHeaderRef, RowsLineRef, MetaHeaderRef, MetaLineRef, SignalsRef   // BundleID + "#/$defs/..."
 
-var Detection, Index, Facts, Report []byte                      // embedded schema files
+var Detection, Index, Facts, Report, Bundle []byte              // embedded schema files
 func All() map[string][]byte                                    // by $id
 
 func Validate(ref string, doc []byte) error                     // nil, *schema.Error, or a parse/compile error
@@ -49,7 +52,7 @@ type Error struct { SchemaRef string; Violations []Violation }  // sorted by Pat
 type Violation struct { Path, Message string }                  // Path is a JSON Pointer
 ```
 
-The schemas refer to each other by relative `$ref`, so all four must be registered before any is compiled. `Validate` does that. In Python:
+The schemas refer to each other by relative `$ref`, so all of them must be registered before any is compiled. `Validate` does that. In Python:
 
 ```python
 import json, pathlib
@@ -74,6 +77,8 @@ What the schemas enforce beyond field types:
 - Probe safe-check limits (method, no body, path and query length, no `..`, no encoded dots or slashes, at most 3 probes).
 - An index entry is never tier `draft`, its path is `detections/<id>.json`, its size is at most 256 KB.
 
+`bundle.schema.json` describes the lines inside bundle files. The engine reads them with its own strict parser, because a schema check per line would take longer than the rest of the load. Tests hold the two together.
+
 What they leave to the lint (`eval.Lint`): CEL type-check and cost, variables without a matching `requires`, mandatory test coverage, the embedded tests, unique row and mitigation ids. The lint still reports `may_lower` and missing evidence under their own codes even though the schema rejects them first.
 
 Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/invalid/*.json` and `schema/testdata/cases.json`. The detections in them are synthetic (`PROVASET-TEST-*`, example.com) and describe no real vulnerability.
@@ -86,14 +91,18 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 - Optional slices and maps use `omitzero`: nil is left out, empty non-nil is written as `[]` or `{}`. In `Facts` this carries meaning: nil is "not collected", empty is "collected, nothing there".
 - Required slices have no omit tag. Call `Normalize()` on a `Report`, `Finding`, `Facts` or `Index` before encoding so nil slices become `[]` and not `null`.
 - Timestamps are `time.Time` (RFC 3339). Optional ones use `omitzero`.
-- `model.DecodeStrict(data, &v)` rejects unknown fields and trailing data. `model.ParseDetection(data)` is the strict decode of a detection.
+- `model.DecodeStrict(data, &v)` rejects unknown fields, a name that stands twice in one object, and trailing data. `model.ParseDetection(data)` is the strict decode of a detection.
 
 ### 4.2 Constants and enums
 
 ```go
-const SchemaVersion = "1.0"
-const EngineVersion = "0.1.0"
+const SchemaVersion = "1.0"              // of detections
+const IndexSchema10, IndexSchema11 = "1.0", "1.1"
+const ReportSchemaVersion = "1.1"
+const EngineVersion = "0.2.0"
+const IndexMinEngine11 = "0.2.0"         // lowest min_engine of an index of version 1.1
 const MaxIndexBytes, MaxSignatureBytes, MaxDetectionBytes      // 5 MB, 16 KB, 256 KB
+const MaxBundleBytes, MaxBundleRawBytes, MaxBundlesRawBytes    // 32 MB packed, 64 MB unpacked, 512 MB all together
 const ExitOK, ExitFindings, ExitError, ExitContent = 0, 1, 2, 3
 var   ErrNotImplemented
 
@@ -107,7 +116,8 @@ func (Verdict) Actionable() bool  // exposed or potential: exit code 1
 
 type Applicability string  // ApplicabilityAffected, ApplicabilityNotAffected, ApplicabilityVersionUnknown, ApplicabilityNotApplicable
 type Basis string          // BasisVersion, BasisNoRow, BasisUnconditional, BasisConditionMet, BasisPreconditionFalse,
-                           // BasisMitigationApplied, BasisExposureUnknown, BasisNotInstalled, BasisRemoteBanner
+                           // BasisMitigationApplied, BasisExposureUnknown, BasisNotInstalled, BasisRemoteBanner, BasisPlatformEOL,
+                           // BasisUndetermined
 type Confidence string     // ConfidenceLocal, ConfidenceRemoteBanner
 type Tier string           // TierT1, TierT2, TierT3, TierDraft; Valid(), Released()
 type Ecosystem string      // EcosystemDeb, EcosystemRPM, EcosystemAPK, EcosystemProduct; Valid(), Scheme(), Manager()
@@ -140,7 +150,7 @@ Verdict table basis codes, one per row of SPEC section 5:
 | affected | true, unknown or none | yes | `affected_not_exposed` | `mitigation_applied` |
 | affected | unknown | no (false or unknown) | `affected_exposure_unknown` | `exposure_unknown` |
 
-Probe findings use verdict `potential`, basis `remote_banner`, confidence `remote_banner`.
+Probe findings use verdict `potential`, basis `remote_banner`, confidence `remote_banner`. The finding for a release without support has verdict `exposed`, basis `platform_eol`. A CVE about which a feed names an installed package and gives no answer has verdict `version_unknown`, basis `undetermined`.
 
 ### 4.3 Facts and the catalogue
 
@@ -159,11 +169,20 @@ type PkgFact     struct { Version, Source, SourceVersion, Manager, Arch string }
 type UnitFact    struct { Enabled, Active *bool }           // nil field = unknown, listed in Unknown
 type Listener    struct { Proto, Address string; Port int; Process string }
 type NginxFact   struct { Version string; Modules []string; Directives []NginxDirective }
-type NginxDirective struct { Name string; Args []string; Context string }   // Context "http/server", "main" at top level
+type NginxDirective struct { Name string; Args []string; Context string; Block int; Blocks []int }   // Context "http/server", "main" at top level
 const KVAmbiguous                                                          // the token of a kv key that several sections set
 type FileFact    struct { Exists bool; Mode string; Size int64 }           // Mode "0644"
 type ProcFact    struct { Running bool }
 type ProductFact struct { Version string }
+type KernelFact  struct { Release, Package, PackageVersion string; NewerInstalled *bool; Args map[string][]string }
+type KmodFact    struct { Loaded, Builtin, Available, Blocked, Blacklisted *bool }   // Field(name) *bool; KmodFields() []string
+type Setting     struct { Value string; Args []string; Context string; Block int; Blocks []int; Redacted bool }
+type Settings    map[string][]Setting                                      // by asked key; empty list = not set, no entry = not asked for
+type HTTPDFact   struct { Config, Version string; Modules []string; Directives Settings }   // Config: the main file that was read, not for expressions
+type PHPFact     struct { SAPIs []PHPSAPI }
+type PHPSAPI     struct { Name, Pool, Version, Config string; Settings Settings }
+// Facts.Ini, Directives, XMLConf, JSONConf and YAMLConf are map[string]Settings by path.
+func (*Facts) ConfByFact(fact string) map[string]Settings
 type UnknownFact struct { Path, Reason string }
 
 func (*Facts) AddUnknown(path, reason string)   // first reason wins
@@ -182,19 +201,29 @@ const UnknownOS, UnknownPkg, UnknownListeners, UnknownSSHD, UnknownNginx, Unknow
 func UnknownUnitEnabled(name), UnknownUnitActive(name), UnknownKV(path), UnknownFile(path),
      UnknownSysctl(key), UnknownProc(name), UnknownProduct(name) string
 func ValidUnknownPath(p string) bool
-func ParseUnknownPath(p string) (UnknownRef, bool)       // UnknownRef{Fact, Param, Field}
+func ParseUnknownPath(p string) (UnknownRef, bool)       // UnknownRef{Fact, Param, Field, Key}
+const UnknownKernel, UnknownKernelRelease, UnknownKernelPackage, UnknownKernelVersion, UnknownKernelNewer, UnknownKernelArgs
+const UnknownHTTPD, UnknownHTTPDVersion, UnknownHTTPDModules, UnknownPHP
+func UnknownKmod(name, field), UnknownConf(fact, path), UnknownConfKey(fact, path, key), UnknownHTTPDDirective(name) string
 
 // the closed catalogue
-const FactOS, FactPkg, FactUnit, FactListeners, FactSSHD, FactNginx, FactKV, FactFile, FactSysctl, FactProc, FactProduct
+const FactOS, FactPkg, FactUnit, FactListeners, FactSSHD, FactNginx, FactKV, FactFile, FactSysctl, FactProc, FactProduct,
+      FactKernel, FactKmod, FactIni, FactDirectives, FactHTTPD, FactXMLConf, FactPHP, FactJSONConf, FactYAMLConf
 func FactNames() []string            // all groups
 func RequestableFacts() []string     // everything except os and pkg
 const KVSpace, KVEquals
-const ProductNginx, ProductOpenSSH, ProductHTTPD     // "nginx", "openssh", "httpd"
+const ProductNginx, ProductOpenSSH, ProductHTTPD, ProductTomcat     // "nginx", "openssh", "httpd", "tomcat"
+func FormatsOf(fact string) []string                 // the closed format list of a fact
+func UsesKeys(fact string) bool                      // whether a request must name settings
+func XMLKeys(format string) (keys []string, paramPrefix string)
+func KernelArgs() []string; func IsKernelArg(name string) bool
+func SecretSetting(key string) bool                  // a setting whose value is never collected
 func KnownProducts() []string
 func IsKnownProduct(name string) bool
 func AllowedPathPrefixes() []string
 
-type FactRequest struct { Fact, Name, Path, Format, Key string }
+type FactRequest struct { Fact, Name, Path, Format, Key string; Keys KeyList }   // comparable
+type KeyList string                          // a JSON list of strings; Keys(...), List(), Has(key), Merge(other)
 func (FactRequest) Validate() error          // the single implementation of the catalogue and allowlist
 func (FactRequest) Param() string            // name, path or key
 func (FactRequest) ID() string               // "listeners", "unit:cups-browsed.service", "kv:/etc/x.conf"
@@ -227,6 +256,7 @@ type Reference struct { URL, Kind string }       // RefAdvisory, RefCVE, RefTrac
 type Row struct {
     ID string; Ecosystem Ecosystem; Distro, Release, Package string; PackageKind PackageKind
     Binaries []string                    // source rows only; nil = every binary of the source
+    Module string                        // rpm rows only: the module stream, "name:stream"
     Introduced, Fixed string; Status RowStatus; Source RowSource
 }
 type RowSource  struct { Name, URL, Licence string }
@@ -260,7 +290,19 @@ func DecodeStrict(data []byte, v any) error
 type Index struct {
     SchemaVersion string; ContentVersion int64; GeneratedAt, ExpiresAt time.Time
     MinEngine string; Entries []IndexEntry; Revoked []string
+    Bundles []Bundle; RevokedRows []RevokedRow; Platforms []PlatformSupport   // schema version 1.1
 }
+type BundleKind string                                           // BundleRows, BundleMeta, BundleSignals
+type Bundle struct {
+    Path string; Kind BundleKind; SHA256 string; Size, RawSize int64; Records int
+    Distro, Release string; Complete *bool; Year string
+    Feed string; FeedTime time.Time; URL, Licence string; Batch *BatchApproval
+}
+type BatchApproval   struct { ApprovedBy, ReportSHA256 string }
+type RevokedRow      struct { ID, Distro, Release, Package, Module string }
+type PlatformSupport struct { Distro, Release, EndOfSupport, URL string }   // EndOfSupport is YYYY-MM-DD
+func BundlePath(b Bundle) string                                 // the only path the index may list for it
+func BundleURL(url, id string) string                            // puts the CVE id into "{id}"
 type IndexEntry struct { ID, Path, SHA256 string; Size int64; Tier Tier }
 type Signature  struct { KeyID, Algorithm, Signature string }    // index.json.sig
 type PublicKey  struct { KeyID, Algorithm, PublicKey string }    // base64 of the 32 raw bytes
@@ -282,12 +324,21 @@ All base64 is standard encoding with padding. A signature is over the exact byte
 
 ```go
 type Finding struct {
-    ID, Title string; Verdict Verdict; Basis Basis; Confidence Confidence
+    ID string; Kind FindingKind; Title string; Verdict Verdict; Basis Basis; Confidence Confidence
     Severity Severity; Priority Level; Lowering string; Tier Tier; KEV, Reviewed bool
+    Review string                    // feed data: who approved the batch, or that nobody did
+    Exploited *Exploited             // the entry in the CISA catalogue
     MatchedRow *Row; Package, InstalledVersion, FixedVersion string
+    Affected []AffectedPackage       // every affected package, to group findings by update
+    NoStatement bool                 // not in the JSON: version_unknown only because no row is for the release
+    Undecided []string               // not in the JSON: the source packages that kept the answer at version_unknown
     Evidence []FactValue; MissingFacts []string
     MitigationsApplied, Notes []string; References []Reference
 }
+type FindingKind string              // FindingDetection, FindingRows, FindingPlatform
+const PlatformEOLID = "PLATFORM-EOL"
+type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string }
+type Exploited struct { Added, Due string; Ransomware bool }
 type FactValue struct { Path string; Value any }
 type Counts struct { Exposed, Potential, AffectedExposureUnknown, AffectedNotExposed, VersionUnknown, NotAffected, NotApplicable int }
 type SkippedDetection struct { ID, Path, Reason string }
@@ -295,6 +346,19 @@ type ContentInfo struct {
     ContentVersion int64; GeneratedAt, ExpiresAt time.Time; AgeSeconds *int64
     Verified, Stale bool; Source, KeyID string
     DetectionsLoaded int; DetectionsSkipped []SkippedDetection
+    Bundles []BundleInfo
+}
+type BundleStatus string             // BundleCurrent, BundleLastGood, BundleMissing
+type BundleInfo struct {
+    Path string; Kind BundleKind; Status BundleStatus; Reason string
+    Distro, Release string; Complete *bool; Year string
+    Feed string; FeedTime time.Time; URL, Licence, ApprovedBy string
+    Records, Rows int; Skipped []SkippedLine
+}
+type SkippedLine struct { Line int; Name, Reason string }
+type NotChecked  struct { Package, Reason string }
+type RowData struct {
+    Files []string; Packages, CVEsAffected, CVEsUndetermined, CVEsNotAffected, CVEsWithoutRow int; NotChecked []NotChecked
 }
 type FactsSummary struct { OS *OSFact; Packages int; Facts []string; Unknown int; CollectedAt time.Time }
 type TargetReport struct {
@@ -302,6 +366,8 @@ type TargetReport struct {
     Unknown []UnknownFact; Findings []Finding; Counts Counts
     DetectionsEvaluated int; DetectionsFailed []SkippedDetection
     DetectionsWithoutProbe int       // http targets only. The three add up to the detections loaded
+    RowData *RowData                 // what version rows said. Nil for http targets
+    Incomplete []string              // why the version checks do not cover everything, in sentences
 }
 type Summary struct { Targets, TargetsFailed int; Counts Counts }
 type Report struct {
@@ -338,6 +404,8 @@ Issue codes: `IssueParse`, `IssueSchema`, `IssueCELCompile`, `IssueCELCost`, `Is
 ```go
 func Compare(scheme, a, b string) (int, error)   // -1, 0, 1. Schemes: deb, rpm, apk, generic
 func Schemes() []string
+func LaterMinor(release, version string) bool    // an rpm built for a later minor release of Enterprise Linux: el9_5 on "9.4"
+func Backport(version string) bool               // a Debian version from the backports archive: ~bpo12+1
 var ErrUnknownScheme, ErrInvalidVersion          // returned wrapped
 ```
 
@@ -359,6 +427,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 func Lint(raw []byte) (*model.Detection, []Issue)
 func RunTests(det *model.Detection) []TestResult
 func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRequest
+func Decides(det *model.Detection, facts *model.Facts) map[string]bool   // installed source packages its rows can be compared with
 ```
 
 - `Need` returns the entries of `det.Requires` that can still change the result, given the facts so far: the products that the rows cannot be decided without, or, when the rows say "affected", the whole list, or nothing. A scan uses it to leave alone what no verdict depends on.
@@ -438,8 +507,10 @@ type PullOptions struct {
 type Set struct {
     Index *model.Index; Detections []*model.Detection; Raw map[string][]byte
     Skipped []model.SkippedDetection; Source, KeyID string
+    Rows *rows.Data                  // the bundles. The methods of a nil Data work and say that there is no data
     Verified, Stale, LastKnownGood bool
 }
+func (*Set) Empty() bool                             // neither a detection nor version rows
 func (*Set) Info(now time.Time) model.ContentInfo    // implemented: the report's content block
 func (*Set) Revalidate(v Validator) error            // lint a set loaded without a validator
 func (*Set) CheckAge(now time.Time, maxAge time.Duration) error   // MaxContentAge for a loaded set
@@ -447,7 +518,8 @@ func (*Set) CheckAge(now time.Time, maxAge time.Duration) error   // MaxContentA
 type State struct { Active, LastKnownGood *SetStatus; LastAcceptedVersion int64 }
 type SetStatus struct {
     ContentVersion int64; GeneratedAt, ExpiresAt, ActivatedAt time.Time
-    Source, KeyID string; Detections int; Skipped []model.SkippedDetection; Stale bool
+    Source, KeyID string; Detections int; Skipped []model.SkippedDetection
+    Bundles []model.BundleInfo; Stale bool
 }
 
 func Pull(ctx context.Context, opts PullOptions) (*Set, error)
@@ -474,7 +546,65 @@ var ErrActivation                      // the set verified and could not be stor
 - `errors.Is(err, content.ErrVerification)` maps to exit code `model.ExitContent`.
 - `LoadActive` and `LoadDir` take no validator, as specified. They check hashes and decode strictly. Call `set.Revalidate(validator)` to lint what they loaded.
 - `state.json` holds the last accepted version and the digest of its index (`last_accepted_index`). A state directory from before that field takes the digest from its active set.
+- A bundle that cannot be used never aborts a pull either. The last good copy of its path stays in use, `Set.Rows` and `state.json` say so, and `Pull` keeps the copy in the new set directory. The copy comes from the active set and from the same feed, and not when its `feed_time` is later than `generated_at` of the new index. A path the index no longer lists is gone with the next set, also when the last known good set still has it.
+- `state.json` has format 2 since bundles exist. Format 1 is still read. An engine from before that refuses format 2.
 - The token from `PROVASET_CONTENT_TOKEN` is sent only to the source host and is never written to state, reports or logs.
+
+### 8.1 `internal/rows` and `internal/kernels`
+
+```go
+// rows: reading
+func Unpack(packed []byte, rawSize int64) ([]byte, error)        // never more than rawSize bytes
+func Parse(entry model.Bundle, raw []byte) (*File, error)        // error = bad file; bad lines are in File.Skipped
+type File struct { Entry model.Bundle; Skipped []SkippedLine; Rows int }   // and unexported content
+type SkippedLine struct { Line int; Name, Reason string }
+const MaxBadLines = 100
+
+// rows: one content set
+type Loaded struct { Entry model.Bundle; File *File; Status model.BundleStatus; Reason string }
+func New(loaded []Loaded, idx *model.Index) *Data                // applies revoked and revoked_rows
+func (*Data) Bundles() []model.BundleInfo
+func (*Data) HasRows() bool
+func (*Data) Covers(os *model.OSFact) bool                       // there are rows for the release
+func (*Data) Complete(os *model.OSFact) bool                     // and its feed was read in full
+func (*Data) KEV(id string) (KEV, bool)
+func (*Data) Mark(f *model.Finding)                              // writes the KEV entry into a finding
+func (*Data) Support(os *model.OSFact) (model.PlatformSupport, bool)
+func Ended(p model.PlatformSupport, now time.Time) bool
+func (*Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding   // nil while supported
+
+// rows: one host
+func (*Data) Host(facts *model.Facts) *HostResult
+type HostResult struct { Files []string; NotChecked []model.NotChecked; Incomplete []string; Packages int }
+func (*HostResult) IDs() []string                                // affected and undetermined CVEs, sorted
+func (*HostResult) Clean() []string                              // decided and not affected
+func (*HostResult) State(id string, except map[string]bool) State   // NoRow, NotAffected, Undetermined, Affected
+func (*HostResult) Answers(id, source string) bool               // a row about the CVE was compared with the package
+func (*HostResult) WithoutRow(id string) bool
+func (*HostResult) Counts() (affected, undetermined, notAffected, withoutRow int)
+func (*Data) Finding(r *HostResult, id string, except map[string]bool) *model.Finding
+type ID uint64                                                   // a CVE id in eight bytes
+func ParseCVE(s string) (ID, bool)
+
+// kernels
+func Alias(source, version string) (string, string)              // linux-signed-amd64 6.1.195+1 -> linux 6.1.195-1
+func IsSource(eco model.Ecosystem, source string) bool
+func IsImage(eco model.Ecosystem, name string) bool
+func Installed(pkgs map[string]model.PkgFact) bool
+func IsModules(eco model.Ecosystem, name string) bool
+type State int                                                   // NotKnown, Known, KnownPackage, Foreign
+type Current struct { State State; Release, Package, Version, Why string }
+func Which(facts *model.Facts) Current                           // the kernel that runs
+func Caveat(facts *model.Facts) string                           // for Incomplete: nobody knows which kernel runs
+func ForeignNote(c Current) string                               // why nothing installed speaks for the running kernel
+func BuildNote(c Current) string                                 // why a fix on disk may not be in use
+func Note(facts *model.Facts, name string, images int) string
+```
+
+- `Finding` gives verdict `exposed` when an installed package is affected, and `version_unknown` with basis `undetermined` when a feed names one and has no answer. The second kind has no `affected` packages and no matched row, and the notes name the packages.
+- `except` holds the source packages a single detection decides about (`eval.Decides`). Rows for those are left out.
+- `Host` looks up what is installed. Its cost does not depend on the number of CVEs that are loaded. `Data` is read-only once it is built, so all targets of a scan share it.
+- `go test ./internal/rows -run xxx -bench .` measures loading and one host on invented data of the size of the real feeds. `PROVASET_BENCH_BUNDLES` and `PROVASET_BENCH_FACTS` name a content directory and a facts document to use instead.
 
 ## 9. `internal/probe`
 
@@ -512,6 +642,16 @@ const MaxProbesPerDetection, MaxPathLen, MaxQueryLen = 3, 200, 100
 ```go
 func WriteJSON(w io.Writer, r *model.Report) error    // calls r.Normalize(); output validates against report.schema.json
 func WriteTable(w io.Writer, r *model.Report) error
+type TableOptions struct { All bool }                 // list every finding from version rows
+func WriteTableWith(w io.Writer, r *model.Report, opts TableOptions) error
+type FixClass string                                  // FixUpdate, FixSubscription, FixNone
+type Update struct {
+    Class FixClass; Source, Module, Package, InstalledVersion string
+    FixedVersion, Subscription string                 // FixedVersion ends every finding of the group
+    Priority model.Level; Exploited int; Findings []*model.Finding
+}
+func (*Update) Fixed(f *model.Finding) string         // the version that fixes one of them
+func Updates(findings []model.Finding) []*Update      // findings of one target, grouped by what ends them
 func EncodeJSON(w io.Writer, v any) error             // indented JSON for any value, control and format characters escaped
 func ExitCode(r *model.Report) int                    // ExitFindings, else ExitError for a failed target, else ExitOK
 ```
@@ -526,10 +666,12 @@ type Options struct {
     Strict           bool
     Concurrency      int                  // 0 means 4
     TargetTimeout    time.Duration        // 0 means 15 minutes
+    Started          func(target string)  // called when the work on a target begins, from several goroutines
     Open             collect.OpenOptions  // Open.Warn is ignored, Warn is used
     ProbeInsecureTLS bool
     HTTPClient       *http.Client         // sends the probes. nil: the client of package probe
     OnResult         func(target string, r Result)   // every loaded detection of every target that could be scanned
+    OnStep           func(target string, s Step)     // StepRead, StepCheck: for somebody who watches
     Warn             io.Writer            // one line per warning, safe for concurrent targets
     Now              func() time.Time
 }
@@ -541,6 +683,8 @@ type Result struct {
 
 func Run(ctx context.Context, set *content.Set, targets []string, opts Options) (*model.Report, error)
 func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error)
+func Unread(ctx context.Context, dets []*model.Detection, facts *model.Facts, strict bool) (needed, affected []string)
+                                                                 // what the unknown facts of Facts mean for a scan of the same target
 func Validate(raw []byte) (*model.Detection, []model.Issue)      // eval.Lint plus probe.Lint, a content.Validator
 func CheckTarget(target string) error                            // every target form, wraps ErrTarget
 func Version() string
@@ -562,9 +706,11 @@ os.Exit(report.ExitCode(rep))
 Inside `Run`, for each target that is not http or https:
 
 1. `collect.Open`, then `collect.Collect` with no requests: `os` and `pkg`.
-2. `collect.Extend` with the product requests that `eval.Need` returns.
-3. `collect.Extend` with what `eval.Need` returns now: the requests of the detections that are affected by version.
-4. `eval.Evaluate` for every detection, with `Strict` and `ContentExpired` set when the content is stale at that moment.
+2. `collect.Extend` with the `kernel` fact, when a kernel is installed and rows or a detection name one.
+3. `collect.Extend` with the product requests that `eval.Need` returns.
+4. `collect.Extend` with what `eval.Need` returns now: the requests of the detections that are affected by version.
+5. `rows.Data.Host` for the installed packages, and `eval.Evaluate` for every detection, with `Strict` and `ContentExpired` set when the content is stale at that moment. The two answers about one CVE become one (`rows.go`).
+6. The CVEs that only rows know, and the finding for a release without support.
 
 For an http or https target it calls `probe.Run` for every detection that has probes. It stops after the first detection when the target never answered, and after two in a row that got no answer later on.
 
@@ -584,11 +730,11 @@ Each of these is also listed in the foundation's hand-over as a spec issue. They
 7. **A fact group that is absent and not listed as unknown is unknown** when an expression reads it. So is an expression that fails at run time (for example a missing key): its missing fact is the one the failing part read. Neither is ever false.
 8. **Names are stricter than the base parameter regex.** Unit, process and product names and sysctl keys contain no `/` and no `..`, and start with a letter, digit or underscore, so they cannot be read as a command option or leave `/proc/sys`.
 9. **Paths must be clean** (no `//`, no `/./`, no trailing slash) and `..` is rejected anywhere in the string. The deny list also covers `/etc/shadow-` and `/etc/gshadow-`.
-10. **Product names are a closed list:** `nginx`, `openssh`, `httpd`. A product row must name one, and needs a matching `{"fact":"product","name":...}` in `requires` because only `os` and `pkg` are collected without a request.
+10. **Product names are a closed list:** `nginx`, `openssh`, `httpd`, `tomcat`. A product row must name one, and needs a matching `{"fact":"product","name":...}` in `requires` because only `os` and `pkg` are collected without a request.
 11. **`sshd` values are strings.** A keyword that appears more than once keeps all its values joined by one space.
 12. **`pkg` has one entry per binary name.** When several instances are installed the collector keeps the lowest version.
 13. **`kv` sections.** In format `equals` a key in a section is also recorded as `section.key`. A plain key set in more than one section holds the token `KVAmbiguous`, which `eval` turns into a run-time error when it is read.
-14. **Two `kv` requests for one path with different formats** make `kv.<path>` unknown, because facts are keyed by path alone.
+14. **Two requests for one path with different formats** make that path unknown, because facts are keyed by path alone. Requests for one path with different `keys` are joined, and `FactRequest.ID` leaves the keys out.
 15. **A missing `kv` file is a known empty map.** A file that exists and cannot be read is unknown.
 16. **Test expectations may also assert** `basis`, `priority` and `missing_facts`. Only `verdict` is mandatory. `potential` cannot be expected by an embedded test.
 17. **`exposure` may be absent or null.** `requires` is required and may be empty.

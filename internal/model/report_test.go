@@ -86,7 +86,7 @@ func TestReportBuiltInGoValidates(t *testing.T) {
 	if err := schema.Validate(schema.ReportID, raw); err != nil {
 		t.Fatalf("normalised report does not validate: %v\n%s", err, raw)
 	}
-	if r.SchemaVersion != model.SchemaVersion {
+	if r.SchemaVersion != model.ReportSchemaVersion {
 		t.Errorf("Normalize did not set schema_version: %q", r.SchemaVersion)
 	}
 	if r.Summary.Targets != 3 || r.Summary.TargetsFailed != 1 {
@@ -349,6 +349,26 @@ func TestCompareEngineVersions(t *testing.T) {
 	raw, _ := json.Marshal(model.EngineVersion)
 	if err := schema.Validate(schema.IndexID+"#/$defs/engine_version", raw); err != nil {
 		t.Errorf("EngineVersion does not match the index schema: %v", err)
+	}
+}
+
+func TestBundleCapsMatchSchema(t *testing.T) {
+	var doc struct {
+		Defs struct {
+			Bundle struct {
+				Properties map[string]struct {
+					Maximum int64 `json:"maximum"`
+				} `json:"properties"`
+			} `json:"bundle"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(schema.Index, &doc); err != nil {
+		t.Fatal(err)
+	}
+	p := doc.Defs.Bundle.Properties
+	if p["size"].Maximum != model.MaxBundleBytes || p["raw_size"].Maximum != model.MaxBundleRawBytes {
+		t.Errorf("index schema caps a bundle at %d and %d bytes, the model at %d and %d",
+			p["size"].Maximum, p["raw_size"].Maximum, model.MaxBundleBytes, model.MaxBundleRawBytes)
 	}
 }
 

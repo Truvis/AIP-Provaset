@@ -275,3 +275,17 @@ type Content interface {
 	Coverage(ctx context.Context, p Principal) (Coverage, error)
 	Detection(ctx context.Context, p Principal, id string) (DetectionDetail, error)
 }
+
+// ContentReader reads which content was in use.
+type ContentReader interface {
+	ContentVersions(ctx context.Context, page Page) (List[ContentVersion], error)
+}
+
+// ContentWriter records it.
+type ContentWriter interface {
+	// AddContentVersion records that a version came into use. A version that
+	// is in the list already stays as it is.
+	AddContentVersion(ctx context.Context, v ContentVersion) error
+	// CountContentEffect adds to Opened and Retired of a version.
+	CountContentEffect(ctx context.Context, version int64, opened, retired int) error
+}

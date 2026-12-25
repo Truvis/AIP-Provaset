@@ -23,6 +23,10 @@ type Action string
 const (
 	// ActionDenied: the router refused a request for want of a role.
 	ActionDenied Action = "request.denied"
+	// Written by the pages, for the lists that they export themselves.
+	ActionFindingExportUpdates Action = "finding.export_updates"
+	ActionExceptionExport      Action = "exception.export"
+	ActionContentExport        Action = "content.export"
 	// ActionRotateKey is written by the vault when the command line asks.
 	ActionRotateKey Action = "console.rotate_master_key"
 

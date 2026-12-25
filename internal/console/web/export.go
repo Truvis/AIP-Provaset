@@ -1,9 +1,9 @@
 package web
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"slices"
+	"strings"
 	"time"
 
 	"provaset/internal/console/core"
@@ -58,19 +58,33 @@ func (s *Server) findingExport(w http.ResponseWriter, r *Request) error {
 	if contentType == "" {
 		return core.Invalidf("format", "An export is csv, xlsx or json.")
 	}
-	columns := slices.Clone(q["columns"])
+	var columns []string // one parameter for each, or all in one with commas
+	for _, c := range q["columns"] {
+		columns = append(columns, strings.FieldsFunc(c, func(c rune) bool { return c == ',' || c == ' ' })...)
+	}
 	delete(q, "format")
 	f, err := core.ParseFindingFilter(q, core.PageParameters()...)
 	if err != nil {
 		return err
 	}
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(exportTime)); err != nil {
-		s.log.Debug("the time of an export could not be extended", "error", err) // a test has no connection
-	}
+	s.takeTime(w)
 	out := &lazyFile{w: w, contentType: contentType, name: "provaset-findings-" + r.Now.UTC().Format(time.DateOnly) + "." + string(format)}
-	if _, err := s.opts.Services.Findings.Export(r.Context(), r.Principal, f, core.ExportOptions{Format: format, Columns: columns}, io.Writer(out)); err != nil {
+	// A CSV file has no place that could state its number of rows. The name of
+	// the file and a header have it.
+	begin := func(rows int) {
+		out.name = fmt.Sprintf("provaset-findings-%s-%d-rows.%s", r.Now.UTC().Format(time.DateOnly), rows, format)
+		w.Header().Set("Provaset-Rows", itoa(rows))
+	}
+	if _, err := s.opts.Services.Findings.Export(r.Context(), r.Principal, f, core.ExportOptions{Format: format, Columns: columns, Begin: begin}, out); err != nil {
 		return err
 	}
 	out.start() // an export without a row is a file too
 	return nil
+}
+
+// takeTime gives an answer that is written row by row the time it needs.
+func (s *Server) takeTime(w http.ResponseWriter) {
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(exportTime)); err != nil {
+		s.log.Debug("the time of an answer could not be extended", "error", err) // a test has no connection
+	}
 }

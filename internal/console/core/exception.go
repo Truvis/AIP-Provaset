@@ -257,7 +257,8 @@ func CheckExceptionTerms(reason string, expires, now time.Time) error {
 	if n := utf8.RuneCountInString(strings.TrimSpace(reason)); n == 0 || n > MaxReason {
 		p.Addf("reason", "Give a reason with at most %d characters.", MaxReason)
 	}
-	if !expires.After(now) || expires.After(now.Add(MaxExceptionDays*24*time.Hour)) {
+	// The end is that of a day, so the last possible day counts as a whole.
+	if !expires.After(now) || expires.After(EndOfDay(now.AddDate(0, 0, MaxExceptionDays))) {
 		p.Addf("expires_at", "The end must be in the future and at most %d days away.", MaxExceptionDays)
 	}
 	return p.Err()

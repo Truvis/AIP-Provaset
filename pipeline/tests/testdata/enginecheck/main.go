@@ -5,6 +5,11 @@
 //	enginecheck test <detection.json>
 //	enginecheck content pull --source <dir> --trust <dir> --state <dir>
 //
+// and two that the scanner does not have:
+//
+//	enginecheck compare                     one line "<scheme> <a> <b>" on standard input, one answer per line
+//	enginecheck bundle <entry.json> <file>  unpack and parse one bundle file the way a pull does
+//
 // The tests build it when no provaset binary is given, so that what the
 // pipeline makes is always judged by the real engine and not by a stand-in.
 // The command lines and exit codes are those of docs/SPEC.md section 8. It is
@@ -13,16 +18,21 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"provaset/internal/content"
 	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/probe"
+	"provaset/internal/rows"
+	"provaset/internal/vercmp"
 )
 
 func main() {
@@ -34,8 +44,12 @@ func main() {
 		os.Exit(test(read(args[1])))
 	case len(args) > 2 && args[0] == "content" && args[1] == "pull":
 		os.Exit(pull(args[2:]))
+	case len(args) == 1 && args[0] == "compare":
+		os.Exit(compare())
+	case len(args) == 3 && args[0] == "bundle":
+		os.Exit(bundle(read(args[1]), read(args[2])))
 	}
-	fmt.Fprintln(os.Stderr, "enginecheck: only lint, test and content pull exist")
+	fmt.Fprintln(os.Stderr, "enginecheck: only lint, test, content pull, compare and bundle exist")
 	os.Exit(model.ExitError)
 }
 
@@ -107,4 +121,52 @@ func pull(args []string) int {
 	fmt.Printf("content version %d, key %s, %d detections loaded, %d skipped\n",
 		set.Index.ContentVersion, set.KeyID, len(set.Detections), len(set.Skipped))
 	return 0
+}
+
+// compare answers -1, 0, 1 or error for every pair on standard input.
+func compare() int {
+	in := bufio.NewScanner(os.Stdin)
+	out := bufio.NewWriter(os.Stdout)
+	defer out.Flush()
+	for in.Scan() {
+		f := strings.Fields(in.Text())
+		if len(f) != 3 {
+			fmt.Fprintf(os.Stderr, "enginecheck: %q is not a scheme and two versions\n", in.Text())
+			return model.ExitError
+		}
+		if c, err := vercmp.Compare(f[0], f[1], f[2]); err != nil {
+			fmt.Fprintln(out, "error")
+		} else {
+			fmt.Fprintln(out, c)
+		}
+	}
+	return model.ExitOK
+}
+
+// bundle reads one bundle file with the scanner's own reader and prints how
+// many statements it holds and which lines it would not use.
+func bundle(entry, packed []byte) int {
+	var e model.Bundle
+	if err := json.Unmarshal(entry, &e); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return model.ExitError
+	}
+	raw, err := rows.Unpack(packed, e.RawSize)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return model.ExitContent
+	}
+	f, err := rows.Parse(e, raw)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return model.ExitContent
+	}
+	return print(map[string]any{"rows": f.Rows, "skipped": f.Skipped})
+}
+
+func print(v any) int {
+	if err := json.NewEncoder(os.Stdout).Encode(v); err != nil {
+		return model.ExitError
+	}
+	return model.ExitOK
 }

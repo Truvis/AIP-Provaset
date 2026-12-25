@@ -27,6 +27,7 @@ func noticeText(k core.NoticeKind) string {
 
 // notificationsPage is the data of pages/notifications.html.
 type notificationsPage struct {
+	Off   bool // the configuration names no network for messages
 	Lead  string
 	Rows  []destinationRow
 	Names []string
@@ -148,7 +149,7 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 	if err != nil {
 		return err
 	}
-	page := notificationsPage{}
+	page := notificationsPage{Off: s.opts.NotificationsOff}
 	failing := 0
 	for _, d := range list {
 		sent, err := s.deliveriesOf(r, d.ID, r.Now.AddDate(0, 0, weekAgo))

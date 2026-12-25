@@ -349,3 +349,24 @@ func ErrorKindLabel(k ErrorKind) string {
 	}
 	return "Unknown problem"
 }
+
+// TargetStateLabel is the name of a state of one machine in a scan.
+func TargetStateLabel(s TargetState) string {
+	switch s {
+	case TargetQueued:
+		return "Waiting"
+	case TargetRunning:
+		return "Running"
+	case TargetCompleted:
+		return "Checked"
+	case TargetFailed:
+		return "Not checked"
+	case TargetCancelled:
+		return "Cancelled"
+	case TargetInterrupted:
+		return "Interrupted"
+	case TargetSkipped:
+		return "Left over"
+	}
+	return "Unknown state"
+}

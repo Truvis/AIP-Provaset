@@ -1,0 +1,3 @@
+{"kind":"meta","schema_version":"1.0","year":"2024","feed":"provaset-lab","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"written for the lab of Provaset"}
+{"id":"2024-6119","title":"OpenSSL: wrong memory read while checking a certificate name","severity":"medium","cvss_v3":7.5}
+{"id":"2024-6387","title":"OpenSSH: race in the signal handler of sshd","severity":"high","cvss_v3":8.1}

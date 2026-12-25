@@ -66,6 +66,15 @@ func TestFactRequestValidate(t *testing.T) {
 		{Fact: model.FactSysctl, Key: "kernel.unprivileged_userns_clone"},
 		{Fact: model.FactProc, Name: "cups-browsed"},
 		{Fact: model.FactProduct, Name: model.ProductNginx},
+		{Fact: model.FactKernel},
+		{Fact: model.FactKmod, Name: "algif_aead"},
+		{Fact: model.FactIni, Path: "/etc/samba/smb.conf", Format: model.IniSamba, Keys: model.Keys("*/vfs objects", "global/nt pipe support")},
+		{Fact: model.FactDirectives, Path: "/etc/redis/redis.conf", Format: model.DirectivesRedis, Keys: model.Keys("rename-command")},
+		{Fact: model.FactHTTPD, Keys: model.Keys("rewriterule", "directory")},
+		{Fact: model.FactXMLConf, Path: "/etc/tomcat9/web.xml", Format: model.XMLTomcatWeb, Keys: model.Keys("servlet-class", "init-param:readonly")},
+		{Fact: model.FactPHP, Keys: model.Keys("session.upload_progress.enabled")},
+		{Fact: model.FactJSONConf, Path: "/etc/docker/daemon.json", Format: model.JSONDocker, Keys: model.Keys("authorization-plugins")},
+		{Fact: model.FactYAMLConf, Path: "/etc/mongod.conf", Format: model.YAMLMongod, Keys: model.Keys("net.compression.compressors")},
 	}
 	for _, r := range ok {
 		if err := r.Validate(); err != nil {
@@ -112,6 +121,23 @@ func TestFactRequestValidate(t *testing.T) {
 		{model.FactRequest{Fact: model.FactSysctl, Key: "kernel..x"}, "empty segment"},
 		{model.FactRequest{Fact: model.FactSysctl, Name: "kernel.x"}, `does not take "name"`},
 		{model.FactRequest{Fact: model.FactProduct, Name: "bash"}, "is not one of"},
+		{model.FactRequest{Fact: model.FactKernel, Name: "x"}, `does not take "name"`},
+		{model.FactRequest{Fact: model.FactKernel, Keys: model.Keys("quiet")}, `does not take "keys"`},
+		{model.FactRequest{Fact: model.FactKmod, Name: "algif-aead"}, "underscores"},
+		{model.FactRequest{Fact: model.FactKmod}, "underscores"},
+		{model.FactRequest{Fact: model.FactIni, Path: "/etc/x.ini", Format: "ini", Keys: model.Keys("a/b")}, "format must be one of"},
+		{model.FactRequest{Fact: model.FactIni, Path: "/etc/x.ini", Format: model.IniSamba}, "at least one setting"},
+		{model.FactRequest{Fact: model.FactIni, Path: "/etc/x.ini", Format: model.IniSamba, Keys: model.Keys("b")}, "section/key"},
+		{model.FactRequest{Fact: model.FactIni, Path: "/etc/x.ini", Format: model.IniSamba, Keys: model.Keys("a/b ")}, "section/key"},
+		{model.FactRequest{Fact: model.FactIni, Path: "/etc/x.ini", Format: model.IniSamba, Keys: model.Keys("a/b", "a/b")}, "listed twice"},
+		{model.FactRequest{Fact: model.FactIni, Path: "/root/x.ini", Format: model.IniSamba, Keys: model.Keys("a/b")}, "outside the allowlist"},
+		{model.FactRequest{Fact: model.FactDirectives, Path: "/etc/x.conf", Format: model.IniSamba, Keys: model.Keys("a")}, "format must be one of"},
+		{model.FactRequest{Fact: model.FactHTTPD, Keys: model.Keys("RewriteRule")}, "lower case"},
+		{model.FactRequest{Fact: model.FactHTTPD, Path: "/etc/x", Keys: model.Keys("rewriterule")}, `does not take "path"`},
+		{model.FactRequest{Fact: model.FactXMLConf, Path: "/etc/s.xml", Format: model.XMLTomcatServer, Keys: model.Keys("Connector@keystorePass")}, "the engine knows"},
+		{model.FactRequest{Fact: model.FactXMLConf, Path: "/etc/s.xml", Format: model.XMLTomcatServer, Keys: model.Keys("init-param:readonly")}, "the engine knows"},
+		{model.FactRequest{Fact: model.FactKV, Path: "/etc/x", Format: model.KVSpace, Keys: model.Keys("a")}, `does not take "keys"`},
+		{model.FactRequest{Fact: model.FactPHP, Keys: model.Keys(strings.Repeat("a", 101))}, "longer than 100"},
 	}
 	for _, c := range bad {
 		err := c.r.Validate()
@@ -188,6 +214,16 @@ func TestFactRequestIdentityAndUnknownPaths(t *testing.T) {
 			"kernel.unprivileged_userns_clone", []string{"sysctl.kernel.unprivileged_userns_clone"}},
 		{model.FactRequest{Fact: model.FactProc, Name: "cups-browsed"}, "proc:cups-browsed", "cups-browsed", []string{"proc.cups-browsed"}},
 		{model.FactRequest{Fact: model.FactProduct, Name: "nginx"}, "product:nginx", "nginx", []string{"product.nginx"}},
+		{model.FactRequest{Fact: model.FactKernel}, "kernel", "", []string{"kernel"}},
+		{model.FactRequest{Fact: model.FactHTTPD, Keys: model.Keys("a")}, "httpd", "", []string{"httpd"}},
+		{model.FactRequest{Fact: model.FactPHP, Keys: model.Keys("a")}, "php", "", []string{"php"}},
+		{model.FactRequest{Fact: model.FactKmod, Name: "overlay"}, "kmod:overlay", "overlay", []string{
+			"kmod.overlay.loaded", "kmod.overlay.builtin", "kmod.overlay.available", "kmod.overlay.blocked", "kmod.overlay.blacklisted"}},
+		{model.FactRequest{Fact: model.FactIni, Path: "/etc/x", Format: "samba", Keys: model.Keys("a/b")}, "ini:/etc/x", "/etc/x", []string{"ini./etc/x"}},
+		{model.FactRequest{Fact: model.FactDirectives, Path: "/etc/x", Format: "redis", Keys: model.Keys("a")}, "directives:/etc/x", "/etc/x", []string{"directives./etc/x"}},
+		{model.FactRequest{Fact: model.FactXMLConf, Path: "/etc/x"}, "xmlconf:/etc/x", "/etc/x", []string{"xmlconf./etc/x"}},
+		{model.FactRequest{Fact: model.FactJSONConf, Path: "/etc/x"}, "jsonconf:/etc/x", "/etc/x", []string{"jsonconf./etc/x"}},
+		{model.FactRequest{Fact: model.FactYAMLConf, Path: "/etc/x"}, "yamlconf:/etc/x", "/etc/x", []string{"yamlconf./etc/x"}},
 	}
 	seen := map[string]bool{}
 	for _, c := range cases {
@@ -235,6 +271,16 @@ func TestParseUnknownPath(t *testing.T) {
 		"sysctl.kernel.unprivileged_userns_clone": {Fact: "sysctl", Param: "kernel.unprivileged_userns_clone"},
 		"proc.cups-browsed":                       {Fact: "proc", Param: "cups-browsed"},
 		"product.nginx":                           {Fact: "product", Param: "nginx"},
+		"kernel":                                  {Fact: "kernel"},
+		"kernel.newer_installed":                  {Fact: "kernel", Field: "newer_installed"},
+		"kmod.algif_aead.blocked":                 {Fact: "kmod", Param: "algif_aead", Field: "blocked"},
+		"ini./etc/samba/smb.conf":                 {Fact: "ini", Param: "/etc/samba/smb.conf"},
+		"ini./etc/samba/smb.conf#*/vfs objects":   {Fact: "ini", Param: "/etc/samba/smb.conf", Key: "*/vfs objects"},
+		"yamlconf./etc/mongod.conf#net.tls.mode":  {Fact: "yamlconf", Param: "/etc/mongod.conf", Key: "net.tls.mode"},
+		"httpd":                                   {Fact: "httpd"},
+		"httpd.modules":                           {Fact: "httpd", Field: "modules"},
+		"httpd.directives.rewriterule":            {Fact: "httpd", Field: "directives", Key: "rewriterule"},
+		"php":                                     {Fact: "php"},
 	}
 	for path, want := range cases {
 		got, ok := model.ParseUnknownPath(path)
@@ -242,7 +288,7 @@ func TestParseUnknownPath(t *testing.T) {
 			t.Errorf("ParseUnknownPath(%q) = %+v, %v; want %+v", path, got, ok, want)
 		}
 	}
-	for _, path := range []string{"", "unit", "unit.x", "unit.x.masked", "kv.etc/x", "nginx.directives", "os.id", "bogus", strings.Repeat("a", 300)} {
+	for _, path := range []string{"", "unit", "unit.x", "unit.x.masked", "kv.etc/x", "nginx.directives", "os.id", "bogus", "kernel.version", "kmod.x", "kmod.x.on", "ini./etc/x#", "ini", "httpd.directives", strings.Repeat("a", 300)} {
 		if _, ok := model.ParseUnknownPath(path); ok {
 			t.Errorf("ParseUnknownPath(%q) accepted a non-canonical path", path)
 		}
@@ -252,7 +298,11 @@ func TestParseUnknownPath(t *testing.T) {
 		model.UnknownUnitEnabled("x.service"), model.UnknownUnitActive("x.service"), model.UnknownKV("/etc/x"),
 		model.UnknownFile("/etc/x"), model.UnknownSysctl("a.b"), model.UnknownProc("x"), model.UnknownProduct("nginx"),
 		model.UnknownOS, model.UnknownPkg, model.UnknownListeners, model.UnknownSSHD, model.UnknownNginx,
-		model.UnknownNginxVersion, model.UnknownNginxModules,
+		model.UnknownNginxVersion, model.UnknownNginxModules, model.UnknownKernel, model.UnknownKernelRelease,
+		model.UnknownKernelPackage, model.UnknownKernelNewer, model.UnknownKernelArgs, model.UnknownHTTPD,
+		model.UnknownHTTPDVersion, model.UnknownHTTPDModules, model.UnknownPHP, model.UnknownKmod("x_y", "loaded"),
+		model.UnknownConf("ini", "/etc/x"), model.UnknownConfKey("ini", "/etc/"+strings.Repeat("a", 195), "*/"+strings.Repeat("b", 98)),
+		model.UnknownHTTPDDirective("rewriterule"),
 	} {
 		if _, ok := model.ParseUnknownPath(p); !ok {
 			t.Errorf("helper produced %q, which does not parse", p)
@@ -282,11 +332,13 @@ func TestFactsUnknownHelpers(t *testing.T) {
 	}
 
 	if !model.UnknownCovers("nginx", "nginx.version") || !model.UnknownCovers("nginx", "nginx.modules") ||
-		!model.UnknownCovers("sshd", "sshd") {
+		!model.UnknownCovers("sshd", "sshd") || !model.UnknownCovers("ini./etc/a", "ini./etc/a#b/c") ||
+		!model.UnknownCovers("httpd", "httpd.directives.alias") || !model.UnknownCovers("kernel", "kernel.args") {
 		t.Error("UnknownCovers misses a covered path")
 	}
 	if model.UnknownCovers("nginx.version", "nginx") || model.UnknownCovers("unit.a.enabled", "unit.a.active") ||
-		model.UnknownCovers("kv./etc/a", "kv./etc/ab") {
+		model.UnknownCovers("kv./etc/a", "kv./etc/ab") || model.UnknownCovers("ini./etc/a", "ini./etc/ab#b/c") ||
+		model.UnknownCovers("ini./etc/a#b/c", "ini./etc/a") {
 		t.Error("UnknownCovers covers too much")
 	}
 }
@@ -389,5 +441,31 @@ func TestReleaseMatches(t *testing.T) {
 		if got := model.ReleaseMatches(c.row, c.versionID); got != c.want {
 			t.Errorf("ReleaseMatches(%q, %q) = %v, want %v", c.row, c.versionID, got, c.want)
 		}
+	}
+}
+
+func TestKeyList(t *testing.T) {
+	var r model.FactRequest
+	doc := `{"fact":"ini","path":"/etc/samba/smb.conf","format":"samba","keys":["*/vfs objects","global/server role"]}`
+	if err := model.DecodeStrict([]byte(doc), &r); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Keys.List(); !reflect.DeepEqual(got, []string{"*/vfs objects", "global/server role"}) {
+		t.Errorf("keys = %q", got)
+	}
+	if out, _ := json.Marshal(r); string(out) != doc {
+		t.Errorf("round trip: %s", out)
+	}
+	for _, bad := range []string{`[]`, `null`, `[""]`, `["a\nb"]`, `"a"`, `[1]`} {
+		var k model.KeyList
+		if err := k.UnmarshalJSON([]byte(bad)); err == nil {
+			t.Errorf("%s was accepted as a key list", bad)
+		}
+	}
+	if got := model.Keys("a", "b").Merge(model.Keys("b", "c")).List(); !reflect.DeepEqual(got, []string{"a", "b", "c"}) {
+		t.Errorf("Merge = %q", got)
+	}
+	if model.Keys("ab").Has("a") || !model.Keys("a", "b").Has("b") || model.KeyList("").Has("") {
+		t.Error("Has is wrong")
 	}
 }

@@ -69,7 +69,7 @@ func TestNewExceptionChecks(t *testing.T) {
 		{"reason", func(n *NewException) { n.Reason = " \n" }},
 		{"reason", func(n *NewException) { n.Reason = strings.Repeat("x", MaxReason+1) }},
 		{"expires_at", func(n *NewException) { n.ExpiresAt = t1 }},
-		{"expires_at", func(n *NewException) { n.ExpiresAt = t1.Add(MaxExceptionDays*day + time.Second) }},
+		{"expires_at", func(n *NewException) { n.ExpiresAt = EndOfDay(t1.Add(MaxExceptionDays * day)).Add(time.Second) }},
 		{"fault", func(n *NewException) { n.Fault = FaultPatched }},
 		{"fault", func(n *NewException) { n.Kind, n.Fault = ExceptionFalseAlarm, "new" }},
 		{"ticket_url", func(n *NewException) { n.TicketURL = "http://tickets.example.com/1" }},

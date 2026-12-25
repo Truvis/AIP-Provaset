@@ -3,18 +3,27 @@
 The dump is one JSON object: source package -> CVE id -> entry. An entry
 lists, per release codename, a status and a fixed version for the source
 package. The dump only carries releases the security team still tracks.
+
+"urgency" matters for one value. Debian writes "unimportant" when the flaw
+does not reach the binary packages it ships, for example because the code is
+not built, or when it is no issue in practice
+(https://security-team.debian.org/security_tracker.html). Such an entry stays
+"open" for ever and must never become a finding.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from .. import versions
 from ..config import DEBIAN_TRACKER_CVE_URL
-from . import make_row, skip, valid_package, valid_version
+from . import make_row, skip, valid_package
 
 SOURCE_NAME = "debian-security-tracker"
 # The tracker publishes no licence statement for its data.
 LICENCE = "unstated"
+
+UNIMPORTANT = "unimportant"
 
 # Codename -> os-release VERSION_ID. Unstable ("sid") has no VERSION_ID and gets no row.
 CODENAMES = {
@@ -25,6 +34,30 @@ CODENAMES = {
     "forky": "14",
     "duke": "15",
 }
+
+
+def decide(release: Any) -> tuple[str, str | None] | str:
+    """(status, fixed version) for one release of one entry, or the reason why it gives no decision.
+
+    status is one of the row schema: fixed, unfixed or not_affected.
+    """
+    if not isinstance(release, dict):
+        return "the entry for the release is not an object"
+    status, fixed = release.get("status"), release.get("fixed_version")
+    if status not in ("open", "resolved", "undetermined"):
+        return f"status {status!r} is not known"
+    if release.get("urgency") == UNIMPORTANT:
+        return "not_affected", None
+    if status == "undetermined":
+        return "status 'undetermined' gives no decision"
+    if status == "open":
+        return "unfixed", None
+    if fixed == "0":
+        # The tracker writes 0 when the release never had the vulnerable code.
+        return "not_affected", None
+    if not isinstance(fixed, str) or not versions.usable(versions.DEB, fixed):
+        return f"resolved without a usable fixed version ({fixed!r})"
+    return "fixed", fixed
 
 
 def extract_cve(tracker: dict[str, Any], cve_id: str) -> dict[str, Any]:
@@ -71,8 +104,6 @@ def rows_from(cve_id: str, entries: dict[str, Any]) -> tuple[list[dict[str, Any]
             if codename not in CODENAMES:
                 skipped.append(skip(SOURCE_NAME, item, "unknown release codename"))
                 continue
-            status = release.get("status")
-            fixed = release.get("fixed_version")
             common = dict(
                 ecosystem="deb",
                 distro="debian",
@@ -84,16 +115,12 @@ def rows_from(cve_id: str, entries: dict[str, Any]) -> tuple[list[dict[str, Any]
                 source_url=url,
                 licence=LICENCE,
             )
-            if status == "resolved":
-                if fixed == "0":
-                    # The tracker writes 0 when the release never had the vulnerable code.
-                    rows.append(make_row(fixed=None, status="not_affected", **common))
-                elif valid_version(fixed):
-                    rows.append(make_row(fixed=fixed, status="fixed", **common))
-                else:
-                    skipped.append(skip(SOURCE_NAME, item, f"resolved without a usable fixed version ({fixed!r})"))
-            elif status == "open":
-                rows.append(make_row(fixed=None, status="unfixed", **common))
-            else:
-                skipped.append(skip(SOURCE_NAME, item, f"status {status!r} gives no decision"))
+            decision = decide(release)
+            if isinstance(decision, str):
+                skipped.append(skip(SOURCE_NAME, item, decision))
+                continue
+            status, fixed = decision
+            rows.append(make_row(fixed=fixed, status=status, **common))
+            if release.get("urgency") == UNIMPORTANT and release.get("fixed_version") != "0":
+                skipped.append(skip(SOURCE_NAME, item, "Debian calls it unimportant: the flaw does not reach the binary packages or is no issue in practice"))
     return rows, skipped

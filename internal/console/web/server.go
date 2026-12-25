@@ -61,6 +61,9 @@ type Options struct {
 	ScanReportDays int
 	// RequireTOTP: admins and operators need one-time codes.
 	RequireTOTP bool
+	// NotificationsOff is set when the configuration names no network for
+	// messages. Nothing is sent then, and the page about them says so.
+	NotificationsOff bool
 	// PageLimit is how long the service calls of a page may take. 0 means 10
 	// seconds.
 	PageLimit time.Duration
@@ -161,6 +164,7 @@ func (s *Server) NotBuilt() []string {
 			out = append(out, r.name())
 		}
 	}
+	slices.Sort(out)
 	return out
 }
 

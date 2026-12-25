@@ -4,8 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha1"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base32"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -55,10 +59,19 @@ type running struct {
 // short are limits that a test can wait for.
 var short = limits{header: time.Second, web: 2 * time.Second, workers: time.Second}
 
+// patient are limits for tests that are not about them. A busy machine with
+// the race detector needs seconds for what takes a moment otherwise.
+var patient = limits{header: 10 * time.Second, web: 20 * time.Second, workers: 60 * time.Second}
+
 func run(t *testing.T, cfg *Config, change func(*parts)) *running {
 	t.Helper()
+	return runWithin(t, cfg, change, short)
+}
+
+func runWithin(t *testing.T, cfg *Config, change func(*parts), within limits) *running {
+	t.Helper()
 	r := &running{log: &buffer{}, notice: &buffer{}, done: make(chan error, 1)}
-	c, err := New(context.Background(), cfg, Options{Log: slog.New(slog.NewTextHandler(r.log, nil)), Notice: r.notice, change: change, limits: short,
+	c, err := New(context.Background(), cfg, Options{Log: slog.New(slog.NewTextHandler(r.log, nil)), Notice: r.notice, change: change, limits: within,
 		listen: func(string, string) (net.Listener, error) {
 			ln, err := net.Listen("tcp", "127.0.0.1:0")
 			if err == nil {
@@ -81,14 +94,26 @@ func run(t *testing.T, cfg *Config, change func(*parts)) *running {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	r.stop = stop
-	started := make(chan struct{})
+	started, ended := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(ended)
 		close(started)
 		r.done <- c.Run(ctx)
 	}()
 	<-started
-	t.Cleanup(stop)
-	for range 200 {
+	t.Cleanup(func() {
+		stop()
+		select { // a worker may still write into the directories of the test
+		case <-ended:
+		case <-time.After(within.web + within.workers + 10*time.Second):
+		}
+		// A worker that did not end in time, because the machine is busy, was
+		// left behind by Run. It has been told to stop.
+		for end := time.Now().Add(10 * time.Second); len(goroutines("provaset/internal/console.start.func1")) > 0 && time.Now().Before(end); {
+			time.Sleep(20 * time.Millisecond)
+		}
+	})
+	for range 6000 { // a large database needs some seconds after a copy
 		if resp, err := r.get("/healthz"); err == nil {
 			resp.Body.Close()
 			return r
@@ -120,7 +145,7 @@ func (r *running) wait(t *testing.T) error {
 	select {
 	case err := <-r.done:
 		return err
-	case <-time.After(15 * time.Second):
+	case <-time.After(r.opts.limits.web + r.opts.limits.workers + 15*time.Second):
 		t.Fatalf("the console does not stop. Log:\n%s", r.log)
 		return nil
 	}
@@ -140,16 +165,22 @@ func TestServe(t *testing.T) {
 	if resp.Header.Get("Strict-Transport-Security") != "" {
 		t.Error("HSTS with a self-signed certificate would lock users out")
 	}
-	// Until the login is built, everything else says so and gives nothing away.
-	for _, path := range []string{"/", "/login", "/setup", "/findings", "/api/v1/machines"} {
+	// A console that nobody has claimed serves the setup and nothing else.
+	for path, want := range map[string]int{"/": 303, "/login": 303, "/findings": 303, "/api/v1/machines": 503} {
 		resp, err := r.get(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if resp.StatusCode != 501 {
-			t.Errorf("%s: %d", path, resp.StatusCode)
+		if resp.StatusCode != want || want == 303 && resp.Header.Get("Location") != "/setup" {
+			t.Errorf("%s: %d, %s", path, resp.StatusCode, resp.Header.Get("Location"))
 		}
+	}
+	if token := setupToken(r); len(token) != 26 {
+		t.Errorf("the setup token is %q", token)
+	}
+	if strings.Contains(r.log.String(), setupToken(r)) {
+		t.Error("the setup token is in the log, which is kept, and not only in the notice")
 	}
 	if fi, err := os.Stat(cfg.DataDir); err != nil || fi.Mode().Perm() != 0o700 {
 		t.Errorf("data directory: %v %v", fi, err)
@@ -157,8 +188,8 @@ func TestServe(t *testing.T) {
 	if n := r.notice.String(); !strings.Contains(n, "Provaset") || !strings.Contains(n, "https://localhost:8443") || !strings.Contains(n, fingerprint(*r.cert)) {
 		t.Errorf("notice: %s", n)
 	}
-	if !strings.Contains(r.log.String(), "this build is not complete") {
-		t.Error("the log does not say that parts are missing")
+	if missing := append(r.parts.notBuilt(), r.web.NotBuilt()...); strings.Contains(r.log.String(), "this build is not complete") != (len(missing) > 0) {
+		t.Errorf("the log does not say the truth about the missing parts %v", missing)
 	}
 
 	// A second console on the same data directory is refused.
@@ -340,8 +371,12 @@ func TestWorkerHangs(t *testing.T) {
 	_, cfg := environment(t)
 	release := make(chan struct{})
 	defer close(release)
+	told := make(chan struct{})
 	r := run(t, cfg, func(p *parts) {
-		p.workers = []core.Worker{fakeWorker{"stuck", func(context.Context) error { <-release; return nil }}}
+		p.workers = []core.Worker{
+			fakeWorker{"other", func(ctx context.Context) error { <-ctx.Done(); close(told); return nil }},
+			fakeWorker{"stuck", func(context.Context) error { <-release; return nil }}, // it is asked to stop first
+		}
 	})
 	begin := time.Now()
 	r.stop()
@@ -350,6 +385,53 @@ func TestWorkerHangs(t *testing.T) {
 	}
 	if took := time.Since(begin); took < short.workers || took > short.web+short.workers {
 		t.Errorf("took %s", took)
+	}
+	select {
+	case <-told:
+	case <-time.After(10 * time.Second):
+		t.Error("a worker that hangs keeps the others from hearing that it is over")
+	}
+}
+
+// preparing is a worker that has something to do before anybody comes in.
+type preparing struct {
+	fakeWorker
+	prepare func(ctx context.Context) error
+}
+
+func (p preparing) Prepare(ctx context.Context) error { return p.prepare(ctx) }
+
+// TestPrepare: a worker prepares itself before any worker runs and before the
+// address is told, and an error of it stops the start.
+func TestPrepare(t *testing.T) {
+	var mu sync.Mutex
+	var order []string
+	note := func(s string) { mu.Lock(); defer mu.Unlock(); order = append(order, s) }
+	wait := func(name string) fakeWorker {
+		return fakeWorker{name, func(ctx context.Context) error { note(name + " runs"); <-ctx.Done(); return nil }}
+	}
+	_, cfg := environment(t)
+	r := run(t, cfg, func(p *parts) {
+		p.workers = []core.Worker{wait("first"), preparing{wait("second"), func(context.Context) error { note("second prepares"); return nil }}}
+	})
+	r.stop()
+	if err := r.wait(t); err != nil {
+		t.Error(err)
+	}
+	if len(order) != 3 || order[0] != "second prepares" {
+		t.Errorf("the order was %v", order)
+	}
+
+	_, cfg = environment(t)
+	c, err := New(context.Background(), cfg, Options{listen: func(string, string) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }, change: func(p *parts) {
+		p.workers = []core.Worker{preparing{wait("engine"), func(context.Context) error { return errors.New("the database stayed busy") }}}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Run(context.Background()); err == nil || !strings.Contains(err.Error(), "the worker engine cannot start: the database stayed busy") {
+		t.Errorf("the console starts: %v", err)
 	}
 }
 
@@ -428,14 +510,18 @@ func TestCertificate(t *testing.T) {
 	}
 }
 
+// setupToken finds the one-time token in what the console prints at start.
+func setupToken(r *running) string {
+	_, after, _ := strings.Cut(r.notice.String(), "one-time setup token:\n")
+	token, _, _ := strings.Cut(strings.TrimSpace(after), "\n")
+	return token
+}
+
 func TestSubcommands(t *testing.T) {
 	dir, cfg := environment(t)
 	ctx := context.Background()
 	if err := Backup(ctx, cfg, filepath.Join(dir, "early.db")); err == nil || !strings.Contains(err.Error(), "no database") {
 		t.Errorf("backup before the first start: %v", err)
-	}
-	if _, err := ResetPassword(ctx, cfg, Options{}, "anna"); !errors.Is(err, core.ErrNotImplemented) {
-		t.Errorf("reset-password: %v", err)
 	}
 	newKey := filepath.Join(dir, "new.key")
 	if err := os.WriteFile(newKey, NewMasterKey(), 0o644); err != nil {
@@ -447,29 +533,203 @@ func TestSubcommands(t *testing.T) {
 	if err := os.Chmod(newKey, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RotateMasterKey(ctx, cfg, Options{}, newKey); !errors.Is(err, core.ErrNotImplemented) {
+	// Without a database, for example with the wrong configuration file, they
+	// make none.
+	if _, err := RotateMasterKey(ctx, cfg, Options{}, newKey); err == nil || !strings.Contains(err.Error(), "no database") {
 		t.Errorf("rotate-master-key: %v", err)
 	}
+	if _, err := ResetPassword(ctx, cfg, Options{}, "anna", false); err == nil || !strings.Contains(err.Error(), "no database") {
+		t.Errorf("reset-password: %v", err)
+	}
+	if _, err := os.Stat(cfg.DatabaseFile()); err == nil {
+		t.Error("a subcommand has made a database")
+	}
 
+	// A console with an admin who has one-time codes, and with a stored key.
+	const password = "a tram to the harbour"
 	r := run(t, cfg, nil)
+	client := core.Client{Address: "127.0.0.1"}
+	signIn, err := r.parts.services.Setup.CreateAdmin(ctx, core.SetupRequest{Token: setupToken(r), Name: "anna", Password: password}, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential, err := r.parts.services.Credentials.Generate(ctx, signIn.Principal, "fleet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrolment, err := r.parts.services.Auth.BeginTOTP(ctx, signIn.Principal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.parts.services.Auth.ConfirmTOTP(ctx, signIn.Principal, totp(t, enrolment.Secret)); err != nil {
+		t.Fatal(err)
+	}
+
 	// Next to a running console: a backup and a password reset work, a
 	// rotation does not.
 	if err := Backup(ctx, cfg, filepath.Join(dir, "copy.db")); err != nil {
 		t.Error(err)
 	}
-	if _, err := ResetPassword(ctx, cfg, Options{}, "anna"); !errors.Is(err, core.ErrNotImplemented) {
-		t.Errorf("reset-password next to a running console: %v", err)
+	if _, err := ResetPassword(ctx, cfg, Options{}, "ben", false); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("a user who does not exist: %v", err)
+	}
+	once, err := ResetPassword(ctx, cfg, Options{}, "Anna", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.parts.services.Auth.Session(ctx, signIn.Value, client, true); !errors.Is(err, core.ErrUnauthenticated) {
+		t.Errorf("the session goes on after reset-password: %v", err)
+	}
+	if _, err := r.parts.services.Auth.Login(ctx, "anna", password, client); !errors.Is(err, core.ErrUnauthenticated) {
+		t.Errorf("the old password still works: %v", err)
+	}
+	time.Sleep(time.Second) // the wait after a wrong password
+	if in, err := r.parts.services.Auth.Login(ctx, "anna", once, client); err != nil || in.Principal.Pending != core.PendingCode {
+		t.Errorf("the one-time password: %+v, %v", in.Principal, err)
+	}
+	if once, err = ResetPassword(ctx, cfg, Options{}, "anna", true); err != nil {
+		t.Fatal(err)
+	}
+	if in, err := r.parts.services.Auth.Login(ctx, "anna", once, client); err != nil || in.Principal.Pending != core.PendingPassword {
+		t.Errorf("without the one-time codes: %+v, %v", in.Principal, err)
+	}
+	if _, err := ResetPassword(ctx, cfg, Options{}, "anna", true); err != nil {
+		t.Errorf("once more, without codes to switch off: %v", err)
 	}
 	if _, err := RotateMasterKey(ctx, cfg, Options{}, newKey); err == nil || !strings.Contains(err.Error(), "another console is running") {
 		t.Errorf("rotation next to a running console: %v", err)
 	}
 	r.stop()
 	r.wait(t)
-	s, err := store.Open(ctx, filepath.Join(dir, "copy.db"), store.Options{})
+	r.Close()
+
+	// The key and the secret for names in the audit log.
+	if n, err := RotateMasterKey(ctx, cfg, Options{}, newKey); err != nil || n != 2 {
+		t.Fatalf("%d secrets, %v", n, err)
+	}
+	if _, err := New(ctx, cfg, Options{}); err == nil || !strings.Contains(err.Error(), "is not the master key of this database") {
+		t.Errorf("a start with the old key: %v", err)
+	}
+	oldKey := cfg.MasterKeyFile
+	cfg.MasterKeyFile = newKey
+	c, err := New(ctx, cfg, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	if err := c.parts.services.Credentials.Use(ctx, core.System("test"), credential.ID, func(private, _ []byte) error {
+		if !strings.Contains(string(private), "OPENSSH PRIVATE KEY") {
+			t.Error("the key is not the one that was stored")
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+	c.Close()
+
+	// The backup from before needs the old key.
+	restored := *cfg
+	restored.DataDir = filepath.Join(dir, "restored")
+	if err := os.Mkdir(restored.DataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "copy.db"), restored.DatabaseFile()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(ctx, &restored, Options{}); err == nil {
+		t.Error("the backup opens with the new key")
+	}
+	restored.MasterKeyFile = oldKey
+	if c, err = New(ctx, &restored, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.parts.services.Auth.Login(ctx, "anna", password, client); err != nil {
+		t.Errorf("the backup: %v", err)
+	}
+	c.Close()
+}
+
+// TestWhoIsAsking goes through the web server with real sessions and tokens.
+func TestWhoIsAsking(t *testing.T) {
+	_, cfg := environment(t)
+	r := run(t, cfg, nil)
+	ctx := context.Background()
+	s := r.parts.services
+	signIn, err := s.Setup.CreateAdmin(ctx, core.SetupRequest{Token: setupToken(r), Name: "anna", Password: "a tram to the harbour"}, core.Client{Address: "127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, token, err := s.Tokens.Create(ctx, signIn.Principal, core.NewToken{Name: "monitoring", Roles: core.Roles{core.RoleViewer}, ExpiresAt: time.Now().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ask returns whether the request got past the checks. What the page then
+	// answers is not the point here.
+	ask := func(path, header, value string) (string, bool) {
+		t.Helper()
+		req, err := http.NewRequest("GET", "https://"+r.addr+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = cfg.Server.PublicURL.Host
+		if header != "" {
+			req.Header.Set(header, value)
+		}
+		resp, err := r.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		answer := fmt.Sprint(resp.StatusCode, " ", resp.Header.Get("Location"))
+		return answer, resp.StatusCode == 200 || resp.StatusCode == 501
+	}
+	cookie := "__Host-session=" + signIn.Value
+	check := func(what string, want bool, path, header, value string) {
+		t.Helper()
+		if answer, got := ask(path, header, value); got != want {
+			t.Errorf("%s: %s", what, answer)
+		}
+	}
+	check("nobody", false, "/machines", "", "")
+	check("nobody at the API", false, "/api/v1/machines", "", "")
+	check("a session", true, "/machines", "Cookie", cookie)
+	check("a session of an admin", true, "/settings/users", "Cookie", cookie)
+	check("a session at the API", true, "/api/v1/machines", "Cookie", cookie)
+	check("an invented session", false, "/machines", "Cookie", "__Host-session="+strings.Repeat("A", 43))
+	check("a cookie of another name", false, "/machines", "Cookie", "session="+signIn.Value)
+	check("a token", true, "/api/v1/machines", "Authorization", "Bearer "+token)
+	check("a token outside of the API", false, "/machines", "Authorization", "Bearer "+token)
+	check("an invented token", false, "/api/v1/machines", "Authorization", "Bearer "+token[:len(token)-1]+map[bool]string{true: "a", false: "b"}[token[len(token)-1] != 'a'])
+	check("a session as a token", false, "/api/v1/machines", "Authorization", "Bearer "+signIn.Value)
+	if err := s.Tokens.Revoke(ctx, signIn.Principal, made.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("a revoked token", false, "/api/v1/machines", "Authorization", "Bearer "+token)
+	if err := s.Auth.Logout(ctx, signIn.Principal); err != nil {
+		t.Fatal(err)
+	}
+	check("after signing out", false, "/machines", "Cookie", cookie)
+	if answer, _ := ask("/setup", "", ""); !strings.HasPrefix(answer, "404") {
+		t.Errorf("the setup after the first admin: %s", answer)
+	}
+	for _, secret := range []string{token, signIn.Value} {
+		if strings.Contains(r.log.String(), secret) {
+			t.Error("the log has a session or a token")
+		}
+	}
+}
+
+// totp is the one-time code of now, as an authenticator app computes it.
+func totp(t *testing.T, secret string) string {
+	t.Helper()
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := hmac.New(sha1.New, key)
+	binary.Write(mac, binary.BigEndian, time.Now().Unix()/30)
+	sum := mac.Sum(nil)
+	at := sum[19] & 15
+	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[at:at+4])&0x7fffffff%1000000)
 }
 
 func TestLimitsFitIntoADockerStop(t *testing.T) {

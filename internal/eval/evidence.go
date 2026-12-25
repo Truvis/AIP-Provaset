@@ -174,6 +174,20 @@ func (s *session) evidence(c *compiled) []model.FactValue {
 					}
 				}
 				add("nginx.directives", capList(items))
+			case "named":
+				found := false
+				var items []string
+				for _, d := range f.Nginx.Directives {
+					if d.Name == field {
+						found = true
+						items = append(items, d.Name+" ["+d.Context+"]")
+					}
+				}
+				if r.membership || !found {
+					add("nginx."+field, found)
+				} else {
+					add("nginx."+field, capList(items))
+				}
 			}
 		case model.FactKV:
 			keys, ok := f.KV[key]
@@ -232,6 +246,8 @@ func (s *session) evidence(c *compiled) []model.FactValue {
 			default:
 				add("product."+key+".version", p.Version)
 			}
+		default:
+			s.settingEvidence(r, add)
 		}
 	}
 	return out

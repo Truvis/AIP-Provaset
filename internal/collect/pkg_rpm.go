@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -28,8 +29,16 @@ var rpmDBFiles = []string{
 // interpreted by rpm itself, so they are passed as written.
 const rpmQueryFormat = `%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\n`
 
-// rpmQueryArgv lists every installed package, one line each.
-var rpmQueryArgv = []string{"rpm", "-qa", "--qf", rpmQueryFormat}
+// rpmModuleFormat also asks for the module stream a package was built for.
+const rpmModuleFormat = `%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n`
+
+// rpmQueryArgv lists every installed package, one line each. An rpm from
+// before module streams does not know the last tag and prints nothing but
+// errors. rpmPlainArgv is for those.
+var (
+	rpmQueryArgv = []string{"rpm", "-qa", "--qf", rpmModuleFormat}
+	rpmPlainArgv = []string{"rpm", "-qa", "--qf", rpmQueryFormat}
+)
 
 // collectRPM reads the rpm package list. On a live target it runs
 // "rpm -qa" with the fixed query format. Offline, or when the rpm command is
@@ -53,6 +62,9 @@ func (c *collector) collectRPM(ctx context.Context) (map[string]model.PkgFact, b
 	}
 	if c.live {
 		res, err := c.runBig(ctx, maxPkgDBBytes, rpmQueryArgv...)
+		if err == nil && strings.Contains(rpmError(res.Stderr), "unknown tag") {
+			res, err = c.runBig(ctx, maxPkgDBBytes, rpmPlainArgv...)
+		}
 		switch {
 		case err == nil && res.ExitCode == 0:
 			// rpm skips a header it cannot read, says so on standard error
@@ -92,8 +104,9 @@ func rpmError(stderr []byte) string {
 	return ""
 }
 
-// parseRPMQuery reads the output of rpmQueryArgv. Every line must have the
-// six tab-separated fields. A line that does not makes the list unusable.
+// parseRPMQuery reads the output of rpmQueryArgv or rpmPlainArgv. Every line
+// must have the seven tab-separated fields, or the first six of them. A line
+// that does not makes the list unusable.
 func parseRPMQuery(out []byte) (map[string]model.PkgFact, error) {
 	if bytes.IndexByte(out, 0) >= 0 {
 		return nil, fmt.Errorf("rpm output contains a NUL byte: %w", errPkgDB)
@@ -105,8 +118,11 @@ func parseRPMQuery(out []byte) (map[string]model.PkgFact, error) {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		if len(f) != 6 {
-			return nil, fmt.Errorf("rpm output has a line with %d fields, expected 6: %w", len(f), errPkgDB)
+		if len(f) == 6 {
+			f = append(f, "")
+		}
+		if len(f) != 7 {
+			return nil, fmt.Errorf("rpm output has a line with %d fields, expected 7: %w", len(f), errPkgDB)
 		}
 		epoch := 0
 		if f[1] != "" && f[1] != "(none)" {
@@ -116,7 +132,7 @@ func parseRPMQuery(out []byte) (map[string]model.PkgFact, error) {
 			}
 			epoch = n
 		}
-		if err := list.add(f[0], epoch, f[2], f[3], f[4], f[5]); err != nil {
+		if err := list.add(f[0], epoch, f[2], f[3], f[4], f[5], f[6]); err != nil {
 			return nil, err
 		}
 	}
@@ -139,8 +155,8 @@ func rpmBuild(source, verRel string) string { return source + " " + verRel }
 
 // add records one rpm package. The version is "[epoch:]version-release",
 // with the epoch written only when it is not zero. The source package name
-// comes from the source rpm file name.
-func (l *rpmList) add(name string, epoch int, version, release, arch, sourceRPM string) error {
+// comes from the source rpm file name. label is the MODULARITYLABEL.
+func (l *rpmList) add(name string, epoch int, version, release, arch, sourceRPM, label string) error {
 	if name == "gpg-pubkey" {
 		return nil // an imported signing key, not software
 	}
@@ -154,7 +170,7 @@ func (l *rpmList) add(name string, epoch int, version, release, arch, sourceRPM 
 	if arch == "(none)" {
 		arch = ""
 	}
-	f := model.PkgFact{Version: evr, Manager: model.ManagerRPM, Arch: arch, Source: name}
+	f := model.PkgFact{Version: evr, Manager: model.ManagerRPM, Arch: arch, Source: name, Module: moduleStream(label)}
 	if srcName, srcVerRel, ok := splitSourceRPM(sourceRPM); ok {
 		f.Source = srcName
 		// The source rpm name carries no epoch. When version and release
@@ -166,6 +182,22 @@ func (l *rpmList) add(name string, epoch int, version, release, arch, sourceRPM 
 		}
 	}
 	return addPkg(l.pkgs, name, f)
+}
+
+var moduleStreamRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$`)
+
+// moduleStream returns "name:stream" of a label such as
+// "nodejs:18:9070020251119205404:rhel9". Anything else gives "". A module
+// build is then still known by its release, and its stream is not known.
+func moduleStream(label string) string {
+	parts := strings.Split(label, ":")
+	if len(parts) < 3 {
+		return ""
+	}
+	if s := parts[0] + ":" + parts[1]; moduleStreamRE.MatchString(s) {
+		return s
+	}
+	return ""
 }
 
 // finish returns the packages. A sub-package with a version of its own, such
@@ -239,7 +271,7 @@ func (c *collector) rpmFromDB(ctx context.Context, dbFile string) (map[string]mo
 	}
 	list := newRPMList()
 	for _, r := range records {
-		if err := list.add(r.Name, r.Epoch, r.Version, r.Release, r.Arch, r.Source); err != nil {
+		if err := list.add(r.Name, r.Epoch, r.Version, r.Release, r.Arch, r.Source, r.Module); err != nil {
 			return nil, err
 		}
 	}

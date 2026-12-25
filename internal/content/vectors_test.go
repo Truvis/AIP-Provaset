@@ -393,7 +393,7 @@ func TestVectors(t *testing.T) {
 			indexBytes := read(indexRel)
 			_, err := VerifyIndex(indexBytes, read(sigRel), trusted)
 			if err == nil {
-				_, err = parseIndex(indexBytes)
+				_, err = parseIndex(indexBytes, model.EngineVersion)
 			}
 			switch {
 			case want == nil && err != nil:

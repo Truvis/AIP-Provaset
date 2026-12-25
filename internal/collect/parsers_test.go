@@ -236,6 +236,31 @@ func TestNginxParser(t *testing.T) {
 	}
 }
 
+func TestNginxBlockNumbers(t *testing.T) {
+	got, err := parseNginxString(t, `user x;
+http {
+  server { location /a { alias /srv; dav_methods MOVE; } location /b { dav_methods MOVE; } }
+  map $a $b { default 0; }
+  server { include conf.d/l.conf; include conf.d/l.conf; }
+}
+stream { }
+`, map[string]string{"etc/nginx/conf.d/l.conf": "location /l { alias /l; }\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, d := range got {
+		if d.Name != "include" {
+			lines = append(lines, fmt.Sprintf("%s %v", d.Name, d.Blocks))
+		}
+	}
+	want := "user []|http [1]|server [1 2]|location [1 2 3]|alias [1 2 3]|dav_methods [1 2 3]|location [1 2 4]|dav_methods [1 2 4]|" +
+		"map [1 5]|server [1 6]|location [1 6 7]|alias [1 6 7]|location [1 6 8]|alias [1 6 8]|stream [9]"
+	if text := strings.Join(lines, "|"); text != want {
+		t.Errorf("got  %s\nwant %s", text, want)
+	}
+}
+
 func TestNginxIncludes(t *testing.T) {
 	extra := map[string]string{
 		"etc/nginx/conf.d/b.conf":       "gzip on;",

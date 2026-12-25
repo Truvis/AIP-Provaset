@@ -1,12 +1,15 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 const credentialColumns = `c.id, c.name, c.kind, c.public_key, c.fingerprint, c.generated, c.passphrase_sealed IS NOT NULL,
@@ -266,9 +269,10 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND last_error != ''),
 			count(*) FILTER (WHERE enabled = 1 AND host_key = ?),
 			count(*) FILTER (WHERE enabled = 1 AND host_key = ?),
-			count(*) FILTER (WHERE enabled = 1 AND access_level = 'reduced' AND lost_json != '[]')
-		FROM machines WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
-		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess)
+			count(*) FILTER (WHERE enabled = 1 AND access_level = 'reduced' AND lost_json != '[]'),
+			count(*) FILTER (WHERE enabled = 1 AND `+troubleOf+` != '')
+		FROM machines m WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
+		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked)
 	return h, err
 }
 
@@ -381,7 +385,7 @@ func (t *tx) RemoveMachine(ctx context.Context, id string, by core.Actor, when t
 		// The closed findings go out of sight too. Their spans ended before.
 		{"UPDATE findings SET state = 'removed' WHERE machine = ? AND state != 'removed'", []any{machine}},
 		{"DELETE FROM schedule_machines WHERE machine_id = ?", []any{id}},
-		{"UPDATE scan_targets SET state = 'cancelled', phase = '', error = 'The machine was deleted.', finished_at = ? WHERE machine_id = ? AND state = 'queued'", []any{ms(when), id}},
+		{"UPDATE scan_targets SET state = 'cancelled', mark = 'n', error = 'The machine was deleted.', finished_at = ? WHERE machine_id = ? AND state = 'queued'", []any{ms(when), id}},
 		{"DELETE FROM host_keys WHERE machine_id = ?", []any{id}},
 		{"UPDATE machines SET removed_at = ?, enabled = 0, credential_id = NULL WHERE seq = ?", []any{ms(when), machine}},
 	} {
@@ -429,7 +433,7 @@ func (t *tx) AcknowledgeAccess(ctx context.Context, machineID string, when time.
 }
 
 func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
-	o := core.AccessOverview{Groups: []core.AccessGroup{}}
+	o := core.AccessOverview{Groups: []core.AccessGroup{}, Unreadable: []core.AccessGroup{}}
 	if err := t.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE access_level = 'full'), count(*) FILTER (WHERE access_level = 'reduced'),
 			count(*) FILTER (WHERE access_level = 'none'), count(*) FILTER (WHERE access_level = ''), count(*) FILTER (WHERE access_level = 'reduced' AND lost_json != '[]')
 		FROM machines WHERE enabled = 1 AND removed_at = 0`).Scan(&o.Full, &o.Reduced, &o.None, &o.Never, &o.ReadLess); err != nil {
@@ -442,8 +446,47 @@ func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
 			UNION ALL
 			SELECT '', l.value, count(*), max(access_since) FROM machines, json_each(lost_json) l WHERE enabled = 1 AND removed_at = 0 AND access_level = 'reduced' GROUP BY l.value)
 		ORDER BY kind = '', n DESC, kind, fact`)
+	if err != nil {
+		return o, err
+	}
 	o.Groups = append(o.Groups, groups...)
-	return o, err
+	// Hundreds of machines with dozens of names each are counted here: SQLite
+	// takes several times as long to take the lists apart.
+	type lists struct {
+		unknown, lost []string
+		since         time.Time
+	}
+	rows, err := all(ctx, t, func(row scanner) (l lists, err error) {
+		return l, row.Scan(names{&l.unknown}, names{&l.lost}, at{&l.since})
+	},
+		"SELECT unknown_json, lost_json, access_since FROM machines WHERE enabled = 1 AND removed_at = 0 AND access_level = 'reduced'")
+	if err != nil {
+		return o, err
+	}
+	never := map[string]*core.AccessGroup{}
+	for _, l := range rows {
+		for _, fact := range l.unknown {
+			if slices.Contains(l.lost, fact) {
+				continue
+			}
+			g := never[fact]
+			if g == nil {
+				g = &core.AccessGroup{Fact: fact}
+				never[fact] = g
+			}
+			if g.Machines++; l.since.After(g.Since) {
+				g.Since = l.since
+			}
+		}
+	}
+	for _, g := range never {
+		o.Unreadable = append(o.Unreadable, *g)
+	}
+	slices.SortFunc(o.Unreadable, func(a, b core.AccessGroup) int {
+		return cmp.Or(cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Fact, b.Fact))
+	})
+	o.Unreadable = o.Unreadable[:min(len(o.Unreadable), core.MaxUnreadable)]
+	return o, nil
 }
 
 func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMark) error {
@@ -552,3 +595,80 @@ func (t *tx) sumHostKeys(ctx context.Context, machineID string) error {
 			END FROM host_keys WHERE machine_id = machines.id)
 		WHERE id = ?`, machineID)
 }
+
+// MachineMarks reads the open findings of all machines once. Of the findings
+// by version it takes the number alone, because there can be hundreds on each
+// machine.
+func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
+	open := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
+	out, err := all(ctx, t, func(row scanner) (m core.MachineMark, err error) {
+		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, fromJSON{&m.Tags}, &m.Checked, at{&m.LastGoodScanAt})
+	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+troubleOf+` = '', m.last_good_scan_at
+		FROM machines m WHERE m.enabled = 1 AND m.removed_at = 0 ORDER BY m.name, m.id`)
+	if err != nil || len(out) == 0 {
+		return out, err
+	}
+	place := make(map[string]int, len(out))
+	for i, m := range out {
+		place[m.Machine.ID] = i
+	}
+	type count struct {
+		machine string
+		n       int
+	}
+	from, args, err := t.findingRows(ctx, open, "f.machine", " AND "+versionFacet, "findings_open_machine")
+	if err != nil {
+		return nil, err
+	}
+	numbers, err := all(ctx, t, func(row scanner) (c count, err error) { return c, row.Scan(&c.machine, &c.n) },
+		"SELECT m.id, n.found FROM (SELECT f.machine, count(*) AS found FROM "+from+" GROUP BY f.machine) n JOIN machines m ON m.seq = n.machine", args...)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range numbers {
+		if i, ok := place[c.machine]; ok {
+			out[i].ByVersion = c.n
+		}
+	}
+	// The worst finding of each package. An update is for the source package,
+	// so that one names the finding when it is known.
+	type worst struct {
+		machine, fix, name string
+		facet              facet
+	}
+	from, args, err = t.findingRows(ctx, open, "f.machine, f.fix, f.package, f.facet", " AND NOT "+versionFacet, "findings_open")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := all(ctx, t, func(row scanner) (w worst, err error) { return w, row.Scan(&w.machine, &w.fix, &w.name, &w.facet) },
+		`SELECT m.id, x.fix, coalesce(p.name, ''), n.facet FROM (SELECT f.machine, f.fix, f.package, max(f.facet) AS facet FROM `+from+` GROUP BY f.machine, f.fix, f.package) n
+			JOIN machines m ON m.seq = n.machine JOIN fixes x ON x.seq = n.fix LEFT JOIN packages p ON p.seq = n.package`, args...)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range rows {
+		i, ok := place[w.machine]
+		if !ok {
+			continue
+		}
+		if fix, ok := core.FixFromStored(w.fix); ok && fix.Package != "" {
+			w.name = fix.Package
+		}
+		packages := &out[i].Packages
+		mark := core.PackageMark{Package: w.name, Verdict: w.facet.shown()}
+		if j := slices.IndexFunc(*packages, func(p core.PackageMark) bool { return p.Package == w.name }); j < 0 {
+			*packages = append(*packages, mark)
+		} else if urgency(mark.Verdict) < urgency((*packages)[j].Verdict) {
+			(*packages)[j] = mark
+		}
+	}
+	for i := range out {
+		slices.SortFunc(out[i].Packages, func(a, b core.PackageMark) int {
+			return cmp.Or(urgency(a.Verdict)-urgency(b.Verdict), strings.Compare(a.Package, b.Package))
+		})
+	}
+	return out, nil
+}
+
+// urgency is the place of a shown verdict, 0 for the most urgent one.
+func urgency(v model.Verdict) int { return slices.Index(core.ShownVerdicts(), v) }

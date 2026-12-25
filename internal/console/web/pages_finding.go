@@ -793,7 +793,7 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 	}
 	f := detail.Finding
 	var problems core.Problems
-	due := form.Date("due", &problems, "due_at")
+	due := form.DateEnd("due", &problems, "due_at")
 	// Only what differs is a change: a date of the rule that the form shows
 	// must not become a date of a person.
 	change := core.WorkChange{}

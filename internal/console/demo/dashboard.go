@@ -37,6 +37,7 @@ func (w *World) health() core.MachineHealth {
 		h.HostKeyPending += btoi(m.HostKey == core.HostKeyWaiting)
 		h.HostKeyChanged += btoi(m.HostKey == core.HostKeyChanged)
 		h.ReadLess += btoi(m.LastError == "" && len(m.Access.Lost) > 0)
+		h.NotChecked += btoi(core.TroubleOf(m.Machine) != core.TroubleNone)
 	}
 	return h
 }

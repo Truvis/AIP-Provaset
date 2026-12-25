@@ -444,6 +444,14 @@ func FindingSorts() []FindingSort {
 		SortFindingClosed, SortFindingDetection, SortFindingMachine}
 }
 
+// FindingGroup is what findings are grouped by.
+type FindingGroup string
+
+const (
+	GroupDetection FindingGroup = "detection"
+	GroupMachine   FindingGroup = "machine"
+)
+
 // DetectionGroup is one detection with the findings a filter leaves of it.
 type DetectionGroup struct {
 	DetectionID string      `json:"detection_id"`
@@ -505,6 +513,10 @@ type FindingDetail struct {
 	// Detection is the active version of the detection, nil when it left the
 	// content. The chain of checks takes its conditions and quotes from it.
 	Detection *model.Detection `json:"-"`
+	// Chain is how the verdict was reached: version, condition, mitigation,
+	// each with what was read, what could not be read and what the vendor
+	// says. Text in it comes from the machine and from content.
+	Chain Chain `json:"chain"`
 	// Exception is the one in force, if any.
 	Exception *Exception `json:"exception,omitempty"`
 	// Installed are the installed binary packages that are built from the
@@ -555,8 +567,13 @@ const (
 // ExportOptions say how an export is written.
 type ExportOptions struct {
 	Format ExportFormat
-	// Columns are the names of the columns, in their order. Empty means all.
+	// Columns are the names of the columns, in their order. Empty means all:
+	// see ExportColumns.
 	Columns []string
+	// Begin is called once with the number of rows, before the first byte is
+	// written. A handler can still set headers there, for example a file name
+	// with the number in it: a CSV file has no place that could state it.
+	Begin func(rows int)
 }
 
 // Findings shows the tracked findings and takes what people add to them.
@@ -568,8 +585,13 @@ type Findings interface {
 	List(ctx context.Context, p Principal, f FindingFilter, sort FindingSort, order Order, page Page) (List[Finding], error)
 	ByDetection(ctx context.Context, p Principal, f FindingFilter, page Page) (List[DetectionGroup], error)
 	ByMachine(ctx context.Context, p Principal, f FindingFilter, page Page) (List[MachineGroup], error)
+	// First returns the most urgent findings for each of some machines or
+	// detections, for example those of one page of ByMachine. It takes at most
+	// MaxPageSize ids and one question to the store for all of them.
+	First(ctx context.Context, p Principal, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	// Fixes groups the findings by the update that ends them: known exploited
-	// ones first, then by the number exposed. A filter without states means open. Fix is one group.
+	// ones first, then by the number exposed. A filter without states means
+	// open. Fix is one group.
 	Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
 	Fix(ctx context.Context, p Principal, key string) (FixGroup, error)
 	// WithoutUpdate is what stands below the updates: the findings of the
@@ -623,6 +645,9 @@ type FindingReader interface {
 	// FindingsWithoutUpdate returns the groups of WithoutUpdate and the number
 	// of all their findings. It has at most limit groups.
 	FindingsWithoutUpdate(ctx context.Context, f FindingFilter, limit int) ([]UnfixedPart, int, error)
+	// FirstFindings returns the most urgent findings of a filter for each of
+	// some machines or detections, at most each of them.
+	FirstFindings(ctx context.Context, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)
 	// TotalFindings counts matches up to limit.
 	TotalFindings(ctx context.Context, f FindingFilter, limit int) (FindingTotal, error)
@@ -631,6 +656,12 @@ type FindingReader interface {
 	// PreviewSelection the numbers of it.
 	SelectionMachines(ctx context.Context, sel FindingSelection) ([]MachineRef, error)
 	PreviewSelection(ctx context.Context, sel FindingSelection) (SelectionPreview, error)
+	// SelectedFindings returns the ids of the open findings of a selection. A
+	// large change is done in parts with them.
+	SelectedFindings(ctx context.Context, sel FindingSelection) ([]string, error)
+	// OpenByDetection counts the open findings of detections, those under an
+	// exception included. A detection without one is not in the map.
+	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
 	// FindingsOfMachine returns every finding of a machine in any state, by
 	// detection id. It is the input of ApplyScan.

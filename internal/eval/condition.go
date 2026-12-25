@@ -73,8 +73,15 @@ func specFor(path string) (unknownSpec, bool) {
 		if ref.Field != "" {
 			spec.quals = []string{ref.Field}
 		}
-	case model.FactUnit:
+	case model.FactUnit, model.FactKmod:
 		spec.quals = []string{ref.Param, ref.Field}
+	case model.FactKernel, model.FactHTTPD, model.FactIni, model.FactDirectives, model.FactXMLConf,
+		model.FactJSONConf, model.FactYAMLConf:
+		for _, q := range []string{ref.Param, ref.Field, ref.Key} {
+			if q != "" {
+				spec.quals = append(spec.quals, q)
+			}
+		}
 	case model.FactKV, model.FactFile, model.FactSysctl, model.FactProc, model.FactProduct:
 		spec.quals = []string{ref.Param}
 	}
@@ -151,7 +158,7 @@ func implicitUnknown(f *model.Facts, r factRef) []string {
 		if (key == "" || key == "modules") && f.Nginx.Modules == nil {
 			out = append(out, model.UnknownNginxModules)
 		}
-		if (key == "" || key == "directives") && f.Nginx.Directives == nil {
+		if (key == "" || key == "directives" || key == "named") && f.Nginx.Directives == nil {
 			return []string{model.UnknownNginx}
 		}
 		return out
@@ -185,6 +192,8 @@ func implicitUnknown(f *model.Facts, r factRef) []string {
 		if f.Product == nil {
 			return []string{model.UnknownProduct(key)}
 		}
+	default:
+		return implicitUnknownSettings(f, r)
 	}
 	return nil
 }
@@ -462,9 +471,12 @@ func (s *session) activation() map[string]any {
 				if args == nil {
 					args = []string{}
 				}
-				list[i] = map[string]any{"name": d.Name, "args": args, "context": d.Context}
+				entry := map[string]any{"name": d.Name, "args": args, "context": d.Context}
+				addBlock(entry, d.Context != "main", d.Block, d.Blocks)
+				list[i] = entry
 			}
 			nginx["directives"] = list
+			nginx["named"] = directivesByName(f.Nginx.Directives, list)
 		}
 		data[model.FactNginx] = nginx
 	}
@@ -510,6 +522,7 @@ func (s *session) activation() map[string]any {
 		}
 		data[model.FactProduct] = products
 	}
+	s.addSettingFacts(data)
 	s.data = data
 	return data
 }

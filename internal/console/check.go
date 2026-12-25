@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"provaset/internal/console/vault"
 	"provaset/internal/content"
 )
 
@@ -23,6 +24,8 @@ func (c *Config) CheckEnvironment() (warnings []string, err error) {
 	warn := func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) }
 
 	if err := CheckMasterKeyFile(c.MasterKeyFile, c.DataDir); err != nil {
+		problem("master_key_file: %v", err)
+	} else if err := vault.CheckKeyFile(c.MasterKeyFile); err != nil {
 		problem("master_key_file: %v", err)
 	}
 	if fi, err := os.Stat(c.DataDir); err == nil {
@@ -79,8 +82,8 @@ func (c *Config) CheckEnvironment() (warnings []string, err error) {
 
 // CheckMasterKeyFile checks where the master key lies and who can read it. It
 // must be a file outside the data directory, also after symbolic links are
-// followed, and readable by its owner only. It does not read the key: that is
-// the task of internal/console/vault.
+// followed, and readable by its owner only. internal/console/vault checks what
+// is in it.
 func CheckMasterKeyFile(file, dataDir string) error {
 	real, err := filepath.EvalSymlinks(file)
 	if errors.Is(err, fs.ErrNotExist) {

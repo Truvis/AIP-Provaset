@@ -315,7 +315,7 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Discovery, schedules and the list of keys are for operators, also
 		// for reading.
-		if begins(page, "/discovery", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans") && access == "viewer" {
+		if begins(page, "/discovery", "/discoveries", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans") && access == "viewer" {
 			t.Errorf("%s is open to viewers", r.name())
 		}
 		// Fresh proof of identity. Taking a right away needs none: it must be

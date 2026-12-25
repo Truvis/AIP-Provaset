@@ -120,7 +120,7 @@ func (s *Server) exceptionForm(w http.ResponseWriter, r *Request, status int, fo
 	}
 	last := longDay(r.Now.AddDate(0, 0, core.MaxExceptionDays))
 	page.Reason = form.Field(Field{ID: "why", Label: "Reason", Type: "area", Rows: 3, MaxLength: core.MaxReason, Hint: "Why is this acceptable, or what is wrong with the finding? One or two sentences that make sense without you. An auditor reads this."})
-	page.Until = form.Field(Field{ID: "until", Label: "Until", Type: "date", Required: true, Min: isoDate(r.Now.AddDate(0, 0, 1)), Max: isoDate(r.Now.AddDate(0, 0, core.MaxExceptionDays)), Hint: "At most " + itoa(core.MaxExceptionDays) + " days, so " + last + " at the latest. A message comes 14 days before."})
+	page.Until = form.Field(Field{ID: "until", Label: "Until", Type: "date", Required: true, Min: isoDate(r.Now.AddDate(0, 0, 1)), Max: isoDate(r.Now.AddDate(0, 0, core.MaxExceptionDays)), Hint: "At most " + itoa(core.MaxExceptionDays) + " days, so " + last + " at the latest. A message comes " + itoa(core.EndsSoonDays) + " days before."})
 	page.Ticket = form.Field(Field{ID: "ticket", Label: "Ticket", Type: "url", Placeholder: "https://", MaxLength: core.MaxTicketURL, Hint: "Optional. An https address."})
 	if page.Finding == nil {
 		form.Set("cve", detection)
@@ -221,7 +221,7 @@ func (s *Server) exceptionCreate(w http.ResponseWriter, r *Request) error {
 	}
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
 	var problems core.Problems
-	in := core.NewException{Reason: form.Get("why"), ExpiresAt: form.Date("until", &problems, "expires_at"), TicketURL: form.Get("ticket"), Kind: core.ExceptionAcceptedRisk}
+	in := core.NewException{Reason: form.Get("why"), ExpiresAt: form.DateEnd("until", &problems, "expires_at"), TicketURL: form.Get("ticket"), Kind: core.ExceptionAcceptedRisk}
 	if form.Get("kind") == "alarm" || form.Get("do") == "alarm" {
 		in.Kind, in.Fault = core.ExceptionFalseAlarm, core.Fault(form.Get("wrong"))
 	}
@@ -373,7 +373,7 @@ func friendly(err error, now time.Time, in core.NewException) error {
 			f.Message = "Give the day on which it ends."
 		case f.Field == "expires_at" && !in.ExpiresAt.After(now):
 			f.Message = "The end has to be in the future. Tomorrow is the first possible day."
-		case f.Field == "expires_at" && in.ExpiresAt.After(now.AddDate(0, 0, core.MaxExceptionDays)):
+		case f.Field == "expires_at" && in.ExpiresAt.After(now):
 			f.Message = longDay(in.ExpiresAt) + " is too far away. The last possible day is " + longDay(now.AddDate(0, 0, core.MaxExceptionDays)) + "."
 		}
 		out.Addf(f.Field, "%s", f.Message)

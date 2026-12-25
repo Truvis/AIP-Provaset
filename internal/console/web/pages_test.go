@@ -511,11 +511,14 @@ func TestFindingAPI(t *testing.T) {
 	if v.json("GET", "/api/v1/findings/"+id, "", &detail); detail.Finding.ID != id {
 		t.Errorf("got the finding %q", detail.Finding.ID)
 	}
-	var changed struct{ Changed int }
-	v.json("PATCH", "/api/v1/findings/"+id, `{"owner":"Night shift","due_at":"2027-02-01"}`, &changed)
-	v.json("GET", "/api/v1/findings/"+id, "", &detail)
-	if changed.Changed != 1 || detail.Finding.Owner != "Night shift" || detail.Finding.DueAt.Format(time.DateOnly) != "2027-02-01" {
-		t.Errorf("changed %d: %q %v", changed.Changed, detail.Finding.Owner, detail.Finding.DueAt)
+	var changed Changed
+	v.json("PATCH", "/api/v1/findings/"+id, `{"owner":"Night shift","due_at":"2027-02-01"}`, &detail)
+	if detail.Finding.Owner != "Night shift" || detail.Finding.DueAt.Format(time.DateOnly) != "2027-02-01" {
+		t.Errorf("after the change: %q %v", detail.Finding.Owner, detail.Finding.DueAt)
+	}
+	// The day that somebody names counts as a whole.
+	if detail.Finding.DueAt.Format(time.TimeOnly) != "23:59:59" {
+		t.Errorf("due at %v", detail.Finding.DueAt)
 	}
 	v.json("PATCH", "/api/v1/findings", `{"filter":"owner=Night+shift","work":"in_progress"}`, &changed)
 	if changed.Changed != 1 {
@@ -530,12 +533,12 @@ func TestFindingAPI(t *testing.T) {
 		t.Error("no counts")
 	}
 	var scan core.Scan
-	if a := v.json("POST", "/api/v1/findings/check", `{"ids":["`+id+`"]}`, &scan); a.Status != 202 || a.Header.Get("Location") != "/api/v1/scans/"+scan.ID {
+	if a := v.json("POST", "/api/v1/findings/check", `{"ids":["`+id+`"]}`, &scan); a.Status != 201 || a.Header.Get("Location") != "/api/v1/scans/"+scan.ID {
 		t.Errorf("check: %d %v", a.Status, a.Header)
 	}
-	var trend struct{ Points []core.TrendPoint }
-	if v.json("GET", "/api/v1/trend?verdict=exposed", "", &trend); len(trend.Points) != 30 || trend.Points[29].Total() != 16 {
-		t.Errorf("the trend has %d days", len(trend.Points))
+	var trend TrendAnswer
+	if v.json("GET", "/api/v1/trend?verdict=exposed", "", &trend); len(trend.Days) != 30 || trend.Days[29].Total() != 16 {
+		t.Errorf("the trend has %d days", len(trend.Days))
 	}
 	var made struct {
 		Exceptions []core.Exception

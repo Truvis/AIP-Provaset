@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"time"
 
@@ -210,6 +211,19 @@ const (
 	MarkWaiting    Mark = 'w'
 )
 
+func (m Mark) String() string { return string(rune(m)) }
+
+// MarshalText writes the letter, UnmarshalText reads it.
+func (m Mark) MarshalText() ([]byte, error) { return []byte{byte(m)}, nil }
+
+func (m *Mark) UnmarshalText(text []byte) error {
+	if len(text) != 1 {
+		return fmt.Errorf("%q is no mark", text)
+	}
+	*m = Mark(text[0])
+	return nil
+}
+
 // Mark is the letter of the machine. The worst finding decides. A machine that
 // was not read never has the letter of one without findings.
 func (t ScanTarget) Mark() Mark {
@@ -387,7 +401,17 @@ type ScanReader interface {
 	ScanTargets(ctx context.Context, scanID string, states []TargetState, page Page) (List[ScanTarget], error)
 	// CountScanTargets counts the machines of a scan by state.
 	CountScanTargets(ctx context.Context, scanID string) (map[TargetState]int, error)
-	// ScanReport returns the stored report, uncompressed.
+	// ScanMarks returns ScanTarget.Mark of every machine, in scan order.
+	ScanMarks(ctx context.Context, scanID string) (string, error)
+	// ScanChanges lists the events that a scan caused.
+	ScanChanges(ctx context.Context, scanID string, kinds []EventKind, page Page) (ScanChanges, error)
+	// ScansToClose returns the scans of which no machine waits or runs and
+	// that CloseScan was not called for, the oldest first. The end of a scan is
+	// work of its own, because it can come in many ways: the last machine is
+	// done, somebody cancels, the window is over, a machine is deleted, or the
+	// console was stopped.
+	ScansToClose(ctx context.Context, limit int) ([]Scan, error)
+	// ScanReport returns the stored report as it was saved, with gzip.
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	// LastGoodScan is what the next scan of a machine compares with. It is nil
 	// before the first good one.
@@ -399,8 +423,8 @@ type ScanReader interface {
 // ScanWriter changes scans. The queue is the set of targets in state queued.
 type ScanWriter interface {
 	InsertScan(ctx context.Context, s Scan, targets []ScanTarget) error
-	// UpdateScan stores State, Strict, the content fields, Counts,
-	// MachinesFailed, Error, StartedAt and FinishedAt.
+	// UpdateScan stores State, Strict, the content fields, the numbers of
+	// findings, MachinesFailed, Error, StartedAt, FinishedAt and EndedBy.
 	UpdateScan(ctx context.Context, s Scan) error
 	// ClaimScanTarget moves the next queued target whose machine is not in a
 	// running scan to running and returns it. ok is false when there is none.
@@ -408,6 +432,9 @@ type ScanWriter interface {
 	// older one is first. A scan whose StartBefore has passed gets nothing
 	// more. The database itself refuses a second running target of a machine.
 	ClaimScanTarget(ctx context.Context, at time.Time) (t ScanTarget, ok bool, err error)
+	// CloseScan records that everything that follows the end of a scan was
+	// done, in the transaction that did it.
+	CloseScan(ctx context.Context, scanID string) error
 	// UpdateScanTarget stores everything but the machine and the target.
 	UpdateScanTarget(ctx context.Context, t ScanTarget) error
 	// CancelQueuedTargets ends the targets of a scan that have not started.
@@ -420,10 +447,12 @@ type ScanWriter interface {
 	// so it is stored once.
 	SaveDetectionSet(ctx context.Context, set DetectionSet) (string, error)
 	// InterruptScans marks every scan and target that is queued or running as
-	// interrupted. The engine calls it once, at start.
+	// interrupted. A target that still ran in a cancelled scan is cancelled.
+	// The engine calls it once, at start.
 	InterruptScans(ctx context.Context, at time.Time) (int, error)
-	// SaveScanReport compresses and stores the report JSON.
-	SaveScanReport(ctx context.Context, scanID string, report []byte) error
+	// SaveScanReport stores the report JSON, which the caller has compressed
+	// with gzip.
+	SaveScanReport(ctx context.Context, scanID string, packed []byte) error
 	// DeleteScanReports removes reports of scans that ended before t, and
 	// detection sets that only scans before t use. The scans stay.
 	DeleteScanReports(ctx context.Context, before time.Time) (int, error)

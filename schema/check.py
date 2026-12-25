@@ -3,7 +3,7 @@
 
 Run from anywhere:  python3 schema/check.py
 
-It does four things and exits non-zero if any of them fails:
+It does five things and exits non-zero if any of them fails:
   1. Checks each schema against the draft 2020-12 metaschema.
   2. Validates the example documents in docs/SPEC.md (sections 3, 4, 6, 7).
   3. Validates schema/testdata/valid/*.json and expects every file under
@@ -11,10 +11,13 @@ It does four things and exits non-zero if any of them fails:
      file name prefix (detection., facts., index., report.).
   4. Runs schema/testdata/cases.json: small documents checked against one
      definition each, with the expected outcome.
+  5. Validates every line of the bundle example in schema/testdata/bundles and
+     its index, and checks that the compressed files are what make.py builds.
 
 The Go test in this directory runs the same fixtures through the Go
 validator, so both implementations are known to agree on them.
 """
+import gzip
 import json
 import pathlib
 import re
@@ -26,7 +29,7 @@ from referencing import Registry, Resource
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 BASE = "https://provaset.example/schema/"
-NAMES = ["detection", "index", "facts", "report"]
+NAMES = ["detection", "index", "facts", "report", "bundle"]
 # The SPEC examples use two placeholders that cannot satisfy a pattern:
 # "<hex>" where a digest goes and "..." where a mitigation evidence URL goes.
 # They are replaced before validation. Nothing else is changed.
@@ -129,6 +132,26 @@ def main():
             failures.append(f"case {case['name']!r} rejected: {errs}")
         if not case["valid"] and not errs:
             failures.append(f"case {case['name']!r} was accepted but must be rejected")
+
+    bundles = HERE / "testdata" / "bundles"
+    errs = errors(registry, "index.schema.json", json.loads((bundles / "index.json").read_text()))
+    checked += 1
+    if errs:
+        failures.append(f"bundles/index.json rejected: {errs}")
+    for path in sorted(bundles.rglob("*.json*")):
+        if path.suffix == ".gz" or path.name == "index.json":
+            continue
+        name = path.relative_to(bundles).as_posix()
+        raw = path.read_bytes()
+        if gzip.decompress(path.with_name(path.name + ".gz").read_bytes()) != raw:
+            failures.append(f"bundles/{name}: run schema/testdata/bundles/make.py again")
+        for number, line in enumerate(raw.decode("utf-8").splitlines(), 1):
+            doc = json.loads(line)
+            kind = "signals" if name == "signals.json" else name.split("/")[0] + ("_header" if number == 1 else "_line")
+            errs = errors(registry, f"bundle.schema.json#/$defs/{kind}", doc)
+            checked += 1
+            if errs:
+                failures.append(f"bundles/{name} line {number} rejected: {errs}")
 
     for f in failures:
         print("FAIL", f)

@@ -177,8 +177,14 @@ func (t *tx) Deliveries(ctx context.Context, destinationID string, page core.Pag
 }
 
 func (t *tx) DueDeliveries(ctx context.Context, now time.Time, limit int) ([]core.Delivery, error) {
-	return all(ctx, t, scanDelivery, "SELECT "+deliveryColumns+" FROM "+deliveryFrom+` WHERE y.state = 'pending' AND y.next_attempt_at <= ? AND d.enabled = 1
-		ORDER BY y.destination_id, y.next_attempt_at, y.created_at, y.id LIMIT ?`, ms(now), limit)
+	return all(ctx, t, scanDelivery, "SELECT "+deliveryColumns+` FROM (SELECT *, row_number() OVER (PARTITION BY destination_id ORDER BY created_at, id) AS place
+			FROM deliveries WHERE state = 'pending' AND next_attempt_at <= ?) y JOIN destinations d ON d.id = y.destination_id
+		WHERE d.enabled = 1 AND y.place <= ? ORDER BY y.destination_id, y.place`, ms(now), limit)
+}
+
+func (t *tx) Delivery(ctx context.Context, id string) (core.Delivery, error) {
+	y, err := scanDelivery(t.db.QueryRowContext(ctx, "SELECT "+deliveryColumns+" FROM "+deliveryFrom+" WHERE y.id = ?", id))
+	return y, missing(err, "delivery")
 }
 
 func (t *tx) InsertDelivery(ctx context.Context, y core.Delivery) error {

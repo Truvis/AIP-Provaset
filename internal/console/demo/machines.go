@@ -75,6 +75,34 @@ func (s machines) Tags(ctx context.Context, p core.Principal) ([]core.TagCount, 
 	return w.tags(), p.Require(core.RoleViewer)
 }
 
+func (s machines) Health(ctx context.Context, p core.Principal) (core.MachineHealth, error) {
+	w, done := s.open(ctx)
+	defer done()
+	return w.health(), p.Require(core.RoleViewer)
+}
+
+func (s machines) Preview(ctx context.Context, p core.Principal, sel core.MachineSelection) (core.MachinePreview, error) {
+	w, done := s.open(ctx)
+	defer done()
+	ms, err := w.selection(sel)
+	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
+		return core.MachinePreview{}, err
+	}
+	out := core.MachinePreview{Machines: len(ms), Examples: []core.Machine{}}
+	open, _ := w.some(w.openOnes(), "", core.Ascending)
+	for _, m := range ms {
+		out.Enabled += btoi(m.Enabled)
+		out.SSH += btoi(m.Kind == core.AccessSSH)
+		if len(out.Examples) < core.MaxPreviewRows {
+			out.Examples = append(out.Examples, m.Machine)
+		}
+		for _, f := range open {
+			out.OpenFindings.N += btoi(f.Machine.ID == m.ID)
+		}
+	}
+	return out, nil
+}
+
 // target makes the canonical target of a new machine, or says what is wrong.
 func (w *World) target(in *core.NewMachine) (string, error) {
 	var p core.Problems

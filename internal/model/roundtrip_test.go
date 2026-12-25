@@ -191,7 +191,7 @@ func TestSpecIndexRoundTrip(t *testing.T) {
 	if equal, diff := spectest.JSONEqual(raw, out); !equal {
 		t.Errorf("index round trip is not exact: %s", diff)
 	}
-	if x.ContentVersion != 42 || x.MinEngine != "0.1.0" {
+	if x.ContentVersion != 42 || x.MinEngine != model.IndexMinEngine11 || x.SchemaVersion != model.IndexSchema11 {
 		t.Errorf("index header: %+v", x)
 	}
 	if !x.ExpiresAt.Equal(time.Date(2027, 1, 7, 0, 0, 0, 0, time.UTC)) || !x.GeneratedAt.Before(x.ExpiresAt) {
@@ -206,6 +206,20 @@ func TestSpecIndexRoundTrip(t *testing.T) {
 	}
 	if !reflect.DeepEqual(x.Revoked, []string{"CVE-2020-0000"}) {
 		t.Errorf("revoked: %+v", x.Revoked)
+	}
+	if len(x.Bundles) != 3 || len(x.RevokedRows) != 1 || len(x.Platforms) != 1 {
+		t.Fatalf("%d bundles, %d revoked rows, %d platforms", len(x.Bundles), len(x.RevokedRows), len(x.Platforms))
+	}
+	for _, b := range x.Bundles {
+		if b.Path != model.BundlePath(b) {
+			t.Errorf("path %q, BundlePath gives %q", b.Path, model.BundlePath(b))
+		}
+	}
+	if b := x.Bundles[0]; b.Complete == nil || !*b.Complete || b.Batch == nil || b.Batch.ApprovedBy != "Jane Example" {
+		t.Errorf("rows bundle: %+v", b)
+	}
+	if got := model.BundleURL(x.Bundles[0].URL, "CVE-2024-1"); got != "https://security-tracker.debian.org/tracker/CVE-2024-1" {
+		t.Errorf("url of one CVE: %s", got)
 	}
 }
 

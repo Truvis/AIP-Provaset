@@ -59,9 +59,7 @@ func exportList[T any](s *Server, w http.ResponseWriter, r *Request, x exportFil
 	if err != nil {
 		return err
 	}
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(exportTime)); err != nil {
-		s.log.Debug("the time of an export could not be extended", "error", err) // a test has no connection
-	}
+	s.takeTime(w)
 	entry := r.Principal.Entry(r.Now, x.action, core.Object{Kind: "export", Name: x.name})
 	entry.Details = map[string]string{"format": string(x.format), "filter": x.filter}
 	if err := s.opts.Services.Audit.Record(r.Context(), entry); err != nil {

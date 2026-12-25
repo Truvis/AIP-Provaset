@@ -232,6 +232,26 @@ func (s findings) ByDetection(ctx context.Context, p core.Principal, f core.Find
 	return page("detections", out, pg)
 }
 
+func (s findings) First(ctx context.Context, p core.Principal, f core.FindingFilter, by core.FindingGroup, ids []string, each int) (map[string][]core.Finding, error) {
+	w, done := s.open(ctx)
+	defer done()
+	list, err := w.some(f, core.SortFindingUrgency, core.Descending)
+	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
+		return nil, err
+	}
+	out := map[string][]core.Finding{}
+	for _, x := range list {
+		id := x.DetectionID
+		if by == core.GroupMachine {
+			id = x.Machine.ID
+		}
+		if slices.Contains(ids, id) && len(out[id]) < each {
+			out[id] = append(out[id], x)
+		}
+	}
+	return out, nil
+}
+
 func (s findings) ByMachine(ctx context.Context, p core.Principal, f core.FindingFilter, pg core.Page) (core.List[core.MachineGroup], error) {
 	w, done := s.open(ctx)
 	defer done()
@@ -597,7 +617,10 @@ func (s findings) Export(ctx context.Context, p core.Principal, f core.FindingFi
 	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
 		return 0, err
 	}
-	w.record(p, "finding.export", "finding", "", "", map[string]string{"rows": itoa(len(list)), "format": string(opts.Format)})
+	w.record(p, core.ActionFindingExport, "finding", "", "", map[string]string{"rows": itoa(len(list)), "format": string(opts.Format)})
+	if opts.Begin != nil {
+		opts.Begin(len(list))
+	}
 	names := []string{"detection", "title", "machine", "state", "verdict", "priority", "known_exploited", "installed", "fixed_in", "owner", "due", "first_seen", "closed", "version_now"}
 	row := func(x core.Finding) []any {
 		return []any{x.DetectionID, x.Title, x.Machine.Name, string(x.Status), string(x.Shown()), string(x.Priority), x.KEV, x.InstalledVersion, x.FixedVersion, x.Owner, x.DueAt, x.FirstSeenAt, x.ClosedAt, x.ClosedVersion}

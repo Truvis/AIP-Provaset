@@ -125,6 +125,18 @@ type Destination struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// DestinationRef names a destination without its address, for the form of a
+// planned report.
+type DestinationRef struct {
+	ID      string          `json:"id"`
+	Name    string          `json:"name"`
+	Kind    DestinationKind `json:"kind"`
+	Enabled bool            `json:"enabled"`
+	// Files is true for mail whose recipients are all in domains that an admin
+	// allowed for attachments.
+	Files bool `json:"files"`
+}
+
 // DestinationInput is the form of a destination. Secret is nil to keep the
 // stored one.
 type DestinationInput struct {
@@ -201,10 +213,12 @@ type DestinationReader interface {
 	// SubscribedDestinations returns enabled destinations for a kind, those
 	// that want it in the daily summary too.
 	SubscribedDestinations(ctx context.Context, kind NoticeKind) ([]Destination, error)
+	Delivery(ctx context.Context, id string) (Delivery, error)
 	// Deliveries lists the newest first. An empty id means all destinations.
 	Deliveries(ctx context.Context, destinationID string, page Page) (List[Delivery], error)
 	// DueDeliveries returns pending deliveries whose next attempt is due, those
-	// of one destination together.
+	// of one destination together, the oldest first. It returns at most limit
+	// of each destination, so that none hides the others.
 	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]Delivery, error)
 }
 

@@ -1,0 +1,225 @@
+{
+  "schema_version": "1.0",
+  "id": "PROVASET-LAB-INI",
+  "aliases": [],
+  "title": "A Samba share uses the module fruit",
+  "summary": "Reads smb.conf with the fact ini. Made for the lab: it describes no real flaw and is never released.",
+  "severity": {
+    "label": "medium"
+  },
+  "kev": false,
+  "references": [
+    {
+      "url": "https://example.com/provaset-lab",
+      "kind": "other"
+    }
+  ],
+  "applicability": {
+    "rows": [
+      {
+        "id": "debian-12",
+        "ecosystem": "deb",
+        "distro": "debian",
+        "release": "12",
+        "package": "samba",
+        "package_kind": "source",
+        "introduced": null,
+        "fixed": "2:99-1",
+        "status": "fixed",
+        "source": {
+          "name": "provaset-lab",
+          "url": "https://example.com/provaset-lab",
+          "licence": "none, invented for the lab"
+        }
+      }
+    ]
+  },
+  "requires": [
+    {
+      "fact": "ini",
+      "path": "/etc/samba/smb.conf",
+      "format": "samba",
+      "keys": [
+        "*/vfs objects",
+        "global/server role"
+      ]
+    }
+  ],
+  "exposure": {
+    "expr": "ini[\"/etc/samba/smb.conf\"][\"*/vfs objects\"].exists(s, \"fruit\" in s.args)",
+    "description": "A Samba share uses the module fruit",
+    "origin": "model",
+    "evidence": [
+      {
+        "quote": "Invented for the lab of Provaset. It describes no real flaw.",
+        "url": "https://example.com/provaset-lab"
+      }
+    ]
+  },
+  "mitigations": [],
+  "probes": [],
+  "validation": {
+    "tier": "T3",
+    "may_lower": false,
+    "fixtures": [],
+    "approved_by": []
+  },
+  "provenance": {
+    "authored_by": "human",
+    "pipeline_version": null,
+    "model": null,
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://example.com/provaset-lab",
+        "sha256": null,
+        "fetched_at": null
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "the risky setting",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "ini": {
+          "/etc/samba/smb.conf": {
+            "*/vfs objects": [
+              {
+                "value": "streams_xattr fruit",
+                "args": [
+                  "streams_xattr",
+                  "fruit"
+                ],
+                "context": "public",
+                "block": 2,
+                "blocks": [
+                  2
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "exposed",
+        "basis": "condition_met"
+      }
+    },
+    {
+      "name": "a fixed version",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "2:99-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "ini": {
+          "/etc/samba/smb.conf": {
+            "*/vfs objects": [
+              {
+                "value": "streams_xattr fruit",
+                "args": [
+                  "streams_xattr",
+                  "fruit"
+                ],
+                "context": "public",
+                "block": 2,
+                "blocks": [
+                  2
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "not_affected",
+        "basis": "version"
+      }
+    },
+    {
+      "name": "the safe setting",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "ini": {
+          "/etc/samba/smb.conf": {
+            "*/vfs objects": [
+              {
+                "value": "streams_xattr",
+                "args": [
+                  "streams_xattr"
+                ],
+                "context": "public",
+                "block": 2,
+                "blocks": [
+                  2
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "affected_not_exposed",
+        "basis": "precondition_false"
+      }
+    },
+    {
+      "name": "the setting could not be read",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        }
+      },
+      "unknown": [
+        "ini./etc/samba/smb.conf"
+      ],
+      "expect": {
+        "verdict": "affected_exposure_unknown",
+        "basis": "exposure_unknown"
+      }
+    }
+  ]
+}

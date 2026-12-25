@@ -213,3 +213,42 @@ func TestScheduleChanges(t *testing.T) {
 		t.Errorf("a run that started leaves the old reason: %+v", got)
 	}
 }
+
+// TestMachineMarks: findings by version are only counted, those under an
+// exception are left out, and a machine without a current answer never has the
+// mark of a clean one.
+func TestMachineMarks(t *testing.T) {
+	s, clock := newStore(t)
+	a, b, off := addMachine(t, s, "a"), addMachine(t, s, "b"), addMachine(t, s, "off")
+	exposed, version, more, risk := newFinding(a, "CVE-1", model.VerdictExposed, model.LevelLow), newFinding(a, "CVE-2", model.VerdictExposed, model.LevelHigh), newFinding(a, "CVE-3", model.VerdictExposed, model.LevelHigh), newFinding(a, "CVE-4", model.VerdictExposed, model.LevelHigh)
+	version.Origin, more.Origin = core.OriginFeed, core.OriginFeed
+	risk.Fix.Package = "sudo"
+	update(t, s, func(tx core.Tx) error {
+		a.Tags = []string{"web", "blue"}
+		if err := tx.UpdateMachine(ctx, a, anna, now); err != nil {
+			return err
+		}
+		off.Enabled = false
+		if err := tx.UpdateMachine(ctx, off, anna, now); err != nil {
+			return err
+		}
+		return tx.MarkScanned(ctx, a.ID, core.ScanMark{At: now, OS: "Debian 12", Access: core.AccessState{Level: core.AccessFull}})
+	})
+	save(t, s, exposed, version, more, risk)
+	update(t, s, func(tx core.Tx) error {
+		_, err := tx.InsertException(ctx, core.Exception{ID: core.NewID(), Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeFinding, DetectionID: "CVE-4", FindingID: risk.ID, Reason: "r", CreatedBy: anna, CreatedAt: now, ExpiresAt: now.Add(time.Hour), DetectionSHA256: risk.DetectionSHA256, Exposed: true, MaxPriority: model.LevelHigh})
+		return err
+	})
+	marks := func() []core.MachineMark {
+		return get(t, s, func(r core.Reader) ([]core.MachineMark, error) { return r.MachineMarks(ctx) })
+	}
+	want := []core.MachineMark{{Machine: a.Ref(), Tags: []string{"blue", "web"}, Checked: true, LastGoodScanAt: now, ByVersion: 2, Packages: []core.PackageMark{{Package: "openssh", Verdict: model.VerdictExposed}}},
+		{Machine: b.Ref(), Tags: []string{}}}
+	same(t, "marks", marks(), want)
+	if got := marks(); got[0].Kind() != core.MachineExposed || got[1].Kind() != core.MachineNotChecked {
+		t.Errorf("%s %s", got[0].Kind(), got[1].Kind())
+	}
+	clock.t = now.Add(2 * time.Hour) // the exception has run out
+	want[0].Packages = append(want[0].Packages, core.PackageMark{Package: "sudo", Verdict: model.VerdictExposed})
+	same(t, "marks after the exception", marks(), want)
+}

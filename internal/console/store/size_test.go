@@ -290,10 +290,30 @@ func webPages(machines []core.Machine) []webPage {
 			return r.Trend(ctx, f, core.DayOf(now.Add(-time.Duration(days)*24*time.Hour)), core.DayOf(now), core.FreshDays)
 		})}
 	}
+	groups := func(f core.FindingFilter) query {
+		return query{"rows of the groups", plain(func(r core.Reader) (int, error) {
+			page, err := r.FindingsByDetection(ctx, f, core.Page{Limit: 25})
+			if err != nil {
+				return 0, err
+			}
+			var ids []string
+			for _, g := range page.Items {
+				ids = append(ids, g.DetectionID)
+			}
+			first, err := r.FirstFindings(ctx, f, core.GroupDetection, ids, 10)
+			return len(first), err
+		})}
+	}
 	return []webPage{
+		{"findings grouped, with rows", []query{groups(core.FindingFilter{States: open}), counts(core.FindingFilter{States: open})}},
+		{"findings of an owner grouped, with rows", []query{groups(core.FindingFilter{States: open, Owners: []string{"Platform"}})}},
+		{"picture of all machines", []query{{"marks", plain(func(r core.Reader) ([]core.MachineMark, error) { return r.MachineMarks(ctx) })}}},
 		{"dashboard", []query{counts(core.FindingFilter{States: []core.FindingState{core.FindingOpen, core.FindingAccepted}}), fixes(core.FindingFilter{}),
 			{"overdue", plain(func(r core.Reader) (core.FindingTotal, error) {
 				return r.TotalFindings(ctx, core.FindingFilter{Overdue: true}, core.MaxTotal)
+			})},
+			{"exposed machines", plain(func(r core.Reader) (core.SelectionPreview, error) {
+				return r.PreviewSelection(ctx, core.FindingSelection{Filter: &core.FindingFilter{States: open, Verdicts: []model.Verdict{model.VerdictExposed}}})
 			})},
 			{"health", plain(func(r core.Reader) (core.MachineHealth, error) { return r.MachineHealth(ctx) })},
 			{"access", plain(func(r core.Reader) (core.AccessOverview, error) { return r.AccessOverview(ctx) })}}},
@@ -364,6 +384,24 @@ func webPages(machines []core.Machine) []webPage {
 		{"access", []query{{"access", plain(func(r core.Reader) (core.AccessOverview, error) { return r.AccessOverview(ctx) })}}},
 		{"scans", []query{{"scans", paging(func(r core.Reader, p core.Page) (core.List[core.Scan], error) {
 			return r.Scans(ctx, core.ScanFilter{}, p)
+		})}}},
+		{"a scan, its progress and what it changed", []query{{"changes", func(r core.Reader, p core.Page) (string, error) {
+			last, err := r.Scans(ctx, core.ScanFilter{}, core.Page{Limit: 1})
+			if err != nil || len(last.Items) == 0 {
+				return "", err
+			}
+			if _, err := r.ScanMarks(ctx, last.Items[0].ID); err != nil {
+				return "", err
+			}
+			c, err := r.ScanChanges(ctx, last.Items[0].ID, nil, p)
+			return c.List.Next, err
+		}}}},
+		{"detections, with their findings", []query{{"open", plain(func(r core.Reader) (map[string]int, error) {
+			var ids []string
+			for i := range 3000 {
+				ids = append(ids, detectionID(i))
+			}
+			return r.OpenByDetection(ctx, ids)
 		})}}},
 		{"scans of one machine", []query{{"scans", paging(func(r core.Reader, p core.Page) (core.List[core.Scan], error) {
 			return r.Scans(ctx, core.ScanFilter{MachineID: m.ID}, p)

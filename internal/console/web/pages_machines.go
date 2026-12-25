@@ -748,7 +748,7 @@ func (s *Server) export(w http.ResponseWriter, r *Request, what string, write fu
 	if contentType == "" {
 		return core.Invalidf("format", "An export is csv, xlsx or json.")
 	}
-	s.longAnswer(w)
+	s.takeTime(w)
 	out := &lazyFile{w: w, contentType: contentType, name: "provaset-" + what + "-" + r.Now.UTC().Format(time.DateOnly) + "." + string(format)}
 	if err := write(core.ExportOptions{Format: format}, out); err != nil {
 		return err

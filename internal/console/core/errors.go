@@ -70,7 +70,8 @@ type Error struct {
 	// first one is Field and Message. Problems makes such an error, and
 	// FieldErrors reads both kinds.
 	Fields []FieldError
-	// RetryAfter is set with CodeTooMany.
+	// RetryAfter is set with CodeTooMany, and after a wrong password or code
+	// when the next try has to wait.
 	RetryAfter time.Duration
 	Err        error
 }

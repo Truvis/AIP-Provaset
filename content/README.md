@@ -1,6 +1,6 @@
 # Detection content
 
-This directory is what the scanner pulls: one JSON file per detection in `detections/`, the signed index (`index.json` and `index.json.sig`, written by the release step) and the public keys in `keys/`.
+This directory is what the scanner pulls: one JSON file per detection in `detections/`, the signed index (`index.json` and `index.json.sig`, written by the release step) and the public keys in `keys/`. A release may also hold `rows/`, `meta/` and `signals.json.gz`, the bundles of version rows. `platforms.json` says when each release of a distribution stops getting security fixes, and the release step copies it into the index.
 
 The format is defined in `docs/SPEC.md` sections 3 to 6 and validated by `schema/detection.schema.json`. `docs/AUTHORING.md` explains every field with a worked example. This file says how the detections in this directory are written and reviewed, and what a reviewer must check before a change is merged.
 
@@ -74,6 +74,37 @@ Every `exposure` and every mitigation has at least one evidence item: a short qu
 - A detection with a condition is never `T2`, and a detection without one is never `T3`.
 - `T1` follows from a lab run in which every listed fixture passed. `lab/test_e2e.py` checks that the listed fixtures cover the three states. Setting `may_lower` and `approved_by` is a person's decision and never follows from a lab run.
 
+## Row bundles
+
+A CVE for which only the version counts needs no file here. `provaforge bundle` makes the rows for all supported releases from the feeds of the distributions, and nobody writes or changes them by hand. The bundles are generated into `dist/`, which git ignores. They are not committed.
+
+What a person does is approve a batch. `docs/RUNBOOK.md` section 3.4 has the steps, and `docs/SPEC.md` section 9 the gate. Reports say "feed data, batch review by <name>" about such a finding, never "reviewed". Bundles are signed with development keys only until the product owner has decided whether a batch review is enough.
+
+| Bundles | Feed | Terms |
+| --- | --- | --- |
+| `rows/debian-*` | Debian security tracker | None stated. Unresolved, see `docs/LIMITS.md` section 3 |
+| `rows/ubuntu-*` | Canonical's OSV archive | CC BY-SA 4.0, share-alike |
+| `rows/rhel-*` | Red Hat CSAF VEX | CC BY 4.0, attribution to Red Hat, Inc. and a link |
+| `rows/alpine-*` | Alpine secdb | CC BY-SA 4.0, share-alike ([license.txt](https://secdb.alpinelinux.org/license.txt)) |
+| `meta/*` | Red Hat VEX, then CVE descriptions from Debian's tracker | CC BY 4.0, CVE Terms of Use |
+| `signals.json.gz` | CISA KEV | CC0 1.0 ([license.txt](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt)) |
+
+Each file holds one feed and names its terms, so a feed is taken out by taking its files out of the index (`provaforge release --drop-bundle`). The titles are the exception: they draw on two feeds. `provaforge bundle --meta-from redhat` makes them without Debian.
+
+## The platform table
+
+`platforms.json` has one line per release: `distro` and `release` as in `/etc/os-release`, `end_of_support` and the page of the publisher that says so. Every date was read on that page on 2026-12-25. Releases that ended long ago are listed as well, as far back as a release has an `/etc/os-release`: a host that still runs one hears that its support has ended, and not only that there are no rows for it.
+
+- The date is the last day on which everybody gets security fixes without a contract. For Debian that is the end of LTS and not the end of the work of the security team. For Red Hat, which needs a subscription in any case, it is the end of the Maintenance Support phase.
+- Ubuntu names a month. The table has its last day, so that no host is called unsupported too early.
+- Alpine supports the `main` repository until the date. `community` ends with the next release, half a year later.
+- CentOS Linux 8 and CentOS Stream 8 both call themselves `centos` 8. The table has the later of the two dates.
+- The page of Red Hat fills its table with a script. The dates were read from the data behind it (`access.redhat.com/product-life-cycles/api/v1/products`). The date of RHEL 7 is the one its page names as the start of the extended support.
+- The dates of Ubuntu releases that have ended come from the list of releases in Ubuntu's own documentation, which gives the day for most of them. It names a month for 25.10.
+- RHEL 6 has no `/etc/os-release` of its own. Its line holds for hosts where one was added. Without the file the scanner does not know the distribution, and its report says that.
+
+When a new release appears, add its line here and its name to `BUNDLE_RELEASES` in `pipeline/provaforge/config.py`. `provaforge bundle` warns when the two do not fit together or when a release with rows has ended.
+
 ## Tests
 
 Every detection carries its own tests and the scanner runs them before it activates a content set.
@@ -108,7 +139,8 @@ Rows
 - [ ] Rows for a minor release stand before the row for its major release.
 - [ ] I checked whether a third-party repository ships a package of the same name, and the rows cannot mistake it for the distribution's package.
 - [ ] Each row has a licence note that matches what the source states.
-- [ ] A `not_affected` row is backed by the feed, not by the absence of an entry.
+- [ ] A `not_affected` row is backed by the feed, not by the absence of an entry. Debian's word `unimportant` counts as such a statement.
+- [ ] A row for a RHEL module stream has `module`, and names the package with the flaw and not a sibling that the advisory lists because the module ships as a whole.
 
 Conditions
 
@@ -136,7 +168,7 @@ Tests and metadata
 
 - **Rebuild distributions have no rows.** Rocky Linux, AlmaLinux and Oracle Linux publish their own errata and are not covered by Red Hat's data. A Rocky host reports `version_unknown`.
 - **Releases newer than a fix have no rows when the feed does not list them.** `CVE-2021-3156.json` reports `version_unknown` on Ubuntu 22.04 and later, because Ubuntu's data for that CVE lists only releases up to 20.10.
-- **RHEL module streams are not modelled.** nginx on RHEL 8 comes as module streams whose fixes Red Hat publishes as stream builds, not package versions. The scanner answers `version_unknown` for a module build, unless a product row shows that its upstream version is not affected. `CVE-2022-41741.json` has no RHEL rows.
+- **The samples have no rows for RHEL module streams.** nginx on RHEL 8 comes as module streams. A row can name a stream since `module` exists, and `provaforge` writes such rows from Red Hat's VEX documents. The samples were written before. For them the scanner answers `version_unknown` on a module build, unless a product row shows that its upstream version is not affected or a bundle has a row for the stream. `CVE-2022-41741.json` has no RHEL rows.
 - **A lower bound stated only in prose is missing.** `CVE-2023-4911.json` also flags glibc builds of RHEL 8.4 and older, which Red Hat says are not affected.
 - **Same-named third-party packages** are handled for nginx only. The sudo project offers prebuilt packages of its own; a host that runs one under the name `sudo` is compared against the distribution's fixed version.
 - **The cups-browsed source package builds more than the daemon.** A host that has only its filter libraries is version-affected. Live, the condition is false there. Offline it is unknown.

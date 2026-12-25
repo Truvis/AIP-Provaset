@@ -487,8 +487,9 @@ class WorkersTest(unittest.TestCase):
 
 
 class LoadExpectedTest(unittest.TestCase):
-    def load(self, verdict: dict, http: bool):
-        doc = {"detections": ["CVE-A"], "fixtures": {"f": {"verdicts": {"CVE-A": {"live": "exposed", "rootfs": "exposed", "why": "x", **verdict}}}}}
+    def load(self, verdict: dict | None, http: bool, **entry):
+        verdicts = {} if verdict is None else {"CVE-A": {"live": "exposed", "rootfs": "exposed", "why": "x", **verdict}}
+        doc = {"detections": ["CVE-A"], "fixtures": {"f": {"verdicts": verdicts, **entry}}}
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "expected.yaml"
             path.write_text(json.dumps(doc))
@@ -500,11 +501,149 @@ class LoadExpectedTest(unittest.TestCase):
             with self.assertRaises(e2e.LabError, msg=(verdict, http)):
                 self.load(verdict, http)
 
+    def test_the_rest_and_the_optional_parts(self):
+        rest = {"live": "not_applicable", "rootfs": "not_applicable", "why": "nothing it names is installed"}
+        got = self.load(None, False, rest=rest, other={"PLATFORM-EOL": "exposed"}, secrets=True, feed={"affected": {"CVE-2099-0001": {"a": None}}})["fixtures"]["f"]
+        self.assertEqual(got["verdicts"]["CVE-A"]["live"], ["not_applicable"])
+        self.assertEqual((got["other"], got["secrets"], got["feed"]["affected"]), ({"PLATFORM-EOL": "exposed"}, True, {"CVE-2099-0001": {"a": None}}))
+        self.assertEqual((got["feed"]["undetermined"], got["feed"]["incomplete"]), ([], []))
+        # A live scan says the same as an offline one, unless the file has another list for it.
+        said = {"incomplete": ["x"], "not_checked": ["y"]}
+        for live, want in (({}, said), ({"incomplete": ["z"]}, {**said, "incomplete": ["z"]}), ({"not_checked": []}, {**said, "not_checked": []})):
+            feed = self.load(None, False, rest=rest, feed={**said, "live": live})["fixtures"]["f"]["feed"]
+            self.assertEqual({k: v for k, v in e2e.feed_in("ssh", feed).items() if k in said}, want)
+            self.assertEqual({k: v for k, v in e2e.feed_in("rootfs", feed).items() if k in said}, said)
+        self.assertIsNone(self.load({}, False)["fixtures"]["f"]["feed"])
+        for bad in ({"feed": {"afected": {}}}, {"feed": []}, {"feed": {"live": {"gone": []}}}, {"feed": {"live": {"absent": ["CVE-2099-0002"]}}}, {"feed": {"not_checked": "x"}}, {"other": ["PLATFORM-EOL"]}, {"other": {"PLATFORM-EOL": "bad"}}, {"requested": {"offline": {}}}, {"sekrets": True}):
+            with self.assertRaises(e2e.LabError, msg=bad):
+                self.load({}, False, **bad)
+        for rest in ({}, {"rest": {"live": "exposed", "rootfs": "exposed"}}):  # nothing for CVE-A, and no reason
+            with self.assertRaises(e2e.LabError):
+                self.load(None, False, **rest)
+
     def test_unknown_keys_and_missing_facts(self):
         self.assertEqual(self.load({"missing_facts": ["proc.x"]}, False)["fixtures"]["f"]["verdicts"]["CVE-A"]["missing_facts"], ["proc.x"])
         for verdict in ({"offline": "exposed"}, {"missing_facts": []}, {"missing_facts": "proc.x"}):
             with self.assertRaises(e2e.LabError, msg=verdict):
                 self.load(verdict, False)
+
+
+def rows_report(findings, counts, incomplete=()):
+    r = report([], counts, evaluated=3)
+    t = r["targets"][0]
+    t["findings"] = findings
+    t["incomplete"] = list(incomplete)
+    return r
+
+
+def row(cve, *affected, verdict="exposed", kev=False):
+    return {"id": cve, "kind": "rows", "verdict": verdict, "kev": kev, "affected": [dict(zip(("source", "fixed_version", "module"), a)) for a in affected]}
+
+
+class CompareFeedTest(unittest.TestCase):
+    """Findings from version rows, which no detection made."""
+
+    EXP = {"CVE-A": ["not_applicable"], "CVE-B": ["not_affected"], "CVE-C": ["not_applicable"]}
+    FEED = {
+        "affected": {"CVE-1": {"openssl": "1.1", "nodejs (nodejs:18)": None}, "CVE-2": {"curl": "8"}},
+        "undetermined": ["CVE-3"], "not_affected": ["CVE-4", "CVE-5"], "known_exploited": ["CVE-2"], "incomplete": ["no row data"], "not_checked": [],
+        "live": {"absent": [], "incomplete": [], "not_checked": []},
+    }
+    FINDINGS = [
+        row("CVE-1", ("openssl", "1.1"), ("nodejs", "", "nodejs:18")), row("CVE-2", ("curl", "8"), kev=True), row("CVE-3", verdict="version_unknown"),
+    ]
+    COUNTS = {"exposed": 2, "version_unknown": 1, "not_affected": 3, "not_applicable": 2}
+
+    def run_it(self, findings=None, counts=None, incomplete=("there is no row data for x",), feed=None, other=None):
+        rep = rows_report(self.FINDINGS if findings is None else findings, self.COUNTS if counts is None else counts, incomplete)
+        return e2e.compare_report(rep, DETS, self.EXP, feed=self.FEED if feed is None else feed, other=other)
+
+    def test_everything_as_expected(self):
+        recs = self.run_it()
+        self.assertEqual({r["status"] for r in recs}, {e2e.PASS}, recs)
+        self.assertEqual([r["detection"] for r in recs if r["kind"] == "rows"], ["CVE-1", "CVE-2", "CVE-3", "CVE-4", "CVE-5", "no other finding"])
+
+    def failed(self, **kwargs):
+        return [r["detection"] or r["kind"] for r in self.run_it(**kwargs) if r["status"] == e2e.FAIL]
+
+    def test_every_difference_is_seen(self):
+        one, two, three = self.FINDINGS
+        self.assertEqual(self.failed(findings=[two, three]), ["CVE-1"])
+        self.assertEqual(self.failed(findings=[row("CVE-1", ("openssl", "1.1")), two, three]), ["CVE-1"])
+        self.assertEqual(self.failed(findings=[row("CVE-1", ("openssl", "1.2"), ("nodejs", "", "nodejs:18")), two, three]), ["CVE-1"])
+        self.assertEqual(self.failed(findings=[row("CVE-1", ("openssl", "1.1"), ("nodejs", "", "nodejs:20")), two, three]), ["CVE-1"])
+        self.assertEqual(self.failed(findings=[one, row("CVE-2", ("curl", "8")), three]), ["CVE-2"])  # not marked as exploited
+        self.assertEqual(self.failed(findings=[one, two]), ["CVE-3"])
+        self.assertEqual(self.failed(findings=[one, two, {**three, "verdict": "exposed"}]), ["CVE-3"])
+        self.assertEqual(self.failed(findings=[one, two, three, row("CVE-4", ("a", "1"))]), ["CVE-4"])
+        self.assertEqual(self.failed(findings=[one, two, three, row("CVE-9", ("a", "1"))]), ["no other finding"])
+        self.assertEqual(self.failed(findings=[one, one, two, three]), ["CVE-1"])
+        self.assertEqual(self.failed(findings=[{**one, "kind": "detection"}, two, three]), ["CVE-1"])
+
+    def test_counts_and_sentences(self):
+        self.assertEqual(self.failed(counts={**self.COUNTS, "not_affected": 1}), ["counts"])
+        self.assertEqual(self.failed(counts={**self.COUNTS, "not_affected": 4}), ["counts"])
+        self.assertEqual(self.failed(incomplete=[]), ["incomplete"])
+        self.assertEqual(self.failed(incomplete=["there is no row data for x", "and something else"]), ["incomplete"])
+
+    def test_packages_that_were_not_checked(self):
+        rep = rows_report(self.FINDINGS, self.COUNTS, ("there is no row data for x",))
+        rep["targets"][0]["row_data"] = {"not_checked": [{"package": "running kernel", "reason": "it has no package"}]}
+        for named, status in (([], e2e.FAIL), (["running kernel"], e2e.PASS), (["running kernel", "linux"], e2e.FAIL)):
+            recs = e2e.compare_report(rep, DETS, self.EXP, feed={**self.FEED, "not_checked": named})
+            self.assertEqual([r["status"] for r in recs if r["kind"] == "not_checked"], [status], named)
+
+    def test_a_live_scan_does_not_check_the_kernel_of_the_fixture(self):
+        live = {"absent": ["CVE-1", "CVE-2", "CVE-3", "CVE-4"], "incomplete": ["no row data", "the kernel"], "not_checked": ["running kernel"]}
+        feed = {**self.FEED, "live": live}
+        feed["incomplete"] = ["no row data", "it is not known which kernel runs"]
+        self.assertEqual(e2e.feed_in("rootfs", feed), feed)
+        self.assertIsNone(e2e.feed_in("docker", None))
+        for mode in ("docker", "ssh"):
+            got = e2e.feed_in(mode, feed)
+            self.assertEqual((got["affected"], got["undetermined"], got["not_affected"], got["known_exploited"]), ({}, [], ["CVE-5"], []))
+            self.assertEqual((got["incomplete"], got["not_checked"]), (["no row data", "the kernel"], ["running kernel"]))
+            # A CVE that is still listed is an error.
+            rep = rows_report([self.FINDINGS[0]], {"exposed": 1, "not_affected": 2, "not_applicable": 2}, ("no row data", "the kernel that runs"))
+            rep["targets"][0]["row_data"] = {"not_checked": [{"package": "running kernel"}]}
+            recs = e2e.compare_report(rep, DETS, self.EXP, feed=got)
+            self.assertEqual([r["detection"] for r in recs if r["status"] == e2e.FAIL], ["no other finding"])
+
+    def test_findings_of_other_kinds(self):
+        eol = {"id": "PLATFORM-EOL", "kind": "platform", "verdict": "exposed"}
+        with_eol = {**self.COUNTS, "exposed": 3}
+        self.assertEqual(self.failed(findings=self.FINDINGS + [eol], counts=with_eol), ["no other finding"])
+        self.assertEqual(self.failed(findings=self.FINDINGS + [eol], counts=with_eol, other={"PLATFORM-EOL": "exposed"}), [])
+        self.assertEqual(self.failed(other={"PLATFORM-EOL": "exposed"}), ["PLATFORM-EOL"])
+        # Without rows: a finding nobody expects is shown, an expected one is judged.
+        plain = rows_report([eol], {"exposed": 1, "not_affected": 1, "not_applicable": 2})
+        self.assertEqual([r["status"] for r in e2e.compare_report(plain, DETS, self.EXP) if r["kind"] == "other"], [e2e.SKIP])
+        self.assertEqual([r["status"] for r in e2e.compare_report(plain, DETS, self.EXP, other={"PLATFORM-EOL": "exposed"}) if r["kind"] == "other"], [e2e.PASS])
+        self.assertEqual([r["status"] for r in e2e.compare_report(plain, DETS, self.EXP, other={"PLATFORM-EOL": "potential"}) if r["kind"] == "other"], [e2e.FAIL])
+
+
+class FullDiskTest(unittest.TestCase):
+    def test_a_full_disk_is_an_error_message_and_not_a_traceback(self):
+        def full(*_):
+            raise OSError(28, "No space left on device")
+
+        cleaned = []
+        saved = e2e.Lab.preflight, e2e.Lab.cleanup
+        e2e.Lab.preflight, e2e.Lab.cleanup = full, lambda self: cleaned.append(True)
+        try:
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+                self.assertEqual(e2e.main(["--dry-run", "--out", tmp]), 2)
+        finally:
+            e2e.Lab.preflight, e2e.Lab.cleanup = saved
+        self.assertIn("No space left on device", out.getvalue())
+        self.assertEqual(cleaned, [True])
+
+
+class MarkerTest(unittest.TestCase):
+    def test_a_secret_in_any_output_is_found(self):
+        m = e2e.SECRET_MARKER
+        self.assertEqual(e2e.outputs_with_marker({"report": "clean", "facts": "{}"}), [])
+        self.assertEqual(e2e.outputs_with_marker({"report": "clean", "facts": f"x{m}y", "table": m.lower()}), ["facts", "table"])
 
 
 class ConfigFilesTest(unittest.TestCase):
@@ -660,12 +799,114 @@ class ConfigFilesTest(unittest.TestCase):
                     self.assertFalse(set(v["rootfs"]) & set(e2e.UNLISTED), (name, det))
 
     def test_dockerfiles_pin_their_base(self):
-        for fx in self.fixtures:
+        for fx in self.fixtures + e2e.load_fixtures(LAB / "fixtures" / "coverage.yaml"):
             text = (LAB / "fixtures" / fx["dockerfile"]).read_text()
             from_lines = [line for line in text.splitlines() if line.startswith("FROM ")]
             self.assertEqual(len(from_lines), 1, fx["name"])
             self.assertIn("@sha256:", from_lines[0], fx["name"])
             self.assertNotIn("\u2014", text)
+
+
+class CoverageFilesTest(ConfigFilesTest):
+    """The same checks for the second part of the lab, coverage.yaml, and some of its own."""
+
+    def setUp(self):
+        self.fixtures = e2e.load_fixtures(LAB / "fixtures" / "coverage.yaml")
+        self.expected = e2e.load_expected(LAB / "coverage.yaml", self.fixtures)
+        self.content = {p.stem: json.loads(p.read_text()) for p in (LAB / "content" / "detections").glob("*.json")}
+        self.content["CVE-2024-6387"] = json.loads((LAB.parent / "content" / "detections" / "CVE-2024-6387.json").read_text())
+        self.lines = {}
+        for path in (LAB / "content" / "rows").glob("*.jsonl"):
+            header, *lines = [json.loads(line) for line in path.read_text().splitlines()]
+            self.lines[(header["distro"], header["release"])] = lines
+
+    def test_every_fixture_has_every_detection(self):
+        self.assertEqual(sorted(self.expected["detections"]), sorted(self.content))
+
+    # These are about the sample detections and have no counterpart here.
+    test_required_states_are_present = test_core_expectations = test_lab_validated_detections_name_the_right_fixtures = None
+    test_http_results_follow_the_probes = test_offline_product_facts_are_decided = None
+
+    def test_unknown_exposure_names_its_facts(self):
+        for name, entry in self.expected["fixtures"].items():
+            for det, v in entry["verdicts"].items():
+                self.assertEqual("affected_exposure_unknown" in v["live"] + v["rootfs"], "missing_facts" in v, (name, det))
+
+    def test_applicability_matches_the_observations(self):
+        for name, entry in self.expected["fixtures"].items():
+            distro, release, packages, _ = self.observed(name)
+            for det, v in entry["verdicts"].items():
+                (row, *more) = self.content[det]["applicability"]["rows"]
+                if more or row["ecosystem"] == "product":
+                    continue  # the sample detection is checked with the first part, Tomcat is no package
+                here = any(source == row["package"] for _, source in packages.values())
+                self.assertEqual(v["live"] != ["not_applicable"], here, (name, det))
+
+    def test_expected_facts_match_the_observations(self):
+        self.expected["fixtures"] = {n: e for n, e in self.expected["fixtures"].items() if e["facts"]}
+        self.assertEqual(sorted(self.expected["fixtures"]), ["rhel-minor", "rhel-module", "settings-off", "settings-on"])  # the others have theirs in the first part
+        super().test_expected_facts_match_the_observations()
+
+    def test_shared_fixtures_are_the_same_in_both_files(self):
+        first = {f["name"]: f for f in e2e.load_fixtures(LAB / "fixtures" / "fixtures.yaml")}
+        shared = [f for f in self.fixtures if f["name"] in first]
+        self.assertEqual(len(shared), 6)
+        for fx in shared:
+            self.assertEqual(fx, first[fx["name"]], fx["name"])
+
+    def test_every_new_fact_has_a_fixture_for_both_answers(self):
+        asked = {r["fact"] for det in self.content.values() for r in det["requires"]}
+        self.assertLessEqual({"kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf", "nginx", "product"}, asked)
+        on, off = (self.expected["fixtures"][n]["verdicts"] for n in ("settings-on", "settings-off"))
+        for det in on:
+            answers = (on[det]["live"], on[det]["rootfs"], off[det]["live"], off[det]["rootfs"])
+            self.assertIn(answers, ((["exposed"], ["exposed"], ["affected_not_exposed"], ["affected_not_exposed"]), (["not_applicable"],) * 4), det)
+
+    def rows_for(self, distro, release):
+        """The lines for a release, the one for a minor release first."""
+        return [
+            line for (d, r), lines in sorted(self.lines.items(), key=lambda kv: -len(kv[0][1]))
+            if d == distro and f"{release}.".startswith(f"{r}.") for line in lines
+        ]
+
+    def test_the_feed_expectations_follow_the_rows(self):
+        # Every row for an installed package is expected somewhere, and every
+        # expected answer has a row. Versions are not compared here.
+        for name, entry in self.expected["fixtures"].items():
+            distro, release, packages, _ = self.observed(name)
+            modules = {source: "nodejs:18" for _, source in packages.values() if name == "rhel-module" and source.startswith("nodejs")}
+            kernels = {"linux" if source.startswith("linux-signed") else source for _, source in packages.values()}
+            want: dict[str, dict] = {}
+            for line in self.rows_for(distro, release):
+                if line["package"] not in kernels or line.get("module", "") != modules.get(line["package"], ""):
+                    continue
+                for version, ids in line.get("fixed", {}).items():
+                    for i in ids:
+                        want.setdefault(f"CVE-{i}", {}).setdefault(line["package"], version)
+                for key in ("unfixed", "undetermined", "not_affected"):
+                    for i in line.get(key, []):
+                        want.setdefault(f"CVE-{i}", {}).setdefault(line["package"], None)
+            feed = entry["feed"]
+            by_detection = {d for d in self.content if d in want}
+            self.assertEqual(
+                sorted(want), sorted({*feed["affected"], *feed["undetermined"], *feed["not_affected"], *by_detection}), name)
+            for cve, listed in feed["affected"].items():
+                for package, version in listed.items():
+                    self.assertEqual(want[cve][package.split(" ")[0]], version, (name, cve))
+
+    def test_releases_without_support_are_expected(self):
+        ends = {(p["distro"], p["release"]): p["end_of_support"] for p in json.loads((LAB.parent / "content" / "platforms.json").read_text())["platforms"]}
+        for expected, fixtures in ((self.expected, self.fixtures), (e2e.load_expected(LAB / "expected.yaml", f := e2e.load_fixtures(LAB / "fixtures" / "fixtures.yaml")), f)):
+            for fx in fixtures:
+                distro, release, _, _ = self.observed(fx["name"])
+                end = next((e for (d, r), e in ends.items() if d == distro and f"{release}.".startswith(f"{r}.")), "9999")
+                self.assertEqual(expected["fixtures"][fx["name"]]["other"], {"PLATFORM-EOL": "exposed"} if end < "2026-12-25" else {}, fx["name"])
+
+    def test_the_secret_fields_have_the_marker(self):
+        for state in ("on", "off"):
+            files = [p for p in (LAB / "fixtures" / "settings" / state).rglob("*") if p.is_file()]
+            self.assertEqual(sum(e2e.SECRET_MARKER in p.read_text() for p in files), 7, state)
+            self.assertTrue(self.expected["fixtures"][f"settings-{state}"]["secrets"])
 
 
 if __name__ == "__main__":

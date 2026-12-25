@@ -84,10 +84,10 @@ const tests = {
   },
   async "review: the bar counts"({ tab, go, ok }) {
     await go(REVIEW);
-    ok((await count(tab)) === "0 of 12 questions answered", "nothing is answered", await count(tab));
+    ok((await count(tab)) === "0 of 13 questions answered", "nothing is answered", await count(tab));
     await tab.check("#q-rows input[value=yes]");
     await tab.check("#q-memory input[value=no]");
-    ok((await count(tab)) === "2 of 12 questions answered, 1 with no", "the bar counts along", await count(tab));
+    ok((await count(tab)) === "2 of 13 questions answered, 1 with no", "the bar counts along", await count(tab));
     await tab.click("[data-next]");
     ok(await tab.evaluate(() => document.activeElement.closest(".ask")?.id === "q-quotes" || document.querySelector("#q-quotes").getBoundingClientRect().top < innerHeight), "the link leads to the next open question");
     await tab.reload();

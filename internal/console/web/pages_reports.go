@@ -2,6 +2,7 @@ package web
 
 import (
 	"archive/zip"
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -520,9 +521,7 @@ func (s *Server) reportZIP(w http.ResponseWriter, r *Request, ids []string) erro
 	if len(list) == 0 {
 		return s.Done(w, r, "/reports", Flash{Lead: "There is nothing to download.", Text: "None of the selected reports has a file.", Stop: true})
 	}
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(exportTime)); err != nil {
-		s.log.Debug("the time of a download could not be extended", "error", err) // a test has no connection
-	}
+	s.takeTime(w)
 	out := &lazyFile{w: w, contentType: core.FormatZIP.ContentType(), name: "provaset-reports-" + r.Now.UTC().Format(time.DateOnly) + ".zip"}
 	z := zip.NewWriter(out)
 	for _, x := range list {
@@ -873,15 +872,24 @@ func (s *Server) reportFile(w http.ResponseWriter, r *Request) error {
 	if i := slices.IndexFunc(x.Files, func(f core.ReportFile) bool { return f.Format == format }); i >= 0 && safeFile(x.Files[i].Name) {
 		name = x.Files[i].Name
 	}
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(exportTime)); err != nil {
-		s.log.Debug("the time of a download could not be extended", "error", err) // a test has no connection
-	}
-	out := &lazyFile{w: w, contentType: format.ContentType(), name: name}
-	if _, err := s.opts.Services.Reports.Download(r.Context(), r.Principal, x.ID, format, out); err != nil {
+	// The service makes a file that is not there yet and says its digest
+	// afterwards. A receiver compares it with the one on the page.
+	var b bytes.Buffer
+	file, err := s.opts.Services.Reports.Download(r.Context(), r.Principal, x.ID, format, &b)
+	if err != nil {
 		return err
 	}
+	if safeFile(file.Name) {
+		name = file.Name
+	}
+	if file.SHA256 != "" {
+		w.Header().Set("Provaset-SHA256", file.SHA256)
+	}
+	s.takeTime(w)
+	out := &lazyFile{w: w, contentType: format.ContentType(), name: name}
 	out.start()
-	return nil
+	_, err = out.Write(b.Bytes())
+	return ignoreWrite(err)
 }
 
 // safeFile reports whether a file name can go into a header as it is.

@@ -352,6 +352,11 @@ type Machines interface {
 	// Mounts lists the names of the offline mounts of the configuration, for
 	// NewMachine.Mount. Needs operator.
 	Mounts(ctx context.Context, p Principal) ([]string, error)
+	// Health counts machines by what is wrong with them. Needs viewer.
+	Health(ctx context.Context, p Principal) (MachineHealth, error)
+	// Preview says what a selection covers, before something is done to it.
+	// Needs viewer.
+	Preview(ctx context.Context, p Principal, sel MachineSelection) (MachinePreview, error)
 	// Delete hides machines and ends their findings with the reason "machine
 	// removed". The history stays until the retention time is over. The
 	// addresses are free again at once. reason goes into the audit log. The
@@ -387,6 +392,20 @@ type Machines interface {
 	AcknowledgeAccess(ctx context.Context, p Principal, sel MachineSelection) (int, error)
 }
 
+// MachinePreview is the page between a selection of machines and its effect.
+type MachinePreview struct {
+	Machines int `json:"machines"`
+	// Enabled are switched on. SSH are reached over SSH: only they can have a
+	// key.
+	Enabled int `json:"enabled"`
+	SSH     int `json:"ssh"`
+	// OpenFindings end when the machines are deleted. Findings under an
+	// exception are not in it.
+	OpenFindings FindingTotal `json:"open_findings"`
+	// Examples are the first MaxPreviewRows machines by name.
+	Examples []Machine `json:"examples"`
+}
+
 // TagCount is a tag with the number of machines that have it.
 type TagCount struct {
 	Tag      string `json:"tag"`
@@ -419,6 +438,9 @@ type MachineReader interface {
 	SelectedMachines(ctx context.Context, sel MachineSelection) ([]Machine, error)
 	MachineTags(ctx context.Context) ([]TagCount, error)
 	MachineHealth(ctx context.Context) (MachineHealth, error)
+	// MachineMarks returns a mark for every machine that is switched on, by
+	// name.
+	MachineMarks(ctx context.Context) ([]MachineMark, error)
 	AccessResult(ctx context.Context, machineID string) (AccessResult, error)
 }
 
@@ -461,6 +483,9 @@ type MachineHealth struct {
 	HostKeyChanged int `json:"host_key_changed"`
 	// ReadLess counts machines that were read less well than before.
 	ReadLess int `json:"read_less"`
+	// NotChecked counts machines without a current answer, for whatever
+	// reason: see TroubleOf.
+	NotChecked int `json:"not_checked"`
 }
 
 // CheckMachineDetails checks what people say about a machine and fills the

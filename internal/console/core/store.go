@@ -34,6 +34,7 @@ type Reader interface {
 	AccessReader
 	SearchReader
 	SavedFilterReader
+	ContentReader
 	ReviewReader
 	ReportReader
 	DiscoveryReader
@@ -61,6 +62,7 @@ type Tx interface {
 	TargetWriter
 	AccessWriter
 	SavedFilterWriter
+	ContentWriter
 	ReviewWriter
 	ReportWriter
 	DiscoveryWriter

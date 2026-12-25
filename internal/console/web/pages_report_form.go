@@ -1060,9 +1060,7 @@ func (s *Server) reportDraft(w http.ResponseWriter, r *Request) error {
 	if !safeFile(out.name) {
 		return core.Invalidf("type", "Choose a type of report.")
 	}
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(exportTime)); err != nil {
-		s.log.Debug("the time of a draft could not be extended", "error", err) // a test has no connection
-	}
+	s.takeTime(w)
 	if err := s.opts.Services.Reports.Draft(r.Context(), r.Principal, d, out); err != nil {
 		return err
 	}

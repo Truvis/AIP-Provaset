@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"provaset/internal/console/core"
@@ -71,6 +72,7 @@ func (t *tx) SaveFindings(ctx context.Context, changes []core.FindingChange, by 
 	same := map[stamp][]string{}
 	fresh := map[string][]core.Finding{} // by machine: those that a wide exception may cover
 	w := newFindingRows()
+	changes = storable(changes)
 	if err := t.learnNames(ctx, changes); err != nil {
 		return err
 	}
@@ -153,6 +155,23 @@ func newFindingRows() *findingRows {
 		events:   rows{insert: "INSERT INTO finding_events (" + eventValues + ")", width: 11},
 		spans:    rows{insert: "INSERT INTO finding_spans (" + spanValues + ")", width: 20},
 	}
+}
+
+// storable replaces bytes in the names of the changes that are no text. The
+// names go through JSON on their way into the small tables, which does not
+// keep such bytes. A machine that reports a package with one would otherwise
+// keep all of its findings out of the database.
+func storable(changes []core.FindingChange) []core.FindingChange {
+	clean := func(s string) string {
+		return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
+	}
+	out := slices.Clone(changes)
+	for i := range out {
+		f := &out[i].Finding
+		f.DetectionID, f.Title, f.Package = clean(f.DetectionID), clean(f.Title), clean(f.Package)
+		f.Fix.Distro, f.Fix.Release, f.Fix.Package = clean(f.Fix.Distro), clean(f.Fix.Release), clean(f.Fix.Package)
+	}
+	return out
 }
 
 // learnNames makes sure that the small tables have the detections, packages
@@ -452,7 +471,7 @@ func (s spanEnd) Scan(src any) error {
 		*s.dest = time.Time{}
 		return nil
 	}
-	return at{s.dest}.Scan(src)
+	return at(s).Scan(src)
 }
 
 func scanSpan(row scanner) (spanRow, error) {

@@ -355,9 +355,7 @@ func (s *Server) auditExport(w http.ResponseWriter, r *Request) error {
 	if write == nil {
 		return core.Invalidf("format", "The audit log is exported as csv or json.")
 	}
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(exportTime)); err != nil {
-		s.log.Debug("the time of an export could not be extended", "error", err) // a test has no connection
-	}
+	s.takeTime(w)
 	out := &lazyFile{w: w, contentType: exportTypes[core.ExportFormat(format)], name: "provaset-audit-" + r.Now.UTC().Format(time.DateOnly) + "." + format}
 	if err := write(out); err != nil {
 		return err

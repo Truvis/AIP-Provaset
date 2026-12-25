@@ -424,6 +424,12 @@ func TestNotifications(t *testing.T) {
 	v.post("/settings/notifications", url.Values{"kind": {"webhook"}, "name": {"Pager"}, "url": {"http://example.com"}, "sec": {"short"}}).has(t, 400, "2 fields need a look: the address and the secret.")
 	v.post("/settings/notifications", url.Values{"kind": {"webhook"}, "name": {"Pager"}, "url": {"https://pager.example.com/x"}, "sec": {"a long shared secret"}, "event-scan-failed": {"now"}}).has(t, 200, "Pager is added.", "Send a test message")
 	v.post("/settings/notifications", url.Values{"kind": {"fax"}}).has(t, 400)
+	// Without a network for messages nothing is sent, and the page says it.
+	v.get("/settings/notifications").hasNot(t, "Notifications are switched off.")
+	v.s.opts.NotificationsOff = true
+	a = v.get("/settings/notifications").has(t, 200, "Notifications are switched off.", "network.notification_networks")
+	v.checkPage(a)
+	v.s.opts.NotificationsOff = false
 	v.post(chat, url.Values{"do": {"off"}}).has(t, 200, "Operations chat is switched off.", "Switch on")
 	v.post(chat, url.Values{"do": {"delete"}}).has(t, 200, "Operations chat is deleted.")
 
@@ -793,8 +799,9 @@ func TestOfficeAPI(t *testing.T) {
 	if a := v.json("GET", "/api/v1/reports/"+id+"/files/html", "", nil); a.Status != 200 || a.Header.Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Errorf("the file: %d %v", a.Status, a.Header)
 	}
-	a := v.json("POST", "/api/v1/reports", `{"type":"executive","title":"By a program","formats":["pdf"],"period":{"kind":"last_days","days":30}}`, &list)
-	if a.Status != 202 || len(list.Items) != 1 || a.Header.Get("Location") != "/api/v1/reports/"+list.Items[0].ID {
+	var made ReportsMade
+	a := v.json("POST", "/api/v1/reports", `{"type":"executive","title":"By a program","formats":["pdf"],"period":{"kind":"last_days","days":30}}`, &made)
+	if a.Status != 201 || len(made.Reports) != 1 || a.Header.Get("Location") != "/api/v1/reports/"+made.Reports[0].ID {
 		t.Errorf("create: %d %v", a.Status, a.Header)
 	}
 	if a := v.json("DELETE", "/api/v1/reports/"+id, "", nil); a.Status != 204 {
@@ -804,8 +811,8 @@ func TestOfficeAPI(t *testing.T) {
 	if v.json("GET", "/api/v1/report-templates", "", &templates); len(templates.Items) != 3 {
 		t.Errorf("%d templates", len(templates.Items))
 	}
-	if a := v.json("POST", "/api/v1/report-plans/"+demo.ID("plan", "Fixes by owner")+"/run", "", &list); a.Status != 202 || len(list.Items) != 6 {
-		t.Errorf("run: %d with %d reports", a.Status, len(list.Items))
+	if a := v.json("POST", "/api/v1/report-plans/"+demo.ID("plan", "Fixes by owner")+"/run", "", &made); a.Status != 201 || len(made.Reports) != 6 {
+		t.Errorf("run: %d with %d reports", a.Status, len(made.Reports))
 	}
 	var status core.ContentStatus
 	if v.json("GET", "/api/v1/content", "", &status); status.Info.ContentVersion != 42 {

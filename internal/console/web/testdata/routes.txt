@@ -172,6 +172,7 @@ PATCH  /api/v1/machines                              operator
 GET    /api/v1/machines/{id}                         viewer
 PATCH  /api/v1/machines/{id}                         operator
 DELETE /api/v1/machines/{id}                         operator
+GET    /api/v1/machines/{id}/access                  viewer
 GET    /api/v1/access                                viewer
 POST   /api/v1/access/check                          operator
 POST   /api/v1/access/acknowledge                    operator
@@ -181,6 +182,7 @@ POST   /api/v1/scans                                 operator
 GET    /api/v1/scans/{id}                            viewer
 GET    /api/v1/scans/{id}/targets                    viewer
 GET    /api/v1/scans/{id}/progress                   viewer live
+GET    /api/v1/scans/{id}/changes                    viewer
 GET    /api/v1/scans/{id}/report                     viewer
 POST   /api/v1/scans/{id}/cancel                     operator
 GET    /api/v1/fixes                                 viewer
@@ -201,9 +203,10 @@ GET    /api/v1/exceptions/{id}                       viewer
 GET    /api/v1/exceptions/{id}/findings              viewer
 GET    /api/v1/targets                               viewer
 POST   /api/v1/targets                               admin
+POST   /api/v1/targets/preview                       admin
 GET    /api/v1/reports                               viewer
 POST   /api/v1/reports                               operator
-GET    /api/v1/reports/{id}                          viewer
+GET    /api/v1/reports/{id}                          viewer live
 PATCH  /api/v1/reports/{id}                          operator
 DELETE /api/v1/reports/{id}                          operator
 GET    /api/v1/reports/{id}/files/{format}           viewer
@@ -215,7 +218,11 @@ POST   /api/v1/schedules                             operator
 GET    /api/v1/schedules/{id}                        operator
 PATCH  /api/v1/schedules/{id}                        operator
 DELETE /api/v1/schedules/{id}                        operator
+POST   /api/v1/schedules/{id}/run                    operator
 GET    /api/v1/detections                            viewer
+GET    /api/v1/detections/counts                     viewer
 GET    /api/v1/detections/{id}                       viewer
 GET    /api/v1/content                               viewer
+GET    /api/v1/content/versions                      viewer
 POST   /api/v1/content/pull                          operator
+GET    /api/v1/discoveries/{id}                      operator live

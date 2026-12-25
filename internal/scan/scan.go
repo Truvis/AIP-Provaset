@@ -1,6 +1,7 @@
 // Package scan orchestrates a scan: plan the fact requests for the loaded
-// detections, collect facts from each target, evaluate every detection, run
-// probes against http and https targets and assemble the report.
+// detections, collect facts from each target, evaluate every detection, compare
+// the installed packages with the version rows of the content, run probes
+// against http and https targets and assemble the report.
 //
 // It is the only package that imports the other internal packages. The
 // others stay independent of each other and get what they need injected:
@@ -17,6 +18,11 @@
 //     detection id order, whatever finished first.
 //   - A target about which nothing could be learned is a failed target, not
 //     a clean one.
+//   - One CVE gives one result per target. A single detection decides about
+//     the packages it has rows for, the feed data about all others, and the
+//     more urgent answer counts (rows.go).
+//   - What the version checks do not cover on a target is said on that
+//     target.
 package scan
 
 import (
@@ -35,6 +41,7 @@ import (
 	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/probe"
+	"provaset/internal/rows"
 )
 
 // Defaults for Options.
@@ -99,8 +106,15 @@ type Options struct {
 	// that follows findings over time needs to know which detection was
 	// evaluated and what it said.
 	OnResult func(target string, r Result)
+	// OnStep, when set, is called when a target gets to a step, from its
+	// goroutine. It is for somebody who watches, and nothing depends on it.
+	OnStep func(target string, s Step)
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
+	// Started is called when the work on a target begins, from several
+	// goroutines. A service writes the target to its log: if a target ever
+	// takes the process down, the log names those that were being scanned.
+	Started func(target string)
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 
@@ -108,6 +122,21 @@ type Options struct {
 	// package's own tests.
 	openTransport func(target string, opts collect.OpenOptions) (collect.Transport, error)
 	runProbes     func(ctx context.Context, baseURL string, det *model.Detection, opts probe.Options) ([]model.Finding, error)
+}
+
+// Step is how far the scan of a target is. Until the first call the
+// connection is being made.
+type Step int
+
+const (
+	StepRead  Step = iota + 1 // connected and logged in, the facts are read
+	StepCheck                 // the detections are evaluated
+)
+
+func (s *scanner) step(target string, step Step) {
+	if s.opts.OnStep != nil {
+		s.opts.OnStep(target, step)
+	}
 }
 
 // Result is what a scan says about one detection on one target.
@@ -125,15 +154,15 @@ type Result struct {
 	Reason string
 }
 
-// results collects the results of one target until it is known whether the
+// answers collects the results of one target until it is known whether the
 // target could be scanned.
-type results []Result
+type answers []Result
 
-func (r *results) add(det *model.Detection, f *model.Finding) {
+func (r *answers) add(det *model.Detection, f *model.Finding) {
 	*r = append(*r, Result{DetectionID: det.ID, Finding: f})
 }
 
-func (r *results) missing(det *model.Detection, reason string) {
+func (r *answers) missing(det *model.Detection, reason string) {
 	*r = append(*r, Result{DetectionID: det.ID, Reason: reason})
 }
 
@@ -143,6 +172,12 @@ type scanner struct {
 	opts Options
 	dets []*model.Detection
 	eval eval.Options
+	// data is the feed data of the content set. Nil when it has none, which
+	// every report then says.
+	data *rows.Data
+	// started is the time of the run. It decides which releases are past
+	// their support.
+	started time.Time
 }
 
 func newScanner(dets []*model.Detection, opts Options) *scanner {
@@ -195,6 +230,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	}
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
+	s.data, s.started = set.Rows, started
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}
@@ -245,9 +281,12 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 			s.warnf("internal error while scanning %s: %v\n%s", target, r, debug.Stack())
 		}
 	}()
+	if s.opts.Started != nil {
+		s.opts.Started(target)
+	}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
-	var found results
+	var found answers
 	if tr.Transport == model.TransportHTTP {
 		s.web(tctx, &tr, &found)
 	} else {

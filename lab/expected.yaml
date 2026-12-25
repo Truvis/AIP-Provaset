@@ -21,6 +21,13 @@
 # list only where the contract itself leaves the outcome open, and say so in
 # "why".
 #
+# "other" names findings that no detection makes, with their verdict.
+# PLATFORM-EOL is expected where the table content/platforms.json says that the
+# release has had no security fixes for some time: Debian 10 (2024-06-30),
+# Debian 11 (2026-08-31) and Alpine 3.19 (2025-11-01). Rocky Linux 9 and
+# Debian 12 are supported. The other optional keys are described in
+# coverage.yaml, the second set of expectations.
+#
 # "facts" holds values that must appear in the output of "provaset facts" in
 # every mode that collects facts. Only os and pkg are listed, because they are
 # collected without a request and so do not depend on what the detections ask
@@ -374,6 +381,7 @@ fixtures:
         cups-browsed: {version: "1.28.17-3", source: cups-filters, manager: dpkg}
 
   nginx-vuln-on:
+    other: {PLATFORM-EOL: exposed}
     verdicts:
       CVE-2024-6387:
         live: not_applicable
@@ -411,6 +419,7 @@ fixtures:
         libc6: {version: "2.28-10", source: glibc}
 
   nginx-vuln-off:
+    other: {PLATFORM-EOL: exposed}
     verdicts:
       CVE-2024-6387:
         live: not_applicable
@@ -448,6 +457,7 @@ fixtures:
         libc6: {version: "2.28-10", source: glibc}
 
   nginx-fixed-on:
+    other: {PLATFORM-EOL: exposed}
     verdicts:
       CVE-2024-6387:
         live: not_applicable
@@ -485,6 +495,7 @@ fixtures:
         libc6: {version: "2.28-10", source: glibc}
 
   nginx-backport:
+    other: {PLATFORM-EOL: exposed}
     verdicts:
       CVE-2024-6387:
         live: not_applicable
@@ -523,6 +534,7 @@ fixtures:
         libc6: {version: "2.31-13+deb11u2", source: glibc}
 
   alpine:
+    other: {PLATFORM-EOL: exposed}
     verdicts:
       CVE-2024-6387:
         live: not_applicable

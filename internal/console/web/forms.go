@@ -124,6 +124,16 @@ func (f *Form) Date(name string, problems *core.Problems, service string) time.T
 	return t
 }
 
+// DateEnd reads a date field that means the end of a day: somebody who sets a
+// due date or lets an exception last until a day means that day too.
+func (f *Form) DateEnd(name string, problems *core.Problems, service string) time.Time {
+	t := f.Date(name, problems, service)
+	if t.IsZero() {
+		return t
+	}
+	return core.EndOfDay(t)
+}
+
 // Refuse takes the problems out of an error. It reports false for nil and for
 // an error that is not about the input: the handler returns that one.
 //

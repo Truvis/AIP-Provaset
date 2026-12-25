@@ -97,3 +97,87 @@ The reviews and the fixes were made by model agents. No person has reviewed the 
 - **Pipeline 14.** The cached second request has not been seen on a live call.
 - **The workflows have never run on GitHub.** The shell steps of `content-release` were run in order in local clones, with copies in place of the artifact steps and a stand-in for `gh`: a first release, a second and a third while the first was not merged, a merge, an `unrevoke`, hostile input, a missing key and a key that is not committed.
 - **The limits that the project lead accepted** stay as they are, above all the same-named third-party package in `docs/LIMITS.md` 7.1.
+
+# Review of the coverage work
+
+Two reviewers, both model agents, read and ran commit `ba81d08` on 25 December 2026: one looked at the correctness of the version rows and of the readers of server settings, one at security. They reported 33 findings: 1 critical, 10 high, 14 medium, 8 low. A third model agent made the fixes, wrote the tests for them and wrote this record. No person has checked any of it.
+
+Each finding was looked at before it was fixed. No finding turned out to be wrong, but they were not all shown in the same way. The column "Shown with" says how:
+
+- *program*: the behaviour was seen with the real server or tool in a container.
+- *scanner*: the old scanner or the old pipeline gave the wrong result on a container, on facts or files of the reviewer, or on real feed data.
+- *files*: only a test with files made for it shows it. The program itself was not run.
+- *source*: read in the source of the program. It was not run.
+
+The fixes were tested by breaking them in a copy of the repository, 159 breaks, one at a time. 17 were not noticed at first. 15 of them led to a new or stricter test, and two were lines without any effect, which were removed.
+
+## Coverage: correctness
+
+| # | Severity | Finding | Shown with | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | critical | With a running kernel that no installed package accounts for, the kernel on disk was judged and its CVEs counted as not affected (`internal/rows/host.go`, `internal/eval/applicability.go`) | scanner | Fixed. Such a kernel is named in `not_checked`, the report is incomplete, and no kernel on disk is judged in its place. When only its package is known, a fix on disk gives `version_unknown`. | `9d47ad9`, `d831d70` | TestWhich, TestTheKernelThatRunsDecides, lab fixture `kernel` |
+| 2 | high | RHEL hosts with only `kernel-uki-virt` got no kernel answer (`internal/kernels/kernels.go`) | scanner | Fixed. It is a kernel image. Modules without a known image are named. No such host was scanned, only its facts. | `9d47ad9` | TestWhich, TestTheKernelThatRunsDecides |
+| 3 | high | A detection whose row was set aside hid the feed row that says affected (`internal/scan/rows.go`) | scanner | Fixed. A detection takes only the packages from the feed that its own rows were compared with. | `9d47ad9` | TestDecides, TestRowsThatAreSetAside |
+| 4 | high | Detections called packages from Debian backports not affected (`internal/eval/applicability.go`) | scanner | Fixed. They are `version_unknown` with a note, as in version rows. | `9d47ad9` | TestBackportsAreNotDecided |
+| 5 | high | Statements of Red Hat that name only binary packages were dropped (`pipeline/provaforge/feeds/redhat_vex.py`) | scanner | Fixed. A line of a rows file can be about a binary package. With bundles made from the real archive, the four CVEs of the reviewer are now listed. `docs/LIMITS.md` 7.5 has what is still assumed. | `086d05f` | test_a_list_without_sources_is_about_binary_packages, test_an_advisory_without_sources_is_about_binary_packages, TestLinesAboutBinaryPackages |
+| 6 | high | PHP-FPM pools: the last of two lines counted, the server takes the first (`internal/collect/php.go`) | program | Fixed after recordings of PHP-FPM 8.2. | `dabca62` | TestPHPFPMOracle |
+| 7 | high | Squid: other names of a directive were not known (`internal/collect/directives.go`) | program | Fixed for the names in Squid's own configuration source. | `dabca62` | TestSquidNames |
+| 8 | medium | A running kernel whose source has no rows was not mentioned (`internal/rows/host.go`) | scanner | Fixed. It is in `not_checked`. | `9d47ad9` | TestTheKernelThatRunsDecides |
+| 9 | medium | A second Redis or Tomcat with a configuration of its own was not noticed (`internal/collect/directives.go`, `xmlconf.go`) | program for Redis, files for Tomcat | Fixed. The fact is unknown and names the other file. | `dabca62` | TestSecondRedis, TestTomcatRunsElsewhere |
+| 10 | medium | `PHP_INI_SCAN_DIR` and `PHPRC` were ignored for PHP inside Apache (`internal/collect/php.go`) | program | Fixed. Both are followed. | `dabca62` | TestPHPInApacheReadsOtherFiles |
+| 11 | medium | mongod: options with one dash and the older `net.ssl` names were not seen (`internal/collect/treeconf.go`) | program | Fixed after recordings of mongod 7.0. | `dabca62` | TestMongodOlderNames, TestMongodOracle |
+| 12 | medium | `/usr/local/lib/modprobe.d` counted where modprobe does not read it (`internal/collect/kmod.go`) | program | Fixed. kmod 28 of Debian 11 does not read it, kmod 30 of Debian 12 does. That 29 is the first version comes from kmod's list of changes. | `dabca62` | TestModprobeLocalDirectory |
+| 13 | medium | `module_blacklist` was read more generously than the kernel does (`internal/collect/kernel.go`) | source | Changed to what the source of the kernel says: the last one replaces the others, and names are compared byte by byte. No kernel was started with it. | `dabca62` | TestKmod |
+| 14 | medium | docker: `-H` with the address attached was not seen (`internal/collect/treeconf.go`) | program | Fixed after recordings of dockerd. | `dabca62` | TestDockerShortOptions |
+| 15 | medium | Samba: shares of `net usershare` gave an empty list (`internal/collect/ini.go`) | program | Fixed. The shares are unknown when such files can exist and are not read. | `dabca62` | TestSambaUserShares |
+| 16 | medium | Samba, Airflow and Grafana: the environment can name another file (`internal/collect/ini.go`, `launch.go`) | program for Samba, files for the others | Fixed. The file is followed, or the fact is unknown. | `dabca62` | TestConfigurationNamedByTheEnvironment |
+| 17 | medium | The version of an update did not end all findings of its group (`internal/report/updates.go`) | scanner | Fixed. Versions are compared with the scheme of the package. | `9d47ad9` | TestUpdateEndsAllItsFindings |
+| 18 | low | `setting_on` read words as on that PHP reads as off (`internal/collect/php.go`) | program | Fixed. A word that PHP does not know makes the setting unknown. | `dabca62` | TestPHPSwitchWords |
+| 19 | low | `php_admin_value[extension]` replaced the list of extensions (`internal/collect/php.go`) | program | Fixed. It adds to it. | `dabca62` | TestPHPFPMOracle |
+| 20 | low | httpd: a line that ends in two backslashes is continued by the server (`internal/collect/httpd.go`) | program | Fixed after recordings of Apache 2.4. | `dabca62` | TestHTTPDOracle |
+| 21 | low | `APACHE_ARGUMENTS` in the unit, and `php.ini` below `/usr/local`, were read as "not set" (`internal/collect/httpd.go`, `php.go`) | files | Fixed. Both are read. | `dabca62` | TestHTTPDDoubt, TestPHPBelowUsrLocal |
+| 22 | low | `linux-ftpd` counted as a kernel, and old releases had no end of support (`internal/kernels/kernels.go`, `content/platforms.json`) | scanner | Fixed. Kernel sources are told by a pattern that was tested on all names in the bundles. 42 ended releases were added with the dates of the distributions' pages. | `9d47ad9`, `086d05f` | TestLinuxSources, TestReleasesOfThePlatformTable, test_the_platform_table_of_the_repository_has_no_gaps |
+
+## Coverage: security
+
+| # | Severity | Finding | Shown with | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | high | An ordinary account on the target could turn "exposed" into "not exposed" for Apache and PHP-FPM (`internal/collect/httpd.go`, `php.go`) | scanner | Fixed for the readers that follow a process. Only a process of the account that runs the services names the file, two that differ make the fact unknown, and the evidence names the file. | `dabca62` | TestProcessesOfOrdinaryAccounts, TestFactsNameTheFile |
+| 2 | high | 1 KB of configuration used up all memory and killed the scanner (`internal/collect/httpd.go`, `directives.go` and more) | scanner | The reported cases are fixed. One request parses at most 16 MB of text and puts at most 4 MB of values together. The files that ended the old scanner within 11 seconds now peak at 30 to 73 MB. The proposed process per target was not built, so a case that nobody has found can still cost a whole round. | `dabca62` | TestHostileConfigurationsStaySmall, TestHostileCatalinaJar, TestModuleListsAreNotKept |
+| 3 | high | Credentials reached the facts and the reports (`internal/collect/conf.go`, `directives.go`) | scanner | Fixed for the forms the reviewer listed and some that are close to them. This is a list of known forms. A credential in a form that is not on it still gets through. | `dabca62` | TestSecretsOfOrdinarySettings |
+| 4 | high | The gate of the change report passed a batch that switches off every finding (`pipeline/provaforge/bundles/report.py`) | scanner | Fixed for the reviewer's batch. New fixes count as changes. Fixes in older versions, lower severities and entries that left the KEV data are listed and close the gate at 1%. That number is a guess: no two real batches of different days were compared. A false fix in the newest version of a package is not conspicuous. | `086d05f` | test_the_gate_closes_when_every_open_row_gets_a_fix, test_a_hundredth_of_fixes_in_older_versions_closes_the_gate, test_lower_severities_are_listed_and_close_the_gate, test_entries_that_leave_the_exploited_list_are_named_and_close_the_gate |
+| 5 | medium | The collection of a timed-out target went on for ever (`internal/scan/host.go`) | scanner | Fixed for the three readers that were reported: Postfix, `php.ini` and the ini files of Grafana. The readers look at the time of their target, and none of the reported files takes more than linear time any more. | `dabca62` | TestReadersStopWithTheirTarget |
+| 6 | medium | A `feed_time` in the future was accepted and then kept every correct update away (`pipeline/provaforge/bundles/build.py`, `internal/content/bundles.go`) | scanner | Fixed in the pipeline, the release step, the signer and the scanner. In a test, a scanner that already took one recovers with the next correct file. | `086d05f` | test_a_feed_from_the_future_is_left_out, test_data_from_the_future_is_not_released, TestFeedTimeInTheFuture |
+| 7 | medium | A bundle that the index took out came back from the last known good set (`internal/content/bundles.go`) | scanner | Fixed. Only the active set gives a last good copy. | `086d05f` | TestRemovedCopyStaysGone |
+| 8 | medium | Extended tar headers went around the size limit for members (`pipeline/provaforge/bundles/archive.py`) | scanner | Fixed. 64 KB for a header, no sparse files, and lack of memory is a failure of one feed. | `086d05f` | test_the_headers_of_an_archive_cannot_fill_the_memory, test_an_archive_with_long_names_is_read_and_a_sparse_one_is_not |
+| 9 | low | A path that moves to another feed lost its data when the new feed was older by a second (`internal/content/bundles.go`) | scanner | Fixed. Times of different feeds are not compared. | `086d05f` | TestPathMovesToAnotherFeed |
+| 10 | low | `--drop-bundle` deleted a file outside the content directory (`pipeline/provaforge/release.py`) | scanner | Fixed. The option for an unverified index stands in for the signature and not for the form. | `086d05f`, test in `23d6f08` | test_an_edited_previous_index_is_not_taken_with_other_paths |
+| 11 | low | The signer accepted revocations nobody asked for, any expiry and repeated names (`pipeline/provaforge/signing.py`) | scanner | Fixed in the signer, and for repeated names in the scanner too. The changed workflow has not run on GitHub. | `086d05f` | test_the_signer_does_not_take_the_index_at_its_word, test_the_signer_refuses_names_that_stand_twice, test_the_signer_takes_what_a_pending_release_revokes, TestNegativeRepeatedNameInIndex |
+
+## Coverage: expectations that changed
+
+These tests expected something else before. A reader should look at them first, because a changed expectation can also hide a mistake:
+
+- `internal/rows/host_test.go`: a host whose running kernel is not in the package list was expected to get the CVEs of the kernel on disk (correctness 1).
+- TestDecidedByModuleStream was removed. It held the rule of correctness 3. TestDecides and TestRowsThatAreSetAside replace it.
+- TestTomcatRunsElsewhere: a second instance with a file of its own gives unknown (correctness 9).
+- TestKmod: `module_blacklist=algif-aead` does not block `algif_aead` (correctness 13).
+- TestMongodOracle: nine recorded cases without a clear answer in place of five, because recordings were added.
+- The golden report and `schema/testdata/valid/report.rows.json` have the ecosystem of a package and another sentence about the kernel.
+- `test_an_index_is_built_in_one_place_and_signed_in_another` names the id it revokes (security 11).
+- `lab/coverage.yaml`: two CVEs of the kernel package in the fixture `kernel` are expected offline only, because a container runs the kernel of the machine below it. Live, the report has to say so. In exchange the lab compares `not_checked` for every fixture.
+
+## Coverage: found while the fixes were checked
+
+- After `086d05f` one test file of the pipeline did not run at all, because a test was put between a decorator and its function. The full run showed it, and `23d6f08` repairs it.
+- With the race detector on a busy machine two cases of TestHostileConfigurationsStaySmall took longer than their 20 seconds. The scrubber ran its slowest expression over text that cannot match. `8f28289` avoids that. The limit of the test is the same.
+- A Squid switch that is set more than 2000 times was read from a cut list. It is unknown now (`8f28289`, TestSquidNames).
+
+## What is left after the coverage review
+
+- **A process per target** (security 2), the source of the kernel (correctness 13) and the 1% of the gate (security 4), as said above.
+- **Kernels.** A host that runs a kernel of another vendor and has no kernel package of its distribution looks like a container, and the report says nothing about its kernel (`docs/LIMITS.md` 7.5).
+- **Red Hat's lists** that name a source and binary packages of another source (correctness 5).
+- **RHEL 6** has no `/etc/os-release`, so its line in the platform table helps only where somebody added the file.
+- **Tests with a time limit.** TestMatchesRunTimeCost, which is older than this work, and TestHostileConfigurationsStaySmall measure time on the clock. With the race detector they can fail on a machine that is busy with other work.
+- **No real host was scanned.** Everything ran in containers and on facts made by hand.

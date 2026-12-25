@@ -237,6 +237,9 @@ type TargetReader interface {
 	// found.
 	TargetPolicy(ctx context.Context) (TargetPolicy, error)
 	TargetPolicies(ctx context.Context, page Page) (List[TargetPolicy], error)
+	// PreviewTargetPolicy compares the dates of the open findings with those
+	// that a policy would give them.
+	PreviewTargetPolicy(ctx context.Context, p TargetPolicy) (TargetPreview, error)
 }
 
 // TargetWriter changes them.

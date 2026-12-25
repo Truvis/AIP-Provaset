@@ -21,8 +21,6 @@ const (
 	// how many of them it has.
 	endedDays = 60
 	endedRows = 25
-	// endsSoonDays is from when on the page asks somebody to look at one.
-	endsSoonDays = 14
 	// coveredRows is how many findings the page of one exception names.
 	coveredRows = 50
 )
@@ -290,7 +288,7 @@ func noException(page exceptionsPage, filtered bool) *Empty {
 // more, and those whose findings are about to come back.
 func (s *Server) endsSoon(ctx context.Context, r *Request, f core.ExceptionFilter, page *exceptionsPage) error {
 	for _, covers := range []bool{false, true} {
-		soon := core.ExceptionFilter{EndsWithin: endsSoonDays, Covers: &covers, Kind: f.Kind, Scope: f.Scope, Query: f.Query, DetectionID: f.DetectionID}
+		soon := core.ExceptionFilter{EndsWithin: core.EndsSoonDays, Covers: &covers, Kind: f.Kind, Scope: f.Scope, Query: f.Query, DetectionID: f.DetectionID}
 		list, err := s.opts.Services.Exceptions.List(ctx, r.Principal, soon, core.Page{Limit: 1})
 		if err != nil {
 			return err
@@ -309,7 +307,7 @@ func (s *Server) endsSoon(ctx context.Context, r *Request, f core.ExceptionFilte
 		}
 		note := exceptionNote{Href: "/exceptions/" + x.ID, Link: "Look at it"}
 		if n > 1 {
-			in, note.Href, note.Link = "within "+itoa(endsSoonDays)+" days", address("/exceptions", core.EncodeExceptionFilter(soon)), "Look at them"
+			in, note.Href, note.Link = "within "+itoa(core.EndsSoonDays)+" days", address("/exceptions", core.EncodeExceptionFilter(soon)), "Look at them"
 		}
 		if !covers {
 			note.Lead = plural(n, "1 exception ends "+in+" and covers nothing now.", "%s exceptions end "+in+" and cover nothing now.")
@@ -592,7 +590,7 @@ func (s *Server) exceptionFacts(ctx context.Context, r *Request, page *oneExcept
 		made.Sub += ", accepted " + times(x.Earlier) + " before"
 	}
 	ends := Pair{Name: "Ends", Text: longDay(x.ExpiresAt)}
-	switch told := x.ExpiresAt.AddDate(0, 0, -endsSoonDays); {
+	switch told := x.ExpiresAt.AddDate(0, 0, -core.EndsSoonDays); {
 	case !page.Force:
 		ends.Name, ends.Text, ends.Sub = "Ended", longDay(cmp.Or(x.EndedAt, x.ExpiresAt)), "was to end on "+longDay(x.ExpiresAt)
 	case page.Alarm:
@@ -721,7 +719,7 @@ func (s *Server) exceptionExtend(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	var problems core.Problems
-	until, reason := form.Date("until", &problems, "expires_at"), form.Get("why2")
+	until, reason := form.DateEnd("until", &problems, "expires_at"), form.Get("why2")
 	at := until
 	if problems.Has("expires_at") {
 		at = r.Now.Add(24 * time.Hour)

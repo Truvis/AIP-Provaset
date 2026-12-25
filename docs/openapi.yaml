@@ -1,0 +1,7386 @@
+openapi: 3.1.0
+info:
+  title: Provaset API
+  version: v1
+  description: |
+    Made from the route table of the console. Do not edit it by hand: see internal/console/web/openapi_test.go.
+
+    Send a token as "Authorization: Bearer <token>". An admin makes tokens in the console under Settings. A token has roles, and x-role names the one that a call needs. admin includes operator, operator and reviewer include viewer.
+
+    Lists have items and next. Send next as the parameter cursor to get the following page. A list without next is the last page. Changes to many objects take up to 1000 ids, or a filter with the text of the query of a list.
+
+    Text that comes from a machine or from detection content is not trusted. Escape it before you show it.
+servers:
+  - url: /
+security:
+  - token: []
+paths:
+  /api/v1/search:
+    get:
+      operationId: getSearch
+      summary: Find machines, detections and packages
+      tags:
+        - search
+      x-role: viewer
+      parameters:
+        - name: q
+          in: query
+          description: a name, an address, a CVE or a package
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/trend:
+    get:
+      operationId: getTrend
+      summary: Open findings and checked machines for each day
+      tags:
+        - trend
+      x-role: viewer
+      parameters:
+        - name: from
+          in: query
+          description: the first day. Without it the 30 days before the last one
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: the last day. Without it today
+          schema:
+            type: string
+        - name: verdict
+          in: query
+          description: Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: priority
+          in: query
+          description: Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: kev
+          in: query
+          description: true or false
+          schema:
+            type: string
+        - name: machine
+          in: query
+          description: Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: tag
+          in: query
+          description: Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: owner
+          in: query
+          description: Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrendAnswer'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/machines:
+    get:
+      operationId: getMachines
+      summary: List machines
+      tags:
+        - machines
+      x-role: viewer
+      parameters:
+        - name: q
+          in: query
+          description: a part of the name, the address or the note
+          schema:
+            type: string
+        - name: kind
+          in: query
+          description: ssh, web or rootfs
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag. An empty value means machines without one
+          schema:
+            type: string
+        - name: credential
+          in: query
+          description: the id of a key
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner. An empty value means machines without one
+          schema:
+            type: string
+        - name: os
+          in: query
+          description: the whole name of a system. An empty value means machines of which it is not known
+          schema:
+            type: string
+        - name: host_key
+          in: query
+          description: none, pending, approved, changed or rejected
+          schema:
+            type: string
+        - name: enabled
+          in: query
+          description: true or false
+          schema:
+            type: string
+        - name: importance
+          in: query
+          description: low, normal or high
+          schema:
+            type: string
+        - name: internet
+          in: query
+          description: yes, no or unknown
+          schema:
+            type: string
+        - name: access
+          in: query
+          description: full, reduced or none
+          schema:
+            type: string
+        - name: error
+          in: query
+          description: unreachable, host_key, login, timeout, platform, no_facts or other
+          schema:
+            type: string
+        - name: lost
+          in: query
+          description: the name of a fact that is not read any more
+          schema:
+            type: string
+        - name: read_less
+          in: query
+          description: true for machines that are read less well than before
+          schema:
+            type: string
+        - name: problem
+          in: query
+          description: never_scanned or last_failed
+          schema:
+            type: string
+        - name: trouble
+          in: query
+          description: 'why there is no current answer: host_key_changed, login, no_answer, refused, timeout, platform, no_facts, other, host_key_waits, not_set_up, never_scanned'
+          schema:
+            type: string
+        - name: checked
+          in: query
+          description: true for enabled machines with a good last scan, false for enabled ones without
+          schema:
+            type: string
+        - name: findings
+          in: query
+          description: 'the worst that is open: exposed, by_version, other, none'
+          schema:
+            type: string
+        - name: added_within
+          in: query
+          description: added in the last so many days
+          schema:
+            type: string
+        - name: sort
+          in: query
+          description: name, last_scan, created, findings or access
+          schema:
+            type: string
+        - name: order
+          in: query
+          description: asc or desc. Each sort has a usual one
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postMachines
+      summary: Add a machine. Its host key has to be approved by a person in the console before the first scan
+      tags:
+        - machines
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewMachine'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchMachines
+      summary: Change many machines
+      tags:
+        - machines
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MachinesBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/machines/{id}:
+    get:
+      operationId: getMachinesId
+      summary: One machine
+      tags:
+        - machines
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchMachinesId
+      summary: 'Change a machine. Its address cannot change: another address is another machine'
+      tags:
+        - machines
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MachineChange'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteMachinesId
+      summary: Remove a machine. Its findings end with the reason "machine removed"
+      tags:
+        - machines
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: reason
+          in: query
+          description: goes into the audit log
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/machines/{id}/access:
+    get:
+      operationId: getMachinesIdAccess
+      summary: What the last access check could read. 404 before the first one
+      tags:
+        - machines
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessResult'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/access:
+    get:
+      operationId: getAccess
+      summary: How well machines are read, by cause
+      tags:
+        - access
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessOverview'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/access/check:
+    post:
+      operationId: postAccessCheck
+      summary: Repeat the access check of machines. It makes no finding. The answer is a scan of the kind "access"
+      tags:
+        - access
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectionBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/access/acknowledge:
+    post:
+      operationId: postAccessAcknowledge
+      summary: Say that the lost facts of machines are meant to be unreadable
+      tags:
+        - access
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectionBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/credentials:
+    get:
+      operationId: getCredentials
+      summary: 'List SSH keys: name, public half and fingerprint. A private key can never be read'
+      tags:
+        - credentials
+      x-role: operator
+      parameters:
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CredentialList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans:
+    get:
+      operationId: getScans
+      summary: List scans, the last one first
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: kind
+          in: query
+          description: scan or access
+          schema:
+            type: string
+        - name: state
+          in: query
+          description: queued, running, completed, completed_with_errors, failed, cancelled or interrupted. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: trigger
+          in: query
+          description: manual, schedule or api
+          schema:
+            type: string
+        - name: machine
+          in: query
+          description: the id of a machine
+          schema:
+            type: string
+        - name: schedule
+          in: query
+          description: the id of a schedule
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the name or the address of a machine in it
+          schema:
+            type: string
+        - name: since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postScans
+      summary: Start a scan
+      tags:
+        - scans
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScanBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}:
+    get:
+      operationId: getScansId
+      summary: One scan
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/targets:
+    get:
+      operationId: getScansIdTargets
+      summary: The machines of a scan
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          description: queued, running, completed, failed, cancelled, interrupted or skipped. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanTargetList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/progress:
+    get:
+      operationId: getScansIdProgress
+      summary: The progress of a scan, for polling. marks has one letter for each machine in the order of the scan
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanProgress'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/changes:
+    get:
+      operationId: getScansIdChanges
+      summary: What a scan changed on findings
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: kind
+          in: query
+          description: opened, changed, resolved, reopened, retired, not_fixed and other events. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanChanges'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/report:
+    get:
+      operationId: getScansIdReport
+      summary: The JSON report of the scanner (docs/API.md)
+      tags:
+        - scans
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: string
+                contentMediaType: application/json
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/scans/{id}/cancel:
+    post:
+      operationId: postScansIdCancel
+      summary: Cancel a scan. No finding changes because of it
+      tags:
+        - scans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/fixes:
+    get:
+      operationId: getFixes
+      summary: Findings by the update that ends them, the most urgent first. Without a state only open ones count
+      tags:
+        - fixes
+      x-role: viewer
+      parameters:
+        - name: state
+          in: query
+          description: open, accepted, false_alarm, resolved or retired. Repeat it for several. Without it every state counts
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: verdict
+          in: query
+          description: a verdict, also exposed_by_version, which exposed leaves out. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: priority
+          in: query
+          description: critical, high, medium, low or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: tag
+          in: query
+          description: a tag of machines. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: owner
+          in: query
+          description: an owner. Repeat it for several. An empty value means findings without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: work
+          in: query
+          description: none, in_progress or reported_fixed. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: detection
+          in: query
+          description: the id of a detection, for example a CVE
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: fix_kind
+          in: query
+          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: exception
+          in: query
+          description: accepted_risk or false_alarm. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: platform
+          in: query
+          description: the release that the update is for, such as debian 12. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: origin
+          in: query
+          description: detection, or feed for what only the version data has
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the detection id, the title, the package or the machine name
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, known to be exploited
+          schema:
+            type: string
+        - name: reviewed
+          in: query
+          description: true or false, whether a person has read the detection
+          schema:
+            type: string
+        - name: internet
+          in: query
+          description: yes, no or unknown, whether the machine can be reached from the internet
+          schema:
+            type: string
+        - name: checked
+          in: query
+          description: true or false, whether the last scan of the machine looked at it. A failed scan did not
+          schema:
+            type: string
+        - name: not_checked
+          in: query
+          description: true or false, whether the last scan could not check it
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for findings past their due date
+          schema:
+            type: string
+        - name: no_due
+          in: query
+          description: true for findings without a due date
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: due_before
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: due_met
+          in: query
+          description: true or false, for closed ones that had a due date
+          schema:
+            type: string
+        - name: seen_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_within
+          in: query
+          description: opened in the last so many days
+          schema:
+            type: string
+        - name: opened_before
+          in: query
+          description: open for more than so many days
+          schema:
+            type: string
+        - name: closed_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: closed_within
+          in: query
+          description: closed in the last so many days
+          schema:
+            type: string
+        - name: resolution
+          in: query
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixGroupList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/fixes/{key}:
+    get:
+      operationId: getFixesKey
+      summary: One update
+      tags:
+        - fixes
+      x-role: viewer
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixGroup'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/findings:
+    get:
+      operationId: getFindings
+      summary: List findings
+      tags:
+        - findings
+      x-role: viewer
+      parameters:
+        - name: state
+          in: query
+          description: open, accepted, false_alarm, resolved or retired. Repeat it for several. Without it every state counts
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: verdict
+          in: query
+          description: a verdict, also exposed_by_version, which exposed leaves out. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: priority
+          in: query
+          description: critical, high, medium, low or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: tag
+          in: query
+          description: a tag of machines. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: owner
+          in: query
+          description: an owner. Repeat it for several. An empty value means findings without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: work
+          in: query
+          description: none, in_progress or reported_fixed. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: detection
+          in: query
+          description: the id of a detection, for example a CVE
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: fix_kind
+          in: query
+          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: exception
+          in: query
+          description: accepted_risk or false_alarm. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: platform
+          in: query
+          description: the release that the update is for, such as debian 12. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: origin
+          in: query
+          description: detection, or feed for what only the version data has
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the detection id, the title, the package or the machine name
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, known to be exploited
+          schema:
+            type: string
+        - name: reviewed
+          in: query
+          description: true or false, whether a person has read the detection
+          schema:
+            type: string
+        - name: internet
+          in: query
+          description: yes, no or unknown, whether the machine can be reached from the internet
+          schema:
+            type: string
+        - name: checked
+          in: query
+          description: true or false, whether the last scan of the machine looked at it. A failed scan did not
+          schema:
+            type: string
+        - name: not_checked
+          in: query
+          description: true or false, whether the last scan could not check it
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for findings past their due date
+          schema:
+            type: string
+        - name: no_due
+          in: query
+          description: true for findings without a due date
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: due_before
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: due_met
+          in: query
+          description: true or false, for closed ones that had a due date
+          schema:
+            type: string
+        - name: seen_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_within
+          in: query
+          description: opened in the last so many days
+          schema:
+            type: string
+        - name: opened_before
+          in: query
+          description: open for more than so many days
+          schema:
+            type: string
+        - name: closed_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: closed_within
+          in: query
+          description: closed in the last so many days
+          schema:
+            type: string
+        - name: resolution
+          in: query
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: sort
+          in: query
+          description: urgency, priority, due, first_seen, last_seen, closed, detection or machine
+          schema:
+            type: string
+        - name: order
+          in: query
+          description: asc or desc. Each sort has a usual one
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchFindings
+      summary: Set owner, due date, note, ticket link or work state of many findings
+      tags:
+        - findings
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FindingsBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/findings/counts:
+    get:
+      operationId: getFindingsCounts
+      summary: Numbers of findings that add up to the total
+      tags:
+        - findings
+      x-role: viewer
+      parameters:
+        - name: state
+          in: query
+          description: open, accepted, false_alarm, resolved or retired. Repeat it for several. Without it every state counts
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: verdict
+          in: query
+          description: a verdict, also exposed_by_version, which exposed leaves out. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: priority
+          in: query
+          description: critical, high, medium, low or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: tag
+          in: query
+          description: a tag of machines. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: owner
+          in: query
+          description: an owner. Repeat it for several. An empty value means findings without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: work
+          in: query
+          description: none, in_progress or reported_fixed. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: detection
+          in: query
+          description: the id of a detection, for example a CVE
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: fix_kind
+          in: query
+          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: exception
+          in: query
+          description: accepted_risk or false_alarm. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: platform
+          in: query
+          description: the release that the update is for, such as debian 12. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: origin
+          in: query
+          description: detection, or feed for what only the version data has
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the detection id, the title, the package or the machine name
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, known to be exploited
+          schema:
+            type: string
+        - name: reviewed
+          in: query
+          description: true or false, whether a person has read the detection
+          schema:
+            type: string
+        - name: internet
+          in: query
+          description: yes, no or unknown, whether the machine can be reached from the internet
+          schema:
+            type: string
+        - name: checked
+          in: query
+          description: true or false, whether the last scan of the machine looked at it. A failed scan did not
+          schema:
+            type: string
+        - name: not_checked
+          in: query
+          description: true or false, whether the last scan could not check it
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for findings past their due date
+          schema:
+            type: string
+        - name: no_due
+          in: query
+          description: true for findings without a due date
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: due_before
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: due_met
+          in: query
+          description: true or false, for closed ones that had a due date
+          schema:
+            type: string
+        - name: seen_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_within
+          in: query
+          description: opened in the last so many days
+          schema:
+            type: string
+        - name: opened_before
+          in: query
+          description: open for more than so many days
+          schema:
+            type: string
+        - name: closed_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: closed_within
+          in: query
+          description: closed in the last so many days
+          schema:
+            type: string
+        - name: resolution
+          in: query
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CountsAnswer'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/findings/export:
+    get:
+      operationId: getFindingsExport
+      summary: Every matching finding, one in a row, without a limit. The header Provaset-Rows has their number
+      tags:
+        - findings
+      x-role: viewer
+      parameters:
+        - name: format
+          in: query
+          description: csv, xlsx or json
+          schema:
+            type: string
+        - name: columns
+          in: query
+          description: names of columns. Repeat it, or separate them by commas
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: state
+          in: query
+          description: open, accepted, false_alarm, resolved or retired. Repeat it for several. Without it every state counts
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: verdict
+          in: query
+          description: a verdict, also exposed_by_version, which exposed leaves out. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: priority
+          in: query
+          description: critical, high, medium, low or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: tag
+          in: query
+          description: a tag of machines. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: owner
+          in: query
+          description: an owner. Repeat it for several. An empty value means findings without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: work
+          in: query
+          description: none, in_progress or reported_fixed. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: detection
+          in: query
+          description: the id of a detection, for example a CVE
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: fix_kind
+          in: query
+          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: exception
+          in: query
+          description: accepted_risk or false_alarm. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: platform
+          in: query
+          description: the release that the update is for, such as debian 12. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: origin
+          in: query
+          description: detection, or feed for what only the version data has
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the detection id, the title, the package or the machine name
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, known to be exploited
+          schema:
+            type: string
+        - name: reviewed
+          in: query
+          description: true or false, whether a person has read the detection
+          schema:
+            type: string
+        - name: internet
+          in: query
+          description: yes, no or unknown, whether the machine can be reached from the internet
+          schema:
+            type: string
+        - name: checked
+          in: query
+          description: true or false, whether the last scan of the machine looked at it. A failed scan did not
+          schema:
+            type: string
+        - name: not_checked
+          in: query
+          description: true or false, whether the last scan could not check it
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for findings past their due date
+          schema:
+            type: string
+        - name: no_due
+          in: query
+          description: true for findings without a due date
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: due_before
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: due_met
+          in: query
+          description: true or false, for closed ones that had a due date
+          schema:
+            type: string
+        - name: seen_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_within
+          in: query
+          description: opened in the last so many days
+          schema:
+            type: string
+        - name: opened_before
+          in: query
+          description: open for more than so many days
+          schema:
+            type: string
+        - name: closed_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: closed_within
+          in: query
+          description: closed in the last so many days
+          schema:
+            type: string
+        - name: resolution
+          in: query
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+      responses:
+        "200":
+          description: Done
+          content:
+            text/csv:
+              schema:
+                type: string
+                contentMediaType: text/csv
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/findings/check:
+    post:
+      operationId: postFindingsCheck
+      summary: Check the machines of findings again
+      tags:
+        - findings
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectionBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/findings/{id}:
+    get:
+      operationId: getFindingsId
+      summary: One finding with its evidence and the chain of checks behind the verdict
+      tags:
+        - findings
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingDetail'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchFindingsId
+      summary: Set owner, due date, note, ticket link or work state
+      tags:
+        - findings
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingDetail'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/findings/{id}/history:
+    get:
+      operationId: getFindingsIdHistory
+      summary: What happened to a finding
+      tags:
+        - findings
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FindingEventList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/exceptions:
+    get:
+      operationId: getExceptions
+      summary: List accepted risks and false alarms
+      tags:
+        - exceptions
+      x-role: viewer
+      parameters:
+        - name: state
+          in: query
+          description: in_force or ended. Without it both count
+          schema:
+            type: string
+        - name: kind
+          in: query
+          description: accepted_risk or false_alarm
+          schema:
+            type: string
+        - name: scope
+          in: query
+          description: finding, tag or all
+          schema:
+            type: string
+        - name: detection
+          in: query
+          description: the id of a detection
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the detection id, the title, the machine, the tag or the reason
+          schema:
+            type: string
+        - name: covers
+          in: query
+          description: true or false, whether it covers a finding now
+          schema:
+            type: string
+        - name: ends_within
+          in: query
+          description: ends in the next so many days
+          schema:
+            type: string
+        - name: ended_within
+          in: query
+          description: ended in the last so many days
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExceptionList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postExceptions
+      summary: Accept a risk or mark a false alarm
+      tags:
+        - exceptions
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExceptionBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExceptionsMade'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/exceptions/extend:
+    post:
+      operationId: postExceptionsExtend
+      summary: Move the end of exceptions
+      tags:
+        - exceptions
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExtendBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/exceptions/revoke:
+    post:
+      operationId: postExceptionsRevoke
+      summary: End exceptions now
+      tags:
+        - exceptions
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IDsBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/exceptions/{id}:
+    get:
+      operationId: getExceptionsId
+      summary: One exception
+      tags:
+        - exceptions
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Exception'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/exceptions/{id}/findings:
+    get:
+      operationId: getExceptionsIdFindings
+      summary: The findings that an exception covers or covered
+      tags:
+        - exceptions
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoveredFindingList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/targets:
+    get:
+      operationId: getTargets
+      summary: The rules for due dates. 404 before the first ones
+      tags:
+        - targets
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetPolicy'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postTargets
+      summary: Set the rules for due dates, or switch them off
+      tags:
+        - targets
+      x-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetsBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetsSet'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/targets/preview:
+    post:
+      operationId: postTargetsPreview
+      summary: What other rules would change. Nothing is stored
+      tags:
+        - targets
+      x-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetsBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetPreview'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/reports:
+    get:
+      operationId: getReports
+      summary: List reports, the last one first
+      tags:
+        - reports
+      x-role: viewer
+      parameters:
+        - name: q
+          in: query
+          description: a part of the title, the owner, a tag or the name of a machine
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: a type of report
+          schema:
+            type: string
+        - name: covers
+          in: query
+          description: all, owner, tag or machine
+          schema:
+            type: string
+        - name: by
+          in: query
+          description: the login name of who asked for it, or planned for those of a plan
+          schema:
+            type: string
+        - name: plan
+          in: query
+          description: the id of a planned report
+          schema:
+            type: string
+        - name: since
+          in: query
+          description: 7, 30 or year
+          schema:
+            type: string
+        - name: run
+          in: query
+          description: the reports of one run with a report for each owner, by the moment it began in milliseconds
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postReports
+      summary: Ask for a report, or for one for each owner
+      tags:
+        - reports
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportDefinition'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportsMade'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/reports/{id}:
+    get:
+      operationId: getReportsId
+      summary: One report. Poll it until its state is ready or failed
+      tags:
+        - reports
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchReportsId
+      summary: Keep a report beyond its time, or let it go
+      tags:
+        - reports
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteReportsId
+      summary: Delete a report
+      tags:
+        - reports
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/reports/{id}/files/{format}:
+    get:
+      operationId: getReportsIdFilesFormat
+      summary: 'A file of a report: html, pdf, csv, xlsx, json or zip. One that is not there yet is made from the frozen data'
+      tags:
+        - reports
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: format
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                contentMediaType: application/octet-stream
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-templates:
+    get:
+      operationId: getReportTemplates
+      summary: List report templates
+      tags:
+        - report-templates
+      x-role: operator
+      parameters:
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplateList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-plans:
+    get:
+      operationId: getReportPlans
+      summary: List planned reports
+      tags:
+        - report-plans
+      x-role: operator
+      parameters:
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPlanList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-plans/{id}/run:
+    post:
+      operationId: postReportPlansIdRun
+      summary: Make a planned report now
+      tags:
+        - report-plans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportsMade'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/schedules:
+    get:
+      operationId: getSchedules
+      summary: List schedules
+      tags:
+        - schedules
+      x-role: operator
+      parameters:
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postSchedules
+      summary: Add a schedule
+      tags:
+        - schedules
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleInput'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/schedules/{id}:
+    get:
+      operationId: getSchedulesId
+      summary: One schedule
+      tags:
+        - schedules
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchSchedulesId
+      summary: Change a schedule. A field that is missing stays as it is, and cadence is replaced as a whole
+      tags:
+        - schedules
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleInput'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteSchedulesId
+      summary: Delete a schedule
+      tags:
+        - schedules
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/schedules/{id}/run:
+    post:
+      operationId: postSchedulesIdRun
+      summary: Run a schedule now
+      tags:
+        - schedules
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/detections:
+    get:
+      operationId: getDetections
+      summary: List what the active content can check
+      tags:
+        - detections
+      x-role: viewer
+      parameters:
+        - name: q
+          in: query
+          description: a part of the id, the title or a package name
+          schema:
+            type: string
+        - name: severity
+          in: query
+          description: critical, high, medium, low or none
+          schema:
+            type: string
+        - name: tier
+          in: query
+          description: a tier code of docs/SPEC.md
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false
+          schema:
+            type: string
+        - name: reviewed
+          in: query
+          description: true or false
+          schema:
+            type: string
+        - name: probe
+          in: query
+          description: true or false, whether a web address can be checked
+          schema:
+            type: string
+        - name: conditions
+          in: query
+          description: true or false, whether a setting decides
+          schema:
+            type: string
+        - name: platform
+          in: query
+          description: a platform as the list shows it
+          schema:
+            type: string
+        - name: origin
+          in: query
+          description: detection, or feed for flaws that only the version data has
+          schema:
+            type: string
+        - name: found
+          in: query
+          description: true or false, whether a machine here has it
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetectionRowList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/detections/counts:
+    get:
+      operationId: getDetectionsCounts
+      summary: Numbers of detections
+      tags:
+        - detections
+      x-role: viewer
+      parameters:
+        - name: q
+          in: query
+          description: a part of the id, the title or a package name
+          schema:
+            type: string
+        - name: severity
+          in: query
+          description: critical, high, medium, low or none
+          schema:
+            type: string
+        - name: tier
+          in: query
+          description: a tier code of docs/SPEC.md
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false
+          schema:
+            type: string
+        - name: reviewed
+          in: query
+          description: true or false
+          schema:
+            type: string
+        - name: probe
+          in: query
+          description: true or false, whether a web address can be checked
+          schema:
+            type: string
+        - name: conditions
+          in: query
+          description: true or false, whether a setting decides
+          schema:
+            type: string
+        - name: platform
+          in: query
+          description: a platform as the list shows it
+          schema:
+            type: string
+        - name: origin
+          in: query
+          description: detection, or feed for flaws that only the version data has
+          schema:
+            type: string
+        - name: found
+          in: query
+          description: true or false, whether a machine here has it
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetectionCounts'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/detections/{id}:
+    get:
+      operationId: getDetectionsId
+      summary: One detection with its conditions, sources and tests
+      tags:
+        - detections
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetectionDetail'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/content:
+    get:
+      operationId: getContent
+      summary: The state of the detection content
+      tags:
+        - content
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentStatus'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/content/versions:
+    get:
+      operationId: getContentVersions
+      summary: The versions that were in use, the last one first
+      tags:
+        - content
+      x-role: viewer
+      parameters:
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentVersionList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/content/pull:
+    post:
+      operationId: postContentPull
+      summary: Fetch and verify the content now. An error leaves the active content in use
+      tags:
+        - content
+      x-role: operator
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentStatus'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/discoveries/{id}:
+    get:
+      operationId: getDiscoveriesId
+      summary: The progress of a search for machines
+      tags:
+        - discoveries
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Discovery'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+  responses:
+    Invalid:
+      description: The input is wrong. fields has every problem
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Unauthenticated:
+      description: The token is missing, wrong, expired or revoked
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Forbidden:
+      description: The token does not have the role in x-role, or the action needs a person
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    NotFound:
+      description: There is no such object
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Conflict:
+      description: The state of the system does not allow it
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    TooMany:
+      description: Too many requests. Retry-After says when to try again
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+  schemas:
+    AccessBefore:
+      type: object
+      properties:
+        trouble:
+          type: string
+        lost:
+          type: array
+          items:
+            type: string
+    AccessGroup:
+      type: object
+      required:
+        - machines
+      properties:
+        error_kind:
+          type: string
+          enum:
+            - unreachable
+            - host_key
+            - login
+            - timeout
+            - platform
+            - no_facts
+            - other
+        fact:
+          type: string
+        machines:
+          type: integer
+        since:
+          type: string
+          format: date-time
+        detections:
+          type: array
+          items:
+            type: string
+        systems:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemCount'
+    AccessOverview:
+      type: object
+      required:
+        - full
+        - reduced
+        - none
+        - never
+        - read_less
+        - groups
+        - unreadable
+      properties:
+        full:
+          type: integer
+        reduced:
+          type: integer
+        none:
+          type: integer
+        never:
+          type: integer
+        read_less:
+          type: integer
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessGroup'
+        unreadable:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessGroup'
+    AccessResult:
+      type: object
+      required:
+        - checked_at
+        - unknown
+        - needed
+        - affected
+        - content_version
+        - sources
+      properties:
+        checked_at:
+          type: string
+          format: date-time
+        error:
+          type: string
+        error_kind:
+          type: string
+          enum:
+            - unreachable
+            - host_key
+            - login
+            - timeout
+            - platform
+            - no_facts
+            - other
+        facts_summary:
+          anyOf:
+            - $ref: '#/components/schemas/FactsSummary'
+            - type: "null"
+        unknown:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnknownFact'
+        needed:
+          type: array
+          items:
+            type: string
+        affected:
+          type: array
+          items:
+            type: string
+        content_version:
+          type: integer
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessSource'
+    AccessSource:
+      type: object
+      required:
+        - fact
+        - read
+        - "n"
+      properties:
+        fact:
+          type: string
+        read:
+          type: boolean
+        "n":
+          type: integer
+        value:
+          type: string
+        reason:
+          type: string
+        detections:
+          type: array
+          items:
+            type: string
+        all:
+          type: boolean
+    AccessState:
+      type: object
+      properties:
+        level:
+          type: string
+        error_kind:
+          type: string
+          enum:
+            - unreachable
+            - host_key
+            - login
+            - timeout
+            - platform
+            - no_facts
+            - other
+        facts:
+          type: array
+          items:
+            type: string
+        unknown:
+          type: array
+          items:
+            type: string
+        lost:
+          type: array
+          items:
+            type: string
+        since:
+          type: string
+          format: date-time
+    Actor:
+      type: object
+      required:
+        - kind
+        - id
+        - name
+      properties:
+        kind:
+          type: string
+          enum:
+            - user
+            - token
+            - system
+        id:
+          type: string
+        name:
+          type: string
+        display_name:
+          type: string
+    AffectedPackage:
+      type: object
+      required:
+        - source
+        - package
+        - installed_version
+      properties:
+        source:
+          type: string
+        ecosystem:
+          type: string
+        module:
+          type: string
+        package:
+          type: string
+        installed_version:
+          type: string
+        fixed_version:
+          type: string
+        subscription:
+          type: string
+    ApplicabilityRows:
+      type: object
+      required:
+        - rows
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/Row'
+    BundleInfo:
+      type: object
+      required:
+        - path
+        - kind
+        - status
+        - feed
+        - feed_time
+        - url
+        - licence
+        - records
+      properties:
+        path:
+          type: string
+        kind:
+          type: string
+        status:
+          type: string
+        reason:
+          type: string
+        distro:
+          type: string
+        release:
+          type: string
+        complete:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        year:
+          type: string
+        feed:
+          type: string
+        feed_time:
+          type: string
+          format: date-time
+        url:
+          type: string
+        licence:
+          type: string
+        approved_by:
+          type: string
+        records:
+          type: integer
+        rows:
+          type: integer
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkippedLine'
+    Cadence:
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - every_hours
+            - daily
+            - weekly
+            - monthly
+            - monthly_weekday
+            - quarterly
+        hours:
+          type: integer
+        weekdays:
+          type: array
+          items:
+            type: integer
+        week:
+          type: integer
+        day:
+          type: integer
+        hour:
+          type: integer
+        minute:
+          type: integer
+        zone:
+          type: string
+    Chain:
+      type: object
+      required:
+        - links
+      properties:
+        cvss_v3:
+          type: number
+        platform:
+          type: string
+        source:
+          type: string
+        link:
+          type: string
+        reviewed_by:
+          type: array
+          items:
+            type: string
+        lowering:
+          type: string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChainLink'
+    ChainLink:
+      type: object
+      required:
+        - kind
+        - outcome
+      properties:
+        kind:
+          type: string
+        outcome:
+          type: string
+        text:
+          type: string
+        reads:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChainRead'
+        missing:
+          type: array
+          items:
+            type: string
+        quotes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Quote'
+        worded_by_author:
+          type: boolean
+    ChainRead:
+      type: object
+      required:
+        - path
+        - value
+      properties:
+        path:
+          type: string
+        value:
+          type: string
+    Changed:
+      type: object
+      required:
+        - changed
+      properties:
+        changed:
+          type: integer
+    Condition:
+      type: object
+      required:
+        - expr
+        - description
+        - origin
+        - evidence
+      properties:
+        expr:
+          type: string
+        description:
+          type: string
+        origin:
+          type: string
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Quote'
+    ContentInfo:
+      type: object
+      required:
+        - content_version
+        - verified
+        - stale
+        - detections_loaded
+        - detections_skipped
+      properties:
+        content_version:
+          type: integer
+        generated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        age_seconds:
+          anyOf:
+            - type: integer
+            - type: "null"
+        verified:
+          type: boolean
+        stale:
+          type: boolean
+        source:
+          type: string
+        key_id:
+          type: string
+        detections_loaded:
+          type: integer
+        detections_skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkippedDetection'
+        bundles:
+          type: array
+          items:
+            $ref: '#/components/schemas/BundleInfo'
+    ContentMark:
+      type: object
+      required:
+        - version
+        - at
+      properties:
+        version:
+          type: integer
+        at:
+          type: string
+          format: date-time
+    ContentStatus:
+      type: object
+      required:
+        - active
+        - info
+        - revoked
+        - reviewed
+        - refused
+        - loading
+        - source
+        - keys
+      properties:
+        active:
+          type: boolean
+        info:
+          $ref: '#/components/schemas/ContentInfo'
+        revoked:
+          type: array
+          items:
+            type: string
+        pulled_at:
+          type: string
+          format: date-time
+        last_attempt_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+        next_pull_at:
+          type: string
+          format: date-time
+        reviewed:
+          type: integer
+        rows:
+          anyOf:
+            - $ref: '#/components/schemas/RowsStatus'
+            - type: "null"
+        refused:
+          type: boolean
+        loading:
+          type: boolean
+        source:
+          type: string
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrustedKey'
+    ContentVersion:
+      type: object
+      required:
+        - version
+        - activated_at
+        - generated_at
+        - expires_at
+        - key_id
+        - detections
+        - skipped
+        - compared
+        - added
+        - changed
+        - removed
+        - added_n
+        - changed_n
+        - removed_n
+        - opened
+        - retired
+      properties:
+        version:
+          type: integer
+        activated_at:
+          type: string
+          format: date-time
+        generated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        key_id:
+          type: string
+        detections:
+          type: integer
+        skipped:
+          type: integer
+        compared:
+          type: boolean
+        added:
+          type: array
+          items:
+            type: string
+        changed:
+          type: array
+          items:
+            type: string
+        removed:
+          type: array
+          items:
+            type: string
+        added_n:
+          type: integer
+        changed_n:
+          type: integer
+        removed_n:
+          type: integer
+        opened:
+          type: integer
+        retired:
+          type: integer
+    ContentVersionList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentVersion'
+        next:
+          type: string
+    Counts:
+      type: object
+      required:
+        - exposed
+        - potential
+        - affected_exposure_unknown
+        - affected_not_exposed
+        - version_unknown
+        - not_affected
+        - not_applicable
+      properties:
+        exposed:
+          type: integer
+        potential:
+          type: integer
+        affected_exposure_unknown:
+          type: integer
+        affected_not_exposed:
+          type: integer
+        version_unknown:
+          type: integer
+        not_affected:
+          type: integer
+        not_applicable:
+          type: integer
+    CountsAnswer:
+      type: object
+      required:
+        - total
+        - counts
+      properties:
+        total:
+          type: integer
+        counts:
+          type: array
+          items:
+            $ref: '#/components/schemas/FindingCount'
+    CoveredFinding:
+      type: object
+      required:
+        - exception_id
+        - finding_id
+        - machine
+        - since
+      properties:
+        exception_id:
+          type: string
+        finding_id:
+          type: string
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+        end_reason:
+          type: string
+          enum:
+            - expired
+            - revoked
+            - worse
+            - closed
+            - detection_changed
+            - out_of_scope
+            - machine_removed
+    CoveredFindingList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoveredFinding'
+        next:
+          type: string
+    Credential:
+      type: object
+      required:
+        - id
+        - name
+        - kind
+        - public_key
+        - fingerprint
+        - generated
+        - has_passphrase
+        - created_by
+        - created_at
+        - machines
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        public_key:
+          type: string
+        fingerprint:
+          type: string
+        generated:
+          type: boolean
+        has_passphrase:
+          type: boolean
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+        machines:
+          type: integer
+    CredentialList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Credential'
+        next:
+          type: string
+    Detection:
+      type: object
+      required:
+        - schema_version
+        - id
+        - title
+        - summary
+        - severity
+        - kev
+        - references
+        - applicability
+        - requires
+        - validation
+        - provenance
+        - tests
+      properties:
+        schema_version:
+          type: string
+        id:
+          type: string
+        aliases:
+          type: array
+          items:
+            type: string
+        title:
+          type: string
+        summary:
+          type: string
+        severity:
+          $ref: '#/components/schemas/Severity'
+        kev:
+          type: boolean
+        taxonomy:
+          anyOf:
+            - $ref: '#/components/schemas/Taxonomy'
+            - type: "null"
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reference'
+        applicability:
+          $ref: '#/components/schemas/ApplicabilityRows'
+        requires:
+          type: array
+          items:
+            $ref: '#/components/schemas/FactRequest'
+        exposure:
+          anyOf:
+            - $ref: '#/components/schemas/Condition'
+            - type: "null"
+        mitigations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Mitigation'
+        probes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Probe'
+        validation:
+          $ref: '#/components/schemas/Validation'
+        provenance:
+          $ref: '#/components/schemas/Provenance'
+        tests:
+          type: array
+          items:
+            $ref: '#/components/schemas/Test'
+    DetectionCounts:
+      type: object
+      required:
+        - all
+        - known_exploited
+        - reviewed
+        - conditions
+        - probe
+        - found
+        - platforms
+        - studied
+        - packages
+        - machines
+      properties:
+        all:
+          type: integer
+        known_exploited:
+          type: integer
+        reviewed:
+          type: integer
+        conditions:
+          type: integer
+        probe:
+          type: integer
+        found:
+          type: integer
+        platforms:
+          type: object
+          additionalProperties:
+            type: integer
+        studied:
+          type: integer
+        packages:
+          type: integer
+        machines:
+          type: integer
+    DetectionDetail:
+      type: object
+      required:
+        - row
+        - detection
+        - tests
+        - severity
+        - references
+        - platforms
+      properties:
+        row:
+          $ref: '#/components/schemas/DetectionRow'
+        detection:
+          anyOf:
+            - $ref: '#/components/schemas/Detection'
+            - type: "null"
+        tests:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestResult'
+        severity:
+          $ref: '#/components/schemas/Severity'
+        summary:
+          type: string
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reference'
+        sha256:
+          type: string
+        platforms:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectionPlatform'
+        first:
+          anyOf:
+            - $ref: '#/components/schemas/ContentMark'
+            - type: "null"
+        changed:
+          anyOf:
+            - $ref: '#/components/schemas/ContentMark'
+            - type: "null"
+    DetectionHit:
+      type: object
+      required:
+        - id
+        - title
+        - open
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        open:
+          type: integer
+    DetectionPlatform:
+      type: object
+      required:
+        - row
+        - listed
+        - machines
+        - open
+      properties:
+        row:
+          $ref: '#/components/schemas/Row'
+        read_at:
+          type: string
+          format: date-time
+        listed:
+          type: boolean
+        machines:
+          type: integer
+        open:
+          type: integer
+    DetectionRow:
+      type: object
+      required:
+        - id
+        - title
+        - severity
+        - kev
+        - tier
+        - reviewed
+        - origin
+        - platforms
+        - packages
+        - conditions
+        - probe
+        - mitigations
+        - open_findings
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        kev:
+          type: boolean
+        tier:
+          type: string
+        reviewed:
+          type: boolean
+        origin:
+          type: string
+          enum:
+            - detection
+            - feed
+        reviewed_by:
+          type: array
+          items:
+            type: string
+        approved_by:
+          type: string
+        platforms:
+          type: array
+          items:
+            type: string
+        packages:
+          type: array
+          items:
+            type: string
+        conditions:
+          type: boolean
+        probe:
+          type: boolean
+        mitigations:
+          type: integer
+        open_findings:
+          type: integer
+    DetectionRowList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectionRow'
+        next:
+          type: string
+    Discovery:
+      type: object
+      required:
+        - id
+        - network
+        - ports
+        - state
+        - requested_by
+        - total
+        - done
+        - found
+        - new
+        - created_at
+      properties:
+        id:
+          type: string
+        network:
+          type: string
+        ports:
+          type: array
+          items:
+            type: integer
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - completed
+            - failed
+            - cancelled
+            - interrupted
+        error:
+          type: string
+        requested_by:
+          $ref: '#/components/schemas/Actor'
+        total:
+          type: integer
+        done:
+          type: integer
+        found:
+          type: integer
+        new:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+    ErrorBody:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorInfo'
+    ErrorInfo:
+      type: object
+      required:
+        - code
+        - message
+        - field
+        - fields
+      properties:
+        code:
+          type: string
+          enum:
+            - invalid
+            - not_found
+            - method_not_allowed
+            - conflict
+            - unauthenticated
+            - code_required
+            - account_incomplete
+            - forbidden
+            - proof_required
+            - setup_required
+            - too_many_requests
+            - too_large
+            - unavailable
+            - not_implemented
+            - internal
+        message:
+          type: string
+        field:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    Exception:
+      type: object
+      required:
+        - id
+        - kind
+        - scope
+        - detection_id
+        - kev
+        - reason
+        - created_by
+        - created_at
+        - expires_at
+        - exposed
+        - max_priority
+        - findings
+        - earlier
+        - returned
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - accepted_risk
+            - false_alarm
+        scope:
+          type: string
+          enum:
+            - finding
+            - tag
+            - all
+        detection_id:
+          type: string
+        title:
+          type: string
+        kev:
+          type: boolean
+        finding_id:
+          type: string
+        machine:
+          anyOf:
+            - $ref: '#/components/schemas/MachineRef'
+            - type: "null"
+        tag:
+          type: string
+        reason:
+          type: string
+        fault:
+          type: string
+        ticket_url:
+          type: string
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        extensions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExceptionExtension'
+        detection_sha256:
+          type: string
+        exposed:
+          type: boolean
+        max_priority:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        findings:
+          type: integer
+        earlier:
+          type: integer
+        ended_at:
+          type: string
+          format: date-time
+        ended_by:
+          $ref: '#/components/schemas/Actor'
+        end_reason:
+          type: string
+          enum:
+            - expired
+            - revoked
+            - worse
+            - closed
+            - detection_changed
+            - out_of_scope
+            - machine_removed
+        returned:
+          type: integer
+    ExceptionBody:
+      type: object
+      required:
+        - kind
+        - scope
+        - reason
+        - expires_at
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        filter:
+          anyOf:
+            - type: string
+            - type: "null"
+        kind:
+          type: string
+          enum:
+            - accepted_risk
+            - false_alarm
+        scope:
+          type: string
+          enum:
+            - finding
+            - tag
+            - all
+        detection_id:
+          type: string
+        tag:
+          type: string
+        reason:
+          type: string
+        expires_at:
+          type: string
+        fault:
+          type: string
+        ticket_url:
+          type: string
+    ExceptionExtension:
+      type: object
+      required:
+        - at
+        - by
+        - reason
+        - from
+        - to
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          $ref: '#/components/schemas/Actor'
+        reason:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+    ExceptionList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Exception'
+        next:
+          type: string
+    ExceptionsMade:
+      type: object
+      required:
+        - exceptions
+        - findings
+      properties:
+        exceptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Exception'
+        findings:
+          type: integer
+    Expectation:
+      type: object
+      required:
+        - verdict
+      properties:
+        verdict:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
+        basis:
+          type: string
+        priority:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        missing_facts:
+          type: array
+          items:
+            type: string
+    Exploited:
+      type: object
+      required:
+        - added
+        - ransomware
+      properties:
+        added:
+          type: string
+        due:
+          type: string
+        ransomware:
+          type: boolean
+    ExtendBody:
+      type: object
+      required:
+        - ids
+        - reason
+        - expires_at
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+        expires_at:
+          type: string
+    FactRequest:
+      type: object
+      required:
+        - fact
+      properties:
+        fact:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+        format:
+          type: string
+        key:
+          type: string
+        keys:
+          type: array
+          items:
+            type: string
+    FactValue:
+      type: object
+      required:
+        - path
+        - value
+      properties:
+        path:
+          type: string
+        value: {}
+    Facts:
+      type: object
+      properties:
+        target:
+          anyOf:
+            - $ref: '#/components/schemas/TargetInfo'
+            - type: "null"
+        os:
+          anyOf:
+            - $ref: '#/components/schemas/OSFact'
+            - type: "null"
+        pkg:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/PkgFact'
+        unit:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/UnitFact'
+        listeners:
+          type: array
+          items:
+            $ref: '#/components/schemas/Listener'
+        sshd:
+          type: object
+          additionalProperties:
+            type: string
+        nginx:
+          anyOf:
+            - $ref: '#/components/schemas/NginxFact'
+            - type: "null"
+        kv:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                type: string
+        file:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/FileFact'
+        sysctl:
+          type: object
+          additionalProperties:
+            type: string
+        proc:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ProcFact'
+        product:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ProductFact'
+        kernel:
+          anyOf:
+            - $ref: '#/components/schemas/KernelFact'
+            - type: "null"
+        kmod:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/KmodFact'
+        ini:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
+        directives:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
+        httpd:
+          anyOf:
+            - $ref: '#/components/schemas/HTTPDFact'
+            - type: "null"
+        xmlconf:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
+        php:
+          anyOf:
+            - $ref: '#/components/schemas/PHPFact'
+            - type: "null"
+        jsonconf:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
+        yamlconf:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
+        unknown:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnknownFact'
+    FactsSummary:
+      type: object
+      required:
+        - packages
+        - facts
+        - unknown
+      properties:
+        os:
+          anyOf:
+            - $ref: '#/components/schemas/OSFact'
+            - type: "null"
+        packages:
+          type: integer
+        facts:
+          type: array
+          items:
+            type: string
+        unknown:
+          type: integer
+        collected_at:
+          type: string
+          format: date-time
+    FieldError:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    FileFact:
+      type: object
+      required:
+        - exists
+        - size
+      properties:
+        exists:
+          type: boolean
+        mode:
+          type: string
+        size:
+          type: integer
+    Finding:
+      type: object
+      required:
+        - id
+        - machine
+        - detection_id
+        - title
+        - state
+        - verdict
+        - basis
+        - severity
+        - priority
+        - tier
+        - reviewed
+        - kev
+        - origin
+        - fix
+        - first_seen_at
+        - opened_at
+        - last_seen_at
+        - not_checked
+        - reopened
+        - work
+      properties:
+        id:
+          type: string
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        detection_id:
+          type: string
+        title:
+          type: string
+        os:
+          type: string
+        kind:
+          type: string
+          enum:
+            - ssh
+            - web
+            - rootfs
+        unchecked_since:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+            - open
+            - accepted
+            - false_alarm
+            - resolved
+            - retired
+        verdict:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
+        basis:
+          type: string
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        priority:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        tier:
+          type: string
+        reviewed:
+          type: boolean
+        kev:
+          type: boolean
+        origin:
+          type: string
+          enum:
+            - detection
+            - feed
+        approved_by:
+          type: string
+        package:
+          type: string
+        installed_version:
+          type: string
+        fixed_version:
+          type: string
+        fix:
+          $ref: '#/components/schemas/Fix'
+        missing_facts:
+          type: array
+          items:
+            type: string
+        detection_sha256:
+          type: string
+        first_seen_at:
+          type: string
+          format: date-time
+        opened_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        last_scan_id:
+          type: string
+        not_checked:
+          type: boolean
+        not_checked_reason:
+          type: string
+        closed_at:
+          type: string
+          format: date-time
+        resolution:
+          type: string
+        closed_version:
+          type: string
+        reopened:
+          type: integer
+        accepted_until:
+          type: string
+          format: date-time
+        accepted_since:
+          type: string
+          format: date-time
+        exception_id:
+          type: string
+        exception_kind:
+          type: string
+          enum:
+            - accepted_risk
+            - false_alarm
+        work:
+          $ref: '#/components/schemas/Work'
+        owner:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+        due_rule:
+          type: string
+        due_days:
+          type: integer
+    FindingChangeRow:
+      type: object
+      required:
+        - event
+        - finding
+      properties:
+        event:
+          $ref: '#/components/schemas/FindingEvent'
+        finding:
+          $ref: '#/components/schemas/Finding'
+    FindingChangeRowList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FindingChangeRow'
+        next:
+          type: string
+    FindingCount:
+      type: object
+      required:
+        - state
+        - verdict
+        - priority
+        - kev
+        - reviewed
+        - "n"
+      properties:
+        state:
+          type: string
+          enum:
+            - open
+            - accepted
+            - false_alarm
+            - resolved
+            - retired
+        verdict:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
+        priority:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        kev:
+          type: boolean
+        reviewed:
+          type: boolean
+        "n":
+          type: integer
+    FindingDetail:
+      type: object
+      required:
+        - finding
+        - result
+        - chain
+      properties:
+        finding:
+          $ref: '#/components/schemas/Finding'
+        result:
+          anyOf:
+            - $ref: '#/components/schemas/ScannerFinding'
+            - type: "null"
+        chain:
+          $ref: '#/components/schemas/Chain'
+        exception:
+          anyOf:
+            - $ref: '#/components/schemas/Exception'
+            - type: "null"
+        installed:
+          type: array
+          items:
+            type: string
+        running:
+          anyOf:
+            - $ref: '#/components/schemas/RunningCheck'
+            - type: "null"
+    FindingEvent:
+      type: object
+      required:
+        - finding_id
+        - at
+        - kind
+        - cause
+        - after
+      properties:
+        finding_id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum:
+            - opened
+            - changed
+            - resolved
+            - reopened
+            - retired
+            - accepted
+            - acceptance_extended
+            - acceptance_ended
+            - work
+            - not_fixed
+            - machine_removed
+        cause:
+          type: string
+          enum:
+            - machine
+            - content
+            - access
+            - person
+            - mode
+        scan_id:
+          type: string
+        content_version:
+          type: integer
+        by:
+          $ref: '#/components/schemas/Actor'
+        before:
+          anyOf:
+            - $ref: '#/components/schemas/FindingSnapshot'
+            - type: "null"
+        after:
+          $ref: '#/components/schemas/FindingSnapshot'
+        work_before:
+          anyOf:
+            - $ref: '#/components/schemas/Work'
+            - type: "null"
+        work_after:
+          anyOf:
+            - $ref: '#/components/schemas/Work'
+            - type: "null"
+        reason:
+          type: string
+    FindingEventList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FindingEvent'
+        next:
+          type: string
+    FindingList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+        next:
+          type: string
+    FindingSnapshot:
+      type: object
+      required:
+        - state
+        - episode
+        - verdict
+        - priority
+        - kev
+      properties:
+        state:
+          type: string
+          enum:
+            - open
+            - accepted
+            - false_alarm
+            - resolved
+            - retired
+        episode:
+          type: integer
+        accepted:
+          type: boolean
+        false_alarm:
+          type: boolean
+        origin:
+          type: string
+          enum:
+            - detection
+            - feed
+        verdict:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
+        priority:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        kev:
+          type: boolean
+        installed_version:
+          type: string
+        fixed_version:
+          type: string
+    FindingsBody:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        filter:
+          anyOf:
+            - type: string
+            - type: "null"
+        work:
+          anyOf:
+            - type: string
+              enum:
+                - none
+                - in_progress
+                - reported_fixed
+            - type: "null"
+        owner:
+          anyOf:
+            - type: string
+            - type: "null"
+        note:
+          anyOf:
+            - type: string
+            - type: "null"
+        add_note:
+          anyOf:
+            - type: string
+            - type: "null"
+        ticket_url:
+          anyOf:
+            - type: string
+            - type: "null"
+        due_at:
+          anyOf:
+            - type: string
+            - type: "null"
+    Fix:
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - update
+            - setting
+            - subscription
+            - no_fix
+            - unknown
+        ecosystem:
+          type: string
+        distro:
+          type: string
+        release:
+          type: string
+        package:
+          type: string
+    FixGroup:
+      type: object
+      required:
+        - key
+        - kind
+        - machines
+        - findings
+        - detections
+        - exposed
+        - by_version
+        - kev
+        - priority
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+          enum:
+            - update
+            - setting
+            - subscription
+            - no_fix
+            - unknown
+        ecosystem:
+          type: string
+        distro:
+          type: string
+        release:
+          type: string
+        package:
+          type: string
+        fixed_version:
+          type: string
+        versions:
+          type: array
+          items:
+            type: string
+        machines:
+          type: integer
+        findings:
+          type: integer
+        detections:
+          type: integer
+        exposed:
+          type: integer
+        by_version:
+          type: integer
+        kev:
+          type: boolean
+        priority:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        due_at:
+          type: string
+          format: date-time
+        owners:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerCount'
+        machine_names:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        installed:
+          type: array
+          items:
+            type: string
+    FixGroupList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FixGroup'
+        next:
+          type: string
+    HTTPDFact:
+      type: object
+      properties:
+        config:
+          type: string
+        version:
+          type: string
+        modules:
+          type: array
+          items:
+            type: string
+        directives:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/Setting'
+    IDsBody:
+      type: object
+      required:
+        - ids
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+    KernelFact:
+      type: object
+      properties:
+        release:
+          type: string
+        package:
+          type: string
+        package_version:
+          type: string
+        newer_installed:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        args:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    KmodFact:
+      type: object
+      properties:
+        loaded:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        builtin:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        available:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        blocked:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        blacklisted:
+          anyOf:
+            - type: boolean
+            - type: "null"
+    Listener:
+      type: object
+      required:
+        - proto
+        - address
+        - port
+      properties:
+        proto:
+          type: string
+        address:
+          type: string
+        port:
+          type: integer
+        process:
+          type: string
+    Machine:
+      type: object
+      required:
+        - id
+        - name
+        - kind
+        - target
+        - tags
+        - enabled
+        - importance
+        - internet
+        - host_key
+        - access
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+            - ssh
+            - web
+            - rootfs
+        target:
+          type: string
+        credential_id:
+          type: string
+        credential_name:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+        notes:
+          type: string
+        importance:
+          type: string
+          enum:
+            - high
+            - normal
+            - low
+        internet:
+          type: string
+          enum:
+            - "yes"
+            - "no"
+            - unknown
+        owner:
+          type: string
+        host_key:
+          type: string
+          enum:
+            - none
+            - pending
+            - approved
+            - changed
+            - rejected
+        access_checked_at:
+          type: string
+          format: date-time
+        access:
+          $ref: '#/components/schemas/AccessState'
+        last_scan_at:
+          type: string
+          format: date-time
+        last_good_scan_at:
+          type: string
+          format: date-time
+        last_error:
+          type: string
+        os:
+          type: string
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+        disabled_at:
+          type: string
+          format: date-time
+        removed_at:
+          type: string
+          format: date-time
+    MachineChange:
+      type: object
+      properties:
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+        credential_id:
+          anyOf:
+            - type: string
+            - type: "null"
+        tags:
+          anyOf:
+            - type: array
+              items:
+                type: string
+            - type: "null"
+        notes:
+          anyOf:
+            - type: string
+            - type: "null"
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        importance:
+          anyOf:
+            - type: string
+              enum:
+                - high
+                - normal
+                - low
+            - type: "null"
+        internet:
+          anyOf:
+            - type: string
+              enum:
+                - "yes"
+                - "no"
+                - unknown
+            - type: "null"
+        owner:
+          anyOf:
+            - type: string
+            - type: "null"
+    MachineList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Machine'
+        next:
+          type: string
+    MachineRef:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    MachinesBody:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        filter:
+          anyOf:
+            - type: string
+            - type: "null"
+        add_tags:
+          type: array
+          items:
+            type: string
+        remove_tags:
+          type: array
+          items:
+            type: string
+        credential_id:
+          anyOf:
+            - type: string
+            - type: "null"
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        importance:
+          anyOf:
+            - type: string
+              enum:
+                - high
+                - normal
+                - low
+            - type: "null"
+        internet:
+          anyOf:
+            - type: string
+              enum:
+                - "yes"
+                - "no"
+                - unknown
+            - type: "null"
+        owner:
+          anyOf:
+            - type: string
+            - type: "null"
+    Mitigation:
+      type: object
+      required:
+        - id
+        - expr
+        - description
+        - origin
+        - evidence
+      properties:
+        id:
+          type: string
+        expr:
+          type: string
+        description:
+          type: string
+        origin:
+          type: string
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Quote'
+    NewFindings:
+      type: object
+      required:
+        - exposed
+        - known_exploited
+      properties:
+        exposed:
+          type: integer
+        known_exploited:
+          type: integer
+        exposed_in:
+          type: array
+          items:
+            type: string
+        known_exploited_in:
+          type: array
+          items:
+            type: string
+    NewMachine:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+            - ssh
+            - web
+            - rootfs
+        address:
+          type: string
+        port:
+          type: integer
+        user:
+          type: string
+        url:
+          type: string
+        mount:
+          type: string
+        credential_id:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        notes:
+          type: string
+        importance:
+          type: string
+          enum:
+            - high
+            - normal
+            - low
+        internet:
+          type: string
+          enum:
+            - "yes"
+            - "no"
+            - unknown
+        owner:
+          type: string
+    NginxDirective:
+      type: object
+      required:
+        - name
+        - args
+        - context
+      properties:
+        name:
+          type: string
+        args:
+          type: array
+          items:
+            type: string
+        context:
+          type: string
+        block:
+          type: integer
+        blocks:
+          type: array
+          items:
+            type: integer
+    NginxFact:
+      type: object
+      properties:
+        version:
+          type: string
+        modules:
+          type: array
+          items:
+            type: string
+        directives:
+          type: array
+          items:
+            $ref: '#/components/schemas/NginxDirective'
+    OSFact:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+        version_id:
+          type: string
+        family:
+          type: string
+        pretty_name:
+          type: string
+    OwnerCount:
+      type: object
+      required:
+        - owner
+        - machines
+      properties:
+        owner:
+          type: string
+        machines:
+          type: integer
+    OwnerPart:
+      type: object
+      required:
+        - owner
+        - machines
+      properties:
+        owner:
+          type: string
+        machines:
+          type: integer
+    PHPFact:
+      type: object
+      required:
+        - sapis
+      properties:
+        sapis:
+          type: array
+          items:
+            $ref: '#/components/schemas/PHPSAPI'
+    PHPSAPI:
+      type: object
+      required:
+        - name
+        - settings
+      properties:
+        name:
+          type: string
+        pool:
+          type: string
+        version:
+          type: string
+        config:
+          type: string
+        settings:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/Setting'
+    PackageHit:
+      type: object
+      required:
+        - name
+        - open
+      properties:
+        name:
+          type: string
+        open:
+          type: integer
+    PackedFile:
+      type: object
+      required:
+        - name
+        - holds
+        - rows
+        - size
+        - sha256
+      properties:
+        name:
+          type: string
+        holds:
+          type: string
+        rows:
+          type: integer
+        size:
+          type: integer
+        sha256:
+          type: string
+    PkgFact:
+      type: object
+      required:
+        - version
+      properties:
+        version:
+          type: string
+        source:
+          type: string
+        source_version:
+          type: string
+        manager:
+          type: string
+        arch:
+          type: string
+        module:
+          type: string
+    Probe:
+      type: object
+      required:
+        - id
+        - protocol
+        - request
+        - match
+        - result
+      properties:
+        id:
+          type: string
+        protocol:
+          type: string
+        request:
+          $ref: '#/components/schemas/ProbeRequest'
+        match:
+          $ref: '#/components/schemas/ProbeMatch'
+        affected:
+          anyOf:
+            - $ref: '#/components/schemas/ProbeAffected'
+            - type: "null"
+        result:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
+    ProbeAffected:
+      type: object
+      required:
+        - scheme
+      properties:
+        scheme:
+          type: string
+        introduced:
+          type: string
+        fixed:
+          type: string
+    ProbeMatch:
+      type: object
+      required:
+        - header
+        - regex
+      properties:
+        header:
+          type: string
+        regex:
+          type: string
+        version_group:
+          type: integer
+    ProbeRequest:
+      type: object
+      required:
+        - method
+        - path
+      properties:
+        method:
+          type: string
+        path:
+          type: string
+    ProcFact:
+      type: object
+      required:
+        - running
+      properties:
+        running:
+          type: boolean
+    ProductFact:
+      type: object
+      required:
+        - version
+      properties:
+        version:
+          type: string
+    ProgressCounts:
+      type: object
+      required:
+        - exposed
+        - byversion
+        - other
+        - none
+        - running
+        - waiting
+      properties:
+        exposed:
+          type: integer
+        byversion:
+          type: integer
+        other:
+          type: integer
+        none:
+          type: integer
+        running:
+          type: integer
+        waiting:
+          type: integer
+    Provenance:
+      type: object
+      required:
+        - authored_by
+        - sources
+      properties:
+        authored_by:
+          type: string
+        pipeline_version:
+          type: string
+        model:
+          type: string
+        reviewed_by:
+          type: array
+          items:
+            type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceRef'
+    Quote:
+      type: object
+      required:
+        - quote
+        - url
+      properties:
+        quote:
+          type: string
+        url:
+          type: string
+    Reference:
+      type: object
+      required:
+        - url
+        - kind
+      properties:
+        url:
+          type: string
+        kind:
+          type: string
+    Report:
+      type: object
+      required:
+        - id
+        - definition
+        - requested_by
+        - trigger
+        - state
+        - data_size
+        - files
+        - content_version
+        - created_at
+        - expires_at
+        - keep
+      properties:
+        id:
+          type: string
+        definition:
+          $ref: '#/components/schemas/ReportDefinition'
+        owner:
+          type: string
+        plan_id:
+          type: string
+        requested_by:
+          $ref: '#/components/schemas/Actor'
+        trigger:
+          type: string
+          enum:
+            - manual
+            - schedule
+            - api
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - ready
+            - failed
+        step:
+          type: integer
+        error:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        as_of:
+          type: string
+          format: date-time
+        data_size:
+          type: integer
+        data_sha256:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportFile'
+        outline:
+          anyOf:
+            - $ref: '#/components/schemas/ReportOutline'
+            - type: "null"
+        content_version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        keep:
+          type: boolean
+    ReportBody:
+      type: object
+      required:
+        - keep
+      properties:
+        keep:
+          anyOf:
+            - type: boolean
+            - type: "null"
+    ReportDefinition:
+      type: object
+      required:
+        - type
+        - formats
+        - title
+      properties:
+        type:
+          type: string
+          enum:
+            - executive
+            - technical
+            - remediation
+            - changes
+            - closed
+            - targets
+            - accepted
+            - coverage
+            - evidence
+        formats:
+          type: array
+          items:
+            type: string
+            enum:
+              - html
+              - pdf
+              - csv
+              - xlsx
+              - json
+              - zip
+        title:
+          type: string
+        intro:
+          type: string
+        handling:
+          type: string
+        sections:
+          type: array
+          items:
+            type: string
+        columns:
+          type: array
+          items:
+            type: string
+        scope:
+          $ref: '#/components/schemas/Scope'
+        verdicts:
+          type: array
+          items:
+            type: string
+            enum:
+              - exposed
+              - exposed_by_version
+              - potential
+              - affected_exposure_unknown
+              - affected_not_exposed
+              - version_unknown
+              - not_affected
+              - not_applicable
+        priorities:
+          type: array
+          items:
+            type: string
+            enum:
+              - critical
+              - high
+              - medium
+              - low
+              - info
+              - unknown
+        kev_only:
+          type: boolean
+        with_accepted:
+          type: boolean
+        update_order:
+          type: string
+        period:
+          $ref: '#/components/schemas/ReportPeriod'
+        zone:
+          type: string
+        page_size:
+          type: string
+        per_owner:
+          type: boolean
+        template_id:
+          type: string
+        brand_id:
+          type: string
+    ReportFile:
+      type: object
+      required:
+        - format
+        - name
+        - rows
+        - total_rows
+        - size
+        - sha256
+        - renderer
+        - made_at
+      properties:
+        format:
+          type: string
+          enum:
+            - html
+            - pdf
+            - csv
+            - xlsx
+            - json
+            - zip
+        name:
+          type: string
+        rows:
+          type: integer
+        total_rows:
+          type: integer
+        size:
+          type: integer
+        sha256:
+          type: string
+        renderer:
+          type: string
+        made_at:
+          type: string
+          format: date-time
+    ReportList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Report'
+        next:
+          type: string
+    ReportOutline:
+      type: object
+      required:
+        - answer
+        - machines
+        - checked
+        - open
+        - left_out
+        - accepted
+        - exposed
+        - known_exploited
+        - not_reviewed
+        - updates
+        - closes
+        - sections
+      properties:
+        answer:
+          type: string
+        more:
+          type: string
+        machines:
+          type: integer
+        checked:
+          type: integer
+        removed:
+          type: integer
+        open:
+          type: integer
+        left_out:
+          type: integer
+        accepted:
+          type: integer
+        exposed:
+          type: integer
+        known_exploited:
+          type: integer
+        not_reviewed:
+          type: integer
+        updates:
+          type: integer
+        closes:
+          type: integer
+        pages:
+          type: integer
+        last_scan_at:
+          type: string
+          format: date-time
+        content_at:
+          type: string
+          format: date-time
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportPart'
+        contents:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackedFile'
+        owners:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerPart'
+    ReportPart:
+      type: object
+      required:
+        - name
+        - title
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        holds:
+          type: string
+    ReportPeriod:
+      type: object
+      properties:
+        kind:
+          type: string
+        days:
+          type: integer
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        from_scan:
+          type: string
+        to_scan:
+          type: string
+    ReportPlan:
+      type: object
+      required:
+        - id
+        - name
+        - destinations
+        - attach
+        - only_changes
+        - enabled
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        definition:
+          $ref: '#/components/schemas/ReportDefinition'
+        template_id:
+          type: string
+        cadence:
+          anyOf:
+            - $ref: '#/components/schemas/Cadence'
+            - type: "null"
+        after_schedule_id:
+          type: string
+        destinations:
+          type: array
+          items:
+            type: string
+        attach:
+          type: boolean
+        only_changes:
+          type: boolean
+        enabled:
+          type: boolean
+        next_run_at:
+          type: string
+          format: date-time
+        last_run_at:
+          type: string
+          format: date-time
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+    ReportPlanList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportPlan'
+        next:
+          type: string
+    ReportTemplate:
+      type: object
+      required:
+        - id
+        - name
+        - definition
+        - created_by
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        definition:
+          $ref: '#/components/schemas/ReportDefinition'
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ReportTemplateList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportTemplate'
+        next:
+          type: string
+    ReportsMade:
+      type: object
+      required:
+        - reports
+      properties:
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/Report'
+    Row:
+      type: object
+      required:
+        - id
+        - ecosystem
+        - package
+        - status
+        - source
+      properties:
+        id:
+          type: string
+        ecosystem:
+          type: string
+        distro:
+          type: string
+        release:
+          type: string
+        package:
+          type: string
+        package_kind:
+          type: string
+        binaries:
+          type: array
+          items:
+            type: string
+        module:
+          type: string
+        introduced:
+          type: string
+        fixed:
+          type: string
+        status:
+          type: string
+        source:
+          $ref: '#/components/schemas/RowSource'
+    RowSource:
+      type: object
+      required:
+        - name
+        - url
+        - licence
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+        licence:
+          type: string
+    RowsStatus:
+      type: object
+      required:
+        - platforms
+      properties:
+        platforms:
+          type: integer
+        approved_by:
+          type: string
+        approved_at:
+          type: string
+          format: date-time
+        read_at:
+          type: string
+          format: date-time
+    RunningCheck:
+      type: object
+      required:
+        - scan_id
+        - step
+      properties:
+        scan_id:
+          type: string
+        step:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+    Scan:
+      type: object
+      required:
+        - id
+        - kind
+        - trigger
+        - requested_by
+        - scope
+        - state
+        - strict
+        - content_version
+        - content_stale
+        - counts
+        - exposed_by_version
+        - new_exposed
+        - new_known_exploited
+        - opened
+        - closed
+        - machines
+        - machines_failed
+        - machines_skipped
+        - created_at
+        - has_report
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - scan
+            - access
+        trigger:
+          type: string
+          enum:
+            - manual
+            - schedule
+            - api
+        requested_by:
+          $ref: '#/components/schemas/Actor'
+        scope:
+          $ref: '#/components/schemas/ScanScope'
+        schedule_id:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - completed
+            - completed_with_errors
+            - failed
+            - cancelled
+            - interrupted
+        strict:
+          type: boolean
+        content_version:
+          type: integer
+        content_key_id:
+          type: string
+        content_stale:
+          type: boolean
+        counts:
+          $ref: '#/components/schemas/Counts'
+        exposed_by_version:
+          type: integer
+        new_exposed:
+          type: integer
+        new_known_exploited:
+          type: integer
+        opened:
+          type: integer
+        closed:
+          type: integer
+        machines:
+          type: integer
+        machines_failed:
+          type: integer
+        start_before:
+          type: string
+          format: date-time
+        machines_skipped:
+          type: integer
+        error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        ended_by:
+          $ref: '#/components/schemas/Actor'
+        has_report:
+          type: boolean
+    ScanBody:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - scan
+            - access
+        all:
+          type: boolean
+        machine_ids:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        not_checked_by:
+          type: string
+        strict:
+          type: boolean
+    ScanChanges:
+      type: object
+      required:
+        - counts
+        - list
+      properties:
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        list:
+          $ref: '#/components/schemas/FindingChangeRowList'
+    ScanList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scan'
+        next:
+          type: string
+    ScanProgress:
+      type: object
+      required:
+        - id
+        - state
+        - done
+        - total
+        - failed
+        - counts
+        - marks
+        - targets
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - completed
+            - completed_with_errors
+            - failed
+            - cancelled
+            - interrupted
+        done:
+          type: integer
+        total:
+          type: integer
+        failed:
+          type: integer
+        finished_at:
+          type: string
+          format: date-time
+        counts:
+          $ref: '#/components/schemas/ProgressCounts'
+        marks:
+          type: string
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetProgress'
+    ScanScope:
+      type: object
+      required:
+        - all
+      properties:
+        all:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        machine:
+          type: string
+    ScanTarget:
+      type: object
+      required:
+        - scan_id
+        - position
+        - machine
+        - target
+        - state
+        - unknown_facts
+        - detections_evaluated
+        - detections_failed
+        - detections_without_probe
+        - counts
+        - exposed_by_version
+        - new
+        - opened
+        - closed
+      properties:
+        scan_id:
+          type: string
+        position:
+          type: integer
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        target:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - completed
+            - failed
+            - cancelled
+            - interrupted
+            - skipped
+        phase:
+          type: integer
+        error:
+          type: string
+        error_kind:
+          type: string
+          enum:
+            - unreachable
+            - host_key
+            - login
+            - timeout
+            - platform
+            - no_facts
+            - other
+        access:
+          type: string
+        facts:
+          type: array
+          items:
+            type: string
+        unknown_facts:
+          type: integer
+        unknown:
+          type: array
+          items:
+            type: string
+        lost:
+          type: array
+          items:
+            type: string
+        detections_evaluated:
+          type: integer
+        detections_failed:
+          type: integer
+        detections_without_probe:
+          type: integer
+        counts:
+          $ref: '#/components/schemas/Counts'
+        exposed_by_version:
+          type: integer
+        new:
+          $ref: '#/components/schemas/NewFindings'
+        opened:
+          type: integer
+        closed:
+          type: integer
+        os:
+          type: string
+        before:
+          anyOf:
+            - $ref: '#/components/schemas/AccessBefore'
+            - type: "null"
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+    ScanTargetList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScanTarget'
+        next:
+          type: string
+    ScannerFinding:
+      type: object
+      required:
+        - id
+        - title
+        - verdict
+        - basis
+        - confidence
+        - severity
+        - priority
+        - tier
+        - kev
+        - reviewed
+        - evidence
+        - missing_facts
+        - references
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        title:
+          type: string
+        verdict:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
+        basis:
+          type: string
+        confidence:
+          type: string
+        severity:
+          $ref: '#/components/schemas/Severity'
+        priority:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        lowering:
+          type: string
+        tier:
+          type: string
+        kev:
+          type: boolean
+        reviewed:
+          type: boolean
+        review:
+          type: string
+        exploited:
+          anyOf:
+            - $ref: '#/components/schemas/Exploited'
+            - type: "null"
+        matched_row:
+          anyOf:
+            - $ref: '#/components/schemas/Row'
+            - type: "null"
+        package:
+          type: string
+        installed_version:
+          type: string
+        fixed_version:
+          type: string
+        affected:
+          type: array
+          items:
+            $ref: '#/components/schemas/AffectedPackage'
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/FactValue'
+        missing_facts:
+          type: array
+          items:
+            type: string
+        mitigations_applied:
+          type: array
+          items:
+            type: string
+        notes:
+          type: array
+          items:
+            type: string
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reference'
+    Schedule:
+      type: object
+      required:
+        - id
+        - name
+        - all
+        - machines
+        - tags
+        - cadence
+        - strict
+        - enabled
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        all:
+          type: boolean
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        tags:
+          type: array
+          items:
+            type: string
+        cadence:
+          $ref: '#/components/schemas/Cadence'
+        latest_start:
+          anyOf:
+            - $ref: '#/components/schemas/TimeOfDay'
+            - type: "null"
+        strict:
+          type: boolean
+        enabled:
+          type: boolean
+        next_run_at:
+          type: string
+          format: date-time
+        last_run_at:
+          type: string
+          format: date-time
+        last_scan_id:
+          type: string
+        skipped_at:
+          type: string
+          format: date-time
+        skip_reason:
+          type: string
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+        changed_by:
+          $ref: '#/components/schemas/Actor'
+        changed_at:
+          type: string
+          format: date-time
+    ScheduleInput:
+      type: object
+      properties:
+        name:
+          type: string
+        all:
+          type: boolean
+        machine_ids:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        cadence:
+          $ref: '#/components/schemas/Cadence'
+        latest_start:
+          anyOf:
+            - $ref: '#/components/schemas/TimeOfDay'
+            - type: "null"
+        strict:
+          type: boolean
+        enabled:
+          type: boolean
+    ScheduleList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Schedule'
+        next:
+          type: string
+    Scope:
+      type: object
+      properties:
+        machine_ids:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        owners:
+          type: array
+          items:
+            type: string
+    SearchResult:
+      type: object
+      required:
+        - machines
+        - detections
+        - packages
+        - more
+      properties:
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        detections:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectionHit'
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageHit'
+        more:
+          type: boolean
+    SelectionBody:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        filter:
+          anyOf:
+            - type: string
+            - type: "null"
+    Setting:
+      type: object
+      required:
+        - value
+      properties:
+        value:
+          type: string
+        args:
+          type: array
+          items:
+            type: string
+        context:
+          type: string
+        block:
+          type: integer
+        blocks:
+          type: array
+          items:
+            type: integer
+        redacted:
+          type: boolean
+    Severity:
+      type: object
+      required:
+        - label
+      properties:
+        label:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        cvss_v3:
+          anyOf:
+            - type: number
+            - type: "null"
+        vector:
+          type: string
+    SkippedDetection:
+      type: object
+      required:
+        - id
+        - reason
+      properties:
+        id:
+          type: string
+        path:
+          type: string
+        reason:
+          type: string
+    SkippedLine:
+      type: object
+      required:
+        - line
+        - reason
+      properties:
+        line:
+          type: integer
+        name:
+          type: string
+        reason:
+          type: string
+    SourceRef:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+        sha256:
+          type: string
+        fetched_at:
+          type: string
+          format: date-time
+    SystemCount:
+      type: object
+      required:
+        - os
+        - machines
+      properties:
+        os:
+          type: string
+        machines:
+          type: integer
+    TargetInfo:
+      type: object
+      required:
+        - id
+        - transport
+      properties:
+        id:
+          type: string
+        transport:
+          type: string
+        collected_at:
+          type: string
+          format: date-time
+    TargetPolicy:
+      type: object
+      required:
+        - version
+        - "off"
+        - rules
+        - valid_from
+        - set_by
+      properties:
+        version:
+          type: integer
+        "off":
+          type: boolean
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetRule'
+        valid_from:
+          type: string
+          format: date-time
+        set_by:
+          $ref: '#/components/schemas/Actor'
+    TargetPreview:
+      type: object
+      required:
+        - earlier
+        - later
+        - added
+        - removed
+        - overdue_now
+        - overdue_then
+        - examples
+      properties:
+        earlier:
+          type: integer
+        later:
+          type: integer
+        added:
+          type: integer
+        removed:
+          type: integer
+        overdue_now:
+          type: integer
+        overdue_then:
+          type: integer
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetPreviewRow'
+    TargetPreviewRow:
+      type: object
+      required:
+        - finding
+      properties:
+        finding:
+          $ref: '#/components/schemas/Finding'
+        due_at:
+          type: string
+          format: date-time
+        due_rule:
+          type: string
+    TargetProgress:
+      type: object
+      required:
+        - id
+        - name
+        - state
+        - step
+        - phase
+        - since
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - completed
+            - failed
+            - cancelled
+            - interrupted
+            - skipped
+        step:
+          type: integer
+        phase:
+          type: string
+        since:
+          type: integer
+    TargetRule:
+      type: object
+      required:
+        - name
+        - days
+      properties:
+        name:
+          type: string
+        days:
+          type: integer
+        priorities:
+          type: array
+          items:
+            type: string
+            enum:
+              - critical
+              - high
+              - medium
+              - low
+              - info
+              - unknown
+        verdicts:
+          type: array
+          items:
+            type: string
+            enum:
+              - exposed
+              - exposed_by_version
+              - potential
+              - affected_exposure_unknown
+              - affected_not_exposed
+              - version_unknown
+              - not_affected
+              - not_applicable
+        known_exploited:
+          type: boolean
+        importance:
+          type: array
+          items:
+            type: string
+            enum:
+              - high
+              - normal
+              - low
+        reachable:
+          type: array
+          items:
+            type: string
+            enum:
+              - "yes"
+              - "no"
+              - unknown
+    TargetsBody:
+      type: object
+      required:
+        - rules
+      properties:
+        "off":
+          type: boolean
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetRule'
+    TargetsSet:
+      type: object
+      required:
+        - policy
+        - changed
+      properties:
+        policy:
+          $ref: '#/components/schemas/TargetPolicy'
+        changed:
+          type: integer
+    Taxonomy:
+      type: object
+      required:
+        - type
+        - products
+      properties:
+        type:
+          type: string
+        products:
+          type: array
+          items:
+            type: string
+        subsystems:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+    Test:
+      type: object
+      required:
+        - name
+        - facts
+        - expect
+      properties:
+        name:
+          type: string
+        facts:
+          $ref: '#/components/schemas/Facts'
+        unknown:
+          type: array
+          items:
+            type: string
+        expect:
+          $ref: '#/components/schemas/Expectation'
+    TestResult:
+      type: object
+      required:
+        - name
+        - passed
+        - want
+      properties:
+        name:
+          type: string
+        passed:
+          type: boolean
+        want:
+          $ref: '#/components/schemas/Expectation'
+        got:
+          anyOf:
+            - $ref: '#/components/schemas/ScannerFinding'
+            - type: "null"
+        message:
+          type: string
+    TimeOfDay:
+      type: object
+      required:
+        - hour
+        - minute
+      properties:
+        hour:
+          type: integer
+        minute:
+          type: integer
+    TrendAnswer:
+      type: object
+      required:
+        - days
+      properties:
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrendPoint'
+    TrendPoint:
+      type: object
+      required:
+        - day
+        - open
+        - accepted
+        - false_alarms
+        - kev
+        - opened
+        - reopened
+        - fixed
+        - closed_other
+        - machines
+        - checked
+      properties:
+        day:
+          type: string
+        open:
+          type: object
+          additionalProperties:
+            type: integer
+        accepted:
+          type: integer
+        false_alarms:
+          type: integer
+        kev:
+          type: integer
+        opened:
+          type: object
+          additionalProperties:
+            type: integer
+        reopened:
+          type: integer
+        fixed:
+          type: integer
+        closed_other:
+          type: integer
+        machines:
+          type: integer
+        checked:
+          type: integer
+        content_version:
+          type: integer
+    TrustedKey:
+      type: object
+      required:
+        - id
+        - fingerprint
+      properties:
+        id:
+          type: string
+        fingerprint:
+          type: string
+    UnitFact:
+      type: object
+      properties:
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        active:
+          anyOf:
+            - type: boolean
+            - type: "null"
+    UnknownFact:
+      type: object
+      required:
+        - path
+        - reason
+      properties:
+        path:
+          type: string
+        reason:
+          type: string
+    Validation:
+      type: object
+      required:
+        - tier
+        - may_lower
+      properties:
+        tier:
+          type: string
+        may_lower:
+          type: boolean
+        fixtures:
+          type: array
+          items:
+            type: string
+        approved_by:
+          type: array
+          items:
+            type: string
+    Work:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum:
+            - none
+            - in_progress
+            - reported_fixed
+        owner:
+          type: string
+        note:
+          type: string
+        ticket_url:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+        state_at:
+          type: string
+          format: date-time
+    WorkBody:
+      type: object
+      properties:
+        work:
+          anyOf:
+            - type: string
+              enum:
+                - none
+                - in_progress
+                - reported_fixed
+            - type: "null"
+        owner:
+          anyOf:
+            - type: string
+            - type: "null"
+        note:
+          anyOf:
+            - type: string
+            - type: "null"
+        add_note:
+          anyOf:
+            - type: string
+            - type: "null"
+        ticket_url:
+          anyOf:
+            - type: string
+            - type: "null"
+        due_at:
+          anyOf:
+            - type: string
+            - type: "null"

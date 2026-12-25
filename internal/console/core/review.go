@@ -17,6 +17,7 @@ const (
 
 // ReviewItem is a detection file that waits for a person.
 type ReviewItem struct {
+	// DetectionID is the name of the file without ".json".
 	DetectionID string `json:"detection_id"`
 	Title       string `json:"title"`
 	// SHA256 is the hex digest of the file as it is now.
@@ -82,14 +83,18 @@ type ReviewInput struct {
 
 // Review is a recorded decision. Reviews are only ever added.
 type Review struct {
-	ID          string            `json:"id"`
-	DetectionID string            `json:"detection_id"`
-	SHA256      string            `json:"sha256"`
-	Decision    ReviewDecision    `json:"decision"`
-	Reviewer    Actor             `json:"reviewer"`
-	Answers     []ChecklistAnswer `json:"answers"`
-	Comment     string            `json:"comment,omitempty"`
-	At          time.Time         `json:"at"`
+	ID          string `json:"id"`
+	DetectionID string `json:"detection_id"`
+	SHA256      string `json:"sha256"`
+	// Written is the digest of the file with the name of the reviewer in it.
+	// "" for a rejection. As long as the file has this digest it counts as
+	// reviewed.
+	Written  string            `json:"written_sha256,omitempty"`
+	Decision ReviewDecision    `json:"decision"`
+	Reviewer Actor             `json:"reviewer"`
+	Answers  []ChecklistAnswer `json:"answers"`
+	Comment  string            `json:"comment,omitempty"`
+	At       time.Time         `json:"at"`
 }
 
 // Reviews is the review workspace (CONSOLE.md section 10). All methods need
@@ -119,6 +124,9 @@ type Reviews interface {
 type ReviewReader interface {
 	// Reviews lists the newest first. An empty id means all detections.
 	Reviews(ctx context.Context, detectionID string, page Page) (List[Review], error)
+	// ApprovedFiles returns, for each detection that was ever approved,
+	// Review.Written of its approvals.
+	ApprovedFiles(ctx context.Context) (map[string][]string, error)
 }
 
 // ReviewWriter records decisions.

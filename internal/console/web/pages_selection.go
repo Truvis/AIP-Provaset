@@ -322,7 +322,7 @@ func exceptionTerms(form *Form, now time.Time) []Field {
 	last := now.UTC().AddDate(0, 0, core.MaxExceptionDays)
 	return []Field{
 		form.Field(Field{ID: "why", Label: "Why is this acceptable?", Type: "area", Rows: 3, Required: true, MaxLength: core.MaxReason, Hint: "One or two sentences that make sense without you."}),
-		form.Field(Field{ID: "until", Label: "Until", Type: "date", Required: true, Min: isoDate(now.UTC().AddDate(0, 0, 1)), Max: isoDate(last), Hint: "At most " + itoa(core.MaxExceptionDays) + " days. A message comes 14 days before."}),
+		form.Field(Field{ID: "until", Label: "Until", Type: "date", Required: true, Min: isoDate(now.UTC().AddDate(0, 0, 1)), Max: isoDate(last), Hint: "At most " + itoa(core.MaxExceptionDays) + " days. A message comes " + itoa(core.EndsSoonDays) + " days before."}),
 	}
 }
 
@@ -449,7 +449,7 @@ func (s *Server) findingsChange(w http.ResponseWriter, r *Request) error {
 			return n + " belong to " + v + " now."
 		}
 	case "due":
-		v := form.Date("due", &problems, "due_at")
+		v := form.DateEnd("due", &problems, "due_at")
 		change.DueAt = &v
 		said = func(n string) string {
 			if v.IsZero() {
