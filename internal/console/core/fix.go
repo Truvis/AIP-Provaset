@@ -444,7 +444,7 @@ func Highest(eco model.Ecosystem, versions []string, compare model.CompareFunc) 
 // FixSystem names the system of a fix for people: "Debian 12". It is "" for a
 // product that no distribution ships.
 func FixSystem(f Fix) string {
-	names := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "alpine": "Alpine", "centos": "CentOS", "ol": "Oracle Linux", "amzn": "Amazon Linux",
+	names := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "almalinux-kitten": "AlmaLinux Kitten", "alpine": "Alpine", "centos": "CentOS", "ol": "Oracle Linux", "amzn": "Amazon Linux",
 		"fedora": "Fedora", "sles": "SLES", "sles_sap": "SLES for SAP", "sled": "SLED", "sl-micro": "SL Micro", "sle-micro": "SLE Micro", "opensuse-leap": "openSUSE Leap", "opensuse-tumbleweed": "openSUSE Tumbleweed",
 		"azurelinux": "Azure Linux", "mariner": "Azure Linux"}
 	name, ok := names[f.Distro]

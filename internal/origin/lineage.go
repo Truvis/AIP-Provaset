@@ -314,6 +314,9 @@ func (w World) marksItself(source, v, release string) bool {
 // nothing about a build from before. -1 when there is none.
 func leftOver(p Package, here Claim, others []Claim) int {
 	if p.Ecosystem == model.EcosystemRPM {
+		if susePack(p.Version) != "" {
+			return packBefore(p, here, others)
+		}
 		t := rpmTag(p.Version)
 		return slices.IndexFunc(others, func(c Claim) bool { return t.minor != "" && c.Release.Name == t.major+"."+t.minor })
 	}

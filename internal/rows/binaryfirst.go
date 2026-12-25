@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"provaset/internal/model"
+	"provaset/internal/origin"
 )
 
 // SUSE says "affected" and "not affected" about source packages, and "fixed in"
@@ -87,4 +88,48 @@ func (r *HostResult) settleBinaries(id ID, source string) *model.Finding {
 		}
 	}
 	return nil
+}
+
+// ownElsewhere puts the lines of other releases about one binary package in the
+// place of those about its source, as splitOwn does for the release of the host.
+// SP7 says "openssl-3 was never affected", and SP5 "libopenssl3 is fixed in ...".
+func (h *host) ownElsewhere(p part, i int, id ID, b binary, others []origin.Claim, by []statement) ([]origin.Claim, []statement) {
+	if p.binary || !binaryFirst[p.files[i].File.Entry.Feed] {
+		return others, by
+	}
+	b.version, b.noEpoch = b.fact.Version, false
+	about := &installed{name: b.name, module: p.module, source: p.source, binary: true, binaries: []binary{b}, kernel: p.kernel}
+	for _, t := range h.d.tablesOf(h.facts.OS.ID) {
+		if t == p.files[i] {
+			continue
+		}
+		for _, line := range t.File.packages[lineKey(b.name, true)] {
+			if line.module != p.module || len(line.groupsOf(id)) == 0 {
+				continue
+			}
+			one, g := claim(t, line, id, single(t, b))
+			s := statement{file: t, line: line, g: g, pkg: about}
+			if j := slices.IndexFunc(by, func(x statement) bool { return x.file == t }); j >= 0 {
+				others[j], by[j] = one, s
+			} else {
+				others, by = append(others, one), append(by, s)
+			}
+		}
+	}
+	return others, by
+}
+
+// leftBehind places a build of SUSE that an older service pack has left on the
+// host, when the rows of the host do not name its package at all. Those of the
+// service pack do: they know every update that it has got since.
+func (h *host) leftBehind(p *installed, w *origin.World, build origin.Package) origin.Origin {
+	pack := w.OlderPack(build, h.facts.OS.VersionID)
+	if pack == "" {
+		return origin.Origin{}
+	}
+	if lines, files := h.linesFor(p, pack); len(lines) == 0 || !binaryFirst[files[0].File.Entry.Feed] {
+		return origin.Origin{}
+	}
+	title := func(release string) string { return origin.Title(h.facts.OS.ID, release) }
+	return origin.Origin{Home: pack, Why: "was built for " + title(pack) + ", and the feed does not name the package for " + title(h.facts.OS.VersionID)}
 }

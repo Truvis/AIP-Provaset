@@ -189,10 +189,13 @@ func (l *packageLine) clean(id ID, bound string) *group {
 // it. One that is older than what the newer releases have is from none of them:
 // the tracker says less about old releases than about new ones.
 func (h *host) newcomer(p *installed, b binary) origin.Origin {
-	if len(h.tables) == 0 || h.eco == model.EcosystemRPM {
+	if len(h.tables) == 0 {
 		return origin.Origin{}
 	}
 	w, build := h.world(p), h.build(p, b)
+	if h.eco == model.EcosystemRPM {
+		return h.leftBehind(p, w, build)
+	}
 	for _, r := range w.Releases {
 		if !origin.Developing(r.Name) && !model.ReleaseMatches(r.Name, h.facts.OS.VersionID) && slices.Contains(r.Versions, b.version) {
 			return origin.Origin{Home: r.Name, Why: "is a version of " + origin.Title(h.facts.OS.ID, r.Name) + ", and the feed does not name the package for " + origin.Title(h.facts.OS.ID, h.facts.OS.VersionID)}
@@ -321,11 +324,11 @@ func (h *host) elsewhereSays(p part, i int, g *group, id ID, b binary, a origin.
 			// The row of the host says "not affected" for the wrong reason, or
 			// "affected". Whoever asks later is shown the one that decided.
 			s := by[a.By]
-			x := &hit{file: s.file, pkg: p.installed, line: s.line, g: s.line.clean(id, others[a.By].Bound), bin: b, note: strings.TrimPrefix(why, ". ")}
+			x := &hit{file: s.file, pkg: s.about(p.installed), line: s.line, g: s.line.clean(id, others[a.By].Bound), bin: b, note: strings.TrimPrefix(why, ". ")}
 			h.r.elsewhere[id] = append(h.r.elsewhere[id], x)
 		}
 	case origin.Affected:
-		x := &hit{file: by[a.By].file, pkg: p.installed, line: by[a.By].line, g: by[a.By].g, bin: b, evidence: evidence, note: why}
+		x := &hit{file: by[a.By].file, pkg: by[a.By].about(p.installed), line: by[a.By].line, g: by[a.By].g, bin: b, evidence: evidence, note: why}
 		h.r.affected[id] = append(h.r.affected[id], x)
 	case origin.Undetermined:
 		if p.kernel {
@@ -344,6 +347,15 @@ type statement struct {
 	file *table
 	line *packageLine
 	g    *group
+	pkg  *installed // the binary package that the line is about, nil when it is the one that is asked for
+}
+
+// about is the package that a finding names as the one of the line.
+func (s statement) about(p *installed) *installed {
+	if s.pkg != nil {
+		return s.pkg
+	}
+	return p
 }
 
 // elsewhere returns what the rows of all other releases say about one CVE and
@@ -355,10 +367,10 @@ func (h *host) elsewhere(p part, i int, id ID, c *comparison) (others []origin.C
 	for _, l := range h.everywhere(p.installed).lines {
 		if l.line != p.lines[i] && len(l.line.groupsOf(id)) > 0 {
 			one, g := claim(l.file, l.line, id, c)
-			others, by = append(others, one), append(by, statement{l.file, l.line, g})
+			others, by = append(others, one), append(by, statement{file: l.file, line: l.line, g: g})
 		}
 	}
-	return others, by
+	return h.ownElsewhere(p, i, id, c.list[0], others, by)
 }
 
 // fromElsewhere reports whether a build was made for another release than the

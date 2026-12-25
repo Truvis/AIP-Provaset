@@ -508,6 +508,9 @@ func (h *host) decidePart(x *looked) {
 					evidence[bin.name] = h.packageEvidence(p.installed, *bin)
 				}
 				x = &hit{file: files[i], pkg: p.installed, line: line, g: g, bin: *bin, evidence: evidence[bin.name], note: h.note(p.installed, *bin, c, g)}
+				if !p.kernel && x.note != "" && h.fromElsewhere(p, i, *c.high) {
+					x.note = "" // nobody can say that a build of another vendor has the fix
+				}
 				if x.note == "" && p.why != "" {
 					x.note = bin.name + " " + bin.installed() + " " + p.why
 				}

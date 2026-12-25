@@ -147,7 +147,7 @@ func Series(distro, release, source string) string {
 		return m[1]
 	}
 	switch distro {
-	case "rocky", "almalinux", "centos", "ol":
+	case "rocky", "almalinux", "almalinux-kitten", "centos", "ol":
 		distro = "rhel"
 	}
 	if distro == "rhel" {

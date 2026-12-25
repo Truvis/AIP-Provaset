@@ -24,6 +24,9 @@ type rpmFamily struct {
 	home func(version string) string
 	// marked is true when every package of the distribution names its release.
 	marked bool
+	// packs is true when the release is a service pack, and packages of an older
+	// one stay in use.
+	packs bool
 }
 
 var (
@@ -60,6 +63,16 @@ func susePack(v string) string {
 	return m[1] + "." + m[2] + m[3]
 }
 
+// microPack returns the release of SLE Micro 5 that has the packages of a service
+// pack. A newer pack keeps its own name, which is none of a release of SLE Micro.
+func microPack(v string) string {
+	pack := susePack(v)
+	if micro, ok := map[string]string{"15.0": "5.0", "15.1": "5.0", "15.2": "5.0", "15.3": "5.1", "15.4": "5.3", "15.5": "5.5"}[pack]; ok {
+		return micro
+	}
+	return pack
+}
+
 const (
 	suseLLC = "SUSE " // "SUSE LLC <https://www.suse.com/>", "SUSE Linux Products GmbH, Nuernberg, Germany"
 	openSUS = "openSUSE"
@@ -74,13 +87,13 @@ var rpmFamilies = map[string]rpmFamily{
 	"mariner":             {vendors: []string{"Microsoft Corporation"}, home: named(azlMajor), marked: true},
 	"amzn":                {vendors: []string{"Amazon"}, home: named(amznMajor)},
 	"fedora":              {vendors: []string{"Fedora Project"}, home: named(fcMajor)},
-	"sles":                {vendors: []string{suseLLC}, home: susePack},
-	"sled":                {vendors: []string{suseLLC}, home: susePack},
-	"sles_sap":            {vendors: []string{suseLLC}, home: susePack},
-	"opensuse-leap":       {vendors: []string{suseLLC, openSUS}, home: susePack},
+	"sles":                {vendors: []string{suseLLC}, home: susePack, packs: true},
+	"sled":                {vendors: []string{suseLLC}, home: susePack, packs: true},
+	"sles_sap":            {vendors: []string{suseLLC}, home: susePack, packs: true},
+	"opensuse-leap":       {vendors: []string{suseLLC, openSUS}, home: susePack, packs: true},
 	"opensuse-tumbleweed": {vendors: []string{openSUS, suseLLC}},
 	"sl-micro":            {vendors: []string{suseLLC}},
-	"sle-micro":           {vendors: []string{suseLLC}, home: susePack},
+	"sle-micro":           {vendors: []string{suseLLC}, home: microPack},
 }
 
 // otherRPM is the origin of an rpm of a distribution in rpmFamilies. ok is false
@@ -107,7 +120,35 @@ func (w World) otherRPM(p Package, release string) (o Origin, ok bool) {
 	case newerThan(home, release):
 		return Origin{Kind: Elsewhere, Home: home, Why: "was built for " + Title(w.Distro, home) + " and not for " + Title(w.Distro, release)}, true
 	}
-	return Origin{Kind: Own}, true
+	return Origin{Kind: Own, leftover: f.packs && home != "" && home != release}, true
+}
+
+// OlderPack returns the service pack of SUSE that a build was made for, when it is
+// older than the one of the host. "" for every other build.
+func (w World) OlderPack(p Package, release string) string {
+	if f, ok := rpmFamilies[w.Distro]; !ok || !f.packs {
+		return ""
+	}
+	if o, _ := w.otherRPM(p, release); o.leftover {
+		return rpmFamilies[w.Distro].home(p.Version)
+	}
+	return ""
+}
+
+// packBefore looks for what the service packs say that a build of an older one
+// has seen: its own first, then those up to the one of the host. "Never affected"
+// on SP7 can mean that SP7 began with a newer version. That says nothing about a
+// build that SP5 left behind, and SUSE says so in the rows of SP5. When it built
+// the package once for all of them, they agree, and nothing changes. -1 when none
+// of them speaks against the build.
+func packBefore(p Package, here Claim, others []Claim) int {
+	home := susePack(p.Version)
+	if home == "" {
+		return -1
+	}
+	return slices.IndexFunc(others, func(c Claim) bool {
+		return c.State != Clean && !Later(home, c.Release.Name) && Later(here.Release.Name, c.Release.Name) && !newerThan(home, c.Release.Name)
+	})
 }
 
 // newerThan reports whether a build does not belong to a release: it names a newer

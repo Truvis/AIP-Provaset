@@ -62,12 +62,25 @@ func parseOSRelease(data []byte) (*model.OSFact, string) {
 	if !osIDRE.MatchString(id) {
 		return nil, "ID field is not a plain identifier"
 	}
-	fact := &model.OSFact{ID: id, Family: osFamily(id, vars["ID_LIKE"])}
+	family := osFamily(id, vars["ID_LIKE"])
+	fact := &model.OSFact{ID: previewID(id, vars["NAME"]), Family: family}
 	if v := vars["VERSION_ID"]; osVersionRE.MatchString(v) {
 		fact.VersionID = v
 	}
 	fact.PrettyName = printable(vars["PRETTY_NAME"], 256)
 	return fact, ""
+}
+
+// previewID gives a system that is no release of its distribution an id of its
+// own. AlmaLinux Kitten calls itself "almalinux" and "10", and is built from
+// CentOS Stream: expat 2.7.3-4.el10 there sorts above 2.7.3-2.el10_3.11, the fix
+// of AlmaLinux 10, and nobody says that it has it. With the id of the
+// distribution every such build would count as repaired.
+func previewID(id, name string) string {
+	if id == "almalinux" && strings.Contains(strings.ToLower(name), "kitten") {
+		return "almalinux-kitten"
+	}
+	return id
 }
 
 // unquoteShellValue undoes the quoting os-release allows: single quotes,
