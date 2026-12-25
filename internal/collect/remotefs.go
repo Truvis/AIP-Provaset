@@ -225,7 +225,8 @@ func (r remoteFS) ReadLink(ctx context.Context, p string) (string, error) {
 	return target, nil
 }
 
-// resolvePath asks the target where p leads with "readlink -f".
+// resolvePath asks the target where p leads with "readlink -f". The error is
+// fs.ErrNotExist only when stat says that the path is not there.
 func (r remoteFS) resolvePath(ctx context.Context, p string) (string, error) {
 	if err := ctxErr(ctx); err != nil {
 		return "", err
@@ -239,10 +240,13 @@ func (r remoteFS) resolvePath(ctx context.Context, p string) (string, error) {
 	}
 	resolved := strings.TrimSuffix(string(res.Stdout), "\n")
 	if res.ExitCode != 0 || resolved == "" {
-		if len(res.Stderr) > 0 {
-			return "", toolError("resolve", p, res)
+		// "readlink -f" fails without a word, whether the path is not there
+		// or lies in a directory this account cannot enter. The first is a
+		// known absence and the second is unknown. stat names the cause.
+		if _, _, err := r.rawStat(ctx, p, true); err != nil {
+			return "", err
 		}
-		return "", &fs.PathError{Op: "resolve", Path: p, Err: fs.ErrNotExist}
+		return "", &fs.PathError{Op: "resolve", Path: p, Err: fmt.Errorf("readlink -f exited with code %d", res.ExitCode)}
 	}
 	if !strings.HasPrefix(resolved, "/") || strings.ContainsAny(resolved, "\n\x00") {
 		return "", &fs.PathError{Op: "resolve", Path: p, Err: fmt.Errorf("unexpected output %q", printable(resolved, 80))}

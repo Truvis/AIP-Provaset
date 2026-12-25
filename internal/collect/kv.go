@@ -84,12 +84,17 @@ func (c *collector) collectKV(ctx context.Context, r model.FactRequest) error {
 //   - The value is split into tokens on white space and commas. Quote
 //     characters around a token are dropped. So `Protocols "a, b"` and
 //     `Protocols a b` both give ["a", "b"].
-//   - equals: a line "[section]" is skipped, and section names are not part
-//     of the key. A leading "export " is dropped. A single word without "="
-//     is a key with no tokens. Any other line without "=" is skipped.
+//   - equals: a line "[section]" starts a section. A key in a section is
+//     recorded twice, as "key" and as "section.key". A plain key that is set
+//     in more than one section (the lines before the first section count as
+//     one) has no single value: it keeps the one token model.KVAmbiguous, and
+//     an expression that reads it is unknown.
+//   - equals: a leading "export " is dropped. A single word without "=" is a
+//     key with no tokens. Any other line without "=" is skipped.
 //   - space: the key is the first word. An "=" between key and value is
 //     accepted, as OpenSSH does.
-//   - A key that names a secret (see secretKey) keeps one token, Redacted.
+//   - A key that names a secret (model.SecretKey) keeps one token, Redacted,
+//     unless its value is a plain setting such as "off" (model.PlainSetting).
 func parseKV(data []byte, format string) (map[string][]string, error) {
 	if format != model.KVSpace && format != model.KVEquals {
 		return nil, fmt.Errorf("unknown kv format %q: %w", printable(format, 16), errKVShape)
@@ -98,6 +103,18 @@ func parseKV(data []byte, format string) (map[string][]string, error) {
 		return nil, fmt.Errorf("not a text file: %w", errKVShape)
 	}
 	out := map[string][]string{}
+	section := ""
+	setIn := map[string]string{} // plain key -> the section that set it
+	add := func(key string, tokens []string) error {
+		if len(key) > maxKVKeyLen {
+			return fmt.Errorf("a key is longer than %d bytes: %w", maxKVKeyLen, ErrTooLarge)
+		}
+		if _, exists := out[key]; !exists && len(out) >= maxKVKeys {
+			return fmt.Errorf("more than %d keys: %w", maxKVKeys, ErrTooLarge)
+		}
+		out[key] = tokens
+		return nil
+	}
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(strings.TrimRight(line, "\r"))
 		if line == "" || line[0] == '#' || line[0] == ';' {
@@ -107,7 +124,8 @@ func parseKV(data []byte, format string) (map[string][]string, error) {
 		var key, value string
 		switch format {
 		case model.KVEquals:
-			if line[0] == '[' {
+			if name, ok := sectionName(line); ok {
+				section = name
 				continue
 			}
 			line = strings.TrimPrefix(line, "export ")
@@ -133,22 +151,49 @@ func parseKV(data []byte, format string) (map[string][]string, error) {
 		if key == "" {
 			return nil, fmt.Errorf("a line has no key: %w", errKVShape)
 		}
-		if len(key) > maxKVKeyLen {
-			return nil, fmt.Errorf("a key is longer than %d bytes: %w", maxKVKeyLen, ErrTooLarge)
-		}
 		tokens, err := kvTokens(value)
 		if err != nil {
 			return nil, err
 		}
-		if secretKey(key) && len(tokens) > 0 {
+		if model.SecretKey(key) && len(tokens) > 0 && !(len(tokens) == 1 && model.PlainSetting(tokens[0])) {
 			tokens = []string{Redacted}
 		}
-		if _, exists := out[key]; !exists && len(out) >= maxKVKeys {
-			return nil, fmt.Errorf("more than %d keys: %w", maxKVKeys, ErrTooLarge)
+		// A combined key that would be too long is left out. Reading it is
+		// then unknown, like any other key that is not there.
+		if full := section + "." + key; section != "" && len(full) <= maxKVKeyLen {
+			if err := add(full, tokens); err != nil {
+				return nil, err
+			}
 		}
-		out[key] = tokens
+		if first, seen := setIn[key]; seen && first != section {
+			tokens = []string{model.KVAmbiguous}
+		} else {
+			setIn[key] = section
+		}
+		if len(out[key]) == 1 && out[key][0] == model.KVAmbiguous {
+			continue
+		}
+		if err := add(key, tokens); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
+}
+
+// sectionName reads "[name]". White space inside the brackets is dropped at
+// the ends, and quotes around a subsection name are kept out of the key. A
+// line that starts with "[" and has no closing bracket is still not an
+// assignment. It ends the section before it.
+func sectionName(line string) (string, bool) {
+	if line[0] != '[' {
+		return "", false
+	}
+	name, _, _ := strings.Cut(line[1:], "]")
+	name = strings.ToLower(strings.TrimSpace(strings.ReplaceAll(name, `"`, "")))
+	if name == "" {
+		name = "[]"
+	}
+	return name, true
 }
 
 // stripTrailingComment cuts a line at a "#" that follows white space.

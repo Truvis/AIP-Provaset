@@ -36,7 +36,8 @@ var sshdKeyRE = regexp.MustCompile(`^[a-z0-9]{1,64}$`)
 // Live, it asks sshd itself with "sshd -T", which needs root because sshd
 // loads its host keys first. When that is not possible, and always offline,
 // it parses sshd_config: Include lines with globs are followed, the first
-// value of a keyword wins as in sshd, Match blocks are skipped and counted
+// value of a keyword wins as in sshd, conditional Match blocks are skipped
+// and counted
 // under MatchBlocksKey, and a small table of built-in defaults fills in
 // keywords the file does not set.
 func (c *collector) collectSSHD(ctx context.Context, r model.FactRequest) error {
@@ -163,10 +164,44 @@ var sshdDefaults = map[string]string{
 	"clientalivecountmax":     "3",
 }
 
+// sshdMatchable are the keywords sshd_config(5) allows in a Match block.
+// sshd reads the blocks that apply to a connection a second time and lets
+// their values replace the global ones for these keywords, also when the
+// global section has set them. "sshd -T" does the same for "Match all". For
+// any other keyword a line after "Match all" is one more global line.
+var sshdMatchable = map[string]bool{
+	"acceptenv": true, "allowagentforwarding": true, "allowgroups": true, "allowstreamlocalforwarding": true,
+	"allowtcpforwarding": true, "allowusers": true, "authenticationmethods": true, "authorizedkeyscommand": true,
+	"authorizedkeyscommanduser": true, "authorizedkeysfile": true, "authorizedprincipalscommand": true,
+	"authorizedprincipalscommanduser": true, "authorizedprincipalsfile": true, "banner": true,
+	"casignaturealgorithms": true, "channeltimeout": true, "chrootdirectory": true, "clientalivecountmax": true,
+	"clientaliveinterval": true, "denygroups": true, "denyusers": true, "disableforwarding": true,
+	"exposeauthinfo": true, "forcecommand": true, "gatewayports": true, "gssapiauthentication": true,
+	"hostbasedacceptedalgorithms": true, "hostbasedauthentication": true, "hostbasedusesnamefrompacketonly": true,
+	"ignorerhosts": true, "ipqos": true, "kbdinteractiveauthentication": true, "kerberosauthentication": true,
+	"loglevel": true, "maxauthtries": true, "maxsessions": true, "pamservicename": true,
+	"passwordauthentication": true, "permitemptypasswords": true, "permitlisten": true, "permitopen": true,
+	"permitrootlogin": true, "permittty": true, "permittunnel": true, "permituserrc": true,
+	"pubkeyacceptedalgorithms": true, "pubkeyauthentication": true, "pubkeyauthoptions": true,
+	"refuseconnection": true, "rekeylimit": true, "revokedkeys": true, "rdomain": true, "setenv": true,
+	"streamlocalbindmask": true, "streamlocalbindunlink": true, "trustedusercakeys": true,
+	"unusedconnectiontimeout": true, "x11displayoffset": true, "x11forwarding": true, "x11uselocalhost": true,
+}
+
+// sshdScope says which connections the current line applies to.
+type sshdScope int
+
+const (
+	sshdGlobal   sshdScope = iota // before any Match line
+	sshdSome                      // in a conditional Match block
+	sshdMatchAll                  // after "Match all"
+)
+
 // sshdParser carries the state of one parse across included files.
 type sshdParser struct {
 	c       *collector
-	conf    map[string]string
+	conf    map[string]string // global lines
+	all     map[string]string // sshdMatchable keywords after "Match all"
 	matches int
 	files   int
 }
@@ -181,9 +216,12 @@ func (c *collector) sshdFromFiles(ctx context.Context) (map[string]string, error
 		if !have {
 			continue
 		}
-		p := &sshdParser{c: c, conf: map[string]string{}}
-		if err := p.parseFile(ctx, file, path.Dir(file), 0); err != nil {
+		p := &sshdParser{c: c, conf: map[string]string{}, all: map[string]string{}}
+		if err := p.parseFile(ctx, file, path.Dir(file), sshdGlobal, 0); err != nil {
 			return nil, err
+		}
+		for key, value := range p.all {
+			p.conf[key] = value
 		}
 		for key, value := range sshdDefaults {
 			if _, set := p.conf[key]; !set {
@@ -200,8 +238,10 @@ func (c *collector) sshdFromFiles(ctx context.Context) (map[string]string, error
 
 // parseFile reads one configuration file. A Match line starts a block that
 // lasts to the next Match line or the end of this file, as in sshd. Lines
-// inside a block are skipped, including Include lines.
-func (p *sshdParser) parseFile(ctx context.Context, file, baseDir string, depth int) error {
+// inside a conditional block are skipped, including Include lines. "Match
+// all" is not conditional: the lines after it apply to every connection. An
+// included file starts in the scope of its Include line.
+func (p *sshdParser) parseFile(ctx context.Context, file, baseDir string, scope sshdScope, depth int) error {
 	if depth > maxSSHDIncludeDepth {
 		return fmt.Errorf("%s: Include nesting deeper than %d", file, maxSSHDIncludeDepth)
 	}
@@ -216,7 +256,6 @@ func (p *sshdParser) parseFile(ctx context.Context, file, baseDir string, depth 
 	if strings.IndexByte(string(data), 0) >= 0 {
 		return fmt.Errorf("%s: not a text file", file)
 	}
-	inMatch := false
 	for _, line := range strings.Split(string(data), "\n") {
 		key, args, err := splitSSHDLine(line)
 		if err != nil {
@@ -226,14 +265,15 @@ func (p *sshdParser) parseFile(ctx context.Context, file, baseDir string, depth 
 			continue
 		}
 		if key == "match" {
-			// "Match all" ends a conditional block and applies to every
-			// connection, but its settings override earlier ones instead
-			// of yielding to them. It is counted and skipped as well.
-			inMatch = true
+			if len(args) == 1 && strings.EqualFold(args[0], "all") {
+				scope = sshdMatchAll
+				continue
+			}
+			scope = sshdSome
 			p.matches++
 			continue
 		}
-		if inMatch {
+		if scope == sshdSome {
 			continue
 		}
 		if key == "include" {
@@ -246,7 +286,7 @@ func (p *sshdParser) parseFile(ctx context.Context, file, baseDir string, depth 
 					return fmt.Errorf("%s: Include: %w", file, err)
 				}
 				for _, inc := range files {
-					if err := p.parseFile(ctx, inc, baseDir, depth+1); err != nil {
+					if err := p.parseFile(ctx, inc, baseDir, scope, depth+1); err != nil {
 						return err
 					}
 				}
@@ -257,7 +297,11 @@ func (p *sshdParser) parseFile(ctx context.Context, file, baseDir string, depth 
 			return fmt.Errorf("%s: a line does not start with a keyword", file)
 		}
 		value := normalizeSSHDValue(key, args)
-		if err := addSSHDValue(p.conf, key, value, sshdRepeatable[key]); err != nil {
+		conf := p.conf
+		if scope == sshdMatchAll && sshdMatchable[key] {
+			conf = p.all
+		}
+		if err := addSSHDValue(conf, key, value, sshdRepeatable[key]); err != nil {
 			return fmt.Errorf("%s: %w", file, err)
 		}
 	}

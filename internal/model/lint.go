@@ -30,6 +30,7 @@ const (
 	IssueRowBounds         = "row_bounds"         // a version bound does not parse, or the range is empty
 	IssueRowRelease        = "row_release"        // an Ubuntu or Alpine row without the exact release
 	IssueRowUnreachable    = "row_unreachable"    // warning: a row that can never decide
+	IssueRedactedValue     = "redacted_value"     // warning: a condition reads a kv key whose value collectors replace
 	IssueRuntimeOnly       = "runtime_only"       // warning: exposure reads only runtime facts
 )
 

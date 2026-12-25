@@ -42,7 +42,18 @@ func TestParseKV(t *testing.T) {
 			map[string][]string{"key": {"value"}}},
 		{"equals basics", model.KVEquals,
 			"a=1\nb = 2 3\n  c\t=\t\"x y\"\nexport D='z'\n[section]\nE=\n",
-			map[string][]string{"a": {"1"}, "b": {"2", "3"}, "c": {"x", "y"}, "d": {"z"}, "e": {}}},
+			map[string][]string{"a": {"1"}, "b": {"2", "3"}, "c": {"x", "y"}, "d": {"z"}, "e": {}, "section.e": {}}},
+		{"equals sections: a key of one section", model.KVEquals,
+			"top = 1\n[ Auth ]\nMode = a\nMode = b\n[remote \"origin\"]\nurl = x\n",
+			map[string][]string{"top": {"1"}, "mode": {"b"}, "auth.mode": {"b"}, "url": {"x"}, "remote origin.url": {"x"}}},
+		{"equals sections: a key of two sections has no single value", model.KVEquals,
+			"[auth.anonymous]\nenabled = true\n[metrics]\nenabled = false\nenabled = true\n[auth.anonymous]\norg = x\n",
+			map[string][]string{"enabled": {model.KVAmbiguous}, "auth.anonymous.enabled": {"true"}, "metrics.enabled": {"true"},
+				"org": {"x"}, "auth.anonymous.org": {"x"}}},
+		{"equals sections: before the first section and in one", model.KVEquals,
+			"port = 1\n[server]\nport = 2\n",
+			map[string][]string{"port": {model.KVAmbiguous}, "server.port": {"2"}}},
+		{"space has no sections", model.KVSpace, "[a] b\n", map[string][]string{"[a]": {"b"}}},
 		{"equals value with equals", model.KVEquals,
 			"opts = a=b c=d\n",
 			map[string][]string{"opts": {"a=b", "c=d"}}},
@@ -58,6 +69,9 @@ func TestParseKV(t *testing.T) {
 			"password = hunter2\nDB_PASSWORD=\"hunter2\"\napi_key = abc\nPermitEmptyPasswords = no\nPasswordAuthentication = yes\nserver_tokens = off\nrequirepass=\n",
 			map[string][]string{"password": {Redacted}, "db_password": {Redacted}, "api_key": {Redacted},
 				"permitemptypasswords": {"no"}, "passwordauthentication": {"yes"}, "server_tokens": {"off"}, "requirepass": {}}},
+		{"a switch is not a secret whatever its key", model.KVEquals,
+			"auth = off\nsmtp_auth = user:hunter2\ndb_auth = MD5\nDB_PASS=hunter2\nAWS_SECRET_ACCESS_KEY=hunter2\n",
+			map[string][]string{"auth": {"off"}, "smtp_auth": {Redacted}, "db_auth": {"MD5"}, "db_pass": {Redacted}, "aws_secret_access_key": {Redacted}}},
 		{"url passwords are redacted", model.KVSpace,
 			"Upstream postgres://app:hunter2@db.example.com/app\n",
 			map[string][]string{"upstream": {"postgres://app:" + Redacted + "@db.example.com/app"}}},
@@ -112,16 +126,17 @@ func flatten(m map[string][]string) []string {
 
 func TestSecretKey(t *testing.T) {
 	secret := []string{"password", "db_password", "rootpw", "bindpw", "requirepass", "masterauth", "client_secret",
-		"auth_token", "apikey", "api_key", "api-key", "privatekey", "private_key", "presharedkey", "passphrase", "aws_credentials"}
+		"auth_token", "db_pass", "secret_key", "aws_secret_access_key", "secret_key_base", "smtp_auth", "mail.pwd", "apikey", "api_key", "api-key", "privatekey", "private_key", "presharedkey", "passphrase", "aws_credentials"}
 	plain := []string{"permitemptypasswords", "passwordauthentication", "password_min_length", "server_tokens", "servertokens",
-		"proxy_pass", "bypass", "tokenizer", "secrets_dir", "pass_max_days", "hostkey", "port"}
+		"proxy_pass", "bypass", "tokenizer", "secrets_dir", "pass_max_days", "hostkey", "port",
+		"password_encryption", "fastcgi_pass", "key", "keyfile", "authorizedkeysfile", "auth_type", "monkey", "ssl_key_file"}
 	for _, k := range secret {
-		if !secretKey(k) {
+		if !model.SecretKey(k) {
 			t.Errorf("%s is not treated as a secret", k)
 		}
 	}
 	for _, k := range plain {
-		if secretKey(k) {
+		if model.SecretKey(k) {
 			t.Errorf("%s is treated as a secret", k)
 		}
 	}
@@ -139,6 +154,11 @@ func TestRedactNginxArgs(t *testing.T) {
 		{"add_header", []string{"Set-Cookie", "session=abc", "always"}, []string{"Set-Cookie", Redacted, Redacted}},
 		{"fastcgi_param", []string{"DB_PASSWORD", "abc"}, []string{"DB_PASSWORD", Redacted}},
 		{"fastcgi_param", []string{"SCRIPT_FILENAME", "$document_root$fastcgi_script_name"}, []string{"SCRIPT_FILENAME", "$document_root$fastcgi_script_name"}},
+		{"proxy_set_header", []string{"X-Api-Auth", "Basic dXNl"}, []string{"X-Api-Auth", Redacted}},
+		{"fastcgi_param", []string{"DB_PASS", "abc"}, []string{"DB_PASS", Redacted}},
+		{"env", []string{"DB_PASS=abc"}, []string{"DB_PASS=" + Redacted}},
+		{"env", []string{"TZ=UTC"}, []string{"TZ=UTC"}},
+		{"env", []string{"DB_PASS"}, []string{"DB_PASS"}},
 		{"set", []string{"$secret_token", "abc"}, []string{"$secret_token", Redacted}},
 		{"set", []string{"$upstream", "backend"}, []string{"$upstream", "backend"}},
 		{"secure_link_secret", []string{"abc"}, []string{Redacted}},
@@ -408,13 +428,14 @@ func TestParseSSHDDump(t *testing.T) {
 }
 
 // Match blocks end at the end of the file they are in, as in sshd, and an
-// Include inside a block is not followed.
+// Include inside a conditional block is not followed. "Match all" applies to
+// every connection.
 func TestSSHDMatchScope(t *testing.T) {
 	root := writeTree(t, map[string]string{
 		"etc/os-release": "ID=debian\n",
 		"etc/ssh/sshd_config": "Include conf.d/a.conf\n" +
 			"X11Forwarding yes\n" + // still global: the Match in a.conf ended with a.conf
-			"Match all\n" +
+			"Match User y\n" +
 			"PermitTunnel yes\n" +
 			"Include conf.d/b.conf\n",
 		"etc/ssh/conf.d/a.conf": "Match User x\nX11Forwarding no\n",
@@ -423,6 +444,47 @@ func TestSSHDMatchScope(t *testing.T) {
 	facts := collectOK(t, openTree(t, root), sshdReq)
 	if facts.SSHD["x11forwarding"] != "yes" || facts.SSHD["permittunnel"] != "no" || facts.SSHD["gatewayports"] != "no" || facts.SSHD[MatchBlocksKey] != "2" {
 		t.Errorf("sshd = %v", facts.SSHD)
+	}
+}
+
+// Each expected value below is what "sshd -T -f" of OpenSSH 9.2 printed for
+// the same files.
+func TestSSHDMatchAll(t *testing.T) {
+	const c = "Match all\nMaxSessions 3\n"
+	for _, tc := range []struct {
+		name, config string
+		want         map[string]string
+	}{
+		{"ends a conditional block",
+			"Match User sftp\nX11Forwarding no\nMatch all\nLoginGraceTime 0\nPermitRootLogin yes\nPasswordAuthentication no\n",
+			map[string]string{"logingracetime": "0", "permitrootlogin": "yes", "passwordauthentication": "no", "x11forwarding": "no"}},
+		{"replaces a global value that a Match block may set",
+			"PermitRootLogin no\nAllowUsers a\nMatch ALL\nPermitRootLogin yes\nAllowUsers b\n",
+			map[string]string{"permitrootlogin": "yes", "allowusers": "b"}},
+		{"does not replace another global value", "LoginGraceTime 30\nMatch all\nLoginGraceTime 0\nStrictModes no\n",
+			map[string]string{"logingracetime": "30", "strictmodes": "no"}},
+		{"the first value after it wins",
+			"PermitRootLogin no\nMatch all\nPermitRootLogin yes\nPermitRootLogin without-password\nMatch User x\nPermitRootLogin no\nMatch all\nMaxAuthTries 2\nPermitRootLogin forced-commands-only\n",
+			map[string]string{"permitrootlogin": "yes", "maxauthtries": "2"}},
+		{"in an included file, for that file only", "MaxSessions 7\nInclude conf.d/c.conf\nPort 23\n",
+			map[string]string{"maxsessions": "3", "port": "23"}},
+		{"an include in a conditional block", "MaxSessions 7\nMatch User q\nInclude conf.d/c.conf\n",
+			map[string]string{"maxsessions": "7"}},
+		{"an include after it", "MaxAuthTries 9\nMatch all\nInclude conf.d/b.conf\n",
+			map[string]string{"maxauthtries": "3"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := writeTree(t, map[string]string{
+				"etc/os-release": "ID=debian\n", "etc/ssh/sshd_config": tc.config,
+				"etc/ssh/conf.d/b.conf": "MaxAuthTries 3\n", "etc/ssh/conf.d/c.conf": c,
+			})
+			facts := collectOK(t, openTree(t, root), sshdReq)
+			for key, want := range tc.want {
+				if got := facts.SSHD[key]; got != want {
+					t.Errorf("%s = %q, want %q", key, got, want)
+				}
+			}
+		})
 	}
 }
 

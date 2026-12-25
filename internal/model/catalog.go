@@ -136,6 +136,69 @@ func DeniedPath(p string) bool {
 	return shadowRE.MatchString(p) || hostKeyRE.MatchString(p) || keyFileRE.MatchString(p)
 }
 
+// secretKeySuffixes are endings of lower-cased kv keys that name a secret,
+// also when they are not a word of their own ("bindpw", "dbpassword").
+var secretKeySuffixes = []string{
+	"password", "passwd", "passphrase", "secret", "token", "credential", "credentials",
+	"apikey", "privatekey", "presharedkey", "secretkey", "accesskey", "bindpw", "rootpw", "requirepass", "masterauth",
+}
+
+// secretLastWords name a secret when they are the last word of a key.
+var secretLastWords = map[string]bool{"pass": true, "pwd": true, "pw": true, "auth": true, "secrets": true}
+
+// secretKeyWords name a secret when they stand before the word "key" or
+// "keys", as in api_key, SECRET_KEY_BASE or aws.secret-access-key.
+var secretKeyWords = map[string]bool{
+	"api": true, "access": true, "secret": true, "private": true, "preshared": true, "shared": true, "psk": true,
+	"encryption": true, "signing": true, "master": true, "auth": true, "account": true, "session": true,
+}
+
+// passesTo are the words before "pass" in the nginx directives that hand a
+// request on: proxy_pass, fastcgi_pass.
+var passesTo = map[string]bool{"proxy": true, "fastcgi": true, "uwsgi": true, "scgi": true, "grpc": true, "memcached": true}
+
+// SecretKey reports whether a lower-cased kv key names a secret. Collectors
+// replace the value of such a key, and the lint warns about a condition that
+// compares it. The words of a key are separated by "_", "-" or ".". A setting
+// about a secret is not one: passwordauthentication, permitemptypasswords,
+// password_encryption, server_tokens.
+func SecretKey(key string) bool {
+	for _, s := range secretKeySuffixes {
+		if strings.HasSuffix(key, s) {
+			return true
+		}
+	}
+	words := strings.FieldsFunc(key, func(r rune) bool { return r == '_' || r == '-' || r == '.' })
+	if len(words) == 0 {
+		return false
+	}
+	last := len(words) - 1
+	if secretLastWords[words[last]] && !(words[last] == "pass" && last > 0 && passesTo[words[last-1]]) {
+		return true
+	}
+	for i := 1; i < len(words); i++ {
+		if (words[i] == "key" || words[i] == "keys") && secretKeyWords[words[i-1]] {
+			return true
+		}
+	}
+	return false
+}
+
+// plainSettings are values that no one uses as a secret: switches and the
+// names of authentication methods.
+var plainSettings = map[string]bool{
+	"0": true, "1": true, "yes": true, "no": true, "true": true, "false": true, "on": true, "off": true,
+	"enable": true, "enabled": true, "disable": true, "disabled": true, "none": true, "default": true,
+	"required": true, "optional": true, "basic": true, "digest": true, "ldap": true, "pam": true, "md5": true,
+	"scram-sha-256": true, "peer": true, "trust": true, "cert": true, "certificate": true, "gss": true,
+	"gssapi": true, "kerberos": true, "sasl": true, "saslauthd": true, "oauth": true, "oauth2": true, "oidc": true,
+	"saml": true, "radius": true, "plain": true, "login": true, "ntlm": true, "file": true, "internal": true,
+}
+
+// PlainSetting reports whether a value says how something works and holds no
+// secret, whatever its key is called: "auth = off", "smtp_auth = plain".
+func PlainSetting(value string) bool { return plainSettings[strings.ToLower(value)] }
+
 // ValidatePath checks a kv or file request path against SPEC section 4: a
 // valid parameter, absolute and clean (no "..", no "//", no "." segment, no
 // trailing slash), inside the allowlist and not on the deny list.

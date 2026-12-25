@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -34,6 +35,9 @@ const (
 	maxNginxArgLen       = 4096
 	maxNginxArgs         = 256
 	maxNginxNesting      = 32
+	// maxNginxBytes bounds the text parsed for one target. One file included
+	// from many places counts every time.
+	maxNginxBytes = 16 << 20
 )
 
 var (
@@ -46,7 +50,8 @@ var (
 // collectNginx fills facts.Nginx.
 //
 // Directives come from parsing the configuration files, following include
-// lines. The collector never runs "nginx -T", which would print the whole
+// lines. On a live target the main file is the one a running nginx was
+// started with, else the default one. The collector never runs "nginx -T", which would print the whole
 // configuration, secrets included. Version and modules come from
 // "nginx -V" on a live target. Offline, the version is taken from an
 // installed nginx package when there is one, and the module list is
@@ -56,7 +61,7 @@ func (c *collector) collectNginx(ctx context.Context, r model.FactRequest) error
 		return err
 	}
 	fact := &model.NginxFact{}
-	confFile := ""
+	build := &nginxBuild{}
 	versionReason, modulesReason := "", ""
 
 	if c.live {
@@ -71,7 +76,7 @@ func (c *collector) collectNginx(ctx context.Context, r model.FactRequest) error
 				versionReason = info.versionReason
 			}
 			fact.Modules = info.modules
-			confFile = info.confPath
+			build = info
 		}
 	} else {
 		versionReason = "offline rootfs: nginx -V cannot run"
@@ -86,8 +91,8 @@ func (c *collector) collectNginx(ctx context.Context, r model.FactRequest) error
 
 	// Locate and parse the configuration.
 	candidates := nginxConfigFiles
-	if confFile != "" {
-		candidates = append([]string{confFile}, candidates...)
+	if build.confPath != "" {
+		candidates = append([]string{build.confPath}, candidates...)
 	}
 	found := ""
 	for _, p := range candidates {
@@ -99,6 +104,16 @@ func (c *collector) collectNginx(ctx context.Context, r model.FactRequest) error
 		if have && !isDir {
 			found = p
 			break
+		}
+	}
+	if c.live {
+		running, err := c.nginxRunningConfig(ctx, build, found)
+		if err != nil {
+			c.unknown(model.UnknownNginx, why(err))
+			return nil
+		}
+		if running != "" {
+			found = running
 		}
 	}
 	if found == "" {
@@ -160,7 +175,136 @@ type nginxBuild struct {
 	version       string
 	versionReason string
 	modules       []string
-	confPath      string
+	confPath      string // absolute, or empty when the binary does not say
+	prefix        string // --prefix
+	confArg       string // --conf-path as given, may be relative to the prefix
+}
+
+// nginxRunningConfig returns the main configuration file of the nginx that is
+// running, or "" when no nginx is running. defaultFile is the file nginx
+// reads without options, "" when there is none.
+//
+// Container images and hand-written units start nginx with -c or -p for a
+// file somewhere else. The default file is often still there and says
+// nothing about the process that serves. Two processes with different files
+// are an error, because one directive list cannot describe both.
+//
+// A file that does not exist on the target is left out: a host also lists
+// the processes of its containers, and their paths are inside the container.
+// A process list that cannot be read says nothing either way.
+func (c *collector) nginxRunningConfig(ctx context.Context, build *nginxBuild, defaultFile string) (string, error) {
+	lines, err := c.commandLines(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", nil
+	}
+	result := ""
+	for _, line := range lines {
+		args, ok := nginxMasterArgs(line)
+		if !ok {
+			continue
+		}
+		file := defaultFile
+		conf, prefix := nginxConfigOptions(args)
+		if conf != "" || prefix != "" {
+			if file, err = nginxConfigPath(build, conf, prefix); err != nil {
+				return "", err
+			}
+			have, isDir, err := c.exists(ctx, file)
+			if err != nil {
+				return "", fmt.Errorf("a running nginx uses this file: %w", err)
+			}
+			if !have || isDir {
+				continue
+			}
+		}
+		if result != "" && file != "" && file != result {
+			return "", fmt.Errorf("two running nginx processes use different configuration files, %s and %s",
+				printable(result, 80), printable(file, 80))
+		}
+		if file != "" {
+			result = file
+		}
+	}
+	return result, nil
+}
+
+// nginxMasterArgs returns the arguments of an nginx master process, or false
+// for any other process. nginx rewrites its process title to "nginx: master
+// process " and the command line it was started with. With master_process off
+// the command line stays as it was.
+func nginxMasterArgs(line string) ([]string, bool) {
+	if rest, ok := strings.CutPrefix(line, "nginx: master process "); ok {
+		words := strings.Fields(rest)
+		if len(words) == 0 {
+			return nil, false
+		}
+		return words[1:], true
+	}
+	words := strings.Fields(line)
+	if len(words) == 0 || path.Base(words[0]) != "nginx" {
+		return nil, false
+	}
+	return words[1:], true
+}
+
+// nginxConfigOptions finds the values of -c and -p. The option letters of one
+// word may be combined ("-qc file"), and the value may follow in the same
+// word ("-c/etc/x.conf"). Quotes are gone from a process title, so an
+// argument of -g such as "daemon off;" appears as several words. None of
+// those starts with a dash.
+func nginxConfigOptions(args []string) (conf, prefix string) {
+	for i := 0; i < len(args); i++ {
+		word, ok := strings.CutPrefix(args[i], "-")
+		if !ok {
+			continue
+		}
+	letters:
+		for j := 0; j < len(word); j++ {
+			switch word[j] {
+			case 'c', 'p', 'g', 's', 'e':
+				value := word[j+1:]
+				if value == "" && i+1 < len(args) {
+					i++
+					value = args[i]
+				}
+				switch word[j] {
+				case 'c':
+					conf = value
+				case 'p':
+					prefix = value
+				}
+				break letters
+			}
+		}
+	}
+	return conf, prefix
+}
+
+// nginxConfigPath applies nginx's rules for a relative file name: it is
+// relative to the prefix.
+func nginxConfigPath(build *nginxBuild, conf, prefix string) (string, error) {
+	if conf == "" {
+		conf = build.confArg
+		if conf == "" {
+			conf = "conf/nginx.conf"
+		}
+	}
+	if !strings.HasPrefix(conf, "/") {
+		if prefix == "" {
+			prefix = build.prefix
+		}
+		if !strings.HasPrefix(prefix, "/") {
+			return "", fmt.Errorf("a running nginx uses the configuration file %s, which is relative to a directory that is not known", printable(conf, 80))
+		}
+		conf = prefix + "/" + conf
+	}
+	if err := checkTargetPath(conf); err != nil {
+		return "", err
+	}
+	return cleanAbs(conf), nil
 }
 
 // nginxBuildInfo runs "nginx -V", which prints the version and the configure
@@ -207,9 +351,9 @@ func parseNginxBuild(out string) *nginxBuild {
 			module := ""
 			switch {
 			case name == "--conf-path":
-				b.confPath = value
+				b.confPath, b.confArg = value, value
 			case name == "--prefix":
-				prefix = value
+				prefix, b.prefix = value, value
 			case name == "--add-module" || name == "--add-dynamic-module":
 				module = path.Base(value)
 			case strings.HasPrefix(name, "--with-") && strings.HasSuffix(name, "_module"):
@@ -279,6 +423,7 @@ type nginxParser struct {
 	confDir string
 	out     []model.NginxDirective
 	files   int
+	bytes   int
 	stack   []string // files being parsed, to stop include loops
 }
 
@@ -335,7 +480,10 @@ func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []strin
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
-	if strings.IndexByte(string(data), 0) >= 0 {
+	if p.bytes += len(data); p.bytes > maxNginxBytes {
+		return fmt.Errorf("more than %d bytes of configuration: %w", maxNginxBytes, ErrTooLarge)
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
 		return fmt.Errorf("%s: not a text file: %w", file, errNginxSyntax)
 	}
 	p.stack = append(p.stack, file)
@@ -398,7 +546,7 @@ func (p *nginxParser) parseFile(ctx context.Context, file string, blocks []strin
 			switch {
 			case strings.HasSuffix(name, "_by_lua_block"):
 				// Embedded Lua source is not configuration syntax.
-				if err := lex.skipBlock(); err != nil {
+				if err := lex.skipLua(); err != nil {
 					return fmt.Errorf("%s: %w", file, err)
 				}
 			case nginxOpaqueBlocks[name]:
@@ -562,33 +710,105 @@ func unescapeNginx(next byte) string {
 	return "\\" + string(next)
 }
 
-// skipBlock moves past the "}" that closes the block just opened, counting
-// nested braces and ignoring braces inside quoted strings. It is used for
-// embedded Lua, whose text is not recorded.
-func (l *nginxLexer) skipBlock() error {
+// skipLua moves past the "}" that closes the Lua block just opened. Its text
+// is not recorded. The braces are counted the way the Lua module of nginx
+// does it: a brace in a comment, in a quoted string or in a long bracket does
+// not count. Text that cannot be read with certainty is an error, because a
+// wrong end would hide the directives that follow.
+func (l *nginxLexer) skipLua() error {
 	depth := 1
 	for l.pos < len(l.src) {
-		ch := l.src[l.pos]
-		switch ch {
-		case '"', '\'':
-			quote := ch
-			l.pos++
-			for l.pos < len(l.src) && l.src[l.pos] != quote {
-				if l.src[l.pos] == '\\' {
-					l.pos++
+		switch ch := l.src[l.pos]; {
+		case ch == '-' && strings.HasPrefix(l.src[l.pos:], "--"):
+			l.pos += 2
+			if level, ok := l.longBracket(); ok {
+				if err := l.skipLongBracket(level); err != nil {
+					return err
 				}
+				continue
+			}
+			for l.pos < len(l.src) && l.src[l.pos] != '\n' {
 				l.pos++
 			}
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
+		case ch == '[':
+			level, ok := l.longBracket()
+			if !ok {
 				l.pos++
+				continue
+			}
+			if err := l.skipLongBracket(level); err != nil {
+				return err
+			}
+		case ch == '"' || ch == '\'':
+			if err := l.skipLuaString(ch); err != nil {
+				return err
+			}
+		case ch == '{':
+			depth++
+			l.pos++
+		case ch == '}':
+			depth--
+			l.pos++
+			if depth == 0 {
 				return nil
 			}
+		default:
+			l.pos++
 		}
-		l.pos++
 	}
 	return fmt.Errorf("an embedded code block is not closed: %w", errNginxSyntax)
+}
+
+// longBracket reports whether a Lua long bracket ("[[", "[=[", "[==[") opens
+// at the current position, and its level: the number of "=".
+func (l *nginxLexer) longBracket() (level int, ok bool) {
+	rest := l.src[l.pos:]
+	if !strings.HasPrefix(rest, "[") {
+		return 0, false
+	}
+	for level = 0; 1+level < len(rest) && rest[1+level] == '='; level++ {
+	}
+	return level, 1+level < len(rest) && rest[1+level] == '['
+}
+
+func (l *nginxLexer) skipLongBracket(level int) error {
+	closing := "]" + strings.Repeat("=", level) + "]"
+	end := strings.Index(l.src[l.pos+level+2:], closing)
+	if end < 0 {
+		return fmt.Errorf("a long bracket in embedded Lua is not closed: %w", errNginxSyntax)
+	}
+	l.pos += level + 2 + end + len(closing)
+	return nil
+}
+
+func (l *nginxLexer) skipLuaString(quote byte) error {
+	l.pos++
+	for l.pos < len(l.src) {
+		switch ch := l.src[l.pos]; ch {
+		case '\\':
+			l.pos += 2
+			if l.pos > len(l.src) {
+				break
+			}
+			switch next := l.src[l.pos-1]; next {
+			case '\r', '\n':
+				// A line break counts once, also when it is two bytes.
+				if l.pos < len(l.src) && next == '\r' && l.src[l.pos] == '\n' {
+					l.pos++
+				}
+			case 'z':
+				for l.pos < len(l.src) && strings.IndexByte(" \t\r\n", l.src[l.pos]) >= 0 {
+					l.pos++
+				}
+			}
+		case '\r', '\n':
+			return fmt.Errorf("a string in embedded Lua runs over the end of its line: %w", errNginxSyntax)
+		case quote:
+			l.pos++
+			return nil
+		default:
+			l.pos++
+		}
+	}
+	return fmt.Errorf("a string in embedded Lua is not closed: %w", errNginxSyntax)
 }

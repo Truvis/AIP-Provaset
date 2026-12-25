@@ -410,6 +410,34 @@ func (c *collector) exists(ctx context.Context, p string) (found, isDir bool, er
 	return false, false, fmt.Errorf("%s: %w", p, err)
 }
 
+// goPattern writes one component of a glob(3) pattern the way path.Match
+// reads it. The two differ inside brackets: glob(3) negates with "!" as well
+// as "^" and knows character classes such as [[:alpha:]], which Go has no
+// form for. A pattern that uses one is an error, so that the caller does not
+// read the wrong files.
+func goPattern(seg string) (string, error) {
+	out := []byte(seg)
+	for i := 0; i < len(out); i++ {
+		switch out[i] {
+		case '\\':
+			i++
+		case '[':
+			i++
+			if i < len(out) && out[i] == '!' {
+				out[i] = '^'
+			}
+			for ; i < len(out) && out[i] != ']'; i++ {
+				if out[i] == '\\' {
+					i++
+				} else if out[i] == '[' && i+1 < len(out) && strings.IndexByte(":.=", out[i+1]) >= 0 {
+					return "", errors.New("character classes in brackets are not supported")
+				}
+			}
+		}
+	}
+	return string(out), nil
+}
+
 func hasGlobMeta(s string) bool { return strings.ContainsAny(s, "*?[") }
 
 // glob expands an absolute pattern with *, ? and [...] in any component,
@@ -434,7 +462,11 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 			dirs = next
 			continue
 		}
-		if _, err := path.Match(seg, ""); err != nil {
+		match, err := goPattern(seg)
+		if err == nil {
+			_, err = path.Match(match, "")
+		}
+		if err != nil {
 			return nil, fmt.Errorf("pattern %q: %w", printable(pattern, 120), err)
 		}
 		for _, d := range dirs {
@@ -449,7 +481,7 @@ func (c *collector) glob(ctx context.Context, pattern string) ([]string, error) 
 				if strings.HasPrefix(e.Name, ".") && !strings.HasPrefix(seg, ".") {
 					continue
 				}
-				if ok, _ := path.Match(seg, e.Name); ok {
+				if ok, _ := path.Match(match, e.Name); ok {
 					next = append(next, path.Join(d, e.Name))
 				}
 			}

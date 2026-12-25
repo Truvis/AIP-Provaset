@@ -204,6 +204,8 @@ func ValidateName(s string) error
 func ValidateSysctlKey(s string) error
 func ValidatePath(p string) error
 func DeniedPath(p string) bool               // deny list only; re-check on the path a symlink resolves to
+func SecretKey(key string) bool              // a lower-cased kv key whose value collectors replace
+func PlainSetting(value string) bool         // a value that is kept although its key names a secret ("off", "ldap")
 ```
 
 `FactRequest.Validate` and the facts schema encode the same rules. `TestCatalogueAgreesWithSchema` runs both over the shared cases, so change them together.
@@ -329,7 +331,7 @@ type TestResult struct { Name string; Passed bool; Want Expectation; Got *Findin
 func AllPassed(results []TestResult) bool    // false for an empty list
 ```
 
-Issue codes: `IssueParse`, `IssueSchema`, `IssueCELCompile`, `IssueCELCost`, `IssueRequiresCatalogue`, `IssueRequiresMissing`, `IssueTestsMissing`, `IssueTestFailed`, `IssueMayLower`, `IssueEvidenceMissing`, `IssueDuplicateID`, `IssueProbeUnsafe`, `IssueRowBounds`, `IssueRowRelease` (all errors), `IssueRowUnreachable` and `IssueRuntimeOnly` (warnings).
+Issue codes: `IssueParse`, `IssueSchema`, `IssueCELCompile`, `IssueCELCost`, `IssueRequiresCatalogue`, `IssueRequiresMissing`, `IssueTestsMissing`, `IssueTestFailed`, `IssueMayLower`, `IssueEvidenceMissing`, `IssueDuplicateID`, `IssueProbeUnsafe`, `IssueRowBounds`, `IssueRowRelease` (all errors), `IssueRowUnreachable`, `IssueRedactedValue` and `IssueRuntimeOnly` (warnings).
 
 ## 5. `internal/vercmp`
 
@@ -404,6 +406,7 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 - `ReadFile` over the cap fails with `ErrTooLarge` and returns no partial data.
 - Missing files are reported with `fs.ErrNotExist`, missing permission with `fs.ErrPermission`.
 - `Collect` validates every request before touching the target and fails on the first invalid one. It always collects `os` and `pkg`. Anything it cannot collect goes into `Facts.Unknown` and collection goes on.
+- A binary rpm database is read by a second process of the same binary (`argv[0]` is `vscan-rpmdb-reader`, handled in an `init` function), one at a time, with a memory limit of 1 GB and 60 seconds. A crash there makes `pkg` unknown for one target.
 - `Extend` adds facts to a document that `Collect` made from the same target. All `kv` requests belong in one call, because two formats for one path are only seen as a conflict inside a call.
 - Offline, a product is absent when no known binary of it exists and unknown when one does (SPEC section 4).
 - `http://` and `https://` targets are probe-only. `Open` rejects them with `ErrUnsupportedTarget`. The scan layer routes them to `probe.Run`.
@@ -559,21 +562,22 @@ Each of these is also listed in the foundation's hand-over as a spec issue. They
 10. **Product names are a closed list:** `nginx`, `openssh`, `httpd`. A product row must name one, and needs a matching `{"fact":"product","name":...}` in `requires` because only `os` and `pkg` are collected without a request.
 11. **`sshd` values are strings.** A keyword that appears more than once keeps all its values joined by one space.
 12. **`pkg` has one entry per binary name.** When several instances are installed the collector keeps the lowest version.
-13. **Two `kv` requests for one path with different formats** make `kv.<path>` unknown, because facts are keyed by path alone.
-14. **A missing `kv` file is a known empty map.** A file that exists and cannot be read is unknown.
-15. **Test expectations may also assert** `basis`, `priority` and `missing_facts`. Only `verdict` is mandatory. `potential` cannot be expected by an embedded test.
-16. **`exposure` may be absent or null.** `requires` is required and may be empty.
-17. **Private key file format:** `{"key_id", "algorithm": "ed25519", "private_key": "<base64 of the 32 byte seed>"}`. `VFORGE_SIGNING_KEY` holds that same JSON. `make dev-keys` writes one under `.dev-keys/`.
-18. **Probe `match.version_group` is optional** and `affected` requires it. Without `affected`, any match is a finding.
-19. **`provenance.authored_by`** is `human`, `pipeline` or `ai-assisted`. Reference kinds are `advisory`, `cve`, `tracker`, `vendor`, `patch`, `article`, `other`.
-20. **Exit code 1 means exposed or potential findings exist**, also when a target failed. Without such a finding a failed target gives 2. `affected_exposure_unknown` and `version_unknown` alone exit 0. They are always listed in the report.
-21. **Schema `$id`s use `https://vscan.example/schema/`.** The host is reserved and is never fetched.
-22. **The SPEC examples contain two placeholders that cannot match a pattern:** `<hex>` for a digest and `"url": "..."` in the mitigation evidence. The tests replace them and nothing else.
-23. **A target about which nothing could be learned is a failed target.** No distribution, no package list and no product means an empty mount point or a broken connection, and exit code 0 would call that clean. The same goes for an http target when the content has no probe.
-24. **Facts are collected in stages** (section 11). A detection that is not affected by version causes no reads beyond `os`, `pkg` and the products its rows need. A test compares the findings with those of a full collection.
-25. **`vscan scan --allow-unsigned`** makes `LoadDir(dir, true)` reachable for development. `vscan run` has no such setting.
-26. **`vscan lint` and `vscan test` exit 1** for a detection that fails and 2 for a file that cannot be read. A file whose name is not `<id>.json` gets a lint warning.
-27. **The time between two pulls or rounds counts from the end of the first.** A round that takes longer than its interval therefore never leads to rounds without a pause.
+13. **`kv` sections.** In format `equals` a key in a section is also recorded as `section.key`. A plain key set in more than one section holds the token `KVAmbiguous`, which `eval` turns into a run-time error when it is read.
+14. **Two `kv` requests for one path with different formats** make `kv.<path>` unknown, because facts are keyed by path alone.
+15. **A missing `kv` file is a known empty map.** A file that exists and cannot be read is unknown.
+16. **Test expectations may also assert** `basis`, `priority` and `missing_facts`. Only `verdict` is mandatory. `potential` cannot be expected by an embedded test.
+17. **`exposure` may be absent or null.** `requires` is required and may be empty.
+18. **Private key file format:** `{"key_id", "algorithm": "ed25519", "private_key": "<base64 of the 32 byte seed>"}`. `VFORGE_SIGNING_KEY` holds that same JSON. `make dev-keys` writes one under `.dev-keys/`.
+19. **Probe `match.version_group` is optional** and `affected` requires it. Without `affected`, any match is a finding.
+20. **`provenance.authored_by`** is `human`, `pipeline` or `ai-assisted`. Reference kinds are `advisory`, `cve`, `tracker`, `vendor`, `patch`, `article`, `other`.
+21. **Exit code 1 means exposed or potential findings exist**, also when a target failed. Without such a finding a failed target gives 2. `affected_exposure_unknown` and `version_unknown` alone exit 0. They are always listed in the report.
+22. **Schema `$id`s use `https://vscan.example/schema/`.** The host is reserved and is never fetched.
+23. **The SPEC examples contain two placeholders that cannot match a pattern:** `<hex>` for a digest and `"url": "..."` in the mitigation evidence. The tests replace them and nothing else.
+24. **A target about which nothing could be learned is a failed target.** No distribution, no package list and no product means an empty mount point or a broken connection, and exit code 0 would call that clean. The same goes for an http target when the content has no probe.
+25. **Facts are collected in stages** (section 11). A detection that is not affected by version causes no reads beyond `os`, `pkg` and the products its rows need. A test compares the findings with those of a full collection.
+26. **`vscan scan --allow-unsigned`** makes `LoadDir(dir, true)` reachable for development. `vscan run` has no such setting.
+27. **`vscan lint` and `vscan test` exit 1** for a detection that fails and 2 for a file that cannot be read. A file whose name is not `<id>.json` gets a lint warning.
+28. **The time between two pulls or rounds counts from the end of the first.** A round that takes longer than its interval therefore never leads to rounds without a pause.
 
 ## 13. Test helpers
 

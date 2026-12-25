@@ -51,6 +51,10 @@ import (
 //	row_unreachable     an earlier row for the same package covers every
 //	                    release of this row, or the row's fixed version is a
 //	                    module build, which the engine never compares
+//	redacted_value      an expression reads the value of a kv key that names a
+//	                    secret. Collectors replace the value unless it is a
+//	                    plain setting, and a comparison is then false whatever
+//	                    the file says
 //	runtime_only        the exposure expression reads only runtime facts
 //	                    (unit[].active, listeners, proc), so it is always
 //	                    unknown on an offline target
@@ -181,6 +185,15 @@ func lintDetection(det *model.Detection) []Issue {
 			if !requested[id] {
 				errorf(model.IssueRequiresMissing, path, "the expression reads %s and requires has no %s",
 					describeRequest(id), requestJSON(id))
+			}
+		}
+		for _, r := range c.refs {
+			if r.fact == model.FactKV && len(r.quals) >= 2 && !r.membership && model.SecretKey(r.quals[1]) {
+				issues = append(issues, Issue{
+					Severity: model.SeverityWarning, Code: model.IssueRedactedValue, Path: path,
+					Message: fmt.Sprintf("the collector may replace the value of %q, because the key names a secret, and a comparison with it is then false: test only whether the key is set, or the size of its value", r.quals[1]),
+				})
+				break
 			}
 		}
 		return c

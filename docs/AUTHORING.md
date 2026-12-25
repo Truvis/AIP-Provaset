@@ -250,8 +250,8 @@ These are the only things a detection can ask for. `os` and `pkg` are always col
 | always | `pkg` | `pkg[name].version`, `.source`, `.source_version`, `.manager`, `.arch` | dpkg status, rpm database, apk database | same |
 | `{"fact":"unit","name":N}` | `unit` | `unit[N].enabled`, `unit[N].active`, both booleans | `systemctl is-enabled`, `systemctl is-active`. Falls back to unit-file symlinks for `enabled` | `enabled` from symlinks, `active` unknown |
 | `{"fact":"listeners"}` | `listeners` | list of `proto`, `address`, `port`, `process`. Helper `listening(proto, port)` | `ss -H -lntu` | unknown |
-| `{"fact":"sshd"}` | `sshd` | `sshd[keyword]`, a string. Keywords are lower-case. A repeated keyword keeps all values joined by one space | `sshd -T`. Falls back to parsing `sshd_config` with `Include` and built-in defaults | file parse |
-| `{"fact":"nginx"}` | `nginx` | `nginx.version`, `nginx.modules`, `nginx.directives` (each with `name`, `args`, `context`). Helper `nginx_has(name)` | `nginx -V` and the parsed configuration with includes | file parse. Version unknown unless a package supplies it |
+| `{"fact":"sshd"}` | `sshd` | `sshd[keyword]`, a string. Keywords are lower-case. A repeated keyword keeps all values joined by one space | `sshd -T`. Falls back to parsing `sshd_config` with `Include`, `Match all` and built-in defaults | file parse |
+| `{"fact":"nginx"}` | `nginx` | `nginx.version`, `nginx.modules`, `nginx.directives` (each with `name`, `args`, `context`). Helper `nginx_has(name)` | `nginx -V` and the parsed configuration with includes, starting from the file a running nginx uses | file parse of the default file. Version unknown unless a package supplies it |
 | `{"fact":"kv","path":P,"format":F}` | `kv` | `kv[P][key]`, a list of tokens. Keys are lower-case. The last assignment wins | file read | same |
 | `{"fact":"file","path":P}` | `file` | `file[P].exists`, `.mode` (for example `"0644"`), `.size` | stat | same |
 | `{"fact":"sysctl","key":K}` | `sysctl` | `sysctl[K]`, a string | `/proc/sys` | unknown |
@@ -259,6 +259,8 @@ These are the only things a detection can ask for. `os` and `pkg` are always col
 | `{"fact":"product","name":N}` | `product` | `product[N].version` | fixed version commands: `nginx -v`, `sshd -V`, `httpd -v` | absent when none of the product's known binaries exists, else unknown |
 
 `format` for `kv` is `space` (`Key value value`) or `equals` (`key = value`).
+
+Files with sections (`[auth.anonymous]`) need the full key. With format `equals` every key is there as `key` and as `section.key`, in lower case: `kv[P]["auth.anonymous.enabled"]`. When two sections set the same key, the plain `kv[P]["enabled"]` is unknown, because it has no single value. In a test, write such a key as `"enabled": ["<set in more than one section>"]`. Use the full key whenever the file has sections, also when only one of them sets the key today.
 
 Helpers available in every expression:
 
@@ -276,7 +278,7 @@ Parameter rules, checked by the schema, the lint and again by the scanner:
 - Always denied: `/etc/shadow`, `/etc/gshadow` and their backup copies, SSH host private keys under `/etc/ssh/`, and any file ending `.key` or `.pem`.
 - Product names are a closed list: `nginx`, `openssh`, `httpd`.
 
-What a collector returns is limited on purpose. `kv` returns parsed keys and tokens, never the file. `file` returns metadata, never content. Do not request a `kv` file that stores passwords or tokens as values: the tokens can end up as evidence in a report.
+What a collector returns is limited on purpose. `kv` returns parsed keys and tokens, never the file. `file` returns metadata, never content. Do not request a `kv` file that stores passwords or tokens as values: the tokens can end up as evidence in a report. The collector replaces the value of a key that names a secret by `<redacted>`, and keeps switches such as `off`. A comparison with a redacted value is false whatever the file says, so test only whether the key is set (`"requirepass" in kv[P]`) or how many tokens it has. The lint warns about it. The names are a list in `internal/model/catalog.go`, and a list misses things.
 
 If the fact you need is not in this table, the detection cannot be written yet. A new fact type is an engine change, with its own collector, tests and release. Do not approximate it with a fact that is nearly right.
 
@@ -404,6 +406,7 @@ A match gives a `potential` finding with confidence `remote_banner`. A version o
 | `row_bounds` | error | `introduced` or `fixed` does not parse as a version of the row's ecosystem, or `introduced` is not below `fixed` |
 | `row_release` | error | An Ubuntu or Alpine row without the exact release (`24.04`, `3.19`) |
 | `row_unreachable` | warning | An earlier row for the same package covers this row's release, or `fixed` is a module build |
+| `redacted_value` | warning | An expression reads the value of a `kv` key that names a secret |
 | `runtime_only` | warning | The exposure expression reads only runtime facts |
 
 The code strings are defined in `internal/model`. If this table and the code disagree, the code is right.

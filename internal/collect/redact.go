@@ -3,32 +3,14 @@ package collect
 import (
 	"regexp"
 	"strings"
+
+	"vscan/internal/model"
 )
 
 // Redacted replaces a value that is likely to be a secret. The key or the
 // directive stays in the fact, so a detection can still see that a value is
 // set. It cannot see what the value is.
 const Redacted = "<redacted>"
-
-// secretKeySuffixes are endings of lower-cased kv keys whose value is
-// replaced by Redacted. The match is on the end of the key so that settings
-// about passwords ("permitemptypasswords", "passwordauthentication") keep
-// their value.
-var secretKeySuffixes = []string{
-	"password", "passwd", "passphrase", "secret", "token", "credentials",
-	"apikey", "api_key", "api-key", "privatekey", "private_key", "private-key",
-	"presharedkey", "preshared_key", "bindpw", "rootpw", "requirepass", "masterauth",
-}
-
-// secretKey reports whether a kv key names a secret.
-func secretKey(key string) bool {
-	for _, s := range secretKeySuffixes {
-		if strings.HasSuffix(key, s) {
-			return true
-		}
-	}
-	return false
-}
 
 // urlPasswordRE matches the password of a URL with user information.
 var urlPasswordRE = regexp.MustCompile(`(://[^/:@\s]+):[^/@\s]+@`)
@@ -58,10 +40,12 @@ var nginxSecretDirectives = map[string]bool{
 // secretWords mark a header, parameter or variable name as carrying a
 // credential.
 var secretWords = []string{
-	"authorization", "cookie", "token", "secret", "password", "passwd", "passphrase",
-	"apikey", "api-key", "api_key", "credential", "x-auth", "private",
+	"auth", "cookie", "token", "secret", "pass", "pwd", "credential", "private", "session",
 }
 
+// namesSecret is wider than model.SecretKey: it matches anywhere in the name.
+// A header or a backend parameter is rarely what a condition looks at, so a
+// value too many is no loss.
 func namesSecret(name string) bool {
 	name = strings.ToLower(name)
 	for _, w := range secretWords {
@@ -69,7 +53,7 @@ func namesSecret(name string) bool {
 			return true
 		}
 	}
-	return false
+	return strings.HasSuffix(name, "key") || model.SecretKey(name)
 }
 
 // redactNginxArgs returns the arguments of a directive with likely secrets
@@ -84,6 +68,14 @@ func redactNginxArgs(name string, args []string) []string {
 	case nginxSecretDirectives[name]:
 		for i := range out {
 			out[i] = Redacted
+		}
+	case name == "env" && len(out) >= 1:
+		// "env NAME=value;" hands a variable to the worker processes.
+		if variable, _, set := strings.Cut(out[0], "="); set && namesSecret(variable) {
+			out[0] = variable + "=" + Redacted
+			for i := 1; i < len(out); i++ {
+				out[i] = Redacted
+			}
 		}
 	case nginxHeaderDirectives[name] && len(out) >= 2 && namesSecret(out[0]):
 		for i := 1; i < len(out); i++ {

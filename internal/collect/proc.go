@@ -16,6 +16,9 @@ const commLen = 15
 // maxProcs bounds the fallback walk of /proc.
 const maxProcs = 8192
 
+// maxCmdlineBytes caps one /proc/<pid>/cmdline.
+const maxCmdlineBytes = 128 << 10
+
 // psArgvs are tried in order. The first form is POSIX and procps. BusyBox
 // builds without -e list every process by default.
 var psArgvs = [][]string{
@@ -106,6 +109,53 @@ func (c *collector) processes(ctx context.Context) (*procSnapshot, error) {
 		return nil, err
 	}
 	return snap, nil
+}
+
+// psArgsArgvs print the full command line of every process and nothing else.
+var psArgsArgvs = [][]string{
+	{"ps", "-e", "-o", "args="},
+	{"ps", "-o", "args="},
+}
+
+// commandLines returns the command line of every process this account can
+// see, words separated by spaces. The text may hold secrets that were given
+// as arguments. Callers look for one program and must not record a line.
+func (c *collector) commandLines(ctx context.Context) ([]string, error) {
+	for _, argv := range psArgsArgvs {
+		res, err := c.run(ctx, argv...)
+		if errors.Is(err, ErrCommandNotFound) {
+			break
+		}
+		if err == nil && res.ExitCode == 0 && len(res.Stdout) > 0 {
+			return strings.Split(string(res.Stdout), "\n"), nil
+		}
+	}
+	entries, err := c.t.ReadDir(ctx, "/proc")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	count := 0
+	for _, e := range entries {
+		if !e.IsDir || !isDigits(e.Name) {
+			continue
+		}
+		if count++; count > maxProcs {
+			return nil, fmt.Errorf("more than %d processes", maxProcs)
+		}
+		data, err := c.t.ReadFile(ctx, "/proc/"+e.Name+"/cmdline", maxCmdlineBytes)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			continue // it ended, or it is not ours to read
+		}
+		out = append(out, strings.TrimSpace(strings.ReplaceAll(string(data), "\x00", " ")))
+	}
+	if count == 0 {
+		return nil, errors.New("/proc lists no process")
+	}
+	return out, nil
 }
 
 var psLineRE = regexp.MustCompile(`^\s*([0-9]+)\s+(\S.*)$`)
