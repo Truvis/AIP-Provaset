@@ -91,9 +91,11 @@ def build(content: Path, work: Path, site: Site, *, accept_missing: bool = False
             elif why:
                 trouble.append(f"{item.report} could not be read: {why}. " + ("What was read earlier is used" if read else "Its links stay as they are" if before else "Nothing is known about it"))
             if read is None:
-                # Not read is not gone. A link stays until the report can be asked for again.
+                # Not read is not gone. A link stays until the report can be asked for again,
+                # except when a person refused it in the meantime.
                 unread += isinstance(why, SiteStopped)
-                links += before
+                links += [link for link in before if (item.report, link["id"]) not in decided.refused]
+                why_gone |= {links_file.key_of(link): "refused by a person" for link in before}
                 used |= {(item.report, link["id"]) for link in before}
                 continue
             how[read.how] += 1

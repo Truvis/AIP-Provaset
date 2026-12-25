@@ -316,6 +316,9 @@ def test_a_report_that_cannot_be_read_now_keeps_its_link(run, tmp_path):
     # Also on a machine without the cache, as in a workflow.
     shutil.rmtree(run.work)
     assert "Its links stay as they are" in run(tti)["trouble"][0] and run.raw() == before
+    # A person can take it out all the same.
+    run.decide(refuse("CVE-2026-0001", "TT-20261201-1"))
+    assert run(tti)["linked"] == [] and "refused by a person" in run.report()
 
 
 @pytest.mark.parametrize(
