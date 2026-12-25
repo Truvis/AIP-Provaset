@@ -58,6 +58,13 @@ func TestFixedPackageAndWhatRuns(t *testing.T) {
 			t.Errorf("%s: needs %v", c.name, got)
 		}
 	}
+	// What a detection asks for itself is not asked for twice.
+	twice := newDetection(func(d *model.Detection) {
+		d.Requires = []model.FactRequest{{Fact: model.FactInstances, Name: "nginx", Keys: model.Keys("rewrite")}, {Fact: model.FactNginx}}
+	})
+	if got := Asks(twice); len(got) != 2 {
+		t.Errorf("asks for %v", requestIDsOf(got))
+	}
 	// A detection that reads the settings or the version of a server is about it too.
 	for name, r := range map[string]model.FactRequest{"nginx": {Fact: model.FactNginx}, "sshd": {Fact: model.FactProduct, Name: model.ProductOpenSSH}, "httpd": {Fact: model.FactHTTPD, Keys: model.Keys("listen")}} {
 		det := newDetection(func(d *model.Detection) {
