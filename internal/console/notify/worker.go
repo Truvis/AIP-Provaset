@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"sync"
 	"time"
@@ -73,6 +74,12 @@ func (w *worker) round(ctx context.Context) error {
 	if err := w.sweep(ctx, now); err != nil {
 		return err
 	}
+	// A destination that is being served now may be done before the list is
+	// looked at. What the list has for it can then be sent already. The end of
+	// the work starts another round.
+	w.mu.Lock()
+	served := maps.Clone(w.busy)
+	w.mu.Unlock()
 	due, err := get(ctx, w.s, func(r core.Reader) ([]core.Delivery, error) { return r.DueDeliveries(ctx, now, lookAhead) })
 	if err != nil {
 		return err
@@ -85,7 +92,7 @@ func (w *worker) round(ctx context.Context) error {
 		list := due[:n]
 		due = due[n:]
 		w.mu.Lock()
-		start := !w.busy[id] && len(w.busy) < atOnce
+		start := !served[id] && !w.busy[id] && len(w.busy) < atOnce
 		if start {
 			w.busy[id] = true
 		}
