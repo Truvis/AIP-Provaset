@@ -933,6 +933,10 @@ err = store.Backup(ctx, path, dest)                    // while the console runs
 - A migration is a file `NNNN_name.sql` in `internal/console/store/migrations`, numbered without a gap. All missing ones run in one transaction, so a failed upgrade leaves the old database. Each is stored with its SHA-256. **Until the first release** a change of `0001_initial.sql` is fine, and it makes development databases of older builds unusable: the message says so. After the first release a migration is never edited.
 - A column that ends in `_sealed` holds a secret. It must be in `sealedColumns`, which a test compares with the schema, or a rotation of the master key would lose it.
 - The audit log and the reviews cannot be changed or deleted, except audit entries whose retention time is over (`PurgeAudit`), and the history of a finding and the versions of the target policy cannot be changed. Triggers in the database refuse it.
+- **The findings of version data are thousands per machine and nearly alike.** Three things keep them small and quick (section 7.2):
+  - The scanner result of a version finding is stored in two parts (`core/result.go`). The shape is what all flaws of one package on one machine share, a row of `finding_shapes`. The text is what the feed says about the flaw, a column of `detections`. `FindingResult` puts them together, to the last field. A result that cannot be taken apart without a loss, and every result of a detection, is kept whole. `SweepResults` deletes shapes that nothing uses.
+  - The snapshots in the history are rows of `snapshots`, stored once each.
+  - `last_seen_at` 0 with `last_scan` empty means: the last good scan of the machine saw it. A scan that says the same as before then writes the machine and no finding. `ApplyScan` sets `FindingChange.Seen`, and `MarkScanned` with the same time has to follow in the same transaction.
 - Partial unique indexes refuse a second running scan of one machine, a second exception for the same thing, a second span of one finding that lasts, and a second machine with one address.
 - **`SaveFindings` writes the row, the history, the spans, the scanner result and the exceptions of a finding together.** There is no way to write an event without its spans. `RebuildSpans` computes all spans again from the events; a test does that after every history it plays.
 - **Deleted machines** (`removed_at`) are in no list and no count, and nothing can change them. `Machine(id)` still returns one, with `RemovedAt` set: a service that gets such a machine answers "not found". Their findings have the stored state `removed`.
@@ -940,7 +944,9 @@ err = store.Backup(ctx, path, dest)                    // while the console runs
 - **Findings are read in two steps.** The indexes `findings_open` and `findings_closed` hold every column that a filter looks at. The query names the index (`INDEXED BY`), takes the numbers of the page from it, and only then reads the rows. A new filter field on findings needs its column in these indexes, or the list becomes slow when the filter matches little.
 - **Shown verdict, priority, known exploited, reviewed and the kind of exception are also one number**, `facet` (`store/facets.go`). The tables check it against the columns. The order of the verdicts is part of it, and the order of `core.Causes()` is part of `finding_spans.begins`: a new cause goes to the end, a new verdict needs a migration.
 - Groups and counts of open findings use smaller indexes in the order of the group. A look at `EXPLAIN QUERY PLAN` shows `COVERING INDEX` and no `TEMP B-TREE` for the inner query when that works.
-- **Four tables hold numbers**: `closed_in_all`, `closed_by_machine`, `closed_by_detection` and `span_days`. Triggers on `findings` and `finding_spans` keep them, in the same transaction, and nothing else writes them. They can be computed again from the rows at any time. `newStore` in the tests compares them with a count at the end of every test. A trend of some machines and a filter for anything but state, verdict, priority, flags and machines do not use them.
+- **No page may read all open findings.** Seven tables have the numbers of the open ones: `open_by_machine`, `open_by_fix`, `open_by_detection`, `open_by_machine_fix`, `open_fix_versions`, `open_fix_detections` and `open_by_package`. `openNumbers` in `store/numbers.go` finds the smallest that can answer a filter and corrects it for the two things that are in none of them: exceptions that ran out a moment ago, and findings with an owner of their own. The list of updates, the groups, the counts and the total come from there. A list by urgency or priority asks them first which keys there are, and then reads the first rows of each from the index (`quickList`).
+- **A write of many findings goes past the triggers.** `writeFindings` sets the row `findings_bulk`, writes with one JSON argument per statement, and adds up the numbers itself. The triggers do nothing meanwhile. The tests compare all tables of numbers with a count after every test.
+- **Four more hold numbers of closed findings and spans**: `closed_in_all`, `closed_by_machine`, `closed_by_detection` and `span_days`. Triggers on `findings` and `finding_spans` keep them, in the same transaction, and nothing else writes them. They can be computed again from the rows at any time. `newStore` in the tests compares them with a count at the end of every test. A trend of some machines and a filter for anything but state, verdict, priority, flags and machines do not use them.
 - **The driver parses a statement every time**, also a prepared one, and its cost per value grows with their number. Write many rows with `rows` in `query.go`, or with one JSON argument and `json_each`.
 
 To add a query: add the method to the `Reader` or `Writer` of its area file, implement it on `*tx`, add a test in `store/areas_test.go` or `store/history_test.go`, and when it is a list also to `webPages` in `store/size_test.go`.
@@ -1018,7 +1024,56 @@ What to know about these numbers:
 
 Other work, in processor time, measured before the last changes to the indexes: a new target policy for 50,000 open findings 0.9 s, a new owner for 5,000 findings 1.4 s and for 45,000 findings 13 s, deleting a machine 0.2 s, computing all spans again 45 s. With the race detector the driver, which is C translated to Go, is about 30 times slower.
 
-### 7.2 Whole pages
+### 7.2 Times with version data: 500 machines, 2.7 million open findings
+
+```
+PROVASET_FEED_TIMING=/path/to/keep.db go test ./internal/console/store -run TestFeedTimes -v -timeout 120m
+PROVASET_FEED_MACHINES=20 ...   # fewer machines
+PROVASET_FEED_ALONE=1 ...       # without the ten people
+```
+
+The test invents 500 machines on 6 releases with 2,510 to 15,910 findings each, 2,756,080 in all, and writes them the way the engine does. The database has 2.2 GB, 830 bytes for a finding with its history and its result. Results of 25 December 2026 in milliseconds on 4 cores. **Other programs used 3 of the 4 cores** during the part with ten people, so these numbers are worse than what a machine of its own would show.
+
+| Page | Alone, 50% | Alone, 95% | Ten people while a scan writes, 50% | 95% |
+| --- | --- | --- | --- | --- |
+| overview | 28 | 42 | 59 | 123 |
+| trend of 90 days | 2 | 6 | 11 | 24 |
+| fixes | 37 | 44 | 107 | 206 |
+| fixes, one tag | 150 | 197 | 342 | 605 |
+| fixes, one owner | 154 | 203 | 378 | 827 |
+| the kernel update, its machines | 8 | 16 | 17 | 36 |
+| a small update, its machines | 4 | 19 | 13 | 70 |
+| findings, grouped by detection | 46 | 58 | 100 | 269 |
+| findings, grouped by machine | 15 | 30 | 22 | 53 |
+| findings, one tag, grouped by detection | 151 | 167 | 320 | 588 |
+| findings by urgency | 6 | 10 | 15 | 28 |
+| findings by priority | 7 | 14 | 20 | 62 |
+| findings by target date | 4 | 8 | 11 | 27 |
+| findings by first seen | 3 | 7 | 11 | 41 |
+| findings by detection | 5 | 7 | 13 | 32 |
+| findings by machine | 10 | 15 | 25 | 46 |
+| findings critical, KEV | 4 | 13 | 13 | 30 |
+| findings low | 7 | 10 | 9 | 47 |
+| findings of one tag | 7 | 11 | 25 | 44 |
+| findings of one owner | 5 | 11 | 14 | 33 |
+| findings overdue | 1 | 1 | 2 | 16 |
+| findings with a package name | 100 | 126 | 252 | 559 |
+| findings with a CVE | 39 | 44 | 67 | 161 |
+| findings of one CVE | 4 | 5 | 7 | 80 |
+| one machine | 20 | 29 | 35 | 72 |
+| the largest machine, 15,900 findings | 27 | 36 | 70 | 209 |
+| detections with their findings | 38 | 72 | 85 | 158 |
+| search box, a CVE | 16 | 24 | 45 | 132 |
+| search box, a package | 18 | 39 | 54 | 120 |
+| owners, for the filter | 1 | 7 | 2 | 14 |
+
+- **What holds the limit of 300 ms** even then: the overview, the updates, one update with its machines, all lists, one machine (also the largest), the search box.
+- **What does not hold it in company, and does alone:** the updates of one tag or owner, the detections of one tag, and a text in the name of a package. The first three count the different flaws of some machines, and no table has that number: they read the findings of these machines from an index. For a tag with a third of all machines the list of updates takes 0.35 s alone.
+- **One scan write**, on the clock: a repeated scan 0.3 s for 3,900 findings and 1.1 s for 15,900, an update of every package 0.7 s for 2,500 findings. The first scan of a machine writes 0.2 to 0.3 ms per finding: 1.5 s for a machine of the middle, 6.7 s at most. Readers do not wait for it. Other writes do, up to 10 s.
+- Reports with all 2.7 million findings: executive 51 s, remediation 18 s, technical 20 s, coverage 48 s, with at most 700 MB of memory (section 10.3 says how).
+- Some filters that no table and no index fits still read every open finding: by last seen, and combinations such as work state with text. They take seconds at this size and end with the time limit of a list.
+
+### 7.3 Whole pages
 
 The table above has the queries. `TestTimesOfThePages` measures the handlers of the pages with everything in front of them, on the same database:
 
@@ -1075,7 +1130,8 @@ access, difference := core.NextAccess(m.Access, read, now)
 target.EvaluatedSet, err = tx.SaveDetectionSet(ctx, result.Evaluated(entry))
 target.Access, target.Facts, target.Unknown, target.Lost = access.Level, read.Facts, read.Unknown, difference.Lost
 err = tx.UpdateScanTarget(ctx, target)
-err = tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, Error: result.Error, OS: os, Access: access})
+err = tx.SaveInventory(ctx, m.ID, result.Inventory)
+err = tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, ScanID: scan.ID, Error: result.Error, OS: os, Access: access, Versions: core.VersionCheckOf(targetReport, bundles)})
 ```
 
 `TestLifeCycleThroughTheStore` and its helper `engine` in `store/history_test.go` run this loop.
@@ -1083,6 +1139,8 @@ err = tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, Error: result.Error, OS: 
 - `entry` returns `core.ContentEntry{SHA256, Setting}` from the content index. Its second result must be true for detections that were loaded **and** for those in `Set.Skipped`. A skipped detection is in the content and was not evaluated. Taking it for removed would retire its findings. `Setting` is true when the detection has a mitigation.
 - `ApplyScan` returns nothing for a machine that failed, was cancelled or was skipped. `MarkScanned` records the error, and `NextAccess` still runs, with the kind of the error.
 - `At` is the time when the results are stored. It must not be before the time of the last events of the machine. `NextSpan` corrects a clock that jumps back, and the history then looks odd and stays consistent.
+- Version data: the engine passes `EarlierFindings` of the machine to the scanner, which answers for each of them that its rows no longer hit (section 9.1). `Result.Files` are the bundles that were used, `Result.Inventory` the installed packages. With the inventory of the last good scan, `ApplyScan` tells a flaw that is new because of another package (`machine`) from one that is new in the feed (`content`). `SaveInventory` stores it, and the installed binary packages of each update with it.
+- `VersionCheckOf` makes the version state of a machine from the scan report: `full`, `partial`, `none`, or empty for a web address and before the first scan with bundles. `ScanMark.Versions` stores it. `Open()` is true when an empty list of findings would say too much, and then the machine is never shown as clean.
 - `EndExpiredExceptions` runs in the sweep worker. `ApplyScan` also notes an exception that ran out before the scan, at the moment it ran out, so the order of the two does not matter.
 - New exposed and new known exploited findings for notices are the changes with event `opened`, `reopened` or `changed` whose `After` is exposed (or KEV) and whose `Before` was not. Leave out those that are under an exception, and those of origin `feed` unless they are known exploited (decision U1). `difference.Lost` and `difference.LoginLost` are the notices "access reduced" and "login failed".
 - An access check for many machines is a scan with `Kind: core.KindAccess`. The engine runs `scan.Facts` for each target, stores `SetAccessResult` and `SetAccess`, and touches no finding. Such a scan never counts as a good scan.
@@ -1091,7 +1149,7 @@ err = tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, Error: result.Error, OS: 
 
 ### 9.1 The scanner
 
-`docs/API.md` sections 7, 9 and 11 describe the additions that the console uses. Zero values keep what the command line does, and the report format did not change.
+`docs/API.md` sections 7, 9 and 11 describe the additions that the console uses. Zero values keep what the command line does.
 
 | Addition | For |
 | --- | --- |
@@ -1101,6 +1159,8 @@ err = tx.MarkScanned(ctx, m.ID, core.ScanMark{At: now, Error: result.Error, OS: 
 | `collect.OpenOptions.SSHHostKey`, `SSHHostKeyTypes` | `HostKeys.Verify` with the machine id in a closure, and the types from `HostKeysOf`. The error of `scan.Run` is text in the report, so keep the one of `Verify` in the closure to tell `core.ErrorHostKey` from other causes |
 | `collect.OpenOptions.Dial` | `Dialer.DialContext` |
 | `scan.Options.OnStep` | The step of a machine on the page of a running scan |
+| `scan.Options.Earlier`, `scan.Result.Gone` | The findings of version data that the console has of a machine. For each that the rows no longer hit, `OnResult` gets the reason: fixed, not looked at this time, or no longer in the feed |
+| `scan.Options.OnFacts` | The facts of a machine before they are matched, for its installed packages |
 | `scan.Unread` | Which of the facts that an access check could not read a scan would ask for too, and which detections have no full answer because of one. An access check asks for every fact that the content knows, a scan only for those that matter on the machine. Without the difference, the first check after a scan would report facts as lost that nobody ever read |
 
 On a web address, a detection whose probe read a version outside the affected range comes back as a `Finding` with verdict `not_affected` and basis `remote_banner`. It resolves the finding with the reason "banner changed". A server that shows no version comes back without a `Finding`: the finding is then marked "not checked in the last scan" and stays open.
@@ -1109,7 +1169,14 @@ The engine calls `scan.Run` **once per machine** with one target. Every machine 
 
 `FetchHostKey` needs no hook: it makes a handshake with `golang.org/x/crypto/ssh` over `Dialer.DialContext`, and its host key callback keeps the key and returns an error, so that the connection ends before authentication.
 
-**Row bundles** (`docs/COVERAGE.md` section 1) are not on this branch. With them a machine has a result for tens of thousands of CVEs, and `OnResult` cannot be called for each. What the life cycle needs then: a result for every hit, a result for every CVE that has a finding on the machine already and was evaluated without a hit (the caller has to pass these ids in), and one entry in the `DetectionSet` for the bundle as a whole with the digest of the file. `ScanStamp.Content` must know the ids in bundles, or their findings are retired. `core.DetectionResult.Origin` must be `feed` for these results, with `ApprovedBy` from the batch. Without it a finding counts as one of a detection.
+**Row bundles** (`docs/COVERAGE.md` section 1): a machine is compared with tens of thousands of CVEs, and `OnResult` is not called for each. It gets a result for
+
+1. every CVE that a row hits, with the finding, its package and the row, and `Finding.Origin` with the approval of the batch and a digest of what the row says. The digest is that of the statement and not that of the file: a new bundle of the next day changes nothing on findings whose rows are the same.
+2. every CVE that `Earlier` names and that no row hits now. `rows.Data.Answer` says why: a version is installed that has the fix or lies below the flaw (`resolved`), the package could not be compared or there is no data this time ("not checked", the finding stays open), or the feed has taken the statement back (`Gone`, `retired`).
+
+A CVE without a finding and without a hit gets nothing, and the entry of the bundle in the `DetectionSet` stands for all of them. When a CVE gets a detection of its own, the detection speaks for it from then on, and the finding stays the same one (decision 12). It moves back when the detection leaves the content.
+
+A feed file that is complete and has no row for a CVE is an answer. One that is not complete (`Incomplete`), or missing, is none.
 
 ### 9.2 Formats that two packages share
 
@@ -1161,8 +1228,8 @@ Data:
 18. **A plan runs at a time, after a schedule, or by hand.** Not two of them (`core.ReportPlan`). It holds a definition or names a template, whose definition is then taken at each run.
 19. **The checked machines of a trend** had a good scan in the last `core.FreshDays` (8) days before the end of the day, so a weekly schedule with one day of delay is inside. A machine leaves the denominator from the day it is switched off or deleted. A machine that was off for a time and is on again counts as if it had been on, because only the last change is stored.
 20. **User names are ASCII** letters, digits and `. _ - @`, compared without case. Two names that look the same are then the same.
-21. **Order of urgency** (`core.Urgency`): known exploited findings that are not ruled out, then by shown verdict in the order of `core.ShownVerdicts` (exposed, exposed by version, potential and so on), then by priority. Fixes are ordered by the most urgent finding in the group, then by the number of machines.
-22. **The groups of fixes** follow the version row: kind, ecosystem, distribution, release, package. "Change a setting" is for findings without a fixed version whose detection names a mitigation. `unknown` holds findings without a row: banners and platforms without data. They are shown as a group of their own and not left out. No version row can say "needs a subscription" yet.
+21. **Order of urgency** (`core.Urgency`): known exploited findings that are not ruled out, then by shown verdict in the order of `core.ShownVerdicts` (exposed, exposed by version, potential and so on), then by priority. Fixes are ordered by three things: something in the group is known exploited, the number of exposed findings, the number of all findings.
+22. **The groups of fixes** follow the version row: kind, ecosystem, distribution, release, package. The kinds are update, setting, subscription, release, none and unknown. "Change a setting" is for findings without a fixed version whose detection names a mitigation. "Subscription" is for a fixed version that a paid service publishes, "release" for a system past the end of its support. `unknown` holds findings without a row: banners and platforms without data. They are shown as a group of their own and not left out. A flaw in several packages stands under one of them: the one without a fix before one with a subscription before one with an update, because the flaw is there until the last one is done. When two packages both need an ordinary update, it stands under the first by name until that one is installed.
 23. **When the versions of a group cannot be compared**, the group lists all of them and names no highest one.
 24. **A target policy is a list of rules** with a number of days each, and the shortest one that fits a finding counts. That covers priority, known exploited, importance and reach without a table of all combinations. Days are 24 hours. `core.SuggestedTargets` fills the form and is not stored until an admin saves it.
 25. **A policy changes no history.** Dates that follow from it are written without an event. A date of a person is an event.
@@ -1233,7 +1300,7 @@ How a scan runs:
 - **When the console itself ended a connection,** the text on the machine is its own sentence, for example the rule that refused an address. The report of the scan keeps the text of the scanner.
 - **Targets are checked once more** right before they are opened: `ssh://`, `http(s)://`, and `rootfs:` for a path that the configuration has now. A row that reached the database in another way opens nothing.
 - **One notice for each kind of event and scan,** never one for each machine. The numbers wait in `ScanTarget.New` and `ScanTarget.Alert`. A machine that stays unreachable is told of once. A finding that an exception covers is not told of.
-- **The report** is kept packed for each machine until the end and written as a stream. With 500 machines and 50,000 findings it has 88 MB. It holds the machines that were checked or failed, also after a cancel. An interrupted scan has none, because its parts were in memory. `Scans.Report` writes to an `io.Writer`.
+- **The report** is kept packed for each machine until the end and written as a stream. It is stored in the same two parts as the results (`core/result.go`), because the one of 500 machines with version data would have 3 GB: the reports of four systems of the lab with 750 findings by version have 971 KB and are stored in 46 KB. `Scans.Report` puts it together again, to the byte. It holds the machines that were checked or failed, also after a cancel. An interrupted scan has none, because its parts were in memory. `Scans.Report` writes to an `io.Writer`.
 - **A list stops after 10 seconds** (decision U14, `query` in `svc_query.go`).
 
 Measured on 25 December 2026 on the build machine, with other programs using all of its cores: 500 machines with 100 findings each, eight at a time and a scanner that takes no time. The first scan took 43 and 67 seconds in two runs, a later one that finds the same 23 and 17. The heap stayed below 30 MB while the first scan ran. `PROVASET_TIMING=1 go test ./internal/console/engine -run TestManyMachines -v` repeats it.
@@ -1255,6 +1322,7 @@ Schedules:
 
 Content:
 
+- **The list of detections** (`engine/detections.go`) has the entries of the index, those of the catalogue and every CVE of the bundles, about 75,000 with the feeds of December 2026. It is built once per content version, in memory and by the console itself. The product group, product, type and tags come from the catalogue. For a CVE that only a feed knows, the product comes from the words of the catalogue for the package, and there is no type. A page of the list with its numbers takes 72 ms at most (95th percentile), the list itself 1.2 s once and 150 MB with everything else of the content. `PROVASET_RELEASE=<directory> go test ./internal/console/engine -run TestSearchTimes -v` measures it. Without a catalogue, or with one that belongs to another index, the filters have nothing to choose from and the rest works.
 - **The first pull starts with the console.** Until the stored content was looked at, no scan starts and `ContentStatus.Loading` is true.
 - **`ContentVersions`** has every version that was in use, what it added, changed and took away, and how many findings only it opened or retired. It explains a jump in the trend.
 - **Detections are listed** with the most open findings here first and the newest id after that.
@@ -1288,10 +1356,11 @@ Reports:
 - **Flow and trend come from the event history**, replayed backwards from the state now. The start, the steps and the end always add up, also for one owner. A test compares the trend with `SpanReader.Trend`.
 - **"Fixed" means that a scan read a fixed version** (`fixed_version` and `below_introduced`). Every other end is "closed for another reason" and never counts as progress.
 - **Time to fix** is a Kaplan-Meier estimate with delayed entry: a finding that was open before the period counts from the day on which the period sees it. No number under 20 cases, and none where fewer than 5 findings are still under observation.
-- **Limits:** 200,000 findings in one report. The evidence pack writes its rows as it reads them and has no limit. PDF and HTML list at most 5,000 rows and say so. One PDF is made at a time, in at most 3 minutes. A fault in the PDF library makes a failed report and does not end the console. With 50,000 open findings the whole process stays under 700 MiB (`TestFiftyThousandFindings`).
+- **Limits:** 200,000 findings in one report. When there are more, those that are exposed by version alone, not known exploited and under no exception are counted per machine and update and not read one by one (`VersionSums`). Every number about the present has them, and the lists of updates and machines too. The lists of findings and everything about the past do not, and the report says so with their number. Only when the others alone are more than the limit is a report refused. The evidence pack writes its rows as it reads them and has no limit. PDF and HTML list at most 5,000 rows and say so. One PDF is made at a time, in at most 3 minutes. A fault in the PDF library makes a failed report and does not end the console. With 50,000 open findings the whole process stays under 700 MiB (`TestFiftyThousandFindings`).
 - **PDF/A-2b, not tagged.** The files of all types were checked with veraPDF on 2026-12-25. folio leaves out a flag on links that the standard asks for, and `pdfout` adds it. The accessible form of a report is the HTML file.
 - **Letters that no font has** are printed as their code, `[U+0E40]`. Thai and the scripts of India are such a case in PDF.
 - **"Since the last run"** begins at the end of the last report of the plan that was made. The days of one that failed are in the next one.
+- **A machine that the version data does not cover** (`frozen.Machine.VersionGap`) counts as checked, and every answer of a report says that flaws can be missing there. The coverage report lists the systems and the reasons.
 - **A plan after a schedule** runs when the last scan of the schedule has ended after the plan ran last. A failed scan counts too: the report says which machines were not checked.
 - **`NoticeReportFailed`** is new: a monthly report that is missing must not go unnoticed. `Notice.Destinations` names the destinations of a plan. They get the message whatever they subscribed to, and only they get files.
 - **A brand and a template that are in use cannot be deleted.**
@@ -1337,17 +1406,18 @@ Discovery:
 - `examples/console/docker-compose.yml` and `docs/CONSOLE_GUIDE.md` do not exist yet. The compose file needs `healthcheck: test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--config", "/config/console.yaml"]`: the check in the image looks at the content state of `provaset run`.
 - The session cookie has the prefix `__Host-` and is `Secure`. Whether every browser accepts it over `http://localhost` was not tested. HTTPS is the default.
 - A certificate from files is read once, at start. A renewed one needs a restart.
-- Row bundles need the additions named in section 9.1 before their findings can be tracked.
-- The scanner result of a closed finding is kept in full, about 1 KB each. That is most of the size of a large database.
+- A version finding that two packages cause, each with an ordinary update, is listed under one update at a time (decision 22).
+- On Red Hat systems a package can have a row for the minor release and one for the major release. The updates are then two groups.
+- When a bundle changes, the page of the content says how many files changed, and not how many CVEs. When a feed first named a flaw and when it last changed it is not known.
+- A false alarm for a CVE of version data covers the machines on which the row says the same. Another distribution has another row and needs its own.
+- The first scan of a machine with more than 15,000 version findings holds up other writes for some seconds (section 7.2).
+- The scanner result of a closed finding of a detection is kept in full, about 1 KB each.
 - A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time. It is done in parts, and the person waits for all of them.
-- Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U8, U10, U12, U13, U15, U11 for reports, and U14. Open are:
-  - U16 to U18 need the detection format and the scanner.
-- The page of a fix has no command to copy (decision U18): it needs the installed binary packages of the machine, which no scan stores yet.
+- Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U8, U10, U12, U13, U15, U11 for reports, U14, and U18: `Fixes.Get` and `Findings.Get` have the installed binary packages, at most 60. The command itself is text of the page. U16 and U17 need the detection format.
 - Selections of reports can be kept, released and deleted. One ZIP of several reports, as the design shows it, is not made.
 - The design has things that no data stands behind yet: the export of the list of detections, the page "by platform" with the source and time of the vendor data, when and by whom a schedule was switched off, and the version of a package at the time a finding was closed (only the history has it).
 - A scan of machines behind one address, or of many machines at once, does not limit how many logins one network sees. `scan.machines_at_once` is the only limit.
-- Updates that need a subscription cannot be recognised: `core.FixSubscription` exists, and no content row says it.
-- CISA KEV dates (added, due) have no place in the data yet. They need `signals.json` in the content (docs/research/reporting.md section 10.4).
+- The CISA dates of a known exploited flaw (added, due) are in the scanner result of a version finding and in the list of detections. No policy for due dates uses them.
 
 ## 12. For the pages
 

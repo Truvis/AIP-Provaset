@@ -272,6 +272,8 @@ e2e-coverage: build dev-keys
 
 ## console-e2e: the web console with real machines, without a browser (needs Docker and the image ssh-vuln of the lab)
 # CONSOLE_E2E_ARGS="-race" builds the binary with the race detector.
+# CONSOLE_E2E_ARGS="-release dist/content" proves the findings of version data
+# too, with a release of "make content-release-dev" that has bundles.
 console-e2e:
 	$(GO) run ./lab/console_e2e $(CONSOLE_E2E_ARGS)
 
