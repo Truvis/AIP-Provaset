@@ -10,6 +10,7 @@ These are imported by provaset code. `internal/deps/deps.go` blank-imports them 
 
 | Module | Version | Licence | Used for |
 | --- | --- | --- | --- |
+| github.com/carlos7ags/folio | v0.11.1 | Apache-2.0 (with a NOTICE file: "Folio, Copyright 2026 Carlos Munoz and the Folio Authors") | Setting text and writing PDF files for reports (`internal/console/report/pdfout`, behind one function) |
 | github.com/google/cel-go | v0.31.0 | Apache-2.0 (one file carries a BSD-3-Clause notice from the Go authors) | CEL expressions for exposure and mitigation logic (`internal/eval`) |
 | github.com/knqyf263/go-deb-version | v0.0.0-20241115132648-6f4aee6ccd23 | MIT | Debian version comparison (`internal/vercmp`) |
 | github.com/knqyf263/go-rpm-version | v0.0.0-20260811110310-1815e1f1b790 | MIT | RPM version comparison (`internal/vercmp`) |
@@ -17,8 +18,8 @@ These are imported by provaset code. `internal/deps/deps.go` blank-imports them 
 | github.com/knqyf263/go-rpmdb | v0.1.1 | MIT | Reading the rpm database: bdb, ndb, sqlite (`internal/collect`) |
 | github.com/glebarez/go-sqlite | v1.23.0 | BSD-3-Clause | Pure Go `database/sql` driver named `sqlite`: the database of the console (`internal/console/store`), and needed by go-rpmdb for the sqlite rpm database |
 | github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 | JSON Schema draft 2020-12 validation (`schema`) |
-| golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`) |
-| golang.org/x/text | v0.45.0 | BSD-3-Clause | Message printer for schema error text (`schema`) |
+| golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`), the format of SSH keys (`internal/console/core`), argon2id for passwords (`internal/console/auth`) |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause | Message printer for schema error text (`schema`), one form for passwords with accents (`internal/console/auth`) |
 | gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 (dual notice in LICENSE, plus NOTICE) | The configuration files of `provaset run` and `provaset console` |
 
 ## Go modules compiled in indirectly
@@ -34,6 +35,8 @@ Pulled in by the modules above. Listed because they end up in the binary.
 | google.golang.org/genproto/googleapis/api | v0.0.0-20240826202546-f6391c0de4c7 | Apache-2.0 | cel-go |
 | google.golang.org/genproto/googleapis/rpc | v0.0.0-20240826202546-f6391c0de4c7 | Apache-2.0 | cel-go |
 | google.golang.org/protobuf | v1.36.10 | BSD-3-Clause | cel-go |
+| golang.org/x/image | v0.47.0 | BSD-3-Clause | folio |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause | folio |
 | golang.org/x/sys | v0.51.0 | BSD-3-Clause | x/crypto, sqlite driver |
 | golang.org/x/xerrors | v0.0.0-20200804184101-5ec99f83aff1 | BSD-3-Clause | go-rpmdb |
 | github.com/dustin/go-humanize | v1.0.1 | MIT | sqlite driver |
@@ -46,9 +49,21 @@ Pulled in by the modules above. Listed because they end up in the binary.
 
 Nothing on either list is GPL, AGPL, LGPL, MPL or source-available, so nothing was dropped or replaced.
 
+## Fonts
+
+They are part of the program, because a PDF has to carry its fonts and an HTML report asks no server for one. `internal/console/report/fonts/README.md` says how the files were made. The text of each licence lies next to the files and in the program.
+
+| Font | Files | Licence | Used for |
+| --- | --- | --- | --- |
+| Instrument Sans | `InstrumentSans-*`, `InstrumentSansTabular-*`, `instrument-sans-*` | OFL-1.1, no reserved font name | Text of reports |
+| Spline Sans Mono | `SplineSansMono-*`, `spline-sans-mono-*` | OFL-1.1, no reserved font name | Versions, ids and paths in reports |
+| Noto Sans, Noto Sans Arabic, Noto Sans Hebrew | `NotoSans*` | OFL-1.1, no reserved font name | Greek, Cyrillic, Arabic, Hebrew and signs in PDF reports |
+| Droid Sans Fallback | `DroidSansFallback.ttf` | Apache-2.0 | Chinese, Japanese and Korean in PDF reports |
+
 ## Decisions
 
 - **cel-go is pinned to v0.31.0.** From v0.32.0 the module declares its path as `cel.dev/cel-go`, so `github.com/google/cel-go@latest` no longer resolves. v0.31.0 is the newest release that still uses the `github.com/google/cel-go` import path. Moving to `cel.dev/cel-go` later is an import path change and nothing else.
+- **folio writes the PDF files.** It is written in Go alone, so no browser and no C library is needed, it can embed fonts and write PDF/A-2b, and it is under a permissive licence. Its paragraphs, fonts and file format are used. The layout of pages, tables and charts is our own (`internal/console/report/pdfout`). The library is young: it runs behind one function with a time limit, one document at a time, and a panic in it becomes a failed report. Replacing it changes that package and nothing else.
 - **A sqlite driver was added.** go-rpmdb opens the sqlite rpm database (RHEL 9 and later, Fedora) with `sql.Open("sqlite", ...)` and ships no driver. `github.com/glebarez/go-sqlite` is the driver go-rpmdb's own tests use. It is pure Go, so the scanner still builds with `CGO_ENABLED=0`.
 - **Modules in the dependency graph that are not compiled** (test dependencies of dependencies, for example `github.com/stretchr/testify`) are not listed. They are not part of the binary or the image.
 
