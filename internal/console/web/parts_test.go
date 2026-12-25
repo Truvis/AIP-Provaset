@@ -69,7 +69,7 @@ func TestPartsAreTheDesign(t *testing.T) {
 		{"prints", []Print{{Name: "Trusted key", Sub: "approved on 3 September by j.hale, last seen on 16 December", Key: fingerprintBlocks("SHA256:yjENBxoCkDiT94gw5dKL/3XB1iX1CnRNFWlUPl6F5Ug")}}, "host-key-changed.html"},
 		{"mark", scanMark(core.ScanCompletedWithErrors, 6), "scans.html"}, {"mark", scanMark(core.ScanInterrupted, 0), "scans.html"}, {"mark", scanMark(core.ScanCancelled, 0), "scans.html"}, {"mark", scanMark(core.ScanRunning, 0), "scans.html"},
 	} {
-		design, err := os.ReadFile(filepath.Join("..", "..", "..", "design", x.design))
+		design, err := os.ReadFile(filepath.Join("..", "..", "..", "design", "first", x.design))
 		if err != nil {
 			t.Fatal(err)
 		}

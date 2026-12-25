@@ -29,7 +29,7 @@ func TestStaticIsTheDesign(t *testing.T) {
 		}
 		return data
 	}
-	design := filepath.Join("..", "..", "..", "design")
+	design := filepath.Join("..", "..", "..", "design", "first")
 	if !bytes.HasPrefix(read("static/app.css"), read(filepath.Join(design, "app.css"))) {
 		t.Error("static/app.css does not begin with design/app.css. Change the design first, and put what only the running console needs below it")
 	}

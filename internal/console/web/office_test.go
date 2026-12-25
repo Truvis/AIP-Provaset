@@ -765,7 +765,7 @@ func TestBrands(t *testing.T) {
 	send(id, map[string]string{"name": "Another", "colour": "#123456", "do": "preview"}, []byte("x")).has(t, 200, "The new logo is not in the picture above.", "Another")
 	v.get(id).has(t, 200, "Fennmark")
 	send(id, map[string]string{"name": "Fennmark", "colour": "#0a6b80"}, []byte("<svg onload=alert(1)>")).has(t, 400, "The logo must be a PNG or a JPEG picture.")
-	png, err := os.ReadFile("../../../design/sample/logo-oriel.png")
+	png, err := os.ReadFile("../../../design/first/sample/logo-oriel.png")
 	if err != nil {
 		t.Fatal(err)
 	}
