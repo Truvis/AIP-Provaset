@@ -4,6 +4,7 @@
 | --- | --- |
 | `provaset.yaml` | The reference configuration for `provaset run`, with every key explained and one target of each kind |
 | `console.yaml` | The reference configuration for `provaset console`, with every key explained. `provaset console init --dir <dir>` writes it with your paths |
+| `console/` | The web console in one container: `docker-compose.yml`, and `docker-compose.open.yml` for an address that others reach. `scripts/start-console.sh` makes what they need, `docs/CONSOLE_GUIDE.md` explains the use |
 | `host-rootfs/` | Scan the Docker host by mounting its root filesystem read-only at `/host` and using the `rootfs:` target |
 | `ssh/` | Scan live hosts over SSH with a key file and a `known_hosts` file mounted read-only |
 | `detections/PROVASET-EXAMPLE-0001.json` | The worked example from `docs/AUTHORING.md`. Synthetic, and linted in CI |
@@ -18,7 +19,7 @@ bin/provaset content pull --source dist/content --trust dist/content/keys --stat
 
 The commands below use that copy. After a release, leave the two `PROVASET_*_DIR` variables out and mount `content` in place of `dist/content`.
 
-Every compose file mounts a content directory at `/content` (`PROVASET_CONTENT_DIR`, default `content/`) and the trusted keys at `/trust` (`PROVASET_TRUST_DIR`, default `content/keys/`). The directory is read only when `content.source` is `/content`. Every compose file also sets a memory limit of 2560 MB. A scan needs far less: it is there for a target that sends hostile data.
+Every compose file for the scanner mounts a content directory at `/content` (`PROVASET_CONTENT_DIR`, default `content/`) and the trusted keys at `/trust` (`PROVASET_TRUST_DIR`, default `content/keys/`). The directory is read only when `content.source` is `/content`. Every compose file also sets a memory limit of 2560 MB. A scan needs far less: it is there for a target that sends hostile data.
 
 ## Configuration reference
 

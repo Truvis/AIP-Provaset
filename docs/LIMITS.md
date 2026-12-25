@@ -8,7 +8,7 @@ What this prototype does not do, and what must be true before anyone relies on i
 - The content set is a handful of sample detections. Coverage is whatever is in `content/detections/`, and in the bundles of version rows when the content has them (section 7.5). Nothing else is detected.
 - No accuracy figure exists for a real estate. The version rows were compared with the data of their publishers on ten hosts and agree with it (`docs/research/coverage.md` part E). The lab proves three of the seven sample detections on vulnerable, fixed and feature-off containers (tier `T1`: CVE-2024-6387, CVE-2024-47176, CVE-2021-23017). The other four are checked on fewer states (section 7.3).
 - No time-to-coverage figure exists. The pipeline has not been run against the live CVE stream, and no live model call was made while it was built.
-- The functions a first enterprise sale needs are absent: persistent asset identity, a console, distributed engines, an agent, vault integration, role-based access, single sign-on, ticketing, an API and report export beyond JSON and a text table.
+- Functions that a first enterprise sale needs are absent: distributed engines, an agent, vault integration, single sign-on and connections to ticket systems. The web console has machines, roles, an API and reports. It is new, runs as one container without a stand-in, and nobody outside of the project has used it.
 
 ## 2. Linux only
 
