@@ -4745,9 +4745,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Watch'
+                $ref: '#/components/schemas/WatchList'
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -4804,9 +4802,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Request'
+                $ref: '#/components/schemas/RequestList'
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -4937,9 +4933,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Team'
+                $ref: '#/components/schemas/TeamList'
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -5382,9 +5376,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PinnedView'
+                $ref: '#/components/schemas/PinnedViewList'
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -5715,7 +5707,7 @@ paths:
   /api/v1/intel-links/import:
     post:
       operationId: postIntelLinksImport
-      summary: Read links from CSV text with the columns target, kind, title, url, date, owner, handling, summary, review_by, external_id. Without store it says what would happen
+      summary: Read links from CSV text with the columns target, kind, title, url, date, owner, handling, summary, review_by, external_id. A target is a CVE, a technique, product:name or tag:name. Without store it says what would happen
       tags:
         - intel-links
       x-role: operator
@@ -10199,8 +10191,6 @@ components:
     OnTimeCell:
       type: object
       required:
-        - importance
-        - priority
         - open
         - late
         - month_late
@@ -10606,6 +10596,17 @@ components:
           anyOf:
             - $ref: '#/components/schemas/FindingTotal'
             - type: "null"
+    PinnedViewList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PinnedView'
+        next:
+          type: string
     PinsBody:
       type: object
       required:
@@ -11346,6 +11347,17 @@ components:
           type: string
           format: date-time
         answer:
+          type: string
+    RequestList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+        next:
           type: string
     Row:
       type: object
@@ -12853,6 +12865,17 @@ components:
             type: string
         destination:
           type: string
+    TeamList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Team'
+        next:
+          type: string
     TeamRef:
       type: object
       required:
@@ -13176,6 +13199,17 @@ components:
           type: string
         watch:
           type: boolean
+    WatchList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Watch'
+        next:
+          type: string
     Work:
       type: object
       required:

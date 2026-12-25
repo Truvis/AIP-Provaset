@@ -343,8 +343,9 @@ type GroupsBlock struct {
 
 // OnTimeCell counts findings of one importance and priority.
 type OnTimeCell struct {
-	Importance Importance  `json:"importance"`
-	Priority   model.Level `json:"priority"`
+	// Importance is that of the machine. Both are missing in a sum.
+	Importance Importance  `json:"importance,omitempty"`
+	Priority   model.Level `json:"priority,omitempty"`
 	// Open have a date and are open: Late of them past it, MonthLate for more
 	// than 30 days.
 	Open      int `json:"open"`

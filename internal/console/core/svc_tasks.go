@@ -347,6 +347,11 @@ func (s *TaskService) Plan(ctx context.Context, p Principal, in NewTasks) (TaskP
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (TaskPlan, error) {
 		out, _, err := plan(ctx, r, in)
+		now := s.now()
+		for i := range out.Tasks { // as Create would write them
+			t := &out.Tasks[i].Task
+			t.CreatedBy, t.CreatedAt, t.StateAt = p.Actor(), now, now
+		}
 		return out, err
 	})
 }

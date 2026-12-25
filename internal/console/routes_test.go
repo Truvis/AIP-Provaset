@@ -277,12 +277,14 @@ func TestEveryRoute(t *testing.T) {
 	c.page("/fixes/save-filter?kev=true")
 	c.page("/machines/save-filter?tag=web")
 
+	workAndLook(t, c, mounts["debian12"])
+
 	// Exceptions.
 	accept := c.page("/exceptions/new?finding=" + id)
 	accept.submit("/exceptions", url.Values{"until": {"2099-01-01"}}, 400, "").has("2 fields need a look: the reason and the end date")
 	soon, later := time.Now().UTC().AddDate(0, 0, 30).Format(time.DateOnly), time.Now().UTC().AddDate(0, 0, 60).Format(time.DateOnly)
 	accept.submit("/exceptions", url.Values{"kind": {"risk"}, "scope": {"one"}, "why": {"No way in from outside"}, "until": {soon}}, 303, "/findings/"+id).follow("The risk of 1 finding is accepted until", "Exposed.")
-	c.page("/", "1 exposed finding")
+	c.page("/", "1 finding is exposed on 1 of 5 machines")
 	both.Set("do", "accept")
 	c.page("/findings").submit("/findings/selection", both, 200, "").has("1 is under an exception already")
 	exception := text(c.want("/api/v1/exceptions?state=in_force"), "items.0.id")
@@ -332,7 +334,7 @@ func TestEveryRoute(t *testing.T) {
 	c.page("/machines?tag=web&sort=last_scan", "3 machines 3 checked today")
 	c.page("/machines", "5 machines 3 checked today", "Login failed Never", "Host key waits Never")
 	debian := "/machines/" + mounts["debian12"]
-	c.page(debian+"/scans", "Last 2 scans", "CVE-2024-6387 is closed and 1 more")
+	c.page(debian+"/scans", "Last 3 scans", "CVE-2024-6387 is closed and 1 more")
 	edit := c.page(debian + "/edit")
 	edit.submit(debian, url.Values{"mname": {""}}, 400, "").has("The changes were not saved", "1 to 100 visible characters")
 	edit.submit(debian, url.Values{"mname": {"web-01"}, "mtags": {"web, production"}, "importance": {"high"}, "mnote": {"in the first rack"}}, 303, debian+"/edit").follow("The changes are saved", "in the first rack")
@@ -469,7 +471,7 @@ func TestEveryRoute(t *testing.T) {
 
 	// Every route was called.
 	for name, route := range k.routes {
-		if !k.called[name] {
+		if !k.called[name] && route.Handler != nil { // web.TestEveryRouteIsBuilt lists the pages that are to come
 			t.Errorf("no test calls %s (%s)", name, route.Access)
 		}
 	}

@@ -12,6 +12,14 @@ import (
 	"provaset/internal/console/core"
 )
 
+// whole is a list that has no further page.
+func whole[T any](list []T, err error) (any, error) {
+	if list == nil {
+		list = []T{}
+	}
+	return core.List[T]{Items: list}, err
+}
+
 func (s *Server) apiStart(r *Request) (any, error) {
 	q, err := apiQuery(r, "view", "tag", "owner", "team", "group", "block")
 	if err != nil {
@@ -311,7 +319,7 @@ func (s *Server) apiReadForMe(r *Request) (any, error) {
 }
 
 func (s *Server) apiWatches(r *Request) (any, error) {
-	return s.opts.Services.Inbox.Watches(r.Context(), r.Principal)
+	return whole(s.opts.Services.Inbox.Watches(r.Context(), r.Principal))
 }
 
 // WatchBody begins to watch something, or stops with "watch": false.
@@ -334,7 +342,7 @@ func (s *Server) apiRequests(r *Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.opts.Services.Requests.List(r.Context(), r.Principal, q.Get("answered") == "true")
+	return whole(s.opts.Services.Requests.List(r.Context(), r.Principal, q.Get("answered") == "true"))
 }
 
 func (s *Server) apiAsk(r *Request) (any, error) {
@@ -392,9 +400,9 @@ func (s *Server) apiTeams(r *Request) (any, error) {
 		return nil, err
 	}
 	if q.Get("mine") == "true" {
-		return s.opts.Services.Teams.Mine(r.Context(), r.Principal)
+		return whole(s.opts.Services.Teams.Mine(r.Context(), r.Principal))
 	}
-	return s.opts.Services.Teams.List(r.Context(), r.Principal)
+	return whole(s.opts.Services.Teams.List(r.Context(), r.Principal))
 }
 
 func (s *Server) apiTeam(r *Request) (any, error) {
@@ -527,7 +535,7 @@ func (s *Server) apiSetPins(r *Request) (any, error) {
 	if err := ReadJSON(r, &in); err != nil {
 		return nil, err
 	}
-	return s.opts.Services.SavedFilters.SetPins(r.Context(), r.Principal, in.Pins)
+	return whole(s.opts.Services.SavedFilters.SetPins(r.Context(), r.Principal, in.Pins))
 }
 
 func (s *Server) apiAppearance(r *Request) (any, error) {
