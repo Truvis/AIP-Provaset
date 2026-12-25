@@ -6,7 +6,7 @@ Provaset can read a list of facts about a Windows machine and compare it with da
 
 ## 1. The first round: W1 and W5
 
-Your own work is about one hour. With the waiting it takes about half a day (our estimate). You can stop after step 5 and go on another day.
+Your own work is about one hour. With the waiting it takes about half a day (our estimate). After step 5 you send the first two files and wait for our answer, so you can go on another day.
 
 **Decide this first.** Microsoft's published terms for Windows Server 2022 say that an evaluation copy may not be used "for commercial, non-profit, or revenue-generating activities". Testing a product that will be sold is probably one. Part 5 has the source and the ways with clearer rights. It is your decision, and we have no legal advice for it.
 
@@ -38,6 +38,8 @@ Your own work is about one hour. With the waiting it takes about half a day (our
    copy C:\ProvasetTest\*.json \\vboxsvr\provaset\
    ```
 
+   In the folder `provaset` on your computer are now two files. **Look through them as part 3 says, send them where you got this page, and wait for our answer.** If the script has a mistake, it shows here, before the long part.
+
 6. **Install the updates** (1 to 2 hours of waiting). Start, Settings, Update & Security, Windows Update, "Check for updates". When the downloads are finished and there is a button "Install now", click it. Wait until **every** line is finished or says that it waits for a restart. **Do not click "Restart now".** If Windows restarts by itself: go back to the snapshot `before` and do this step again.
 7. **Record "installed"** (10 minutes). The same three lines with another name, one by one. If the window of step 4 is closed, open it again as there. Then take a snapshot, name `installed`.
 
@@ -56,7 +58,7 @@ Your own work is about one hour. With the waiting it takes about half a day (our
    copy C:\ProvasetTest\*.json \\vboxsvr\provaset\
    ```
 
-10. **Look and send** (10 minutes). In the folder `provaset` on your computer are six files. If one is missing, do the third line of step 9 again. Look through them as part 3 says, and attach them where you got this page. Keep the machine and its three snapshots until we say that the files are good. A question that comes up later then costs minutes and no second round.
+10. **Look and send** (10 minutes). In the folder `provaset` on your computer are six files. If one is missing, do the third line of step 9 again. Look through the four new ones as part 3 says, and send all six. Keep the machine and its three snapshots until we say that the files are good. A question that comes up later then costs minutes and no second round.
 
 **Something looks wrong?** Part 2. The script has never run on a real Windows, so a mistake in it is likely. That is a useful result too.
 
