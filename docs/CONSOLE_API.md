@@ -843,72 +843,71 @@ PROVASET_TIMING=1 go test ./internal/console/store -run TestPageTimes -v -timeou
 PROVASET_TIMING=/path/to/keep.db go test ...   # fills the file once and uses it again
 ```
 
-The first command fills a database of 1.4 GB in about 7 minutes, then measures 49 pages with the queries that each needs: alone, and with ten people while a scan writes one machine after the other. The ten people open pages in random order, once without a pause and once with a second to look at each page. The test says how many cores other programs used. That number decides what the result is worth.
+The first command fills a database of 1.4 GB in about 7 minutes. Then the test measures 49 pages, each with all the queries that it needs: alone, and with ten people while a scan writes one machine after the other. The ten people open pages in random order, forty times each, once without any pause and once with a second to look at each page. A page that takes 300 ms or more at the 95th percentile fails the test. The test says how many cores other programs used, and that number decides what the result is worth.
 
-Results of 25 December 2026 in milliseconds, on the build machine with 4 cores. Other agents worked on it all the time, and a quiet hour could not be had.
+Results of 25 December 2026 in milliseconds, on the build machine with 4 cores. Other programs used 0.0 cores while ten readers worked without a pause, and 2.4 cores while ten people worked with one. The database had been filled by an earlier build of the same day and brought to this schema by a script.
 
-- **Run A**: other programs used 1.5 of 4 cores during the pause measurement and 2.5 without a pause. The code was an earlier build of the same day: 4 read connections, a slower query for the trend, and no origin of a finding yet.
-- **Run B**: the code of today, on a database that an earlier build had filled and a script had converted. Other programs used 3.2 of 4 cores. "Alone" is from this run.
+| Page | Alone, 50% | Alone, 95% | Ten readers without a pause, 50% | 95% | Ten people with a pause, 50% | 95% |
+| --- | --- | --- | --- | --- | --- | --- |
+| dashboard | 29 | 33 | 94 | 122 | 68 | 103 |
+| trend of 90 days | 18 | 28 | 86 | 114 | 52 | 78 |
+| trend of 90 days, every verdict | 22 | 30 | 95 | 132 | 59 | 100 |
+| trend of 90 days, one tag | 18 | 30 | 56 | 99 | 46 | 76 |
+| fixes | 24 | 28 | 74 | 108 | 56 | 96 |
+| fixes, one tag | 11 | 13 | 65 | 88 | 22 | 60 |
+| fix, its findings and machines | 18 | 26 | 65 | 97 | 44 | 73 |
+| findings, with the numbers of the filter bar | 8 | 10 | 33 | 67 | 22 | 40 |
+| findings open, by priority | 12 | 17 | 49 | 71 | 31 | 67 |
+| findings open, by target date | 14 | 15 | 50 | 72 | 33 | 55 |
+| findings open, by first seen | 12 | 13 | 44 | 74 | 26 | 45 |
+| findings open, by last seen | 12 | 20 | 44 | 74 | 25 | 56 |
+| findings open, by detection | 2 | 3 | 21 | 37 | 6 | 18 |
+| findings open, by machine | 2 | 3 | 16 | 35 | 6 | 12 |
+| findings accepted | 5 | 5 | 34 | 52 | 14 | 33 |
+| findings overdue | 8 | 11 | 40 | 65 | 20 | 36 |
+| findings open, one owner, in progress | 11 | 13 | 51 | 73 | 28 | 52 |
+| findings open, exposed, critical, KEV | 14 | 22 | 52 | 74 | 36 | 66 |
+| findings open, one tag | 3 | 4 | 22 | 38 | 7 | 24 |
+| findings open, text | 19 | 21 | 63 | 86 | 49 | 75 |
+| findings every state, text that hits nothing | 13 | 15 | 36 | 59 | 29 | 50 |
+| findings every state, by urgency | 2 | 3 | 18 | 29 | 5 | 13 |
+| findings every state, by machine | 3 | 4 | 21 | 39 | 8 | 15 |
+| findings resolved, last first | 2 | 3 | 18 | 28 | 5 | 21 |
+| findings resolved in 90 days, by priority | 3 | 4 | 22 | 41 | 7 | 21 |
+| findings resolved, by priority | 2 | 2 | 16 | 39 | 4 | 14 |
+| findings resolved, one tag, KEV, critical | 24 | 25 | 94 | 124 | 60 | 80 |
+| findings resolved, text | 51 | 74 | 167 | 193 | 130 | 178 |
+| findings every state, one machine | 4 | 5 | 38 | 60 | 10 | 32 |
+| findings every state, one detection | 3 | 3 | 22 | 58 | 8 | 17 |
+| findings grouped by detection | 21 | 23 | 90 | 116 | 44 | 63 |
+| findings grouped by machine | 12 | 12 | 57 | 84 | 26 | 39 |
+| resolved findings grouped by detection | 20 | 21 | 81 | 108 | 44 | 72 |
+| resolved findings of one tag grouped by detection | 25 | 30 | 107 | 137 | 60 | 95 |
+| findings of every state grouped by machine | 24 | 28 | 103 | 131 | 54 | 80 |
+| numbers of every state | 6 | 8 | 21 | 35 | 16 | 33 |
+| numbers of every state, one tag | 9 | 12 | 52 | 77 | 21 | 33 |
+| changes of 30 days | 3 | 3 | 20 | 34 | 8 | 16 |
+| closed episodes of 30 days | 1 | 2 | 15 | 42 | 3 | 18 |
+| exceptions | 2 | 3 | 26 | 42 | 7 | 15 |
+| machines | 2 | 2 | 18 | 37 | 4 | 12 |
+| machines, tag and text | 2 | 2 | 20 | 38 | 6 | 17 |
+| access | 1 | 1 | 10 | 33 | 1 | 5 |
+| scans | 1 | 2 | 12 | 25 | 2 | 16 |
+| scans of one machine | 2 | 3 | 18 | 29 | 5 | 17 |
+| search box, a CVE | 7 | 11 | 25 | 50 | 17 | 33 |
+| search box, a package | 11 | 12 | 30 | 55 | 25 | 45 |
+| owners, for the filter | 6 | 7 | 44 | 72 | 18 | 35 |
+| audit log | 22 | 24 | 48 | 65 | 44 | 63 |
 
-| Page | Alone, 50% | Alone, 95% | Ten people with a pause, 95%, run A | The same, run B | Without a pause, 95%, run A |
-| --- | --- | --- | --- | --- | --- |
-| dashboard | 36 | 59 | 82 | 205 | 553 |
-| trend of 90 days | 26 | 43 | 141 | 224 | 465 |
-| trend of 90 days, every verdict | 39 | 53 | 103 | 223 | 656 |
-| trend of 90 days, one tag | 51 | 92 | 137 | 326 | 513 |
-| fixes | 31 | 44 | 85 | 193 | 449 |
-| fixes, one tag | 14 | 29 | 39 | 107 | 513 |
-| fix, its findings and machines | 16 | 28 | 47 | 111 | 369 |
-| findings, with the numbers of the filter bar | 12 | 18 | 33 | 74 | 338 |
-| findings open, by priority | 16 | 26 | 46 | 122 | 436 |
-| findings open, by target date | 19 | 26 | 51 | 116 | 421 |
-| findings open, by first seen | 16 | 24 | 54 | 126 | 342 |
-| findings open, by last seen | 15 | 26 | 40 | 140 | 349 |
-| findings open, by detection | 3 | 5 | 15 | 43 | 353 |
-| findings open, by machine | 3 | 6 | 17 | 29 | 293 |
-| findings accepted | 6 | 11 | 28 | 62 | 286 |
-| findings overdue | 17 | 28 | 36 | 122 | 336 |
-| findings open, one owner, in progress | 14 | 23 | 59 | 104 | 308 |
-| findings open, exposed, critical, KEV | 17 | 28 | 41 | 147 | 355 |
-| findings open, one tag | 4 | 6 | 20 | 35 | 328 |
-| findings open, text | 19 | 35 | 66 | 168 | 480 |
-| findings every state, text that hits nothing | 9 | 16 | 50 | 87 | 405 |
-| findings every state, by urgency | 2 | 8 | 13 | 29 | 347 |
-| findings every state, by machine | 3 | 5 | 16 | 48 | 328 |
-| findings resolved, last first | 2 | 5 | 14 | 29 | 307 |
-| findings resolved in 90 days, by priority | 83 | 146 | 212 | 463 | 658 |
-| findings resolved, by priority | 28 | 40 | 68 | 181 | 458 |
-| findings resolved, one tag, KEV, critical | 28 | 42 | 80 | 182 | 432 |
-| findings resolved, text | 67 | 80 | 191 | 383 | 508 |
-| findings every state, one machine | 6 | 12 | 16 | 48 | 464 |
-| findings every state, one detection | 3 | 4 | 18 | 34 | 288 |
-| findings grouped by detection | 40 | 47 | 114 | 311 | 473 |
-| findings grouped by machine | 33 | 46 | 90 | 291 | 393 |
-| resolved findings grouped by detection | 38 | 72 | 82 | 271 | 476 |
-| resolved findings of one tag grouped by detection | 75 | 142 | 164 | 459 | 572 |
-| findings of every state grouped by machine | 74 | 97 | 148 | 460 | 707 |
-| numbers of every state | 9 | 11 | 21 | 60 | 501 |
-| numbers of every state, one tag | 12 | 20 | 44 | 109 | 449 |
-| changes of 30 days | 3 | 4 | 13 | 43 | 391 |
-| closed episodes of 30 days | 1 | 4 | 11 | 23 | 420 |
-| exceptions | 3 | 6 | 15 | 57 | 270 |
-| machines | 2 | 4 | 10 | 37 | 377 |
-| machines, tag and text | 2 | 7 | 10 | 22 | 276 |
-| access | 1 | 1 | 5 | 12 | 397 |
-| scans | 1 | 3 | 6 | 17 | 196 |
-| scans of one machine | 2 | 4 | 12 | 22 | 251 |
-| search box, a CVE | 11 | 16 | 34 | 103 | 254 |
-| search box, a package | 40 | 62 | 116 | 264 | 529 |
-| owners, for the filter | 8 | 12 | 28 | 68 | 486 |
-| audit log | 29 | 45 | 65 | 164 | 436 |
+What to know about these numbers:
 
-What this says about CONSOLE.md section 14:
-
-- **Ten people who look at a page for a second before the next one: every page is under 300 ms** at the 95th percentile when other programs leave 2.5 cores (run A). With less than one core left, six pages take longer, the slowest 463 ms (run B).
-- **Ten readers without any pause: not reached here.** With 1.5 cores left, 41 of 49 pages were over 300 ms at the 95th percentile, the slowest at 707 ms. A page costs 18 ms of processor time on average, and ten readers without a pause use every core there is. Whether four free cores are enough was not measured. Run the test again on a quiet machine before the release.
+- **CONSOLE.md section 14 holds**: every page is under 300 ms at the 95th percentile, the slowest at 193 ms ("findings resolved, text"). That was with all four cores free. In runs of the same day with nearly the same code, in which other programs used 0.8 to 1.7 cores, one to four pages took between 300 and 370 ms. With 3 cores in use by others, nearly every page was slower than the limit. Ten readers without a pause use every core there is.
+- With a second between two pages there was no such problem in any run in which other programs left more than one core.
+- A page costs 12 ms of processor time on average. The first version of these queries cost several times as much.
 - The scan writes the result of one machine in 50 to 130 ms of processor time. It holds up no reader, and it gets slower itself when all cores are busy.
+- The driver takes a lock for every row that SQLite sorts, and readers wait for each other there. A query that sorts tens of thousands of rows is quick alone and slow in company. Let an index give the order, or count in Go (`eachNumber` in `store/spans.go`).
 
-Other work, in processor time: a new target policy for 50,000 open findings 0.9 s, a new owner for 5,000 findings 1.4 s and for 45,000 findings 13 s, deleting a machine 0.2 s, computing all spans again 45 s. With the race detector the driver, which is C translated to Go, is about 30 times slower.
+Other work, in processor time, measured before the last changes to the indexes: a new target policy for 50,000 open findings 0.9 s, a new owner for 5,000 findings 1.4 s and for 45,000 findings 13 s, deleting a machine 0.2 s, computing all spans again 45 s. With the race detector the driver, which is C translated to Go, is about 30 times slower.
 
 ## 8. The rules that need nothing but data
 
