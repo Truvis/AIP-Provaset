@@ -44,6 +44,15 @@ var (
 		"closed_since: a day or a time",
 		"closed_within: closed in the last so many days",
 		"resolution: why it was closed: " + strings.Join(strs(core.Resolutions()), ", ") + ". Repeat it for several",
+		"unit: a business unit, the part of a tag behind unit:. Repeat it for several. An empty value means machines without one",
+		"with_tag: a tag of machines, next to tag. An empty value means machines without a tag",
+		"system: the whole name of the system of a machine. Repeat it for several",
+		"product: a source package on every system. Repeat it for several",
+		"importance: low, normal or high, of the machine. Repeat it for several",
+		"due: late, week, month, later or none. Repeat it for several",
+		"opened_in: the id of the scan that opened it",
+		"closed_in: the id of the scan that closed it",
+		"task: the id of a task",
 	}
 	machineParameters = []string{
 		"q: a part of the name, the address or the note",
@@ -52,6 +61,7 @@ var (
 		"credential: the id of a key",
 		"owner: an owner. An empty value means machines without one",
 		"os: the whole name of a system. An empty value means machines of which it is not known",
+		"unit: a business unit, the part of a tag behind unit:. An empty value means machines without one",
 		"host_key: none, pending, approved, changed or rejected",
 		"enabled: true or false",
 		"importance: low, normal or high",

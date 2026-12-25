@@ -301,14 +301,17 @@ func TestRolesOfSection5(t *testing.T) {
 		if access == "always" || access == "public" || access == "setup only" || access == "code pending" {
 			continue
 		}
-		// A viewer reads. The one thing that is a viewer's own is a filter.
-		if changes && access == "viewer" && !begins(page, "/filters") {
+		// A viewer reads. What is a viewer's own: filters, views and pins, the page
+		// "For me", what they watch, the look of the pages, and a question.
+		if changes && access == "viewer" && !begins(page, "/filters", "/views", "/for-me", "/watches", "/account/appearance") && page != "/requests" && (page != "/appearance" || r.Method != patch) {
 			t.Errorf("%s changes something and needs only viewer", r.name())
 		}
 		// Only admin: credentials, users, tokens, changed host keys, mail and
 		// webhook destinations, the audit log, settings.
 		adminOnly := changes && begins(page, "/credentials") || page == "/credentials/new" || page == "/credentials/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/reports", "/settings/due-dates") ||
-			changes && begins(page, "/targets") || page == "/host-keys/{id}/approve-changed"
+			changes && begins(page, "/targets", "/teams", "/appearance/organisation") || page == "/host-keys/{id}/approve-changed" ||
+			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/appearance/colour") || changes && page == "/intel-links/settings" ||
+			r.Method == remove && page == "/comments/{id}" || page == "/comments/{id}/remove"
 		if adminOnly != (access == "admin") {
 			t.Errorf("%s needs %s", r.name(), access)
 		}
@@ -319,6 +322,11 @@ func TestRolesOfSection5(t *testing.T) {
 		if begins(page, "/review") != (access == "reviewer") {
 			t.Errorf("%s needs %s", r.name(), access)
 		}
+		// A contributor has tasks, comments and answers, and no route that starts a
+		// scan but the check of an own task. The services look at the teams.
+		if own := changes && (begins(page, "/tasks/{id}") && page != "/tasks/{id}/machines" || begins(page, "/comments") && access != "admin" || page == "/requests/{id}"); own != (access == "contributor") {
+			t.Errorf("%s needs %s", r.name(), access)
+		}
 		// Discovery, schedules and the list of keys are for operators, also
 		// for reading.
 		if begins(page, "/discovery", "/discoveries", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans") && access == "viewer" {
@@ -326,7 +334,7 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Fresh proof of identity. Taking a right away needs none: it must be
 		// quick.
-		proof := changes && page != "/settings/users/{id}/sessions" && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/host-keys/{id}/approve-changed" ||
+		proof := changes && page != "/settings/users/{id}/sessions" && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/settings/walls" || page == "/host-keys/{id}/approve-changed" ||
 			page == "/account/totp/disable" || page == "/account/totp/recovery-codes")
 		if proof != r.Proof {
 			t.Errorf("%s: a fresh proof of identity is asked for: %v", r.name(), r.Proof)
@@ -430,9 +438,20 @@ func TestBadTables(t *testing.T) {
 	}
 }
 
+// TestEveryRouteIsBuilt: a route without a handler is one of comingRoutes, the
+// pages that others build. The list gets shorter until it is empty.
 func TestEveryRouteIsBuilt(t *testing.T) {
-	if missing := newServer(t, func(o *Options) { o.override = nil }).NotBuilt(); len(missing) > 0 {
-		t.Errorf("%d routes have no handler: %s", len(missing), strings.Join(missing, ", "))
+	s := newServer(t, func(o *Options) { o.override = nil })
+	var coming []string
+	for _, r := range s.comingRoutes() {
+		if coming = append(coming, r.name()); r.Handler != nil {
+			t.Errorf("%s is built. Move it out of comingRoutes", r.name())
+		}
+	}
+	for _, name := range s.NotBuilt() {
+		if !slices.Contains(coming, name) {
+			t.Errorf("%s has no handler", name)
+		}
 	}
 }
 
@@ -447,7 +466,7 @@ func TestNotBuiltAnswersClearly(t *testing.T) {
 			return list
 		}
 	})
-	if got := f.NotBuilt(); len(got) != 1 {
+	if got := f.NotBuilt(); len(got) != 1+len(f.comingRoutes()) {
 		t.Fatalf("not built: %v", got)
 	}
 	if resp := f.do(req{path: "/api/v1/machines", session: "none"}); resp.StatusCode != 403 {

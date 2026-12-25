@@ -162,6 +162,28 @@ func init() {
 	enum([]core.Origin{core.OriginDetection, core.OriginFeed})
 	enum([]core.PrincipalKind{core.KindUser, core.KindToken, core.KindSystem})
 	enum([]core.HostKeyStatus{core.HostKeyNone, core.HostKeyWaiting, core.HostKeyApproved, core.HostKeyChanged, core.HostKeyRefused})
+	enum(core.StartViews())
+	enum(core.Catalogue())
+	enum(core.TaskStates())
+	enum([]core.TaskKind{core.TaskUpdate, core.TaskSetting})
+	enum([]core.TaskMachineState{core.MachineLeft, core.MachineProven, core.MachineAccepted, core.MachineGone})
+	enum([]core.TaskEventKind{core.TaskCreated, core.TaskMoved, core.TaskAssigned, core.TaskDated, core.TaskTicket, core.TaskGrew, core.TaskJoined, core.TaskProved, core.TaskBack, core.TaskNotFixed, core.TaskEnded})
+	enum(core.WatchKinds())
+	enum(core.InboxKinds())
+	enum([]core.RequestKind{core.RequestDate, core.RequestOwner})
+	enum(core.GroupBys())
+	enum(core.DueSpans())
+	enum(core.BoardStates())
+	enum(core.ActivityKinds())
+	enum(core.ActivityScanKinds())
+	enum(core.FilterPages())
+	enum(core.Palettes())
+	enum(core.Modes())
+	enum(core.Densities())
+	enum([]core.Near{core.NearExposed, core.NearUnknown})
+	enum(core.LinkTargets())
+	enum(core.LinkKinds())
+	enum([]core.AnswerCase{core.AnswerNoMachine, core.AnswerNotScanned, core.AnswerAttacked, core.AnswerExposed, core.AnswerByVersion, core.AnswerUndecided, core.AnswerGaps, core.AnswerClean})
 	enum([]core.DiscoveryState{core.DiscoveryQueued, core.DiscoveryRunning, core.DiscoveryCompleted, core.DiscoveryFailed, core.DiscoveryCancelled, core.DiscoveryInterrupted})
 }
 
@@ -242,7 +264,7 @@ func (s *schemas) object(t reflect.Type) any {
 				add(f.Type)
 				continue
 			}
-			if tag == "-" {
+			if tag == "-" || !f.IsExported() {
 				continue
 			}
 			if tag == "" {

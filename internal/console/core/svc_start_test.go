@@ -264,7 +264,9 @@ func TestNewsSinceTheLastVisit(t *testing.T) {
 	left := b.now()
 	b.wait(26 * time.Hour)
 	b.scanned(m, "x", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh)) // it is back
-	id := ask(b.bench, func(r core.Reader) (core.List[core.Scan], error) { return r.Scans(bg, core.ScanFilter{}, core.Page{Limit: 1}) }).Items[0].ID
+	id := ask(b.bench, func(r core.Reader) (core.List[core.Scan], error) {
+		return r.Scans(bg, core.ScanFilter{}, core.Page{Limit: 1})
+	}).Items[0].ID
 	b.wait(time.Hour)
 	for range 3 { // three pages of the same visit
 		touch()

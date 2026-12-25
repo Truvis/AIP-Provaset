@@ -163,6 +163,11 @@ paths:
           description: the whole name of a system. An empty value means machines of which it is not known
           schema:
             type: string
+        - name: unit
+          in: query
+          description: a business unit, the part of a tag behind unit:. An empty value means machines without one
+          schema:
+            type: string
         - name: host_key
           in: query
           description: none, pending, approved, changed or rejected
@@ -1123,6 +1128,66 @@ paths:
             items:
               type: string
           explode: true
+        - name: unit
+          in: query
+          description: a business unit, the part of a tag behind unit:. Repeat it for several. An empty value means machines without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: with_tag
+          in: query
+          description: a tag of machines, next to tag. An empty value means machines without a tag
+          schema:
+            type: string
+        - name: system
+          in: query
+          description: the whole name of the system of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: product
+          in: query
+          description: a source package on every system. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: importance
+          in: query
+          description: low, normal or high, of the machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: due
+          in: query
+          description: late, week, month, later or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: opened_in
+          in: query
+          description: the id of the scan that opened it
+          schema:
+            type: string
+        - name: closed_in
+          in: query
+          description: the id of the scan that closed it
+          schema:
+            type: string
+        - name: task
+          in: query
+          description: the id of a task
+          schema:
+            type: string
         - name: cursor
           in: query
           description: the value of next of the page before. Empty for the first page
@@ -1379,6 +1444,66 @@ paths:
             items:
               type: string
           explode: true
+        - name: unit
+          in: query
+          description: a business unit, the part of a tag behind unit:. Repeat it for several. An empty value means machines without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: with_tag
+          in: query
+          description: a tag of machines, next to tag. An empty value means machines without a tag
+          schema:
+            type: string
+        - name: system
+          in: query
+          description: the whole name of the system of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: product
+          in: query
+          description: a source package on every system. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: importance
+          in: query
+          description: low, normal or high, of the machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: due
+          in: query
+          description: late, week, month, later or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: opened_in
+          in: query
+          description: the id of the scan that opened it
+          schema:
+            type: string
+        - name: closed_in
+          in: query
+          description: the id of the scan that closed it
+          schema:
+            type: string
+        - name: task
+          in: query
+          description: the id of a task
+          schema:
+            type: string
         - name: sort
           in: query
           description: urgency, priority, due, first_seen, last_seen, closed, detection or machine
@@ -1646,6 +1771,66 @@ paths:
             items:
               type: string
           explode: true
+        - name: unit
+          in: query
+          description: a business unit, the part of a tag behind unit:. Repeat it for several. An empty value means machines without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: with_tag
+          in: query
+          description: a tag of machines, next to tag. An empty value means machines without a tag
+          schema:
+            type: string
+        - name: system
+          in: query
+          description: the whole name of the system of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: product
+          in: query
+          description: a source package on every system. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: importance
+          in: query
+          description: low, normal or high, of the machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: due
+          in: query
+          description: late, week, month, later or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: opened_in
+          in: query
+          description: the id of the scan that opened it
+          schema:
+            type: string
+        - name: closed_in
+          in: query
+          description: the id of the scan that closed it
+          schema:
+            type: string
+        - name: task
+          in: query
+          description: the id of a task
+          schema:
+            type: string
       responses:
         "200":
           description: Done
@@ -1872,6 +2057,66 @@ paths:
             items:
               type: string
           explode: true
+        - name: unit
+          in: query
+          description: a business unit, the part of a tag behind unit:. Repeat it for several. An empty value means machines without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: with_tag
+          in: query
+          description: a tag of machines, next to tag. An empty value means machines without a tag
+          schema:
+            type: string
+        - name: system
+          in: query
+          description: the whole name of the system of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: product
+          in: query
+          description: a source package on every system. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: importance
+          in: query
+          description: low, normal or high, of the machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: due
+          in: query
+          description: late, week, month, later or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: opened_in
+          in: query
+          description: the id of the scan that opened it
+          schema:
+            type: string
+        - name: closed_in
+          in: query
+          description: the id of the scan that closed it
+          schema:
+            type: string
+        - name: task
+          in: query
+          description: the id of a task
+          schema:
+            type: string
       responses:
         "200":
           description: Done
@@ -3301,6 +3546,2259 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/start:
+    get:
+      operationId: getStart
+      summary: 'A start page: the blocks of a view with their numbers. The same block has the same numbers in every view'
+      tags:
+        - start
+      x-role: viewer
+      parameters:
+        - name: view
+          in: query
+          description: management, programme, security, work or audit. Without it the one that the user starts with
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines, for the whole page
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner, for the whole page
+          schema:
+            type: string
+        - name: team
+          in: query
+          description: the id of a team, for the whole page
+          schema:
+            type: string
+        - name: group
+          in: query
+          description: owner, unit, system or tag, for the board and the groups
+          schema:
+            type: string
+        - name: block
+          in: query
+          description: a block by its name. Repeat it for several. Without it those of the view
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartPage'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/board:
+    get:
+      operationId: getBoard
+      summary: Every enabled machine with its worst state, in groups. Above 1,500 machines the groups have numbers only
+      tags:
+        - board
+      x-role: viewer
+      parameters:
+        - name: group
+          in: query
+          description: owner, unit, system or tag
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Board'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/findings/groups:
+    get:
+      operationId: getFindingsGroups
+      summary: Open findings in groups of one or two levels, the most urgent group first. A group whose machines were not checked is there although it is empty
+      tags:
+        - findings
+      x-role: viewer
+      parameters:
+        - name: group
+          in: query
+          description: owner, unit, tag, machine, system, product, attacks, due, scan, fix, detection
+          schema:
+            type: string
+        - name: then
+          in: query
+          description: the second level, another one of these
+          schema:
+            type: string
+        - name: open
+          in: query
+          description: the key of a group that shows what is in it. Repeat it for several, or give it empty for none. Without it all are open when there are at most 10
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: first
+          in: query
+          description: how many findings each innermost open group brings along, 0 to 10
+          schema:
+            type: string
+        - name: state
+          in: query
+          description: open, accepted, false_alarm, resolved or retired. Repeat it for several. Without it every state counts
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: verdict
+          in: query
+          description: a verdict, also exposed_by_version, which exposed leaves out. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: priority
+          in: query
+          description: critical, high, medium, low or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: tag
+          in: query
+          description: a tag of machines. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: owner
+          in: query
+          description: an owner. Repeat it for several. An empty value means findings without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: work
+          in: query
+          description: none, in_progress or reported_fixed. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: detection
+          in: query
+          description: the id of a detection, for example a CVE
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: fix_kind
+          in: query
+          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: exception
+          in: query
+          description: accepted_risk or false_alarm. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: platform
+          in: query
+          description: the release that the update is for, such as debian 12. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: origin
+          in: query
+          description: detection, or feed for what only the version data has
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the detection id, the title, the package or the machine name
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, known to be exploited
+          schema:
+            type: string
+        - name: reviewed
+          in: query
+          description: true or false, whether a person has read the detection
+          schema:
+            type: string
+        - name: internet
+          in: query
+          description: yes, no or unknown, whether the machine can be reached from the internet
+          schema:
+            type: string
+        - name: checked
+          in: query
+          description: true or false, whether the last scan of the machine looked at it. A failed scan did not
+          schema:
+            type: string
+        - name: not_checked
+          in: query
+          description: true or false, whether the last scan could not check it
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for findings past their due date
+          schema:
+            type: string
+        - name: no_due
+          in: query
+          description: true for findings without a due date
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: due_before
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: due_met
+          in: query
+          description: true or false, for closed ones that had a due date
+          schema:
+            type: string
+        - name: seen_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: opened_within
+          in: query
+          description: opened in the last so many days
+          schema:
+            type: string
+        - name: opened_before
+          in: query
+          description: open for more than so many days
+          schema:
+            type: string
+        - name: closed_since
+          in: query
+          description: a day or a time
+          schema:
+            type: string
+        - name: closed_within
+          in: query
+          description: closed in the last so many days
+          schema:
+            type: string
+        - name: resolution
+          in: query
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: unit
+          in: query
+          description: a business unit, the part of a tag behind unit:. Repeat it for several. An empty value means machines without one
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: with_tag
+          in: query
+          description: a tag of machines, next to tag. An empty value means machines without a tag
+          schema:
+            type: string
+        - name: system
+          in: query
+          description: the whole name of the system of a machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: product
+          in: query
+          description: a source package on every system. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: importance
+          in: query
+          description: low, normal or high, of the machine. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: due
+          in: query
+          description: late, week, month, later or none. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: opened_in
+          in: query
+          description: the id of the scan that opened it
+          schema:
+            type: string
+        - name: closed_in
+          in: query
+          description: the id of the scan that closed it
+          schema:
+            type: string
+        - name: task
+          in: query
+          description: the id of a task
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupedFindings'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/tasks:
+    get:
+      operationId: getTasks
+      summary: List tasks
+      tags:
+        - tasks
+      x-role: viewer
+      parameters:
+        - name: state
+          in: query
+          description: todo, in_progress, waiting, done, accepted, gone or cancelled. Repeat it for several. Tasks that ended are there for 14 days
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: who
+          in: query
+          description: mine, team for those of the own teams, or nobody
+          schema:
+            type: string
+        - name: user
+          in: query
+          description: the id of a person
+          schema:
+            type: string
+        - name: team
+          in: query
+          description: the id of a team
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, whether attackers use a flaw that it ends
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for tasks past their date
+          schema:
+            type: string
+        - name: not_fixed
+          in: query
+          description: true for tasks that a scan has sent back
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: machine
+          in: query
+          description: the id of a machine. Only what is still to do there
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the title, the package or the assignee
+          schema:
+            type: string
+        - name: ended_within
+          in: query
+          description: how many days back ended tasks are listed
+          schema:
+            type: string
+        - name: sort
+          in: query
+          description: urgency, due, created or title
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postTasks
+      summary: Make a task for each update that ends one of the findings, or one for each update and owner. What an open task has already is left out
+      tags:
+        - tasks
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTasksBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TasksMade'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/tasks/plan:
+    post:
+      operationId: postTasksPlan
+      summary: What making tasks would do. Nothing is stored
+      tags:
+        - tasks
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTasksBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPlan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/tasks/board:
+    get:
+      operationId: getTasksBoard
+      summary: The four columns with their first 50 tasks. Only a scan puts one into the last column
+      tags:
+        - tasks
+      x-role: viewer
+      parameters:
+        - name: state
+          in: query
+          description: todo, in_progress, waiting, done, accepted, gone or cancelled. Repeat it for several. Tasks that ended are there for 14 days
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: who
+          in: query
+          description: mine, team for those of the own teams, or nobody
+          schema:
+            type: string
+        - name: user
+          in: query
+          description: the id of a person
+          schema:
+            type: string
+        - name: team
+          in: query
+          description: the id of a team
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, whether attackers use a flaw that it ends
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for tasks past their date
+          schema:
+            type: string
+        - name: not_fixed
+          in: query
+          description: true for tasks that a scan has sent back
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: machine
+          in: query
+          description: the id of a machine. Only what is still to do there
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the title, the package or the assignee
+          schema:
+            type: string
+        - name: ended_within
+          in: query
+          description: how many days back ended tasks are listed
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskBoard'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/tasks/calendar:
+    get:
+      operationId: getTasksCalendar
+      summary: The dates of open tasks as an iCalendar file, or one window for all of them
+      tags:
+        - tasks
+      x-role: viewer
+      parameters:
+        - name: task
+          in: query
+          description: the id of one task
+          schema:
+            type: string
+        - name: from
+          in: query
+          description: the start of a window, a time
+          schema:
+            type: string
+        - name: minutes
+          in: query
+          description: the length of the window
+          schema:
+            type: string
+        - name: state
+          in: query
+          description: todo, in_progress, waiting, done, accepted, gone or cancelled. Repeat it for several. Tasks that ended are there for 14 days
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: who
+          in: query
+          description: mine, team for those of the own teams, or nobody
+          schema:
+            type: string
+        - name: user
+          in: query
+          description: the id of a person
+          schema:
+            type: string
+        - name: team
+          in: query
+          description: the id of a team
+          schema:
+            type: string
+        - name: kev
+          in: query
+          description: true or false, whether attackers use a flaw that it ends
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          description: true for tasks past their date
+          schema:
+            type: string
+        - name: not_fixed
+          in: query
+          description: true for tasks that a scan has sent back
+          schema:
+            type: string
+        - name: due_within
+          in: query
+          description: due in less than so many days, or late
+          schema:
+            type: string
+        - name: machine
+          in: query
+          description: the id of a machine. Only what is still to do there
+          schema:
+            type: string
+        - name: fix
+          in: query
+          description: the key of a group of /fixes
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the title, the package or the assignee
+          schema:
+            type: string
+        - name: ended_within
+          in: query
+          description: how many days back ended tasks are listed
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            text/calendar:
+              schema:
+                type: string
+                contentMediaType: text/calendar
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/tasks/{id}:
+    get:
+      operationId: getTasksId
+      summary: One task with its machines
+      tags:
+        - tasks
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchTasksId
+      summary: Move, take, give away, date or cancel a task. Nobody can set it to done
+      tags:
+        - tasks
+      x-role: contributor
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/tasks/{id}/history:
+    get:
+      operationId: getTasksIdHistory
+      summary: What happened to a task, the last change first
+      tags:
+        - tasks
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEventList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/tasks/{id}/machines:
+    post:
+      operationId: postTasksIdMachines
+      summary: Take in machines that need the same update
+      tags:
+        - tasks
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MachineIDsBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/tasks/{id}/check:
+    post:
+      operationId: postTasksIdCheck
+      summary: Scan the machines of a task that nothing has proven yet. A contributor can check those of the own teams only
+      tags:
+        - tasks
+      x-role: contributor
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/comments:
+    get:
+      operationId: getComments
+      summary: The comments on something, the oldest first
+      tags:
+        - comments
+      x-role: viewer
+      parameters:
+        - name: "on"
+          in: query
+          description: finding, task, exception or machine
+          schema:
+            type: string
+        - name: id
+          in: query
+          description: the id of it
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postComments
+      summary: Write a comment. @name tells a person or a team
+      tags:
+        - comments
+      x-role: contributor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentResult'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/comments/{id}:
+    patch:
+      operationId: patchCommentsId
+      summary: Correct an own comment, for ten minutes
+      tags:
+        - comments
+      x-role: contributor
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TextBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentResult'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteCommentsId
+      summary: Take the text of a comment out for good. A mark stays
+      tags:
+        - comments
+      x-role: admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/for-me:
+    get:
+      operationId: getForMe
+      summary: Tasks, questions and news of the user
+      tags:
+        - for-me
+      x-role: viewer
+      parameters:
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForMe'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/for-me/count:
+    get:
+      operationId: getForMeCount
+      summary: The number for the header, for polling
+      tags:
+        - for-me
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForMeCount'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/for-me/read:
+    post:
+      operationId: postForMeRead
+      summary: Mark news as read. No ids means all
+      tags:
+        - for-me
+      x-role: viewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IDsBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/watches:
+    get:
+      operationId: getWatches
+      summary: What the user watches
+      tags:
+        - watches
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Watch'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postWatches
+      summary: Begin or stop to watch a finding, a task, a machine, a CVE or a saved view
+      tags:
+        - watches
+      x-role: viewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WatchBody'
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/requests:
+    get:
+      operationId: getRequests
+      summary: Open questions about a date or an owner
+      tags:
+        - requests
+      x-role: viewer
+      parameters:
+        - name: answered
+          in: query
+          description: true for those answered in the last 30 days too
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Request'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postRequests
+      summary: Ask a team for a date, or the operators for an owner. It changes no finding, and the same question can be asked once a day
+      tags:
+        - requests
+      x-role: viewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRequest'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/requests/{id}:
+    patch:
+      operationId: patchRequestsId
+      summary: Answer a question
+      tags:
+        - requests
+      x-role: contributor
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/owners:
+    post:
+      operationId: postOwners
+      summary: Give machines without an owner to somebody. Machines of the filter that have one keep it
+      tags:
+        - owners
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerNamed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/teams:
+    get:
+      operationId: getTeams
+      summary: List teams
+      tags:
+        - teams
+      x-role: viewer
+      parameters:
+        - name: mine
+          in: query
+          description: true for the own ones
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Team'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postTeams
+      summary: Add a team
+      tags:
+        - teams
+      x-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamInput'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/teams/{id}:
+    get:
+      operationId: getTeamsId
+      summary: One team
+      tags:
+        - teams
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchTeamsId
+      summary: Replace name, members, owners, tags and destination of a team
+      tags:
+        - teams
+      x-role: admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamInput'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteTeamsId
+      summary: Delete a team. Its tasks stay and have nobody then
+      tags:
+        - teams
+      x-role: admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/assignees:
+    get:
+      operationId: getAssignees
+      summary: The people and teams that work can be given to
+      tags:
+        - assignees
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignable'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/activity:
+    get:
+      operationId: getActivity
+      summary: What happened, as events that a person would tell. A scan that opens 1,200 findings is one entry
+      tags:
+        - activity
+      x-role: viewer
+      parameters:
+        - name: kind
+          in: query
+          description: scan, finding, access, person, attackers, content, report, discovery, sign_in. Repeat it for several. sign_in is for admin and auditor, discovery for operator
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: scan_kind
+          in: query
+          description: ssh, web, offline or access. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: problems
+          in: query
+          description: true for what somebody should look at
+          schema:
+            type: string
+        - name: mine
+          in: query
+          description: 'true for what concerns the user: done by them, about what they watch, or on a machine of their teams'
+          schema:
+            type: string
+        - name: who
+          in: query
+          description: the id of a person
+          schema:
+            type: string
+        - name: machine
+          in: query
+          description: the id of a machine
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines
+          schema:
+            type: string
+        - name: days
+          in: query
+          description: the length of the period, 1 to 92. The usual one is 14
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: the end of the period, a day or a time. Without it now
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityPage'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/activity/export:
+    get:
+      operationId: getActivityExport
+      summary: The same as a file
+      tags:
+        - activity
+      x-role: viewer
+      parameters:
+        - name: format
+          in: query
+          description: csv, xlsx or json
+          schema:
+            type: string
+        - name: kind
+          in: query
+          description: scan, finding, access, person, attackers, content, report, discovery, sign_in. Repeat it for several. sign_in is for admin and auditor, discovery for operator
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: scan_kind
+          in: query
+          description: ssh, web, offline or access. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: problems
+          in: query
+          description: true for what somebody should look at
+          schema:
+            type: string
+        - name: mine
+          in: query
+          description: 'true for what concerns the user: done by them, about what they watch, or on a machine of their teams'
+          schema:
+            type: string
+        - name: who
+          in: query
+          description: the id of a person
+          schema:
+            type: string
+        - name: machine
+          in: query
+          description: the id of a machine
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines
+          schema:
+            type: string
+        - name: days
+          in: query
+          description: the length of the period, 1 to 92. The usual one is 14
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: the end of the period, a day or a time. Without it now
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            text/csv:
+              schema:
+                type: string
+                contentMediaType: text/csv
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/views:
+    get:
+      operationId: getViews
+      summary: The standard views, the saved ones and the pins of the user
+      tags:
+        - views
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewsAnswer'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postViews
+      summary: Save a view, or change an own one. Sharing needs operator
+      tags:
+        - views
+      x-role: viewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ViewBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedFilter'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/views/{id}:
+    delete:
+      operationId: deleteViewsId
+      summary: Delete an own view
+      tags:
+        - views
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/views/pins:
+    post:
+      operationId: postViewsPins
+      summary: Replace the pinned views, at most 8
+      tags:
+        - views
+      x-role: viewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinsBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PinnedView'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/appearance:
+    get:
+      operationId: getAppearance
+      summary: How pages look for the user
+      tags:
+        - appearance
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppearanceState'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchAppearance
+      summary: Change it. An empty text goes back to what the organisation has
+      tags:
+        - appearance
+      x-role: viewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppearanceChange'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppearanceState'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/appearance/organisation:
+    get:
+      operationId: getAppearanceOrganisation
+      summary: The appearance that an admin has set for everybody
+      tags:
+        - appearance
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationAppearance'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postAppearanceOrganisation
+      summary: Set it
+      tags:
+        - appearance
+      x-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganisationBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationAppearance'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/appearance/colour:
+    get:
+      operationId: getAppearanceColour
+      summary: What a colour would do. Nothing is stored
+      tags:
+        - appearance
+      x-role: admin
+      parameters:
+        - name: colour
+          in: query
+          description: six digits such as A3161C
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ColourCheck'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/intel-links:
+    get:
+      operationId: getIntelLinks
+      summary: Links to reports of the organisation, the newest first
+      tags:
+        - intel-links
+      x-role: viewer
+      parameters:
+        - name: target_kind
+          in: query
+          description: cve, product, technique or tag
+          schema:
+            type: string
+        - name: target
+          in: query
+          description: a CVE, a package, a technique or a tag
+          schema:
+            type: string
+        - name: kind
+          in: query
+          description: report, ticket, hunt, playbook or advisory
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the title, the target or the owner
+          schema:
+            type: string
+        - name: old
+          in: query
+          description: true for links whose day for a review has passed
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnReportList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postIntelLinks
+      summary: Add or change up to 1,000 links, all or none. A known external_id for the same target changes that link. TLP:RED is refused
+      tags:
+        - intel-links
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinksBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinksAnswer'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/intel-links/for:
+    get:
+      operationId: getIntelLinksFor
+      summary: The links that belong to a flaw, a product or a tag, each with the reason
+      tags:
+        - intel-links
+      x-role: viewer
+      parameters:
+        - name: cve
+          in: query
+          description: a CVE. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: product
+          in: query
+          description: a package. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: tag
+          in: query
+          description: a tag of machines. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkedReports'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/intel-links/delete:
+    post:
+      operationId: postIntelLinksDelete
+      summary: Delete links
+      tags:
+        - intel-links
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IDsBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/intel-links/import:
+    post:
+      operationId: postIntelLinksImport
+      summary: Read links from CSV text with the columns target, kind, title, url, date, owner, handling, summary, review_by, external_id. Without store it says what would happen
+      tags:
+        - intel-links
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportLinksBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportLinksAnswer'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/intel-links/settings:
+    get:
+      operationId: getIntelLinksSettings
+      summary: The usual handling label and the name of the team
+      tags:
+        - intel-links
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnReportSettings'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postIntelLinksSettings
+      summary: Set them
+      tags:
+        - intel-links
+      x-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnReportSettings'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnReportSettings'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
 components:
   securitySchemes:
     token:
@@ -3515,6 +6013,148 @@ components:
         read_until:
           type: string
           format: date-time
+    ActivityActor:
+      type: object
+      required:
+        - by
+        - "n"
+      properties:
+        by:
+          $ref: '#/components/schemas/Actor'
+        "n":
+          type: integer
+    ActivityBlock:
+      type: object
+      required:
+        - entries
+        - total
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityEntry'
+        total:
+          type: integer
+    ActivityDay:
+      type: object
+      required:
+        - day
+        - kinds
+      properties:
+        day:
+          type: string
+        kinds:
+          type: object
+          additionalProperties:
+            type: integer
+    ActivityEntry:
+      type: object
+      required:
+        - id
+        - at
+        - kind
+        - title
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum:
+            - scan
+            - finding
+            - access
+            - person
+            - attackers
+            - content
+            - report
+            - discovery
+            - sign_in
+        title:
+          type: string
+        detail:
+          type: string
+        path:
+          type: string
+        by:
+          $ref: '#/components/schemas/Actor'
+        problem:
+          type: boolean
+        scan_id:
+          type: string
+        scan_kind:
+          type: string
+          enum:
+            - ssh
+            - web
+            - offline
+            - access
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        machine_count:
+          type: integer
+        opened:
+          type: integer
+        closed:
+          type: integer
+        exposed:
+          type: integer
+        not_checked:
+          type: integer
+        "n":
+          type: integer
+    ActivityPage:
+      type: object
+      required:
+        - items
+        - from
+        - to
+        - total
+        - kinds
+        - scan_kinds
+        - problems
+        - mine
+        - people
+        - days
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityEntry'
+        next:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        total:
+          type: integer
+        kinds:
+          type: object
+          additionalProperties:
+            type: integer
+        scan_kinds:
+          type: object
+          additionalProperties:
+            type: integer
+        problems:
+          type: integer
+        mine:
+          type: integer
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityActor'
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityDay'
     Actor:
       type: object
       required:
@@ -3555,6 +6195,167 @@ components:
           type: string
         subscription:
           type: string
+    AnswerBlock:
+      type: object
+      required:
+        - case
+        - used_flaws
+        - used_machines
+        - used_proven
+        - used_version
+        - used_undecided
+        - machines
+        - not_checked
+        - uncovered
+        - content_stale
+      properties:
+        case:
+          type: string
+          enum:
+            - no_machine
+            - not_scanned
+            - attacked
+            - exposed
+            - by_version
+            - undecided
+            - gaps
+            - clean
+        used_flaws:
+          type: integer
+        used_machines:
+          type: integer
+        used_proven:
+          type: integer
+        used_version:
+          type: integer
+        used_undecided:
+          type: integer
+        machines:
+          type: integer
+        not_checked:
+          type: integer
+        uncovered:
+          type: integer
+        content_stale:
+          type: boolean
+    AnswerBody:
+      type: object
+      properties:
+        date:
+          type: string
+        text:
+          type: string
+    Appearance:
+      type: object
+      properties:
+        palette:
+          type: string
+          enum:
+            - harbour
+            - cobalt
+            - spruce
+            - mulberry
+            - kiln
+            - graphite
+            - contrast
+            - org
+        mode:
+          type: string
+          enum:
+            - system
+            - light
+            - dark
+        density:
+          type: string
+          enum:
+            - comfortable
+            - compact
+        patterns:
+          type: boolean
+        start:
+          type: string
+          enum:
+            - management
+            - programme
+            - security
+            - work
+            - audit
+    AppearanceChange:
+      type: object
+      properties:
+        palette:
+          anyOf:
+            - type: string
+              enum:
+                - harbour
+                - cobalt
+                - spruce
+                - mulberry
+                - kiln
+                - graphite
+                - contrast
+                - org
+            - type: "null"
+        mode:
+          anyOf:
+            - type: string
+              enum:
+                - system
+                - light
+                - dark
+            - type: "null"
+        density:
+          anyOf:
+            - type: string
+              enum:
+                - comfortable
+                - compact
+            - type: "null"
+        patterns:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        start:
+          anyOf:
+            - type: string
+              enum:
+                - management
+                - programme
+                - security
+                - work
+                - audit
+            - type: "null"
+    AppearanceState:
+      type: object
+      required:
+        - shown
+        - own
+        - usual
+        - palettes
+      properties:
+        shown:
+          $ref: '#/components/schemas/Appearance'
+        own:
+          $ref: '#/components/schemas/Appearance'
+        usual:
+          $ref: '#/components/schemas/Appearance'
+        palettes:
+          type: array
+          items:
+            type: string
+            enum:
+              - harbour
+              - cobalt
+              - spruce
+              - mulberry
+              - kiln
+              - graphite
+              - contrast
+              - org
+        name:
+          type: string
+        stylesheet:
+          type: string
     ApplicabilityRows:
       type: object
       required:
@@ -3564,6 +6365,328 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Row'
+    Assignable:
+      type: object
+      required:
+        - people
+        - teams
+      properties:
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonRef'
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRef'
+    Assignee:
+      type: object
+      properties:
+        user:
+          anyOf:
+            - $ref: '#/components/schemas/PersonRef'
+            - type: "null"
+        team:
+          anyOf:
+            - $ref: '#/components/schemas/TeamRef'
+            - type: "null"
+    AssigneeInput:
+      type: object
+      properties:
+        user_id:
+          type: string
+        team_id:
+          type: string
+    AttackedFlaw:
+      type: object
+      required:
+        - detection_id
+        - title
+        - machines
+        - exposed
+        - by_version
+        - undecided
+        - owners
+        - no_owner
+        - reports
+      properties:
+        detection_id:
+          type: string
+        title:
+          type: string
+        package:
+          type: string
+        machines:
+          type: integer
+        exposed:
+          type: integer
+        by_version:
+          type: integer
+        undecided:
+          type: integer
+        owners:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerCount'
+        no_owner:
+          type: integer
+        since:
+          type: string
+        ransomware:
+          type: boolean
+        due_at:
+          type: string
+          format: date-time
+        fix:
+          type: string
+        task:
+          anyOf:
+            - $ref: '#/components/schemas/TaskRef'
+            - type: "null"
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/Linked'
+    AttacksBlock:
+      type: object
+      required:
+        - flaws
+        - total
+        - findings
+        - machines
+        - unassigned
+      properties:
+        flaws:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackedFlaw'
+        total:
+          type: integer
+        findings:
+          type: integer
+        machines:
+          type: integer
+        unassigned:
+          type: integer
+    BlindBlock:
+      type: object
+      required:
+        - total
+        - groups
+        - machines
+      properties:
+        total:
+          type: integer
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueGroup'
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineIssue'
+    Block:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          enum:
+            - answer
+            - figures
+            - attacks
+            - groups
+            - on_time
+            - trend
+            - decisions
+            - reports
+            - tasks
+            - movement
+            - blind
+            - read_less
+            - board
+            - news
+            - ask
+            - install
+            - activity
+            - content
+            - closed
+            - coverage
+        more:
+          type: string
+        answer:
+          anyOf:
+            - $ref: '#/components/schemas/AnswerBlock'
+            - type: "null"
+        figures:
+          anyOf:
+            - $ref: '#/components/schemas/FiguresBlock'
+            - type: "null"
+        attacks:
+          anyOf:
+            - $ref: '#/components/schemas/AttacksBlock'
+            - type: "null"
+        install:
+          anyOf:
+            - $ref: '#/components/schemas/InstallBlock'
+            - type: "null"
+        blind:
+          anyOf:
+            - $ref: '#/components/schemas/BlindBlock'
+            - type: "null"
+        read_less:
+          anyOf:
+            - $ref: '#/components/schemas/ReadLessBlock'
+            - type: "null"
+        trend:
+          anyOf:
+            - $ref: '#/components/schemas/TrendBlock'
+            - type: "null"
+        movement:
+          anyOf:
+            - $ref: '#/components/schemas/Movement'
+            - type: "null"
+        groups:
+          anyOf:
+            - $ref: '#/components/schemas/GroupsBlock'
+            - type: "null"
+        on_time:
+          anyOf:
+            - $ref: '#/components/schemas/OnTimeBlock'
+            - type: "null"
+        decisions:
+          anyOf:
+            - $ref: '#/components/schemas/DecisionsBlock'
+            - type: "null"
+        tasks:
+          anyOf:
+            - $ref: '#/components/schemas/TasksBlock'
+            - type: "null"
+        activity:
+          anyOf:
+            - $ref: '#/components/schemas/ActivityBlock'
+            - type: "null"
+        news:
+          anyOf:
+            - $ref: '#/components/schemas/NewsBlock'
+            - type: "null"
+        content:
+          anyOf:
+            - $ref: '#/components/schemas/ContentBlock'
+            - type: "null"
+        coverage:
+          anyOf:
+            - $ref: '#/components/schemas/CoverageBlock'
+            - type: "null"
+        board:
+          anyOf:
+            - $ref: '#/components/schemas/Board'
+            - type: "null"
+        reports:
+          anyOf:
+            - $ref: '#/components/schemas/ReportsBlock'
+            - type: "null"
+        closed:
+          anyOf:
+            - $ref: '#/components/schemas/ClosedBlock'
+            - type: "null"
+    Board:
+      type: object
+      required:
+        - by
+        - groups
+        - counts
+        - machines
+        - bars
+      properties:
+        by:
+          type: string
+          enum:
+            - owner
+            - unit
+            - tag
+            - machine
+            - system
+            - product
+            - attacks
+            - due
+            - scan
+            - fix
+            - detection
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardGroup'
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        machines:
+          type: integer
+        bars:
+          type: boolean
+    BoardGroup:
+      type: object
+      required:
+        - key
+        - query
+        - finding_query
+        - machines
+        - counts
+        - exposed
+        - used
+        - not_checked
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        query:
+          type: string
+        finding_query:
+          type: string
+        machines:
+          type: integer
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        exposed:
+          type: integer
+        used:
+          type: integer
+        not_checked:
+          type: integer
+        marks:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardMark'
+    BoardMark:
+      type: object
+      required:
+        - id
+        - name
+        - state
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+          enum:
+            - exposed_used
+            - exposed
+            - version_used
+            - by_version
+            - undecided
+            - not_exposed
+            - uncovered
+            - nothing
+            - not_checked
+        before:
+          type: boolean
     BundleInfo:
       type: object
       required:
@@ -3709,6 +6832,135 @@ components:
       properties:
         changed:
           type: integer
+    ClosedBlock:
+      type: object
+      required:
+        - days
+        - closed
+        - first
+        - open
+        - by_version
+      properties:
+        days:
+          type: integer
+        closed:
+          type: integer
+        first:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+        open:
+          type: integer
+        by_version:
+          type: integer
+    ColourCheck:
+      type: object
+      required:
+        - colour
+        - frame
+        - darkened
+        - white_text
+        - accent
+        - accent_dark
+      properties:
+        colour:
+          type: string
+        frame:
+          type: string
+        darkened:
+          type: boolean
+        white_text:
+          type: number
+        near:
+          type: string
+          enum:
+            - exposed
+            - unknown
+        accent:
+          type: string
+        accent_dark:
+          type: string
+    Comment:
+      type: object
+      required:
+        - id
+        - "on"
+        - at
+        - by
+        - text
+        - may_edit
+        - may_remove
+      properties:
+        id:
+          type: string
+        "on":
+          $ref: '#/components/schemas/On'
+        at:
+          type: string
+          format: date-time
+        by:
+          $ref: '#/components/schemas/Actor'
+        text:
+          type: string
+        edited_at:
+          type: string
+          format: date-time
+        removed_at:
+          type: string
+          format: date-time
+        removed_by:
+          $ref: '#/components/schemas/Actor'
+        name:
+          type: string
+        may_edit:
+          type: boolean
+        may_remove:
+          type: boolean
+    CommentBody:
+      type: object
+      required:
+        - "on"
+        - id
+        - text
+      properties:
+        "on":
+          type: string
+          enum:
+            - finding
+            - task
+            - machine
+            - cve
+            - view
+        id:
+          type: string
+        text:
+          type: string
+    CommentList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Comment'
+        next:
+          type: string
+    CommentResult:
+      type: object
+      required:
+        - comment
+      properties:
+        comment:
+          $ref: '#/components/schemas/Comment'
+        told:
+          type: array
+          items:
+            type: string
+        unknown:
+          type: array
+          items:
+            type: string
     Condition:
       type: object
       required:
@@ -3727,6 +6979,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+    ContentBlock:
+      type: object
+      required:
+        - status
+        - failed_machines
+        - failed_detections
+        - false_alarms
+      properties:
+        status:
+          $ref: '#/components/schemas/ContentStatus'
+        scan_id:
+          type: string
+        failed_machines:
+          type: integer
+        failed_detections:
+          type: integer
+        false_alarms:
+          type: array
+          items:
+            $ref: '#/components/schemas/FalseAlarms'
     ContentInfo:
       type: object
       required:
@@ -3974,6 +7246,45 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SystemMachines'
+    CoverageBlock:
+      type: object
+      required:
+        - population
+        - months
+      properties:
+        population:
+          $ref: '#/components/schemas/Population'
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoverageMonth'
+    CoverageMonth:
+      type: object
+      required:
+        - month
+        - scans
+        - checked
+        - not_checked
+        - left_over
+        - gaps
+        - worst_machines
+      properties:
+        month:
+          type: string
+        scans:
+          type: integer
+        checked:
+          type: integer
+        not_checked:
+          type: integer
+        left_over:
+          type: integer
+        gaps:
+          type: integer
+        worst_day:
+          type: string
+        worst_machines:
+          type: integer
     CoveredFinding:
       type: object
       required:
@@ -4064,6 +7375,69 @@ components:
             $ref: '#/components/schemas/Credential'
         next:
           type: string
+    DataState:
+      type: object
+      required:
+        - machines
+        - not_checked
+        - read_less
+        - first
+        - content_version
+        - content_stale
+        - review
+        - reviews_waiting
+      properties:
+        machines:
+          type: integer
+        not_checked:
+          type: integer
+        read_less:
+          type: integer
+        last_scan_at:
+          type: string
+          format: date-time
+        first:
+          type: boolean
+        content_version:
+          type: integer
+        content_at:
+          type: string
+          format: date-time
+        content_stale:
+          type: boolean
+        review:
+          type: boolean
+        reviews_waiting:
+          type: integer
+    DecisionsBlock:
+      type: object
+      required:
+        - ending
+        - in_force
+        - host_keys
+        - not_set_up
+        - no_owner
+        - no_owner_findings
+        - asked
+      properties:
+        ending:
+          type: array
+          items:
+            $ref: '#/components/schemas/Exception'
+        in_force:
+          type: integer
+        host_keys:
+          type: integer
+        not_set_up:
+          type: integer
+        no_owner:
+          type: integer
+        no_owner_findings:
+          type: integer
+        asked:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
     Detection:
       type: object
       required:
@@ -4906,6 +8280,16 @@ components:
         collected_at:
           type: string
           format: date-time
+    FalseAlarms:
+      type: object
+      required:
+        - detection_id
+        - "n"
+      properties:
+        detection_id:
+          type: string
+        "n":
+          type: integer
     FeedStatus:
       type: object
       required:
@@ -4970,6 +8354,55 @@ components:
           type: string
         message:
           type: string
+    Figure:
+      type: object
+      required:
+        - now
+        - before
+        - known
+      properties:
+        now:
+          type: integer
+        before:
+          type: integer
+        before_day:
+          type: string
+        known:
+          type: boolean
+    FiguresBlock:
+      type: object
+      required:
+        - exposed
+        - exposed_machines
+        - by_version
+        - used
+        - used_machines
+        - used_proven
+        - late
+        - late_exposed
+        - not_checked
+        - machines
+      properties:
+        exposed:
+          $ref: '#/components/schemas/Figure'
+        exposed_machines:
+          type: integer
+        by_version:
+          type: integer
+        used:
+          $ref: '#/components/schemas/Figure'
+        used_machines:
+          type: integer
+        used_proven:
+          type: integer
+        late:
+          type: integer
+        late_exposed:
+          type: integer
+        not_checked:
+          $ref: '#/components/schemas/Figure'
+        machines:
+          type: integer
     FileFact:
       type: object
       required:
@@ -5365,6 +8798,16 @@ components:
           type: string
         fixed_version:
           type: string
+    FindingTotal:
+      type: object
+      required:
+        - "n"
+        - more
+      properties:
+        "n":
+          type: integer
+        more:
+          type: boolean
     FindingsBody:
       type: object
       properties:
@@ -5511,6 +8954,217 @@ components:
             $ref: '#/components/schemas/FixGroup'
         next:
           type: string
+    ForMe:
+      type: object
+      required:
+        - tasks
+        - team
+        - asked
+        - items
+        - count
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        team:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        asked:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+        items:
+          $ref: '#/components/schemas/InboxItemList'
+        count:
+          $ref: '#/components/schemas/ForMeCount'
+    ForMeCount:
+      type: object
+      required:
+        - unread
+        - tasks
+      properties:
+        unread:
+          type: integer
+        tasks:
+          type: integer
+    Group:
+      type: object
+      required:
+        - key
+        - query
+        - findings
+        - exposed
+        - by_version
+        - used
+        - late
+        - machines
+        - not_checked
+        - verdicts
+        - open
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        query:
+          type: string
+        findings:
+          type: integer
+        exposed:
+          type: integer
+        by_version:
+          type: integer
+        used:
+          type: integer
+        late:
+          type: integer
+        machines:
+          type: integer
+        not_checked:
+          type: integer
+        verdicts:
+          type: object
+          additionalProperties:
+            type: integer
+        accepted:
+          type: integer
+        false_alarms:
+          type: integer
+        machine:
+          anyOf:
+            - $ref: '#/components/schemas/MachineRef'
+            - type: "null"
+        fix:
+          anyOf:
+            - $ref: '#/components/schemas/FixGroup'
+            - type: "null"
+        scan:
+          anyOf:
+            - $ref: '#/components/schemas/Scan'
+            - type: "null"
+        title:
+          type: string
+        open:
+          type: boolean
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        more_groups:
+          type: integer
+        first:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+    GroupNumbers:
+      type: object
+      required:
+        - findings
+        - exposed
+        - by_version
+        - used
+        - late
+        - machines
+        - not_checked
+        - verdicts
+      properties:
+        findings:
+          type: integer
+        exposed:
+          type: integer
+        by_version:
+          type: integer
+        used:
+          type: integer
+        late:
+          type: integer
+        machines:
+          type: integer
+        not_checked:
+          type: integer
+        verdicts:
+          type: object
+          additionalProperties:
+            type: integer
+        accepted:
+          type: integer
+        false_alarms:
+          type: integer
+    GroupedFindings:
+      type: object
+      required:
+        - by
+        - items
+        - total
+        - all
+      properties:
+        by:
+          type: string
+          enum:
+            - owner
+            - unit
+            - tag
+            - machine
+            - system
+            - product
+            - attacks
+            - due
+            - scan
+            - fix
+            - detection
+        then:
+          type: string
+          enum:
+            - owner
+            - unit
+            - tag
+            - machine
+            - system
+            - product
+            - attacks
+            - due
+            - scan
+            - fix
+            - detection
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        next:
+          type: string
+        total:
+          type: integer
+        all:
+          $ref: '#/components/schemas/GroupNumbers'
+    GroupsBlock:
+      type: object
+      required:
+        - by
+        - groups
+        - total
+      properties:
+        by:
+          type: string
+          enum:
+            - owner
+            - unit
+            - tag
+            - machine
+            - system
+            - product
+            - attacks
+            - due
+            - scan
+            - fix
+            - detection
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        total:
+          type: integer
     HTTPDFact:
       type: object
       properties:
@@ -5537,6 +9191,188 @@ components:
           type: array
           items:
             type: string
+    ImportLinksAnswer:
+      type: object
+      required:
+        - preview
+        - stored
+      properties:
+        preview:
+          $ref: '#/components/schemas/OwnReportImport'
+        stored:
+          type: integer
+    ImportLinksBody:
+      type: object
+      required:
+        - csv
+      properties:
+        csv:
+          type: string
+        store:
+          type: boolean
+        good_only:
+          type: boolean
+    InboxItem:
+      type: object
+      required:
+        - id
+        - at
+        - kind
+        - "on"
+        - name
+        - read
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum:
+            - assigned
+            - mentioned
+            - comment
+            - not_fixed
+            - done
+            - changed
+            - asked
+            - answered
+            - cancelled
+        "on":
+          $ref: '#/components/schemas/On'
+        name:
+          type: string
+        "n":
+          type: integer
+        by:
+          $ref: '#/components/schemas/Actor'
+        text:
+          type: string
+        scan_id:
+          type: string
+        read:
+          type: boolean
+    InboxItemList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InboxItem'
+        next:
+          type: string
+    InstallBlock:
+      type: object
+      required:
+        - rows
+        - total
+        - used_total
+        - no_update
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstallRow'
+        total:
+          type: integer
+        used_total:
+          type: integer
+        no_update:
+          type: integer
+    InstallRow:
+      type: object
+      required:
+        - key
+        - kind
+        - machines
+        - findings
+        - detections
+        - exposed
+        - by_version
+        - kev
+        - priority
+        - due
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+          enum:
+            - update
+            - setting
+            - subscription
+            - release
+            - no_fix
+            - unknown
+        ecosystem:
+          type: string
+        distro:
+          type: string
+        release:
+          type: string
+        package:
+          type: string
+        fixed_version:
+          type: string
+        versions:
+          type: array
+          items:
+            type: string
+        machines:
+          type: integer
+        findings:
+          type: integer
+        detections:
+          type: integer
+        exposed:
+          type: integer
+        by_version:
+          type: integer
+        kev:
+          type: boolean
+        priority:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        due_at:
+          type: string
+          format: date-time
+        owners:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerCount'
+        machine_names:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        installed:
+          type: array
+          items:
+            type: string
+        command:
+          type: string
+        kernel:
+          type: boolean
+        due:
+          type: string
+          enum:
+            - late
+            - week
+            - month
+            - later
+            - none
+        task:
+          anyOf:
+            - $ref: '#/components/schemas/TaskRef'
+            - type: "null"
     Instance:
       type: object
       required:
@@ -5582,6 +9418,32 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UnknownFact'
+    IssueGroup:
+      type: object
+      required:
+        - trouble
+        - "n"
+        - machines
+        - owners
+      properties:
+        trouble:
+          type: string
+        "n":
+          type: integer
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        owners:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerCount'
+        last_good_from:
+          type: string
+          format: date-time
+        last_good_to:
+          type: string
+          format: date-time
     KernelFact:
       type: object
       properties:
@@ -5624,6 +9486,156 @@ components:
           anyOf:
             - type: boolean
             - type: "null"
+    LinkBody:
+      type: object
+      required:
+        - target_kind
+        - target
+        - title
+        - url
+      properties:
+        id:
+          type: string
+        target_kind:
+          type: string
+          enum:
+            - cve
+            - product
+            - technique
+            - tag
+        target:
+          type: string
+        kind:
+          type: string
+          enum:
+            - report
+            - ticket
+            - hunt
+            - playbook
+            - advisory
+        title:
+          type: string
+        url:
+          type: string
+        day:
+          type: string
+        owner:
+          type: string
+        handling:
+          anyOf:
+            - type: string
+            - type: "null"
+        summary:
+          type: string
+        review_by:
+          type: string
+        external_id:
+          type: string
+    Linked:
+      type: object
+      required:
+        - id
+        - target_kind
+        - target
+        - kind
+        - title
+        - url
+        - old
+        - created_by
+        - created_at
+        - why
+      properties:
+        id:
+          type: string
+        target_kind:
+          type: string
+          enum:
+            - cve
+            - product
+            - technique
+            - tag
+        target:
+          type: string
+        kind:
+          type: string
+          enum:
+            - report
+            - ticket
+            - hunt
+            - playbook
+            - advisory
+        title:
+          type: string
+        url:
+          type: string
+        day:
+          type: string
+          format: date-time
+        owner:
+          type: string
+        handling:
+          type: string
+        summary:
+          type: string
+        review_by:
+          type: string
+          format: date-time
+        old:
+          type: boolean
+        external_id:
+          type: string
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+        changed_by:
+          $ref: '#/components/schemas/Actor'
+        changed_at:
+          type: string
+          format: date-time
+        why:
+          type: string
+          enum:
+            - cve
+            - product
+            - technique
+            - tag
+    LinkedReports:
+      type: object
+      required:
+        - open
+        - folded
+        - from
+      properties:
+        open:
+          type: array
+          items:
+            $ref: '#/components/schemas/Linked'
+        folded:
+          type: array
+          items:
+            $ref: '#/components/schemas/Linked'
+        from:
+          type: string
+    LinksAnswer:
+      type: object
+      required:
+        - links
+      properties:
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnReport'
+    LinksBody:
+      type: object
+      required:
+        - links
+      properties:
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkBody'
     Listener:
       type: object
       required:
@@ -5780,6 +9792,43 @@ components:
           anyOf:
             - type: string
             - type: "null"
+    MachineIDsBody:
+      type: object
+      required:
+        - machine_ids
+      properties:
+        machine_ids:
+          type: array
+          items:
+            type: string
+    MachineIssue:
+      type: object
+      required:
+        - machine
+        - reason
+        - trouble
+        - step
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        reason:
+          type: string
+        trouble:
+          type: string
+        port:
+          type: integer
+        step:
+          type: string
+        owner:
+          type: string
+        os:
+          type: string
+        since:
+          type: string
+          format: date-time
+        last_good_scan_at:
+          type: string
+          format: date-time
     MachineList:
       type: object
       required:
@@ -5869,6 +9918,53 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+    Movement:
+      type: object
+      required:
+        - from
+        - to
+        - start
+        - end
+        - lines
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        start:
+          type: integer
+        end:
+          type: integer
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/MovementLine'
+    MovementLine:
+      type: object
+      required:
+        - kind
+        - "n"
+        - machine_count
+      properties:
+        kind:
+          type: string
+        "n":
+          type: integer
+        packages:
+          type: array
+          items:
+            type: string
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        machine_count:
+          type: integer
+        until:
+          type: string
+          format: date-time
+        content_version:
+          type: integer
     NewFindings:
       type: object
       required:
@@ -5930,6 +10026,77 @@ components:
             - unknown
         owner:
           type: string
+    NewRequest:
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - date
+            - owner
+        team_id:
+          type: string
+        owner:
+          type: string
+        task_id:
+          type: string
+        fix:
+          type: string
+        text:
+          type: string
+    NewTasksBody:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        filter:
+          anyOf:
+            - type: string
+            - type: "null"
+        setting:
+          type: boolean
+        split:
+          type: string
+        user_id:
+          type: string
+        team_id:
+          type: string
+        due_at:
+          type: string
+    NewsBlock:
+      type: object
+      required:
+        - since
+        - first
+        - entries
+        - total
+        - items
+        - opened
+        - closed
+      properties:
+        since:
+          type: string
+          format: date-time
+        first:
+          type: boolean
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityEntry'
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InboxItem'
+        opened:
+          type: integer
+        closed:
+          type: integer
     NginxDirective:
       type: object
       required:
@@ -5987,6 +10154,322 @@ components:
           type: string
         pretty_name:
           type: string
+    "On":
+      type: object
+      required:
+        - kind
+        - id
+      properties:
+        kind:
+          type: string
+          enum:
+            - finding
+            - task
+            - machine
+            - cve
+            - view
+        id:
+          type: string
+    OnTimeBlock:
+      type: object
+      required:
+        - "off"
+        - since
+        - cells
+        - sum
+        - exposed
+        - share
+      properties:
+        "off":
+          type: boolean
+        policy:
+          type: integer
+        since:
+          type: string
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnTimeCell'
+        sum:
+          $ref: '#/components/schemas/OnTimeCell'
+        exposed:
+          $ref: '#/components/schemas/OnTimeCell'
+        share:
+          type: integer
+    OnTimeCell:
+      type: object
+      required:
+        - importance
+        - priority
+        - open
+        - late
+        - month_late
+        - met
+        - missed
+      properties:
+        importance:
+          type: string
+          enum:
+            - high
+            - normal
+            - low
+        priority:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        open:
+          type: integer
+        late:
+          type: integer
+        month_late:
+          type: integer
+        met:
+          type: integer
+        missed:
+          type: integer
+    OrganisationAppearance:
+      type: object
+      properties:
+        name:
+          type: string
+        colour:
+          type: string
+        palette:
+          type: string
+          enum:
+            - harbour
+            - cobalt
+            - spruce
+            - mulberry
+            - kiln
+            - graphite
+            - contrast
+            - org
+        mode:
+          type: string
+          enum:
+            - system
+            - light
+            - dark
+        fixed:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+        updated_by:
+          $ref: '#/components/schemas/Actor'
+    OrganisationBody:
+      type: object
+      properties:
+        name:
+          type: string
+        colour:
+          type: string
+        palette:
+          type: string
+          enum:
+            - harbour
+            - cobalt
+            - spruce
+            - mulberry
+            - kiln
+            - graphite
+            - contrast
+            - org
+        mode:
+          type: string
+          enum:
+            - system
+            - light
+            - dark
+        fixed:
+          type: boolean
+    OwnReport:
+      type: object
+      required:
+        - id
+        - target_kind
+        - target
+        - kind
+        - title
+        - url
+        - old
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+        target_kind:
+          type: string
+          enum:
+            - cve
+            - product
+            - technique
+            - tag
+        target:
+          type: string
+        kind:
+          type: string
+          enum:
+            - report
+            - ticket
+            - hunt
+            - playbook
+            - advisory
+        title:
+          type: string
+        url:
+          type: string
+        day:
+          type: string
+          format: date-time
+        owner:
+          type: string
+        handling:
+          type: string
+        summary:
+          type: string
+        review_by:
+          type: string
+          format: date-time
+        old:
+          type: boolean
+        external_id:
+          type: string
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+        changed_by:
+          $ref: '#/components/schemas/Actor'
+        changed_at:
+          type: string
+          format: date-time
+    OwnReportImport:
+      type: object
+      required:
+        - lines
+        - good
+        - bad
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnReportLine'
+        good:
+          type: integer
+        bad:
+          type: integer
+        ignored:
+          type: array
+          items:
+            type: string
+    OwnReportInput:
+      type: object
+      required:
+        - target_kind
+        - target
+        - kind
+        - title
+        - url
+      properties:
+        id:
+          type: string
+        target_kind:
+          type: string
+          enum:
+            - cve
+            - product
+            - technique
+            - tag
+        target:
+          type: string
+        kind:
+          type: string
+          enum:
+            - report
+            - ticket
+            - hunt
+            - playbook
+            - advisory
+        title:
+          type: string
+        url:
+          type: string
+        day:
+          type: string
+          format: date-time
+        owner:
+          type: string
+        handling:
+          anyOf:
+            - type: string
+            - type: "null"
+        summary:
+          type: string
+        review_by:
+          type: string
+          format: date-time
+        external_id:
+          type: string
+    OwnReportLine:
+      type: object
+      required:
+        - line
+        - input
+        - updates
+      properties:
+        line:
+          type: integer
+        input:
+          $ref: '#/components/schemas/OwnReportInput'
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+        updates:
+          type: boolean
+    OwnReportList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnReport'
+        next:
+          type: string
+    OwnReportSettings:
+      type: object
+      required:
+        - from
+      properties:
+        from:
+          type: string
+        handling:
+          type: string
+    OwnerBody:
+      type: object
+      required:
+        - owner
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        filter:
+          anyOf:
+            - type: string
+            - type: "null"
+        owner:
+          type: string
     OwnerCount:
       type: object
       required:
@@ -5997,6 +10480,16 @@ components:
           type: string
         machines:
           type: integer
+    OwnerNamed:
+      type: object
+      required:
+        - machines
+        - owner
+      properties:
+        machines:
+          type: integer
+        owner:
+          type: string
     OwnerPart:
       type: object
       required:
@@ -6065,6 +10558,63 @@ components:
           type: integer
         sha256:
           type: string
+    PersonRef:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        display_name:
+          type: string
+    PinRef:
+      type: object
+      properties:
+        filter_id:
+          type: string
+        standard:
+          type: string
+    PinnedView:
+      type: object
+      required:
+        - name
+        - page
+        - path
+      properties:
+        filter_id:
+          type: string
+        standard:
+          type: string
+        name:
+          type: string
+        page:
+          type: string
+          enum:
+            - findings
+            - fixes
+            - machines
+            - activity
+            - scans
+            - logs
+            - tasks
+        path:
+          type: string
+        total:
+          anyOf:
+            - $ref: '#/components/schemas/FindingTotal'
+            - type: "null"
+    PinsBody:
+      type: object
+      required:
+        - pins
+      properties:
+        pins:
+          type: array
+          items:
+            $ref: '#/components/schemas/PinRef'
     PkgFact:
       type: object
       required:
@@ -6083,6 +10633,15 @@ components:
         module:
           type: string
         vendor:
+          type: string
+    PlannedTask:
+      type: object
+      required:
+        - task
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        owner:
           type: string
     PlatformCoverage:
       type: object
@@ -6120,6 +10679,28 @@ components:
         read_at:
           type: string
           format: date-time
+    Population:
+      type: object
+      required:
+        - from
+        - to
+        - start
+        - added
+        - removed
+        - end
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        start:
+          type: integer
+        added:
+          type: integer
+        removed:
+          type: integer
+        end:
+          type: integer
     Probe:
       type: object
       required:
@@ -6273,6 +10854,18 @@ components:
           type: string
         url:
           type: string
+    ReadLessBlock:
+      type: object
+      required:
+        - total
+        - machines
+      properties:
+        total:
+          type: integer
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
     Reference:
       type: object
       required:
@@ -6687,6 +11280,20 @@ components:
             $ref: '#/components/schemas/ReportTemplate'
         next:
           type: string
+    ReportsBlock:
+      type: object
+      required:
+        - ready
+      properties:
+        ready:
+          type: array
+          items:
+            $ref: '#/components/schemas/Report'
+        next_name:
+          type: string
+        next_at:
+          type: string
+          format: date-time
     ReportsMade:
       type: object
       required:
@@ -6696,6 +11303,50 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Report'
+    Request:
+      type: object
+      required:
+        - id
+        - kind
+        - by
+        - at
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - date
+            - owner
+        team:
+          anyOf:
+            - $ref: '#/components/schemas/TeamRef'
+            - type: "null"
+        owner:
+          type: string
+        task_id:
+          type: string
+        fix:
+          type: string
+        about:
+          type: string
+        text:
+          type: string
+        by:
+          $ref: '#/components/schemas/Actor'
+        at:
+          type: string
+          format: date-time
+        answered_at:
+          type: string
+          format: date-time
+        answered_by:
+          $ref: '#/components/schemas/Actor'
+        date:
+          type: string
+          format: date-time
+        answer:
+          type: string
     Row:
       type: object
       required:
@@ -6772,6 +11423,43 @@ components:
         started_at:
           type: string
           format: date-time
+    SavedFilter:
+      type: object
+      required:
+        - id
+        - name
+        - page
+        - query
+        - created_by
+        - created_at
+        - shared
+        - dashboard
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        page:
+          type: string
+          enum:
+            - findings
+            - fixes
+            - machines
+            - activity
+            - scans
+            - logs
+            - tasks
+        query:
+          type: string
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+        shared:
+          type: boolean
+        dashboard:
+          type: boolean
     Scan:
       type: object
       required:
@@ -7398,6 +12086,77 @@ components:
         fetched_at:
           type: string
           format: date-time
+    StandardView:
+      type: object
+      required:
+        - key
+        - name
+        - page
+        - query
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        page:
+          type: string
+          enum:
+            - findings
+            - fixes
+            - machines
+            - activity
+            - scans
+            - logs
+            - tasks
+        query:
+          type: string
+    StartPage:
+      type: object
+      required:
+        - view
+        - views
+        - teams
+        - state
+        - blocks
+      properties:
+        view:
+          type: string
+          enum:
+            - management
+            - programme
+            - security
+            - work
+            - audit
+        views:
+          type: array
+          items:
+            type: string
+            enum:
+              - management
+              - programme
+              - security
+              - work
+              - audit
+        tag:
+          type: string
+        owner:
+          type: string
+        team:
+          anyOf:
+            - $ref: '#/components/schemas/TeamRef'
+            - type: "null"
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRef'
+        query:
+          type: string
+        state:
+          $ref: '#/components/schemas/DataState'
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Block'
     SystemCount:
       type: object
       required:
@@ -7598,6 +12357,422 @@ components:
           $ref: '#/components/schemas/TargetPolicy'
         changed:
           type: integer
+    Task:
+      type: object
+      required:
+        - id
+        - title
+        - kind
+        - state
+        - state_at
+        - machines
+        - left
+        - proven
+        - accepted
+        - gone
+        - unreached
+        - findings
+        - exposed
+        - by_version
+        - kev
+        - comments
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        kind:
+          type: string
+          enum:
+            - update
+            - setting
+        fix:
+          type: string
+        detection_id:
+          type: string
+        package:
+          type: string
+        system:
+          type: string
+        version:
+          type: string
+        assignee:
+          $ref: '#/components/schemas/Assignee'
+        state:
+          type: string
+          enum:
+            - todo
+            - in_progress
+            - waiting
+            - done
+            - accepted
+            - gone
+            - cancelled
+        state_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        due_rule:
+          type: string
+        rule_due_at:
+          type: string
+          format: date-time
+        ticket_url:
+          type: string
+        machines:
+          type: integer
+        left:
+          type: integer
+        proven:
+          type: integer
+        accepted:
+          type: integer
+        gone:
+          type: integer
+        unreached:
+          type: integer
+        machine_names:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        findings:
+          type: integer
+        exposed:
+          type: integer
+        by_version:
+          type: integer
+        kev:
+          type: boolean
+        comments:
+          type: integer
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+        reported_at:
+          type: string
+          format: date-time
+        reported_by:
+          $ref: '#/components/schemas/Actor'
+        not_fixed_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        ended_by:
+          $ref: '#/components/schemas/Actor'
+        end_reason:
+          type: string
+        end_scan_id:
+          type: string
+    TaskBoard:
+      type: object
+      required:
+        - columns
+        - counts
+      properties:
+        columns:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskColumn'
+        counts:
+          $ref: '#/components/schemas/TaskCounts'
+    TaskBody:
+      type: object
+      properties:
+        state:
+          anyOf:
+            - type: string
+              enum:
+                - todo
+                - in_progress
+                - waiting
+                - done
+                - accepted
+                - gone
+                - cancelled
+            - type: "null"
+        take:
+          type: boolean
+        assignee:
+          anyOf:
+            - $ref: '#/components/schemas/AssigneeInput'
+            - type: "null"
+        due_at:
+          anyOf:
+            - type: string
+            - type: "null"
+        ticket_url:
+          anyOf:
+            - type: string
+            - type: "null"
+        reason:
+          type: string
+    TaskColumn:
+      type: object
+      required:
+        - state
+        - total
+        - tasks
+      properties:
+        state:
+          type: string
+          enum:
+            - todo
+            - in_progress
+            - waiting
+            - done
+            - accepted
+            - gone
+            - cancelled
+        total:
+          type: integer
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+    TaskCounts:
+      type: object
+      required:
+        - open
+        - late
+        - mine
+        - my_team
+        - nobody
+        - waiting
+        - kev
+      properties:
+        open:
+          type: integer
+        late:
+          type: integer
+        mine:
+          type: integer
+        my_team:
+          type: integer
+        nobody:
+          type: integer
+        waiting:
+          type: integer
+        kev:
+          type: integer
+    TaskDetail:
+      type: object
+      required:
+        - task
+        - rows
+        - kernel
+        - may_change
+        - watching
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskMachine'
+        command:
+          type: string
+        kernel:
+          type: boolean
+        more:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamRef'
+        may_change:
+          type: boolean
+        watching:
+          type: boolean
+    TaskEvent:
+      type: object
+      required:
+        - task_id
+        - at
+        - kind
+      properties:
+        task_id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum:
+            - created
+            - moved
+            - assigned
+            - dated
+            - ticket
+            - grew
+            - joined
+            - proved
+            - back
+            - not_fixed
+            - ended
+        by:
+          $ref: '#/components/schemas/Actor'
+        scan_id:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+        machine:
+          anyOf:
+            - $ref: '#/components/schemas/MachineRef'
+            - type: "null"
+        "n":
+          type: integer
+        reason:
+          type: string
+    TaskEventList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskEvent'
+        next:
+          type: string
+    TaskList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        next:
+          type: string
+    TaskMachine:
+      type: object
+      required:
+        - machine
+        - state
+        - findings
+        - exposed
+        - kev
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        owner:
+          type: string
+        os:
+          type: string
+        state:
+          type: string
+          enum:
+            - left
+            - proven
+            - accepted
+            - gone
+        findings:
+          type: integer
+        exposed:
+          type: integer
+        kev:
+          type: boolean
+        installed_version:
+          type: string
+        proven_at:
+          type: string
+          format: date-time
+        scan_id:
+          type: string
+        unchecked_since:
+          type: string
+          format: date-time
+        removed:
+          type: boolean
+    TaskPlan:
+      type: object
+      required:
+        - tasks
+        - in_tasks
+        - no_update
+        - closed
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlannedTask'
+        in_tasks:
+          type: integer
+        no_update:
+          type: integer
+        closed:
+          type: integer
+    TaskRef:
+      type: object
+      required:
+        - id
+        - title
+        - state
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        state:
+          type: string
+          enum:
+            - todo
+            - in_progress
+            - waiting
+            - done
+            - accepted
+            - gone
+            - cancelled
+    TasksBlock:
+      type: object
+      required:
+        - counts
+        - teams
+        - mine
+        - waiting
+        - done
+      properties:
+        counts:
+          $ref: '#/components/schemas/TaskCounts'
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamTasks'
+        mine:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        waiting:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        done:
+          type: integer
+        next_scan_at:
+          type: string
+          format: date-time
+    TasksMade:
+      type: object
+      required:
+        - tasks
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
     Taxonomy:
       type: object
       required:
@@ -7618,6 +12793,96 @@ components:
           type: array
           items:
             type: string
+    Team:
+      type: object
+      required:
+        - id
+        - name
+        - handle
+        - members
+        - owners
+        - machines
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        handle:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonRef'
+        owners:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        destination:
+          type: string
+        machines:
+          type: integer
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+    TeamInput:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        members:
+          type: array
+          items:
+            type: string
+        owners:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        destination:
+          type: string
+    TeamRef:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    TeamTasks:
+      type: object
+      required:
+        - todo
+        - in_progress
+        - waiting
+        - late
+      properties:
+        team:
+          anyOf:
+            - $ref: '#/components/schemas/TeamRef'
+            - type: "null"
+        todo:
+          type: integer
+        in_progress:
+          type: integer
+        waiting:
+          type: integer
+        late:
+          type: integer
     Test:
       type: object
       required:
@@ -7654,6 +12919,13 @@ components:
             - type: "null"
         message:
           type: string
+    TextBody:
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          type: string
     TimeOfDay:
       type: object
       required:
@@ -7673,6 +12945,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TrendPoint'
+    TrendBlock:
+      type: object
+      required:
+        - days
+        - content
+      properties:
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrendPoint'
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentVersion'
+        apart:
+          type: integer
     TrendPoint:
       type: object
       required:
@@ -7806,6 +13094,88 @@ components:
             type: string
         end_of_support:
           type: string
+    ViewBody:
+      type: object
+      required:
+        - name
+        - page
+        - query
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        page:
+          type: string
+          enum:
+            - findings
+            - fixes
+            - machines
+            - activity
+            - scans
+            - logs
+            - tasks
+        query:
+          type: string
+        shared:
+          type: boolean
+        dashboard:
+          type: boolean
+    ViewsAnswer:
+      type: object
+      required:
+        - standard
+        - saved
+        - pins
+      properties:
+        standard:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardView'
+        saved:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavedFilter'
+        pins:
+          type: array
+          items:
+            $ref: '#/components/schemas/PinnedView'
+    Watch:
+      type: object
+      required:
+        - "on"
+        - name
+        - since
+        - auto
+      properties:
+        "on":
+          $ref: '#/components/schemas/On'
+        name:
+          type: string
+        since:
+          type: string
+          format: date-time
+        auto:
+          type: boolean
+    WatchBody:
+      type: object
+      required:
+        - "on"
+        - id
+        - watch
+      properties:
+        "on":
+          type: string
+          enum:
+            - finding
+            - task
+            - machine
+            - cve
+            - view
+        id:
+          type: string
+        watch:
+          type: boolean
     Work:
       type: object
       required:
