@@ -1,0 +1,43 @@
+{
+ "data": {
+  "areas": [
+   {
+    "area": "sign_in",
+    "label": "Signing in"
+   },
+   {
+    "area": "machines",
+    "label": "Machines and host keys"
+   },
+   {
+    "area": "keys",
+    "label": "SSH keys"
+   },
+   {
+    "area": "scans",
+    "label": "Scans"
+   },
+   {
+    "area": "findings",
+    "label": "Findings and exceptions"
+   },
+   {
+    "area": "reports",
+    "label": "Reports"
+   },
+   {
+    "area": "settings",
+    "label": "Settings"
+   }
+  ],
+  "entries": [],
+  "filter": {
+   "q": [
+    "nothing-like-this"
+   ]
+  },
+  "total": 0
+ },
+ "page": "settings-audit",
+ "title": "Audit log"
+}

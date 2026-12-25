@@ -1,0 +1,31 @@
+{
+ "data": {
+  "filter": {
+   "kev": [
+    "true"
+   ],
+   "sort": [
+    "due"
+   ]
+  },
+  "form": {
+   "dashboard": false,
+   "name": "",
+   "page": "findings",
+   "query": "kev=true&sort=due",
+   "shared": false
+  },
+  "problems": {
+   "fields": {
+    "name": "A filter needs a name with at most 100 visible characters."
+   },
+   "message": "A filter needs a name with at most 100 visible characters."
+  },
+  "total": {
+   "more": false,
+   "n": 1
+  }
+ },
+ "page": "filter-save",
+ "title": "Save this filter"
+}

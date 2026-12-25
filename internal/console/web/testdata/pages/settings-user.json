@@ -1,0 +1,218 @@
+{
+ "data": {
+  "form": {
+   "display_name": "Anna Example",
+   "enabled": true,
+   "roles": [
+    "viewer"
+   ]
+  },
+  "lately": [
+   {
+    "action": "user.reset_password",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.818Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "user.end_sessions",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.733Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "which": "all"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "user.reset_codes",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.732Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "user.update",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.73Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "roles": "viewer",
+     "roles_before": "reviewer, viewer"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "auth.codes_off",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.726Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "auth.codes_on",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:23.843Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "user.create",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.768Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "roles": "reviewer, viewer"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "request.denied",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.609Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "GET /review",
+     "kind": "route"
+    },
+    "outcome": "denied"
+   },
+   {
+    "action": "content.pull",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.606Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "1",
+     "kind": "content"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "content.pull",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.555Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "1",
+     "kind": "content"
+    },
+    "outcome": "ok"
+   }
+  ],
+  "problems": {
+   "message": "Nothing was changed. Anna Example is the last admin who can sign in. Without an admin nobody could add a key or a user. Give another person the role admin first."
+  },
+  "roles": [
+   "viewer",
+   "operator",
+   "reviewer",
+   "admin"
+  ],
+  "self": true,
+  "sessions": [
+   {
+    "address": "127.0.0.1",
+    "created_at": "2026-12-25T11:05:14.716Z",
+    "current": true,
+    "expires_at": "2026-12-25T11:35:14.716Z",
+    "id": "bxtodeccoh33lguzwbakako5oi",
+    "last_seen_at": "2026-12-25T11:05:14.716Z",
+    "user_agent": "Go-http-client/2.0"
+   }
+  ],
+  "user": {
+   "created_at": "2026-12-25T11:05:14.716Z",
+   "disabled": false,
+   "display_name": "Anna Example",
+   "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+   "last_login_at": "2026-12-25T11:05:14.716Z",
+   "must_change_password": false,
+   "name": "anna",
+   "password_changed_at": "2026-12-25T11:05:14.716Z",
+   "recovery_codes_left": 0,
+   "roles": [
+    "admin"
+   ],
+   "totp_enabled": false
+  }
+ },
+ "page": "settings-user",
+ "title": "User"
+}

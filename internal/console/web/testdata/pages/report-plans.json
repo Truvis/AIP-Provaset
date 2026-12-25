@@ -1,0 +1,27 @@
+{
+ "data": {
+  "destinations": [],
+  "plans": [
+   {
+    "after_schedule_id": "3d67ik3slmwya36aaml3tizz47",
+    "attach": false,
+    "created_at": "2026-12-25T11:05:16.399Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "destinations": [],
+    "enabled": true,
+    "id": "n3n4hna34t7hy7y4deqpkddgyl",
+    "name": "After the nightly scan",
+    "only_changes": false,
+    "template_id": "3abv2bdngwgrupzmfhbfu5afw3"
+   }
+  ]
+ },
+ "notice": "The plan is deleted.",
+ "page": "report-plans",
+ "title": "Planned reports"
+}

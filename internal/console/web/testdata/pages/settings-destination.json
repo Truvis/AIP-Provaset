@@ -1,0 +1,129 @@
+{
+ "data": {
+  "deliveries": [
+   {
+    "attempts": 1,
+    "created_at": "2026-12-25T11:05:16.479Z",
+    "destination_id": "5rwtm2zi3pjuu7amh3tamctvx6",
+    "destination_name": "Chat",
+    "digest": false,
+    "id": "u6vlhbybwobeonog3unhl3zk3c",
+    "last_error": "The certificate of the server is signed by nobody whom this console trusts.",
+    "notice": {
+     "at": "2026-12-25T11:05:16.479Z",
+     "kind": "destination.test",
+     "lines": [
+      "Somebody pressed the test button of the destination Chat.",
+      "Nothing happened on any machine."
+     ],
+     "path": "/settings/notifications/5rwtm2zi3pjuu7amh3tamctvx6",
+     "subject": "Test message"
+    },
+    "state": "failed"
+   }
+  ],
+  "destination": {
+   "address": "https://127.0.0.1:36387/hook",
+   "created_at": "2026-12-25T11:05:16.477Z",
+   "created_by": {
+    "display_name": "Anna Example",
+    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "kind": "user",
+    "name": "anna"
+   },
+   "daily": [
+    "finding.exposed"
+   ],
+   "daily_at": {
+    "hour": 7,
+    "minute": 0
+   },
+   "enabled": true,
+   "events": [
+    "scan.failed",
+    "report.ready"
+   ],
+   "has_secret": true,
+   "id": "5rwtm2zi3pjuu7amh3tamctvx6",
+   "kind": "webhook",
+   "name": "Chat",
+   "zone": "UTC"
+  },
+  "events": [
+   {
+    "kind": "finding.exposed",
+    "label": "New exposed finding"
+   },
+   {
+    "kind": "finding.known_exploited",
+    "label": "New known exploited finding"
+   },
+   {
+    "kind": "scan.failed",
+    "label": "Scan failed"
+   },
+   {
+    "kind": "machine.unreachable",
+    "label": "Machine not reachable"
+   },
+   {
+    "kind": "machine.login_failed",
+    "label": "Login failed"
+   },
+   {
+    "kind": "machine.access_reduced",
+    "label": "Machine read less well than before"
+   },
+   {
+    "kind": "host_key.changed",
+    "label": "Host key changed"
+   },
+   {
+    "kind": "exception.ends_soon",
+    "label": "Exception ends soon"
+   },
+   {
+    "kind": "schedule.cut_short",
+    "label": "Schedule ended before all machines were done"
+   },
+   {
+    "kind": "content.stale",
+    "label": "Detection content is stale"
+   },
+   {
+    "kind": "report.ready",
+    "label": "Report ready"
+   },
+   {
+    "kind": "report.failed",
+    "label": "Report could not be made"
+   }
+  ],
+  "form": {
+   "daily": [
+    "finding.exposed"
+   ],
+   "daily_at": "07:00",
+   "enabled": true,
+   "events": [
+    "scan.failed",
+    "report.ready"
+   ],
+   "from": "",
+   "host": "",
+   "kind": "webhook",
+   "name": "Chat",
+   "port": 0,
+   "recipients": "",
+   "tls": "starttls",
+   "url": "https://127.0.0.1:36387/hook",
+   "username": "",
+   "zone": "UTC"
+  },
+  "on": true,
+  "problems": {}
+ },
+ "notice": "A test message is on its way. The list shows whether it arrived.",
+ "page": "settings-destination",
+ "title": "Chat"
+}

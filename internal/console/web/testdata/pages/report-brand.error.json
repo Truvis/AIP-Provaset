@@ -1,0 +1,50 @@
+{
+ "data": {
+  "brand": null,
+  "form": {
+   "accent": "yellow",
+   "contact": "",
+   "footer": "",
+   "hide_product": false,
+   "name": "Fennmark",
+   "no_logo": false,
+   "prepared_by": "",
+   "prepared_for": "",
+   "tag": ""
+  },
+  "problems": {
+   "fields": {
+    "accent": "Write the colour as # and six digits, for example #1a5fb4."
+   },
+   "message": "Write the colour as # and six digits, for example #1a5fb4."
+  },
+  "tags": [
+   {
+    "machines": 1,
+    "tag": "cache"
+   },
+   {
+    "machines": 1,
+    "tag": "database"
+   },
+   {
+    "machines": 2,
+    "tag": "linux"
+   },
+   {
+    "machines": 2,
+    "tag": "production"
+   },
+   {
+    "machines": 1,
+    "tag": "ssh"
+   },
+   {
+    "machines": 2,
+    "tag": "web"
+   }
+  ]
+ },
+ "page": "report-brand",
+ "title": "Brand"
+}

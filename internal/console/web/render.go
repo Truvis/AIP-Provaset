@@ -9,7 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
-	"slices"
+	"reflect"
 	"strings"
 	"time"
 
@@ -39,6 +39,15 @@ type View struct {
 	RequestID string
 	Now       time.Time
 	Data      any
+	// Notice says what the form before this page did, "" when there is
+	// nothing to say. It is shown once.
+	Notice string
+	// Content is the state of the detection content, for the warning that
+	// belongs on every page with findings. It is nil when nobody is signed in.
+	Content *core.ContentStatus
+	// Review and Discovery are false when the configuration switches them
+	// off. The navigation then leaves them out.
+	Review, Discovery bool
 }
 
 // Can reports whether the user has a role, for parts of a page that others
@@ -79,6 +88,12 @@ func (s *Server) functions() template.FuncMap {
 		"endreason":   core.EndReasonLabel,
 		"access":      core.AccessLabel,
 		"errorkind":   core.ErrorKindLabel,
+		"scanstate":   core.ScanStateLabel,
+		"targetstate": core.TargetStateLabel,
+		"action":      core.ActionLabel,
+		"outcome":     core.OutcomeLabel,
+		"event":       core.NoticeKindLabel,
+		"reporttype":  core.ReportTypeLabel,
 	}
 }
 
@@ -129,29 +144,34 @@ func (s *Server) loadTemplates(files fs.FS) (map[string]*template.Template, erro
 // its suffix. The page is made completely before the first byte is sent, so
 // an error in a template becomes an error page and never half a page.
 func (s *Server) Render(w http.ResponseWriter, r *Request, status int, page, title string, data any) error {
+	if want, ok := pageTypes[page]; !ok {
+		return core.Internal(fmt.Errorf("pages.go does not know the page %q", page))
+	} else if reflect.TypeOf(data) != want {
+		return core.Internal(fmt.Errorf("page %s: the data is %T and not %s", page, data, want))
+	}
+	notice := takeNotice(w, r)
+	if wantsData(r) {
+		return WriteJSON(w, status, PageData{Page: page, Title: title, Notice: notice, Data: data})
+	}
 	t := s.templates[page]
 	if t == nil {
-		return core.Internal(fmt.Errorf("there is no page template %q", page))
+		return core.NotImplemented("The page \"" + title + "\"")
+	}
+	view := View{
+		Product: brand.Name, Version: brand.Version, Page: page, Title: title, Path: r.URL.Path,
+		Principal: r.Principal, RequestID: r.ID, Now: r.Now, Data: data, Notice: notice, Review: s.opts.Review, Discovery: s.opts.Discovery,
+	}
+	if view.Can(core.RoleViewer) {
+		if c, err := s.opts.Services.Content.Status(r.Context(), r.Principal); err == nil {
+			view.Content = &c
+		}
 	}
 	var b bytes.Buffer
-	if err := t.Execute(&b, View{
-		Product: brand.Name, Version: brand.Version, Page: page, Title: title, Path: r.URL.Path,
-		Principal: r.Principal, RequestID: r.ID, Now: r.Now, Data: data,
-	}); err != nil {
+	if err := t.Execute(&b, view); err != nil {
 		return core.Internal(fmt.Errorf("page %s: %w", page, err))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_, err := w.Write(b.Bytes())
 	return ignoreWrite(err)
-}
-
-// Pages lists the page templates, for tests.
-func (s *Server) Pages() []string {
-	var out []string
-	for name := range s.templates {
-		out = append(out, name)
-	}
-	slices.Sort(out)
-	return out
 }

@@ -1,0 +1,130 @@
+{
+ "data": {
+  "choices": {
+   "owners": [
+    "Build",
+    "Data",
+    "Platform"
+   ],
+   "saved": [],
+   "tags": [
+    {
+     "machines": 1,
+     "tag": "database"
+    },
+    {
+     "machines": 1,
+     "tag": "mail"
+    },
+    {
+     "machines": 1,
+     "tag": "production"
+    },
+    {
+     "machines": 3,
+     "tag": "web"
+    }
+   ]
+  },
+  "filter": {
+   "state": [
+    "resolved",
+    "retired"
+   ]
+  },
+  "findings": [
+   {
+    "basis": "precondition_false",
+    "closed_at": "2026-12-25T11:05:15.071Z",
+    "detection_id": "CVE-2025-26465",
+    "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "fix": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "kind": "update",
+     "package": "openssh",
+     "release": "12"
+    },
+    "fixed_version": "1:9.2p1-2+deb12u5",
+    "id": "qndk7n6ya6yh567ijqpdnzokdt",
+    "installed_version": "1:9.2p1-2+deb12u2",
+    "kev": false,
+    "last_scan_id": "agoa4pjef54m43xyzoet3av7aw",
+    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.848Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "medium",
+    "reopened": 0,
+    "resolution": "fixed_version",
+    "reviewed": false,
+    "severity": "medium",
+    "state": "resolved",
+    "tier": "T3",
+    "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+    "verdict": "affected_not_exposed",
+    "work": {
+     "state": "none"
+    }
+   },
+   {
+    "basis": "condition_met",
+    "closed_at": "2026-12-25T11:05:15.071Z",
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "due_at": "2027-04-01T23:59:59Z",
+    "due_rule": "person",
+    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "fix": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "kind": "update",
+     "package": "openssh",
+     "release": "12"
+    },
+    "fixed_version": "1:9.2p1-2+deb12u3",
+    "id": "uxja5ba4izpqxs7o7d56xpp7cg",
+    "installed_version": "1:9.2p1-2+deb12u2",
+    "kev": false,
+    "last_scan_id": "agoa4pjef54m43xyzoet3av7aw",
+    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.848Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "high",
+    "reopened": 0,
+    "resolution": "fixed_version",
+    "reviewed": false,
+    "severity": "high",
+    "state": "resolved",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdict": "exposed",
+    "work": {
+     "due_at": "2027-04-01T23:59:59Z",
+     "note": "waits for the window",
+     "owner": "Platform",
+     "state": "none",
+     "ticket_url": "https://tickets.example.com/1"
+    }
+   }
+  ],
+  "resolved": 2,
+  "retired": 0
+ },
+ "page": "closed",
+ "title": "Closed findings"
+}

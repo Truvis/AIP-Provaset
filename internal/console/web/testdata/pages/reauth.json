@@ -1,0 +1,10 @@
+{
+ "data": {
+  "form": {
+   "next": "/account"
+  },
+  "problems": {}
+ },
+ "page": "reauth",
+ "title": "Enter your password again"
+}

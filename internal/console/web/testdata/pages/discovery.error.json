@@ -1,0 +1,56 @@
+{
+ "data": {
+  "earlier": [],
+  "form": {
+   "network": "8.8.8.0/24",
+   "other": "",
+   "ports": [
+    22
+   ]
+  },
+  "networks": [
+   "192.0.2.0/24"
+  ],
+  "ports": [
+   {
+    "default": true,
+    "name": "SSH",
+    "port": 22
+   },
+   {
+    "default": true,
+    "name": "SSH, often used",
+    "port": 2222
+   },
+   {
+    "default": false,
+    "name": "HTTP",
+    "port": 80
+   },
+   {
+    "default": false,
+    "name": "HTTPS",
+    "port": 443
+   },
+   {
+    "default": false,
+    "name": "HTTP, often used",
+    "port": 8080
+   },
+   {
+    "default": false,
+    "name": "HTTPS, often used",
+    "port": 8443
+   }
+  ],
+  "problems": {
+   "fields": {
+    "network": "8.8.8.0/24 is not inside of a network that may be searched: 192.0.2.0/24."
+   },
+   "message": "8.8.8.0/24 is not inside of a network that may be searched: 192.0.2.0/24."
+  },
+  "rate": 20
+ },
+ "page": "discovery",
+ "title": "Discovery"
+}

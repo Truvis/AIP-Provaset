@@ -1,0 +1,84 @@
+{
+ "data": {
+  "deliveries": [],
+  "destination": null,
+  "events": [
+   {
+    "kind": "finding.exposed",
+    "label": "New exposed finding"
+   },
+   {
+    "kind": "finding.known_exploited",
+    "label": "New known exploited finding"
+   },
+   {
+    "kind": "scan.failed",
+    "label": "Scan failed"
+   },
+   {
+    "kind": "machine.unreachable",
+    "label": "Machine not reachable"
+   },
+   {
+    "kind": "machine.login_failed",
+    "label": "Login failed"
+   },
+   {
+    "kind": "machine.access_reduced",
+    "label": "Machine read less well than before"
+   },
+   {
+    "kind": "host_key.changed",
+    "label": "Host key changed"
+   },
+   {
+    "kind": "exception.ends_soon",
+    "label": "Exception ends soon"
+   },
+   {
+    "kind": "schedule.cut_short",
+    "label": "Schedule ended before all machines were done"
+   },
+   {
+    "kind": "content.stale",
+    "label": "Detection content is stale"
+   },
+   {
+    "kind": "report.ready",
+    "label": "Report ready"
+   },
+   {
+    "kind": "report.failed",
+    "label": "Report could not be made"
+   }
+  ],
+  "form": {
+   "daily": null,
+   "daily_at": "",
+   "enabled": false,
+   "events": [
+    "scan.failed"
+   ],
+   "from": "",
+   "host": "",
+   "kind": "webhook",
+   "name": "Chat",
+   "port": 0,
+   "recipients": "",
+   "tls": "",
+   "url": "http://127.0.0.1/",
+   "username": "",
+   "zone": ""
+  },
+  "on": true,
+  "problems": {
+   "fields": {
+    "address": "Write an address that begins with https://, without a user name in it.",
+    "secret": "Write a secret that this console and the receiver share. It signs every message."
+   },
+   "message": "Write an address that begins with https://, without a user name in it."
+  }
+ },
+ "page": "settings-destination",
+ "title": "Destination"
+}

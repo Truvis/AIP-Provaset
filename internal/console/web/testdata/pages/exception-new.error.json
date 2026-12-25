@@ -1,0 +1,108 @@
+{
+ "data": {
+  "detection_title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+  "examples": [
+   {
+    "basis": "condition_met",
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "due_at": "2027-04-01T23:59:59Z",
+    "due_rule": "person",
+    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "fix": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "kind": "update",
+     "package": "openssh",
+     "release": "12"
+    },
+    "fixed_version": "1:9.2p1-2+deb12u3",
+    "id": "uxja5ba4izpqxs7o7d56xpp7cg",
+    "installed_version": "1:9.2p1-2+deb12u2",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.848Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdict": "exposed",
+    "work": {
+     "due_at": "2027-04-01T23:59:59Z",
+     "note": "waits for the window",
+     "owner": "Platform",
+     "state": "none",
+     "state_at": "2026-12-25T11:05:14.974Z",
+     "ticket_url": "https://tickets.example.com/1"
+    }
+   }
+  ],
+  "form": {
+   "all": false,
+   "detection_id": "CVE-2024-6387",
+   "expires_at": "2099-01-01",
+   "ids": [
+    "uxja5ba4izpqxs7o7d56xpp7cg"
+   ],
+   "kind": "accepted_risk",
+   "reason": "",
+   "scope": "finding",
+   "tag": ""
+  },
+  "last_day": "2027-12-24",
+  "on_all": 3,
+  "on_tag": {
+   "database": 0,
+   "mail": 0,
+   "production": 0,
+   "web": 3
+  },
+  "preview": {
+   "accepted": 0,
+   "detections": 1,
+   "findings": 1,
+   "kev": 0,
+   "machines": 1,
+   "open": 1
+  },
+  "problems": {
+   "fields": {
+    "expires_at": "The end must be in the future and at most 365 days away.",
+    "reason": "Give a reason with at most 2000 characters."
+   },
+   "message": "Give a reason with at most 2000 characters."
+  },
+  "tags": [
+   {
+    "machines": 1,
+    "tag": "database"
+   },
+   {
+    "machines": 1,
+    "tag": "mail"
+   },
+   {
+    "machines": 1,
+    "tag": "production"
+   },
+   {
+    "machines": 3,
+    "tag": "web"
+   }
+  ]
+ },
+ "page": "exception-new",
+ "title": "New exception"
+}

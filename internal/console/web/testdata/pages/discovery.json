@@ -1,0 +1,93 @@
+{
+ "data": {
+  "earlier": [
+   {
+    "created_at": "2026-12-25T11:05:16.158Z",
+    "done": 0,
+    "finished_at": "2026-12-25T11:05:16.159Z",
+    "found": 0,
+    "id": "fa3v6iid7m7v6q6mrs32jvrrpo",
+    "network": "192.0.2.0/24",
+    "ports": [
+     1
+    ],
+    "requested_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "state": "cancelled",
+    "total": 254
+   },
+   {
+    "created_at": "2026-12-25T11:05:15.838Z",
+    "done": 6,
+    "finished_at": "2026-12-25T11:05:16.142Z",
+    "found": 2,
+    "id": "fqa5jftqbgclktypuvpwaqtmq4",
+    "network": "192.0.2.8/29",
+    "ports": [
+     2222
+    ],
+    "requested_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "started_at": "2026-12-25T11:05:15.839Z",
+    "state": "completed",
+    "total": 6
+   }
+  ],
+  "form": {
+   "network": "",
+   "other": "",
+   "ports": [
+    22,
+    2222
+   ]
+  },
+  "networks": [
+   "192.0.2.0/24"
+  ],
+  "ports": [
+   {
+    "default": true,
+    "name": "SSH",
+    "port": 22
+   },
+   {
+    "default": true,
+    "name": "SSH, often used",
+    "port": 2222
+   },
+   {
+    "default": false,
+    "name": "HTTP",
+    "port": 80
+   },
+   {
+    "default": false,
+    "name": "HTTPS",
+    "port": 443
+   },
+   {
+    "default": false,
+    "name": "HTTP, often used",
+    "port": 8080
+   },
+   {
+    "default": false,
+    "name": "HTTPS, often used",
+    "port": 8443
+   }
+  ],
+  "problems": {},
+  "rate": 20
+ },
+ "notice": "The search is stopped.",
+ "page": "discovery",
+ "title": "Discovery"
+}

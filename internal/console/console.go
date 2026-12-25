@@ -102,7 +102,7 @@ func New(ctx context.Context, cfg *Config, opts Options) (_ *Console, err error)
 		}
 	}
 	c.web, err = web.New(web.Options{
-		Services: c.parts.services, PublicURL: cfg.Server.PublicURL, Aliases: cfg.Server.Aliases,
+		Services: c.parts.services, Review: cfg.ReviewDir != "", Discovery: len(cfg.Network.Discovery) > 0, Notifications: len(cfg.Network.Notification) > 0, PublicURL: cfg.Server.PublicURL, Aliases: cfg.Server.Aliases,
 		BehindProxy: cfg.Server.BehindProxy, TrustedProxies: cfg.Server.TrustedProxies,
 		HSTS:   c.tls != nil && c.cert == nil,
 		Health: c.store.Ping, Log: c.log, Now: c.opts.Now,

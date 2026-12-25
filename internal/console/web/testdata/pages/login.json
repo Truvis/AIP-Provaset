@@ -1,0 +1,11 @@
+{
+ "data": {
+  "form": {
+   "name": "",
+   "next": "/"
+  },
+  "problems": {}
+ },
+ "page": "login",
+ "title": "Sign in"
+}

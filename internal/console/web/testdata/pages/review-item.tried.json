@@ -1,0 +1,1780 @@
+{
+ "data": {
+  "chain": {
+   "cvss_v3": 6.8,
+   "link": "https://www.openssh.com/txt/release-9.9p2",
+   "links": [
+    {
+     "kind": "version",
+     "outcome": "unknown",
+     "reads": [
+      {
+       "path": "os.id",
+       "value": "alpine"
+      },
+      {
+       "path": "os.version_id",
+       "value": "3.19.1"
+      },
+      {
+       "path": "pkg.openssh-server.version",
+       "value": "9.6_p1-r0"
+      }
+     ]
+    }
+   ]
+  },
+  "checklist": [
+   "Each applicability row matches its feed today: package name, release, fixed version, status. The row's `source.url` opens the entry it was taken from.",
+   "No fixed version was typed from memory or taken from a model.",
+   "Every `quote` appears word for word at its `url`.",
+   "The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.",
+   "The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.",
+   "`origin` is `model` wherever the vendor did not name the observable.",
+   "No `kv` request targets a file that stores secrets as values.",
+   "The exposure condition does not rest on runtime state alone.",
+   "The tests cover every mitigation and every way a key can be absent, and each expected verdict is the one you would defend to a customer.",
+   "Tier is `T3` or `T2` unless lab fixtures exist and are listed. `may_lower` is false unless a named approver has signed off on a `T1` validation.",
+   "A change that removes a finding (a deleted row, a status changed to `not_affected`, a new mitigation) has the same evidence as a new condition would need.",
+   "`provaset lint` passes with no error, and you have read the warnings."
+  ],
+  "detection": {
+   "aliases": [],
+   "applicability": {
+    "rows": [
+     {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:8.4p1-5+deb11u4",
+      "id": "debian-11",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "11",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u5",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.9p2-1",
+      "id": "debian-13",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "13",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "ubuntu",
+      "ecosystem": "deb",
+      "fixed": "1:8.2p1-4ubuntu0.12",
+      "id": "ubuntu-20.04",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "20.04",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "ubuntu-osv",
+       "url": "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2025/UBUNTU-CVE-2025-26465.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "ubuntu",
+      "ecosystem": "deb",
+      "fixed": "1:8.9p1-3ubuntu0.11",
+      "id": "ubuntu-22.04",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "22.04",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "ubuntu-osv",
+       "url": "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2025/UBUNTU-CVE-2025-26465.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "ubuntu",
+      "ecosystem": "deb",
+      "fixed": "1:9.6p1-3ubuntu13.8",
+      "id": "ubuntu-24.04",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "24.04",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "ubuntu-osv",
+       "url": "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2025/UBUNTU-CVE-2025-26465.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.7p1-38.el9_4.5",
+      "id": "rhel-9.4",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "9.4",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-26465.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.7p1-45.el9",
+      "id": "rhel-9",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "9",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-26465.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.0p1-26.el8_10",
+      "id": "rhel-8",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "8",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-26465.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "id": "rhel-10",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "10",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-26465.json"
+      },
+      "status": "not_affected"
+     }
+    ]
+   },
+   "exposure": {
+    "description": "True when the system-wide /etc/ssh/ssh_config sets VerifyHostKeyDNS to yes or ask. False only when no OpenSSH client package is installed. Everything else is unknown: the option can also be set in ~/.ssh/config, in /etc/ssh/ssh_config.d/ or on the ssh command line, and the fact catalogue cannot observe those. A system-wide no does not bind users, so it proves nothing and is deliberately absent from the lookup table, which makes the result unknown.",
+    "evidence": [
+     {
+      "quote": "ssh(1) in OpenSSH versions 6.8p1 to 9.9p1 (inclusive) contained a logic error that allowed an on-path attacker (a.k.a MITM) to impersonate any server when the VerifyHostKeyDNS option is enabled. This option is off by default.",
+      "url": "https://www.openssh.com/txt/release-9.9p2"
+     },
+     {
+      "quote": "This issue can be mitigated by disabling VerifyHostKeyDNS by setting that option to 'no' in an SSH client configuration file (such as /etc/ssh/ssh_config, ~/.ssh/config, or one of the files in the /etc/ssh/ssh_config.d/ directory).",
+      "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-26465.json"
+     }
+    ],
+    "expr": "(\"openssh-client\" in pkg || \"openssh-clients\" in pkg) && {\"yes\": true, \"ask\": true}[kv[\"/etc/ssh/ssh_config\"][\"verifyhostkeydns\"][0]]",
+    "origin": "quoted"
+   },
+   "id": "CVE-2025-26465",
+   "kev": false,
+   "mitigations": [],
+   "probes": [],
+   "provenance": {
+    "authored_by": "ai-assisted",
+    "model": "claude-fable-5-2",
+    "reviewed_by": [],
+    "sources": [
+     {
+      "fetched_at": "2026-12-24T23:48:09Z",
+      "sha256": "b7788d15d13e5320e1cf60a3eb405ea8f345fffc24e5689b8271c29fcfabee58",
+      "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+     },
+     {
+      "fetched_at": "2026-12-24T23:39:51Z",
+      "sha256": "d26a3a30dc1fae1239a2e80458ea53fec16fe028a18036a0d55fe3d7355f9bb4",
+      "url": "https://security-tracker.debian.org/tracker/data/json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:48:52Z",
+      "sha256": "6ee0d4942540d1364ee4cb168587340457587fc963e8cac597ad3c4fbec3df5d",
+      "url": "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2025/UBUNTU-CVE-2025-26465.json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:39:54Z",
+      "sha256": "5e69c55595776b4add5690b9e605e0b3af4362c82b6fd7690beaef6a16faa2e0",
+      "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-26465.json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:44:07Z",
+      "sha256": "880195da4cd3620a29f7b041bdbc7b543c26abab77960e8c159f6d5ffc175252",
+      "url": "https://www.openssh.com/txt/release-9.9p2"
+     },
+     {
+      "fetched_at": "2026-12-24T23:43:09Z",
+      "sha256": "3319270d6b4908ee66ad3ea24b1e5b801e448bd86c30804093d87481497111ae",
+      "url": "https://cveawg.mitre.org/api/cve/CVE-2025-26465"
+     },
+     {
+      "fetched_at": "2026-12-24T23:43:09Z",
+      "sha256": "b2ff27945e35d12b7fd484b56cdd05425848baf0db2af3fc0018faa23e3b27ff",
+      "url": "https://ubuntu.com/security/cves/CVE-2025-26465.json"
+     }
+    ]
+   },
+   "references": [
+    {
+     "kind": "advisory",
+     "url": "https://www.openssh.com/txt/release-9.9p2"
+    },
+    {
+     "kind": "cve",
+     "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+    },
+    {
+     "kind": "tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+    },
+    {
+     "kind": "tracker",
+     "url": "https://ubuntu.com/security/CVE-2025-26465"
+    },
+    {
+     "kind": "vendor",
+     "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+    }
+   ],
+   "requires": [
+    {
+     "fact": "kv",
+     "format": "space",
+     "path": "/etc/ssh/ssh_config"
+    }
+   ],
+   "schema_version": "1.0",
+   "severity": {
+    "cvss_v3": 6.8,
+    "label": "medium",
+    "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+   },
+   "summary": "ssh in OpenSSH 6.8p1 to 9.9p1 mishandles an error while checking a host key, so an on-path attacker can impersonate a server when the client has VerifyHostKeyDNS set to yes or ask. The option is off by default. The precondition is a client setting that is mostly outside the fact catalogue, so the usual verdict for an affected package is affected_exposure_unknown.",
+   "tests": [
+    {
+     "expect": {
+      "basis": "condition_met",
+      "verdict": "exposed"
+     },
+     "facts": {
+      "kv": {
+       "/etc/ssh/ssh_config": {
+        "gssapiauthentication": [
+         "yes"
+        ],
+        "hashknownhosts": [
+         "yes"
+        ],
+        "host": [
+         "*"
+        ],
+        "include": [
+         "/etc/ssh/ssh_config.d/*.conf"
+        ],
+        "sendenv": [
+         "LANG",
+         "LC_*"
+        ],
+        "verifyhostkeydns": [
+         "yes"
+        ]
+       }
+      },
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "bastion",
+       "transport": "ssh"
+      }
+     },
+     "name": "system-wide ssh_config sets VerifyHostKeyDNS yes",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "condition_met",
+      "verdict": "exposed"
+     },
+     "facts": {
+      "kv": {
+       "/etc/ssh/ssh_config": {
+        "gssapiauthentication": [
+         "yes"
+        ],
+        "hashknownhosts": [
+         "yes"
+        ],
+        "host": [
+         "*"
+        ],
+        "include": [
+         "/etc/ssh/ssh_config.d/*.conf"
+        ],
+        "sendenv": [
+         "LANG",
+         "LC_*"
+        ],
+        "verifyhostkeydns": [
+         "ask"
+        ]
+       }
+      },
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "bastion",
+       "transport": "ssh"
+      }
+     },
+     "name": "system-wide ssh_config sets VerifyHostKeyDNS ask",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "exposure_unknown",
+      "verdict": "affected_exposure_unknown"
+     },
+     "facts": {
+      "kv": {
+       "/etc/ssh/ssh_config": {
+        "gssapiauthentication": [
+         "yes"
+        ],
+        "hashknownhosts": [
+         "yes"
+        ],
+        "host": [
+         "*"
+        ],
+        "include": [
+         "/etc/ssh/ssh_config.d/*.conf"
+        ],
+        "sendenv": [
+         "LANG",
+         "LC_*"
+        ]
+       }
+      },
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "bookworm",
+       "transport": "ssh"
+      }
+     },
+     "name": "Debian 12 default ssh_config: the option is not set system-wide, per-user settings cannot be observed",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "exposure_unknown",
+      "verdict": "affected_exposure_unknown"
+     },
+     "facts": {
+      "kv": {
+       "/etc/ssh/ssh_config": {
+        "gssapiauthentication": [
+         "yes"
+        ],
+        "hashknownhosts": [
+         "yes"
+        ],
+        "host": [
+         "*"
+        ],
+        "include": [
+         "/etc/ssh/ssh_config.d/*.conf"
+        ],
+        "sendenv": [
+         "LANG",
+         "LC_*"
+        ],
+        "verifyhostkeydns": [
+         "no"
+        ]
+       }
+      },
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "bookworm",
+       "transport": "ssh"
+      }
+     },
+     "name": "system-wide no is not proof, a user can still enable the option",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "version",
+      "verdict": "not_affected"
+     },
+     "facts": {
+      "kv": {
+       "/etc/ssh/ssh_config": {
+        "gssapiauthentication": [
+         "yes"
+        ],
+        "hashknownhosts": [
+         "yes"
+        ],
+        "host": [
+         "*"
+        ],
+        "include": [
+         "/etc/ssh/ssh_config.d/*.conf"
+        ],
+        "sendenv": [
+         "LANG",
+         "LC_*"
+        ],
+        "verifyhostkeydns": [
+         "yes"
+        ]
+       }
+      },
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u5"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u5"
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "bookworm",
+       "transport": "ssh"
+      }
+     },
+     "name": "fixed package",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "precondition_false",
+      "verdict": "affected_not_exposed"
+     },
+     "facts": {
+      "kv": {
+       "/etc/ssh/ssh_config": {}
+      },
+      "os": {
+       "family": "rhel",
+       "id": "rhel",
+       "pretty_name": "Red Hat Enterprise Linux 9.5 (Plow)",
+       "version_id": "9.5"
+      },
+      "pkg": {
+       "openssh": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-43.el9"
+       },
+       "openssh-server": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-43.el9"
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "rhel95",
+       "transport": "ssh"
+      }
+     },
+     "name": "RHEL 9.5 server without the openssh-clients package",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "exposure_unknown",
+      "missing_facts": [
+       "kv./etc/ssh/ssh_config"
+      ],
+      "verdict": "affected_exposure_unknown"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u4"
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "image.tar",
+       "transport": "rootfs"
+      }
+     },
+     "name": "offline image whose ssh_config cannot be read",
+     "unknown": [
+      "kv./etc/ssh/ssh_config"
+     ]
+    },
+    {
+     "expect": {
+      "basis": "version",
+      "verdict": "not_affected"
+     },
+     "facts": {
+      "kv": {
+       "/etc/ssh/ssh_config": {
+        "include": [
+         "/etc/ssh/ssh_config.d/*.conf"
+        ]
+       }
+      },
+      "os": {
+       "family": "rhel",
+       "id": "rhel",
+       "pretty_name": "Red Hat Enterprise Linux 9.4 (Plow)",
+       "version_id": "9.4"
+      },
+      "pkg": {
+       "openssh": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-38.el9_4.5"
+       },
+       "openssh-clients": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-38.el9_4.5"
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "rhel94-eus",
+       "transport": "ssh"
+      }
+     },
+     "name": "RHEL 9.4 with the Extended Update Support fix",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "not_installed",
+      "verdict": "not_applicable"
+     },
+     "facts": {
+      "kv": {
+       "/etc/ssh/ssh_config": {}
+      },
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "cups-browsed": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "cups-filters",
+        "version": "1.28.17-3"
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "lab-cups-vuln",
+       "transport": "docker"
+      }
+     },
+     "name": "no OpenSSH package installed",
+     "unknown": []
+    }
+   ],
+   "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+   "validation": {
+    "approved_by": [],
+    "fixtures": [],
+    "may_lower": false,
+    "tier": "T3"
+   }
+  },
+  "earlier": [],
+  "form": {
+   "comment": "",
+   "decision": "",
+   "notes": null,
+   "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+   "yes": null
+  },
+  "item": {
+   "changed_after_review": false,
+   "detection_id": "CVE-2025-26465",
+   "issues": [],
+   "model_conditions": 0,
+   "modified_at": "2026-12-25T11:05:14.420458032Z",
+   "ready": true,
+   "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+   "tests_passed": 9,
+   "tests_total": 9,
+   "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled"
+  },
+  "machines": [
+   {
+    "access": {
+     "error_kind": "unreachable",
+     "level": "none",
+     "since": "2026-12-25T11:05:16.159Z"
+    },
+    "created_at": "2026-12-25T11:05:16.155Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_name": "fleet",
+    "enabled": true,
+    "host_key": "none",
+    "id": "n3xm4vwmjhejen6vohoymrqtmh",
+    "importance": "normal",
+    "internet": "unknown",
+    "kind": "ssh",
+    "name": "cache-01",
+    "tags": [
+     "cache"
+    ],
+    "target": "ssh://provaset@192.0.2.11:22"
+   },
+   {
+    "access": {
+     "error_kind": "host_key",
+     "level": "none",
+     "since": "2026-12-25T11:05:15.612Z"
+    },
+    "created_at": "2026-12-25T11:05:15.597Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_name": "fleet",
+    "enabled": true,
+    "host_key": "approved",
+    "id": "36oqfkmuuj72f7hwpgz3wgdr2k",
+    "importance": "high",
+    "internet": "no",
+    "kind": "ssh",
+    "last_error": "The machine shows another host key than the approved one. It may have been reinstalled, or somebody is in between.",
+    "last_scan_at": "2026-12-25T11:05:15.612Z",
+    "name": "db-replica-03",
+    "owner": "Data",
+    "tags": [
+     "database",
+     "production",
+     "ssh"
+    ],
+    "target": "ssh://provaset@192.0.2.10:2222"
+   },
+   {
+    "access": {
+     "facts": [
+      "os",
+      "pkg",
+      "unit",
+      "sshd"
+     ],
+     "level": "reduced",
+     "since": "2026-12-25T11:05:14.84Z",
+     "unknown": [
+      "proc.sshd",
+      "unit.ssh.service.active",
+      "unit.ssh.socket.active",
+      "unit.sshd.service.active",
+      "unit.sshd.socket.active"
+     ]
+    },
+    "created_at": "2026-12-25T11:05:14.816Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+    "importance": "normal",
+    "internet": "yes",
+    "kind": "rootfs",
+    "last_good_scan_at": "2026-12-25T11:05:15.762Z",
+    "last_scan_at": "2026-12-25T11:05:15.762Z",
+    "name": "edge-01",
+    "os": "Alpine Linux v3.19",
+    "owner": "Platform",
+    "tags": [
+     "linux",
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/alpine319"
+   },
+   {
+    "access": {
+     "facts": [
+      "os",
+      "pkg",
+      "unit",
+      "kv"
+     ],
+     "level": "reduced",
+     "since": "2026-12-25T11:05:14.848Z",
+     "unknown": [
+      "listeners",
+      "unit.cups-browsed.service.active"
+     ]
+    },
+    "created_at": "2026-12-25T11:05:14.81Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+    "importance": "high",
+    "internet": "yes",
+    "kind": "rootfs",
+    "last_good_scan_at": "2026-12-25T11:05:15.767Z",
+    "last_scan_at": "2026-12-25T11:05:15.767Z",
+    "name": "web-01",
+    "notes": "in the first rack",
+    "os": "Debian GNU/Linux 12 (bookworm)",
+    "owner": "Web",
+    "tags": [
+     "linux",
+     "production",
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/debian12"
+   }
+  ],
+  "problems": {},
+  "result": {
+   "basis": "no_row_for_platform",
+   "confidence": "local",
+   "evidence": [
+    {
+     "path": "os.id",
+     "value": "alpine"
+    },
+    {
+     "path": "os.version_id",
+     "value": "3.19.1"
+    },
+    {
+     "path": "pkg.openssh-server.version",
+     "value": "9.6_p1-r0"
+    }
+   ],
+   "id": "CVE-2025-26465",
+   "installed_version": "9.6_p1-r0",
+   "kev": false,
+   "missing_facts": [],
+   "notes": [
+    "openssh-server is installed and no row covers alpine 3.19.1",
+    "openssh-server-common is installed and no row covers alpine 3.19.1"
+   ],
+   "package": "openssh-server",
+   "priority": "medium",
+   "references": [
+    {
+     "kind": "advisory",
+     "url": "https://www.openssh.com/txt/release-9.9p2"
+    },
+    {
+     "kind": "cve",
+     "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+    },
+    {
+     "kind": "tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+    },
+    {
+     "kind": "tracker",
+     "url": "https://ubuntu.com/security/CVE-2025-26465"
+    },
+    {
+     "kind": "vendor",
+     "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+    }
+   ],
+   "reviewed": false,
+   "severity": {
+    "cvss_v3": 6.8,
+    "label": "medium",
+    "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+   },
+   "tier": "T3",
+   "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+   "verdict": "version_unknown"
+  },
+  "tests": [
+   {
+    "got": {
+     "basis": "condition_met",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u4"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "pkg.openssh-client",
+       "value": true
+      },
+      {
+       "path": "pkg.openssh-clients",
+       "value": false
+      },
+      {
+       "path": "kv./etc/ssh/ssh_config.verifyhostkeydns",
+       "value": [
+        "yes"
+       ]
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u5",
+     "id": "CVE-2025-26465",
+     "installed_version": "1:9.2p1-2+deb12u4",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u5",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh-client",
+     "priority": "medium",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.9p2"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2025-26465"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 6.8,
+      "label": "medium",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+     },
+     "tier": "T3",
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "verdict": "exposed"
+    },
+    "name": "system-wide ssh_config sets VerifyHostKeyDNS yes",
+    "passed": true,
+    "want": {
+     "basis": "condition_met",
+     "verdict": "exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "condition_met",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u4"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "pkg.openssh-client",
+       "value": true
+      },
+      {
+       "path": "pkg.openssh-clients",
+       "value": false
+      },
+      {
+       "path": "kv./etc/ssh/ssh_config.verifyhostkeydns",
+       "value": [
+        "ask"
+       ]
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u5",
+     "id": "CVE-2025-26465",
+     "installed_version": "1:9.2p1-2+deb12u4",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u5",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh-client",
+     "priority": "medium",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.9p2"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2025-26465"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 6.8,
+      "label": "medium",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+     },
+     "tier": "T3",
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "verdict": "exposed"
+    },
+    "name": "system-wide ssh_config sets VerifyHostKeyDNS ask",
+    "passed": true,
+    "want": {
+     "basis": "condition_met",
+     "verdict": "exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "exposure_unknown",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u4"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "pkg.openssh-client",
+       "value": true
+      },
+      {
+       "path": "pkg.openssh-clients",
+       "value": false
+      },
+      {
+       "path": "kv./etc/ssh/ssh_config.verifyhostkeydns",
+       "value": false
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u5",
+     "id": "CVE-2025-26465",
+     "installed_version": "1:9.2p1-2+deb12u4",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u5",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [
+      "kv./etc/ssh/ssh_config"
+     ],
+     "notes": [
+      "exposure could not be evaluated: no such key: verifyhostkeydns (reading kv./etc/ssh/ssh_config)"
+     ],
+     "package": "openssh-client",
+     "priority": "medium",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.9p2"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2025-26465"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 6.8,
+      "label": "medium",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+     },
+     "tier": "T3",
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "verdict": "affected_exposure_unknown"
+    },
+    "name": "Debian 12 default ssh_config: the option is not set system-wide, per-user settings cannot be observed",
+    "passed": true,
+    "want": {
+     "basis": "exposure_unknown",
+     "verdict": "affected_exposure_unknown"
+    }
+   },
+   {
+    "got": {
+     "basis": "exposure_unknown",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u4"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "pkg.openssh-client",
+       "value": true
+      },
+      {
+       "path": "pkg.openssh-clients",
+       "value": false
+      },
+      {
+       "path": "kv./etc/ssh/ssh_config.verifyhostkeydns",
+       "value": [
+        "no"
+       ]
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u5",
+     "id": "CVE-2025-26465",
+     "installed_version": "1:9.2p1-2+deb12u4",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u5",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [
+      "kv./etc/ssh/ssh_config"
+     ],
+     "notes": [
+      "exposure could not be evaluated: no such key: no (reading kv./etc/ssh/ssh_config)"
+     ],
+     "package": "openssh-client",
+     "priority": "medium",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.9p2"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2025-26465"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 6.8,
+      "label": "medium",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+     },
+     "tier": "T3",
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "verdict": "affected_exposure_unknown"
+    },
+    "name": "system-wide no is not proof, a user can still enable the option",
+    "passed": true,
+    "want": {
+     "basis": "exposure_unknown",
+     "verdict": "affected_exposure_unknown"
+    }
+   },
+   {
+    "got": {
+     "basis": "version",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u5"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u5",
+     "id": "CVE-2025-26465",
+     "installed_version": "1:9.2p1-2+deb12u5",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u5",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh-client",
+     "priority": "medium",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.9p2"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2025-26465"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 6.8,
+      "label": "medium",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+     },
+     "tier": "T3",
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "verdict": "not_affected"
+    },
+    "name": "fixed package",
+    "passed": true,
+    "want": {
+     "basis": "version",
+     "verdict": "not_affected"
+    }
+   },
+   {
+    "got": {
+     "basis": "precondition_false",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "rhel"
+      },
+      {
+       "path": "os.version_id",
+       "value": "9.5"
+      },
+      {
+       "path": "pkg.openssh.version",
+       "value": "8.7p1-43.el9"
+      },
+      {
+       "path": "pkg.openssh.source",
+       "value": "openssh"
+      },
+      {
+       "path": "pkg.openssh-client",
+       "value": false
+      },
+      {
+       "path": "pkg.openssh-clients",
+       "value": false
+      },
+      {
+       "path": "kv./etc/ssh/ssh_config.verifyhostkeydns",
+       "value": false
+      }
+     ],
+     "fixed_version": "8.7p1-45.el9",
+     "id": "CVE-2025-26465",
+     "installed_version": "8.7p1-43.el9",
+     "kev": false,
+     "lowering": "not lowered: tier T3 content may not lower priority",
+     "matched_row": {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.7p1-45.el9",
+      "id": "rhel-9",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "9",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-26465.json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh",
+     "priority": "medium",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.9p2"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2025-26465"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 6.8,
+      "label": "medium",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+     },
+     "tier": "T3",
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "verdict": "affected_not_exposed"
+    },
+    "name": "RHEL 9.5 server without the openssh-clients package",
+    "passed": true,
+    "want": {
+     "basis": "precondition_false",
+     "verdict": "affected_not_exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "exposure_unknown",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u4"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "pkg.openssh-client",
+       "value": true
+      },
+      {
+       "path": "pkg.openssh-clients",
+       "value": false
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u5",
+     "id": "CVE-2025-26465",
+     "installed_version": "1:9.2p1-2+deb12u4",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u5",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [
+      "kv./etc/ssh/ssh_config"
+     ],
+     "notes": [
+      "exposure could not be evaluated: unknown facts: kv./etc/ssh/ssh_config"
+     ],
+     "package": "openssh-client",
+     "priority": "medium",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.9p2"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2025-26465"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 6.8,
+      "label": "medium",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+     },
+     "tier": "T3",
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "verdict": "affected_exposure_unknown"
+    },
+    "name": "offline image whose ssh_config cannot be read",
+    "passed": true,
+    "want": {
+     "basis": "exposure_unknown",
+     "missing_facts": [
+      "kv./etc/ssh/ssh_config"
+     ],
+     "verdict": "affected_exposure_unknown"
+    }
+   },
+   {
+    "got": {
+     "basis": "version",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "rhel"
+      },
+      {
+       "path": "os.version_id",
+       "value": "9.4"
+      },
+      {
+       "path": "pkg.openssh.version",
+       "value": "8.7p1-38.el9_4.5"
+      },
+      {
+       "path": "pkg.openssh.source",
+       "value": "openssh"
+      }
+     ],
+     "fixed_version": "8.7p1-38.el9_4.5",
+     "id": "CVE-2025-26465",
+     "installed_version": "8.7p1-38.el9_4.5",
+     "kev": false,
+     "matched_row": {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.7p1-38.el9_4.5",
+      "id": "rhel-9.4",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "9.4",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-26465.json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh",
+     "priority": "medium",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.9p2"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2025-26465"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 6.8,
+      "label": "medium",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+     },
+     "tier": "T3",
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "verdict": "not_affected"
+    },
+    "name": "RHEL 9.4 with the Extended Update Support fix",
+    "passed": true,
+    "want": {
+     "basis": "version",
+     "verdict": "not_affected"
+    }
+   },
+   {
+    "got": {
+     "basis": "not_installed",
+     "confidence": "local",
+     "evidence": [],
+     "id": "CVE-2025-26465",
+     "kev": false,
+     "missing_facts": [],
+     "priority": "medium",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.9p2"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2025-26465"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2025-26465"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2025-26465"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 6.8,
+      "label": "medium",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+     },
+     "tier": "T3",
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "verdict": "not_applicable"
+    },
+    "name": "no OpenSSH package installed",
+    "passed": true,
+    "want": {
+     "basis": "not_installed",
+     "verdict": "not_applicable"
+    }
+   }
+  ],
+  "tried": true,
+  "try": {
+   "machine_id": "cmtrhlbd6zhfjxbglvjpoeftxr"
+  }
+ },
+ "page": "review-item",
+ "title": "Review of CVE-2025-26465"
+}

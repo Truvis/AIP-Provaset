@@ -1,0 +1,935 @@
+{
+ "data": {
+  "areas": [
+   {
+    "area": "sign_in",
+    "label": "Signing in"
+   },
+   {
+    "area": "machines",
+    "label": "Machines and host keys"
+   },
+   {
+    "area": "keys",
+    "label": "SSH keys"
+   },
+   {
+    "area": "scans",
+    "label": "Scans"
+   },
+   {
+    "area": "findings",
+    "label": "Findings and exceptions"
+   },
+   {
+    "area": "reports",
+    "label": "Reports"
+   },
+   {
+    "area": "settings",
+    "label": "Settings"
+   }
+  ],
+  "entries": [
+   {
+    "action": "auth.token_refused",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.833Z",
+    "by": {
+     "id": "uyv2tdoidkpsdzmostcrpbgi4a",
+     "kind": "token",
+     "name": "Pipeline"
+    },
+    "details": {
+     "why": "revoked"
+    },
+    "object": {
+     "id": "uyv2tdoidkpsdzmostcrpbgi4a",
+     "kind": "token",
+     "name": "Pipeline"
+    },
+    "outcome": "denied",
+    "what": "Used a token that is no longer valid"
+   },
+   {
+    "action": "token.revoke",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.832Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "uyv2tdoidkpsdzmostcrpbgi4a",
+     "kind": "token",
+     "name": "Pipeline"
+    },
+    "outcome": "ok",
+    "what": "Revoked a token"
+   },
+   {
+    "action": "request.denied",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.829Z",
+    "by": {
+     "id": "uyv2tdoidkpsdzmostcrpbgi4a",
+     "kind": "token",
+     "name": "Pipeline"
+    },
+    "object": {
+     "id": "POST /api/v1/targets",
+     "kind": "route"
+    },
+    "outcome": "denied",
+    "what": "Asked for something without the role"
+   },
+   {
+    "action": "token.create",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.827Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "expires": "2027-01-03",
+     "roles": "operator"
+    },
+    "object": {
+     "id": "uyv2tdoidkpsdzmostcrpbgi4a",
+     "kind": "token",
+     "name": "Pipeline"
+    },
+    "outcome": "ok",
+    "what": "Made a token"
+   },
+   {
+    "action": "user.delete",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.825Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Deleted a user"
+   },
+   {
+    "action": "user.reset_password",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.818Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Made a one-time password"
+   },
+   {
+    "action": "user.end_sessions",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.733Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "which": "all"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Ended sessions of a user"
+   },
+   {
+    "action": "user.reset_codes",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.732Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Switched off the one-time codes of a user"
+   },
+   {
+    "action": "user.update",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.73Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "roles": "viewer",
+     "roles_before": "reviewer, viewer"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Changed a user"
+   },
+   {
+    "action": "auth.codes_off",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:24.726Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "outcome": "ok",
+    "what": "Switched one-time codes off"
+   },
+   {
+    "action": "auth.codes_on",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:23.843Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "outcome": "ok",
+    "what": "Switched one-time codes on"
+   },
+   {
+    "action": "auth.new_recovery_codes",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:23.837Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Made new recovery codes"
+   },
+   {
+    "action": "auth.proof_failed",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:21.794Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "failed",
+    "what": "Gave a wrong password for a protected step"
+   },
+   {
+    "action": "auth.login",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:21.627Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "with": "password and recovery code"
+    },
+    "outcome": "ok",
+    "what": "Signed in"
+   },
+   {
+    "action": "auth.login_failed",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:20.525Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "why": "wrong recovery code"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "failed",
+    "what": "Tried to sign in"
+   },
+   {
+    "action": "auth.logout",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:20.419Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Signed out"
+   },
+   {
+    "action": "auth.codes_on",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:19.519Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Switched one-time codes on"
+   },
+   {
+    "action": "review.approve",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:18.399Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "name": "R. Hale",
+     "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+     "written_sha256": "86e079e2890956cb533b264ea7ddf18d82a16fe97b0f08440390e38288e2f71f"
+    },
+    "object": {
+     "id": "CVE-2025-26465",
+     "kind": "detection"
+    },
+    "outcome": "ok",
+    "what": "Approved a detection"
+   },
+   {
+    "action": "review.evaluate",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:18.384Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "machine": "edge-01",
+     "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e"
+    },
+    "object": {
+     "id": "CVE-2025-26465",
+     "kind": "detection"
+    },
+    "outcome": "ok",
+    "what": "Tried a detection on a machine"
+   },
+   {
+    "action": "auth.login",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:18.351Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "with": "a new password"
+    },
+    "outcome": "ok",
+    "what": "Signed in"
+   },
+   {
+    "action": "auth.change_password",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:18.351Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Changed the password"
+   },
+   {
+    "action": "auth.login",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:18.164Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "with": "password"
+    },
+    "outcome": "ok",
+    "what": "Signed in"
+   },
+   {
+    "action": "auth.login_failed",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.878Z",
+    "by": {
+     "id": "",
+     "kind": "",
+     "name": ""
+    },
+    "details": {
+     "why": "wrong password"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "failed",
+    "what": "Tried to sign in"
+   },
+   {
+    "action": "user.create",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.768Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "roles": "reviewer, viewer"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok",
+    "what": "Added a user"
+   },
+   {
+    "action": "request.denied",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.609Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "GET /review",
+     "kind": "route"
+    },
+    "outcome": "denied",
+    "what": "Asked for something without the role"
+   },
+   {
+    "action": "content.pull",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.606Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "1",
+     "kind": "content"
+    },
+    "outcome": "ok",
+    "what": "Pulled detection content"
+   },
+   {
+    "action": "content.pull",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.555Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "1",
+     "kind": "content"
+    },
+    "outcome": "ok",
+    "what": "Pulled detection content"
+   },
+   {
+    "action": "destination.delete",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.493Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "5rwtm2zi3pjuu7amh3tamctvx6",
+     "kind": "destination",
+     "name": "Chat"
+    },
+    "outcome": "ok",
+    "what": "Deleted a destination for messages"
+   },
+   {
+    "action": "destination.resend",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.492Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "event": "destination.test"
+    },
+    "object": {
+     "id": "5rwtm2zi3pjuu7amh3tamctvx6",
+     "kind": "destination",
+     "name": "Chat"
+    },
+    "outcome": "ok",
+    "what": "Sent a message again"
+   },
+   {
+    "action": "destination.test",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.479Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "error": "The certificate of the server is signed by nobody whom this console trusts."
+    },
+    "object": {
+     "id": "5rwtm2zi3pjuu7amh3tamctvx6",
+     "kind": "destination",
+     "name": "Chat"
+    },
+    "outcome": "failed",
+    "what": "Sent a test message"
+   },
+   {
+    "action": "destination.save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.478Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "enabled": "true",
+     "host": "127.0.0.1",
+     "kind": "webhook",
+     "new": "false",
+     "secret_changed": "false"
+    },
+    "object": {
+     "id": "5rwtm2zi3pjuu7amh3tamctvx6",
+     "kind": "destination",
+     "name": "Chat"
+    },
+    "outcome": "ok",
+    "what": "Saved a destination for messages"
+   },
+   {
+    "action": "destination.save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.477Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "enabled": "true",
+     "host": "127.0.0.1",
+     "kind": "webhook",
+     "new": "true",
+     "secret_changed": "true"
+    },
+    "object": {
+     "id": "5rwtm2zi3pjuu7amh3tamctvx6",
+     "kind": "destination",
+     "name": "Chat"
+    },
+    "outcome": "ok",
+    "what": "Saved a destination for messages"
+   },
+   {
+    "action": "report.settings_save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.473Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "attachment_domains": "example.com, example.org"
+    },
+    "object": {
+     "id": "report.settings",
+     "kind": "setting",
+     "name": "Report settings"
+    },
+    "outcome": "ok",
+    "what": "Changed the settings of reports"
+   },
+   {
+    "action": "report.template_delete",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.47Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "3abv2bdngwgrupzmfhbfu5afw3",
+     "kind": "report_template",
+     "name": "Fixes for an owner"
+    },
+    "outcome": "ok",
+    "what": "Deleted a report template"
+   },
+   {
+    "action": "report.plan_delete",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.469Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "n3n4hna34t7hy7y4deqpkddgyl",
+     "kind": "report_plan",
+     "name": "After the nightly scan"
+    },
+    "outcome": "ok",
+    "what": "Deleted a report plan"
+   },
+   {
+    "action": "report.plan_delete",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.466Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "v6izrwbjvz5ukg3rqgta5qxbri",
+     "kind": "report_plan",
+     "name": "Every month"
+    },
+    "outcome": "ok",
+    "what": "Deleted a report plan"
+   },
+   {
+    "action": "report.plan_run",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.41Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "v6izrwbjvz5ukg3rqgta5qxbri",
+     "kind": "report_plan",
+     "name": "Every month"
+    },
+    "outcome": "ok",
+    "what": "Ran a report plan"
+   },
+   {
+    "action": "report.create",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.41Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "type": "executive"
+    },
+    "object": {
+     "id": "7z2mbvditi23nrdjecfa7cjqdd",
+     "kind": "report",
+     "name": "Month"
+    },
+    "outcome": "ok",
+    "what": "Asked for a report"
+   },
+   {
+    "action": "report.plan_run",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.408Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "v6izrwbjvz5ukg3rqgta5qxbri",
+     "kind": "report_plan",
+     "name": "Every month"
+    },
+    "outcome": "ok",
+    "what": "Ran a report plan"
+   },
+   {
+    "action": "report.create",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.408Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "details": {
+     "type": "executive"
+    },
+    "object": {
+     "id": "vforcjqc3zpm6emhdajrlowpfs",
+     "kind": "report",
+     "name": "Month"
+    },
+    "outcome": "ok",
+    "what": "Asked for a report"
+   },
+   {
+    "action": "report.plan_save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.406Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "v6izrwbjvz5ukg3rqgta5qxbri",
+     "kind": "report_plan",
+     "name": "Every month"
+    },
+    "outcome": "ok",
+    "what": "Saved a report plan"
+   },
+   {
+    "action": "report.plan_save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.401Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "v6izrwbjvz5ukg3rqgta5qxbri",
+     "kind": "report_plan",
+     "name": "Every month"
+    },
+    "outcome": "ok",
+    "what": "Saved a report plan"
+   },
+   {
+    "action": "report.plan_save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.399Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "n3n4hna34t7hy7y4deqpkddgyl",
+     "kind": "report_plan",
+     "name": "After the nightly scan"
+    },
+    "outcome": "ok",
+    "what": "Saved a report plan"
+   },
+   {
+    "action": "report.template_save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.386Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "3abv2bdngwgrupzmfhbfu5afw3",
+     "kind": "report_template",
+     "name": "Fixes for an owner"
+    },
+    "outcome": "ok",
+    "what": "Saved a report template"
+   },
+   {
+    "action": "report.template_save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.381Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "3abv2bdngwgrupzmfhbfu5afw3",
+     "kind": "report_template",
+     "name": "Fixes for an owner"
+    },
+    "outcome": "ok",
+    "what": "Saved a report template"
+   },
+   {
+    "action": "report.brand_save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.375Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "jbscrirknelvbljudxayvr6tdu",
+     "kind": "brand",
+     "name": "Fennmark"
+    },
+    "outcome": "ok",
+    "what": "Saved a brand"
+   },
+   {
+    "action": "report.brand_save",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.372Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "jbscrirknelvbljudxayvr6tdu",
+     "kind": "brand",
+     "name": "Fennmark"
+    },
+    "outcome": "ok",
+    "what": "Saved a brand"
+   },
+   {
+    "action": "report.delete",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.37Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "vd6bdf2ycubbmtqegpz5slmywv",
+     "kind": "report",
+     "name": "Summary"
+    },
+    "outcome": "ok",
+    "what": "Deleted a report"
+   },
+   {
+    "action": "report.release",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.369Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "vd6bdf2ycubbmtqegpz5slmywv",
+     "kind": "report",
+     "name": "Summary"
+    },
+    "outcome": "ok",
+    "what": "Stopped keeping a report"
+   },
+   {
+    "action": "report.keep",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:16.366Z",
+    "by": {
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "object": {
+     "id": "vd6bdf2ycubbmtqegpz5slmywv",
+     "kind": "report",
+     "name": "Summary"
+    },
+    "outcome": "ok",
+    "what": "Marked a report to be kept"
+   }
+  ],
+  "filter": {},
+  "next": "/settings/audit?cursor=eyJvIjoic2VxLSIsImsiOls4M119",
+  "total": 132
+ },
+ "page": "settings-audit",
+ "title": "Audit log"
+}

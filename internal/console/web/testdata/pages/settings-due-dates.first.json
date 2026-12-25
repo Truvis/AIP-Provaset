@@ -1,0 +1,28 @@
+{
+ "data": {
+  "current": null,
+  "custom": false,
+  "form": {
+   "critical_all": "15",
+   "critical_important": "",
+   "critical_internet": "",
+   "high_all": "30",
+   "high_important": "",
+   "high_internet": "",
+   "kev_all": "14",
+   "kev_important": "",
+   "kev_internet": "",
+   "low_all": "180",
+   "low_important": "",
+   "low_internet": "",
+   "medium_all": "90",
+   "medium_important": "",
+   "medium_internet": ""
+  },
+  "problems": {},
+  "versions": []
+ },
+ "notice": "The exception has ended.",
+ "page": "settings-due-dates",
+ "title": "Due dates"
+}

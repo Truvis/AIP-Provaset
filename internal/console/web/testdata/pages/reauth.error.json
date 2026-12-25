@@ -1,0 +1,16 @@
+{
+ "data": {
+  "form": {
+   "next": "/"
+  },
+  "problems": {
+   "fields": {
+    "password": "This is not your password. Nothing was changed. Try again in 1 second."
+   },
+   "message": "This is not your password. Nothing was changed. Try again in 1 second.",
+   "retry_after": 1
+  }
+ },
+ "page": "reauth",
+ "title": "Enter your password again"
+}

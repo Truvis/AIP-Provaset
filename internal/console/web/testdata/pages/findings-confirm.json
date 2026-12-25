@@ -1,0 +1,408 @@
+{
+ "data": {
+  "examples": [
+   {
+    "basis": "no_row_for_platform",
+    "detection_id": "CVE-2023-4911",
+    "detection_sha256": "2e8a60515bd3878e3025ed6373c4ba314f2a0a9d44f83b4986e4c3cf3cf47fc5",
+    "first_seen_at": "2026-12-25T11:05:14.863Z",
+    "fix": {
+     "kind": "unknown"
+    },
+    "id": "5wyqt5feqrkhb2v7nnavbkiazf",
+    "installed_version": "2.34-100.el9_4.2",
+    "kev": true,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.863Z",
+    "machine": {
+     "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+     "name": "build-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.863Z",
+    "origin": "detection",
+    "owner": "Build",
+    "package": "glibc",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T2",
+    "title": "glibc dynamic loader buffer overflow in GLIBC_TUNABLES processing",
+    "verdict": "version_unknown",
+    "work": {
+     "owner": "Build",
+     "state": "none"
+    }
+   },
+   {
+    "basis": "condition_met",
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "due_at": "2027-04-01T23:59:59Z",
+    "due_rule": "person",
+    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "fix": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "kind": "update",
+     "package": "openssh",
+     "release": "12"
+    },
+    "fixed_version": "1:9.2p1-2+deb12u3",
+    "id": "uxja5ba4izpqxs7o7d56xpp7cg",
+    "installed_version": "1:9.2p1-2+deb12u2",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.848Z",
+    "origin": "detection",
+    "owner": "Data",
+    "package": "openssh-server",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdict": "exposed",
+    "work": {
+     "due_at": "2027-04-01T23:59:59Z",
+     "note": "waits for the window",
+     "owner": "Data",
+     "state": "none",
+     "state_at": "2026-12-25T11:05:14.974Z",
+     "ticket_url": "https://tickets.example.com/1"
+    }
+   },
+   {
+    "basis": "condition_met",
+    "detection_id": "CVE-2024-47176",
+    "detection_sha256": "93e4df3fad0951c13c014863e67ff02b535a51790df3cabd2ecd616b12697d60",
+    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "fix": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "kind": "update",
+     "package": "cups-filters",
+     "release": "12"
+    },
+    "fixed_version": "1.28.17-3+deb12u1",
+    "id": "qzqv5vmlbgub5sxvwrslcwh5ve",
+    "installed_version": "1.28.17-3",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.848Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "cups-browsed",
+    "priority": "medium",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "medium",
+    "state": "open",
+    "tier": "T1",
+    "title": "cups-browsed binds UDP 631 on all addresses and trusts packets from any source",
+    "verdict": "exposed",
+    "work": {
+     "state": "none"
+    }
+   },
+   {
+    "basis": "exposure_unknown",
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "first_seen_at": "2026-12-25T11:05:14.84Z",
+    "fix": {
+     "distro": "alpine",
+     "ecosystem": "apk",
+     "kind": "update",
+     "package": "openssh",
+     "release": "3.19"
+    },
+    "fixed_version": "9.6_p1-r1",
+    "id": "n2dml6d3ublds3k7ci44yrax6u",
+    "installed_version": "9.6_p1-r0",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.84Z",
+    "machine": {
+     "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+     "name": "edge-01"
+    },
+    "missing_facts": [
+     "proc.sshd"
+    ],
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.84Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdict": "affected_exposure_unknown",
+    "work": {
+     "state": "none"
+    }
+   },
+   {
+    "basis": "precondition_false",
+    "detection_id": "CVE-2025-26465",
+    "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "fix": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "kind": "update",
+     "package": "openssh",
+     "release": "12"
+    },
+    "fixed_version": "1:9.2p1-2+deb12u5",
+    "id": "qndk7n6ya6yh567ijqpdnzokdt",
+    "installed_version": "1:9.2p1-2+deb12u2",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.848Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "medium",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "medium",
+    "state": "open",
+    "tier": "T3",
+    "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+    "verdict": "affected_not_exposed",
+    "work": {
+     "state": "none"
+    }
+   },
+   {
+    "basis": "no_row_for_platform",
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "first_seen_at": "2026-12-25T11:05:14.863Z",
+    "fix": {
+     "kind": "unknown"
+    },
+    "id": "c22l2rjgimbs5euteebknp4ney",
+    "installed_version": "8.7p1-38.el9",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.863Z",
+    "machine": {
+     "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+     "name": "build-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.863Z",
+    "origin": "detection",
+    "owner": "Build",
+    "package": "openssh",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdict": "version_unknown",
+    "work": {
+     "owner": "Build",
+     "state": "none"
+    }
+   },
+   {
+    "basis": "no_row_for_platform",
+    "detection_id": "CVE-2022-41741",
+    "detection_sha256": "fe4399896f9f8145eeb455c1943fd25d381f2eb42b50d5c5bcbeb773db4e4025",
+    "first_seen_at": "2026-12-25T11:05:14.863Z",
+    "fix": {
+     "kind": "unknown"
+    },
+    "id": "whq2wxotg5c2stoyxe6rk34gty",
+    "installed_version": "1:1.20.1-14.el9_2.1",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.863Z",
+    "machine": {
+     "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+     "name": "build-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.863Z",
+    "origin": "detection",
+    "owner": "Build",
+    "package": "nginx-core",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T3",
+    "title": "nginx ngx_http_mp4_module memory corruption and disclosure when reading a crafted mp4 file",
+    "verdict": "version_unknown",
+    "work": {
+     "owner": "Build",
+     "state": "none"
+    }
+   },
+   {
+    "basis": "no_row_for_platform",
+    "detection_id": "CVE-2021-23017",
+    "detection_sha256": "ad6ed474f9ba6b96425d2d634616498fc9c99917c29c40efe96217607fe76018",
+    "first_seen_at": "2026-12-25T11:05:14.863Z",
+    "fix": {
+     "kind": "unknown"
+    },
+    "id": "mzi4s7drzklyipbkl7kqajivl2",
+    "installed_version": "1:1.20.1-14.el9_2.1",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.863Z",
+    "machine": {
+     "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+     "name": "build-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.863Z",
+    "origin": "detection",
+    "owner": "Build",
+    "package": "nginx-core",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T1",
+    "title": "nginx resolver off-by-one write when handling a DNS response",
+    "verdict": "version_unknown",
+    "work": {
+     "owner": "Build",
+     "state": "none"
+    }
+   },
+   {
+    "basis": "no_row_for_platform",
+    "detection_id": "CVE-2025-26465",
+    "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+    "first_seen_at": "2026-12-25T11:05:14.863Z",
+    "fix": {
+     "kind": "unknown"
+    },
+    "id": "sqfiescwhlrpreawknlrhrn6f3",
+    "installed_version": "8.7p1-38.el9",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.863Z",
+    "machine": {
+     "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+     "name": "build-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.863Z",
+    "origin": "detection",
+    "owner": "Build",
+    "package": "openssh",
+    "priority": "medium",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "medium",
+    "state": "open",
+    "tier": "T3",
+    "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+    "verdict": "version_unknown",
+    "work": {
+     "owner": "Build",
+     "state": "none"
+    }
+   },
+   {
+    "basis": "no_row_for_platform",
+    "detection_id": "CVE-2025-26465",
+    "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+    "first_seen_at": "2026-12-25T11:05:14.84Z",
+    "fix": {
+     "kind": "unknown"
+    },
+    "id": "jujtxc2tt2dtvcv2kzkxx2oepo",
+    "installed_version": "9.6_p1-r0",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.84Z",
+    "machine": {
+     "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+     "name": "edge-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.84Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "medium",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "medium",
+    "state": "open",
+    "tier": "T3",
+    "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+    "verdict": "version_unknown",
+    "work": {
+     "state": "none"
+    }
+   }
+  ],
+  "form": {
+   "all": true,
+   "do": "owner",
+   "due": null,
+   "filter": "state=open",
+   "next": "/findings",
+   "note": null,
+   "owner": null,
+   "ticket_url": null,
+   "work": null
+  },
+  "owners": [
+   "Build",
+   "Data",
+   "Platform"
+  ],
+  "preview": {
+   "accepted": 0,
+   "detections": 6,
+   "findings": 10,
+   "kev": 1,
+   "machines": 3,
+   "open": 10
+  },
+  "problems": {}
+ },
+ "page": "findings-confirm",
+ "title": "Set the owner"
+}

@@ -1,0 +1,208 @@
+{
+ "data": {
+  "form": {
+   "cadence": "weekly",
+   "day": 0,
+   "enabled": true,
+   "hours": 0,
+   "latest_start": "06:00",
+   "machine_ids": [],
+   "name": "Nightly",
+   "strict": false,
+   "tags": [
+    "web"
+   ],
+   "time": "02:30",
+   "week": 0,
+   "weekdays": [
+    1,
+    4
+   ],
+   "what": "tags",
+   "zone": "Europe/Berlin"
+  },
+  "last": [],
+  "machines": [
+   {
+    "access": {
+     "error_kind": "host_key",
+     "level": "none",
+     "since": "2026-12-25T11:05:15.612Z"
+    },
+    "created_at": "2026-12-25T11:05:15.597Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_name": "fleet",
+    "enabled": true,
+    "host_key": "approved",
+    "id": "36oqfkmuuj72f7hwpgz3wgdr2k",
+    "importance": "high",
+    "internet": "no",
+    "kind": "ssh",
+    "last_error": "The machine shows another host key than the approved one. It may have been reinstalled, or somebody is in between.",
+    "last_scan_at": "2026-12-25T11:05:15.612Z",
+    "name": "db-replica-03",
+    "owner": "Data",
+    "tags": [
+     "database",
+     "production",
+     "ssh"
+    ],
+    "target": "ssh://provaset@192.0.2.10:2222"
+   },
+   {
+    "access": {
+     "facts": [
+      "os",
+      "pkg",
+      "unit",
+      "sshd"
+     ],
+     "level": "reduced",
+     "since": "2026-12-25T11:05:14.84Z",
+     "unknown": [
+      "proc.sshd",
+      "unit.ssh.service.active",
+      "unit.ssh.socket.active",
+      "unit.sshd.service.active",
+      "unit.sshd.socket.active"
+     ]
+    },
+    "created_at": "2026-12-25T11:05:14.816Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+    "importance": "normal",
+    "internet": "yes",
+    "kind": "rootfs",
+    "last_good_scan_at": "2026-12-25T11:05:15.308Z",
+    "last_scan_at": "2026-12-25T11:05:15.308Z",
+    "name": "edge-01",
+    "os": "Alpine Linux v3.19",
+    "owner": "Platform",
+    "tags": [
+     "linux",
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/alpine319"
+   },
+   {
+    "access": {
+     "facts": [
+      "os",
+      "pkg",
+      "unit",
+      "kv"
+     ],
+     "level": "reduced",
+     "since": "2026-12-25T11:05:14.848Z",
+     "unknown": [
+      "listeners",
+      "unit.cups-browsed.service.active"
+     ]
+    },
+    "created_at": "2026-12-25T11:05:14.81Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+    "importance": "high",
+    "internet": "yes",
+    "kind": "rootfs",
+    "last_good_scan_at": "2026-12-25T11:05:15.31Z",
+    "last_scan_at": "2026-12-25T11:05:15.31Z",
+    "name": "web-01",
+    "notes": "in the first rack",
+    "os": "Debian GNU/Linux 12 (bookworm)",
+    "owner": "Web",
+    "tags": [
+     "linux",
+     "production",
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/debian12"
+   }
+  ],
+  "problems": {},
+  "runs": [
+   "2026-12-28T02:30:00+01:00",
+   "2026-12-31T02:30:00+01:00",
+   "2027-01-04T02:30:00+01:00",
+   "2027-01-07T02:30:00+01:00",
+   "2027-01-11T02:30:00+01:00"
+  ],
+  "schedule": {
+   "all": false,
+   "cadence": {
+    "hour": 2,
+    "kind": "weekly",
+    "minute": 30,
+    "weekdays": [
+     1,
+     4
+    ],
+    "zone": "Europe/Berlin"
+   },
+   "created_at": "2026-12-25T11:05:15.672Z",
+   "created_by": {
+    "display_name": "Anna Example",
+    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "kind": "user",
+    "name": "anna"
+   },
+   "enabled": true,
+   "id": "3d67ik3slmwya36aaml3tizz47",
+   "latest_start": {
+    "hour": 6,
+    "minute": 0
+   },
+   "machines": [],
+   "name": "Nightly",
+   "next_run_at": "2026-12-28T01:30:00Z",
+   "strict": false,
+   "tags": [
+    "web"
+   ]
+  },
+  "tags": [
+   {
+    "machines": 1,
+    "tag": "database"
+   },
+   {
+    "machines": 2,
+    "tag": "linux"
+   },
+   {
+    "machines": 2,
+    "tag": "production"
+   },
+   {
+    "machines": 1,
+    "tag": "ssh"
+   },
+   {
+    "machines": 2,
+    "tag": "web"
+   }
+  ]
+ },
+ "page": "schedule",
+ "title": "Nightly"
+}

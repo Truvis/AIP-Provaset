@@ -1,0 +1,113 @@
+{
+ "data": {
+  "credentials": [
+   {
+    "created_at": "2026-12-25T11:05:14.726Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "fingerprint": "SHA256:qu87oDdPRlkngttaQxH20HEfiUHQigqO7mmsG4ZVtxQ",
+    "generated": true,
+    "has_passphrase": false,
+    "id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "kind": "ssh_key",
+    "machines": 2,
+    "name": "fleet",
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILH40E3j1rK+VnkApxxM5Sz6ULYYWE8YvtVbxlAom44h provaset-fleet"
+   }
+  ],
+  "form": {
+   "add_tags": "",
+   "all": false,
+   "credential_id": "",
+   "do": "delete",
+   "ids": [
+    "fjrolb2zpqrnzpbw4yd6q6udur"
+   ],
+   "importance": "",
+   "internet": "",
+   "next": "/machines",
+   "owner": "",
+   "reason": "",
+   "remove_tags": ""
+  },
+  "owners": [
+   "Build",
+   "Data",
+   "Platform",
+   "Web"
+  ],
+  "preview": {
+   "enabled": 1,
+   "examples": [
+    {
+     "access": {
+      "error_kind": "unreachable",
+      "level": "none",
+      "since": "2026-12-25T11:05:14.823Z"
+     },
+     "created_at": "2026-12-25T11:05:14.822Z",
+     "created_by": {
+      "display_name": "Anna Example",
+      "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+      "kind": "user",
+      "name": "anna"
+     },
+     "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+     "credential_name": "fleet",
+     "enabled": true,
+     "host_key": "none",
+     "id": "fjrolb2zpqrnzpbw4yd6q6udur",
+     "importance": "normal",
+     "internet": "unknown",
+     "kind": "ssh",
+     "name": "mail-01",
+     "owner": "Platform",
+     "tags": [
+      "mail",
+      "ssh"
+     ],
+     "target": "ssh://provaset@192.0.2.77:22"
+    }
+   ],
+   "machines": 1,
+   "open_findings": {
+    "more": false,
+    "n": 0
+   },
+   "ssh": 1
+  },
+  "problems": {},
+  "tags": [
+   {
+    "machines": 1,
+    "tag": "database"
+   },
+   {
+    "machines": 3,
+    "tag": "linux"
+   },
+   {
+    "machines": 1,
+    "tag": "mail"
+   },
+   {
+    "machines": 2,
+    "tag": "production"
+   },
+   {
+    "machines": 2,
+    "tag": "ssh"
+   },
+   {
+    "machines": 3,
+    "tag": "web"
+   }
+  ]
+ },
+ "page": "machines-confirm",
+ "title": "Remove machines"
+}

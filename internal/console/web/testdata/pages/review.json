@@ -1,0 +1,147 @@
+{
+ "data": {
+  "decided": [
+   {
+    "answers": [
+     {
+      "question": "Each applicability row matches its feed today: package name, release, fixed version, status. The row's `source.url` opens the entry it was taken from.",
+      "yes": true
+     },
+     {
+      "question": "No fixed version was typed from memory or taken from a model.",
+      "yes": true
+     },
+     {
+      "question": "Every `quote` appears word for word at its `url`.",
+      "yes": true
+     },
+     {
+      "question": "The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.",
+      "yes": true
+     },
+     {
+      "question": "The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.",
+      "yes": true
+     },
+     {
+      "question": "`origin` is `model` wherever the vendor did not name the observable.",
+      "yes": true
+     },
+     {
+      "question": "No `kv` request targets a file that stores secrets as values.",
+      "yes": true
+     },
+     {
+      "question": "The exposure condition does not rest on runtime state alone.",
+      "yes": true
+     },
+     {
+      "question": "The tests cover every mitigation and every way a key can be absent, and each expected verdict is the one you would defend to a customer.",
+      "yes": true
+     },
+     {
+      "question": "Tier is `T3` or `T2` unless lab fixtures exist and are listed. `may_lower` is false unless a named approver has signed off on a `T1` validation.",
+      "yes": true
+     },
+     {
+      "question": "A change that removes a finding (a deleted row, a status changed to `not_affected`, a new mitigation) has the same evidence as a new condition would need.",
+      "yes": true
+     },
+     {
+      "question": "`provaset lint` passes with no error, and you have read the warnings.",
+      "yes": true
+     }
+    ],
+    "at": "2026-12-25T11:05:18.399Z",
+    "decision": "approved",
+    "detection_id": "CVE-2025-26465",
+    "id": "kqnwf2uizv7jlafnksb7b7accn",
+    "reviewer": {
+     "display_name": "R. Hale",
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+    "written_sha256": "86e079e2890956cb533b264ea7ddf18d82a16fe97b0f08440390e38288e2f71f"
+   }
+  ],
+  "items": [
+   {
+    "changed_after_review": false,
+    "detection_id": "CVE-2021-23017",
+    "issues": [],
+    "model_conditions": 0,
+    "modified_at": "2026-12-25T11:05:14.420458032Z",
+    "ready": true,
+    "sha256": "ad6ed474f9ba6b96425d2d634616498fc9c99917c29c40efe96217607fe76018",
+    "tests_passed": 11,
+    "tests_total": 11,
+    "title": "nginx resolver off-by-one write when handling a DNS response"
+   },
+   {
+    "changed_after_review": false,
+    "detection_id": "CVE-2021-3156",
+    "issues": [],
+    "model_conditions": 0,
+    "modified_at": "2026-12-25T11:05:14.420458032Z",
+    "ready": true,
+    "sha256": "7df335ac64ca542ee73f1cfd40a8e7491f87552602ac00b38dc1a9979026218d",
+    "tests_passed": 10,
+    "tests_total": 10,
+    "title": "sudo heap-based buffer overflow when unescaping command line arguments"
+   },
+   {
+    "changed_after_review": false,
+    "detection_id": "CVE-2022-41741",
+    "issues": [],
+    "model_conditions": 0,
+    "modified_at": "2026-12-25T11:05:14.420458032Z",
+    "ready": true,
+    "sha256": "fe4399896f9f8145eeb455c1943fd25d381f2eb42b50d5c5bcbeb773db4e4025",
+    "tests_passed": 7,
+    "tests_total": 7,
+    "title": "nginx ngx_http_mp4_module memory corruption and disclosure when reading a crafted mp4 file"
+   },
+   {
+    "changed_after_review": false,
+    "detection_id": "CVE-2023-4911",
+    "issues": [],
+    "model_conditions": 0,
+    "modified_at": "2026-12-25T11:05:14.420458032Z",
+    "ready": true,
+    "sha256": "2e8a60515bd3878e3025ed6373c4ba314f2a0a9d44f83b4986e4c3cf3cf47fc5",
+    "tests_passed": 10,
+    "tests_total": 10,
+    "title": "glibc dynamic loader buffer overflow in GLIBC_TUNABLES processing"
+   },
+   {
+    "changed_after_review": false,
+    "detection_id": "CVE-2024-47176",
+    "issues": [],
+    "model_conditions": 0,
+    "modified_at": "2026-12-25T11:05:14.420458032Z",
+    "ready": true,
+    "sha256": "93e4df3fad0951c13c014863e67ff02b535a51790df3cabd2ecd616b12697d60",
+    "tests_passed": 16,
+    "tests_total": 16,
+    "title": "cups-browsed binds UDP 631 on all addresses and trusts packets from any source"
+   },
+   {
+    "changed_after_review": false,
+    "detection_id": "CVE-2024-6387",
+    "issues": [],
+    "model_conditions": 1,
+    "modified_at": "2026-12-25T11:05:14.420458032Z",
+    "ready": true,
+    "sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "tests_passed": 14,
+    "tests_total": 14,
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root"
+   }
+  ]
+ },
+ "notice": "The decision is stored.",
+ "page": "review",
+ "title": "Review"
+}

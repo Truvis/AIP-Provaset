@@ -1,0 +1,88 @@
+{
+ "data": {
+  "covered": [
+   {
+    "exception_id": "ybmnh6ttn3kstkqypvngw73rsa",
+    "finding_id": "uxja5ba4izpqxs7o7d56xpp7cg",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "since": "2026-12-25T11:05:15.018Z"
+   }
+  ],
+  "detection": {
+   "conditions": true,
+   "id": "CVE-2024-6387",
+   "kev": false,
+   "open_findings": 3,
+   "packages": [
+    "openssh"
+   ],
+   "platforms": [
+    "alpine 3.18",
+    "alpine 3.19",
+    "alpine 3.20",
+    "alpine 3.21",
+    "debian 11",
+    "debian 12",
+    "debian 13",
+    "rhel 7",
+    "rhel 8",
+    "rhel 9",
+    "rhel 9.0",
+    "rhel 9.2",
+    "ubuntu 20.04",
+    "ubuntu 22.04",
+    "ubuntu 24.04"
+   ],
+   "probe": false,
+   "reviewed": false,
+   "severity": "high",
+   "tier": "T1",
+   "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root"
+  },
+  "exception": {
+   "created_at": "2026-12-25T11:05:15.018Z",
+   "created_by": {
+    "display_name": "Anna Example",
+    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "kind": "user",
+    "name": "anna"
+   },
+   "detection_id": "CVE-2024-6387",
+   "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+   "earlier": 0,
+   "expires_at": "2027-01-24T23:59:59Z",
+   "exposed": true,
+   "finding_id": "uxja5ba4izpqxs7o7d56xpp7cg",
+   "findings": 1,
+   "id": "ybmnh6ttn3kstkqypvngw73rsa",
+   "kind": "accepted_risk",
+   "machine": {
+    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+    "name": "web-01"
+   },
+   "max_priority": "high",
+   "reason": "No way in from outside",
+   "scope": "finding"
+  },
+  "form": {
+   "expires_at": "2027-01-24",
+   "ids": [
+    "ybmnh6ttn3kstkqypvngw73rsa"
+   ],
+   "reason": ""
+  },
+  "in_force": true,
+  "last_day": "2027-12-24",
+  "problems": {
+   "fields": {
+    "reason": "Give a reason with at most 2000 characters."
+   },
+   "message": "Give a reason with at most 2000 characters."
+  }
+ },
+ "page": "exception",
+ "title": "Exception"
+}

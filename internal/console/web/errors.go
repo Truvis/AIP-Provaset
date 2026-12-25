@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -65,10 +66,11 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 		// left to say that the answer is not complete.
 		panic(http.ErrAbortHandler)
 	}
+	w.Header().Del("Content-Disposition") // of a download that did not begin
 	if e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int((e.RetryAfter+time.Second-1)/time.Second)))
 	}
-	if r.route.API() {
+	if r.route.API() || wantsData(r) {
 		if status == http.StatusUnauthorized {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 		}
@@ -118,6 +120,10 @@ func withNext(to string, r *Request) string {
 		}
 		next = ref.RequestURI()
 	}
+	return withNextPath(to, next)
+}
+
+func withNextPath(to, next string) string {
 	if next = SafeNext(next); next == "/" {
 		return to
 	}
@@ -178,8 +184,10 @@ func WriteJSON(w http.ResponseWriter, status int, v any) error {
 
 // ReadJSON decodes the body of an API request. Unknown fields and trailing
 // data are errors, so that a typing mistake is not ignored.
-func ReadJSON(r *Request, v any) error {
-	dec := json.NewDecoder(r.Body)
+func ReadJSON(r *Request, v any) error { return decodeJSON(r.Body, v) }
+
+func decodeJSON(from io.Reader, v any) error {
+	dec := json.NewDecoder(from)
 	dec.DisallowUnknownFields()
 	err := dec.Decode(v)
 	if err == nil && dec.More() {

@@ -1,0 +1,95 @@
+{
+ "data": {
+  "reports": [
+   {
+    "as_of": "2026-12-25T11:05:16.169Z",
+    "content_version": 1,
+    "created_at": "2026-12-25T11:05:16.167Z",
+    "data_sha256": "d02b30f1cf2dc6a89670fb9f1aea4c011eca2948c4cd4708ec25e7dbee0199d1",
+    "data_size": 5694,
+    "definition": {
+     "formats": [
+      "pdf",
+      "html"
+     ],
+     "page_size": "a4",
+     "scope": {
+      "machine_ids": [
+       "zgzqtgxjfpv3nafaqjezlaqjt5"
+      ]
+     },
+     "title": "Machine web-01",
+     "type": "technical",
+     "zone": "UTC"
+    },
+    "expires_at": "2028-01-29T11:05:16.167Z",
+    "files": [
+     {
+      "format": "csv",
+      "made_at": "2026-12-25T11:05:16.301Z",
+      "name": "report-R-PXC7KHCH-findings-2026-12-25.csv",
+      "renderer": "Provaset 0.1.0",
+      "rows": 1,
+      "sha256": "ec82066ed18f69c766bf2a30aa3cdad8339924c055d5a6ecb2fcacf5ebb7ce09",
+      "size": 978,
+      "total_rows": 1
+     },
+     {
+      "format": "html",
+      "made_at": "2026-12-25T11:05:16.252Z",
+      "name": "report-R-PXC7KHCH-technical-2026-12-25.html",
+      "renderer": "Provaset 0.1.0",
+      "rows": 1,
+      "sha256": "d556625438c118494875a67e55d3690825d1a772f6559ee8f6b099345b67f623",
+      "size": 115226,
+      "total_rows": 1
+     },
+     {
+      "format": "json",
+      "made_at": "2026-12-25T11:05:16.286Z",
+      "name": "report-R-PXC7KHCH-technical-2026-12-25.json",
+      "renderer": "Provaset 0.1.0",
+      "rows": 1,
+      "sha256": "d02b30f1cf2dc6a89670fb9f1aea4c011eca2948c4cd4708ec25e7dbee0199d1",
+      "size": 5694,
+      "total_rows": 1
+     },
+     {
+      "format": "pdf",
+      "made_at": "2026-12-25T11:05:16.175Z",
+      "name": "report-R-PXC7KHCH-technical-2026-12-25.pdf",
+      "renderer": "Provaset 0.1.0",
+      "rows": 1,
+      "sha256": "564d5b0fd932f472223ae8c3f95a148c43935762a1868615e4bf56909de35768",
+      "size": 51923,
+      "total_rows": 1
+     },
+     {
+      "format": "xlsx",
+      "made_at": "2026-12-25T11:05:16.281Z",
+      "name": "report-R-PXC7KHCH-technical-2026-12-25.xlsx",
+      "renderer": "Provaset 0.1.0",
+      "rows": 1,
+      "sha256": "8fb7a1b5d1f6bc0a89e83f9c5ce4525ce018c4c7aa87775ffce13daa28d0b401",
+      "size": 5437,
+      "total_rows": 1
+     }
+    ],
+    "finished_at": "2026-12-25T11:05:16.255Z",
+    "id": "pxc7khch77e3am4lgzmqdrs4ci",
+    "keep": true,
+    "requested_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "state": "ready",
+    "trigger": "manual"
+   }
+  ]
+ },
+ "notice": "The report is kept until somebody deletes it.",
+ "page": "reports",
+ "title": "Reports"
+}

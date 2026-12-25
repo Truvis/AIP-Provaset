@@ -48,6 +48,12 @@ type Options struct {
 	// HSTS tells browsers to use HTTPS only. It is for a certificate that
 	// browsers accept: with a self-signed one it would lock users out.
 	HSTS bool
+	// Review is true when the review workspace is switched on, Discovery when
+	// networks are named for it. The navigation leaves out what is off.
+	Review, Discovery bool
+	// Notifications is false when the configuration names no network for
+	// messages: nothing is sent then.
+	Notifications bool
 	// Health is asked by /healthz.
 	Health func(ctx context.Context) error
 	// Log gets one line per request. Nil discards them.
@@ -133,8 +139,8 @@ func (s *Server) register(r Route) (err error) {
 // Handler returns the console as an HTTP handler, with every check in place.
 func (s *Server) Handler() http.Handler { return s.handler }
 
-// NotBuilt lists the routes without a handler. The console logs them at
-// start.
+// NotBuilt lists the routes without a handler and the pages without a
+// template. The console logs their number at start.
 func (s *Server) NotBuilt() []string {
 	var out []string
 	for _, r := range s.routes {
@@ -142,6 +148,12 @@ func (s *Server) NotBuilt() []string {
 			out = append(out, r.name())
 		}
 	}
+	for page := range pageTypes {
+		if s.templates[page] == nil {
+			out = append(out, "page "+page)
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 

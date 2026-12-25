@@ -1,0 +1,36 @@
+{
+ "data": {
+  "form": {
+   "expires_at": "2027-03-25",
+   "name": "",
+   "roles": [
+    "viewer"
+   ]
+  },
+  "last_day": "2027-12-25",
+  "problems": {},
+  "roles": [
+   "viewer",
+   "operator",
+   "admin"
+  ],
+  "tokens": [
+   {
+    "created_at": "2026-12-25T11:05:24.827Z",
+    "expires_at": "2027-01-03T23:59:59Z",
+    "id": "uyv2tdoidkpsdzmostcrpbgi4a",
+    "last_used_at": "2026-12-25T11:05:24.828Z",
+    "last_used_from": "127.0.0.1",
+    "name": "Pipeline",
+    "prefix": "provaset_sw3xd3",
+    "roles": [
+     "operator"
+    ],
+    "user_id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "user_name": "anna"
+   }
+  ]
+ },
+ "page": "settings-tokens",
+ "title": "API tokens"
+}

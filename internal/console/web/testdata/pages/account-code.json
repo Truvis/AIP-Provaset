@@ -1,0 +1,10 @@
+{
+ "data": {
+  "picture": "",
+  "problems": {},
+  "secret": "EXAMPLE",
+  "url": "otpauth://totp/EXAMPLE"
+ },
+ "page": "account-code",
+ "title": "Set up the one-time code"
+}

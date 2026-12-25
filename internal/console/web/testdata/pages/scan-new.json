@@ -1,0 +1,195 @@
+{
+ "data": {
+  "content": {
+   "active": true,
+   "info": {
+    "age_seconds": 3600,
+    "content_version": 1,
+    "detections_loaded": 7,
+    "detections_skipped": [],
+    "expires_at": "2027-01-08T11:05:14.410034566Z",
+    "generated_at": "2026-12-25T10:05:14.410034299Z",
+    "key_id": "test-1",
+    "source": "/data/content",
+    "stale": false,
+    "verified": true
+   },
+   "keys": [
+    {
+     "fingerprint": "SHA256:gfvbi4hU0Kv4AQwtaDZsHvvqpROMGnYFW7ImQl5b6xk",
+     "id": "test-1"
+    }
+   ],
+   "last_attempt_at": "2026-12-25T11:05:14.617500924Z",
+   "loading": false,
+   "next_pull_at": "2026-12-25T12:09:36.22811704Z",
+   "pulled_at": "2026-12-25T11:05:14.472224811Z",
+   "refused": false,
+   "revoked": [],
+   "source": "/data/content"
+  },
+  "form": {
+   "kind": "",
+   "machine_ids": null,
+   "strict": false,
+   "tags": null,
+   "what": "all"
+  },
+  "health": {
+   "disabled": 0,
+   "enabled": 5,
+   "host_key_changed": 0,
+   "host_key_pending": 0,
+   "last_failed": 0,
+   "never_scanned": 5,
+   "read_less": 0
+  },
+  "machines": [
+   {
+    "access": {},
+    "created_at": "2026-12-25T11:05:14.815Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+    "importance": "normal",
+    "internet": "yes",
+    "kind": "rootfs",
+    "name": "build-01",
+    "owner": "Platform",
+    "tags": [
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/rocky9"
+   },
+   {
+    "access": {
+     "error_kind": "login",
+     "level": "none",
+     "since": "2026-12-25T11:05:14.758Z"
+    },
+    "access_checked_at": "2026-12-25T11:05:14.758Z",
+    "created_at": "2026-12-25T11:05:14.733Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_name": "fleet",
+    "enabled": true,
+    "host_key": "approved",
+    "id": "jvfoof7slrmj6v33d2veosqrdl",
+    "importance": "high",
+    "internet": "no",
+    "kind": "ssh",
+    "name": "db-replica-03",
+    "owner": "Data",
+    "tags": [
+     "database",
+     "production"
+    ],
+    "target": "ssh://provaset@192.0.2.10:2222"
+   },
+   {
+    "access": {},
+    "created_at": "2026-12-25T11:05:14.816Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+    "importance": "normal",
+    "internet": "yes",
+    "kind": "rootfs",
+    "name": "edge-01",
+    "owner": "Platform",
+    "tags": [
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/alpine319"
+   },
+   {
+    "access": {
+     "error_kind": "unreachable",
+     "level": "none",
+     "since": "2026-12-25T11:05:14.823Z"
+    },
+    "created_at": "2026-12-25T11:05:14.822Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_name": "fleet",
+    "enabled": true,
+    "host_key": "none",
+    "id": "fjrolb2zpqrnzpbw4yd6q6udur",
+    "importance": "normal",
+    "internet": "unknown",
+    "kind": "ssh",
+    "name": "mail-01",
+    "owner": "Platform",
+    "tags": [
+     "mail"
+    ],
+    "target": "ssh://provaset@192.0.2.77:22"
+   },
+   {
+    "access": {},
+    "created_at": "2026-12-25T11:05:14.81Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+    "importance": "normal",
+    "internet": "yes",
+    "kind": "rootfs",
+    "name": "web-01",
+    "owner": "Platform",
+    "tags": [
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/debian12"
+   }
+  ],
+  "problems": {},
+  "tags": [
+   {
+    "machines": 1,
+    "tag": "database"
+   },
+   {
+    "machines": 1,
+    "tag": "mail"
+   },
+   {
+    "machines": 1,
+    "tag": "production"
+   },
+   {
+    "machines": 3,
+    "tag": "web"
+   }
+  ]
+ },
+ "page": "scan-new",
+ "title": "New scan"
+}

@@ -1,0 +1,264 @@
+{
+ "data": {
+  "credentials": [
+   {
+    "created_at": "2026-12-25T11:05:14.726Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "fingerprint": "SHA256:qu87oDdPRlkngttaQxH20HEfiUHQigqO7mmsG4ZVtxQ",
+    "generated": true,
+    "has_passphrase": false,
+    "id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "kind": "ssh_key",
+    "machines": 2,
+    "name": "fleet",
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILH40E3j1rK+VnkApxxM5Sz6ULYYWE8YvtVbxlAom44h provaset-fleet"
+   }
+  ],
+  "desc": false,
+  "filter": {},
+  "health": {
+   "disabled": 0,
+   "enabled": 5,
+   "host_key_changed": 0,
+   "host_key_pending": 0,
+   "last_failed": 0,
+   "never_scanned": 2,
+   "read_less": 0
+  },
+  "machines": [
+   {
+    "access": {
+     "facts": [
+      "os",
+      "pkg",
+      "product"
+     ],
+     "level": "full",
+     "since": "2026-12-25T11:05:14.863Z"
+    },
+    "created_at": "2026-12-25T11:05:14.815Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+    "importance": "normal",
+    "internet": "yes",
+    "kev": 1,
+    "kind": "rootfs",
+    "last_good_scan_at": "2026-12-25T11:05:14.863Z",
+    "last_scan_at": "2026-12-25T11:05:14.863Z",
+    "mark": "u",
+    "name": "build-01",
+    "open": 5,
+    "os": "Rocky Linux 9.4 (Blue Onyx)",
+    "owner": "Platform",
+    "priority": "high",
+    "tags": [
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/rocky9",
+    "verdicts": {
+     "version_unknown": 5
+    }
+   },
+   {
+    "access": {
+     "error_kind": "login",
+     "level": "none",
+     "since": "2026-12-25T11:05:14.758Z"
+    },
+    "access_checked_at": "2026-12-25T11:05:14.758Z",
+    "created_at": "2026-12-25T11:05:14.733Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_name": "fleet",
+    "enabled": true,
+    "host_key": "approved",
+    "id": "jvfoof7slrmj6v33d2veosqrdl",
+    "importance": "high",
+    "internet": "no",
+    "kev": 0,
+    "kind": "ssh",
+    "mark": "n",
+    "name": "db-replica-03",
+    "open": 0,
+    "owner": "Data",
+    "tags": [
+     "database",
+     "production"
+    ],
+    "target": "ssh://provaset@192.0.2.10:2222",
+    "verdicts": {}
+   },
+   {
+    "access": {
+     "facts": [
+      "os",
+      "pkg",
+      "unit",
+      "sshd"
+     ],
+     "level": "reduced",
+     "since": "2026-12-25T11:05:14.84Z",
+     "unknown": [
+      "proc.sshd",
+      "unit.ssh.service.active",
+      "unit.ssh.socket.active",
+      "unit.sshd.service.active",
+      "unit.sshd.socket.active"
+     ]
+    },
+    "created_at": "2026-12-25T11:05:14.816Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+    "importance": "normal",
+    "internet": "yes",
+    "kev": 0,
+    "kind": "rootfs",
+    "last_good_scan_at": "2026-12-25T11:05:15.208Z",
+    "last_scan_at": "2026-12-25T11:05:15.208Z",
+    "mark": "u",
+    "name": "edge-01",
+    "open": 2,
+    "os": "Alpine Linux v3.19",
+    "owner": "Platform",
+    "priority": "high",
+    "tags": [
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/alpine319",
+    "verdicts": {
+     "affected_exposure_unknown": 1,
+     "version_unknown": 1
+    }
+   },
+   {
+    "access": {
+     "error_kind": "unreachable",
+     "level": "none",
+     "since": "2026-12-25T11:05:14.823Z"
+    },
+    "created_at": "2026-12-25T11:05:14.822Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "credential_name": "fleet",
+    "enabled": true,
+    "host_key": "none",
+    "id": "fjrolb2zpqrnzpbw4yd6q6udur",
+    "importance": "normal",
+    "internet": "unknown",
+    "kev": 0,
+    "kind": "ssh",
+    "mark": "n",
+    "name": "mail-01",
+    "open": 0,
+    "owner": "Platform",
+    "tags": [
+     "mail"
+    ],
+    "target": "ssh://provaset@192.0.2.77:22",
+    "verdicts": {}
+   },
+   {
+    "access": {
+     "facts": [
+      "os",
+      "pkg",
+      "unit",
+      "kv"
+     ],
+     "level": "reduced",
+     "since": "2026-12-25T11:05:14.848Z",
+     "unknown": [
+      "listeners",
+      "unit.cups-browsed.service.active"
+     ]
+    },
+    "created_at": "2026-12-25T11:05:14.81Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "enabled": true,
+    "host_key": "none",
+    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+    "importance": "normal",
+    "internet": "yes",
+    "kev": 0,
+    "kind": "rootfs",
+    "last_good_scan_at": "2026-12-25T11:05:15.071Z",
+    "last_scan_at": "2026-12-25T11:05:15.071Z",
+    "mark": "x",
+    "name": "web-01",
+    "open": 1,
+    "os": "Debian GNU/Linux 12 (bookworm)",
+    "owner": "Platform",
+    "priority": "medium",
+    "tags": [
+     "web"
+    ],
+    "target": "rootfs:/data/mounts/debian12",
+    "verdicts": {
+     "exposed": 1
+    }
+   }
+  ],
+  "matches": 5,
+  "owners": [
+   "Build",
+   "Data",
+   "Platform"
+  ],
+  "saved": [],
+  "sort": "name",
+  "tags": [
+   {
+    "machines": 1,
+    "tag": "database"
+   },
+   {
+    "machines": 1,
+    "tag": "mail"
+   },
+   {
+    "machines": 1,
+    "tag": "production"
+   },
+   {
+    "machines": 3,
+    "tag": "web"
+   }
+  ]
+ },
+ "page": "machines",
+ "title": "Machines"
+}

@@ -1,0 +1,85 @@
+{
+ "data": {
+  "credentials": [
+   {
+    "created_at": "2026-12-25T11:05:14.726Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "fingerprint": "SHA256:qu87oDdPRlkngttaQxH20HEfiUHQigqO7mmsG4ZVtxQ",
+    "generated": true,
+    "has_passphrase": false,
+    "id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "kind": "ssh_key",
+    "machines": 1,
+    "name": "fleet",
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILH40E3j1rK+VnkApxxM5Sz6ULYYWE8YvtVbxlAom44h provaset-fleet"
+   }
+  ],
+  "discovery": {
+   "created_at": "2026-12-25T11:05:15.838Z",
+   "done": 6,
+   "finished_at": "2026-12-25T11:05:16.142Z",
+   "found": 2,
+   "id": "fqa5jftqbgclktypuvpwaqtmq4",
+   "network": "192.0.2.8/29",
+   "ports": [
+    2222
+   ],
+   "requested_by": {
+    "display_name": "Anna Example",
+    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "kind": "user",
+    "name": "anna"
+   },
+   "started_at": "2026-12-25T11:05:15.839Z",
+   "state": "completed",
+   "total": 6
+  },
+  "form": {
+   "credential_id": "",
+   "hosts": [
+    "192.0.2.200"
+   ],
+   "names": null,
+   "owner": "",
+   "tags": "",
+   "user": ""
+  },
+  "known": [
+   {
+    "address": "192.0.2.10",
+    "discovery_id": "fqa5jftqbgclktypuvpwaqtmq4",
+    "machine": {
+     "id": "36oqfkmuuj72f7hwpgz3wgdr2k",
+     "name": "db-replica-03"
+    },
+    "open_ports": [
+     2222
+    ],
+    "seen_at": "2026-12-25T11:05:15.943Z"
+   }
+  ],
+  "new": [
+   {
+    "address": "192.0.2.11",
+    "discovery_id": "fqa5jftqbgclktypuvpwaqtmq4",
+    "open_ports": [
+     2222
+    ],
+    "seen_at": "2026-12-25T11:05:15.991Z"
+   }
+  ],
+  "problems": {
+   "fields": {
+    "hosts": "The search has not found 192.0.2.200."
+   },
+   "message": "The search has not found 192.0.2.200."
+  }
+ },
+ "page": "discovery-run",
+ "title": "Discovery"
+}

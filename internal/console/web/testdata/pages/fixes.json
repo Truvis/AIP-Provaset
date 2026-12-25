@@ -1,0 +1,93 @@
+{
+ "data": {
+  "choices": {
+   "owners": [
+    "Data",
+    "Platform"
+   ],
+   "saved": [],
+   "tags": [
+    {
+     "machines": 1,
+     "tag": "database"
+    },
+    {
+     "machines": 1,
+     "tag": "mail"
+    },
+    {
+     "machines": 1,
+     "tag": "production"
+    },
+    {
+     "machines": 3,
+     "tag": "web"
+    }
+   ]
+  },
+  "filter": {},
+  "fixes": [
+   {
+    "by_version": 0,
+    "detections": 5,
+    "exposed": 0,
+    "findings": 6,
+    "kev": true,
+    "key": "dW5rbm93bnx8fHw",
+    "kind": "unknown",
+    "machines": 2,
+    "priority": "high"
+   },
+   {
+    "by_version": 0,
+    "detections": 2,
+    "distro": "debian",
+    "ecosystem": "deb",
+    "exposed": 1,
+    "findings": 2,
+    "fixed_version": "1:9.2p1-2+deb12u5",
+    "kev": false,
+    "key": "dXBkYXRlfGRlYnxkZWJpYW58MTJ8b3BlbnNzaA",
+    "kind": "update",
+    "machines": 1,
+    "package": "openssh",
+    "priority": "high",
+    "release": "12"
+   },
+   {
+    "by_version": 0,
+    "detections": 1,
+    "distro": "debian",
+    "ecosystem": "deb",
+    "exposed": 1,
+    "findings": 1,
+    "fixed_version": "1.28.17-3+deb12u1",
+    "kev": false,
+    "key": "dXBkYXRlfGRlYnxkZWJpYW58MTJ8Y3Vwcy1maWx0ZXJz",
+    "kind": "update",
+    "machines": 1,
+    "package": "cups-filters",
+    "priority": "medium",
+    "release": "12"
+   },
+   {
+    "by_version": 0,
+    "detections": 1,
+    "distro": "alpine",
+    "ecosystem": "apk",
+    "exposed": 0,
+    "findings": 1,
+    "fixed_version": "9.6_p1-r1",
+    "kev": false,
+    "key": "dXBkYXRlfGFwa3xhbHBpbmV8My4xOXxvcGVuc3No",
+    "kind": "update",
+    "machines": 1,
+    "package": "openssh",
+    "priority": "high",
+    "release": "3.19"
+   }
+  ]
+ },
+ "page": "fixes",
+ "title": "Fixes"
+}

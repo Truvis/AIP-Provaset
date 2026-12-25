@@ -1,0 +1,16 @@
+{
+ "data": {
+  "form": {
+   "attachment_domains": "not a domain"
+  },
+  "max_mb": 10,
+  "problems": {
+   "fields": {
+    "attachment_domains": "\"not a domain\" is no mail domain. Write it like example.com, in small letters and without a wildcard."
+   },
+   "message": "\"not a domain\" is no mail domain. Write it like example.com, in small letters and without a wildcard."
+  }
+ },
+ "page": "settings-reports",
+ "title": "Reports as files"
+}

@@ -1,78 +1,194 @@
 package web
 
-// apiRoutes are the JSON API of CONSOLE.md section 12. docs/openapi.yaml
-// describes them, and a test compares both.
+import (
+	"provaset/internal/console/core"
+)
+
+// Descriptions of parameters that several lists have.
+var (
+	pageQuery = []string{
+		"cursor: the value of next of the page before. Empty for the first page",
+		"limit: rows of a page, 1 to 200. The usual number is 50",
+	}
+	findingQuery = []string{
+		"state: open, accepted, false_alarm, resolved or retired. Repeat it for several. Without it every state counts",
+		"verdict: a verdict, also exposed_by_version, which exposed leaves out. Repeat it for several",
+		"priority: critical, high, medium, low or none. Repeat it for several",
+		"machine: the id of a machine. Repeat it for several",
+		"tag: a tag of machines. Repeat it for several",
+		"owner: an owner. Repeat it for several. An empty value means findings without one",
+		"work: none, in_progress or reported_fixed. Repeat it for several",
+		"detection: the id of a detection, for example a CVE",
+		"fix: the key of a group of /fixes",
+		"fix_kind: update, subscription, setting, no_fix or unknown. Repeat it for several",
+		"exception: accepted_risk or false_alarm. Repeat it for several",
+		"q: a part of the detection id, the title, the package or the machine name",
+		"kev: true or false, known to be exploited",
+		"reviewed: true or false, whether a person has read the detection",
+		"not_checked: true or false, whether the last scan could not check it",
+		"overdue: true for findings past their due date",
+		"due_before: a day or a time",
+		"seen_since: a day or a time",
+		"opened_since: a day or a time",
+		"closed_since: a day or a time",
+	}
+	machineQuery = []string{
+		"q: a part of the name, the address, a tag or the owner",
+		"kind: ssh, web or rootfs",
+		"tag: a tag",
+		"credential: the id of a key",
+		"owner: an owner",
+		"host_key: none, pending, approved, changed or rejected",
+		"enabled: true or false",
+		"importance: low, normal or high",
+		"internet: yes, no or unknown",
+		"access: full, reduced or none",
+		"error: unreachable, host_key, login, timeout, platform, no_facts or other",
+		"lost: the name of a fact that is not read any more",
+		"read_less: true for machines that are read less well than before",
+		"problem: never_scanned or last_failed",
+	}
+	detectionQuery = []string{
+		"q: a part of the id, the title or a package name",
+		"severity: critical, high, medium, low or none",
+		"tier: a tier code of docs/SPEC.md",
+		"kev: true or false",
+		"reviewed: true or false",
+		"probe: true or false, whether a web address can be checked",
+		"conditions: true or false, whether a setting decides",
+		"platform: a platform as the list shows it",
+		"found: true or false, whether a machine here has it",
+	}
+)
+
+func parameters(lists ...[]string) []string {
+	var out []string
+	for _, l := range lists {
+		out = append(out, l...)
+	}
+	return out
+}
+
+func sortQuery(values string) []string {
+	return []string{"sort: " + values, "order: asc or desc. Each sort has a usual one"}
+}
+
+// apiRoutes are the JSON API of CONSOLE.md section 12. docs/openapi.yaml is
+// made from them, and a test compares both.
 //
 // A change of many objects takes {"ids": [...]} with up to
 // core.MaxSelection ids, or {"filter": "..."} with the query of a list.
 func (s *Server) apiRoutes() []Route {
+	type (
+		machines   = core.List[core.Machine]
+		scans      = core.List[core.Scan]
+		findings   = core.List[core.Finding]
+		exceptions = core.List[core.Exception]
+	)
 	return []Route{
-		{Method: get, Pattern: "/api/v1/search", Access: viewer},
-		{Method: get, Pattern: "/api/v1/trend", Access: viewer},
+		{Method: get, Pattern: "/api/v1/search", Access: viewer, Handler: s.answer(s.apiSearch),
+			Doc: Doc{Summary: "Find machines, detections and packages", Query: []string{"q: a name, an address, a CVE or a package"}, Answer: core.SearchResult{}}},
+		{Method: get, Pattern: "/api/v1/trend", Access: viewer, Handler: s.answer(s.apiTrend),
+			Doc: Doc{Summary: "Open findings and checked machines for each day", Query: []string{"from: the first day. Without it the 30 days before the last one", "to: the last day. Without it today",
+				"verdict: Repeat it for several", "priority: Repeat it for several", "kev: true or false", "machine: Repeat it for several", "tag: Repeat it for several", "owner: Repeat it for several"}, Answer: TrendAnswer{}}},
 
-		{Method: get, Pattern: "/api/v1/machines", Access: viewer},
-		{Method: post, Pattern: "/api/v1/machines", Access: operator},
-		{Method: patch, Pattern: "/api/v1/machines", Access: operator}, // many
-		{Method: get, Pattern: "/api/v1/machines/{id}", Access: viewer},
-		{Method: patch, Pattern: "/api/v1/machines/{id}", Access: operator},
-		{Method: remove, Pattern: "/api/v1/machines/{id}", Access: operator},
+		{Method: get, Pattern: "/api/v1/machines", Access: viewer, Handler: s.answer(s.apiMachines),
+			Doc: Doc{Summary: "List machines", Query: parameters(machineQuery, sortQuery("name, last_scan or created"), pageQuery), Answer: machines{}}},
+		{Method: post, Pattern: "/api/v1/machines", Access: operator, Handler: s.answer(s.apiCreateMachine),
+			Doc: Doc{Summary: "Add a machine. Its host key has to be approved by a person in the console before the first scan", Body: core.NewMachine{}, Answer: core.Machine{}, Status: 201}},
+		{Method: patch, Pattern: "/api/v1/machines", Access: operator, Handler: s.answer(s.apiChangeMachines), // many
+			Doc: Doc{Summary: "Change many machines", Body: MachinesBody{}, Answer: Changed{}}},
+		{Method: get, Pattern: "/api/v1/machines/{id}", Access: viewer, Handler: s.answer(s.apiMachine), Doc: Doc{Summary: "One machine", Answer: core.Machine{}}},
+		{Method: patch, Pattern: "/api/v1/machines/{id}", Access: operator, Handler: s.answer(s.apiChangeMachine),
+			Doc: Doc{Summary: "Change a machine. Its address cannot change: another address is another machine", Body: core.MachineChange{}, Answer: core.Machine{}}},
+		{Method: remove, Pattern: "/api/v1/machines/{id}", Access: operator, Handler: s.answer(s.apiDeleteMachine),
+			Doc: Doc{Summary: "Remove a machine. Its findings end with the reason \"machine removed\"", Query: []string{"reason: goes into the audit log"}, Status: 204}},
+		{Method: get, Pattern: "/api/v1/machines/{id}/access", Access: viewer, Handler: s.answer(s.apiMachineAccess),
+			Doc: Doc{Summary: "What the last access check could read. 404 before the first one", Answer: core.AccessResult{}}},
 
-		{Method: get, Pattern: "/api/v1/access", Access: viewer},
-		{Method: post, Pattern: "/api/v1/access/check", Access: operator},
-		{Method: post, Pattern: "/api/v1/access/acknowledge", Access: operator},
+		{Method: get, Pattern: "/api/v1/access", Access: viewer, Handler: s.answer(s.apiAccess), Doc: Doc{Summary: "How well machines are read, by cause", Answer: core.AccessOverview{}}},
+		{Method: post, Pattern: "/api/v1/access/check", Access: operator, Handler: s.answer(s.apiCheckAccess),
+			Doc: Doc{Summary: "Repeat the access check of machines. It makes no finding. The answer is a scan of the kind \"access\"", Body: SelectionBody{}, Answer: core.Scan{}, Status: 201}},
+		{Method: post, Pattern: "/api/v1/access/acknowledge", Access: operator, Handler: s.answer(s.apiAcknowledgeAccess),
+			Doc: Doc{Summary: "Say that the lost facts of machines are meant to be unreadable", Body: SelectionBody{}, Answer: Changed{}}},
 
-		{Method: get, Pattern: "/api/v1/credentials", Access: operator},
+		{Method: get, Pattern: "/api/v1/credentials", Access: operator, Handler: s.answer(s.apiCredentials),
+			Doc: Doc{Summary: "List SSH keys: name, public half and fingerprint. A private key can never be read", Query: pageQuery, Answer: core.List[core.Credential]{}}},
 
-		{Method: get, Pattern: "/api/v1/scans", Access: viewer},
-		{Method: post, Pattern: "/api/v1/scans", Access: operator},
-		{Method: get, Pattern: "/api/v1/scans/{id}", Access: viewer},
-		{Method: get, Pattern: "/api/v1/scans/{id}/targets", Access: viewer},
-		{Method: get, Pattern: "/api/v1/scans/{id}/progress", Access: viewer, Live: true},
-		{Method: get, Pattern: "/api/v1/scans/{id}/report", Access: viewer},
-		{Method: post, Pattern: "/api/v1/scans/{id}/cancel", Access: operator},
+		{Method: get, Pattern: "/api/v1/scans", Access: viewer, Handler: s.answer(s.apiScans),
+			Doc: Doc{Summary: "List scans, the last one first", Query: parameters([]string{"kind: scan or access", "state: queued, running, completed, completed_with_errors, failed, cancelled or interrupted",
+				"trigger: manual, schedule or api", "machine: the id of a machine", "schedule: the id of a schedule"}, pageQuery), Answer: scans{}}},
+		{Method: post, Pattern: "/api/v1/scans", Access: operator, Handler: s.answer(s.apiStartScan), Doc: Doc{Summary: "Start a scan", Body: ScanBody{}, Answer: core.Scan{}, Status: 201}},
+		{Method: get, Pattern: "/api/v1/scans/{id}", Access: viewer, Handler: s.answer(s.apiScan), Doc: Doc{Summary: "One scan", Answer: core.Scan{}}},
+		{Method: get, Pattern: "/api/v1/scans/{id}/targets", Access: viewer, Handler: s.answer(s.apiScanTargets),
+			Doc: Doc{Summary: "The machines of a scan", Query: parameters([]string{"state: queued, running, completed, failed, cancelled, interrupted or skipped. Repeat it for several"}, pageQuery), Answer: core.List[core.ScanTarget]{}}},
+		{Method: get, Pattern: "/api/v1/scans/{id}/progress", Access: viewer, Live: true, Handler: s.answer(s.apiScanProgress),
+			Doc: Doc{Summary: "The progress of a scan, for polling. marks has one letter for each machine in the order of the scan", Answer: core.ScanProgress{}}},
+		{Method: get, Pattern: "/api/v1/scans/{id}/changes", Access: viewer, Handler: s.answer(s.apiScanChanges),
+			Doc: Doc{Summary: "What a scan changed on findings", Query: parameters([]string{"kind: opened, changed, resolved, reopened, retired, not_fixed and other events. Repeat it for several"}, pageQuery), Answer: core.ScanChanges{}}},
+		{Method: get, Pattern: "/api/v1/scans/{id}/report", Access: viewer, Handler: s.scanReport, Doc: Doc{Summary: "The JSON report of the scanner (docs/API.md)", File: "application/json"}},
+		{Method: post, Pattern: "/api/v1/scans/{id}/cancel", Access: operator, Handler: s.answer(s.apiCancelScan), Doc: Doc{Summary: "Cancel a scan. No finding changes because of it", Answer: core.Scan{}}},
 
-		{Method: get, Pattern: "/api/v1/fixes", Access: viewer},
-		{Method: get, Pattern: "/api/v1/fixes/{key}", Access: viewer},
+		{Method: get, Pattern: "/api/v1/fixes", Access: viewer, Handler: s.answer(s.apiFixes),
+			Doc: Doc{Summary: "Findings by the update that ends them, the most urgent first. Without a state only open ones count", Query: parameters(findingQuery, pageQuery), Answer: core.List[core.FixGroup]{}}},
+		{Method: get, Pattern: "/api/v1/fixes/{key}", Access: viewer, Handler: s.answer(s.apiFix), Doc: Doc{Summary: "One update", Answer: core.FixGroup{}}},
 
-		{Method: get, Pattern: "/api/v1/findings", Access: viewer},
-		{Method: get, Pattern: "/api/v1/findings/counts", Access: viewer},
-		{Method: get, Pattern: "/api/v1/findings/export", Access: viewer},
-		{Method: patch, Pattern: "/api/v1/findings", Access: operator},      // many: owner, target date, note, ticket link, work state
-		{Method: post, Pattern: "/api/v1/findings/check", Access: operator}, // check again
-		{Method: get, Pattern: "/api/v1/findings/{id}", Access: viewer},
-		{Method: patch, Pattern: "/api/v1/findings/{id}", Access: operator},
-		{Method: get, Pattern: "/api/v1/findings/{id}/history", Access: viewer},
+		{Method: get, Pattern: "/api/v1/findings", Access: viewer, Handler: s.answer(s.apiFindings),
+			Doc: Doc{Summary: "List findings", Query: parameters(findingQuery, sortQuery("urgency, priority, due, first_seen, last_seen, closed, detection or machine"), pageQuery), Answer: findings{}}},
+		{Method: get, Pattern: "/api/v1/findings/counts", Access: viewer, Handler: s.answer(s.apiFindingCounts),
+			Doc: Doc{Summary: "Numbers of findings that add up to the total", Query: findingQuery, Answer: CountsAnswer{}}},
+		{Method: get, Pattern: "/api/v1/findings/export", Access: viewer, Handler: s.exportFindings,
+			Doc: Doc{Summary: "Every matching finding, one in a row, without a limit. The header Provaset-Rows has their number", Query: parameters([]string{"format: csv, xlsx or json",
+				"columns: names of columns. Repeat it, or separate them by commas"}, findingQuery), File: "text/csv"}},
+		{Method: patch, Pattern: "/api/v1/findings", Access: operator, Handler: s.answer(s.apiChangeFindings), // many: owner, target date, note, ticket link, work state
+			Doc: Doc{Summary: "Set owner, due date, note, ticket link or work state of many findings", Body: FindingsBody{}, Answer: Changed{}}},
+		{Method: post, Pattern: "/api/v1/findings/check", Access: operator, Handler: s.answer(s.apiCheckFindings), // check again
+			Doc: Doc{Summary: "Check the machines of findings again", Body: SelectionBody{}, Answer: core.Scan{}, Status: 201}},
+		{Method: get, Pattern: "/api/v1/findings/{id}", Access: viewer, Handler: s.answer(s.apiFinding),
+			Doc: Doc{Summary: "One finding with its evidence and the chain of checks behind the verdict", Answer: core.FindingDetail{}}},
+		{Method: patch, Pattern: "/api/v1/findings/{id}", Access: operator, Handler: s.answer(s.apiChangeFinding), Doc: Doc{Summary: "Set owner, due date, note, ticket link or work state", Body: WorkBody{}, Answer: core.FindingDetail{}}},
+		{Method: get, Pattern: "/api/v1/findings/{id}/history", Access: viewer, Handler: s.answer(s.apiFindingHistory), Doc: Doc{Summary: "What happened to a finding", Query: pageQuery, Answer: core.List[core.FindingEvent]{}}},
 
-		{Method: get, Pattern: "/api/v1/exceptions", Access: viewer},
-		{Method: post, Pattern: "/api/v1/exceptions", Access: operator},
-		{Method: post, Pattern: "/api/v1/exceptions/extend", Access: operator},
-		{Method: post, Pattern: "/api/v1/exceptions/revoke", Access: operator},
-		{Method: get, Pattern: "/api/v1/exceptions/{id}", Access: viewer},
-		{Method: get, Pattern: "/api/v1/exceptions/{id}/findings", Access: viewer},
+		{Method: get, Pattern: "/api/v1/exceptions", Access: viewer, Handler: s.answer(s.apiExceptions),
+			Doc: Doc{Summary: "List accepted risks and false alarms", Query: parameters([]string{"state: active (the usual one), ended or all", "kind: accepted_risk or false_alarm", "detection: the id of a detection"}, pageQuery), Answer: exceptions{}}},
+		{Method: post, Pattern: "/api/v1/exceptions", Access: operator, Handler: s.answer(s.apiCreateException), Doc: Doc{Summary: "Accept a risk or mark a false alarm", Body: ExceptionBody{}, Answer: ExceptionsMade{}, Status: 201}},
+		{Method: post, Pattern: "/api/v1/exceptions/extend", Access: operator, Handler: s.answer(s.apiExtendExceptions), Doc: Doc{Summary: "Move the end of exceptions", Body: ExtendBody{}, Answer: Changed{}}},
+		{Method: post, Pattern: "/api/v1/exceptions/revoke", Access: operator, Handler: s.answer(s.apiRevokeExceptions), Doc: Doc{Summary: "End exceptions now", Body: IDsBody{}, Answer: Changed{}}},
+		{Method: get, Pattern: "/api/v1/exceptions/{id}", Access: viewer, Handler: s.answer(s.apiException), Doc: Doc{Summary: "One exception", Answer: core.Exception{}}},
+		{Method: get, Pattern: "/api/v1/exceptions/{id}/findings", Access: viewer, Handler: s.answer(s.apiExceptionFindings),
+			Doc: Doc{Summary: "The findings that an exception covers or covered", Query: pageQuery, Answer: core.List[core.CoveredFinding]{}}},
 
-		{Method: get, Pattern: "/api/v1/targets", Access: viewer},
-		{Method: post, Pattern: "/api/v1/targets", Access: admin},
+		{Method: get, Pattern: "/api/v1/targets", Access: viewer, Handler: s.answer(s.apiTargets), Doc: Doc{Summary: "The rules for due dates. 404 before the first ones", Answer: core.TargetPolicy{}}},
+		{Method: post, Pattern: "/api/v1/targets", Access: admin, Handler: s.answer(s.apiSetTargets), Doc: Doc{Summary: "Set the rules for due dates, or switch them off", Body: TargetsBody{}, Answer: TargetsSet{}}},
+		{Method: post, Pattern: "/api/v1/targets/preview", Access: admin, Handler: s.answer(s.apiPreviewTargets), Doc: Doc{Summary: "What other rules would change. Nothing is stored", Body: TargetsBody{}, Answer: core.TargetPreview{}}},
 
-		{Method: get, Pattern: "/api/v1/reports", Access: viewer},
-		{Method: post, Pattern: "/api/v1/reports", Access: operator},
-		{Method: get, Pattern: "/api/v1/reports/{id}", Access: viewer},
-		{Method: patch, Pattern: "/api/v1/reports/{id}", Access: operator}, // keep
-		{Method: remove, Pattern: "/api/v1/reports/{id}", Access: operator},
-		{Method: get, Pattern: "/api/v1/reports/{id}/files/{format}", Access: viewer},
-		{Method: get, Pattern: "/api/v1/report-templates", Access: operator},
-		{Method: get, Pattern: "/api/v1/report-plans", Access: operator},
-		{Method: post, Pattern: "/api/v1/report-plans/{id}/run", Access: operator},
+		{Method: get, Pattern: "/api/v1/reports", Access: viewer, Handler: s.answer(s.apiReports), Doc: Doc{Summary: "List reports, the last one first", Query: pageQuery, Answer: core.List[core.Report]{}}},
+		{Method: post, Pattern: "/api/v1/reports", Access: operator, Handler: s.answer(s.apiCreateReport), Doc: Doc{Summary: "Ask for a report, or for one for each owner", Body: core.ReportDefinition{}, Answer: ReportsMade{}, Status: 201}},
+		{Method: get, Pattern: "/api/v1/reports/{id}", Access: viewer, Live: true, Handler: s.answer(s.apiReport), Doc: Doc{Summary: "One report. Poll it until its state is ready or failed", Answer: core.Report{}}},
+		{Method: patch, Pattern: "/api/v1/reports/{id}", Access: operator, Handler: s.answer(s.apiKeepReport), Doc: Doc{Summary: "Keep a report beyond its time, or let it go", Body: ReportBody{}, Answer: core.Report{}}},
+		{Method: remove, Pattern: "/api/v1/reports/{id}", Access: operator, Handler: s.answer(s.apiDeleteReport), Doc: Doc{Summary: "Delete a report", Status: 204}},
+		{Method: get, Pattern: "/api/v1/reports/{id}/files/{format}", Access: viewer, Handler: s.reportFile,
+			Doc: Doc{Summary: "A file of a report: html, pdf, csv, xlsx, json or zip. One that is not there yet is made from the frozen data", File: "application/octet-stream"}},
+		{Method: get, Pattern: "/api/v1/report-templates", Access: operator, Handler: s.answer(s.apiReportTemplates), Doc: Doc{Summary: "List report templates", Query: pageQuery, Answer: core.List[core.ReportTemplate]{}}},
+		{Method: get, Pattern: "/api/v1/report-plans", Access: operator, Handler: s.answer(s.apiReportPlans), Doc: Doc{Summary: "List planned reports", Query: pageQuery, Answer: core.List[core.ReportPlan]{}}},
+		{Method: post, Pattern: "/api/v1/report-plans/{id}/run", Access: operator, Handler: s.answer(s.apiRunPlan), Doc: Doc{Summary: "Make a planned report now", Answer: ReportsMade{}, Status: 201}},
 
-		{Method: get, Pattern: "/api/v1/schedules", Access: operator},
-		{Method: post, Pattern: "/api/v1/schedules", Access: operator},
-		{Method: get, Pattern: "/api/v1/schedules/{id}", Access: operator},
-		{Method: patch, Pattern: "/api/v1/schedules/{id}", Access: operator},
-		{Method: remove, Pattern: "/api/v1/schedules/{id}", Access: operator},
+		{Method: get, Pattern: "/api/v1/schedules", Access: operator, Handler: s.answer(s.apiSchedules), Doc: Doc{Summary: "List schedules", Query: pageQuery, Answer: core.List[core.Schedule]{}}},
+		{Method: post, Pattern: "/api/v1/schedules", Access: operator, Handler: s.answer(s.apiCreateSchedule), Doc: Doc{Summary: "Add a schedule", Body: core.ScheduleInput{}, Answer: core.Schedule{}, Status: 201}},
+		{Method: get, Pattern: "/api/v1/schedules/{id}", Access: operator, Handler: s.answer(s.apiSchedule), Doc: Doc{Summary: "One schedule", Answer: core.Schedule{}}},
+		{Method: patch, Pattern: "/api/v1/schedules/{id}", Access: operator, Handler: s.answer(s.apiChangeSchedule),
+			Doc: Doc{Summary: "Change a schedule. A field that is missing stays as it is, and cadence is replaced as a whole", Body: core.ScheduleInput{}, Answer: core.Schedule{}}},
+		{Method: remove, Pattern: "/api/v1/schedules/{id}", Access: operator, Handler: s.answer(s.apiDeleteSchedule), Doc: Doc{Summary: "Delete a schedule", Status: 204}},
+		{Method: post, Pattern: "/api/v1/schedules/{id}/run", Access: operator, Handler: s.answer(s.apiRunSchedule), Doc: Doc{Summary: "Run a schedule now", Answer: core.Scan{}, Status: 201}},
 
-		{Method: get, Pattern: "/api/v1/detections", Access: viewer},
-		{Method: get, Pattern: "/api/v1/detections/{id}", Access: viewer},
+		{Method: get, Pattern: "/api/v1/detections", Access: viewer, Handler: s.answer(s.apiDetections), Doc: Doc{Summary: "List what the active content can check", Query: parameters(detectionQuery, pageQuery), Answer: core.List[core.DetectionRow]{}}},
+		{Method: get, Pattern: "/api/v1/detections/counts", Access: viewer, Handler: s.answer(s.apiDetectionCounts), Doc: Doc{Summary: "Numbers of detections", Query: detectionQuery, Answer: core.DetectionCounts{}}},
+		{Method: get, Pattern: "/api/v1/detections/{id}", Access: viewer, Handler: s.answer(s.apiDetection), Doc: Doc{Summary: "One detection with its conditions, sources and tests", Answer: core.DetectionDetail{}}},
 
-		{Method: get, Pattern: "/api/v1/content", Access: viewer},
-		{Method: post, Pattern: "/api/v1/content/pull", Access: operator},
+		{Method: get, Pattern: "/api/v1/content", Access: viewer, Handler: s.answer(s.apiContent), Doc: Doc{Summary: "The state of the detection content", Answer: core.ContentStatus{}}},
+		{Method: get, Pattern: "/api/v1/content/versions", Access: viewer, Handler: s.answer(s.apiContentVersions), Doc: Doc{Summary: "The versions that were in use, the last one first", Query: pageQuery, Answer: core.List[core.ContentVersion]{}}},
+		{Method: post, Pattern: "/api/v1/content/pull", Access: operator, Handler: s.answer(s.apiPullContent), Doc: Doc{Summary: "Fetch and verify the content now. An error leaves the active content in use", Answer: core.ContentStatus{}}},
+
+		{Method: get, Pattern: "/api/v1/discoveries/{id}", Access: operator, Live: true, Handler: s.answer(s.apiDiscovery), Doc: Doc{Summary: "The progress of a search for machines", Answer: core.Discovery{}}},
 	}
 }

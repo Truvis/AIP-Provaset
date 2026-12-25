@@ -1,0 +1,302 @@
+{
+ "data": {
+  "findings": [
+   {
+    "basis": "condition_met",
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "fix": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "kind": "update",
+     "package": "openssh",
+     "release": "12"
+    },
+    "fixed_version": "1:9.2p1-2+deb12u3",
+    "id": "uxja5ba4izpqxs7o7d56xpp7cg",
+    "installed_version": "1:9.2p1-2+deb12u2",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.848Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdict": "exposed",
+    "work": {
+     "state": "none"
+    }
+   },
+   {
+    "basis": "exposure_unknown",
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "first_seen_at": "2026-12-25T11:05:14.84Z",
+    "fix": {
+     "distro": "alpine",
+     "ecosystem": "apk",
+     "kind": "update",
+     "package": "openssh",
+     "release": "3.19"
+    },
+    "fixed_version": "9.6_p1-r1",
+    "id": "n2dml6d3ublds3k7ci44yrax6u",
+    "installed_version": "9.6_p1-r0",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.84Z",
+    "machine": {
+     "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+     "name": "edge-01"
+    },
+    "missing_facts": [
+     "proc.sshd"
+    ],
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.84Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdict": "affected_exposure_unknown",
+    "work": {
+     "state": "none"
+    }
+   },
+   {
+    "basis": "precondition_false",
+    "detection_id": "CVE-2025-26465",
+    "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+    "first_seen_at": "2026-12-25T11:05:14.848Z",
+    "fix": {
+     "distro": "debian",
+     "ecosystem": "deb",
+     "kind": "update",
+     "package": "openssh",
+     "release": "12"
+    },
+    "fixed_version": "1:9.2p1-2+deb12u5",
+    "id": "qndk7n6ya6yh567ijqpdnzokdt",
+    "installed_version": "1:9.2p1-2+deb12u2",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.848Z",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.848Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "medium",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "medium",
+    "state": "open",
+    "tier": "T3",
+    "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+    "verdict": "affected_not_exposed",
+    "work": {
+     "state": "none"
+    }
+   },
+   {
+    "basis": "no_row_for_platform",
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "first_seen_at": "2026-12-25T11:05:14.863Z",
+    "fix": {
+     "kind": "unknown"
+    },
+    "id": "c22l2rjgimbs5euteebknp4ney",
+    "installed_version": "8.7p1-38.el9",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.863Z",
+    "machine": {
+     "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+     "name": "build-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.863Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdict": "version_unknown",
+    "work": {
+     "state": "none"
+    }
+   },
+   {
+    "basis": "no_row_for_platform",
+    "detection_id": "CVE-2025-26465",
+    "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+    "first_seen_at": "2026-12-25T11:05:14.863Z",
+    "fix": {
+     "kind": "unknown"
+    },
+    "id": "sqfiescwhlrpreawknlrhrn6f3",
+    "installed_version": "8.7p1-38.el9",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.863Z",
+    "machine": {
+     "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+     "name": "build-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.863Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh",
+    "priority": "medium",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "medium",
+    "state": "open",
+    "tier": "T3",
+    "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+    "verdict": "version_unknown",
+    "work": {
+     "state": "none"
+    }
+   },
+   {
+    "basis": "no_row_for_platform",
+    "detection_id": "CVE-2025-26465",
+    "detection_sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+    "first_seen_at": "2026-12-25T11:05:14.84Z",
+    "fix": {
+     "kind": "unknown"
+    },
+    "id": "jujtxc2tt2dtvcv2kzkxx2oepo",
+    "installed_version": "9.6_p1-r0",
+    "kev": false,
+    "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+    "last_seen_at": "2026-12-25T11:05:14.84Z",
+    "machine": {
+     "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+     "name": "edge-01"
+    },
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.84Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "medium",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "medium",
+    "state": "open",
+    "tier": "T3",
+    "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+    "verdict": "version_unknown",
+    "work": {
+     "state": "none"
+    }
+   }
+  ],
+  "fixes": [
+   {
+    "by_version": 0,
+    "detections": 2,
+    "distro": "debian",
+    "ecosystem": "deb",
+    "exposed": 1,
+    "findings": 2,
+    "fixed_version": "1:9.2p1-2+deb12u5",
+    "kev": false,
+    "key": "dXBkYXRlfGRlYnxkZWJpYW58MTJ8b3BlbnNzaA",
+    "kind": "update",
+    "machines": 1,
+    "package": "openssh",
+    "priority": "high",
+    "release": "12"
+   },
+   {
+    "by_version": 0,
+    "detections": 1,
+    "distro": "alpine",
+    "ecosystem": "apk",
+    "exposed": 0,
+    "findings": 1,
+    "fixed_version": "9.6_p1-r1",
+    "kev": false,
+    "key": "dXBkYXRlfGFwa3xhbHBpbmV8My4xOXxvcGVuc3No",
+    "kind": "update",
+    "machines": 1,
+    "package": "openssh",
+    "priority": "high",
+    "release": "3.19"
+   },
+   {
+    "by_version": 0,
+    "detections": 2,
+    "exposed": 0,
+    "findings": 3,
+    "kev": false,
+    "key": "dW5rbm93bnx8fHw",
+    "kind": "unknown",
+    "machines": 2,
+    "priority": "high"
+   }
+  ],
+  "result": {
+   "detections": [
+    {
+     "id": "CVE-2025-26465",
+     "open": 3,
+     "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled"
+    },
+    {
+     "id": "CVE-2024-6387",
+     "open": 3,
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root"
+    }
+   ],
+   "machines": [],
+   "more": false,
+   "packages": [
+    {
+     "name": "openssh-server",
+     "open": 4
+    },
+    {
+     "name": "openssh",
+     "open": 2
+    }
+   ]
+  },
+  "text": "openssh"
+ },
+ "page": "search",
+ "title": "Search"
+}

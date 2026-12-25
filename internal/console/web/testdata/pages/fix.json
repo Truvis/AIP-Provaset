@@ -1,0 +1,91 @@
+{
+ "data": {
+  "detections": [
+   {
+    "detection_id": "CVE-2024-6387",
+    "kev": false,
+    "machines": 1,
+    "priority": "high",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdicts": {
+     "affected_exposure_unknown": 1
+    }
+   }
+  ],
+  "fix": {
+   "by_version": 0,
+   "detections": 1,
+   "distro": "alpine",
+   "ecosystem": "apk",
+   "exposed": 0,
+   "findings": 1,
+   "fixed_version": "9.6_p1-r1",
+   "kev": false,
+   "key": "dXBkYXRlfGFwa3xhbHBpbmV8My4xOXxvcGVuc3No",
+   "kind": "update",
+   "machines": 1,
+   "package": "openssh",
+   "priority": "high",
+   "release": "3.19"
+  },
+  "machines": [
+   {
+    "findings": 1,
+    "kev": 0,
+    "machine": {
+     "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+     "name": "edge-01"
+    },
+    "priority": "high",
+    "verdicts": {
+     "affected_exposure_unknown": 1
+    },
+    "worst": {
+     "basis": "exposure_unknown",
+     "detection_id": "CVE-2024-6387",
+     "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+     "first_seen_at": "2026-12-25T11:05:14.84Z",
+     "fix": {
+      "distro": "alpine",
+      "ecosystem": "apk",
+      "kind": "update",
+      "package": "openssh",
+      "release": "3.19"
+     },
+     "fixed_version": "9.6_p1-r1",
+     "id": "n2dml6d3ublds3k7ci44yrax6u",
+     "installed_version": "9.6_p1-r0",
+     "kev": false,
+     "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+     "last_seen_at": "2026-12-25T11:05:14.84Z",
+     "machine": {
+      "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+      "name": "edge-01"
+     },
+     "missing_facts": [
+      "proc.sshd"
+     ],
+     "not_checked": false,
+     "opened_at": "2026-12-25T11:05:14.84Z",
+     "origin": "detection",
+     "owner": "Platform",
+     "package": "openssh-server",
+     "priority": "high",
+     "reopened": 0,
+     "reviewed": false,
+     "severity": "high",
+     "state": "open",
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "affected_exposure_unknown",
+     "work": {
+      "state": "none"
+     }
+    }
+   }
+  ],
+  "selection": "fix=dXBkYXRlfGFwa3xhbHBpbmV8My4xOXxvcGVuc3No&state=open"
+ },
+ "page": "fix",
+ "title": "Fix"
+}

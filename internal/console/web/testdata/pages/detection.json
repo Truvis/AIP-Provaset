@@ -1,0 +1,2723 @@
+{
+ "data": {
+  "counts": [
+   {
+    "kev": false,
+    "n": 1,
+    "priority": "high",
+    "reviewed": false,
+    "state": "open",
+    "verdict": "affected_exposure_unknown"
+   },
+   {
+    "kev": false,
+    "n": 1,
+    "priority": "high",
+    "reviewed": false,
+    "state": "resolved",
+    "verdict": "exposed"
+   }
+  ],
+  "detection": {
+   "aliases": [
+    "regreSSHion"
+   ],
+   "applicability": {
+    "rows": [
+     {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "id": "debian-11",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "11",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      "status": "not_affected"
+     },
+     {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u3",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.7p1-7",
+      "id": "debian-13",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "13",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "ubuntu",
+      "ecosystem": "deb",
+      "id": "ubuntu-20.04",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "20.04",
+      "source": {
+       "licence": "unstated on ubuntu.com; the same data in canonical/ubuntu-security-notices is CC-BY-SA-4.0",
+       "name": "ubuntu-cve-tracker",
+       "url": "https://ubuntu.com/security/cves/CVE-2024-6387.json"
+      },
+      "status": "not_affected"
+     },
+     {
+      "distro": "ubuntu",
+      "ecosystem": "deb",
+      "fixed": "1:8.9p1-3ubuntu0.10",
+      "id": "ubuntu-22.04",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "22.04",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "ubuntu-osv",
+       "url": "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2024/UBUNTU-CVE-2024-6387.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "ubuntu",
+      "ecosystem": "deb",
+      "fixed": "1:9.6p1-3ubuntu13.3",
+      "id": "ubuntu-24.04",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "24.04",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "ubuntu-osv",
+       "url": "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2024/UBUNTU-CVE-2024-6387.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.7p1-12.el9_0.1",
+      "id": "rhel-9.0",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "9.0",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.7p1-30.el9_2.4",
+      "id": "rhel-9.2",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "9.2",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.7p1-38.el9_4.1",
+      "id": "rhel-9",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "9",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "id": "rhel-8",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "8",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+      },
+      "status": "not_affected"
+     },
+     {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "id": "rhel-7",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "7",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+      },
+      "status": "not_affected"
+     },
+     {
+      "distro": "alpine",
+      "ecosystem": "apk",
+      "fixed": "9.3_p2-r2",
+      "id": "alpine-3.18",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "3.18",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "alpine-secdb",
+       "url": "https://secdb.alpinelinux.org/v3.18/main.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "alpine",
+      "ecosystem": "apk",
+      "fixed": "9.6_p1-r1",
+      "id": "alpine-3.19",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "3.19",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "alpine-secdb",
+       "url": "https://secdb.alpinelinux.org/v3.19/main.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "alpine",
+      "ecosystem": "apk",
+      "fixed": "9.7_p1-r4",
+      "id": "alpine-3.20",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "3.20",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "alpine-secdb",
+       "url": "https://secdb.alpinelinux.org/v3.20/main.json"
+      },
+      "status": "fixed"
+     },
+     {
+      "distro": "alpine",
+      "ecosystem": "apk",
+      "fixed": "9.8_p1-r0",
+      "id": "alpine-3.21",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "3.21",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "alpine-secdb",
+       "url": "https://secdb.alpinelinux.org/v3.21/main.json"
+      },
+      "status": "fixed"
+     }
+    ]
+   },
+   "exposure": {
+    "description": "An sshd server is set to start (ssh.service, sshd.service, ssh.socket or sshd.socket is enabled) or an sshd process is running. False when the affected source package is installed without an enabled or running server, for example a host that has only the OpenSSH client. Offline, a server that is installed but not enabled gives unknown, because it may be started by other means.",
+    "evidence": [
+     {
+      "quote": "A critical vulnerability in sshd(8) was present in Portable OpenSSH versions between 8.5p1 and 9.7p1 (inclusive) that may allow arbitrary code execution with root privileges.",
+      "url": "https://www.openssh.com/txt/release-9.8"
+     },
+     {
+      "quote": "A security regression (CVE-2006-5051) was discovered in OpenSSH's server (sshd).",
+      "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+     }
+    ],
+    "expr": "unit[\"ssh.service\"].enabled || unit[\"sshd.service\"].enabled || unit[\"ssh.socket\"].enabled || unit[\"sshd.socket\"].enabled || proc[\"sshd\"].running",
+    "origin": "model"
+   },
+   "id": "CVE-2024-6387",
+   "kev": false,
+   "mitigations": [
+    {
+     "description": "LoginGraceTime is 0 in the effective sshd configuration, so sshd never drops a connection for not authenticating in time. The vendors say this leaves sshd open to exhaustion of its connection slots.",
+     "evidence": [
+      {
+       "quote": "Set LoginGraceTime to 0 in /etc/ssh/sshd_config. This makes sshd vulnerable to a denial of service (the exhaustion of all MaxStartups connections), but it makes it safe from this vulnerability.",
+       "url": "https://ubuntu.com/security/cves/CVE-2024-6387.json"
+      },
+      {
+       "quote": "The below process can protect against a Remote Code Execution attack by disabling the LoginGraceTime parameter on Red Hat Enterprise Linux 9. However, the sshd server is still vulnerable to a Denial of Service if an attacker exhausts all the connections.",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+      }
+     ],
+     "expr": "sshd[\"logingracetime\"] == \"0\"",
+     "id": "m1",
+     "origin": "quoted"
+    }
+   ],
+   "probes": [],
+   "provenance": {
+    "authored_by": "ai-assisted",
+    "model": "claude-fable-5-2",
+    "reviewed_by": [],
+    "sources": [
+     {
+      "fetched_at": "2026-12-24T23:48:07Z",
+      "sha256": "b1949c4a2e1f151262b7b7936b0349298590fa69d193786c9b431b4b7f80e27f",
+      "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+     },
+     {
+      "fetched_at": "2026-12-24T23:39:51Z",
+      "sha256": "d26a3a30dc1fae1239a2e80458ea53fec16fe028a18036a0d55fe3d7355f9bb4",
+      "url": "https://security-tracker.debian.org/tracker/data/json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:41:23Z",
+      "sha256": "e62d79cd2e3b5178b2aef5fec379bd3360908e8268d7c8924fbcc880ba9f0e9a",
+      "url": "https://ubuntu.com/security/cves/CVE-2024-6387.json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:48:50Z",
+      "sha256": "36643dcb228b8c4fa6c8fe95226f232deb14c6ec8656fa786a8b86f5d3f7e0e1",
+      "url": "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2024/UBUNTU-CVE-2024-6387.json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:39:51Z",
+      "sha256": "0abd73d48f28f0f6153ec59e83530a8df0ede0630e8f9b9bf4df4d4ad3d38626",
+      "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:43:10Z",
+      "sha256": "cca0e9c6cd46712e70725e006d27436fada0678571ec565441248e1958fc901d",
+      "url": "https://secdb.alpinelinux.org/v3.18/main.json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:43:12Z",
+      "sha256": "12b46f34d97db240e434f1da54ccd40878256d0f335c25b1630901fc5ae1eb37",
+      "url": "https://secdb.alpinelinux.org/v3.19/main.json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:43:13Z",
+      "sha256": "006511dfed3e828bcf08fa498f69710102496a03a2a2581466b88fd7323f8fd6",
+      "url": "https://secdb.alpinelinux.org/v3.20/main.json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:43:15Z",
+      "sha256": "bfedbead35d06c4766096ba1b14d25fcbe61af2cba25c1da678a98963587c89e",
+      "url": "https://secdb.alpinelinux.org/v3.21/main.json"
+     },
+     {
+      "fetched_at": "2026-12-24T23:44:06Z",
+      "sha256": "88033a755cd66705c50106b5caa4f030915ffe57a921b28fd07cbcca6004cdfa",
+      "url": "https://www.openssh.com/txt/release-9.8"
+     },
+     {
+      "fetched_at": "2026-12-24T23:41:23Z",
+      "sha256": "3e59742094a9e4ac23b630d1504e2ca90983b54bc576b83bb88746e20a6077ab",
+      "url": "https://cveawg.mitre.org/api/cve/CVE-2024-6387"
+     }
+    ]
+   },
+   "references": [
+    {
+     "kind": "advisory",
+     "url": "https://www.openssh.com/txt/release-9.8"
+    },
+    {
+     "kind": "cve",
+     "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+    },
+    {
+     "kind": "tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+    },
+    {
+     "kind": "tracker",
+     "url": "https://ubuntu.com/security/CVE-2024-6387"
+    },
+    {
+     "kind": "vendor",
+     "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+    }
+   ],
+   "requires": [
+    {
+     "fact": "sshd"
+    },
+    {
+     "fact": "unit",
+     "name": "ssh.service"
+    },
+    {
+     "fact": "unit",
+     "name": "sshd.service"
+    },
+    {
+     "fact": "unit",
+     "name": "ssh.socket"
+    },
+    {
+     "fact": "unit",
+     "name": "sshd.socket"
+    },
+    {
+     "fact": "proc",
+     "name": "sshd"
+    }
+   ],
+   "schema_version": "1.0",
+   "severity": {
+    "cvss_v3": 8.1,
+    "label": "high",
+    "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+   },
+   "summary": "sshd in Portable OpenSSH 8.5p1 to 9.7p1 handles a signal unsafely when a client does not authenticate within LoginGraceTime. An unauthenticated remote attacker who wins the race may run code as root. Upstream showed exploitation on 32-bit Linux with glibc and has not examined other C libraries; Alpine shipped the fix as well, so its rows are included.",
+   "tests": [
+    {
+     "expect": {
+      "basis": "condition_met",
+      "verdict": "exposed"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       },
+       "openssh-sftp-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": true
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "lab-ssh-vuln",
+       "transport": "docker"
+      },
+      "unit": {
+       "ssh.service": {
+        "enabled": true
+       },
+       "ssh.socket": {
+        "enabled": false
+       },
+       "sshd.service": {
+        "enabled": false
+       },
+       "sshd.socket": {
+        "enabled": false
+       }
+      }
+     },
+     "name": "Debian 12 default configuration, sshd running in a container (lab ssh-vuln)",
+     "unknown": [
+      "unit.ssh.service.active",
+      "unit.sshd.service.active",
+      "unit.ssh.socket.active",
+      "unit.sshd.socket.active"
+     ]
+    },
+    {
+     "expect": {
+      "basis": "version",
+      "verdict": "not_affected"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u3"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u3"
+       },
+       "openssh-sftp-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u3"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": true
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "lab-ssh-fixed",
+       "transport": "docker"
+      },
+      "unit": {
+       "ssh.service": {
+        "enabled": true
+       },
+       "ssh.socket": {
+        "enabled": false
+       },
+       "sshd.service": {
+        "enabled": false
+       },
+       "sshd.socket": {
+        "enabled": false
+       }
+      }
+     },
+     "name": "Debian 12 with the fixed package (lab ssh-fixed)",
+     "unknown": [
+      "unit.ssh.service.active",
+      "unit.sshd.service.active",
+      "unit.ssh.socket.active",
+      "unit.sshd.socket.active"
+     ]
+    },
+    {
+     "expect": {
+      "basis": "mitigation_applied",
+      "verdict": "affected_not_exposed"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       },
+       "openssh-sftp-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": true
+       }
+      },
+      "sshd": {
+       "logingracetime": "0",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "lab-ssh-vuln-lgt0",
+       "transport": "docker"
+      },
+      "unit": {
+       "ssh.service": {
+        "enabled": true
+       },
+       "ssh.socket": {
+        "enabled": false
+       },
+       "sshd.service": {
+        "enabled": false
+       },
+       "sshd.socket": {
+        "enabled": false
+       }
+      }
+     },
+     "name": "LoginGraceTime 0 set in a drop-in file (lab ssh-vuln-lgt0)",
+     "unknown": [
+      "unit.ssh.service.active",
+      "unit.sshd.service.active",
+      "unit.ssh.socket.active",
+      "unit.sshd.socket.active"
+     ]
+    },
+    {
+     "expect": {
+      "basis": "precondition_false",
+      "verdict": "affected_not_exposed"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": false
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "workstation",
+       "transport": "ssh"
+      },
+      "unit": {
+       "ssh.service": {
+        "active": false,
+        "enabled": false
+       },
+       "ssh.socket": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.service": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.socket": {
+        "active": false,
+        "enabled": false
+       }
+      }
+     },
+     "name": "host with the OpenSSH client only, no server",
+     "unknown": [
+      "sshd"
+     ]
+    },
+    {
+     "expect": {
+      "basis": "exposure_unknown",
+      "missing_facts": [
+       "proc.sshd"
+      ],
+      "verdict": "affected_exposure_unknown"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       },
+       "openssh-sftp-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "image.tar",
+       "transport": "rootfs"
+      },
+      "unit": {
+       "ssh.service": {
+        "enabled": false
+       },
+       "ssh.socket": {
+        "enabled": false
+       },
+       "sshd.service": {
+        "enabled": false
+       },
+       "sshd.socket": {
+        "enabled": false
+       }
+      }
+     },
+     "name": "offline image, server installed and not enabled",
+     "unknown": [
+      "unit.ssh.service.active",
+      "unit.sshd.service.active",
+      "unit.ssh.socket.active",
+      "unit.sshd.socket.active",
+      "proc.sshd"
+     ]
+    },
+    {
+     "expect": {
+      "basis": "condition_met",
+      "verdict": "exposed"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       },
+       "openssh-sftp-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.2p1-2+deb12u2"
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "image.tar",
+       "transport": "rootfs"
+      },
+      "unit": {
+       "ssh.service": {
+        "enabled": true
+       },
+       "ssh.socket": {
+        "enabled": false
+       },
+       "sshd.service": {
+        "enabled": false
+       },
+       "sshd.socket": {
+        "enabled": false
+       }
+      }
+     },
+     "name": "offline image, ssh.service enabled",
+     "unknown": [
+      "unit.ssh.service.active",
+      "unit.sshd.service.active",
+      "unit.ssh.socket.active",
+      "unit.sshd.socket.active",
+      "proc.sshd"
+     ]
+    },
+    {
+     "expect": {
+      "basis": "condition_met",
+      "verdict": "exposed"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "ubuntu",
+       "pretty_name": "Ubuntu 24.04.1 LTS",
+       "version_id": "24.04"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.6p1-3ubuntu13"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:9.6p1-3ubuntu13"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": false
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "ubuntu-noble",
+       "transport": "ssh"
+      },
+      "unit": {
+       "ssh.service": {
+        "active": false,
+        "enabled": false
+       },
+       "ssh.socket": {
+        "active": true,
+        "enabled": true
+       },
+       "sshd.service": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.socket": {
+        "active": false,
+        "enabled": false
+       }
+      }
+     },
+     "name": "Ubuntu 24.04 with socket activation, no sshd process yet",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "condition_met",
+      "verdict": "exposed"
+     },
+     "facts": {
+      "os": {
+       "family": "rhel",
+       "id": "rhel",
+       "pretty_name": "Red Hat Enterprise Linux 9.3 (Plow)",
+       "version_id": "9.3"
+      },
+      "pkg": {
+       "openssh": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-34.el9_3.3"
+       },
+       "openssh-server": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-34.el9_3.3"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": true
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "rhel93",
+       "transport": "ssh"
+      },
+      "unit": {
+       "ssh.service": {
+        "active": false,
+        "enabled": false
+       },
+       "ssh.socket": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.service": {
+        "active": true,
+        "enabled": true
+       },
+       "sshd.socket": {
+        "active": false,
+        "enabled": false
+       }
+      }
+     },
+     "name": "RHEL 9.3, sshd.service enabled and active",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "version",
+      "verdict": "not_affected"
+     },
+     "facts": {
+      "os": {
+       "family": "rhel",
+       "id": "rhel",
+       "pretty_name": "Red Hat Enterprise Linux 9.2 (Plow)",
+       "version_id": "9.2"
+      },
+      "pkg": {
+       "openssh": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-30.el9_2.4"
+       },
+       "openssh-server": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-30.el9_2.4"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": true
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "rhel92-eus",
+       "transport": "ssh"
+      },
+      "unit": {
+       "ssh.service": {
+        "active": false,
+        "enabled": false
+       },
+       "ssh.socket": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.service": {
+        "active": true,
+        "enabled": true
+       },
+       "sshd.socket": {
+        "active": false,
+        "enabled": false
+       }
+      }
+     },
+     "name": "RHEL 9.2 with the Extended Update Support fix: the 9.2 row decides, not the RHEL 9 row",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "version",
+      "verdict": "not_affected"
+     },
+     "facts": {
+      "os": {
+       "family": "rhel",
+       "id": "rhel",
+       "pretty_name": "Red Hat Enterprise Linux 8.10 (Ootpa)",
+       "version_id": "8.10"
+      },
+      "pkg": {
+       "openssh": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.0p1-26.el8_10"
+       },
+       "openssh-server": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.0p1-26.el8_10"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": true
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "rhel810",
+       "transport": "ssh"
+      },
+      "unit": {
+       "ssh.service": {
+        "active": false,
+        "enabled": false
+       },
+       "ssh.socket": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.service": {
+        "active": true,
+        "enabled": true
+       },
+       "sshd.socket": {
+        "active": false,
+        "enabled": false
+       }
+      }
+     },
+     "name": "RHEL 8 is marked not affected by Red Hat",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "version",
+      "verdict": "not_affected"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 11 (bullseye)",
+       "version_id": "11"
+      },
+      "pkg": {
+       "openssh-client": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:8.4p1-5+deb11u3"
+       },
+       "openssh-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:8.4p1-5+deb11u3"
+       },
+       "openssh-sftp-server": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "openssh",
+        "version": "1:8.4p1-5+deb11u3"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": true
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "bullseye",
+       "transport": "ssh"
+      },
+      "unit": {
+       "ssh.service": {
+        "active": true,
+        "enabled": true
+       },
+       "ssh.socket": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.service": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.socket": {
+        "active": false,
+        "enabled": false
+       }
+      }
+     },
+     "name": "Debian 11 is marked not affected by Debian",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "no_row_for_platform",
+      "verdict": "version_unknown"
+     },
+     "facts": {
+      "os": {
+       "family": "rhel",
+       "id": "rocky",
+       "pretty_name": "Rocky Linux 9.3 (Blue Onyx)",
+       "version_id": "9.3"
+      },
+      "pkg": {
+       "openssh": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-34.el9_3.3"
+       },
+       "openssh-server": {
+        "arch": "x86_64",
+        "manager": "rpm",
+        "source": "openssh",
+        "version": "8.7p1-34.el9_3.3"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": false
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "lab-rpm",
+       "transport": "docker"
+      },
+      "unit": {
+       "ssh.service": {
+        "enabled": false
+       },
+       "ssh.socket": {
+        "enabled": false
+       },
+       "sshd.service": {
+        "enabled": true
+       },
+       "sshd.socket": {
+        "enabled": false
+       }
+      }
+     },
+     "name": "Rocky Linux 9.3: installed, but there is no row for this distribution (lab rpm)",
+     "unknown": [
+      "unit.ssh.service.active",
+      "unit.sshd.service.active",
+      "unit.ssh.socket.active",
+      "unit.sshd.socket.active"
+     ]
+    },
+    {
+     "expect": {
+      "basis": "condition_met",
+      "verdict": "exposed"
+     },
+     "facts": {
+      "os": {
+       "family": "alpine",
+       "id": "alpine",
+       "pretty_name": "Alpine Linux v3.19",
+       "version_id": "3.19.1"
+      },
+      "pkg": {
+       "openssh-server": {
+        "arch": "x86_64",
+        "manager": "apk",
+        "source": "openssh",
+        "version": "9.6_p1-r0"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": true
+       }
+      },
+      "sshd": {
+       "logingracetime": "120",
+       "passwordauthentication": "yes",
+       "permitrootlogin": "without-password",
+       "port": "22",
+       "usepam": "yes"
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "alpine319",
+       "transport": "ssh"
+      },
+      "unit": {
+       "ssh.service": {
+        "active": false,
+        "enabled": false
+       },
+       "ssh.socket": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.service": {
+        "active": true,
+        "enabled": true
+       },
+       "sshd.socket": {
+        "active": false,
+        "enabled": false
+       }
+      }
+     },
+     "name": "Alpine 3.19 with OpenRC, sshd in the default runlevel",
+     "unknown": []
+    },
+    {
+     "expect": {
+      "basis": "not_installed",
+      "verdict": "not_applicable"
+     },
+     "facts": {
+      "os": {
+       "family": "debian",
+       "id": "debian",
+       "pretty_name": "Debian GNU/Linux 12 (bookworm)",
+       "version_id": "12"
+      },
+      "pkg": {
+       "cups-browsed": {
+        "arch": "amd64",
+        "manager": "dpkg",
+        "source": "cups-filters",
+        "version": "1.28.17-3"
+       }
+      },
+      "proc": {
+       "sshd": {
+        "running": false
+       }
+      },
+      "target": {
+       "collected_at": "2026-12-24T00:00:00Z",
+       "id": "lab-cups-vuln",
+       "transport": "docker"
+      },
+      "unit": {
+       "ssh.service": {
+        "active": false,
+        "enabled": false
+       },
+       "ssh.socket": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.service": {
+        "active": false,
+        "enabled": false
+       },
+       "sshd.socket": {
+        "active": false,
+        "enabled": false
+       }
+      }
+     },
+     "name": "no OpenSSH package installed",
+     "unknown": [
+      "sshd"
+     ]
+    }
+   ],
+   "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+   "validation": {
+    "approved_by": [],
+    "fixtures": [
+     "ssh-vuln",
+     "ssh-fixed",
+     "ssh-vuln-lgt0",
+     "ssh-vuln-off"
+    ],
+    "may_lower": false,
+    "tier": "T1"
+   }
+  },
+  "findings": [
+   {
+    "basis": "exposure_unknown",
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "first_seen_at": "2026-12-25T11:05:14.84Z",
+    "fix": {
+     "distro": "alpine",
+     "ecosystem": "apk",
+     "kind": "update",
+     "package": "openssh",
+     "release": "3.19"
+    },
+    "fixed_version": "9.6_p1-r1",
+    "id": "n2dml6d3ublds3k7ci44yrax6u",
+    "installed_version": "9.6_p1-r0",
+    "kev": false,
+    "last_scan_id": "ssuu6eqp5gzbv5xgxpdzoxgpbv",
+    "last_seen_at": "2026-12-25T11:05:15.762Z",
+    "machine": {
+     "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+     "name": "edge-01"
+    },
+    "missing_facts": [
+     "proc.sshd"
+    ],
+    "not_checked": false,
+    "opened_at": "2026-12-25T11:05:14.84Z",
+    "origin": "detection",
+    "owner": "Platform",
+    "package": "openssh-server",
+    "priority": "high",
+    "reopened": 0,
+    "reviewed": false,
+    "severity": "high",
+    "state": "open",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+    "verdict": "affected_exposure_unknown",
+    "work": {
+     "owner": "Platform",
+     "state": "none"
+    }
+   }
+  ],
+  "row": {
+   "conditions": true,
+   "id": "CVE-2024-6387",
+   "kev": false,
+   "open_findings": 1,
+   "packages": [
+    "openssh"
+   ],
+   "platforms": [
+    "alpine 3.18",
+    "alpine 3.19",
+    "alpine 3.20",
+    "alpine 3.21",
+    "debian 11",
+    "debian 12",
+    "debian 13",
+    "rhel 7",
+    "rhel 8",
+    "rhel 9",
+    "rhel 9.0",
+    "rhel 9.2",
+    "ubuntu 20.04",
+    "ubuntu 22.04",
+    "ubuntu 24.04"
+   ],
+   "probe": false,
+   "reviewed": false,
+   "severity": "high",
+   "tier": "T1",
+   "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root"
+  },
+  "tests": [
+   {
+    "got": {
+     "basis": "condition_met",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u2"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "unit.ssh.service.enabled",
+       "value": true
+      },
+      {
+       "path": "unit.sshd.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.ssh.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "proc.sshd.running",
+       "value": true
+      },
+      {
+       "path": "sshd.logingracetime",
+       "value": "120"
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u3",
+     "id": "CVE-2024-6387",
+     "installed_version": "1:9.2p1-2+deb12u2",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u3",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh-client",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "exposed"
+    },
+    "name": "Debian 12 default configuration, sshd running in a container (lab ssh-vuln)",
+    "passed": true,
+    "want": {
+     "basis": "condition_met",
+     "verdict": "exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "version",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u3"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u3",
+     "id": "CVE-2024-6387",
+     "installed_version": "1:9.2p1-2+deb12u3",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u3",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh-client",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "not_affected"
+    },
+    "name": "Debian 12 with the fixed package (lab ssh-fixed)",
+    "passed": true,
+    "want": {
+     "basis": "version",
+     "verdict": "not_affected"
+    }
+   },
+   {
+    "got": {
+     "basis": "mitigation_applied",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u2"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "unit.ssh.service.enabled",
+       "value": true
+      },
+      {
+       "path": "unit.sshd.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.ssh.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "proc.sshd.running",
+       "value": true
+      },
+      {
+       "path": "sshd.logingracetime",
+       "value": "0"
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u3",
+     "id": "CVE-2024-6387",
+     "installed_version": "1:9.2p1-2+deb12u2",
+     "kev": false,
+     "lowering": "not lowered: the detection does not set may_lower",
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u3",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "mitigations_applied": [
+      "m1"
+     ],
+     "notes": [
+      "mitigation m1 is true"
+     ],
+     "package": "openssh-client",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "affected_not_exposed"
+    },
+    "name": "LoginGraceTime 0 set in a drop-in file (lab ssh-vuln-lgt0)",
+    "passed": true,
+    "want": {
+     "basis": "mitigation_applied",
+     "verdict": "affected_not_exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "precondition_false",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u2"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "unit.ssh.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.ssh.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "proc.sshd.running",
+       "value": false
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u3",
+     "id": "CVE-2024-6387",
+     "installed_version": "1:9.2p1-2+deb12u2",
+     "kev": false,
+     "lowering": "not lowered: the detection does not set may_lower",
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u3",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "notes": [
+      "mitigation m1 could not be evaluated: unknown facts: sshd"
+     ],
+     "package": "openssh-client",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "affected_not_exposed"
+    },
+    "name": "host with the OpenSSH client only, no server",
+    "passed": true,
+    "want": {
+     "basis": "precondition_false",
+     "verdict": "affected_not_exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "exposure_unknown",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u2"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "unit.ssh.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.ssh.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "sshd.logingracetime",
+       "value": "120"
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u3",
+     "id": "CVE-2024-6387",
+     "installed_version": "1:9.2p1-2+deb12u2",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u3",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [
+      "proc.sshd"
+     ],
+     "notes": [
+      "exposure could not be evaluated: unknown facts: proc.sshd"
+     ],
+     "package": "openssh-client",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "affected_exposure_unknown"
+    },
+    "name": "offline image, server installed and not enabled",
+    "passed": true,
+    "want": {
+     "basis": "exposure_unknown",
+     "missing_facts": [
+      "proc.sshd"
+     ],
+     "verdict": "affected_exposure_unknown"
+    }
+   },
+   {
+    "got": {
+     "basis": "condition_met",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "12"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.2p1-2+deb12u2"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "unit.ssh.service.enabled",
+       "value": true
+      },
+      {
+       "path": "unit.sshd.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.ssh.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "sshd.logingracetime",
+       "value": "120"
+      }
+     ],
+     "fixed_version": "1:9.2p1-2+deb12u3",
+     "id": "CVE-2024-6387",
+     "installed_version": "1:9.2p1-2+deb12u2",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "fixed": "1:9.2p1-2+deb12u3",
+      "id": "debian-12",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "12",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/data/json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh-client",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "exposed"
+    },
+    "name": "offline image, ssh.service enabled",
+    "passed": true,
+    "want": {
+     "basis": "condition_met",
+     "verdict": "exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "condition_met",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "ubuntu"
+      },
+      {
+       "path": "os.version_id",
+       "value": "24.04"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:9.6p1-3ubuntu13"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      },
+      {
+       "path": "unit.ssh.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.ssh.socket.enabled",
+       "value": true
+      },
+      {
+       "path": "unit.sshd.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "proc.sshd.running",
+       "value": false
+      },
+      {
+       "path": "sshd.logingracetime",
+       "value": "120"
+      }
+     ],
+     "fixed_version": "1:9.6p1-3ubuntu13.3",
+     "id": "CVE-2024-6387",
+     "installed_version": "1:9.6p1-3ubuntu13",
+     "kev": false,
+     "matched_row": {
+      "distro": "ubuntu",
+      "ecosystem": "deb",
+      "fixed": "1:9.6p1-3ubuntu13.3",
+      "id": "ubuntu-24.04",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "24.04",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "ubuntu-osv",
+       "url": "https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/osv/cve/2024/UBUNTU-CVE-2024-6387.json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh-client",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "exposed"
+    },
+    "name": "Ubuntu 24.04 with socket activation, no sshd process yet",
+    "passed": true,
+    "want": {
+     "basis": "condition_met",
+     "verdict": "exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "condition_met",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "rhel"
+      },
+      {
+       "path": "os.version_id",
+       "value": "9.3"
+      },
+      {
+       "path": "pkg.openssh.version",
+       "value": "8.7p1-34.el9_3.3"
+      },
+      {
+       "path": "pkg.openssh.source",
+       "value": "openssh"
+      },
+      {
+       "path": "unit.ssh.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.service.enabled",
+       "value": true
+      },
+      {
+       "path": "unit.ssh.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "proc.sshd.running",
+       "value": true
+      },
+      {
+       "path": "sshd.logingracetime",
+       "value": "120"
+      }
+     ],
+     "fixed_version": "8.7p1-38.el9_4.1",
+     "id": "CVE-2024-6387",
+     "installed_version": "8.7p1-34.el9_3.3",
+     "kev": false,
+     "matched_row": {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.7p1-38.el9_4.1",
+      "id": "rhel-9",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "9",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "exposed"
+    },
+    "name": "RHEL 9.3, sshd.service enabled and active",
+    "passed": true,
+    "want": {
+     "basis": "condition_met",
+     "verdict": "exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "version",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "rhel"
+      },
+      {
+       "path": "os.version_id",
+       "value": "9.2"
+      },
+      {
+       "path": "pkg.openssh.version",
+       "value": "8.7p1-30.el9_2.4"
+      },
+      {
+       "path": "pkg.openssh.source",
+       "value": "openssh"
+      }
+     ],
+     "fixed_version": "8.7p1-30.el9_2.4",
+     "id": "CVE-2024-6387",
+     "installed_version": "8.7p1-30.el9_2.4",
+     "kev": false,
+     "matched_row": {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "fixed": "8.7p1-30.el9_2.4",
+      "id": "rhel-9.2",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "9.2",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "not_affected"
+    },
+    "name": "RHEL 9.2 with the Extended Update Support fix: the 9.2 row decides, not the RHEL 9 row",
+    "passed": true,
+    "want": {
+     "basis": "version",
+     "verdict": "not_affected"
+    }
+   },
+   {
+    "got": {
+     "basis": "version",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "rhel"
+      },
+      {
+       "path": "os.version_id",
+       "value": "8.10"
+      },
+      {
+       "path": "pkg.openssh.version",
+       "value": "8.0p1-26.el8_10"
+      },
+      {
+       "path": "pkg.openssh.source",
+       "value": "openssh"
+      }
+     ],
+     "id": "CVE-2024-6387",
+     "installed_version": "8.0p1-26.el8_10",
+     "kev": false,
+     "matched_row": {
+      "distro": "rhel",
+      "ecosystem": "rpm",
+      "id": "rhel-8",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "8",
+      "source": {
+       "licence": "CC-BY-4.0, attribution required",
+       "name": "redhat-security-data-api",
+       "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-6387.json"
+      },
+      "status": "not_affected"
+     },
+     "missing_facts": [],
+     "package": "openssh",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "not_affected"
+    },
+    "name": "RHEL 8 is marked not affected by Red Hat",
+    "passed": true,
+    "want": {
+     "basis": "version",
+     "verdict": "not_affected"
+    }
+   },
+   {
+    "got": {
+     "basis": "version",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "debian"
+      },
+      {
+       "path": "os.version_id",
+       "value": "11"
+      },
+      {
+       "path": "pkg.openssh-client.version",
+       "value": "1:8.4p1-5+deb11u3"
+      },
+      {
+       "path": "pkg.openssh-client.source",
+       "value": "openssh"
+      }
+     ],
+     "id": "CVE-2024-6387",
+     "installed_version": "1:8.4p1-5+deb11u3",
+     "kev": false,
+     "matched_row": {
+      "distro": "debian",
+      "ecosystem": "deb",
+      "id": "debian-11",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "11",
+      "source": {
+       "licence": "unstated (no licence statement on the tracker pages)",
+       "name": "debian-security-tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      "status": "not_affected"
+     },
+     "missing_facts": [],
+     "package": "openssh-client",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "not_affected"
+    },
+    "name": "Debian 11 is marked not affected by Debian",
+    "passed": true,
+    "want": {
+     "basis": "version",
+     "verdict": "not_affected"
+    }
+   },
+   {
+    "got": {
+     "basis": "no_row_for_platform",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "rocky"
+      },
+      {
+       "path": "os.version_id",
+       "value": "9.3"
+      },
+      {
+       "path": "pkg.openssh.version",
+       "value": "8.7p1-34.el9_3.3"
+      }
+     ],
+     "id": "CVE-2024-6387",
+     "installed_version": "8.7p1-34.el9_3.3",
+     "kev": false,
+     "missing_facts": [],
+     "notes": [
+      "openssh is installed and no row covers rocky 9.3",
+      "openssh-server is installed and no row covers rocky 9.3"
+     ],
+     "package": "openssh",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "version_unknown"
+    },
+    "name": "Rocky Linux 9.3: installed, but there is no row for this distribution (lab rpm)",
+    "passed": true,
+    "want": {
+     "basis": "no_row_for_platform",
+     "verdict": "version_unknown"
+    }
+   },
+   {
+    "got": {
+     "basis": "condition_met",
+     "confidence": "local",
+     "evidence": [
+      {
+       "path": "os.id",
+       "value": "alpine"
+      },
+      {
+       "path": "os.version_id",
+       "value": "3.19.1"
+      },
+      {
+       "path": "pkg.openssh-server.version",
+       "value": "9.6_p1-r0"
+      },
+      {
+       "path": "pkg.openssh-server.source",
+       "value": "openssh"
+      },
+      {
+       "path": "unit.ssh.service.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.service.enabled",
+       "value": true
+      },
+      {
+       "path": "unit.ssh.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "unit.sshd.socket.enabled",
+       "value": false
+      },
+      {
+       "path": "proc.sshd.running",
+       "value": true
+      },
+      {
+       "path": "sshd.logingracetime",
+       "value": "120"
+      }
+     ],
+     "fixed_version": "9.6_p1-r1",
+     "id": "CVE-2024-6387",
+     "installed_version": "9.6_p1-r0",
+     "kev": false,
+     "matched_row": {
+      "distro": "alpine",
+      "ecosystem": "apk",
+      "fixed": "9.6_p1-r1",
+      "id": "alpine-3.19",
+      "package": "openssh",
+      "package_kind": "source",
+      "release": "3.19",
+      "source": {
+       "licence": "CC-BY-SA-4.0",
+       "name": "alpine-secdb",
+       "url": "https://secdb.alpinelinux.org/v3.19/main.json"
+      },
+      "status": "fixed"
+     },
+     "missing_facts": [],
+     "package": "openssh-server",
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "exposed"
+    },
+    "name": "Alpine 3.19 with OpenRC, sshd in the default runlevel",
+    "passed": true,
+    "want": {
+     "basis": "condition_met",
+     "verdict": "exposed"
+    }
+   },
+   {
+    "got": {
+     "basis": "not_installed",
+     "confidence": "local",
+     "evidence": [],
+     "id": "CVE-2024-6387",
+     "kev": false,
+     "missing_facts": [],
+     "priority": "high",
+     "references": [
+      {
+       "kind": "advisory",
+       "url": "https://www.openssh.com/txt/release-9.8"
+      },
+      {
+       "kind": "cve",
+       "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://security-tracker.debian.org/tracker/CVE-2024-6387"
+      },
+      {
+       "kind": "tracker",
+       "url": "https://ubuntu.com/security/CVE-2024-6387"
+      },
+      {
+       "kind": "vendor",
+       "url": "https://access.redhat.com/security/cve/CVE-2024-6387"
+      }
+     ],
+     "reviewed": false,
+     "severity": {
+      "cvss_v3": 8.1,
+      "label": "high",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+     },
+     "tier": "T1",
+     "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "verdict": "not_applicable"
+    },
+    "name": "no OpenSSH package installed",
+    "passed": true,
+    "want": {
+     "basis": "not_installed",
+     "verdict": "not_applicable"
+    }
+   }
+  ]
+ },
+ "page": "detection",
+ "title": "CVE-2024-6387"
+}

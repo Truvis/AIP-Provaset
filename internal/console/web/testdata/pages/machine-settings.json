@@ -1,0 +1,100 @@
+{
+ "data": {
+  "credentials": [
+   {
+    "created_at": "2026-12-25T11:05:14.726Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "fingerprint": "SHA256:qu87oDdPRlkngttaQxH20HEfiUHQigqO7mmsG4ZVtxQ",
+    "generated": true,
+    "has_passphrase": false,
+    "id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "kind": "ssh_key",
+    "machines": 2,
+    "name": "fleet",
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILH40E3j1rK+VnkApxxM5Sz6ULYYWE8YvtVbxlAom44h provaset-fleet"
+   }
+  ],
+  "form": {
+   "credential_id": "",
+   "enabled": true,
+   "importance": "high",
+   "internet": "yes",
+   "name": "web-01",
+   "notes": "in the first rack",
+   "owner": "Platform",
+   "tags": "production, web"
+  },
+  "machine": {
+   "access": {
+    "facts": [
+     "os",
+     "pkg",
+     "unit",
+     "kv"
+    ],
+    "level": "reduced",
+    "since": "2026-12-25T11:05:14.848Z",
+    "unknown": [
+     "listeners",
+     "unit.cups-browsed.service.active"
+    ]
+   },
+   "created_at": "2026-12-25T11:05:14.81Z",
+   "created_by": {
+    "display_name": "Anna Example",
+    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "kind": "user",
+    "name": "anna"
+   },
+   "enabled": true,
+   "host_key": "none",
+   "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+   "importance": "high",
+   "internet": "yes",
+   "kind": "rootfs",
+   "last_good_scan_at": "2026-12-25T11:05:15.071Z",
+   "last_scan_at": "2026-12-25T11:05:15.071Z",
+   "name": "web-01",
+   "notes": "in the first rack",
+   "os": "Debian GNU/Linux 12 (bookworm)",
+   "owner": "Platform",
+   "tags": [
+    "production",
+    "web"
+   ],
+   "target": "rootfs:/data/mounts/debian12"
+  },
+  "owners": [
+   "Build",
+   "Data",
+   "Platform"
+  ],
+  "problems": {},
+  "tags": [
+   {
+    "machines": 1,
+    "tag": "database"
+   },
+   {
+    "machines": 1,
+    "tag": "mail"
+   },
+   {
+    "machines": 2,
+    "tag": "production"
+   },
+   {
+    "machines": 3,
+    "tag": "web"
+   }
+  ]
+ },
+ "notice": "The machine is saved.",
+ "page": "machine-settings",
+ "title": "web-01"
+}

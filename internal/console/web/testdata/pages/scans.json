@@ -1,0 +1,48 @@
+{
+ "data": {
+  "filter": {
+   "state": [
+    "completed"
+   ]
+  },
+  "scans": [
+   {
+    "content_key_id": "test-1",
+    "content_stale": false,
+    "content_version": 1,
+    "counts": {
+     "affected_exposure_unknown": 1,
+     "affected_not_exposed": 1,
+     "exposed": 2,
+     "not_affected": 5,
+     "not_applicable": 6,
+     "potential": 0,
+     "version_unknown": 6
+    },
+    "created_at": "2026-12-25T11:05:14.829Z",
+    "exposed_by_version": 0,
+    "finished_at": "2026-12-25T11:05:14.869Z",
+    "has_report": true,
+    "id": "6doaltfgrnany5pkfgmea4kj6a",
+    "kind": "scan",
+    "machines": 3,
+    "machines_failed": 0,
+    "machines_skipped": 0,
+    "new_exposed": 2,
+    "new_known_exploited": 1,
+    "requested_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "started_at": "2026-12-25T11:05:14.831Z",
+    "state": "completed",
+    "strict": false,
+    "trigger": "manual"
+   }
+  ]
+ },
+ "page": "scans",
+ "title": "Scans"
+}

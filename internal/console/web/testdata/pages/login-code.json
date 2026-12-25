@@ -1,0 +1,10 @@
+{
+ "data": {
+  "form": {
+   "next": "/findings"
+  },
+  "problems": {}
+ },
+ "page": "login-code",
+ "title": "Enter your one-time code"
+}

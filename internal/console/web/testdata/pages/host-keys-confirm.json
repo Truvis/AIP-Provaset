@@ -1,0 +1,31 @@
+{
+ "data": {
+  "form": {
+   "by_hand": true,
+   "keys": [
+    "bsiftmhacx7gduzq722hax4plv SHA256:IrSeHjvqm4CU4ZLV/EBNgnl4SJsUVq9mtV0onFfjM+g"
+   ],
+   "reason": ""
+  },
+  "keys": [
+   {
+    "fingerprint": "SHA256:IrSeHjvqm4CU4ZLV/EBNgnl4SJsUVq9mtV0onFfjM+g",
+    "first_seen_at": "2026-12-25T11:05:15.515Z",
+    "id": "bsiftmhacx7gduzq722hax4plv",
+    "key": "AAAAC3NzaC1lZDI1NTE5AAAAIFEDnyMdMoWZA/39csu9nx+w4q0Z26+GedR60Y9Vsbdr",
+    "last_seen_at": "2026-12-25T11:05:15.515Z",
+    "machine": {
+     "id": "jvfoof7slrmj6v33d2veosqrdl",
+     "name": "db-replica-03"
+    },
+    "state": "pending",
+    "type": "ssh-ed25519"
+   }
+  ],
+  "problems": {
+   "message": "db-replica-03 has an approved host key already, and this is another one. An admin decides about it, on the page of the machine."
+  }
+ },
+ "page": "host-keys-confirm",
+ "title": "Approve host keys"
+}

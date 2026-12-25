@@ -1,0 +1,302 @@
+{
+ "data": {
+  "content": {
+   "active": true,
+   "info": {
+    "age_seconds": 3602,
+    "content_version": 1,
+    "detections_loaded": 7,
+    "detections_skipped": [],
+    "expires_at": "2027-01-08T11:05:14.410034566Z",
+    "generated_at": "2026-12-25T10:05:14.410034299Z",
+    "key_id": "test-1",
+    "source": "/data/content",
+    "stale": false,
+    "verified": true
+   },
+   "keys": [
+    {
+     "fingerprint": "SHA256:gfvbi4hU0Kv4AQwtaDZsHvvqpROMGnYFW7ImQl5b6xk",
+     "id": "test-1"
+    }
+   ],
+   "last_attempt_at": "2026-12-25T11:05:14.617500924Z",
+   "loading": false,
+   "next_pull_at": "2026-12-25T12:09:36.22811704Z",
+   "pulled_at": "2026-12-25T11:05:14.472224811Z",
+   "refused": false,
+   "revoked": [],
+   "source": "/data/content"
+  },
+  "counts": {
+   "all": 7,
+   "conditions": 5,
+   "found": 3,
+   "known_exploited": 2,
+   "platforms": {
+    "alpine 3.18": 3,
+    "alpine 3.19": 4,
+    "alpine 3.20": 4,
+    "alpine 3.21": 4,
+    "alpine 3.22": 3,
+    "alpine 3.23": 3,
+    "debian 10": 4,
+    "debian 11": 7,
+    "debian 12": 7,
+    "debian 13": 7,
+    "nginx": 1,
+    "rhel 10": 2,
+    "rhel 6": 1,
+    "rhel 7": 4,
+    "rhel 7.2": 1,
+    "rhel 7.3": 1,
+    "rhel 7.4": 1,
+    "rhel 7.6": 1,
+    "rhel 7.7": 2,
+    "rhel 8": 5,
+    "rhel 8.1": 1,
+    "rhel 8.2": 2,
+    "rhel 8.4": 1,
+    "rhel 8.6": 2,
+    "rhel 8.8": 1,
+    "rhel 9": 6,
+    "rhel 9.0": 3,
+    "rhel 9.2": 2,
+    "rhel 9.4": 1,
+    "ubuntu 16.04": 1,
+    "ubuntu 18.04": 3,
+    "ubuntu 20.04": 7,
+    "ubuntu 22.04": 6,
+    "ubuntu 24.04": 4
+   },
+   "probe": 1,
+   "reviewed": 0
+  },
+  "detections": [
+   {
+    "conditions": true,
+    "id": "CVE-2025-26465",
+    "kev": false,
+    "open_findings": 1,
+    "packages": [
+     "openssh"
+    ],
+    "platforms": [
+     "debian 11",
+     "debian 12",
+     "debian 13",
+     "rhel 10",
+     "rhel 8",
+     "rhel 9",
+     "rhel 9.4",
+     "ubuntu 20.04",
+     "ubuntu 22.04",
+     "ubuntu 24.04"
+    ],
+    "probe": false,
+    "reviewed": false,
+    "severity": "medium",
+    "tier": "T3",
+    "title": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled"
+   },
+   {
+    "conditions": true,
+    "id": "CVE-2024-6387",
+    "kev": false,
+    "open_findings": 1,
+    "packages": [
+     "openssh"
+    ],
+    "platforms": [
+     "alpine 3.18",
+     "alpine 3.19",
+     "alpine 3.20",
+     "alpine 3.21",
+     "debian 11",
+     "debian 12",
+     "debian 13",
+     "rhel 7",
+     "rhel 8",
+     "rhel 9",
+     "rhel 9.0",
+     "rhel 9.2",
+     "ubuntu 20.04",
+     "ubuntu 22.04",
+     "ubuntu 24.04"
+    ],
+    "probe": false,
+    "reviewed": false,
+    "severity": "high",
+    "tier": "T1",
+    "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root"
+   },
+   {
+    "conditions": true,
+    "id": "CVE-2024-47176",
+    "kev": false,
+    "open_findings": 1,
+    "packages": [
+     "cups-browsed",
+     "cups-filters"
+    ],
+    "platforms": [
+     "debian 11",
+     "debian 12",
+     "debian 13",
+     "rhel 10",
+     "rhel 7",
+     "rhel 7.7",
+     "rhel 8",
+     "rhel 8.2",
+     "rhel 8.4",
+     "rhel 8.6",
+     "rhel 8.8",
+     "rhel 9",
+     "rhel 9.0",
+     "rhel 9.2",
+     "ubuntu 20.04",
+     "ubuntu 22.04",
+     "ubuntu 24.04"
+    ],
+    "probe": false,
+    "reviewed": false,
+    "severity": "medium",
+    "tier": "T1",
+    "title": "cups-browsed binds UDP 631 on all addresses and trusts packets from any source"
+   },
+   {
+    "conditions": false,
+    "id": "CVE-2023-4911",
+    "kev": true,
+    "open_findings": 0,
+    "packages": [
+     "glibc"
+    ],
+    "platforms": [
+     "debian 10",
+     "debian 11",
+     "debian 12",
+     "debian 13",
+     "rhel 7",
+     "rhel 8",
+     "rhel 8.6",
+     "rhel 9",
+     "rhel 9.0",
+     "ubuntu 20.04",
+     "ubuntu 22.04",
+     "ubuntu 24.04"
+    ],
+    "probe": false,
+    "reviewed": false,
+    "severity": "high",
+    "tier": "T2",
+    "title": "glibc dynamic loader buffer overflow in GLIBC_TUNABLES processing"
+   },
+   {
+    "conditions": true,
+    "id": "CVE-2022-41741",
+    "kev": false,
+    "open_findings": 0,
+    "packages": [
+     "nginx",
+     "nginx-common"
+    ],
+    "platforms": [
+     "alpine 3.18",
+     "alpine 3.19",
+     "alpine 3.20",
+     "alpine 3.21",
+     "alpine 3.22",
+     "alpine 3.23",
+     "debian 10",
+     "debian 11",
+     "debian 12",
+     "debian 13",
+     "ubuntu 18.04",
+     "ubuntu 20.04",
+     "ubuntu 22.04"
+    ],
+    "probe": false,
+    "reviewed": false,
+    "severity": "high",
+    "tier": "T3",
+    "title": "nginx ngx_http_mp4_module memory corruption and disclosure when reading a crafted mp4 file"
+   },
+   {
+    "conditions": false,
+    "id": "CVE-2021-3156",
+    "kev": true,
+    "open_findings": 0,
+    "packages": [
+     "sudo"
+    ],
+    "platforms": [
+     "alpine 3.19",
+     "alpine 3.20",
+     "alpine 3.21",
+     "alpine 3.22",
+     "alpine 3.23",
+     "debian 10",
+     "debian 11",
+     "debian 12",
+     "debian 13",
+     "rhel 6",
+     "rhel 7",
+     "rhel 7.2",
+     "rhel 7.3",
+     "rhel 7.4",
+     "rhel 7.6",
+     "rhel 7.7",
+     "rhel 8",
+     "rhel 8.1",
+     "rhel 8.2",
+     "rhel 9",
+     "ubuntu 16.04",
+     "ubuntu 18.04",
+     "ubuntu 20.04"
+    ],
+    "probe": false,
+    "reviewed": false,
+    "severity": "high",
+    "tier": "T2",
+    "title": "sudo heap-based buffer overflow when unescaping command line arguments"
+   },
+   {
+    "conditions": true,
+    "id": "CVE-2021-23017",
+    "kev": false,
+    "open_findings": 0,
+    "packages": [
+     "nginx",
+     "nginx-common",
+     "nginx-filesystem"
+    ],
+    "platforms": [
+     "alpine 3.18",
+     "alpine 3.19",
+     "alpine 3.20",
+     "alpine 3.21",
+     "alpine 3.22",
+     "alpine 3.23",
+     "debian 10",
+     "debian 11",
+     "debian 12",
+     "debian 13",
+     "nginx",
+     "rhel 9",
+     "ubuntu 18.04",
+     "ubuntu 20.04",
+     "ubuntu 22.04"
+    ],
+    "probe": true,
+    "reviewed": false,
+    "severity": "high",
+    "tier": "T1",
+    "title": "nginx resolver off-by-one write when handling a DNS response"
+   }
+  ],
+  "filter": {}
+ },
+ "page": "detections",
+ "title": "Detections"
+}

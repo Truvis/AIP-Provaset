@@ -1,0 +1,20 @@
+{
+ "data": {
+  "form": {
+   "display_name": "",
+   "name": "",
+   "roles": [
+    "viewer"
+   ]
+  },
+  "problems": {},
+  "roles": [
+   "viewer",
+   "operator",
+   "reviewer",
+   "admin"
+  ]
+ },
+ "page": "settings-user-new",
+ "title": "Add a user"
+}

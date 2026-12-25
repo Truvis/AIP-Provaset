@@ -1,0 +1,16 @@
+{
+ "data": {
+  "form": {
+   "next": "/"
+  },
+  "problems": {
+   "fields": {
+    "code": "This is neither a code of 6 digits nor one of your unused recovery codes. Try again in 1 second."
+   },
+   "message": "This is neither a code of 6 digits nor one of your unused recovery codes. Try again in 1 second.",
+   "retry_after": 1
+  }
+ },
+ "page": "login-code",
+ "title": "Enter your one-time code"
+}

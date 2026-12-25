@@ -1,0 +1,600 @@
+{
+ "data": {
+  "accepted": 0,
+  "access": {
+   "full": 0,
+   "groups": [
+    {
+     "error_kind": "host_key",
+     "machines": 1,
+     "since": "2026-12-25T11:05:15.517Z"
+    }
+   ],
+   "never": 0,
+   "none": 1,
+   "read_less": 0,
+   "reduced": 2,
+   "unreadable": [
+    {
+     "fact": "listeners",
+     "machines": 1,
+     "since": "2026-12-25T11:05:14.848Z"
+    },
+    {
+     "fact": "proc.sshd",
+     "machines": 1,
+     "since": "2026-12-25T11:05:14.84Z"
+    },
+    {
+     "fact": "unit.cups-browsed.service.active",
+     "machines": 1,
+     "since": "2026-12-25T11:05:14.848Z"
+    },
+    {
+     "fact": "unit.ssh.service.active",
+     "machines": 1,
+     "since": "2026-12-25T11:05:14.84Z"
+    },
+    {
+     "fact": "unit.ssh.socket.active",
+     "machines": 1,
+     "since": "2026-12-25T11:05:14.84Z"
+    },
+    {
+     "fact": "unit.sshd.service.active",
+     "machines": 1,
+     "since": "2026-12-25T11:05:14.84Z"
+    },
+    {
+     "fact": "unit.sshd.socket.active",
+     "machines": 1,
+     "since": "2026-12-25T11:05:14.84Z"
+    }
+   ]
+  },
+  "by_version": 0,
+  "clean": false,
+  "content": {
+   "active": true,
+   "info": {
+    "age_seconds": 3601,
+    "content_version": 1,
+    "detections_loaded": 7,
+    "detections_skipped": [],
+    "expires_at": "2027-01-08T11:05:14.410034566Z",
+    "generated_at": "2026-12-25T10:05:14.410034299Z",
+    "key_id": "test-1",
+    "source": "/data/content",
+    "stale": false,
+    "verified": true
+   },
+   "keys": [
+    {
+     "fingerprint": "SHA256:gfvbi4hU0Kv4AQwtaDZsHvvqpROMGnYFW7ImQl5b6xk",
+     "id": "test-1"
+    }
+   ],
+   "last_attempt_at": "2026-12-25T11:05:14.617500924Z",
+   "loading": false,
+   "next_pull_at": "2026-12-25T12:09:36.22811704Z",
+   "pulled_at": "2026-12-25T11:05:14.472224811Z",
+   "refused": false,
+   "revoked": [],
+   "source": "/data/content"
+  },
+  "counts": [
+   {
+    "kev": false,
+    "n": 1,
+    "priority": "medium",
+    "reviewed": false,
+    "state": "open",
+    "verdict": "exposed"
+   },
+   {
+    "kev": false,
+    "n": 1,
+    "priority": "high",
+    "reviewed": false,
+    "state": "open",
+    "verdict": "affected_exposure_unknown"
+   },
+   {
+    "kev": false,
+    "n": 1,
+    "priority": "medium",
+    "reviewed": false,
+    "state": "open",
+    "verdict": "version_unknown"
+   }
+  ],
+  "exposed": 1,
+  "exposed_machines": 1,
+  "false_alarms": 0,
+  "filters": [],
+  "fixes": [
+   {
+    "by_version": 0,
+    "detections": 1,
+    "distro": "debian",
+    "ecosystem": "deb",
+    "exposed": 1,
+    "findings": 1,
+    "fixed_version": "1.28.17-3+deb12u1",
+    "kev": false,
+    "key": "dXBkYXRlfGRlYnxkZWJpYW58MTJ8Y3Vwcy1maWx0ZXJz",
+    "kind": "update",
+    "machines": 1,
+    "package": "cups-filters",
+    "priority": "medium",
+    "release": "12"
+   },
+   {
+    "by_version": 0,
+    "detections": 1,
+    "distro": "alpine",
+    "ecosystem": "apk",
+    "exposed": 0,
+    "findings": 1,
+    "fixed_version": "9.6_p1-r1",
+    "kev": false,
+    "key": "dXBkYXRlfGFwa3xhbHBpbmV8My4xOXxvcGVuc3No",
+    "kind": "update",
+    "machines": 1,
+    "package": "openssh",
+    "priority": "high",
+    "release": "3.19"
+   },
+   {
+    "by_version": 0,
+    "detections": 1,
+    "exposed": 0,
+    "findings": 1,
+    "kev": false,
+    "key": "dW5rbm93bnx8fHw",
+    "kind": "unknown",
+    "machines": 1,
+    "priority": "medium"
+   }
+  ],
+  "issues": [
+   {
+    "machine": {
+     "id": "jvfoof7slrmj6v33d2veosqrdl",
+     "name": "db-replica-03"
+    },
+    "reason": "It shows another host key than the approved one"
+   }
+  ],
+  "kev": 0,
+  "machines": {
+   "disabled": 0,
+   "enabled": 3,
+   "host_key_changed": 1,
+   "host_key_pending": 0,
+   "last_failed": 0,
+   "never_scanned": 1,
+   "read_less": 0
+  },
+  "other": 2,
+  "overdue": 0,
+  "running": [],
+  "strip": [
+   {
+    "id": "jvfoof7slrmj6v33d2veosqrdl",
+    "mark": "n",
+    "name": "db-replica-03"
+   },
+   {
+    "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+    "mark": "u",
+    "name": "edge-01"
+   },
+   {
+    "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+    "mark": "x",
+    "name": "web-01"
+   }
+  ],
+  "strip_more": 0,
+  "trend": [
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-11-26",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-11-27",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-11-28",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-11-29",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-11-30",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-01",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-02",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-03",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-04",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-05",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-06",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-07",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-08",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-09",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-10",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-11",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-12",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-13",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-14",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-15",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-16",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-17",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-18",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-19",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-20",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-21",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-22",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-23",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 0,
+    "closed_other": 0,
+    "day": "2026-12-24",
+    "false_alarms": 0,
+    "fixed": 0,
+    "kev": 0,
+    "machines": 0,
+    "open": {},
+    "opened": {},
+    "reopened": 0
+   },
+   {
+    "accepted": 0,
+    "checked": 2,
+    "closed_other": 5,
+    "day": "2026-12-25",
+    "false_alarms": 0,
+    "fixed": 2,
+    "kev": 0,
+    "machines": 3,
+    "open": {
+     "high": 1,
+     "medium": 2
+    },
+    "opened": {
+     "machine": 10
+    },
+    "reopened": 0
+   }
+  ]
+ },
+ "page": "overview",
+ "title": "1 finding is exposed on 1 of 3 machines."
+}

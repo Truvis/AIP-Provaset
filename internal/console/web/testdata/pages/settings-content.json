@@ -1,0 +1,101 @@
+{
+ "data": {
+  "counts": {
+   "all": 7,
+   "conditions": 5,
+   "found": 3,
+   "known_exploited": 2,
+   "platforms": {
+    "alpine 3.18": 3,
+    "alpine 3.19": 4,
+    "alpine 3.20": 4,
+    "alpine 3.21": 4,
+    "alpine 3.22": 3,
+    "alpine 3.23": 3,
+    "debian 10": 4,
+    "debian 11": 7,
+    "debian 12": 7,
+    "debian 13": 7,
+    "nginx": 1,
+    "rhel 10": 2,
+    "rhel 6": 1,
+    "rhel 7": 4,
+    "rhel 7.2": 1,
+    "rhel 7.3": 1,
+    "rhel 7.4": 1,
+    "rhel 7.6": 1,
+    "rhel 7.7": 2,
+    "rhel 8": 5,
+    "rhel 8.1": 1,
+    "rhel 8.2": 2,
+    "rhel 8.4": 1,
+    "rhel 8.6": 2,
+    "rhel 8.8": 1,
+    "rhel 9": 6,
+    "rhel 9.0": 3,
+    "rhel 9.2": 2,
+    "rhel 9.4": 1,
+    "ubuntu 16.04": 1,
+    "ubuntu 18.04": 3,
+    "ubuntu 20.04": 7,
+    "ubuntu 22.04": 6,
+    "ubuntu 24.04": 4
+   },
+   "probe": 1,
+   "reviewed": 0
+  },
+  "max_age": "720h0m0s",
+  "problems": {},
+  "pull_every": "1h0m0s",
+  "status": {
+   "active": true,
+   "info": {
+    "age_seconds": 3602,
+    "content_version": 1,
+    "detections_loaded": 7,
+    "detections_skipped": [],
+    "expires_at": "2027-01-08T11:05:14.410034566Z",
+    "generated_at": "2026-12-25T10:05:14.410034299Z",
+    "key_id": "test-1",
+    "source": "/data/content",
+    "stale": false,
+    "verified": true
+   },
+   "keys": [
+    {
+     "fingerprint": "SHA256:gfvbi4hU0Kv4AQwtaDZsHvvqpROMGnYFW7ImQl5b6xk",
+     "id": "test-1"
+    }
+   ],
+   "last_attempt_at": "2026-12-25T11:05:14.617500924Z",
+   "loading": false,
+   "next_pull_at": "2026-12-25T12:09:36.22811704Z",
+   "pulled_at": "2026-12-25T11:05:14.472224811Z",
+   "refused": false,
+   "revoked": [],
+   "source": "/data/content"
+  },
+  "versions": [
+   {
+    "activated_at": "2026-12-25T11:05:14.472Z",
+    "added": [],
+    "added_n": 0,
+    "changed": [],
+    "changed_n": 0,
+    "compared": false,
+    "detections": 7,
+    "expires_at": "2027-01-08T11:05:14.41Z",
+    "generated_at": "2026-12-25T10:05:14.41Z",
+    "key_id": "test-1",
+    "opened": 0,
+    "removed": [],
+    "removed_n": 0,
+    "retired": 0,
+    "skipped": 0,
+    "version": 1
+   }
+  ]
+ },
+ "page": "settings-content",
+ "title": "Detection content"
+}

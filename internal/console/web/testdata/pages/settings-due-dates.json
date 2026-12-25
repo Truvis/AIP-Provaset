@@ -1,0 +1,103 @@
+{
+ "data": {
+  "current": {
+   "off": false,
+   "rules": [
+    {
+     "days": 90,
+     "name": "Exposed by version",
+     "verdicts": [
+      "exposed_by_version"
+     ]
+    }
+   ],
+   "set_by": {
+    "display_name": "Anna Example",
+    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "kind": "user",
+    "name": "anna"
+   },
+   "valid_from": "2026-12-25T11:05:15.064Z",
+   "version": 2
+  },
+  "custom": true,
+  "form": {
+   "critical_all": "",
+   "critical_important": "",
+   "critical_internet": "",
+   "high_all": "",
+   "high_important": "",
+   "high_internet": "",
+   "kev_all": "",
+   "kev_important": "",
+   "kev_internet": "",
+   "low_all": "",
+   "low_important": "",
+   "low_internet": "",
+   "medium_all": "",
+   "medium_important": "",
+   "medium_internet": ""
+  },
+  "problems": {},
+  "versions": [
+   {
+    "off": false,
+    "rules": [
+     {
+      "days": 90,
+      "name": "Exposed by version",
+      "verdicts": [
+       "exposed_by_version"
+      ]
+     }
+    ],
+    "set_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "valid_from": "2026-12-25T11:05:15.064Z",
+    "version": 2
+   },
+   {
+    "off": false,
+    "rules": [
+     {
+      "days": 14,
+      "known_exploited": true,
+      "name": "Known exploited"
+     },
+     {
+      "days": 30,
+      "name": "High",
+      "priorities": [
+       "high"
+      ]
+     },
+     {
+      "days": 7,
+      "name": "High, reachable from the internet",
+      "priorities": [
+       "high"
+      ],
+      "reachable": [
+       "yes"
+      ]
+     }
+    ],
+    "set_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "valid_from": "2026-12-25T11:05:15.058Z",
+    "version": 1
+   }
+  ]
+ },
+ "notice": "The due dates are set. The dates of 5 findings have changed.",
+ "page": "settings-due-dates",
+ "title": "Due dates"
+}

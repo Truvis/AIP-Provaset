@@ -1,0 +1,95 @@
+{
+ "data": {
+  "columns": [
+   "name",
+   "address",
+   "port",
+   "user",
+   "credential",
+   "tags",
+   "owner"
+  ],
+  "credentials": [
+   {
+    "created_at": "2026-12-25T11:05:14.726Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "fingerprint": "SHA256:qu87oDdPRlkngttaQxH20HEfiUHQigqO7mmsG4ZVtxQ",
+    "generated": true,
+    "has_passphrase": false,
+    "id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+    "kind": "ssh_key",
+    "machines": 1,
+    "name": "fleet",
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILH40E3j1rK+VnkApxxM5Sz6ULYYWE8YvtVbxlAom44h provaset-fleet"
+   }
+  ],
+  "form": {
+   "credential_id": "",
+   "csv": "name,address,port,user,credential,tags,owner\nmail-01,192.0.2.77,22,provaset,fleet,mail,Platform\nmail-02,,22,,fleet,,\n",
+   "do": "import",
+   "expect": 1,
+   "skip_bad": false,
+   "tag": ""
+  },
+  "preview": {
+   "bad": 1,
+   "good": 1,
+   "ignored": null,
+   "lines": [
+    {
+     "credential": "fleet",
+     "input": {
+      "address": "192.0.2.77",
+      "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+      "importance": "normal",
+      "internet": "unknown",
+      "kind": "ssh",
+      "name": "mail-01",
+      "owner": "Platform",
+      "port": 22,
+      "tags": [
+       "mail"
+      ],
+      "user": "provaset"
+     },
+     "line": 2,
+     "problems": null,
+     "target": "ssh://provaset@192.0.2.77:22"
+    },
+    {
+     "credential": "fleet",
+     "input": {
+      "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+      "importance": "normal",
+      "internet": "unknown",
+      "kind": "ssh",
+      "name": "mail-02",
+      "port": 22,
+      "user": "provaset"
+     },
+     "line": 3,
+     "problems": [
+      {
+       "field": "address",
+       "message": "Enter a name or an IP address."
+      }
+     ],
+     "target": ""
+    }
+   ]
+  },
+  "problems": {
+   "fields": {
+    "csv": "1 line has a problem. Correct the file, or leave these lines out. Nothing was stored."
+   },
+   "message": "1 line has a problem. Correct the file, or leave these lines out. Nothing was stored."
+  }
+ },
+ "page": "machines-import",
+ "title": "Import a list of machines"
+}

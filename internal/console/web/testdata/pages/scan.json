@@ -1,0 +1,58 @@
+{
+ "data": {
+  "checked": [],
+  "not_checked": [],
+  "progress": {
+   "counts": {
+    "byversion": 0,
+    "exposed": 0,
+    "none": 0,
+    "other": 0,
+    "running": 0,
+    "waiting": 3
+   },
+   "done": 0,
+   "failed": 0,
+   "id": "2j2knkyay66xkh53irsmgu5ntc",
+   "marks": "www",
+   "state": "queued",
+   "targets": [],
+   "total": 3
+  },
+  "scan": {
+   "content_stale": false,
+   "content_version": 0,
+   "counts": {
+    "affected_exposure_unknown": 0,
+    "affected_not_exposed": 0,
+    "exposed": 0,
+    "not_affected": 0,
+    "not_applicable": 0,
+    "potential": 0,
+    "version_unknown": 0
+   },
+   "created_at": "2026-12-25T11:05:15.814Z",
+   "exposed_by_version": 0,
+   "has_report": false,
+   "id": "2j2knkyay66xkh53irsmgu5ntc",
+   "kind": "scan",
+   "machines": 3,
+   "machines_failed": 0,
+   "machines_skipped": 0,
+   "new_exposed": 0,
+   "new_known_exploited": 0,
+   "requested_by": {
+    "display_name": "Anna Example",
+    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "kind": "user",
+    "name": "anna"
+   },
+   "state": "queued",
+   "strict": false,
+   "trigger": "manual"
+  }
+ },
+ "notice": "2 machines are waiting to be checked.",
+ "page": "scan",
+ "title": "Scan of 2026-12-25 11:05"
+}

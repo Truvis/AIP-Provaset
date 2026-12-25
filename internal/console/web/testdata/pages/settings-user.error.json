@@ -1,0 +1,217 @@
+{
+ "data": {
+  "form": {
+   "display_name": "rob",
+   "enabled": true,
+   "roles": [
+    "viewer"
+   ]
+  },
+  "lately": [
+   {
+    "action": "auth.new_recovery_codes",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:23.837Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "auth.proof_failed",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:21.794Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "failed"
+   },
+   {
+    "action": "auth.login",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:21.627Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "with": "password and recovery code"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "auth.login_failed",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:20.525Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "why": "wrong recovery code"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "failed"
+   },
+   {
+    "action": "auth.logout",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:20.419Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "auth.codes_on",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:19.519Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "review.approve",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:18.399Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "name": "R. Hale",
+     "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e",
+     "written_sha256": "86e079e2890956cb533b264ea7ddf18d82a16fe97b0f08440390e38288e2f71f"
+    },
+    "object": {
+     "id": "CVE-2025-26465",
+     "kind": "detection"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "review.evaluate",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:18.384Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "machine": "edge-01",
+     "sha256": "21d20e60f7a100aba0e6eca4e1d8acc580888a3f8772566d5ef848e48862b91e"
+    },
+    "object": {
+     "id": "CVE-2025-26465",
+     "kind": "detection"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "auth.login",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:18.351Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "details": {
+     "with": "a new password"
+    },
+    "outcome": "ok"
+   },
+   {
+    "action": "auth.change_password",
+    "address": "127.0.0.1",
+    "at": "2026-12-25T11:05:18.351Z",
+    "by": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "object": {
+     "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+     "kind": "user",
+     "name": "rob"
+    },
+    "outcome": "ok"
+   }
+  ],
+  "problems": {
+   "fields": {
+    "display_name": "Reports show this name, so it must be another one than the login name."
+   },
+   "message": "Reports show this name, so it must be another one than the login name."
+  },
+  "roles": [
+   "viewer",
+   "operator",
+   "reviewer",
+   "admin"
+  ],
+  "self": false,
+  "sessions": [
+   {
+    "address": "127.0.0.1",
+    "created_at": "2026-12-25T11:05:21.627Z",
+    "current": false,
+    "expires_at": "2026-12-25T11:35:21.627Z",
+    "id": "pxem6bqmwha4zxcqkgbblroghe",
+    "last_seen_at": "2026-12-25T11:05:21.627Z",
+    "user_agent": "Go-http-client/2.0"
+   }
+  ],
+  "user": {
+   "created_at": "2026-12-25T11:05:16.768Z",
+   "disabled": false,
+   "display_name": "R. Hale",
+   "id": "y2dq6y7gtvs527sqgsp5iyjo6d",
+   "last_login_at": "2026-12-25T11:05:21.627Z",
+   "must_change_password": false,
+   "name": "rob",
+   "password_changed_at": "2026-12-25T11:05:18.351Z",
+   "recovery_codes_left": 10,
+   "roles": [
+    "reviewer",
+    "viewer"
+   ],
+   "totp_enabled": true
+  }
+ },
+ "notice": "One-time codes are switched off.",
+ "page": "settings-user",
+ "title": "User"
+}

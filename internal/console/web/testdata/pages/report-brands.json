@@ -1,0 +1,22 @@
+{
+ "data": {
+  "brands": [
+   {
+    "accent": "#1f4e79",
+    "created_at": "2026-12-25T11:05:16.372Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "id": "jbscrirknelvbljudxayvr6tdu",
+    "logo_type": "image/png",
+    "name": "Fennmark"
+   }
+  ]
+ },
+ "notice": "The brand is saved.",
+ "page": "report-brands",
+ "title": "Brands"
+}

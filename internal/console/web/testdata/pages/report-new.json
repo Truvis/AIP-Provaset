@@ -1,0 +1,842 @@
+{
+ "data": {
+  "choices": {
+   "brands": [
+    {
+     "created_at": "2026-12-25T11:05:16.372Z",
+     "created_by": {
+      "display_name": "Anna Example",
+      "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+      "kind": "user",
+      "name": "anna"
+     },
+     "footer": "Internal",
+     "id": "jbscrirknelvbljudxayvr6tdu",
+     "name": "Fennmark"
+    }
+   ],
+   "machines": [
+    {
+     "access": {
+      "error_kind": "unreachable",
+      "level": "none",
+      "since": "2026-12-25T11:05:16.159Z"
+     },
+     "created_at": "2026-12-25T11:05:16.155Z",
+     "created_by": {
+      "display_name": "Anna Example",
+      "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+      "kind": "user",
+      "name": "anna"
+     },
+     "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+     "credential_name": "fleet",
+     "enabled": true,
+     "host_key": "none",
+     "id": "n3xm4vwmjhejen6vohoymrqtmh",
+     "importance": "normal",
+     "internet": "unknown",
+     "kind": "ssh",
+     "name": "cache-01",
+     "tags": [
+      "cache"
+     ],
+     "target": "ssh://provaset@192.0.2.11:22"
+    },
+    {
+     "access": {
+      "error_kind": "host_key",
+      "level": "none",
+      "since": "2026-12-25T11:05:15.612Z"
+     },
+     "created_at": "2026-12-25T11:05:15.597Z",
+     "created_by": {
+      "display_name": "Anna Example",
+      "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+      "kind": "user",
+      "name": "anna"
+     },
+     "credential_id": "fh2y6t4e2gjwpewdliaxp5vf4r",
+     "credential_name": "fleet",
+     "enabled": true,
+     "host_key": "approved",
+     "id": "36oqfkmuuj72f7hwpgz3wgdr2k",
+     "importance": "high",
+     "internet": "no",
+     "kind": "ssh",
+     "last_error": "The machine shows another host key than the approved one. It may have been reinstalled, or somebody is in between.",
+     "last_scan_at": "2026-12-25T11:05:15.612Z",
+     "name": "db-replica-03",
+     "owner": "Data",
+     "tags": [
+      "database",
+      "production",
+      "ssh"
+     ],
+     "target": "ssh://provaset@192.0.2.10:2222"
+    },
+    {
+     "access": {
+      "facts": [
+       "os",
+       "pkg",
+       "unit",
+       "sshd"
+      ],
+      "level": "reduced",
+      "since": "2026-12-25T11:05:14.84Z",
+      "unknown": [
+       "proc.sshd",
+       "unit.ssh.service.active",
+       "unit.ssh.socket.active",
+       "unit.sshd.service.active",
+       "unit.sshd.socket.active"
+      ]
+     },
+     "created_at": "2026-12-25T11:05:14.816Z",
+     "created_by": {
+      "display_name": "Anna Example",
+      "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+      "kind": "user",
+      "name": "anna"
+     },
+     "enabled": true,
+     "host_key": "none",
+     "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+     "importance": "normal",
+     "internet": "yes",
+     "kind": "rootfs",
+     "last_good_scan_at": "2026-12-25T11:05:15.762Z",
+     "last_scan_at": "2026-12-25T11:05:15.762Z",
+     "name": "edge-01",
+     "os": "Alpine Linux v3.19",
+     "owner": "Platform",
+     "tags": [
+      "linux",
+      "web"
+     ],
+     "target": "rootfs:/data/mounts/alpine319"
+    },
+    {
+     "access": {
+      "facts": [
+       "os",
+       "pkg",
+       "unit",
+       "kv"
+      ],
+      "level": "reduced",
+      "since": "2026-12-25T11:05:14.848Z",
+      "unknown": [
+       "listeners",
+       "unit.cups-browsed.service.active"
+      ]
+     },
+     "created_at": "2026-12-25T11:05:14.81Z",
+     "created_by": {
+      "display_name": "Anna Example",
+      "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+      "kind": "user",
+      "name": "anna"
+     },
+     "enabled": true,
+     "host_key": "none",
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "importance": "high",
+     "internet": "yes",
+     "kind": "rootfs",
+     "last_good_scan_at": "2026-12-25T11:05:15.767Z",
+     "last_scan_at": "2026-12-25T11:05:15.767Z",
+     "name": "web-01",
+     "notes": "in the first rack",
+     "os": "Debian GNU/Linux 12 (bookworm)",
+     "owner": "Web",
+     "tags": [
+      "linux",
+      "production",
+      "web"
+     ],
+     "target": "rootfs:/data/mounts/debian12"
+    }
+   ],
+   "owners": [
+    "Data",
+    "Platform",
+    "Web"
+   ],
+   "tags": [
+    {
+     "machines": 1,
+     "tag": "cache"
+    },
+    {
+     "machines": 1,
+     "tag": "database"
+    },
+    {
+     "machines": 2,
+     "tag": "linux"
+    },
+    {
+     "machines": 2,
+     "tag": "production"
+    },
+    {
+     "machines": 1,
+     "tag": "ssh"
+    },
+    {
+     "machines": 2,
+     "tag": "web"
+    }
+   ],
+   "templates": [
+    {
+     "created_at": "2026-12-25T11:05:16.381Z",
+     "created_by": {
+      "display_name": "Anna Example",
+      "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+      "kind": "user",
+      "name": "anna"
+     },
+     "definition": {
+      "brand_id": "jbscrirknelvbljudxayvr6tdu",
+      "formats": [
+       "pdf",
+       "csv"
+      ],
+      "per_owner": true,
+      "title": "What to install",
+      "type": "remediation"
+     },
+     "id": "3abv2bdngwgrupzmfhbfu5afw3",
+     "name": "Fixes for an owner",
+     "updated_at": "2026-12-25T11:05:16.386Z"
+    }
+   ],
+   "types": [
+    {
+     "columns": null,
+     "formats": [
+      "pdf",
+      "html",
+      "json"
+     ],
+     "label": "Executive summary",
+     "period": {
+      "days": 30,
+      "kind": "last_days"
+     },
+     "sections": [
+      {
+       "name": "answer",
+       "title": "The answer"
+      },
+      {
+       "name": "first_actions",
+       "title": "Do this first"
+      },
+      {
+       "name": "trend",
+       "title": "Is it getting better?"
+      },
+      {
+       "name": "period_flow",
+       "title": "In the period"
+      },
+      {
+       "name": "targets_short",
+       "title": "In time"
+      },
+      {
+       "name": "by_group",
+       "title": "By owner"
+      },
+      {
+       "name": "not_checked_short",
+       "title": "Not checked"
+      }
+     ],
+     "type": "executive"
+    },
+    {
+     "columns": [
+      "report_id",
+      "as_of",
+      "machine_id",
+      "machine",
+      "address",
+      "access_kind",
+      "tags",
+      "owner",
+      "importance",
+      "detection_id",
+      "title",
+      "package",
+      "installed_version",
+      "fixed_version",
+      "verdict",
+      "basis",
+      "severity",
+      "priority",
+      "kev",
+      "state",
+      "first_seen_at",
+      "opened_at",
+      "last_seen_at",
+      "days_open",
+      "due_at",
+      "overdue_days",
+      "not_checked",
+      "not_checked_reason",
+      "resolved_at",
+      "resolution",
+      "reopened",
+      "accepted_until",
+      "tier",
+      "reviewed",
+      "content_version",
+      "last_scan_id",
+      "finding_id",
+      "origin",
+      "approved_by",
+      "source_package",
+      "platform",
+      "work_state"
+     ],
+     "formats": [
+      "pdf",
+      "html",
+      "xlsx",
+      "csv",
+      "json"
+     ],
+     "label": "Technical detail",
+     "period": {},
+     "sections": [
+      {
+       "name": "summary_table",
+       "title": "Findings by verdict"
+      },
+      {
+       "name": "machines",
+       "title": "Machines"
+      },
+      {
+       "name": "findings",
+       "title": "Findings"
+      },
+      {
+       "name": "definitions",
+       "title": "What the words mean"
+      },
+      {
+       "name": "not_evaluated",
+       "title": "Checks that did not run"
+      }
+     ],
+     "type": "technical"
+    },
+    {
+     "columns": [
+      "report_id",
+      "as_of",
+      "task",
+      "kind",
+      "platform",
+      "source_package",
+      "fixed_version",
+      "machine_id",
+      "machine",
+      "address",
+      "installed_version",
+      "findings_closed",
+      "exposed",
+      "exposed_by_version",
+      "kev",
+      "priority",
+      "owner",
+      "due_at",
+      "overdue_days",
+      "machine_checked",
+      "last_good_scan_at",
+      "detection_ids"
+     ],
+     "formats": [
+      "pdf",
+      "html",
+      "xlsx",
+      "csv",
+      "json"
+     ],
+     "label": "Remediation plan",
+     "period": {},
+     "sections": [
+      {
+       "name": "plan_summary",
+       "title": "The plan in short"
+      },
+      {
+       "name": "updates",
+       "title": "Updates"
+      },
+      {
+       "name": "config_changes",
+       "title": "Changes of a setting"
+      },
+      {
+       "name": "no_fix",
+       "title": "No update to install"
+      },
+      {
+       "name": "check_again",
+       "title": "How to prove it"
+      }
+     ],
+     "type": "remediation"
+    },
+    {
+     "columns": [
+      "report_id",
+      "as_of",
+      "change",
+      "at",
+      "machine_id",
+      "machine",
+      "address",
+      "owner",
+      "detection_id",
+      "title",
+      "package",
+      "verdict_before",
+      "verdict_after",
+      "priority_before",
+      "priority_after",
+      "installed_before",
+      "installed_after",
+      "fixed_version",
+      "kev",
+      "cause",
+      "reason",
+      "by",
+      "until",
+      "first_seen_at",
+      "machine_checked",
+      "scan_id",
+      "finding_id"
+     ],
+     "formats": [
+      "pdf",
+      "html",
+      "xlsx",
+      "csv",
+      "json"
+     ],
+     "label": "Changes",
+     "period": {
+      "days": 7,
+      "kind": "last_days"
+     },
+     "sections": [
+      {
+       "name": "answer",
+       "title": "The answer"
+      },
+      {
+       "name": "comparability",
+       "title": "Can the two days be compared?"
+      },
+      {
+       "name": "ledger",
+       "title": "From then to now"
+      },
+      {
+       "name": "new_on_machine",
+       "title": "New on a machine"
+      },
+      {
+       "name": "new_by_content",
+       "title": "Found by a new detection"
+      },
+      {
+       "name": "reopened",
+       "title": "Came back"
+      },
+      {
+       "name": "resolved",
+       "title": "Closed"
+      },
+      {
+       "name": "worse_better",
+       "title": "Verdict changed"
+      },
+      {
+       "name": "accepted_changes",
+       "title": "Accepted risks and false alarms"
+      },
+      {
+       "name": "retired",
+       "title": "Detection retired"
+      },
+      {
+       "name": "not_comparable",
+       "title": "Cannot be compared"
+      },
+      {
+       "name": "unchanged",
+       "title": "Unchanged"
+      }
+     ],
+     "type": "changes"
+    },
+    {
+     "columns": [
+      "report_id",
+      "as_of",
+      "machine_id",
+      "machine",
+      "address",
+      "owner",
+      "importance",
+      "detection_id",
+      "title",
+      "package",
+      "installed_before",
+      "installed_after",
+      "fixed_version",
+      "verdict",
+      "priority",
+      "kev",
+      "first_seen_at",
+      "opened_at",
+      "closed_at",
+      "days_open",
+      "due_at",
+      "target_met",
+      "end_reason",
+      "fixed",
+      "closing_scan_id",
+      "open_again",
+      "finding_id"
+     ],
+     "formats": [
+      "pdf",
+      "html",
+      "xlsx",
+      "csv",
+      "json"
+     ],
+     "label": "Closed findings",
+     "period": {
+      "days": 91,
+      "kind": "last_days"
+     },
+     "sections": [
+      {
+       "name": "answer",
+       "title": "The answer"
+      },
+      {
+       "name": "closed_summary",
+       "title": "How long it took"
+      },
+      {
+       "name": "closed_list",
+       "title": "Closed findings"
+      },
+      {
+       "name": "closed_not_fixed",
+       "title": "Closed without a fix"
+      },
+      {
+       "name": "reopened_later",
+       "title": "Came back later"
+      }
+     ],
+     "type": "closed"
+    },
+    {
+     "columns": [
+      "report_id",
+      "as_of",
+      "machine_id",
+      "machine",
+      "address",
+      "owner",
+      "importance",
+      "detection_id",
+      "title",
+      "package",
+      "verdict",
+      "priority",
+      "kev",
+      "opened_at",
+      "days_open",
+      "due_at",
+      "due_rule",
+      "result",
+      "overdue_days",
+      "closed_at",
+      "confirmed_by_last_scan",
+      "last_good_scan_at",
+      "finding_id"
+     ],
+     "formats": [
+      "pdf",
+      "html",
+      "xlsx",
+      "csv",
+      "json"
+     ],
+     "label": "Targets",
+     "period": {
+      "days": 91,
+      "kind": "last_days"
+     },
+     "sections": [
+      {
+       "name": "answer",
+       "title": "The answer"
+      },
+      {
+       "name": "policy",
+       "title": "The rule"
+      },
+      {
+       "name": "matrix",
+       "title": "In time"
+      },
+      {
+       "name": "overdue",
+       "title": "Late"
+      },
+      {
+       "name": "due_soon",
+       "title": "Due in the next 14 days"
+      },
+      {
+       "name": "aging",
+       "title": "How old open findings are"
+      },
+      {
+       "name": "paused",
+       "title": "Paused"
+      }
+     ],
+     "type": "targets"
+    },
+    {
+     "columns": [
+      "report_id",
+      "as_of",
+      "exception_id",
+      "kind",
+      "scope",
+      "machine",
+      "tag",
+      "detection_id",
+      "title",
+      "package",
+      "reason",
+      "created_by",
+      "created_at",
+      "until",
+      "days_left",
+      "in_force",
+      "findings_covered",
+      "worst_verdict",
+      "kev",
+      "extended",
+      "accepted_before",
+      "ended_at",
+      "ended_by",
+      "end_reason"
+     ],
+     "formats": [
+      "pdf",
+      "html",
+      "xlsx",
+      "csv",
+      "json"
+     ],
+     "label": "Accepted risks",
+     "period": {
+      "days": 91,
+      "kind": "last_days"
+     },
+     "sections": [
+      {
+       "name": "answer",
+       "title": "The answer"
+      },
+      {
+       "name": "in_force",
+       "title": "In force"
+      },
+      {
+       "name": "timeline",
+       "title": "Over time"
+      },
+      {
+       "name": "ending_soon",
+       "title": "Ends soon"
+      },
+      {
+       "name": "ended",
+       "title": "Ended in the period"
+      },
+      {
+       "name": "renewed",
+       "title": "Accepted more than once"
+      }
+     ],
+     "type": "accepted"
+    },
+    {
+     "columns": [
+      "report_id",
+      "as_of",
+      "machine_id",
+      "machine",
+      "address",
+      "access_kind",
+      "platform",
+      "tags",
+      "owner",
+      "importance",
+      "state",
+      "last_scan_at",
+      "last_good_scan_at",
+      "reason",
+      "access_level",
+      "facts_not_read",
+      "facts_lost",
+      "access_since",
+      "detections_evaluated",
+      "detections_failed",
+      "detections_not_run",
+      "weeks_checked",
+      "weeks_in_list",
+      "added_at",
+      "open_findings"
+     ],
+     "formats": [
+      "pdf",
+      "html",
+      "xlsx",
+      "csv",
+      "json"
+     ],
+     "label": "Coverage",
+     "period": {
+      "days": 91,
+      "kind": "last_days"
+     },
+     "sections": [
+      {
+       "name": "answer",
+       "title": "The answer"
+      },
+      {
+       "name": "machines_summary",
+       "title": "Machines"
+      },
+      {
+       "name": "scan_calendar",
+       "title": "Week by week"
+      },
+      {
+       "name": "access",
+       "title": "Access of each machine"
+      },
+      {
+       "name": "access_worse",
+       "title": "Read less well than before"
+      },
+      {
+       "name": "platforms",
+       "title": "Releases without version data"
+      },
+      {
+       "name": "content",
+       "title": "Detection content"
+      },
+      {
+       "name": "not_in_inventory",
+       "title": "In the network, not in the list"
+      }
+     ],
+     "type": "coverage"
+    },
+    {
+     "columns": null,
+     "formats": [
+      "zip"
+     ],
+     "label": "Evidence pack",
+     "period": {
+      "days": 91,
+      "kind": "last_days"
+     },
+     "sections": [
+      {
+       "name": "files",
+       "title": "What is in the pack"
+      },
+      {
+       "name": "sums",
+       "title": "Does it add up?"
+      },
+      {
+       "name": "scans",
+       "title": "Scans"
+      },
+      {
+       "name": "machines_summary",
+       "title": "Machines"
+      },
+      {
+       "name": "closed_list",
+       "title": "Closed findings"
+      }
+     ],
+     "type": "evidence"
+    }
+   ]
+  },
+  "form": {
+   "brand_id": "jbscrirknelvbljudxayvr6tdu",
+   "columns": null,
+   "covers": "all",
+   "days": 0,
+   "formats": [
+    "pdf",
+    "csv"
+   ],
+   "from": "",
+   "from_scan": "",
+   "handling": "",
+   "intro": "",
+   "kev_only": false,
+   "machine_ids": null,
+   "owners": null,
+   "page_size": "",
+   "per_owner": true,
+   "period": "",
+   "priorities": [],
+   "report_zone": "",
+   "sections": null,
+   "tags": null,
+   "template_id": "3abv2bdngwgrupzmfhbfu5afw3",
+   "title": "What to install",
+   "to": "",
+   "to_scan": "",
+   "type": "remediation",
+   "verdicts": []
+  },
+  "problems": {}
+ },
+ "notice": "The template is saved.",
+ "page": "report-new",
+ "title": "New report"
+}

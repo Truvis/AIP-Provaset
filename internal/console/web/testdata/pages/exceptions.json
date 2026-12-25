@@ -1,0 +1,38 @@
+{
+ "data": {
+  "accepted": 1,
+  "exceptions": [
+   {
+    "created_at": "2026-12-25T11:05:15.018Z",
+    "created_by": {
+     "display_name": "Anna Example",
+     "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+     "kind": "user",
+     "name": "anna"
+    },
+    "detection_id": "CVE-2024-6387",
+    "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+    "earlier": 0,
+    "expires_at": "2027-01-24T23:59:59Z",
+    "exposed": true,
+    "finding_id": "uxja5ba4izpqxs7o7d56xpp7cg",
+    "findings": 1,
+    "id": "ybmnh6ttn3kstkqypvngw73rsa",
+    "kind": "accepted_risk",
+    "machine": {
+     "id": "zgzqtgxjfpv3nafaqjezlaqjt5",
+     "name": "web-01"
+    },
+    "max_priority": "high",
+    "reason": "No way in from outside",
+    "scope": "finding"
+   }
+  ],
+  "false_alarms": 0,
+  "filter": {},
+  "state": "active"
+ },
+ "notice": "The exception holds for 1 finding.",
+ "page": "exceptions",
+ "title": "Exceptions"
+}

@@ -1,0 +1,57 @@
+{
+ "data": {
+  "brand": {
+   "accent": "#1f4e79",
+   "created_at": "2026-12-25T11:05:16.372Z",
+   "created_by": {
+    "display_name": "Anna Example",
+    "id": "6uzd5q6h7swjbapfdtlwltmyfr",
+    "kind": "user",
+    "name": "anna"
+   },
+   "id": "jbscrirknelvbljudxayvr6tdu",
+   "logo_type": "image/png",
+   "name": "Fennmark"
+  },
+  "form": {
+   "accent": "#1f4e79",
+   "contact": "",
+   "footer": "",
+   "hide_product": false,
+   "name": "Fennmark",
+   "no_logo": false,
+   "prepared_by": "",
+   "prepared_for": "",
+   "tag": ""
+  },
+  "problems": {},
+  "tags": [
+   {
+    "machines": 1,
+    "tag": "cache"
+   },
+   {
+    "machines": 1,
+    "tag": "database"
+   },
+   {
+    "machines": 2,
+    "tag": "linux"
+   },
+   {
+    "machines": 2,
+    "tag": "production"
+   },
+   {
+    "machines": 1,
+    "tag": "ssh"
+   },
+   {
+    "machines": 2,
+    "tag": "web"
+   }
+  ]
+ },
+ "page": "report-brand",
+ "title": "Fennmark"
+}

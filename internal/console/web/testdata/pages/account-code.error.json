@@ -1,0 +1,15 @@
+{
+ "data": {
+  "picture": "",
+  "problems": {
+   "fields": {
+    "code": "This code is not right. Type the code that the app shows now. If it is refused again, compare the clock of your phone: it may be at most 30 seconds off."
+   },
+   "message": "This code is not right. Type the code that the app shows now. If it is refused again, compare the clock of your phone: it may be at most 30 seconds off."
+  },
+  "secret": "EXAMPLE",
+  "url": "otpauth://totp/EXAMPLE"
+ },
+ "page": "account-code",
+ "title": "Set up the one-time code"
+}

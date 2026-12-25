@@ -1,0 +1,241 @@
+{
+ "data": {
+  "current": null,
+  "custom": false,
+  "form": {
+   "critical_all": "",
+   "critical_important": "",
+   "critical_internet": "",
+   "do": "preview",
+   "high_all": "30",
+   "high_important": "",
+   "high_internet": "7",
+   "kev_all": "14",
+   "kev_important": "",
+   "kev_internet": "",
+   "low_all": "",
+   "low_important": "",
+   "low_internet": "",
+   "medium_all": "",
+   "medium_important": "",
+   "medium_internet": ""
+  },
+  "preview": {
+   "added": 5,
+   "earlier": 0,
+   "examples": [
+    {
+     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_rule": "High, reachable from the internet",
+     "finding": {
+      "basis": "exposure_unknown",
+      "detection_id": "CVE-2024-6387",
+      "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+      "first_seen_at": "2026-12-25T11:05:14.84Z",
+      "fix": {
+       "distro": "alpine",
+       "ecosystem": "apk",
+       "kind": "update",
+       "package": "openssh",
+       "release": "3.19"
+      },
+      "fixed_version": "9.6_p1-r1",
+      "id": "n2dml6d3ublds3k7ci44yrax6u",
+      "installed_version": "9.6_p1-r0",
+      "kev": false,
+      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+      "last_seen_at": "2026-12-25T11:05:14.84Z",
+      "machine": {
+       "id": "cmtrhlbd6zhfjxbglvjpoeftxr",
+       "name": "edge-01"
+      },
+      "missing_facts": [
+       "proc.sshd"
+      ],
+      "not_checked": false,
+      "opened_at": "2026-12-25T11:05:14.84Z",
+      "origin": "detection",
+      "owner": "Platform",
+      "package": "openssh-server",
+      "priority": "high",
+      "reopened": 0,
+      "reviewed": false,
+      "severity": "high",
+      "state": "open",
+      "tier": "T1",
+      "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+      "verdict": "affected_exposure_unknown",
+      "work": {
+       "owner": "Platform",
+       "state": "none"
+      }
+     }
+    },
+    {
+     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_rule": "High, reachable from the internet",
+     "finding": {
+      "basis": "no_row_for_platform",
+      "detection_id": "CVE-2023-4911",
+      "detection_sha256": "2e8a60515bd3878e3025ed6373c4ba314f2a0a9d44f83b4986e4c3cf3cf47fc5",
+      "first_seen_at": "2026-12-25T11:05:14.863Z",
+      "fix": {
+       "kind": "unknown"
+      },
+      "id": "5wyqt5feqrkhb2v7nnavbkiazf",
+      "installed_version": "2.34-100.el9_4.2",
+      "kev": true,
+      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+      "last_seen_at": "2026-12-25T11:05:14.863Z",
+      "machine": {
+       "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+       "name": "build-01"
+      },
+      "not_checked": false,
+      "opened_at": "2026-12-25T11:05:14.863Z",
+      "origin": "detection",
+      "owner": "Build",
+      "package": "glibc",
+      "priority": "high",
+      "reopened": 0,
+      "reviewed": false,
+      "severity": "high",
+      "state": "open",
+      "tier": "T2",
+      "title": "glibc dynamic loader buffer overflow in GLIBC_TUNABLES processing",
+      "verdict": "version_unknown",
+      "work": {
+       "owner": "Build",
+       "state": "none"
+      }
+     }
+    },
+    {
+     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_rule": "High, reachable from the internet",
+     "finding": {
+      "basis": "no_row_for_platform",
+      "detection_id": "CVE-2021-23017",
+      "detection_sha256": "ad6ed474f9ba6b96425d2d634616498fc9c99917c29c40efe96217607fe76018",
+      "first_seen_at": "2026-12-25T11:05:14.863Z",
+      "fix": {
+       "kind": "unknown"
+      },
+      "id": "mzi4s7drzklyipbkl7kqajivl2",
+      "installed_version": "1:1.20.1-14.el9_2.1",
+      "kev": false,
+      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+      "last_seen_at": "2026-12-25T11:05:14.863Z",
+      "machine": {
+       "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+       "name": "build-01"
+      },
+      "not_checked": false,
+      "opened_at": "2026-12-25T11:05:14.863Z",
+      "origin": "detection",
+      "owner": "Build",
+      "package": "nginx-core",
+      "priority": "high",
+      "reopened": 0,
+      "reviewed": false,
+      "severity": "high",
+      "state": "open",
+      "tier": "T1",
+      "title": "nginx resolver off-by-one write when handling a DNS response",
+      "verdict": "version_unknown",
+      "work": {
+       "owner": "Build",
+       "state": "none"
+      }
+     }
+    },
+    {
+     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_rule": "High, reachable from the internet",
+     "finding": {
+      "basis": "no_row_for_platform",
+      "detection_id": "CVE-2022-41741",
+      "detection_sha256": "fe4399896f9f8145eeb455c1943fd25d381f2eb42b50d5c5bcbeb773db4e4025",
+      "first_seen_at": "2026-12-25T11:05:14.863Z",
+      "fix": {
+       "kind": "unknown"
+      },
+      "id": "whq2wxotg5c2stoyxe6rk34gty",
+      "installed_version": "1:1.20.1-14.el9_2.1",
+      "kev": false,
+      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+      "last_seen_at": "2026-12-25T11:05:14.863Z",
+      "machine": {
+       "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+       "name": "build-01"
+      },
+      "not_checked": false,
+      "opened_at": "2026-12-25T11:05:14.863Z",
+      "origin": "detection",
+      "owner": "Build",
+      "package": "nginx-core",
+      "priority": "high",
+      "reopened": 0,
+      "reviewed": false,
+      "severity": "high",
+      "state": "open",
+      "tier": "T3",
+      "title": "nginx ngx_http_mp4_module memory corruption and disclosure when reading a crafted mp4 file",
+      "verdict": "version_unknown",
+      "work": {
+       "owner": "Build",
+       "state": "none"
+      }
+     }
+    },
+    {
+     "due_at": "2027-01-01T11:05:15.055505177Z",
+     "due_rule": "High, reachable from the internet",
+     "finding": {
+      "basis": "no_row_for_platform",
+      "detection_id": "CVE-2024-6387",
+      "detection_sha256": "817764385aa45b1ea8232e322d04ce14d331e862768d27c92798e1fa51f42f24",
+      "first_seen_at": "2026-12-25T11:05:14.863Z",
+      "fix": {
+       "kind": "unknown"
+      },
+      "id": "c22l2rjgimbs5euteebknp4ney",
+      "installed_version": "8.7p1-38.el9",
+      "kev": false,
+      "last_scan_id": "6doaltfgrnany5pkfgmea4kj6a",
+      "last_seen_at": "2026-12-25T11:05:14.863Z",
+      "machine": {
+       "id": "li6kiwj3jxcjsx3nkx6v32akdi",
+       "name": "build-01"
+      },
+      "not_checked": false,
+      "opened_at": "2026-12-25T11:05:14.863Z",
+      "origin": "detection",
+      "owner": "Build",
+      "package": "openssh",
+      "priority": "high",
+      "reopened": 0,
+      "reviewed": false,
+      "severity": "high",
+      "state": "open",
+      "tier": "T1",
+      "title": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+      "verdict": "version_unknown",
+      "work": {
+       "owner": "Build",
+       "state": "none"
+      }
+     }
+    }
+   ],
+   "later": 0,
+   "overdue_now": 0,
+   "overdue_then": 0,
+   "removed": 0
+  },
+  "problems": {},
+  "versions": []
+ },
+ "page": "settings-due-dates",
+ "title": "Due dates"
+}

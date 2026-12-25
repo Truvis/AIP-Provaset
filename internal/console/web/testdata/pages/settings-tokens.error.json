@@ -1,0 +1,26 @@
+{
+ "data": {
+  "form": {
+   "expires_at": "2027-01-03",
+   "name": "Pipeline",
+   "roles": [
+    "reviewer"
+   ]
+  },
+  "last_day": "2027-12-25",
+  "problems": {
+   "fields": {
+    "roles": "You do not have the role reviewer yourself."
+   },
+   "message": "You do not have the role reviewer yourself."
+  },
+  "roles": [
+   "viewer",
+   "operator",
+   "admin"
+  ],
+  "tokens": []
+ },
+ "page": "settings-tokens",
+ "title": "API tokens"
+}

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -110,7 +111,9 @@ func newServer(t testing.TB, change func(*Options)) *fixture {
 		Log: slog.New(slog.NewTextHandler(f.log, nil)), Now: func() time.Time { return now },
 		override: func(routes []Route) []Route {
 			for i := range routes {
-				if routes[i].Handler == nil {
+				// The checks in front of the handlers are the subject here.
+				// examples_test.go calls the handlers themselves.
+				if routes[i].Access.kind != accessAlways {
 					routes[i].Handler = func(w http.ResponseWriter, r *Request) error {
 						if _, err := io.Copy(io.Discard, r.Body); err != nil {
 							return err
@@ -304,7 +307,7 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Only admin: credentials, users, tokens, changed host keys, mail and
 		// webhook destinations, the audit log, settings.
-		adminOnly := changes && begins(page, "/credentials") || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/audit", "/settings/reports", "/settings/due-dates") ||
+		adminOnly := (changes || page == "/credentials/new") && begins(page, "/credentials") || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/audit", "/settings/reports", "/settings/due-dates") ||
 			changes && begins(page, "/targets") || page == "/host-keys/{id}/approve-changed"
 		if adminOnly != (access == "admin") {
 			t.Errorf("%s needs %s", r.name(), access)
@@ -314,11 +317,12 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Discovery, schedules and the list of keys are for operators, also
 		// for reading.
-		if begins(page, "/discovery", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans") && access == "viewer" {
+		if begins(page, "/discovery", "/discoveries", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans") && access == "viewer" {
 			t.Errorf("%s is open to viewers", r.name())
 		}
 		// Fresh proof of identity.
-		proof := changes && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/host-keys/{id}/approve-changed" ||
+		// The form for a new key or user asks first, so that nobody types it twice.
+		proof := page == "/credentials/new" || page == "/settings/users/new" || page != "/settings/users/{id}/sessions/end" && changes && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/host-keys/{id}/approve-changed" ||
 			page == "/account/totp/disable" || page == "/account/totp/recovery-codes")
 		if proof != r.Proof {
 			t.Errorf("%s: a fresh proof of identity is asked for: %v", r.name(), r.Proof)
@@ -858,8 +862,15 @@ func TestTemplates(t *testing.T) {
 		}
 	}
 	// A page that fails halfway becomes an error page and not half a page.
+	broken, err := f.loadTemplates(fstest.MapFS{"templates/base.html": {Data: []byte(`<html>{{template "content" .}}`)}, "templates/pages/error.html": {Data: []byte(`{{define "content"}}{{.Data.Nothing}}{{end}}`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	f = failing(t, func(w http.ResponseWriter, r *Request) error {
-		return f.Render(w, r, 200, "error", "t", struct{ Other int }{1})
+		good := f.templates
+		f.templates = broken
+		defer func() { f.templates = good }()
+		return f.Render(w, r, 200, "error", "t", ErrorPage{})
 	})
 	resp := f.do(req{path: "/", session: "viewer"})
 	if text := body(t, resp); resp.StatusCode != 500 || strings.Count(text, "<html") != 1 {
@@ -879,6 +890,8 @@ func TestTemplateFunctions(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.templates = templates
+	pageTypes["error"] = reflect.TypeFor[map[string]any]()
+	defer func() { pageTypes["error"] = reflect.TypeFor[ErrorPage]() }()
 	r := &Request{Request: httptest.NewRequest("GET", "/", nil), Now: now, Principal: core.Principal{Kind: core.KindUser, Roles: core.Roles{core.RoleAdmin}}}
 	w := httptest.NewRecorder()
 	if err := f.Render(w, r, 200, "error", "t", map[string]any{"Text": "<b>\u202ex</b> and more", "Bad": "javascript:alert(1)", "Good": "https://example.com/?a=1&b=2",

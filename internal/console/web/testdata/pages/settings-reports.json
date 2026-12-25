@@ -1,0 +1,12 @@
+{
+ "data": {
+  "form": {
+   "attachment_domains": "example.com\nexample.org"
+  },
+  "max_mb": 10,
+  "problems": {}
+ },
+ "notice": "The settings are saved.",
+ "page": "settings-reports",
+ "title": "Reports as files"
+}

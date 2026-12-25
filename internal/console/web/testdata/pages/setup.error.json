@@ -1,0 +1,16 @@
+{
+ "data": {
+  "form": {
+   "display_name": "Anna Example",
+   "name": "anna"
+  },
+  "problems": {
+   "fields": {
+    "repeat": "The two passwords are not the same."
+   },
+   "message": "The two passwords are not the same."
+  }
+ },
+ "page": "setup",
+ "title": "Set up this console"
+}

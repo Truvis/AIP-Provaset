@@ -1,0 +1,56 @@
+{
+ "data": {
+  "choices": {
+   "owners": [
+    "Data",
+    "Platform"
+   ],
+   "saved": [],
+   "tags": [
+    {
+     "machines": 1,
+     "tag": "database"
+    },
+    {
+     "machines": 1,
+     "tag": "mail"
+    },
+    {
+     "machines": 1,
+     "tag": "production"
+    },
+    {
+     "machines": 3,
+     "tag": "web"
+    }
+   ]
+  },
+  "columns": [
+   "verdict",
+   "priority",
+   "installed",
+   "fixed",
+   "owner",
+   "due"
+  ],
+  "counts": [],
+  "desc": true,
+  "filter": {
+   "kev": [
+    "false"
+   ],
+   "owner": [
+    ""
+   ],
+   "state": [
+    "open",
+    "resolved"
+   ]
+  },
+  "group": "detection",
+  "sort": "urgency",
+  "total": 0
+ },
+ "page": "findings",
+ "title": "Findings"
+}

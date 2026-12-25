@@ -4,7 +4,7 @@ package web
 // Service: Dashboard.
 func (s *Server) dashboardRoutes() []Route {
 	return []Route{
-		{Method: get, Pattern: "/{$}", Access: viewer},
-		{Method: get, Pattern: "/search", Access: viewer},
+		{Method: get, Pattern: "/{$}", Access: viewer, Handler: s.overview, Page: "overview"},
+		{Method: get, Pattern: "/search", Access: viewer, Handler: s.search, Page: "search"},
 	}
 }
