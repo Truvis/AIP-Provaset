@@ -31,7 +31,7 @@ COPY_FILES = [
     "Dockerfile", ".dockerignore", "docker-compose.yml", "Makefile", "README.md", ".gitignore",
     "go.mod", "go.sum", "pipeline/pyproject.toml", "pipeline/requirements.lock", "pipeline/requirements-signing.lock",
 ]
-COPY_TREES = ["docs", "examples", "schema", ".github"]
+COPY_TREES = ["docs", "examples", "schema", "scripts", ".github"]
 STUB_FILES = {
     "cmd/provaset/main.go": "package main\n",
     "internal/model/doc.go": 'package model\n\nconst EngineVersion = "0.1.0"\n',
@@ -73,6 +73,72 @@ RELEASE = ".github/workflows/content-release.yml"
 
 # (name, mutation, text that must appear in a failure)
 CASES = [
+    ("script pipes a download into a shell",
+     lambda r: append(r, "scripts/install.sh", "curl -fsSL https://example.com/x | sudo sh\n"),
+     "pipes a download into a shell"),
+    ("script downloads without a certificate check",
+     lambda r: edit(r, "scripts/install.sh", "curl --fail", "curl --insecure --fail"),
+     "without checking the certificate"),
+    ("script accepts any host key",
+     lambda r: edit(r, "scripts/scan-ssh.sh", "--known-hosts /ssh/known_hosts", "--ssh-insecure-host-key"),
+     "switches a check of the scanner off"),
+    ("script accepts unsigned content",
+     lambda r: edit(r, "scripts/scan-web.sh", "--state /state --format json", "--content /state --allow-unsigned --format json"),
+     "switches a check of the scanner off"),
+    ("script accepts any certificate",
+     lambda r: edit(r, "scripts/scan-web.sh", "--state /state --format json", "--state /state --probe-insecure-tls --format json"),
+     "switches a check of the scanner off"),
+    ("script trusts unsigned packages",
+     lambda r: edit(r, "scripts/install.sh", "apt-get install -y", "apt-get install --allow-unauthenticated -y"),
+     "check of a package or certificate off"),
+    ("script starts a privileged container",
+     lambda r: edit(r, "scripts/lib/common.sh", "--read-only --cap-drop ALL", "--privileged"),
+     "gives a container rights"),
+    ("script adds the user to the docker group",
+     lambda r: append(r, "scripts/install.sh", 'sudo usermod -aG docker "$(id -un)"\n'),
+     "rights of an administrator"),
+    ("script removes the data directory",
+     lambda r: append(r, "scripts/stop-console.sh", 'rm -rf "$DATA_DIR"\n'),
+     "removes a whole home, data or project directory"),
+    ("script without set -eu",
+     lambda r: edit(r, "scripts/scan-web.sh", "\nset -eu\n", "\nset -e\n"),
+     "set -eu is missing"),
+    ("script without help",
+     lambda r: edit(r, "scripts/scan-web.sh", "-h | --help)", "--manual)"),
+     "has no --help"),
+    ("script that is not executable",
+     lambda r: (r / "scripts/scan-web.sh").chmod(0o644),
+     "is not executable"),
+    ("script with a syntax error",
+     lambda r: append(r, "scripts/scan-web.sh", "if true; then\n"),
+     "scripts/scan-web.sh: syntax"),
+    ("script that is missing",
+     lambda r: (r / "scripts/collect-results.sh").unlink(),
+     "scripts: expected"),
+    ("script that is not in the guide",
+     lambda r: (r / "docs/VM_TESTING.md").write_text((r / "docs/VM_TESTING.md").read_text().replace("scan-image.sh", "scan-picture.sh")),
+     "does not mention scripts/scan-image.sh"),
+    ("guide names a script that does not exist",
+     lambda r: append(r, "docs/VM_TESTING.md", "\nStart scripts/do-everything.sh.\n"),
+     "which does not exist"),
+    ("unreviewed detections signed elsewhere",
+     lambda r: append(r, "scripts/scan-web.sh", "# --allow-unreviewed\n"),
+     "only update-content.sh may sign"),
+    ("another key for the Docker repository",
+     lambda r: edit(r, "scripts/install.sh", "9DC858229FC7DD38854AE2D88D81803C0EBFCD88", "0000000000000000000000000000000000000000"),
+     "must compare the key of the Docker repository"),
+    ("prepare-target needs a second file",
+     lambda r: edit(r, "scripts/prepare-target.sh", "\nset -eu\n", "\nset -eu\n. ./lib/common.sh\n"),
+     "must work as a single file"),
+    ("helper image runs as root",
+     lambda r: edit(r, "scripts/tools/Dockerfile", "USER 65532:65532", "USER 0:0"),
+     "scripts/tools/Dockerfile: USER must be"),
+    ("helper image installs unpinned packages",
+     lambda r: edit(r, "scripts/tools/Dockerfile", "--require-hashes ", ""),
+     "from the lock file with hashes"),
+    ("helper image sees everything",
+     lambda r: edit(r, "scripts/tools/Dockerfile.dockerignore", "\n*\n", "\n"),
+     "must start by excluding everything"),
     ("compose privileged",
      lambda r: edit(r, "docker-compose.yml", "    read_only: true\n", "    read_only: true\n    privileged: true\n"),
      "privileged must not be set"),
@@ -312,6 +378,7 @@ class CheckerSelfTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.tmp = tempfile.TemporaryDirectory(prefix="provaset-check-")
+        cls.shellcheck, check_packaging.SHELLCHECK = check_packaging.SHELLCHECK, None
         cls.base = pathlib.Path(cls.tmp.name) / "base"
         cls.base.mkdir()
         make_copy(cls.base)
@@ -319,6 +386,7 @@ class CheckerSelfTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         cls.tmp.cleanup()
+        check_packaging.SHELLCHECK = cls.shellcheck
         # Leave the module pointing at the real tree again.
         check_packaging.ROOT = REPO
 
@@ -341,6 +409,18 @@ class CheckerSelfTest(unittest.TestCase):
                 self.assertTrue(failures, f"{name}: the checker reported nothing")
                 self.assertTrue(any(expected in f for f in failures),
                                 f"{name}: no failure mentions {expected!r}; got {failures[:5]}")
+
+    def test_shellcheck_findings_are_reported(self) -> None:
+        if self.shellcheck is None:
+            self.skipTest("shellcheck is not installed")
+        root = self.fresh("shellcheck")
+        append(root, "scripts/scan-web.sh", "rm -- $url\n")
+        check_packaging.SHELLCHECK = self.shellcheck
+        try:
+            failures = check_packaging.run(root)[1]
+        finally:
+            check_packaging.SHELLCHECK = None
+        self.assertTrue(any("shellcheck" in f and "SC2086" in f for f in failures), failures[:5])
 
     def test_files_that_git_ignores_are_not_part_of_the_repository(self) -> None:
         """examples/README.md tells the user to put a key and known_hosts into examples/ssh/secrets."""
