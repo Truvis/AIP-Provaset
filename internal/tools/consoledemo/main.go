@@ -73,6 +73,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		Log:       slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: level})),
 		Now:       func() time.Time { return demo.Now },
 		Sample:    demo.Notice,
+		IdleLimit: 30 * time.Minute, SessionLimit: 8 * time.Hour, ReportDays: 400, AuditDays: 400, ScanReportDays: 400,
 	})
 	if err != nil {
 		ln.Close()

@@ -318,8 +318,9 @@ func TestRolesOfSection5(t *testing.T) {
 		if begins(page, "/discovery", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans") && access == "viewer" {
 			t.Errorf("%s is open to viewers", r.name())
 		}
-		// Fresh proof of identity.
-		proof := changes && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/host-keys/{id}/approve-changed" ||
+		// Fresh proof of identity. Taking a right away needs none: it must be
+		// quick.
+		proof := changes && page != "/settings/users/{id}/sessions" && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/host-keys/{id}/approve-changed" ||
 			page == "/account/totp/disable" || page == "/account/totp/recovery-codes")
 		if proof != r.Proof {
 			t.Errorf("%s: a fresh proof of identity is asked for: %v", r.name(), r.Proof)
@@ -629,7 +630,11 @@ func TestRedirectsAndErrors(t *testing.T) {
 		{req{path: "/"}, 303, "/login"},
 		{req{method: "POST", path: "/scans", header: map[string]string{"Referer": "https://scan.example.com:8443/machines?tag=x"}}, 303, "/login?next=%2Fmachines%3Ftag%3Dx"},
 		{req{method: "POST", path: "/scans"}, 303, "/login"},
-		{req{method: "POST", path: "/credentials/" + id + "/delete", session: "admin+old", header: map[string]string{"Referer": "https://scan.example.com:8443/credentials"}}, 303, "/reauth?next=%2Fcredentials"},
+		// A form waits on the page that asks for the password. One with a secret
+		// is not kept there.
+		{req{method: "POST", path: "/credentials/" + id + "/delete", session: "admin+old", header: map[string]string{"Referer": "https://scan.example.com:8443/credentials"}}, 403, ""},
+		{req{method: "POST", path: "/credentials/import", session: "admin+old", body: "private_key=x", header: map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Referer": "https://scan.example.com:8443/credentials"}}, 303, "/reauth?next=%2Fcredentials"},
+		{req{path: "/findings", session: "admin+expired"}, 303, "/login?ended=1&next=%2Ffindings"},
 		{req{path: "/findings", session: "viewer+code"}, 303, "/login/code"},
 		{req{path: "/findings", session: "viewer+password"}, 303, "/account"},
 		{req{path: "/findings", session: "none"}, 403, ""},
@@ -681,13 +686,13 @@ func TestHandlerErrors(t *testing.T) {
 		shown  string
 		logged string
 	}{
-		"plain error": {func(http.ResponseWriter, *Request) error { return secret }, 500, "Something went wrong inside the console.", "/data/secret"},
-		"panic":       {func(http.ResponseWriter, *Request) error { panic(secret) }, 500, "Something went wrong inside the console.", "panic in a request"},
+		"plain error": {func(http.ResponseWriter, *Request) error { return secret }, 500, "Something in the console failed while it read the page. Nothing was changed.", "/data/secret"},
+		"panic":       {func(http.ResponseWriter, *Request) error { panic(secret) }, 500, "Something in the console failed", "panic in a request"},
 		"known error": {func(http.ResponseWriter, *Request) error { return core.Conflictf("The name <x> is taken.") }, 409, "The name &lt;x&gt; is taken.", ""},
 		"slow down": {func(http.ResponseWriter, *Request) error {
 			return &core.Error{Code: core.CodeTooMany, Message: "Wait.", RetryAfter: 1500 * time.Millisecond}
 		}, 429, "Wait.", ""},
-		"unknown page": {func(w http.ResponseWriter, r *Request) error { return core.Internal(errors.New("no page")) }, 500, "Something went wrong", "no page"},
+		"unknown page": {func(w http.ResponseWriter, r *Request) error { return core.Internal(errors.New("no page")) }, 500, "Something in the console failed", "no page"},
 	} {
 		f := failing(t, tc.h)
 		resp := f.do(req{path: "/", session: "viewer"})

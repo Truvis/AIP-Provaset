@@ -115,12 +115,20 @@ func (f *Form) Date(name string, problems *core.Problems, service string) time.T
 
 // Refuse takes the problems out of an error. It reports false for nil and for
 // an error that is not about the input: the handler returns that one.
+//
+// A conflict that names a field is one of the form too: an address or a name
+// that is taken.
 func (f *Form) Refuse(err error) bool {
 	e := core.AsError(err)
-	if e == nil || e.Code != core.CodeInvalid {
+	switch {
+	case e != nil && e.Code == core.CodeInvalid:
+		f.errors = append(f.errors, e.FieldErrors()...)
+	case e != nil && e.Code == core.CodeConflict && e.Field != "":
+		f.errors = append(f.errors, core.FieldError{Field: e.Field, Message: e.Message})
+	default:
 		return false
 	}
-	f.Refused, f.errors = true, append(f.errors, e.FieldErrors()...)
+	f.Refused = true
 	return true
 }
 
@@ -171,6 +179,9 @@ func (f *Form) Error(id string) string {
 func (f *Form) Field(x Field) Field {
 	x.ID, x.Name, x.Type = cmp.Or(x.ID, x.Name), cmp.Or(x.Name, x.ID), cmp.Or(x.Type, "text")
 	x.Value, x.Error = f.Values.Get(x.Name), f.Error(x.ID)
+	if x.Type == "password" || x.Type == "file" {
+		x.Value = "" // never sent back
+	}
 	if x.Type == "area" {
 		x.Rows = max(x.Rows, 2)
 	}
@@ -187,16 +198,28 @@ type Field struct {
 	ID, Name, Label, Type, Value string
 
 	Hint, Error, Class string
-	Placeholder        string
-	Min, Max           string
-	Autocomplete       string
-	InputMode          string
-	MaxLength, Rows    int
-	Required           bool
-	Options            []Option
+	// HintHref and HintLink are a link behind the hint.
+	HintHref, HintLink string
+	// InputClass is the class of the input itself: "code" or "mono". Plain
+	// switches capital letters and spelling off, for names and codes.
+	InputClass      string
+	Plain           bool
+	Accept          string // the types of a file
+	Many            bool   // a list that takes more than one value
+	Placeholder     string
+	Min, Max        string
+	Autocomplete    string
+	InputMode       string
+	MaxLength, Rows int
+	MinLength       int
+	Required        bool
+	Options         []Option
 	// Suggest fills the list of an input that takes other text too.
 	Suggest []string
 }
+
+// HasHint reports whether something stands below the field.
+func (x Field) HasHint() bool { return x.Hint != "" || x.HintHref != "" }
 
 // Option is one value of a field with a list.
 type Option struct {

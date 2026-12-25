@@ -77,6 +77,8 @@ func (s *Server) functions() template.FuncMap {
 		"version":     func(v string) Version { return Version{Same: core.Visible(v, 120)} },
 		"mark":        func(text, icon, kind string) Mark { return Mark{Text: text, Icon: icon, Kind: kind} },
 		"fingerprint": fingerprintBlocks,
+		"swatch":      func(c string) Swatch { return swatch(c) },
+		"filesize":    fileSize,
 		"marked":      marked,
 		"platform":    platformName,
 		"scope":       core.ExceptionScopeLabel,

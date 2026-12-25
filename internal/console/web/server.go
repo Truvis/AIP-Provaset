@@ -51,6 +51,19 @@ type Options struct {
 	// Sample is what every page says of a console that shows invented data. A
 	// real console never sets it.
 	Sample string
+	// IdleLimit, SessionLimit, ReportDays and AuditDays are what the
+	// configuration says, for the sentences of the pages. 0 leaves a sentence
+	// out.
+	IdleLimit, SessionLimit time.Duration
+	ReportDays, AuditDays   int
+	// ScanReportDays is how long the report of a scan stays, and the history of
+	// a machine that was removed.
+	ScanReportDays int
+	// RequireTOTP: admins and operators need one-time codes.
+	RequireTOTP bool
+	// PageLimit is how long the service calls of a page may take. 0 means 10
+	// seconds.
+	PageLimit time.Duration
 	// Health is asked by /healthz.
 	Health func(ctx context.Context) error
 	// Log gets one line per request. Nil discards them.
@@ -83,6 +96,9 @@ func New(opts Options) (*Server, error) {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.PageLimit == 0 {
+		opts.PageLimit = 10 * time.Second
 	}
 	if opts.Log == nil {
 		opts.Log = slog.New(slog.DiscardHandler)
@@ -249,7 +265,15 @@ func (s *Server) serve(route Route) http.Handler {
 			return
 		}
 		req.Body = http.MaxBytesReader(w, req.Body, limit)
-		if err := route.Handler(w, req); err != nil {
+		in := req
+		if route.limited() {
+			ctx, cancel := context.WithTimeout(r.Context(), s.opts.PageLimit)
+			defer cancel()
+			limited := *req
+			limited.Request = req.WithContext(ctx)
+			in = &limited
+		}
+		if err := route.Handler(w, in); err != nil {
 			s.fail(w, req, err)
 		}
 	})

@@ -282,7 +282,7 @@ func TestOrderlyEnd(t *testing.T) {
 		t.Error("a console that stops still takes connections")
 	}
 	close(release)
-	if code := <-answer; code != 501 {
+	if code := <-answer; code != 200 {
 		t.Errorf("the request in progress got status %d", code)
 	}
 	if err := r.wait(t); err != nil {

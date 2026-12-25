@@ -1,0 +1,11 @@
+{{/* A report that somebody did not get: *undelivered. */}}
+{{define "undelivered"}}<div class="page-note" role="note">{{template "i-alert"}}<p><b>The report {{.Title}} did not reach {{.Who}} on {{.At.UTC.Format "2 January"}}.</b> {{with .Error}}{{.}}. {{end}}The report itself is ready.</p><div class="actions"><a class="btn btn-s" href="{{.Href}}">Look at the delivery</a></div></div>{{end}}
+
+{{/* The state of a message about a report: core.ReportDelivery. */}}
+{{define "sent-mark"}}{{if eq .State "failed"}}{{template "mark" (mark (print "Given up after " .Attempts " tries") "alert" "attend")}}{{else if .LastError}}{{template "mark" (mark "Not to everybody" "alert" "attend")}}{{else if eq .State "pending"}}{{template "mark" (mark "On its way" "clock" "off")}}{{else}}{{template "mark" (mark "Delivered" "check" "")}}{{end}}{{end}}
+
+{{/* A problem of a part of a form that is no single field: its text. */}}
+{{define "part-error"}}{{with .}}<div class="f"><span class="err">{{template "i-alert"}}{{.}}</span></div>{{end}}{{end}}
+
+{{/* What a report will contain: *reportPreview. */}}
+{{define "preview"}}<aside class="preview" id="preview" data-preview-part aria-label="What it will contain"><h2>What it will contain</h2>{{if .Broken}}<p>The numbers come back when the entries fit.</p>{{else}}<p class="say">{{.Say}}</p>{{with .Owners}}<p>{{.}}</p>{{end}}{{template "kv" .Facts}}{{template "toc" .Chapters}}{{if .NotChecked}}<p class="quiet">{{template "i-no-read"}} {{count .NotChecked "machine was" "machines were"}} not checked. The report names them and says why.</p>{{end}}{{with .Draft}}<p><a href="{{.}}" download>Download the pages as they look now</a></p>{{end}}{{end}}<button class="btn btn-s" type="submit" name="do" value="preview">{{template "i-again"}}Update with my changes</button></aside>{{end}}

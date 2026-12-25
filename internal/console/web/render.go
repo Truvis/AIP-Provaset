@@ -73,6 +73,14 @@ type ErrorPage struct {
 	Message string
 	// Again is the address to try once more, "" when that makes no sense.
 	Again string
+	// Place names what cannot be opened: "the audit log". Need is the role that
+	// it needs, "" when the refusal is not about a role. Admins is the begin of
+	// the sentence about the people who can give it.
+	Place, Need, Admins string
+	// Limit is set when a page took too long: the time after which the console
+	// stopped. Narrow and Instead lead to the same with less to read.
+	Limit           string
+	Narrow, Instead Segment
 }
 
 // loadTemplates parses every page together with the frame and the partials.

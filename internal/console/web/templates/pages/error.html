@@ -3,17 +3,21 @@
 <div class="head tight"><div><h1>
 {{- if eq .Status 500}}This page could not be made.
 {{- else if eq .Status 404}}There is no page at this address.
-{{- else if eq .Code "forbidden"}}{{if $.Frame}}Your role cannot open this.{{else}}You cannot go on here.{{end}}
+{{- else if .Limit}}{{if .Narrow.Href}}This list takes too long.{{else}}This page takes too long.{{end}}
+{{- else if .Need}}{{if .Place}}Your role cannot open {{.Place}}.{{else}}Your role cannot do this.{{end}}
+{{- else if eq .Code "forbidden"}}You cannot go on here.
 {{- else if eq .Code "not_implemented"}}This part is not built yet.
 {{- else if eq .Code "conflict"}}This does not fit what is there now.
 {{- else if eq .Code "invalid"}}The address or the form cannot be read.
 {{- else if eq .Code "unavailable"}}The console cannot do this at the moment.
 {{- else if eq .Code "too_many_requests"}}Slow down for a moment.
-{{- else}}This did not work.{{end}}</h1><p class="lede">{{.Message}}
-{{- if eq .Status 404}} Perhaps the address was cut when it was copied. Or the thing was removed: a machine or a report that is deleted has no page any more, but its name stays in the audit log.
-{{- else if and $.Frame (eq .Code "forbidden")}} You are signed in as {{$.Principal.Name}} with the role {{$.Role}}. Nothing was changed, and this try is in the audit log.{{end}}</p></div></div>
-<div class="actions">{{if .Again}}<a class="btn btn-main" href="{{.Again}}">Try again</a><a class="btn" href="/">Go to the overview</a>{{else if $.Frame}}<a class="btn btn-main" href="/">Go to the overview</a>{{if eq .Status 404}}<a class="btn" href="/findings">Findings</a><a class="btn" href="/machines">Machines</a><a class="btn" href="/reports">Reports</a>{{end}}{{else}}<a class="btn btn-main" href="/">Go to the start page</a>{{end}}</div>
+{{- else}}This did not work.{{end}}</h1><p class="lede">
+{{- if .Limit}}The console stopped after {{.Limit}}, so that others can go on working. Nothing was changed.{{if .Narrow.Href}} A filter that leaves fewer findings helps.{{end}}
+{{- else if .Need}}It needs the role {{.Need}}. You are signed in as {{$.Principal.Name}} with the role {{$.Role}}. Nothing was changed, and this try is in the audit log.
+{{- else}}{{if ne .Message "There is no page at this address."}}{{.Message}} {{end}}
+{{- if eq .Status 404}}Perhaps the address was cut when it was copied. Or the thing was removed: a machine or a report that is deleted has no page any more, but its name stays in the audit log.{{end}}{{end}}</p></div></div>
+<div class="actions">{{if .Narrow.Href}}<a class="btn btn-main" href="{{.Narrow.Href}}">{{.Narrow.Text}}</a><a class="btn" href="{{.Instead.Href}}">{{.Instead.Text}}</a><a class="btn" href="{{.Again}}">Try the same again</a>{{else if .Again}}<a class="btn btn-main" href="{{.Again}}">Try again</a><a class="btn" href="/">Go to the overview</a>{{else if $.Frame}}<a class="btn btn-main" href="/">Go to the overview</a>{{if eq .Status 404}}<a class="btn" href="/findings">Findings</a><a class="btn" href="/machines">Machines</a><a class="btn" href="/reports">Reports</a>{{end}}{{else}}<a class="btn btn-main" href="/">Go to the start page</a>{{end}}</div>
 {{- if and $.Frame (eq .Status 404)}}<form class="gap-top" role="search" aria-label="From this page" action="/search" method="get"><div class="f-row"><div class="f long"><label for="eq">Look for it</label><input id="eq" name="q" type="search" placeholder="Machine, CVE, package"></div><button class="btn" type="submit">Search</button></div></form>{{end}}
-{{- if and $.Frame (eq .Code "forbidden")}}<section class="sec gap-top"><header><h2>Who can help</h2></header><div class="sec-body"><p>An admin gives roles under Settings, Users.</p></div></section>{{end}}
-{{- if ne .Status 404}}<section class="sec gap-top"><header><h2>If it happens again</h2></header><div class="sec-body"><p>Give this number to the person who runs the server. The log of the console has the cause under it.</p>{{template "cmd" (command $.RequestID)}}<p class="quiet">{{longday $.Now}}, {{clock $.Now}} UTC</p></div></section>{{end}}
+{{- if .Need}}<section class="sec gap-top"><header><h2>Who can help</h2></header><div class="sec-body"><p>{{with .Admins}}{{.}} roles under Settings, Users.{{else}}An admin gives roles under Settings, Users.{{end}}</p></div></section>
+{{- else if and (ne .Status 404) (not .Limit)}}<section class="sec gap-top"><header><h2>If it happens again</h2></header><div class="sec-body"><p>Give this number to the person who runs the server. The log of the console has the cause under it.</p>{{template "cmd" (command $.RequestID)}}<p class="quiet">{{longday $.Now}}, {{clock $.Now}} UTC</p></div></section>{{end}}
 {{end}}{{end}}

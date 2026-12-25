@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -48,6 +49,9 @@ func (s *Server) fail(w http.ResponseWriter, r *Request, err error) {
 		err = &core.Error{Code: core.CodeTooLarge, Message: "The request is larger than " + strconv.FormatInt(tooLarge.Limit>>10, 10) + " KB.", Err: err}
 	}
 	e := core.AsError(err)
+	if errors.Is(err, context.DeadlineExceeded) && r.Context().Err() == nil && e.Code == core.CodeInternal {
+		e = &core.Error{Code: core.CodeUnavailable, Message: "The console stopped after " + lengthOf(s.opts.PageLimit) + ".", Err: context.DeadlineExceeded}
+	}
 	s.failStatus(w, r, status(e.Code), e)
 }
 
@@ -77,6 +81,9 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 		}
 		return
 	}
+	if e.Code == core.CodeProofRequired && r.Method == http.MethodPost && s.askProof(w, r) {
+		return
+	}
 	if to := solution(r, e.Code); to != "" {
 		if e.Code == core.CodeUnauthenticated {
 			ClearSession(w)
@@ -88,7 +95,31 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 	if r.Method == http.MethodGet && (e.Code == core.CodeInternal || e.Code == core.CodeUnavailable || e.Code == core.CodeTooMany) {
 		page.Again = r.URL.RequestURI()
 	}
-	if err := s.Render(w, r, status, "error", "Error", page); err != nil {
+	switch {
+	case errors.Is(e.Err, context.DeadlineExceeded) && r.Method == http.MethodGet:
+		page.Limit = lengthOf(s.opts.PageLimit)
+		if page.Place = placeOf(r.URL.Path); page.Place == "the findings" {
+			page.Narrow, page.Instead = Segment{Text: "Only exposed findings", Href: "/findings?verdict=exposed"}, Segment{Text: "By update instead", Href: "/fixes"}
+			if r.URL.Query().Get("verdict") == "exposed" {
+				page.Narrow = Segment{Text: "Only known exploited", Href: "/findings?verdict=exposed&kev=true"}
+			}
+		}
+	case e.Code == core.CodeForbidden && r.Principal.UserID != "" && len(r.route.Access.roles) > 0 && !r.Principal.Roles.HasAny(r.route.Access.roles...):
+		page.Need = r.route.Access.String()
+		if r.Method == http.MethodGet {
+			page.Place = placeOf(r.URL.Path)
+		}
+		// Without the names the page is still right.
+		if admins, err := s.opts.Services.Users.Admins(r.Context(), r.Principal); err == nil && len(admins) > 0 {
+			for i, name := range admins {
+				admins[i] = core.Visible(name, 60)
+			}
+			page.Admins = andMore(admins, 5) + map[bool]string{true: " is an admin and gives", false: " are admins. They give"}[len(admins) == 1]
+		}
+	case status == http.StatusInternalServerError && r.Method == http.MethodGet && !started(w):
+		page.Message = "Something in the console failed while it read " + cmp.Or(placeOf(r.URL.Path), "the page") + ". Nothing was changed. Scans go on."
+	}
+	if err := s.Render(w, r, status, "error", errorTitle(page), page); err != nil {
 		s.log.Error("the error page could not be made", "request", r.ID, "error", err)
 		http.Error(w, "Something went wrong inside the console.", http.StatusInternalServerError)
 	}
@@ -100,6 +131,10 @@ func solution(r *Request, code core.Code) string {
 	case core.CodeSetupRequired:
 		return "/setup"
 	case core.CodeUnauthenticated:
+		// Somebody who had a session is told that it has ended.
+		if c, err := r.Cookie(SessionCookie); err == nil && c.Value != "" && r.Method != http.MethodHead {
+			return withNext("/login?ended=1", r)
+		}
 		return withNext("/login", r)
 	case core.CodeCodeRequired:
 		return "/login/code"
@@ -125,7 +160,11 @@ func withNext(to string, r *Request) string {
 	if next = SafeNext(next); next == "/" {
 		return to
 	}
-	return to + "?next=" + url.QueryEscape(next)
+	join := "?"
+	if strings.Contains(to, "?") {
+		join = "&"
+	}
+	return to + join + "next=" + url.QueryEscape(next)
 }
 
 // SafeNext returns a path of this console that a user can be sent to after
@@ -196,4 +235,37 @@ func ReadJSON(r *Request, v any) error {
 	e := core.Invalidf("", "The body of the request is not valid JSON for this address: %s.", core.Visible(strings.TrimPrefix(err.Error(), "json: "), 200))
 	e.Err = err
 	return e
+}
+
+// errorTitle is the title of the window.
+func errorTitle(p ErrorPage) string {
+	switch {
+	case p.Status == http.StatusNotFound:
+		return "There is no page at this address."
+	case p.Limit != "":
+		return "This takes too long."
+	case p.Need != "" && p.Place != "":
+		return "Your role cannot open " + p.Place + "."
+	}
+	return "Error"
+}
+
+// places are the parts of the console as a sentence names them.
+var places = map[string]string{
+	"/fixes": "the fixes", "/findings": "the findings", "/exceptions": "the accepted risks", "/machines": "the machines", "/access": "the list of access", "/host-keys": "the host keys",
+	"/discovery": "the search for machines", "/scans": "the scans", "/schedules": "the schedules", "/reports": "the reports", "/reports/new": "the form for a new report", "/reports/plans": "the planned reports", "/reports/templates": "the templates", "/reports/brands": "the brands",
+	"/detections": "the detections", "/review": "the reviews", "/settings/users": "the users", "/settings/tokens": "the API tokens", "/credentials": "the SSH keys", "/settings/content": "the detection content",
+	"/settings/due-dates": "the due dates", "/settings/notifications": "the notifications", "/settings/reports": "the settings for reports", "/settings/audit": "the audit log",
+}
+
+// placeOf names the part of the console that a path belongs to, "" for one
+// that has no name.
+func placeOf(path string) string {
+	best := ""
+	for p := range places {
+		if under(path, p) && len(p) > len(best) {
+			best = p
+		}
+	}
+	return places[best]
 }

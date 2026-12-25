@@ -211,6 +211,9 @@ func onlyClosed(q url.Values) bool {
 // FilterForm is the form above a list.
 type FilterForm struct {
 	Action, Text, Hint string
+	// WiderText is the name of the fields that are folded away, "More filters"
+	// without one.
+	WiderText string
 	// Keep are values of the page that the form must not lose, such as the
 	// grouping.
 	Keep      []Hidden

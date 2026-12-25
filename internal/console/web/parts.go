@@ -164,6 +164,10 @@ type Section struct {
 	Value, Text, Sub string
 	On, Fixed        bool
 	First, Last      bool // it cannot go up, or down
+	// Columns are those of the list that the section has, ColumnsOn how many
+	// of them are chosen.
+	Columns   []Option
+	ColumnsOn int
 }
 
 // Swatch is a colour of a brand. It goes into the attribute of a drawing,

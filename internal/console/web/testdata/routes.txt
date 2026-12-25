@@ -16,6 +16,7 @@ POST   /account/totp                                 signed in
 POST   /account/totp/confirm                         signed in
 POST   /account/totp/disable                         signed in proof
 POST   /account/totp/recovery-codes                  signed in proof
+POST   /account/totp/codes-file                      signed in
 GET    /{$}                                          viewer
 GET    /search                                       viewer
 GET    /fixes                                        viewer
@@ -95,16 +96,20 @@ POST   /discovery/{id}/add                           operator
 GET    /reports                                      viewer
 GET    /reports/new                                  operator
 POST   /reports                                      operator
+GET    /reports/draft                                operator
+POST   /reports/selection                            operator
 GET    /reports/{id}                                 viewer
 GET    /reports/{id}/files/{format}                  viewer
 POST   /reports/{id}                                 operator
 GET    /reports/templates                            operator
 POST   /reports/templates                            operator
+GET    /reports/templates/new                        operator
 GET    /reports/templates/{id}                       operator
 POST   /reports/templates/{id}                       operator
 POST   /reports/templates/{id}/delete                operator
 GET    /reports/brands                               operator
 POST   /reports/brands                               operator body=1114112
+GET    /reports/brands/new                           operator
 GET    /reports/brands/{id}                          operator
 GET    /reports/brands/logo/{id}                     operator
 POST   /reports/brands/{id}                          operator body=1114112
@@ -124,8 +129,10 @@ POST   /review/{id}/evaluate                         reviewer
 POST   /review/{id}                                  reviewer
 GET    /settings/users                               admin
 POST   /settings/users                               admin proof
+GET    /settings/users/new                           admin
 GET    /settings/users/{id}                          admin
 POST   /settings/users/{id}                          admin proof
+POST   /settings/users/{id}/sessions                 admin
 POST   /settings/users/{id}/reset-password           admin proof
 POST   /settings/users/{id}/reset-totp               admin proof
 POST   /settings/users/{id}/delete                   admin proof
@@ -140,9 +147,11 @@ GET    /settings/reports                             admin
 POST   /settings/reports                             admin
 GET    /settings/notifications                       admin
 POST   /settings/notifications                       admin
+GET    /settings/notifications/new                   admin
 GET    /settings/notifications/{id}                  admin
 POST   /settings/notifications/{id}                  admin
 POST   /settings/notifications/{id}/test             admin
+POST   /settings/notifications/{id}/resend           admin
 POST   /settings/notifications/{id}/delete           admin
 GET    /settings/audit                               admin
 GET    /settings/audit/export                        admin

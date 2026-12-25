@@ -1067,3 +1067,9 @@ progress::-moz-progress-bar { background: var(--ink); }
 /* In a small window the bar for a selection has several rows. A field that
    gets the focus must not end up behind it. */
 @media (max-width: 860px) { html:has(.bulk) { scroll-padding-bottom: 180px; } }
+/* Links can need a second row in their cell. */
+td > .links { row-gap: 4px; }
+/* More columns than fit with their usual width: they share what there is. */
+.list.many { table-layout: auto; } .list.many td.name { overflow-wrap: break-word; }
+/* The names of the destinations are typed by people. */
+.tbl.sends thead th { white-space: normal; overflow-wrap: anywhere; }

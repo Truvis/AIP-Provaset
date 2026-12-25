@@ -412,7 +412,7 @@ func TestNavigationFollowsTheRoutes(t *testing.T) {
 	}
 	viewer := nav()
 	v.as("m.okafor")
-	admin := nav()
+	admin := nav() + v.get("/settings/users").Body
 	for _, path := range []string{"/settings/users", "/settings/audit"} {
 		if strings.Contains(viewer, `href="`+path+`"`) || !strings.Contains(admin, `href="`+path+`"`) && !strings.Contains(v.get(path).Body, "not built") {
 			t.Errorf("%s: a viewer must not be offered it, an admin must", path)

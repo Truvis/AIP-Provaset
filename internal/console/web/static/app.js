@@ -83,16 +83,20 @@
         rows.forEach((r) => r.closest("tr").setAttribute("aria-selected", String(r.checked)));
         groups.forEach((g) => tri(g, inGroup(g)));
         if (all) tri(all, rows);
-        const n = on.reduce((s, r) => s + Number(r.dataset.n || 1), 0);
+        // A machine with two tags stands in two groups and counts once.
+        const once = new Map(on.map((r) => [r.name + "=" + r.value, r]));
+        const n = [...once.values()].reduce((s, r) => s + Number(r.dataset.n || 1), 0);
         const names = new Set(on.flatMap((r) => (r.dataset.machines || "").split(" ").filter(Boolean)));
         // A closed group does not know its machines, so none are counted then.
         const known = names.size && on.every((r) => r.dataset.machines);
         out.textContent = count(n, one, many) + (known ? ` on ${count(names.size, "machine", "machines")}` : "") + " selected";
         if (on.length) delete bar.dataset.empty; else bar.dataset.empty = "";
       };
-      groups.forEach((g) => g.addEventListener("change", () => { inGroup(g).forEach((r) => { r.checked = g.checked; }); refresh(); }));
+      // The other boxes of the same thing follow.
+      const follow = (list) => { const to = new Map(list.map((r) => [r.name + "=" + r.value, r.checked])); rows.forEach((r) => { const c = to.get(r.name + "=" + r.value); if (c !== undefined) r.checked = c; }); };
+      groups.forEach((g) => g.addEventListener("change", () => { const list = inGroup(g); list.forEach((r) => { r.checked = g.checked; }); follow(list); refresh(); }));
       if (all) all.addEventListener("change", () => { rows.forEach((r) => { r.checked = all.checked; }); refresh(); });
-      rows.forEach((r) => r.addEventListener("change", refresh));
+      rows.forEach((r) => r.addEventListener("change", () => { follow([r]); refresh(); }));
       const clear = form.querySelector("[data-clear]");
       if (clear) clear.addEventListener("click", () => { rows.forEach((r) => { r.checked = false; }); refresh(); });
       refresh();
@@ -306,6 +310,37 @@
     setTimeout(ask, 3000);
   }
 
+  /* The form of a report. What the server answers to "Update with my changes"
+     comes by itself when somebody has changed something: the preview, and the
+     parts that depend on the type. A part that has the focus stays as it is.
+     The last button says what it does: data-label-plan and data-label-now are
+     its texts for the two choices of the field "when". */
+  function compose() {
+    $$("form[data-preview]").forEach((form) => {
+      const last = $$("[data-label-plan]", form), when = $$("[name=when]", form);
+      const say = () => { const on = when.find((x) => x.checked); if (on) last.forEach((b) => { b.textContent = on.value === "plan" ? b.dataset.labelPlan : b.dataset.labelNow; }); };
+      when.forEach((x) => x.addEventListener("change", say));
+      let wait = 0, turn = 0;
+      const ask = async () => {
+        const mine = ++turn, body = new URLSearchParams(new FormData(form));
+        body.set("do", "preview");
+        try {
+          const res = await fetch(form.action, { method: "POST", credentials: "same-origin", cache: "no-store", body });
+          if (!res.ok || res.redirected) return;
+          const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+          if (mine !== turn) return; // something was changed since
+          $$("[data-preview-part]", form).forEach((old) => {
+            const now = doc.getElementById(old.id);
+            if (!now || old === document.activeElement || old.contains(document.activeElement)) return;
+            if (old.matches("input")) old.value = now.getAttribute("value") || "";
+            else if (!now.isEqualNode(old)) old.replaceWith(document.adoptNode(now));
+          });
+        } catch { /* the button still works */ }
+      };
+      form.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(ask, 500); });
+    });
+  }
+
   /* What somebody types into a form with data-keep stays in this tab while it
      is not sent. The value of data-keep names the form. When a page without a
      person comes next, the session has ended, and the text is held for the
@@ -370,5 +405,5 @@
     document.addEventListener("click", (ev) => { $$("details.menu[open]").forEach((d) => { if (!d.contains(ev.target)) d.open = false; }); });
   }
 
-  document.addEventListener("DOMContentLoaded", () => { theme(); copy(document); fold(); filters(); select(); trend(); panel(); progress(); poll(); answers(); keep(); refused(); keys(); });
+  document.addEventListener("DOMContentLoaded", () => { theme(); copy(document); fold(); filters(); select(); trend(); panel(); progress(); poll(); compose(); answers(); keep(); refused(); keys(); });
 })();

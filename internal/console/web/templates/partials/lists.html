@@ -3,7 +3,7 @@
 <div class="f wide"><label for="q">{{if .Label}}{{.Label}}{{else}}Text{{end}}</label><input id="q" name="q" type="search" value="{{.Text}}" placeholder="{{.Hint}}"></div>
 {{range .Fields}}{{template "field" .}}{{end}}
 <button class="btn" type="submit">Apply</button></div>
-{{if .Wider}}<details class="wider"{{if .WiderOpen}} open{{end}}><summary>More filters</summary><div class="fields">{{range .Wider}}{{template "field" .}}{{end}}</div></details>{{end}}
+{{if .Wider}}<details class="wider"{{if .WiderOpen}} open{{end}}><summary>{{if .WiderText}}{{.WiderText}}{{else}}More filters{{end}}</summary><div class="fields">{{range .Wider}}{{template "field" .}}{{end}}</div></details>{{end}}
 {{- if .Tokens}}<div class="line">{{range .Tokens}}<a class="tok" href="{{.Href}}">{{.Text}}{{template "i-close"}}<span class="vh">remove</span></a>{{end}}<a href="{{.Clear}}">Clear all</a>{{with .Save}}<a href="{{.}}">Save this filter</a>{{end}}</div>{{end}}</form></details>{{end}}
 
 {{/* Saved filters with their numbers: []SavedLink. */}}

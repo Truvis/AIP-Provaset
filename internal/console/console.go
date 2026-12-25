@@ -106,6 +106,8 @@ func New(ctx context.Context, cfg *Config, opts Options) (_ *Console, err error)
 		BehindProxy: cfg.Server.BehindProxy, TrustedProxies: cfg.Server.TrustedProxies,
 		HSTS:   c.tls != nil && c.cert == nil,
 		Health: c.store.Ping, Log: c.log, Now: c.opts.Now,
+		IdleLimit: cfg.Auth.IdleLimit, SessionLimit: cfg.Auth.AbsoluteLimit, RequireTOTP: cfg.Auth.RequireTOTP,
+		ReportDays: int(cfg.Retention.Reports / (24 * time.Hour)), AuditDays: int(cfg.Retention.Audit / (24 * time.Hour)), ScanReportDays: int(cfg.Retention.ScanReports / (24 * time.Hour)),
 	})
 	if err != nil {
 		return nil, err

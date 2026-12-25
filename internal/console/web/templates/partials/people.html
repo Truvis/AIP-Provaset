@@ -1,0 +1,8 @@
+{{/* Where somebody is signed in: a list of []sessionRow, the address of the form that ends one, and the time of the page. */}}
+{{define "sessions"}}{{$to := index . 1}}{{$now := index . 2}}<table class="tbl stack"><thead><tr><th scope="col">Browser</th><th scope="col">Address</th><th scope="col">Since (UTC)</th><th scope="col">Last active</th><th scope="col" class="r"><span class="vh">Actions</span></th></tr></thead><tbody>{{range index . 0}}<tr><td class="name">{{if .Current}}<b>{{.Browser}}</b> <span class="quiet">this one</span>{{else}}{{.Browser}}{{end}}</td><td data-l="Address"><span class="mono">{{.Address}}</span></td><td data-l="Since (UTC)">{{sentence (moment $now .Since)}}</td><td data-l="Last active">{{if .Current}}Now{{else}}{{sentence (moment $now .Seen)}}{{end}}</td><td class="r" data-l="Actions">{{if .Current}}{{template "none"}}{{else}}<form class="links end" action="{{$to}}" method="post"><button class="act" type="submit" name="session" value="{{.ID}}">End<span class="vh"> the session of {{.Browser}}, {{.Address}}</span></button></form>{{end}}</td></tr>{{else}}<tr><td class="name" colspan="5"><span class="quiet">Not signed in anywhere.</span></td></tr>{{end}}</tbody></table>{{end}}
+
+{{/* Signing out, on a page without the navigation. */}}
+{{define "leave-gate"}}<form action="/logout" method="post"><button class="act" type="submit" data-forget>Sign out</button></form>{{end}}
+
+{{/* The roles of a user as choices: []Choice. */}}
+{{define "roles"}}<fieldset class="opts"><legend class="vh">Roles</legend>{{range .}}<div class="opt">{{template "choice" .}}</div>{{end}}</fieldset>{{end}}

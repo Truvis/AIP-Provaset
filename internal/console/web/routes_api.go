@@ -50,18 +50,18 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/exceptions/{id}", Access: viewer, Handler: s.apiException},
 		{Method: get, Pattern: "/api/v1/exceptions/{id}/findings", Access: viewer, Handler: s.apiExceptionFindings},
 
-		{Method: get, Pattern: "/api/v1/targets", Access: viewer},
-		{Method: post, Pattern: "/api/v1/targets", Access: admin},
+		{Method: get, Pattern: "/api/v1/targets", Access: viewer, Handler: s.apiTargets},
+		{Method: post, Pattern: "/api/v1/targets", Access: admin, Handler: s.apiTargetsSet},
 
-		{Method: get, Pattern: "/api/v1/reports", Access: viewer},
-		{Method: post, Pattern: "/api/v1/reports", Access: operator},
-		{Method: get, Pattern: "/api/v1/reports/{id}", Access: viewer},
-		{Method: patch, Pattern: "/api/v1/reports/{id}", Access: operator}, // keep
-		{Method: remove, Pattern: "/api/v1/reports/{id}", Access: operator},
-		{Method: get, Pattern: "/api/v1/reports/{id}/files/{format}", Access: viewer},
-		{Method: get, Pattern: "/api/v1/report-templates", Access: operator},
-		{Method: get, Pattern: "/api/v1/report-plans", Access: operator},
-		{Method: post, Pattern: "/api/v1/report-plans/{id}/run", Access: operator},
+		{Method: get, Pattern: "/api/v1/reports", Access: viewer, Handler: s.apiReports},
+		{Method: post, Pattern: "/api/v1/reports", Access: operator, Handler: s.apiReportCreate},
+		{Method: get, Pattern: "/api/v1/reports/{id}", Access: viewer, Handler: s.apiReport},
+		{Method: patch, Pattern: "/api/v1/reports/{id}", Access: operator, Handler: s.apiReportKeep}, // keep
+		{Method: remove, Pattern: "/api/v1/reports/{id}", Access: operator, Handler: s.apiReportDelete},
+		{Method: get, Pattern: "/api/v1/reports/{id}/files/{format}", Access: viewer, Handler: s.reportFile},
+		{Method: get, Pattern: "/api/v1/report-templates", Access: operator, Handler: s.apiReportTemplates},
+		{Method: get, Pattern: "/api/v1/report-plans", Access: operator, Handler: s.apiReportPlans},
+		{Method: post, Pattern: "/api/v1/report-plans/{id}/run", Access: operator, Handler: s.apiReportPlanRun},
 
 		{Method: get, Pattern: "/api/v1/schedules", Access: operator},
 		{Method: post, Pattern: "/api/v1/schedules", Access: operator},
@@ -72,7 +72,7 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/detections", Access: viewer, Handler: s.apiDetections},
 		{Method: get, Pattern: "/api/v1/detections/{id}", Access: viewer, Handler: s.apiDetection},
 
-		{Method: get, Pattern: "/api/v1/content", Access: viewer},
-		{Method: post, Pattern: "/api/v1/content/pull", Access: operator},
+		{Method: get, Pattern: "/api/v1/content", Access: viewer, Handler: s.apiContent},
+		{Method: post, Pattern: "/api/v1/content/pull", Access: operator, Handler: s.apiContentPull},
 	}
 }
