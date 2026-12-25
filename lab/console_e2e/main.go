@@ -770,10 +770,13 @@ func (r *run) leaks() {
 	check(r.c.end(syscall.SIGTERM) == nil, "the console does not end")
 	backup, _ := os.ReadFile(filepath.Join(r.dir, "backup.db"))
 	// The search itself: what has to be there is found.
-	public := r.publicKey
-	check(bytes.Contains(r.seen.all.Bytes(), []byte(public)) && bytes.Contains(backup, []byte(public)) && strings.Contains(r.c.log.String(), "msg=request"), "the search for secrets does not see the text it looks through")
+	// A page writes "+" as "&#43;", so a key in base64 has to be looked for in
+	// what a browser reads, too.
+	public, answers := r.publicKey, r.seen.all.Bytes()
+	read := []byte(html.UnescapeString(string(answers)))
+	check(bytes.Contains(read, []byte(public)) && bytes.Contains(backup, []byte(public)) && strings.Contains(r.c.log.String(), "msg=request"), "the search for secrets does not see the text it looks through")
 	never := append([]string{"OPENSSH PRIVATE KEY", "openssh-key-v1", "$argon2id$"}, r.secrets...)
-	for where, body := range map[string][]byte{"an answer": r.seen.all.Bytes(), "the log": []byte(r.c.log.String()), "the database": backup} {
+	for where, body := range map[string][]byte{"an answer": answers, "the text of an answer": read, "the log": []byte(r.c.log.String()), "the database": backup} {
 		for _, s := range never {
 			if where == "the database" && s == "$argon2id$" { // the hashes of passwords belong there
 				continue
