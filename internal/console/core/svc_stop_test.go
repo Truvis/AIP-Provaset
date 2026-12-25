@@ -55,7 +55,9 @@ func TestStopAll(t *testing.T) {
 	}
 	ended := start(core.NewScan{MachineIDs: all[:1]})
 	no(t, s.scans.Cancel(bg, operator, ended.ID))
-	one, check := start(core.NewScan{MachineIDs: all}), start(core.NewScan{Kind: core.KindAccess, MachineIDs: all[3:]})
+	one := start(core.NewScan{MachineIDs: all})
+	s.wait(time.Second)
+	check := start(core.NewScan{Kind: core.KindAccess, MachineIDs: all[3:]})
 	s.update(func(tx core.Tx) error { _, _, err := tx.ClaimScanTarget(bg, s.now()); return err })
 	s.engine.cancelled = nil
 

@@ -1425,13 +1425,12 @@ situations:
     seen_by: "Places left over"
     does: waits
     how: "The machine whose last try is longest ago comes first, then by chance"
-    says: "38 machines were left over. The next run begins with them"
+    says: "38 of 50 machines were left over. The next run begins with them"
     you_can: "Longer window, more places"
-    today: "no"
-    note: "same machines each night, message says \"The next run takes them again\". After V1: the message counts nights from stage 3"
-    stage: "V1"
+    today: "yes"
+    note: "The day of the last try counts, then the hash of scan and machine. From stage 3 on the message counts nights"
     fault: window-short
-    test: {at: U, open: "V1"}
+    test: {at: U, name: [internal/console/engine.TestShortWindow, internal/console/core.TestTurns, internal/console/core.TestNeighboursAreNotTogether]}
     from: "care Z11"
   - id: size-12
     name: "5,000 machines added at once"
@@ -2553,9 +2552,9 @@ situations:
     how: "No new connection after 0.1 s, all connections of this engine closed after 1 s, of other engines after 5 s. The queue is emptied. Stored, holds over a restart"
     says: "Everything is stopped since 14:02 by J. Hale: storage alarm"
     you_can: "Go on, and \"Scan the rest\""
-    today: "no"
-    stage: "V1"
-    test: {at: U, how: "C", open: "V1"}
+    today: "yes"
+    note: "`core.Gate` in the dialer for machines, `ScanService.StopAll`. One engine: there are no others yet. A stop that can not be stored holds until a restart, and the page says so"
+    test: {at: U, name: [internal/console.TestStopOfTheWholeConsole, internal/console/core.TestStopAll, internal/console/core.TestStopThatIsNotStored, internal/console/engine.TestStopWithoutTheStore, internal/console/web.TestStopPages]}
     from: "care E17"
   - id: self-18
     name: "Mail or webhook does not work"
@@ -2607,9 +2606,9 @@ situations:
     how: "Nothing is scanned, and the bar stays on every page. From stage 18 on a message each day"
     says: "Everything is stopped since 3 days by J. Hale"
     you_can: "Go on"
-    today: "no"
-    stage: "V1"
-    test: {at: U, open: "V1"}
+    today: "yes"
+    note: "The bar only. The message each day is stage 18"
+    test: {at: U, name: [internal/console/core.TestStopSentence, internal/console/web.TestPagesOfTheSample]}
     from: "SCAN_CONTROL 5.6"
   - id: self-23
     name: "Somebody lifts a stop"
@@ -2618,9 +2617,9 @@ situations:
     how: "Nothing starts at once. Plans run at their next time"
     says: "Goes on since 14:20. 41 machines of the last scan were not checked"
     you_can: "\"Scan the rest\""
-    today: "no"
-    stage: "V1"
-    test: {at: U, open: "V1"}
+    today: "yes"
+    note: "The button stands on the page of that scan: \"Scan the other 41\""
+    test: {at: U, name: [internal/console/engine.TestStopAndSchedules, internal/console/engine.TestStopEndsTheMachines, internal/console/web.TestStopPages]}
     from: "SCAN_CONTROL 5.6"
   - id: self-24
     name: "Something happens that this table does not know"

@@ -1,7 +1,10 @@
 package core
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"io"
 	"slices"
 	"strconv"
@@ -224,6 +227,7 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 			targets[i].Before = m.Before()
 		}
 	}
+	setTurns(scan.ID, machines, targets)
 	if err := tx.InsertScan(ctx, scan, targets); err != nil {
 		return Scan{}, err
 	}
@@ -239,6 +243,33 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 		entry.Details["tags"] = strings.Join(in.Tags, ", ")
 	}
 	return scan, tx.AddAudit(ctx, entry)
+}
+
+// setTurns gives each machine of a scan its place in the queue. The one whose
+// last try is longest ago comes first, by day, so that a window that is too
+// short leaves out others each night. The last try counts and not the last good
+// scan: a machine that never answers would else come first for ever. Inside of
+// one day chance decides, because neighbours by name often share a host. It is
+// drawn from the ids, so it can be explained and repeated.
+func setTurns(scanID string, machines []Machine, targets []ScanTarget) {
+	type place struct {
+		at   int
+		day  Day // "" sorts first: never tried
+		lots [sha256.Size]byte
+	}
+	order := make([]place, len(machines))
+	for i, m := range machines {
+		order[i] = place{at: i, lots: sha256.Sum256([]byte(scanID + "/" + m.ID))}
+		if !m.LastScanAt.IsZero() {
+			order[i].day = DayOf(m.LastScanAt)
+		}
+	}
+	slices.SortFunc(order, func(a, b place) int {
+		return cmp.Or(cmp.Compare(a.day, b.day), bytes.Compare(a.lots[:], b.lots[:]))
+	})
+	for turn, x := range order {
+		targets[x.at].Turn = turn
+	}
 }
 
 // notChecked lists the machines that a scan has no answer for and that still

@@ -315,7 +315,7 @@ func (e *Engine) skipLate(ctx context.Context) error {
 			e.log.Warn("the window of a schedule was over", "schedule", name, "scan", id, "skipped", n)
 			if err := core.Tell(ctx, e.opts.Notifier, tx, core.Notice{Kind: core.NoticeScheduleCut, At: now, Path: "/scans/" + id,
 				Subject: fmt.Sprintf("%s: %d of %s left over", name, n, core.Plural(s.Machines, "machine was", "machines were")),
-				Lines:   []string{"The latest time to start another machine was " + s.StartBefore.UTC().Format("2 January 2006, 15:04 UTC") + ". The next run takes them again."}}); err != nil {
+				Lines:   []string{"The latest time to start another machine was " + s.StartBefore.UTC().Format("2 January 2006, 15:04 UTC") + ". The next run begins with them."}}); err != nil {
 				return err
 			}
 		}

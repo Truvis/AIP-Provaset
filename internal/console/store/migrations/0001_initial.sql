@@ -228,7 +228,8 @@ CREATE TABLE detection_sets (
 
 CREATE TABLE scan_targets (
     scan_id       TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
-    position      INTEGER NOT NULL,
+    position      INTEGER NOT NULL,                    -- the place on the page and in the report
+    turn          INTEGER NOT NULL DEFAULT 0,          -- the place in the queue: core.QueueScan
     machine_id    TEXT REFERENCES machines(id) ON DELETE SET NULL,
     machine_name  TEXT NOT NULL,
     target        TEXT NOT NULL,
@@ -264,7 +265,7 @@ CREATE INDEX scan_targets_machine ON scan_targets(machine_id, scan_id);
 -- were checked on a day of the past.
 CREATE INDEX scan_targets_good ON scan_targets(machine_id, finished_at) WHERE state = 'completed' AND kind = 'scan';
 CREATE INDEX scan_targets_set ON scan_targets(evaluated_set) WHERE evaluated_set IS NOT NULL;
-CREATE INDEX scan_targets_queue ON scan_targets(scan_id, position) WHERE state = 'queued';
+CREATE INDEX scan_targets_queue ON scan_targets(scan_id, turn, position) WHERE state = 'queued';
 -- A machine is in at most one running scan. The database holds the rule.
 CREATE UNIQUE INDEX scan_targets_one_running ON scan_targets(machine_id) WHERE state = 'running';
 

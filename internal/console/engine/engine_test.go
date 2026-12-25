@@ -169,7 +169,7 @@ func TestScanEnds(t *testing.T) {
 	if m := b.read(good); m.OS != "Debian GNU/Linux 12" || m.LastError != "" || m.LastGoodScanAt.IsZero() {
 		t.Errorf("good: %+v", m)
 	}
-	if m := b.read(bad); m.LastError == "" || !m.LastGoodScanAt.IsZero() || m.LastScanAt.IsZero() || m.Access.ErrorKind != core.ErrorTimeout {
+	if m := b.read(bad); m.LastError == "" || !m.LastGoodScanAt.IsZero() || m.LastScanAt.Before(start) || m.Access.ErrorKind != core.ErrorTimeout {
 		t.Errorf("bad: %+v", m)
 	}
 	rest, err := b.scans.Start(bg, operator, core.NewScan{NotCheckedBy: s.ID})
@@ -303,7 +303,10 @@ func TestCancel(t *testing.T) {
 	for _, m := range []core.Machine{stubborn, polite, waiting} {
 		b.host(m, finds(result("CVE-1", model.VerdictExposed)))
 	}
-	b.scan(stubborn, polite, waiting)
+	b.scan(stubborn, polite)
+	b.wait(24 * time.Hour) // so the third one comes last below
+	b.scan(waiting)
+	last := b.time()
 	b.notices.take()
 	before := []core.Machine{b.read(stubborn), b.read(polite), b.read(waiting)}
 
@@ -337,7 +340,7 @@ func TestCancel(t *testing.T) {
 	b.host(stubborn, finds(result("CVE-1", model.VerdictExposed)))
 	b.host(polite, finds(result("CVE-1", model.VerdictExposed)))
 	for i, m := range []core.Machine{stubborn, polite, waiting} {
-		if f := b.findings(m)["CVE-1"]; f.Status != core.FindingOpen || f.LastSeenAt.After(start.Add(time.Minute)) {
+		if f := b.findings(m)["CVE-1"]; f.Status != core.FindingOpen || f.LastSeenAt.After(last) {
 			t.Errorf("%s: %+v", m.Name, f)
 		}
 		if got := b.read(m); !reflect.DeepEqual(got, before[i]) {
@@ -532,10 +535,10 @@ func TestCheckAgainGoesFirst(t *testing.T) {
 	if ts[0].State != core.TargetCompleted || ts[1].State != core.TargetSkipped {
 		t.Errorf("a machine that was being scanned at the end of the window is %s, the next one %s", ts[0].State, ts[1].State)
 	}
-	if m := b.read(second); !m.LastScanAt.IsZero() || m.LastError != "" {
+	if m := b.read(second); !m.LastScanAt.Equal(second.LastScanAt) || m.LastError != "" {
 		t.Errorf("the machine that was left over: %+v", m)
 	}
-	sameLines(t, "notices", b.notices.take(), []string{"schedule.cut_short: A schedule: 1 of 2 machines were left over | The latest time to start another machine was 25 December 2026, 11:00 UTC. The next run takes them again."})
+	sameLines(t, "notices", b.notices.take(), []string{"schedule.cut_short: A schedule: 1 of 2 machines were left over | The latest time to start another machine was 25 December 2026, 11:00 UTC. The next run begins with them."})
 }
 
 // TestRestart: what ran when the console died is interrupted and never goes on
@@ -700,7 +703,7 @@ func TestNoContent(t *testing.T) {
 			if s.State != core.ScanFailed || !strings.Contains(s.Error, tt.reason) || s.MachinesFailed != 0 || s.HasReport {
 				t.Errorf("%+v", s)
 			}
-			if m := b.read(ms[0]); !m.LastScanAt.IsZero() || m.LastError != "" || len(b.scanned) != 0 {
+			if m := b.read(ms[0]); !m.LastScanAt.Equal(ms[0].LastScanAt) || m.LastError != "" || len(b.scanned) != 0 {
 				t.Errorf("a machine was touched: %+v, %v", m, b.scanned)
 			}
 			for _, x := range b.targets(s.ID) {

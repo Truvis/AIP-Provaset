@@ -127,8 +127,10 @@ type ScanOrigin struct {
 // ScanTarget is one machine in a scan.
 type ScanTarget struct {
 	ScanID string `json:"scan_id"`
-	// Position is the place in the scan, from 0.
+	// Position is the place in the scan, from 0: that of the page and of the
+	// report. Turn is the place in the queue, from 0.
 	Position int `json:"position"`
+	Turn     int `json:"-"`
 	// Machine keeps the name when the machine is deleted. Its ID is then "".
 	Machine MachineRef  `json:"machine"`
 	Target  string      `json:"target"`
@@ -459,13 +461,14 @@ type ScanWriter interface {
 	// ClaimScanTarget moves the next queued target whose machine is not in a
 	// running scan to running and returns it. ok is false when there is none.
 	// A scan that a person started goes before one of a schedule, then the
-	// older one is first. A scan whose StartBefore has passed gets nothing
+	// older one is first, and inside of a scan the Turn decides. A scan whose StartBefore has passed gets nothing
 	// more. The database itself refuses a second running target of a machine.
 	ClaimScanTarget(ctx context.Context, at time.Time) (t ScanTarget, ok bool, err error)
 	// CloseScan records that everything that follows the end of a scan was
 	// done, in the transaction that did it.
 	CloseScan(ctx context.Context, scanID string) error
-	// UpdateScanTarget stores everything but the machine and the target.
+	// UpdateScanTarget stores everything but the machine, the target and the
+	// turn.
 	UpdateScanTarget(ctx context.Context, t ScanTarget) error
 	// CancelQueuedTargets ends the targets of a scan that have not started.
 	CancelQueuedTargets(ctx context.Context, scanID string, at time.Time) (int, error)

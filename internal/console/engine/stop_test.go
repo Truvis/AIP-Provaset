@@ -129,7 +129,7 @@ func TestStopWithoutTheStore(t *testing.T) {
 		t.Error("a machine that waited was contacted")
 	}
 	for _, m := range ms {
-		if x := b.read(m); !x.LastScanAt.IsZero() || x.LastError != "" || x.Access.Level != core.AccessUnknown {
+		if x := b.read(m); !x.LastScanAt.Equal(m.LastScanAt) || x.LastError != "" || x.Access.Level != core.AccessUnknown {
 			t.Errorf("a machine changed: %+v", x)
 		}
 	}
