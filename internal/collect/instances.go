@@ -631,7 +631,7 @@ func (d *discovery) isProgram(s *server, p *procEntry, files *programFiles) (boo
 			return s.not == nil || !s.not.MatchString(firstField(title)), ""
 		}
 		// A build of its own under another name shows in its title only.
-		return s.title != nil && s.title.MatchString(title) && !s.titleConfig && s.Name != "sshd" && len(p.argv) > 0 && p.titled() && !d.knownProgram(p.exe), ""
+		return s.title != nil && s.title.MatchString(title) && !s.titleConfig && len(p.argv) > 0 && p.titled() && !d.knownProgram(p.exe), ""
 	}
 	// This account is not told which file the process runs. Its name and its
 	// command line are there for everybody to read.
@@ -743,6 +743,36 @@ func (d *discovery) procFile(pid, name string) []byte {
 
 var pidSpacesRE = regexp.MustCompile(`(?m)^NSpid:((?:\s+[0-9]+)+)\s*$`)
 
+// engineRE matches the names that container engines give to their groups.
+var engineRE = regexp.MustCompile(`lxc|machine|nspawn|libpod|docker|kubepods|containerd|crio`)
+
+// belowOwn returns the groups of a process without the part that this engine is
+// in as well. A target that is a container has the name of an engine in the group
+// of every process.
+func (d *discovery) belowOwn(groups string) string {
+	var own []string
+	for _, line := range strings.Split(string(d.procFile("self", "cgroup")), "\n") {
+		if f := strings.SplitN(line, ":", 3); len(f) == 3 && f[2] != "/" {
+			own = append(own, f[2])
+		}
+	}
+	var out []string
+	for _, line := range strings.Split(groups, "\n") {
+		f := strings.SplitN(line, ":", 3)
+		if len(f) != 3 {
+			continue
+		}
+		for _, o := range own {
+			if rest, ok := strings.CutPrefix(f[2], o); ok && (rest == "" || rest[0] == '/') {
+				f[2] = rest
+				break
+			}
+		}
+		out = append(out, f[2])
+	}
+	return strings.Join(out, "\n")
+}
+
 // elsewhere reports whether a process belongs to a container on the target.
 // The files that it names are inside of it.
 func (d *discovery) elsewhere(p *procEntry) bool {
@@ -766,7 +796,7 @@ func (d *discovery) elsewhere(p *procEntry) bool {
 			return 0
 		}
 		if n := spaces(pid); n > 1 && n > spaces("self") {
-			out = regexp.MustCompile(`lxc|machine|nspawn|libpod|docker|kubepods|containerd|crio`).Match(d.procFile(pid, "cgroup"))
+			out = engineRE.MatchString(d.belowOwn(string(d.procFile(pid, "cgroup"))))
 		}
 	}
 	d.inside[p.pid] = out
@@ -1123,9 +1153,7 @@ func (d *discovery) processEnvironment(s *server, sp *startPoint, p *procEntry) 
 }
 
 // stale returns why files say something else than a running process has read,
-// "" when none of them was changed since it started. A process that has read
-// its files again has started new children then, or systemd knows when it told
-// it to.
+// "" when none of them was changed since it started.
 func (d *discovery) stale(sp *startPoint, files []string, what string) string {
 	since := int64(0)
 	for _, p := range sp.procs {
@@ -1146,7 +1174,7 @@ func (d *discovery) stale(sp *startPoint, files []string, what string) string {
 		}
 	}
 	for _, id := range d.c.identify(d.ctx, paths) {
-		if id.mtime > since+changedSlack {
+		if id.changed() > since+changedSlack {
 			return what + " after the program was started"
 		}
 	}

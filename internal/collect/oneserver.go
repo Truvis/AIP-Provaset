@@ -93,7 +93,7 @@ func (c *collector) otherServer(ctx context.Context, programs []string, file str
 				return who + " has a configuration file of its own, " + printable(sp.config[0], 120)
 			}
 			if len(read) > 0 {
-				if why := c.found.changed(s, sp, read); why != "" {
+				if why := c.found.changed(sp, read); why != "" {
 					return who + ": " + why
 				}
 			}

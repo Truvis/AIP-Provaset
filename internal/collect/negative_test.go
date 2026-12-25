@@ -516,6 +516,18 @@ func TestMalformedPackageDatabases(t *testing.T) {
 			"etc/os-release":      "ID=debian\n",
 			"var/lib/dpkg/status": "Package: a\nStatus: install ok installed\nVersion: 1 2\n\n",
 		},
+		"dpkg entries without an empty line between them": {
+			"etc/os-release":      "ID=debian\n",
+			"var/lib/dpkg/status": "Package: a\nStatus: install ok installed\nVersion: 1\nPackage: b\nStatus: install ok installed\nVersion: 2\n\n",
+		},
+		"dpkg entry with two versions": {
+			"etc/os-release":      "ID=debian\n",
+			"var/lib/dpkg/status": "Package: a\nStatus: install ok installed\nVersion: 1\nVersion: 2\n\n",
+		},
+		"apk entries without an empty line between them": {
+			"etc/os-release":       "ID=alpine\n",
+			"lib/apk/db/installed": "P:musl\nV:1.2.4-r0\nP:busybox\nV:1.36.1-r0\n\n",
+		},
 		"apk line that is not a field": {
 			"etc/os-release":       "ID=alpine\n",
 			"lib/apk/db/installed": "P:musl\nV:1.2.4-r0\n\ngarbage\n",

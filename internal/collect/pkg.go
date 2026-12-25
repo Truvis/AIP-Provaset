@@ -230,11 +230,17 @@ var dpkgAbsent = map[string]bool{"not-installed": true, "config-files": true}
 // "Field: value" lines. Continuation lines start with a space or a tab.
 func parseDpkgStatus(r io.Reader, pkgs map[string]model.PkgFact) error {
 	var name, status, version, arch, source, origin string
-	fields := 0
+	fields, twice := 0, false
 	flush := func() error {
-		defer func() { name, status, version, arch, source, origin, fields = "", "", "", "", "", "", 0 }()
+		defer func() {
+			name, status, version, arch, source, origin, fields, twice = "", "", "", "", "", "", 0, false
+		}()
 		if fields == 0 {
 			return nil
+		}
+		if twice {
+			// The empty line between two packages is missing.
+			return fmt.Errorf("dpkg package %s has a field twice: %w", printable(name, 64), errPkgDB)
 		}
 		if name == "" {
 			return fmt.Errorf("dpkg stanza without a Package field: %w", errPkgDB)
@@ -278,10 +284,13 @@ func parseDpkgStatus(r io.Reader, pkgs map[string]model.PkgFact) error {
 		value = strings.TrimSpace(value)
 		switch key {
 		case "Package":
+			twice = twice || name != ""
 			name = value
 		case "Status":
+			twice = twice || status != ""
 			status = value
 		case "Version":
+			twice = twice || version != ""
 			version = value
 		case "Architecture":
 			arch = value
@@ -323,11 +332,14 @@ func (c *collector) collectAPK(ctx context.Context) (map[string]model.PkgFact, b
 // package), c the commit of the package tree it was built from.
 func parseAPKInstalled(r io.Reader, pkgs map[string]model.PkgFact) error {
 	var name, version, arch, origin, commit string
-	fields := 0
+	fields, twice := 0, false
 	flush := func() error {
-		defer func() { name, version, arch, origin, commit, fields = "", "", "", "", "", 0 }()
+		defer func() { name, version, arch, origin, commit, fields, twice = "", "", "", "", "", 0, false }()
 		if fields == 0 {
 			return nil
+		}
+		if twice {
+			return fmt.Errorf("apk package %s has a field twice: %w", printable(name, 64), errPkgDB)
 		}
 		if name == "" || version == "" {
 			return fmt.Errorf("apk stanza without a name or version: %w", errPkgDB)
@@ -351,8 +363,10 @@ func parseAPKInstalled(r io.Reader, pkgs map[string]model.PkgFact) error {
 		value := line[2:]
 		switch line[0] {
 		case 'P':
+			twice = twice || name != ""
 			name = value
 		case 'V':
+			twice = twice || version != ""
 			version = value
 		case 'A':
 			arch = value

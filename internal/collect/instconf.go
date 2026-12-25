@@ -164,7 +164,7 @@ func (d *discovery) readSettings(s *server, sp *startPoint, keys []string) {
 		fail(why)
 		return
 	}
-	if why := d.changed(s, sp, paths); why != "" {
+	if why := d.changed(sp, paths); why != "" {
 		fail(why)
 	}
 }
@@ -362,24 +362,17 @@ func readMiniserv(ctx context.Context, c *collector, file string, keys []string)
 
 // changed returns why the configuration on disk may not be the one that a
 // running instance has read, "" when it is.
-func (d *discovery) changed(s *server, sp *startPoint, paths []string) string {
+//
+// Only the start of the main process and a reload that systemd did count. A new
+// worker proves nothing: nginx starts one for each that has died, and Apache does
+// it all the time. The new one gets the old settings.
+func (d *discovery) changed(sp *startPoint, paths []string) string {
 	since := int64(0)
 	for _, p := range sp.procs {
 		if p.start == 0 {
 			return ""
 		}
 		read := p.start
-		// nginx, Apache and FPM start new workers when they read their files
-		// again. The oldest one tells since when the files are in use.
-		if s.Name == "nginx" || s.Name == "httpd" || s.Name == "php-fpm" {
-			oldest := int64(0)
-			for _, pid := range d.table.pids {
-				if c := d.table.byPID[pid]; c.ppid == p.pid && !c.zombie && c.start != 0 && (oldest == 0 || c.start < oldest) {
-					oldest = c.start
-				}
-			}
-			read = max(read, oldest)
-		}
 		if d.sd != nil && d.sd.loaded != nil && sp.unit != "" {
 			if mem := d.sd.loaded[sp.unit]; mem != nil {
 				read = max(read, mem.reloaded)
@@ -390,8 +383,8 @@ func (d *discovery) changed(s *server, sp *startPoint, paths []string) string {
 		}
 	}
 	for file, id := range d.c.identify(d.ctx, paths) {
-		if id.mtime > since+changedSlack && !strings.HasPrefix(file, "/proc/") {
-			return printable(file, 120) + " was changed after the program was started, and nothing shows that it has read the file since"
+		if id.changed() > since+changedSlack && !strings.HasPrefix(file, "/proc/") {
+			return printable(file, 120) + " was changed after the program was started, and nothing shows that it has read the file since. A reload shows only when systemd does it"
 		}
 	}
 	return ""
