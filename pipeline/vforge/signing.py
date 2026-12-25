@@ -11,6 +11,11 @@ exact bytes with the key in VFORGE_SIGNING_KEY and writes index.json and
 index.json.sig into the content directory. It refuses a key whose public half
 is not committed in <content>/keys.
 
+The index was built by a process that ran a lot of foreign code, so it is not
+taken at its word. Before it is signed it is compared with the content
+directory: every entry is the reviewed file, no file is missing without being
+revoked, the version goes up and no revocation disappears unless it is named.
+
 "vforge release" without --index-out builds and signs in one step. That is
 for development and for a release from a trusted machine.
 """
@@ -20,6 +25,7 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import hashlib
 import json
 import os
 import re
@@ -37,6 +43,7 @@ ENV_SIGNING_KEY = "VFORGE_SIGNING_KEY"
 INDEX_FILE = "index.json"
 SIGNATURE_FILE = "index.json.sig"
 MAX_INDEX_BYTES = 5 * 1024 * 1024
+DETECTION_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$")
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -160,17 +167,82 @@ def write_signed_index(content: Path, index_bytes: bytes, signature: dict[str, s
     _write(content / INDEX_FILE, index_bytes)
 
 
-def sign_index(index_path: Path, content: Path, key: SigningKey) -> dict[str, Any]:
-    """Sign a finished index and put it and its signature into the content directory."""
+def _committed_keys(content: Path) -> list[dict[str, Any]]:
+    keys = []
+    for path in sorted((content / "keys").glob("*.json")):
+        try:
+            document = json.loads(path.read_bytes())
+        except (OSError, ValueError, RecursionError):
+            continue
+        if isinstance(document, dict):
+            keys.append(document)
+    return keys
+
+
+def _problems(index: dict[str, Any], content: Path, unrevoke: list[str], accept_unverified_previous: bool) -> list[str]:
+    """Why this index does not describe the content directory it is supposed to be made from."""
+    problems: list[str] = []
+    revoked = list(index["revoked"])
+    listed: set[str] = set()
+    for entry in index["entries"]:
+        name = entry["id"]
+        if not isinstance(name, str) or not DETECTION_ID_RE.match(name) or entry["path"] != f"detections/{name}.json" or name in listed:
+            problems.append(f"entry {name!r} has an unusable id or path")
+            continue
+        listed.add(name)
+        path = content / "detections" / f"{name}.json"
+        raw = path.read_bytes() if path.is_file() else b""
+        if len(raw) != entry["size"] or hashlib.sha256(raw).hexdigest() != entry["sha256"]:
+            problems.append(f"entry {name} is not the file in {content}/detections")
+            continue
+        detection = json.loads(raw)
+        if detection["validation"]["tier"] != entry["tier"] or entry["tier"] == "draft":
+            problems.append(f"entry {name} has tier {entry['tier']!r}, which is not the tier of the file or is a draft")
+        if not any(str(person).strip() for person in detection["provenance"].get("reviewed_by") or []):
+            problems.append(f"entry {name} names no reviewer")
+    files = {path.stem for path in (content / "detections").glob("*.json")}
+    problems += [f"{name} is in {content}/detections and is neither listed nor revoked" for name in sorted(files - listed - set(revoked))]
+    problems += [f"{name} is listed and revoked" for name in sorted(listed & set(revoked))]
+
+    current = content / INDEX_FILE
+    if current.is_file():
+        current_bytes = current.read_bytes()
+        signature = content / SIGNATURE_FILE
+        try:
+            document = json.loads(signature.read_bytes())
+            verified = any(verify_signature(current_bytes, document, key) for key in _committed_keys(content))
+        except (OSError, ValueError, AttributeError, RecursionError):
+            verified = False
+        if not verified and not accept_unverified_previous:
+            problems.append(f"the signature of the current {current} does not verify against a key in {content}/keys")
+        previous = json.loads(current_bytes)
+        if index["content_version"] <= previous["content_version"]:
+            problems.append(f"content_version {index['content_version']} is not above {previous['content_version']}, the current one")
+        lost = [name for name in previous["revoked"] if name not in revoked and name not in unrevoke]
+        problems += [f"{name} is revoked today and not in the new index, and --unrevoke does not name it" for name in lost]
+    return problems
+
+
+def sign_index(
+    index_path: Path, content: Path, key: SigningKey, *, unrevoke: list[str] | None = None, accept_unverified_previous: bool = False
+) -> dict[str, Any]:
+    """Check a finished index against the content directory, sign it and put it and its signature there."""
+    content = Path(content)
     index_bytes = Path(index_path).read_bytes()
     if not index_bytes or len(index_bytes) > MAX_INDEX_BYTES:
         raise SigningError(f"{index_path}: an index has 1 to {MAX_INDEX_BYTES} bytes, this file has {len(index_bytes)}")
     try:
         index = json.loads(index_bytes)
-        version, entries, revoked = int(index["content_version"]), len(index["entries"]), list(index["revoked"])
-    except (ValueError, KeyError, TypeError, RecursionError):
-        raise SigningError(f"{index_path} is not a content index") from None
-    committed = Path(content) / "keys" / f"{key.key_id}.json"
+        problems = _problems(index, content, unrevoke or [], accept_unverified_previous)
+        summary = {
+            "content_version": int(index["content_version"]), "entries": len(index["entries"]), "revoked": list(index["revoked"]),
+            "key_id": key.key_id,
+        }
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+        raise SigningError(f"{index_path} is not a content index for {content}: {type(exc).__name__}") from None
+    if problems:
+        raise SigningError(f"{index_path} was not signed:\n  " + "\n  ".join(problems))
+    committed = content / "keys" / f"{key.key_id}.json"
     try:
         public = json.loads(committed.read_bytes())
     except (OSError, ValueError, RecursionError):
@@ -183,8 +255,8 @@ def sign_index(index_path: Path, content: Path, key: SigningKey) -> dict[str, An
     signature = signature_document(key, index_bytes)
     if not verify_signature(index_bytes, signature, public):
         raise SigningError("the new signature does not verify")
-    write_signed_index(Path(content), index_bytes, signature)
-    return {"content_version": version, "entries": entries, "revoked": revoked, "key_id": key.key_id}
+    write_signed_index(content, index_bytes, signature)
+    return summary
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -193,10 +265,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--index", type=Path, required=True, help="the unsigned index")
     parser.add_argument("--content", type=Path, default=Path("content"), help="content directory that gets index.json and index.json.sig")
+    parser.add_argument("--unrevoke", default="", metavar="IDS", help="ids separated by spaces that may leave the revoked list")
+    parser.add_argument("--accept-unverified-previous", action="store_true", help="go on when the signature of the current index does not verify, after its key was removed")
     parser.add_argument("--key-file", type=Path, default=None, help=f"signing key JSON (default: {ENV_SIGNING_KEY})")
     args = parser.parse_args(argv)
     try:
-        result = sign_index(args.index, args.content, load_signing_key(args.key_file))
+        result = sign_index(
+            args.index, args.content, load_signing_key(args.key_file),
+            unrevoke=args.unrevoke.split(), accept_unverified_previous=args.accept_unverified_previous,
+        )
     except (SigningError, OSError) as exc:
         print(f"vforge.signing: error: {exc}", file=sys.stderr)
         return 2

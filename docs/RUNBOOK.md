@@ -15,7 +15,7 @@ The review gate is made of repository settings, not code. Apply them before the 
 | Require review from code owners for `content/` and `.github/` | A `CODEOWNERS` file and the rule above | A workflow change can read a secret. A content change can remove a finding |
 | Allow GitHub Actions to create pull requests | Settings, Actions, General, Workflow permissions | `content-release` and `content-propose` open pull requests with the workflow token |
 | Keep the default workflow token read-only | Same page | Each workflow asks for the write scopes it needs and no more |
-| Create the environment `content-release`, store `VFORGE_SIGNING_KEY` there, add required reviewers | Settings, Environments | A person approves every run that can sign |
+| Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add required reviewers. Store `VFORGE_SIGNING_KEY` in it, **never as a secret of the repository** | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run |
 | Leave the variable `VFORGE_PROPOSE_ENABLED` unset until you want model drafting | Settings, Variables | `content-propose` does nothing without it |
 
 Pull requests opened by a workflow with the workflow token do not start other workflows. To get `ci` results on a release or proposal pull request, start `ci` by hand on its branch (Actions, ci, Run workflow, choose the branch), or close and reopen the pull request.
@@ -118,7 +118,7 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 2. Every detection in `content/detections/` must name its reviewer in `provenance.reviewed_by`. The release stage refuses the whole release when one does not. The seven samples name nobody today, so the first real release needs their review first.
 3. Start the release: merge a change under `content/detections/`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
 4. If the environment has required reviewers, approve the run.
-5. The run lints every detection, rebuilds and signs the index, checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
+5. The run has three jobs. `index` lints every detection and builds the index, without any secret. `sign` compares it with the reviewed files and signs it, and is the job that waits for the approval. `publish` checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
 6. Review that pull request: the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).
 7. Merge. Do not edit either file by hand and do not let a merge tool rewrite them: the signature covers the exact bytes of `index.json`.
 8. On one scanner, pull and check:
@@ -132,6 +132,14 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
    The status must show the new `content_version` and the release key id.
 
 If two detection changes merge close together, the second run replaces the content of the open release pull request. There is one rolling release branch, so there is never more than one release to merge.
+
+Every signed index has its own `content_version`. The run reads the index on `content-release/next` as well, goes one above the higher of the two versions and keeps what the pending release revokes. So do not delete that branch while its pull request is open. If you close a release without merging it because a revocation in it was a mistake, delete the branch, or name the id in the `unrevoke` input of the next run.
+
+The run stops when the signature of the index on the default branch, or of the pending one, does not verify against `content/keys`. Somebody edited a file, or a key was removed. Compare the file with the last release in the history and restore it. Only section 4.2 has a reason to go on.
+
+The packages that the workflows install are pinned in `pipeline/requirements.lock` and, for the signing job, in `pipeline/requirements-signing.lock`. `make lock` renews both (it needs `uv`). Review the change like code: it runs next to the key.
+
+On a trusted machine without GitHub Actions, `make content-release` does all of it in one step, with the key in `VFORGE_SIGNING_KEY`.
 
 ### 3.3 Routine releases and expiry
 
@@ -159,7 +167,7 @@ A scanner that was missed in step 2 fails every pull with "signed with a key tha
 2. **Stop trusting.** Remove the old public key from the trust directory of every scanner. From then on no scanner accepts anything new signed with it. This is manual and per scanner: the prototype cannot revoke a key remotely.
 3. **Decide whether bad content was accepted.** A scanner keeps using the set it already activated, because that set was verified when it was pulled. Run `vscan content status` and compare `content_version`, `generated_at` and the detection count with what you released. If anything is unexplained: stop the scanner, move its state directory aside as evidence (do not delete it), and continue with an empty state directory after step 5. An empty state directory has no rollback floor. That is acceptable here only because the old key is no longer trusted.
 4. **Audit the repository.** Read the history of `content/` and `.github/` since the last release you are sure of. Check every `content-release` run in the Actions history against a merge you know about. Look for changes that remove findings: deleted rows, statuses changed to `not_affected`, new mitigations, revoked ids.
-5. **Start again with a new key.** Section 2.2, then section 3.2. The new release needs a `content_version` higher than any version a scanner may have seen.
+5. **Start again with a new key.** Section 2.2, then section 3.2. The new release needs a `content_version` higher than any version a scanner may have seen. Remove the old public key from `content/keys/`, delete the branch `content-release/next`, and check the version and the revoked list in `content/index.json` by hand against the last release you trust. Then start `content-release` with `accept_unverified_previous` ticked: the old index no longer verifies, because its key is gone, and the run continues from its version and its revoked list.
 6. **Tell the people who rely on the reports.** Reports produced between the suspected compromise and step 2 may be wrong, in either direction.
 
 ## 5. Revoking a detection

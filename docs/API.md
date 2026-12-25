@@ -604,4 +604,4 @@ Useful starting points: `schema/testdata/valid/detection.full.json` (rows for de
 
 ## 14. Make targets
 
-`make help` lists them. The ones for Go work: `build`, `test`, `vet` (with a gofmt check), `schema-check`, `lint-content`, `lint-examples`, `dev-keys`. `content-release-dev` signs a copy of the detections in `dist/content`. `e2e` does that too and then runs the lab over all fixtures. `demo` runs the signed content loop and the pipeline loop (`docs/DEMO.md`). Only `clean` deletes anything: the built binary and `dist/`.
+`make help` lists them. The ones for Go work: `build`, `test`, `vet` (with a gofmt check), `schema-check`, `lint-content`, `lint-examples`, `dev-keys`. `content-release-index` builds the next index without signing it, `lock` renews the pinned Python packages of the workflows. `content-release-dev` signs a copy of the detections in `dist/content`. `e2e` does that too and then runs the lab over all fixtures. `demo` runs the signed content loop and the pipeline loop (`docs/DEMO.md`). Only `clean` deletes anything: the built binary and `dist/`.

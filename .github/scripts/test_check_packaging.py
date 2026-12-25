@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -28,7 +29,7 @@ import check_packaging  # noqa: E402
 # What the checker reads. Source trees it only needs to exist are stubbed.
 COPY_FILES = [
     "Dockerfile", ".dockerignore", "docker-compose.yml", "Makefile", "README.md", ".gitignore",
-    "go.mod", "go.sum",
+    "go.mod", "go.sum", "pipeline/pyproject.toml", "pipeline/requirements.lock", "pipeline/requirements-signing.lock",
 ]
 COPY_TREES = ["docs", "examples", "schema", ".github"]
 STUB_FILES = {
@@ -40,6 +41,7 @@ STUB_FILES = {
 def make_copy(dst: pathlib.Path) -> None:
     for rel in COPY_FILES:
         if (REPO / rel).exists():
+            (dst / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO / rel, dst / rel)
     for rel in COPY_TREES:
         shutil.copytree(REPO / rel, dst / rel,
@@ -67,6 +69,8 @@ def append(root: pathlib.Path, rel: str, text: str) -> None:
 # the checker looks for.
 EXCLUDED_HOST = "ten" + "able.com"
 
+RELEASE = ".github/workflows/content-release.yml"
+
 # (name, mutation, text that must appear in a failure)
 CASES = [
     ("compose privileged",
@@ -89,6 +93,15 @@ CASES = [
     ("compose mounts the Docker socket",
      lambda r: edit(r, "docker-compose.yml", "    volumes:\n", "    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n"),
      "Docker socket"),
+    ("compose without a memory limit",
+     lambda r: edit(r, "examples/ssh/docker-compose.yml", "    mem_limit: 2560m\n", ""),
+     "no mem_limit"),
+    ("compose without the content mount",
+     lambda r: edit(r, "docker-compose.yml", "        target: /content\n", "        target: /elsewhere\n"),
+     "no mount at /content"),
+    ("dockerfile without GOMEMLIMIT",
+     lambda r: edit(r, "Dockerfile", "ENV GOMEMLIMIT=1GiB", "ENV OTHER=1"),
+     "must set GOMEMLIMIT"),
     ("compose stores a token value",
      lambda r: edit(r, "docker-compose.yml", "      - VSCAN_CONTENT_TOKEN\n", "      - VSCAN_CONTENT_TOKEN=abc\n"),
      "environment must not carry values"),
@@ -141,13 +154,72 @@ CASES = [
     ("release without the bot guard",
      lambda r: edit(r, ".github/workflows/content-release.yml", "      && github.actor != 'github-actions[bot]'\n", ""),
      "skip pushes made by the Actions bot"),
+    ("release on every branch",
+     lambda r: edit(r, RELEASE, "    branches:\n      - main\n", ""),
+     "push must be limited to the default branch"),
     ("release signs without lint",
-     lambda r: edit(r, ".github/workflows/content-release.yml", "run: make lint-content", "run: echo skipped"),
+     lambda r: edit(r, RELEASE, "run: make lint-content", "run: echo skipped"),
      "linted before it is signed"),
     ("release key in job env",
-     lambda r: edit(r, ".github/workflows/content-release.yml", "      RELEASE_BRANCH: content-release/next\n",
-                    "      RELEASE_BRANCH: content-release/next\n      VFORGE_SIGNING_KEY: ${{ secrets.VFORGE_SIGNING_KEY }}\n"),
+     lambda r: edit(r, RELEASE, "    environment: content-release\n",
+                    "    environment: content-release\n    env:\n      VFORGE_SIGNING_KEY: ${{ secrets.VFORGE_SIGNING_KEY }}\n"),
      "sets a secret in job-level env"),
+    ("release key in the index job",
+     lambda r: edit(r, RELEASE, "          REVOKE_IDS: ${{ steps.revoke.outputs.ids }}\n",
+                    "          REVOKE_IDS: ${{ steps.revoke.outputs.ids }}\n          K: ${{ secrets.VFORGE_SIGNING_KEY }}\n"),
+     "only the sign job may see a secret"),
+    ("release key without the environment",
+     lambda r: edit(r, RELEASE, "    environment: content-release\n", ""),
+     "must use the content-release environment"),
+    ("release key given to an action",
+     lambda r: edit(r, RELEASE, "          name: unsigned-index\n          path: ${{ runner.temp }}/unsigned\n",
+                    "          name: unsigned-index\n          path: ${{ runner.temp }}/unsigned\n          token: ${{ secrets.VFORGE_SIGNING_KEY }}\n"),
+     "presence check and the signing step only"),
+    ("release sign job can write",
+     lambda r: edit(r, RELEASE, "    environment: content-release\n    permissions:\n      contents: read\n",
+                    "    environment: content-release\n    permissions:\n      contents: write\n"),
+     "index and sign jobs must be read-only"),
+    ("release sign job installs the pipeline",
+     lambda r: edit(r, RELEASE, "-r pipeline/requirements-signing.lock", "-r pipeline/requirements.lock"),
+     "requirements-signing.lock only"),
+    ("release sign job builds something",
+     lambda r: edit(r, RELEASE, "          python -m vforge.signing --index", "          make build\n          python -m vforge.signing --index"),
+     "may run Python and vforge.signing only"),
+    ("release installs without hashes",
+     lambda r: edit(r, RELEASE, "pip install --require-hashes --only-binary", "pip install --only-binary"),
+     "from a lock file with hashes"),
+    ("release upgrades pip",
+     lambda r: edit(r, RELEASE, "          python -m pip install --require-hashes",
+                    "          python -m pip install --upgrade pip\n          python -m pip install --require-hashes"),
+     "from a lock file with hashes"),
+    ("release action by tag",
+     lambda r: edit(r, RELEASE, "actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8", "actions/checkout@v6.0.1"),
+     "must be pinned by commit"),
+    ("release restores a cache",
+     lambda r: edit(r, RELEASE, "          cache: false\n", ""),
+     "must set cache: false"),
+    ("release forgets the pending index",
+     lambda r: edit(r, RELEASE, ' PENDING="$RUNNER_TEMP/pending"', ""),
+     "pending release must count"),
+    ("release pushes before it verifies",
+     lambda r: edit(r, RELEASE, "bin/vscan content pull --source content --trust content/keys", "echo content pull"),
+     "must be verified with the scanner"),
+    ("release publishes in spite of a failure",
+     lambda r: edit(r, RELEASE, "    if: needs.sign.outputs.signed == 'true'\n", "    if: always()\n"),
+     "publish must depend on sign"),
+    ("propose installs without hashes",
+     lambda r: edit(r, ".github/workflows/content-propose.yml", "pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock",
+                    "pip install -e ./pipeline"),
+     "from a lock file with hashes"),
+    ("lock without a hash",
+     lambda r: edit(r, "pipeline/requirements-signing.lock", "    --hash=sha256:", "    # sha256:", count=1000),
+     "not pinned by version and hash"),
+    ("signing lock grows",
+     lambda r: append(r, "pipeline/requirements-signing.lock", "httpx==0.28.1 --hash=sha256:" + "0" * 64 + "\n"),
+     "more than cryptography needs"),
+    ("lock lacks a dependency",
+     lambda r: edit(r, "pipeline/pyproject.toml", '    "httpx>=0.27",\n', '    "httpx>=0.27",\n    "left-pad>=1",\n'),
+     "lacks ['left-pad']"),
     ("propose on a schedule",
      lambda r: edit(r, ".github/workflows/content-propose.yml", "on:\n  workflow_dispatch:\n", "on:\n  schedule:\n    - cron: \"0 3 * * *\"\n  workflow_dispatch:\n"),
      "only trigger must be workflow_dispatch"),
@@ -266,6 +338,22 @@ class CheckerSelfTest(unittest.TestCase):
                 self.assertTrue(failures, f"{name}: the checker reported nothing")
                 self.assertTrue(any(expected in f for f in failures),
                                 f"{name}: no failure mentions {expected!r}; got {failures[:5]}")
+
+    def test_files_that_git_ignores_are_not_part_of_the_repository(self) -> None:
+        """examples/README.md tells the user to put a key and known_hosts into examples/ssh/secrets."""
+        if shutil.which("git") is None:
+            self.skipTest("git is not installed")
+        root = self.fresh("ignored files")
+        subprocess.run(["git", "init", "--quiet", str(root)], check=True)
+        secrets = root / "examples" / "ssh" / "secrets"
+        secrets.mkdir()
+        key = "-----BEGIN OPENSSH " + "PRIVATE KEY-----\n"
+        (secrets / "id_ed25519").write_text(key)
+        (secrets / "known_hosts").write_text("host.example ssh-ed25519 AAAA\tno newline at the end")
+        self.assertEqual(check_packaging.run(root)[1], [])
+        # A new file that is not ignored is looked at, committed or not.
+        (root / "examples" / "ssh" / "id_ed25519").write_text(key)
+        self.assertTrue(any("PEM private key" in f for f in check_packaging.run(root)[1]))
 
     def test_case_names_are_unique(self) -> None:
         names = [name for name, _m, _e in CASES]

@@ -19,7 +19,7 @@ Status: prototype. One signing key, one content origin, one reviewer. Section 4 
  +-------------------------------------+        +--------+---------+
                                                          |
                               signing key (CI secret)    v
-                                     +----------> release step: index.json
+                              used in a job of its own -> release step: index.json
                                                   and index.json.sig, by PR
                                                          |
                                  distribution (HTTPS raw URL or local path)
@@ -56,12 +56,12 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 
 | | Threat | Control | Gap |
 | --- | --- | --- | --- |
-| S | A page poses as a vendor advisory or a tracker entry | `research` fetches referenced advisories only from an allowlist of hosts and stores each source with URL, fetch time and sha256 | The allowlist is per host. A compromised vendor site is trusted |
-| T | Text written to steer the model, or to plant a wrong version | Version rows come only from structured feeds, never from a model. Model calls have no tools. Output is constrained to the fact catalogue. Every evidence quote must appear verbatim in the evidence bundle. Two independent runs must agree. Lint and embedded tests are deterministic. A human reviews before merge | A quote check proves the sentence exists, not that the expression reads the right setting. In the feasibility pilot the most common error was a test that reads the wrong setting or command output (16% to 17%). Review is the only control for that |
+| S | A page poses as a vendor advisory or a tracker entry | `research` fetches referenced advisories only from an allowlist of hosts and stores each source with the URL that answered, fetch time and sha256. The rule for a shared host names a path. It is applied to the path that is sent and to every redirect, and a path with dot segments is refused | A compromised vendor site is trusted |
+| T | Text written to steer the model, or to plant a wrong version | Version rows come only from structured feeds, never from a model. Model calls have no tools. Output is constrained to the fact catalogue. A drafted expression cannot read a version, also not as text. Every evidence quote must appear verbatim in a document the model was given. The accepted draft is checked again when the detection is built. Two independent runs must agree. Lint and embedded tests are deterministic. A human reviews before merge | A quote check proves the sentence exists, not that the expression reads the right setting. In the feasibility pilot the most common error was a test that reads the wrong setting or command output (16% to 17%). Review is the only control for that |
 | R | Nobody can say where a row or a condition came from | `provenance.sources` (URL, sha256, fetch time), `row.source`, `origin` (`quoted` or `model`), the model and pipeline version | Evidence bundles are not kept in tamper-evident storage |
 | I | None of note: inputs are public | | |
-| D | Oversized or endless responses stall a run | Size caps in `research`. A failed run delays new content and nothing else | No per-source request budget |
-| E | Fetched text is executed or followed | Text is stored as data and never executed or followed. Schema-constrained output. Content cannot name a command | Parsers are not fuzzed. Readers do not run in a sandbox without egress, which the feasibility study recommends |
+| D | Oversized or endless responses stall a run | Size caps in `research`, applied while a compressed body is unpacked. Malformed URLs, JSON and charsets are recorded as the failure of one document. A failed run delays new content and nothing else. A feed that could not be read stops the CVE, so a gap is not taken for "no entry" | No per-source request budget |
+| E | Fetched text is executed or followed | Text is stored as data and never executed or followed. In a pull request it is in code blocks, so it cannot notify people, close issues or load a picture. Schema-constrained output. Content cannot name a command | Parsers are not fuzzed. Readers do not run in a sandbox without egress, which the feasibility study recommends |
 
 ### 2.2 Model provider
 
@@ -79,9 +79,9 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 | | Threat | Control | Gap |
 | --- | --- | --- | --- |
 | S | Someone with the key signs content that every scanner accepts | The key never enters the repository. Scanners pin public keys in a local trust directory | One online key held as a CI secret. No threshold, no offline root, no hardware protection |
-| T | The key file or secret is replaced | A signature from an unknown key is rejected. The release workflow stops when the key in the secret has no reviewed public key in `content/keys`, and verifies the new index with the scanner against the committed keys before it opens a pull request | A person with write access to both the secret and `content/keys` can still replace the pair |
+| T | The key file or secret is replaced | A signature from an unknown key is rejected. The release workflow stops when the key in the secret has no reviewed public key in `content/keys`, and verifies the new index with the scanner against the committed keys before it opens a pull request. The previous index is believed only when its signature verifies, so an edit cannot drop a revocation or push the version up | A person with write access to both the secret and `content/keys` can still replace the pair |
 | R | No record of what was signed | Index and signature are committed through a pull request | No transparency log |
-| I | The key leaks from a log, a fork or an image | The secret is passed to one step, never echoed, and the release workflow does not run on pull requests. `.dev-keys/` is git-ignored and outside the Docker build context | Anyone who can change a workflow on the default branch can read the secret |
+| I | The key leaks from a log, a fork, an image or a package that runs next to it | The secret reaches one job that runs a checkout, Python and the `cryptography` package, all pinned by commit or hash. The index is built in another job without secrets, and the signer compares it with the reviewed files. The key leaves the environment when it is read, no child process gets it, and it is never echoed. The release workflow does not run on pull requests. `.dev-keys/` is git-ignored and outside the Docker build context | **Any workflow file on any branch can name a secret of the repository.** What keeps the key from a changed workflow is the environment: it has to hold the secret, allow the default branch only and require a reviewer (`docs/RUNBOOK.md` section 1). Without those settings, everybody who can push a branch can read the key. The runner image, Python and the pinned actions are trusted |
 | D | The key is lost and no release can be made | Content past `expires_at` is still used, flagged stale and evaluated in strict mode. `docs/RUNBOOK.md` has the rotation steps | Rotation means touching the trust directory of every scanner |
 | E | Key compromise becomes code execution on scanners | Content is declarative. It cannot introduce a command, and every request is checked against the closed catalogue and the path allowlist on the scanner | A key holder can still hide or invent findings |
 
@@ -94,7 +94,7 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 | R | Who approved what | Git history and pull request records | No append-only release log outside the host |
 | I | Content is read by others | Content holds no secret. A private repository needs the content token | |
 | D | The repository is unreachable | Scanners keep the last accepted content | One origin |
-| E | A workflow change steals a secret or pushes content | Each workflow declares least-privilege permissions. Actions are pinned by version tag. Release and propose do not run on pull requests | Tags can be moved: pin by commit hash in production. No `CODEOWNERS` rule protects `.github/` yet |
+| E | A workflow change steals a secret or pushes content | Each workflow declares least-privilege permissions. The two that hold a secret or can write pin their actions by commit and their Python packages by hash, and use no build cache. Release and propose do not run on pull requests. `make check-packaging` checks all of this | `ci` pins actions by version tag, and a tag can be moved. It has no secret and a read-only token. No `CODEOWNERS` rule protects `.github/` yet |
 
 ### 2.5 Distribution
 

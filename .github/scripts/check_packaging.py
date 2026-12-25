@@ -12,10 +12,11 @@ What it checks:
   dockerfile   multi-stage, static build, non-root, healthcheck, labels,
                entry point, and that every COPY source exists and is inside
                the build context that .dockerignore allows
-  compose      every compose file: command, hardening, the four mounts
+  compose      every compose file: command, hardening, memory limit, the mounts
   examples     the example configurations use only documented keys
   workflows    triggers, least-privilege permissions, pinned actions, where
-               each secret may appear
+               each secret may appear, what may run next to the signing key
+  locks        the pinned Python packages of the workflows with a secret
   makefile     required targets exist and parse, and "clean" removes only
                the two fixed build paths
   docs         required files and sections, no em dashes, JSON blocks parse,
@@ -108,6 +109,23 @@ DOC_FILES = [
 ]
 
 
+def listed_files(base: str) -> list[str]:
+    """The files below base that belong to the repository.
+
+    Asked from git: tracked files and new files that are not ignored. A key
+    or a known_hosts file that a user put into examples/ssh/secrets as the
+    README says is not part of the repository and is not looked at. Outside a
+    git checkout every file counts.
+    """
+    git = shutil.which("git")
+    if git is not None and (ROOT / ".git").exists():
+        proc = subprocess.run([git, "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", base],
+                              capture_output=True, text=True, timeout=60)
+        if proc.returncode == 0:
+            return sorted({rel for rel in proc.stdout.split("\0") if rel and (ROOT / rel).is_file()})
+    return sorted(str(p.relative_to(ROOT)) for p in (ROOT / base).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+
+
 def owned_text_files() -> list[str]:
     """Every text file this script is responsible for."""
     out = [
@@ -119,9 +137,7 @@ def owned_text_files() -> list[str]:
     ]
     out += [f for f in DOC_FILES if f not in out]
     for base in ("examples", ".github"):
-        for p in sorted((ROOT / base).rglob("*")):
-            if p.is_file() and "__pycache__" not in p.parts:
-                out.append(str(p.relative_to(ROOT)))
+        out += listed_files(base)
     return [f for f in out if exists(f)]
 
 
@@ -211,6 +227,7 @@ def check_dockerfile() -> None:
         uid = users[-1].split(":")[0]
         check(uid.isdigit() and int(uid) != 0, f"Dockerfile: USER must be a numeric id that is not 0, found {users[-1]}")
 
+    check(any(re.search(r"\bGOMEMLIMIT=[0-9]+[KMG]iB\b", a) for n, a in final if n == "ENV"), "Dockerfile: the final stage must set GOMEMLIMIT")
     check("HEALTHCHECK" in final_names, "Dockerfile: no HEALTHCHECK")
     hc = [a for n, a in final if n == "HEALTHCHECK"]
     if hc:
@@ -302,7 +319,8 @@ def check_compose() -> None:
         check("user" not in svc or str(svc["user"]).split(":")[0] != "0", f"{rel}: must not run as uid 0 by default")
         check("cap_add" not in svc, f"{rel}: cap_add must not be used")
         mounts = mounts_by_target(svc)
-        for target in ("/config/vscan.yaml", "/trust"):
+        check(re.match(r"^[0-9]+[mg]$", str(svc.get("mem_limit", ""))) is not None, f"{rel}: no mem_limit")
+        for target in ("/config/vscan.yaml", "/trust", "/content"):
             if check(target in mounts, f"{rel}: no mount at {target}"):
                 check(mounts[target].get("read_only") is True, f"{rel}: {target} must be read-only")
         for target in ("/data/state", "/data/reports"):
@@ -398,6 +416,9 @@ def check_configs() -> None:
 # Workflows
 # --------------------------------------------------------------------------
 
+# Workflows that hold a secret: a tag can be moved to other code, a commit cannot.
+COMMIT_PINNED = re.compile(r"^actions/[A-Za-z0-9_-]+@[0-9a-f]{40}$")
+LOCKED_INSTALL = re.compile(r"^python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements(-signing)?\.lock$")
 PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$")
 WRITE_SCOPES_ALLOWED = {
     "ci.yml": set(),
@@ -502,23 +523,69 @@ def check_workflows() -> None:
                 check((step.get("with") or {}).get("persist-credentials") is False,
                       "ci.yml: checkout must set persist-credentials: false")
 
+    # What runs next to a secret or a token that can write is fixed: actions
+    # by commit, Python packages by hash, no cache that another run filled.
+    for name in ("content-release.yml", "content-propose.yml"):
+        if name not in docs:
+            continue
+        for job_name, _job, step in walk_steps(docs[name][0]):
+            uses = step.get("uses")
+            if uses is not None:
+                check(COMMIT_PINNED.match(uses) is not None, f"{name}: job {job_name}: {uses} must be pinned by commit")
+            if str(uses).startswith("actions/setup-go@"):
+                check((step.get("with") or {}).get("cache") is False, f"{name}: job {job_name}: setup-go must set cache: false")
+            for line in str(step.get("run", "")).splitlines():
+                if re.search(r"\b(pip|pipx|uv|npm|npx|apt-get)\b.*\binstall\b", line):
+                    check(LOCKED_INSTALL.match(line.strip()) is not None,
+                          f"{name}: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
+
     if "content-release.yml" in docs:
         doc, text = docs["content-release.yml"]
         on = triggers(doc)
         check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
-        paths = (on.get("push") or {}).get("paths") or []
-        check(paths == ["content/detections/**"], f"content-release.yml: push must be limited to content/detections/**, found {paths}")
-        job = doc["jobs"]["release"]
-        cond = " ".join(str(job.get("if", "")).split())
-        check("default_branch" in cond, "content-release.yml: the job must be limited to the default branch")
-        check("github-actions[bot]" in cond, "content-release.yml: the job must skip pushes made by the Actions bot")
+        push = on.get("push") or {}
+        check(push.get("paths") == ["content/detections/**"], f"content-release.yml: push must be limited to content/detections/**, found {push.get('paths')}")
+        check(push.get("branches") == ["main"], f"content-release.yml: push must be limited to the default branch, found {push.get('branches')}")
         check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
-        check("index\\.json(\\.sig)?" in text, "content-release.yml: the guard on changed files is missing")
-        key_steps = [s for _j, _job, s in walk_steps(doc) if "VFORGE_SIGNING_KEY" in json.dumps(s.get("env", {}))]
-        check(1 <= len(key_steps) <= 2, "content-release.yml: the signing key may reach the presence check and the signing step only")
-        check("make lint-content" in text, "content-release.yml: content must be linted before it is signed")
-        check("content pull --source content --trust content/keys" in text,
-              "content-release.yml: the new index must be verified with the scanner")
+        jobs = doc.get("jobs") or {}
+        if check(set(jobs) == {"index", "sign", "publish"}, f"content-release.yml: jobs must be index, sign and publish, found {sorted(jobs)}"):
+            index, sign, publish = jobs["index"], jobs["sign"], jobs["publish"]
+            index_text, publish_text = json.dumps(index), json.dumps(publish)
+            sign_runs = "\n".join(str(s.get("run", "")) for s in sign["steps"])
+
+            cond = " ".join(str(index.get("if", "")).split())
+            check("default_branch" in cond, "content-release.yml: the job must be limited to the default branch")
+            check("github-actions[bot]" in cond, "content-release.yml: the job must skip pushes made by the Actions bot")
+            check(sign.get("needs") == "index" and "if" not in sign, "content-release.yml: sign must depend on index and on nothing that overrides it")
+            check(publish.get("needs") == "sign" and "always()" not in str(publish.get("if", "")), "content-release.yml: publish must depend on sign")
+
+            # The key: one job, behind an environment, with nothing else in it.
+            check("secrets." not in index_text and "secrets." not in publish_text, "content-release.yml: only the sign job may see a secret")
+            check(sign.get("environment") == "content-release", "content-release.yml: the sign job must use the content-release environment")
+            check(index.get("permissions") == {"contents": "read"} == sign.get("permissions"),
+                  "content-release.yml: the index and sign jobs must be read-only")
+            key_steps = [s for s in sign["steps"] if "VFORGE_SIGNING_KEY" in json.dumps(s)]
+            check(1 <= len(key_steps) <= 2 and all("run" in s for s in key_steps),
+                  "content-release.yml: the signing key may reach the presence check and the signing step only")
+            check("setup-go" not in json.dumps(sign) and re.search(r"\b(make|go|npm|docker|curl)\b", sign_runs) is None,
+                  "content-release.yml: the sign job may run Python and vforge.signing only")
+            installs = [ln.strip() for ln in sign_runs.splitlines() if "install" in ln]
+            check(len(installs) == 1 and installs[0].endswith("pipeline/requirements-signing.lock"),
+                  "content-release.yml: the sign job may install pipeline/requirements-signing.lock only")
+            check("python -m vforge.signing" in sign_runs, "content-release.yml: the sign job must sign with vforge.signing")
+
+            order = [str(s.get("run", "")) for s in index["steps"]]
+            lint = next((n for n, r in enumerate(order) if "make lint-content" in r), None)
+            build = next((n for n, r in enumerate(order) if "make content-release-index" in r), None)
+            check(lint is not None and build is not None and lint < build, "content-release.yml: content must be linted before it is signed")
+            check("PENDING=" in (order[build] if build is not None else ""), "content-release.yml: the pending release must count for the next version")
+
+            check("index\\.json(\\.sig)?" in text, "content-release.yml: the guard on changed files is missing")
+            runs = [str(s.get("run", "")) for s in publish["steps"]]
+            verify = next((n for n, r in enumerate(runs) if "content pull --source content --trust content/keys" in r), None)
+            pushed = next((n for n, r in enumerate(runs) if "git push" in r), None)
+            check(verify is not None and pushed is not None and verify < pushed,
+                  "content-release.yml: the new index must be verified with the scanner")
         check("gh pr create" in text, "content-release.yml: must open a pull request")
         check(re.search(r"git push[^\n]*\$DEFAULT_BRANCH", text) is None and "origin main" not in text,
               "content-release.yml: must never push to the default branch")
@@ -547,8 +614,32 @@ def check_workflows() -> None:
 MAKE_TARGETS = [
     "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
     "dev-keys", "content-release-dev", "docker", "e2e", "demo", "clean",
-    "lint-examples", "check-packaging", "content-release", "content-draft", "content-publish", "help",
+    "lint-examples", "check-packaging", "content-release", "content-release-index", "lock", "content-draft", "content-publish", "help",
 ]
+
+
+def check_locks() -> None:
+    """Both lock files pin every package by version and hash, and the signing one is a small part of the other."""
+    pins: dict[str, dict[str, str]] = {}
+    for rel in ("pipeline/requirements.lock", "pipeline/requirements-signing.lock"):
+        if not check(exists(rel), f"missing file: {rel}"):
+            return
+        found: dict[str, str] = {}
+        for entry in re.sub(r"\\\n", " ", read(rel)).splitlines():
+            line = entry.split("#")[0].strip()
+            if not line:
+                continue
+            m = re.match(r"^([A-Za-z0-9._-]+)==([A-Za-z0-9._+!-]+)(\s+--hash=sha256:[0-9a-f]{64})+$", line)
+            if check(m is not None, f"{rel}: not pinned by version and hash: {line[:80]}"):
+                found[m.group(1).lower()] = m.group(2)
+        pins[rel] = found
+    full, signing = pins["pipeline/requirements.lock"], pins["pipeline/requirements-signing.lock"]
+    check(set(signing) == {"cryptography", "cffi", "pycparser"}, f"pipeline/requirements-signing.lock: more than cryptography needs: {sorted(signing)}")
+    check(all(full.get(name) == version for name, version in signing.items()), "pipeline/requirements-signing.lock: other versions than pipeline/requirements.lock (run make lock)")
+    if exists("pipeline/pyproject.toml"):
+        block = re.search(r"^dependencies = \[(.*?)^\]", read("pipeline/pyproject.toml"), re.M | re.S)
+        names = {n.lower() for n in re.findall(r'"([A-Za-z0-9_-]+)', block.group(1))} if block else set()
+        check(bool(names) and names <= set(full), f"pipeline/requirements.lock: lacks {sorted(names - set(full))} (run make lock)")
 
 
 def check_makefile() -> None:
@@ -798,6 +889,7 @@ SECTIONS = [
     ("workflows", check_workflows),
     ("makefile", check_makefile),
     ("worked example", check_worked_example),
+    ("locks", check_locks),
     ("secrets", check_secrets),
 ]
 

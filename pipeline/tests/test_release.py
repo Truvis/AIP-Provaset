@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 
 from vforge import cli, config
 from vforge.release import SigningKey, check_index, keygen, load_signing_key, release
-from vforge.signing import SigningError, parse_signing_key, signature_document
+from vforge.signing import SigningError, parse_signing_key, sign_index, signature_document
 from vforge.util import PipelineError, pretty_json, read_json, rfc3339, sha256_hex
 
 DEV = SigningKey("dev-test", Ed25519PrivateKey.from_private_bytes(bytes(range(32))))
@@ -437,6 +437,61 @@ def test_the_signing_step_refuses_a_key_that_is_not_committed(content, tmp_path)
                            env={"VFORGE_SIGNING_KEY": json.dumps(PROD.private_document())})
     assert code == 2 and "not a content index" in err
     assert tree(content) == before
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda i: i["entries"].pop(), "is neither listed nor revoked"),
+    (lambda i: i["entries"][0].update(sha256="0" * 64), "is not the file"),
+    (lambda i: i["entries"][0].update(tier="T1"), "is not the tier of the file"),
+    (lambda i: i["entries"][0].update(path="../../etc/passwd"), "unusable id or path"),
+    (lambda i: i["entries"].append(i["entries"][0]), "unusable id or path"),
+    (lambda i: i.update(content_version=1), "is not above 1"),
+    (lambda i: i.update(revoked=[]), "is revoked today and not in the new index"),
+    (lambda i: i["revoked"].append(i["entries"][0]["id"]), "is listed and revoked"),
+    (lambda i: i.pop("entries"), "not a content index"),
+])
+def test_the_signer_does_not_take_the_index_at_its_word(content, tmp_path, change, message):
+    """The index comes from a job that runs foreign code. What it could change without being noticed must not be signed."""
+    release(content, key=PROD, revoke=["CVE-2020-0000"])
+    unsigned = tmp_path / "unsigned.json"
+    release(content, key=None, index_out=unsigned)
+    before = tree(content)
+    index = json.loads(unsigned.read_bytes())
+    change(index)
+    unsigned.write_bytes(pretty_json(index))
+    with pytest.raises(SigningError, match=message):
+        sign_index(unsigned, content, PROD)
+    assert tree(content) == before
+
+
+def test_the_signer_keeps_the_review_gate_and_the_revoked_list(content, tmp_path):
+    unsigned = tmp_path / "unsigned.json"
+    release(content, key=PROD, revoke=["CVE-2020-0000"])
+    release(content, key=None, index_out=unsigned, unrevoke=["CVE-2020-0000"])
+    with pytest.raises(SigningError, match="--unrevoke does not name it"):
+        sign_index(unsigned, content, PROD)
+    assert sign_index(unsigned, content, PROD, unrevoke=["CVE-2020-0000"])["revoked"] == []
+
+    document = read_json(content / "detections" / f"{CVES[0]}.json")
+    document["provenance"]["reviewed_by"] = []
+    path = put(content, document)
+    release_index = {**index_of(content), "content_version": 9}
+    for entry in release_index["entries"]:
+        if entry["id"] == CVES[0]:
+            entry.update(sha256=sha256_hex(path.read_bytes()), size=path.stat().st_size)
+    unsigned.write_bytes(pretty_json(release_index))
+    with pytest.raises(SigningError, match="names no reviewer"):
+        sign_index(unsigned, content, PROD)
+
+
+def test_the_signer_checks_the_current_index_too(content, tmp_path):
+    release(content, key=PROD)
+    unsigned = tmp_path / "unsigned.json"
+    release(content, key=None, index_out=unsigned)
+    (content / "index.json").write_bytes((content / "index.json").read_bytes() + b"\n")
+    with pytest.raises(SigningError, match="does not verify against a key"):
+        sign_index(unsigned, content, PROD)
+    assert sign_index(unsigned, content, PROD, accept_unverified_previous=True)["content_version"] == 2
 
 
 def test_the_signing_step_loads_nothing_but_cryptography():

@@ -42,6 +42,8 @@ VFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" VSCAN_
 #   BASE    branch that proposals are made against (default: the default branch)
 #   REVOKE  detection ids to add to the index's revoked list at release
 #   UNREVOKE  detection ids to take off that list
+#   INDEX_OUT file that "content-release-index" writes the unsigned index to
+#   PENDING   directory with the signed index of a release that is not merged yet
 #   RELEASE_ARGS  extra options for "vforge release", for example --expires-days 30
 WORK   ?= work
 SOURCE ?= ids
@@ -50,6 +52,8 @@ LIMIT  ?= 3
 BASE   ?=
 REVOKE ?=
 UNREVOKE ?=
+INDEX_OUT ?= work/index.json
+PENDING ?=
 RELEASE_ARGS ?=
 
 # Image labels. Extra "docker build" options, for example a proxy and its CA:
@@ -65,7 +69,7 @@ DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging pytest dev-keys content-release-dev content-release \
-	content-draft content-publish docker e2e demo clean
+	content-release-index lock content-draft content-publish docker e2e demo clean
 
 all: vet test build
 
@@ -117,10 +121,17 @@ check-packaging:
 	$(PYTHON) .github/scripts/test_check_packaging.py
 
 ## pytest: run the pipeline tests (no network, no API key)
+# Runs from the root, so that PYTHON=.venv/bin/python works.
 pytest:
-	@if [ -f pipeline/pyproject.toml ]; then \
-		cd pipeline && $(PYTHON) -m pytest -q; \
-	else echo "pytest: pipeline/ has no pyproject.toml yet"; fi
+	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests
+
+## lock: rewrite the pinned requirements that the workflows with a secret install (needs uv)
+lock:
+	uv pip compile pipeline/pyproject.toml --python-version 3.12 --python-platform x86_64-manylinux_2_28 --only-binary :all: \
+		--generate-hashes --no-header --upgrade --quiet -o pipeline/requirements.lock
+	printf 'cryptography\n' | uv pip compile - --constraints pipeline/requirements.lock --python-version 3.12 \
+		--python-platform x86_64-manylinux_2_28 --only-binary :all: --generate-hashes --no-header --upgrade --quiet \
+		-o pipeline/requirements-signing.lock
 
 ## dev-keys: generate a development signing key pair under .dev-keys/ (git-ignored)
 dev-keys:
@@ -148,7 +159,17 @@ content-release-dev: build dev-keys
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
 	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
 
-## content-release: rebuild and sign content/index.json with the key in VFORGE_SIGNING_KEY (CI)
+## content-release-index: check the content and write the next index, unsigned, to INDEX_OUT
+# What the release workflow runs in a job without any secret. content/ is not
+# changed. "python -m vforge.signing" checks and signs the file in another job.
+content-release-index: build
+	@mkdir -p "$(dir $(INDEX_OUT))"
+	$(VFORGE) release --content content --index-out "$(INDEX_OUT)" --require-vscan \
+		$(if $(PENDING),--pending "$(PENDING)",) \
+		$(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS)
+
+## content-release: rebuild and sign content/index.json in one step with the key in VFORGE_SIGNING_KEY
+# For a trusted machine. The workflow builds and signs in separate jobs.
 content-release: build
 	@if [ -z "$$VFORGE_SIGNING_KEY" ]; then \
 		echo "content-release: VFORGE_SIGNING_KEY is not set"; exit 2; fi

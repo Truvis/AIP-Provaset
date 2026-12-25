@@ -260,6 +260,8 @@ Limits:
 - `publish` works from the remote branch as last fetched. Run `git fetch` first.
 - The replay fixtures cover three CVEs. They do not measure drafting quality.
 
+The workflows install the versions in `requirements.lock` and `requirements-signing.lock`, each file pinned by its hash. After a change to the dependencies in `pyproject.toml`, run `make lock`. `make check-packaging` fails while the two do not match.
+
 ## Tests
 
 ```sh

@@ -19,6 +19,9 @@
 #            each drafted file again with a scanner it builds itself before
 #            it publishes anything.
 #
+# Both jobs install their Python packages from pipeline/requirements.lock,
+# where each file is pinned by hash, and the actions are pinned by commit.
+#
 # Pull requests opened with the workflow token do not start other workflows.
 # Run "ci" by hand on a proposal branch, or close and reopen the pull
 # request, before reviewing it.
@@ -67,7 +70,7 @@ jobs:
     outputs:
       assembled: ${{ steps.summary.outputs.assembled }}
     steps:
-      - uses: actions/checkout@v6.0.1
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
           persist-credentials: false
 
@@ -119,16 +122,17 @@ jobs:
             echo "::error::the ANTHROPIC_API_KEY secret is not set"; exit 1
           fi
 
-      - uses: actions/setup-go@v6.1.0
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-python@v6.1.0
+          cache: false
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         with:
           python-version: "3.12"
-      - name: Install the pipeline
+      # The pipeline runs from the checkout. Only its packages are installed.
+      - name: Install the pinned packages
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ./pipeline
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
 
       # discover, research, rows, extract and assemble, without publishing.
       # The only step that sees the API key. A run in which some candidates
@@ -185,7 +189,7 @@ jobs:
       # The work directory holds fetched text and drafts. It is data for the
       # next job and for the reviewer. Nothing in it is executed. The HTTP
       # cache is left out: it is large and can be fetched again.
-      - uses: actions/upload-artifact@v6.0.0
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: vforge-work
@@ -208,23 +212,24 @@ jobs:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       ASSEMBLED: ${{ needs.draft.outputs.assembled }}
     steps:
-      - uses: actions/checkout@v6.0.1
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         with:
           # The token stays in the checkout because publish pushes branches.
           persist-credentials: true
-      - uses: actions/setup-go@v6.1.0
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-python@v6.1.0
+          cache: false
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         with:
           python-version: "3.12"
-      - name: Install the pipeline
+      # The pipeline runs from the checkout. Only its packages are installed.
+      - name: Install the pinned packages
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ./pipeline
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
       - name: Build the scanner
         run: make build
-      - uses: actions/download-artifact@v7.0.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: vforge-work
           path: work/
