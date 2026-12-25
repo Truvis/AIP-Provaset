@@ -184,6 +184,7 @@ type shCommand struct {
 	words []shText
 	env   map[string]shText // variables that it gets from the script
 	ways  map[int]int       // as in shWorld
+	dir   string            // the working directory, "" when it is not known
 }
 
 // shRunner follows one script.
@@ -945,6 +946,18 @@ func (r *shRunner) command(words []shText, env map[string]shText, w *shWorld) []
 			return r.command(args, env, w)
 		}
 		return result(shUnsure)
+	case "cd":
+		to := shText{}
+		if len(args) == 1 && args[0].known {
+			switch text := args[0].text; {
+			case strings.HasPrefix(text, "/"):
+				to = shKnown(cleanAbs(text))
+			case w.vars["PWD"].known && text != "-" && text != "":
+				to = shKnown(cleanAbs(w.vars["PWD"].text + "/" + text))
+			}
+		}
+		w.vars["PWD"] = shValue{shText: to}
+		return result(shTrue)
 	case "alias":
 		for _, a := range args {
 			if v, value, ok := strings.Cut(a.text, "="); ok && a.known && len(r.aliases) < 100 {
@@ -1050,7 +1063,11 @@ func (r *shRunner) record(words []shText, env map[string]shText, w *shWorld) {
 			all[name] = v.shText
 		}
 	}
-	key := fmt.Sprint(words)
+	dir := w.vars["PWD"]
+	if first := words[0]; first.known && dir.known && strings.Contains(first.text, "/") && !strings.HasPrefix(first.text, "/") {
+		words = append([]shText{shKnown(cleanAbs(dir.text + "/" + first.text))}, words[1:]...)
+	}
+	key := fmt.Sprint(words, dir.shText)
 	for _, name := range sortedKeys(all) {
 		key += "\x00" + name + fmt.Sprint(all[name])
 	}
@@ -1059,7 +1076,7 @@ func (r *shRunner) record(words []shText, env map[string]shText, w *shWorld) {
 		return
 	}
 	r.seen[key] = len(r.commands)
-	r.commands = append(r.commands, shCommand{slices.Clone(words), all, maps.Clone(w.ways)})
+	r.commands = append(r.commands, shCommand{slices.Clone(words), all, maps.Clone(w.ways), dir.text})
 }
 
 // joined puts the words of a value into one text.

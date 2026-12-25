@@ -39,6 +39,9 @@ type place struct {
 	// what is known of it: a script, or the words that are known.
 	why  string
 	text string
+	// loose is true when nobody can follow the text. The name of a program
+	// anywhere in it then is a doubt.
+	loose bool
 
 	files    []string // the files that say all this
 	unit     string   // the systemd unit that a process of it belongs to
@@ -93,6 +96,7 @@ type discovery struct {
 	heads    map[string]string // the first bytes of a program file
 	scripts  int               // scripts that were read
 	asked    map[string]bool   // services that a script starts by name
+	asker    map[string]string // what else starts them, by name
 	builds   map[string]*nginxBuild
 	buildErr map[string]error
 	inside   map[int]bool // processes of containers
@@ -107,6 +111,7 @@ type discovery struct {
 	bySize      []string
 	mounts      []mountEntry // as this engine sees them
 	begins      map[string]string
+	marked      map[string][]string // the programs of the catalogue whose mark a file has
 	procFiles   map[string][]byte
 }
 
@@ -138,8 +143,8 @@ func (c *collector) discoverProcesses(ctx context.Context) *discovery {
 		c.found.ctx = ctx
 		return c.found
 	}
-	d := &discovery{c: c, ctx: ctx, only: map[string][]string{}, dumps: map[string]map[string][]string{}, real: map[string]string{}, heads: map[string]string{}, asked: map[string]bool{},
-		builds: map[string]*nginxBuild{}, buildErr: map[string]error{}, inside: map[int]bool{}, sized: map[int64]bool{}, begins: map[string]string{}, procFiles: map[string][]byte{}}
+	d := &discovery{c: c, ctx: ctx, only: map[string][]string{}, dumps: map[string]map[string][]string{}, real: map[string]string{}, heads: map[string]string{}, asked: map[string]bool{}, asker: map[string]string{},
+		builds: map[string]*nginxBuild{}, buildErr: map[string]error{}, inside: map[int]bool{}, sized: map[int64]bool{}, begins: map[string]string{}, marked: map[string][]string{}, procFiles: map[string][]byte{}}
 	c.found = d
 	if c.live {
 		table, err := c.processTable(ctx)
@@ -148,6 +153,9 @@ func (c *collector) discoverProcesses(ctx context.Context) *discovery {
 		} else {
 			d.table = table
 			d.tableWhy = table.why
+			for _, p := range table.byPID {
+				p.withoutLoader()
+			}
 		}
 	} else {
 		d.tableWhy, d.tableErr = "offline rootfs: which programs run is not known", ErrOffline
@@ -163,7 +171,7 @@ func (c *collector) discover(ctx context.Context) *discovery {
 	}
 	d.searched = true
 	c.look(ctx, discoveryPaths)
-	for _, step := range []func() error{d.systemdPlaces, d.openrcPlaces, d.upstartPlaces, d.sysvPlaces, d.bootScripts, d.cronPlaces, d.inetdPlaces} {
+	for _, step := range []func() error{d.systemdPlaces, d.openrcPlaces, d.upstartPlaces, d.sysvPlaces, d.bootScripts, d.cronPlaces, d.inetdPlaces, d.laterPlaces} {
 		if err := step(); err != nil {
 			d.gap("%s", why(err))
 		}
@@ -592,7 +600,10 @@ func (d *discovery) shellPlaces(base place, sh *shRunner, text string) []place {
 	var out []place
 	for _, c := range sh.commands {
 		p := base
-		p.argv, p.why, p.text = nil, "", ""
+		p.argv, p.why, p.text, p.loose = nil, "", "", false
+		if c.dir != "" {
+			p.dir = c.dir
+		}
 		p.files = slices.Clone(base.files)
 		p.script, p.ways = sh, c.ways
 		p.env = map[string]string{}
@@ -616,7 +627,7 @@ func (d *discovery) shellPlaces(base place, sh *shRunner, text string) []place {
 			if i == 0 {
 				p.argv = nil
 				p.text = text
-				p.why = "the script starts a program whose name depends on something that is not known"
+				p.why, p.loose = "the script starts a program whose name depends on something that is not known", true
 				break
 			}
 			p.why = "the script starts it with an argument that depends on something that is not known"
@@ -862,37 +873,41 @@ func (d *discovery) scriptPlaces(base place, file string, args []string) []place
 	}
 	if err != nil {
 		base.why, base.text = "the script "+file+" cannot be read: "+cause(err), path.Base(file)
-		if errors.Is(err, ErrTooLarge) {
-			return nil // no start script is that large
-		}
-		if base.enabled == nil || *base.enabled {
-			d.gap("the script %s cannot be read: %s", file, cause(err))
-		}
+		d.unread(base, file, err)
 		return []place{base}
 	}
 	text := string(data)
 	first, _, _ := strings.Cut(text, "\n")
 	base.files = append(slices.Clone(base.files), file)
 	if !strings.HasPrefix(first, "#!") {
-		return nil
+		// The kernel does not start it. A shell that is asked to reads it
+		// itself, and so does cron.
+		if base.script == nil || strings.IndexByte(text, 0) >= 0 {
+			return nil
+		}
+		return d.runText(base, file, text, args)
 	}
 	if !shellRE.MatchString(first) {
-		base.why, base.text = "it is started by a script in a language that this engine does not follow", withoutComments(text)
+		base.why, base.text, base.loose = "it is started by a script in a language that this engine does not follow", withoutComments(text), true
 		return []place{base}
 	}
 	return d.runText(base, file, text, args)
 }
 
-var shellRE = regexp.MustCompile(`^#!\s*(/usr/bin/env\s+)?(\S*/)?(ba|da|a|k|z)?sh(\s|$)`)
+var shellRE = regexp.MustCompile(`^#!\s*(/usr/bin/env\s+(-S\s*)?([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*)?(\S*/)?(ba|da|a|k|z)?sh(\s|$)`)
 
 // runText follows the text of a shell script.
 func (d *discovery) runText(base place, name, text string, args []string) []place {
-	sh := d.c.newShell(d.ctx, name)
+	sh := d.c.newShell(d.ctx, name).inherit(base.env)
 	sh.openEnv = base.envWhy != ""
-	_, err := sh.text(text, newWorld(base.env, args...))
+	w := newWorld(base.env, args...)
+	if base.dir != "" {
+		w.vars["PWD"] = shValue{shText: shKnown(base.dir)}
+	}
+	_, err := sh.text(text, w)
 	base.files = append(slices.Clone(base.files), sh.files...)
 	if err != nil {
-		base.why, base.text = shellReason(err), withoutComments(text)
+		base.why, base.text, base.loose, base.argv = shellReason(err), withoutComments(text), true, nil
 		return []place{base}
 	}
 	return d.shellPlaces(base, sh, withoutComments(text))
@@ -989,7 +1004,9 @@ func (d *discovery) bootScripts() error {
 }
 
 // supervisors are programs that keep others running, with the files that name
-// them. The files are searched for the name of a program and not followed. The
+// them. The files and those that they include are searched for the name of a
+// program and not followed. One that is started with a file of its own is looked
+// at there (supervised). The
 // ones of a supervisor that is not installed do not count: Debian has a file
 // for runit in many packages.
 var supervisors = []struct{ programs, files []string }{
@@ -1012,25 +1029,8 @@ func (d *discovery) supervisorPlaces() error {
 		if !have {
 			continue
 		}
-		for _, pattern := range v.files {
-			files, err := d.c.glob(d.ctx, pattern)
-			if err != nil {
-				return err
-			}
-			for _, file := range files {
-				text, err := d.c.unitText(d.ctx, file)
-				if isNotExist(err) || errors.Is(err, errNotRegular) {
-					continue
-				}
-				if err != nil {
-					d.gap("%s", reasonAt(file, err))
-					continue
-				}
-				d.places = append(d.places, place{kind: model.StartScript, name: file, files: []string{file},
-					enabledWhy: "it is the file of a supervisor, whose state is not known", text: withoutComments(text),
-					why: "it is started by a supervisor, whose files this engine does not follow"})
-			}
-		}
+		base := place{kind: model.StartScript, name: path.Base(v.programs[0]), enabledWhy: "it is the file of a supervisor, whose state is not known"}
+		d.places = append(d.places, d.supervisedPlaces(base, v.files)...)
 	}
 	return nil
 }
@@ -1213,6 +1213,7 @@ func (d *discovery) inetdPlaces() error {
 			}
 		}
 	}
+	var there, names []string
 	for _, file := range uniqueStrings(files...) {
 		text, err := d.c.unitText(d.ctx, file)
 		if isNotExist(err) || errors.Is(err, errNotRegular) {
@@ -1221,9 +1222,14 @@ func (d *discovery) inetdPlaces() error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", file, err)
 		}
+		there = append(there, file)
 		for _, line := range strings.Split(text, "\n") {
 			f := strings.Fields(line)
-			if len(f) < 6 || strings.HasPrefix(f[0], "#") || f[5] == "internal" {
+			if len(f) < 6 || strings.HasPrefix(f[0], "#") {
+				continue
+			}
+			names = append(names, f[0])
+			if f[5] == "internal" {
 				continue
 			}
 			p := base(model.StartInetd, file, true, live)
@@ -1238,6 +1244,7 @@ func (d *discovery) inetdPlaces() error {
 			d.places = append(d.places, p)
 		}
 	}
+	d.superServer("inetd", daemons, append(there, "/etc/inetd.d"), names)
 	return d.xinetdPlaces(base, runs)
 }
 
@@ -1264,6 +1271,16 @@ func (d *discovery) xinetdPlaces(base func(kind, file string, on, super bool) pl
 			return err
 		}
 	}
+	var names, read []string
+	for _, s := range x.services {
+		read = append(read, s.file)
+		if port := s.set["port"]; port != "" {
+			names = append(names, port)
+		} else {
+			names = append(names, s.name)
+		}
+	}
+	d.superServer("xinetd", daemons, uniqueStrings(append(read, append(mains, "/etc/xinetd.d")...)...), names)
 	for _, s := range x.services {
 		id := s.set["id"]
 		if id == "" {
@@ -1677,7 +1694,7 @@ var shells = wordSet("sh", "bash", "dash", "ash", "ksh", "zsh", "busybox")
 // unwrap returns the places that one command makes. done is true when the
 // command itself is the program that counts.
 func (d *discovery) unwrap(p place) (more []place, done bool) {
-	name := path.Base(p.argv[0])
+	name := d.knownAs(p.argv[0])
 	args := p.argv[1:]
 	if p.why != "" {
 		return nil, true
@@ -1697,7 +1714,40 @@ func (d *discovery) unwrap(p place) (more []place, done bool) {
 		d.places = append(d.places, q)
 		return nil
 	}
+	// partly is a command that gets more arguments than are known.
+	partly := func(argv []string, why string) []place {
+		out := with(argv)
+		for i := range out {
+			out[i].why, out[i].text = why, strings.Join(argv, " ")
+		}
+		return out
+	}
+	if patterns, ok := d.supervised(p); ok {
+		return d.supervisedPlaces(p, patterns), false
+	}
+	if loaderRE.MatchString(path.Base(p.argv[0])) {
+		command, _ := loaderArgs(args)
+		return with(command), false
+	}
 	switch name {
+	case "xargs":
+		command, _ := xargsArgs(args)
+		return partly(command, "it is started by xargs, with arguments that are not known"), false
+	case "find":
+		for _, command := range findCommands(args) {
+			if slices.ContainsFunc(command, func(a string) bool { return strings.Contains(a, "{}") }) {
+				more = append(more, partly(command, "it is started by find, with arguments that are not known")...)
+			} else {
+				more = append(more, with(command)...)
+			}
+		}
+		return more, false
+	case "run-parts":
+		more, err := d.runParts(p, args)
+		if err != nil {
+			d.gap("the programs that run-parts starts cannot be listed: %s", cause(err))
+		}
+		return more, false
 	case "env":
 		q := p
 		q.env = map[string]string{}
@@ -1751,12 +1801,22 @@ func (d *discovery) unwrap(p place) (more []place, done bool) {
 		}
 		return d.shellCommand(p, args), false
 	}
-	if file == "" || !d.isScript(file) {
+	if file == "" {
+		return nil, true
+	}
+	if !d.isScript(file) {
+		if q := d.foreignScript(p, file); q != nil {
+			d.places = append(d.places, *q)
+		}
+		if p.script != nil && d.heads[file] != "\x7fE" && d.heads[file] != "" {
+			// A shell reads a file that the kernel cannot start as a script.
+			return d.scriptPlaces(p, file, args), false
+		}
 		return nil, true
 	}
 	if known := slices.ContainsFunc(model.Programs(), func(q model.Program) bool {
 		s := servers[q.Name]
-		return s.starters[name] != nil || s.starters[path.Base(file)] != nil || s.isScript(file)
+		return d.starter(s, p.argv[0]) != nil || d.isScriptOf(s, file)
 	}); known {
 		return nil, true // instances.go knows what the script does
 	}
@@ -1781,10 +1841,13 @@ func (d *discovery) shellCommand(p place, args []string) []place {
 			i++
 		case strings.HasPrefix(word, "-"):
 		default:
-			file := d.program(word)
 			if !strings.HasPrefix(word, "/") {
-				return nil // relative to a directory, and no start script is
+				if p.dir == "" {
+					return nil
+				}
+				word = p.dir + "/" + word
 			}
+			file := d.program(word)
 			if file == "" {
 				return nil
 			}

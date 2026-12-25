@@ -256,6 +256,7 @@ func (d *discovery) programFiles(s *server) *programFiles {
 			out.ids, out.of = append(out.ids, id), append(out.of, file)
 		}
 	}
+	d.otherBuilds(s, out)
 	// Other names in the directories of commands: links to one of the files,
 	// hard links and copies.
 	for _, dir := range d.commandNames() {
@@ -439,7 +440,7 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 		return &startPoint{place: *p, argsWhy: why}
 	}
 	if len(p.argv) == 0 {
-		if p.why != "" && s.mentions(p.text, files) {
+		if p.why != "" && (s.mentions(p.text, files) || p.loose && s.named(p.text, files)) {
 			return unclear("")
 		}
 		return nil
@@ -457,11 +458,7 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 	if !is {
 		// The file goes before the name: /usr/sbin/apachectl of Debian is a link
 		// to apache2ctl, which is another script than the one of the project.
-		for _, n := range uniqueStrings(path.Base(file), name) {
-			start := s.starters[n]
-			if start == nil {
-				continue
-			}
+		if start := d.starter(s, p.argv[0]); start != nil {
 			if p.why != "" {
 				return unclear("")
 			}
@@ -491,7 +488,7 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 			return d.parsed(s, &q)
 		}
 		// Its interpreter runs it.
-		if rest, ok := s.interpreted(p.argv); ok || s.isScript(file) {
+		if rest, ok := s.interpreted(p.argv); ok || d.isScriptOf(s, file) {
 			q := *p
 			if !ok {
 				rest = args
@@ -500,8 +497,12 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 			return d.parsed(s, &q)
 		}
 		// Another program that gets this one as an argument.
-		if !harmless[name] && slices.ContainsFunc(args, func(a string) bool { return d.namesProgram(s, a, files) }) {
+		if !d.harmlessCommand(p.argv) && slices.ContainsFunc(args, func(a string) bool { return d.namesProgram(s, a, files) }) {
 			return unclear("it is started by " + printable(name, 60) + ", which this engine does not follow")
+		}
+		// The text of a script that cannot be followed names it.
+		if p.loose && s.named(p.text, files) {
+			return unclear("")
 		}
 		return nil
 	}
@@ -1193,7 +1194,7 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 	enabled, enabledWhy := sp.enabled, sp.enabledWhy
 	if (enabled == nil || !*enabled) && d.isAsked(sp) {
 		if enabled != nil {
-			enabledWhy = "a script that starts on its own starts the service"
+			enabledWhy = d.whoAsks(sp)
 		}
 		enabled = nil
 	}
@@ -1274,6 +1275,18 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 
 // utf8Path reports whether a path can stand in a document as it is.
 func utf8Path(p string) bool { return len(p) <= 4096 && printable(p, 4096) == p }
+
+// whoAsks says what starts a service that does not start on its own.
+func (d *discovery) whoAsks(sp *startPoint) string {
+	if u := d.sd; u != nil && u.units[sp.unit] != nil {
+		for _, n := range u.units[sp.unit].names {
+			if why := d.asker[strings.TrimSuffix(n, ".service")]; why != "" {
+				return why
+			}
+		}
+	}
+	return "a script that starts on its own starts the service"
+}
 
 // isAsked reports whether a script starts the service of a start point.
 func (d *discovery) isAsked(sp *startPoint) bool {

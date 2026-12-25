@@ -223,7 +223,11 @@ func writeTree(t *testing.T, files map[string]string) string {
 			}
 			continue
 		}
-		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		mode := os.FileMode(0o644)
+		if strings.HasPrefix(content, "#!") && !strings.HasPrefix(content, "#!/bin/sh\n# not executable\n") {
+			mode = 0o755
+		}
+		if err := os.WriteFile(full, []byte(content), mode); err != nil {
 			t.Fatal(err)
 		}
 	}

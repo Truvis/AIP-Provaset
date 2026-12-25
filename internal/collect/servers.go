@@ -52,6 +52,9 @@ type server struct {
 	starters map[string]starter
 	// madeBy are programs of the catalogue that start this one.
 	madeBy []string
+	// mark is a text that is in every build of the program and in no other one. It
+	// recognises a build of somebody's own that has another name.
+	mark string
 	// words are the names that a start script uses for the program where a
 	// path is not given.
 	words []string
@@ -97,13 +100,13 @@ var servers = map[string]*server{
 		child: regexp.MustCompile(`^[^ ]*sshd[^ ]*: |(^|/)sshd(\x00.*)?\x00-(D)?R(\x00|$)`),
 		short: "46DdeiqtTVGC:E:b:c:f:g:h:k:o:p:u:Q?", show: wordSet("f", "p"),
 		idle:  wordSet("t", "T", "V", "G", "?"), // "sshd -?" of old init scripts prints how it is used
-		words: []string{"sshd"},
+		words: []string{"sshd"}, mark: "Server listening on %",
 	},
 	"nginx": {
 		exe: names("nginx", `nginx-debug`, `nginx\.old`), title: regexp.MustCompile(`^nginx: master process (.*)$`),
 		child: regexp.MustCompile(`^nginx: (worker|cache|privileged)`),
 		short: "?hvVtTqs:p:e:c:g:", show: wordSet("c", "p"), idle: wordSet("?", "h", "v", "V", "t", "T", "s"),
-		words: []string{"nginx"},
+		words: []string{"nginx"}, mark: "nginx version: ",
 	},
 	"httpd": {
 		exe:   names("httpd", "apache2", `httpd2?[-.](prefork|worker|event)`, "httpd2"),
@@ -114,7 +117,7 @@ var servers = map[string]*server{
 		starters: map[string]starter{
 			"apache2ctl": debianApachectl, "apachectl": apachectl,
 		},
-		words: []string{"httpd", "apache2"},
+		words: []string{"httpd", "apache2"}, mark: "Server's Module Magic Number",
 	},
 	"smbd":     sambaServer("smbd", "p:P:SO:", "samba"),
 	"nmbd":     sambaServer("nmbd", "H:p:n:W:aoS"),

@@ -69,7 +69,7 @@ func withNginx(cmds map[string]fakeCmd) map[string]fakeCmd {
 	return cmds
 }
 
-const systemctlShow = "systemctl --no-pager show --property=Id,ActiveState,UnitFileState,FragmentPath,DropInPaths,ExecStart,ExecStartPre,ExecStartPost,ExecReload,MainPID -- *.service *.socket"
+const systemctlShow = "systemctl --no-pager show --property=Id,ActiveState,UnitFileState,FragmentPath,DropInPaths,ExecStart,ExecCondition,ExecStartPre,ExecStartPost,ExecReload,MainPID -- *.service *.socket *.timer *.path"
 
 // booted are the answers of a running systemd 252: units are the blocks of the
 // units it has loaded, env the lines of its environment.
@@ -706,7 +706,7 @@ func TestInstancesOfOpenRC(t *testing.T) {
 		{name: "inittab", files: map[string]string{"/etc/inittab": "::sysinit:/sbin/openrc sysinit\n::respawn:/usr/sbin/sshd -D -p 2222\n"}, procs: runs("-D", "-p", "2222"),
 			want: "openrc /etc/init.d/sshd /usr/sbin/sshd.pam" + rest + "22\nopenrc /etc/init.d/sshd /usr/sbin/sshd" + rest + "22\n" +
 				"script /etc/inittab enabled running /usr/sbin/sshd -D -p 2222" + rest + "2222"},
-		{name: "local.d, a file that is not executable", files: map[string]string{"/etc/local.d/x.start": "#!/bin/sh\n/usr/sbin/sshd -p 2222\n", "/etc/init.d/local": "#!/sbin/openrc-run\n", "/etc/runlevels/default/local": "-> /etc/init.d/local"},
+		{name: "local.d, a file that is not executable", files: map[string]string{"/etc/local.d/x.start": "#!/bin/sh\n# not executable\n/usr/sbin/sshd -p 2222\n", "/etc/init.d/local": "#!/sbin/openrc-run\n", "/etc/runlevels/default/local": "-> /etc/init.d/local"},
 			procs: []fakeProc{init}, want: "openrc /etc/init.d/sshd /usr/sbin/sshd.pam" + rest + "22\nopenrc /etc/init.d/sshd /usr/sbin/sshd" + rest + "22\n" +
 				"script /etc/local.d/x.start /usr/sbin/sshd -p 2222" + rest + "2222"},
 	})
