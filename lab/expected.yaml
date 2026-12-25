@@ -42,7 +42,9 @@
 # What the verdicts rely on. If the content changes, change this file with it:
 #   CVE-2024-6387   Source package openssh, fixed 1:9.2p1-2+deb12u3 on Debian
 #                   12. The rpm rows are for "rhel" only. Exposure: an ssh unit
-#                   is enabled or sshd runs. LoginGraceTime 0 is a mitigation.
+#                   is enabled, sshd runs, or another place runs or starts it.
+#                   LoginGraceTime 0 is a mitigation when every server that is
+#                   in use has it, which nobody can say offline.
 #   CVE-2024-47176  Source package cups-filters, fixed 1.28.17-3+deb12u1 on
 #                   Debian 12. Exposure: the unit is enabled, active or UDP 631
 #                   is bound, and BrowseRemoteProtocols names cups.
@@ -166,8 +168,8 @@ fixtures:
     verdicts:
       CVE-2024-6387:
         live: affected_not_exposed
-        rootfs: affected_not_exposed
-        why: affected package and enabled unit, but a drop-in under sshd_config.d sets LoginGraceTime 0, so the mitigation applies; sshd -T shows it live and the Include must be followed offline
+        rootfs: exposed
+        why: affected package and enabled unit, but a drop-in under sshd_config.d sets LoginGraceTime 0, and the only sshd that runs was started with it, so the mitigation applies; offline the file says the same and nobody knows which servers run, so the mitigation is not proven
       CVE-2024-47176:
         live: not_applicable
         rootfs: not_applicable
@@ -232,6 +234,159 @@ fixtures:
         rootfs: affected_exposure_unknown
         missing_facts: [kv./etc/ssh/ssh_config]
         why: openssh deb12u2 is below the fix deb12u5 and the client is installed, but the packaged ssh_config does not set VerifyHostKeyDNS, so the lookup fails and the condition is unknown; the file is the same live and offline
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        openssh-server: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        libc6: {version: "2.36-9+deb12u7", source: glibc}
+
+  ssh-vuln-other-name:
+    verdicts:
+      CVE-2024-6387:
+        live: exposed
+        rootfs: affected_exposure_unknown
+        missing_facts: [proc.sshd]
+        why: the packaged units are off, and /usr/sbin/sshd runs as sshd-mgmt on port 2222 with LoginGraceTime 120; a server that somebody started by hand leaves nothing on disk but the link, so offline nobody knows
+      CVE-2024-47176:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from cups-filters is installed
+      CVE-2021-23017:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u7 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: openssh deb12u2 is below the fix deb12u5 and the client is installed, but the packaged ssh_config does not set VerifyHostKeyDNS, so the condition is unknown
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        openssh-server: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        libc6: {version: "2.36-9+deb12u7", source: glibc}
+
+  ssh-vuln-own-socket:
+    verdicts:
+      CVE-2024-6387:
+        live: exposed
+        rootfs: exposed
+        why: no packaged unit is on and no sshd process is there, but mgmt-login.socket is enabled and starts sshd -i for each connection; the socket unit and its service are on disk
+      CVE-2024-47176:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from cups-filters is installed
+      CVE-2021-23017:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u7 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: openssh deb12u2 is below the fix deb12u5 and the client is installed, but the packaged ssh_config does not set VerifyHostKeyDNS, so the condition is unknown
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        openssh-server: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        libc6: {version: "2.36-9+deb12u7", source: glibc}
+
+  ssh-vuln-lgt0-late:
+    verdicts:
+      CVE-2024-6387:
+        live: exposed
+        rootfs: exposed
+        why: the drop-in file says LoginGraceTime 0 and is younger than the running sshd, which nothing has reloaded, so what the server works with is not known and the mitigation is not proven; offline nobody knows which servers run
+      CVE-2024-47176:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from cups-filters is installed
+      CVE-2021-23017:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u7 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: openssh deb12u2 is below the fix deb12u5 and the client is installed, but the packaged ssh_config does not set VerifyHostKeyDNS, so the condition is unknown
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        openssh-server: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        libc6: {version: "2.36-9+deb12u7", source: glibc}
+
+  ssh-vuln-lgt0-own-socket:
+    verdicts:
+      CVE-2024-6387:
+        live: exposed
+        rootfs: exposed
+        why: ssh.service has LoginGraceTime 0 from the drop-in file, and mgmt-login.socket starts a second sshd with -o LoginGraceTime=60; both are on disk
+      CVE-2024-47176:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from cups-filters is installed
+      CVE-2021-23017:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u7 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: openssh deb12u2 is below the fix deb12u5 and the client is installed, but the packaged ssh_config does not set VerifyHostKeyDNS, so the condition is unknown
     facts:
       os: {id: debian, version_id: "12"}
       pkg:

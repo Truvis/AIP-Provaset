@@ -24,8 +24,12 @@ The harness scans containers it starts itself, on a Docker network with no route
 | --- | --- | --- |
 | `ssh-vuln` | Debian 12, openssh 1:9.2p1-2+deb12u2, default configuration, sshd running | CVE-2024-6387 is found live, over SSH and offline |
 | `ssh-fixed` | The same with 1:9.2p1-2+deb12u3 | A backported fix is recognised although the upstream version is still 9.2p1. The same package is still affected by CVE-2025-26465 |
-| `ssh-vuln-lgt0` | `ssh-vuln` plus `LoginGraceTime 0` in a drop-in file | A mitigation is seen, and `Include` is followed offline |
+| `ssh-vuln-lgt0` | `ssh-vuln` plus `LoginGraceTime 0` in a drop-in file | A mitigation is seen, and `Include` is followed. Offline the answer is `exposed`: the file says 0, and nobody knows which servers run |
 | `ssh-vuln-off` | `ssh-vuln` with `ssh.service` disabled and no sshd process | Affected and not exposed live. Offline nobody can say that no sshd runs, so the answer is `affected_exposure_unknown` |
+| `ssh-vuln-other-name` | `ssh-vuln-off` plus sshd that runs through a link called `sshd-mgmt` | Counterexample: a server is found under any name |
+| `ssh-vuln-own-socket` | `ssh-vuln-off` under systemd (privileged) plus a socket unit of the administrator that starts `sshd -i` | Counterexample: no packaged unit is on and no sshd process is there, and port 2222 answers |
+| `ssh-vuln-lgt0-late` | `ssh-vuln` where `LoginGraceTime 0` is written after sshd has started | Counterexample: the file is safe and the process is not |
+| `ssh-vuln-lgt0-own-socket` | `ssh-vuln-lgt0` under systemd (privileged) plus a second server with `-o LoginGraceTime=60` | Counterexample: one server is safe and the other is not |
 | `cups-vuln` | Debian 12, cups-browsed 1.28.17-3, default configuration, UDP 631 bound, no systemd | CVE-2024-47176 is found where unit state comes from symlinks only |
 | `cups-fixed` | The same with 1.28.17-3+deb12u1 | A backported fix with an unchanged upstream version |
 | `cups-vuln-off` | `cups-vuln` with `BrowseRemoteProtocols none` | Affected and not exposed. The unit is still enabled |
@@ -70,7 +74,7 @@ The rows are real ones, picked by hand from the feeds of December 2026. The dete
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker` and `rootfs` cover all 14 fixtures, `ssh` the three that run sshd, `http` the four that run nginx. The second part uses the first three modes.
+`docker` and `rootfs` cover all 18 fixtures, `ssh` the three that run sshd, `http` the four that run nginx. The second part uses the first three modes.
 
 For each scan the harness checks:
 
