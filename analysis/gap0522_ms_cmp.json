@@ -1,0 +1,12 @@
+{
+ "n": 6896,
+ "classes": {
+  "no_cvrf_entry": 2,
+  "all_products_match": 6391,
+  "cna_underclaims_products": 264,
+  "cvrf_no_fixedbuild": 229,
+  "cvrf_no_fixedbuild+ok": 6,
+  "bound_mismatch": 2,
+  "cna_product_not_in_cvrf": 2
+ }
+}

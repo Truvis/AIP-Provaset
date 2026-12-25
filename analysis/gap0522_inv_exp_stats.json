@@ -1,0 +1,23 @@
+{
+ "winget_top500": {
+  "exact": 95,
+  "exact_vendor_agrees": 73,
+  "exact_vendor_conflict": 22,
+  "fuzzy": 27,
+  "fuzzy_vendor_conflict": 22,
+  "none": 293,
+  "norm": 85,
+  "norm_vendor_agrees": 39,
+  "norm_vendor_conflict": 46,
+  "fuzzy_vendor_agrees": 5
+ },
+ "brew_cask_top300": {
+  "norm": 22,
+  "norm_vendor_unknown": 22,
+  "none": 185,
+  "exact": 81,
+  "exact_vendor_unknown": 81,
+  "fuzzy": 12,
+  "fuzzy_vendor_unknown": 12
+ }
+}

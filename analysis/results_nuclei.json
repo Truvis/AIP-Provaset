@@ -1,0 +1,197 @@
+{
+ "repo": "https://github.com/projectdiscovery/nuclei-templates",
+ "commit": "0ccb2e1bc535f7d7fe5e1b1ce21f8d85410bdd71 2026-12-24T12:17:22+00:00",
+ "generated_utc": "2026-12-24T18:17:10Z",
+ "yaml_files_scanned_excluding_workflows_profiles_helpers": 14718,
+ "yaml_parse_failures": 0,
+ "templates_with_id": 14717,
+ "templates_by_top_dir": {
+  "http": 12465,
+  "cloud": 671,
+  "file": 448,
+  "network": 333,
+  "code": 306,
+  "dast": 252,
+  "javascript": 143,
+  "ssl": 41,
+  "dns": 31,
+  "headless": 26,
+  "websocket": 1
+ },
+ "templates_with_classification_cve_id": 4955,
+ "templates_with_cve_only_in_template_id": 220,
+ "templates_carrying_cve_total": 5175,
+ "templates_with_multiple_cve_ids": 0,
+ "cve_templates_by_top_dir": {
+  "http": 4991,
+  "network": 69,
+  "javascript": 51,
+  "code": 43,
+  "headless": 12,
+  "dast": 8,
+  "websocket": 1
+ },
+ "cve_templates_by_cve_year": {
+  "2000": 2,
+  "2001": 2,
+  "2002": 1,
+  "2004": 7,
+  "2005": 8,
+  "2006": 5,
+  "2007": 6,
+  "2008": 18,
+  "2009": 17,
+  "2010": 118,
+  "2011": 22,
+  "2012": 28,
+  "2013": 16,
+  "2014": 56,
+  "2015": 70,
+  "2016": 70,
+  "2017": 142,
+  "2018": 212,
+  "2019": 232,
+  "2020": 343,
+  "2021": 609,
+  "2022": 579,
+  "2023": 593,
+  "2024": 654,
+  "2025": 475,
+  "2026": 890
+ },
+ "distinct_cves": 5121,
+ "distinct_cves_by_cve_year": {
+  "2000": 2,
+  "2001": 2,
+  "2002": 1,
+  "2004": 7,
+  "2005": 8,
+  "2006": 5,
+  "2007": 6,
+  "2008": 18,
+  "2009": 17,
+  "2010": 118,
+  "2011": 22,
+  "2012": 28,
+  "2013": 16,
+  "2014": 56,
+  "2015": 70,
+  "2016": 70,
+  "2017": 142,
+  "2018": 212,
+  "2019": 232,
+  "2020": 340,
+  "2021": 564,
+  "2022": 577,
+  "2023": 593,
+  "2024": 654,
+  "2025": 474,
+  "2026": 887
+ },
+ "distinct_cves_by_top_dir": {
+  "http": 4944,
+  "network": 69,
+  "javascript": 48,
+  "code": 43,
+  "headless": 12,
+  "dast": 8,
+  "websocket": 1
+ },
+ "cve_template_severity": {
+  "critical": 1918,
+  "medium": 1803,
+  "high": 1434,
+  "low": 20
+ },
+ "cve_template_selected_tags": {
+  "vuln": 3982,
+  "vkev": 2406,
+  "wordpress": 1337,
+  "wp-plugin": 1244,
+  "rce": 1042,
+  "kev": 671,
+  "intrusive": 597,
+  "authenticated": 569,
+  "oast": 362,
+  "passive": 150,
+  "local": 7
+ },
+ "cve_template_features": {
+  "metadata.verified_true": 3317,
+  "uses_dsl_matcher": 2360,
+  "uses_flow": 1372,
+  "uses_interactsh_oast": 564,
+  "uses_compare_versions_dsl": 280
+ },
+ "kev_total": 1867,
+ "kev_catalogVersion": "2026.12.23",
+ "kev_overlap_distinct_cves": 624,
+ "kev_overlap_pct_of_kev": 33.42,
+ "kev_overlap_pct_of_nuclei_cves": 12.19,
+ "kev_overlap_remote_protocol_templates_only": 604,
+ "kev_overlap_by_kev_dateAdded_year": {
+  "2021": [
+   107,
+   311,
+   34.4
+  ],
+  "2022": [
+   123,
+   555,
+   22.2
+  ],
+  "2023": [
+   57,
+   187,
+   30.5
+  ],
+  "2024": [
+   77,
+   186,
+   41.4
+  ],
+  "2025": [
+   87,
+   245,
+   35.5
+  ],
+  "2026": [
+   173,
+   383,
+   45.2
+  ]
+ },
+ "nuclei_distinct_cves_found_in_cve_list_as_published": 5117,
+ "nuclei_cve_coverage_of_published_by_datePublished_year": {
+  "2021": [
+   494,
+   20177,
+   2.45
+  ],
+  "2022": [
+   627,
+   24999,
+   2.51
+  ],
+  "2023": [
+   606,
+   28847,
+   2.1
+  ],
+  "2024": [
+   605,
+   39923,
+   1.52
+  ],
+  "2025": [
+   566,
+   48149,
+   1.18
+  ],
+  "2026": [
+   945,
+   125269,
+   0.75
+  ]
+ }
+}

@@ -1,0 +1,252 @@
+{
+ "counts": {
+  "published_2026": 125270,
+  "range": 85331,
+  "range_real_bound": 83465,
+  "range_real_bound_with_lower_bound_0_or_placeholder": 51258,
+  "packageURL": 11657,
+  "exact_class": 19497,
+  "exact_all_strings_have_digit": 18879,
+  "exact_all_strings_version_like": 16078,
+  "ref_tag_vendor_advisory": 34421,
+  "ref_ghsa": 24518,
+  "exact_no_string_has_digit": 460,
+  "exact_some_strings_without_digit": 158
+ },
+ "pct": {
+  "published_2026": 100.0,
+  "range": 68.12,
+  "range_real_bound": 66.63,
+  "range_real_bound_with_lower_bound_0_or_placeholder": 40.92,
+  "packageURL": 9.31,
+  "exact_class": 15.56,
+  "exact_all_strings_have_digit": 15.07,
+  "exact_all_strings_version_like": 12.83,
+  "ref_tag_vendor_advisory": 27.48,
+  "ref_ghsa": 19.57,
+  "exact_no_string_has_digit": 0.37,
+  "exact_some_strings_without_digit": 0.13
+ },
+ "published_2026_by_cve_id_year": {
+  "2003": 1,
+  "2006": 2,
+  "2009": 1,
+  "2010": 2,
+  "2011": 3,
+  "2012": 7,
+  "2013": 8,
+  "2014": 10,
+  "2015": 19,
+  "2016": 86,
+  "2017": 80,
+  "2018": 289,
+  "2019": 519,
+  "2020": 380,
+  "2021": 297,
+  "2022": 171,
+  "2023": 189,
+  "2024": 382,
+  "2025": 5478,
+  "2026": 117337,
+  "2027": 9
+ },
+ "exact_class_top_cnas": [
+  [
+   "VulDB",
+   7905
+  ],
+  [
+   "oracle",
+   2981
+  ],
+  [
+   "VulnCheck",
+   1698
+  ],
+  [
+   "Joomla",
+   775
+  ],
+  [
+   "ibm",
+   743
+  ],
+  [
+   "google_android",
+   506
+  ],
+  [
+   "zdi",
+   424
+  ],
+  [
+   "cisco",
+   406
+  ],
+  [
+   "Google_Devices",
+   324
+  ],
+  [
+   "MediaTek",
+   318
+  ],
+  [
+   "HCL",
+   273
+  ],
+  [
+   "sap",
+   247
+  ]
+ ],
+ "exact_no_digit_examples": [
+  [
+   "Android kernel",
+   349
+  ],
+  [
+   "master",
+   16
+  ],
+  [
+   "See in the Solution",
+   10
+  ],
+  [
+   "see the information provided by the vendor",
+   9
+  ],
+  [
+   "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+   7
+  ],
+  [
+   "version",
+   6
+  ],
+  [
+   "See \"References\" section",
+   6
+  ],
+  [
+   "https://www.hikvision.com/en/support/download/firm",
+   5
+  ],
+  [
+   "Contact your AMD Customer Engineering representati",
+   4
+  ],
+  [
+   "No fix planned",
+   3
+  ],
+  [
+   "Android SoC",
+   3
+  ],
+  [
+   "Yocto",
+   3
+  ],
+  [
+   "Vorecol web platform (HRMS/ERP SaaS).",
+   3
+  ],
+  [
+   "latest demo version",
+   3
+  ],
+  [
+   "see the information provided by Sharp Corporation",
+   3
+  ],
+  [
+   "last version",
+   3
+  ],
+  [
+   "Actual Web Version",
+   3
+  ],
+  [
+   "Android Kernel",
+   2
+  ],
+  [
+   "API",
+   2
+  ],
+  [
+   "M-Plus",
+   1
+  ],
+  [
+   "Infinity Delta",
+   1
+  ],
+  [
+   "N/A (Default)",
+   1
+  ],
+  [
+   "Mocor platforms",
+   1
+  ],
+  [
+   "Rolling Ridley",
+   1
+  ],
+  [
+   "OS update",
+   1
+  ]
+ ],
+ "lower0_top_cnas": [
+  [
+   "Linux",
+   11867
+  ],
+  [
+   "VulnCheck",
+   10327
+  ],
+  [
+   "Patchstack",
+   7171
+  ],
+  [
+   "Wordfence",
+   4895
+  ],
+  [
+   "WPScan",
+   2198
+  ],
+  [
+   "apple",
+   1545
+  ],
+  [
+   "adobe",
+   1428
+  ],
+  [
+   "dell",
+   1020
+  ],
+  [
+   "apache",
+   740
+  ],
+  [
+   "mitre",
+   522
+  ]
+ ],
+ "modification_sizing": {
+  "cna_updated_2026-11_published_earlier": 4793,
+  "cna_updated_2026-11_and_published_2026-11": 13858,
+  "...of which CNA update on a later day than publication": 511
+ }
+}

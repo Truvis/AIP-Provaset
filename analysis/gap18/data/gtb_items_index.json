@@ -1,0 +1,702 @@
+[
+ {
+  "id": "juniper:CVE-2024-21603",
+  "vendor": "juniper",
+  "cve": "CVE-2024-21603",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2024-21603"
+ },
+ {
+  "id": "juniper:CVE-2026-102012",
+  "vendor": "juniper",
+  "cve": "CVE-2026-102012",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2026-102012"
+ },
+ {
+  "id": "juniper:CVE-2026-21902",
+  "vendor": "juniper",
+  "cve": "CVE-2026-21902",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2026-21902"
+ },
+ {
+  "id": "juniper:CVE-2026-33775",
+  "vendor": "juniper",
+  "cve": "CVE-2026-33775",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2026-33775"
+ },
+ {
+  "id": "juniper:CVE-2025-52980",
+  "vendor": "juniper",
+  "cve": "CVE-2025-52980",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2025-52980"
+ },
+ {
+  "id": "juniper:CVE-2023-28961",
+  "vendor": "juniper",
+  "cve": "CVE-2023-28961",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2023-28961"
+ },
+ {
+  "id": "juniper:CVE-2025-59994",
+  "vendor": "juniper",
+  "cve": "CVE-2025-59994",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2025-59994"
+ },
+ {
+  "id": "juniper:CVE-2026-33778",
+  "vendor": "juniper",
+  "cve": "CVE-2026-33778",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2026-33778"
+ },
+ {
+  "id": "juniper:CVE-2024-39525",
+  "vendor": "juniper",
+  "cve": "CVE-2024-39525",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2024-39525"
+ },
+ {
+  "id": "juniper:CVE-2023-22392",
+  "vendor": "juniper",
+  "cve": "CVE-2023-22392",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2023-22392"
+ },
+ {
+  "id": "juniper:CVE-2023-0026",
+  "vendor": "juniper",
+  "cve": "CVE-2023-0026",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2023-0026"
+ },
+ {
+  "id": "juniper:CVE-2024-39562",
+  "vendor": "juniper",
+  "cve": "CVE-2024-39562",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2024-39562"
+ },
+ {
+  "id": "juniper:CVE-2023-44187",
+  "vendor": "juniper",
+  "cve": "CVE-2023-44187",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2023-44187"
+ },
+ {
+  "id": "juniper:CVE-2025-21590",
+  "vendor": "juniper",
+  "cve": "CVE-2025-21590",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2025-21590"
+ },
+ {
+  "id": "juniper:CVE-2025-59987",
+  "vendor": "juniper",
+  "cve": "CVE-2025-59987",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2025-59987"
+ },
+ {
+  "id": "juniper:CVE-2025-59984",
+  "vendor": "juniper",
+  "cve": "CVE-2025-59984",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2025-59984"
+ },
+ {
+  "id": "juniper:CVE-2026-21912",
+  "vendor": "juniper",
+  "cve": "CVE-2026-21912",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2026-21912"
+ },
+ {
+  "id": "juniper:CVE-2024-39560",
+  "vendor": "juniper",
+  "cve": "CVE-2024-39560",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2024-39560"
+ },
+ {
+  "id": "juniper:CVE-2025-21591",
+  "vendor": "juniper",
+  "cve": "CVE-2025-21591",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2025-21591"
+ },
+ {
+  "id": "juniper:CVE-2024-30381",
+  "vendor": "juniper",
+  "cve": "CVE-2024-30381",
+  "source": "CVE record (CNA juniper): description, configurations, workarounds, solutions",
+  "url": "https://cveawg.mitre.org/api/cve/CVE-2024-30381"
+ },
+ {
+  "id": "pan:CVE-2026-0257",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0257",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0257"
+ },
+ {
+  "id": "pan:CVE-2025-0137",
+  "vendor": "palo_alto",
+  "cve": "CVE-2025-0137",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2025-0137"
+ },
+ {
+  "id": "pan:CVE-2026-0258",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0258",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0258"
+ },
+ {
+  "id": "pan:CVE-2026-0292",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0292",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0292"
+ },
+ {
+  "id": "pan:CVE-2026-0325",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0325",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0325"
+ },
+ {
+  "id": "pan:CVE-2024-3383",
+  "vendor": "palo_alto",
+  "cve": "CVE-2024-3383",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2024-3383"
+ },
+ {
+  "id": "pan:CVE-2026-0332",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0332",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0332"
+ },
+ {
+  "id": "pan:CVE-2026-0313",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0313",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0313"
+ },
+ {
+  "id": "pan:CVE-2024-3385",
+  "vendor": "palo_alto",
+  "cve": "CVE-2024-3385",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2024-3385"
+ },
+ {
+  "id": "pan:CVE-2023-3280",
+  "vendor": "palo_alto",
+  "cve": "CVE-2023-3280",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2023-3280"
+ },
+ {
+  "id": "pan:CVE-2025-0103",
+  "vendor": "palo_alto",
+  "cve": "CVE-2025-0103",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2025-0103"
+ },
+ {
+  "id": "pan:CVE-2026-0241",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0241",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0241"
+ },
+ {
+  "id": "pan:CVE-2026-0311",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0311",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0311"
+ },
+ {
+  "id": "pan:CVE-2026-0274",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0274",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0274"
+ },
+ {
+  "id": "pan:CVE-2026-0320",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0320",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0320"
+ },
+ {
+  "id": "pan:CVE-2026-0278",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0278",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0278"
+ },
+ {
+  "id": "pan:CVE-2026-0266",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0266",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0266"
+ },
+ {
+  "id": "pan:CVE-2026-0301",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0301",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0301"
+ },
+ {
+  "id": "pan:CVE-2026-0342",
+  "vendor": "palo_alto",
+  "cve": "CVE-2026-0342",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2026-0342"
+ },
+ {
+  "id": "pan:CVE-2024-5905",
+  "vendor": "palo_alto",
+  "cve": "CVE-2024-5905",
+  "source": "Palo Alto Networks advisory JSON",
+  "url": "https://security.paloaltonetworks.com/json/CVE-2024-5905"
+ },
+ {
+  "id": "arista:CVE-2024-9188",
+  "vendor": "arista",
+  "cve": "CVE-2024-9188",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/20454-security-advisory-0105"
+ },
+ {
+  "id": "arista:CVE-2026-136806",
+  "vendor": "arista",
+  "cve": "CVE-2026-136806",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/25282-security-advisory-0235"
+ },
+ {
+  "id": "arista:CVE-2026-93952",
+  "vendor": "arista",
+  "cve": "CVE-2026-93952",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/24765-security-advisory-0183"
+ },
+ {
+  "id": "arista:CVE-2026-121369",
+  "vendor": "arista",
+  "cve": "CVE-2026-121369",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/25047-security-advisory-0225"
+ },
+ {
+  "id": "arista:CVE-2023-24545",
+  "vendor": "arista",
+  "cve": "CVE-2023-24545",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/17240-security-advisory-0085"
+ },
+ {
+  "id": "arista:CVE-2026-86107",
+  "vendor": "arista",
+  "cve": "CVE-2026-86107",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/24736-security-advisory-0180"
+ },
+ {
+  "id": "arista:CVE-2026-73464",
+  "vendor": "arista",
+  "cve": "CVE-2026-73464",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/24722-security-advisory-0166"
+ },
+ {
+  "id": "arista:CVE-2024-27892",
+  "vendor": "arista",
+  "cve": "CVE-2024-27892",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/19862-security-advisory-0099"
+ },
+ {
+  "id": "arista:CVE-2026-101150",
+  "vendor": "arista",
+  "cve": "CVE-2026-101150",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/24802-security-advisory-0186"
+ },
+ {
+  "id": "arista:CVE-2026-73446",
+  "vendor": "arista",
+  "cve": "CVE-2026-73446",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/24716-security-advisory-0160"
+ },
+ {
+  "id": "arista:CVE-2026-121367",
+  "vendor": "arista",
+  "cve": "CVE-2026-121367",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/25042-security-advisory-0220"
+ },
+ {
+  "id": "arista:CVE-2024-9135",
+  "vendor": "arista",
+  "cve": "CVE-2024-9135",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/21092-security-advisory-0110"
+ },
+ {
+  "id": "arista:CVE-2024-7095",
+  "vendor": "arista",
+  "cve": "CVE-2024-7095",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/20650-security-advisory-0107"
+ },
+ {
+  "id": "arista:CVE-2026-120975",
+  "vendor": "arista",
+  "cve": "CVE-2026-120975",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/25027-security-advisory-0205"
+ },
+ {
+  "id": "arista:CVE-2026-121291",
+  "vendor": "arista",
+  "cve": "CVE-2026-121291",
+  "source": "Arista HTML security advisory",
+  "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/25044-security-advisory-0222"
+ },
+ {
+  "id": "fortinet:FG-IR-26-152",
+  "vendor": "fortinet",
+  "cve": "CVE-2025-62675",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-26-152"
+ },
+ {
+  "id": "fortinet:FG-IR-26-181",
+  "vendor": "fortinet",
+  "cve": "CVE-2026-106174",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-26-181"
+ },
+ {
+  "id": "fortinet:FG-IR-23-141",
+  "vendor": "fortinet",
+  "cve": "CVE-2023-34987",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-23-141"
+ },
+ {
+  "id": "fortinet:FG-IR-26-108",
+  "vendor": "fortinet",
+  "cve": "CVE-2026-39811",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-26-108"
+ },
+ {
+  "id": "fortinet:FG-IR-23-140",
+  "vendor": "fortinet",
+  "cve": "CVE-2023-36548",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-23-140"
+ },
+ {
+  "id": "fortinet:FG-IR-23-278",
+  "vendor": "fortinet",
+  "cve": "CVE-2024-50570",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-23-278"
+ },
+ {
+  "id": "fortinet:FG-IR-23-460",
+  "vendor": "fortinet",
+  "cve": "CVE-2024-23110",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-23-460"
+ },
+ {
+  "id": "fortinet:FG-IR-23-225",
+  "vendor": "fortinet",
+  "cve": "CVE-2023-45586",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-23-225"
+ },
+ {
+  "id": "fortinet:FG-IR-25-628",
+  "vendor": "fortinet",
+  "cve": "CVE-2025-54658",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-25-628"
+ },
+ {
+  "id": "fortinet:FG-IR-24-222",
+  "vendor": "fortinet",
+  "cve": "CVE-2024-46662",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-24-222"
+ },
+ {
+  "id": "fortinet:FG-IR-24-535",
+  "vendor": "fortinet",
+  "cve": "CVE-2025-24472",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-24-535"
+ },
+ {
+  "id": "fortinet:FG-IR-26-248",
+  "vendor": "fortinet",
+  "cve": "CVE-2026-126233",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-26-248"
+ },
+ {
+  "id": "fortinet:FG-IR-21-141",
+  "vendor": "fortinet",
+  "cve": "CVE-2023-26204",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-21-141"
+ },
+ {
+  "id": "fortinet:FG-IR-23-125",
+  "vendor": "fortinet",
+  "cve": "CVE-2023-29179",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-23-125"
+ },
+ {
+  "id": "fortinet:FG-IR-26-159",
+  "vendor": "fortinet",
+  "cve": "CVE-2026-70467",
+  "source": "Fortinet FortiGuard PSIRT HTML advisory",
+  "url": "https://fortiguard.fortinet.com/psirt/FG-IR-26-159"
+ },
+ {
+  "id": "citrix:CTX691103",
+  "vendor": "citrix",
+  "cve": "CVE-2024-6677",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX691103"
+ },
+ {
+  "id": "citrix:CTX697187",
+  "vendor": "citrix",
+  "cve": "CVE-2026-53564",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX697187"
+ },
+ {
+  "id": "citrix:CTX694938",
+  "vendor": "citrix",
+  "cve": "CVE-2025-8424",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX694938"
+ },
+ {
+  "id": "citrix:CTX584986",
+  "vendor": "citrix",
+  "cve": "CVE-2023-6549",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX584986"
+ },
+ {
+  "id": "citrix:CTX694724",
+  "vendor": "citrix",
+  "cve": "CVE-2025-0320",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX694724"
+ },
+ {
+  "id": "citrix:CTX677944",
+  "vendor": "citrix",
+  "cve": "CVE-2024-5491",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX677944"
+ },
+ {
+  "id": "citrix:CTX693420",
+  "vendor": "citrix",
+  "cve": "CVE-2025-5777",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX693420"
+ },
+ {
+  "id": "citrix:CTX561482",
+  "vendor": "citrix",
+  "cve": "CVE-2023-3467",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX561482"
+ },
+ {
+  "id": "citrix:CTX691608",
+  "vendor": "citrix",
+  "cve": "CVE-2024-8534",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX691608"
+ },
+ {
+  "id": "citrix:CTX692579",
+  "vendor": "citrix",
+  "cve": "CVE-2024-12284",
+  "source": "Citrix security bulletin HTML",
+  "url": "https://support.citrix.com/external/article/CTX692579"
+ },
+ {
+  "id": "msrc:CVE-2023-36573",
+  "vendor": "msrc",
+  "cve": "CVE-2023-36573",
+  "source": "MSRC CVRF v3.0 API (2023-Oct): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2023-Oct"
+ },
+ {
+  "id": "msrc:CVE-2024-38061",
+  "vendor": "msrc",
+  "cve": "CVE-2024-38061",
+  "source": "MSRC CVRF v3.0 API (2024-Jul): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2024-Jul"
+ },
+ {
+  "id": "msrc:CVE-2023-36572",
+  "vendor": "msrc",
+  "cve": "CVE-2023-36572",
+  "source": "MSRC CVRF v3.0 API (2023-Oct): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2023-Oct"
+ },
+ {
+  "id": "msrc:CVE-2023-36570",
+  "vendor": "msrc",
+  "cve": "CVE-2023-36570",
+  "source": "MSRC CVRF v3.0 API (2023-Oct): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2023-Oct"
+ },
+ {
+  "id": "msrc:CVE-2023-36785",
+  "vendor": "msrc",
+  "cve": "CVE-2023-36785",
+  "source": "MSRC CVRF v3.0 API (2023-Oct): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2023-Oct"
+ },
+ {
+  "id": "msrc:CVE-2024-38074",
+  "vendor": "msrc",
+  "cve": "CVE-2024-38074",
+  "source": "MSRC CVRF v3.0 API (2024-Jul): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2024-Jul"
+ },
+ {
+  "id": "msrc:CVE-2023-36591",
+  "vendor": "msrc",
+  "cve": "CVE-2023-36591",
+  "source": "MSRC CVRF v3.0 API (2023-Oct): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2023-Oct"
+ },
+ {
+  "id": "msrc:CVE-2023-36583",
+  "vendor": "msrc",
+  "cve": "CVE-2023-36583",
+  "source": "MSRC CVRF v3.0 API (2023-Oct): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2023-Oct"
+ },
+ {
+  "id": "msrc:CVE-2023-36578",
+  "vendor": "msrc",
+  "cve": "CVE-2023-36578",
+  "source": "MSRC CVRF v3.0 API (2023-Oct): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2023-Oct"
+ },
+ {
+  "id": "msrc:CVE-2023-36589",
+  "vendor": "msrc",
+  "cve": "CVE-2023-36589",
+  "source": "MSRC CVRF v3.0 API (2023-Oct): description, FAQ, mitigation and workaround notes; stratum mit",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2023-Oct"
+ },
+ {
+  "id": "msrc:CVE-2026-77490",
+  "vendor": "msrc",
+  "cve": "CVE-2026-77490",
+  "source": "MSRC CVRF v3.0 API (2026-Sep): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep"
+ },
+ {
+  "id": "msrc:CVE-2026-69573",
+  "vendor": "msrc",
+  "cve": "CVE-2026-69573",
+  "source": "MSRC CVRF v3.0 API (2026-Sep): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep"
+ },
+ {
+  "id": "msrc:CVE-2026-70574",
+  "vendor": "msrc",
+  "cve": "CVE-2026-70574",
+  "source": "MSRC CVRF v3.0 API (2026-Sep): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep"
+ },
+ {
+  "id": "msrc:CVE-2026-69314",
+  "vendor": "msrc",
+  "cve": "CVE-2026-69314",
+  "source": "MSRC CVRF v3.0 API (2026-Sep): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep"
+ },
+ {
+  "id": "msrc:CVE-2026-21512",
+  "vendor": "msrc",
+  "cve": "CVE-2026-21512",
+  "source": "MSRC CVRF v3.0 API (2026-Feb): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Feb"
+ },
+ {
+  "id": "msrc:CVE-2026-85880",
+  "vendor": "msrc",
+  "cve": "CVE-2026-85880",
+  "source": "MSRC CVRF v3.0 API (2026-Sep): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep"
+ },
+ {
+  "id": "msrc:CVE-2026-81956",
+  "vendor": "msrc",
+  "cve": "CVE-2026-81956",
+  "source": "MSRC CVRF v3.0 API (2026-Sep): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep"
+ },
+ {
+  "id": "msrc:CVE-2026-69841",
+  "vendor": "msrc",
+  "cve": "CVE-2026-69841",
+  "source": "MSRC CVRF v3.0 API (2026-Sep): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep"
+ },
+ {
+  "id": "msrc:CVE-2026-21511",
+  "vendor": "msrc",
+  "cve": "CVE-2026-21511",
+  "source": "MSRC CVRF v3.0 API (2026-Feb): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Feb"
+ },
+ {
+  "id": "msrc:CVE-2026-69346",
+  "vendor": "msrc",
+  "cve": "CVE-2026-69346",
+  "source": "MSRC CVRF v3.0 API (2026-Sep): description, FAQ, mitigation and workaround notes; stratum rand",
+  "url": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Sep"
+ }
+]

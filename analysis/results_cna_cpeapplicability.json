@@ -1,0 +1,150 @@
+{
+ "generated_utc": "2026-12-24T18:29:43Z",
+ "years": {
+  "2024": {
+   "counts": {
+    "published": 39923,
+    "with_cpeApplicability": 5455,
+    "blocks_operator_None": 5412,
+    "blocks_with_1_nodes": 5462,
+    "with_version_range_bounds": 5450,
+    "blocks_operator_OR": 52,
+    "blocks_with_2plus_nodes": 2,
+    "nonvulnerable_blocks_operator_OR_nodes_1": 1,
+    "any_nonvulnerable_cpeMatch": 1
+   },
+   "pct_of_records_with_cpeApplicability": {
+    "blocks_operator_None": 99.21,
+    "blocks_with_1_nodes": 100.13,
+    "with_version_range_bounds": 99.91,
+    "blocks_operator_OR": 0.95,
+    "blocks_with_2plus_nodes": 0.04,
+    "nonvulnerable_blocks_operator_OR_nodes_1": 0.02,
+    "any_nonvulnerable_cpeMatch": 0.02
+   },
+   "and_nonvulnerable_top10_cnas": []
+  },
+  "2025": {
+   "counts": {
+    "published": 48149,
+    "with_cpeApplicability": 8692,
+    "blocks_operator_None": 7887,
+    "blocks_with_1_nodes": 8720,
+    "with_version_range_bounds": 8243,
+    "blocks_operator_OR": 896,
+    "only_wildcard_version_no_bounds": 36,
+    "blocks_with_2plus_nodes": 73,
+    "nonvulnerable_blocks_operator_OR_nodes_2": 14,
+    "any_nonvulnerable_cpeMatch": 28,
+    "nonvulnerable_blocks_operator_OR_nodes_1": 11,
+    "blocks_operator_AND": 10,
+    "nonvulnerable_blocks_operator_None_nodes_1": 3
+   },
+   "pct_of_records_with_cpeApplicability": {
+    "blocks_operator_None": 90.74,
+    "blocks_with_1_nodes": 100.32,
+    "with_version_range_bounds": 94.83,
+    "blocks_operator_OR": 10.31,
+    "only_wildcard_version_no_bounds": 0.41,
+    "blocks_with_2plus_nodes": 0.84,
+    "nonvulnerable_blocks_operator_OR_nodes_2": 0.16,
+    "any_nonvulnerable_cpeMatch": 0.32,
+    "nonvulnerable_blocks_operator_OR_nodes_1": 0.13,
+    "blocks_operator_AND": 0.12,
+    "nonvulnerable_blocks_operator_None_nodes_1": 0.03
+   },
+   "and_nonvulnerable_top10_cnas": []
+  },
+  "2026": {
+   "counts": {
+    "published": 125269,
+    "with_cpeApplicability": 37363,
+    "blocks_operator_None": 34769,
+    "blocks_with_1_nodes": 39270,
+    "with_version_range_bounds": 32943,
+    "only_wildcard_version_no_bounds": 226,
+    "blocks_operator_OR": 4360,
+    "blocks_with_2plus_nodes": 411,
+    "nonvulnerable_blocks_operator_OR_nodes_2": 61,
+    "any_nonvulnerable_cpeMatch": 266,
+    "nonvulnerable_blocks_operator_OR_nodes_1": 190,
+    "blocks_operator_AND": 552,
+    "nonvulnerable_blocks_operator_None_nodes_1": 15
+   },
+   "pct_of_records_with_cpeApplicability": {
+    "blocks_operator_None": 93.06,
+    "blocks_with_1_nodes": 105.1,
+    "with_version_range_bounds": 88.17,
+    "only_wildcard_version_no_bounds": 0.6,
+    "blocks_operator_OR": 11.67,
+    "blocks_with_2plus_nodes": 1.1,
+    "nonvulnerable_blocks_operator_OR_nodes_2": 0.16,
+    "any_nonvulnerable_cpeMatch": 0.71,
+    "nonvulnerable_blocks_operator_OR_nodes_1": 0.51,
+    "blocks_operator_AND": 1.48,
+    "nonvulnerable_blocks_operator_None_nodes_1": 0.04
+   },
+   "and_nonvulnerable_top10_cnas": []
+  }
+ },
+ "examples_2026_and_nonvulnerable": {
+  "CVE-2024-13971 (SCHUTZWERK)": {
+   "nodes": [
+    {
+     "cpeMatch": [
+      {
+       "criteria": "cpe:2.3:a:lobster_gmbh:lobster_pro:*:*:windows:*:*:*:*:*",
+       "versionEndExcluding": "4.12.6-ga",
+       "versionStartIncluding": "0",
+       "vulnerable": true
+      },
+      {
+       "criteria": "cpe:2.3:a:lobster_gmbh:lobster_pro:4.12.6-ga:*:windows:*:*:*:*:*",
+       "vulnerable": false
+      }
+     ],
+     "negate": false,
+     "operator": "OR"
+    }
+   ],
+   "operator": "OR"
+  },
+  "CVE-2024-14028 (Softing)": {
+   "operator": "OR",
+   "nodes": [
+    {
+     "operator": "OR",
+     "negate": false,
+     "cpeMatch": [
+      {
+       "vulnerable": true,
+       "criteria": "cpe:2.3:a:softing:smartlink_hw-dp:*:*:*:*:*:*:*:*",
+       "versionStartIncluding": "0",
+       "versionEndIncluding": "1.31"
+      },
+      {
+       "vulnerable": false,
+       "criteria": "cpe:2.3:a:softing:smartlink_hw-dp:1.32:*:*:*:*:*:*:*"
+      }
+     ]
+    },
+    {
+     "operator": "OR",
+     "negate": false,
+     "cpeMatch": [
+      {
+       "vulnerable": true,
+       "criteria": "cpe:2.3:a:softing:smartlink_hw-pn:*:*:*:*:*:*:*:*",
+       "versionStartIncluding": "0",
+       "versionEndExcluding": "1.02"
+      },
+      {
+       "vulnerable": false,
+       "criteria": "cpe:2.3:a:softing:smartlink_hw-pn:1.02:*:*:*:*:*:*:*"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

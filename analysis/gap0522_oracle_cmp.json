@@ -1,0 +1,11 @@
+{
+ "classes": {
+  "versions_identical": 4619,
+  "(shape) range_le": 1886,
+  "(shape) exact": 2945,
+  "cna_subset_of_csaf (under-claim)": 148,
+  "(product name strings differ)": 183,
+  "no_csaf": 88,
+  "different": 38
+ }
+}

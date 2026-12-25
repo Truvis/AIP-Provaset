@@ -1,0 +1,811 @@
+catalog 2026.12.23 total 1867 added_2026 383
+class	all	all_pct	2026	2026_pct	ransomware
+enterprise_app	492	26.4	139	36.3	130
+os	280	15.0	32	8.4	75
+client_app	257	13.8	23	6.0	31
+network_appliance	249	13.3	66	17.2	61
+firmware_iot	134	7.2	11	2.9	20
+java_libs	96	5.1	17	4.4	20
+mobile	82	4.4	6	1.6	0
+apple_multi_os	73	3.9	10	2.6	0
+webapp_cms	54	2.9	23	6.0	4
+container_devops	37	2.0	17	4.4	7
+hypervisor	36	1.9	8	2.1	10
+ot_ics	23	1.2	7	1.8	0
+ai_ml_stack	18	1.0	17	4.4	1
+database	17	0.9	2	0.5	2
+ad_identity	10	0.5	2	0.5	5
+saas_cloud	9	0.5	3	0.8	0
+== enterprise_app
+   18	Microsoft	Exchange Server
+   17	Synacor	Zimbra Collaboration Suite (ZCS)
+   16	Adobe	ColdFusion
+   14	Mitel	MiCollab
+   12	Oracle	WebLogic Server
+   11	SAP	NetWeaver
+   10	Microsoft	SharePoint
+   7	Apache	Tomcat
+   7	Ivanti	Endpoint Manager Mobile (EPMM)
+   6	Oracle	Fusion Middleware
+   6	Zoho	ManageEngine
+   5	Apache	HTTP Server
+   5	Plex	Media Server
+   5	N-able	N-central
+   5	Microsoft	SharePoint Server
+   5	SolarWinds	Web Help Desk
+   5	Ivanti	Endpoint Manager (EPM)
+   4	OSGeo	GeoServer
+   4	ConnectWise	ScreenConnect
+   4	PaperCut	NG/MF
+   4	Oracle	E-Business Suite
+   4	SimpleHelp	SimpleHelp
+   4	SolarWinds	Serv-U
+   4	Veeam	Backup & Replication
+   4	Nagios	Nagios XI
+   4	Accellion	FTA
+   4	Microsoft	Open Management Infrastructure (OMI)
+   3	Acronis	Acronis Backup
+   3	Liferay	Portal and DXP
+   3	PHP Group	PHP
+   3	Cisco	Identity Services Engine
+   3	Apache	ActiveMQ
+   3	Fortinet	FortiClient EMS
+   3	SmarterTools	SmarterMail
+   3	Sangoma	FreePBX
+   3	CrushFTP	CrushFTP
+   3	Apache	OFBiz
+   3	Qlik	Sense
+   3	Ivanti	Cloud Services Appliance (CSA)
+   3	Atlassian	Confluence Data Center and Server
+   3	Veritas	Backup Exec Agent
+   3	Mitel	MiVoice Connect
+   3	Kaseya	Virtual System/Server Administrator (VSA)
+   3	Exim	Exim
+   3	IBM	Data Risk Manager
+   2	Quantum	CatDV
+   2	Veeam	Service Provider Console
+   2	Rejetto	HTTP File Server (HFS)
+   2	IBM	Aspera Faspex
+   2	Ahsay	AhsayCBS
+   2	Zammad GmbH	Zammad
+   2	WSO2	Multiple Products
+   2	TrueConf	Server
+   2	Metabase	Metabase
+   2	Cisco	Unified Communications Manager
+   2	LiteSpeed	cPanel Plugin
+   2	Ivanti	Sentry
+   2	Trend Micro	Apex One
+   2	Samsung	MagicINFO 9 Server
+   2	Wing FTP Server	Wing FTP Server
+   2	Gladinet	CentreStack and Triofox
+   2	CWP	Control Web Panel
+   2	Kentico	Xperience CMS
+   2	Grafana Labs	Grafana
+   2	Sudo	Sudo
+   2	Fortra	GoAnywhere MFT
+   2	Citrix	Session Recording
+   2	SysAid	SysAid On-Prem
+   2	Sitecore	CMS and Experience Platform (XP)
+   2	Advantive	VeraCore
+   2	Progress	WhatsUp Gold
+   2	Hitachi Vantara	Pentaho Business Analytics (BA) Server
+   2	Oracle	Agile Product Lifecycle Management (PLM)
+   2	Paessler	PRTG Network Monitor
+   2	BeyondTrust	Privileged Remote Access (PRA) and Remote Support (RS)
+   2	Cleo	Multiple Products
+   2	CyberPersons	CyberPanel
+   2	Atlassian	Jira Server and Data Center
+   2	TIBCO	JasperReports
+   2	Red Hat	JBoss
+   2	Zabbix	Frontend
+   2	GNU	Bourne-Again Shell (Bash)
+   2	Atlassian	Confluence Server and Data Center
+   2	EyesOfNetwork	EyesOfNetwork
+   2	Trend Micro	Apex One and OfficeScan
+   2	Trend Micro	Apex One, Apex One as a Service, and Worry-Free Business Security
+   2	Unraid	Unraid
+   1	Mitel	MiCollab and MiVoice
+   1	SAP	NetWeaver AS ABAP and ABAP Platform
+   1	Adobe	Experience Manager
+   1	Grafana	Grafana
+   1	ONLYOFFICE	Workspace
+   1	N-able	MailAssure
+   1	Apache	Roller
+   1	Vanderbilt University	Research Electronic Data Capture (REDCap)
+   1	UnrealIRCd	UnrealIRCd
+   1	Openwave Messaging Limited	Webtop Media Transcoder
+   1	Cisco	BroadWorks
+   1	OpenBSD	OpenSSH
+   1	SignalWire	FreeSwitch
+   1	Collabora	Collabora Online – Built-in CODE Server
+   1	EG Secure Solutions	SiteGuard Server Edition
+   1	BeyondTrust	Remote Support
+   1	Atlassian	Multiple Products
+   1	ISC	BIND
+   1	Strapi	Strapi
+   1	ONLYOFFICE	Docs
+   1	ProFTPD	ProFTPD
+   1	Acronis	Backup
+   1	Sangoma	Switchvox
+   1	ownCloud	ownCloud
+   1	Oracle	HTTP Server and Oracle Weblogic Server Proxy Plug-in
+   1	Microsoft	Internet Key Exchange (IKE) Service Extensions
+   1	Progress	LoadMaster
+   1	PTC	Windchill and FlexPLM
+   1	Splunk	Enterprise
+   1	Oracle	PeopleSoft Enterprise PeopleTools
+   1	WebPros	cPanel & WHM and WP2 (WordPress Squared)
+   1	Kentico	Kentico Xperience
+   1	Quest	KACE Systems Management Appliance (SMA)
+   1	TrueConf	Client
+   1	Omnissa	Workspace One UEM
+   1	Soliton Systems K.K	FileZen
+   1	Synacor	Zimbra Collaboration Suite
+   1	TeamT5	ThreatSonar Anti-Ransomware
+   1	BeyondTrust	Remote Support (RS) and Privileged Remote Access (PRA)
+   1	Microsoft	Configuration Manager
+   1	GNU	InetUtils
+   1	Hewlett Packard Enterprise (HPE)	OneView
+   1	Gladinet	Triofox
+   1	XWiki	Platform
+   1	Motex	LANSCOPE Endpoint Manager
+   1	Adobe	Experience Manager (AEM) Forms
+   1	SKYSEA	Client View
+   1	GNU	GNU Bash
+   1	Libraesva	Email Security Gateway
+   1	Adminer	Adminer
+   1	Sitecore	Multiple Products
+   1	Looking Glass	Multi-Router Looking Glass (MRLG)
+   1	Wazuh	Wazuh Server
+   1	ZKTeco	BioTime
+   1	Srimax	Output Messenger
+   1	MDaemon	Email Server
+   1	Commvault	Command Center
+   1	Qualitia	Active! Mail
+   1	Commvault	Web Server
+   1	Gladinet	CentreStack
+   1	Cisco	Smart Licensing Utility
+   1	NAKIVO	Backup and Replication
+   1	Mitel	SIP Phones
+   1	Trimble	Cityworks
+   1	Acclaim Systems	USAHERDS
+   1	ProjectSend	ProjectSend
+   1	North Grid	Proself
+   1	Progress	Kemp LoadMaster
+   1	Nostromo	nhttpd
+   1	ScienceLogic	SL1
+   1	Oracle	ADF Faces
+   1	Ivanti	Cloud Services Appliance
+   1	Acronis	Cyber Infrastructure (ACI)
+   1	Rejetto	HTTP File Server
+   1	Progress	Telerik Report Server
+   1	Justice AV Solutions	Viewer
+   1	NextGen Healthcare	Mirth Connect
+   1	Ivanti	Endpoint Manager Cloud Service Appliance (EPM CSA)
+   1	Ivanti	Endpoint Manager Mobile (EPMM) and MobileIron Core
+   1	Apache	Superset
+   1	ownCloud	ownCloud graphapi
+   1	GNU	GNU C Library
+   1	SysAid	SysAid Server
+   1	Microsoft	Skype for Business
+   1	Progress	WS_FTP Server
+   1	Trend Micro	Apex One and Worry-Free Business Security
+   1	Apache	RocketMQ
+   1	Ignite Realtime	Openfire
+   1	Citrix	Content Collaboration
+   1	Netwrix	Auditor
+   1	Progress	MOVEit Transfer
+   1	PaperCut	MF/NG
+   1	Novi Survey	Novi Survey
+   1	Samba	Samba
+   1	Teclib	GLPI
+   1	Cacti	Cacti
+   1	SugarCRM	Multiple Products
+   1	Trend Micro	Apex One and Apex One as a Service
+   1	Apache	APISIX
+   1	SAP	Multiple Products
+   1	Atlassian	Confluence
+   1	Atlassian	Confluence Server/Data Center
+   1	Checkbox	Checkbox Survey
+   1	Trend Micro	Apex Central
+   1	Atlassian	Confluence Server
+   1	Mitel	MiCollab, MiVoice Business Express
+   1	Sitecore	XP
+   1	Citrix	ShareFile
+   1	OpenBSD	OpenSMTPD
+   1	Oracle	BI Publisher (Formerly XML Publisher)
+   1	Webmin	Webmin
+   1	PHP	FastCGI Process Manager (FPM)
+   1	Kentico	Xperience
+   1	Quest	KACE System Management Appliance
+   1	Cisco	Secure Access Control System (ACS)
+   1	Citrix	NetScaler SD-WAN Enterprise, CloudBridge Virtual WAN, and XenMobile Server
+   1	Arcserve	Unified Data Protection (UDP)
+   1	Cisco	Prime Data Center Network Manager (DCNM)
+   1	Hewlett Packard (HP)	ProCurve Manager (PCM), PCM+, Identity Driven Manager (IDM), and Application Lifecycle Management
+   1	PHP	PHP
+   1	phpMyAdmin	phpMyAdmin
+   1	Hewlett Packard (HP)	OpenView Network Node Manager
+   1	Exim	Exim Internet Mailer
+   1	Microsoft	Forefront Threat Management Gateway (TMG)
+   1	Synacor	Zimbra Collaborate Suite (ZCS)
+   1	Oracle	Intelligence Enterprise Edition
+   1	Apache	Airflow
+   1	Apache	Airflow's Experimental API
+   1	Exim	Mail Transfer Agent (MTA)
+   1	IBM	WebSphere Application Server and Server Hypervisor Edition
+   1	Elastic	Kibana
+   1	Zoho	Desktop Central
+   1	Red Hat	JBoss Application Server
+   1	Pi-hole	AdminLTE
+   1	MongoDB	mongo-express
+   1	Zoho	ManageEngine ServiceDesk Plus (SDP)
+   1	Apache	Apache
+   1	Zoho	ManageEngine ServiceDesk Plus (SDP) / SupportCenter Plus
+   1	Microsoft	Exchange
+   1	Atlassian	Crowd and Crowd Data Center
+   1	Atlassian	Confluence Server and Data Server
+   1	BQE	BillQuick Web Suite
+   1	Citrix	StoreFront Server
+   1	IBM	Planning Analytics
+   1	Ivanti	MobileIron Multiple Products
+   1	Liferay	Liferay Portal
+   1	McAfee	McAfee Total Protection (MTP)
+   1	Micro Focus	Operation Bridge Reporter (OBR)
+   1	Microsoft	Internet Information Services (IIS)
+   1	Oracle	Multiple Products
+   1	PlaySMS	PlaySMS
+   1	rConfig	rConfig
+   1	SAP	Customer Relationship Management (CRM)
+   1	SAP	Solution Manager
+   1	SolarWinds	Orion
+   1	Symantec	Symantec Messaging Gateway
+   1	Trend Micro	OfficeScan
+   1	Trend Micro	Apex One, OfficeScan and Worry-Free Business Security Agents
+   1	Trend Micro	Apex One, OfficeScan, and Worry-Free Business Security
+   1	Yealink	Device Management
+== webapp_cms
+   7	Roundcube	Webmail
+   6	Drupal	Core
+   4	Craft CMS	Craft CMS
+   4	Roundcube	Roundcube Webmail
+   3	Adobe	Commerce and Magento
+   3	WordPress	Core
+   3	DotNetNuke (DNN)	DotNetNuke (DNN)
+   2	Six Apart	Movable Type
+   2	Adobe	Commerce and Magento Open Source
+   2	Drupal	Drupal core
+   2	vBulletin	vBulletin
+   1	TYPO3	TYPO3 CMS
+   1	WordPress	WordPress Core
+   1	Balbooa	Forms
+   1	iCagenda	iCagenda
+   1	JoomShaper	SP Page Builder
+   1	Joomlack	Page Builder
+   1	Widget Factory	Joomla Content Editor
+   1	Mirasvit	Mirasvit Full Page Cache Warmer
+   1	Adobe	Commerce and Magento
+   1	Joomla!	Joomla!
+   1	dotCMS	dotCMS
+   1	October CMS	October CMS
+   1	Fuel CMS	Fuel CMS
+   1	WordPress	File Manager Plugin
+   1	WordPress	Snap Creek Duplicator Plugin
+   1	WordPress	Social Warfare Plugin
+== saas_cloud
+   2	ServiceNow	Utah, Vancouver, and Washington DC Now Platform
+   1	ServiceNow	ServiceNow AI Platform
+   1	Microsoft	Azure API Management (APIM)
+   1	Optimizely	Web Experimentation
+   1	Microsoft	Partner Center
+   1	Microsoft	Power Pages
+   1	SAP	Commerce Cloud
+   1	Twilio	Authy
+== mobile
+   13	Samsung	Mobile Devices
+   11	Qualcomm	Multiple Chipsets
+   8	Apple	iOS
+   6	Apple	iOS and iPadOS
+   6	Android	Framework
+   6	Arm	Mali Graphics Processing Unit (GPU)
+   4	Meta Platforms	WhatsApp
+   4	Android	Pixel
+   4	Apple	iOS, iPadOS, and watchOS
+   3	TeleMessage	TM SGNL
+   3	Android	Kernel
+   2	Google	Pixel
+   2	Arm	Mali GPU Kernel Driver
+   2	Android	Android Kernel
+   1	Android	Runtime
+   1	Code Aurora	ACDB Audio Driver
+   1	Android	Android OS
+   1	Qualcomm	Snapdragon Auto, Snapdragon Compute, Snapdragon Connectivity, Snapdragon Consumer IOT, Snapdragon Industrial IOT, Snapdragon Mobile, Snapdragon Voice & Music, Snapdragon Wearables
+   1	MediaTek	Multiple Chipsets
+   1	Arm	Trusted Firmware
+   1	Google	Chrome for Android UI
+   1	SIMalliance	Toolbox Browser
+== network_appliance
+   14	Palo Alto Networks	PAN-OS
+   14	Cisco	IOS and IOS XE Software
+   9	Fortinet	FortiOS
+   7	Fortinet	Multiple Products
+   7	Juniper	Junos OS
+   7	Ivanti	Pulse Connect Secure
+   6	Zyxel	Multiple Firewalls
+   6	Citrix	NetScaler
+   6	Cisco	Catalyst SD-WAN Manager
+   6	Cisco	Adaptive Security Appliance (ASA) and Firepower Threat Defense (FTD)
+   6	Cisco	IOS XR
+   6	Cisco	IOS Software
+   5	SonicWall	SMA1000 Appliances
+   5	Citrix	NetScaler ADC and NetScaler Gateway
+   4	F5	BIG-IP
+   4	Fortinet	FortiWeb
+   4	Cisco	IOS and IOS XE
+   4	Fortinet	FortiOS and FortiProxy
+   4	Cisco	Adaptive Security Appliance (ASA)
+   4	Cisco	IOS software
+   4	Citrix	Application Delivery Controller (ADC), Gateway, and SD-WAN WANOP Appliance
+   3	Cisco	Secure Email Gateway
+   3	Check Point	Multiple Products
+   3	Ivanti	Connect Secure
+   3	Arista	VeloCloud Orchestrator
+   3	SonicWall	SMA100 Appliances
+   3	SonicWall	SonicOS
+   3	Palo Alto Networks	Expedition
+   3	Cisco	IOS Software and Cisco IOS XE Software
+   3	SonicWall	SonicWall Email Security
+   2	F5	BIG-IP APM
+   2	Cisco	Secure Firewall Management Center (FMC)
+   2	Fortinet	FortiSandbox
+   2	Cisco	IOS
+   2	WatchGuard	Firebox
+   2	Cisco	Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense
+   2	Citrix	NetScaler ADC and Gateway
+   2	Ivanti	Connect Secure, Policy Secure, and ZTA Gateways
+   2	Ivanti	Connect Secure and Policy Secure
+   2	F5	BIG-IP Configuration Utility
+   2	Sophos	Firewall
+   2	SonicWall	SMA100
+   2	Citrix	SD-WAN and NetScaler
+   2	Cisco	IOS, XR, and XE Software
+   2	Cisco	IOS XE Software
+   1	Barracuda Networks	Email Security Gateway (ESG)
+   1	Cisco	Secure Firewall Adaptive Security Appliance (ASA) Software and Secure Firewall Threat Defense (FTD) Software
+   1	Fortinet	FortiAnalyzer and FortiManager
+   1	Hewlett Packard Enterprise (HPE)	Juniper Session Smart Conductor and Session Smart Router
+   1	Cisco	Expressway Series
+   1	Barracuda Networks	Multiple Products
+   1	Barracuda Networks	Barracuda Email Security Gateway (ESG)
+   1	SonicWall	SonicOS SSLVPN
+   1	Cisco	Secure Firewall ASA Software and Cisco Secure FTD Software
+   1	Fortinet	FortiMail
+   1	Cisco	Secure Firewall Management Center (FMC) and Security Cloud Control (SCC) Firewall Management
+   1	Cisco	Secure Firewall Adaptive Security Appliance (ASA) and Secure Firewall Threat Defense (FTD)
+   1	Check Point	SmartConsole
+   1	Arista	Extensible Operating System
+   1	Check Point	Security Gateway
+   1	Cisco	Catalyst SD-WAN
+   1	Cisco	SD-WAN
+   1	Cisco	Catalyst SD-WAN Controller and Manager
+   1	Versa	Concerto
+   1	SonicWall	SMA1000 appliance
+   1	Cisco	Multiple Products
+   1	Array Networks	ArrayOS AG
+   1	Juniper	ScreenOS
+   1	Broadcom	Brocade Fabric OS
+   1	Sophos	XG Firewall
+   1	Sophos	CyberoamOS
+   1	Aviatrix	Controllers
+   1	Array Networks	AG/vxAG ArrayOS
+   1	Fortinet	FortiManager
+   1	Ivanti	Virtual Traffic Manager
+   1	Versa	Director
+   1	Cisco	NX-OS
+   1	Check Point	Quantum Security Gateways
+   1	Ivanti	Connect Secure, Policy Secure, and Neurons
+   1	Sophos	Web Appliance
+   1	Cisco	Cisco IOS XE Web UI
+   1	Cisco	IOS XE Web UI
+   1	Cisco	Adaptive Security Appliance and Firepower Threat Defense
+   1	Fortinet	FortiOS and FortiProxy SSL-VPN
+   1	Barracuda Networks	Email Security Gateway (ESG) Appliance
+   1	Cisco	IOS, IOS XR, and IOS XE
+   1	Citrix	Application Delivery Controller (ADC) and Gateway
+   1	Fortinet	FortiOS and FortiADC
+   1	WatchGuard	Firebox and XTM
+   1	SonicWall	Secure Remote Access (SRA)
+   1	WatchGuard	Firebox and XTM Appliances
+   1	Sophos	SG UTM
+   1	VMware	SD-WAN Edge
+   1	Pulse Secure	Pulse Connect Secure
+   1	Cisco	Catalyst 4500 Series Switches and Cisco Catalyst 4500-X Series Switches
+   1	Cisco	Catalyst 6800 Series Switches
+   1	Aviatrix	Aviatrix Controller
+   1	F5	BIG-IP Traffic Management Microkernel
+   1	FatPipe	WARP, IPVPN, and MPVPN software
+   1	Citrix	Workspace Application and Receiver for Windows
+   1	F5	BIG-IP and BIG-IQ Centralized Management
+   1	Ivanti	Pulse Connect Secure and Pulse Policy Secure
+   1	SonicWall	SSLVPN SMA100
+   1	Sophos	SFOS
+   1	Zyxel	Multiple Products
+== ad_identity
+   3	Microsoft	Active Directory
+   1	Ping Identity	PingAM
+   1	Microsoft	Active Directory Federation Services
+   1	VMware	Workspace ONE Access and Identity Manager
+   1	Microsoft	Kerberos Key Distribution Center (KDC)
+   1	ForgeRock	Access Management (AM)
+   1	Micro Focus	Micro Focus Access Manager
+   1	Microsoft	Netlogon
+== apple_multi_os
+   57	Apple	Multiple Products
+   11	Apple	iOS, iPadOS, and macOS
+   4	Apple	iOS and macOS
+   1	Apple	iOS, macOS, watchOS
+== client_app
+   41	Google	Chromium V8
+   36	Microsoft	Internet Explorer
+   33	Adobe	Flash Player
+   30	Microsoft	Office
+   13	Adobe	Acrobat and Reader
+   8	Google	Chromium
+   8	Adobe	Reader and Acrobat
+   6	Mozilla	Firefox and Thunderbird
+   5	Microsoft	Defender
+   5	Mozilla	Firefox
+   4	RARLAB	WinRAR
+   4	Microsoft	Word
+   3	Microsoft	Silverlight
+   3	Microsoft	Excel
+   2	Google	Chromium Mojo
+   2	Google	Chromium Skia
+   2	Fortra	Cobalt Strike
+   2	Cisco	AnyConnect Secure
+   2	Google	Chromium Intents
+   2	Microsoft	PowerPoint
+   2	Adobe	Flash Player and AIR
+   2	Microsoft	Edge and Internet Explorer
+   2	Microsoft	Edge
+   2	Google	Chromium Blink
+   2	Microsoft	MSHTML
+   1	Daemon	Daemon Tools Lite
+   1	Microsoft	Visual Basic for Applications (VBA)
+   1	Adobe	Acrobat
+   1	Notepad++	Notepad++
+   1	Mozilla	Multiple Products
+   1	Microsoft	Office Outlook
+   1	7-Zip	7-Zip
+   1	Microsoft	Publisher
+   1	Kingsoft	WPS Office
+   1	Microsoft	Project
+   1	Google	Chromium WebRTC
+   1	Microsoft	WordPad
+   1	Google	Chromium libvpx
+   1	Google	Chromium WebP
+   1	Microsoft	Outlook
+   1	Mozilla	Firefox, Firefox ESR, and Thunderbird
+   1	Google	Chromium Network Service
+   1	Google	Chromium GPU
+   1	RARLAB	UnRAR
+   1	Google	Chromium PopupBlocker
+   1	Adobe	Acrobat and Reader, Flash Player
+   1	Microsoft	Internet Explorer and Edge
+   1	Google	Chrome Blink
+   1	Google	Chrome WebAudio
+   1	Microsoft	Internet Explorer Scripting Engine
+   1	Microsoft	Malware Protection Engine
+   1	Adobe	Reader
+   1	Google	Chromium Animation
+   1	Google	Chrome Media
+   1	Google	Chrome FreeType
+   1	Google	Chrome
+   1	Google	Chromium Indexed DB API
+   1	Google	Chromium Portals
+   1	Google	Chromium WebGL
+   1	Microsoft	Office and WordPad
+   1	TeamViewer	Desktop
+== java_libs
+   7	Oracle	Java SE
+   6	Apache	Struts
+   4	Microsoft	.NET Framework
+   4	Oracle	Java Runtime Environment (JRE)
+   3	Rails	Ruby on Rails
+   3	ImageMagick	ImageMagick
+   2	Apache	Log4j2
+   2	Telerik	User Interface (UI) for ASP.NET AJAX
+   2	PEAR	Archive_Tar
+   2	Microsoft	XML Core Services
+   2	Apache	Struts 1
+   1	Vercel	Next.js
+   1	ADOdb	ADOdb
+   1	Vite	Vite
+   1	Idunno	AntiCsrf
+   1	Apache	Axis
+   1	Google	Brotli
+   1	Kludex	Starlette
+   1	Ajax.NET Professional	Ajax.NET Professional
+   1	TanStack	TanStack
+   1	Google	Dawn
+   1	Laravel	Livewire
+   1	Google	Skia
+   1	React Native Community	CLI
+   1	Vite	Vitejs
+   1	Prettier	eslint-config-prettier
+   1	Meta	React Server Components
+   1	PHP	PHPMailer
+   1	Erlang	Erlang/OTP
+   1	FreeType	FreeType
+   1	Yiiframework	Yii
+   1	JQuery	JQuery
+   1	OSGeo	JAI-EXT
+   1	Laravel	Laravel Framework
+   1	Spreadsheet::ParseExcel	Spreadsheet::ParseExcel
+   1	IETF	Service Location Protocol (SLP)
+   1	IETF	HTTP/2
+   1	Red Hat	JBoss RichFaces Framework
+   1	Laravel	Ignition
+   1	Microsoft	.NET Core and Visual Studio
+   1	Oracle	Java SE and JRockit
+   1	XStream	XStream
+   1	ZK Framework	AuUploader
+   1	VMware Tanzu	Spring Cloud
+   1	WebRTC	WebRTC
+   1	Artifex	Ghostscript
+   1	WebKitGTK	WebKitGTK
+   1	VMware	Spring Cloud Gateway
+   1	OpenSSL	OpenSSL
+   1	VMware	Spring Framework
+   1	VMware Tanzu	Spring Cloud Configuration (Config) Server
+   1	VMware Tanzu	Spring Data Commons
+   1	Adobe	BlazeDS
+   1	Treck TCP/IP stack	IPv6
+   1	ChakraCore	ChakraCore scripting engine
+   1	Oracle	Java SE JDK and JRE
+   1	PHPUnit	PHPUnit
+   1	Apache	Struts 2
+   1	Npm package	System Information Library for Node.JS
+   1	Primetek	Primefaces Application
+   1	Embedthis	GoAhead
+   1	Red Hat	JBoss Seam 2
+   1	Perl	Exiftool
+   1	Apache	Shiro
+   1	Microsoft	MSCOMCTL.OCX
+   1	Microsoft	.NET Framework, SharePoint, Visual Studio
+   1	Progress	Telerik UI for ASP.NET AJAX
+   1	Progress	ASP.NET AJAX and Sitefinity
+   1	ThinkPHP	noneCms
+   1	ThinkPHP	ThinkPHP
+== database
+   2	Microsoft	SQL Server
+   2	MinIO	MinIO
+   2	Elastic	Elasticsearch
+   2	Apache	Solr
+   1	Claris	FileMaker Server
+   1	MongoDB	MongoDB and MongoDB Server
+   1	Apache	HugeGraph-Server
+   1	Apache	Flink
+   1	Apache	Spark
+   1	Apache	CouchDB
+   1	IBM	InfoSphere BigInsights
+   1	Redis	Debian-specific Redis Servers
+   1	Apache	Kylin
+== container_devops
+   5	JetBrains	TeamCity
+   4	JFrog	Artifactory
+   3	SaltStack	Salt
+   2	GitLab	Community Edition and Enterprise Edition
+   2	GitLab	Community and Enterprise Editions
+   1	Argo Project	Argo CD
+   1	Perforce	Puppet Enterprise
+   1	Gitea	Gitea
+   1	Nx	Nx Console
+   1	Aquasecurity	Trivy
+   1	GitLab	GitLab
+   1	Gogs	Gogs
+   1	Jenkins	Jenkins
+   1	Git	Git
+   1	reviewdog	action-setup GitHub Action
+   1	tj-actions	changed-files GitHub Action
+   1	Jenkins	Jenkins Command Line Interface (CLI)
+   1	GitLab	GitLab CE/EE
+   1	Jenkins	Jenkins User Interface (UI)
+   1	Atlassian	Bitbucket Server and Data Center
+   1	Jenkins	Script Security Plugin
+   1	Jenkins	Matrix Project Plugin
+   1	Jenkins	Jenkins Stapler Web Framework
+   1	Sonatype	Nexus Repository Manager
+   1	Docker	Desktop Community Edition
+   1	Sonatype	Nexus Repository
+== os
+   177	Microsoft	Windows
+   33	Linux	Kernel
+   25	Microsoft	Win32k
+   6	Apple	macOS
+   2	Red Hat	Polkit
+   2	Microsoft	SMBv1 server
+   2	Microsoft	DirectX Graphics Kernel (DXGKRNL)
+   2	Microsoft	Graphics Device Interface (GDI)
+   2	Microsoft	SMBv1
+   2	Apple	OS X
+   2	Microsoft	Enhanced Cryptographic Provider
+   1	Red Hat	Libuser
+   1	Red Hat	Automatic Bug Reporting Tool
+   1	Microsoft	Windows Ancillary Function Driver for WinSock
+   1	Microsoft	DirectX
+   1	Microsoft	Microsoft
+   1	Microsoft	DWM Core Library
+   1	Microsoft	SmartScreen Prompt
+   1	Microsoft	Streaming Service
+   1	Microsoft	Windows CNG Key Isolation Service
+   1	Microsoft	Streaming Service Proxy
+   1	Microsoft	Windows COM+ Event System Service
+   1	Oracle	Solaris
+   1	Microsoft	Input Method Editor (IME) Japanese
+   1	Microsoft	Update Notification Manager
+   1	Microsoft	HTTP Protocol Stack
+   1	Microsoft	Client-Server Run-time Subsystem (CSRSS)
+   1	Microsoft	Ancillary Function Driver (afd.sys)
+   1	Microsoft	Task Scheduler
+   1	Microsoft	ATM Font Driver
+   1	Microsoft	Graphics Component
+   1	Microsoft	SMBv3
+   1	Microsoft	HTTP.sys
+   1	Microsoft	WinVerifyTrust function
+   1	Microsoft	Remote Desktop Services
+   1	Oracle	Solaris and Zettabyte File System (ZFS)
+== hypervisor
+   9	VMware	vCenter Server
+   3	VMware	ESXi
+   3	VMware	Multiple Products
+   2	Broadcom	VMware vCenter Server
+   2	Broadcom	VMware vCenter
+   2	Cisco	HyperFlex HX
+   1	Vates	Xen Orchestra
+   1	Broadcom	VMware ESX
+   1	Broadcom	VMware Aria Operations
+   1	Dell	RecoverPoint for Virtual Machines (RP4VMs)
+   1	Broadcom	VMware Aria Operations and VMware Tools
+   1	VMware	ESXi, Workstation, and Fusion
+   1	VMware	ESXi and Workstation
+   1	VMware	Tools
+   1	VMware	Aria Operations for Networks
+   1	VMware	vCenter Server and Cloud Foundation
+   1	Oracle	VirtualBox
+   1	VMware	vRealize Operations Manager API
+   1	Microsoft	Hyper-V RemoteFX
+   1	SolarWinds	Virtualization Manager
+   1	VMware	VMware ESXi and Horizon DaaS
+== ai_ml_stack
+   5	Langflow	Langflow
+   4	BerriAI	LiteLLM
+   1	F5	AI Guardrails and Red Team
+   1	Project MONAI	MONAI Label
+   1	GPUStack	GPUStack
+   1	Kestra	Kestra OSS
+   1	MLflow	MLflow
+   1	Ray-Project	Ray
+   1	IBM	Langflow
+   1	Marimo	Marimo
+   1	n8n	n8n
+== ot_ics
+   3	Danfoss	AK-SM 800A Series
+   3	Dassault Systèmes	DELMIA Apriso
+   2	OpenPLC	ScadaBR
+   1	Siemens	Software Center
+   1	KNX Association	KNX Protocol Connection Authorization Option 1
+   1	Lantronix	EDS5000
+   1	Rockwell	Multiple Products
+   1	Sierra Wireless	AirLink ALEOS
+   1	Smartbedded	Meteobridge
+   1	Nice	Linear eMerge E3-Series
+   1	Sunhillo	SureLine
+   1	Unitronics	Vision PLC and HMI
+   1	SolarView	Compact
+   1	Delta Electronics	DOPSoft 2
+   1	Schneider Electric	U.motion Builder
+   1	Trihedral	VTScada (formerly VTS)
+   1	InduSoft	Web Studio
+   1	Siemens	SIMATIC CP
+== firmware_iot
+   5	MikroTik	RouterOS
+   5	Cisco	Small Business RV160, RV260, RV340, and RV345 Series Routers
+   4	GIGABYTE	Multiple Products
+   4	QNAP	Photo Station
+   4	QNAP	Network Attached Storage (NAS)
+   3	Ubiquiti	UniFi OS
+   3	D-Link	Multiple Routers
+   2	TP-Link	Multiple Routers
+   2	D-Link	DCS-2530L and DCS-2670L Devices
+   2	D-Link	DIR-859 Router
+   2	GeoVision	Multiple Devices
+   2	Zyxel	DSL CPE Devices
+   2	PTZOptics	PT30X-SDI/NDI Cameras
+   2	DrayTek	Multiple Vigor Routers
+   2	DrayTek	VigorConnect
+   2	Dahua	IP Camera Firmware
+   2	D-Link	Multiple NAS Devices
+   2	Zyxel	Multiple Network-Attached Storage (NAS) Devices
+   2	NETGEAR	Multiple Devices
+   2	Dasan	Gigabit Passive Optical Network (GPON) Routers
+   1	Synology	DiskStation Manager (DSM)
+   1	Zyxel	GS1900 Series Switches
+   1	DD-WRT	DD-WRT
+   1	D-Link	DIR-823X
+   1	Hikvision	Multiple Products
+   1	Digiever	DS-2105 Pro
+   1	ASUS	Live Update
+   1	D-Link	Routers
+   1	IGEL	IGEL OS
+   1	TP-Link	TL-WR841N
+   1	TP-Link	TL-WA855RE
+   1	D-Link	DNR-322L
+   1	AMI	MegaRAC SPx
+   1	ASUS	Routers
+   1	ASUS	RT-AX55 Routers
+   1	DrayTek	Vigor Routers
+   1	Edimax	IC-7100 IP Camera
+   1	Cisco	Small Business RV Series Routers
+   1	Audinate	Dante Discovery
+   1	Reolink	RLC-410W IP Camera
+   1	Reolink	Multiple IP Cameras
+   1	NUUO	NVRmini2 Devices
+   1	NUUO	NVRmini Devices
+   1	D-Link	DIR-820 Router
+   1	D-Link	DIR-605 Router
+   1	D-Link	DIR-600 Router
+   1	D-Link	DSL-2750B Devices
+   1	FXC	AE1021, AE1021PE
+   1	QNAP	VioStor NVR
+   1	Realtek	SDK
+   1	Zyxel	EMG2926 Routers
+   1	Zyxel	P660HN-T1A Routers
+   1	D-Link	DWL-2600AP Access Point
+   1	Ruckus Wireless	Multiple Products
+   1	TP-Link	Archer AX21
+   1	Intel	Ethernet Diagnostics Driver for Windows
+   1	TerraMaster	TerraMaster OS
+   1	D-Link	DIR-820L
+   1	D-Link	DIR-300 Router
+   1	QNAP	QTS
+   1	Cisco	RV Series Routers
+   1	Crestron	Multiple Products
+   1	D-Link	DNS-320 Storage Device
+   1	Ubiquiti	AirOS
+   1	Alcatel	OmniPCX Enterprise
+   1	QNAP	QNAP Network-Attached Storage (NAS)
+   1	Dell	dbutil Driver
+   1	D-Link	DIR-610 Devices
+   1	QNAP Systems	Helpdesk
+   1	LG	N1A1 NAS
+   1	Cisco	VPN Routers
+   1	NETGEAR	DGN2200 Devices
+   1	NETGEAR	Wireless Access Point (WAP) Devices
+   1	D-Link	DCS-930L Devices
+   1	NETGEAR	WNR2000v5 Router
+   1	TP-Link	Multiple Archer Devices
+   1	D-Link and TRENDnet	Multiple Devices
+   1	D-Link	DSL-2760U
+   1	NETGEAR	Wireless Router DGN2200
+   1	NETGEAR	Multiple Routers
+   1	Cisco	Small Business RV320 and RV325 Dual Gigabit WAN VPN Routers
+   1	D-Link	DIR-645 Router
+   1	Grandstream	UCM6200
+   1	Intel	Active Management Technology (AMT), Small Business Technology (SBT), and Standard Manageability
+   1	Hikvision	Security cameras web server
+   1	Realtek	Jungle Software Development Kit (SDK)
+   1	Amcrest	Cameras and Network Video Recorder (NVR)
+   1	Arcadyan	Buffalo Firmware
+   1	Cisco	Cisco IP Phones
+   1	Cisco	Small Business RV320 and RV325 Routers
+   1	D-Link	DIR-825 R1 Devices
+   1	D-Link	DNS-320 Device
+   1	NETGEAR	JGS516PE Devices
+   1	Netis	WF2419 Devices
+   1	Realtek	AP-Router SDK
+   1	Sumavision	Enhanced Multimedia Router (EMR)
+   1	Tenda	AC11 Router
+   1	Tenda	AC1900 Router AC15 Model
+   1	Tenda	AC7, AC9, and AC10 Routers
+   1	TVT	NVMS-1000

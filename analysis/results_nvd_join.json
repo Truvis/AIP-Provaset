@@ -1,0 +1,242 @@
+{
+ "generated_utc": "2026-12-24T18:21:00Z",
+ "windows": "2026-09-01 .. 2026-11-30 by NVD published date",
+ "counts": {
+  "non_rejected": 49190,
+  "joined": 49189,
+  "no_cna_cpeApplicability": 32283,
+  "neither_nvd_conf_nor_cna_range": 10398,
+  "cna_any_cpe": 21550,
+  "cpe_from_nvd_or_cna": 28342,
+  "cna_range_only": 24910,
+  "nvd_conf": 13881,
+  "no_cna_cpeApplicability_and_nvd_conf": 7736,
+  "nvd_conf_and_cna_range": 11223,
+  "cna_cpeApplicability": 16906,
+  "nvd_conf_only": 2658,
+  "rejected": 1115,
+  "cna_cpeApplicability_and_nvd_conf": 6145,
+  "not_in_cve_list_flags": 1
+ },
+ "pct_of_joined": {
+  "non_rejected": 100.0,
+  "joined": 100.0,
+  "no_cna_cpeApplicability": 65.63,
+  "neither_nvd_conf_nor_cna_range": 21.14,
+  "cna_any_cpe": 43.81,
+  "cpe_from_nvd_or_cna": 57.62,
+  "cna_range_only": 50.64,
+  "nvd_conf": 28.22,
+  "no_cna_cpeApplicability_and_nvd_conf": 15.73,
+  "nvd_conf_and_cna_range": 22.82,
+  "cna_cpeApplicability": 34.37,
+  "nvd_conf_only": 5.4,
+  "rejected": 2.27,
+  "cna_cpeApplicability_and_nvd_conf": 12.49,
+  "not_in_cve_list_flags": 0.0
+ },
+ "p_nvd_conf_given_cna_cpeApplicability": 36.35,
+ "p_nvd_conf_given_no_cna_cpeApplicability": 23.96,
+ "top25_sources": [
+  {
+   "source": "VulnCheck",
+   "records": 6905,
+   "analyzed_or_modified_pct": 13.7,
+   "deferred_pct": 70.3,
+   "awaiting_or_received_or_undergoing_pct": 16.0,
+   "nvd_configurations_pct": 13.7
+  },
+  {
+   "source": "kernel.org",
+   "records": 4996,
+   "analyzed_or_modified_pct": 2.3,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 97.7,
+   "nvd_configurations_pct": 2.5
+  },
+  {
+   "source": "GitHub, Inc.",
+   "records": 4078,
+   "analyzed_or_modified_pct": 18.4,
+   "deferred_pct": 55.3,
+   "awaiting_or_received_or_undergoing_pct": 26.3,
+   "nvd_configurations_pct": 18.4
+  },
+  {
+   "source": "Microsoft Corporation",
+   "records": 3590,
+   "analyzed_or_modified_pct": 98.0,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 2.0,
+   "nvd_configurations_pct": 98.1
+  },
+  {
+   "source": "VulDB",
+   "records": 2479,
+   "analyzed_or_modified_pct": 0.9,
+   "deferred_pct": 98.1,
+   "awaiting_or_received_or_undergoing_pct": 1.0,
+   "nvd_configurations_pct": 0.9
+  },
+  {
+   "source": "Oracle",
+   "records": 2290,
+   "analyzed_or_modified_pct": 62.2,
+   "deferred_pct": 11.0,
+   "awaiting_or_received_or_undergoing_pct": 26.8,
+   "nvd_configurations_pct": 62.5
+  },
+  {
+   "source": "Patchstack",
+   "records": 2268,
+   "analyzed_or_modified_pct": 0.0,
+   "deferred_pct": 100.0,
+   "awaiting_or_received_or_undergoing_pct": 0.0,
+   "nvd_configurations_pct": 0.0
+  },
+  {
+   "source": "Chrome",
+   "records": 1705,
+   "analyzed_or_modified_pct": 99.9,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 0.1,
+   "nvd_configurations_pct": 99.9
+  },
+  {
+   "source": "Wordfence",
+   "records": 1642,
+   "analyzed_or_modified_pct": 0.1,
+   "deferred_pct": 99.9,
+   "awaiting_or_received_or_undergoing_pct": 0.0,
+   "nvd_configurations_pct": 0.1
+  },
+  {
+   "source": "WPScan",
+   "records": 1528,
+   "analyzed_or_modified_pct": 0.0,
+   "deferred_pct": 99.9,
+   "awaiting_or_received_or_undergoing_pct": 0.1,
+   "nvd_configurations_pct": 0.0
+  },
+  {
+   "source": "IBM Corporation",
+   "records": 1052,
+   "analyzed_or_modified_pct": 73.0,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 27.0,
+   "nvd_configurations_pct": 73.8
+  },
+  {
+   "source": "MITRE",
+   "records": 986,
+   "analyzed_or_modified_pct": 11.5,
+   "deferred_pct": 65.1,
+   "awaiting_or_received_or_undergoing_pct": 23.4,
+   "nvd_configurations_pct": 11.7
+  },
+  {
+   "source": "Apache Software Foundation",
+   "records": 906,
+   "analyzed_or_modified_pct": 24.5,
+   "deferred_pct": 42.2,
+   "awaiting_or_received_or_undergoing_pct": 33.3,
+   "nvd_configurations_pct": 24.5
+  },
+  {
+   "source": "Red Hat, Inc.",
+   "records": 746,
+   "analyzed_or_modified_pct": 6.4,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 93.6,
+   "nvd_configurations_pct": 6.4
+  },
+  {
+   "source": "Mozilla Corporation",
+   "records": 690,
+   "analyzed_or_modified_pct": 27.8,
+   "deferred_pct": 69.9,
+   "awaiting_or_received_or_undergoing_pct": 2.3,
+   "nvd_configurations_pct": 27.8
+  },
+  {
+   "source": "Apple Inc.",
+   "records": 648,
+   "analyzed_or_modified_pct": 99.7,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 0.3,
+   "nvd_configurations_pct": 100.0
+  },
+  {
+   "source": "Adobe Systems Incorporated",
+   "records": 641,
+   "analyzed_or_modified_pct": 88.3,
+   "deferred_pct": 0.2,
+   "awaiting_or_received_or_undergoing_pct": 11.5,
+   "nvd_configurations_pct": 88.5
+  },
+  {
+   "source": "Dell",
+   "records": 587,
+   "analyzed_or_modified_pct": 71.0,
+   "deferred_pct": 3.6,
+   "awaiting_or_received_or_undergoing_pct": 25.4,
+   "nvd_configurations_pct": 71.0
+  },
+  {
+   "source": "Hewlett Packard Enterprise (HPE)",
+   "records": 404,
+   "analyzed_or_modified_pct": 36.4,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 63.6,
+   "nvd_configurations_pct": 36.4
+  },
+  {
+   "source": "JetBrains s.r.o.",
+   "records": 401,
+   "analyzed_or_modified_pct": 54.6,
+   "deferred_pct": 7.7,
+   "awaiting_or_received_or_undergoing_pct": 37.7,
+   "nvd_configurations_pct": 54.6
+  },
+  {
+   "source": "Cisco Systems, Inc.",
+   "records": 383,
+   "analyzed_or_modified_pct": 35.2,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 64.8,
+   "nvd_configurations_pct": 35.2
+  },
+  {
+   "source": "Google Devices",
+   "records": 311,
+   "analyzed_or_modified_pct": 30.9,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 69.1,
+   "nvd_configurations_pct": 30.9
+  },
+  {
+   "source": "GitLab Inc.",
+   "records": 262,
+   "analyzed_or_modified_pct": 50.8,
+   "deferred_pct": 23.3,
+   "awaiting_or_received_or_undergoing_pct": 26.0,
+   "nvd_configurations_pct": 50.8
+  },
+  {
+   "source": "Drupal.org",
+   "records": 256,
+   "analyzed_or_modified_pct": 8.6,
+   "deferred_pct": 0.4,
+   "awaiting_or_received_or_undergoing_pct": 91.0,
+   "nvd_configurations_pct": 8.6
+  },
+  {
+   "source": "Android (associated with Google Inc. or Open Handset Alliance)",
+   "records": 256,
+   "analyzed_or_modified_pct": 100.0,
+   "deferred_pct": 0.0,
+   "awaiting_or_received_or_undergoing_pct": 0.0,
+   "nvd_configurations_pct": 100.0
+  }
+ ]
+}

@@ -1,0 +1,362 @@
+[
+ {
+  "cve": "CVE-2018-25219",
+  "cna": "VulnCheck",
+  "description": "PassFab Excel Password Recovery 8.3.1 contains a structured exception handling buffer overflow vulnerability that allows local attackers to execute arbitrary code by supplying a malicious payload in the registration code field. Attackers can craft a buffer overflow payload with a pop-pop-ret gadget and shellcode that triggers code execution when pasted into the Licensed E-mail and Registration Code field during the registration process.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2020-37184",
+  "cna": "VulnCheck",
+  "description": "Allok Video Converter 4.6.1217 contains a stack overflow vulnerability in the License Name input field that allows attackers to execute arbitrary code. Attackers can craft a specially designed payload to overwrite SEH handlers and execute system commands by injecting malicious bytecode into the input field.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2025-15459",
+  "cna": "VulDB",
+  "description": "A security vulnerability has been detected in UTT \u8fdb\u53d6 520W 1.7.7-180627. Affected by this issue is the function strcpy of the file /goform/formUser. Such manipulation of the argument passwd1 leads to buffer overflow. The attack may be launched remotely. The exploit has been disclosed publicly and may be used. The vendor was contacted early about this disclosure but did not respond in any way.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2025-2274",
+  "cna": "forcepoint",
+  "description": "Improper Neutralization of Input During Web Page Generation in Forcepoint Web Security (On-Prem) on Windows allows Stored XSS.This issue affects Web Security through 8.5.6.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2025-54324",
+  "cna": "mitre",
+  "description": "An issue was discovered in NAS in Samsung Mobile Processor, Wearable Processor, and Modem Exynos 980, 990, 850, 1080, 2100, 1280, 2200, 1330, 1380, 1480, 2400, 1580, 2500, 9110, W920, W930, W1000, Modem 5123, Modem 5300, and Modem 5400. Incorrect Handling of a DL NAS Transport packet leads to a Denial of Service.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2025-7958",
+  "cna": "trellix",
+  "description": "A Code Injection vulnerability existed in Trellix Network Security CM and NX. A locally authenticated admin user can execute arbitrary code using the web interface and Alert artifact details.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-101000",
+  "cna": "VulDB",
+  "description": "A vulnerability was determined in Netcore NBR100V2 1.3.240614.030928. This affects the function uci.apply of the file /usr/share/rpcd/acl.d/unauthenticated.json of the component ACL Handler. This manipulation of the argument section causes missing authorization. It is possible to initiate the attack remotely. The exploit has been publicly disclosed and may be utilized. The vendor was contacted early about this disclosure but did not respond in any way.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-101715",
+  "cna": "oracle",
+  "description": "Vulnerability in the Oracle Agile PLM product of Oracle Supply Chain (component: Application Server).   The supported version that is affected is 9.3.6. Difficult to exploit vulnerability allows unauthenticated attacker with network access via HTTP to compromise Oracle Agile PLM.  Successful attacks of this vulnerability can result in  unauthorized access to critical data or complete access to all Oracle Agile PLM accessible data as well as  unauthorized update, insert or delete access to some of Oracle Agile PLM accessible data. CVSS 3.1 Base Score 6.5 (Confidentiality and Integrity impacts).  CVSS Vector: (CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N).",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-103540",
+  "cna": "VulDB",
+  "description": "A security vulnerability has been detected in formtools.org Form Tools up to 3.1.1. This vulnerability affects the function Clients::updateClientSettingsTab of the file global/code/Clients.class.php of the component Client Settings. The manipulation of the argument page_titles leads to improper neutralization of special elements used in a template engine. It is possible to initiate the attack remotely. The exploit has been disclosed publicly and may be used. The project was informed of the problem early through an issue report but has not responded yet.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-106096",
+  "cna": "redhat",
+  "description": "A flaw was found in CRI-O. When the optional Linux LinkLogs feature is enabled, the host pod log directory is bind-mounted into a pod emptyDir and is intended to be read-only, but Linux ignores MS_RDONLY on the initial bind and the CRI mount stays writable. A non-privileged UID 0 container can place a symlink at a future kubelet log path so that privileged conmon later appends attacker-controlled log data to an existing host file. This is an append-only host integrity issue, not universal remote code execution; LinkLogs is not enabled by default.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-110862",
+  "cna": "VulnCheck",
+  "description": "Better Auth from 1.4.0-beta.18 before 1.7.7 contains an authentication bypass vulnerability that allows unauthenticated attackers to sign in as other users by reusing OAuth state values as Magic Link tokens. Attackers can start an OAuth sign-in with a victim's email and submit the returned state to Magic Link verification, gaining sessions or creating falsely email-verified accounts.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-120060",
+  "cna": "PostgreSQL",
+  "description": "psqlODBC trusts counts and lengths in server data in three places. SQLBulkOperations uses a server-supplied row count in a size subtraction that can underflow. SQLStatistics iterates index keys using a server-supplied key count without bounding it to the fixed storage. Bytea octal decoding reads up to two bytes past the end of a truncated escape sequence. A server not trusted under current SSL settings can crash the client or make it read out of bounds. Versions before psqlODBC 18.00.0006 are affected.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-12114",
+  "cna": "Wordfence",
+  "description": "The Team Members \u2013 Multi Language Supported Team Plugin plugin for WordPress is vulnerable to Stored Cross-Site Scripting via admin settings in all versions up to, and including, 8.7 due to insufficient input sanitization and output escaping. This makes it possible for authenticated attackers, with administrator-level permissions and above, to inject arbitrary web scripts in pages that will execute whenever a user accesses an injected page. This only affects multi-site installations and installations where unfiltered_html has been disabled.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-125519",
+  "cna": "microsoft",
+  "description": "Release of invalid pointer or reference in Windows Fast FAT Driver allows an authorized attacker to execute code locally.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-125646",
+  "cna": "ProgressSoftware",
+  "description": "Missing critical step in authentication vulnerability in Progress MOVEit Transfer.\n\nThis issue affects MOVEit Transfer: before 2025.1.8 and from 2026.0.0 before 2026.0.6.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-128160",
+  "cna": "microsoft",
+  "description": "Incorrect authorization in Windows Remote Assistance allows an authorized attacker to bypass a security feature over a network.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-130127",
+  "cna": "microsoft",
+  "description": "Untrusted pointer dereference in Microsoft Office Word allows an unauthorized attacker to execute code over a network.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-132943",
+  "cna": "JetBrains",
+  "description": "In JetBrains TeamCity before 2026.2, 2026.1.4, 2025.11.8 reflected XSS on the Build Log page was possible",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-13326",
+  "cna": "Qt",
+  "description": "An out-of-bounds read in Qt NFC's language code length parsing allows a physically proximate attacker to cause a denial of service or limited memory disclosure via a crafted NFC tag.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-135608",
+  "cna": "mozilla",
+  "description": "Frame poisoning in the Layout component. This vulnerability was fixed in Firefox 161, Firefox ESR 153.8, Thunderbird 161, and Thunderbird 153.8.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-138026",
+  "cna": "VulnCheck",
+  "description": "Crypto APIs MCP server packages (@cryptoapis-io/mcp-*) before 0.4.0, mcp-blockchain-events, mcp-blockchain-fees, mcp-broadcast and mcp-prepare-transactions before 0.5.0, and mcp-aml before 0.2.0 contain a missing authentication vulnerability that allows unauthenticated network attackers to invoke tools using the operator's API key. When started with Streamable HTTP transport and --api-key, the server binds 0.0.0.0 and exposes /mcp, letting attackers consume paid credits, read account data, redirect event subscriptions, and delete HD wallet xPubs.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-138385",
+  "cna": "VulDB",
+  "description": "A vulnerability was identified in matt1398 claude-devtools up to 0.5.0. The affected element is an unknown function of the file src/main/http/validation.ts of the component Fastify HTTP API. The manipulation of the argument projectPath leads to missing authentication. Local access is required to approach this attack. The exploit is publicly available and might be used. The project was informed of the problem early through an issue report but has not responded yet.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-142284",
+  "cna": "VulnCheck",
+  "description": "WriteFreely through 0.17.3 contains a cross-site request forgery vulnerability in the newPost and existingPost handlers that allows attackers to publish or edit posts as a logged-in user. Attackers can lure users to a malicious page submitting form-encoded requests to /api/posts, where the SameSite=None session cookie authenticates them, to publish or overwrite blog posts.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-143394",
+  "cna": "Linux",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nxfrm: zero-initialise km_event in the replay-notify path\n\nxfrm_replay_notify(), xfrm_replay_notify_bmp() and\nxfrm_replay_notify_esn() declare a struct km_event on the stack and\ninitialise only its .event and .data.aevent fields, leaving .seq and\n.portid uninitialised. build_aevent() then builds the XFRM_MSG_NEWAE\nmessage with those fields:\n\n  nlmsg_put(skb, c->portid, c->seq, ...)\n\nso the netlink header of a replay event carries uninitialised stack\nvalues rather than defined ones. This was confirmed at runtime rather\nthan by inspection alone: the .seq and .portid carried in that header\nhold values that nothing in the replay path assigns.\n\nThe request-driven paths set these header fields from the requester\n(xfrm_get_ae() / xfrm_new_ae()); only the kernel-originated replay path\nleaves them unset. Zero-initialise the event so the header fields are 0,\nthe correct value for a kernel-originated notification.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-14538",
+  "cna": "Google",
+  "description": "An improper authorization and security-boundary bypass vulnerability in the bigquery-execute-sql tool component of Google mcp-toolbox versions 0.16.1 through 1.4.0 allows an authenticated attacker to bypass allowedDatasets validation checks. The toolbox relies on the BigQuery dry-run API to enforce dataset restrictions, but due to a fail-open logic flaw, it bypasses validation when the API returns an empty array for specialized constructs. This allows the attacker to extract structural DDL schemas for explicitly excluded datasets via INFORMATION_SCHEMA, and access downstream federated row data via EXTERNAL_QUERY connections.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-150888",
+  "cna": "Patchstack",
+  "description": "Improper Neutralization of Script-Related HTML Tags in a Web Page (Basic XSS) vulnerability in ACF Extended ACF Extended acf-extended allows Code Injection.This issue affects ACF Extended: from n/a before 0.9.3.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-15104",
+  "cna": "Wordfence",
+  "description": "The BetterDocs \u2013 AI Documentation, Knowledge Base, Docs, Wikis, FAQ with Chatbot plugin for WordPress is vulnerable to generic SQL Injection via the 'lang' parameter in all versions up to, and including, 4.6.0 due to insufficient escaping on the user supplied parameter and lack of sufficient preparation on the existing SQL query. This makes it possible for authenticated attackers, with custom-level access and above, to append additional SQL queries into already existing queries that can be used to extract sensitive information from the database. Exploitation requires a supported multilingual plugin (WPML, Polylang, qTranslate, Weglot, or TranslatePress) to be active on the site, as the vulnerable code path is gated by Helper::is_multilingual_active().",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-16669",
+  "cna": "zephyr",
+  "description": "MCUboot's Espressif port omits zeroization of two sensitive stack buffers in boot/espressif/hal/src/flash_encrypt.c. In check_and_generate_encryption_keys(), the freshly generated XTS-AES flash-encryption key is held in the stack array keys[BLOCKS_NEEDED][32] (flash_encrypt.c:216), written to eFuse via esp_efuse_write_keys(), and the function returns (flash_encrypt.c:243) without scrubbing it. In esp_flash_encrypt_region(), the plaintext flash sector buffer buf (flash_encrypt.c:454) retains the last sector's cleartext at both the success and flash_failed returns. Neither path performs a memset/bzero/mbedtls_platform_zeroize, even though the same port already does bzero for key digests in boot/espressif/hal/src/secure_boot.c.\n\nThe affected code runs only on the Espressif port with CONFIG_SECURE_FLASH_ENC_ENABLED, and only during the one-time first-boot provisioning pass when flash encryption is not yet enabled (boot/espressif/main.c); on subsequent boots the buffers are never created. Recovering the residue requires an out-of-band stack/RAM-disclosure primitive \u2014 JTAG/debug halt, UART ROM download, a core/crash dump, or a warm-boot RAM scrape \u2014 captured during that single provisioning boot. Under the recommended CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE plus secure boot, those channels are fused off and no exposure exists.\n\nThe practical impact is a low-severity, defense-in-depth hardening gap: a flash-encryption key (and last plaintext sector) may linger in bootloader stack",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-17680",
+  "cna": "Chrome",
+  "description": "Heap buffer overflow in Color in Google Chrome on ChromeOS prior to 151.0.7922.72 allowed a remote attacker who had compromised the renderer process to potentially perform a sandbox escape via a crafted HTML page. (Chromium security severity: High)",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-17926",
+  "cna": "Chrome",
+  "description": "Insufficient validation of untrusted input in DevTools in Google Chrome prior to 151.0.7922.72 allowed a remote attacker who convinced a user to engage in specific UI gestures to bypass navigation restrictions via a crafted HTML page. (Chromium security severity: Low)",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-18161",
+  "cna": "ibm",
+  "description": "IBM Financial Transaction Manager (FTM) for RedHat OpenShift could allow a remote authenticated attacker to falsify transaction audit logs due to improper validation of a client-supplied HTTP header.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-2133",
+  "cna": "VulDB",
+  "description": "A weakness has been identified in code-projects Online Music Site 1.0. Impacted is an unknown function of the file /Administrator/PHP/AdminUpdateCategory.php. This manipulation of the argument txtimage causes unrestricted upload. The attack is possible to be carried out remotely. The exploit has been made available to the public and could be used for attacks.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-24697",
+  "cna": "mitre",
+  "description": "An OS command injection vulnerability exists in the start_bonjour() function of the \"rc\" binary in Cisco RV130/RV130W with firmware 1.0.3.55 and RV110W routers with firmware 1.2.2.5 / 1.2.2.8. The wan_hostname configuration parameter is not properly sanitized, which could allow an authenticated remote attacker to execute arbitrary OS commands with root privileges.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-27349",
+  "cna": "Patchstack",
+  "description": "Exposure of Sensitive System Information to an Unauthorized Control Sphere vulnerability in WPFunnels Team Mail Mint allows Retrieve Embedded Sensitive Data.\n\nThis issue affects Mail Mint: from n/a through 1.19.5.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-32595",
+  "cna": "GitHub_M",
+  "description": "Traefik is an HTTP reverse proxy and load balancer. Versions 2.11.40 and below, 3.0.0-beta1 through 3.6.11, and 3.7.0-ea.1 comtain BasicAuth middleware that allows username enumeration via a timing attack. When a submitted username exists, the middleware performs a bcrypt password comparison taking ~166ms. When the username does not exist, the response returns immediately in ~0.6ms. This ~298x timing difference is observable over the network and allows an unauthenticated attacker to reliably distinguish valid from invalid usernames. This issue is patched in versions 2.11.41, 3.6.11 and 3.7.0-ea.2.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-39873",
+  "cna": "apple",
+  "description": "The issue was addressed with improved memory handling. This issue is fixed in macOS Sequoia 15.7.8, macOS Sonoma 14.8.8, macOS Tahoe 26.6. Connecting to a malicious SMB server may lead to unexpected system termination.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-40485",
+  "cna": "GitHub_M",
+  "description": "ChurchCRM is an open-source church management system. In versions prior to 7.2.0, the public API login endpoint (/api/public/user/login) returns distinguishable HTTP response codes based on whether a username exists: 404 for non-existent users and 401 for valid users with incorrect passwords. An unauthenticated attacker can exploit this difference to enumerate valid usernames, with no rate limiting or account lockout to impede the process. This issue has been fixed in version 7.2.0.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-41399",
+  "cna": "VulnCheck",
+  "description": "OpenClaw before 2026.3.28 accepts unbounded concurrent unauthenticated WebSocket upgrades without pre-authentication budget allocation. Unauthenticated network attackers can exhaust socket and worker capacity to disrupt WebSocket availability for legitimate clients.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-42436",
+  "cna": "VulnCheck",
+  "description": "OpenClaw before 2026.4.14 contains an improper access control vulnerability in browser snapshot, screenshot, and tab routes that fail to consistently validate the final browser target after navigation. Authenticated callers can bypass SSRF restrictions to expose internal or disallowed page content by exploiting route-driven navigation without proper policy re-validation.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-45181",
+  "cna": "mitre",
+  "description": "Hex-Rays IDA Pro 9.2 and 9.3 before 9.3sp2 does not block Clang dependency-file generation (via argument injection), which allows attackers to place their code into a plugins directory if the victim uses an attacker-supplied .i64 file.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-53221",
+  "cna": "Linux",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nip6_vti: fix incorrect tunnel matching in vti6_tnl_lookup()\n\nIn vti6_tnl_lookup(), when an exact match for a tunnel fails,\nthe code falls back to searching for wildcard tunnels:\n\n- Tunnels matching the packet's local address, with any remote address\n  wildcard remote).\n\n- Tunnels matching the packet's remote address, with any local address\n  (wildcard local).\n\nHowever, vti6 stores all these different types of tunnels in the same\nhash table (ip6n->tnls_r_l) prone to hash collisions.\n\nThe bug is that the fallback search loops in vti6_tnl_lookup() were\nmissing checks to ensure that the candidate tunnel actually has\na wildcard address.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-53852",
+  "cna": "VulnCheck",
+  "description": "OpenClaw before 2026.4.25 contains a scope containment bypass vulnerability in device re-pairing that allows authenticated operators to restore broader scopes than intended by submitting empty-scope re-pairing requests. Attackers can exploit this by sending re-pairing requests with empty scope sets to skip containment guards and retain unauthorized device access.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-54481",
+  "cna": "Gitea",
+  "description": "Internal API HTTP client hardcodes InsecureSkipVerify:true with no config override (CWE-295)",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-58610",
+  "cna": "microsoft",
+  "description": "Heap-based buffer overflow in Microsoft Windows Media Foundation allows an unauthorized attacker to execute code locally.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-61598",
+  "cna": "GitHub_M",
+  "description": "djust provides Phoenix LiveView-style reactive server-side rendering for Django with Rust-powered performance. Prior to version 1.0.7, `djust.mixins.model_binding.ModelBindingMixin` provides a default `update_model` event handler and is part of the LiveView base MRO, so every LiveView exposes it. It `setattr`s a view attribute whose name is client-supplied (`field`), gated only by: reject `_`-prefixed names; reject a 14-entry denylist of framework internals (`FORBIDDEN_MODEL_FIELDS`); optional `allowed_model_fields` which defaults to None = allow all; and `hasattr` existence. As a result, a client can set any public, existing view attribute \u2014 not just the fields actually bound with `dj-model=` in the rendered template. The denylist covers framework plumbing but nothing about developer business/authz state, and the allowlist is opt-in (off by default). A developer who binds one `dj-model=\"search\"` input and also keeps `self.account_id` / `self.is_admin` / `self.total_price` as view state does not realize a client can set ALL of them via `{type:event, event:\"update_model\", params:{field, value}}` over the WebSocket. Type coercion matches the target attribute's type (so `\"true\"` -> bool True), aiding the attacker. This issue is fixed in djust 1.0.7. As a workaround, set `allowed_model_fields` explicitly on every view using dj-model (or subclassing LiveView) to the minimal list of bindable fields; do not keep authorization/ownership state in public view attributes that share the ",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-62081",
+  "cna": "Patchstack",
+  "description": "Contributor Insecure Direct Object References (IDOR) in Flexible PDF Coupons <= 1.14.11 versions.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-63357",
+  "cna": "siemens",
+  "description": "Affected devices do not properly sanitize calculated signal data contained in imported calculated signal files before rendering it on the Trace page.\r\n\r\nThis could allow an attacker to social engineer an authorized user who holds the function right \u201cRead diagnostics\u201d into importing a specially crafted file. Successful exploitation could allow attacker-controlled JavaScript to execute in the user\u2019s browser session and perform PLC operations through the web server within the scope of the user\u2019s authorization.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-63805",
+  "cna": "Linux",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\ncrypto: nx - fix nx_crypto_ctx_exit argument\n\nnx_crypto_ctx_shash_exit calls nx_crypto_ctx_exit with crypto_shash_ctx(...)\nbut crypto_shash_ctx gives a nx_crypto_ctx *, not a crypto_tfm *.\n\nFix the type in nx_crypto_ctx_exit and drop the bogus crypto_tfm_ctx\ncall.\n\nThis fixes the following oops:\n\n  BUG: Unable to handle kernel data access at 0xc0403effffffffc8\n  Faulting instruction address: 0xc000000000396cb4\n  Oops: Kernel access of bad area, sig: 11 [#15]\n  Call Trace:\n   nx_crypto_ctx_shash_exit+0x24/0x60\n   crypto_shash_exit_tfm+0x28/0x40\n   crypto_destroy_tfm+0x98/0x140\n   crypto_exit_ahash_using_shash+0x20/0x40\n   crypto_destroy_tfm+0x98/0x140\n   hash_release+0x1c/0x30\n   alg_sock_destruct+0x38/0x60\n   __sk_destruct+0x48/0x2b0\n   af_alg_release+0x58/0xb0\n   __sock_release+0x68/0x150\n   sock_close+0x20/0x40\n   __fput+0x110/0x3a0\n   sys_close+0x48/0xa0\n   system_call_exception+0x140/0x2d0\n   system_call_common+0xf4/0x258\n\n.. which came from hardlink(1) opportunistically using AF_ALG.\n\nThe same problem exists with nx_crypto_ctx_skcipher_exit getting a context\nit wasn't expecting, but apparently nobody hit that for years.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-64486",
+  "cna": "Linux",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nALSA: cmipci: check snd_ctl_new1() return value\n\nsnd_ctl_new1() can return NULL when memory allocation fails.\nsnd_cmipci_spdif_controls() does not check the return value before\ndereferencing kctl->id.device, which can lead to a NULL pointer\ndereference.\n\nAdd NULL checks after snd_ctl_new1() calls and return -ENOMEM if any\nfails.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-64724",
+  "cna": "apple",
+  "description": "The issue was addressed with improved memory handling. This issue is fixed in iOS 18.7.10 and iPadOS 18.7.10, iOS 26.6 and iPadOS 26.6, macOS Sequoia 15.7.8, macOS Sonoma 14.8.8, macOS Tahoe 26.6, tvOS 26.6, visionOS 26.6, watchOS 26.6. An attacker on the local network may be able to cause a denial-of-service.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-64806",
+  "cna": "JetBrains",
+  "description": "In JetBrains WebStorm before 2026.2 arbitrary code execution was possible before granting project trust via the configured Node.js interpreter",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-69824",
+  "cna": "microsoft",
+  "description": "Integer underflow (wrap or wraparound) in Microsoft Standard XPS allows an unauthorized attacker to execute code over a network.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-70251",
+  "cna": "microsoft",
+  "description": "Server-side request forgery (ssrf) in Microsoft Office SharePoint allows an authorized attacker to elevate privileges over a network.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-72980",
+  "cna": "microsoft",
+  "description": "Uncontrolled search path element in Windows Hello allows an authorized attacker to bypass a security feature locally.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-73369",
+  "cna": "adobe",
+  "description": "Adobe Campaign Classic (ACC) is affected by an Improper Control of Generation of Code ('Code Injection') vulnerability that could result in arbitrary code execution in the context of the current user. An attacker could exploit this vulnerability to execute arbitrary code. Exploitation of this issue does not require user interaction. Scope is changed.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-79806",
+  "cna": "hpe",
+  "description": "A privilege escalation vulnerability in the ClearPass Policy Manager OnGuard Linux agent could allow malicious users on a Linux instance to elevate their user privileges. A successful exploit allows a malicious user to escalate to root privileges on the affected Linux client.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-81120",
+  "cna": "dell",
+  "description": "Dell Secure Connect Gateway - Virtual Edition, versions prior to 5.36.00.16, contains a Use of Hard-coded Credentials vulnerability. A low privileged local attacker could potentially exploit this vulnerability, leading to Unauthorized access.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-83125",
+  "cna": "oracle",
+  "description": "Vulnerability in the Oracle Report Manager product of Oracle E-Business Suite (component: Internal Operations).  Supported versions that are affected are 12.2.3-12.2.15. Easily exploitable vulnerability allows low privileged attacker with network access via HTTP to compromise Oracle Report Manager.  Successful attacks of this vulnerability can result in takeover of Oracle Report Manager. CVSS 3.1 Base Score 8.8 (Confidentiality, Integrity and Availability impacts).  CVSS Vector: (CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H).",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-87959",
+  "cna": "WPScan",
+  "description": "The WPBot  WordPress plugin before 8.7.6 does not perform a capability check on the AJAX action that saves its Claude AI provider settings, allowing users with subscriber-level access to overwrite those settings, including the API key used for the WPBot  WordPress plugin before 8.7.6's outgoing AI requests.",
+  "has_configurations": false
+ },
+ {
+  "cve": "CVE-2026-91442",
+  "cna": "oracle",
+  "description": "Vulnerability in the Siebel CRM Deployment product of Oracle Siebel CRM (component: Server Infrastructure).  Supported versions that are affected are 17.0-26.9. Easily exploitable vulnerability allows low privileged attacker with network access via HTTP to compromise Siebel CRM Deployment.  Successful attacks of this vulnerability can result in takeover of Siebel CRM Deployment. CVSS 3.1 Base Score 8.8 (Confidentiality, Integrity and Availability impacts).  CVSS Vector: (CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H).",
+  "has_configurations": false
+ }
+]

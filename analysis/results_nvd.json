@@ -1,0 +1,609 @@
+{
+ "api": "https://services.nvd.nist.gov/rest/json/cves/2.0",
+ "generated_utc": "2026-12-24T18:18:29Z",
+ "windows": {
+  "2024-06": {
+   "pubStartDate": "2024-06-01T00:00:00.000Z",
+   "pubEndDate": "2024-06-30T23:59:59.999Z",
+   "api_totalResults": 3173,
+   "api_timestamp": "2026-12-24T18:14:22.055",
+   "records_fetched": 3173,
+   "vulnStatus": {
+    "Modified": 1851,
+    "Analyzed": 626,
+    "Deferred": 601,
+    "Rejected": 95
+   },
+   "vulnStatus_pct": {
+    "Modified": 58.34,
+    "Analyzed": 19.73,
+    "Deferred": 18.94,
+    "Rejected": 2.99
+   },
+   "counts": {
+    "and_with_nonvulnerable_cpeMatch": 231,
+    "any_cvss": 3078,
+    "any_nonvulnerable_cpeMatch": 231,
+    "conf_only_wildcard_version_no_bounds": 118,
+    "conf_with_exact_version_cpe": 707,
+    "conf_with_version_range_bounds": 1921,
+    "has_affected_passthrough_field": 3078,
+    "has_configurations": 2477,
+    "has_ssvc_metric": 3078,
+    "has_weaknesses": 3064,
+    "nvd_authored_cvss": 1874,
+    "nvd_authored_cwe": 1529
+   },
+   "pct_of_all": {
+    "and_with_nonvulnerable_cpeMatch": 7.28,
+    "any_cvss": 97.01,
+    "any_nonvulnerable_cpeMatch": 7.28,
+    "conf_only_wildcard_version_no_bounds": 3.72,
+    "conf_with_exact_version_cpe": 22.28,
+    "conf_with_version_range_bounds": 60.54,
+    "has_affected_passthrough_field": 97.01,
+    "has_configurations": 78.06,
+    "has_ssvc_metric": 97.01,
+    "has_weaknesses": 96.56,
+    "nvd_authored_cvss": 59.06,
+    "nvd_authored_cwe": 48.19
+   },
+   "pct_of_records_with_configurations": {
+    "and_with_nonvulnerable_cpeMatch": 9.33,
+    "any_nonvulnerable_cpeMatch": 9.33,
+    "conf_with_version_range_bounds": 77.55,
+    "conf_with_exact_version_cpe": 28.54,
+    "conf_only_wildcard_version_no_bounds": 4.76
+   },
+   "configurations_by_vulnStatus": {
+    "Modified": [
+     1851,
+     1851,
+     100.0
+    ],
+    "Analyzed": [
+     626,
+     626,
+     100.0
+    ],
+    "Deferred": [
+     0,
+     601,
+     0.0
+    ],
+    "Rejected": [
+     0,
+     95,
+     0.0
+    ]
+   },
+   "cpeMatch_per_cve_with_conf": {
+    "median": 1,
+    "mean": 5.7,
+    "max": 707
+   },
+   "vulnerable_cpe_part": {
+    "a": 5256,
+    "o": 5942,
+    "h": 1
+   },
+   "cveTags": {
+    "unsupported-when-assigned": 13,
+    "disputed": 5,
+    "exclusively-hosted-service": 1
+   },
+   "top_level_keys": {
+    "id": 3173,
+    "sourceIdentifier": 3173,
+    "published": 3173,
+    "lastModified": 3173,
+    "vulnStatus": 3173,
+    "cveTags": 3173,
+    "descriptions": 3173,
+    "affected": 3078,
+    "metrics": 3173,
+    "weaknesses": 3064,
+    "references": 3173,
+    "configurations": 2477,
+    "cisaExploitAdd": 14,
+    "cisaActionDue": 14,
+    "cisaRequiredAction": 14,
+    "cisaVulnerabilityName": 14
+   }
+  },
+  "2025-06": {
+   "pubStartDate": "2025-06-01T00:00:00.000Z",
+   "pubEndDate": "2025-06-30T23:59:59.999Z",
+   "api_totalResults": 3799,
+   "api_timestamp": "2026-12-24T18:14:37.655",
+   "records_fetched": 3799,
+   "vulnStatus": {
+    "Analyzed": 2222,
+    "Deferred": 1204,
+    "Modified": 255,
+    "Rejected": 118
+   },
+   "vulnStatus_pct": {
+    "Analyzed": 58.49,
+    "Deferred": 31.69,
+    "Modified": 6.71,
+    "Rejected": 3.11
+   },
+   "counts": {
+    "and_with_nonvulnerable_cpeMatch": 397,
+    "any_cvss": 3681,
+    "any_nonvulnerable_cpeMatch": 397,
+    "conf_only_wildcard_version_no_bounds": 78,
+    "conf_with_exact_version_cpe": 1171,
+    "conf_with_version_range_bounds": 1527,
+    "has_affected_passthrough_field": 3681,
+    "has_configurations": 2477,
+    "has_ssvc_metric": 3418,
+    "has_weaknesses": 3673,
+    "nvd_authored_cvss": 1389,
+    "nvd_authored_cwe": 847
+   },
+   "pct_of_all": {
+    "and_with_nonvulnerable_cpeMatch": 10.45,
+    "any_cvss": 96.89,
+    "any_nonvulnerable_cpeMatch": 10.45,
+    "conf_only_wildcard_version_no_bounds": 2.05,
+    "conf_with_exact_version_cpe": 30.82,
+    "conf_with_version_range_bounds": 40.19,
+    "has_affected_passthrough_field": 96.89,
+    "has_configurations": 65.2,
+    "has_ssvc_metric": 89.97,
+    "has_weaknesses": 96.68,
+    "nvd_authored_cvss": 36.56,
+    "nvd_authored_cwe": 22.3
+   },
+   "pct_of_records_with_configurations": {
+    "and_with_nonvulnerable_cpeMatch": 16.03,
+    "any_nonvulnerable_cpeMatch": 16.03,
+    "conf_with_version_range_bounds": 61.65,
+    "conf_with_exact_version_cpe": 47.27,
+    "conf_only_wildcard_version_no_bounds": 3.15
+   },
+   "configurations_by_vulnStatus": {
+    "Analyzed": [
+     2222,
+     2222,
+     100.0
+    ],
+    "Deferred": [
+     0,
+     1204,
+     0.0
+    ],
+    "Modified": [
+     255,
+     255,
+     100.0
+    ],
+    "Rejected": [
+     0,
+     118,
+     0.0
+    ]
+   },
+   "cpeMatch_per_cve_with_conf": {
+    "median": 2,
+    "mean": 5.7,
+    "max": 468
+   },
+   "vulnerable_cpe_part": {
+    "a": 4836,
+    "o": 6417
+   },
+   "cveTags": {
+    "unsupported-when-assigned": 44,
+    "disputed": 19,
+    "exclusively-hosted-service": 6
+   },
+   "top_level_keys": {
+    "id": 3799,
+    "sourceIdentifier": 3799,
+    "published": 3799,
+    "lastModified": 3799,
+    "vulnStatus": 3799,
+    "cveTags": 3799,
+    "descriptions": 3799,
+    "affected": 3681,
+    "metrics": 3799,
+    "weaknesses": 3673,
+    "configurations": 2477,
+    "references": 3799,
+    "cisaExploitAdd": 18,
+    "cisaActionDue": 18,
+    "cisaRequiredAction": 18,
+    "cisaVulnerabilityName": 18
+   }
+  },
+  "2026-09": {
+   "pubStartDate": "2026-09-01T00:00:00.000Z",
+   "pubEndDate": "2026-09-30T23:59:59.999Z",
+   "api_totalResults": 15074,
+   "api_timestamp": "2026-12-24T18:15:40.086",
+   "records_fetched": 15074,
+   "vulnStatus": {
+    "Deferred": 5770,
+    "Analyzed": 4669,
+    "Awaiting Analysis": 2215,
+    "Received": 1977,
+    "Modified": 252,
+    "Rejected": 152,
+    "Undergoing Analysis": 39
+   },
+   "vulnStatus_pct": {
+    "Deferred": 38.28,
+    "Analyzed": 30.97,
+    "Awaiting Analysis": 14.69,
+    "Received": 13.12,
+    "Modified": 1.67,
+    "Rejected": 1.01,
+    "Undergoing Analysis": 0.26
+   },
+   "counts": {
+    "and_with_nonvulnerable_cpeMatch": 432,
+    "any_cvss": 13668,
+    "any_nonvulnerable_cpeMatch": 432,
+    "conf_only_wildcard_version_no_bounds": 189,
+    "conf_with_exact_version_cpe": 1565,
+    "conf_with_version_range_bounds": 4104,
+    "has_affected_passthrough_field": 14922,
+    "has_configurations": 4951,
+    "has_ssvc_metric": 12939,
+    "has_weaknesses": 12935,
+    "nvd_authored_cvss": 1030,
+    "nvd_authored_cwe": 218
+   },
+   "pct_of_all": {
+    "and_with_nonvulnerable_cpeMatch": 2.87,
+    "any_cvss": 90.67,
+    "any_nonvulnerable_cpeMatch": 2.87,
+    "conf_only_wildcard_version_no_bounds": 1.25,
+    "conf_with_exact_version_cpe": 10.38,
+    "conf_with_version_range_bounds": 27.23,
+    "has_affected_passthrough_field": 98.99,
+    "has_configurations": 32.84,
+    "has_ssvc_metric": 85.84,
+    "has_weaknesses": 85.81,
+    "nvd_authored_cvss": 6.83,
+    "nvd_authored_cwe": 1.45
+   },
+   "pct_of_records_with_configurations": {
+    "and_with_nonvulnerable_cpeMatch": 8.73,
+    "any_nonvulnerable_cpeMatch": 8.73,
+    "conf_with_version_range_bounds": 82.89,
+    "conf_with_exact_version_cpe": 31.61,
+    "conf_only_wildcard_version_no_bounds": 3.82
+   },
+   "configurations_by_vulnStatus": {
+    "Deferred": [
+     0,
+     5770,
+     0.0
+    ],
+    "Analyzed": [
+     4669,
+     4669,
+     100.0
+    ],
+    "Awaiting Analysis": [
+     0,
+     2215,
+     0.0
+    ],
+    "Received": [
+     0,
+     1977,
+     0.0
+    ],
+    "Modified": [
+     252,
+     252,
+     100.0
+    ],
+    "Rejected": [
+     0,
+     152,
+     0.0
+    ],
+    "Undergoing Analysis": [
+     30,
+     39,
+     76.9
+    ]
+   },
+   "cpeMatch_per_cve_with_conf": {
+    "median": 2,
+    "mean": 8.0,
+    "max": 752
+   },
+   "vulnerable_cpe_part": {
+    "a": 12154,
+    "o": 20221
+   },
+   "cveTags": {
+    "unsupported-when-assigned": 54,
+    "exclusively-hosted-service": 31,
+    "disputed": 3
+   },
+   "top_level_keys": {
+    "id": 15074,
+    "sourceIdentifier": 15074,
+    "published": 15074,
+    "lastModified": 15074,
+    "vulnStatus": 15074,
+    "cveTags": 15074,
+    "descriptions": 15074,
+    "affected": 14922,
+    "metrics": 15074,
+    "weaknesses": 12935,
+    "references": 15074,
+    "configurations": 4951,
+    "cisaExploitAdd": 34,
+    "cisaActionDue": 34,
+    "cisaRequiredAction": 34,
+    "cisaVulnerabilityName": 34
+   }
+  },
+  "2026-10": {
+   "pubStartDate": "2026-10-01T00:00:00.000Z",
+   "pubEndDate": "2026-10-31T23:59:59.999Z",
+   "api_totalResults": 17481,
+   "api_timestamp": "2026-12-24T18:16:51.189",
+   "records_fetched": 17481,
+   "vulnStatus": {
+    "Deferred": 7322,
+    "Analyzed": 4683,
+    "Awaiting Analysis": 3230,
+    "Received": 1045,
+    "Modified": 729,
+    "Rejected": 439,
+    "Undergoing Analysis": 33
+   },
+   "vulnStatus_pct": {
+    "Deferred": 41.89,
+    "Analyzed": 26.79,
+    "Awaiting Analysis": 18.48,
+    "Received": 5.98,
+    "Modified": 4.17,
+    "Rejected": 2.51,
+    "Undergoing Analysis": 0.19
+   },
+   "counts": {
+    "and_with_nonvulnerable_cpeMatch": 336,
+    "any_cvss": 16179,
+    "any_nonvulnerable_cpeMatch": 336,
+    "conf_only_wildcard_version_no_bounds": 183,
+    "conf_with_exact_version_cpe": 1428,
+    "conf_with_version_range_bounds": 4652,
+    "has_affected_passthrough_field": 17042,
+    "has_configurations": 5416,
+    "has_ssvc_metric": 15998,
+    "has_weaknesses": 15978,
+    "nvd_authored_cvss": 790,
+    "nvd_authored_cwe": 255
+   },
+   "pct_of_all": {
+    "and_with_nonvulnerable_cpeMatch": 1.92,
+    "any_cvss": 92.55,
+    "any_nonvulnerable_cpeMatch": 1.92,
+    "conf_only_wildcard_version_no_bounds": 1.05,
+    "conf_with_exact_version_cpe": 8.17,
+    "conf_with_version_range_bounds": 26.61,
+    "has_affected_passthrough_field": 97.49,
+    "has_configurations": 30.98,
+    "has_ssvc_metric": 91.52,
+    "has_weaknesses": 91.4,
+    "nvd_authored_cvss": 4.52,
+    "nvd_authored_cwe": 1.46
+   },
+   "pct_of_records_with_configurations": {
+    "and_with_nonvulnerable_cpeMatch": 6.2,
+    "any_nonvulnerable_cpeMatch": 6.2,
+    "conf_with_version_range_bounds": 85.89,
+    "conf_with_exact_version_cpe": 26.37,
+    "conf_only_wildcard_version_no_bounds": 3.38
+   },
+   "configurations_by_vulnStatus": {
+    "Deferred": [
+     0,
+     7322,
+     0.0
+    ],
+    "Analyzed": [
+     4683,
+     4683,
+     100.0
+    ],
+    "Awaiting Analysis": [
+     0,
+     3230,
+     0.0
+    ],
+    "Received": [
+     0,
+     1045,
+     0.0
+    ],
+    "Modified": [
+     729,
+     729,
+     100.0
+    ],
+    "Rejected": [
+     0,
+     439,
+     0.0
+    ],
+    "Undergoing Analysis": [
+     4,
+     33,
+     12.1
+    ]
+   },
+   "cpeMatch_per_cve_with_conf": {
+    "median": 2.0,
+    "mean": 8.8,
+    "max": 584
+   },
+   "vulnerable_cpe_part": {
+    "a": 13560,
+    "o": 30306
+   },
+   "cveTags": {
+    "exclusively-hosted-service": 32,
+    "unsupported-when-assigned": 103,
+    "disputed": 12
+   },
+   "top_level_keys": {
+    "id": 17481,
+    "sourceIdentifier": 17481,
+    "published": 17481,
+    "lastModified": 17481,
+    "vulnStatus": 17481,
+    "cveTags": 17481,
+    "descriptions": 17481,
+    "affected": 17042,
+    "metrics": 17481,
+    "weaknesses": 15978,
+    "references": 17481,
+    "configurations": 5416,
+    "cisaExploitAdd": 24,
+    "cisaActionDue": 24,
+    "cisaRequiredAction": 24,
+    "cisaVulnerabilityName": 24
+   }
+  },
+  "2026-11": {
+   "pubStartDate": "2026-11-01T00:00:00.000Z",
+   "pubEndDate": "2026-11-30T23:59:59.999Z",
+   "api_totalResults": 17750,
+   "api_timestamp": "2026-12-24T18:18:02.459",
+   "records_fetched": 17750,
+   "vulnStatus": {
+    "Deferred": 6929,
+    "Awaiting Analysis": 4827,
+    "Analyzed": 3442,
+    "Received": 1848,
+    "Rejected": 524,
+    "Undergoing Analysis": 109,
+    "Modified": 71
+   },
+   "vulnStatus_pct": {
+    "Deferred": 39.04,
+    "Awaiting Analysis": 27.19,
+    "Analyzed": 19.39,
+    "Received": 10.41,
+    "Rejected": 2.95,
+    "Undergoing Analysis": 0.61,
+    "Modified": 0.4
+   },
+   "counts": {
+    "and_with_nonvulnerable_cpeMatch": 233,
+    "any_cvss": 15735,
+    "any_nonvulnerable_cpeMatch": 233,
+    "conf_only_wildcard_version_no_bounds": 213,
+    "conf_with_exact_version_cpe": 390,
+    "conf_with_version_range_bounds": 3140,
+    "has_affected_passthrough_field": 17226,
+    "has_configurations": 3514,
+    "has_ssvc_metric": 15377,
+    "has_weaknesses": 15325,
+    "nvd_authored_cvss": 402,
+    "nvd_authored_cwe": 24
+   },
+   "pct_of_all": {
+    "and_with_nonvulnerable_cpeMatch": 1.31,
+    "any_cvss": 88.65,
+    "any_nonvulnerable_cpeMatch": 1.31,
+    "conf_only_wildcard_version_no_bounds": 1.2,
+    "conf_with_exact_version_cpe": 2.2,
+    "conf_with_version_range_bounds": 17.69,
+    "has_affected_passthrough_field": 97.05,
+    "has_configurations": 19.8,
+    "has_ssvc_metric": 86.63,
+    "has_weaknesses": 86.34,
+    "nvd_authored_cvss": 2.26,
+    "nvd_authored_cwe": 0.14
+   },
+   "pct_of_records_with_configurations": {
+    "and_with_nonvulnerable_cpeMatch": 6.63,
+    "any_nonvulnerable_cpeMatch": 6.63,
+    "conf_with_version_range_bounds": 89.36,
+    "conf_with_exact_version_cpe": 11.1,
+    "conf_only_wildcard_version_no_bounds": 6.06
+   },
+   "configurations_by_vulnStatus": {
+    "Deferred": [
+     0,
+     6929,
+     0.0
+    ],
+    "Awaiting Analysis": [
+     0,
+     4827,
+     0.0
+    ],
+    "Analyzed": [
+     3442,
+     3442,
+     100.0
+    ],
+    "Received": [
+     0,
+     1848,
+     0.0
+    ],
+    "Rejected": [
+     0,
+     524,
+     0.0
+    ],
+    "Undergoing Analysis": [
+     1,
+     109,
+     0.9
+    ],
+    "Modified": [
+     71,
+     71,
+     100.0
+    ]
+   },
+   "cpeMatch_per_cve_with_conf": {
+    "median": 2.0,
+    "mean": 7.8,
+    "max": 269
+   },
+   "vulnerable_cpe_part": {
+    "o": 17913,
+    "a": 6676
+   },
+   "cveTags": {
+    "unsupported-when-assigned": 93,
+    "exclusively-hosted-service": 53
+   },
+   "top_level_keys": {
+    "id": 17750,
+    "sourceIdentifier": 17750,
+    "published": 17750,
+    "lastModified": 17750,
+    "vulnStatus": 17750,
+    "cveTags": 17750,
+    "descriptions": 17750,
+    "affected": 17226,
+    "metrics": 17750,
+    "references": 17750,
+    "weaknesses": 15325,
+    "configurations": 3514,
+    "cisaExploitAdd": 35,
+    "cisaActionDue": 35,
+    "cisaRequiredAction": 35,
+    "cisaVulnerabilityName": 35
+   }
+  }
+ }
+}

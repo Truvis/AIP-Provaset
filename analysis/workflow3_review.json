@@ -1,0 +1,645 @@
+[
+ {
+  "key": "fact-consistency",
+  "review": {
+   "lens": "Fact-check of REPORT.md against notes (Verification logs win), digests, workflow2 resolved entries, appendices and judge reviews",
+   "overall": "Most figures reproduce, including the coverage table values, the cost figures, the 441/291/122/9/19 verification tally and all cited URLs. The defects are: (1) KEV gate and parity targets quoted without the denominator the judges said must be defined; (2) licence ratings that contradict note 14, appendix D.6 and each other (DISA STIG, EPSS, OSV, CrowdStrike, MDVM, Trivy/Grype data); (3) DoD wording that the gap-03 Verification log corrected; (4) several VERIFIED tags or flat statements over material the notes tag as inference; (5) caveats dropped from the extraction pilot, the KEV rate and the revenue figure. Nothing was edited, no web research was done, and tenable.com was not queried. No facts came from memory (the memory index was empty).",
+   "findings": [
+    {
+     "severity": "missing",
+     "quote": "General availability on declared scope: about 80% of applicable KEV with check type published",
+     "problem": "\"Applicable KEV\" has no stated denominator, here or in the parity definition (\"At least 95% of applicable CISA KEV\") or the month 18 gate. The judges computed that 80% is 55% to 78% of all 1,867 KEV entries by ID and 95% is 75% to 93%, against 90% sampled for Nessus, and listed defining the denominator and publishing raw KEV-by-ID coverage as a must-fix. The reader will take the figure as comparable with Tenable's 135 of 150.",
+     "fix": "Month 12: \"about 80% of KEV entries in the declared GA classes (roughly 55% to 78% of all KEV by ID depending on the denominator; Nessus sampled at 90%), with check type published\". Month 18: \"About 95% of in-scope KEV (75% to 93% of all KEV by ID)\". Add to the parity list: \"Publish raw KEV-by-ID coverage beside the in-scope figure, with the denominator defined.\"",
+     "evidence": "/home/user/cve-scanner-research/design/review-commercial-legal-economics.md lines 20-26, 105, must-fix 9; /home/user/cve-scanner-research/design/review-detection-accuracy.md finding 7 (line 42)"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Not attainable by anyone. Parity is reachable on a declared scope | Measured and sampled",
+     "problem": "Only the first sentence is measured. \"Parity is reachable\" is a judgement: gap-04 staffing and timeline are tagged ASSUMPTION and logged unverifiable, and the security-architecture judge calls it \"a judgement in g04\" with the configuration part unproven.",
+     "fix": "Basis cell: \"First sentence measured and sampled; parity on a declared scope is an estimate that rests on unmeasured reviewer time and untested predicates\".",
+     "evidence": "/home/user/cve-scanner-research/notes/gap-04-21-build-economics-staffing-and-timeline.md Verification log rows 33 and staffing row; /home/user/cve-scanner-research/design/review-security-architecture.md line 300"
+    },
+    {
+     "severity": "missing",
+     "quote": "references 41.6% of published CVE IDs and covers about 92% of CISA KEV",
+     "problem": "92% is 138 of 150 sampled entries on any Tenable sensor (interval 87 to 95). The comparable Nessus-sensor figure is 135 of 150 (90%), which the report's own coverage table and risk table use (\"about 90% of sampled KEV\"). The headline gives no sample size and conflicts with the later 90%.",
+     "fix": "\"references 41.6% of published CVE IDs and covered 135 of 150 sampled CISA KEV entries on the Nessus sensor (90%; 138, or 92%, on any Tenable sensor)\".",
+     "evidence": "/home/user/cve-scanner-research/notes/15-coverage-and-accuracy-reality.md line 70 and Verification log row 10; digest 15 omission 1"
+    },
+    {
+     "severity": "wrong",
+     "quote": "DoD scanning is a Tenable brand-name programme until at least 2029",
+     "problem": "The gap-03 Verification log corrected this: \"brand name\" described the expired 2020 Sirius order; the current order (FCN, Inc.) is a competed small-business set-aside ending 2026-12-26, and no public notice says what covers 2027 and 2028. The successor is only planned for 2029-01-01. The same overreach is in the Limits table (\"a Tenable programme until at least 2029\").",
+     "fix": "\"DoD scanning (ACAS) runs on the Tenable stack, now bought through a competed reseller order that ends 2026-12-26; the successor is planned for 2029 to 2033 and nothing public covers 2027 and 2028.\" In the Limits table: \"DoD scanning stays on the Tenable stack; successor planned for 2029\".",
+     "evidence": "/home/user/cve-scanner-research/notes/gap-03-20-product-scope-and-platform-parity.md lines 119, 133, 144, 260, Verification log row 6"
+    },
+    {
+     "severity": "wrong",
+     "quote": "Nuclei templates, Metasploit, Recog, DISA STIG, ComplianceAsCode",
+     "problem": "Note 14 rates DISA STIG Amber (cyber.mil terms not fetched; vendor-authored STIGs may differ, tagged ASSUMPTION) and appendix D.6 lists it under Amber. Metasploit is Green only for its BSD parts with a per-file check: 24 LICENSE stanzas are GPL or LGPL and include shipped modules.",
+     "fix": "Green row: \"... Nuclei templates, Metasploit (BSD parts, per-file licence check), Recog, ComplianceAsCode\". Add \"DISA STIG (terms not established)\" to the Amber row.",
+     "evidence": "/home/user/cve-scanner-research/notes/14-licensing-and-legal.md lines 100, 118; /home/user/cve-scanner-research/report/appendix-D-parity-scope-economics.md line 166"
+    },
+    {
+     "severity": "wrong",
+     "quote": "| CISA KEV, EPSS, CISA SSVC | Exploitation status and priority | Prioritisation | Green |",
+     "problem": "The report contradicts itself: the Licensing table puts EPSS in Amber (no formal licence), as do note 14 and appendix D.6. The same source table also says OSV is \"Green, after filtering Chainguard records\" while the Licensing table and appendix D.6 put the OSV aggregate in Amber (per-source licences, CC BY-SA for Ubuntu and Alpine, no stated licence for TuxCare, Root and Mageia).",
+     "fix": "KEV row: \"Green for KEV and SSVC (CC0); amber for EPSS (no formal licence, attribution requested)\". OSV row: \"Green for reviewed GitHub advisories (CC BY 4.0); amber for the OSV aggregate (per-source licences; exclude Chainguard and Wolfi, isolate CC BY-SA sources)\".",
+     "evidence": "/home/user/cve-scanner-research/notes/14-licensing-and-legal.md lines 43, 56; /home/user/cve-scanner-research/report/appendix-D-parity-scope-economics.md lines 160-161; digest 03 omission 2"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "OVAL-like evaluation logic re-run in the cloud | Rarely populated | Red",
+     "problem": "\"Rarely populated\" appears in no note, digest or appendix. \"OVAL-like\" is tagged INFERENCE (field names only), and the cloud re-evaluation statement is scoped to network-scan data. \"Red\" for CrowdStrike, and for Microsoft Defender VM in the row above, is an assumption: appendix B says licence terms were not read.",
+     "fix": "CrowdStrike row: \"Agent telemetry; evaluation logic returned per finding by API | Version-only for NemesIIS; configuration assessment is a separate module | Not read (assumed proprietary)\". Microsoft row licence cell: \"Not read (assumed proprietary)\".",
+     "evidence": "/home/user/cve-scanner-research/report/appendix-B-scanner-landscape.md lines 56, 72-73; /home/user/cve-scanner-research/notes/09-commercial-scanners.md lines 67-68, Verification log row 13"
+    },
+    {
+     "severity": "missing",
+     "quote": "predicate precision was 94.8% and recall 91% to 98%, with 0.6% of predicates unsupported by the text and no invented commands",
+     "problem": "The Verification log says 91.3% is an implied recall, not a lower bound, and that gold matching was a lenient keyword regex. \"No invented commands\" means 0 of 262 quoted commands; the model had to supply its own command for 49% of Cisco and 82% of six-vendor predicates, which is where the 16% to 17% wrong-observable errors sit.",
+     "fix": "\"predicate precision was 94.8% (interval 89.6 to 97.4) after hand review and recall about 98% against a model-written gold set with lenient matching (91% implied by a stricter judge, not a lower bound). 0.6% of predicates were unsupported by the text and none of 262 quoted commands was invented, but the model had to supply its own command for 49% of Cisco and 82% of six-vendor predicates.\"",
+     "evidence": "/home/user/cve-scanner-research/notes/gap-01-18-precondition-base-rate-and-extraction-pilot.md Verification log (six-vendor row) and error taxonomy finding; digest gap-01 lines 10, 31"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Microsoft is removing its foundations: NTLM off by default in the next major release, SMB signing required, Remote Registry disabled by default",
+     "problem": "Tagged VERIFIED against the Microsoft NTLM post, but the gap-06 note tags this synthesis INFERENCE. \"Remote Registry disabled by default\" is sourced to Tenable's credentialed-checks page and is the existing default, not a Microsoft roadmap change.",
+     "fix": "\"Microsoft is hardening its foundations: network NTLM off by default in the next major release and SMB signing required by default on Windows 11 24H2 [VERIFIED: Microsoft]. Remote Registry is already disabled by default (Tenable documentation). That this pushes Windows endpoints toward an agent is [INFERENCE].\"",
+     "evidence": "/home/user/cve-scanner-research/notes/gap-06-23-collection-layer-discovery-and-credentialed-col.md lines 23, 106"
+    },
+    {
+     "severity": "missing",
+     "quote": "an estimated 13M to 17M USD of recurring revenue at a 50% R&D ratio",
+     "problem": "The note and appendix D pair this with 30M to 38M USD at the incumbents' 22% R&D ratio. Incumbents run at 17.5% to 22.4%, so quoting only the 50% case understates the revenue needed by more than half.",
+     "fix": "\"an estimated 13M to 17M USD of recurring revenue at a 50% R&D ratio, or 30M to 38M USD at the 22% ratio incumbents run\".",
+     "evidence": "/home/user/cve-scanner-research/report/appendix-D-parity-scope-economics.md line 141; digest gap-04 finding 14"
+    },
+    {
+     "severity": "missing",
+     "quote": "New entries averaged 7.5 per week in 2026, with bursts of 3 to 37.",
+     "problem": "3 to 37 is the weekly range over the last 12 full weeks (mean 11.1, 4-week mean 17.8), not \"bursts\". Note 15 records about 12 per week since October and 57 in 1 to 23 December. The report sizes the workload on the annual mean only, here and in \"about 7.5 per week\" under parity.",
+     "fix": "\"New entries averaged 7.5 per week in 2026 (median 6) but 11.1 per week over the last 12 full weeks, ranging from 3 to 37.\" Under parity: \"383 additions in 2026, about 7.5 per week on average and about 12 per week since October\".",
+     "evidence": "/home/user/cve-scanner-research/notes/gap-04-21-build-economics-staffing-and-timeline.md Verification log rows 18-19; /home/user/cve-scanner-research/notes/15-coverage-and-accuracy-reality.md line 187"
+    },
+    {
+     "severity": "wrong",
+     "quote": "Tenable catalogue numbers came from about 1,200 scripted queries to public tenable.com endpoints",
+     "problem": "Roughly 1,200 is the note 08 verification pass alone. The original note 08 counts also came from scripted queries (number not recorded), and note 15 adds about 580 per-CVE lookups (240 plus 150 sample lookups, 34 re-queries, 156 date lookups). The disclosed exposure is understated.",
+     "fix": "\"Tenable catalogue numbers came from scripted queries to public tenable.com endpoints: the original note 08 counts (number not recorded), roughly 1,200 more in its verification pass, and about 580 per-CVE lookups in note 15.\"",
+     "evidence": "/home/user/cve-scanner-research/notes/08-nessus-deep-dive.md lines 16, 352; /home/user/cve-scanner-research/notes/15-coverage-and-accuracy-reality.md lines 15, 68, 70, 102"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "34.1% fall to patch-level generators",
+     "problem": "The 637 entries come from a keyword classifier. The detection-accuracy judge calls it a keyword-class ceiling, not generator output, and the gap-04 Verification log says the Windows part is extrapolated (neither vunnel nor trivy-db has an MSRC source).",
+     "fix": "\"34.1% (637) are client or OS patch-level items by a keyword classifier, which is a ceiling for generators (the Windows part is extrapolated)\".",
+     "evidence": "/home/user/cve-scanner-research/design/review-detection-accuracy.md line 39; digest gap-04 Verifier row on Tier 0"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "its limits are collectors, validation targets and reviewer time, not model capability",
+     "problem": "Conflicts with the report's own configuration section (\"cannot yet be trusted to finish them\") and the pilot: 42.5% of drafts reproduce the human check end to end, 16% to 17% choose a wrong observable, and no predicate was run on a device.",
+     "fix": "\"its limits are collectors, validation targets, reviewer time and draft accuracy (about half of drafts match the human-written check; none has been run on a device)\".",
+     "evidence": "digest gap-01 findings 7, 10 and open question 1"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "a few hundred hand-written Windows registry mitigation checks",
+     "problem": "The measured count is 104 of 3,819 Microsoft Bulletin plugins that mention \"registry\". \"A few hundred Windows checks\" is the note's own unmeasured guess inside the INFERENCE classification.",
+     "fix": "\"a small set of hand-written Windows registry mitigation checks (104 of 3,819 Microsoft Bulletin plugins mention a registry check)\".",
+     "evidence": "/home/user/cve-scanner-research/notes/08-nessus-deep-dive.md lines 92, 110, Verification log row 20"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Every incumbent and every open-source tool surveyed works this way, and none researches at the customer site.",
+     "problem": "The note 12 Verification log keeps \"no precedent\" as an inference, and note 13 was corrected to record an exception to reviewed central content: Nuclei's -ai flag generates a template and runs it at scan time with no review. The Verdict table repeats the absolute (\"Every surveyed product works this way\").",
+     "fix": "\"Every incumbent and open-source tool surveyed ships centrally built content, and no product was found that researches at the customer site [INFERENCE]. The one exception to reviewed content is Nuclei's -ai flag, which generates and runs an unreviewed template at scan time through the vendor's API.\" Verdict table basis: \"All surveyed products; no counterexample found\".",
+     "evidence": "/home/user/cve-scanner-research/notes/13-ai-generated-detections.md line 102 and Verification log row 14; digest 12 Verifier unverifiable row"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "so they matter, but the research found no collector or lab route for them yet [VERIFIED: classification of the KEV feed",
+     "problem": "The VERIFIED tag covers a judge's inference. The gap-03 note itself recommends enterprise applications in v1 and names three collectors; what is missing is research on sourcing and licensing vulnerable builds, per the detection-accuracy review.",
+     "fix": "\"... and were 36.3% of 2026 additions [VERIFIED: classification of the KEV feed; class boundaries are approximate]. No source of vulnerable builds or lab licence was researched for them, so they stay out of dated gates [INFERENCE: detection-accuracy review].\"",
+     "evidence": "digest gap-03 build implications 1-2; /home/user/cve-scanner-research/design/review-detection-accuracy.md lines 40, 164"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Qualys and CrowdStrike evaluate stored facts in the cloud, so a new check applies without a rescan.",
+     "problem": "CrowdStrike's statement is scoped to network-scan data (fact-check addition in note 09). For Qualys only platform-side assessment is verified; \"no rescan\" is tagged INFERENCE in note 16.",
+     "fix": "\"Qualys assesses agent snapshots on its platform, and CrowdStrike says it re-evaluates stored network-scan data when content changes; a new check applying without a rescan follows from that design [INFERENCE].\"",
+     "evidence": "/home/user/cve-scanner-research/notes/09-commercial-scanners.md line 68, Verification log row 13; /home/user/cve-scanner-research/notes/16-engine-architecture-and-check-languages.md line 105"
+    },
+    {
+     "severity": "missing",
+     "quote": "Only 6.0% of organisations pull scan credentials from a privileged access tool",
+     "problem": "The Verification log notes the 6.0% answers \"If authenticated scans are performed\", so it is a share of organisations that do authenticated scanning, not of all respondents.",
+     "fix": "\"Only 6.0% of organisations that do authenticated scanning pull scan credentials from a privileged access tool\".",
+     "evidence": "/home/user/cve-scanner-research/notes/gap-03-20-product-scope-and-platform-parity.md Verification log row 16"
+    },
+    {
+     "severity": "missing",
+     "quote": "A 48-type fact catalogue expresses 89.6% of KEV-class preconditions.",
+     "problem": "The paragraph carries no tag, sample size or method. The split is over 202 preconditions mapped by a model with 30 hand-checked, and \"generic\" means one collector design, not one implementation (OVAL has no schema for Arista, FortiOS or NetScaler).",
+     "fix": "Append: \"[VERIFIED as arithmetic: 202 preconditions mapped by a model, 30 hand-checked; 'generic' is one collector design, and each vendor CLI still needs its own transport and allowlist.]\"",
+     "evidence": "/home/user/cve-scanner-research/report/appendix-C-config-precondition-evidence.md line 61; /home/user/cve-scanner-research/notes/gap-01-18-precondition-base-rate-and-extraction-pilot.md lines 139, 224, Verification log row 12"
+    },
+    {
+     "severity": "unclear",
+     "quote": "Customer controls per channel: ring, delay, pin and pause.",
+     "problem": "Contradicts the verdict rule \"Customers cannot pause or delay revocations.\" The judges flagged revocations riding a channel customers can pause as a flaw in the designs.",
+     "fix": "\"Customer controls per channel: ring, delay, pin and pause, except revocations of lowering predicates, which customers can neither pause nor delay.\"",
+     "evidence": "/home/user/cve-scanner-research/design/review-detection-accuracy.md lines 117, 161; /home/user/cve-scanner-research/design/review-security-architecture.md lines 102, 199"
+    },
+    {
+     "severity": "wrong",
+     "quote": "14.6% of KEV belongs to eleven appliance vendors",
+     "problem": "The gap-02 Verification log fixed the wording: ten vendors counted over eleven KEV vendor labels (Pulse Secure is listed apart from Ivanti). It is a vendor-level count; the twelve product lines analysed are 8.4% to 9.0%.",
+     "fix": "\"14.6% of KEV belongs to ten appliance vendors at vendor level (8.4% to 9.0% for the twelve product lines analysed)\".",
+     "evidence": "/home/user/cve-scanner-research/notes/gap-02-19-validation-lab-and-benchmark-estate.md line 16, Verification log row 3"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Valid plugin update hit a compiler race; agents went offline for weeks",
+     "problem": "The note records agents going offline on 2024-12-31, a fix release on 2025-01-02, out-of-band recovery, and the status incident closing 2025-02-07. No source says agents were offline for weeks.",
+     "fix": "\"Valid plugin update hit a compiler race; agents went offline and needed out-of-band recovery (fix shipped 2025-01-02, incident closed 2025-02-07)\".",
+     "evidence": "/home/user/cve-scanner-research/notes/12-content-update-distribution.md line 54, Verification log row 12"
+    },
+    {
+     "severity": "wrong",
+     "quote": "About 380,000 Nessus plugins, fingerprints back to 1999",
+     "problem": "The evidence is that the oldest Nessus plugins in the catalogue are dated 1999-06-22, not fingerprints. The same row says generators are \"how incumbents produce about three quarters of their plugins\"; the 74.4% generated share is measured for Tenable only.",
+     "fix": "\"About 380,000 Nessus plugins, the oldest dated 1999\" and \"which is how Tenable produces about three quarters of its plugins\".",
+     "evidence": "/home/user/cve-scanner-research/notes/15-coverage-and-accuracy-reality.md line 132; digest 08 finding 5"
+    },
+    {
+     "severity": "wrong",
+     "quote": "| Trivy, Grype, OSV-Scanner | Package-version matching against a compiled database | None | Green (Apache-2.0) |",
+     "problem": "The column is content licence. Only the code is Apache-2.0; the database content keeps each upstream licence, and appendix D.6 rates Trivy DB and Grype DB data Amber.",
+     "fix": "Licence cell: \"Code Apache-2.0; database content keeps each upstream licence (amber)\".",
+     "evidence": "/home/user/cve-scanner-research/notes/10-open-source-scanners.md line 165; /home/user/cve-scanner-research/report/appendix-D-parity-scope-economics.md line 165"
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Remote trigger detail never comes from primary sources; it comes from third-party patch diffing.",
+     "problem": "\"Never\" rests on six traced CVEs in note 07. The same note says trigger detail is public as code for about 45% to 50% of KEV entries, so patch diffing is not the only route.",
+     "fix": "\"In the six CVEs traced, remote trigger detail never came from primary sources; it came from third-party patch diffing or public exploit code.\"",
+     "evidence": "/home/user/cve-scanner-research/notes/07-exploit-intel-and-technical-detail-sources.md lines 172-189; digest 07 finding 9"
+    },
+    {
+     "severity": "wrong",
+     "quote": "nested macros can be exponential [VERIFIED: [CEL specification](https://github.com/google/cel-spec/blob/master/README.md)]",
+     "problem": "The linked README says CEL evaluates in linear time. The exponential statement is in the language definition, which the Verification log cites separately.",
+     "fix": "Cite https://github.com/google/cel-spec/blob/master/doc/langdef.md for the exponential-macro statement, keeping the README for \"not Turing-complete\".",
+     "evidence": "/home/user/cve-scanner-research/notes/16-engine-architecture-and-check-languages.md lines 89, 374, Verification log row 15"
+    },
+    {
+     "severity": "wrong",
+     "quote": "(125,269 to 125,289 across same-day snapshots)",
+     "problem": "Resolved entry j gives the earlier same-day snapshots as 125,267 to 125,270, and note 01 measured 125,267. The lower bound is 125,267.",
+     "fix": "\"(125,267 to 125,289 across same-day snapshots)\"",
+     "evidence": "/home/user/cve-scanner-research/analysis/workflow2_result.json resolved j; digest 01 finding 1"
+    },
+    {
+     "severity": "unclear",
+     "quote": "For 36.2% of those, the condition appears only outside the CVE record.",
+     "problem": "\"Those\" reads as the appliance CVEs just mentioned. The 36.2% (interval 27.6 to 45.7) and the following 14.3% are shares of all CVEs with an explicit precondition.",
+     "fix": "\"For 36.2% of the CVEs with an explicit precondition, the condition appears only outside the CVE record. A literal check procedure is given for 14.3% of them.\"",
+     "evidence": "digest gap-01 findings 5-6"
+    },
+    {
+     "severity": "unclear",
+     "quote": "see the limits section on how this was measured",
+     "problem": "Two sections have \"limits\" in the title. The Tenable measurement note is in \"Evidence base and limits\", not \"Limits and workarounds\".",
+     "fix": "\"see Evidence base and limits on how this was measured\"",
+     "evidence": "/home/user/cve-scanner-research/report/REPORT.md lines 191 and 311-318"
+    }
+   ]
+  }
+ },
+ {
+  "key": "sceptic",
+  "review": {
+   "lens": "Sceptical principal security architect reading for the sponsor's board: does each conclusion follow from the evidence, are the judges' must-fix items carried, are the sponsor's questions answered directly, is the limits table complete for a new entrant, are estimates marked.",
+   "overall": "The data findings are mostly carried faithfully. The reasoning fails in four places a board will act on. (1) The opening says \"buildable\" and \"real differentiator\" as fact, while the report's own risk table and all three judges say the inputs are unmeasured and no design was acceptable as written; the follow-up question (limits and workarounds) is not answered up front. (2) The 30 to 40 staff and 12M to 16M USD figure was produced before the recommended design and does not price what that design adds; capital need is quoted on the favourable ratio only. (3) Parity is defined on an undefined denominator and an undefined clock, and the v1 scope contradicts Appendix D.2 and leaves the largest class of 2026 KEV additions outside the dated plan without saying so in the summary. (4) Judges' must-fix items are missing: the EU Cyber Resilience Act (absent from the report), suppression paths other than predicates, validation independence, crash-loop reversion, semantic blast radius, Kerberos-only, hostile targets, a return path for field accuracy, a company financial model, a Windows spike and an identity measurement. The limits table omits new-entrant limits that the licensing, lab, collection, identity and economics notes document; replacement rows are given below. Several verification-log corrections did not reach the report (Nuclei -ai counterexample, the paranoid-mode count, the recall floor). Memory: no memory note was available in this session and none was used; the judges' outputs mention a stored project note that I could not read, and nothing here depends on it. Nothing new to save.",
+   "findings": [
+    {
+     "severity": "overclaim",
+     "quote": "A commercial, Nessus-class infrastructure scanner is buildable, but \"100% like other products\" is the wrong target",
+     "problem": "\"Buildable\" is stated as fact. It is a forecast resting on five inputs the report itself lists as unmeasured, and each of the three judges rejected all three designs as written. The sponsor asked for a TLDR of \"can we do 100%, if not where are the limitations or workarounds\"; the opening names no limit or workaround and the table that does sits eight sections down. \"About 92% of CISA KEV\" is a 150-entry sample on any Tenable sensor; on the Nessus sensor it is 135 of 150.",
+     "fix": "Replace the opening paragraph with: \"TLDR. No. Nobody does 100%, the professional products included: the market leader references 41.6% of published CVE IDs, covered 135 of 150 sampled CISA KEV entries on its Nessus sensor, and disclaims complete or error-free results in its contract. Parity on a declared, published scope looks reachable, at an estimated 30 to 40 R&D staff and 12M to 16M USD over 24 months before sales and overhead. That is a forecast: reviewer hours per check, predicate accuracy on real devices, customer credential access, appliance lab rights and buyer demand are all unmeasured. Main limits and workarounds: (1) the long tail of products cannot be hand-covered by anyone: match inventory against data and publish a status for every CVE; (2) configuration checks need credentials that many scans lack: agent, credential tooling and an explicit unknown result; (3) enterprise applications, 36.3% of 2026 KEV additions, have no validation route yet and sit outside the dated plan; (4) appliance checks cannot be lab-validated or publicly benchmarked without vendor agreements: partner programmes and labelled advisory-derived checks; (5) Windows, Debian and Ubuntu data rest on unresolved licence terms: written positions first; (6) AI drafts checks but people must review them: nothing AI-authored ships unreviewed in year one. Scanners call home to pull signed content; research and AI authoring run centrally, never on the customer's scanner.\"",
+     "evidence": "workflow2_result.json judges[*].judge_lens (\"none survives a bake-off\", \"no proposal is safe to build\", \"None is fundable\"); digest 15 verifier omissions (135 of 150 on Nessus); report risk table."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "A credible general infrastructure scanner is an estimated 30 to 40 person programme costing 12M to 16M USD of R&D over 24 months",
+     "problem": "The figure is the economics note's judgement for \"KEV credibility with configuration predicates and a signed content pipeline\", made before the design panel. The report then adds work that note deferred or never priced: compliance content (deferred there at 2 to 3 staff), two-person approval and signing ceremonies (the trust-first proposal wrote \"I cannot support a number\"; the detection judge: \"The timeline does not pay for its own gates\"), conversion of 624 Nuclei templates to an own format (forfeits the person-year saving assumed for reuse), and per-product collectors (priced only as speculation). The verification log says the headcounts have no benchmark for five of eight rows. So the number does not follow from the recommended architecture.",
+     "fix": "Replace the sentence with: \"The economics note estimates 30 to 40 R&D staff and 12M to 16M USD over 24 months for KEV credibility with predicates and a signed content pipeline [ASSUMPTION: headcounts are judgement, with no external benchmark for five of eight functions]. That estimate predates this report's design and does not price compliance content (2 to 3 staff, deferred in the note), two-person release approval and signing ceremonies, conversion of Nuclei templates to an own probe format, or the per-product collector backlog (4 to 8 person-weeks each, speculative). The same note puts the need at 50 or more if certified compliance content, an agent on every endpoint and an enterprise platform are built together. Treat 30 to 40 as a floor until the design is re-costed. Sales, marketing, support and overhead are extra: at incumbent ratios a 39-person R&D team implies a company of about 80 to 115 people [INFERENCE: commercial review].\"",
+     "evidence": "notes/gap-04-21 section 4 (staffing table, line 185) and Verification log; design/review-commercial-legal-economics.md 1.1; design/review-detection-accuracy.md section 4 flaw 1; design/review-security-architecture.md 5.3 (Nuclei conversion); design/proposal-C-trust-first.md line 235."
+    },
+    {
+     "severity": "unclear",
+     "quote": "At least 95% of applicable CISA KEV, with the check type published per entry.",
+     "problem": "\"Applicable\" is undefined, so the headline cannot be compared with Tenable's 135 of 150, a sample of all KEV. Two judges list this as must-fix (raw KEV-by-ID beside it, denominators defined, one clock). On the report's own scope table enterprise applications are out at GA, so \"80% of applicable\" at month 12 could be near a third of all KEV [INFERENCE: 0.8 x 42.1%, this review]; the commercial judge computed 55% for a wider four-class scope, against 90% for Nessus. The 24-hour median has no start or end event: Tenable's 2-day median runs from CVE publication, and on the KEV-listing clock it had a plugin on or before listing for 35 of 53 entries. \"100% of advisories for a declared product list\" was scored a serious flaw (misrepresentation risk on fragile source data).",
+     "fix": "Replace the first three bullets with: \"- At least 95% of CISA KEV entries inside a published product scope, always shown beside raw coverage of all 1,867 entries by ID, with check type and validation tier per entry.\\n- One time-to-coverage clock: vendor advisory publication to content active in the general ring, reported per class as a distribution. A 24-hour median from KEV listing would trail the leader, which had a plugin on or before listing for 35 of 53 sampled entries.\\n- Every advisory in a declared vendor stream ingested and given a public status (covered, not detectable, source conflict). This is not a promise of 100% coverage: Cisco's CVE-record version lists differ from its own CSAF in 72% of comparable CVEs.\" In the gates table, state beside each KEV percentage the share of all 1,867 entries it represents.",
+     "evidence": "judges must_fix: detection items 10 and 11, commercial item 9; design/review-commercial-legal-economics.md section 0 table and A flaws 7 and 8; design/review-detection-accuracy.md A flaws 6 and 7; digest gap-05 (Cisco 72%)."
+    },
+    {
+     "severity": "unclear",
+     "quote": "so they matter, but the research found no collector or lab route for them yet",
+     "problem": "Three defects. (1) Appendix D.2 rates enterprise applications \"IN\" for v1 and recommends \"infrastructure scanner plus server-side enterprise applications\"; the report stages them after GA without saying it overrides the appendix. (2) \"Found no route\" misstates the evidence: the scope note proposes collectors; what is absent is any research on obtaining vulnerable builds or lab licences (detection judge: \"the research never touched\"). (3) The scope table is silent on macOS, hypervisors, containers, databases, firmware, AI serving stacks and version-only appliance checks, all given a call in D.2, and \"Other appliance vendors once lab rights exist\" reads as if version checks also wait for lab rights. A board cannot tell what share of exploited vulnerabilities v1 covers.",
+     "fix": "Replace with: \"so they matter. The scope note proposes collectors for them (Windows server application inventory, a JAR cataloguer, hypervisor APIs), but no note examined how to obtain vulnerable builds or lab licences, so they have no validation route. They stay out of the dated gates until each named product has a detection method, a collector, a source of vulnerable builds and a lab licence [INFERENCE: detection review]. This overrides Appendix D.2, which lists them as in for v1\". Add scope-table rows for macOS, hypervisors, containers, databases, firmware and AI serving stacks. Change \"Other appliance vendors once lab rights exist\" to \"Configuration predicates for other appliance vendors once lab rights exist\" and state in the GA row whether version checks from their advisories ship at GA labelled advisory-derived.",
+     "evidence": "report/appendix-D-parity-scope-economics.md D.2 rows and \"Recommended v1\"; digest gap-03 build implications 1 and 2; design/review-detection-accuracy.md A flaw 5 and must-fix 9."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Configuration-aware detection is a real differentiator on roughly one exploited CVE in five, and its limits are collectors, validation targets and reviewer time, not model capability.",
+     "problem": "One in five is the share of exploited CVEs where an advisory states any condition (model-labelled); it is 15.1% without reachability-only and hardware-only conditions. The sentence jumps from \"a condition is stated\" to \"real differentiator\". Against that: only 41.6% of the conditions sit on generic collectors, so about 8% of exploited CVEs at launch [INFERENCE: 19.1% x 41.6%, this review]; evaluation needs credentials; no predicate has run on a device; Tenable and Qualys already evaluate some preconditions; at GA predicates ship as annotations; the report's own risk table says \"No differentiation at launch beyond price\". \"Not model capability\" contradicts the pilot's dominant error (wrong observable in 16% to 17% of drafts) and the section's own line that the model \"cannot yet be trusted to finish them\".",
+     "fix": "Replace with: \"Configuration-aware detection applies to at most about one exploited CVE in five (19.1% state a condition; 15.1% excluding reachability-only and hardware-only conditions; model-labelled estimate). It is a candidate differentiator, not a demonstrated one: it needs credentialed data, under half of the conditions sit on generic collectors, no predicate has been run on a real device, drafts named the wrong observable 16% to 17% of the time, and Tenable and Qualys already evaluate some preconditions. At general availability it ships as annotations only.\"",
+     "evidence": "digest gap-01 findings 1, 10, 12 and open question 1; design/review-commercial-legal-economics.md 1.6 and 1.7; report risk table row \"No differentiation at launch beyond price\"."
+    },
+    {
+     "severity": "missing",
+     "quote": "Market gates do not block a commercial launch.",
+     "problem": "The EU Cyber Resilience Act appears nowhere in the report (only as counsel item 7 in Appendix D). Two judges list it as must-fix, and \"No EU CRA plan at all\" was scored a serious flaw of the parity-first design. It binds the product and the vendor-run content service, and full application falls about when a month-12 GA would land. Also missing from the judges' gate list: encryption export classification (the BIS sentence covers intrusion-software controls only) and a validated cryptographic module.",
+     "fix": "Insert before this sentence: \"The EU Cyber Resilience Act does bind an EU launch. Its duty to report actively exploited vulnerabilities in the vendor's own product has applied since 2026-09-11; full obligations (secure update distribution, a support period of at least five years, SBOM, conformity assessment) apply from 2027-12-11, about when a month-12 general availability would land [INFERENCE: early 2027 start]. The scanner's class (default or Class I) needs a documented analysis, and the five-year support cost is not in the estimate. Encryption export classification (ECCN) is open, and regulated buyers will expect a validated cryptographic module.\" Change the sentence to \"The remaining market gates do not block a commercial launch.\" Add a risk-table row: \"| EU Cyber Resilience Act | Reporting duty since 2026-09-11; full duties 2027-12-11; class undetermined | Owner, classification analysis and five-year support cost before the month 12 gate; product security response process and an independent security assessment before general availability |\"",
+     "evidence": "judges must_fix: commercial item 10, security item 14; commercial judge answer_to_call_home_question; digest 14 verifier omissions; digest gap-03 finding 9 and omissions; design/review-commercial-legal-economics.md A flaw 5."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "The core data plane is licence-safe for a commercial product",
+     "problem": "Contradicted by the table beneath it and by Appendix D.6. GA scope is RHEL family, Debian, Ubuntu, SUSE and Windows. Windows rests on MSRC (Amber: Microsoft API terms bar building databases and redistribution if they reach the keyless endpoints), Ubuntu is CC BY-SA 4.0 (Amber), and the Debian tracker has no stated licence (Amber in D.6, absent from the report's Amber row). Microsoft is 360 of the 637 KEV entries the plan assigns to generators. EPSS is Green in the source table and Amber here.",
+     "fix": "Replace the section lead with: \"Part of the launch data plane is licence-clear (CVE List, NVD, KEV, GitHub advisories, Red Hat, SUSE). Three of the five launch platforms are not: Windows (Microsoft MSRC reuse terms unresolved), Ubuntu (CC BY-SA 4.0) and Debian (tracker licence unstated). Incumbent content is closed and appliance lab use is restricted.\" Add \"Debian tracker (licence unstated)\" to the Amber row, and move EPSS out of the Green cell in the source table.",
+     "evidence": "report/appendix-D D.6 Linux distributions and vendor advisories rows; digest 14 open questions 1 and 2; design/review-commercial-legal-economics.md 1.3 table and must-fix 3."
+    },
+    {
+     "severity": "missing",
+     "quote": "No scanner is complete or fully correct, so parity has to be defined as a set of measurable targets.",
+     "problem": "The sponsor asked whether the product can \"cover all the features and function\" of other products. The report answers for detection content only. Platform functions a first enterprise sale needs appear only in Appendix D.3, which the report never cites, and the report does not say whether the staffing estimate covers them; that estimate carries one line (3 to 9 staff) for platform, product and support together. Compliance content is recommended twice as a workaround and appears in no scope row.",
+     "fix": "Add after the parity list: \"**Features beyond detection content.** A first enterprise sale also needs functions incumbents already ship: persistent asset identity, distributed engines plus an agent, vault integration, role-based access with SSO, ticketing integration, reporting and export, an API, and on-premises operation with offline content (Appendix D.3). None is technically blocked; each is cost. The staffing estimate carries one line for platform, product and support together and has not been checked against this list [INFERENCE]. Compliance content (Tenable ships 1,800 audits for 658 benchmarks) is limited in v1 to STIG and ComplianceAsCode-based checks; CIS content needs paid membership and certification.\" Add compliance content to the scope table at the stage intended.",
+     "evidence": "report/appendix-D D.3; notes/gap-04-21 staffing table (product platform row); design/review-commercial-legal-economics.md A flaw 2 and synthesis item 3."
+    },
+    {
+     "severity": "missing",
+     "quote": "| Closed markets (new entrants) | DoD scanning is a Tenable programme until at least 2029; CIS content needs paid membership |",
+     "problem": "The limits table omits three licensing and legal limits that bind a new entrant and are documented in the licensing note and the commercial review: launch data on unresolved terms; legal constraints on the only source of preconditions (vendor sites that bar bots or commercial use, AI text-mining reservations, script-rendered portals); and the protectability and liability of AI-authored content. The sponsor asked for limits and workarounds in one place.",
+     "fix": "Add rows: \"| Launch data on unresolved licence terms (new entrants) | Microsoft MSRC reuse unresolved; Ubuntu and Alpine CC BY-SA 4.0; Debian tracker licence unstated | Written counsel and vendor positions before the schema depends on them; share-alike data as separate open files; CVE-record copies as fallback, which lose Microsoft supersedence data [INFERENCE] |\" and \"| Precondition text sits on vendor sites with restrictive terms | 36.2% of stated conditions appear only outside the CVE record; 44% of sampled CVEs had no vendor text readable over plain HTTP; Palo Alto and Apple terms bar bots or commercial use; Siemens reserves AI text mining | Prefer the vendor's CVE record and CSAF; per-source register of collection and text-mining terms; store derived facts plus a link |\" and \"| AI-authored content may not be protectable, and a lowering verdict carries liability | US Copyright Office: no copyright in purely AI-generated material; incumbents report every version match and disclaim accuracy | Human reviewer of record on every check; contract and access controls; accuracy disclaimer and liability cap in customer terms [INFERENCE: commercial review] |\"",
+     "evidence": "digest 14 findings 9 and 13; digest gap-01 finding 3 and build implication 5; design/review-commercial-legal-economics.md 1.3 (rows on vendor site terms, text mining, own content, suppressing verdicts) and must-fix 3, 6, 11, 12."
+    },
+    {
+     "severity": "missing",
+     "quote": "Partner programmes; start with Linux, Windows and Cisco; label advisory-derived checks as such",
+     "problem": "The workaround assumes Cisco lab access the evidence does not establish: the free CML image set has ASAv only (no Catalyst 8000V or FTDv), images are licensed for use only inside CML, it ships versions Cisco chooses, and old vulnerable builds need a service contract. The row also omits that Palo Alto's programme needs two requesting customers (so design partners come first) and that results clauses bar publishing per-appliance accuracy for seven vendors, which limits the \"published precision and recall\" promised elsewhere. Hands-on lab evidence in this study is ten Linux containers; no Windows role or appliance fixture was built.",
+     "fix": "Replace the workaround cell with: \"Linux and Windows first. Cisco next, with budget for entitlements: the free CML images cover ASAv only and are licensed for use inside CML, and old IOS XE builds need a service contract. Partner programmes elsewhere (Palo Alto's requires two requesting customers, so design partners come first). Archive every build obtained. Publish accuracy for the open estate only: seven vendors' terms bar publishing appliance results. Label advisory-derived checks as such\". Append to the evidence cell: \"; old vulnerable builds need paid entitlements; lab evidence in this study is ten Linux container fixtures\".",
+     "evidence": "digest gap-02 findings 1, 6, 8, 9 and verifier rows on CML-Free and the Palo Alto programme guide; report/appendix-D D.4 reading; design/review-commercial-legal-economics.md 1.3 (Cisco lab images), A flaw 6, must-fix 5; design/review-security-architecture.md 5.3 unsupported claims."
+    },
+    {
+     "severity": "missing",
+     "quote": "Agentless Windows is possible with permissively licensed libraries, but Microsoft is removing its foundations",
+     "problem": "States feasibility and omits the dependency-health limit in the collection note's verification log: the RPC library has one maintainer, Kerberos in the SMB library exists only on an untagged commit, the WinRM library has no release tags, and no client library implements IAKerb, so local-account scanning is at risk. Two judges made an owner and forks must-fix. The limits table has no row for this, for read-only roles that cannot read full device configuration, or for unverified secret redaction on five platforms (security must-fix 7).",
+     "fix": "Replace with: \"Agentless Windows is possible with permissively licensed libraries, but the stack is thin: one library has a single maintainer, Kerberos support in another exists only on an untagged commit, and no client library implements IAKerb, so local-account scanning is at risk. It needs a named owner and maintained forks. Microsoft is also removing its foundations\". Add limits-table rows: \"| Agentless Windows rests on thin open-source libraries (new entrants) | Single-maintainer RPC library; Kerberos only on an unreleased SMB commit; no IAKerb client | Owner and fork budget; agent as the default on workstations; SSH transport on Server 2025 |\" and \"| Least-privilege accounts often cannot read full device configuration | Built-in read-only roles on IOS, ASA, NetScaler and FortiOS return partial configuration; secret redaction unverified on PAN-OS, FortiOS, NetScaler, F5 and NX-OS | Tested least-privilege recipe and completeness signal per platform; verify redaction before a collector ships; truncated configuration yields unknown |\"",
+     "evidence": "digest gap-06 findings 1, 6, 7, open question 2, verifier rows on go-smb2 and omissions; judges must_fix: commercial item 13, security items 7 and 9."
+    },
+    {
+     "severity": "missing",
+     "quote": "Seed from MIT-licensed templates, derive the rest from patches, keep probes non-destructive",
+     "problem": "The table never says that in unauthenticated mode, which the report itself treats as dominant, the product will trail Nessus. MIT templates cover 33.4% of KEV; Tenable has a remotely usable check for about half of sampled KEV [INFERENCE: 138 covered less 63 without one, commercial review]; Recog identifies 994 service products against 7,752 in Nmap's data. The report does not say whether non-HTTP remote checks are in v1; the design it follows deferred them. Judges: \"None of the three wins the uncredentialed scan\"; must-fix: decide the remote lane \"or accept thin remote coverage and say so\".",
+     "fix": "Replace the evidence cell with: \"Public exploit code exists for 51.4% of 2026 KEV additions; MIT templates cover 33.4% of KEV, against a remotely usable Tenable check for about half of sampled KEV [INFERENCE]\". Replace the workaround cell with: \"Convert MIT-licensed templates, derive the rest from patches, keep probes non-destructive, report remote version matches on backport-prone daemons as potential findings, and state plainly that unauthenticated coverage at launch will trail Nessus; say whether non-HTTP checks are in v1\".",
+     "evidence": "design/review-commercial-legal-economics.md 1.6; design/review-detection-accuracy.md C flaw 6, A flaw 11, must-fix 13; digest gap-06 verifier row on Recog (994 distinct service products)."
+    },
+    {
+     "severity": "missing",
+     "quote": "Curated identity registry, unattended exact matches only, and a published per-scan rate of unmatched software",
+     "problem": "The row cites only the CVE-side number. Inventory-side evidence in the identity note shows what the workaround costs: exact matching links 19% to 27% of installed desktop products and recovers roughly 50% to 70% of products that have CVEs, so \"exact only\" leaves a third to a half of affected products unassessed, and its own false-link rate is 3.3% (interval 0.9 to 11.4, 60 model-labelled items). The same note records a limit the table omits: Microsoft and Oracle data stop at the support boundary, so unsupported products evaluate clean, and CVE data cannot produce end-of-life findings.",
+     "fix": "Change the evidence cell to: \"28% to 34% of 2026 CVEs can only be matched by name; exact matching links 19% to 27% of installed desktop products and recovers about 50% to 70% of those with CVEs, at about 3% false links (60 model-labelled items) [INFERENCE]\". Change the workaround cell to: \"Curated identity registry; unattended exact matches only; a budgeted, human-approved alias queue for the rest, negative aliases included; a published per-scan rate of unmatched software\". Add a row: \"| Unsupported products look clean | Microsoft and Oracle version data stop at the support boundary; CVE data cannot produce end-of-life findings | Separate end-of-life content type built from lifecycle data; an 'unsupported, presumed affected' rule |\"",
+     "evidence": "digest gap-05 findings 12 and 14, build implications 6 and 7, verifier row on winget recall; design/review-detection-accuracy.md A flaws 4 and 8; design/review-security-architecture.md 4.1 gap 1."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "The scanner should call home for one thing only: to pull signed content.",
+     "problem": "\"One thing only\" does not survive the same section. Staged rings and automatic halt need a health signal back (the distribution note specifies engine version, content version, activation result and crash counters, opt-out), and the security judge lists the ring-signal source as undecided when telemetry is off or sites are air-gapped. The detection judge's call-home answer adds an opt-in return path for false-positive and miss reports, \"or field accuracy can never be measured\", with a counsel-approved intake carrying estate facts and never incumbent output. The report has neither, so its precision metric is lab-only and it forgoes the customer telemetry note 15 names as an incumbent asset.",
+     "fix": "Replace with: \"By default the scanner calls home to pull signed content and to return minimal update-health telemetry (engine version, content version, activation result, crash counters; documented, opt-out), which staged rollout depends on. No asset data leaves by default. An opt-in return path for false-positive and miss reports is also needed, or field accuracy cannot be measured; its intake must carry facts about the customer's estate, never another scanner's output, treat that text as hostile input, and be cleared by counsel. For air-gapped and opted-out sites the ring signal must come from a vendor canary fleet and early-access customers [INFERENCE: security review].\"",
+     "evidence": "digest 12 build implication 8 and open question 5; detection judge answer_to_call_home_question; design/review-detection-accuracy.md C flaw 2 and shared defect 9; design/review-security-architecture.md 4.8 and must-fix 11; digest 15 finding 14."
+    },
+    {
+     "severity": "missing",
+     "quote": "Sustaining the R&D plan needs an estimated 13M to 17M USD of recurring revenue at a 50% R&D ratio.",
+     "problem": "Only the favourable ratio is quoted. The same source gives 30M to 38M USD at the incumbents' 22%, and 650 to 850 customers at 20,000 USD for the low case. \"Unmodelled\" understates what the evidence shows: with GA at month 12, month-24 recurring revenue is a fraction of either figure, so capital need exceeds the R&D number. A company financial model is the commercial judge's first must-fix and is not in the proof-point table. The price band omits Microsoft's 2 USD per user per month add-on.",
+     "fix": "Replace with: \"Sustaining the R&D plan needs an estimated 13M to 17M USD of recurring revenue at a 50% R&D ratio, about 650 to 850 customers at 20,000 USD, or 30M to 38M USD at the incumbents' 22% [ASSUMPTION: economics note]. With general availability at month 12, recurring revenue at month 24 will be a fraction of that, so total capital need is above 12M to 16M USD and is not modelled [SPECULATION: commercial review; no sales-cycle data]. A company financial model (price, customers by quarter, hiring curve, total raise) is a condition for funding beyond the first tranche.\" Add to the price bullet: \"Microsoft sells its vulnerability add-on at 2 USD per user per month.\"",
+     "evidence": "digest gap-04 finding 14 and build implication 8; report/appendix-D D.5 \"Revenue to sustain it\"; design/review-commercial-legal-economics.md 1.1, A flaw 1, must-fix 1."
+    },
+    {
+     "severity": "unclear",
+     "quote": "Pilots and counsel only, funded as a first tranche of about 2M USD covering six months. Go or re-plan on the results",
+     "problem": "Internally inconsistent. If months 0 to 3 are pilots and counsel only, the month 6 release of a Linux and Windows data plane has three months; Appendix D.5 and the economics note put that layer at months 3 to 9. If the build runs in parallel, most of the tranche is committed before the go decision, and 2M USD for six months funds about 20 staff, not pilots. The commercial judge noted that about 20 staff from month 0 is a phase average a standing start cannot reach, and called a month-6 data-plane release faster than the economics note. The 2M figure is that judge's inference and carries no tag.",
+     "fix": "Replace the month 0 to 3 gate with: \"Exit tests: reviewer-hours pilot, counsel positions, provider classification, device replay, paying design partners. The data-plane build starts in parallel, so the first tranche of about 2M USD, six months of R&D [INFERENCE: commercial review], is partly spent before the go or re-plan decision\". Replace the month 6 gate with: \"Design-partner release of Linux package data with signed online and offline updates; Windows build data only if the Windows spike passes. No coverage claims. The economics note places the full data layer at month 9 and assumes about 20 staff from month 0, which a standing start will not reach [INFERENCE]\".",
+     "evidence": "report/appendix-D D.5 timeline (Tier 0, months 3 to 9); digest gap-04 findings 6 and 12; design/review-commercial-legal-economics.md 1.1 last bullet, C flaw 2, synthesis item 1."
+    },
+    {
+     "severity": "missing",
+     "quote": "Five measurements and a set of written legal positions should come before any dated commitment",
+     "problem": "The table omits measurements the judges list as must-fix: a Windows data-plane spike (the month 6 gate depends on Windows, whose effort is extrapolated; traps include out-of-support lines vanishing from the MSRC feed and conflicting supersedence), identity precision and unlinked-software share on a real estate with human labels (current basis: 60 model-labelled items), a per-collector cost pilot (the report calls collectors the bottleneck and budgets nothing for them), and the default buyers accept for \"affected, not exposed\". The count \"five\" does not match the rows.",
+     "fix": "Add rows: \"| Windows data plane is extrapolated | Neither reference pipeline has a Microsoft source; traps include hotpatch lines, several fixed builds in a month, conflicting supersedence and out-of-support lines missing from the feed | Windows spike before any Windows claim, checked against Windows Update Agent offline scans |\" and \"| Product identity rests on model labels | 60 hand-checked items, one rater; exact matching links 19% to 27% of installed desktop products | Human-labelled measurement on a real Windows and Linux estate: precision of exact links and share of software left unlinked |\" and \"| Collector backlog is unbudgeted | 34.2% of KEV-class preconditions need per-product collectors; a new fact type needs an engine release | Per-collector cost from a pilot on one vendor family; fixed engine release cadence |\". In the credentials row add \"and the default they accept for affected but not exposed\". Replace \"Five measurements\" with the resulting count.",
+     "evidence": "judges must_fix: detection items 7, 8, 14; commercial item 8; design/review-detection-accuracy.md A flaw 4; digest gap-04 verifier row on Tier 0 (Windows part is extrapolation)."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Three independent designs and three red-team reviews converged on one shape",
+     "problem": "The designs were three deliberately different strategies and did not converge. Every reviewer rejected all three as written (\"None is fundable\", \"no proposal is safe to build\", \"none survives a bake-off\"), with scores from 4 to 7 of 10. What agrees is the reviewers' three syntheses; the shape in this section is the report's merge of those and has not itself been reviewed. The report does not say the designers and reviewers were AI agents of the same model family as the researchers and fact-checkers, so \"independent\" overstates the assurance.",
+     "fix": "Replace with: \"Three AI-generated designs (parity first, differentiation first, trust first) were each reviewed by three AI red-team reviewers. Every reviewer rejected all three as written, scoring them 4 to 7 of 10. The reviewers' own syntheses agree on one shape, set out below. That merged design has not been reviewed in turn, and no human expert has assessed it\". In the evidence section add: \"The designers, reviewers and fact-checkers were AI agents of one model family; their agreement is not independent confirmation.\"",
+     "evidence": "workflow2_result.json judges[*].judge_lens and best_of_breed_synthesis; design/review-*.md verdict sections."
+    },
+    {
+     "severity": "unclear",
+     "quote": "[VERIFIED: measured pilot; labels were produced by models and a 44-item hand audit, so treat as an estimate]",
+     "problem": "A VERIFIED tag sits on a model-labelled estimate. The interval is sampling error only: the audit found 20 of 24 explicit labels genuine, and 13 of the 20 audited silent CVEs had no vendor advisory read. The section lead says preconditions \"exist for\" one in five where the evidence is \"are stated for\". The paragraph also stops short of answering the sponsor's question about finding the information for configuration checks: advisories give a literal check for 14.3% of stated conditions and the default state for 15.5%, so the model had to supply its own command for 49% of Cisco and 82% of six-vendor predicates.",
+     "fix": "Replace the tag with: \"[INFERENCE: model-labelled pilot; a hand audit found 20 of 24 explicit labels genuine; the interval covers sampling error only; 15.1% if reachability-only and hardware-only conditions are excluded.] Direct answer: an advisory usually says what the condition is, not how to check it. The command, registry path or pattern has to come from a per-feature knowledge base the product builds and owns. In the pilot the model supplied its own command for 49% of Cisco and 82% of six-vendor predicates, and that is where it erred.\" In the section lead change \"exist for\" to \"are stated for\".",
+     "evidence": "digest gap-01 findings 1, 6, 10, build implication 4, verifier omissions (silent-label audit blind spot)."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Drafting works. About half of drafts would behave like the human-written check without correction.",
+     "problem": "No draft was executed anywhere. 42.5% is a paper comparison judged by a model, on the Cisco set the same paragraph calls an upper bound. The preceding \"recall 91% to 98%\" presents 91.3% as a floor; the verification log says it is an implied recall, not a lower bound, with gold matched by a lenient keyword regex, and advisory-level precision is 78.1% if advisories with only optional conditions count as false positives.",
+     "fix": "Replace with: \"Drafting produces plausible predicates. On Cisco, the best case, 42.5% of drafts matched the human-written test on paper. None was run on a device, so how drafts behave is unmeasured.\" Change \"recall 91% to 98%\" to \"recall 91% to 98% against model-written gold (the lower figure is an implied recall, not a floor); advisory-level precision 94.3%, or 78.1% if advisories with only optional conditions count as false positives\".",
+     "evidence": "digest gap-01 verifier row 1 and omissions (corpus A contamination), open question 1; design/review-detection-accuracy.md B unsupported claims (\"It is feasible\")."
+    },
+    {
+     "severity": "missing",
+     "quote": "Only lab-validated predicates may lower a finding, with a named human approver.",
+     "problem": "The rule covers predicates only. Security must-fix 4 is \"one rule for every suppression path\": negative aliases in the identity registry (one removes every future finding for a product), row deletions and status regressions, vendor not-affected rows. The detection judge adds validation independence (a fixture written by the predicate's own author cannot catch a wrong observable, the dominant measured error) and strict mode by default for offline sites, where revocations cannot arrive. \"Hiding findings is customer policy\" drops the judges' \"lab-validated only\". Update-design item 4 (\"ring, delay, pin and pause\") contradicts the later rule that revocations cannot be paused or delayed.",
+     "fix": "Replace with: \"Only lab-validated predicates may lower a finding, with a named human approver. Fixtures are written by someone other than the predicate's author, and each validation label lists the fixture states exercised. The same gate applies to every other path that removes or lowers a finding: negative aliases in the identity registry, row deletions and status regressions, and vendor not-affected statements. Customer policy may hide a finding only on a lab-validated verdict. Air-gapped sites default to strict version-only mode, because revocations cannot reach them.\" Change update-design item 4 to: \"Customer controls per channel: ring, delay, pin and pause, except revocations, which can be neither paused nor delayed.\"",
+     "evidence": "judges must_fix: security item 4, detection items 3 and 4; design/review-detection-accuracy.md shared defects 2 and 4, synthesis items 1, 2, 4; design/review-security-architecture.md 4.1 gap 1 and 4.4."
+    },
+    {
+     "severity": "missing",
+     "quote": "last known good, automatic revert, and a safe mode that keeps the update channel alive",
+     "problem": "Unqualified automatic revert is the control the security judge flagged: a target that crashes the scanner during a scan could force older content that lacks the newest check. The item also defends only against content that crashes. Content that loads cleanly and is wrong (a status regression that clears findings fleet-wide) spreads at pull speed, and the report's central re-evaluation of stored facts amplifies it (security must-fix 11). Item 5's customer-set staleness policy leaves nothing the scanner enforces itself (must-fix 10).",
+     "fix": "Replace with: \"last known good used only when a new pack fails its self-test in the side process, and only if that pack is still valid in current metadata (never on a crash during a scan, which a hostile target could induce), and a safe mode that keeps the update channel alive\". Add an item: \"8. Controls for content that loads cleanly but is wrong: verdict-delta replay on reference fact stores before release, and a console-side change budget that holds any pack clearing more than a set share of open findings. Scanners and agents enforce their own maximum content age and stamp content version and age on every report [INFERENCE: security review].\"",
+     "evidence": "design/review-security-architecture.md 4.4 (crash-loop reversion, air gap) and 4.8 (semantic blast radius); judges must_fix: security items 10 and 11."
+    },
+    {
+     "severity": "missing",
+     "quote": "Credentials: Kerberos by default, SSH keys with pinned host keys, vault integration plus a built-in store, and credential-holding collectors in a separate process.",
+     "problem": "Elsewhere the report says \"Kerberos-first\" twice. The security judge: \"First implies fallback\", and NTLM toward an attacker-controlled address is the harvest and relay path; Kerberos fails against IP addresses, so fallback is routine. The architecture also has no control for malicious targets attacking a scanner that holds privileged credentials (must-fix 9): no fuzzing of collectors, parsers and protocol clients, no owned forks of the Windows libraries, no encoding of target-supplied evidence, no rule that self-reported facts cannot clear a remote-positive result.",
+     "fix": "Replace with: \"Credentials: Kerberos only by default, NTLM off with scoped exceptions, targets addressed by FQDN; no secret offered to an unverified host; SSH keys with pinned host keys; just-in-time vault fetch plus a designed built-in store; credential-holding collectors in a separate process; no customer credentials in any hosted console.\" Add a bullet: \"Targets are hostile: fuzz collectors, parsers and protocol clients in CI, keep owned forks of the Windows protocol libraries, encode target-supplied evidence before display, run the scanner unprivileged, and let remote-positive evidence only raise a verdict.\" Change both uses of \"Kerberos-first\" to \"Kerberos-only by default\".",
+     "evidence": "design/review-security-architecture.md 4.5 findings 1, 4, 5 and 4.6 findings 3 to 5; judges must_fix: security items 7 and 9; digest gap-06 finding 6."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Most scans carry no credentials. Tenable said in 2023",
+     "problem": "A universal claim from one vendor's unexplained ratio. The resolved entry on this figure says it counts scan configurations in Tenable's hosted products, gives no period, sample or method, is not a share of assets or organisations, and excludes agents. The same note holds counter-evidence the report omits: SANS 2020 found 91.7% of organisations do some authenticated server scanning, and PCI DSS 11.3.1.2, FedRAMP RA-05 (05) and DISA's 2026 requirements mandate credentialed scanning. The commercial judge: \"most scans, not most buyers\". This claim drives a top limit, a risk row and the differentiator's reach.",
+     "fix": "Replace the claim with: \"Many scans carry no credentials; how many is not known. Tenable said in 2023 that its hosted customers run unauthenticated scans 20 times more often than authenticated ones (keep the existing citation). That counts scan configurations, not assets or organisations, excludes agents and states no method. Against it, a 2020 SANS survey found 91.7% of organisations do some authenticated server scanning, and PCI DSS 11.3.1.2, FedRAMP RA-05 (05) and DISA's 2026 requirements mandate it. No data exists for network devices.\" Change the limits-table cell \"Most scans carry no credentials\" to \"Many scans carry no credentials (share unknown)\".",
+     "evidence": "workflow2_result.json resolved id m; digest gap-03 finding 10 and verifier row on RA-05 (05); design/review-commercial-legal-economics.md 1.6 last bullet."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "They report version-only or \"potential\" findings and leave the \"is the feature enabled\" question to the customer.",
+     "problem": "Contradicts the report's own Nessus paragraph and landscape table, and note 11's verification log: \"Incumbents do evaluate some preconditions; the gap is breadth\". Qualys ships an opt-in filter for findings \"not exploitable due to configuration\", and Tenable's reported Potential Vulnerabilities scheme lists a Configuration Checks category (unverified). \"Is a visible improvement\" is untagged and has no buyer evidence: note 09 lists the default buyers accept for this state as an open question, and the commercial judge calls incumbent fast-follow a matter of priority, not capability.",
+     "fix": "Replace this sentence and the next with: \"They mostly report version-only or \"potential\" findings. They do evaluate some preconditions (Tenable's Cisco and Windows checks; a Qualys opt-in filter for findings not exploitable due to configuration), so the gap is breadth and a visible third state, which an incumbent could close by choice [INFERENCE]. A third result state (affected version, vulnerable configuration absent, with evidence) is a plausible improvement; no buyer evidence supports it yet, and what default buyers accept for that state is an open question.\"",
+     "evidence": "digest 11 verifier row (line 37); digest 09 finding on Qualys filters and open question on buyer defaults; design/review-detection-accuracy.md B unsupported claim 2; design/review-commercial-legal-economics.md 1.2 and 1.7."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "No evidence for this model was found in any product",
+     "problem": "Note 13's verification log records a counterexample the report omits: Nuclei's `-ai` flag generates a template from a prompt and executes it at once on the user's targets with no review. The log overrides the note body. The section lead (\"every open-source tool surveyed works this way, and none researches at the customer site\") has the same defect.",
+     "fix": "Replace with: \"One partial counterexample exists: Nuclei's `-ai` flag generates a template from a prompt and runs it at once against the user's targets with no review. The model still runs vendor-side, and it shows the risk, not a precedent to copy. No product was found that researches CVEs at the customer site\". In the section lead change \"Every incumbent and every open-source tool surveyed works this way, and none researches at the customer site\" to \"Every incumbent surveyed works this way; the one tool that generates checks at scan time, Nuclei with `-ai`, does so without review\".",
+     "evidence": "digest 13 verifier row on central deployments and omissions (Nuclei -ai); notes/13-ai-generated-detections.md line 102."
+    },
+    {
+     "severity": "unclear",
+     "quote": "That last number is the real research-parity target.",
+     "problem": "An untagged inference sits under a VERIFIED tag, and the report never tests the plan against it. About 32 a day is roughly 11,700 checks a year. The staffing estimate is sized on KEV, a few hundred authored checks a year, plus vendor streams by month 24. The study did not split the 32 into generator output (Tenable lists Adobe, PAN-OS, FortiOS and F5 as fully automated) and hand research, so a reader cannot tell whether the plan sustains parity outside Linux.",
+     "fix": "Replace with: \"That last number, about 11,700 a year, is what a new entrant must match outside Linux [INFERENCE]. This study did not split it into generated and hand-researched content. The staffing estimate is sized on KEV (a few hundred authored checks a year) plus vendor streams by month 24, so it does not show that the plan sustains this rate.\"",
+     "evidence": "digest 08 verifier omissions (32 per day; coverage timelines list of automated vendors); digest gap-04 verifier row on KEV rate (about 240 authored a year at the 2026 average)."
+    },
+    {
+     "severity": "overclaim",
+     "quote": "Where the condition cannot be checked, Nessus hides the plugin behind paranoid mode (4,902 plugins).",
+     "problem": "The detection judge listed this claim twice under \"claims the notes do not support\": the 4,902 plugins require the paranoid setting for mixed reasons, some of them do read configuration, and the share that is a configuration gate is unmeasured. Appendix B was corrected on this point; the report was not. Related inferences are also stated as fact: \"74.4% are flagged as generated\" reads an undocumented attribute, and the limits table turns it into \"how incumbents produce about three quarters of their plugins\"; the \"shared Cisco predicate library\" rests on one plugin read from a third-party mirror.",
+     "fix": "Replace with: \"Where a condition is not checked, Nessus can gate the plugin behind paranoid mode. 4,902 plugins require that setting, for mixed reasons, and the share that is a configuration gate is not measured.\" Change \"74.4% are flagged as generated\" to \"74.4% carry an undocumented attribute read here as machine-generated [INFERENCE]\". In the limits table change \"which is how incumbents produce about three quarters of their plugins\" to \"which appears to be how Tenable produces about three quarters of its Nessus plugins [INFERENCE]\".",
+     "evidence": "design/review-detection-accuracy.md lines 90 and 125; workflow2_result.json appendices[B].check fixes (4,902 reworded; Cisco library VERIFIED for one plugin only); appendices[D].check (generated attribute is INFERENCE)."
+    },
+    {
+     "severity": "unclear",
+     "quote": "SOC 2 Type 2 first, which unlocks FedRAMP 20x Class A",
+     "problem": "FedRAMP 20x covers vendor-hosted cloud services only; self-hosted products stay on Rev5 (Appendix D.3, scope note). The recommended architecture is an on-premises scanner from which no asset data leaves, and no hosted console is designed, costed or threat-modelled (security must-fix 12). The gate is reachable only with a product the report does not plan. The same claim recurs in the licensing section, where cost and duration are FedRAMP's own estimates and unmarked.",
+     "fix": "Replace with: \"SOC 2 Type 2 first. FedRAMP 20x Class A then applies only to a vendor-hosted console, which this report does not design or cost and which needs its own threat model; self-hosted deployments stay on FedRAMP Rev5\". In the licensing section change to: \"FedRAMP 20x Class A, for a hosted console only, is under 2 months and under 10,000 USD given SOC 2 Type 2 (FedRAMP's own estimate)\".",
+     "evidence": "digest gap-03 finding 7 (cloud-native only; self-hosted rules in pilot); report/appendix-D D.3 gate table; design/review-security-architecture.md 4.7 and must-fix 12."
+    },
+    {
+     "severity": "unclear",
+     "quote": "34.1% fall to patch-level generators and 63.4% (1,183) need an authored check",
+     "problem": "Stated as fact; it is a keyword-class ceiling, not generator output (detection judge; Appendix D.5 says \"by a keyword heuristic\"), and 360 of the 637 are Microsoft items whose generator is extrapolated. Other estimates carry no marker: the whole collectors paragraph (89.6%, 41.6%, 34.2%, 13.9%, 7.9%, 97.6% are model-mapped pilot figures with no tag); \"Model spend is 1% to 4% of cost\"; \"A 5-person team can ship\"; the gates caption marks dates only though the coverage levels are forecasts too; the doubling row omits the source's condition \"if the generated share holds\".",
+     "fix": "Change to: \"by a keyword classification of the feed, up to 34.1% could fall to patch-level generators and 63.4% (1,183) would need an authored check [INFERENCE: class ceiling, not generator output; the Windows generator is extrapolated]\". Append to the collectors paragraph: \"[INFERENCE: model-mapped pilot; no predicate was run]\". Tag \"Model spend is 1% to 4% of cost\" and the 5-person sentence [ASSUMPTION: economics note]. Change \"All dates are estimates\" to \"All dates and coverage levels are forecasts\". Append \"if the generated share of content holds\" to the doubling row.",
+     "evidence": "design/review-detection-accuracy.md A flaw 4; notes/gap-04-21 section 5 (\"the class rules are my keyword heuristic\"); digest gap-01 finding 12 and verifier row 2; digest gap-04 finding 12."
+    }
+   ]
+  }
+ },
+ {
+  "key": "reader-and-consistency",
+  "review": {
+   "lens": "Editor reading as a busy technical executive: undefined terms and research shorthand, hard-to-parse sentences, repetition, contradictions with the four appendices, Markdown faults, em dashes, headings",
+   "overall": "Mechanical checks pass: no em or en dashes, all tables have consistent columns, evidence-tag brackets balance, only the two permitted diagram placeholders remain, and no heading is a literal question. The report contradicts its appendices in 11 places. The three that matter most are the v1 scope (Appendix D.2 puts enterprise applications and appliances in v1; the report stages them), the licence ratings (OSV, EPSS and DISA STIG are Green in the report and Amber in Appendices A and D, and the report disagrees with itself across two tables), and the precondition base rate (the report quotes the pooled figure Appendix C says is not a population estimate, and implies a human audit where none took place). Readability: about 25 abbreviations are never expanded (CNA, NVD, CPE, KEV, CSAF, CEL, TUF, SLSA, UBR and others), \"predicate\" and \"observable\" are never defined, and process shorthand leaks through (\"judges\", \"scope note\", \"KEV-class\", \"gold labels\"). Repetition: the cuts listed below remove about 420 words (two licence columns, four duplicate risk rows, the \"why 100%\" paragraph, reviewer-time and smaller repeats). That leaves the report near 5,650 words. Reaching 5,000 would need content cuts; the largest remaining option is the eleven section-lead sentences, which largely repeat the Verdict table (about 300 words). No memory notes were used. No file was edited and tenable.com was not queried.",
+   "findings": [
+    {
+     "severity": "wrong",
+     "quote": "Other appliance vendors once lab rights exist; enterprise applications one product at a time",
+     "problem": "Scope contradicts Appendix D.2. D.2 marks enterprise applications \"IN\" with a scan path (credentialed file, registry and JAR versions), marks network appliances \"IN: version plus configuration\", and states \"Recommended v1: infrastructure scanner plus server-side enterprise applications\". The report stages both after general availability and says no collector or lab route was found. The heading says \"v1\", the table says \"general availability\", and the two are never equated.",
+     "fix": "Add after the scope table: \"v1 means the general-availability release. Appendix D.2 records the wider scope proposed in the research (enterprise applications and appliance configuration checks in v1). Two of the three design reviews moved both behind the gates above, and this table governs.\"",
+     "evidence": "appendix-D section D.2 rows 1 and 4 and the \"Recommended v1\" sentence; workflow2_result.json judges[0] synthesis item 5 and judges[2] synthesis narrow the scope; judges[1] keeps \"enterprise applications in v1\"."
+    },
+    {
+     "severity": "wrong",
+     "quote": "In a sample of 550 KEV-class CVEs, 19.1% (interval 16.0 to 22.6) state an explicit target-side precondition",
+     "problem": "Appendix C section 3 says the pooled 550 \"is not a population estimate\" and gives the KEV stratum as the figure: 20.2% [16.6, 24.5], n = 400. The pooled sample includes 150 non-KEV CVEs, so the Verdict table's \"exploited CVEs\" does not describe it. \"KEV-class\" is undefined shorthand. The denominators of \"36.2% of those\" and \"14.3%\" are ambiguous. The tag says \"44-item hand audit\"; Appendix C says 60 labels were audited, by a model.",
+     "fix": "Replace the paragraph body with: \"In a sample of 400 KEV entries, 20.2% (interval 16.6 to 24.5) state an explicit target-side precondition. In the wider pilot sample (those 400 plus 150 high-EPSS CVEs), 29.1% of network and security appliance CVEs do. Of the 105 CVEs with an explicit precondition, 36.2% state it only outside the CVE record and 14.3% give a literal check procedure [VERIFIED: measured pilot; labels and the 60-label audit were produced by models with no human rater, so treat as an estimate].\" In the Verdict table change \"about 19% of exploited CVEs\" to \"about 20% of exploited CVEs\".",
+     "evidence": "appendix-C section 3, first table row and intro paragraph; notes/gap-01-18 line 24 (\"Read the strata separately\") and line 53 (\"Hand audit of 60 labels\")."
+    },
+    {
+     "severity": "wrong",
+     "quote": "Green, after filtering Chainguard records",
+     "problem": "Licence ratings appear in three tables and disagree. \"Sources by class\" rates OSV Green and \"CISA KEV, EPSS, CISA SSVC\" Green; the report's own licensing table and Appendices A (2.2, 2.6) and D.6 rate OSV and EPSS Amber. The landscape table rates Trivy and Grype content \"Green (Apache-2.0)\"; D.6 rates their data Amber (per upstream).",
+     "fix": "Delete the \"Commercial reuse\" column from \"Sources by class\" and the \"Content licence for reuse\" column from \"Landscape\" (about 110 words), and add under the sources table: \"Licence status per source is in 'Licensing and legal gates'.\" If the columns stay, use: OSV \"Amber: per-source licences; exclude Chainguard and Wolfi\"; KEV row \"Green for KEV and SSVC; amber for EPSS (no licence text)\"; Trivy row \"Code Apache-2.0; data keeps each upstream licence\".",
+     "evidence": "appendix-A tables 2.2 (OSV.dev) and 2.6 (EPSS); appendix-D D.6 rows \"Aggregates\", \"Identifiers\" and \"Open detection and exploit corpora\"; REPORT.md licensing table Amber row."
+    },
+    {
+     "severity": "wrong",
+     "quote": "Nuclei templates, Metasploit, Recog, DISA STIG, ComplianceAsCode",
+     "problem": "Appendix D.6 and note 14 rate DISA STIG Amber (empty terms notice, cyber.mil terms not fetched). The Debian tracker, a general-availability platform in the scope table, is Amber in Appendices A and D (no licence stated) and is missing from the report's licensing table.",
+     "fix": "Green cell: \"... Nuclei templates, Metasploit (BSD parts), Recog, ComplianceAsCode\". Amber cell: add \"Debian tracker (no licence stated), DISA STIG (empty terms notice)\".",
+     "evidence": "appendix-D D.6 rows \"Compliance content\" and \"Linux distributions\"; appendix-A 2.4 Debian row; notes/14-licensing-and-legal.md line 118."
+    },
+    {
+     "severity": "wrong",
+     "quote": "were produced by models with small hand audits and no human second rater",
+     "problem": "Implies a human first rater. Appendix C: \"No human rater took part\"; the audit was done by the analyst model.",
+     "fix": "\"were produced and audited by models from one family; no human rater took part.\"",
+     "evidence": "appendix-C section 3 intro; notes/gap-01-18 line 19."
+    },
+    {
+     "severity": "missing",
+     "quote": "Not attainable by anyone. Parity is reachable on a declared scope",
+     "problem": "The sponsor asked for a TLDR that names the limitations and workarounds. The Verdict stops at \"not attainable\"; the limits appear about 3,000 words later with no pointer.",
+     "fix": "\"Not attainable by anyone. Parity is reachable on a declared scope. Main limits: the long tail of products, scans run without credentials, preconditions that are unpublished or unobservable, and appliance lab rights. Workarounds are in 'Limits and workarounds'.\""
+    },
+    {
+     "severity": "wrong",
+     "quote": "open-source 15 of 30, WordPress 0 of 30 | Any Tenable sensor",
+     "problem": "Appendix D.1 gives Nessus-sensor hits per class: open source 10 of 30. The report's row sits under a Nessus-sensor headline (44%) but switches to any-sensor counts, so the two rows do not reconcile and the figure differs from the appendix.",
+     "fix": "\"Kernel 30 of 30, commercial vendors 25 of 30, open-source 10 of 30, WordPress 0 of 30 | Nessus sensor (open-source is 15 of 30 on any Tenable sensor)\"",
+     "evidence": "appendix-D D.1 row 2; notes/15 line 69 (Nessus sensor) and line 335 (any sensor)."
+    },
+    {
+     "severity": "wrong",
+     "quote": "14.6% of KEV belongs to eleven appliance vendors",
+     "problem": "Appendix D.4 says ten vendors (eleven KEV labels, because Pulse Secure is listed apart from Ivanti) and adds that the count includes their non-appliance products.",
+     "fix": "\"14.6% of KEV belongs to ten appliance vendors (all their products; 8% to 9% for the appliance lines alone)\"",
+     "evidence": "appendix-D D.4 \"Legally constrained\" paragraph; notes/gap-02-19 Verification log row 3 (\"Wording fixed: ten vendors over eleven KEV labels\")."
+    },
+    {
+     "severity": "wrong",
+     "quote": "the 24-CVE precondition catalogue",
+     "problem": "Appendix C section 2 lists 16 CVEs. The 24 figure is from note 11, not the appendix the sentence points to.",
+     "fix": "\"the 16-CVE precondition catalogue\"",
+     "evidence": "appendix-C section 2 table: 16 rows."
+    },
+    {
+     "severity": "wrong",
+     "quote": "OVAL-like evaluation logic re-run in the cloud | Rarely populated",
+     "problem": "\"Rarely populated\" has no referent and appears in neither Appendix B nor note 09. Appendix B 2B says: \"NemesIIS finding was version-only; configuration assessment is a separate module\".",
+     "fix": "Cell text: \"Version-only in the one case examined; configuration assessment is a separate module\"",
+     "evidence": "appendix-B table 2B, CrowdStrike row; notes/09 line 112."
+    },
+    {
+     "severity": "wrong",
+     "quote": "a few hundred hand-written Windows registry mitigation checks",
+     "problem": "Appendix B measured 104 of 3,819 Microsoft Bulletins plugins mentioning the registry. \"A few hundred\" is the unverified body text of note 08.",
+     "fix": "\"about a hundred hand-written Windows registry mitigation checks\"",
+     "evidence": "appendix-B section 1, Configuration handling, fourth bullet; notes/08 Verification log row 20."
+    },
+    {
+     "severity": "unclear",
+     "quote": "the market leader references 41.6% of published CVE IDs and covers about 92% of CISA KEV",
+     "problem": "Opening sentence: the leader is unnamed, KEV is undefined at first use, 92% comes from a 150-entry sample, and the risks table quotes \"about 90%\" for the same sample (135 of 150 on the Nessus sensor, 138 on any sensor).",
+     "fix": "\"Tenable, the market leader, has checks that reference 41.6% of all published CVE IDs and covered 90% to 92% of a 150-entry sample of the CISA Known Exploited Vulnerabilities (KEV) catalogue.\" In the risks table change \"about 90% of sampled KEV\" to \"90% to 92% of sampled KEV\"."
+    },
+    {
+     "severity": "unclear",
+     "quote": "A CNA (usually the vendor) publishes the CVE record.",
+     "problem": "CNA, NVD, CPE, KEV, EPSS, CSAF, VEX, OSV, OVAL, MSRC, CVRF, SUG, SSVC and EO 14028 are used without expansion; NVD and KEV first appear in the summary and Verdict table.",
+     "fix": "Add under the evidence-tag line: \"Abbreviations: CNA, CVE Numbering Authority (the organisation, usually the vendor, that publishes a CVE record); NVD, the US National Vulnerability Database; CPE, NVD's product-naming scheme; KEV, CISA's Known Exploited Vulnerabilities catalogue; EPSS, a daily exploit-probability score; CSAF and VEX, machine-readable vendor advisory formats; OSV, the open-source vulnerability database and format; OVAL, an XML language for host checks; MSRC, Microsoft's security response centre.\" Also replace \"Microsoft MSRC (CVRF, SUG API, CSAF)\" with \"Microsoft MSRC (three machine-readable feeds)\", \"EO 14028 critical software\" with \"software designated critical under Executive Order 14028\", and \"CISA KEV, EPSS, CISA SSVC\" with \"CISA KEV, EPSS, CISA exploitation flags (SSVC)\"."
+    },
+    {
+     "severity": "unclear",
+     "quote": "an LLM can draft the predicates but cannot yet be trusted to finish them",
+     "problem": "\"Predicate\" and \"observable\" carry the central argument and are never defined. The pilot paragraph is over-compressed: \"matched at feature level\", \"reproduced end to end\", \"wrong observable\".",
+     "fix": "After this sentence add: \"A precondition is the feature or setting that must be present for a flaw to be exploitable; a predicate is the machine-evaluable test for it.\" Replace \"74.8% matched at feature level and 42.5% reproduced end to end. The dominant error was a wrong observable (16% to 17%).\" with \"the drafts named the same feature in 74.8% of cases and were equivalent to the human test in 42.5%. The most common error was a test that reads the wrong setting or command output (16% to 17%).\" In the AI section replace \"text grounding does not catch a wrong observable\" with \"checking a draft against the advisory text does not catch a test that reads the wrong setting\"."
+    },
+    {
+     "severity": "unclear",
+     "quote": "Verdicts are: exposed; affected but not exposed; affected with exposure unknown, naming the missing fact; not affected; unknown.",
+     "problem": "One state has four names (\"condition unknown\", \"exposure unknown\", \"unknown\", \"affected with exposure unknown\") and the rule is stated five times. Bare \"unknown\" is not distinguished from exposure unknown. Appendix C section 5 lists a different state set (confirmed, version-only, vulnerable configuration absent, mitigated, not affected). \"Lower a finding\" conflicts with \"reported at vendor severity by default\". \"Customers cannot pause or delay revocations\" conflicts with update-design item 4.",
+     "fix": "Rewrite: \"Verdicts are: exposed; affected but not exposed; affected, exposure unknown (naming the missing fact); not affected; and version unknown. These replace the working list in Appendix C section 5. An unknown is never reported as fixed.\" Use \"exposure unknown\" everywhere. Replace \"lower a finding\" with \"lower a finding's priority\" in the limits table and the two verdict rules. Item 4: \"Customer controls per channel: ring, delay, pin and pause (revocations excepted).\" Delete \"A precondition that cannot be read must produce an explicit \"condition unknown\" result.\" and shorten the limits cell \"Report unknown with the cause\" to \"Report exposure unknown with the cause\".",
+     "evidence": "appendix-C section 5 item 2; workflow2_result.json judges[0] synthesis item 1 (\"the verdict changes priority only\")."
+    },
+    {
+     "severity": "unclear",
+     "quote": "These are the judges' main corrections to all three designs",
+     "problem": "Research-process shorthand. \"Judges\" are called \"red-team reviews\" one paragraph earlier. Also \"cited in the scope note\" (a VERIFIED tag with no source a reader can open) and \"gold labels and judges were models\".",
+     "fix": "\"These are the three reviews' main corrections to all three designs\"; \"[VERIFIED: SANS 2020 Vulnerability Management Survey]\"; \"reference labels and graders were models from one family\"."
+    },
+    {
+     "severity": "unclear",
+     "quote": "A 48-type fact catalogue expresses 89.6% of KEV-class preconditions.",
+     "problem": "Paragraph is unreadable without the research: \"48-type fact catalogue\", \"KEV-class\", \"sit on generic collectors\", \"outside vantage point\".",
+     "fix": "\"A draft catalogue of 48 fact types (for example 'service running' or 'configuration line present') can express 89.6% of the preconditions found in the pilot. Only 41.6% can be read by collectors that work across products; 34.2% need a collector written for one product, 13.9% need a view from outside the host, and 7.9% cannot be observed. For Cisco, 97.6% need only generic collectors.\""
+    },
+    {
+     "severity": "unclear",
+     "quote": "Preconditions and mitigations are CEL expressions over a published fact catalogue",
+     "problem": "CEL, TUF, SLSA and UBR are never expanded, and \"pinned verifier tested with negative vectors\" and \"ring, delay, pin and pause\" are unexplained.",
+     "fix": "\"Preconditions and mitigations are expressions in the Common Expression Language (CEL), a sandboxed rule language, over a published fact catalogue\". \"with TUF-style metadata for rollback and freeze protection\" becomes \"with metadata in the style of The Update Framework (TUF), which stops an attacker replaying old content or withholding new content,\". \"SLSA provenance, a pinned verifier tested with negative vectors\" becomes \"Signed build provenance (SLSA), a fixed-version signature verifier tested against tampered packs\". \"Windows build and UBR\" becomes \"Windows build and update revision\". \"ring, delay, pin and pause\" becomes \"staged rollout ring, delay, version pin and pause\"."
+    },
+    {
+     "severity": "unclear",
+     "quote": "States that its NemesIIS check does not confirm the feature is enabled",
+     "problem": "Product jargon is undefined in the Nessus paragraphs and landscape table: NemesIIS, QIDs, NASL, Notus, \"sensors\", \"local checks\", \"paranoid mode\".",
+     "fix": "\"NemesIIS (CVE-2026-142748, an IIS and ASP.NET flaw disclosed in December 2026)\"; \"QIDs\" becomes \"Signatures (QIDs)\"; \"NASL tests plus Notus package data\" becomes \"Script tests plus package-version tables\"; \"across all its sensors\" becomes \"across all six Tenable sensors (Nessus plus its web, passive network, OT, cloud and container products)\"; \"93.1% are local checks\" becomes \"93.1% are local checks, which need credentials or an agent\"; \"hides the plugin behind paranoid mode\" becomes \"hides the plugin unless the user opts in to potential false alarms (paranoid mode)\"."
+    },
+    {
+     "severity": "unclear",
+     "quote": "13M to 17M USD of recurring revenue at a 50% R&D ratio",
+     "problem": "\"R&D ratio\" is unexplained, and Appendix D.5 gives a second figure the report omits: 30M to 38M USD at the 22% ratio the incumbents run. An executive sees only the lower requirement.",
+     "fix": "\"Sustaining the R&D plan needs an estimated 13M to 17M USD of recurring revenue if R&D is 50% of revenue, or 30M to 38M USD at the 22% that Tenable and Rapid7 spend.\"",
+     "evidence": "appendix-D D.5 build-estimate row \"Revenue to sustain it\" and the incumbent table (Tenable 22.4%, Rapid7 22.2%)."
+    },
+    {
+     "severity": "unclear",
+     "quote": "with bursts of 3 to 37",
+     "problem": "Over-compressed phrases in the cost section. (a) 3 is below the 7.5 average, so it is not a burst; the note says weekly additions ranged from 3 to 37 over the last 12 weeks. (b) \"624 already have\" reads as 624 of the 1,183; it is 624 of all 1,867. (c) The \"0 to 3\" gate carries a tranche \"covering six months\". (d) \"price locked while the company is small\". (e) \"at the price of the differentiator\".",
+     "fix": "(a) \"ranging from 3 to 37 per week over the last 12 weeks\". (b) \"624 of the 1,867 already have MIT-licensed Nuclei templates.\" (c) \"Pilots and counsel only. A first tranche of about 2M USD funds months 0 to 6; the go or re-plan decision is taken at month 3 on the pilot results\". (d) \"Nmap OEM licence from 59,980 USD, a perpetual price open to companies with 50 or fewer staff and no more than 10M USD revenue\". (e) \"but the product then has no detection content of its own\".",
+     "evidence": "notes/gap-04-21 line 189; notes/gap-06-23 line 60; workflow2_result.json judges[2] synthesis item 1 and last must-fix."
+    },
+    {
+     "severity": "unclear",
+     "quote": "so about 20 per-source adapters cover most of the stream",
+     "problem": "Non sequitur: ten CNAs do not imply 20 adapters, and no note gives 20. Note 17 gives 25 CNAs for 80.7%.",
+     "fix": "\"Ten CNAs produced 65.9% of the 2026 volume and 25 produced 80.7%, so about 25 per-source adapters cover four fifths of the stream\"",
+     "evidence": "notes/17-empirical-data-quality.md line 22 and Verification log row 1."
+    },
+    {
+     "severity": "unclear",
+     "quote": "regulation-native output fields",
+     "problem": "Several risks-table cells are cryptic: this one, \"two-team rule for any scan-import work\", \"Written classification\", \"Cyber programmes are internal-use by default\".",
+     "fix": "\"remediation deadlines mapped to regulations in the output\"; \"separate specification and implementation teams for any import of incumbent scan files\"; \"Written confirmation from each provider that a central authoring service is permitted use\"; \"Provider cyber-use programmes cover internal use by default\".",
+     "evidence": "notes/14 line 183 (two-team split); notes/gap-03-20 line 83 (regulation-native timelines)."
+    },
+    {
+     "severity": "cut",
+     "quote": "Customers do not supply credentials | 20 to 1 unauthenticated scans at Tenable",
+     "problem": "Four risk rows restate earlier material: this row (limits row 2 and the first Collection reality bullet, the third use of the 20 to 1 figure), \"Appliance lab rights\" (limits row 9 and the second licensing bullet), \"Agentless Windows erosion\" (third Collection reality bullet), and \"Clean-room contamination\" (fifth evidence bullet, which says \"one\" note where this row says \"two\").",
+     "fix": "Delete the four rows (about 110 words). Carry their proof points into the limits table: credentials workaround add \"; measure access with 5 to 10 design partners\"; appliance workaround add \"; counsel reading first\". In the evidence section write: \"Two research notes hold Tenable-derived material: the scripted catalogue counts and, in one of them, three quoted plugin source lines, since removed.\""
+    },
+    {
+     "severity": "cut",
+     "quote": "Hosted-service CVEs, mobile and chipset firmware, reachability-dependent library flaws, statically bundled components and unobservable preconditions cannot be detected reliably by any scanner.",
+     "problem": "The paragraph repeats the limits table that follows one section later (long tail with the same 26,658 figure, targets with no scan path, unobservable preconditions) in denser jargon.",
+     "fix": "Replace the paragraph with: \"**Why 100% is structurally out of reach.** The causes, with evidence and workarounds, are in the next section; most bind incumbents equally.\" Move \"59.5% had exactly one CVE\" into the long-tail limits row. Saves about 45 words."
+    },
+    {
+     "severity": "cut",
+     "quote": "Reviewer time is the binding constraint, and no vendor publishes minutes per check.",
+     "problem": "The reviewer-time point is made six times (Verdict table, AI cost paragraph, this bullet, the Gates assumption, the first risk row, the last evidence bullet). Model spend of 1% to 4% is also stated twice.",
+     "fix": "Delete the bullet \"Model spend is 1% to 4% of cost. Reviewer time is the binding constraint, and no vendor publishes minutes per check.\" and the evidence bullet \"Staffing, cost and timeline figures are estimates built on assumed review minutes per check, which no vendor publishes.\" Saves about 40 words."
+    },
+    {
+     "severity": "cut",
+     "quote": "No evidence for this model was found in any product [INFERENCE: absence of a counterexample across all sources read].",
+     "problem": "Smaller repeats. This sentence restates the section lead (\"none researches at the customer site\"). \"About 7.5 per week\" appears in the parity paragraph and the cost bullets. DoD until 2029 appears in the limits table and the last licensing bullet. The Tenable AI statement and link recur in \"State of practice\". The pilot call-count bullet is process detail.",
+     "fix": "Move the INFERENCE tag to the section lead and delete this sentence. Delete \"KEV is small enough to match: 383 additions in 2026, about 7.5 per week.\" Delete \"; DoD scanning is a Tenable brand-name programme until at least 2029\" from the licensing bullet. In \"State of practice\" write \"Intruder, like Tenable, documents an LLM authoring pipeline with human review [VERIFIED: Intruder link]. Neither publishes error rates.\" Delete the bullet beginning \"The extraction pilot made 2,465 nested model calls\". Saves about 90 words."
+    },
+    {
+     "severity": "wrong",
+     "quote": "synced about every 8 minutes",
+     "problem": "Small numeric mismatches with the appendices. Appendix A says about 7 minutes. Appendix A gives snapshots of 125,267 to 125,289 (report: 125,269 to 125,289). Appendix A pairs 2,300 updates with 740 new records per day (report: 760 and 2,300, mixing two windows). Appendix B gives the Tenable counter as 180,678 (report and Appendix D: 180,672). Nuclei CVE count is 5,121 in A, 5,114 and 5,122 in B, 5,122 in D (report: 5,114).",
+     "fix": "\"synced about every 7 minutes\"; \"(125,267 to 125,289 across same-day snapshots)\"; \"At about 740 to 760 new and 2,300 changed CVE records per day\"; in the Nessus paragraph \"about 180,700 CVE IDs\" (keep the dated 180,672 in the coverage table); \"Nuclei covers about 5,100 CVEs\".",
+     "evidence": "appendix-A section 1 step 2 and table 2.1; appendix-B section 1 and table 2A; workflow2_result.json resolved entry j."
+    },
+    {
+     "severity": "unclear",
+     "quote": "see the limits section on how this was measured",
+     "problem": "Two sections have \"limits\" in the title and the reference means the last one. Three run-in heads are implied questions that do not name their subject.",
+     "fix": "Rename the last section \"Evidence base and method caveats\" and write \"see 'Evidence base and method caveats'\". Rename \"**How much is machine-readable.**\" to \"**Machine-readable share.**\", \"**How often it matters.**\" to \"**Base rate of preconditions.**\", and \"**Why not research on the scanner.**\" to \"**Case against research on the scanner.**\"."
+    },
+    {
+     "severity": "unclear",
+     "quote": "Tenable-Master-Agreement-Template-v7-(12.2025)-CLICK.pdf",
+     "problem": "Only Markdown risk found: parentheses inside a link destination, in two places. They are balanced, so CommonMark accepts them, but some converters end the link at the first closing parenthesis.",
+     "fix": "Percent-encode in both links: \"Tenable-Master-Agreement-Template-v7-%2812.2025%29-CLICK.pdf\"."
+    }
+   ]
+  }
+ }
+]

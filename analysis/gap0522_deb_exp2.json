@@ -1,0 +1,62 @@
+{
+ "exact": {
+  "tp": 2101,
+  "fp": 272,
+  "fp_cve_tracked_under_other_pkg": 160,
+  "fp_cve_not_in_debian_tracker": 112,
+  "fn": 1878,
+  "cve_precision": 0.885,
+  "cve_precision_strict": 0.929,
+  "cve_recall": 0.528,
+  "product_recall": "142/183=0.776",
+  "false_link_products": "19/161=0.118"
+ },
+ "exact+norm": {
+  "tp": 2140,
+  "fp": 390,
+  "fp_cve_tracked_under_other_pkg": 212,
+  "fp_cve_not_in_debian_tracker": 178,
+  "fn": 1839,
+  "cve_precision": 0.846,
+  "cve_precision_strict": 0.91,
+  "cve_recall": 0.538,
+  "product_recall": "143/183=0.781",
+  "false_link_products": "24/167=0.144"
+ },
+ "exact+norm+fuzzy": {
+  "tp": 2236,
+  "fp": 782,
+  "fp_cve_tracked_under_other_pkg": 435,
+  "fp_cve_not_in_debian_tracker": 347,
+  "fn": 1743,
+  "cve_precision": 0.741,
+  "cve_precision_strict": 0.837,
+  "cve_recall": 0.562,
+  "product_recall": "149/183=0.814",
+  "false_link_products": "38/187=0.203"
+ },
+ "exact+norm+alias(LLM)": {
+  "tp": 3401,
+  "fp": 950,
+  "fp_cve_tracked_under_other_pkg": 690,
+  "fp_cve_not_in_debian_tracker": 260,
+  "fn": 578,
+  "cve_precision": 0.782,
+  "cve_precision_strict": 0.831,
+  "cve_recall": 0.855,
+  "product_recall": "173/183=0.945",
+  "false_link_products": "22/195=0.113"
+ },
+ "all four": {
+  "tp": 3441,
+  "fp": 1340,
+  "fp_cve_tracked_under_other_pkg": 911,
+  "fp_cve_not_in_debian_tracker": 429,
+  "fn": 538,
+  "cve_precision": 0.72,
+  "cve_precision_strict": 0.791,
+  "cve_recall": 0.865,
+  "product_recall": "177/183=0.967",
+  "false_link_products": "36/213=0.169"
+ }
+}

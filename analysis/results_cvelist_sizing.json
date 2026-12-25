@@ -1,0 +1,183 @@
+{
+ "generated_utc": "2026-12-24T18:21:12Z",
+ "years": {
+  "2024": {
+   "published": 39923,
+   "records_with_a_cvss_vector": 37707,
+   "cvss_source": {
+    "cna:cvssV3_1": 22463,
+    "adp:cvssV3_1": 9760,
+    "cna:cvssV4_0": 3578,
+    "none": 2216,
+    "cna:cvssV3_0": 1906
+   },
+   "AV": {
+    "N": 27568,
+    "L": 8057,
+    "A": 1724,
+    "P": 358
+   },
+   "AV_pct_of_scored": {
+    "N": 73.11,
+    "L": 21.37,
+    "A": 4.57,
+    "P": 0.95
+   },
+   "PR_pct_of_scored": {
+    "N": 50.02,
+    "L": 39.55,
+    "H": 10.44
+   },
+   "UI_pct_of_scored": {
+    "N": 68.99,
+    "R": 29.55,
+    "P": 0.77,
+    "A": 0.69
+   },
+   "AVN_PRN": 14245,
+   "AVN_PRN_pct_of_scored": 37.78,
+   "AVN_PRN_UIN": 9267,
+   "AVN_PRN_UIN_pct_of_scored": 24.58,
+   "ssvc_exploitation": {
+    "none": 31893,
+    "poc": 7740,
+    "active": 165
+   },
+   "ssvc_automatable": {
+    "no": 32674,
+    "yes": 7124
+   },
+   "ssvc_technical_impact": {
+    "partial": 27077,
+    "total": 12721
+   },
+   "affected_entries_per_record": {
+    "median": 1,
+    "mean": 1.95,
+    "max": 743,
+    "records_with_more_than_1": 7974,
+    "records_with_more_than_10": 943
+   },
+   "records_with_non_GENERAL_metric_scenario": 1569
+  },
+  "2025": {
+   "published": 48149,
+   "records_with_a_cvss_vector": 45194,
+   "cvss_source": {
+    "cna:cvssV3_1": 23178,
+    "cna:cvssV4_0": 12418,
+    "adp:cvssV3_1": 8602,
+    "none": 2955,
+    "cna:cvssV3_0": 996
+   },
+   "AV": {
+    "N": 34647,
+    "L": 8765,
+    "A": 1332,
+    "P": 450
+   },
+   "AV_pct_of_scored": {
+    "N": 76.66,
+    "L": 19.39,
+    "A": 2.95,
+    "P": 1.0
+   },
+   "PR_pct_of_scored": {
+    "N": 50.33,
+    "L": 40.04,
+    "H": 9.63
+   },
+   "UI_pct_of_scored": {
+    "N": 70.14,
+    "R": 23.74,
+    "P": 4.08,
+    "A": 2.04
+   },
+   "AVN_PRN": 18811,
+   "AVN_PRN_pct_of_scored": 41.62,
+   "AVN_PRN_UIN": 12510,
+   "AVN_PRN_UIN_pct_of_scored": 27.68,
+   "ssvc_exploitation": {
+    "none": 33575,
+    "poc": 11451,
+    "active": 206
+   },
+   "ssvc_automatable": {
+    "no": 34985,
+    "yes": 10247
+   },
+   "ssvc_technical_impact": {
+    "partial": 31164,
+    "total": 14068
+   },
+   "affected_entries_per_record": {
+    "median": 1,
+    "mean": 1.92,
+    "max": 744,
+    "records_with_more_than_1": 9927,
+    "records_with_more_than_10": 1018
+   },
+   "records_with_non_GENERAL_metric_scenario": 1838
+  },
+  "2026": {
+   "published": 125269,
+   "records_with_a_cvss_vector": 117122,
+   "cvss_source": {
+    "cna:cvssV3_1": 56292,
+    "cna:cvssV4_0": 41368,
+    "adp:cvssV3_1": 18608,
+    "none": 8147,
+    "cna:cvssV3_0": 850,
+    "adp:cvssV4_0": 4
+   },
+   "AV": {
+    "N": 91875,
+    "L": 21107,
+    "A": 3393,
+    "P": 747
+   },
+   "AV_pct_of_scored": {
+    "N": 78.44,
+    "L": 18.02,
+    "A": 2.9,
+    "P": 0.64
+   },
+   "PR_pct_of_scored": {
+    "N": 54.96,
+    "L": 37.1,
+    "H": 7.94
+   },
+   "UI_pct_of_scored": {
+    "N": 74.2,
+    "R": 17.68,
+    "P": 6.04,
+    "A": 2.07
+   },
+   "AVN_PRN": 53261,
+   "AVN_PRN_pct_of_scored": 45.47,
+   "AVN_PRN_UIN": 36287,
+   "AVN_PRN_UIN_pct_of_scored": 30.98,
+   "ssvc_exploitation": {
+    "none": 91933,
+    "poc": 23065,
+    "active": 287
+   },
+   "ssvc_automatable": {
+    "no": 87131,
+    "yes": 28154
+   },
+   "ssvc_technical_impact": {
+    "partial": 73922,
+    "total": 41363
+   },
+   "affected_entries_per_record": {
+    "median": 1,
+    "mean": 2.18,
+    "max": 2480,
+    "records_with_more_than_1": 30427,
+    "records_with_more_than_10": 4972
+   },
+   "records_with_non_GENERAL_metric_scenario": 4164
+  }
+ }
+}

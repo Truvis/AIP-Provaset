@@ -1,0 +1,84 @@
+{
+ "GitHub_M": {
+  "n": 8113,
+  "classes": {
+   "identical": 6397,
+   "cve_max_upper_lower": 439,
+   "max_upper_same_branches_differ": 299,
+   "upper_same_lower_differs": 189,
+   "upper_same_ref_lower_is_0": 39,
+   "cve_max_upper_higher": 638,
+   "upper_same_cve_lower_is_0": 75,
+   "cve_bounded_ref_open_ended": 20,
+   "max_upper_same_value_inclusivity_differs": 12,
+   "cve_open_ended_ref_bounded": 4,
+   "cve_unparseable": 1
+  }
+ },
+ "VulnCheck": {
+  "n": 1722,
+  "classes": {
+   "identical": 1383,
+   "cve_max_upper_higher": 126,
+   "cve_max_upper_lower": 114,
+   "upper_same_cve_lower_is_0": 20,
+   "max_upper_same_branches_differ": 34,
+   "upper_same_ref_lower_is_0": 20,
+   "upper_same_lower_differs": 17,
+   "max_upper_same_value_inclusivity_differs": 6,
+   "cve_no_interval": 1,
+   "cve_unparseable": 1
+  }
+ },
+ "VulDB": {
+  "n": 220,
+  "classes": {
+   "cve_max_upper_higher": 33,
+   "cve_unparseable": 9,
+   "cve_max_upper_lower": 82,
+   "max_upper_same_branches_differ": 82,
+   "upper_same_ref_lower_is_0": 12,
+   "max_upper_same_value_inclusivity_differs": 1,
+   "identical": 1
+  }
+ },
+ "mitre": {
+  "n": 240,
+  "classes": {
+   "cve_open_ended_ref_bounded": 167,
+   "cve_max_upper_lower": 19,
+   "identical": 34,
+   "cve_max_upper_higher": 7,
+   "upper_same_lower_differs": 1,
+   "upper_same_cve_lower_is_0": 1,
+   "max_upper_same_branches_differ": 8,
+   "cve_no_interval": 1,
+   "max_upper_same_value_inclusivity_differs": 1,
+   "cve_unparseable": 1
+  }
+ },
+ "apache": {
+  "n": 403,
+  "classes": {
+   "max_upper_same_branches_differ": 38,
+   "cve_max_upper_lower": 152,
+   "identical": 173,
+   "upper_same_lower_differs": 16,
+   "upper_same_ref_lower_is_0": 5,
+   "cve_max_upper_higher": 17,
+   "max_upper_same_value_inclusivity_differs": 1,
+   "upper_same_cve_lower_is_0": 1
+  }
+ },
+ "redhat": {
+  "n": 121,
+  "classes": {
+   "cve_no_interval": 83,
+   "identical": 16,
+   "cve_max_upper_higher": 4,
+   "max_upper_same_branches_differ": 14,
+   "cve_max_upper_lower": 3,
+   "upper_same_lower_differs": 1
+  }
+ }
+}

@@ -1,0 +1,484 @@
+{
+ "generated_utc": "2026-12-24T18:17:21Z",
+ "monthly_published": {
+  "2024-01": 2591,
+  "2024-02": 2784,
+  "2024-03": 3299,
+  "2024-04": 3604,
+  "2024-05": 4990,
+  "2024-06": 3080,
+  "2024-07": 3113,
+  "2024-08": 2895,
+  "2024-09": 2514,
+  "2024-10": 3566,
+  "2024-11": 4054,
+  "2024-12": 3433,
+  "2025-01": 4273,
+  "2025-02": 3673,
+  "2025-03": 4001,
+  "2025-04": 4033,
+  "2025-05": 3980,
+  "2025-06": 3682,
+  "2025-07": 3774,
+  "2025-08": 3629,
+  "2025-09": 4319,
+  "2025-10": 4274,
+  "2025-11": 3019,
+  "2025-12": 5492,
+  "2026-01": 4302,
+  "2026-02": 4616,
+  "2026-03": 6235,
+  "2026-04": 5812,
+  "2026-05": 6933,
+  "2026-06": 7948,
+  "2026-07": 9758,
+  "2026-08": 12256,
+  "2026-09": 14923,
+  "2026-10": 17041,
+  "2026-11": 17237,
+  "2026-12": 18208
+ },
+ "adp_container_supplying_affected_cpes": {
+  "2024": {
+   "CISA-ADP": 17318,
+   "redhat-SADP": 1
+  },
+  "2025": {
+   "redhat-SADP": 9,
+   "CISA-ADP": 1
+  },
+  "2026": {
+   "redhat-SADP": 1160
+  }
+ },
+ "textual_range_parseability": {
+  "2024": {
+   "records_with_textual_range_and_no_structured_range": 3175,
+   "no_string_matches_comparator_grammar": 1074,
+   "all_textual_strings_match_comparator_grammar": 2093,
+   "some_textual_strings_match_comparator_grammar": 8
+  },
+  "2025": {
+   "records_with_textual_range_and_no_structured_range": 3971,
+   "no_string_matches_comparator_grammar": 1126,
+   "all_textual_strings_match_comparator_grammar": 2842,
+   "some_textual_strings_match_comparator_grammar": 3
+  },
+  "2026": {
+   "records_with_textual_range_and_no_structured_range": 15839,
+   "all_textual_strings_match_comparator_grammar": 14246,
+   "no_string_matches_comparator_grammar": 1577,
+   "some_textual_strings_match_comparator_grammar": 16
+  }
+ },
+ "textual_range_unparsed_shapes_2026_top30": [
+  [
+   "All driver versions prior to N.N",
+   143
+  ],
+  [
+   "Versions N.N.N and earlier",
+   110
+  ],
+  [
+   "All driver versions prior to N.N.N",
+   84
+  ],
+  [
+   "N.N.N to N.N.N",
+   63
+  ],
+  [
+   "N to N.N.N",
+   47
+  ],
+  [
+   "Versions N.N and earlier",
+   47
+  ],
+  [
+   "N.N.N and earlier",
+   43
+  ],
+  [
+   "All versions prior to N.N.N",
+   39
+  ],
+  [
+   "N.N to N.N.N",
+   32
+  ],
+  [
+   "N.N.N(All versions prior to and including vGPU N.N)",
+   32
+  ],
+  [
+   "prior to version N.N.N.N",
+   30
+  ],
+  [
+   "N to N.N",
+   29
+  ],
+  [
+   "N.N.N-N and older versions",
+   28
+  ],
+  [
+   "N.N and earlier",
+   27
+  ],
+  [
+   "N.N.*",
+   27
+  ],
+  [
+   "before version N.N.N",
+   25
+  ],
+  [
+   "*.*",
+   23
+  ],
+  [
+   "N.N.N HFN and below",
+   21
+  ],
+  [
+   "RN.N with Jumbo Hotfix Take N or below",
+   21
+  ],
+  [
+   "N.N.N through N.N.N",
+   20
+  ],
+  [
+   "All versions prior to N.N",
+   19
+  ],
+  [
+   "N.*",
+   18
+  ],
+  [
+   "RN with Jumbo Hotfix Take N or below",
+   17
+  ],
+  [
+   "vN.N.N and earlier",
+   16
+  ],
+  [
+   "N.N.N and earlier versions",
+   15
+  ],
+  [
+   "before version N.N",
+   15
+  ],
+  [
+   "N to vN.N.N",
+   15
+  ],
+  [
+   "before N-N-N",
+   14
+  ],
+  [
+   "Versions N.N to N.N.N",
+   14
+  ],
+  [
+   "N.N.N-N (platform-hotfix) and older versions",
+   13
+  ]
+ ],
+ "description_config_phrase_heuristic": {
+  "2024": {
+   "records": 39923,
+   "description_broad_or_strict_config_phrase": 1959,
+   "description_strict_config_phrase": 705,
+   "configurations_field": 198,
+   "configurations_field_without_strict_phrase_in_description": 151,
+   "strict_phrase_and_configurations_field": 47,
+   "pct_description_broad_or_strict_config_phrase": 4.91,
+   "pct_description_strict_config_phrase": 1.77,
+   "pct_configurations_field": 0.5,
+   "pct_configurations_field_without_strict_phrase_in_description": 0.38,
+   "pct_strict_phrase_and_configurations_field": 0.12
+  },
+  "2025": {
+   "records": 48149,
+   "description_broad_or_strict_config_phrase": 2360,
+   "description_strict_config_phrase": 800,
+   "configurations_field": 222,
+   "configurations_field_without_strict_phrase_in_description": 191,
+   "strict_phrase_and_configurations_field": 31,
+   "pct_description_broad_or_strict_config_phrase": 4.9,
+   "pct_description_strict_config_phrase": 1.66,
+   "pct_configurations_field": 0.46,
+   "pct_configurations_field_without_strict_phrase_in_description": 0.4,
+   "pct_strict_phrase_and_configurations_field": 0.06
+  },
+  "2026": {
+   "records": 125269,
+   "description_strict_config_phrase": 3470,
+   "description_broad_or_strict_config_phrase": 8873,
+   "configurations_field": 1214,
+   "configurations_field_without_strict_phrase_in_description": 1110,
+   "strict_phrase_and_configurations_field": 104,
+   "pct_description_strict_config_phrase": 2.77,
+   "pct_description_broad_or_strict_config_phrase": 7.08,
+   "pct_configurations_field": 0.97,
+   "pct_configurations_field_without_strict_phrase_in_description": 0.89,
+   "pct_strict_phrase_and_configurations_field": 0.08
+  }
+ },
+ "strict_phrase_top20_cnas_2026": [
+  [
+   "GitHub_M",
+   727
+  ],
+  [
+   "Wordfence",
+   471
+  ],
+  [
+   "VulnCheck",
+   385
+  ],
+  [
+   "Linux",
+   361
+  ],
+  [
+   "apache",
+   199
+  ],
+  [
+   "redhat",
+   141
+  ],
+  [
+   "WPScan",
+   129
+  ],
+  [
+   "zephyr",
+   74
+  ],
+  [
+   "f5",
+   57
+  ],
+  [
+   "mitre",
+   51
+  ],
+  [
+   "juniper",
+   46
+  ],
+  [
+   "NCSC.ch",
+   28
+  ],
+  [
+   "@huntr_ai",
+   27
+  ],
+  [
+   "vmware",
+   27
+  ],
+  [
+   "eclipse",
+   26
+  ],
+  [
+   "EEF",
+   26
+  ],
+  [
+   "CIRCL",
+   25
+  ],
+  [
+   "openjs",
+   24
+  ],
+  [
+   "CPANSec",
+   23
+  ],
+  [
+   "OX",
+   19
+  ]
+ ],
+ "platforms_2026": {
+  "records_with_platforms": 9359,
+  "top40_values": [
+   [
+    "x64-based systems",
+    5954
+   ],
+   [
+    "32-bit systems",
+    4616
+   ],
+   [
+    "arm64-based systems",
+    4132
+   ],
+   [
+    "linux",
+    1337
+   ],
+   [
+    "windows",
+    1140
+   ],
+   [
+    "macos",
+    477
+   ],
+   [
+    "android",
+    223
+   ],
+   [
+    "64 bit",
+    169
+   ],
+   [
+    "x86",
+    160
+   ],
+   [
+    "arm",
+    152
+   ],
+   [
+    "snapdragon compute",
+    145
+   ],
+   [
+    "all",
+    144
+   ],
+   [
+    "snapdragon industrial iot",
+    127
+   ],
+   [
+    "default",
+    108
+   ],
+   [
+    "snapdragon mobile",
+    100
+   ],
+   [
+    "linux(r580)",
+    93
+   ],
+   [
+    "snapdragon auto",
+    93
+   ],
+   [
+    "32 bit",
+    91
+   ],
+   [
+    "linux(r595)",
+    91
+   ],
+   [
+    "all platforms",
+    87
+   ],
+   [
+    "t15/t35",
+    84
+   ],
+   [
+    "linux(r610)",
+    80
+   ],
+   [
+    "linux(r615)",
+    80
+   ],
+   [
+    "ios",
+    79
+   ],
+   [
+    "windows(r580)",
+    74
+   ],
+   [
+    "windows(r595)",
+    74
+   ],
+   [
+    "snapdragon consumer iot",
+    71
+   ],
+   [
+    "windows(r610)",
+    68
+   ],
+   [
+    "windows(r615)",
+    68
+   ],
+   [
+    "snapdragon wbc",
+    60
+   ],
+   [
+    "unix",
+    56
+   ],
+   [
+    "snapdragon wearables",
+    55
+   ],
+   [
+    "windows server 2022",
+    55
+   ],
+   [
+    "750x series",
+    53
+   ],
+   [
+    "windows server 2012",
+    52
+   ],
+   [
+    "7358x4 series",
+    51
+   ],
+   [
+    "720d series",
+    51
+   ],
+   [
+    "720xp/722xpm series",
+    51
+   ],
+   [
+    "7300x/x3 series",
+    50
+   ],
+   [
+    "7320x series",
+    50
+   ]
+  ]
+ }
+}

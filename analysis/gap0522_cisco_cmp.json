@@ -1,0 +1,12 @@
+{
+ "classes": {
+  "no_csaf (Splunk)": 343,
+  "cna_superset_of_csaf": 134,
+  "(shape) exact": 411,
+  "versions_identical": 108,
+  "cna_subset_of_csaf (under-claim)": 29,
+  "different": 109,
+  "csaf_no_versions (product-level only)": 31,
+  "no_csaf (Cisco)": 1
+ }
+}

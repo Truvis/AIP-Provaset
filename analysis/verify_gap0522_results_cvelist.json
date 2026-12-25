@@ -1,0 +1,366 @@
+{
+ "commit": "b5985fbebf0bdec97240c799ebe5740ce65e58d0",
+ "states": {
+  "PUBLISHED": 434154,
+  "REJECTED": 19586
+ },
+ "n_pub_2026": 125279,
+ "cna_top": [
+  [
+   "VulnCheck",
+   15473
+  ],
+  [
+   "GitHub_M",
+   14341
+  ],
+  [
+   "Linux",
+   11938
+  ],
+  [
+   "VulDB",
+   7950
+  ],
+  [
+   "Patchstack",
+   7196
+  ],
+  [
+   "microsoft",
+   6896
+  ],
+  [
+   "Wordfence",
+   4959
+  ],
+  [
+   "Chrome",
+   4928
+  ],
+  [
+   "oracle",
+   4893
+  ],
+  [
+   "mitre",
+   3920
+  ],
+  [
+   "WPScan",
+   2698
+  ],
+  [
+   "ibm",
+   2156
+  ],
+  [
+   "apache",
+   2061
+  ],
+  [
+   "redhat",
+   1977
+  ],
+  [
+   "apple",
+   1547
+  ],
+  [
+   "adobe",
+   1432
+  ],
+  [
+   "mozilla",
+   1215
+  ],
+  [
+   "dell",
+   1035
+  ],
+  [
+   "Joomla",
+   775
+  ],
+  [
+   "cisco",
+   755
+  ],
+  [
+   "icscert",
+   626
+  ],
+  [
+   "CPANSec",
+   622
+  ],
+  [
+   "GitLab",
+   608
+  ],
+  [
+   "EEF",
+   550
+  ],
+  [
+   "JetBrains",
+   542
+  ],
+  [
+   "hpe",
+   524
+  ],
+  [
+   "google_android",
+   522
+  ],
+  [
+   "nvidia",
+   482
+  ],
+  [
+   "drupal",
+   462
+  ],
+  [
+   "vmware",
+   442
+  ],
+  [
+   "CERT-PL",
+   439
+  ],
+  [
+   "TR-CERT",
+   430
+  ],
+  [
+   "zdi",
+   425
+  ],
+  [
+   "CIRCL",
+   417
+  ],
+  [
+   "mongodb",
+   390
+  ],
+  [
+   "Google_Devices",
+   379
+  ],
+  [
+   "jpcert",
+   360
+  ],
+  [
+   "INCIBE",
+   356
+  ],
+  [
+   "hackerone",
+   355
+  ],
+  [
+   "zephyr",
+   352
+  ]
+ ],
+ "uwa_total": 1568,
+ "uwa_year": [
+  [
+   "2020",
+   21
+  ],
+  [
+   "2021",
+   70
+  ],
+  [
+   "2022",
+   48
+  ],
+  [
+   "2023",
+   130
+  ],
+  [
+   "2024",
+   172
+  ],
+  [
+   "2025",
+   423
+  ],
+  [
+   "2026",
+   704
+  ]
+ ],
+ "uwa_cna": [
+  [
+   "VulDB",
+   522
+  ],
+  [
+   "VulnCheck",
+   399
+  ],
+  [
+   "mitre",
+   198
+  ],
+  [
+   "icscert",
+   62
+  ],
+  [
+   "apache",
+   48
+  ],
+  [
+   "CERT-PL",
+   47
+  ],
+  [
+   "TR-CERT",
+   32
+  ],
+  [
+   "INCIBE",
+   30
+  ],
+  [
+   "jpcert",
+   25
+  ],
+  [
+   "Zyxel",
+   20
+  ]
+ ],
+ "uwa_vendor_2026": [
+  [
+   "D-Link",
+   77
+  ],
+  [
+   "TRENDnet",
+   38
+  ],
+  [
+   "Apache Software Foundation",
+   22
+  ],
+  [
+   "DPS Telecom",
+   16
+  ],
+  [
+   "n/a",
+   15
+  ],
+  [
+   "ATutor",
+   15
+  ],
+  [
+   "pmmp",
+   14
+  ],
+  [
+   "Copeland",
+   14
+  ],
+  [
+   "RooCodeInc",
+   13
+  ],
+  [
+   "DrayTek",
+   12
+  ]
+ ],
+ "cpe_or_purl_or_cpeapp": 53691,
+ "cpe": 12132,
+ "purl": 11657,
+ "cpeapp": 37363,
+ "adp_cpe": 1160,
+ "pairs": 37530,
+ "shape": {
+  "VulnCheck": {
+   "records": 15473,
+   "has_range": 13659,
+   "single_version_entry": 13648,
+   "all_ranges_zero_or_placeholder_lower": 9556,
+   "no_range": 1814,
+   "single_version_no_range": 1707,
+   "textual_range": 24,
+   "textual_no_lower": 22,
+   "has_changes": 1,
+   "hex40_version": 82,
+   "hex40_enumerated": 17
+  },
+  "VulDB": {
+   "records": 7950,
+   "no_range": 7950,
+   "single_version_no_range": 4659,
+   "single_version_entry": 4659,
+   "hex40_version": 771,
+   "hex40_enumerated": 771
+  },
+  "GitHub_M": {
+   "records": 14341,
+   "no_range": 14335,
+   "textual_range": 14180,
+   "single_version_no_range": 10989,
+   "single_version_entry": 10989,
+   "textual_no_lower": 9118,
+   "has_range": 6
+  },
+  "Patchstack": {
+   "records": 7196,
+   "has_range": 7187,
+   "single_version_entry": 7187,
+   "all_ranges_zero_or_placeholder_lower": 7172,
+   "has_changes": 5387,
+   "no_range": 9,
+   "single_version_no_range": 9
+  },
+  "Linux": {
+   "records": 11938,
+   "has_range": 11938,
+   "hex40_version": 11938,
+   "hex40_enumerated": 1353
+  },
+  "microsoft": {
+   "records": 6896,
+   "has_range": 6671,
+   "single_version_entry": 863,
+   "no_range": 225,
+   "single_version_no_range": 222,
+   "all_ranges_zero_or_placeholder_lower": 7
+  },
+  "oracle": {
+   "records": 4893,
+   "has_range": 1912,
+   "single_version_entry": 3374,
+   "no_range": 2981,
+   "single_version_no_range": 1613
+  },
+  "cisco": {
+   "records": 755,
+   "has_range": 343,
+   "single_version_entry": 192,
+   "all_ranges_zero_or_placeholder_lower": 123,
+   "no_range": 412,
+   "single_version_no_range": 7
+  }
+ },
+ "splunk_cisco": 343,
+ "vuldb_fix": {
+  "desc_names_fix": 849,
+  "fix_not_in_record": 11
+ }
+}

@@ -1,0 +1,648 @@
+{
+ "bucket": "https://storage.googleapis.com/osv-vulnerabilities/",
+ "generated_utc": "2026-12-24T18:23:04Z",
+ "method": "ZIP end-of-central-directory entry count of <ecosystem>/all.zip via HTTP range request",
+ "ecosystems": {
+  "AlmaLinux": {
+   "records": 7179,
+   "zip_bytes": 8145512,
+   "last_modified": "Wed, 23 Dec 2026 21:18:36 GMT",
+   "id_prefix_top8": {
+    "ALSA": 5977,
+    "ALBA": 980,
+    "ALEA": 222
+   }
+  },
+  "Alpaquita": {
+   "records": 21046,
+   "zip_bytes": 12656541,
+   "last_modified": "Thu, 24 Dec 2026 07:18:28 GMT",
+   "id_prefix_top8": {
+    "BELL": 21046
+   }
+  },
+  "Alpine": {
+   "records": 12240,
+   "zip_bytes": 10492847,
+   "last_modified": "Thu, 24 Dec 2026 09:33:35 GMT",
+   "id_prefix_top8": {
+    "ALPINE": 12240
+   }
+  },
+  "Android": {
+   "records": 4087,
+   "zip_bytes": 9998511,
+   "last_modified": "Thu, 24 Dec 2026 17:03:48 GMT",
+   "id_prefix_top8": {
+    "ASB": 2644,
+    "PUB": 1443
+   }
+  },
+  "Azure Linux": {
+   "records": 24027,
+   "zip_bytes": 21871919,
+   "last_modified": "Thu, 24 Dec 2026 14:33:52 GMT",
+   "id_prefix_top8": {
+    "AZL": 24027
+   }
+  },
+  "BellSoft Hardened Containers": {
+   "records": 1113,
+   "zip_bytes": 866237,
+   "last_modified": "Thu, 24 Dec 2026 07:18:28 GMT",
+   "id_prefix_top8": {
+    "BELL": 1113
+   }
+  },
+  "Bitnami": {
+   "records": 11165,
+   "zip_bytes": 11216254,
+   "last_modified": "Wed, 23 Dec 2026 22:33:46 GMT",
+   "id_prefix_top8": {
+    "BIT": 11165
+   }
+  },
+  "CRAN": {
+   "records": 14,
+   "zip_bytes": 11944,
+   "last_modified": "Tue, 08 Sep 2026 05:35:38 GMT",
+   "id_prefix_top8": {
+    "RSEC": 14
+   }
+  },
+  "Chainguard": {
+   "records": 1639413,
+   "zip_bytes": 1363232086,
+   "last_modified": "Thu, 24 Dec 2026 17:34:30 GMT"
+  },
+  "CleanStart": {
+   "records": 27869,
+   "zip_bytes": 21542333,
+   "last_modified": "Thu, 24 Dec 2026 16:49:10 GMT",
+   "id_prefix_top8": {
+    "CLEANSTART": 27869
+   }
+  },
+  "Debian": {
+   "records": 82450,
+   "zip_bytes": 95037933,
+   "last_modified": "Thu, 24 Dec 2026 17:03:50 GMT",
+   "id_prefix_top8": {
+    "DEBIAN": 69950,
+    "DSA": 6802,
+    "DLA": 5201,
+    "CVE": 290,
+    "DTSA": 207
+   }
+  },
+  "Docker Hardened Images": {
+   "records": 6224,
+   "zip_bytes": 13750920,
+   "last_modified": "Thu, 24 Dec 2026 18:18:45 GMT",
+   "id_prefix_top8": {
+    "DHI": 6224
+   }
+  },
+  "Echo": {
+   "records": 15064,
+   "zip_bytes": 7794615,
+   "last_modified": "Thu, 24 Dec 2026 17:34:06 GMT",
+   "id_prefix_top8": {
+    "ECHO": 15064
+   }
+  },
+  "GHC": {
+   "records": 3,
+   "zip_bytes": 2759,
+   "last_modified": "Tue, 08 Sep 2026 05:35:38 GMT",
+   "id_prefix_top8": {
+    "HSEC": 3
+   }
+  },
+  "GIT": {
+   "records": 135983,
+   "zip_bytes": 246791134,
+   "last_modified": "Thu, 24 Dec 2026 18:04:06 GMT",
+   "id_prefix_top8": {
+    "CVE": 113239,
+    "GSD": 13575,
+    "OSV": 4200,
+    "UVI": 2336,
+    "PYSEC": 1573,
+    "EEF": 560,
+    "CURL": 232,
+    "PSF": 213
+   }
+  },
+  "GSD": {
+   "records": 7,
+   "zip_bytes": 5398,
+   "last_modified": "Tue, 08 Sep 2026 05:35:38 GMT",
+   "id_prefix_top8": {
+    "CAN": 4,
+    "GSD": 3
+   }
+  },
+  "GitHub Actions": {
+   "records": 66,
+   "zip_bytes": 124763,
+   "last_modified": "Fri, 18 Dec 2026 18:18:33 GMT",
+   "id_prefix_top8": {
+    "GHSA": 66
+   }
+  },
+  "Go": {
+   "records": 10292,
+   "zip_bytes": 13419224,
+   "last_modified": "Thu, 24 Dec 2026 01:18:38 GMT",
+   "id_prefix_top8": {
+    "GHSA": 5247,
+    "GO": 5018,
+    "MAL": 26,
+    "OSV": 1
+   }
+  },
+  "Hackage": {
+   "records": 44,
+   "zip_bytes": 74731,
+   "last_modified": "Mon, 21 Dec 2026 10:03:20 GMT",
+   "id_prefix_top8": {
+    "HSEC": 44
+   }
+  },
+  "Hex": {
+   "records": 564,
+   "zip_bytes": 1541103,
+   "last_modified": "Wed, 23 Dec 2026 04:48:43 GMT",
+   "id_prefix_top8": {
+    "EEF": 438,
+    "GHSA": 126
+   }
+  },
+  "Julia": {
+   "records": 2824,
+   "zip_bytes": 3689007,
+   "last_modified": "Thu, 24 Dec 2026 02:18:46 GMT",
+   "id_prefix_top8": {
+    "JLSEC": 2824
+   }
+  },
+  "Linux": {
+   "records": 37137,
+   "zip_bytes": 65781448,
+   "last_modified": "Thu, 24 Dec 2026 13:03:50 GMT",
+   "id_prefix_top8": {
+    "CVE": 21226,
+    "GSD": 13575,
+    "UVI": 2336
+   }
+  },
+  "Mageia": {
+   "records": 6530,
+   "zip_bytes": 6611638,
+   "last_modified": "Thu, 24 Dec 2026 05:33:34 GMT",
+   "id_prefix_top8": {
+    "MGASA": 6530
+   }
+  },
+  "Maven": {
+   "records": 7427,
+   "zip_bytes": 10908562,
+   "last_modified": "Wed, 23 Dec 2026 22:33:46 GMT",
+   "id_prefix_top8": {
+    "GHSA": 7393,
+    "GRADLE": 32,
+    "MAL": 2
+   }
+  },
+  "MinimOS": {
+   "records": 191359,
+   "zip_bytes": 90857421,
+   "last_modified": "Thu, 24 Dec 2026 16:49:12 GMT",
+   "id_prefix_top8": {
+    "MINI": 191359
+   }
+  },
+  "NuGet": {
+   "records": 2089,
+   "zip_bytes": 2945793,
+   "last_modified": "Wed, 23 Dec 2026 16:48:36 GMT",
+   "id_prefix_top8": {
+    "GHSA": 1303,
+    "MAL": 786
+   }
+  },
+  "OSS-Fuzz": {
+   "records": 4320,
+   "zip_bytes": 3177166,
+   "last_modified": "Thu, 24 Dec 2026 15:48:40 GMT",
+   "id_prefix_top8": {
+    "OSV": 4320
+   }
+  },
+  "Packagist": {
+   "records": 7659,
+   "zip_bytes": 11611878,
+   "last_modified": "Thu, 24 Dec 2026 16:49:10 GMT",
+   "id_prefix_top8": {
+    "GHSA": 6726,
+    "DRUPAL": 932,
+    "MAL": 1
+   }
+  },
+  "Pub": {
+   "records": 14,
+   "zip_bytes": 25896,
+   "last_modified": "Thu, 15 Oct 2026 20:33:04 GMT",
+   "id_prefix_top8": {
+    "GHSA": 14
+   }
+  },
+  "PyPI": {
+   "records": 27453,
+   "zip_bytes": 39051525,
+   "last_modified": "Thu, 24 Dec 2026 17:49:00 GMT",
+   "id_prefix_top8": {
+    "MAL": 12296,
+    "PYSEC": 8030,
+    "GHSA": 7115,
+    "OSV": 12
+   }
+  },
+  "Red Hat": {
+   "records": 27196,
+   "zip_bytes": 31970511,
+   "last_modified": "Thu, 24 Dec 2026 01:03:47 GMT",
+   "id_prefix_top8": {
+    "RHSA": 26722,
+    "RHBA": 374,
+    "RHEA": 100
+   }
+  },
+  "Red Hat Lightwell": {
+   "records": 532,
+   "zip_bytes": 785001,
+   "last_modified": "Thu, 24 Dec 2026 17:34:06 GMT",
+   "id_prefix_top8": {
+    "RHLW": 532
+   }
+  },
+  "Rocky Linux": {
+   "records": 5477,
+   "zip_bytes": 6878410,
+   "last_modified": "Thu, 24 Dec 2026 00:33:38 GMT",
+   "id_prefix_top8": {
+    "RLSA": 5449,
+    "RXSA": 28
+   }
+  },
+  "Root": {
+   "records": 22098,
+   "zip_bytes": 15154278,
+   "last_modified": "Thu, 24 Dec 2026 18:18:45 GMT",
+   "id_prefix_top8": {
+    "ROOT": 22098
+   }
+  },
+  "RubyGems": {
+   "records": 5624,
+   "zip_bytes": 5491514,
+   "last_modified": "Thu, 24 Dec 2026 14:48:41 GMT",
+   "id_prefix_top8": {
+    "MAL": 4383,
+    "GHSA": 1241
+   }
+  },
+  "SUSE": {
+   "records": 26704,
+   "zip_bytes": 53702434,
+   "last_modified": "Thu, 24 Dec 2026 16:49:10 GMT",
+   "id_prefix_top8": {
+    "SUSE": 25502,
+    "openSUSE": 1202
+   }
+  },
+  "SwiftURL": {
+   "records": 68,
+   "zip_bytes": 121877,
+   "last_modified": "Tue, 15 Dec 2026 19:33:34 GMT",
+   "id_prefix_top8": {
+    "GHSA": 68
+   }
+  },
+  "TuxCare": {
+   "records": 38937,
+   "zip_bytes": 29689844,
+   "last_modified": "Thu, 24 Dec 2026 15:18:37 GMT",
+   "id_prefix_top8": {
+    "CLSA": 38937
+   }
+  },
+  "UVI": {
+   "records": 1,
+   "zip_bytes": 1054,
+   "last_modified": "Tue, 08 Sep 2026 05:35:38 GMT",
+   "id_prefix_top8": {
+    "UVI": 1
+   }
+  },
+  "Ubuntu": {
+   "records": 82538,
+   "zip_bytes": 1018571445,
+   "last_modified": "Thu, 24 Dec 2026 18:04:13 GMT",
+   "id_prefix_top8": {
+    "UBUNTU": 73165,
+    "USN": 9316,
+    "LSN": 57
+   }
+  },
+  "VSCode": {
+   "records": 21,
+   "zip_bytes": 22596,
+   "last_modified": "Tue, 08 Sep 2026 05:35:40 GMT",
+   "id_prefix_top8": {
+    "MAL": 21
+   }
+  },
+  "Wolfi": {
+   "records": 402672,
+   "zip_bytes": 339991721,
+   "last_modified": "Thu, 24 Dec 2026 16:49:17 GMT"
+  },
+  "WordPress": {
+   "records": 32602,
+   "zip_bytes": 31001091,
+   "last_modified": "Thu, 24 Dec 2026 18:04:03 GMT",
+   "id_prefix_top8": {
+    "CVE": 32602
+   }
+  },
+  "[EMPTY]": {
+   "records": 27528,
+   "zip_bytes": 18877971,
+   "last_modified": "Thu, 24 Dec 2026 17:03:49 GMT",
+   "id_prefix_top8": {
+    "CVE": 17721,
+    "BELL": 5625,
+    "MINI": 1836,
+    "openSUSE": 936,
+    "DHI": 438,
+    "ASB": 298,
+    "SUSE": 293,
+    "OSV": 213
+   }
+  },
+  "crates.io": {
+   "records": 3366,
+   "zip_bytes": 4186646,
+   "last_modified": "Thu, 24 Dec 2026 12:33:35 GMT",
+   "id_prefix_top8": {
+    "RUSTSEC": 1672,
+    "GHSA": 1661,
+    "MAL": 33
+   }
+  },
+  "npm": {
+   "records": 234855,
+   "zip_bytes": 225784676,
+   "last_modified": "Thu, 24 Dec 2026 17:34:10 GMT",
+   "id_prefix_top8": {
+    "MAL": 226401,
+    "GHSA": 8452,
+    "EEF": 1,
+    "GSD": 1
+   }
+  },
+  "opam": {
+   "records": 40,
+   "zip_bytes": 108664,
+   "last_modified": "Wed, 23 Dec 2026 19:33:46 GMT",
+   "id_prefix_top8": {
+    "OSEC": 40
+   }
+  },
+  "openEuler": {
+   "records": 10512,
+   "zip_bytes": 22394278,
+   "last_modified": "Fri, 18 Dec 2026 12:18:51 GMT",
+   "id_prefix_top8": {
+    "OESA": 10512
+   }
+  },
+  "openSUSE": {
+   "records": 16496,
+   "zip_bytes": 24623103,
+   "last_modified": "Thu, 24 Dec 2026 11:33:29 GMT",
+   "id_prefix_top8": {
+    "openSUSE": 12811,
+    "SUSE": 3685
+   }
+  }
+ },
+ "root_all_zip": {
+  "records": 2770578,
+  "zip_bytes": 3477616393,
+  "last_modified": "Thu, 24 Dec 2026 18:19:38 GMT"
+ },
+ "sum_of_ecosystem_archives": 3222929,
+ "ecosystems_counted": 49,
+ "ecosystems_listed": 49,
+ "ranked": [
+  [
+   "Chainguard",
+   1639413
+  ],
+  [
+   "Wolfi",
+   402672
+  ],
+  [
+   "npm",
+   234855
+  ],
+  [
+   "MinimOS",
+   191359
+  ],
+  [
+   "GIT",
+   135983
+  ],
+  [
+   "Ubuntu",
+   82538
+  ],
+  [
+   "Debian",
+   82450
+  ],
+  [
+   "TuxCare",
+   38937
+  ],
+  [
+   "Linux",
+   37137
+  ],
+  [
+   "WordPress",
+   32602
+  ],
+  [
+   "CleanStart",
+   27869
+  ],
+  [
+   "[EMPTY]",
+   27528
+  ],
+  [
+   "PyPI",
+   27453
+  ],
+  [
+   "Red Hat",
+   27196
+  ],
+  [
+   "SUSE",
+   26704
+  ],
+  [
+   "Azure Linux",
+   24027
+  ],
+  [
+   "Root",
+   22098
+  ],
+  [
+   "Alpaquita",
+   21046
+  ],
+  [
+   "openSUSE",
+   16496
+  ],
+  [
+   "Echo",
+   15064
+  ],
+  [
+   "Alpine",
+   12240
+  ],
+  [
+   "Bitnami",
+   11165
+  ],
+  [
+   "openEuler",
+   10512
+  ],
+  [
+   "Go",
+   10292
+  ],
+  [
+   "Packagist",
+   7659
+  ],
+  [
+   "Maven",
+   7427
+  ],
+  [
+   "AlmaLinux",
+   7179
+  ],
+  [
+   "Mageia",
+   6530
+  ],
+  [
+   "Docker Hardened Images",
+   6224
+  ],
+  [
+   "RubyGems",
+   5624
+  ],
+  [
+   "Rocky Linux",
+   5477
+  ],
+  [
+   "OSS-Fuzz",
+   4320
+  ],
+  [
+   "Android",
+   4087
+  ],
+  [
+   "crates.io",
+   3366
+  ],
+  [
+   "Julia",
+   2824
+  ],
+  [
+   "NuGet",
+   2089
+  ],
+  [
+   "BellSoft Hardened Containers",
+   1113
+  ],
+  [
+   "Hex",
+   564
+  ],
+  [
+   "Red Hat Lightwell",
+   532
+  ],
+  [
+   "SwiftURL",
+   68
+  ],
+  [
+   "GitHub Actions",
+   66
+  ],
+  [
+   "Hackage",
+   44
+  ],
+  [
+   "opam",
+   40
+  ],
+  [
+   "VSCode",
+   21
+  ],
+  [
+   "CRAN",
+   14
+  ],
+  [
+   "Pub",
+   14
+  ],
+  [
+   "GSD",
+   7
+  ],
+  [
+   "GHC",
+   3
+  ],
+  [
+   "UVI",
+   1
+  ]
+ ]
+}

@@ -1,0 +1,182 @@
+[
+ {
+  "cve": "CVE-2026-43161",
+  "cna": "Linux",
+  "match": "only when the device is being safely removed, but it applies only\nwhen Intel IOMMU scalable mode is enabled",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\niommu/vt-d: Skip dev-iotlb flush for inaccessible PCIe device without scalable mode\n\nPCIe endpoints with ATS enabled and passed through to userspace\n(e.g., QEMU, DPDK) can hard-lock the host when their link drops,\neither by surprise removal or by a link fault.\n\nCommit 4fc82cd907ac (\"iommu/vt-d: Don't issue ATS Invalidation\nrequest when device is disconnected\") adds pci_dev_is_disconnected()\nto devtlb_invalidation_with_pasid() so ATS invalidation is skipped\nonly when the device is being safely removed, but it applies only\nwhen Intel IOMMU scalable mode is enabled.\n\nWith scalable mode disabled or unsupported, a system hard-lock\noccurs when a PCIe endpoint's link drops because the Intel IOMMU\nwaits indefinitely for an ATS invalidation that cannot complete.\n\nCall Trace:\n qi_submit_sync\n qi_flush_dev_iotlb\n __context_flush_dev_iotlb.part.0\n domain_context_clear_one_cb\n pci_for_each_dma_alias\n device_block_translation\n blocking_domain_attach_dev\n iommu_deinit_device\n __iommu_group_remove_device\n iommu_release_device\n iommu_bus_notifier\n blocking_notifier_call_chain\n bus_notify\n device_del\n pci_remove_bus_device\n pci_sto"
+ },
+ {
+  "cve": "CVE-2026-23524",
+  "cna": "GitHub_M",
+  "match": "only affects Laravel Reverb when horizontal scaling is enabled",
+  "description": "Laravel Reverb provides a real-time WebSocket communication backend for Laravel applications. In versions 1.6.3 and below, Reverb passes data from the Redis channel directly into PHP\u2019s unserialize() function without restricting which classes can be instantiated, which leaves users vulnerable to Remote Code Execution. The exploitability of this vulnerability is increased because Redis servers are commonly deployed without authentication, but only affects Laravel Reverb when horizontal scaling is enabled (REVERB_SCALING_ENABLED=true). This issue has been fixed in version 1.7.0. As a workaround, require a strong password for Redis access and ensure the service is only accessible via a private network or local loopback, and/or set REVERB_SCALING_ENABLED=false to bypass the vulnerable logic entirely (if the environment uses only one Reverb node)."
+ },
+ {
+  "cve": "CVE-2026-93483",
+  "cna": "mitre",
+  "match": "where HTTPBasicAuth was configured",
+  "description": "In Znuny through 7.3.6, an attacker can bypass specific standard login procedures and gain unauthorized access to sensitive system functions by manipulating a specific HTTP request header. Because the application incorrectly trusts this header, an attacker can impersonate any user, including administrators, without requiring a password. This grants full access to confidential data and system controls. More specifically, the HTTPBasicAuth modules for the agent (Kernel::System::Auth::HTTPBasicAuth) and customer (Kernel::System::CustomerAuth::HTTPBasicAuth) interfaces read the username to log in not only from $ENV{REMOTE_USER} (set by the web server after successful authentication), but also, as a fallback, from $ENV{HTTP_REMOTE_USER}, which is populated directly from an attacker-controllable \"Remote-User\" request header. On systems where HTTPBasicAuth was configured as the authentication backend, this allowed an attacker to log in as any existing user by sending a request with a forged Remote-User header, without providing any credentials."
+ },
+ {
+  "cve": "CVE-2026-143353",
+  "cna": "Linux",
+  "match": "when it is disabled",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nbpf: Don't let lwt_in progs call into IPv6 when it is disabled\n\nWith ipv6.disable=1, inet6_init() returns before it registers any pernet\nsubsystem. Thus net->ipv6.devconf_all and net->ipv6.seg6_data stay NULL.\nIS_ENABLED(CONFIG_IPV6) only says that the code is built in.\nbpf_lwt_input_reroute() and bpf_push_seg6_encap() call into IPv6, but do\nnot test ipv6_mod_enabled(). An lwt_in prog also runs with ipv6.disable=1,\nand skb->protocol == htons(ETH_P_IPV6) does not prove that IPv6 is enabled.\nThus the kernel dereferences NULL and crashes.\n\nReturn -EAFNOSUPPORT before these calls if ipv6_mod_enabled() is false.\nBPF_LWT_REROUTE then drops an IPv6 skb. With IPv6 enabled nothing changes.\n\nThe first Fixes tag is for bpf_push_seg6_encap(), which never had this\ntest. The second tag is for bpf_lwt_input_reroute(). Until that commit it\nused ipv6_stub, which returned -EAFNOSUPPORT with ipv6.disable=1."
+ },
+ {
+  "cve": "CVE-2026-15746",
+  "cna": "AMZN",
+  "match": "if there is no indication the credential was exposed",
+  "description": "Strands Agents is an open-source Python SDK for building and running AI agents. The strands-agents-tools package provides pre-built tools for use with the SDK, including the elasticsearch_memory tool for agent memory storage. We identified CVE-2026-15746, a server-side request forgery (SSRF) issue in the elasticsearch_memory tool. The tool exposed its connection parameters (es_url, cloud_id, api_key) as fields the large language model (LLM) could control through the tool schema. When a caller omitted the api_key parameter, the tool fell back to the operator's ELASTICSEARCH_API_KEY environment variable and sent it to whichever host the LLM specified. A crafted prompt could cause the tool to connect to a threat-actor-controlled server and disclose the operator's Elasticsearch API key in the Authorization header.\n\n\n\nWe recommend you upgrade to strands-agents-tools version 0.7.0 or later. As a precautionary measure, we recommend all operators rotate their ELASTICSEARCH_API_KEY, even if there is no indication the credential was exposed."
+ },
+ {
+  "cve": "CVE-2026-140088",
+  "cna": "Wordfence",
+  "match": "where that is not configured",
+  "description": "The WP Job Portal \u2013 AI-Powered Recruitment System for Company or Job Board website plugin for WordPress is vulnerable to Stored Cross-Site Scripting via the 'duration' parameter in all versions up to, and including, 2.9.2 due to insufficient input sanitization and output escaping. This makes it possible for unauthenticated attackers to inject arbitrary web scripts in pages that will execute whenever a user accesses an injected page. A self-registered Subscriber can elevate themselves to the plugin's Employer role without administrator intervention via the role-choice screen, then post a job containing a whitespace-prefixed script payload through the Add Job form, requiring only that open user registration is enabled on the site. Exploitation by unauthenticated attackers requires that site has 'Anyone can register' enabled (default WordPress Subscriber role) so an unauthenticated attacker can create the account and then adopt the plugin's Employer role. On a default installation, where that is not configured, the vulnerability requires attackers with subscriber-level access and above."
+ },
+ {
+  "cve": "CVE-2026-120551",
+  "cna": "Wordfence",
+  "match": "only affects fresh installations or lite/free-mode",
+  "description": "The WP Compress \u2013 Instant Performance & Speed Optimization plugin for WordPress is vulnerable to authorization bypass in all versions up to, and including, 7.22.01. This is due to the plugin not properly verifying that a user is authorized to perform an action. This makes it possible for unauthenticated attackers to link the victim site to an attacker-controlled WP Compress account, overwrite plugin settings to an aggressive live-CDN preset, and gain the shared api_key that authenticates all nopriv HMAC-gated endpoints \u2014 enabling full control over cache purging, file deletion, opcode cache invalidation, and other privileged plugin operations. This vulnerability only affects fresh installations or lite/free-mode installs where no api_key is already stored, as the sole guard fails open when the stored key is absent."
+ },
+ {
+  "cve": "CVE-2026-86001",
+  "cna": "GitHub_M",
+  "match": "when optional web authentication is enabled",
+  "description": "EleSync's web dashboard serves static assets without checking that the resolved file path stays within the assets directory. Starting in version 1.7.4 and up to but not including 1.15.1, an unauthenticated attacker who can reach the dashboard can read files accessible to the dashboard process, including when optional web authentication is enabled. Version 1.15.1 is patched."
+ },
+ {
+  "cve": "CVE-2026-74762",
+  "cna": "apache",
+  "match": "when session ID URL rewriting was disabled",
+  "description": "Apache Shiro is vulnerable to session fixation when a user is authenticated via the \"Remember me\" functionality. In affected versions, when a subject is restored from a \"Remember me\" cookie, the existing session is not invalidated, nor is a new session created with a new ID.\nAdditionally, session IDs were accepted from the request URL even when session ID URL rewriting was disabled.\nThis issue affects all Apache Shiro versions through 3.0.0, only when RememberMe functionality is enabled.\n\nMitigation: Upgrade to version 3.0.1 or later, which fixes the issue by invalidating the existing session and creating a new session with a new ID when a subject is restored from a \"Remember me\" cookie, and by ignoring session IDs in the URL when URL rewriting is disabled."
+ },
+ {
+  "cve": "CVE-2026-74697",
+  "cna": "Linux",
+  "match": "If Relaxed Ordering (RO) is enabled",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nbnxt_en: Disable EOP for TPA on all chips to prevent data corruption\n\nEOP (End of frame padding) on the AGG ring may cause overlapping of\nzero padding at the end of one segment with the next segment's data.\nIf Relaxed Ordering (RO) is enabled, the zero padding may overwrite\nvalid data in the next segment and corrupt the data.  Older chips\n(P5 and older) do not automatically disable RO when EOP is enabled.\nOn some ARM systems, data corruption was reported on 57508 (P5)\nchips with RO enabled.\n\nAlways disable EOP on all chips on the AGG rings when TPA is enabled\nto fix the data corruption."
+ },
+ {
+  "cve": "CVE-2026-45125",
+  "cna": "GitHub_M",
+  "match": "when the cansendemail group permission is enabled",
+  "description": "MyBB is free and open source forum software. Prior to 1.8.40, the Email User controller does not sanitize sender names correctly, resulting in mail header injection. member.php?action=do_emailuser accepts the fromname HTTP parameter for guests or the stored username for authenticated users when the cansendemail group permission is enabled. When mail_handler is set to the default PHP mail value, the sender name is used without sanitization in Return-Path and Reply-To headers, allowing arbitrary headers to be injected with CRLF sequences. This issue is fixed in version 1.8.40."
+ },
+ {
+  "cve": "CVE-2026-66392",
+  "cna": "apache",
+  "match": "when client TLS peer verification is enabled",
+  "description": "Apache bRPC versions before 1.18.0 validate the server certificate chain when client TLS peer verification is enabled, but do not bind the certificate to an expected DNS name or IP address. A network attacker who can redirect or intercept a connection and who possesses a certificate issued by a CA trusted by the client for another name may impersonate the requested TLS endpoint.\n\n\nAffected Scenarios:\nApplications use a bRPC client Channel to connect to an untrusted network with certificate verification enabled and trust a CA that can issue certificates for identities other than the intended endpoint.\n\n\nHow to Fix:\nUpgrade to Apache bRPC 1.18.0 and enable VERIFY_PEER with a positive verify_depth. HTTPS Channels automatically verify the certificate against the host in the Channel URL. Callers may set VerifyOptions::expected_peer_name explicitly when the certificate identity differs from the URL host. Alternatively, apply the patch from  https://github.com/apache/brpc/pull/3408 .\n\nNote:\nThe new option performs DNS SAN or IP SAN verification during the TLS handshake. Configurations that set expected_peer_name while peer verification is disabled are rejected."
+ },
+ {
+  "cve": "CVE-2026-137554",
+  "cna": "redhat",
+  "match": "Where certificate-to-identity mapping is configured",
+  "description": "The dynamic-certificate backend does not perform authorization checks on LDAP operations that modify the server's NSS certificate trust store, allowing an unauthenticated network client to insert an untrusted certificate authority, alter or remove existing certificate trust entries, and modify the encryption configuration container's own access-control instructions. Where certificate-to-identity mapping is configured, this may additionally allow authentication as an existing identity without credentials."
+ },
+ {
+  "cve": "CVE-2026-108357",
+  "cna": "GitHub_M",
+  "match": "when LIBXML_NOENT is enabled",
+  "description": "PhpSpreadsheet is a pure PHP library for reading and writing spreadsheet files. From 3.3.0 until 3.10.8 and 5.10.0, Reader\\Xml passes stored SpreadsheetML XML through XmlScanner::scan in Xml::canRead and Xml::trySimpleXMLLoadStringPrivate, while Xml::unentity decodes numeric entities only after each DOCTYPE pattern check. A double-encoded less-than character is reduced by the first callback to another encoded character and by the second callback to a literal less-than sign, so SimpleXML receives an unchecked DOCTYPE and entity declaration. Processing attacker-controlled SpreadsheetML XML can cause entity-expansion denial of service and can permit local file access or SSRF on PHP before 8.0 or when LIBXML_NOENT is enabled. This issue is fixed in versions 3.10.8 and 5.10.0."
+ },
+ {
+  "cve": "CVE-2025-68454",
+  "cna": "GitHub_M",
+  "match": "must be enabled",
+  "description": "Craft is a platform for creating digital experiences. Versions 5.0.0-RC1 through 5.8.20 and 4.0.0-RC1 through 4.16.16 are vulnerable to potential authenticated Remote Code Execution via Twig SSTI. For this to work, users must have administrator access to the Craft Control Panel, and allowAdminChanges must be enabled, which is against Craft CMS' recommendations for any non-dev environment. Alternatively, a non-administrator account with allowAdminChanges disabled can be used, provided access to the System Messages utility is available. It is possible to craft a malicious payload using the Twig `map` filter in text fields that accept Twig input under Settings in the Craft control panel or using the System Messages utility, which could lead to a RCE. Users should update to the patched versions (5.8.21 and 4.16.17) to mitigate the issue."
+ },
+ {
+  "cve": "CVE-2026-133439",
+  "cna": "Wordfence",
+  "match": "only exploitable when an administrator has enabled the 'Disable Print View' option",
+  "description": "The Coupon Creator plugin for WordPress is vulnerable to Stored Cross-Site Scripting via the 'post_title' parameter in all versions up to, and including, 3.6.5 due to insufficient input sanitization and output escaping. This makes it possible for authenticated attackers, with author-level access and above, to inject arbitrary web scripts in pages that will execute whenever a user accesses an injected page. This vulnerability is only exploitable when an administrator has enabled the 'Disable Print View' option (cctor_hide_print_link), as this setting is required to reach the vulnerable else branch; the default configuration is not affected."
+ },
+ {
+  "cve": "CVE-2026-18080",
+  "cna": "Wordfence",
+  "match": "requires the CRM module and IMAP Email Connect feature to be enabled",
+  "description": "The ERP: Complete HR, Accounting & CRM Suite Built for WooCommerce plugin for WordPress is vulnerable to Unrestricted File Type Upload in all versions up to, and including, 1.17.8 via the save_attachments() function. This is due to missing file extension validation and missing path normalization when CRM Email Connect processes inbound IMAP email attachments. This makes it possible for unauthenticated attackers to send a crafted email to the site's configured inbound mailbox with a forged References header matching the plugin's expected pattern and an attachment filename such as `../helper.php`, causing the cron-based IMAP sync job to write attacker-controlled PHP outside of the .htaccess-protected `crm-attachments` directory and into `wp-content/uploads/`. On configurations where PHP executes in uploads, this can lead to remote code execution. Exploitation requires the CRM module and IMAP Email Connect feature to be enabled and configured."
+ },
+ {
+  "cve": "CVE-2026-95670",
+  "cna": "Wordfence",
+  "match": "only exploitable when the administrator has enabled the 'Link Encoding: Base64' option",
+  "description": "The No External Links plugin for WordPress is vulnerable to Stored Cross-Site Scripting via Log URL via /goto/{base64} Redirect in all versions up to, and including, 5.2.0 due to insufficient input sanitization and output escaping. This makes it possible for unauthenticated attackers to inject arbitrary web scripts in pages that will execute whenever a user accesses an injected page. This is only exploitable when the administrator has enabled the 'Link Encoding: Base64' option in the plugin settings."
+ },
+ {
+  "cve": "CVE-2026-82381",
+  "cna": "apache",
+  "match": "non-default configuration",
+  "description": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting') in Apache Roller 6.1.5 allows a user with authoring rights on a weblog to store crafted content that is later written into the authoring UI's JavaScript string literals and markup sinks without proper encoding, causing the stored script to execute in another author's or administrator's browser. No optional feature or non-default configuration is required; this affects weblogs with multiple authors or administrators who are not mutually trusted. Users are recommended to upgrade to Apache Roller 6.1.6 or later, which moves those values out of JavaScript literals and writes them as text."
+ },
+ {
+  "cve": "CVE-2026-2428",
+  "cna": "Wordfence",
+  "match": "disabled by default",
+  "description": "The Fluent Forms Pro Add On Pack plugin for WordPress is vulnerable to Insufficient Verification of Data Authenticity in all versions up to, and including, 6.1.17. This is due to the PayPal IPN (Instant Payment Notification) verification being disabled by default (`disable_ipn_verification` defaults to `'yes'` in `PayPalSettings.php`). This makes it possible for unauthenticated attackers to send forged PayPal IPN notifications to the publicly accessible IPN endpoint, marking unpaid form submissions as \"paid\" and triggering post-payment automation (emails, access grants, digital product delivery)."
+ },
+ {
+  "cve": "CVE-2026-133660",
+  "cna": "CIRCL",
+  "match": "When the LIMIT_USER_VIEW_TO_ORG setting is enabled",
+  "description": "FlowIntel contains an authorization bypass in its user directory and assignment endpoints that allows authenticated users to access data belonging to other organisations.\n\nWhen the LIMIT_USER_VIEW_TO_ORG setting is enabled to restrict directory visibility to the caller's organisation, several API endpoints (user lookup by ID, last name, Matrix ID, and role-based listings) did not consistently enforce the organisation boundary. An authenticated non-admin user could retrieve profiles of users in other organisations by supplying their identifiers.\n\nAdditionally, OrgAdmin users could retrieve the task assignments of any user in the system, including tasks and case titles from private cases to which they had no access. The assignment endpoints did not verify that the requested user belonged to the caller's organisation or that the underlying cases were visible to the caller.\n\nSecurity impact:\n- Exposure of user identities (names, Matrix IDs, roles) across organisation boundaries\n- Disclosure of task assignments, case titles, and workflow details from private cases\n- Potential enumeration of other organisations' membership and case activity\n\nAffected versions: FlowIntel prior to 4.1.0"
+ },
+ {
+  "cve": "CVE-2026-40563",
+  "cna": "apache",
+  "match": "only when Atlas is deployed with",
+  "description": "Description:\nImproper Control of Generation of Code ('Code Injection') vulnerability in Apache Atlas\nApache Atlas exposes a DSL search endpoint that accepts user-supplied query strings. Attacker can alter Gremlin traversal logic within grammar-allowed characters to access unintended data\n\n\n\n\nAffect Version:\nThis issue affects Apache Atlas: from 0.8 through 2.4.0.\n\n\n\nFor the affect version >= 2.0, vulnerability is only when Atlas is deployed with below non-default configuration.\n\n\natlas.dsl.executor.traversal=false\n\n\n\nMitigation:\nUsers are recommended to upgrade to version 2.5.0, which fixes the issue."
+ },
+ {
+  "cve": "CVE-2026-92940",
+  "cna": "VulnCheck",
+  "match": "when a NodeVM is explicitly configured",
+  "description": "vm2 versions 3.11.3 through 3.11.6 expose the host process's real https.globalAgent to sandboxed code when a NodeVM is explicitly configured to allow require('https'). The builtin loader wraps host modules in a read-only proxy, but method calls such as Agent.prototype.on() are forwarded to the underlying host object, so sandbox code can register a listener for the agent's 'free' event. When an unrelated host HTTPS request releases a pooled connection, the listener receives the live host request options and the host TLSSocket, allowing sandboxed code to read the host's Authorization header and private destination host/port, attach a data listener to the released socket and read subsequent host response bodies in plaintext, and issue attacker-chosen authenticated requests using the stolen credentials. The issue is fixed in 3.11.7."
+ },
+ {
+  "cve": "CVE-2026-146165",
+  "cna": "Linux",
+  "match": "when CONFIG_AF_KCM is\nenabled",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nkcm: reject TLS on attached TCP sockets\n\nNeither kcm_attach() nor tls_init() rejects the other, so KCM and kTLS RX\ncan be stacked on the same TCP socket in either order. This breaks in\nseveral ways:\n\n- KCM calls read_sock() from its receive callback in atomic context.\n  With kTLS RX this reaches tls_sw_read_sock(), which can sleep.\n- Before tls_sw_read_sock() existed, read_sock was tcp_read_sock(), so\n  KCM consumed raw ciphertext from the receive queue that TLS parses.\n- Both install socket callbacks. kcm_unattach() restores the pre-KCM\n  sk_data_ready over tls_data_ready, so TLS RX stops getting notified.\n\nThe sleep in atomic context was reproduced on an unmodified kernel with\nCONFIG_DEBUG_ATOMIC_SLEEP.\n\nReject sockets with a ULP in kcm_attach(), and make tls_init() fail while\nKCM is attached. A tcp_sock boolean, present when CONFIG_AF_KCM is\nenabled, tracks attachment. It is set and cleared under the transport\nsocket lock.\n\nAlso switch the transport check to sk_is_tcp(). The family and protocol\nchecks alone also accept raw IPPROTO_TCP sockets, which have no tcp_sock.\n\nValidated with KASAN and lockdep: connected"
+ },
+ {
+  "cve": "CVE-2026-62994",
+  "cna": "GitHub_M",
+  "match": "when CoreDNS is configured",
+  "description": "CoreDNS is a DNS server written in Go. From 1.9.4 until 1.14.5, a network DNS client allowed to request AXFR for a CoreDNS zone can trigger a panic when CoreDNS is configured with k8s_external headless-service zone transfers and Kubernetes contains a headless service endpoint with no declared ports; plugin/kubernetes/object/endpoint.go creates Port: -1, plugin/k8s_external/msg_to_dns.go skips that service, plugin/k8s_external/transfer.go sends an empty []dns.RR batch, and plugin/transfer/transfer.go indexes records[0] without checking the batch is non-empty. This issue is fixed in version 1.14.5."
+ },
+ {
+  "cve": "CVE-2026-99629",
+  "cna": "Linux",
+  "match": "when interrupts are\nenabled",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\ndrm/amdgpu: clear RB_OVERFLOW bit when enabling interrupts for navi10_ih\n\nPort this change to navi10_ih.c:\ncommit afbf7955ff01 (\"drm/amdgpu: clear RB_OVERFLOW bit when enabling interrupts\")\n\nSetting IH_RB_WPTR to 0 does not clear RB_OVERFLOW if RB_ENABLE is not\nset. Pulse WPTR_OVERFLOW_CLEAR after RB_ENABLE (and with\nWPTR_OVERFLOW_ENABLE) so overflow is cleared when interrupts are\nenabled.\n\n(cherry picked from commit 713fb4ab04f4d2af6120f8eb607c5673b2759b38)"
+ },
+ {
+  "cve": "CVE-2026-72181",
+  "cna": "Linux",
+  "match": "When\nCONFIG_CPUMASK_OFFSTACK is enabled",
+  "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nmips: sched: Fix CPUMASK_OFFSTACK memory corruption\n\nThis patch addresses a critical memory management flaw. When\nCONFIG_CPUMASK_OFFSTACK is enabled, cpumask_var_t is a pointer.\nConsequently, sizeof(new_mask) evaluates to the pointer size, causing\ncopy_from_user() to clobber the mask pointer. Furthermore, the old\nlogic performed copy_from_user() before allocating the mask.\n\nFix this by allocating new_mask first. To handle variable-sized user\nmasks correctly, use cpumask_size() to truncate overly large user masks\nor pad undersized masks with zeros before copying the data directly into\nthe allocated buffer."
+ },
+ {
+  "cve": "CVE-2026-77595",
+  "cna": "GitHub_M",
+  "match": "when authentication is configured",
+  "description": "ElyraSQL is a robust, MySQL-compatible SQL server written in Rust. Prior to 1.1.3, ElyraSQL can abort the entire single-process server when it handles either deeply nested flat SQL expressions or deeply nested JSON supplied to JSON functions. Flat infix and prefix operator chains can create a left-deep abstract syntax tree whose evaluation or destruction exhausts a worker thread stack, while JSON_VALID, JSON_EXTRACT, and JSON_TYPE can recurse through JSON parsing and value destruction with the same result. The issue is exploitable without authentication in the default open-auth development mode and by any authenticated user when authentication is configured; committed data remains intact after restart, so the impact is availability only. This issue is fixed in version 1.1.3."
+ },
+ {
+  "cve": "CVE-2026-21881",
+  "cna": "GitHub_M",
+  "match": "when REVERSE_PROXY_AUTH is enabled",
+  "description": "Kanboard is project management software focused on Kanban methodology. Versions 1.2.48 and below is vulnerable to a critical authentication bypass when REVERSE_PROXY_AUTH is enabled. The application blindly trusts HTTP headers for user authentication without verifying the request originated from a trusted reverse proxy. An attacker can impersonate any user, including administrators, by simply sending a spoofed HTTP header. This issue is fixed in version 1.2.49."
+ },
+ {
+  "cve": "CVE-2026-114607",
+  "cna": "GitHub_M",
+  "match": "when sign-up is enabled",
+  "description": "Better Auth is an authentication and authorization library for TypeScript. From 1.4.0-beta.18 until 1.7.7, deployments that enable Magic Link with storeToken set to plain, or with storeToken set to hashed and the global verification.storeIdentifier setting also set to hashed, enable a built-in social or Generic OAuth provider, and use account.storeStateStrategy set to database can accept an OAuth sign-in state value as a Magic Link token. These settings can cause Magic Link verification records and OAuth state to resolve to the same stored identifier, allowing an unauthenticated attacker to start OAuth sign-in for a known email address and redeem the returned state through Magic Link without controlling the mailbox or completing the provider callback. The attacker can obtain a normal session for an existing user, or create an account incorrectly marked as email verified when sign-up is enabled. This issue is fixed in version 1.7.7."
+ }
+]

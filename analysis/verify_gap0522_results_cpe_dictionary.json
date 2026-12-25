@@ -1,0 +1,4285 @@
+{
+ "dict_names": 1902217,
+ "dict_deprecated": 103266,
+ "dict_vp": 154370,
+ "res": {
+  "VulnCheck": {
+   "n": 9556,
+   "all_in_dict": 9451,
+   "none_in_dict": 103,
+   "some_in_dict": 2
+  },
+  "ALL": {
+   "n": 48679,
+   "all_in_dict": 33106,
+   "none_in_dict": 9203,
+   "some_in_dict": 6370
+  },
+  "ALL:cpe_only_slice": {
+   "n": 21286,
+   "all_in_dict": 13346,
+   "none_in_dict": 7627,
+   "some_in_dict": 313
+  },
+  "VulnCheck:cpe_only_slice": {
+   "n": 5746,
+   "all_in_dict": 5651,
+   "none_in_dict": 93,
+   "some_in_dict": 2
+  },
+  "VulDB": {
+   "n": 6254,
+   "all_in_dict": 1991,
+   "none_in_dict": 4241,
+   "some_in_dict": 22
+  },
+  "VulDB:cpe_only_slice": {
+   "n": 5680,
+   "all_in_dict": 1702,
+   "none_in_dict": 3956,
+   "some_in_dict": 22
+  },
+  "ALL:idk": {
+   "n": 27393,
+   "all_in_dict": 19760,
+   "none_in_dict": 1576,
+   "some_in_dict": 6057
+  },
+  "VulnCheck:idk": {
+   "n": 3810,
+   "all_in_dict": 3800,
+   "none_in_dict": 10
+  },
+  "mitre": {
+   "n": 553,
+   "all_in_dict": 521,
+   "none_in_dict": 32
+  },
+  "mitre:cpe_only_slice": {
+   "n": 150,
+   "all_in_dict": 126,
+   "none_in_dict": 24
+  },
+  "ASUS": {
+   "n": 80,
+   "all_in_dict": 19,
+   "none_in_dict": 55,
+   "some_in_dict": 6
+  },
+  "ASUS:cpe_only_slice": {
+   "n": 80,
+   "all_in_dict": 19,
+   "none_in_dict": 55,
+   "some_in_dict": 6
+  },
+  "mitre:idk": {
+   "n": 403,
+   "all_in_dict": 395,
+   "none_in_dict": 8
+  },
+  "Linux": {
+   "n": 11938,
+   "all_in_dict": 11938
+  },
+  "Linux:idk": {
+   "n": 11938,
+   "all_in_dict": 11938
+  },
+  "VulDB:idk": {
+   "n": 574,
+   "all_in_dict": 289,
+   "none_in_dict": 285
+  },
+  "ibm": {
+   "n": 2151,
+   "none_in_dict": 678,
+   "all_in_dict": 1283,
+   "some_in_dict": 190
+  },
+  "ibm:cpe_only_slice": {
+   "n": 2120,
+   "none_in_dict": 666,
+   "all_in_dict": 1264,
+   "some_in_dict": 190
+  },
+  "CERTVDE": {
+   "n": 221,
+   "none_in_dict": 216,
+   "some_in_dict": 3,
+   "all_in_dict": 2
+  },
+  "CERTVDE:cpe_only_slice": {
+   "n": 219,
+   "none_in_dict": 214,
+   "some_in_dict": 3,
+   "all_in_dict": 2
+  },
+  "Softing": {
+   "n": 6,
+   "some_in_dict": 1,
+   "all_in_dict": 5
+  },
+  "Softing:cpe_only_slice": {
+   "n": 6,
+   "some_in_dict": 1,
+   "all_in_dict": 5
+  },
+  "cirosec": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "cirosec:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "WSO2": {
+   "n": 61,
+   "none_in_dict": 59,
+   "all_in_dict": 1,
+   "some_in_dict": 1
+  },
+  "WSO2:cpe_only_slice": {
+   "n": 60,
+   "none_in_dict": 58,
+   "all_in_dict": 1,
+   "some_in_dict": 1
+  },
+  "GitLab": {
+   "n": 337,
+   "all_in_dict": 333,
+   "none_in_dict": 4
+  },
+  "GitLab:idk": {
+   "n": 333,
+   "all_in_dict": 333
+  },
+  "SCHUTZWERK": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "SCHUTZWERK:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "fortinet": {
+   "n": 239,
+   "all_in_dict": 152,
+   "some_in_dict": 65,
+   "none_in_dict": 22
+  },
+  "fortinet:cpe_only_slice": {
+   "n": 239,
+   "all_in_dict": 152,
+   "some_in_dict": 65,
+   "none_in_dict": 22
+  },
+  "Checkmk": {
+   "n": 63,
+   "all_in_dict": 63
+  },
+  "Checkmk:cpe_only_slice": {
+   "n": 35,
+   "all_in_dict": 35
+  },
+  "redhat": {
+   "n": 1935,
+   "some_in_dict": 1239,
+   "none_in_dict": 373,
+   "all_in_dict": 323
+  },
+  "redhat:idk": {
+   "n": 1930,
+   "some_in_dict": 1237,
+   "none_in_dict": 372,
+   "all_in_dict": 321
+  },
+  "Rockwell": {
+   "n": 20,
+   "none_in_dict": 20
+  },
+  "Rockwell:cpe_only_slice": {
+   "n": 20,
+   "none_in_dict": 20
+  },
+  "php": {
+   "n": 32,
+   "all_in_dict": 32
+  },
+  "php:idk": {
+   "n": 32,
+   "all_in_dict": 32
+  },
+  "fedora": {
+   "n": 17,
+   "all_in_dict": 13,
+   "some_in_dict": 1,
+   "none_in_dict": 3
+  },
+  "fedora:idk": {
+   "n": 17,
+   "all_in_dict": 13,
+   "some_in_dict": 1,
+   "none_in_dict": 3
+  },
+  "lenovo": {
+   "n": 77,
+   "none_in_dict": 50,
+   "all_in_dict": 26,
+   "some_in_dict": 1
+  },
+  "lenovo:cpe_only_slice": {
+   "n": 77,
+   "none_in_dict": 50,
+   "all_in_dict": 26,
+   "some_in_dict": 1
+  },
+  "Axis": {
+   "n": 5,
+   "none_in_dict": 5
+  },
+  "Axis:cpe_only_slice": {
+   "n": 5,
+   "none_in_dict": 5
+  },
+  "Zohocorp": {
+   "n": 96,
+   "all_in_dict": 59,
+   "none_in_dict": 36,
+   "some_in_dict": 1
+  },
+  "Zohocorp:cpe_only_slice": {
+   "n": 96,
+   "all_in_dict": 59,
+   "none_in_dict": 36,
+   "some_in_dict": 1
+  },
+  "qnap": {
+   "n": 26,
+   "none_in_dict": 26
+  },
+  "qnap:cpe_only_slice": {
+   "n": 26,
+   "none_in_dict": 26
+  },
+  "Neo4j": {
+   "n": 13,
+   "none_in_dict": 12,
+   "all_in_dict": 1
+  },
+  "Neo4j:cpe_only_slice": {
+   "n": 8,
+   "none_in_dict": 7,
+   "all_in_dict": 1
+  },
+  "WSO2:idk": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "HackRTU": {
+   "n": 8,
+   "none_in_dict": 8
+  },
+  "HackRTU:cpe_only_slice": {
+   "n": 8,
+   "none_in_dict": 8
+  },
+  "INCIBE": {
+   "n": 254,
+   "none_in_dict": 237,
+   "all_in_dict": 17
+  },
+  "INCIBE:cpe_only_slice": {
+   "n": 245,
+   "none_in_dict": 230,
+   "all_in_dict": 15
+  },
+  "isc": {
+   "n": 40,
+   "all_in_dict": 40
+  },
+  "isc:idk": {
+   "n": 39,
+   "all_in_dict": 39
+  },
+  "RTI": {
+   "n": 46,
+   "all_in_dict": 46
+  },
+  "RTI:cpe_only_slice": {
+   "n": 46,
+   "all_in_dict": 46
+  },
+  "TQtC": {
+   "n": 7,
+   "all_in_dict": 5,
+   "none_in_dict": 2
+  },
+  "TQtC:idk": {
+   "n": 5,
+   "all_in_dict": 5
+  },
+  "Altera": {
+   "n": 14,
+   "none_in_dict": 14
+  },
+  "Altera:cpe_only_slice": {
+   "n": 14,
+   "none_in_dict": 14
+  },
+  "SWI": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "SWI:cpe_only_slice": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "Fluid Attacks": {
+   "n": 94,
+   "none_in_dict": 69,
+   "all_in_dict": 25
+  },
+  "Fluid Attacks:cpe_only_slice": {
+   "n": 83,
+   "none_in_dict": 63,
+   "all_in_dict": 20
+  },
+  "Fluid Attacks:idk": {
+   "n": 11,
+   "all_in_dict": 5,
+   "none_in_dict": 6
+  },
+  "Tanium": {
+   "n": 46,
+   "none_in_dict": 38,
+   "all_in_dict": 8
+  },
+  "Tanium:cpe_only_slice": {
+   "n": 46,
+   "none_in_dict": 38,
+   "all_in_dict": 8
+  },
+  "KoreLogic": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "KoreLogic:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "TCS-CERT": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "TCS-CERT:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "OpenVPN": {
+   "n": 1,
+   "all_in_dict": 1
+  },
+  "OpenVPN:idk": {
+   "n": 1,
+   "all_in_dict": 1
+  },
+  "elastic": {
+   "n": 61,
+   "all_in_dict": 59,
+   "some_in_dict": 1,
+   "none_in_dict": 1
+  },
+  "elastic:cpe_only_slice": {
+   "n": 18,
+   "all_in_dict": 16,
+   "some_in_dict": 1,
+   "none_in_dict": 1
+  },
+  "elastic:idk": {
+   "n": 43,
+   "all_in_dict": 43
+  },
+  "ibm:idk": {
+   "n": 31,
+   "all_in_dict": 19,
+   "none_in_dict": 12
+  },
+  "CERT-PL": {
+   "n": 188,
+   "none_in_dict": 151,
+   "all_in_dict": 37
+  },
+  "CERT-PL:cpe_only_slice": {
+   "n": 163,
+   "none_in_dict": 142,
+   "all_in_dict": 21
+  },
+  "ASRG": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "ASRG:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Ping Identity": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Ping Identity:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Checkmk:idk": {
+   "n": 28,
+   "all_in_dict": 28
+  },
+  "Nozomi": {
+   "n": 41,
+   "none_in_dict": 41
+  },
+  "Nozomi:cpe_only_slice": {
+   "n": 39,
+   "none_in_dict": 39
+  },
+  "jci": {
+   "n": 33,
+   "none_in_dict": 33
+  },
+  "jci:cpe_only_slice": {
+   "n": 33,
+   "none_in_dict": 33
+  },
+  "Pentraze": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Pentraze:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "TYPO3": {
+   "n": 46,
+   "all_in_dict": 44,
+   "none_in_dict": 2
+  },
+  "TYPO3:idk": {
+   "n": 24,
+   "all_in_dict": 24
+  },
+  "microsoft": {
+   "n": 6896,
+   "all_in_dict": 1750,
+   "some_in_dict": 4773,
+   "none_in_dict": 373
+  },
+  "microsoft:cpe_only_slice": {
+   "n": 2,
+   "all_in_dict": 2
+  },
+  "Deltaww": {
+   "n": 28,
+   "none_in_dict": 14,
+   "all_in_dict": 14
+  },
+  "Deltaww:cpe_only_slice": {
+   "n": 28,
+   "none_in_dict": 14,
+   "all_in_dict": 14
+  },
+  "trendmicro": {
+   "n": 36,
+   "none_in_dict": 36
+  },
+  "trendmicro:cpe_only_slice": {
+   "n": 36,
+   "none_in_dict": 36
+  },
+  "ca": {
+   "n": 22,
+   "all_in_dict": 10,
+   "none_in_dict": 10,
+   "some_in_dict": 2
+  },
+  "ca:cpe_only_slice": {
+   "n": 22,
+   "all_in_dict": 10,
+   "none_in_dict": 10,
+   "some_in_dict": 2
+  },
+  "microsoft:idk": {
+   "n": 6894,
+   "all_in_dict": 1748,
+   "some_in_dict": 4773,
+   "none_in_dict": 373
+  },
+  "PureStorage": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "PureStorage:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "palo_alto": {
+   "n": 119,
+   "none_in_dict": 119
+  },
+  "palo_alto:cpe_only_slice": {
+   "n": 119,
+   "none_in_dict": 119
+  },
+  "NETGEAR": {
+   "n": 10,
+   "all_in_dict": 10
+  },
+  "NETGEAR:cpe_only_slice": {
+   "n": 10,
+   "all_in_dict": 10
+  },
+  "NCSC.ch": {
+   "n": 25,
+   "none_in_dict": 25
+  },
+  "NCSC.ch:cpe_only_slice": {
+   "n": 25,
+   "none_in_dict": 25
+  },
+  "autodesk": {
+   "n": 78,
+   "all_in_dict": 70,
+   "some_in_dict": 2,
+   "none_in_dict": 6
+  },
+  "autodesk:cpe_only_slice": {
+   "n": 78,
+   "all_in_dict": 70,
+   "some_in_dict": 2,
+   "none_in_dict": 6
+  },
+  "Sonatype": {
+   "n": 59,
+   "all_in_dict": 59
+  },
+  "Sonatype:cpe_only_slice": {
+   "n": 37,
+   "all_in_dict": 37
+  },
+  "hp": {
+   "n": 49,
+   "none_in_dict": 49
+  },
+  "hp:cpe_only_slice": {
+   "n": 30,
+   "none_in_dict": 30
+  },
+  "THA-PSIRT": {
+   "n": 7,
+   "none_in_dict": 7
+  },
+  "THA-PSIRT:cpe_only_slice": {
+   "n": 7,
+   "none_in_dict": 7
+  },
+  "M-Files Corporation": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "M-Files Corporation:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Qt": {
+   "n": 42,
+   "some_in_dict": 20,
+   "all_in_dict": 17,
+   "none_in_dict": 5
+  },
+  "Qt:idk": {
+   "n": 40,
+   "some_in_dict": 20,
+   "all_in_dict": 16,
+   "none_in_dict": 4
+  },
+  "Secur0": {
+   "n": 56,
+   "all_in_dict": 11,
+   "none_in_dict": 45
+  },
+  "Secur0:idk": {
+   "n": 13,
+   "all_in_dict": 11,
+   "none_in_dict": 2
+  },
+  "AMZN": {
+   "n": 256,
+   "none_in_dict": 247,
+   "all_in_dict": 7,
+   "some_in_dict": 2
+  },
+  "AMZN:cpe_only_slice": {
+   "n": 206,
+   "none_in_dict": 198,
+   "all_in_dict": 7,
+   "some_in_dict": 1
+  },
+  "AMZN:idk": {
+   "n": 50,
+   "none_in_dict": 49,
+   "some_in_dict": 1
+  },
+  "EEF": {
+   "n": 550,
+   "none_in_dict": 376,
+   "all_in_dict": 168,
+   "some_in_dict": 6
+  },
+  "EEF:idk": {
+   "n": 524,
+   "none_in_dict": 350,
+   "all_in_dict": 168,
+   "some_in_dict": 6
+  },
+  "Canva": {
+   "n": 24,
+   "all_in_dict": 20,
+   "none_in_dict": 4
+  },
+  "Canva:cpe_only_slice": {
+   "n": 24,
+   "all_in_dict": 20,
+   "none_in_dict": 4
+  },
+  "oracle": {
+   "n": 4884,
+   "all_in_dict": 4102,
+   "none_in_dict": 782
+  },
+  "oracle:cpe_only_slice": {
+   "n": 4481,
+   "all_in_dict": 3700,
+   "none_in_dict": 781
+  },
+  "oracle:idk": {
+   "n": 403,
+   "all_in_dict": 402,
+   "none_in_dict": 1
+  },
+  "WatchGuard": {
+   "n": 200,
+   "none_in_dict": 197,
+   "all_in_dict": 3
+  },
+  "WatchGuard:cpe_only_slice": {
+   "n": 200,
+   "none_in_dict": 197,
+   "all_in_dict": 3
+  },
+  "Docker": {
+   "n": 20,
+   "all_in_dict": 20
+  },
+  "Docker:cpe_only_slice": {
+   "n": 18,
+   "all_in_dict": 18
+  },
+  "GV": {
+   "n": 90,
+   "none_in_dict": 90
+  },
+  "GV:cpe_only_slice": {
+   "n": 90,
+   "none_in_dict": 90
+  },
+  "CIRCL": {
+   "n": 205,
+   "all_in_dict": 170,
+   "none_in_dict": 34,
+   "some_in_dict": 1
+  },
+  "CIRCL:cpe_only_slice": {
+   "n": 203,
+   "all_in_dict": 170,
+   "none_in_dict": 32,
+   "some_in_dict": 1
+  },
+  "CERT-PL:idk": {
+   "n": 25,
+   "all_in_dict": 16,
+   "none_in_dict": 9
+  },
+  "Temporal": {
+   "n": 11,
+   "all_in_dict": 11
+  },
+  "Temporal:idk": {
+   "n": 4,
+   "all_in_dict": 4
+  },
+  "suse": {
+   "n": 72,
+   "all_in_dict": 29,
+   "none_in_dict": 24,
+   "some_in_dict": 19
+  },
+  "suse:idk": {
+   "n": 72,
+   "all_in_dict": 29,
+   "none_in_dict": 24,
+   "some_in_dict": 19
+  },
+  "securin": {
+   "n": 36,
+   "none_in_dict": 12,
+   "all_in_dict": 24
+  },
+  "securin:cpe_only_slice": {
+   "n": 17,
+   "none_in_dict": 12,
+   "all_in_dict": 5
+  },
+  "Hackrate": {
+   "n": 12,
+   "none_in_dict": 12
+  },
+  "Hackrate:cpe_only_slice": {
+   "n": 9,
+   "none_in_dict": 9
+  },
+  "CERT-In": {
+   "n": 44,
+   "none_in_dict": 43,
+   "all_in_dict": 1
+  },
+  "CERT-In:cpe_only_slice": {
+   "n": 44,
+   "none_in_dict": 43,
+   "all_in_dict": 1
+  },
+  "Checkmarx": {
+   "n": 17,
+   "all_in_dict": 17
+  },
+  "Checkmarx:idk": {
+   "n": 16,
+   "all_in_dict": 16
+  },
+  "TYPO3:cpe_only_slice": {
+   "n": 22,
+   "none_in_dict": 2,
+   "all_in_dict": 20
+  },
+  "Echo": {
+   "n": 15,
+   "none_in_dict": 15
+  },
+  "Echo:idk": {
+   "n": 15,
+   "none_in_dict": 15
+  },
+  "Moxa": {
+   "n": 21,
+   "none_in_dict": 21
+  },
+  "Moxa:cpe_only_slice": {
+   "n": 21,
+   "none_in_dict": 21
+  },
+  "INCIBE:idk": {
+   "n": 9,
+   "all_in_dict": 2,
+   "none_in_dict": 7
+  },
+  "CIRCL:idk": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "arcinfo": {
+   "n": 10,
+   "all_in_dict": 10
+  },
+  "arcinfo:cpe_only_slice": {
+   "n": 10,
+   "all_in_dict": 10
+  },
+  "ENISA": {
+   "n": 10,
+   "none_in_dict": 10
+  },
+  "ENISA:cpe_only_slice": {
+   "n": 10,
+   "none_in_dict": 10
+  },
+  "isc:cpe_only_slice": {
+   "n": 1,
+   "all_in_dict": 1
+  },
+  "redhat:cpe_only_slice": {
+   "n": 5,
+   "all_in_dict": 2,
+   "none_in_dict": 1,
+   "some_in_dict": 2
+  },
+  "OpenText": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "OpenText:cpe_only_slice": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "Sonatype:idk": {
+   "n": 22,
+   "all_in_dict": 22
+  },
+  "Velneo": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Velneo:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Secur0:cpe_only_slice": {
+   "n": 43,
+   "none_in_dict": 43
+  },
+  "CERTVDE:idk": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "rapid7": {
+   "n": 7,
+   "all_in_dict": 7
+  },
+  "rapid7:cpe_only_slice": {
+   "n": 3,
+   "all_in_dict": 3
+  },
+  "Hackrate:idk": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "Grayback": {
+   "n": 9,
+   "all_in_dict": 7,
+   "none_in_dict": 2
+  },
+  "Grayback:cpe_only_slice": {
+   "n": 9,
+   "all_in_dict": 7,
+   "none_in_dict": 2
+  },
+  "apache": {
+   "n": 34,
+   "all_in_dict": 31,
+   "none_in_dict": 3
+  },
+  "apache:cpe_only_slice": {
+   "n": 24,
+   "all_in_dict": 24
+  },
+  "OCD": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "OCD:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "OCD:idk": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Semtech": {
+   "n": 4,
+   "none_in_dict": 4
+  },
+  "Semtech:cpe_only_slice": {
+   "n": 4,
+   "none_in_dict": 4
+  },
+  "EEF:cpe_only_slice": {
+   "n": 26,
+   "none_in_dict": 26
+  },
+  "NetDEF": {
+   "n": 4,
+   "all_in_dict": 4
+  },
+  "NetDEF:idk": {
+   "n": 4,
+   "all_in_dict": 4
+  },
+  "Qt:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 1,
+   "all_in_dict": 1
+  },
+  "POSIT": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "POSIT:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "hp:idk": {
+   "n": 19,
+   "none_in_dict": 19
+  },
+  "flock": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "flock:cpe_only_slice": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "Everpure": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Everpure:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "NI": {
+   "n": 34,
+   "some_in_dict": 10,
+   "all_in_dict": 16,
+   "none_in_dict": 8
+  },
+  "NI:cpe_only_slice": {
+   "n": 34,
+   "some_in_dict": 10,
+   "all_in_dict": 16,
+   "none_in_dict": 8
+  },
+  "TQtC:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "canonical": {
+   "n": 2,
+   "all_in_dict": 2
+  },
+  "canonical:cpe_only_slice": {
+   "n": 1,
+   "all_in_dict": 1
+  },
+  "forcepoint": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "forcepoint:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Temporal:cpe_only_slice": {
+   "n": 7,
+   "all_in_dict": 7
+  },
+  "Danfoss": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Danfoss:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "flexera": {
+   "n": 9,
+   "none_in_dict": 8,
+   "all_in_dict": 1
+  },
+  "flexera:cpe_only_slice": {
+   "n": 9,
+   "none_in_dict": 8,
+   "all_in_dict": 1
+  },
+  "CODRA": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "CODRA:cpe_only_slice": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "securin:idk": {
+   "n": 19,
+   "all_in_dict": 19
+  },
+  "twcert": {
+   "n": 7,
+   "none_in_dict": 7
+  },
+  "twcert:cpe_only_slice": {
+   "n": 7,
+   "none_in_dict": 7
+  },
+  "LGE": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "LGE:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "OMICRON": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "OMICRON:cpe_only_slice": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "FTI": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "FTI:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Docker:idk": {
+   "n": 2,
+   "all_in_dict": 2
+  },
+  "Sophos": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Sophos:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "rapid7:idk": {
+   "n": 4,
+   "all_in_dict": 4
+  },
+  "GitLab:cpe_only_slice": {
+   "n": 4,
+   "none_in_dict": 4
+  },
+  "Neo4j:idk": {
+   "n": 5,
+   "none_in_dict": 5
+  },
+  "BlackDuck": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "BlackDuck:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Hillstone": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Hillstone:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "atlassian": {
+   "n": 10,
+   "all_in_dict": 10
+  },
+  "atlassian:cpe_only_slice": {
+   "n": 10,
+   "all_in_dict": 10
+  },
+  "Salesforce": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Salesforce:idk": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "Patchstack": {
+   "n": 5,
+   "none_in_dict": 5
+  },
+  "Patchstack:idk": {
+   "n": 5,
+   "none_in_dict": 5
+  },
+  "apache:idk": {
+   "n": 10,
+   "all_in_dict": 7,
+   "none_in_dict": 3
+  },
+  "tenable": {
+   "n": 4,
+   "none_in_dict": 1,
+   "all_in_dict": 3
+  },
+  "tenable:cpe_only_slice": {
+   "n": 4,
+   "none_in_dict": 1,
+   "all_in_dict": 3
+  },
+  "VULSec": {
+   "n": 10,
+   "none_in_dict": 10
+  },
+  "VULSec:cpe_only_slice": {
+   "n": 10,
+   "none_in_dict": 10
+  },
+  "Nozomi:idk": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "KrakenD": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "KrakenD:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "CrowdStrike": {
+   "n": 1,
+   "some_in_dict": 1
+  },
+  "CrowdStrike:cpe_only_slice": {
+   "n": 1,
+   "some_in_dict": 1
+  },
+  "Tigera": {
+   "n": 3,
+   "all_in_dict": 3
+  },
+  "Tigera:idk": {
+   "n": 3,
+   "all_in_dict": 3
+  },
+  "vmware": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "vmware:idk": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "sap": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "sap:cpe_only_slice": {
+   "n": 3,
+   "none_in_dict": 3
+  },
+  "Nutanix": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Nutanix:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Perforce": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Perforce:cpe_only_slice": {
+   "n": 2,
+   "none_in_dict": 2
+  },
+  "Bugcrowd": {
+   "n": 7,
+   "some_in_dict": 1,
+   "none_in_dict": 3,
+   "all_in_dict": 3
+  },
+  "Bugcrowd:cpe_only_slice": {
+   "n": 7,
+   "some_in_dict": 1,
+   "none_in_dict": 3,
+   "all_in_dict": 3
+  },
+  "canonical:idk": {
+   "n": 1,
+   "all_in_dict": 1
+  },
+  "seal": {
+   "n": 1,
+   "all_in_dict": 1
+  },
+  "seal:idk": {
+   "n": 1,
+   "all_in_dict": 1
+  },
+  "AlgoSec": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "AlgoSec:cpe_only_slice": {
+   "n": 1,
+   "none_in_dict": 1
+  },
+  "wibu": {
+   "n": 8,
+   "none_in_dict": 8
+  },
+  "wibu:cpe_only_slice": {
+   "n": 8,
+   "none_in_dict": 8
+  },
+  "Checkmarx:cpe_only_slice": {
+   "n": 1,
+   "all_in_dict": 1
+  }
+ },
+ "examples": {
+  "VulnCheck": [
+   [
+    "CVE-2019-25402",
+    [
+     [
+      "comodo",
+      "comodo_dome_firewall"
+     ]
+    ]
+   ],
+   [
+    "CVE-2019-25403",
+    [
+     [
+      "comodo",
+      "comodo_dome_firewall"
+     ]
+    ]
+   ],
+   [
+    "CVE-2019-25404",
+    [
+     [
+      "comodo",
+      "comodo_dome_firewall"
+     ]
+    ]
+   ],
+   [
+    "CVE-2019-25405",
+    [
+     [
+      "comodo",
+      "comodo_dome_firewall"
+     ]
+    ]
+   ]
+  ],
+  "ASUS": [
+   [
+    "CVE-2022-4989",
+    [
+     [
+      "asus",
+      "ai_suite_3"
+     ]
+    ]
+   ],
+   [
+    "CVE-2022-4990",
+    [
+     [
+      "asus",
+      "ai_suite_3"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-13348",
+    [
+     [
+      "asus",
+      "asus_business_manager"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-15037",
+    [
+     [
+      "asus",
+      "asus_business_system_control_interface"
+     ]
+    ]
+   ]
+  ],
+  "VulDB": [
+   [
+    "CVE-2022-4998",
+    [
+     [
+      "kanishka-linux",
+      "reminiscence"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-14045",
+    [
+     [
+      "openboxes",
+      "openboxes"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-14046",
+    [
+     [
+      "openboxes",
+      "openboxes"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-15420",
+    [
+     [
+      "yonyou",
+      "ksoa"
+     ]
+    ]
+   ]
+  ],
+  "ibm": [
+   [
+    "CVE-2023-33854",
+    [
+     [
+      "ibm",
+      "db2_on_cloud_pak_for_data"
+     ],
+     [
+      "ibm",
+      "db2_warehouse_on_cloud_pak_for_data"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-25039",
+    [
+     [
+      "ibm",
+      "engineering_requirements_management_doors_and_doors_web_access"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-40683",
+    [
+     [
+      "ibm",
+      "operations_analytics_log_analysis"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-40684",
+    [
+     [
+      "ibm",
+      "operations_analytics___log_analysis"
+     ]
+    ]
+   ]
+  ],
+  "CERTVDE": [
+   [
+    "CVE-2023-3634",
+    [
+     [
+      "festo",
+      "mse6-c2m-5000-fb36-d-m-rg-bar-m12l4-agd_firmware"
+     ],
+     [
+      "festo",
+      "mse6-c2m-5000-fb36-d-m-rg-bar-m12l5-agd_firmware"
+     ]
+    ]
+   ],
+   [
+    "CVE-2023-49899",
+    [
+     [
+      "x-rite",
+      "ma-t6"
+     ]
+    ]
+   ],
+   [
+    "CVE-2023-49900",
+    [
+     [
+      "x-rite",
+      "ma-t6"
+     ]
+    ]
+   ],
+   [
+    "CVE-2023-5872",
+    [
+     [
+      "wago",
+      "smart_designer"
+     ]
+    ]
+   ]
+  ],
+  "cirosec": [
+   [
+    "CVE-2023-7341",
+    [
+     [
+      "farmatech_corp.",
+      "radmin"
+     ]
+    ]
+   ]
+  ],
+  "WSO2": [
+   [
+    "CVE-2024-0391",
+    [
+     [
+      "wso2",
+      "email_otp_authenticator"
+     ],
+     [
+      "wso2",
+      "wso2_carbon_authenticator_library_for_emailotp"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-12139",
+    [
+     [
+      "wso2",
+      "wso2_api_manager"
+     ],
+     [
+      "wso2",
+      "wso2_identity_server"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-12141",
+    [
+     [
+      "wso2",
+      "wso2_identity_server"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-1524",
+    [
+     [
+      "wso2",
+      "wso2_api_manager"
+     ],
+     [
+      "wso2",
+      "wso2_identity_server"
+     ]
+    ]
+   ]
+  ],
+  "SCHUTZWERK": [
+   [
+    "CVE-2024-13971",
+    [
+     [
+      "lobster_gmbh",
+      "lobster_pro"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-39847",
+    [
+     [
+      "4d",
+      "4d_server"
+     ]
+    ]
+   ]
+  ],
+  "Rockwell": [
+   [
+    "CVE-2024-7952",
+    [
+     [
+      "rockwell_automation",
+      "dataedgeplatform_datamosaix_private_cloud"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-7953",
+    [
+     [
+      "rockwell_automation",
+      "dataedgeplatform_datamosaix_private_cloud"
+     ]
+    ]
+   ],
+   [
+    "CVE-2024-7956",
+    [
+     [
+      "rockwell_automation",
+      "datamosaix_private_cloud"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-12011",
+    [
+     [
+      "rockwell_automation",
+      "compactlogix_5370_compact_guardlogix_5370_controllogix_5570_guardlogix_5570"
+     ]
+    ]
+   ]
+  ],
+  "lenovo": [
+   [
+    "CVE-2025-10237",
+    [
+     [
+      "lenovo",
+      "l13_2-in-1_gen_6_type_21r7_21r8_laptops_thinkpad_bios"
+     ],
+     [
+      "lenovo",
+      "l13_gen_4_type_21fg_21fh_laptop_thinkpad_bios"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-10238",
+    [
+     [
+      "lenovo",
+      "e14_gen_4_type_21e3_21e4_laptops_thinkpad_bios"
+     ],
+     [
+      "lenovo",
+      "e14_gen_5_type_21jr_21js_laptop_thinkpad_bios"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-13453",
+    [
+     [
+      "lenovo",
+      "thinkplus_fu100"
+     ],
+     [
+      "lenovo",
+      "thinkplus_fu200"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-13454",
+    [
+     [
+      "lenovo",
+      "thinkplus_fu100"
+     ],
+     [
+      "lenovo",
+      "thinkplus_fu200"
+     ]
+    ]
+   ]
+  ],
+  "Axis": [
+   [
+    "CVE-2025-11142",
+    [
+     [
+      "axis_communications_ab",
+      "axis_os"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-11547",
+    [
+     [
+      "axis_communications_ab",
+      "axis_camera_station_pro"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-12063",
+    [
+     [
+      "axis_communications_ab",
+      "axis_camera_station_pro"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-12757",
+    [
+     [
+      "axis_communications_ab",
+      "axis_camera_station_pro"
+     ]
+    ]
+   ]
+  ],
+  "redhat": [
+   [
+    "CVE-2025-11537",
+    [
+     [
+      "redhat",
+      "build_keycloak"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-12150",
+    [
+     [
+      "redhat",
+      "build_keycloak"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-12548",
+    [
+     [
+      "redhat",
+      "openshift_devspaces"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-13881",
+    [
+     [
+      "redhat",
+      "build_keycloak"
+     ]
+    ]
+   ]
+  ],
+  "qnap": [
+   [
+    "CVE-2025-11837",
+    [
+     [
+      "qnap_systems_inc.",
+      "malware_remover"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-44013",
+    [
+     [
+      "qnap_systems_inc.",
+      "qts"
+     ],
+     [
+      "qnap_systems_inc.",
+      "quts_hero"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-47208",
+    [
+     [
+      "qnap_systems_inc.",
+      "qts"
+     ],
+     [
+      "qnap_systems_inc.",
+      "quts_hero"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-52426",
+    [
+     [
+      "qnap_systems_inc.",
+      "qts"
+     ],
+     [
+      "qnap_systems_inc.",
+      "quts_hero"
+     ]
+    ]
+   ]
+  ],
+  "Neo4j": [
+   [
+    "CVE-2025-12738",
+    [
+     [
+      "neo4j",
+      "enterprise_edition"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-125080",
+    [
+     [
+      "neo4j",
+      "spring_data_neo4j"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-151678",
+    [
+     [
+      "neo4j",
+      "spring_data_neo4j"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-19869",
+    [
+     [
+      "neo4j",
+      "graphql"
+     ]
+    ]
+   ]
+  ],
+  "HackRTU": [
+   [
+    "CVE-2025-13648",
+    [
+     [
+      "microcom",
+      "zeusweb"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-13649",
+    [
+     [
+      "microcom",
+      "zeusweb"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-13650",
+    [
+     [
+      "microcom",
+      "zeusweb"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-13651",
+    [
+     [
+      "microcom",
+      "zeusweb"
+     ]
+    ]
+   ]
+  ],
+  "INCIBE": [
+   [
+    "CVE-2025-13826",
+    [
+     [
+      "zervit",
+      "portable_http_web_server"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-40638",
+    [
+     [
+      "eventobot",
+      "eventobot"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-40639",
+    [
+     [
+      "eventobot",
+      "eventobot"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-40644",
+    [
+     [
+      "riftzilla",
+      "qrgen"
+     ]
+    ]
+   ]
+  ],
+  "Altera": [
+   [
+    "CVE-2025-14596",
+    [
+     [
+      "altera",
+      "quartus_prime_pro"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-14599",
+    [
+     [
+      "altera",
+      "quartus_prime_lite"
+     ],
+     [
+      "altera",
+      "quartus_prime_standard"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-14605",
+    [
+     [
+      "altera",
+      "quartus_prime_pro"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-14612",
+    [
+     [
+      "altera",
+      "quartus_prime_pro"
+     ]
+    ]
+   ]
+  ],
+  "SWI": [
+   [
+    "CVE-2025-14857",
+    [
+     [
+      "semtech",
+      "lr1110"
+     ],
+     [
+      "semtech",
+      "lr1120"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-14858",
+    [
+     [
+      "semtech",
+      "lr1110"
+     ],
+     [
+      "semtech",
+      "lr1120"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-14859",
+    [
+     [
+      "semtech",
+      "lr1110"
+     ],
+     [
+      "semtech",
+      "lr1120"
+     ]
+    ]
+   ]
+  ],
+  "Fluid Attacks": [
+   [
+    "CVE-2025-14979",
+    [
+     [
+      "airvpn",
+      "eddie"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-15104",
+    [
+     [
+      "the_nu_html_checker",
+      "the_nu_html_checker"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-15261",
+    [
+     [
+      "ladybirdbrowser",
+      "ladybird"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-0924",
+    [
+     [
+      "dr.buho",
+      "buhocleaner"
+     ]
+    ]
+   ]
+  ],
+  "Tanium": [
+   [
+    "CVE-2025-15288",
+    [
+     [
+      "tanium",
+      "service_interact"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-15289",
+    [
+     [
+      "tanium",
+      "service_interact"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-15310",
+    [
+     [
+      "tanium",
+      "endpoint_patch"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-15313",
+    [
+     [
+      "tanium",
+      "endpoint_euss"
+     ]
+    ]
+   ]
+  ],
+  "KoreLogic": [
+   [
+    "CVE-2025-15464",
+    [
+     [
+      "yintibao",
+      "fun_print_mobile"
+     ]
+    ]
+   ]
+  ],
+  "TCS-CERT": [
+   [
+    "CVE-2025-15479",
+    [
+     [
+      "data_illusion_zumbrunn",
+      "ngsurvey"
+     ]
+    ]
+   ]
+  ],
+  "CERT-PL": [
+   [
+    "CVE-2025-30046",
+    [
+     [
+      "cgm",
+      "cgm_clininet"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-30047",
+    [
+     [
+      "cgm",
+      "cgm_clininet"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-30052",
+    [
+     [
+      "cgm",
+      "cgm_clininet"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-30053",
+    [
+     [
+      "cgm",
+      "cgm_clininet"
+     ]
+    ]
+   ]
+  ],
+  "ASRG": [
+   [
+    "CVE-2025-32056",
+    [
+     [
+      "bosch",
+      "infotainment_system_ecu"
+     ]
+    ]
+   ]
+  ],
+  "Ping Identity": [
+   [
+    "CVE-2025-32736",
+    [
+     [
+      "ping_identity",
+      "pingfederate"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-20746",
+    [
+     [
+      "ping_identity",
+      "pingdirectory"
+     ]
+    ]
+   ]
+  ],
+  "Nozomi": [
+   [
+    "CVE-2025-40894",
+    [
+     [
+      "nozomi_networks",
+      "cmc"
+     ],
+     [
+      "nozomi_networks",
+      "guardian"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-40895",
+    [
+     [
+      "nozomi_networks",
+      "cmc"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-40896",
+    [
+     [
+      "nozomi_networks",
+      "arc"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-40897",
+    [
+     [
+      "nozomi_networks",
+      "cmc"
+     ],
+     [
+      "nozomi_networks",
+      "guardian"
+     ]
+    ]
+   ]
+  ],
+  "jci": [
+   [
+    "CVE-2025-43874",
+    [
+     [
+      "johnson_controls",
+      "istar_edge_g2"
+     ],
+     [
+      "johnson_controls",
+      "istar_ultra"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-53697",
+    [
+     [
+      "johnson_controls",
+      "istar_edge_g2"
+     ],
+     [
+      "johnson_controls",
+      "istar_ultra"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-53698",
+    [
+     [
+      "johnson_controls",
+      "istar_ultra"
+     ],
+     [
+      "johnson_controls",
+      "istar_ultra_se"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-53699",
+    [
+     [
+      "johnson_controls",
+      "istar_edge_g2"
+     ],
+     [
+      "johnson_controls",
+      "istar_ultra"
+     ]
+    ]
+   ]
+  ],
+  "Pentraze": [
+   [
+    "CVE-2025-4960",
+    [
+     [
+      "epson",
+      "epson_printer_controller_installer"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-18530",
+    [
+     [
+      "lantronix",
+      "s2220_series_2"
+     ]
+    ]
+   ]
+  ],
+  "fortinet": [
+   [
+    "CVE-2025-54659",
+    [
+     [
+      "fortinet",
+      "fortisoaragentcommunicationbridge"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-59809",
+    [
+     [
+      "fortinet",
+      "fortisoaron-premise"
+     ],
+     [
+      "fortinet",
+      "fortisoarpaas"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-62676",
+    [
+     [
+      "fortinet",
+      "forticlientwindows"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-121529",
+    [
+     [
+      "fortinet",
+      "forticlientmac"
+     ],
+     [
+      "fortinet",
+      "forticlientwindows"
+     ]
+    ]
+   ]
+  ],
+  "Deltaww": [
+   [
+    "CVE-2025-62582",
+    [
+     [
+      "delta_electronics",
+      "diaview"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-12575",
+    [
+     [
+      "deltaww",
+      "dvp80es3"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-12576",
+    [
+     [
+      "deltaww",
+      "dvp80es3"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-12577",
+    [
+     [
+      "deltaww",
+      "dvp80es3"
+     ]
+    ]
+   ]
+  ],
+  "mitre": [
+   [
+    "CVE-2025-68924",
+    [
+     [
+      "umbraco",
+      "forms"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103099",
+    [
+     [
+      "pexip",
+      "infinity"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103100",
+    [
+     [
+      "pexip",
+      "infinity"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103101",
+    [
+     [
+      "pexip",
+      "infinity"
+     ]
+    ]
+   ]
+  ],
+  "trendmicro": [
+   [
+    "CVE-2025-69258",
+    [
+     [
+      "trendmicro",
+      "apexcentral"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-69259",
+    [
+     [
+      "trendmicro",
+      "apexcentral"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-69260",
+    [
+     [
+      "trendmicro",
+      "apexcentral"
+     ]
+    ]
+   ],
+   [
+    "CVE-2025-71210",
+    [
+     [
+      "trendmicro",
+      "apexone_op"
+     ],
+     [
+      "trendmicro",
+      "apexone_saas"
+     ]
+    ]
+   ]
+  ],
+  "PureStorage": [
+   [
+    "CVE-2026-0207",
+    [
+     [
+      "purestorage",
+      "flashblade"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-0209",
+    [
+     [
+      "purestorage",
+      "flasharray"
+     ]
+    ]
+   ]
+  ],
+  "palo_alto": [
+   [
+    "CVE-2026-0227",
+    [
+     [
+      "palo_alto_networks",
+      "cloud_ngfw"
+     ],
+     [
+      "palo_alto_networks",
+      "pan-os"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-0228",
+    [
+     [
+      "palo_alto_networks",
+      "pan-os"
+     ],
+     [
+      "palo_alto_networks",
+      "prisma_access"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-0229",
+    [
+     [
+      "palo_alto_networks",
+      "pan-os"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-0230",
+    [
+     [
+      "palo_alto_networks",
+      "cortex_xdr_agent"
+     ]
+    ]
+   ]
+  ],
+  "NCSC.ch": [
+   [
+    "CVE-2026-0522",
+    [
+     [
+      "vertigis",
+      "vertigis_fm"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-27441",
+    [
+     [
+      "seppmail",
+      "seppmail_secure_email_gateway"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-27442",
+    [
+     [
+      "seppmail",
+      "seppmail_secure_email_gateway"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-27443",
+    [
+     [
+      "seppmail",
+      "seppmail_secure_email_gateway"
+     ]
+    ]
+   ]
+  ],
+  "hp": [
+   [
+    "CVE-2026-0826",
+    [
+     [
+      "hp_inc.",
+      "poly_trio_8300"
+     ],
+     [
+      "hp_inc.",
+      "poly_trio_8500"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-108367",
+    [
+     [
+      "hp_inc.",
+      "hp_dragonfly_13.5_inch_g4_notebook_pc"
+     ],
+     [
+      "hp_inc.",
+      "hp_dragonfly_folio_13.5_inch_g3_2_in_1_notebook_pc"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-115940",
+    [
+     [
+      "hp_inc.",
+      "hp_dragonfly_13.5_inch_g4_notebook_pc"
+     ],
+     [
+      "hp_inc.",
+      "hp_dragonfly_folio_13.5_inch_g3_2_in_1_notebook_pc"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-123978",
+    [
+     [
+      "hp_inc.",
+      "hp_linux_imaging_and_printing_software_hplip_"
+     ]
+    ]
+   ]
+  ],
+  "THA-PSIRT": [
+   [
+    "CVE-2026-0872",
+    [
+     [
+      "thalesgroup",
+      "safenet_agent_for_windows_logon"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-112109",
+    [
+     [
+      "thalesgroup",
+      "safenet_authentication_client_service"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-112110",
+    [
+     [
+      "thalesgroup",
+      "safenet_authentication_client_service"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-3457",
+    [
+     [
+      "thalesgroup",
+      "sentinel_ldk_runtime"
+     ]
+    ]
+   ]
+  ],
+  "M-Files Corporation": [
+   [
+    "CVE-2026-0983",
+    [
+     [
+      "m-files_corporation",
+      "m-files_server"
+     ]
+    ]
+   ]
+  ],
+  "microsoft": [
+   [
+    "CVE-2026-100205",
+    [
+     [
+      "microsoft",
+      "windows_sysinternals_process_monitor"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-100214",
+    [
+     [
+      "microsoft",
+      "dynamics_nav_2017"
+     ],
+     [
+      "microsoft",
+      "dynamics_nav_2018"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-102226",
+    [
+     [
+      "microsoft",
+      "dynamics_nav_2018"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-105014",
+    [
+     [
+      "microsoft",
+      "azure_pipelines"
+     ]
+    ]
+   ]
+  ],
+  "AMZN": [
+   [
+    "CVE-2026-100307",
+    [
+     [
+      "aws",
+      "mcp-gateway-registry"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-100308",
+    [
+     [
+      "aws",
+      "gluonts"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-102551",
+    [
+     [
+      "freertos",
+      "freertos-plus-tcp"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-102552",
+    [
+     [
+      "freertos",
+      "freertos-plus-tcp"
+     ]
+    ]
+   ]
+  ],
+  "EEF": [
+   [
+    "CVE-2026-101028",
+    [
+     [
+      "ash-project",
+      "ash"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103061",
+    [
+     [
+      "gleam-lang",
+      "gleam"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103503",
+    [
+     [
+      "hexpm",
+      "hex"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-104634",
+    [
+     [
+      "scriptkittyos",
+      "beam_mcp"
+     ]
+    ]
+   ]
+  ],
+  "oracle": [
+   [
+    "CVE-2026-101436",
+    [
+     [
+      "oracle",
+      "siebel_crm_cloud_applications"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-101437",
+    [
+     [
+      "oracle",
+      "siebel_crm_cloud_applications"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-101438",
+    [
+     [
+      "oracle",
+      "siebel_crm_cloud_applications"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-101439",
+    [
+     [
+      "oracle",
+      "siebel_crm_cloud_applications"
+     ]
+    ]
+   ]
+  ],
+  "WatchGuard": [
+   [
+    "CVE-2026-101891",
+    [
+     [
+      "watchguard",
+      "watchguard_ap"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103579",
+    [
+     [
+      "watchguard",
+      "dimension"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103580",
+    [
+     [
+      "watchguard",
+      "dimension"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103593",
+    [
+     [
+      "watchguard",
+      "fireware_os"
+     ]
+    ]
+   ]
+  ],
+  "GV": [
+   [
+    "CVE-2026-103096",
+    [
+     [
+      "geovision_inc.",
+      "gv-eye"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103097",
+    [
+     [
+      "geovision_inc.",
+      "gv-eye"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-103098",
+    [
+     [
+      "geovision_inc.",
+      "gv-eye"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-107437",
+    [
+     [
+      "geovision_inc.",
+      "gv-e-map_server"
+     ]
+    ]
+   ]
+  ],
+  "suse": [
+   [
+    "CVE-2026-104619",
+    [
+     [
+      "packagekit",
+      "packagekit"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-104620",
+    [
+     [
+      "packagekit",
+      "packagekit"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-109088",
+    [
+     [
+      "x.org",
+      "libxtst"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-109905",
+    [
+     [
+      "suse",
+      "grub2"
+     ]
+    ]
+   ]
+  ],
+  "securin": [
+   [
+    "CVE-2026-105428",
+    [
+     [
+      "netbird",
+      "netbird"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-105429",
+    [
+     [
+      "netbird",
+      "netbird"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-105430",
+    [
+     [
+      "netbird",
+      "netbird"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-105431",
+    [
+     [
+      "netbird",
+      "netbird"
+     ]
+    ]
+   ]
+  ],
+  "Hackrate": [
+   [
+    "CVE-2026-105985",
+    [
+     [
+      "craftcms",
+      "cms"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-115934",
+    [
+     [
+      "craftcms",
+      "cms"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-115935",
+    [
+     [
+      "craftcms",
+      "cms"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-115937",
+    [
+     [
+      "craftcms",
+      "commerce-mollie"
+     ]
+    ]
+   ]
+  ],
+  "CIRCL": [
+   [
+    "CVE-2026-106512",
+    [
+     [
+      "misp",
+      "sachertortephp_\\(cakephp-based_misp_application\\)"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-106513",
+    [
+     [
+      "misp",
+      "misp_\\(malware_information_sharing_platform\\)"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-111458",
+    [
+     [
+      "adulau",
+      "ssldump"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-112991",
+    [
+     [
+      "misp",
+      "misp_modules_\\(html_to_markdown_expansion_module\\)"
+     ]
+    ]
+   ]
+  ],
+  "CERT-In": [
+   [
+    "CVE-2026-107102",
+    [
+     [
+      "manacle_technologies",
+      "multi-tenant_erp_system"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-107103",
+    [
+     [
+      "manacle_technologies",
+      "multi-tenant_erp_system"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-107104",
+    [
+     [
+      "manacle_technologies",
+      "multi-tenant_erp_system"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-110474",
+    [
+     [
+      "creditnirvana",
+      "agentic_ai_call_centre"
+     ]
+    ]
+   ]
+  ],
+  "autodesk": [
+   [
+    "CVE-2026-107672",
+    [
+     [
+      "autodesk",
+      "fusion_post_processor_utility"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-10709",
+    [
+     [
+      "autodesk",
+      "fbx_sdk"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-10710",
+    [
+     [
+      "autodesk",
+      "fbx_sdk"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-135466",
+    [
+     [
+      "autodesk",
+      "revit_mcp_server"
+     ]
+    ]
+   ]
+  ],
+  "TYPO3": [
+   [
+    "CVE-2026-109162",
+    [
+     [
+      "typo3",
+      "typo3_cms"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-138253",
+    [
+     [
+      "typo3",
+      "extension_form_log_"
+     ]
+    ]
+   ]
+  ],
+  "Echo": [
+   [
+    "CVE-2026-109408",
+    [
+     [
+      "jopenlibs",
+      "vault-java-driver"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-112072",
+    [
+     [
+      "jopenlibs",
+      "vault-java-driver"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-157869",
+    [
+     [
+      "danfickle",
+      "openhtmltopdf-pdfbox"
+     ],
+     [
+      "openhtmltopdf",
+      "openhtmltopdf-pdfbox"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-157870",
+    [
+     [
+      "danfickle",
+      "openhtmltopdf-core"
+     ],
+     [
+      "openhtmltopdf",
+      "openhtmltopdf-core"
+     ]
+    ]
+   ]
+  ],
+  "Moxa": [
+   [
+    "CVE-2026-109812",
+    [
+     [
+      "moxa",
+      "aig-302_series"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-109813",
+    [
+     [
+      "moxa",
+      "aig-302_series"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-10825",
+    [
+     [
+      "moxa",
+      "nport_6000-g2_series"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-10828",
+    [
+     [
+      "moxa",
+      "nport_w2150a-w4_w2250a-w4_series"
+     ],
+     [
+      "moxa",
+      "nport_w2150a_w2250a_series"
+     ]
+    ]
+   ]
+  ],
+  "fedora": [
+   [
+    "CVE-2026-111253",
+    [
+     [
+      "redhat",
+      "hummingbird"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-144748",
+    [
+     [
+      "redhat",
+      "hummingbird"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-144981",
+    [
+     [
+      "redhat",
+      "hummingbird"
+     ]
+    ]
+   ]
+  ],
+  "ENISA": [
+   [
+    "CVE-2026-112168",
+    [
+     [
+      "galeno_sistemi",
+      "magistra"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-112169",
+    [
+     [
+      "galeno_sistemi",
+      "magistra"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-112170",
+    [
+     [
+      "galeno_sistemi",
+      "magistra"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-112171",
+    [
+     [
+      "galeno_sistemi",
+      "magistra"
+     ]
+    ]
+   ]
+  ],
+  "OpenText": [
+   [
+    "CVE-2026-112255",
+    [
+     [
+      "opentext",
+      "advanced_authentication_server"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-112256",
+    [
+     [
+      "opentext",
+      "advanced_authentication_server"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-125924",
+    [
+     [
+      "opentext",
+      "operations_agent"
+     ]
+    ]
+   ]
+  ],
+  "Canva": [
+   [
+    "CVE-2026-113387",
+    [
+     [
+      "canva",
+      "ortto"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-113409",
+    [
+     [
+      "canva",
+      "ortto"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-114173",
+    [
+     [
+      "canva",
+      "ortto"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-92858",
+    [
+     [
+      "canva",
+      "cavalry"
+     ]
+    ]
+   ]
+  ],
+  "Velneo": [
+   [
+    "CVE-2026-114405",
+    [
+     [
+      "velneo",
+      "vserver"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-114462",
+    [
+     [
+      "velneo",
+      "vserver"
+     ]
+    ]
+   ]
+  ],
+  "Secur0": [
+   [
+    "CVE-2026-114519",
+    [
+     [
+      "roskus",
+      "prospero_flow_crm"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-115450",
+    [
+     [
+      "marcoscamara01",
+      "ecommerce-template"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-115453",
+    [
+     [
+      "marcoscamara01",
+      "ecommerce-template"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-121564",
+    [
+     [
+      "lucasrodes",
+      "whatstk"
+     ]
+    ]
+   ]
+  ],
+  "OCD": [
+   [
+    "CVE-2026-118477",
+    [
+     [
+      "eisge",
+      "kalifast"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-118485",
+    [
+     [
+      "axel_download_accelerator",
+      "axel"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-146670",
+    [
+     [
+      "evidian",
+      "web_access_manager"
+     ],
+     [
+      "evidian",
+      "web_access_manager_saas_"
+     ]
+    ]
+   ]
+  ],
+  "Semtech": [
+   [
+    "CVE-2026-118856",
+    [
+     [
+      "semtech",
+      "airlink_os"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-137266",
+    [
+     [
+      "semtech",
+      "airlink_os"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-138115",
+    [
+     [
+      "semtech",
+      "airlink_os"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-6232",
+    [
+     [
+      "semtech",
+      "lr1110_modem-e"
+     ],
+     [
+      "semtech",
+      "lr1110_transceiver"
+     ]
+    ]
+   ]
+  ],
+  "Qt": [
+   [
+    "CVE-2026-121456",
+    [
+     [
+      "qt",
+      "axivion"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-124750",
+    [
+     [
+      "qt",
+      "qtwebengine"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-19395",
+    [
+     [
+      "qt",
+      "qt_for_mcus"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-94370",
+    [
+     [
+      "qt",
+      "qt_for_mcus"
+     ]
+    ]
+   ]
+  ],
+  "POSIT": [
+   [
+    "CVE-2026-121880",
+    [
+     [
+      "posit",
+      "rstudio_server"
+     ],
+     [
+      "posit",
+      "workbench"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-121881",
+    [
+     [
+      "posit",
+      "workbench"
+     ]
+    ]
+   ]
+  ],
+  "flock": [
+   [
+    "CVE-2026-124038",
+    [
+     [
+      "flocksafety",
+      "flock_installer_app"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-146760",
+    [
+     [
+      "flocksafety",
+      "flock_safety_mobile_app"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-146761",
+    [
+     [
+      "flocksafety",
+      "aerodome_mobile_app"
+     ]
+    ]
+   ]
+  ],
+  "Zohocorp": [
+   [
+    "CVE-2026-125666",
+    [
+     [
+      "zohocorp",
+      "admanager_plus"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-125670",
+    [
+     [
+      "zohocorp",
+      "admanager_plus"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-125682",
+    [
+     [
+      "zohocorp",
+      "admanager_plus"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-125684",
+    [
+     [
+      "zohocorp",
+      "admanager_plus"
+     ]
+    ]
+   ]
+  ],
+  "ca": [
+   [
+    "CVE-2026-126547",
+    [
+     [
+      "broadcom",
+      "autosys_workload_automation"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-126548",
+    [
+     [
+      "broadcom",
+      "autosys_workload_automation"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-126549",
+    [
+     [
+      "broadcom",
+      "autosys_workload_automation"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-126550",
+    [
+     [
+      "broadcom",
+      "autosys_workload_automation"
+     ]
+    ]
+   ]
+  ],
+  "Grayback": [
+   [
+    "CVE-2026-126784",
+    [
+     [
+      "xauendevs",
+      "lagarto_chivato"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-126815",
+    [
+     [
+      "xauendevs",
+      "lagarto_chivato"
+     ]
+    ]
+   ]
+  ],
+  "Everpure": [
+   [
+    "CVE-2026-127315",
+    [
+     [
+      "everpure",
+      "px-central_saas"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-15263",
+    [
+     [
+      "everpure",
+      "pure_storage_extension_for_windows_admin_center"
+     ]
+    ]
+   ]
+  ],
+  "TQtC": [
+   [
+    "CVE-2026-12379",
+    [
+     [
+      "qt",
+      "axivion"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-12593",
+    [
+     [
+      "qt",
+      "axivion"
+     ]
+    ]
+   ]
+  ],
+  "forcepoint": [
+   [
+    "CVE-2026-12974",
+    [
+     [
+      "forcepoint",
+      "forcepoint_security_engine_ngfw_"
+     ]
+    ]
+   ]
+  ],
+  "Danfoss": [
+   [
+    "CVE-2026-133635",
+    [
+     [
+      "danfoss",
+      "icon2_app"
+     ]
+    ]
+   ]
+  ],
+  "flexera": [
+   [
+    "CVE-2026-135758",
+    [
+     [
+      "revenera",
+      "flexnet_publisher_lmadmin"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-135759",
+    [
+     [
+      "revenera",
+      "flexnet_publisher_lmadmin"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-135760",
+    [
+     [
+      "revenera",
+      "flexnet_publisher_lmadmin"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-135761",
+    [
+     [
+      "revenera",
+      "flexnet_publisher"
+     ]
+    ]
+   ]
+  ],
+  "CODRA": [
+   [
+    "CVE-2026-136760",
+    [
+     [
+      "codra",
+      "panorama_suite"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-4760",
+    [
+     [
+      "codra",
+      "panorama_suite"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-4761",
+    [
+     [
+      "codra",
+      "panorama_suite"
+     ]
+    ]
+   ]
+  ],
+  "elastic": [
+   [
+    "CVE-2026-141219",
+    [
+     [
+      "elastic",
+      "packetbeat"
+     ]
+    ]
+   ]
+  ],
+  "twcert": [
+   [
+    "CVE-2026-15804",
+    [
+     [
+      "metaguru",
+      "hcm"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-3822",
+    [
+     [
+      "taipower",
+      "taipower_app"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-3823",
+    [
+     [
+      "atop_technologies",
+      "ehg2408"
+     ],
+     [
+      "atop_technologies",
+      "ehg2408-2sfp"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-3824",
+    [
+     [
+      "wellchoose",
+      "iftop"
+     ]
+    ]
+   ]
+  ],
+  "LGE": [
+   [
+    "CVE-2026-15929",
+    [
+     [
+      "lg_electronics",
+      "smartshare"
+     ]
+    ]
+   ]
+  ],
+  "OMICRON": [
+   [
+    "CVE-2026-16315",
+    [
+     [
+      "omicron_electronics_gmbh",
+      "omicron_stationguard"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-16316",
+    [
+     [
+      "omicron_electronics_gmbh",
+      "omicron_stationguard"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-16731",
+    [
+     [
+      "omicron_electronics_gmbh",
+      "omicron_stationscout"
+     ]
+    ]
+   ]
+  ],
+  "FTI": [
+   [
+    "CVE-2026-16606",
+    [
+     [
+      "fujitsu",
+      "linux_openft"
+     ],
+     [
+      "fujitsu",
+      "oracle_solaris_openft"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-16607",
+    [
+     [
+      "fujitsu",
+      "linux_openft"
+     ],
+     [
+      "fujitsu",
+      "oracle_solaris_openft"
+     ]
+    ]
+   ]
+  ],
+  "Sophos": [
+   [
+    "CVE-2026-18367",
+    [
+     [
+      "sophos",
+      "sophos_endpoint_for_macos"
+     ],
+     [
+      "sophos",
+      "sophos_home_for_macos"
+     ]
+    ]
+   ]
+  ],
+  "NI": [
+   [
+    "CVE-2026-19477",
+    [
+     [
+      "mcc",
+      "universal_library_for_linux_uldaq_"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-64195",
+    [
+     [
+      "measx",
+      "dasylab"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-64196",
+    [
+     [
+      "measx",
+      "dasylab"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-64197",
+    [
+     [
+      "measx",
+      "dasylab"
+     ]
+    ]
+   ]
+  ],
+  "GitLab": [
+   [
+    "CVE-2026-19889",
+    [
+     [
+      "gitlab",
+      "ai-gateway"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-1868",
+    [
+     [
+      "gitlab",
+      "ai-gateway"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-75871",
+    [
+     [
+      "gitlab",
+      "ai-gateway"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-90970",
+    [
+     [
+      "gitlab",
+      "ai-gateway"
+     ]
+    ]
+   ]
+  ],
+  "BlackDuck": [
+   [
+    "CVE-2026-1496",
+    [
+     [
+      "black_duck",
+      "coverity"
+     ]
+    ]
+   ]
+  ],
+  "Hillstone": [
+   [
+    "CVE-2026-1791",
+    [
+     [
+      "hillstone_networks",
+      "operation_and_maintenance_security_gateway"
+     ]
+    ]
+   ]
+  ],
+  "Salesforce": [
+   [
+    "CVE-2026-22584",
+    [
+     [
+      "salesforce",
+      "uni2ts"
+     ]
+    ]
+   ]
+  ],
+  "Patchstack": [
+   [
+    "CVE-2026-27350",
+    [
+     [
+      "builderius.io",
+      "builderius"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-57742",
+    [
+     [
+      "themerex_group",
+      "kids_planet"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-66666",
+    [
+     [
+      "automattic",
+      "wordpress"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-95595",
+    [
+     [
+      "fontsplugin",
+      "disable_and_remove_google_fonts_gdpr_dsgvo_friendly"
+     ]
+    ]
+   ]
+  ],
+  "tenable": [
+   [
+    "CVE-2026-2026",
+    [
+     [
+      "tenable",
+      "agent"
+     ]
+    ]
+   ]
+  ],
+  "VULSec": [
+   [
+    "CVE-2026-30783",
+    [
+     [
+      "rustdesk-client",
+      "rustdesk_client"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-30789",
+    [
+     [
+      "rustdesk-client",
+      "rustdesk_client"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-30791",
+    [
+     [
+      "rustdesk-client",
+      "rustdesk_client"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-30792",
+    [
+     [
+      "rustdesk-client",
+      "rustdesk_client"
+     ]
+    ]
+   ]
+  ],
+  "apache": [
+   [
+    "CVE-2026-34479",
+    [
+     [
+      "apache",
+      "log4j_1_2_api"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-34481",
+    [
+     [
+      "apache",
+      "log4j_layout_template_json"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-49844",
+    [
+     [
+      "apache",
+      "log4j_api"
+     ]
+    ]
+   ]
+  ],
+  "KrakenD": [
+   [
+    "CVE-2026-3206",
+    [
+     [
+      "krakend",
+      "krakend-ce"
+     ],
+     [
+      "krakend",
+      "krakend-ee"
+     ]
+    ]
+   ]
+  ],
+  "vmware": [
+   [
+    "CVE-2026-41707",
+    [
+     [
+      "spring",
+      "spring_security"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-47837",
+    [
+     [
+      "spring",
+      "spring_cloud_config"
+     ]
+    ]
+   ]
+  ],
+  "sap": [
+   [
+    "CVE-2026-44768",
+    [
+     [
+      "sap_se",
+      "sap_webclient_ui"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-58231",
+    [
+     [
+      "sap_se",
+      "sap_commerce_cloud_data_hub_adapter_"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-58246",
+    [
+     [
+      "sap_se",
+      "sap_netweaver_application_server_for_abap"
+     ]
+    ]
+   ]
+  ],
+  "Nutanix": [
+   [
+    "CVE-2026-5944",
+    [
+     [
+      "nutanix",
+      "cisco_intersight_device_connector_for_prism_central"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-84731",
+    [
+     [
+      "nutanix",
+      "aos_"
+     ]
+    ]
+   ]
+  ],
+  "Perforce": [
+   [
+    "CVE-2026-6043",
+    [
+     [
+      "perforce",
+      "helix_core_server_p4d_"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-8654",
+    [
+     [
+      "delphix_continuous_data",
+      "cassandra_connector"
+     ],
+     [
+      "delphix_continuous_data",
+      "cockroachdb_connector"
+     ]
+    ]
+   ]
+  ],
+  "AlgoSec": [
+   [
+    "CVE-2026-77654",
+    [
+     [
+      "algosec",
+      "horizon_security_analyzer"
+     ]
+    ]
+   ]
+  ],
+  "Bugcrowd": [
+   [
+    "CVE-2026-7762",
+    [
+     [
+      "morsemicro",
+      "halow_link_2"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-7763",
+    [
+     [
+      "morsemicro",
+      "halow_link_2"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-7764",
+    [
+     [
+      "morsemicro",
+      "halow_link_2"
+     ]
+    ]
+   ]
+  ],
+  "wibu": [
+   [
+    "CVE-2026-81572",
+    [
+     [
+      "wibu-systems-ag",
+      "codemeter-runtime"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-81573",
+    [
+     [
+      "wibu-systems-ag",
+      "codemeter-runtime"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-81574",
+    [
+     [
+      "wibu-systems-ag",
+      "codemeter-runtime"
+     ]
+    ]
+   ],
+   [
+    "CVE-2026-81575",
+    [
+     [
+      "wibu-systems-ag",
+      "codemeter-runtime"
+     ]
+    ]
+   ]
+  ]
+ }
+}

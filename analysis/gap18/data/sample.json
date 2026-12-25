@@ -1,0 +1,3952 @@
+[
+ {
+  "cve": "CVE-2021-26828",
+  "stratum": "kev",
+  "kev_vendor": "OpenPLC",
+  "kev_product": "ScadaBR",
+  "dateAdded": "2025-12-03",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://github.com/SCADA-LTS/Scada-LTS/pull/2174 ; https://nvd.nist.gov/vuln/detail/CVE-2021-26828"
+ },
+ {
+  "cve": "CVE-2026-87902",
+  "stratum": "kev",
+  "kev_vendor": "WordPress",
+  "kev_product": "Core",
+  "dateAdded": "2026-09-25",
+  "kev_notes": "https://github.com/WordPress/wordpress-develop/security/advisories/GHSA-7hp8-65ch-5whp ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-87902"
+ },
+ {
+  "cve": "CVE-2024-27198",
+  "stratum": "kev",
+  "kev_vendor": "JetBrains",
+  "kev_product": "TeamCity",
+  "dateAdded": "2024-03-07",
+  "kev_notes": "https://www.jetbrains.com/help/teamcity/teamcity-2023-11-4-release-notes.html; https://blog.jetbrains.com/teamcity/2024/03/additional-critical-security-issues-affecting-teamcity-on-premises-cve-2024-27198-and-cve-2024-27199-update-to-2023-11-4-now/ ; https://nvd.nist.gov/vuln/detail/CVE-2024-27198"
+ },
+ {
+  "cve": "CVE-2026-34486",
+  "stratum": "kev",
+  "kev_vendor": "Apache",
+  "kev_product": "Tomcat",
+  "dateAdded": "2026-08-04",
+  "kev_notes": "https://lists.apache.org/thread/9510k5p5zdvt9pkkgtyp85mvwxo2qrly ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-34486"
+ },
+ {
+  "cve": "CVE-2026-132165",
+  "stratum": "kev",
+  "kev_vendor": "Drupal",
+  "kev_product": "Core",
+  "dateAdded": "2026-11-24",
+  "kev_notes": "https://www.drupal.org/sa-core-2026-017 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-132165"
+ },
+ {
+  "cve": "CVE-2024-58136",
+  "stratum": "kev",
+  "kev_vendor": "Yiiframework",
+  "kev_product": "Yii",
+  "dateAdded": "2025-05-02",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. For more information, please see: https://www.yiiframework.com/news/709/please-upgrade-to-yii-2-0-52 ; https://nvd.nist.gov/vuln/detail/CVE-2024-58136"
+ },
+ {
+  "cve": "CVE-2025-32701",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-05-13",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2025-32701 ; https://nvd.nist.gov/vuln/detail/CVE-2025-32701"
+ },
+ {
+  "cve": "CVE-2025-0108",
+  "stratum": "kev",
+  "kev_vendor": "Palo Alto Networks",
+  "kev_product": "PAN-OS",
+  "dateAdded": "2025-02-18",
+  "kev_notes": "https://security.paloaltonetworks.com/CVE-2025-0108 ; https://nvd.nist.gov/vuln/detail/CVE-2025-0108"
+ },
+ {
+  "cve": "CVE-2023-36033",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2023-11-14",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2023-36033 ;  https://nvd.nist.gov/vuln/detail/CVE-2023-36033"
+ },
+ {
+  "cve": "CVE-2015-3246",
+  "stratum": "kev",
+  "kev_vendor": "Red Hat",
+  "kev_product": "Libuser",
+  "dateAdded": "2026-08-26",
+  "kev_notes": "This vulnerability affects an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://access.redhat.com/articles/1537873 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2015-3246"
+ },
+ {
+  "cve": "CVE-2023-42824",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "iOS and iPadOS",
+  "dateAdded": "2023-10-05",
+  "kev_notes": "https://support.apple.com/en-us/HT213961;  https://nvd.nist.gov/vuln/detail/CVE-2023-42824"
+ },
+ {
+  "cve": "CVE-2026-34908",
+  "stratum": "kev",
+  "kev_vendor": "Ubiquiti",
+  "kev_product": "UniFi OS",
+  "dateAdded": "2026-06-23",
+  "kev_notes": "https://community.ui.com/releases/Security-Advisory-Bulletin-064-064/84811c09-4cf4-42ab-bd61-cc994445963b ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-34908"
+ },
+ {
+  "cve": "CVE-2025-61882",
+  "stratum": "kev",
+  "kev_vendor": "Oracle",
+  "kev_product": "E-Business Suite",
+  "dateAdded": "2025-10-06",
+  "kev_notes": "https://www.oracle.com/security-alerts/alert-cve-2025-61882.html ; https://nvd.nist.gov/vuln/detail/CVE-2025-61882"
+ },
+ {
+  "cve": "CVE-2026-120705",
+  "stratum": "kev",
+  "kev_vendor": "OSGeo",
+  "kev_product": "GeoServer",
+  "dateAdded": "2026-11-27",
+  "kev_notes": "https://geoserver.org/vulnerability/2026/11/23/cve-update.html ; https://github.com/geoserver/geoserver/security/advisories/GHSA-39mw-5chv-jh47 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-120705"
+ },
+ {
+  "cve": "CVE-2025-0282",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Connect Secure, Policy Secure, and ZTA Gateways",
+  "dateAdded": "2025-01-08",
+  "kev_notes": "CISA Mitigation Instructions: https://www.cisa.gov/cisa-mitigation-instructions-CVE-2025-0282 Additional References: https://forums.ivanti.com/s/article/Security-Advisory-Ivanti-Connect-Secure-Policy-Secure-ZTA-Gateways-CVE-2025-0282-CVE-2025-0283 ; https://nvd.nist.gov/vuln/detail/CVE-2025-0282"
+ },
+ {
+  "cve": "CVE-2022-38181",
+  "stratum": "kev",
+  "kev_vendor": "Arm",
+  "kev_product": "Mali Graphics Processing Unit (GPU)",
+  "dateAdded": "2023-03-30",
+  "kev_notes": "https://developer.arm.com/Arm%20Security%20Center/Mali%20GPU%20Driver%20Vulnerabilities;  https://nvd.nist.gov/vuln/detail/CVE-2022-38181"
+ },
+ {
+  "cve": "CVE-2008-4128",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "IOS",
+  "dateAdded": "2026-07-13",
+  "kev_notes": "https://www.cisco.com/c/en/us/obsolete/ios-nx-os-software/cisco-ios-software-releases-12-4-mainline.html ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2008-4128"
+ },
+ {
+  "cve": "CVE-2025-24893",
+  "stratum": "kev",
+  "kev_vendor": "XWiki",
+  "kev_product": "Platform",
+  "dateAdded": "2025-10-30",
+  "kev_notes": "https://github.com/xwiki/xwiki-platform/security/advisories/GHSA-rr6p-3pfg-562j ; https://nvd.nist.gov/vuln/detail/CVE-2025-24893"
+ },
+ {
+  "cve": "CVE-2026-39808",
+  "stratum": "kev",
+  "kev_vendor": "Fortinet",
+  "kev_product": "FortiSandbox",
+  "dateAdded": "2026-07-16",
+  "kev_notes": "https://fortiguard.fortinet.com/psirt/FG-IR-26-100 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-39808"
+ },
+ {
+  "cve": "CVE-2004-1464",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "IOS",
+  "dateAdded": "2023-05-19",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-20040827-telnet; https://nvd.nist.gov/vuln/detail/CVE-2004-1464"
+ },
+ {
+  "cve": "CVE-2023-21823",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2023-02-14",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2023-21823;  https://nvd.nist.gov/vuln/detail/CVE-2023-21823"
+ },
+ {
+  "cve": "CVE-2020-12641",
+  "stratum": "kev",
+  "kev_vendor": "Roundcube",
+  "kev_product": "Roundcube Webmail",
+  "dateAdded": "2023-06-22",
+  "kev_notes": "https://roundcube.net/news/2020/04/29/security-updates-1.4.4-1.3.11-and-1.2.10; https://nvd.nist.gov/vuln/detail/CVE-2020-12641"
+ },
+ {
+  "cve": "CVE-2026-41091",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Defender",
+  "dateAdded": "2026-05-20",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2026-41091 ; https://nvd.nist.gov/vuln/detail/CVE-2026-41091"
+ },
+ {
+  "cve": "CVE-2023-27532",
+  "stratum": "kev",
+  "kev_vendor": "Veeam",
+  "kev_product": "Backup & Replication",
+  "dateAdded": "2023-08-22",
+  "kev_notes": "https://www.veeam.com/kb4424;  https://nvd.nist.gov/vuln/detail/CVE-2023-27532"
+ },
+ {
+  "cve": "CVE-2026-10520",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Sentry",
+  "dateAdded": "2026-06-11",
+  "kev_notes": "https://hub.ivanti.com/s/article/Security-Advisory-Ivanti-Sentry-CVE-2026-10520-CVE-2026-10523?language=en_US ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-10520"
+ },
+ {
+  "cve": "CVE-2025-68613",
+  "stratum": "kev",
+  "kev_vendor": "n8n",
+  "kev_product": "n8n",
+  "dateAdded": "2026-03-11",
+  "kev_notes": "https://github.com/n8n-io/n8n/security/advisories/GHSA-v98v-ff95-f3cp ; https://nvd.nist.gov/vuln/detail/CVE-2025-68613"
+ },
+ {
+  "cve": "CVE-2023-41974",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "iOS and iPadOS",
+  "dateAdded": "2026-03-05",
+  "kev_notes": "https://support.apple.com/en-us/HT213938 ; https://support.apple.com/kb/HT213938 ; https://nvd.nist.gov/vuln/detail/CVE-2023-41974"
+ },
+ {
+  "cve": "CVE-2026-56155",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Active Directory Federation Services",
+  "dateAdded": "2026-07-14",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2026-56155 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-56155; https://learn.microsoft.com/en-us/windows-server/identity/ad-fs/decommission/adfs-decommission-guide"
+ },
+ {
+  "cve": "CVE-2023-41265",
+  "stratum": "kev",
+  "kev_vendor": "Qlik",
+  "kev_product": "Sense",
+  "dateAdded": "2023-12-07",
+  "kev_notes": "https://community.qlik.com/t5/Official-Support-Articles/Critical-Security-fixes-for-Qlik-Sense-Enterprise-for-Windows/ta-p/2110801;  https://nvd.nist.gov/vuln/detail/CVE-2023-41265"
+ },
+ {
+  "cve": "CVE-2024-8068",
+  "stratum": "kev",
+  "kev_vendor": "Citrix",
+  "kev_product": "Session Recording",
+  "dateAdded": "2025-08-25",
+  "kev_notes": "https://support.citrix.com/external/article/691941/citrix-session-recording-security-bullet.html ; https://nvd.nist.gov/vuln/detail/CVE-2024-8068"
+ },
+ {
+  "cve": "CVE-2023-21674",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2023-01-10",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2023-21674;  https://nvd.nist.gov/vuln/detail/CVE-2023-21674"
+ },
+ {
+  "cve": "CVE-2026-156442",
+  "stratum": "kev",
+  "kev_vendor": "Quantum",
+  "kev_product": "CatDV",
+  "dateAdded": "2026-12-23",
+  "kev_notes": "https://www.quantum.com/en/service-support/downloads-and-firmware/catdv ; https://www.squarebox.com/download/ServerReleaseNotes.html ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-156442"
+ },
+ {
+  "cve": "CVE-2025-47729",
+  "stratum": "kev",
+  "kev_vendor": "TeleMessage",
+  "kev_product": "TM SGNL",
+  "dateAdded": "2025-05-12",
+  "kev_notes": "Apply mitigations per vendor instructions. Absent mitigating instructions from the vendor, discontinue use of the product. ; https://nvd.nist.gov/vuln/detail/CVE-2025-47729"
+ },
+ {
+  "cve": "CVE-2025-32463",
+  "stratum": "kev",
+  "kev_vendor": "Sudo",
+  "kev_product": "Sudo",
+  "dateAdded": "2025-09-29",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://www.sudo.ws/security/advisories/chroot_bug/ ; https://nvd.nist.gov/vuln/detail/CVE-2025-32463"
+ },
+ {
+  "cve": "CVE-2025-22224",
+  "stratum": "kev",
+  "kev_vendor": "VMware",
+  "kev_product": "ESXi and Workstation",
+  "dateAdded": "2025-03-04",
+  "kev_notes": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/25390 ; https://nvd.nist.gov/vuln/detail/CVE-2025-22224"
+ },
+ {
+  "cve": "CVE-2023-27992",
+  "stratum": "kev",
+  "kev_vendor": "Zyxel",
+  "kev_product": "Multiple Network-Attached Storage (NAS) Devices",
+  "dateAdded": "2023-06-23",
+  "kev_notes": "https://www.zyxel.com/global/en/support/security-advisories/zyxel-security-advisory-for-pre-authentication-command-injection-vulnerability-in-nas-products;  https://nvd.nist.gov/vuln/detail/CVE-2023-27992"
+ },
+ {
+  "cve": "CVE-2026-119977",
+  "stratum": "kev",
+  "kev_vendor": "WordPress",
+  "kev_product": "WordPress Core",
+  "dateAdded": "2026-11-03",
+  "kev_notes": "https://wordpress.org/news/2026/10/wordpress-7-1-4 ; https://www.wordfence.com/threat-intel/vulnerabilities/wordpress-core/wordpress-core-470-713-unauthenticated-upgrade-window-staged-installer-remote-code-execution ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-119977"
+ },
+ {
+  "cve": "CVE-2021-40655",
+  "stratum": "kev",
+  "kev_vendor": "D-Link",
+  "kev_product": "DIR-605 Router",
+  "dateAdded": "2024-05-16",
+  "kev_notes": "https://legacy.us.dlink.com/pages/product.aspx?id=2b09e95d90ff4cb38830ecc04c89cee5; https://nvd.nist.gov/vuln/detail/CVE-2021-40655"
+ },
+ {
+  "cve": "CVE-2024-38812",
+  "stratum": "kev",
+  "kev_vendor": "VMware",
+  "kev_product": "vCenter Server",
+  "dateAdded": "2024-11-20",
+  "kev_notes": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/24968 ; https://nvd.nist.gov/vuln/detail/CVE-2024-38812"
+ },
+ {
+  "cve": "CVE-2023-45249",
+  "stratum": "kev",
+  "kev_vendor": "Acronis",
+  "kev_product": "Cyber Infrastructure (ACI)",
+  "dateAdded": "2024-07-29",
+  "kev_notes": "https://security-advisory.acronis.com/advisories/SEC-6452;  https://nvd.nist.gov/vuln/detail/CVE-2023-45249"
+ },
+ {
+  "cve": "CVE-2021-3199",
+  "stratum": "kev",
+  "kev_vendor": "ONLYOFFICE",
+  "kev_product": "Docs",
+  "dateAdded": "2026-10-08",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: ; https://github.com/ONLYOFFICE/DocumentServer/blob/903fe5ab7a275bd69c3c3346af2d21cf87ebeabf/CHANGELOG.md#563 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2021-3199"
+ },
+ {
+  "cve": "CVE-2025-54068",
+  "stratum": "kev",
+  "kev_vendor": "Laravel",
+  "kev_product": "Livewire",
+  "dateAdded": "2026-03-20",
+  "kev_notes": "https://github.com/livewire/livewire/security/advisories/GHSA-29cq-5w36-x7w3 ; https://github.com/livewire/livewire/commit/ef04be759da41b14d2d129e670533180a44987dc ; https://nvd.nist.gov/vuln/detail/CVE-2025-54068"
+ },
+ {
+  "cve": "CVE-2021-36380",
+  "stratum": "kev",
+  "kev_vendor": "Sunhillo",
+  "kev_product": "SureLine",
+  "dateAdded": "2024-03-05",
+  "kev_notes": "https://www.sunhillo.com/fb011/; https://nvd.nist.gov/vuln/detail/CVE-2021-36380"
+ },
+ {
+  "cve": "CVE-2024-45195",
+  "stratum": "kev",
+  "kev_vendor": "Apache",
+  "kev_product": "OFBiz",
+  "dateAdded": "2025-02-04",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status. For more information, please see: https://ofbiz.apache.org/security.html ; https://nvd.nist.gov/vuln/detail/CVE-2024-45195"
+ },
+ {
+  "cve": "CVE-2025-41450",
+  "stratum": "kev",
+  "kev_vendor": "Danfoss",
+  "kev_product": "AK-SM 800A Series",
+  "dateAdded": "2026-11-25",
+  "kev_notes": "https://www.danfoss.com/en/service-and-support/coordinated-vulnerability-disclosure/danfoss-security-advisories/dsa-2025-03-01 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2025-41450"
+ },
+ {
+  "cve": "CVE-2025-10035",
+  "stratum": "kev",
+  "kev_vendor": "Fortra",
+  "kev_product": "GoAnywhere MFT",
+  "dateAdded": "2025-09-29",
+  "kev_notes": "https://www.fortra.com/security/advisories/product-security/fi-2025-012 ; https://nvd.nist.gov/vuln/detail/CVE-2025-10035"
+ },
+ {
+  "cve": "CVE-2025-33073",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-10-20",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/advisory/CVE-2025-33073 ; https://nvd.nist.gov/vuln/detail/CVE-2025-33073"
+ },
+ {
+  "cve": "CVE-2016-0165",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Win32k",
+  "dateAdded": "2023-06-22",
+  "kev_notes": "https://learn.microsoft.com/en-us/security-updates/securitybulletins/2016/ms16-039; https://nvd.nist.gov/vuln/detail/CVE-2016-0165"
+ },
+ {
+  "cve": "CVE-2021-41277",
+  "stratum": "kev",
+  "kev_vendor": "Metabase",
+  "kev_product": "Metabase",
+  "dateAdded": "2024-11-12",
+  "kev_notes": "https://github.com/metabase/metabase/security/advisories/GHSA-w73v-6p7p-fpfr ; https://nvd.nist.gov/vuln/detail/CVE-2021-41277"
+ },
+ {
+  "cve": "CVE-2023-43208",
+  "stratum": "kev",
+  "kev_vendor": "NextGen Healthcare",
+  "kev_product": "Mirth Connect",
+  "dateAdded": "2024-05-20",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status.   For more information, please see: https://github.com/nextgenhealthcare/connect/wiki/4.4.1---What%27s-New ;  https://nvd.nist.gov/vuln/detail/CVE-2023-43208"
+ },
+ {
+  "cve": "CVE-2026-87887",
+  "stratum": "kev",
+  "kev_vendor": "Acronis",
+  "kev_product": "Acronis Backup",
+  "dateAdded": "2026-12-03",
+  "kev_notes": "https://security-advisory.acronis.com/advisories/SEC-12645 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-87887"
+ },
+ {
+  "cve": "CVE-2025-20352",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "IOS and IOS XE",
+  "dateAdded": "2025-09-29",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-x4LPhte ; https://nvd.nist.gov/vuln/detail/CVE-2025-20352"
+ },
+ {
+  "cve": "CVE-2016-8735",
+  "stratum": "kev",
+  "kev_vendor": "Apache",
+  "kev_product": "Tomcat",
+  "dateAdded": "2023-05-12",
+  "kev_notes": "https://tomcat.apache.org/security-9.html; https://nvd.nist.gov/vuln/detail/CVE-2016-8735"
+ },
+ {
+  "cve": "CVE-2023-29357",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "SharePoint Server",
+  "dateAdded": "2024-01-10",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2023-29357; https://nvd.nist.gov/vuln/detail/CVE-2023-29357"
+ },
+ {
+  "cve": "CVE-2022-31199",
+  "stratum": "kev",
+  "kev_vendor": "Netwrix",
+  "kev_product": "Auditor",
+  "dateAdded": "2023-07-11",
+  "kev_notes": "Patch application requires login to customer portal: https://security.netwrix.com/Account/SignIn?ReturnUrl=%2FAdvisories%2FADV-2022-003;  https://nvd.nist.gov/vuln/detail/CVE-2022-31199"
+ },
+ {
+  "cve": "CVE-2025-59689",
+  "stratum": "kev",
+  "kev_vendor": "Libraesva",
+  "kev_product": "Email Security Gateway",
+  "dateAdded": "2025-09-29",
+  "kev_notes": "https://docs.libraesva.com/knowledgebase/security-advisory-command-injection-vulnerability-cve-2025-59689/ ; https://nvd.nist.gov/vuln/detail/CVE-2025-59689"
+ },
+ {
+  "cve": "CVE-2025-31277",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-03-20",
+  "kev_notes": "https://support.apple.com/en-us/124147 ; https://support.apple.com/en-us/124149 ; https://support.apple.com/en-us/124152 ; https://support.apple.com/en-us/124153 ; https://support.apple.com/en-us/124155 ; https://nvd.nist.gov/vuln/detail/CVE-2025-31277"
+ },
+ {
+  "cve": "CVE-2023-44487",
+  "stratum": "kev",
+  "kev_vendor": "IETF",
+  "kev_product": "HTTP/2",
+  "dateAdded": "2023-10-10",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or protocol used by different products. For more information, please see: HTTP/2 Rapid Reset Vulnerability, CVE-2023-44487 | CISA: https://www.cisa.gov/news-events/alerts/2023/10/10/http2-rapid-reset-vulnerability-cve-2023-44487; https://blog.cloudflare.com/technical-breakdown-http2-rapid-reset-ddos-attack/;  https://nvd.nist.gov/vuln/detail/CVE-2023-44487"
+ },
+ {
+  "cve": "CVE-2024-21893",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Connect Secure, Policy Secure, and Neurons",
+  "dateAdded": "2024-01-31",
+  "kev_notes": "https://forums.ivanti.com/s/article/KB-CVE-2023-46805-Authentication-Bypass-CVE-2024-21887-Command-Injection-for-Ivanti-Connect-Secure-and-Ivanti-Policy-Secure-Gateways?language=en_US ; https://nvd.nist.gov/vuln/detail/CVE-2024-21893"
+ },
+ {
+  "cve": "CVE-2019-9621",
+  "stratum": "kev",
+  "kev_vendor": "Synacor",
+  "kev_product": "Zimbra Collaboration Suite (ZCS)",
+  "dateAdded": "2025-07-07",
+  "kev_notes": "https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories ; https://wiki.zimbra.com/wiki/Security_Center ; https://nvd.nist.gov/vuln/detail/CVE-2019-9621"
+ },
+ {
+  "cve": "CVE-2023-21715",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Office",
+  "dateAdded": "2023-02-14",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2023-21715;  https://nvd.nist.gov/vuln/detail/CVE-2023-21715"
+ },
+ {
+  "cve": "CVE-2021-26829",
+  "stratum": "kev",
+  "kev_vendor": "OpenPLC",
+  "kev_product": "ScadaBR",
+  "dateAdded": "2025-11-28",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://github.com/SCADA-LTS/Scada-LTS/pull/3211 ; https://nvd.nist.gov/vuln/detail/CVE-2021-26829"
+ },
+ {
+  "cve": "CVE-2026-20133",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "Catalyst SD-WAN Manager",
+  "dateAdded": "2026-04-20",
+  "kev_notes": "CISA Mitigation Instructions: https://www.cisa.gov/news-events/directives/ed-26-03-mitigate-vulnerabilities-cisco-sd-wan-systems ; https://www.cisa.gov/news-events/directives/supplemental-direction-ed-26-03-hunt-and-hardening-guidance-cisco-sd-wan-systems ; https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-sdwan-authbp-qwCX8D4v ; https://nvd.nist.gov/vuln/detail/CVE-2026-20133"
+ },
+ {
+  "cve": "CVE-2023-20963",
+  "stratum": "kev",
+  "kev_vendor": "Android",
+  "kev_product": "Framework",
+  "dateAdded": "2023-04-13",
+  "kev_notes": "https://source.android.com/docs/security/bulletin/2023-03-01;  https://nvd.nist.gov/vuln/detail/CVE-2023-20963"
+ },
+ {
+  "cve": "CVE-2020-25079",
+  "stratum": "kev",
+  "kev_vendor": "D-Link",
+  "kev_product": "DCS-2530L and DCS-2670L Devices",
+  "dateAdded": "2025-08-05",
+  "kev_notes": "https://support.dlink.com/productinfo.aspx?m=DCS-2530L ; https://supportannouncement.us.dlink.com/announcement/publication.aspx?name=SAP10180 ; https://nvd.nist.gov/vuln/detail/CVE-2020-25079"
+ },
+ {
+  "cve": "CVE-2024-38094",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "SharePoint",
+  "dateAdded": "2024-10-22",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-38094 ; https://nvd.nist.gov/vuln/detail/CVE-2024-38094"
+ },
+ {
+  "cve": "CVE-2015-5477",
+  "stratum": "kev",
+  "kev_vendor": "ISC",
+  "kev_product": "BIND",
+  "dateAdded": "2026-10-08",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://web.archive.org/web/20150729014733/https://kb.isc.org/article/AA-01272 ; https://access.redhat.com/errata/RHSA-2015:1513.html; https://supportportal.juniper.net/s/article/2016-01-Security-Bulletin-Junos-Vulnerability-in-ISC-BIND-named-CVE-2015-5477 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2015-5477"
+ },
+ {
+  "cve": "CVE-2025-68686",
+  "stratum": "kev",
+  "kev_vendor": "Fortinet",
+  "kev_product": "FortiOS",
+  "dateAdded": "2026-07-27",
+  "kev_notes": "https://fortiguard.fortinet.com/psirt/FG-IR-25-934 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2025-68686"
+ },
+ {
+  "cve": "CVE-2026-21519",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2026-02-10",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-21519 ; https://nvd.nist.gov/vuln/detail/CVE-2026-21519"
+ },
+ {
+  "cve": "CVE-2026-133275",
+  "stratum": "kev",
+  "kev_vendor": "Mitel",
+  "kev_product": "MiCollab",
+  "dateAdded": "2026-11-25",
+  "kev_notes": "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0012 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-133275"
+ },
+ {
+  "cve": "CVE-2026-20316",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "Secure Firewall Management Center (FMC)",
+  "dateAdded": "2026-07-29",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-fmc-static-cred-BET3Cjh ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-20316"
+ },
+ {
+  "cve": "CVE-2022-48503",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2025-10-20",
+  "kev_notes": "https://support.apple.com/en-us/HT213340 ; https://support.apple.com/en-us/HT213341 ; https://support.apple.com/en-us/HT213342 ; https://support.apple.com/en-us/HT213345 ; https://support.apple.com/en-us/HT213346 ; https://nvd.nist.gov/vuln/detail/CVE-2022-48503"
+ },
+ {
+  "cve": "CVE-2025-13223",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium V8",
+  "dateAdded": "2025-11-19",
+  "kev_notes": "https://chromereleases.googleblog.com/2025/11/stable-channel-update-for-desktop_17.html ; https://nvd.nist.gov/vuln/detail/CVE-2025-13223"
+ },
+ {
+  "cve": "CVE-2026-83549",
+  "stratum": "kev",
+  "kev_vendor": "SonicWall",
+  "kev_product": "SMA1000 Appliances",
+  "dateAdded": "2026-09-02",
+  "kev_notes": "https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2026-0016 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-83549"
+ },
+ {
+  "cve": "CVE-2026-50522",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "SharePoint",
+  "dateAdded": "2026-07-22",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-50522 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-50522"
+ },
+ {
+  "cve": "CVE-2025-57819",
+  "stratum": "kev",
+  "kev_vendor": "Sangoma",
+  "kev_product": "FreePBX",
+  "dateAdded": "2025-08-29",
+  "kev_notes": "https://github.com/FreePBX/security-reporting/security/advisories/GHSA-m42g-xg4c-5f3h ; https://nvd.nist.gov/vuln/detail/CVE-2025-57819"
+ },
+ {
+  "cve": "CVE-2025-29635",
+  "stratum": "kev",
+  "kev_vendor": "D-Link",
+  "kev_product": "DIR-823X",
+  "dateAdded": "2026-04-24",
+  "kev_notes": "https://supportannouncement.us.dlink.com/security/publication.aspx?name=SAP10469 ; https://nvd.nist.gov/vuln/detail/CVE-2025-29635"
+ },
+ {
+  "cve": "CVE-2025-7775",
+  "stratum": "kev",
+  "kev_vendor": "Citrix",
+  "kev_product": "NetScaler",
+  "dateAdded": "2025-08-26",
+  "kev_notes": "https://support.citrix.com/support-home/kbsearch/article?articleNumber=CTX694938 ; https://nvd.nist.gov/vuln/detail/CVE-2025-7775"
+ },
+ {
+  "cve": "CVE-2023-4762",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium V8",
+  "dateAdded": "2024-02-06",
+  "kev_notes": "https://chromereleases.googleblog.com/2023/09/stable-channel-update-for-desktop.html; https://nvd.nist.gov/vuln/detail/CVE-2023-4762"
+ },
+ {
+  "cve": "CVE-2024-5274",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium V8",
+  "dateAdded": "2024-05-28",
+  "kev_notes": "https://chromereleases.googleblog.com/2024/05/stable-channel-update-for-desktop_23.html?m=1; https://nvd.nist.gov/vuln/detail/CVE-2024-5274"
+ },
+ {
+  "cve": "CVE-2025-24983",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-03-11",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2025-24983 ; https://nvd.nist.gov/vuln/detail/CVE-2025-24983"
+ },
+ {
+  "cve": "CVE-2026-60004",
+  "stratum": "kev",
+  "kev_vendor": "Gitea",
+  "kev_product": "Gitea",
+  "dateAdded": "2026-08-25",
+  "kev_notes": "https://github.com/go-gitea/gitea/security/advisories/GHSA-rcr6-4jqh-j84m ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-60004"
+ },
+ {
+  "cve": "CVE-2025-43520",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-03-20",
+  "kev_notes": "https://support.apple.com/en-us/125632 ; https://support.apple.com/en-us/125633 ; https://support.apple.com/en-us/125634 ; https://support.apple.com/en-us/125635 ; https://support.apple.com/en-us/125636 ; https://support.apple.com/en-us/125637 ; https://support.apple.com/en-us/125638 ; https://support.apple.com/en-us/125639 ; https://nvd.nist.gov/vuln/detail/CVE-2025-43520"
+ },
+ {
+  "cve": "CVE-2020-0618",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "SQL Server",
+  "dateAdded": "2024-09-18",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/advisory/CVE-2020-0618  ;  https://nvd.nist.gov/vuln/detail/CVE-2020-0618"
+ },
+ {
+  "cve": "CVE-2022-48618",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2024-01-31",
+  "kev_notes": "https://support.apple.com/en-us/HT213530, https://support.apple.com/en-us/HT213532, https://support.apple.com/en-us/HT213535, https://support.apple.com/en-us/HT213536;  https://nvd.nist.gov/vuln/detail/CVE-2022-48618"
+ },
+ {
+  "cve": "CVE-2025-8876",
+  "stratum": "kev",
+  "kev_vendor": "N-able",
+  "kev_product": "N-central",
+  "dateAdded": "2025-08-13",
+  "kev_notes": "https://status.n-able.com/2025/08/13/announcing-the-ga-of-n-central-2025-3-1/ ; https://nvd.nist.gov/vuln/detail/CVE-2025-8876"
+ },
+ {
+  "cve": "CVE-2023-34048",
+  "stratum": "kev",
+  "kev_vendor": "VMware",
+  "kev_product": "vCenter Server",
+  "dateAdded": "2024-01-22",
+  "kev_notes": "https://www.vmware.com/security/advisories/VMSA-2023-0023.html;  https://nvd.nist.gov/vuln/detail/CVE-2023-34048"
+ },
+ {
+  "cve": "CVE-2023-26360",
+  "stratum": "kev",
+  "kev_vendor": "Adobe",
+  "kev_product": "ColdFusion",
+  "dateAdded": "2023-03-15",
+  "kev_notes": "https://helpx.adobe.com/security/products/coldfusion/apsb23-25.html;  https://nvd.nist.gov/vuln/detail/CVE-2023-26360"
+ },
+ {
+  "cve": "CVE-2024-57727",
+  "stratum": "kev",
+  "kev_vendor": "SimpleHelp",
+  "kev_product": "SimpleHelp",
+  "dateAdded": "2025-02-13",
+  "kev_notes": "https://simple-help.com/kb---security-vulnerabilities-01-2025 ; Additional CISA Mitigation Instructions: https://www.cisa.gov/news-events/cybersecurity-advisories/aa25-163a ; https://nvd.nist.gov/vuln/detail/CVE-2024-57727"
+ },
+ {
+  "cve": "CVE-2026-123218",
+  "stratum": "kev",
+  "kev_vendor": "IBM",
+  "kev_product": "Aspera Faspex",
+  "dateAdded": "2026-11-09",
+  "kev_notes": "https://www.ibm.com/support/pages/node/7295921 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-123218"
+ },
+ {
+  "cve": "CVE-2023-24489",
+  "stratum": "kev",
+  "kev_vendor": "Citrix",
+  "kev_product": "Content Collaboration",
+  "dateAdded": "2023-08-16",
+  "kev_notes": "https://support.citrix.com/article/CTX559517/sharefile-storagezones-controller-security-update-for-cve202324489;  https://nvd.nist.gov/vuln/detail/CVE-2023-24489"
+ },
+ {
+  "cve": "CVE-2024-37085",
+  "stratum": "kev",
+  "kev_vendor": "VMware",
+  "kev_product": "ESXi",
+  "dateAdded": "2024-07-30",
+  "kev_notes": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/24505;   https://nvd.nist.gov/vuln/detail/CVE-2024-37085"
+ },
+ {
+  "cve": "CVE-2024-13160",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Endpoint Manager (EPM)",
+  "dateAdded": "2025-03-10",
+  "kev_notes": "https://forums.ivanti.com/s/article/Security-Advisory-EPM-January-2025-for-EPM-2024-and-EPM-2022-SU6?language=en_US ; https://nvd.nist.gov/vuln/detail/CVE-2024-13160"
+ },
+ {
+  "cve": "CVE-2022-22948",
+  "stratum": "kev",
+  "kev_vendor": "VMware",
+  "kev_product": "vCenter Server",
+  "dateAdded": "2024-07-17",
+  "kev_notes": "https://www.vmware.com/security/advisories/VMSA-2022-0009.html;  https://nvd.nist.gov/vuln/detail/CVE-2022-22948"
+ },
+ {
+  "cve": "CVE-2026-87886",
+  "stratum": "kev",
+  "kev_vendor": "Acronis",
+  "kev_product": "Backup",
+  "dateAdded": "2026-09-16",
+  "kev_notes": "https://security-advisory.acronis.com/advisories/SEC-10986 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-87886"
+ },
+ {
+  "cve": "CVE-2026-152079",
+  "stratum": "kev",
+  "kev_vendor": "Acronis",
+  "kev_product": "Acronis Backup",
+  "dateAdded": "2026-12-18",
+  "kev_notes": "https://security-advisory.acronis.com/advisories/SEC-12778 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-152079"
+ },
+ {
+  "cve": "CVE-2024-37152",
+  "stratum": "kev",
+  "kev_vendor": "Argo Project",
+  "kev_product": "Argo CD",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "This vulnerability affects an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: ; https://github.com/argoproj/argo-cd/security/advisories/GHSA-87p9-x75h-p4j2 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2024-37152"
+ },
+ {
+  "cve": "CVE-2025-3928",
+  "stratum": "kev",
+  "kev_vendor": "Commvault",
+  "kev_product": "Web Server",
+  "dateAdded": "2025-04-28",
+  "kev_notes": "https://documentation.commvault.com/securityadvisories/CV_2025_03_1.html;   https://www.commvault.com/blogs/notice-security-advisory-update;   https://nvd.nist.gov/vuln/detail/CVE-2025-3928"
+ },
+ {
+  "cve": "CVE-2025-1316",
+  "stratum": "kev",
+  "kev_vendor": "Edimax",
+  "kev_product": "IC-7100 IP Camera",
+  "dateAdded": "2025-03-19",
+  "kev_notes": "https://www.edimax.com/edimax/post/post/data/edimax/global/press_releases/4801/ ; https://nvd.nist.gov/vuln/detail/CVE-2025-1316"
+ },
+ {
+  "cve": "CVE-2023-33246",
+  "stratum": "kev",
+  "kev_vendor": "Apache",
+  "kev_product": "RocketMQ",
+  "dateAdded": "2023-09-06",
+  "kev_notes": "https://lists.apache.org/thread/1s8j2c8kogthtpv3060yddk03zq0pxyp;  https://nvd.nist.gov/vuln/detail/CVE-2023-33246"
+ },
+ {
+  "cve": "CVE-2018-9276",
+  "stratum": "kev",
+  "kev_vendor": "Paessler",
+  "kev_product": "PRTG Network Monitor",
+  "dateAdded": "2025-02-04",
+  "kev_notes": "https://www.paessler.com/prtg/history/prtg-18#18.2.39 ; https://nvd.nist.gov/vuln/detail/CVE-2018-9276"
+ },
+ {
+  "cve": "CVE-2023-46748",
+  "stratum": "kev",
+  "kev_vendor": "F5",
+  "kev_product": "BIG-IP Configuration Utility",
+  "dateAdded": "2023-10-31",
+  "kev_notes": "https://my.f5.com/manage/s/article/K000137365 ;  https://nvd.nist.gov/vuln/detail/CVE-2023-46748"
+ },
+ {
+  "cve": "CVE-2026-23760",
+  "stratum": "kev",
+  "kev_vendor": "SmarterTools",
+  "kev_product": "SmarterMail",
+  "dateAdded": "2026-01-26",
+  "kev_notes": "https://www.smartertools.com/smartermail/release-notes/current ; https://nvd.nist.gov/vuln/detail/CVE-2026-23760"
+ },
+ {
+  "cve": "CVE-2026-21509",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Office",
+  "dateAdded": "2026-01-26",
+  "kev_notes": "Please adhere to Microsoft\u2019s recommended guidelines to address this vulnerability. Implement all final mitigations provided by the vendor for Office 2021, and apply the interim corresponding mitigations for Office 2016 and Office 2019 until the final patch becomes available. For more information please see: https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-21509 ; https://nvd.nist.gov/vuln/detail/CVE-2026-21509"
+ },
+ {
+  "cve": "CVE-2024-50302",
+  "stratum": "kev",
+  "kev_vendor": "Linux",
+  "kev_product": "Kernel",
+  "dateAdded": "2025-03-04",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. For more information, please see: https://lore.kernel.org/linux-cve-announce/2024111908-CVE-2024-50302-f677@gregkh/ ; https://source.android.com/docs/security/bulletin/2025-03-01 ; https://nvd.nist.gov/vuln/detail/CVE-2024-50302"
+ },
+ {
+  "cve": "CVE-2024-57968",
+  "stratum": "kev",
+  "kev_vendor": "Advantive",
+  "kev_product": "VeraCore",
+  "dateAdded": "2025-03-10",
+  "kev_notes": "https://advantive.my.site.com/support/s/article/VeraCore-Release-Notes-2024-4-2-1 ; https://nvd.nist.gov/vuln/detail/CVE-2024-57968"
+ },
+ {
+  "cve": "CVE-2023-49897",
+  "stratum": "kev",
+  "kev_vendor": "FXC",
+  "kev_product": "AE1021, AE1021PE",
+  "dateAdded": "2023-12-21",
+  "kev_notes": "https://www.fxc.jp/news/20231206 ;  https://nvd.nist.gov/vuln/detail/CVE-2023-49897"
+ },
+ {
+  "cve": "CVE-2026-9198",
+  "stratum": "kev",
+  "kev_vendor": "IBM",
+  "kev_product": "Langflow",
+  "dateAdded": "2026-08-04",
+  "kev_notes": "https://www.ibm.com/support/pages/node/7278927 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-9198"
+ },
+ {
+  "cve": "CVE-2026-45498",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Defender",
+  "dateAdded": "2026-05-20",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2026-45498 ; https://nvd.nist.gov/vuln/detail/CVE-2026-45498"
+ },
+ {
+  "cve": "CVE-2023-35082",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Endpoint Manager Mobile (EPMM) and MobileIron Core",
+  "dateAdded": "2024-01-18",
+  "kev_notes": "https://forums.ivanti.com/s/article/CVE-2023-35082-Remote-Unauthenticated-API-Access-Vulnerability-in-MobileIron-Core-11-2-and-older;  https://nvd.nist.gov/vuln/detail/CVE-2023-35082"
+ },
+ {
+  "cve": "CVE-2026-133968",
+  "stratum": "kev",
+  "kev_vendor": "Project MONAI",
+  "kev_product": "MONAI Label",
+  "dateAdded": "2026-11-23",
+  "kev_notes": "https://github.com/Project-MONAI/MONAILabel/security/advisories/GHSA-qc22-rmgc-vg94 ; https://github.com/Project-MONAI/MONAILabel/pull/1915 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-133968"
+ },
+ {
+  "cve": "CVE-2026-114625",
+  "stratum": "kev",
+  "kev_vendor": "Arista",
+  "kev_product": "VeloCloud Orchestrator",
+  "dateAdded": "2026-10-23",
+  "kev_notes": "https://www.arista.com/en/support/advisories-notices/security-advisory/24838-security-advisory-0199 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-114625"
+ },
+ {
+  "cve": "CVE-2026-7273",
+  "stratum": "kev",
+  "kev_vendor": "Zyxel",
+  "kev_product": "GS1900 Series Switches",
+  "dateAdded": "2026-09-21",
+  "kev_notes": "https://www.zyxel.com/global/en/support/security-advisories/zyxel-security-advisory-for-stack-based-buffer-overflow-vulnerability-in-gs1900-series-switches-06-16-2026 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-7273"
+ },
+ {
+  "cve": "CVE-2021-44529",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Endpoint Manager Cloud Service Appliance (EPM CSA)",
+  "dateAdded": "2024-03-25",
+  "kev_notes": "https://forums.ivanti.com/s/article/SA-2021-12-02?language=en_US; https://nvd.nist.gov/vuln/detail/CVE-2021-44529"
+ },
+ {
+  "cve": "CVE-2012-4792",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Internet Explorer",
+  "dateAdded": "2024-07-23",
+  "kev_notes": "https://learn.microsoft.com/en-us/lifecycle/products/internet-explorer-11; https://nvd.nist.gov/vuln/detail/CVE-2012-4792"
+ },
+ {
+  "cve": "CVE-2025-6204",
+  "stratum": "kev",
+  "kev_vendor": "Dassault Syst\u00e8mes",
+  "kev_product": "DELMIA Apriso",
+  "dateAdded": "2025-10-28",
+  "kev_notes": "https://www.3ds.com/trust-center/security/security-advisories/cve-2025-6204 ; https://nvd.nist.gov/vuln/detail/CVE-2025-6204"
+ },
+ {
+  "cve": "CVE-2023-37450",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2023-07-13",
+  "kev_notes": "https://support.apple.com/en-us/HT213826, https://support.apple.com/en-us/HT213841, https://support.apple.com/en-us/HT213843, https://support.apple.com/en-us/HT213846, https://support.apple.com/en-us/HT213848;  https://nvd.nist.gov/vuln/detail/CVE-2023-37450"
+ },
+ {
+  "cve": "CVE-2025-0994",
+  "stratum": "kev",
+  "kev_vendor": "Trimble",
+  "kev_product": "Cityworks",
+  "dateAdded": "2025-02-07",
+  "kev_notes": "https://learn.assetlifecycle.trimble.com/i/1532182-cityworks-customer-communication-2025-02-05-docx/0?; https://www.cisa.gov/news-events/ics-advisories/icsa-25-037-04 ; https://nvd.nist.gov/vuln/detail/CVE-2025-0994"
+ },
+ {
+  "cve": "CVE-2026-102764",
+  "stratum": "kev",
+  "kev_vendor": "BeyondTrust",
+  "kev_product": "Remote Support",
+  "dateAdded": "2026-10-16",
+  "kev_notes": "https://www.beyondtrust.com/trust-center/security-advisories/bt26-05 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-102764"
+ },
+ {
+  "cve": "CVE-2019-19006",
+  "stratum": "kev",
+  "kev_vendor": "Sangoma",
+  "kev_product": "FreePBX",
+  "dateAdded": "2026-02-03",
+  "kev_notes": "https://wiki.freepbx.org/display/FOP/2019-11-20%2BRemote%2BAdmin%2BAuthentication%2BBypass ; https://nvd.nist.gov/vuln/detail/CVE-2019-19006"
+ },
+ {
+  "cve": "CVE-2026-111357",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Connect Secure",
+  "dateAdded": "2026-10-30",
+  "kev_notes": "https://hub.ivanti.com/s/article/Security-Advisory-Ivanti-Connect-Secure-CVE-2026-104935?language=en_US ; https://www.cisa.gov/news-events/alerts/2026/10/13/cisa-urges-patching-newly-exploited-vulnerability-ivanti-connect-secure ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-111357"
+ },
+ {
+  "cve": "CVE-2025-21418",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-02-11",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-21418 ; https://nvd.nist.gov/vuln/detail/CVE-2025-21418"
+ },
+ {
+  "cve": "CVE-2025-5777",
+  "stratum": "kev",
+  "kev_vendor": "Citrix",
+  "kev_product": "NetScaler ADC and Gateway",
+  "dateAdded": "2025-07-10",
+  "kev_notes": "https://support.citrix.com/support-home/kbsearch/article?articleNumber=CTX693420 ; https://nvd.nist.gov/vuln/detail/CVE-2025-5777"
+ },
+ {
+  "cve": "CVE-2026-24061",
+  "stratum": "kev",
+  "kev_vendor": "GNU",
+  "kev_product": "InetUtils",
+  "dateAdded": "2026-01-26",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://cgit.git.savannah.gnu.org/cgit/inetutils.git ; https://codeberg.org/inetutils/inetutils/commit/ccba9f748aa8d50a38d7748e2e60362edd6a32cc; https://codeberg.org/inetutils/inetutils/commit/fd702c02497b2f398e739e3119bed0b23dd7aa7b ; https://nvd.nist.gov/vuln/detail/CVE-2026-24061"
+ },
+ {
+  "cve": "CVE-2024-12987",
+  "stratum": "kev",
+  "kev_vendor": "DrayTek",
+  "kev_product": "Vigor Routers",
+  "dateAdded": "2025-05-15",
+  "kev_notes": "https://fw.draytek.com.tw/Vigor2960/Firmware/v1.5.1.5/DrayTek_Vigor2960_V1.5.1.5_01release-note.pdf ; https://fw.draytek.com.tw/Vigor300B/Firmware/v1.5.1.5/DrayTek_Vigor300B_V1.5.1.5_01release-note.pdf ; https://fw.draytek.com.tw/Vigor3900/Firmware/v1.5.1.5/DrayTek_Vigor3900_V1.5.1.5_01release-note.pdf ; https://nvd.nist.gov/vuln/detail/CVE-2024-12987"
+ },
+ {
+  "cve": "CVE-2023-21529",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Exchange Server",
+  "dateAdded": "2026-04-13",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2023-21529 ; https://nvd.nist.gov/vuln/detail/CVE-2023-21529"
+ },
+ {
+  "cve": "CVE-2023-20109",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "IOS and IOS XE",
+  "dateAdded": "2023-10-10",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-getvpn-rce-g8qR68sx;  https://nvd.nist.gov/vuln/detail/CVE-2023-20109"
+ },
+ {
+  "cve": "CVE-2023-38831",
+  "stratum": "kev",
+  "kev_vendor": "RARLAB",
+  "kev_product": "WinRAR",
+  "dateAdded": "2023-08-24",
+  "kev_notes": "http://www.win-rar.com/singlenewsview.html?&L=0&tx_ttnews%5Btt_news%5D=232&cHash=c5bf79590657e32554c6683296a8e8aa;  https://nvd.nist.gov/vuln/detail/CVE-2023-38831"
+ },
+ {
+  "cve": "CVE-2023-42917",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2023-12-04",
+  "kev_notes": "https://support.apple.com/en-us/HT214031, https://support.apple.com/en-us/HT214032, https://support.apple.com/en-us/HT214033 ;  https://nvd.nist.gov/vuln/detail/CVE-2023-42917"
+ },
+ {
+  "cve": "CVE-2026-97229",
+  "stratum": "kev",
+  "kev_vendor": "GitLab",
+  "kev_product": "Community Edition and Enterprise Edition",
+  "dateAdded": "2026-10-29",
+  "kev_notes": "Other products can potentially be affected by the same underlying Ruby/Onigmo Integer Overflow issue in CI/CD Regular Expression Compiler. For more information please see: https://www.ruby-lang.org/en/news/2026/10/23/regexp-fixes-for-gitlab-cves ; https://docs.gitlab.com/releases/patches/patch-release-gitlab-19-4-2-released/ ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-97229"
+ },
+ {
+  "cve": "CVE-2019-17621",
+  "stratum": "kev",
+  "kev_vendor": "D-Link",
+  "kev_product": "DIR-859 Router",
+  "dateAdded": "2023-06-29",
+  "kev_notes": "https://supportannouncement.us.dlink.com/announcement/publication.aspx?name=SAP10147; https://nvd.nist.gov/vuln/detail/CVE-2019-17621"
+ },
+ {
+  "cve": "CVE-2023-0669",
+  "stratum": "kev",
+  "kev_vendor": "Fortra",
+  "kev_product": "GoAnywhere MFT",
+  "dateAdded": "2023-02-10",
+  "kev_notes": "This CVE has a CISA AA located here: https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-158a. Please see the AA for associated IOCs. Additional information is available at: https://my.goanywhere.com/webclient/DownloadProductFiles.xhtml. Fortra users must have an account in order to login and access the patch.;  https://nvd.nist.gov/vuln/detail/CVE-2023-0669"
+ },
+ {
+  "cve": "CVE-2026-134624",
+  "stratum": "kev",
+  "kev_vendor": "N-able",
+  "kev_product": "MailAssure",
+  "dateAdded": "2026-11-23",
+  "kev_notes": "https://me.n-able.com/s/security-advisory/aArVy0000002mrlKAA ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-134624"
+ },
+ {
+  "cve": "CVE-2025-66376",
+  "stratum": "kev",
+  "kev_vendor": "Synacor",
+  "kev_product": "Zimbra Collaboration Suite (ZCS)",
+  "dateAdded": "2026-03-18",
+  "kev_notes": "https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories ; https://nvd.nist.gov/vuln/detail/CVE-2025-66376"
+ },
+ {
+  "cve": "CVE-2025-21590",
+  "stratum": "kev",
+  "kev_vendor": "Juniper",
+  "kev_product": "Junos OS",
+  "dateAdded": "2025-03-13",
+  "kev_notes": "https://supportportal.juniper.net/s/article/2025-03-Out-of-Cycle-Security-Bulletin-Junos-OS-A-local-attacker-with-shell-access-can-execute-arbitrary-code-CVE-2025-21590?language=en_US ; https://nvd.nist.gov/vuln/detail/CVE-2025-21590"
+ },
+ {
+  "cve": "CVE-2026-5430",
+  "stratum": "kev",
+  "kev_vendor": "WSO2",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-09-24",
+  "kev_notes": "https://security.docs.wso2.com/en/latest/security-announcements/security-advisories/2026/WSO2-2026-5328/ ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-5430"
+ },
+ {
+  "cve": "CVE-2025-20281",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "Identity Services Engine",
+  "dateAdded": "2025-07-28",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-unauth-rce-ZAd2GnJ6 ; https://nvd.nist.gov/vuln/detail/CVE-2025-20281"
+ },
+ {
+  "cve": "CVE-2026-31431",
+  "stratum": "kev",
+  "kev_vendor": "Linux",
+  "kev_product": "Kernel",
+  "dateAdded": "2026-05-01",
+  "kev_notes": "https://lore.kernel.org/linux-cve-announce/2026042214-CVE-2026-31431-3d65@gregkh/; https://xint.io/blog/copy-fail-linux-distributions#the-fix-6 ; https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/about/ ; https://nvd.nist.gov/vuln/detail/CVE-2026-31431"
+ },
+ {
+  "cve": "CVE-2026-21589",
+  "stratum": "kev",
+  "kev_vendor": "Atlassian",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-10-15",
+  "kev_notes": "https://confluence.atlassian.com/security/cve-2026-21589-arbitrary-file-access-vulnerability-impacts-multiple-products-1870495748.html?ref=labs.watchtowr.com ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-21589"
+ },
+ {
+  "cve": "CVE-2026-142383",
+  "stratum": "kev",
+  "kev_vendor": "Fortinet",
+  "kev_product": "FortiWeb",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://www.fortiguard.com/psirt/FG-IR-26-280 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-142383"
+ },
+ {
+  "cve": "CVE-2009-3459",
+  "stratum": "kev",
+  "kev_vendor": "Adobe",
+  "kev_product": "Acrobat and Reader",
+  "dateAdded": "2026-05-20",
+  "kev_notes": "https://www.cisa.gov/news-events/alerts/2009/10/13/adobe-reader-and-acrobat-vulnerabilities ; https://web.archive.org/web/20120324170253/http://www.adobe.com/support/security/bulletins/apsb09-15.html#:~:text=CVE%2D2009%2D3459).-,NOTE%3A,-There%20are%20reports ; https://nvd.nist.gov/vuln/detail/CVE-2009-3459"
+ },
+ {
+  "cve": "CVE-2023-1389",
+  "stratum": "kev",
+  "kev_vendor": "TP-Link",
+  "kev_product": "Archer AX21",
+  "dateAdded": "2023-05-01",
+  "kev_notes": "https://www.tp-link.com/us/support/download/archer-ax21/v3/#Firmware;  https://nvd.nist.gov/vuln/detail/CVE-2023-1389"
+ },
+ {
+  "cve": "CVE-2026-20253",
+  "stratum": "kev",
+  "kev_vendor": "Splunk",
+  "kev_product": "Enterprise",
+  "dateAdded": "2026-06-18",
+  "kev_notes": "https://advisory.splunk.com/advisories/SVD-2026-0603 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-20253"
+ },
+ {
+  "cve": "CVE-2026-34926",
+  "stratum": "kev",
+  "kev_vendor": "Trend Micro",
+  "kev_product": "Apex One",
+  "dateAdded": "2026-05-21",
+  "kev_notes": "https://success.trendmicro.com/en-US/solution/KA-0023430 ; https://nvd.nist.gov/vuln/detail/CVE-2026-34926"
+ },
+ {
+  "cve": "CVE-2025-39964",
+  "stratum": "kev",
+  "kev_vendor": "Linux",
+  "kev_product": "Kernel",
+  "dateAdded": "2026-09-18",
+  "kev_notes": "This vulnerability affects an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: ; https://git.kernel.org/stable/c/0f28c4adbc4a97437874c9b669fd7958a8c6d6ce; https://git.kernel.org/stable/c/e4c1ec11132ec466f7362a95f36a506ce4dc08c9; https://git.kernel.org/stable/c/1f323a48e9b5ebfe6dc7d130fdf5c3c0e92a07c8; https://git.kernel.org/stable/c/7c4491b5644e3a3708f3dbd7591be0a570135b84; https://git.kernel.org/stable/c/9aee87da5572b3a14075f501752e209801160d3d; https://git.kernel.org/stable/c/45bcf60fe49b37daab1acee57b27211ad1574042; https://git.kernel.org/stable/c/1b34cbbf4f011a121ef7b2d7d6e6920a036d5285 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2025-39964"
+ },
+ {
+  "cve": "CVE-2025-25181",
+  "stratum": "kev",
+  "kev_vendor": "Advantive",
+  "kev_product": "VeraCore",
+  "dateAdded": "2025-03-10",
+  "kev_notes": "https://advantive.my.site.com/support/s/article/Veracore-Release-Notes-2025-1-1-3 ; https://nvd.nist.gov/vuln/detail/CVE-2025-25181"
+ },
+ {
+  "cve": "CVE-2026-67277",
+  "stratum": "kev",
+  "kev_vendor": "MikroTik",
+  "kev_product": "RouterOS",
+  "dateAdded": "2026-09-10",
+  "kev_notes": "https://mikrotik.com/supportsec/september-2026-vulnerability/ ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-67277"
+ },
+ {
+  "cve": "CVE-2025-64328",
+  "stratum": "kev",
+  "kev_vendor": "Sangoma",
+  "kev_product": "FreePBX",
+  "dateAdded": "2026-02-03",
+  "kev_notes": "https://github.com/FreePBX/security-reporting/security/advisories/GHSA-vm9p-46mv-5xvw ; https://nvd.nist.gov/vuln/detail/CVE-2025-64328"
+ },
+ {
+  "cve": "CVE-2026-90436",
+  "stratum": "kev",
+  "kev_vendor": "Apache",
+  "kev_product": "Axis",
+  "dateAdded": "2026-11-18",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: ; https://lists.apache.org/thread/8slf0j9gz35z56t0glt5h0ncwlbn4bdz ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-90436"
+ },
+ {
+  "cve": "CVE-2024-53150",
+  "stratum": "kev",
+  "kev_vendor": "Linux",
+  "kev_product": "Kernel",
+  "dateAdded": "2025-04-09",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. For more information, please see: https://lore.kernel.org/linux-cve-announce/2024122427-CVE-2024-53150-3a7d@gregkh/ ; https://source.android.com/docs/security/bulletin/2025-04-01 ; https://nvd.nist.gov/vuln/detail/CVE-2024-53150"
+ },
+ {
+  "cve": "CVE-2026-116606",
+  "stratum": "kev",
+  "kev_vendor": "Barracuda Networks",
+  "kev_product": "Barracuda Email Security Gateway (ESG)",
+  "dateAdded": "2026-11-10",
+  "kev_notes": "https://trust.barracuda.com/security/pre-authentication-authorization-bypass-command-injection ; https://github.com/mandiant/Vulnerability-Disclosures/blob/master/2026/MNDT-2026-0042.md ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-116606"
+ },
+ {
+  "cve": "CVE-2023-33538",
+  "stratum": "kev",
+  "kev_vendor": "TP-Link",
+  "kev_product": "Multiple Routers",
+  "dateAdded": "2025-06-16",
+  "kev_notes": "https://www.tp-link.com/nordic/support/faq/3562/ ; https://nvd.nist.gov/vuln/detail/CVE-2023-33538"
+ },
+ {
+  "cve": "CVE-2019-16278",
+  "stratum": "kev",
+  "kev_vendor": "Nostromo",
+  "kev_product": "nhttpd",
+  "dateAdded": "2024-11-07",
+  "kev_notes": "https://www.nazgul.ch/dev/nostromo_cl.txt ; https://nvd.nist.gov/vuln/detail/CVE-2019-16278"
+ },
+ {
+  "cve": "CVE-2026-123890",
+  "stratum": "kev",
+  "kev_vendor": "Broadcom",
+  "kev_product": "VMware vCenter",
+  "dateAdded": "2026-11-20",
+  "kev_notes": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39495 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-123890"
+ },
+ {
+  "cve": "CVE-2024-27348",
+  "stratum": "kev",
+  "kev_vendor": "Apache",
+  "kev_product": "HugeGraph-Server",
+  "dateAdded": "2024-09-18",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status. For more information, please see:  https://lists.apache.org/thread/nx6g6htyhpgtzsocybm242781o8w5kq9 ; https://nvd.nist.gov/vuln/detail/CVE-2024-27348"
+ },
+ {
+  "cve": "CVE-2026-106931",
+  "stratum": "kev",
+  "kev_vendor": "EG Secure Solutions",
+  "kev_product": "SiteGuard Server Edition",
+  "dateAdded": "2026-10-20",
+  "kev_notes": "https://www.eg-secure.co.jp/siteguard/news/alert-202610-1 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-106931"
+ },
+ {
+  "cve": "CVE-2026-76461",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "Secure Email Gateway",
+  "dateAdded": "2026-09-14",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-esa-inj-2bLVGmhX ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-76461"
+ },
+ {
+  "cve": "CVE-2023-7024",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium WebRTC",
+  "dateAdded": "2024-01-02",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status. For more information, please see: https://chromereleases.googleblog.com/2023/12/stable-channel-update-for-desktop_20.html;  https://nvd.nist.gov/vuln/detail/CVE-2023-7024"
+ },
+ {
+  "cve": "CVE-2016-10033",
+  "stratum": "kev",
+  "kev_vendor": "PHP",
+  "kev_product": "PHPMailer",
+  "dateAdded": "2025-07-07",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://github.com/PHPMailer/PHPMailer/releases/tag/v5.2.18 ; https://github.com/advisories/GHSA-5f37-gxvh-23v6 ; https://nvd.nist.gov/vuln/detail/CVE-2016-10033"
+ },
+ {
+  "cve": "CVE-2023-32434",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2023-06-23",
+  "kev_notes": "https://support.apple.com/en-us/HT213808, https://support.apple.com/en-us/HT213812, https://support.apple.com/en-us/HT213809, https://support.apple.com/en-us/HT213810, https://support.apple.com/en-us/HT213813, https://support.apple.com/en-us/HT213811, https://support.apple.com/en-us/HT213814;  https://nvd.nist.gov/vuln/detail/CVE-2023-32434"
+ },
+ {
+  "cve": "CVE-2026-25108",
+  "stratum": "kev",
+  "kev_vendor": "Soliton Systems K.K",
+  "kev_product": "FileZen",
+  "dateAdded": "2026-02-24",
+  "kev_notes": "https://jvn.jp/en/jp/JVN84622767/ ; https://nvd.nist.gov/vuln/detail/CVE-2026-25108"
+ },
+ {
+  "cve": "CVE-2026-20805",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2026-01-13",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2026-20805 ; https://nvd.nist.gov/vuln/detail/CVE-2026-20805"
+ },
+ {
+  "cve": "CVE-2026-111793",
+  "stratum": "kev",
+  "kev_vendor": "Openwave Messaging Limited",
+  "kev_product": "Webtop Media Transcoder",
+  "dateAdded": "2026-11-10",
+  "kev_notes": "https://github.com/GISOpenwave/security-advisories-public/blob/main/CAN-2026-2032674.md ; https://jvn.jp/en/vu/JVNVU93403064/ ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-111793"
+ },
+ {
+  "cve": "CVE-2026-58644",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "SharePoint",
+  "dateAdded": "2026-07-16",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-58644 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-58644"
+ },
+ {
+  "cve": "CVE-2025-29824",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-04-08",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2025-29824 ; https://nvd.nist.gov/vuln/detail/CVE-2025-29824"
+ },
+ {
+  "cve": "CVE-2025-0411",
+  "stratum": "kev",
+  "kev_vendor": "7-Zip",
+  "kev_product": "7-Zip",
+  "dateAdded": "2025-02-06",
+  "kev_notes": "https://www.7-zip.org/history.txt ; https://nvd.nist.gov/vuln/detail/CVE-2025-0411"
+ },
+ {
+  "cve": "CVE-2024-38178",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-08-13",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-38178; https://nvd.nist.gov/vuln/detail/CVE-2024-38178"
+ },
+ {
+  "cve": "CVE-2025-21333",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-01-14",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2025-21333 ; https://nvd.nist.gov/vuln/detail/CVE-2025-21333"
+ },
+ {
+  "cve": "CVE-2026-1731",
+  "stratum": "kev",
+  "kev_vendor": "BeyondTrust",
+  "kev_product": "Remote Support (RS) and Privileged Remote Access (PRA)",
+  "dateAdded": "2026-02-13",
+  "kev_notes": "Please adhere to the vendor's guidelines to assess exposure and mitigate risks. Check for signs of potential compromise on all internet accessible BeyondTrust products affected by this vulnerability. For more information please: see: https://www.beyondtrust.com/trust-center/security-advisories/bt26-02 ; https://nvd.nist.gov/vuln/detail/CVE-2026-1731"
+ },
+ {
+  "cve": "CVE-2023-32049",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2023-07-11",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2023-32049; https://nvd.nist.gov/vuln/detail/CVE-2023-32049"
+ },
+ {
+  "cve": "CVE-2025-6543",
+  "stratum": "kev",
+  "kev_vendor": "Citrix",
+  "kev_product": "NetScaler ADC and Gateway",
+  "dateAdded": "2025-06-30",
+  "kev_notes": "https://support.citrix.com/support-home/kbsearch/article?articleNumber=CTX694788 ; https://www.netscaler.com/blog/news/netscaler-critical-security-updates-for-cve-2025-6543-and-cve-2025-5777/ ;   https://nvd.nist.gov/vuln/detail/CVE-2025-6543"
+ },
+ {
+  "cve": "CVE-2024-29988",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "SmartScreen Prompt",
+  "dateAdded": "2024-04-30",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-29988; https://nvd.nist.gov/vuln/detail/CVE-2024-29988"
+ },
+ {
+  "cve": "CVE-2026-66384",
+  "stratum": "kev",
+  "kev_vendor": "JFrog",
+  "kev_product": "Artifactory",
+  "dateAdded": "2026-08-27",
+  "kev_notes": "https://docs.jfrog.com/releases/docs/jfrog-security-advisories ; https://docs.jfrog.com/releases/docs/artifactory-self-managed-releases ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-66384"
+ },
+ {
+  "cve": "CVE-2026-1340",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Endpoint Manager Mobile (EPMM)",
+  "dateAdded": "2026-04-08",
+  "kev_notes": "Please adhere to Ivanti's guidelines to assess exposure and mitigate risks. Check for signs of potential compromise on all internet accessible Ivanti products affected by this vulnerability. Apply any final mitigations provided by the vendor as soon as possible. For more information please see: https://hub.ivanti.com/s/article/Security-Advisory-Ivanti-Endpoint-Manager-Mobile-EPMM-CVE-2026-1281-CVE-2026-1340?language=en_US ; https://support.mobileiron.com/mi/vsp/AB1786671/ivanti-security-update-1761642-1.1.0S-5.noarch.rpm ; https://support.mobileiron.com/mi/vsp/AB1786671/ivanti-security-update-1761642-1.1.0L-5.noarch.rpm ; https://nvd.nist.gov/vuln/detail/CVE-2026-1340"
+ },
+ {
+  "cve": "CVE-2025-24984",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-03-11",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2025-24984 ; https://nvd.nist.gov/vuln/detail/CVE-2025-24984"
+ },
+ {
+  "cve": "CVE-2024-21351",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-02-13",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2024-21351; https://nvd.nist.gov/vuln/detail/CVE-2024-21351"
+ },
+ {
+  "cve": "CVE-2026-48710",
+  "stratum": "kev",
+  "kev_vendor": "Kludex",
+  "kev_product": "Starlette",
+  "dateAdded": "2026-09-02",
+  "kev_notes": "This vulnerability affects an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://github.com/Kludex/starlette/security/advisories/GHSA-86qp-5c8j-p5mr ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-48710"
+ },
+ {
+  "cve": "CVE-2026-63077",
+  "stratum": "kev",
+  "kev_vendor": "JetBrains",
+  "kev_product": "TeamCity",
+  "dateAdded": "2026-08-05",
+  "kev_notes": "https://blog.jetbrains.com/teamcity/2026/07/cve-2026-63077/; https://www.jetbrains.com/privacy-security/issues-fixed/ ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-63077"
+ },
+ {
+  "cve": "CVE-2025-53521",
+  "stratum": "kev",
+  "kev_vendor": "F5",
+  "kev_product": "BIG-IP",
+  "dateAdded": "2026-03-27",
+  "kev_notes": "Please adhere to F5\u2019s guidelines to assess exposure and mitigate risks. Check for signs of potential compromise on all internet accessible F5 products affected by this vulnerability. For more information please see: https://my.f5.com/manage/s/article/K000156741 ; https://my.f5.com/manage/s/article/K000160486 ; https://my.f5.com/manage/s/article/K11438344 ; https://nvd.nist.gov/vuln/detail/CVE-2025-53521"
+ },
+ {
+  "cve": "CVE-2024-4761",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium V8",
+  "dateAdded": "2024-05-16",
+  "kev_notes": "https://chromereleases.googleblog.com/2024/05/stable-channel-update-for-desktop_13.html; https://nvd.nist.gov/vuln/detail/CVE-2024-4761"
+ },
+ {
+  "cve": "CVE-2026-33824",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Internet Key Exchange (IKE) Service Extensions",
+  "dateAdded": "2026-08-18",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2026-33824 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-33824"
+ },
+ {
+  "cve": "CVE-2024-51378",
+  "stratum": "kev",
+  "kev_vendor": "CyberPersons",
+  "kev_product": "CyberPanel",
+  "dateAdded": "2024-12-04",
+  "kev_notes": "https://cyberpanel.net/KnowledgeBase/home/change-logs/ ; https://nvd.nist.gov/vuln/detail/CVE-2024-51378"
+ },
+ {
+  "cve": "CVE-2025-5086",
+  "stratum": "kev",
+  "kev_vendor": "Dassault Syst\u00e8mes",
+  "kev_product": "DELMIA Apriso",
+  "dateAdded": "2025-09-11",
+  "kev_notes": "https://www.3ds.com/trust-center/security/security-advisories/cve-2025-5086 ; https://nvd.nist.gov/vuln/detail/CVE-2025-5086"
+ },
+ {
+  "cve": "CVE-2025-14174",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium",
+  "dateAdded": "2025-12-12",
+  "kev_notes": "https://chromereleases.googleblog.com/2025/12/stable-channel-update-for-desktop_10.html ; https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security ; https://nvd.nist.gov/vuln/detail/CVE-2025-14174"
+ },
+ {
+  "cve": "CVE-2026-56290",
+  "stratum": "kev",
+  "kev_vendor": "Joomlack",
+  "kev_product": "Page Builder",
+  "dateAdded": "2026-07-07",
+  "kev_notes": "https://www.joomlack.fr/en/joomla-extensions/page-builder-ck ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-56290"
+ },
+ {
+  "cve": "CVE-2026-84869",
+  "stratum": "kev",
+  "kev_vendor": "ConnectWise",
+  "kev_product": "ScreenConnect",
+  "dateAdded": "2026-09-11",
+  "kev_notes": "https://www.connectwise.com/company/trust/security-bulletins/2026-09-08-screenconnect-bulletin ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-84869"
+ },
+ {
+  "cve": "CVE-2024-8956",
+  "stratum": "kev",
+  "kev_vendor": "PTZOptics",
+  "kev_product": "PT30X-SDI/NDI Cameras",
+  "dateAdded": "2024-11-04",
+  "kev_notes": "https://ptzoptics.com/firmware-changelog/ ; https://nvd.nist.gov/vuln/detail/CVE-2024-8956"
+ },
+ {
+  "cve": "CVE-2025-24016",
+  "stratum": "kev",
+  "kev_vendor": "Wazuh",
+  "kev_product": "Wazuh Server",
+  "dateAdded": "2025-06-10",
+  "kev_notes": "https://wazuh.com/blog/addressing-the-cve-2025-24016-vulnerability/ ; https://github.com/wazuh/wazuh/security/advisories/GHSA-hcrc-79hj-m3qh ; https://nvd.nist.gov/vuln/detail/CVE-2025-24016"
+ },
+ {
+  "cve": "CVE-2025-24989",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Power Pages",
+  "dateAdded": "2025-02-21",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/advisory/CVE-2025-24989 ; https://nvd.nist.gov/vuln/detail/CVE-2025-24989"
+ },
+ {
+  "cve": "CVE-2024-38193",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-08-13",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-38193; https://nvd.nist.gov/vuln/detail/CVE-2024-38193"
+ },
+ {
+  "cve": "CVE-2024-4610",
+  "stratum": "kev",
+  "kev_vendor": "Arm",
+  "kev_product": "Mali GPU Kernel Driver",
+  "dateAdded": "2024-06-12",
+  "kev_notes": "https://developer.arm.com/Arm%20Security%20Center/Mali%20GPU%20Driver%20Vulnerabilities; https://nvd.nist.gov/vuln/detail/CVE-2024-4610"
+ },
+ {
+  "cve": "CVE-2025-14611",
+  "stratum": "kev",
+  "kev_vendor": "Gladinet",
+  "kev_product": "CentreStack and Triofox",
+  "dateAdded": "2025-12-15",
+  "kev_notes": "https://www.centrestack.com/p/gce_latest_release.html ; https://access.triofox.com/releases_history/; https://support.centrestack.com/hc/en-us/articles/360007159054-Hardening-the-CentreStack-Cluster#h_01JQRV57T37HJFQZKBZH9NBXQP ; https://nvd.nist.gov/vuln/detail/CVE-2025-14611"
+ },
+ {
+  "cve": "CVE-2026-104286",
+  "stratum": "kev",
+  "kev_vendor": "Fortinet",
+  "kev_product": "FortiMail",
+  "dateAdded": "2026-10-01",
+  "kev_notes": "https://fortiguard.fortinet.com/psirt/FG-IR-26-175 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-104286"
+ },
+ {
+  "cve": "CVE-2026-146857",
+  "stratum": "kev",
+  "kev_vendor": "Mitel",
+  "kev_product": "MiCollab",
+  "dateAdded": "2026-12-18",
+  "kev_notes": "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0015 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-146857"
+ },
+ {
+  "cve": "CVE-2024-50623",
+  "stratum": "kev",
+  "kev_vendor": "Cleo",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2024-12-13",
+  "kev_notes": "https://support.cleo.com/hc/en-us/articles/28408134019735-Cleo-Product-Security-Update ; https://nvd.nist.gov/vuln/detail/CVE-2024-50623"
+ },
+ {
+  "cve": "CVE-2026-45247",
+  "stratum": "kev",
+  "kev_vendor": "Mirasvit",
+  "kev_product": "Mirasvit Full Page Cache Warmer",
+  "dateAdded": "2026-06-03",
+  "kev_notes": "https://mirasvit.com/package/changelog/?package=mirasvit/module-cache-warmer ; https://nvd.nist.gov/vuln/detail/CVE-2026-45247"
+ },
+ {
+  "cve": "CVE-2025-6558",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium",
+  "dateAdded": "2025-07-22",
+  "kev_notes": "https://chromereleases.googleblog.com/2025/07/stable-channel-update-for-desktop_15.html ; https://nvd.nist.gov/vuln/detail/CVE-2025-6558"
+ },
+ {
+  "cve": "CVE-2022-38028",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-04-23",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2022-38028;  https://nvd.nist.gov/vuln/detail/CVE-2022-38028"
+ },
+ {
+  "cve": "CVE-2022-23748",
+  "stratum": "kev",
+  "kev_vendor": "Audinate",
+  "kev_product": "Dante Discovery",
+  "dateAdded": "2025-02-06",
+  "kev_notes": "https://www.getdante.com/support/faq/audinate-response-to-dante-discovery-mdnsresponder-exe-security-issue-cve-2022-23748/ ; https://nvd.nist.gov/vuln/detail/CVE-2022-23748"
+ },
+ {
+  "cve": "CVE-2020-25078",
+  "stratum": "kev",
+  "kev_vendor": "D-Link",
+  "kev_product": "DCS-2530L and DCS-2670L Devices",
+  "dateAdded": "2025-08-05",
+  "kev_notes": "https://support.dlink.com/productinfo.aspx?m=DCS-2530L ; https://supportannouncement.us.dlink.com/announcement/publication.aspx?name=SAP10180 ; https://nvd.nist.gov/vuln/detail/CVE-2020-25078"
+ },
+ {
+  "cve": "CVE-2024-21762",
+  "stratum": "kev",
+  "kev_vendor": "Fortinet",
+  "kev_product": "FortiOS",
+  "dateAdded": "2024-02-09",
+  "kev_notes": "https://fortiguard.fortinet.com/psirt/FG-IR-24-015 ;   https://nvd.nist.gov/vuln/detail/CVE-2024-21762"
+ },
+ {
+  "cve": "CVE-2023-21839",
+  "stratum": "kev",
+  "kev_vendor": "Oracle",
+  "kev_product": "WebLogic Server",
+  "dateAdded": "2023-05-01",
+  "kev_notes": "https://www.oracle.com/security-alerts/cpujan2023.html;  https://nvd.nist.gov/vuln/detail/CVE-2023-21839"
+ },
+ {
+  "cve": "CVE-2025-43510",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-03-20",
+  "kev_notes": "https://support.apple.com/en-us/125632 ; https://support.apple.com/en-us/125633 ; https://support.apple.com/en-us/125634 ; https://support.apple.com/en-us/125635 ; https://support.apple.com/en-us/125636 ; https://support.apple.com/en-us/125637 ; https://support.apple.com/en-us/125638 ; https://support.apple.com/en-us/125639 ; https://nvd.nist.gov/vuln/detail/CVE-2025-43510"
+ },
+ {
+  "cve": "CVE-2025-58034",
+  "stratum": "kev",
+  "kev_vendor": "Fortinet",
+  "kev_product": "FortiWeb",
+  "dateAdded": "2025-11-18",
+  "kev_notes": "https://fortiguard.fortinet.com/psirt/FG-IR-25-513 ; https://nvd.nist.gov/vuln/detail/CVE-2025-58034"
+ },
+ {
+  "cve": "CVE-2026-48558",
+  "stratum": "kev",
+  "kev_vendor": "SimpleHelp",
+  "kev_product": "SimpleHelp",
+  "dateAdded": "2026-06-29",
+  "kev_notes": "https://simple-help.com/security/simplehelp-security-update-2026-05 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-48558"
+ },
+ {
+  "cve": "CVE-2020-15415",
+  "stratum": "kev",
+  "kev_vendor": "DrayTek",
+  "kev_product": "Multiple Vigor Routers",
+  "dateAdded": "2024-09-30",
+  "kev_notes": "https://www.draytek.com/about/security-advisory/vigor3900-/-vigor2960-/-vigor300b-remote-code-injection/execution-vulnerability-(cve-2020-14472) ; https://nvd.nist.gov/vuln/detail/CVE-2020-15415"
+ },
+ {
+  "cve": "CVE-2021-25371",
+  "stratum": "kev",
+  "kev_vendor": "Samsung",
+  "kev_product": "Mobile Devices",
+  "dateAdded": "2023-06-29",
+  "kev_notes": "https://security.samsungmobile.com/securityUpdate.smsb?year=2021&month=3; https://nvd.nist.gov/vuln/detail/CVE-2021-25371"
+ },
+ {
+  "cve": "CVE-2025-66644",
+  "stratum": "kev",
+  "kev_vendor": "Array Networks",
+  "kev_product": "ArrayOS AG",
+  "dateAdded": "2025-12-08",
+  "kev_notes": "https://support.arraynetworks.net/prx/001/http/supportportal.arraynetworks.net/ag.html ; https://www.jpcert.or.jp/at/2025/at250024.html ; https://nvd.nist.gov/vuln/detail/CVE-2025-66644"
+ },
+ {
+  "cve": "CVE-2023-52163",
+  "stratum": "kev",
+  "kev_vendor": "Digiever",
+  "kev_product": "DS-2105 Pro",
+  "dateAdded": "2025-12-22",
+  "kev_notes": "https://www.digiever.com/tw/support/faq-content.php?FAQ=217 ; https://nvd.nist.gov/vuln/detail/CVE-2023-52163"
+ },
+ {
+  "cve": "CVE-2022-0342",
+  "stratum": "kev",
+  "kev_vendor": "Zyxel",
+  "kev_product": "Multiple Firewalls",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://www.zyxel.com/support/Zyxel-security-advisory-for-authentication-bypass-vulnerability-of-firewalls.shtml ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2022-0342"
+ },
+ {
+  "cve": "CVE-2023-25717",
+  "stratum": "kev",
+  "kev_vendor": "Ruckus Wireless",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2023-05-12",
+  "kev_notes": "https://support.ruckuswireless.com/security_bulletins/315;  https://nvd.nist.gov/vuln/detail/CVE-2023-25717"
+ },
+ {
+  "cve": "CVE-2025-67038",
+  "stratum": "kev",
+  "kev_vendor": "Lantronix",
+  "kev_product": "EDS5000",
+  "dateAdded": "2026-06-23",
+  "kev_notes": "https://ltrxdev.atlassian.net/wiki/spaces/LTRXTS/pages/2538438657/Latest+Firmware+for+the+EDS5000+series+EDS5008+EDS5016+EDS5032 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2025-67038"
+ },
+ {
+  "cve": "CVE-2026-85046",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium V8",
+  "dateAdded": "2026-09-04",
+  "kev_notes": "https://chromereleases.googleblog.com/2026/09/stable-channel-update-for-desktop_01882797386.html ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-85046"
+ },
+ {
+  "cve": "CVE-2025-48700",
+  "stratum": "kev",
+  "kev_vendor": "Synacor",
+  "kev_product": "Zimbra Collaboration Suite (ZCS)",
+  "dateAdded": "2026-04-20",
+  "kev_notes": "https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories ; https://nvd.nist.gov/vuln/detail/CVE-2025-48700"
+ },
+ {
+  "cve": "CVE-2024-3400",
+  "stratum": "kev",
+  "kev_vendor": "Palo Alto Networks",
+  "kev_product": "PAN-OS",
+  "dateAdded": "2024-04-12",
+  "kev_notes": "https://security.paloaltonetworks.com/CVE-2024-3400 ;   https://nvd.nist.gov/vuln/detail/CVE-2024-3400"
+ },
+ {
+  "cve": "CVE-2023-22952",
+  "stratum": "kev",
+  "kev_vendor": "SugarCRM",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2023-02-02",
+  "kev_notes": "https://support.sugarcrm.com/Resources/Security/sugarcrm-sa-2023-001/;  https://nvd.nist.gov/vuln/detail/CVE-2023-22952"
+ },
+ {
+  "cve": "CVE-2021-27878",
+  "stratum": "kev",
+  "kev_vendor": "Veritas",
+  "kev_product": "Backup Exec Agent",
+  "dateAdded": "2023-04-07",
+  "kev_notes": "https://www.veritas.com/support/en_US/security/VTS21-001; https://nvd.nist.gov/vuln/detail/CVE-2021-27878"
+ },
+ {
+  "cve": "CVE-2024-53704",
+  "stratum": "kev",
+  "kev_vendor": "SonicWall",
+  "kev_product": "SonicOS",
+  "dateAdded": "2025-02-18",
+  "kev_notes": "https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2025-0003 ; https://nvd.nist.gov/vuln/detail/CVE-2024-53704"
+ },
+ {
+  "cve": "CVE-2024-49138",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-12-10",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2024-49138 ; https://nvd.nist.gov/vuln/detail/CVE-2024-49138"
+ },
+ {
+  "cve": "CVE-2017-12637",
+  "stratum": "kev",
+  "kev_vendor": "SAP",
+  "kev_product": "NetWeaver",
+  "dateAdded": "2025-03-19",
+  "kev_notes": "SAP users must have an account to log in and access the patch: https://me.sap.com/notes/3476549 ; https://nvd.nist.gov/vuln/detail/CVE-2017-12637"
+ },
+ {
+  "cve": "CVE-2026-87491",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium V8",
+  "dateAdded": "2026-09-09",
+  "kev_notes": "https://chromereleases.googleblog.com/2026/09/stable-channel-update-for-desktop_0808145027.html ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-87491"
+ },
+ {
+  "cve": "CVE-2024-25608",
+  "stratum": "kev",
+  "kev_vendor": "Liferay",
+  "kev_product": "Portal and DXP",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://liferay.dev/portal/security/known-vulnerabilities/-/asset_publisher/jekt/content/cve-2024-25608 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2024-25608"
+ },
+ {
+  "cve": "CVE-2022-43939",
+  "stratum": "kev",
+  "kev_vendor": "Hitachi Vantara",
+  "kev_product": "Pentaho Business Analytics (BA) Server",
+  "dateAdded": "2025-03-03",
+  "kev_notes": "https://support.pentaho.com/hc/en-us/articles/14455394120333--Resolved-Pentaho-BA-Server-Use-of-Non-Canonical-URL-Paths-for-Authorization-Decisions-Versions-before-9-4-0-1-and-9-3-0-2-including-8-3-x-Impacted-CVE-2022-43939- ; https://nvd.nist.gov/vuln/detail/CVE-2022-43939"
+ },
+ {
+  "cve": "CVE-2024-3272",
+  "stratum": "kev",
+  "kev_vendor": "D-Link",
+  "kev_product": "Multiple NAS Devices",
+  "dateAdded": "2024-04-11",
+  "kev_notes": "https://supportannouncement.us.dlink.com/security/publication.aspx?name=SAP10383; https://nvd.nist.gov/vuln/detail/CVE-2024-3272"
+ },
+ {
+  "cve": "CVE-2026-76418",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "Secure Firewall ASA Software and Cisco Secure FTD Software",
+  "dateAdded": "2026-10-29",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-tunnel-dos-s6mgkb75 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-76418"
+ },
+ {
+  "cve": "CVE-2024-11120",
+  "stratum": "kev",
+  "kev_vendor": "GeoVision",
+  "kev_product": "Multiple Devices",
+  "dateAdded": "2025-05-07",
+  "kev_notes": "https://dlcdn.geovision.com.tw/TechNotice/CyberSecurity/Security_Advisory_IP_Device_2024-11.pdf ; https://nvd.nist.gov/vuln/detail/CVE-2024-11120"
+ },
+ {
+  "cve": "CVE-2020-29574",
+  "stratum": "kev",
+  "kev_vendor": "Sophos",
+  "kev_product": "CyberoamOS",
+  "dateAdded": "2025-02-06",
+  "kev_notes": "https://support.sophos.com/support/s/article/KBA-000007526 ; https://nvd.nist.gov/vuln/detail/CVE-2020-29574"
+ },
+ {
+  "cve": "CVE-2026-34197",
+  "stratum": "kev",
+  "kev_vendor": "Apache",
+  "kev_product": "ActiveMQ",
+  "dateAdded": "2026-04-16",
+  "kev_notes": "https://activemq.apache.org/security-advisories.data/CVE-2026-34197-announcement.txt ; https://nvd.nist.gov/vuln/detail/CVE-2026-34197"
+ },
+ {
+  "cve": "CVE-2020-9715",
+  "stratum": "kev",
+  "kev_vendor": "Adobe",
+  "kev_product": "Acrobat",
+  "dateAdded": "2026-04-13",
+  "kev_notes": "https://helpx.adobe.com/security/products/acrobat/apsb20-48.html ; https://nvd.nist.gov/vuln/detail/CVE-2020-9715"
+ },
+ {
+  "cve": "CVE-2024-5910",
+  "stratum": "kev",
+  "kev_vendor": "Palo Alto Networks",
+  "kev_product": "Expedition",
+  "dateAdded": "2024-11-07",
+  "kev_notes": "https://security.paloaltonetworks.com/CVE-2024-5910 ; https://nvd.nist.gov/vuln/detail/CVE-2024-5910"
+ },
+ {
+  "cve": "CVE-2023-28205",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2023-04-10",
+  "kev_notes": "https://support.apple.com/en-us/HT213720,https://support.apple.com/en-us/HT213721,https://support.apple.com/en-us/HT213722,https://support.apple.com/en-us/HT213723;  https://nvd.nist.gov/vuln/detail/CVE-2023-28205"
+ },
+ {
+  "cve": "CVE-2013-3918",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-10-06",
+  "kev_notes": "https://docs.microsoft.com/en-us/security-updates/securitybulletins/2013/ms13-090 ; https://nvd.nist.gov/vuln/detail/CVE-2013-3918"
+ },
+ {
+  "cve": "CVE-2024-32113",
+  "stratum": "kev",
+  "kev_vendor": "Apache",
+  "kev_product": "OFBiz",
+  "dateAdded": "2024-08-07",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status. For more information, please see: https://lists.apache.org/thread/w6s60okgkxp2th1sr8vx0ndmgk68fqrd; https://nvd.nist.gov/vuln/detail/CVE-2024-32113"
+ },
+ {
+  "cve": "CVE-2023-38205",
+  "stratum": "kev",
+  "kev_vendor": "Adobe",
+  "kev_product": "ColdFusion",
+  "dateAdded": "2023-07-20",
+  "kev_notes": "https://helpx.adobe.com/security/products/coldfusion/apsb23-47.html ;  https://nvd.nist.gov/vuln/detail/CVE-2023-38205"
+ },
+ {
+  "cve": "CVE-2013-3893",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Internet Explorer",
+  "dateAdded": "2025-08-12",
+  "kev_notes": "https://learn.microsoft.com/en-us/security-updates/securitybulletins/2013/ms13-080 ; https://nvd.nist.gov/vuln/detail/CVE-2013-3893"
+ },
+ {
+  "cve": "CVE-2019-11001",
+  "stratum": "kev",
+  "kev_vendor": "Reolink",
+  "kev_product": "Multiple IP Cameras",
+  "dateAdded": "2024-12-18",
+  "kev_notes": "https://reolink.com/product-eol/ ; https://reolink.com/download-center/ ; https://nvd.nist.gov/vuln/detail/CVE-2019-11001"
+ },
+ {
+  "cve": "CVE-2024-11667",
+  "stratum": "kev",
+  "kev_vendor": "Zyxel",
+  "kev_product": "Multiple Firewalls",
+  "dateAdded": "2024-12-03",
+  "kev_notes": "https://www.zyxel.com/global/en/support/security-advisories/zyxel-security-advisory-protecting-against-recent-firewall-threats-11-21-2024 ; https://nvd.nist.gov/vuln/detail/CVE-2024-11667"
+ },
+ {
+  "cve": "CVE-2026-61500",
+  "stratum": "kev",
+  "kev_vendor": "Rejetto",
+  "kev_product": "HTTP File Server (HFS)",
+  "dateAdded": "2026-11-30",
+  "kev_notes": "This vulnerability affects an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://github.com/rejetto/hfs/releases/tag/v3.2.1 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-61500"
+ },
+ {
+  "cve": "CVE-2023-23376",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2023-02-14",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2023-23376;  https://nvd.nist.gov/vuln/detail/CVE-2023-23376"
+ },
+ {
+  "cve": "CVE-2025-24813",
+  "stratum": "kev",
+  "kev_vendor": "Apache",
+  "kev_product": "Tomcat",
+  "dateAdded": "2025-04-01",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status. For more information, please see: https://lists.apache.org/thread/j5fkjv2k477os90nczf2v9l61fb0kkgq ; https://nvd.nist.gov/vuln/detail/CVE-2025-24813"
+ },
+ {
+  "cve": "CVE-2024-44309",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2024-11-21",
+  "kev_notes": "https://support.apple.com/en-us/121752, https://support.apple.com/en-us/121753, https://support.apple.com/en-us/121754, https://support.apple.com/en-us/121755, https://support.apple.com/en-us/121756 ; https://nvd.nist.gov/vuln/detail/CVE-2024-44309"
+ },
+ {
+  "cve": "CVE-2025-8875",
+  "stratum": "kev",
+  "kev_vendor": "N-able",
+  "kev_product": "N-central",
+  "dateAdded": "2025-08-13",
+  "kev_notes": "https://status.n-able.com/2025/08/13/announcing-the-ga-of-n-central-2025-3-1/ ; https://nvd.nist.gov/vuln/detail/CVE-2025-8875"
+ },
+ {
+  "cve": "CVE-2024-10441",
+  "stratum": "kev",
+  "kev_vendor": "Synology",
+  "kev_product": "DiskStation Manager (DSM)",
+  "dateAdded": "2026-11-18",
+  "kev_notes": "https://www.synology.com/zh-tw/security/advisory/Synology_SA_24_20 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2024-10441"
+ },
+ {
+  "cve": "CVE-2024-12686",
+  "stratum": "kev",
+  "kev_vendor": "BeyondTrust",
+  "kev_product": "Privileged Remote Access (PRA) and Remote Support (RS)",
+  "dateAdded": "2025-01-13",
+  "kev_notes": "https://www.beyondtrust.com/trust-center/security-advisories/bt24-11 ; https://nvd.nist.gov/vuln/detail/CVE-2024-12686"
+ },
+ {
+  "cve": "CVE-2021-20035",
+  "stratum": "kev",
+  "kev_vendor": "SonicWall",
+  "kev_product": "SMA100 Appliances",
+  "dateAdded": "2025-04-16",
+  "kev_notes": "https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2021-0022 ; https://nvd.nist.gov/vuln/detail/CVE-2021-20035"
+ },
+ {
+  "cve": "CVE-2023-36844",
+  "stratum": "kev",
+  "kev_vendor": "Juniper",
+  "kev_product": "Junos OS",
+  "dateAdded": "2023-11-13",
+  "kev_notes": "https://supportportal.juniper.net/s/article/2023-08-Out-of-Cycle-Security-Bulletin-Junos-OS-SRX-Series-and-EX-Series-Multiple-vulnerabilities-in-J-Web-can-be-combined-to-allow-a-preAuth-Remote-Code-Execution?language=en_US ;  https://nvd.nist.gov/vuln/detail/CVE-2023-36844"
+ },
+ {
+  "cve": "CVE-2026-86934",
+  "stratum": "kev",
+  "kev_vendor": "Claris",
+  "kev_product": "FileMaker Server",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://support.claris.com/s/answerview?anum=000049217&language=en_US ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-86934"
+ },
+ {
+  "cve": "CVE-2023-4911",
+  "stratum": "kev",
+  "kev_vendor": "GNU",
+  "kev_product": "GNU C Library",
+  "dateAdded": "2023-11-21",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status. For more information, please see: https://sourceware.org/git/?p=glibc.git;a=commitdiff;h=1056e5b4c3f2d90ed2b4a55f96add28da2f4c8fa, https://access.redhat.com/security/cve/cve-2023-4911, https://www.debian.org/security/2023/dsa-5514 ; https://nvd.nist.gov/vuln/detail/CVE-2023-4911"
+ },
+ {
+  "cve": "CVE-2026-81578",
+  "stratum": "kev",
+  "kev_vendor": "PaperCut",
+  "kev_product": "NG/MF",
+  "dateAdded": "2026-08-31",
+  "kev_notes": "https://www.papercut.com/kb/Main/security-bulletin-27-aug-2026-urgent-security-advisory/ ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-81578"
+ },
+ {
+  "cve": "CVE-2026-42271",
+  "stratum": "kev",
+  "kev_vendor": "BerriAI",
+  "kev_product": "LiteLLM",
+  "dateAdded": "2026-06-08",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status. For more information, please see: https://github.com/BerriAI/litellm/security/advisories/GHSA-v4p8-mg3p-g94g ; https://github.com/BerriAI/litellm/releases/tag/v1.83.7-stable ; https://nvd.nist.gov/vuln/detail/CVE-2026-42271"
+ },
+ {
+  "cve": "CVE-2026-49869",
+  "stratum": "kev",
+  "kev_vendor": "Kestra",
+  "kev_product": "Kestra OSS",
+  "dateAdded": "2026-09-02",
+  "kev_notes": "This vulnerability affects an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://github.com/kestra-io/kestra/security/advisories/GHSA-5vc5-wxxq-3fjx ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-49869"
+ },
+ {
+  "cve": "CVE-2026-115731",
+  "stratum": "kev",
+  "kev_vendor": "Perforce",
+  "kev_product": "Puppet Enterprise",
+  "dateAdded": "2026-11-17",
+  "kev_notes": "https://portal.perforce.com/s/cve/a91Qi000003IaHpIAK/report-deserialization-code-execution ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-115731"
+ },
+ {
+  "cve": "CVE-2024-9474",
+  "stratum": "kev",
+  "kev_vendor": "Palo Alto Networks",
+  "kev_product": "PAN-OS",
+  "dateAdded": "2024-11-18",
+  "kev_notes": "https://security.paloaltonetworks.com/CVE-2024-9474 ; https://nvd.nist.gov/vuln/detail/CVE-2024-9474"
+ },
+ {
+  "cve": "CVE-2026-105519",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2026-12-10",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519 ; https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519 ;  BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-105519"
+ },
+ {
+  "cve": "CVE-2025-46337",
+  "stratum": "kev",
+  "kev_vendor": "ADOdb",
+  "kev_product": "ADOdb",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://github.com/ADOdb/ADOdb/security/advisories/GHSA-8x27-jwjr-8545 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2025-46337"
+ },
+ {
+  "cve": "CVE-2024-43468",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Configuration Manager",
+  "dateAdded": "2026-02-12",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-43468 ; https://nvd.nist.gov/vuln/detail/CVE-2024-43468"
+ },
+ {
+  "cve": "CVE-2024-21412",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-02-13",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2024-21412; https://nvd.nist.gov/vuln/detail/CVE-2024-21412"
+ },
+ {
+  "cve": "CVE-2025-25257",
+  "stratum": "kev",
+  "kev_vendor": "Fortinet",
+  "kev_product": "FortiWeb",
+  "dateAdded": "2025-07-18",
+  "kev_notes": "https://fortiguard.fortinet.com/psirt/FG-IR-25-151 ; https://nvd.nist.gov/vuln/detail/CVE-2025-25257"
+ },
+ {
+  "cve": "CVE-2024-9465",
+  "stratum": "kev",
+  "kev_vendor": "Palo Alto Networks",
+  "kev_product": "Expedition",
+  "dateAdded": "2024-11-14",
+  "kev_notes": "https://security.paloaltonetworks.com/PAN-SA-2024-0010 ; https://nvd.nist.gov/vuln/detail/CVE-2024-9465"
+ },
+ {
+  "cve": "CVE-2022-22706",
+  "stratum": "kev",
+  "kev_vendor": "Arm",
+  "kev_product": "Mali Graphics Processing Unit (GPU)",
+  "dateAdded": "2023-03-30",
+  "kev_notes": "https://developer.arm.com/Arm%20Security%20Center/Mali%20GPU%20Driver%20Vulnerabilities;  https://nvd.nist.gov/vuln/detail/CVE-2022-22706"
+ },
+ {
+  "cve": "CVE-2026-155117",
+  "stratum": "kev",
+  "kev_vendor": "Mitel",
+  "kev_product": "MiCollab",
+  "dateAdded": "2026-12-18",
+  "kev_notes": "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0015 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-155117"
+ },
+ {
+  "cve": "CVE-2023-46805",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Connect Secure and Policy Secure",
+  "dateAdded": "2024-01-10",
+  "kev_notes": "Please apply mitigations per vendor instructions. For more information, please see: https://forums.ivanti.com/s/article/KB-CVE-2023-46805-Authentication-Bypass-CVE-2024-21887-Command-Injection-for-Ivanti-Connect-Secure-and-Ivanti-Policy-Secure-Gateways?language=en_US ;  https://nvd.nist.gov/vuln/detail/CVE-2023-46805"
+ },
+ {
+  "cve": "CVE-2025-32706",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-05-13",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2025-32706 ; https://nvd.nist.gov/vuln/detail/CVE-2025-32706"
+ },
+ {
+  "cve": "CVE-2026-21962",
+  "stratum": "kev",
+  "kev_vendor": "Oracle",
+  "kev_product": "HTTP Server and Oracle Weblogic Server Proxy Plug-in",
+  "dateAdded": "2026-08-24",
+  "kev_notes": "https://www.oracle.com/security-alerts/cpujan2026.html ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-21962"
+ },
+ {
+  "cve": "CVE-2026-21385",
+  "stratum": "kev",
+  "kev_vendor": "Qualcomm",
+  "kev_product": "Multiple Chipsets",
+  "dateAdded": "2026-03-03",
+  "kev_notes": "Please check with specific vendors (OEMs,) for information on patching status. For more information, please see: https://source.android.com/docs/security/bulletin/2026/2026-03-01 ; https://nvd.nist.gov/vuln/detail/CVE-2026-21385"
+ },
+ {
+  "cve": "CVE-2024-41710",
+  "stratum": "kev",
+  "kev_vendor": "Mitel",
+  "kev_product": "SIP Phones",
+  "dateAdded": "2025-02-12",
+  "kev_notes": "https://www.mitel.com/-/media/mitel/file/pdf/support/security-advisories/security-bulletin_24-0019-001-v2.pdf ; https://nvd.nist.gov/vuln/detail/CVE-2024-41710"
+ },
+ {
+  "cve": "CVE-2022-47986",
+  "stratum": "kev",
+  "kev_vendor": "IBM",
+  "kev_product": "Aspera Faspex",
+  "dateAdded": "2023-02-21",
+  "kev_notes": "https://exchange.xforce.ibmcloud.com/vulnerabilities/243512?_ga=2.189195179.1800390251.1676559338-700333034.1676325890;  https://nvd.nist.gov/vuln/detail/CVE-2022-47986"
+ },
+ {
+  "cve": "CVE-2026-120017",
+  "stratum": "kev",
+  "kev_vendor": "SAP",
+  "kev_product": "NetWeaver AS ABAP and ABAP Platform",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://me.sap.com/notes/3849308 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-120017"
+ },
+ {
+  "cve": "CVE-2025-48928",
+  "stratum": "kev",
+  "kev_vendor": "TeleMessage",
+  "kev_product": "TM SGNL",
+  "dateAdded": "2025-07-01",
+  "kev_notes": "It is recommended that mitigations be applied per vendor instructions if available. If these instructions cannot be located or if mitigations are unavailable, discontinue use of the product. ; https://nvd.nist.gov/vuln/detail/CVE-2025-48928"
+ },
+ {
+  "cve": "CVE-2026-83548",
+  "stratum": "kev",
+  "kev_vendor": "SonicWall",
+  "kev_product": "SMA1000 Appliances",
+  "dateAdded": "2026-09-02",
+  "kev_notes": "https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2026-0016 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-83548"
+ },
+ {
+  "cve": "CVE-2023-33010",
+  "stratum": "kev",
+  "kev_vendor": "Zyxel",
+  "kev_product": "Multiple Firewalls",
+  "dateAdded": "2023-06-05",
+  "kev_notes": "https://www.zyxel.com/global/en/support/security-advisories/zyxel-security-advisory-for-multiple-buffer-overflow-vulnerabilities-of-firewalls;  https://nvd.nist.gov/vuln/detail/CVE-2023-33010"
+ },
+ {
+  "cve": "CVE-2025-30066",
+  "stratum": "kev",
+  "kev_vendor": "tj-actions",
+  "kev_product": "changed-files GitHub Action",
+  "dateAdded": "2025-03-18",
+  "kev_notes": "This vulnerability affects a common open-source project, third-party library, or a protocol used by different products. For more information, please see: CISA Mitigation Instructions: https://www.cisa.gov/news-events/alerts/2025/03/18/supply-chain-compromise-third-party-tj-actionschanged-files-cve-2025-30066-and-reviewdogaction ; Additional References: https://github.com/tj-actions/changed-files/blob/45fb12d7a8bedb4da42342e52fe054c6c2c3fd73/README.md?plain=1#L20-L28 ; https://nvd.nist.gov/vuln/detail/CVE-2025-30066"
+ },
+ {
+  "cve": "CVE-2026-131530",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "Secure Email Gateway",
+  "dateAdded": "2026-12-09",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-esa-code-inj-8zUTerfW ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-131530"
+ },
+ {
+  "cve": "CVE-2024-23897",
+  "stratum": "kev",
+  "kev_vendor": "Jenkins",
+  "kev_product": "Jenkins Command Line Interface (CLI)",
+  "dateAdded": "2024-08-19",
+  "kev_notes": "https://www.jenkins.io/security/advisory/2024-01-24/#SECURITY-3314; https://nvd.nist.gov/vuln/detail/CVE-2024-23897"
+ },
+ {
+  "cve": "CVE-2026-22719",
+  "stratum": "kev",
+  "kev_vendor": "Broadcom",
+  "kev_product": "VMware Aria Operations",
+  "dateAdded": "2026-03-03",
+  "kev_notes": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/36947 ; https://knowledge.broadcom.com/external/article/430349 ; https://nvd.nist.gov/vuln/detail/CVE-2026-22719"
+ },
+ {
+  "cve": "CVE-2021-29256",
+  "stratum": "kev",
+  "kev_vendor": "Arm",
+  "kev_product": "Mali Graphics Processing Unit (GPU)",
+  "dateAdded": "2023-07-07",
+  "kev_notes": "https://developer.arm.com/Arm%20Security%20Center/Mali%20GPU%20Driver%20Vulnerabilities; https://nvd.nist.gov/vuln/detail/CVE-2021-29256"
+ },
+ {
+  "cve": "CVE-2019-20500",
+  "stratum": "kev",
+  "kev_vendor": "D-Link",
+  "kev_product": "DWL-2600AP Access Point",
+  "dateAdded": "2023-06-29",
+  "kev_notes": "https://supportannouncement.us.dlink.com/announcement/publication.aspx?name=SAP10113; https://nvd.nist.gov/vuln/detail/CVE-2019-20500"
+ },
+ {
+  "cve": "CVE-2023-3079",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium V8",
+  "dateAdded": "2023-06-07",
+  "kev_notes": "https://chromereleases.googleblog.com/2023/06/stable-channel-update-for-desktop.html; https://nvd.nist.gov/vuln/detail/CVE-2023-3079"
+ },
+ {
+  "cve": "CVE-2025-4428",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Endpoint Manager Mobile (EPMM)",
+  "dateAdded": "2025-05-19",
+  "kev_notes": "https://forums.ivanti.com/s/article/Security-Advisory-Ivanti-Endpoint-Manager-Mobile-EPMM ; https://nvd.nist.gov/vuln/detail/CVE-2025-4428"
+ },
+ {
+  "cve": "CVE-2023-36584",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2023-11-16",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2023-36584 ;  https://nvd.nist.gov/vuln/detail/CVE-2023-36584"
+ },
+ {
+  "cve": "CVE-2022-20775",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "SD-WAN",
+  "dateAdded": "2026-02-25",
+  "kev_notes": "CISA Mitigation Instructions: https://www.cisa.gov/news-events/directives/ed-26-03-mitigate-vulnerabilities-cisco-sd-wan-systems ; https://www.cisa.gov/news-events/directives/supplemental-direction-ed-26-03-hunt-and-hardening-guidance-cisco-sd-wan-systems ; https://www.cisco.com/c/en/us/support/docs/csa/cisco-sa-sd-wan-priv-E6e8tEdF.html ; https://nvd.nist.gov/vuln/detail/CVE-2022-20775"
+ },
+ {
+  "cve": "CVE-2022-32793",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://support.apple.com/en-us/HT213345 ; https://support.apple.com/en-us/HT213340 ; https://support.apple.com/en-us/HT213342 ; https://support.apple.com/en-us/HT213346 ; https://support.apple.com/kb/HT213446 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2022-32793"
+ },
+ {
+  "cve": "CVE-2020-13965",
+  "stratum": "kev",
+  "kev_vendor": "Roundcube",
+  "kev_product": "Webmail",
+  "dateAdded": "2024-06-26",
+  "kev_notes": "https://roundcube.net/news/2020/06/02/security-updates-1.4.5-and-1.3.12; https://nvd.nist.gov/vuln/detail/CVE-2020-13965"
+ },
+ {
+  "cve": "CVE-2023-47246",
+  "stratum": "kev",
+  "kev_vendor": "SysAid",
+  "kev_product": "SysAid Server",
+  "dateAdded": "2023-11-13",
+  "kev_notes": "https://www.sysaid.com/blog/service-desk/on-premise-software-security-vulnerability-notification; https://nvd.nist.gov/vuln/detail/CVE-2023-47246"
+ },
+ {
+  "cve": "CVE-2025-48543",
+  "stratum": "kev",
+  "kev_vendor": "Android",
+  "kev_product": "Runtime",
+  "dateAdded": "2025-09-04",
+  "kev_notes": "https://source.android.com/docs/security/bulletin/2025-09-01 ; https://nvd.nist.gov/vuln/detail/CVE-2025-48543"
+ },
+ {
+  "cve": "CVE-2025-4388",
+  "stratum": "kev",
+  "kev_vendor": "Liferay",
+  "kev_product": "Portal and DXP",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://liferay.dev/portal/security/known-vulnerabilities/-/asset_publisher/jekt/content/CVE-2025-4388 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2025-4388"
+ },
+ {
+  "cve": "CVE-2026-3055",
+  "stratum": "kev",
+  "kev_vendor": "Citrix",
+  "kev_product": "NetScaler",
+  "dateAdded": "2026-03-30",
+  "kev_notes": "https://support.citrix.com/support-home/kbsearch/article?articleNumber=CTX696300&articleURL=NetScaler_ADC_and_NetScaler_Gateway_Security_Bulletin_for_CVE_2026_3055_and_CVE_2026_4368 ; https://nvd.nist.gov/vuln/detail/CVE-2026-3055"
+ },
+ {
+  "cve": "CVE-2026-68820",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows Ancillary Function Driver for WinSock",
+  "dateAdded": "2026-08-11",
+  "kev_notes": "https://portal.msrc.microsoft.com/en-US/security-guidance/advisory/CVE-2026-68820 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-68820"
+ },
+ {
+  "cve": "CVE-2024-21410",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Exchange Server",
+  "dateAdded": "2024-02-15",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-21410; https://nvd.nist.gov/vuln/detail/CVE-2024-21410"
+ },
+ {
+  "cve": "CVE-2024-0769",
+  "stratum": "kev",
+  "kev_vendor": "D-Link",
+  "kev_product": "DIR-859 Router",
+  "dateAdded": "2025-06-25",
+  "kev_notes": "https://supportannouncement.us.dlink.com/announcement/publication.aspx?name=SAP10371 ; https://nvd.nist.gov/vuln/detail/CVE-2024-0769"
+ },
+ {
+  "cve": "CVE-2026-39987",
+  "stratum": "kev",
+  "kev_vendor": "Marimo",
+  "kev_product": "Marimo",
+  "dateAdded": "2026-04-23",
+  "kev_notes": "https://github.com/marimo-team/marimo/security/advisories/GHSA-2679-6mx9-h9xc ; https://nvd.nist.gov/vuln/detail/CVE-2026-39987"
+ },
+ {
+  "cve": "CVE-2025-68645",
+  "stratum": "kev",
+  "kev_vendor": "Synacor",
+  "kev_product": "Zimbra Collaboration Suite (ZCS)",
+  "dateAdded": "2026-01-22",
+  "kev_notes": "https://wiki.zimbra.com/wiki/Security_Center ; https://nvd.nist.gov/vuln/detail/CVE-2025-68645"
+ },
+ {
+  "cve": "CVE-2020-35730",
+  "stratum": "kev",
+  "kev_vendor": "Roundcube",
+  "kev_product": "Roundcube Webmail",
+  "dateAdded": "2023-06-22",
+  "kev_notes": "https://roundcube.net/news/2020/12/27/security-updates-1.4.10-1.3.16-and-1.2.13; https://nvd.nist.gov/vuln/detail/CVE-2020-35730"
+ },
+ {
+  "cve": "CVE-2024-20481",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "Adaptive Security Appliance (ASA) and Firepower Threat Defense (FTD)",
+  "dateAdded": "2024-10-24",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-bf-dos-vDZhLqrW ; https://nvd.nist.gov/vuln/detail/CVE-2024-20481"
+ },
+ {
+  "cve": "CVE-2025-61624",
+  "stratum": "kev",
+  "kev_vendor": "Fortinet",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-10-16",
+  "kev_notes": "https://fortiguard.fortinet.com/psirt/FG-IR-26-122 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2025-61624"
+ },
+ {
+  "cve": "CVE-2026-140097",
+  "stratum": "kev",
+  "kev_vendor": "Vite",
+  "kev_product": "Vite",
+  "dateAdded": "2026-12-11",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: ; https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-140097"
+ },
+ {
+  "cve": "CVE-2023-23752",
+  "stratum": "kev",
+  "kev_vendor": "Joomla!",
+  "kev_product": "Joomla!",
+  "dateAdded": "2024-01-08",
+  "kev_notes": "https://developer.joomla.org/security-centre/894-20230201-core-improper-access-check-in-webservice-endpoints.html;  https://nvd.nist.gov/vuln/detail/CVE-2023-23752"
+ },
+ {
+  "cve": "CVE-2025-54249",
+  "stratum": "kev",
+  "kev_vendor": "Adobe",
+  "kev_product": "Experience Manager",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://helpx.adobe.com/security/products/experience-manager/apsb25-90.html ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2025-54249"
+ },
+ {
+  "cve": "CVE-2023-41992",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2023-09-25",
+  "kev_notes": "https://support.apple.com/en-us/HT213926, https://support.apple.com/en-us/HT213927, https://support.apple.com/en-us/HT213928, https://support.apple.com/en-us/HT213929, https://support.apple.com/en-us/HT213931, https://support.apple.com/en-us/HT213932;  https://nvd.nist.gov/vuln/detail/CVE-2023-41992"
+ },
+ {
+  "cve": "CVE-2026-125160",
+  "stratum": "kev",
+  "kev_vendor": "TYPO3",
+  "kev_product": "TYPO3 CMS",
+  "dateAdded": "2026-11-30",
+  "kev_notes": "https://news.typo3.com/security/advisory/typo3-core-sa-2026-029 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-125160"
+ },
+ {
+  "cve": "CVE-2021-25395",
+  "stratum": "kev",
+  "kev_vendor": "Samsung",
+  "kev_product": "Mobile Devices",
+  "dateAdded": "2023-06-29",
+  "kev_notes": "https://security.samsungmobile.com/securityUpdate.smsb?year=2021&month=5; https://nvd.nist.gov/vuln/detail/CVE-2021-25395"
+ },
+ {
+  "cve": "CVE-2025-23006",
+  "stratum": "kev",
+  "kev_vendor": "SonicWall",
+  "kev_product": "SMA1000 Appliances",
+  "dateAdded": "2025-01-24",
+  "kev_notes": "https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2025-0002 ; https://nvd.nist.gov/vuln/detail/CVE-2025-23006"
+ },
+ {
+  "cve": "CVE-2021-25372",
+  "stratum": "kev",
+  "kev_vendor": "Samsung",
+  "kev_product": "Mobile Devices",
+  "dateAdded": "2023-06-29",
+  "kev_notes": "https://security.samsungmobile.com/securityUpdate.smsb?year=2021&month=3; https://nvd.nist.gov/vuln/detail/CVE-2021-25372"
+ },
+ {
+  "cve": "CVE-2022-23227",
+  "stratum": "kev",
+  "kev_vendor": "NUUO",
+  "kev_product": "NVRmini2 Devices",
+  "dateAdded": "2024-12-18",
+  "kev_notes": "https://nuuo.com/wp-content/uploads/2023/03/NUUO-EOL-letter\uff3fNVRmini-2-and-NVRsolo-series.pdf ; https://nvd.nist.gov/vuln/detail/CVE-2022-23227"
+ },
+ {
+  "cve": "CVE-2025-21479",
+  "stratum": "kev",
+  "kev_vendor": "Qualcomm",
+  "kev_product": "Multiple Chipsets",
+  "dateAdded": "2025-06-03",
+  "kev_notes": "Please check with specific vendors (OEMs,) for information on patching status. For more information, please see: https://docs.qualcomm.com/product/publicresources/securitybulletin/june-2025-bulletin.html ;   https://nvd.nist.gov/vuln/detail/CVE-2025-21479"
+ },
+ {
+  "cve": "CVE-2024-50603",
+  "stratum": "kev",
+  "kev_vendor": "Aviatrix",
+  "kev_product": "Controllers",
+  "dateAdded": "2025-01-16",
+  "kev_notes": "https://docs.aviatrix.com/documentation/latest/release-notices/psirt-advisories/psirt-advisories.html?expand=true ; https://nvd.nist.gov/vuln/detail/CVE-2024-50603"
+ },
+ {
+  "cve": "CVE-2022-26771",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://support.apple.com/en-us/HT213258 ; https://support.apple.com/en-us/HT213253 ; https://support.apple.com/en-us/HT213254 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2022-26771"
+ },
+ {
+  "cve": "CVE-2025-8110",
+  "stratum": "kev",
+  "kev_vendor": "Gogs",
+  "kev_product": "Gogs",
+  "dateAdded": "2026-01-12",
+  "kev_notes": "https://github.com/gogs/gogs/commit/553707f3fd5f68f47f531cfcff56aa3ec294c6f6 ; https://nvd.nist.gov/vuln/detail/CVE-2025-8110"
+ },
+ {
+  "cve": "CVE-2026-0770",
+  "stratum": "kev",
+  "kev_vendor": "Langflow",
+  "kev_product": "Langflow",
+  "dateAdded": "2026-07-21",
+  "kev_notes": "https://github.com/langflow-ai/langflow/releases/tag/v1.9.0 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-0770"
+ },
+ {
+  "cve": "CVE-2024-11680",
+  "stratum": "kev",
+  "kev_vendor": "ProjectSend",
+  "kev_product": "ProjectSend",
+  "dateAdded": "2024-12-03",
+  "kev_notes": "https://github.com/projectsend/projectsend/commit/193367d937b1a59ed5b68dd4e60bd53317473744 ; https://nvd.nist.gov/vuln/detail/CVE-2024-11680"
+ },
+ {
+  "cve": "CVE-2021-26086",
+  "stratum": "kev",
+  "kev_vendor": "Atlassian",
+  "kev_product": "Jira Server and Data Center",
+  "dateAdded": "2024-11-12",
+  "kev_notes": "https://jira.atlassian.com/browse/JRASERVER-72695 ; https://nvd.nist.gov/vuln/detail/CVE-2021-26086"
+ },
+ {
+  "cve": "CVE-2022-0995",
+  "stratum": "kev",
+  "kev_vendor": "Linux",
+  "kev_product": "Kernel",
+  "dateAdded": "2026-08-26",
+  "kev_notes": "This vulnerability affects an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=93ce93587d36493f2f86921fa79921b3cba63fbb ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2022-0995"
+ },
+ {
+  "cve": "CVE-2023-22515",
+  "stratum": "kev",
+  "kev_vendor": "Atlassian",
+  "kev_product": "Confluence Data Center and Server",
+  "dateAdded": "2023-10-05",
+  "kev_notes": "https://confluence.atlassian.com/security/cve-2023-22515-privilege-escalation-vulnerability-in-confluence-data-center-and-server-1295682276.html;  https://nvd.nist.gov/vuln/detail/CVE-2023-22515"
+ },
+ {
+  "cve": "CVE-2023-33107",
+  "stratum": "kev",
+  "kev_vendor": "Qualcomm",
+  "kev_product": "Multiple Chipsets",
+  "dateAdded": "2023-12-05",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status. For more information, please see: https://git.codelinaro.org/clo/la/kernel/msm-4.19/-/commit/d66b799c804083ea5226cfffac6d6c4e7ad4968b;  https://nvd.nist.gov/vuln/detail/CVE-2023-33107"
+ },
+ {
+  "cve": "CVE-2023-36846",
+  "stratum": "kev",
+  "kev_vendor": "Juniper",
+  "kev_product": "Junos OS",
+  "dateAdded": "2023-11-13",
+  "kev_notes": "https://supportportal.juniper.net/s/article/2023-08-Out-of-Cycle-Security-Bulletin-Junos-OS-SRX-Series-and-EX-Series-Multiple-vulnerabilities-in-J-Web-can-be-combined-to-allow-a-preAuth-Remote-Code-Execution?language=en_US ;  https://nvd.nist.gov/vuln/detail/CVE-2023-36846"
+ },
+ {
+  "cve": "CVE-2021-44026",
+  "stratum": "kev",
+  "kev_vendor": "Roundcube",
+  "kev_product": "Roundcube Webmail",
+  "dateAdded": "2023-06-22",
+  "kev_notes": "https://roundcube.net/news/2021/11/12/security-updates-1.4.12-and-1.3.17-released; https://nvd.nist.gov/vuln/detail/CVE-2021-44026"
+ },
+ {
+  "cve": "CVE-2025-37164",
+  "stratum": "kev",
+  "kev_vendor": "Hewlett Packard Enterprise (HPE)",
+  "kev_product": "OneView",
+  "dateAdded": "2026-01-07",
+  "kev_notes": "https://support.hpe.com/hpesc/public/docDisplay?docId=hpesbgn04985en_us&docLocale=en_US ; https://nvd.nist.gov/vuln/detail/CVE-2025-37164"
+ },
+ {
+  "cve": "CVE-2026-20320",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "BroadWorks",
+  "dateAdded": "2026-11-10",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-bworks-xxe-uwUd7CEt ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-20320"
+ },
+ {
+  "cve": "CVE-2022-24990",
+  "stratum": "kev",
+  "kev_vendor": "TerraMaster",
+  "kev_product": "TerraMaster OS",
+  "dateAdded": "2023-02-10",
+  "kev_notes": "https://forum.terra-master.com/en/viewtopic.php?t=3030;  https://nvd.nist.gov/vuln/detail/CVE-2022-24990"
+ },
+ {
+  "cve": "CVE-2019-0344",
+  "stratum": "kev",
+  "kev_vendor": "SAP",
+  "kev_product": "Commerce Cloud",
+  "dateAdded": "2024-09-30",
+  "kev_notes": "https://web.archive.org/web/20191214053020/https://wiki.scn.sap.com/wiki/pages/viewpage.action?pageId=523998017 ; https://nvd.nist.gov/vuln/detail/CVE-2019-0344"
+ },
+ {
+  "cve": "CVE-2025-0111",
+  "stratum": "kev",
+  "kev_vendor": "Palo Alto Networks",
+  "kev_product": "PAN-OS",
+  "dateAdded": "2025-02-20",
+  "kev_notes": "https://security.paloaltonetworks.com/CVE-2025-0111 ; https://nvd.nist.gov/vuln/detail/CVE-2025-0111"
+ },
+ {
+  "cve": "CVE-2023-49103",
+  "stratum": "kev",
+  "kev_vendor": "ownCloud",
+  "kev_product": "ownCloud graphapi",
+  "dateAdded": "2023-11-30",
+  "kev_notes": "https://owncloud.com/security-advisories/disclosure-of-sensitive-credentials-and-configuration-in-containerized-deployments/ ;  https://nvd.nist.gov/vuln/detail/CVE-2023-49103"
+ },
+ {
+  "cve": "CVE-2023-36874",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2023-07-11",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2023-36874;  https://nvd.nist.gov/vuln/detail/CVE-2023-36874"
+ },
+ {
+  "cve": "CVE-2024-55956",
+  "stratum": "kev",
+  "kev_vendor": "Cleo",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2024-12-17",
+  "kev_notes": "https://support.cleo.com/hc/en-us/articles/28408134019735-Cleo-Product-Security-Update-CVE-2024-55956 ; https://nvd.nist.gov/vuln/detail/CVE-2024-55956"
+ },
+ {
+  "cve": "CVE-2026-20700",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-02-12",
+  "kev_notes": "https://support.apple.com/en-us/126346 ; https://support.apple.com/en-us/126348 ; https://support.apple.com/en-us/126351 ; https://support.apple.com/en-us/126352 ; https://support.apple.com/en-us/126353 ; https://nvd.nist.gov/vuln/detail/CVE-2026-20700"
+ },
+ {
+  "cve": "CVE-2026-155112",
+  "stratum": "kev",
+  "kev_vendor": "Mitel",
+  "kev_product": "MiCollab",
+  "dateAdded": "2026-12-18",
+  "kev_notes": "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0015 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-155112"
+ },
+ {
+  "cve": "CVE-2019-7256",
+  "stratum": "kev",
+  "kev_vendor": "Nice",
+  "kev_product": "Linear eMerge E3-Series",
+  "dateAdded": "2024-03-25",
+  "kev_notes": "https://linear-solutions.com/wp-content/uploads/E3-Bulletin-06-27-2023.pdf, https://www.cisa.gov/news-events/ics-advisories/icsa-24-065-01; https://nvd.nist.gov/vuln/detail/CVE-2019-7256"
+ },
+ {
+  "cve": "CVE-2022-35914",
+  "stratum": "kev",
+  "kev_vendor": "Teclib",
+  "kev_product": "GLPI",
+  "dateAdded": "2023-03-07",
+  "kev_notes": "https://glpi-project.org/fr/glpi-10-0-3-disponible/, http://www.bioinformatics.org/phplabware/sourceer/sourceer.php?&Sfs=htmLawedTest.php&Sl=.%2Finternal_utilities%2FhtmLawed.;  https://nvd.nist.gov/vuln/detail/CVE-2022-35914"
+ },
+ {
+  "cve": "CVE-2022-28810",
+  "stratum": "kev",
+  "kev_vendor": "Zoho",
+  "kev_product": "ManageEngine",
+  "dateAdded": "2023-03-07",
+  "kev_notes": "https://www.manageengine.com/products/self-service-password/advisory/CVE-2022-28810.html;  https://nvd.nist.gov/vuln/detail/CVE-2022-28810"
+ },
+ {
+  "cve": "CVE-2026-105133",
+  "stratum": "kev",
+  "kev_vendor": "Ahsay",
+  "kev_product": "AhsayCBS",
+  "dateAdded": "2026-10-14",
+  "kev_notes": "https://www.ahsay.com/en/company/announcements/patch-cve-105133-105134-update ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-105133"
+ },
+ {
+  "cve": "CVE-2024-43451",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-11-12",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-43451 ; https://nvd.nist.gov/vuln/detail/CVE-2024-43451"
+ },
+ {
+  "cve": "CVE-2025-26633",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-03-11",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2025-26633 ; https://nvd.nist.gov/vuln/detail/CVE-2025-26633"
+ },
+ {
+  "cve": "CVE-2026-133303",
+  "stratum": "kev",
+  "kev_vendor": "Mitel",
+  "kev_product": "MiCollab",
+  "dateAdded": "2026-11-25",
+  "kev_notes": "https://www.mitel.com/support/security-advisories/mitel-product-security-advisory-misa-2026-0012 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-133303"
+ },
+ {
+  "cve": "CVE-2025-39682",
+  "stratum": "kev",
+  "kev_vendor": "Linux",
+  "kev_product": "Kernel",
+  "dateAdded": "2026-09-18",
+  "kev_notes": "This vulnerability affects an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: ; https://git.kernel.org/stable/c/2902c3ebcca52ca845c03182000e8d71d3a5196f; https://git.kernel.org/stable/c/c09dd3773b5950e9cfb6c9b9a5f6e36d06c62677; https://git.kernel.org/stable/c/3439c15ae91a517cf3c650ea15a8987699416ad9; https://git.kernel.org/stable/c/29c0ce3c8cdb6dc5d61139c937f34cb888a6f42e; https://git.kernel.org/stable/c/62708b9452f8eb77513115b17c4f8d1a22ebf843 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2025-39682"
+ },
+ {
+  "cve": "CVE-2025-11953",
+  "stratum": "kev",
+  "kev_vendor": "React Native Community",
+  "kev_product": "CLI",
+  "dateAdded": "2026-02-05",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://github.com/react-native-community/cli/commit/15089907d1f1301b22c72d7f68846a2ef20df547 ; https://github.com/react-native-community/cli/pull/2735 ; https://nvd.nist.gov/vuln/detail/CVE-2025-11953"
+ },
+ {
+  "cve": "CVE-2010-3765",
+  "stratum": "kev",
+  "kev_vendor": "Mozilla",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2025-10-06",
+  "kev_notes": "https://www.mozilla.org/en-US/security/advisories/mfsa2010-73 ; https://nvd.nist.gov/vuln/detail/CVE-2010-3765"
+ },
+ {
+  "cve": "CVE-2026-85102",
+  "stratum": "kev",
+  "kev_vendor": "Check Point",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2026-09-22",
+  "kev_notes": "https://support.checkpoint.com/results/sk/sk1000117 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-85102"
+ },
+ {
+  "cve": "CVE-2026-21525",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2026-02-10",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-21525 ; https://nvd.nist.gov/vuln/detail/CVE-2026-21525"
+ },
+ {
+  "cve": "CVE-2025-1976",
+  "stratum": "kev",
+  "kev_vendor": "Broadcom",
+  "kev_product": "Brocade Fabric OS",
+  "dateAdded": "2025-04-28",
+  "kev_notes": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/25602 ; https://nvd.nist.gov/vuln/detail/CVE-2025-1976"
+ },
+ {
+  "cve": "CVE-2025-42999",
+  "stratum": "kev",
+  "kev_vendor": "SAP",
+  "kev_product": "NetWeaver",
+  "dateAdded": "2025-05-15",
+  "kev_notes": "SAP users must have an account to log in and access the patch: https://me.sap.com/notes/3604119 ; https://nvd.nist.gov/vuln/detail/CVE-2025-42999"
+ },
+ {
+  "cve": "CVE-2017-7494",
+  "stratum": "kev",
+  "kev_vendor": "Samba",
+  "kev_product": "Samba",
+  "dateAdded": "2023-03-30",
+  "kev_notes": "https://www.samba.org/samba/security/CVE-2017-7494.html; https://nvd.nist.gov/vuln/detail/CVE-2017-7494"
+ },
+ {
+  "cve": "CVE-2018-15133",
+  "stratum": "kev",
+  "kev_vendor": "Laravel",
+  "kev_product": "Laravel Framework",
+  "dateAdded": "2024-01-16",
+  "kev_notes": "https://laravel.com/docs/5.6/upgrade#upgrade-5.6.30; https://nvd.nist.gov/vuln/detail/CVE-2018-15133"
+ },
+ {
+  "cve": "CVE-2025-42599",
+  "stratum": "kev",
+  "kev_vendor": "Qualitia",
+  "kev_product": "Active! Mail",
+  "dateAdded": "2025-04-28",
+  "kev_notes": "https://www.qualitia.com/jp/news/2025/04/18_1030.html ; https://nvd.nist.gov/vuln/detail/CVE-2025-42599"
+ },
+ {
+  "cve": "CVE-2026-110936",
+  "stratum": "kev",
+  "kev_vendor": "Siemens",
+  "kev_product": "Software Center",
+  "dateAdded": "2026-10-20",
+  "kev_notes": "https://productcert.siemens.com/productcert/html/ssa-580366.html ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-110936"
+ },
+ {
+  "cve": "CVE-2025-34028",
+  "stratum": "kev",
+  "kev_vendor": "Commvault",
+  "kev_product": "Command Center",
+  "dateAdded": "2025-05-02",
+  "kev_notes": "https://documentation.commvault.com/securityadvisories/CV_2025_04_1.html ; https://nvd.nist.gov/vuln/detail/CVE-2025-34028"
+ },
+ {
+  "cve": "CVE-2020-11023",
+  "stratum": "kev",
+  "kev_vendor": "JQuery",
+  "kev_product": "JQuery",
+  "dateAdded": "2025-01-23",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: https://github.com/jquery/jquery/security/advisories/GHSA-jpcq-cgw6-v4j6 ; https://blog.jquery.com/2020/04/10/jquery-3-5-0-released/ ; https://nvd.nist.gov/vuln/detail/CVE-2020-11023"
+ },
+ {
+  "cve": "CVE-2018-0824",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-08-05",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/advisory/CVE-2018-0824; https://nvd.nist.gov/vuln/detail/CVE-2018-0824"
+ },
+ {
+  "cve": "CVE-2026-41940",
+  "stratum": "kev",
+  "kev_vendor": "WebPros",
+  "kev_product": "cPanel & WHM and WP2 (WordPress Squared)",
+  "dateAdded": "2026-04-30",
+  "kev_notes": "https://support.cpanel.net/hc/en-us/articles/40073787579671-cPanel-WHM-Security-Update-04-28-2026 ; https://docs.cpanel.net/release-notes/release-notes/ ; https://docs.wpsquared.com/changelogs/versions/changelog/#13617 ; https://nvd.nist.gov/vuln/detail/CVE-2026-41940\""
+ },
+ {
+  "cve": "CVE-2024-0012",
+  "stratum": "kev",
+  "kev_vendor": "Palo Alto Networks",
+  "kev_product": "PAN-OS",
+  "dateAdded": "2024-11-18",
+  "kev_notes": "https://security.paloaltonetworks.com/CVE-2024-0012 ; https://nvd.nist.gov/vuln/detail/CVE-2024-0012"
+ },
+ {
+  "cve": "CVE-2021-43226",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2025-10-06",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2021-43226 ; https://nvd.nist.gov/vuln/detail/CVE-2021-43226"
+ },
+ {
+  "cve": "CVE-2026-156441",
+  "stratum": "kev",
+  "kev_vendor": "Quantum",
+  "kev_product": "CatDV",
+  "dateAdded": "2026-12-23",
+  "kev_notes": "https://www.quantum.com/en/service-support/downloads-and-firmware/catdv ; https://www.squarebox.com/download/ServerReleaseNotes.html ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-156441"
+ },
+ {
+  "cve": "CVE-2026-0322",
+  "stratum": "kev",
+  "kev_vendor": "Palo Alto Networks",
+  "kev_product": "PAN-OS",
+  "dateAdded": "2026-10-14",
+  "kev_notes": "https://security.paloaltonetworks.com/CVE-2026-0322 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-0322"
+ },
+ {
+  "cve": "CVE-2013-3163",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Internet Explorer",
+  "dateAdded": "2023-03-30",
+  "kev_notes": "https://learn.microsoft.com/en-us/security-updates/securitybulletins/2013/ms13-055; https://nvd.nist.gov/vuln/detail/CVE-2013-3163"
+ },
+ {
+  "cve": "CVE-2024-37383",
+  "stratum": "kev",
+  "kev_vendor": "Roundcube",
+  "kev_product": "Webmail",
+  "dateAdded": "2024-10-24",
+  "kev_notes": "https://github.com/roundcube/roundcubemail/releases/tag/1.5.7, https://github.com/roundcube/roundcubemail/releases/tag/1.6.7 ; https://nvd.nist.gov/vuln/detail/CVE-2024-37383"
+ },
+ {
+  "cve": "CVE-2023-22527",
+  "stratum": "kev",
+  "kev_vendor": "Atlassian",
+  "kev_product": "Confluence Data Center and Server",
+  "dateAdded": "2024-01-24",
+  "kev_notes": "https://confluence.atlassian.com/security/cve-2023-22527-rce-remote-code-execution-vulnerability-in-confluence-data-center-and-confluence-server-1333990257.html;  https://nvd.nist.gov/vuln/detail/CVE-2023-22527"
+ },
+ {
+  "cve": "CVE-2024-28987",
+  "stratum": "kev",
+  "kev_vendor": "SolarWinds",
+  "kev_product": "Web Help Desk",
+  "dateAdded": "2024-10-15",
+  "kev_notes": "https://www.solarwinds.com/trust-center/security-advisories/cve-2024-28987 ; https://nvd.nist.gov/vuln/detail/CVE-2024-28987"
+ },
+ {
+  "cve": "CVE-2026-21510",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2026-02-10",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-21510 ; https://nvd.nist.gov/vuln/detail/CVE-2026-21510"
+ },
+ {
+  "cve": "CVE-2021-20123",
+  "stratum": "kev",
+  "kev_vendor": "DrayTek",
+  "kev_product": "VigorConnect",
+  "dateAdded": "2024-09-03",
+  "kev_notes": "https://www.draytek.com/about/security-advisory/vigorconnect-software-security-vulnerability-(cve-2021-20123-cve-2021-20129); https://nvd.nist.gov/vuln/detail/CVE-2021-20123"
+ },
+ {
+  "cve": "CVE-2015-3306",
+  "stratum": "kev",
+  "kev_vendor": "ProFTPD",
+  "kev_product": "ProFTPD",
+  "dateAdded": "2026-10-08",
+  "kev_notes": "This vulnerability could affect an open-source component, third-party library, protocol, or proprietary implementation that could be used by different products. For more information, please see: http://www.proftpd.org/ ; https://lists.debian.org/debian-security-announce/2015/msg00154.html ; https://lists.opensuse.org/archives/list/updates@lists.opensuse.org/message/WE6YZRG5UVXMGQ7IVDRYBPIWV4M6UUGM/ ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2015-3306"
+ },
+ {
+  "cve": "CVE-2024-21338",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-03-04",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-21338; https://nvd.nist.gov/vuln/detail/CVE-2024-21338"
+ },
+ {
+  "cve": "CVE-2026-123903",
+  "stratum": "kev",
+  "kev_vendor": "Broadcom",
+  "kev_product": "VMware vCenter Server",
+  "dateAdded": "2026-12-15",
+  "kev_notes": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39626 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-123903"
+ },
+ {
+  "cve": "CVE-2026-145705",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2026-12-16",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-145705 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-145705"
+ },
+ {
+  "cve": "CVE-2024-20359",
+  "stratum": "kev",
+  "kev_vendor": "Cisco",
+  "kev_product": "Adaptive Security Appliance (ASA) and Firepower Threat Defense (FTD)",
+  "dateAdded": "2024-04-24",
+  "kev_notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-persist-rce-FLsNXF4h;  https://nvd.nist.gov/vuln/detail/CVE-2024-20359"
+ },
+ {
+  "cve": "CVE-2026-96656",
+  "stratum": "kev",
+  "kev_vendor": "Plex",
+  "kev_product": "Media Server",
+  "dateAdded": "2026-10-20",
+  "kev_notes": "https://forums.plex.tv/t/important-security-update-for-plex-media-server-v1-43-2-and-earlier/942319 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-96656"
+ },
+ {
+  "cve": "CVE-2026-9586",
+  "stratum": "kev",
+  "kev_vendor": "Sangoma",
+  "kev_product": "Switchvox",
+  "dateAdded": "2026-09-02",
+  "kev_notes": "https://sangomakb.atlassian.net/wiki/spaces/Switchvox/pages/1802371073/Switchvox+-+Release+Notes+Version+8.4.0.2+July+14+2026 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-9586"
+ },
+ {
+  "cve": "CVE-2022-2586",
+  "stratum": "kev",
+  "kev_vendor": "Linux",
+  "kev_product": "Kernel",
+  "dateAdded": "2024-06-26",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. For more information, please see: https://seclists.org/oss-sec/2022/q3/131;  https://nvd.nist.gov/vuln/detail/CVE-2022-2586"
+ },
+ {
+  "cve": "CVE-2026-147577",
+  "stratum": "kev",
+  "kev_vendor": "Fortinet",
+  "kev_product": "FortiAnalyzer and FortiManager",
+  "dateAdded": "2026-12-10",
+  "kev_notes": "https://www.fortiguard.com/psirt/FG-IR-26-290 ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-147577"
+ },
+ {
+  "cve": "CVE-2021-32030",
+  "stratum": "kev",
+  "kev_vendor": "ASUS",
+  "kev_product": "Routers",
+  "dateAdded": "2025-06-02",
+  "kev_notes": "https://www.asus.com/us/supportonly/lyra%20mini/helpdesk_bios/ ; https://www.asus.com/us/supportonly/rog%20rapture%20gt-ac2900/helpdesk_bios/; https://nvd.nist.gov/vuln/detail/CVE-2021-32030"
+ },
+ {
+  "cve": "CVE-2017-3506",
+  "stratum": "kev",
+  "kev_vendor": "Oracle",
+  "kev_product": "WebLogic Server",
+  "dateAdded": "2024-06-03",
+  "kev_notes": "https://www.oracle.com/security-alerts/cpuapr2017.html; https://nvd.nist.gov/vuln/detail/CVE-2017-3506"
+ },
+ {
+  "cve": "CVE-2023-24955",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "SharePoint Server",
+  "dateAdded": "2024-03-26",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2023-24955;  https://nvd.nist.gov/vuln/detail/CVE-2023-24955"
+ },
+ {
+  "cve": "CVE-2025-21042",
+  "stratum": "kev",
+  "kev_vendor": "Samsung",
+  "kev_product": "Mobile Devices",
+  "dateAdded": "2025-11-10",
+  "kev_notes": "https://security.samsungmobile.com/securityUpdate.smsb?year=2025&month=04 ; https://nvd.nist.gov/vuln/detail/CVE-2025-21042"
+ },
+ {
+  "cve": "CVE-2023-41763",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Skype for Business",
+  "dateAdded": "2023-10-10",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2023-41763;   https://nvd.nist.gov/vuln/detail/CVE-2023-41763"
+ },
+ {
+  "cve": "CVE-2021-40407",
+  "stratum": "kev",
+  "kev_vendor": "Reolink",
+  "kev_product": "RLC-410W IP Camera",
+  "dateAdded": "2024-12-18",
+  "kev_notes": "https://reolink.com/product-eol/ ; https://reolink.com/download-center/ ; https://nvd.nist.gov/vuln/detail/CVE-2021-40407"
+ },
+ {
+  "cve": "CVE-2022-43769",
+  "stratum": "kev",
+  "kev_vendor": "Hitachi Vantara",
+  "kev_product": "Pentaho Business Analytics (BA) Server",
+  "dateAdded": "2025-03-03",
+  "kev_notes": "https://support.pentaho.com/hc/en-us/articles/14455561548301--Resolved-Pentaho-BA-Server-Failure-to-Sanitize-Special-Elements-into-a-Different-Plane-Special-Element-Injection-Versions-before-9-4-0-1-and-9-3-0-2-including-8-3-x-Impacted-CVE-2022-43769 ; https://nvd.nist.gov/vuln/detail/CVE-2022-43769"
+ },
+ {
+  "cve": "CVE-2020-5741",
+  "stratum": "kev",
+  "kev_vendor": "Plex",
+  "kev_product": "Media Server",
+  "dateAdded": "2023-03-10",
+  "kev_notes": "https://forums.plex.tv/t/security-regarding-cve-2020-5741/586819; https://nvd.nist.gov/vuln/detail/CVE-2020-5741"
+ },
+ {
+  "cve": "CVE-2024-7694",
+  "stratum": "kev",
+  "kev_vendor": "TeamT5",
+  "kev_product": "ThreatSonar Anti-Ransomware",
+  "dateAdded": "2026-02-17",
+  "kev_notes": "https://teamt5.org/en/posts/vulnerability-notice-threat-sonar-anti-ransomware-20240715/ ; https://www.twcert.org.tw/en/cp-139-8000-e5a5c-2.html ; https://nvd.nist.gov/vuln/detail/CVE-2024-7694"
+ },
+ {
+  "cve": "CVE-2024-6670",
+  "stratum": "kev",
+  "kev_vendor": "Progress",
+  "kev_product": "WhatsUp Gold",
+  "dateAdded": "2024-09-16",
+  "kev_notes": "https://community.progress.com/s/article/WhatsUp-Gold-Security-Bulletin-August-2024 ; https://nvd.nist.gov/vuln/detail/CVE-2024-6670"
+ },
+ {
+  "cve": "CVE-2008-0015",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2026-02-17",
+  "kev_notes": "https://web.archive.org/web/20110305211119/https://www.microsoft.com/technet/security/bulletin/ms09-032.mspx ; https://nvd.nist.gov/vuln/detail/CVE-2008-0015"
+ },
+ {
+  "cve": "CVE-2023-43770",
+  "stratum": "kev",
+  "kev_vendor": "Roundcube",
+  "kev_product": "Webmail",
+  "dateAdded": "2024-02-12",
+  "kev_notes": "https://roundcube.net/news/2023/09/15/security-update-1.6.3-released ;  https://nvd.nist.gov/vuln/detail/CVE-2023-43770"
+ },
+ {
+  "cve": "CVE-2025-55177",
+  "stratum": "kev",
+  "kev_vendor": "Meta Platforms",
+  "kev_product": "WhatsApp",
+  "dateAdded": "2025-09-02",
+  "kev_notes": "https://www.whatsapp.com/security/advisories/2025/ ; https://nvd.nist.gov/vuln/detail/CVE-2025-55177"
+ },
+ {
+  "cve": "CVE-2010-3962",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Internet Explorer",
+  "dateAdded": "2025-10-06",
+  "kev_notes": "https://learn.microsoft.com/en-us/security-updates/SecurityAdvisories/2010/2458511?redirectedfrom=MSDN ; https://nvd.nist.gov/vuln/detail/CVE-2010-3962"
+ },
+ {
+  "cve": "CVE-2026-59822",
+  "stratum": "kev",
+  "kev_vendor": "BerriAI",
+  "kev_product": "LiteLLM",
+  "dateAdded": "2026-09-02",
+  "kev_notes": "https://github.com/BerriAI/litellm/security/advisories/GHSA-7488-6r32-c95q ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-59822"
+ },
+ {
+  "cve": "CVE-2022-21445",
+  "stratum": "kev",
+  "kev_vendor": "Oracle",
+  "kev_product": "ADF Faces",
+  "dateAdded": "2024-09-18",
+  "kev_notes": "https://www.oracle.com/security-alerts/cpuapr2022.html  ;  https://nvd.nist.gov/vuln/detail/CVE-2022-21445"
+ },
+ {
+  "cve": "CVE-2023-39780",
+  "stratum": "kev",
+  "kev_vendor": "ASUS",
+  "kev_product": "RT-AX55 Routers",
+  "dateAdded": "2025-06-02",
+  "kev_notes": "https://www.asus.com/networking-iot-servers/wifi-6/all-series/rt-ax55/helpdesk_bios/?model2Name=RT-AX55 ;   https://www.asus.com/content/asus-product-security-advisory/ ; https://nvd.nist.gov/vuln/detail/CVE-2023-39780"
+ },
+ {
+  "cve": "CVE-2024-49039",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2024-11-12",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2024-49039 ; https://nvd.nist.gov/vuln/detail/CVE-2024-49039"
+ },
+ {
+  "cve": "CVE-2024-9537",
+  "stratum": "kev",
+  "kev_vendor": "ScienceLogic",
+  "kev_product": "SL1",
+  "dateAdded": "2024-10-21",
+  "kev_notes": "https://support.sciencelogic.com/s/article/15527 ; https://nvd.nist.gov/vuln/detail/CVE-2024-9537"
+ },
+ {
+  "cve": "CVE-2026-0300",
+  "stratum": "kev",
+  "kev_vendor": "Palo Alto Networks",
+  "kev_product": "PAN-OS",
+  "dateAdded": "2026-05-06",
+  "kev_notes": "https://security.paloaltonetworks.com/CVE-2026-0300 ; https://nvd.nist.gov/vuln/detail/CVE-2026-0300"
+ },
+ {
+  "cve": "CVE-2024-57728",
+  "stratum": "kev",
+  "kev_vendor": "SimpleHelp",
+  "kev_product": "SimpleHelp",
+  "dateAdded": "2026-04-24",
+  "kev_notes": "https://simple-help.com/kb---security-vulnerabilities-01-2025#security-vulnerabilities-in-simplehelp-5-5-7-and-earlier ; https://nvd.nist.gov/vuln/detail/CVE-2024-57728"
+ },
+ {
+  "cve": "CVE-2021-25487",
+  "stratum": "kev",
+  "kev_vendor": "Samsung",
+  "kev_product": "Mobile Devices",
+  "dateAdded": "2023-06-29",
+  "kev_notes": "https://security.samsungmobile.com/securityUpdate.smsb?year=2021&month=10; https://nvd.nist.gov/vuln/detail/CVE-2021-25487"
+ },
+ {
+  "cve": "CVE-2014-100005",
+  "stratum": "kev",
+  "kev_vendor": "D-Link",
+  "kev_product": "DIR-600 Router",
+  "dateAdded": "2024-05-16",
+  "kev_notes": "https://legacy.us.dlink.com/pages/product.aspx?id=4587b63118524aec911191cc81605283; https://nvd.nist.gov/vuln/detail/CVE-2014-100005"
+ },
+ {
+  "cve": "CVE-2025-6554",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium V8",
+  "dateAdded": "2025-07-02",
+  "kev_notes": "https://chromereleases.googleblog.com/2025/06/stable-channel-update-for-desktop_30.html?m=1 ; https://nvd.nist.gov/vuln/detail/CVE-2025-6554"
+ },
+ {
+  "cve": "CVE-2023-6345",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium Skia",
+  "dateAdded": "2023-11-30",
+  "kev_notes": "This vulnerability affects a common open-source component, third-party library, or a protocol used by different products. Please check with specific vendors for information on patching status. For more information, please see: https://chromereleases.googleblog.com/2023/11/stable-channel-update-for-desktop_28.html ;  https://nvd.nist.gov/vuln/detail/CVE-2023-6345"
+ },
+ {
+  "cve": "CVE-2023-28252",
+  "stratum": "kev",
+  "kev_vendor": "Microsoft",
+  "kev_product": "Windows",
+  "dateAdded": "2023-04-11",
+  "kev_notes": "https://msrc.microsoft.com/update-guide/en-US/vulnerability/CVE-2023-28252;  https://nvd.nist.gov/vuln/detail/CVE-2023-28252"
+ },
+ {
+  "cve": "CVE-2024-23296",
+  "stratum": "kev",
+  "kev_vendor": "Apple",
+  "kev_product": "Multiple Products",
+  "dateAdded": "2024-03-06",
+  "kev_notes": "https://support.apple.com/en-us/HT214081, https://support.apple.com/en-us/HT214082, https://support.apple.com/en-us/HT214084, https://support.apple.com/en-us/HT214086, https://support.apple.com/en-us/HT214088  ;  https://nvd.nist.gov/vuln/detail/CVE-2024-23296"
+ },
+ {
+  "cve": "CVE-2024-9379",
+  "stratum": "kev",
+  "kev_vendor": "Ivanti",
+  "kev_product": "Cloud Services Appliance (CSA)",
+  "dateAdded": "2024-10-09",
+  "kev_notes": "https://forums.ivanti.com/s/article/Security-Advisory-Ivanti-CSA-Cloud-Services-Appliance-CVE-2024-9379-CVE-2024-9380-CVE-2024-9381 ; https://nvd.nist.gov/vuln/detail/CVE-2024-9379"
+ },
+ {
+  "cve": "CVE-2026-96654",
+  "stratum": "kev",
+  "kev_vendor": "Plex",
+  "kev_product": "Media Server",
+  "dateAdded": "2026-10-20",
+  "kev_notes": "https://forums.plex.tv/t/important-security-update-for-plex-media-server-v1-43-2-and-earlier/942319 ; ; BOD 26-04: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk ; Forensics Triage Requirements: https://www.cisa.gov/news-events/directives/bod-26-04-implementation-guidance-prioritizing-security-updates-based-risk ; https://nvd.nist.gov/vuln/detail/CVE-2026-96654"
+ },
+ {
+  "cve": "CVE-2023-2033",
+  "stratum": "kev",
+  "kev_vendor": "Google",
+  "kev_product": "Chromium V8",
+  "dateAdded": "2023-04-17",
+  "kev_notes": "https://chromereleases.googleblog.com/2023/04/stable-channel-update-for-desktop_14.html;  https://nvd.nist.gov/vuln/detail/CVE-2023-2033"
+ },
+ {
+  "cve": "CVE-2023-28432",
+  "stratum": "kev",
+  "kev_vendor": "MinIO",
+  "kev_product": "MinIO",
+  "dateAdded": "2023-04-21",
+  "kev_notes": "https://github.com/minio/minio/security/advisories/GHSA-6xvq-wj2x-3h3q; https://nvd.nist.gov/vuln/detail/CVE-2023-28432"
+ },
+ {
+  "cve": "CVE-2022-42948",
+  "stratum": "kev",
+  "kev_vendor": "Fortra",
+  "kev_product": "Cobalt Strike",
+  "dateAdded": "2023-03-30",
+  "kev_notes": "https://www.cobaltstrike.com/blog/out-of-band-update-cobalt-strike-4-7-2/;  https://nvd.nist.gov/vuln/detail/CVE-2022-42948"
+ },
+ {
+  "cve": "CVE-2023-29492",
+  "stratum": "kev",
+  "kev_vendor": "Novi Survey",
+  "kev_product": "Novi Survey",
+  "dateAdded": "2023-04-13",
+  "kev_notes": "https://novisurvey.net/blog/novi-survey-security-advisory-apr-2023.aspx; https://nvd.nist.gov/vuln/detail/CVE-2023-29492"
+ },
+ {
+  "cve": "CVE-2023-37582",
+  "stratum": "epss",
+  "epss": 0.91148
+ },
+ {
+  "cve": "CVE-2025-0107",
+  "stratum": "epss",
+  "epss": 0.76857
+ },
+ {
+  "cve": "CVE-2025-54123",
+  "stratum": "epss",
+  "epss": 0.10707
+ },
+ {
+  "cve": "CVE-2026-9515",
+  "stratum": "epss",
+  "epss": 0.10766
+ },
+ {
+  "cve": "CVE-2025-62168",
+  "stratum": "epss",
+  "epss": 0.65164
+ },
+ {
+  "cve": "CVE-2024-30571",
+  "stratum": "epss",
+  "epss": 0.13848
+ },
+ {
+  "cve": "CVE-2023-23383",
+  "stratum": "epss",
+  "epss": 0.11687
+ },
+ {
+  "cve": "CVE-2024-41110",
+  "stratum": "epss",
+  "epss": 0.16496
+ },
+ {
+  "cve": "CVE-2025-64155",
+  "stratum": "epss",
+  "epss": 0.43872
+ },
+ {
+  "cve": "CVE-2023-49285",
+  "stratum": "epss",
+  "epss": 0.77113
+ },
+ {
+  "cve": "CVE-2023-0324",
+  "stratum": "epss",
+  "epss": 0.18805
+ },
+ {
+  "cve": "CVE-2026-26046",
+  "stratum": "epss",
+  "epss": 0.1365
+ },
+ {
+  "cve": "CVE-2023-0017",
+  "stratum": "epss",
+  "epss": 0.15729
+ },
+ {
+  "cve": "CVE-2024-10429",
+  "stratum": "epss",
+  "epss": 0.18059
+ },
+ {
+  "cve": "CVE-2023-32167",
+  "stratum": "epss",
+  "epss": 0.76347
+ },
+ {
+  "cve": "CVE-2024-21645",
+  "stratum": "epss",
+  "epss": 0.22477
+ },
+ {
+  "cve": "CVE-2024-38814",
+  "stratum": "epss",
+  "epss": 0.15284
+ },
+ {
+  "cve": "CVE-2024-38366",
+  "stratum": "epss",
+  "epss": 0.15954
+ },
+ {
+  "cve": "CVE-2025-55346",
+  "stratum": "epss",
+  "epss": 0.22683
+ },
+ {
+  "cve": "CVE-2024-10193",
+  "stratum": "epss",
+  "epss": 0.15455
+ },
+ {
+  "cve": "CVE-2026-8713",
+  "stratum": "epss",
+  "epss": 0.30757
+ },
+ {
+  "cve": "CVE-2026-1492",
+  "stratum": "epss",
+  "epss": 0.29771
+ },
+ {
+  "cve": "CVE-2024-21733",
+  "stratum": "epss",
+  "epss": 0.14286
+ },
+ {
+  "cve": "CVE-2023-41326",
+  "stratum": "epss",
+  "epss": 0.36259
+ },
+ {
+  "cve": "CVE-2025-30394",
+  "stratum": "epss",
+  "epss": 0.34924
+ },
+ {
+  "cve": "CVE-2024-43686",
+  "stratum": "epss",
+  "epss": 0.12987
+ },
+ {
+  "cve": "CVE-2023-39367",
+  "stratum": "epss",
+  "epss": 0.37678
+ },
+ {
+  "cve": "CVE-2023-40494",
+  "stratum": "epss",
+  "epss": 0.81952
+ },
+ {
+  "cve": "CVE-2025-40554",
+  "stratum": "epss",
+  "epss": 0.61658
+ },
+ {
+  "cve": "CVE-2025-6771",
+  "stratum": "epss",
+  "epss": 0.25325
+ },
+ {
+  "cve": "CVE-2023-24998",
+  "stratum": "epss",
+  "epss": 0.48788
+ },
+ {
+  "cve": "CVE-2023-41474",
+  "stratum": "epss",
+  "epss": 0.37614
+ },
+ {
+  "cve": "CVE-2024-43044",
+  "stratum": "epss",
+  "epss": 0.28782
+ },
+ {
+  "cve": "CVE-2025-9769",
+  "stratum": "epss",
+  "epss": 0.40655
+ },
+ {
+  "cve": "CVE-2023-2648",
+  "stratum": "epss",
+  "epss": 0.28478
+ },
+ {
+  "cve": "CVE-2024-24996",
+  "stratum": "epss",
+  "epss": 0.32237
+ },
+ {
+  "cve": "CVE-2023-4708",
+  "stratum": "epss",
+  "epss": 0.3117
+ },
+ {
+  "cve": "CVE-2026-61511",
+  "stratum": "epss",
+  "epss": 0.73008
+ },
+ {
+  "cve": "CVE-2024-4367",
+  "stratum": "epss",
+  "epss": 0.76134
+ },
+ {
+  "cve": "CVE-2024-8132",
+  "stratum": "epss",
+  "epss": 0.24393
+ },
+ {
+  "cve": "CVE-2023-31546",
+  "stratum": "epss",
+  "epss": 0.53635
+ },
+ {
+  "cve": "CVE-2024-10392",
+  "stratum": "epss",
+  "epss": 0.14984
+ },
+ {
+  "cve": "CVE-2023-37754",
+  "stratum": "epss",
+  "epss": 0.3
+ },
+ {
+  "cve": "CVE-2024-0204",
+  "stratum": "epss",
+  "epss": 0.95086
+ },
+ {
+  "cve": "CVE-2023-33625",
+  "stratum": "epss",
+  "epss": 0.33154
+ },
+ {
+  "cve": "CVE-2025-2605",
+  "stratum": "epss",
+  "epss": 0.16004
+ },
+ {
+  "cve": "CVE-2023-24580",
+  "stratum": "epss",
+  "epss": 0.62575
+ },
+ {
+  "cve": "CVE-2023-5222",
+  "stratum": "epss",
+  "epss": 0.80402
+ },
+ {
+  "cve": "CVE-2025-71284",
+  "stratum": "epss",
+  "epss": 0.14181
+ },
+ {
+  "cve": "CVE-2026-44492",
+  "stratum": "epss",
+  "epss": 0.1228
+ },
+ {
+  "cve": "CVE-2024-46628",
+  "stratum": "epss",
+  "epss": 0.11672
+ },
+ {
+  "cve": "CVE-2025-49724",
+  "stratum": "epss",
+  "epss": 0.10773
+ },
+ {
+  "cve": "CVE-2026-2652",
+  "stratum": "epss",
+  "epss": 0.24723
+ },
+ {
+  "cve": "CVE-2025-25579",
+  "stratum": "epss",
+  "epss": 0.10419
+ },
+ {
+  "cve": "CVE-2023-32148",
+  "stratum": "epss",
+  "epss": 0.28878
+ },
+ {
+  "cve": "CVE-2023-5322",
+  "stratum": "epss",
+  "epss": 0.1666
+ },
+ {
+  "cve": "CVE-2024-2887",
+  "stratum": "epss",
+  "epss": 0.17922
+ },
+ {
+  "cve": "CVE-2024-2056",
+  "stratum": "epss",
+  "epss": 0.16711
+ },
+ {
+  "cve": "CVE-2025-53722",
+  "stratum": "epss",
+  "epss": 0.31811
+ },
+ {
+  "cve": "CVE-2024-1305",
+  "stratum": "epss",
+  "epss": 0.15379
+ },
+ {
+  "cve": "CVE-2025-24071",
+  "stratum": "epss",
+  "epss": 0.2352
+ },
+ {
+  "cve": "CVE-2024-56325",
+  "stratum": "epss",
+  "epss": 0.80212
+ },
+ {
+  "cve": "CVE-2023-45138",
+  "stratum": "epss",
+  "epss": 0.71005
+ },
+ {
+  "cve": "CVE-2023-0050",
+  "stratum": "epss",
+  "epss": 0.9242
+ },
+ {
+  "cve": "CVE-2025-24799",
+  "stratum": "epss",
+  "epss": 0.86513
+ },
+ {
+  "cve": "CVE-2025-71258",
+  "stratum": "epss",
+  "epss": 0.16167
+ },
+ {
+  "cve": "CVE-2024-2862",
+  "stratum": "epss",
+  "epss": 0.51001
+ },
+ {
+  "cve": "CVE-2023-2935",
+  "stratum": "epss",
+  "epss": 0.23855
+ },
+ {
+  "cve": "CVE-2024-45242",
+  "stratum": "epss",
+  "epss": 0.35383
+ },
+ {
+  "cve": "CVE-2025-47916",
+  "stratum": "epss",
+  "epss": 0.84437
+ },
+ {
+  "cve": "CVE-2025-53832",
+  "stratum": "epss",
+  "epss": 0.11674
+ },
+ {
+  "cve": "CVE-2024-4884",
+  "stratum": "epss",
+  "epss": 0.24306
+ },
+ {
+  "cve": "CVE-2024-2829",
+  "stratum": "epss",
+  "epss": 0.25965
+ },
+ {
+  "cve": "CVE-2024-29889",
+  "stratum": "epss",
+  "epss": 0.64691
+ },
+ {
+  "cve": "CVE-2023-4249",
+  "stratum": "epss",
+  "epss": 0.12943
+ },
+ {
+  "cve": "CVE-2023-2034",
+  "stratum": "epss",
+  "epss": 0.7143
+ },
+ {
+  "cve": "CVE-2024-34219",
+  "stratum": "epss",
+  "epss": 0.2076
+ },
+ {
+  "cve": "CVE-2025-66399",
+  "stratum": "epss",
+  "epss": 0.11725
+ },
+ {
+  "cve": "CVE-2023-30403",
+  "stratum": "epss",
+  "epss": 0.14902
+ },
+ {
+  "cve": "CVE-2026-125682",
+  "stratum": "epss",
+  "epss": 0.23529
+ },
+ {
+  "cve": "CVE-2024-55547",
+  "stratum": "epss",
+  "epss": 0.17394
+ },
+ {
+  "cve": "CVE-2024-0919",
+  "stratum": "epss",
+  "epss": 0.22549
+ },
+ {
+  "cve": "CVE-2023-6114",
+  "stratum": "epss",
+  "epss": 0.45547
+ },
+ {
+  "cve": "CVE-2024-37080",
+  "stratum": "epss",
+  "epss": 0.12478
+ },
+ {
+  "cve": "CVE-2024-42448",
+  "stratum": "epss",
+  "epss": 0.20359
+ },
+ {
+  "cve": "CVE-2023-37629",
+  "stratum": "epss",
+  "epss": 0.23488
+ },
+ {
+  "cve": "CVE-2023-30013",
+  "stratum": "epss",
+  "epss": 0.25889
+ },
+ {
+  "cve": "CVE-2023-5674",
+  "stratum": "epss",
+  "epss": 0.10826
+ },
+ {
+  "cve": "CVE-2026-1357",
+  "stratum": "epss",
+  "epss": 0.40613
+ },
+ {
+  "cve": "CVE-2025-4978",
+  "stratum": "epss",
+  "epss": 0.21602
+ },
+ {
+  "cve": "CVE-2025-8943",
+  "stratum": "epss",
+  "epss": 0.73003
+ },
+ {
+  "cve": "CVE-2023-0992",
+  "stratum": "epss",
+  "epss": 0.93046
+ },
+ {
+  "cve": "CVE-2023-6016",
+  "stratum": "epss",
+  "epss": 0.33727
+ },
+ {
+  "cve": "CVE-2023-30261",
+  "stratum": "epss",
+  "epss": 0.3173
+ },
+ {
+  "cve": "CVE-2026-3064",
+  "stratum": "epss",
+  "epss": 0.21945
+ },
+ {
+  "cve": "CVE-2026-6195",
+  "stratum": "epss",
+  "epss": 0.15272
+ },
+ {
+  "cve": "CVE-2025-50286",
+  "stratum": "epss",
+  "epss": 0.15696
+ },
+ {
+  "cve": "CVE-2024-2876",
+  "stratum": "epss",
+  "epss": 0.80596
+ },
+ {
+  "cve": "CVE-2023-2982",
+  "stratum": "epss",
+  "epss": 0.46242
+ },
+ {
+  "cve": "CVE-2025-0890",
+  "stratum": "epss",
+  "epss": 0.14462
+ },
+ {
+  "cve": "CVE-2023-40496",
+  "stratum": "epss",
+  "epss": 0.74024
+ },
+ {
+  "cve": "CVE-2024-51482",
+  "stratum": "epss",
+  "epss": 0.35449
+ },
+ {
+  "cve": "CVE-2023-25136",
+  "stratum": "epss",
+  "epss": 0.89302
+ },
+ {
+  "cve": "CVE-2024-27130",
+  "stratum": "epss",
+  "epss": 0.3752
+ },
+ {
+  "cve": "CVE-2025-49712",
+  "stratum": "epss",
+  "epss": 0.29119
+ },
+ {
+  "cve": "CVE-2024-50631",
+  "stratum": "epss",
+  "epss": 0.23044
+ },
+ {
+  "cve": "CVE-2026-4537",
+  "stratum": "epss",
+  "epss": 0.10494
+ },
+ {
+  "cve": "CVE-2025-6485",
+  "stratum": "epss",
+  "epss": 0.10596
+ },
+ {
+  "cve": "CVE-2025-27480",
+  "stratum": "epss",
+  "epss": 0.12621
+ },
+ {
+  "cve": "CVE-2026-111218",
+  "stratum": "epss",
+  "epss": 0.10061
+ },
+ {
+  "cve": "CVE-2024-26020",
+  "stratum": "epss",
+  "epss": 0.15067
+ },
+ {
+  "cve": "CVE-2025-13444",
+  "stratum": "epss",
+  "epss": 0.26603
+ },
+ {
+  "cve": "CVE-2024-43642",
+  "stratum": "epss",
+  "epss": 0.63081
+ },
+ {
+  "cve": "CVE-2026-2699",
+  "stratum": "epss",
+  "epss": 0.59413
+ },
+ {
+  "cve": "CVE-2024-7156",
+  "stratum": "epss",
+  "epss": 0.12079
+ },
+ {
+  "cve": "CVE-2024-13059",
+  "stratum": "epss",
+  "epss": 0.24102
+ },
+ {
+  "cve": "CVE-2023-37679",
+  "stratum": "epss",
+  "epss": 0.99434
+ },
+ {
+  "cve": "CVE-2025-4322",
+  "stratum": "epss",
+  "epss": 0.16709
+ },
+ {
+  "cve": "CVE-2024-37084",
+  "stratum": "epss",
+  "epss": 0.35211
+ },
+ {
+  "cve": "CVE-2025-49002",
+  "stratum": "epss",
+  "epss": 0.50993
+ },
+ {
+  "cve": "CVE-2025-7414",
+  "stratum": "epss",
+  "epss": 0.14118
+ },
+ {
+  "cve": "CVE-2025-5573",
+  "stratum": "epss",
+  "epss": 0.15737
+ },
+ {
+  "cve": "CVE-2025-57790",
+  "stratum": "epss",
+  "epss": 0.41602
+ },
+ {
+  "cve": "CVE-2026-21852",
+  "stratum": "epss",
+  "epss": 0.2841
+ },
+ {
+  "cve": "CVE-2026-27825",
+  "stratum": "epss",
+  "epss": 0.12081
+ },
+ {
+  "cve": "CVE-2025-28137",
+  "stratum": "epss",
+  "epss": 0.34089
+ },
+ {
+  "cve": "CVE-2025-41115",
+  "stratum": "epss",
+  "epss": 0.17498
+ },
+ {
+  "cve": "CVE-2025-7656",
+  "stratum": "epss",
+  "epss": 0.11782
+ },
+ {
+  "cve": "CVE-2025-48828",
+  "stratum": "epss",
+  "epss": 0.58234
+ },
+ {
+  "cve": "CVE-2023-49074",
+  "stratum": "epss",
+  "epss": 0.13479
+ },
+ {
+  "cve": "CVE-2023-45852",
+  "stratum": "epss",
+  "epss": 0.15247
+ },
+ {
+  "cve": "CVE-2023-33404",
+  "stratum": "epss",
+  "epss": 0.25975
+ },
+ {
+  "cve": "CVE-2024-7855",
+  "stratum": "epss",
+  "epss": 0.17605
+ },
+ {
+  "cve": "CVE-2024-10697",
+  "stratum": "epss",
+  "epss": 0.26166
+ },
+ {
+  "cve": "CVE-2025-24367",
+  "stratum": "epss",
+  "epss": 0.60207
+ },
+ {
+  "cve": "CVE-2023-32749",
+  "stratum": "epss",
+  "epss": 0.14085
+ },
+ {
+  "cve": "CVE-2023-36355",
+  "stratum": "epss",
+  "epss": 0.31733
+ },
+ {
+  "cve": "CVE-2024-49116",
+  "stratum": "epss",
+  "epss": 0.10277
+ },
+ {
+  "cve": "CVE-2023-43477",
+  "stratum": "epss",
+  "epss": 0.17674
+ },
+ {
+  "cve": "CVE-2024-1728",
+  "stratum": "epss",
+  "epss": 0.85393
+ },
+ {
+  "cve": "CVE-2024-38206",
+  "stratum": "epss",
+  "epss": 0.12243
+ },
+ {
+  "cve": "CVE-2025-20700",
+  "stratum": "epss",
+  "epss": 0.14273
+ },
+ {
+  "cve": "CVE-2024-11659",
+  "stratum": "epss",
+  "epss": 0.29105
+ },
+ {
+  "cve": "CVE-2023-38171",
+  "stratum": "epss",
+  "epss": 0.70844
+ },
+ {
+  "cve": "CVE-2025-52376",
+  "stratum": "epss",
+  "epss": 0.15414
+ },
+ {
+  "cve": "CVE-2025-45487",
+  "stratum": "epss",
+  "epss": 0.11985
+ },
+ {
+  "cve": "CVE-2023-2724",
+  "stratum": "epss",
+  "epss": 0.29136
+ },
+ {
+  "cve": "CVE-2024-9466",
+  "stratum": "epss",
+  "epss": 0.13584
+ },
+ {
+  "cve": "CVE-2023-51365",
+  "stratum": "epss",
+  "epss": 0.34818
+ },
+ {
+  "cve": "CVE-2025-1609",
+  "stratum": "epss",
+  "epss": 0.10688
+ }
+]

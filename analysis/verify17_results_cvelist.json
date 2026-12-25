@@ -1,0 +1,1742 @@
+{
+ "commit": "744d85c6a79f37ea87bfa2ab9595c2c460982c61",
+ "records": 453731,
+ "states": {
+  "PUBLISHED": 434145,
+  "REJECTED": 19586
+ },
+ "newest_dateUpdated": "2026-12-24T18:30:16.365Z",
+ "published_by_year": {
+  "1999": 320,
+  "2000": 1437,
+  "2001": 1323,
+  "2002": 1690,
+  "2003": 1223,
+  "2004": 1612,
+  "2005": 6708,
+  "2006": 6885,
+  "2007": 7211,
+  "2008": 5673,
+  "2009": 5732,
+  "2010": 4639,
+  "2011": 4150,
+  "2012": 5288,
+  "2013": 5187,
+  "2014": 7928,
+  "2015": 6494,
+  "2016": 6457,
+  "2017": 14642,
+  "2018": 16510,
+  "2019": 17308,
+  "2020": 18363,
+  "2021": 20177,
+  "2022": 24999,
+  "2023": 28847,
+  "2024": 39923,
+  "2025": 48149,
+  "2026": 125270
+ },
+ "monthly_2026": {
+  "2026-01": 4302,
+  "2026-02": 4616,
+  "2026-03": 6235,
+  "2026-04": 5812,
+  "2026-05": 6933,
+  "2026-06": 7948,
+  "2026-07": 9758,
+  "2026-08": 12256,
+  "2026-09": 14923,
+  "2026-10": 17041,
+  "2026-11": 17237,
+  "2026-12": 18209,
+  "dec_day_01": 621,
+  "dec_day_02": 758,
+  "dec_day_03": 1274,
+  "dec_day_04": 637,
+  "dec_day_05": 539,
+  "dec_day_06": 186,
+  "dec_day_07": 823,
+  "dec_day_08": 2753,
+  "dec_day_09": 1109,
+  "dec_day_10": 863,
+  "dec_day_11": 402,
+  "dec_day_12": 206,
+  "dec_day_13": 174,
+  "dec_day_14": 819,
+  "dec_day_15": 1080,
+  "dec_day_16": 1045,
+  "dec_day_17": 832,
+  "dec_day_18": 640,
+  "dec_day_19": 336,
+  "dec_day_20": 264,
+  "dec_day_21": 676,
+  "dec_day_22": 1226,
+  "dec_day_23": 730,
+  "dec_day_24": 216
+ },
+ "years": {
+  "2023": {
+   "counts": {
+    "AVN": 16705,
+    "AVN_PRN": 8520,
+    "adp_cpe": 2449,
+    "alt_exact": 6535,
+    "alt_text_narrow_all_comparator": 1859,
+    "alt_text_narrow_any": 3374,
+    "any_cpe": 3799,
+    "b_text_all_comparator": 1859,
+    "b_text_any": 3598,
+    "cisa_adp": 24185,
+    "cna_cpes": 354,
+    "commit_url_any_container": 3472,
+    "commit_url_cna": 3470,
+    "configurations": 113,
+    "cpeApplicability": 1003,
+    "cvss_vec": 23159,
+    "patch_tag_cna": 818,
+    "programFiles": 28,
+    "programRoutines": 38,
+    "published": 28847,
+    "real_vp": 20077,
+    "shape_exact": 6376,
+    "shape_noversions": 70,
+    "shape_placeholder": 7164,
+    "shape_range": 11704,
+    "shape_text": 3533,
+    "shape_text_all_comparator": 1831,
+    "ssvc": 24185,
+    "strict_desc": 364,
+    "versionType": 11706,
+    "workarounds": 423
+   },
+   "pct": {
+    "AVN": 57.91,
+    "AVN_PRN": 29.54,
+    "adp_cpe": 8.49,
+    "alt_exact": 22.65,
+    "alt_text_narrow_all_comparator": 6.44,
+    "alt_text_narrow_any": 11.7,
+    "any_cpe": 13.17,
+    "b_text_all_comparator": 6.44,
+    "b_text_any": 12.47,
+    "cisa_adp": 83.84,
+    "cna_cpes": 1.23,
+    "commit_url_any_container": 12.04,
+    "commit_url_cna": 12.03,
+    "configurations": 0.39,
+    "cpeApplicability": 3.48,
+    "cvss_vec": 80.28,
+    "patch_tag_cna": 2.84,
+    "programFiles": 0.1,
+    "programRoutines": 0.13,
+    "published": 100.0,
+    "real_vp": 69.6,
+    "shape_exact": 22.1,
+    "shape_noversions": 0.24,
+    "shape_placeholder": 24.83,
+    "shape_range": 40.57,
+    "shape_text": 12.25,
+    "shape_text_all_comparator": 6.35,
+    "ssvc": 83.84,
+    "strict_desc": 1.26,
+    "versionType": 40.58,
+    "workarounds": 1.47
+   },
+   "distinct_cnas": 262,
+   "top10_share": 58.11,
+   "top25_share": 75.99,
+   "top25": [
+    [
+     "mitre",
+     6237
+    ],
+    [
+     "Patchstack",
+     2146
+    ],
+    [
+     "VulDB",
+     1931
+    ],
+    [
+     "GitHub_M",
+     1771
+    ],
+    [
+     "microsoft",
+     994
+    ],
+    [
+     "WPScan",
+     935
+    ],
+    [
+     "Wordfence",
+     879
+    ],
+    [
+     "adobe",
+     681
+    ],
+    [
+     "google_android",
+     626
+    ],
+    [
+     "@huntrdev",
+     563
+    ],
+    [
+     "Unisoc",
+     464
+    ],
+    [
+     "apple",
+     460
+    ],
+    [
+     "redhat",
+     446
+    ],
+    [
+     "ibm",
+     414
+    ],
+    [
+     "intel",
+     349
+    ],
+    [
+     "talos",
+     347
+    ],
+    [
+     "icscert",
+     335
+    ],
+    [
+     "jpcert",
+     324
+    ],
+    [
+     "MediaTek",
+     324
+    ],
+    [
+     "qualcomm",
+     314
+    ],
+    [
+     "Chrome",
+     297
+    ],
+    [
+     "oracle",
+     295
+    ],
+    [
+     "dell",
+     266
+    ],
+    [
+     "cisco",
+     263
+    ],
+    [
+     "apache",
+     259
+    ]
+   ],
+   "conf_cnas": [
+    [
+     "juniper",
+     61
+    ],
+    [
+     "Arista",
+     9
+    ],
+    [
+     "Arm",
+     4
+    ],
+    [
+     "palo_alto",
+     4
+    ],
+    [
+     "apache",
+     4
+    ],
+    [
+     "mongodb",
+     3
+    ],
+    [
+     "cloudflare",
+     3
+    ],
+    [
+     "Docker",
+     3
+    ],
+    [
+     "Baicells",
+     3
+    ],
+    [
+     "Hitachi Energy",
+     2
+    ],
+    [
+     "rapid7",
+     2
+    ],
+    [
+     "XEN",
+     2
+    ],
+    [
+     "freebsd",
+     2
+    ],
+    [
+     "NCSC.ch",
+     2
+    ],
+    [
+     "lenovo",
+     1
+    ]
+   ],
+   "conf_distinct_cnas": 23,
+   "conf_top7_share": 77.9,
+   "conf_named_cnas": {
+    "cisco": 0,
+    "fortinet": 0,
+    "microsoft": 0,
+    "redhat": 0,
+    "ibm": 0,
+    "oracle": 0,
+    "f5": 1,
+    "vmware": 0,
+    "sap": 0,
+    "siemens": 0,
+    "apache": 4,
+    "GitLab": 0,
+    "GitHub_M": 0,
+    "Linux": 0,
+    "icscert": 0,
+    "VulnCheck": 0,
+    "juniper": 61,
+    "palo_alto": 4,
+    "Arista": 9,
+    "EEF": 0,
+    "PostgreSQL": 0,
+    "WatchGuard": 0,
+    "XEN": 2
+   },
+   "cna_totals_named": {
+    "cisco": 263,
+    "fortinet": 198,
+    "microsoft": 994,
+    "redhat": 446,
+    "ibm": 414,
+    "oracle": 295,
+    "f5": 54,
+    "vmware": 80,
+    "sap": 167,
+    "siemens": 248
+   },
+   "cpea_cnas": [
+    [
+     "microsoft",
+     992
+    ],
+    [
+     "VulnCheck",
+     10
+    ],
+    [
+     "TR-CERT",
+     1
+    ]
+   ],
+   "range_rate_top10": [
+    [
+     "mitre",
+     6237,
+     1,
+     0.0
+    ],
+    [
+     "Patchstack",
+     2146,
+     2145,
+     100.0
+    ],
+    [
+     "VulDB",
+     1931,
+     0,
+     0.0
+    ],
+    [
+     "GitHub_M",
+     1771,
+     30,
+     1.7
+    ],
+    [
+     "microsoft",
+     994,
+     994,
+     100.0
+    ],
+    [
+     "WPScan",
+     935,
+     935,
+     100.0
+    ],
+    [
+     "Wordfence",
+     879,
+     861,
+     98.0
+    ],
+    [
+     "adobe",
+     681,
+     681,
+     100.0
+    ],
+    [
+     "google_android",
+     626,
+     1,
+     0.2
+    ],
+    [
+     "@huntrdev",
+     563,
+     563,
+     100.0
+    ]
+   ],
+   "adp_cpe_by_adp": {
+    "CISA-ADP": 2449
+   },
+   "ssvc_exploitation": {
+    "none": 18085,
+    "poc": 5930,
+    "active": 170
+   },
+   "versionType_top": [
+    [
+     "custom",
+     7747
+    ],
+    [
+     "semver",
+     3196
+    ],
+    [
+     "maven",
+     281
+    ],
+    [
+     "rpm",
+     145
+    ],
+    [
+     "git",
+     82
+    ],
+    [
+     "patch",
+     56
+    ],
+    [
+     "major",
+     35
+    ],
+    [
+     "release",
+     26
+    ]
+   ]
+  },
+  "2024": {
+   "counts": {
+    "AVN": 27568,
+    "AVN_PRN": 14245,
+    "adp_cpe": 17319,
+    "alt_exact": 8148,
+    "alt_text_narrow_all_comparator": 2093,
+    "alt_text_narrow_any": 2995,
+    "any_cpe": 23607,
+    "b_text_all_comparator": 2093,
+    "b_text_any": 3174,
+    "cisa_adp": 39798,
+    "cna_cpes": 1121,
+    "commit_url_any_container": 7100,
+    "commit_url_cna": 7089,
+    "configurations": 198,
+    "cpeApplicability": 5455,
+    "cpea_any_nonvuln": 1,
+    "cvss_vec": 37707,
+    "patch_tag_cna": 877,
+    "programFiles": 4361,
+    "programRoutines": 68,
+    "published": 39923,
+    "real_vp": 32392,
+    "shape_exact": 8050,
+    "shape_noversions": 29,
+    "shape_placeholder": 6227,
+    "shape_range": 22524,
+    "shape_text": 3093,
+    "shape_text_all_comparator": 2051,
+    "ssvc": 39798,
+    "strict_desc": 705,
+    "versionType": 22713,
+    "workarounds": 690
+   },
+   "pct": {
+    "AVN": 69.05,
+    "AVN_PRN": 35.68,
+    "adp_cpe": 43.38,
+    "alt_exact": 20.41,
+    "alt_text_narrow_all_comparator": 5.24,
+    "alt_text_narrow_any": 7.5,
+    "any_cpe": 59.13,
+    "b_text_all_comparator": 5.24,
+    "b_text_any": 7.95,
+    "cisa_adp": 99.69,
+    "cna_cpes": 2.81,
+    "commit_url_any_container": 17.78,
+    "commit_url_cna": 17.76,
+    "configurations": 0.5,
+    "cpeApplicability": 13.66,
+    "cpea_any_nonvuln": 0.0,
+    "cvss_vec": 94.45,
+    "patch_tag_cna": 2.2,
+    "programFiles": 10.92,
+    "programRoutines": 0.17,
+    "published": 100.0,
+    "real_vp": 81.14,
+    "shape_exact": 20.16,
+    "shape_noversions": 0.07,
+    "shape_placeholder": 15.6,
+    "shape_range": 56.42,
+    "shape_text": 7.75,
+    "shape_text_all_comparator": 5.14,
+    "ssvc": 99.69,
+    "strict_desc": 1.77,
+    "versionType": 56.89,
+    "workarounds": 1.73
+   },
+   "distinct_cnas": 307,
+   "top10_share": 68.23,
+   "top25_share": 80.78,
+   "top25": [
+    [
+     "mitre",
+     5909
+    ],
+    [
+     "Patchstack",
+     4564
+    ],
+    [
+     "Linux",
+     4287
+    ],
+    [
+     "Wordfence",
+     3524
+    ],
+    [
+     "VulDB",
+     2930
+    ],
+    [
+     "GitHub_M",
+     2120
+    ],
+    [
+     "zdi",
+     1286
+    ],
+    [
+     "microsoft",
+     1095
+    ],
+    [
+     "WPScan",
+     773
+    ],
+    [
+     "adobe",
+     753
+    ],
+    [
+     "apple",
+     596
+    ],
+    [
+     "ibm",
+     504
+    ],
+    [
+     "oracle",
+     370
+    ],
+    [
+     "cisco",
+     361
+    ],
+    [
+     "intel",
+     348
+    ],
+    [
+     "@huntr_ai",
+     325
+    ],
+    [
+     "INCIBE",
+     325
+    ],
+    [
+     "redhat",
+     306
+    ],
+    [
+     "siemens",
+     296
+    ],
+    [
+     "jpcert",
+     281
+    ],
+    [
+     "Chrome",
+     261
+    ],
+    [
+     "apache",
+     261
+    ],
+    [
+     "talos",
+     259
+    ],
+    [
+     "google_android",
+     258
+    ],
+    [
+     "dell",
+     258
+    ]
+   ],
+   "conf_cnas": [
+    [
+     "juniper",
+     85
+    ],
+    [
+     "XEN",
+     23
+    ],
+    [
+     "palo_alto",
+     23
+    ],
+    [
+     "PostgreSQL",
+     8
+    ],
+    [
+     "NCSC.ch",
+     6
+    ],
+    [
+     "Ping Identity",
+     4
+    ],
+    [
+     "GRAFANA",
+     4
+    ],
+    [
+     "Docker",
+     4
+    ],
+    [
+     "Arista",
+     3
+    ],
+    [
+     "wolfSSL",
+     3
+    ],
+    [
+     "mongodb",
+     3
+    ],
+    [
+     "php",
+     3
+    ],
+    [
+     "Gallagher",
+     3
+    ],
+    [
+     "DIVD",
+     3
+    ],
+    [
+     "Microchip",
+     3
+    ]
+   ],
+   "conf_distinct_cnas": 28,
+   "conf_top7_share": 77.3,
+   "conf_named_cnas": {
+    "cisco": 0,
+    "fortinet": 0,
+    "microsoft": 0,
+    "redhat": 0,
+    "ibm": 0,
+    "oracle": 0,
+    "f5": 0,
+    "vmware": 0,
+    "sap": 0,
+    "siemens": 0,
+    "apache": 0,
+    "GitLab": 0,
+    "GitHub_M": 0,
+    "Linux": 0,
+    "icscert": 0,
+    "VulnCheck": 0,
+    "juniper": 85,
+    "palo_alto": 23,
+    "Arista": 3,
+    "EEF": 0,
+    "PostgreSQL": 8,
+    "WatchGuard": 0,
+    "XEN": 23
+   },
+   "cna_totals_named": {
+    "cisco": 361,
+    "fortinet": 121,
+    "microsoft": 1095,
+    "redhat": 306,
+    "ibm": 504,
+    "oracle": 370,
+    "f5": 50,
+    "vmware": 90,
+    "sap": 141,
+    "siemens": 296
+   },
+   "cpea_cnas": [
+    [
+     "Linux",
+     4287
+    ],
+    [
+     "microsoft",
+     1095
+    ],
+    [
+     "VulnCheck",
+     33
+    ],
+    [
+     "mitre",
+     19
+    ],
+    [
+     "RTI",
+     10
+    ],
+    [
+     "WatchGuard",
+     6
+    ],
+    [
+     "INCIBE",
+     2
+    ],
+    [
+     "canonical",
+     1
+    ]
+   ],
+   "range_rate_top10": [
+    [
+     "mitre",
+     5909,
+     31,
+     0.5
+    ],
+    [
+     "Patchstack",
+     4564,
+     4561,
+     99.9
+    ],
+    [
+     "Linux",
+     4287,
+     4287,
+     100.0
+    ],
+    [
+     "Wordfence",
+     3524,
+     3506,
+     99.5
+    ],
+    [
+     "VulDB",
+     2930,
+     0,
+     0.0
+    ],
+    [
+     "GitHub_M",
+     2120,
+     18,
+     0.8
+    ],
+    [
+     "zdi",
+     1286,
+     0,
+     0.0
+    ],
+    [
+     "microsoft",
+     1095,
+     1071,
+     97.8
+    ],
+    [
+     "WPScan",
+     773,
+     773,
+     100.0
+    ],
+    [
+     "adobe",
+     753,
+     753,
+     100.0
+    ]
+   ],
+   "adp_cpe_by_adp": {
+    "CISA-ADP": 17318,
+    "redhat-SADP": 1
+   },
+   "ssvc_exploitation": {
+    "none": 31893,
+    "poc": 7740,
+    "active": 165
+   },
+   "versionType_top": [
+    [
+     "semver",
+     12070
+    ],
+    [
+     "custom",
+     9790
+    ],
+    [
+     "git",
+     4445
+    ],
+    [
+     "original_commit_for_fix",
+     4207
+    ],
+    [
+     "rpm",
+     214
+    ],
+    [
+     "maven",
+     128
+    ],
+    [
+     "patch",
+     77
+    ],
+    [
+     "release",
+     37
+    ]
+   ]
+  },
+  "2025": {
+   "counts": {
+    "AVN": 34647,
+    "AVN_PRN": 18811,
+    "adp_cpe": 10,
+    "alt_exact": 10573,
+    "alt_text_narrow_all_comparator": 2842,
+    "alt_text_narrow_any": 3807,
+    "any_cpe": 10611,
+    "b_text_all_comparator": 2842,
+    "b_text_any": 3968,
+    "cisa_adp": 45232,
+    "cna_cpes": 1923,
+    "commit_url_any_container": 9255,
+    "commit_url_cna": 9246,
+    "configurations": 222,
+    "cpeApplicability": 8692,
+    "cpea_any_AND_block": 10,
+    "cpea_any_nonvuln": 28,
+    "cvss_vec": 45194,
+    "patch_tag_cna": 2780,
+    "programFiles": 5813,
+    "programRoutines": 58,
+    "published": 48149,
+    "real_vp": 42178,
+    "shape_exact": 10481,
+    "shape_noversions": 20,
+    "shape_placeholder": 5048,
+    "shape_range": 28701,
+    "shape_text": 3899,
+    "shape_text_all_comparator": 2822,
+    "ssvc": 45232,
+    "strict_desc": 800,
+    "versionType": 29257,
+    "workarounds": 800
+   },
+   "pct": {
+    "AVN": 71.96,
+    "AVN_PRN": 39.07,
+    "adp_cpe": 0.02,
+    "alt_exact": 21.96,
+    "alt_text_narrow_all_comparator": 5.9,
+    "alt_text_narrow_any": 7.91,
+    "any_cpe": 22.04,
+    "b_text_all_comparator": 5.9,
+    "b_text_any": 8.24,
+    "cisa_adp": 93.94,
+    "cna_cpes": 3.99,
+    "commit_url_any_container": 19.22,
+    "commit_url_cna": 19.2,
+    "configurations": 0.46,
+    "cpeApplicability": 18.05,
+    "cpea_any_AND_block": 0.02,
+    "cpea_any_nonvuln": 0.06,
+    "cvss_vec": 93.86,
+    "patch_tag_cna": 5.77,
+    "programFiles": 12.07,
+    "programRoutines": 0.12,
+    "published": 100.0,
+    "real_vp": 87.6,
+    "shape_exact": 21.77,
+    "shape_noversions": 0.04,
+    "shape_placeholder": 10.48,
+    "shape_range": 59.61,
+    "shape_text": 8.1,
+    "shape_text_all_comparator": 5.86,
+    "ssvc": 93.94,
+    "strict_desc": 1.66,
+    "versionType": 60.76,
+    "workarounds": 1.66
+   },
+   "distinct_cnas": 365,
+   "top10_share": 70.56,
+   "top25_share": 81.53,
+   "top25": [
+    [
+     "Patchstack",
+     7006
+    ],
+    [
+     "VulDB",
+     5901
+    ],
+    [
+     "Linux",
+     5674
+    ],
+    [
+     "mitre",
+     5201
+    ],
+    [
+     "Wordfence",
+     3450
+    ],
+    [
+     "GitHub_M",
+     2866
+    ],
+    [
+     "microsoft",
+     1244
+    ],
+    [
+     "VulnCheck",
+     1072
+    ],
+    [
+     "adobe",
+     829
+    ],
+    [
+     "apple",
+     730
+    ],
+    [
+     "ibm",
+     606
+    ],
+    [
+     "WPScan",
+     595
+    ],
+    [
+     "zdi",
+     487
+    ],
+    [
+     "INCIBE",
+     404
+    ],
+    [
+     "@huntr_ai",
+     356
+    ],
+    [
+     "icscert",
+     333
+    ],
+    [
+     "oracle",
+     314
+    ],
+    [
+     "redhat",
+     300
+    ],
+    [
+     "google_android",
+     286
+    ],
+    [
+     "siemens",
+     276
+    ],
+    [
+     "cisco",
+     274
+    ],
+    [
+     "intel",
+     273
+    ],
+    [
+     "qualcomm",
+     273
+    ],
+    [
+     "jpcert",
+     270
+    ],
+    [
+     "fortinet",
+     237
+    ]
+   ],
+   "conf_cnas": [
+    [
+     "palo_alto",
+     58
+    ],
+    [
+     "juniper",
+     50
+    ],
+    [
+     "Arista",
+     38
+    ],
+    [
+     "XEN",
+     11
+    ],
+    [
+     "Zabbix",
+     11
+    ],
+    [
+     "PostgreSQL",
+     7
+    ],
+    [
+     "mongodb",
+     7
+    ],
+    [
+     "cirosec",
+     3
+    ],
+    [
+     "Radiometer",
+     3
+    ],
+    [
+     "Microchip",
+     3
+    ],
+    [
+     "EEF",
+     3
+    ],
+    [
+     "bcorg",
+     3
+    ],
+    [
+     "sba-research",
+     2
+    ],
+    [
+     "Gallagher",
+     2
+    ],
+    [
+     "Netskope",
+     2
+    ]
+   ],
+   "conf_distinct_cnas": 32,
+   "conf_top7_share": 82.0,
+   "conf_named_cnas": {
+    "cisco": 0,
+    "fortinet": 0,
+    "microsoft": 0,
+    "redhat": 0,
+    "ibm": 0,
+    "oracle": 0,
+    "f5": 0,
+    "vmware": 0,
+    "sap": 0,
+    "siemens": 0,
+    "apache": 0,
+    "GitLab": 0,
+    "GitHub_M": 0,
+    "Linux": 0,
+    "icscert": 0,
+    "VulnCheck": 0,
+    "juniper": 50,
+    "palo_alto": 58,
+    "Arista": 38,
+    "EEF": 3,
+    "PostgreSQL": 7,
+    "WatchGuard": 0,
+    "XEN": 11
+   },
+   "cna_totals_named": {
+    "cisco": 274,
+    "fortinet": 237,
+    "microsoft": 1244,
+    "redhat": 300,
+    "ibm": 606,
+    "oracle": 314,
+    "f5": 81,
+    "vmware": 66,
+    "sap": 212,
+    "siemens": 276
+   },
+   "cpea_cnas": [
+    [
+     "Linux",
+     5674
+    ],
+    [
+     "microsoft",
+     1244
+    ],
+    [
+     "VulnCheck",
+     760
+    ],
+    [
+     "mitre",
+     391
+    ],
+    [
+     "oracle",
+     229
+    ],
+    [
+     "INCIBE",
+     51
+    ],
+    [
+     "lenovo",
+     42
+    ],
+    [
+     "Fluid Attacks",
+     27
+    ]
+   ],
+   "range_rate_top10": [
+    [
+     "Patchstack",
+     7006,
+     7002,
+     99.9
+    ],
+    [
+     "VulDB",
+     5901,
+     1,
+     0.0
+    ],
+    [
+     "Linux",
+     5674,
+     5674,
+     100.0
+    ],
+    [
+     "mitre",
+     5201,
+     670,
+     12.9
+    ],
+    [
+     "Wordfence",
+     3450,
+     3440,
+     99.7
+    ],
+    [
+     "GitHub_M",
+     2866,
+     1,
+     0.0
+    ],
+    [
+     "microsoft",
+     1244,
+     1170,
+     94.1
+    ],
+    [
+     "VulnCheck",
+     1072,
+     599,
+     55.9
+    ],
+    [
+     "adobe",
+     829,
+     829,
+     100.0
+    ],
+    [
+     "apple",
+     730,
+     730,
+     100.0
+    ]
+   ],
+   "adp_cpe_by_adp": {
+    "redhat-SADP": 9,
+    "CISA-ADP": 1
+   },
+   "ssvc_exploitation": {
+    "none": 33575,
+    "poc": 11451,
+    "active": 206
+   },
+   "versionType_top": [
+    [
+     "semver",
+     14654
+    ],
+    [
+     "custom",
+     13630
+    ],
+    [
+     "git",
+     5805
+    ],
+    [
+     "original_commit_for_fix",
+     5597
+    ],
+    [
+     "rpm",
+     407
+    ],
+    [
+     "maven",
+     277
+    ],
+    [
+     "patch",
+     44
+    ],
+    [
+     "date",
+     42
+    ]
+   ]
+  },
+  "2026": {
+   "counts": {
+    "AVN": 91876,
+    "AVN_PRN": 53262,
+    "adp_cpe": 1160,
+    "alt_exact": 19625,
+    "alt_text_narrow_all_comparator": 14246,
+    "alt_text_narrow_any": 15503,
+    "any_cpe": 49541,
+    "b_text_all_comparator": 14246,
+    "b_text_any": 15837,
+    "cisa_adp": 115286,
+    "cna_cpes": 12127,
+    "commit_url_any_container": 34324,
+    "commit_url_cna": 34307,
+    "configurations": 1214,
+    "cpeApplicability": 37363,
+    "cpea_any_AND_block": 552,
+    "cpea_any_nonvuln": 266,
+    "cvss_vec": 117123,
+    "patch_tag_cna": 22243,
+    "programFiles": 14706,
+    "programRoutines": 1644,
+    "published": 125270,
+    "real_vp": 117666,
+    "shape_exact": 19497,
+    "shape_noversions": 856,
+    "shape_placeholder": 3955,
+    "shape_range": 85331,
+    "shape_text": 15631,
+    "shape_text_all_comparator": 14149,
+    "ssvc": 115285,
+    "strict_desc": 3470,
+    "versionType": 89179,
+    "workarounds": 4298
+   },
+   "pct": {
+    "AVN": 73.34,
+    "AVN_PRN": 42.52,
+    "adp_cpe": 0.93,
+    "alt_exact": 15.67,
+    "alt_text_narrow_all_comparator": 11.37,
+    "alt_text_narrow_any": 12.38,
+    "any_cpe": 39.55,
+    "b_text_all_comparator": 11.37,
+    "b_text_any": 12.64,
+    "cisa_adp": 92.03,
+    "cna_cpes": 9.68,
+    "commit_url_any_container": 27.4,
+    "commit_url_cna": 27.39,
+    "configurations": 0.97,
+    "cpeApplicability": 29.83,
+    "cpea_any_AND_block": 0.44,
+    "cpea_any_nonvuln": 0.21,
+    "cvss_vec": 93.5,
+    "patch_tag_cna": 17.76,
+    "programFiles": 11.74,
+    "programRoutines": 1.31,
+    "published": 100.0,
+    "real_vp": 93.93,
+    "shape_exact": 15.56,
+    "shape_noversions": 0.68,
+    "shape_placeholder": 3.16,
+    "shape_range": 68.12,
+    "shape_text": 12.48,
+    "shape_text_all_comparator": 11.29,
+    "ssvc": 92.03,
+    "strict_desc": 2.77,
+    "versionType": 71.19,
+    "workarounds": 3.43
+   },
+   "distinct_cnas": 446,
+   "top10_share": 65.85,
+   "top25_share": 80.7,
+   "top25": [
+    [
+     "VulnCheck",
+     15473
+    ],
+    [
+     "GitHub_M",
+     14341
+    ],
+    [
+     "Linux",
+     11938
+    ],
+    [
+     "VulDB",
+     7947
+    ],
+    [
+     "Patchstack",
+     7196
+    ],
+    [
+     "microsoft",
+     6896
+    ],
+    [
+     "Wordfence",
+     4959
+    ],
+    [
+     "Chrome",
+     4928
+    ],
+    [
+     "oracle",
+     4893
+    ],
+    [
+     "mitre",
+     3920
+    ],
+    [
+     "WPScan",
+     2698
+    ],
+    [
+     "ibm",
+     2156
+    ],
+    [
+     "apache",
+     2061
+    ],
+    [
+     "redhat",
+     1974
+    ],
+    [
+     "apple",
+     1547
+    ],
+    [
+     "adobe",
+     1432
+    ],
+    [
+     "mozilla",
+     1215
+    ],
+    [
+     "dell",
+     1035
+    ],
+    [
+     "Joomla",
+     775
+    ],
+    [
+     "cisco",
+     755
+    ],
+    [
+     "icscert",
+     626
+    ],
+    [
+     "CPANSec",
+     622
+    ],
+    [
+     "GitLab",
+     608
+    ],
+    [
+     "EEF",
+     550
+    ],
+    [
+     "JetBrains",
+     542
+    ]
+   ],
+   "conf_cnas": [
+    [
+     "EEF",
+     281
+    ],
+    [
+     "juniper",
+     144
+    ],
+    [
+     "Arista",
+     125
+    ],
+    [
+     "palo_alto",
+     110
+    ],
+    [
+     "PostgreSQL",
+     91
+    ],
+    [
+     "WatchGuard",
+     70
+    ],
+    [
+     "XEN",
+     57
+    ],
+    [
+     "mitre",
+     39
+    ],
+    [
+     "rapid7",
+     34
+    ],
+    [
+     "Temporal",
+     26
+    ],
+    [
+     "Zabbix",
+     26
+    ],
+    [
+     "elastic",
+     24
+    ],
+    [
+     "postiz",
+     20
+    ],
+    [
+     "XWiki",
+     18
+    ],
+    [
+     "Docker",
+     12
+    ]
+   ],
+   "conf_distinct_cnas": 53,
+   "conf_top7_share": 72.3,
+   "conf_named_cnas": {
+    "cisco": 0,
+    "fortinet": 0,
+    "microsoft": 0,
+    "redhat": 0,
+    "ibm": 0,
+    "oracle": 0,
+    "f5": 0,
+    "vmware": 0,
+    "sap": 0,
+    "siemens": 0,
+    "apache": 0,
+    "GitLab": 0,
+    "GitHub_M": 0,
+    "Linux": 0,
+    "icscert": 0,
+    "VulnCheck": 1,
+    "juniper": 144,
+    "palo_alto": 110,
+    "Arista": 125,
+    "EEF": 281,
+    "PostgreSQL": 91,
+    "WatchGuard": 70,
+    "XEN": 57
+   },
+   "cna_totals_named": {
+    "cisco": 755,
+    "fortinet": 241,
+    "microsoft": 6896,
+    "redhat": 1974,
+    "ibm": 2156,
+    "oracle": 4893,
+    "f5": 135,
+    "vmware": 442,
+    "sap": 272,
+    "siemens": 161
+   },
+   "cpea_cnas": [
+    [
+     "Linux",
+     11938
+    ],
+    [
+     "VulnCheck",
+     9554
+    ],
+    [
+     "microsoft",
+     6896
+    ],
+    [
+     "oracle",
+     4884
+    ],
+    [
+     "mitre",
+     553
+    ],
+    [
+     "EEF",
+     546
+    ],
+    [
+     "AMZN",
+     256
+    ],
+    [
+     "INCIBE",
+     254
+    ]
+   ],
+   "range_rate_top10": [
+    [
+     "VulnCheck",
+     15473,
+     13660,
+     88.3
+    ],
+    [
+     "GitHub_M",
+     14341,
+     6,
+     0.0
+    ],
+    [
+     "Linux",
+     11938,
+     11938,
+     100.0
+    ],
+    [
+     "VulDB",
+     7947,
+     0,
+     0.0
+    ],
+    [
+     "Patchstack",
+     7196,
+     7187,
+     99.9
+    ],
+    [
+     "microsoft",
+     6896,
+     6671,
+     96.7
+    ],
+    [
+     "Wordfence",
+     4959,
+     4942,
+     99.7
+    ],
+    [
+     "Chrome",
+     4928,
+     4928,
+     100.0
+    ],
+    [
+     "oracle",
+     4893,
+     1912,
+     39.1
+    ],
+    [
+     "mitre",
+     3920,
+     849,
+     21.7
+    ]
+   ],
+   "adp_cpe_by_adp": {
+    "redhat-SADP": 1160
+   },
+   "ssvc_exploitation": {
+    "none": 91933,
+    "poc": 23065,
+    "active": 287
+   },
+   "versionType_top": [
+    [
+     "semver",
+     49202
+    ],
+    [
+     "custom",
+     35629
+    ],
+    [
+     "git",
+     13631
+    ],
+    [
+     "original_commit_for_fix",
+     11863
+    ],
+    [
+     "rpm",
+     2437
+    ],
+    [
+     "maven",
+     600
+    ],
+    [
+     "python",
+     288
+    ],
+    [
+     "date",
+     232
+    ]
+   ]
+  }
+ },
+ "and_examples_single_product": [
+  {
+   "cve": "CVE-2025-59020",
+   "cna": "TYPO3",
+   "block": "{\"nodes\": [{\"cpeMatch\": [{\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"10.4.55\", \"versionStartIncluding\": \"10.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"11.5.49\", \"versionStartIncluding\": \"11.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"12.4.41\", \"versionStartIncluding\": \"12.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"13.4.23\", \"versionStartIncluding\": \"13.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"14.0.2\", \"versionStar"
+  },
+  {
+   "cve": "CVE-2025-59021",
+   "cna": "TYPO3",
+   "block": "{\"nodes\": [{\"cpeMatch\": [{\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"10.4.55\", \"versionStartIncluding\": \"10.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"11.5.49\", \"versionStartIncluding\": \"11.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"12.4.41\", \"versionStartIncluding\": \"12.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"13.4.23\", \"versionStartIncluding\": \"13.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"14.0.2\", \"versionStar"
+  },
+  {
+   "cve": "CVE-2025-59022",
+   "cna": "TYPO3",
+   "block": "{\"nodes\": [{\"cpeMatch\": [{\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"10.4.55\", \"versionStartIncluding\": \"10.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"11.5.49\", \"versionStartIncluding\": \"11.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"12.4.41\", \"versionStartIncluding\": \"12.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"13.4.23\", \"versionStartIncluding\": \"13.0.0\", \"vulnerable\": true}, {\"criteria\": \"cpe:2.3:a:typo3:typo3:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"14.0.2\", \"versionStar"
+  },
+  {
+   "cve": "CVE-2026-101028",
+   "cna": "EEF",
+   "block": "{\"nodes\": [{\"cpeMatch\": [{\"criteria\": \"cpe:2.3:a:ash-project:ash:*:*:*:*:*:*:*:*\", \"versionEndExcluding\": \"3.34.6\", \"versionStartIncluding\": \"2.6.0\", \"vulnerable\": true}], \"negate\": false, \"operator\": \"OR\"}], \"operator\": \"AND\"}"
+  }
+ ],
+ "and_multi_product_examples": []
+}

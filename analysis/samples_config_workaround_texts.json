@@ -1,0 +1,738 @@
+{
+ "configurations": {
+  "population": 1436,
+  "population_by_pub_year": {
+   "2026": 1214,
+   "2025": 222
+  },
+  "distinct_normalised_texts": 1195,
+  "records_whose_text_is_shared_by_5_or_more_records": 162,
+  "pct_records_text_shared_by_5_or_more": 11.28,
+  "length_chars_median": 169.5,
+  "length_chars_p10": 66,
+  "top12_repeated_texts": [
+   [
+    84,
+    "no special configuration is required to be affected by this issue."
+   ],
+   [
+    19,
+    "attacker has permission to create objects (temporary objects or non-temporary objects in at least one schema)"
+   ],
+   [
+    11,
+    "the exploit for this vulnerability requires authenticated network access to the dimension management interface."
+   ],
+   [
+    7,
+    "no special configuration is required to be vulnerable to this issue."
+   ],
+   [
+    7,
+    "this vulnerability is exploitable on systems where the mobile vpn with ikev2 or a branch office vpn with ikev2 is configured."
+   ],
+   [
+    6,
+    "no special configuration is required."
+   ],
+   [
+    6,
+    "[ protocols ldp interface ]"
+   ],
+   [
+    6,
+    "to be vulnerable, cv-cue backend (wifimanager) must be enabled and running. to inspect the status of wifimanager: [root@]# cvpi status wifimanager executing command. this may take some time... completed 1/1 discovered ac"
+   ],
+   [
+    6,
+    "attacker has permission to \"create extension plperl\", or another user previously issued that. attacker has permission to create objects (temporary objects or non-temporary objects in at least one schema)."
+   ],
+   [
+    5,
+    "pro macros is not bundled with xwiki standard by default and must be installed manually; only instances where it is installed are affected."
+   ],
+   [
+    5,
+    "all xen versions from at least 3.2 onwards are affected. older versions have not been inspected."
+   ],
+   [
+    4,
+    "no specific configuration is required to be vulnerable to this issue. this vulnerability is present in the default configuration of affected releases."
+   ]
+  ],
+  "top10_cnas": [
+   [
+    "EEF",
+    284
+   ],
+   [
+    "juniper",
+    194
+   ],
+   [
+    "palo_alto",
+    168
+   ],
+   [
+    "Arista",
+    163
+   ],
+   [
+    "PostgreSQL",
+    98
+   ],
+   [
+    "WatchGuard",
+    70
+   ],
+   [
+    "XEN",
+    68
+   ],
+   [
+    "mitre",
+    39
+   ],
+   [
+    "Zabbix",
+    37
+   ],
+   [
+    "rapid7",
+    36
+   ]
+  ],
+  "sample": [
+   {
+    "n": 1,
+    "cve": "CVE-2026-40457",
+    "cna": "CERT-PL",
+    "pub": "2026",
+    "text": "A network has to be defined in the system"
+   },
+   {
+    "n": 2,
+    "cve": "CVE-2026-149710",
+    "cna": "XWiki",
+    "pub": "2026",
+    "text": "The vulnerability can only be exploited if the wiki uses multilanguage and has the EditTranslations panel displayed."
+   },
+   {
+    "n": 3,
+    "cve": "CVE-2026-120153",
+    "cna": "PostgreSQL",
+    "pub": "2026",
+    "text": "attacker has database-level CREATE privilege, and administrator has installed the files of a vulnerable non-bundled extension"
+   },
+   {
+    "n": 4,
+    "cve": "CVE-2026-138345",
+    "cna": "mitre",
+    "pub": "2026",
+    "text": "The PC Client was installed or reinstalled with the /USESERVICEACCOUNT or /RESETCONFIG option on a Windows system used by more than one user (e.g., an RDSH server or shared workstation). Single-user workstations and installations made without these options are not affected."
+   },
+   {
+    "n": 5,
+    "cve": "CVE-2026-117680",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "The schema must contain a pattern or patternProperties regex that PCRE can match only after exploring a catastrophic branch first, such as a nested quantifier in an earlier alternative. Linear patterns never exhaust the budget. The attacker controls the validated data but not the schema."
+   },
+   {
+    "n": 6,
+    "cve": "CVE-2026-0873",
+    "cna": "THA-PSIRT",
+    "pub": "2026",
+    "text": "Multiple entities must be defined with dedicated administrators"
+   },
+   {
+    "n": 7,
+    "cve": "CVE-2026-48859",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "The SSH daemon must be configured with the user_passwords or password option for password authentication. Systems using the pwdfun option instead are not affected."
+   },
+   {
+    "n": 8,
+    "cve": "CVE-2026-82757",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "Reachable only when Client ID Metadata Documents are enabled (cimd_enabled?: true), so the authorize endpoint fetches attacker-suppliable metadata URLs, and an internal or loopback target resolves to one of the affected IPv6 address forms."
+   },
+   {
+    "n": 9,
+    "cve": "CVE-2026-116309",
+    "cna": "PostgreSQL",
+    "pub": "2026",
+    "text": "Attacker has permission to \"CREATE EXTENSION plperl\", or another user previously issued that.  Attacker has permission to create objects (temporary objects or non-temporary objects in at least one schema)."
+   },
+   {
+    "n": 10,
+    "cve": "CVE-2025-6706",
+    "cna": "mongodb",
+    "pub": "2025",
+    "text": "SBE Engine must be enabled in order for this to occur."
+   },
+   {
+    "n": 11,
+    "cve": "CVE-2025-0125",
+    "cna": "palo_alto",
+    "pub": "2025",
+    "text": "The risk is greatest if you enabled access to the management interface from the internet or from any untrusted network either:\n\n  *  Directly; or\n\n\n  *  Through a dataplane interface that includes a management interface profile.\n\n\nYou greatly reduce the risk if you ensure that you allow only trusted internal IP addresses to access the management interface.\n\nUse the following steps to identify your recently detected devices in our internet scans.\n\n  *  To find any assets that require remediation action, visit the Assets section of the Customer Support Portal a\u00a0 https://support.paloaltonetworks.com https://support.paloaltonetworks.com/ \u00a0(Products \u2192 Assets \u2192 All Assets \u2192 Remediation Required).\n\n\n  *  Review the list of your devices that we discovered in our scans to have an internet-facing management interface. We tagged these devices with \u2018PAN-SA-2024-0015\u2019 and a last seen timestamp (in UT"
+   },
+   {
+    "n": 12,
+    "cve": "CVE-2026-104635",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "The application decodes attacker-controlled JSON with Protobuf.JSON.decode/3, Protobuf.JSON.decode!/3, or Protobuf.JSON.from_decoded/3 into a message type whose schema contains a self-referential or cyclic embedded message."
+   },
+   {
+    "n": 13,
+    "cve": "CVE-2026-142560",
+    "cna": "XEN",
+    "pub": "2026",
+    "text": "Xen versions 4.11 and newer are vulnerable.  Older versions are vulnerable\nif they contain the XSA-255 fixes, which upstream were backported to the\n4.6 to 4.10 stable branches.  Further attempts to fix the issue afterwards,\nXSA-379 and XSA-387, didn't fully fix it either.\n\nOnly x86 systems are vulnerable.  Arm systems are not vulnerable as grant\ntable v2 is not security supported there (see XSA-268)."
+   },
+   {
+    "n": 14,
+    "cve": "CVE-2026-150729",
+    "cna": "postiz",
+    "pub": "2026",
+    "text": "Only installations with the Sentry feedback import turned on are affected."
+   },
+   {
+    "n": 15,
+    "cve": "CVE-2026-105428",
+    "cna": "securin",
+    "pub": "2026",
+    "text": "The client is affected only when it runs in netstack mode (NB_USE_NETSTACK_MODE=true), which is not the default."
+   },
+   {
+    "n": 16,
+    "cve": "CVE-2026-2809",
+    "cna": "Netskope",
+    "pub": "2026",
+    "text": "The Endpoint DLP module must be enabled in the client configuration"
+   },
+   {
+    "n": 17,
+    "cve": "CVE-2026-121637",
+    "cna": "WatchGuard",
+    "pub": "2026",
+    "text": "This vulnerability affects AtuhPoint Gateway deployments configured with an LDAP provider."
+   },
+   {
+    "n": 18,
+    "cve": "CVE-2026-79610",
+    "cna": "XEN",
+    "pub": "2026",
+    "text": "All Xen versions from 4.0 onwards are vulnerable.  Xen versions 3.4 and\nearlier are not vulnerable.\n\nOnly x86 guests permitted to use grant table version 2 interfaces can\nleverage this vulnerability.  On Arm, grant table v2 use is explicitly\nunsupported.\n\nOnly multi-vCPU guests can leverage this vulnerability.\n\nXen versions 4.13 and newer offer a way to build Xen without grant table\nsupport.  Such hypervisors (CONFIG_GRANT_TABLE turned off) are not\nvulnerable."
+   },
+   {
+    "n": 19,
+    "cve": "CVE-2026-93434",
+    "cna": "WatchGuard",
+    "pub": "2026",
+    "text": "This vulnerability affects Firebox deployments where an attacker has network access to the management SSH interface."
+   },
+   {
+    "n": 20,
+    "cve": "CVE-2026-146747",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "Reachable when all of these hold:\n\n* The resource uses a data layer that honours the select (verified with AshPostgres). ETS and Mnesia are not affected.\n* The resource has an attribute with select_by_default? false.\n* A policy for update or destroy with access_type :runtime uses a custom check that implements check/4, and that check reads the attribute.\n\nThe check receives nil for the attribute, so the outcome depends on the check:\n\n* forbid_if with a check that is true when the attribute is set forbids no record.\n* authorize_if with a check that is true when the attribute is nil or false authorizes every record.\n* authorize_if with a check that is true when the attribute is set fails closed.\n\nNo special input is needed: an ordinary Ash.update/3 or Ash.destroy/2 is enough. Expression checks, filter checks and simple checks are not affected. Reads are not affected: there the check receiv"
+   },
+   {
+    "n": 21,
+    "cve": "CVE-2026-0270",
+    "cna": "palo_alto",
+    "pub": "2026",
+    "text": "No special configuration is required."
+   },
+   {
+    "n": 22,
+    "cve": "CVE-2026-55736",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "An action must declare a private argument (one defined with public?: false) whose value is meant to be set only by trusted server-side code, and the application must build the changeset from untrusted user-supplied parameters, passing them straight into Ash.Changeset.for_create/3, for_update/3, for_destroy/3, or into an atomic or bulk update."
+   },
+   {
+    "n": 23,
+    "cve": "CVE-2025-2826",
+    "cna": "Arista",
+    "pub": "2025",
+    "text": "In order to be vulnerable to CVE-2025-2826, the following condition must be met: IPv4 ingress ACL, MAC ingress ACL, or IPv6 standard ingress ACL must be configured and active on more than one Ethernet interfaces or one or more LAG interfaces. The output of CLI show commands will look similar to the following:\n\nswitch> show ip access-lists summary\nPhone ACL bypass: disabled\nIPV4 ACL default-control-plane-acl [readonly]\n\u00a0 \u00a0 \u00a0 \u00a0 Total rules configured: 27\n\u00a0 \u00a0 \u00a0 \u00a0 Configured on Ingress: control-plane(default VRF)\n\u00a0 \u00a0 \u00a0 \u00a0 Active on \u00a0 \u00a0 Ingress: control-plane(default VRF)\n \nIPV4 ACL ipv4ACL\n\u00a0 \u00a0 \u00a0 \u00a0 Total rules configured: 2\n\u00a0 \u00a0 \u00a0 \u00a0 Configured on Ingress: Et18/1\n\u00a0 \u00a0 \u00a0 \u00a0 Active on \u00a0 \u00a0 Ingress: Et18/1\n\n\n\u00a0\n\nor\n\nswitch>show mac access-lists summary\nMAC ACL macAcl\n\u00a0 \u00a0 \u00a0 \u00a0 Total rules configured: 2\n\u00a0 \u00a0 \u00a0 \u00a0 Configured on Ingress: Et18/1\n\u00a0 \u00a0 \u00a0 \u00a0 Active on \u00a0 \u00a0 Ingress: Et18/1\n\n\n\u00a0\n\nor\n\nswitch>show ipv6 a"
+   },
+   {
+    "n": 24,
+    "cve": "CVE-2026-0275",
+    "cna": "palo_alto",
+    "pub": "2026",
+    "text": "No special configuration is required to be affected by this issue."
+   },
+   {
+    "n": 25,
+    "cve": "CVE-2026-101986",
+    "cna": "juniper",
+    "pub": "2026",
+    "text": "[ system services web-management ... ]"
+   },
+   {
+    "n": 26,
+    "cve": "CVE-2026-0298",
+    "cna": "palo_alto",
+    "pub": "2026",
+    "text": "This issue is applicable only to devices configured to use SAML authentication in the GlobalProtect Connect Before Logon (https://docs.paloaltonetworks.com/globalprotect/5-2/globalprotect-app-user-guide/globalprotect-app-for-windows/use-connect-before-logon-followed-by-the-authentication-method) feature."
+   },
+   {
+    "n": 27,
+    "cve": "CVE-2026-44934",
+    "cna": "suse",
+    "pub": "2026",
+    "text": "loglevel set to DEBUG"
+   },
+   {
+    "n": 28,
+    "cve": "CVE-2026-59250",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "The megaco text codec must be configured to use the flex scanner via the encoder option {scanner, flex} (the documented high-performance configuration). Deployments using the default Erlang-based scanner are not affected."
+   },
+   {
+    "n": 29,
+    "cve": "CVE-2026-93862",
+    "cna": "WatchGuard",
+    "pub": "2026",
+    "text": "This vulnerability affects Firebox devices that are deployed in a FireCluster."
+   },
+   {
+    "n": 30,
+    "cve": "CVE-2026-102029",
+    "cna": "juniper",
+    "pub": "2026",
+    "text": "[ policy-options policy-statement <name> ... as-path-expand ... ]\n\n[ protocols bgp ... export <name> ... ]"
+   },
+   {
+    "n": 31,
+    "cve": "CVE-2026-125658",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "The node runs on macOS with the default utf8 file name encoding, and reads a directory listing or a symbolic link target that contains a name an attacker chose. Linux and other platforms do not normalize file names and are not affected."
+   },
+   {
+    "n": 32,
+    "cve": "CVE-2026-48858",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "The vulnerable path is active under the default configuration: mode=passive, ipfamily=inet, and ftp_extension=false are all defaults for ftp:open/2."
+   },
+   {
+    "n": 33,
+    "cve": "CVE-2026-0236",
+    "cna": "palo_alto",
+    "pub": "2026",
+    "text": "No special configuration is required to be affected by this issue."
+   },
+   {
+    "n": 34,
+    "cve": "CVE-2026-79607",
+    "cna": "XEN",
+    "pub": "2026",
+    "text": "Only systems running Xen 4.22 are vulnerable.  Systems running Xen 4.21\nor older are not vulnerable.\n\nOnly systems running C xenstore either as daemon or as stubdom are\nvulnerable. Systems running oxenstored are not vulnerable."
+   },
+   {
+    "n": 35,
+    "cve": "CVE-2025-30659",
+    "cna": "juniper",
+    "pub": "2025",
+    "text": "To be exposed to this issue the SRX needs to be configured for SVR:\n\n[ services\u00a0vector-routing ]"
+   },
+   {
+    "n": 36,
+    "cve": "CVE-2026-120982",
+    "cna": "Arista",
+    "pub": "2026",
+    "text": "switch>show ip bgp summary\nBGP router identifier X.X.X.X, local AS number XXXXX\n...\nNeighbor     V  AS      MsgRcvd   MsgSent  InQ OutQ  Up/Down State   PfxRcd PfxAcc\nX.X.X.X      4  XXXXX   100       100      0   0     01:00:00 Estab  10     10\n\nswitch>show running-config all | inc service routing protocols\nservice routing protocols model multi-agent"
+   },
+   {
+    "n": 37,
+    "cve": "CVE-2026-149145",
+    "cna": "rapid7",
+    "pub": "2026",
+    "text": "This issue can only be exploited by a user of child org with the impersonation permission (Usually an administrator role)."
+   },
+   {
+    "n": 38,
+    "cve": "CVE-2025-49641",
+    "cna": "Zabbix",
+    "pub": "2025",
+    "text": "The action problem.view.refresh could be called by a user with insufficient privileges."
+   },
+   {
+    "n": 39,
+    "cve": "CVE-2026-30795",
+    "cna": "VULSec",
+    "pub": "2026",
+    "text": "Pro server with address book password configured"
+   },
+   {
+    "n": 40,
+    "cve": "CVE-2026-19640",
+    "cna": "Arista",
+    "pub": "2026",
+    "text": "In order to be vulnerable to CVE-2026-19640, OpenConfig with authorized requests must be configured:\n\n  switch#show man api gnmi\n  Transport: default\n  Enabled: yes\n  Server: running on port 6030, in default VRF\n  SSL profile: oc\n  QoS DSCP: none\n  Connection limit: 100\n  Authorization required: yes\n  Accounting requests: no\n  Notification timestamp: last change time\n  Listen addresses: ::\n  Authentication username priority: x509-spiffe, metadata, x509-common-name\n  Config-commands AAA accounting: enabled\n  Config-commands AAA authorization: enabled"
+   }
+  ]
+ },
+ "workarounds": {
+  "population": 5098,
+  "population_by_pub_year": {
+   "2026": 4298,
+   "2025": 800
+  },
+  "distinct_normalised_texts": 3184,
+  "records_whose_text_is_shared_by_5_or_more_records": 1633,
+  "pct_records_text_shared_by_5_or_more": 32.03,
+  "length_chars_median": 233.0,
+  "length_chars_p10": 46,
+  "top12_repeated_texts": [
+   [
+    539,
+    "mitigation for this issue is either not available or the currently available options do not meet the red hat product security criteria comprising ease of use and deployment, applicability to widespread installation base,"
+   ],
+   [
+    249,
+    "there are no known workarounds for this issue."
+   ],
+   [
+    156,
+    "mitigation for this issue is either not available or the currently available options do not meet the red hat product security criteria comprising ease of use and deployment, applicability to widespread installation base "
+   ],
+   [
+    58,
+    "no known workarounds exist for this issue."
+   ],
+   [
+    46,
+    "mitigation for this issue is either not available or the currently available options don't meet the red hat product security criteria comprising ease of use and deployment, applicability to widespread installation base o"
+   ],
+   [
+    40,
+    "no workarounds known."
+   ],
+   [
+    31,
+    "currently, no mitigation is available for this vulnerability."
+   ],
+   [
+    25,
+    "none"
+   ],
+   [
+    22,
+    "there is no known mitigation."
+   ],
+   [
+    21,
+    "see the security bulletin for a detailed mitigation procedure."
+   ],
+   [
+    20,
+    "the vulnerability affects instances with splunk web turned on. turning splunk web off is a possible workaround. see [disable unnecessary splunk enterprise components](https://help.splunk.com/en/splunk-enterprise/administ"
+   ],
+   [
+    17,
+    "no mitigation is currently available that meets red hat product security's standards for usability, deployment, applicability, or stability."
+   ]
+  ],
+  "top10_cnas": [
+   [
+    "redhat",
+    1985
+   ],
+   [
+    "icscert",
+    344
+   ],
+   [
+    "juniper",
+    339
+   ],
+   [
+    "EEF",
+    268
+   ],
+   [
+    "CPANSec",
+    207
+   ],
+   [
+    "palo_alto",
+    170
+   ],
+   [
+    "Arista",
+    145
+   ],
+   [
+    "cisco",
+    145
+   ],
+   [
+    "ibm",
+    109
+   ],
+   [
+    "PostgreSQL",
+    71
+   ]
+  ],
+  "sample": [
+   {
+    "n": 1,
+    "cve": "CVE-2026-93323",
+    "cna": "Docker",
+    "pub": "2026",
+    "text": "Only build from trusted build contexts. Run buildkitd under a memory limit (cgroup or container limit) so exhaustion is contained to the daemon."
+   },
+   {
+    "n": 2,
+    "cve": "CVE-2026-101985",
+    "cna": "juniper",
+    "pub": "2026",
+    "text": "There are no known workarounds for this issue."
+   },
+   {
+    "n": 3,
+    "cve": "CVE-2026-24346",
+    "cna": "NCSC.ch",
+    "pub": "2026",
+    "text": "All users are encouraged to change the admin password upon first use."
+   },
+   {
+    "n": 4,
+    "cve": "CVE-2026-71458",
+    "cna": "redhat",
+    "pub": "2026",
+    "text": "Mitigation for this issue is either not available or the currently available options do not meet the Red Hat Product Security criteria comprising ease of use and deployment, applicability to widespread installation base, or stability."
+   },
+   {
+    "n": 5,
+    "cve": "CVE-2026-15043",
+    "cna": "CPANSec",
+    "pub": "2026",
+    "text": "For deployments that cannot upgrade, apply the patch or install SQL::Statement."
+   },
+   {
+    "n": 6,
+    "cve": "CVE-2025-0132",
+    "cna": "palo_alto",
+    "pub": "2025",
+    "text": "No known workarounds or mitigations exist for this issue."
+   },
+   {
+    "n": 7,
+    "cve": "CVE-2026-34025",
+    "cna": "SEC-VLab",
+    "pub": "2026",
+    "text": "Restrict access to the SafeController web application to trusted network locations using infrastructure-level controls. Do not rely on client-supplied HTTP headers such as X-Forwarded-For for access-control or login security decisions unless they are set and normalized by a trusted reverse proxy and stripped from untrusted client requests. Review reverse proxy and web server configuration to ensure forwarded client IP headers cannot be spoofed by external clients. These measures should only be treated as interim risk reduction; the vendor-provided patch should be installed."
+   },
+   {
+    "n": 8,
+    "cve": "CVE-2026-16768",
+    "cna": "redhat",
+    "pub": "2026",
+    "text": "To mitigate this vulnerability, if the application does not require support for ICO files, disable the gdk-pixbuf ICO loader to prevent the vulnerable module from being executed."
+   },
+   {
+    "n": 9,
+    "cve": "CVE-2026-86108",
+    "cna": "Arista",
+    "pub": "2026",
+    "text": "1. Restrict VeloCloud Orchestrator Super Admin and Operator roles, particularly Remote Diagnostics and device-configuration access, to trusted personnel. \n2. Protect Orchestrator administrative credentials and management access. \n3. Maintain the default Local UI access restrictions and limit activation access to authorized personnel."
+   },
+   {
+    "n": 10,
+    "cve": "CVE-2025-27690",
+    "cna": "dell",
+    "pub": "2025",
+    "text": "These independent workarounds can be in place until an upgrade to a fixed release, or patch can be applied.\n\nNote: Authentication Provider hash types can be viewed with isi auth file view System\u00a0in the \"Password Hash Type\" entry.\n\nWorkaround 1:\n\nAdd the impacted users to the \"Users who cannot be modified\" list. For clusters that have not switched to SHA256 or SHA512 hash types:\n\nisi auth file modify System --add-unmodifiable-users=compadmin,remotesupport,ese,insightiq,www,nobody,git_daemon,isdmgmt --remove-modifiable-users=compadmin,remotesupport,ese,insightiq,www,nobody,git_daemon,isdmgmt --restrict-modifiable=true\n\nFor clusters that have switched to SHA256 or SHA512 hash types: Add above users, but also include other file provider users with system privileges:\n\nisi auth file modify System --add-unmodifiable-users=root,admin --remove-modifiable-users=root,admin --restrict-modifiable=tru"
+   },
+   {
+    "n": 11,
+    "cve": "CVE-2026-155471",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "Set PLUG_TMPDIR to a directory that the application's user owns with mode 0700. Other users can then not reach the uploads.\n\nAlternatively, run the application with a umask of 077. The upload directory then has mode 0700 and the files have mode 0600, so other users cannot read them."
+   },
+   {
+    "n": 12,
+    "cve": "CVE-2025-27456",
+    "cna": "SICK AG",
+    "pub": "2025",
+    "text": "Please make sure that you apply general security practices when operating the MEAC300-FNADE4. The following General Security Practices could mitigate the associated security risk."
+   },
+   {
+    "n": 13,
+    "cve": "CVE-2026-59848",
+    "cna": "redhat",
+    "pub": "2026",
+    "text": "Do not connect to untrusted SFTP servers."
+   },
+   {
+    "n": 14,
+    "cve": "CVE-2026-17431",
+    "cna": "CPANSec",
+    "pub": "2026",
+    "text": "No fixed release is available. Apply the patch, which reads both paths with a 3-arg open so the value is never interpreted as a command or redirect.\n\nOtherwise, do not pass untrusted input as the output path to to_pdf or to_file, or as an entry in the stylesheets list.\n\nNote that the wkhtmltopdf project is no longer being developed, and users of this package should migrate to alternative solutions."
+   },
+   {
+    "n": 15,
+    "cve": "CVE-2026-88257",
+    "cna": "EEF",
+    "pub": "2026",
+    "text": "Re-validate the arguments inside the host's dispatch function against every constraint the schema declares below the top level, or move each constraint to a top-level property, which the affected versions do enforce."
+   },
+   {
+    "n": 16,
+    "cve": "CVE-2024-12298",
+    "cna": "OMRON",
+    "pub": "2025",
+    "text": "OMRON recommends that customers take the following mitigation measures to minimize the risk of exploitation of these vulnerabilities.\n\n1.  Secure Communication Function\nThe secure communication function can prevent data from being eavesdropped or tampered with by a third party. Secure communication is available in the following CPU Units of the stated versions.\n-  NJ series, NX1P2 CPU Unit: Version 1.49 or higher\n\n2.  Anti-virus protection\nProtect any PC with access to the control system against malware and ensure installation and maintenance of up-to-date commercial grade anti-virus software protection.\n\n3.  Security measures to prevent unauthorized access\n-  Minimize connection of control systems and equipment to open networks, so that untrusted devices will be unable to access them.\n-  Implement firewalls (by shutting down unused communications ports, limiting communications hosts) an"
+   },
+   {
+    "n": 17,
+    "cve": "CVE-2026-23558",
+    "cna": "XEN",
+    "pub": "2026",
+    "text": "Using the \"gnttab=max-ver:1\" hypervisor command line option will avoid\nthe vulnerability.\n\nUsing the \"max_grant_version=1\" guest configuration option for HVM and PVH\nguests will also avoid the vulnerability."
+   },
+   {
+    "n": 18,
+    "cve": "CVE-2026-124294",
+    "cna": "CPANSec",
+    "pub": "2026",
+    "text": "No fixed release is available. Apply the patch. For deployments that cannot apply the patch, wrap each allow rule that contains | in a group, such as (?:10\\.0\\.0\\.1|10\\.0\\.0\\.2), or use cidr_allow for address rules."
+   },
+   {
+    "n": 19,
+    "cve": "CVE-2026-0247",
+    "cna": "palo_alto",
+    "pub": "2026",
+    "text": "No known workarounds exist for this issue."
+   },
+   {
+    "n": 20,
+    "cve": "CVE-2026-82977",
+    "cna": "hackerone",
+    "pub": "2026",
+    "text": "-"
+   }
+  ]
+ },
+ "solutions": {
+  "population": 16167,
+  "population_by_pub_year": {
+   "2026": 13283,
+   "2025": 2884
+  },
+  "distinct_normalised_texts": 9551,
+  "records_whose_text_is_shared_by_5_or_more_records": 4751,
+  "pct_records_text_shared_by_5_or_more": 29.39,
+  "length_chars_median": 102,
+  "length_chars_p10": 43,
+  "top12_repeated_texts": [
+   [
+    145,
+    "a. apars ibm has assigned the following apars to this problem: aix levelaparavailability spkey7.2.5ij5956608/14/2026sp13key_w_apar7.3.2ij5956508/14/2026sp05key_w_apar7.3.3ij5956408/14/2026sp03key_w_apar7.3.4ij59563 08/14"
+   ],
+   [
+    131,
+    "ibm strongly recommends addressing the vulnerability now by upgrading to v12.1.1.3 fix central link: https://www.ibm.com/support/pages/node/7290205 ibm strongly recommends addressing the vulnerability now by upgrading to"
+   ],
+   [
+    96,
+    "the following software releases have been updated to resolve this specific issue: junos os: 23.2r2-s7.7, 23.4r2-s8.13, 24.2r2-s5.5, 24.4r2-s5, 25.2r2-s2, 25.4r1-s3, 25.4r2, 26.2r1-s2, 26.2r2, 26.4r1, and all subsequent r"
+   ],
+   [
+    72,
+    "ibm strongly recommends addressing the vulnerability now by upgrading to v12.1.1.3 fix central link: https://www.ibm.com/support/pages/node/7290205"
+   ],
+   [
+    59,
+    "upgrade splunk soar to version 8.8.0 or higher."
+   ],
+   [
+    58,
+    "upgrade splunk enterprise to versions 10.4.2, 10.2.6, 10.0.9, and 9.4.14, or higher."
+   ],
+   [
+    57,
+    "ibm encourages customers to update their systems promptly. productversions fixibm guardium data protection12.2 https://www.ibm.com/support/fixcentral/swg/quickorder?parent=ibm%20security&product=ibm/information+managemen"
+   ],
+   [
+    47,
+    "ibm strongly recommends addressing the vulnerabilities now by updating ftm deployments to the following affected product(s)resolved by vrmfremediation / first fixfinancial transaction manager (ftm) for redhat openshift4."
+   ],
+   [
+    43,
+    "upgrade to version 4.6.5 or above"
+   ],
+   [
+    42,
+    "upgrade splunk enterprise security and splunk app for pci compliance to version 8.7.0 or higher."
+   ],
+   [
+    40,
+    "the vulnerability has been resolved in patches e-tms vnl 25001 and vnl 25010."
+   ],
+   [
+    39,
+    "upgrade to apache camel 4.24.0, which fixes the issue. users on the 4.22.x lts release stream should upgrade to 4.22.3. users on the 4.18.x lts release stream should upgrade to 4.18.6."
+   ]
+  ],
+  "top10_cnas": [
+   [
+    "Patchstack",
+    4446
+   ],
+   [
+    "ibm",
+    2475
+   ],
+   [
+    "GitLab",
+    789
+   ],
+   [
+    "icscert",
+    683
+   ],
+   [
+    "INCIBE",
+    603
+   ],
+   [
+    "CPANSec",
+    586
+   ],
+   [
+    "fortinet",
+    478
+   ],
+   [
+    "juniper",
+    339
+   ],
+   [
+    "Mattermost",
+    338
+   ],
+   [
+    "twcert",
+    333
+   ]
+  ]
+ }
+}

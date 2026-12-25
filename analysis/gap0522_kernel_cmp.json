@@ -1,0 +1,17 @@
+{
+ "stats": {
+  "records": 11938,
+  "has_mainline_fix": 11862,
+  "in_debian_linux": 11938,
+  "git_introduced_is_root_commit (lower bound unknown)": 382,
+  "no_semver_introduced": 82,
+  "no_fix_version_at_all": 71
+ },
+ "pairs": {
+  "agree_fixed": 37981,
+  "agree_not_affected": 7206,
+  "debian_not_affected_cna_lower_bound_unknown": 118,
+  "debian_fixed_cna_no_fix_for_series": 167,
+  "debian_fixed_earlier_than_cna": 85
+ }
+}

@@ -1,0 +1,590 @@
+{
+ "drawn_from": "CVE List tarball commit 744d85c6a79f37ea87bfa2ab9595c2c460982c61, PUBLISHED records with datePublished in 2026, reservoir sample, random.Random(20261224), sorted by CVE id",
+ "labelled_on": "2026-12-24",
+ "labeller": "verification pass, second rater, one pass",
+ "explicit_config_or_feature_precondition_clear": [
+  15,
+  31,
+  34,
+  52,
+  68
+ ],
+ "explicit_borderline": [
+  56,
+  79
+ ],
+ "implicit_optional_feature_must_be_in_use": [
+  5,
+  6,
+  18,
+  32,
+  36,
+  40,
+  44
+ ],
+ "records_with_configurations_field": [
+  18
+ ],
+ "sample": [
+  {
+   "n": 1,
+   "cve": "CVE-2016-20073",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "Answer My Question 1.3 plugin for WordPress contains an SQL injection vulnerability that allows unauthenticated attackers to execute arbitrary SQL queries by injecting malicious code through the 'id' POST parameter. Attackers can submit crafted SQL statements to the modal.php endpoint to extract sensitive database information including WordPress terms and configuration data."
+  },
+  {
+   "n": 2,
+   "cve": "CVE-2022-50929",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "Connectify Hotspot 2018 contains an unquoted service path vulnerability in its ConnectifyService executable that allows local attackers to potentially execute arbitrary code. Attackers can exploit the unquoted path in 'C:\\Program Files (x86)\\Connectify\\ConnectifyService.exe' to inject malicious executables and escalate privileges."
+  },
+  {
+   "n": 3,
+   "cve": "CVE-2025-15282",
+   "cna": "PSF",
+   "has_configurations": false,
+   "description": "User-controlled data URLs parsed by urllib.request.DataHandler allow injecting headers through newlines in the data URL mediatype."
+  },
+  {
+   "n": 4,
+   "cve": "CVE-2025-69334",
+   "cna": "Patchstack",
+   "has_configurations": false,
+   "description": "Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting') vulnerability in WPFactory Wishlist for WooCommerce wish-list-for-woocommerce allows Stored XSS.This issue affects Wishlist for WooCommerce: from n/a through <= 3.3.0."
+  },
+  {
+   "n": 5,
+   "cve": "CVE-2026-100098",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nnvmet: zns: don't leak stale memory in zone management receive\n\nA Zone Management Receive report returns the full buffer the host asked\nfor, but nvmet_bdev_zone_zmgmt_recv_work() writes only the 8-byte\nNumber of Zones field and one 64-byte descriptor for each matching zone\nthat fits. The 56 reserved header bytes and every descriptor slot past\nthe last match keep whatever the buffer held before. A 4096-byte report\ncovering a single zone leaves 4024 bytes unwritten.\n\nThe tcp, rdma and fc transports allocate that buffer with sgl_alloc()\nand pci-epf with kmalloc(), none with __GFP_ZERO, and on success each\nsends the whole buffer to the host (nvmet_setup_c2h_data_pdu() for\ntcp), so the host receives old kernel memory from the target.\n\nnvmet_bdev_execute_zone_mgmt_recv() also never checks the transport\ndata length against NUMD, so on transports where the host sets that\nlength, the buffer sent back can be much larger than the report NUMD\ndescribes. pci-epf derives its data length from NUMD, so the length\ncheck below does not apply there, but the zeroing still covers the\nreport.\n\nReject a data length that does not match NUMD with\nnvmet_check_transfer_len(), as nvmet_bdev_execute_zone_append() does,\nand zero the report with nvmet_zero_sgl() before filling it. Zeroing\nNUMD bytes is only enough because of the length check, so the two go\ntogether.\n\nAllocating with __GFP_ZERO in the transports would also close the leak,\n"
+  },
+  {
+   "n": 6,
+   "cve": "CVE-2026-103262",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "Tornado versions before 6.5.9 contain an unbounded memory accumulation vulnerability in CurlAsyncHTTPClient that allows remote attackers to cause denial of service by sending a compressed response. Attackers can send a gzip-encoded decompression bomb that accumulates in memory without size limits, causing the application process to be killed by out-of-memory conditions."
+  },
+  {
+   "n": 7,
+   "cve": "CVE-2026-103304",
+   "cna": "WPScan",
+   "has_configurations": false,
+   "description": "The eaSYNC Booking  WordPress plugin before 1.3.31 does not perform authorization or nonce checks on several of its cancellation-related AJAX actions, allowing unauthenticated users to create booking cancellation requests, trigger booking notification emails, and overwrite the content of the emails the site sends."
+  },
+  {
+   "n": 8,
+   "cve": "CVE-2026-104266",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "tinytag is a Python library for reading audio file metadata. From 2.0.0 until 2.3.0, an M4A file containing a sub-atom with a size of zero inside a ---- atom can cause the metadata parser to stop advancing through the input. The custom-field atom traversal repeatedly processes the malformed location, causing an infinite loop and denying service to a program that reads the crafted file. This issue is fixed in version 2.3.0."
+  },
+  {
+   "n": 9,
+   "cve": "CVE-2026-105284",
+   "cna": "VulDB",
+   "has_configurations": false,
+   "description": "A weakness has been identified in Totolink A3002MU 1.0.0-B20230403.1455. The impacted element is the function sub_40FCFC of the file /bin/boa of the component Authentication Check. Executing a manipulation can lead to improper authorization. The attack may be launched remotely. The exploit has been made available to the public and could be used for attacks."
+  },
+  {
+   "n": 10,
+   "cve": "CVE-2026-10725",
+   "cna": "CPANSec",
+   "has_configurations": false,
+   "description": "Protocol::HTTP2 versions before 1.13 for Perl is vulnerable to a HTTP/2 Bomb.\n\nProtocol::HTTP2's inbound HPACK path has no header-list size limit, so a small HTTP/2 request can expand into large server memory (the \"HTTP/2 bomb\").\n\nThe headers_decode method materialises a full key+value copy per indexed reference with no running size check, and the stream_header_block_add method appends (since version 1.12) every CONTINUATION frame to the per-stream buffer unbounded.\n\nMAX_HEADER_LIST_SIZE (default 65536) is advertised in SETTINGS but never consulted on decode.  It is absent from the decoder and from the :limits export tag."
+  },
+  {
+   "n": 11,
+   "cve": "CVE-2026-107392",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "music-metadata is a metadata parser for audio and video media files. Prior to 11.15.0, the DSF parser handles an unrecognized chunk by calling tokenizer.ignore without awaiting the returned promise and without first rejecting a chunk size smaller than the 12-byte chunk header. A crafted DSF input can produce a negative ignore length; with strtok3 10.3.5 or later, the resulting RangeError is detached from the parseBuffer promise and becomes an unhandled rejection under Node.js default behavior. The parse call can appear to resolve before the process crashes, bypassing per-parse try/catch handling. The demonstrated impact is availability loss only and requires the DSF parsing path. This issue is fixed in version 11.15.0."
+  },
+  {
+   "n": 12,
+   "cve": "CVE-2026-10875",
+   "cna": "VulDB",
+   "has_configurations": false,
+   "description": "A security flaw has been discovered in projectworlds Online Art Gallery Shop Project 1.0. The impacted element is an unknown function of the file /admin/adminHome.ph. The manipulation of the argument social_twitter results in sql injection. The attack may be launched remotely. The exploit has been released to the public and may be used for attacks."
+  },
+  {
+   "n": 13,
+   "cve": "CVE-2026-1096",
+   "cna": "Wordfence",
+   "has_configurations": false,
+   "description": "The Best-wp-google-map plugin for WordPress is vulnerable to Stored Cross-Site Scripting via the 'latitude' and 'longitudinal' parameters of the 'google_map_view' shortcode in all versions up to, and including, 2.1 due to insufficient input sanitization and output escaping. This makes it possible for authenticated attackers, with Contributor-level access and above, to inject arbitrary web scripts in pages that will execute whenever a user accesses an injected page."
+  },
+  {
+   "n": 14,
+   "cve": "CVE-2026-110602",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "libmspack through 0.11alpha contains an uninitialized pointer free vulnerability in kwajd_open() in mspack/kwajd.c that frees unzeroed filename and extra pointers on header read errors. Attackers can supply a truncated, empty, or wrong-signature KWAJ file to crash the process or obtain an arbitrary-free memory corruption primitive."
+  },
+  {
+   "n": 15,
+   "cve": "CVE-2026-114510",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "Flexible GraphRAG is a Python framework for building graph and retrieval-augmented generation applications across multiple graph, vector, and search backends. From 0.6.0 until 0.8.2, the _escape() helper in flexible-graphrag/langchain/graph/pg_store_adapters/falkordb_adapter.py escapes quotes before backslashes and then interpolates the result into Cypher assembled by FalkorDBAdapter.add_graph_documents, allowing an inserted escape to be doubled and a quote to terminate the string early. When GRAPH_BACKEND=langchain and GRAPH_DB=falkordb are configured, attacker-influenced ingested document content can cause the extraction model to produce malicious entity or relationship values that reach these queries, allowing injected Cypher clauses to modify or delete graph data and, when the calling code surfaces query results to the user or LLM, disclose graph data. Dynamic node and relationship type identifiers are also inserted into backtick-quoted query positions without safe parameterization. The LlamaIndex FalkorDB store is not affected. This issue is fixed in version 0.8.2."
+  },
+  {
+   "n": 16,
+   "cve": "CVE-2026-116203",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "YesWiki before 4.7.0 contains a stored cross-site scripting vulnerability in the filtertags action, which echoes attacker-controlled token values without output encoding. Anonymous attackers can inject markup via action-attribute parameters that bypasses the allow_raw_html gate, executing JavaScript for every page viewer."
+  },
+  {
+   "n": 17,
+   "cve": "CVE-2026-116274",
+   "cna": "VulDB",
+   "has_configurations": false,
+   "description": "A vulnerability has been found in JIZHICMS up to 2.5.6. This affects the function Pay of the file app/home/c/OrderController.php of the component Front-end Order Handler. Such manipulation of the argument orderno leads to improper authorization. The attack can be launched remotely. The exploit has been disclosed to the public and may be used. The vendor was contacted early about this disclosure but did not respond in any way."
+  },
+  {
+   "n": 18,
+   "cve": "CVE-2026-116308",
+   "cna": "PostgreSQL",
+   "has_configurations": true,
+   "description": "Buffer over-read in PostgreSQL dict_int allows a database user to disclose portions of server memory, via a zero-length token.  Versions before PostgreSQL 18.7, 17.12, 16.16, 15.20, and 14.25 are affected."
+  },
+  {
+   "n": 19,
+   "cve": "CVE-2026-117920",
+   "cna": "mozilla",
+   "has_configurations": false,
+   "description": "Use-after-free in the DOM: HTML Parser component. This vulnerability was fixed in Firefox 159, Firefox ESR 153.6, Thunderbird 159, and Thunderbird 153.6."
+  },
+  {
+   "n": 20,
+   "cve": "CVE-2026-11887",
+   "cna": "WPScan",
+   "has_configurations": false,
+   "description": "The Salon Booking System  WordPress plugin before 10.30.20 does not have proper authorisation checks on one of its AJAX actions, allowing any authenticated user, such as a subscriber, to modify a Salon Booking System  WordPress plugin before 10.30.20 setting and bypass the manual approval of new bookings."
+  },
+  {
+   "n": 21,
+   "cve": "CVE-2026-121147",
+   "cna": "CERT-In",
+   "has_configurations": false,
+   "description": "This vulnerability exists in the iRA 2.0 and iRA.ev mobile applications due to improper implementation of SSL certificate pinning in the network security configuration, resulting in ineffective certificate pinning controls. An attacker positioned to intercept network traffic could exploit this vulnerability to intercept or modify communications between the application and its backend services."
+  },
+  {
+   "n": 22,
+   "cve": "CVE-2026-121823",
+   "cna": "LY-Corporation",
+   "has_configurations": false,
+   "description": "A vulnerability has been identified in armeria versions prior to 1.43.0, where inconsistent request path normalization can allow unauthenticated attackers to bypass path-based access controls and access protected resources."
+  },
+  {
+   "n": 23,
+   "cve": "CVE-2026-123172",
+   "cna": "SolarWinds",
+   "has_configurations": false,
+   "description": "Solarwinds Serv-U is affected by a privilege escalation vulnerability that, when exploited, could lead to the escalation of privileges to root for Linux installations. The risk is lower for Windows installations."
+  },
+  {
+   "n": 24,
+   "cve": "CVE-2026-127201",
+   "cna": "Wordfence",
+   "has_configurations": false,
+   "description": "The Simple Membership WP user Import plugin for WordPress is vulnerable to Cross-Site Request Forgery in all versions up to, and including, 1.9.2 This is due to missing or incorrect nonce validation on the add function. This makes it possible for unauthenticated attackers to import arbitrary WordPress users into Simple Membership and modify their WordPress role via the plugin's membership-level-to-role mapping via a forged request granted they can trick a site administrator into performing an action such as clicking on a link. Successful exploitation additionally requires an action by an administrator \u2014 the attacker cannot trigger the vulnerability on their own."
+  },
+  {
+   "n": 25,
+   "cve": "CVE-2026-131073",
+   "cna": "Chrome",
+   "has_configurations": false,
+   "description": "Incorrect authorization in Passwords in Google Chrome prior to 158.0.8127.36 allowed a remote attacker to potentially obtain sensitive information via a crafted HTML page. (Chromium security severity: Low)"
+  },
+  {
+   "n": 26,
+   "cve": "CVE-2026-131094",
+   "cna": "Chrome",
+   "has_configurations": false,
+   "description": "Incorrect authorization in WebUI in Google Chrome prior to 158.0.8127.36 allowed a remote attacker who had compromised the renderer process to bypass web origin policy via a crafted HTML page. (Chromium security severity: Medium)"
+  },
+  {
+   "n": 27,
+   "cve": "CVE-2026-131577",
+   "cna": "Wordfence",
+   "has_configurations": false,
+   "description": "The WSMS (formerly WP SMS): SMS Notifications, OTP Login and WooCommerce SMS plugin for WordPress is vulnerable to authorization bypass in all versions up to, and including, 7.2.14. This is due to the plugin not properly verifying that a user is authorized to perform an action. This makes it possible for authenticated attackers, with author-level access and above, to send arbitrary SMS messages to attacker-chosen phone numbers from the site's trusted sender ID, incurring per-message gateway charges to the site owner and enabling SMS spam or phishing campaigns."
+  },
+  {
+   "n": 28,
+   "cve": "CVE-2026-133467",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "CodeSafe is an open-source Python library for code encryption, decryption, and safe evaluation using Python's AST module. From versions 0.0.1 through 0.0.4, the safe_eval() function can be bypassed with indirect subscript calls such as builtins'exec', because AST validation blocks only direct calls to dangerous built-ins. An attacker who controls an expression passed to safe_eval() can execute arbitrary Python code with the permissions of the host application. This issue is fixed in version 0.0.5."
+  },
+  {
+   "n": 29,
+   "cve": "CVE-2026-13529",
+   "cna": "VulDB",
+   "has_configurations": false,
+   "description": "A vulnerability was determined in YzmCMS up to 7.5. This affects an unknown function of the file /application/install/index.php. Executing a manipulation of the argument siteurl can lead to sql injection. The attack can be executed remotely. A high complexity level is associated with this attack. The exploitability is reported as difficult. The exploit has been publicly disclosed and may be utilized. The vendor was contacted early about this disclosure but did not respond in any way."
+  },
+  {
+   "n": 30,
+   "cve": "CVE-2026-137274",
+   "cna": "Wordfence",
+   "has_configurations": false,
+   "description": "The Product Table & List Builder for WooCommerce plugin for WordPress is vulnerable to Local File Inclusion in all versions up to, and including, 5.7.8 via the 'wcpt_data[columns][laptop][*][cell][template][*][elements][*][type]' parameter parameter. This makes it possible for authenticated attackers, with custom-level access and above, to include and execute arbitrary .php files on the server, allowing the execution of any PHP code in those files. This can be used to bypass access controls, obtain sensitive data, or achieve code execution in cases where .php file types can be uploaded and included. The traversal payload is stored persistently via the wcpt_save_table_settings AJAX action and triggered whenever any visitor loads a page containing the [product_table] shortcode, meaning code execution does not require the attacker to make a second authenticated request."
+  },
+  {
+   "n": 31,
+   "cve": "CVE-2026-138243",
+   "cna": "TYPO3",
+   "has_configurations": false,
+   "description": "Virtual properties restricted to the detail view were also returned in list responses when the resource did not use column groups. Exploitation depends on the configuration of the exposed resources. Some of the issues can be exploited by unauthenticated users if the affected operations are publicly available."
+  },
+  {
+   "n": 32,
+   "cve": "CVE-2026-139137",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nice: set in_use only after preparing Tx timestamp index\n\nThe ice_ptp_request_ts() function is used to request a timestamp index for\nuse with a packet. When reserving an index, it sets the start time and\nsaves a pointer to the skb into the appropriate index. The function marks\nthe in_use bit first before doing any of these steps. The IRQ handler which\nclears the timestamps reads the in_use bits uses a lockless flow for\nreading the in_use bits to determine which ones are in-use. This is\nnecessary as actually processing a complete timestamp must be able to sleep\nso we cannot hold the timestamp tracker lock over the entire sequence.\nAdditionally, blocking the Tx hotpath with such a lock indefinitely would\nbe problematic.\n\nHowever, the existing flow now has a very narrow window where the IRQ\nhandler could see a timestamp as in-use but read a stale value for its\n\"start\" time.\n\nFix this by ordering the sequence to mark the in_use bit last, and add a\nmemory barrier to prevent re-ordering of the previous writes to setup the\nindex.\n\nThis was found and reported by Sashiko while reviewing an unrelated change."
+  },
+  {
+   "n": 33,
+   "cve": "CVE-2026-140045",
+   "cna": "cisa-cg",
+   "has_configurations": false,
+   "description": "Binalyze AIR contains an endpoint that allows an unauthenticated, remote attacker to obtain an authorization token that can remove the agent from a protected endpoint while 'Uninstall Protection' is enabled. Fixed in 5.30.1."
+  },
+  {
+   "n": 34,
+   "cve": "CVE-2026-144982",
+   "cna": "EEF",
+   "has_configurations": false,
+   "description": "Improper certificate validation vulnerability in elixir-mint mint allows a network attacker to impersonate any host to a client whose trust store contains an end-entity certificate, and read and modify its traffic.\n\nMint installs a default partial_chain handler that returns as the trusted anchor any certificate in the server's chain whose public key matches a certificate in the trust store. When that certificate is the server's own end-entity certificate, OTP validates an empty path from it and doesn't check the hostname. A client that trusts an end-entity certificate, for example to pin one server, therefore accepts that server for every hostname, as long as the server sends its issuer's certificate after it. The holder of that certificate's key can also sign a new certificate for any hostname with it and send the new certificate followed by the trusted one, which the handler then returns as the anchor.\n\nThis issue affects mint: from 0.1.0 before 1.12.0."
+  },
+  {
+   "n": 35,
+   "cve": "CVE-2026-145693",
+   "cna": "microsoft",
+   "has_configurations": false,
+   "description": "Improper neutralization of input during web page generation ('cross-site scripting') in Microsoft Exchange Server allows an unauthorized attacker to perform spoofing over a network."
+  },
+  {
+   "n": 36,
+   "cve": "CVE-2026-146035",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nnetfilter: xt_IDLETIMER: restrict to init_net\n\nIDLETIMER keeps its timer registry, reference counts, and sysfs files in\nmodule-global state, while Xtables invokes checkentry and destroy for\nrules in individual network namespaces. A matching label from another\nnamespace can therefore reuse and control an existing timer.\n\nThe sysfs interface is global and cannot represent per-namespace labels\nwith the current target design. Reject IDLETIMER rules outside init_net\nso that global state stays in the namespace it was built for."
+  },
+  {
+   "n": 37,
+   "cve": "CVE-2026-146799",
+   "cna": "Joomla",
+   "has_configurations": false,
+   "description": "Joomla Extension - joomboost.com - Missing authorization and open redirect in clear cache task in Easy Local Google Fonts plugin 1.0.0-6.0.1 - The clear cache task lacked authorization and CSRF token checks and did not validate its return URL, allowing unauthenticated attackers to empty the font cache and to redirect visitors to external sites."
+  },
+  {
+   "n": 38,
+   "cve": "CVE-2026-148101",
+   "cna": "Chrome",
+   "has_configurations": false,
+   "description": "Confused deputy in FedCM in Google Chrome prior to 159.0.8154.58 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: Medium)"
+  },
+  {
+   "n": 39,
+   "cve": "CVE-2026-148963",
+   "cna": "drupal",
+   "has_configurations": false,
+   "description": "Incorrect Authorization vulnerability in Drupal Keycloak User Sync allows Forceful Browsing. This issue affects Keycloak User Sync versions: from 0.0.0 to 1.0.14."
+  },
+  {
+   "n": 40,
+   "cve": "CVE-2026-150348",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "Incus before 7.7.0 contains a memory exhaustion vulnerability in its built-in S3 server that allows bucket key holders to crash incusd by declaring oversized aws-chunked chunk sizes. Attackers can send requests with large chunk headers that trigger unbounded buffer allocation, terminating the daemon and interrupting the API for all projects."
+  },
+  {
+   "n": 41,
+   "cve": "CVE-2026-150358",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "Obico Server through 2026.12.5 contains a mass assignment vulnerability in FirstLayerInspectionImageSerializer that allows authenticated users to attach attacker-controlled content to another user's first-layer inspection. Attackers can send PATCH requests to the first_layer_inspection_images endpoint setting first_layer_inspection to a victim's sequential id, injecting chosen image_url and labels into the victim's record."
+  },
+  {
+   "n": 42,
+   "cve": "CVE-2026-15080",
+   "cna": "drupal",
+   "has_configurations": false,
+   "description": "Cross-Site Request Forgery (CSRF) vulnerability in Drupal Ray Enterprise Translation allows Cross Site Request Forgery. This issue affects Ray Enterprise Translation versions: from 0.0.0 to 4.0.4, from 4.1.0 to 4.1.4, from 11.0.0 to 11.0.4."
+  },
+  {
+   "n": 43,
+   "cve": "CVE-2026-157370",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\ndrm/mediatek: Keep the mutex node reference across deferred binds\n\nmtk_drm_probe() acquires private->mutex_node and releases that reference\non probe failure or in mtk_drm_remove(). The component bind callback does\nnot acquire another reference, so it must not put the node when the mutex\nplatform device is not available.\n\nIf this bind failure propagates through component_master_add_with_match(),\nthe probe error path puts the same reference again. A bind attempted after\nprobe has returned can also leave the stored node without its reference\nfor a later bind or remove.\n\nRemove the bind-time put and leave the node reference with its probe/remove\nowner."
+  },
+  {
+   "n": 44,
+   "cve": "CVE-2026-16481",
+   "cna": "Google",
+   "has_configurations": false,
+   "description": "A Server-Side Request Forgery (SSRF) and credential exfiltration vulnerability exists in the cloud-healthcare-fhir-fetch-page tool of googleapis/mcp-toolbox.\n\nThe tool takes an unvalidated pageURL parameter from the client and issues an HTTP GET request to it using an authenticated client. The underlying transport automatically attaches an Authorization: Bearer  header to every outbound request regardless of the destination host. An attacker can supply an arbitrary external URL to the pageURL parameter (either directly via the tool execution payload or implicitly via data-driven pagination tracking loops), leading Toolbox into sending its OAuth/service-account access token to an attacker-controlled listener. Depending on the configuration, this leaks either the end-user's token or the broader service-account access token (ADC), potentially exposing Protected Health Information (PHI) and secondary Google Cloud Platform services."
+  },
+  {
+   "n": 45,
+   "cve": "CVE-2026-18964",
+   "cna": "Wordfence",
+   "has_configurations": false,
+   "description": "The Floating Chat Widget: Contact Chat Icons, Telegram Chat, Line Messenger, WeChat, Email, SMS, Call Button \u2013 Chaty plugin for WordPress is vulnerable to Reflected Cross-Site Scripting via the 's' parameter in all versions up to, and including, 3.5.9 due to insufficient input sanitization and output escaping. This makes it possible for unauthenticated attackers to inject arbitrary web scripts in pages that execute if they can successfully trick a user into performing an action such as clicking on a link. WordPress's server-side HTML encoding of the 's' search parameter in the &lt;title&gt; element is bypassed because the browser DOM API decodes HTML entities when jQuery's .text() method reads document.title, returning literal special characters that are then embedded unescaped into the constructed HTML attribute value."
+  },
+  {
+   "n": 46,
+   "cve": "CVE-2026-19920",
+   "cna": "VulDB",
+   "has_configurations": false,
+   "description": "A vulnerability was determined in code-projects Online Shopping System 1.0. Affected is an unknown function of the file /action.php. This manipulation of the argument proId causes sql injection. It is possible to initiate the attack remotely. The exploit has been publicly disclosed and may be utilized."
+  },
+  {
+   "n": 47,
+   "cve": "CVE-2026-24272",
+   "cna": "nvidia",
+   "has_configurations": false,
+   "description": "NVIDIA TensorRT contains a vulnerability where an attacker might cause an overflow to a heap-based buffer. A successful exploit of this vulnerability might lead to code execution."
+  },
+  {
+   "n": 48,
+   "cve": "CVE-2026-27710",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "NanaZip is an open source file archive. Starting in version 5.0.1252.0 and prior to versions 6.0.1638.0 and 6.5.1638.0, a denial-of-service vulnerability exists in NanaZip\u2019s `.NET Single File Application` parser. A crafted bundle can force an integer underflow in header-size calculation and trigger an unbounded memory allocation attempt during archive open. Versions 6.0.1638.0 and 6.5.1638.0 fix the issue."
+  },
+  {
+   "n": 49,
+   "cve": "CVE-2026-31769",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\ngpib: fix use-after-free in IO ioctl handlers\n\nThe IBRD, IBWRT, IBCMD, and IBWAIT ioctl handlers use a gpib_descriptor\npointer after board->big_gpib_mutex has been released.  A concurrent\nIBCLOSEDEV ioctl can free the descriptor via close_dev_ioctl() during\nthis window, causing a use-after-free.\n\nThe IO handlers (read_ioctl, write_ioctl, command_ioctl) explicitly\nrelease big_gpib_mutex before calling their handler.  wait_ioctl() is\ncalled with big_gpib_mutex held, but ibwait() releases it internally\nwhen wait_mask is non-zero.  In all four cases, the descriptor pointer\nobtained from handle_to_descriptor() becomes unprotected.\n\nFix this by introducing a kernel-only descriptor_busy reference count\nin struct gpib_descriptor.  Each handler atomically increments\ndescriptor_busy under file_priv->descriptors_mutex before releasing the\nlock, and decrements it when done.  close_dev_ioctl() checks\ndescriptor_busy under the same lock and rejects the close with -EBUSY\nif the count is non-zero.\n\nA reference count rather than a simple flag is necessary because\nmultiple handlers can operate on the same descriptor concurrently\n(e.g. IBRD and IBWAIT on the same handle from different threads).\n\nA separate counter is needed because io_in_progress can be cleared from\nunprivileged userspace via the IBWAIT ioctl (through general_ibstatus()\nwith set_mask containing CMPL), which would allow an attacker to bypass\na check based solel"
+  },
+  {
+   "n": 50,
+   "cve": "CVE-2026-32662",
+   "cna": "icscert",
+   "has_configurations": false,
+   "description": "Development and test API endpoints are present that mirror production functionality."
+  },
+  {
+   "n": 51,
+   "cve": "CVE-2026-35205",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "Helm is a package manager for Charts for Kubernetes. From 4.0.0 to 4.1.3, Helm will install plugins missing provenance (.prov file) when signature verification is required. This vulnerability is fixed in 4.1.4."
+  },
+  {
+   "n": 52,
+   "cve": "CVE-2026-44301",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "Hugo is a static site generator. From 0.43 to before 0.161.0, when building a Hugo site that uses Node-based asset pipelines (PostCSS, Babel, TailwindCSS), Hugo invoked the configured Node tools without restrictions on file system access. As a result, executing hugo against an untrusted site could allow code running through these tools to read or write files outside the project's working directory. Users who do not use PostCSS, Babel, or TailwindCSS, or who only build trusted sites, are not affected. This vulnerability is fixed in 0.161.0."
+  },
+  {
+   "n": 53,
+   "cve": "CVE-2026-44349",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "Daptin is a GraphQL/JSON-API headless CMS. Prior to version 0.11.5, processFuzzySearch in server/resource/resource_findallpaginated.go:1484 splits the user-supplied column parameter by comma and interpolates each segment directly into goqu.L(fmt.Sprintf(\"LOWER(%s) LIKE ?\", prefix+col)) raw SQL with no column whitelist check. The entry point is GET /api/<entity> with operator=fuzzy (or fuzzy_any, fuzzy_all). Any authenticated user \u2014 including one who self-registered with no admin involvement \u2014 can read the entire database. This issue has been patched in version 0.11.5."
+  },
+  {
+   "n": 54,
+   "cve": "CVE-2026-44768",
+   "cna": "sap",
+   "has_configurations": false,
+   "description": "SAP WebClient UI allows an attacker to inject and execute malicious scripts in the context of the application due to the absence of a Content Security Policy (CSP) configuration for certain restrictive directives. This vulnerability has a low impact on the integrity of the application. Confidentiality and availability are not impacted."
+  },
+  {
+   "n": 55,
+   "cve": "CVE-2026-45872",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nscsi: smartpqi: Fix memory leak in pqi_report_phys_luns()\n\npqi_report_phys_luns() fails to release the rpl_list buffer when\nencountering an unsupported data format or when the allocation for\nrpl_16byte_wwid_list fails. These early returns bypass the cleanup logic,\nleading to memory leaks.\n\nConsolidate the error handling by adding an out_free_rpl_list label and use\ngoto statements to ensure rpl_list is consistently freed on failure.\n\nCompile tested only. Issue found using a prototype static analysis tool and\ncode review."
+  },
+  {
+   "n": 56,
+   "cve": "CVE-2026-45957",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nrcu: Fix rcu_read_unlock() deadloop due to softirq\n\nCommit 5f5fa7ea89dc (\"rcu: Don't use negative nesting depth in\n__rcu_read_unlock()\") removes the recursion-protection code from\n__rcu_read_unlock(). Therefore, we could invoke the deadloop in\nraise_softirq_irqoff() with ftrace enabled as follows:\n\nWARNING: CPU: 0 PID: 0 at kernel/trace/trace.c:3021 __ftrace_trace_stack.constprop.0+0x172/0x180\nModules linked in: my_irq_work(O)\nCPU: 0 UID: 0 PID: 0 Comm: swapper/0 Tainted: G O 6.18.0-rc7-dirty #23 PREEMPT(full)\nTainted: [O]=OOT_MODULE\nHardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.15.0-1 04/01/2014\nRIP: 0010:__ftrace_trace_stack.constprop.0+0x172/0x180\nRSP: 0018:ffffc900000034a8 EFLAGS: 00010002\nRAX: 0000000000000000 RBX: 0000000000000004 RCX: 0000000000000000\nRDX: 0000000000000003 RSI: ffffffff826d7b87 RDI: ffffffff826e9329\nRBP: 0000000000090009 R08: 0000000000000005 R09: ffffffff82afbc4c\nR10: 0000000000000008 R11: 0000000000011d7a R12: 0000000000000000\nR13: ffff888003874100 R14: 0000000000000003 R15: ffff8880038c1054\nFS:  0000000000000000(0000) GS:ffff8880fa8ea000(0000) knlGS:0000000000000000\nCS:  0010 DS: 0000 ES: 0000 CR0: 0000000080050033\nCR2: 000055b31fa7f540 CR3: 00000000078f4005 CR4: 0000000000770ef0\nPKRU: 55555554\nCall Trace:\n <IRQ>\n trace_buffer_unlock_commit_regs+0x6d/0x220\n trace_event_buffer_commit+0x5c/0x260\n trace_event_raw_event_softirq+0x47/0x80\n raise_softirq_irqoff+0x6e/0xa0\n"
+  },
+  {
+   "n": 57,
+   "cve": "CVE-2026-46686",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "Emlog is an open source website building system. In 2.6.13 and earlier, the admin backend user search module's keyword parameter from admin/user.php is processed with addslashes but not HTML-escaped before being rendered into the value attribute in admin/views/user.php, allowing reflected cross-site scripting in an administrator's backend session. No fixed version is currently identified."
+  },
+  {
+   "n": 58,
+   "cve": "CVE-2026-4737",
+   "cna": "GovTech CSG",
+   "has_configurations": false,
+   "description": "Use After Free vulnerability in No-Chicken Echo-Mate (\u200eSDK/rv1106-sdk/sysdrv/source/kernel/mm modules). This vulnerability is associated with program files rmap.C\u200e.\n\nThis issue affects Echo-Mate: before V250329."
+  },
+  {
+   "n": 59,
+   "cve": "CVE-2026-47934",
+   "cna": "adobe",
+   "has_configurations": false,
+   "description": "DNG SDK versions 1.7.1 2536 and earlier are affected by an out-of-bounds read vulnerability that could lead to disclosure of sensitive memory. An attacker could leverage this vulnerability to disclose sensitive information. Exploitation of this issue requires user interaction in that a victim must open a malicious file."
+  },
+  {
+   "n": 60,
+   "cve": "CVE-2026-48311",
+   "cna": "adobe",
+   "has_configurations": false,
+   "description": "Bridge is affected by an out-of-bounds write vulnerability that could result in arbitrary code execution in the context of the current user. Exploitation of this issue requires user interaction in that a victim must open a malicious file."
+  },
+  {
+   "n": 61,
+   "cve": "CVE-2026-49918",
+   "cna": "google_android",
+   "has_configurations": false,
+   "description": "In multiple functions, there is a possible out of bounds write due to an integer overflow. This could lead to local escalation of privilege with no additional execution privileges needed. User interaction is not needed for exploitation."
+  },
+  {
+   "n": 62,
+   "cve": "CVE-2026-50232",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "Lyrion Music Server 9.2.0 contains a stored cross-site scripting vulnerability that allows attackers to inject malicious scripts through media file metadata tags like GENRE, ARTIST, and ALBUM. Attackers can craft files with XSS payloads in metadata tags that execute in the web interface when users view track information or play files, enabling access to management functions and settings disclosure."
+  },
+  {
+   "n": 63,
+   "cve": "CVE-2026-52784",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "OpenProject is open-source, web-based project management software. Prior to 17.3.3 and 17.4.1, there is a CSRF on TARGET through /users/:id via POST parameter \"user[admin]\". This vulnerability is fixed in 17.3.3 and 17.4.1."
+  },
+  {
+   "n": 64,
+   "cve": "CVE-2026-55294",
+   "cna": "google_android",
+   "has_configurations": false,
+   "description": "In ihevcd_get_tu_data_size of ihevcd_utils.c, there is a possible out of bounds write due to a heap buffer overflow. This could lead to local escalation of privilege with no additional execution privileges needed. User interaction is not needed for exploitation."
+  },
+  {
+   "n": 65,
+   "cve": "CVE-2026-55865",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "Python Liquid is a Python engine for the Liquid template language. Prior to 2.2.1, given a malformed {% case %} tag without an associated {% when %} or {% else %} block and no terminating {% endcase %} tag, Python Liquid hangs in an infinite loop at parse time because liquid.TokenStream.eof did not give the EOF token matching kind and value fields, allowing malicious template authors to craft templates for a denial of service attack. This issue is fixed in version 2.2.1."
+  },
+  {
+   "n": 66,
+   "cve": "CVE-2026-57172",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "DataEase is an open source data visualization and analysis tool. Prior to 2.10.24, ShareSecretManage uses a hardcoded default share link signature key, allowing an attacker who can obtain a passwordless share for a resource and user to use the known key link-pwd-fit2cloud to forge linkToken JWTs, bypass TokenFilter verification, and access backend resources as the share creator even if the original share has been revoked. This issue is fixed in version 2.10.24."
+  },
+  {
+   "n": 67,
+   "cve": "CVE-2026-61399",
+   "cna": "apache",
+   "has_configurations": false,
+   "description": "Improper Encoding or Escaping of Output vulnerability in Apache CloudStack's UI while using Lock User Functionality.\n\nThis issue affects Apache CloudStack: from 4.20.0.0 through 4.20.3.0 and from 4.21.0.0 through 4.22.1.0.\n\nUsers are recommended to upgrade to version 4.20.3.1 or 4.22.1.1 or later, which fixes the issue."
+  },
+  {
+   "n": 68,
+   "cve": "CVE-2026-65603",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "The Grav Login plugin (grav-plugin-login) versions <= 3.8.11 contain a privilege escalation flaw in the authenticated profile self-update handler (processUserProfile(), the update_user task). Unlike the registration handler, this handler does not strip privilege fields ('groups','access') from user-submitted form data before persisting them. When an administrator has added 'groups' and/or 'access' to plugins.login.user_registration.fields and the default 'regular'/DataUser account backend is in use, a low-privilege authenticated user can POST crafted profile form data (e.g. access[admin][super]=true) to escalate to super-admin, enabling admin panel access, scheduler abuse (RCE), and Twig evaluation. Fixed in 3.8.12."
+  },
+  {
+   "n": 69,
+   "cve": "CVE-2026-67379",
+   "cna": "microsoft",
+   "has_configurations": false,
+   "description": "Stack-based buffer overflow in SQL Server allows an authorized attacker to execute code over a network."
+  },
+  {
+   "n": 70,
+   "cve": "CVE-2026-68396",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nscsi: core: wake eh reliably when using scsi_schedule_eh\n\nDrivers which use the scsi_schedule_eh function to run the error handler\ncurrently risk the error handler thread never waking once all commands are\ntimed out or inactive. There is no enforced memory order between setting\nthe host into error recovery state and counting busy commands. This can\nresult in a race with scsi_dec_host_busy where neither CPU sees both\nconditions of all commands inactive and the host error state to request\nwaking the error handler.\n\nTo fix this, run the scsi_schedule_eh's scsi_eh_wakeup from a new work item\nwhich will use rcu to ensure scsi_schedule_eh's call to scsi_host_busy will\noccur after the error state is globally visible and will be seen by any\ncurrent scsi_dec_host_busy callers."
+  },
+  {
+   "n": 71,
+   "cve": "CVE-2026-69866",
+   "cna": "microsoft",
+   "has_configurations": false,
+   "description": "Use after free in Windows Device Association Service allows an authorized attacker to elevate privileges locally."
+  },
+  {
+   "n": 72,
+   "cve": "CVE-2026-70429",
+   "cna": "jenkins",
+   "has_configurations": false,
+   "description": "Jenkins 2.575 and earlier, LTS 2.568.1 and earlier handles case-insensitivity in user names and group names inconsistently, allowing attackers able to create new users or groups with names that case-insensitively match other characters to impersonate other users or be granted their permissions in some circumstances."
+  },
+  {
+   "n": 73,
+   "cve": "CVE-2026-7254",
+   "cna": "ibm",
+   "has_configurations": false,
+   "description": "IBM OPENBMC FW1110.00 through FW1110.11\u00a0is vulnerable to denial of service attacks by unauthenticated network users."
+  },
+  {
+   "n": 74,
+   "cve": "CVE-2026-74879",
+   "cna": "VulnCheck",
+   "has_configurations": false,
+   "description": "openssl_encrypt versions before 1.4.0 contain an information disclosure vulnerability in the /ready endpoint that returns full database exception strings to unauthenticated callers. Attackers can trigger database errors to extract sensitive information including hostnames, IP addresses, connection parameters, and potentially credentials from exception messages."
+  },
+  {
+   "n": 75,
+   "cve": "CVE-2026-77420",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "JLine is a Java library for handling console input. From 3.0.0 until 3.30.15 and 4.3.1, DefaultHistory.matchPatterns(String patterns, String line) in reader/src/main/java/org/jline/reader/impl/history/DefaultHistory.java converts the HISTORY_IGNORE configuration value into a Java regular expression while escaping only part of its syntax, allowing other regex metacharacters to reach the backtracking engine. An attacker who can control application or user configuration can supply a nested-quantifier expression that is reevaluated whenever a command is added to history, consuming excessive CPU and indefinitely blocking the reader thread. This issue is fixed in versions 3.30.15 and 4.3.1."
+  },
+  {
+   "n": 76,
+   "cve": "CVE-2026-81013",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\nplatform/x86: hp-bioscfg: fix heap OOB read on empty password write\n\nvalidate_password_input() computes length = strlen(buf) and then\nchecks buf[length - 1] to strip a trailing newline, without checking\nthat length is nonzero first. Writing an empty string (a bare '\\n')\nto current_password or new_password gives length == 0, and\nbuf[length - 1] reads buf[-1], one byte before the heap allocation\nholding the copied input.\n\nKASAN confirms this directly:\n\n  BUG: KASAN: slab-out-of-bounds in store_password_instance.constprop.0+0x223/0x2a0 [hp_bioscfg]\n  Read of size 1 at addr ffff88811bd8da9f by task sh/13740\n  ...\n  store_password_instance.constprop.0+0x223/0x2a0 [hp_bioscfg]\n  current_password_store+0x14/0x20 [hp_bioscfg]\n  ...\n  The buggy address is located 23 bytes to the right of\n  allocated 8-byte region [ffff88811bd8da80, ffff88811bd8da88)\n\nReproduced identically via new_password_store. Execution continues\npast the bad read (the garbage byte only affects whether \"length\" is\ndecremented by one), so the write completes and returns success; this\nis a pure information read past the buffer, not a crash, but it is\nstill an out-of-bounds access KASAN correctly flags.\n\nFix by only checking buf[length - 1] when length is nonzero."
+  },
+  {
+   "n": 77,
+   "cve": "CVE-2026-82066",
+   "cna": "mongodb",
+   "has_configurations": false,
+   "description": "A heap out-of-bounds read security issue exists in the query planning component of MongoDB Server. An authenticated user with database read and write privileges can trigger the security issue through crafted query operations, causing the server to read memory beyond allocated buffer boundaries. The revealed memory contents may be partially observable through diagnostic query statistics output."
+  },
+  {
+   "n": 78,
+   "cve": "CVE-2026-90604",
+   "cna": "VulDB",
+   "has_configurations": false,
+   "description": "A security flaw has been discovered in Totolink A3002MU Hh-B20211125.1046. This affects an unknown part of the component Anchor Tag Handler. Performing a manipulation results in cross site scripting. Remote exploitation of the attack is possible. The exploit has been released to the public and may be used for attacks."
+  },
+  {
+   "n": 79,
+   "cve": "CVE-2026-92156",
+   "cna": "GitHub_M",
+   "has_configurations": false,
+   "description": "F\u00b4 (F Prime) is a framework that enables development and deployment of spaceflight and other embedded software applications. Prior to 4.3.0, Svc::EventManager loqQueue_internalInterfaceHandler packetization is vulnerable because EventManager accepts up to the framework LogBuffer maximum, but packet descriptor, event identifier, and time-tag metadata consume part of the larger ComBuffer and leave a smaller remaining budget for log arguments; serialization failure then reaches an assertion. When a deployment bridges events through GenericHub into EventManager and forwards a legal Fw::LogBuffer larger than EventManager remaining log-argument budget, under standard F Prime assertion handling, a legal bridged event payload aborts or resets the process, causing denial of service. This issue is fixed in version 4.3.0."
+  },
+  {
+   "n": 80,
+   "cve": "CVE-2026-99829",
+   "cna": "Linux",
+   "has_configurations": false,
+   "description": "In the Linux kernel, the following vulnerability has been resolved:\n\naio: fix NULL deref when a fault races ring truncation\n\nThe aio ring lives in a file on the aio pseudo filesystem and the ring\nVMA uses filemap_fault(). aio_ctx_aops doesn't have a ->read_folio\nbecause aio_setup_ring() puts all folios of the ring into the page\ncache. So a fault on the ring only works as long as it finds its folio\nin the page cache. If it doesn't, filemap_fault() calls ->read_folio\nwithout checking and we jump to NULL.\n\nWe already fixed this twice this year. A forked child could inherit the\nring mapping, fixed by commit c03ce4173c7b (\"fs: aio: set\nVMA_DONTCOPY_BIT in mmap to fix NULL-pointer-dereference error\"). And a\npartial mremap() could leave part of the ring mapped, fixed by\ncommit 3adf7ae18bf4 (\"fs: aio: reject partial mremap to avoid\nNull-pointer-dereference error\"). Both times a VMA outlived the ring and\nthe ring file was truncated under it.\n\nThere's a third way to get there. kill_ioctx() and the error path of\nioctx_alloc() unmap the ring with vm_munmap() and ignore the return\nvalue. If vm_munmap() has to wait for mmap_lock and a fatal signal is\npending it returns -EINTR and the VMA stays. free_ioctx() then calls\nput_aio_ring_file() which truncates the ring file to zero. A fault that\npassed the i_size check in filemap_fault() before that doesn't find its\nfolio anymore, allocates a new one and calls ->read_folio:\n\n    fault on the ring                 io_destroy() with SIGKILL pending\n"
+  }
+ ]
+}

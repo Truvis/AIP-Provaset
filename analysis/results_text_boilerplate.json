@@ -1,0 +1,236 @@
+{
+ "configurations": {
+  "population": 1436,
+  "classes": {
+   "other_prose": 708,
+   "cli_or_config_literal": 615,
+   "boilerplate_no_config_needed": 113
+  },
+  "classes_pct": {
+   "other_prose": 49.3,
+   "cli_or_config_literal": 42.83,
+   "boilerplate_no_config_needed": 7.87
+  },
+  "top12_cnas": [
+   [
+    "EEF",
+    284,
+    {
+     "other_prose": 90,
+     "cli_or_config_literal": 194
+    }
+   ],
+   [
+    "juniper",
+    194,
+    {
+     "cli_or_config_literal": 190,
+     "other_prose": 4
+    }
+   ],
+   [
+    "palo_alto",
+    168,
+    {
+     "boilerplate_no_config_needed": 103,
+     "other_prose": 59,
+     "cli_or_config_literal": 6
+    }
+   ],
+   [
+    "Arista",
+    163,
+    {
+     "other_prose": 50,
+     "cli_or_config_literal": 105,
+     "boilerplate_no_config_needed": 8
+    }
+   ],
+   [
+    "PostgreSQL",
+    98,
+    {
+     "other_prose": 67,
+     "cli_or_config_literal": 31
+    }
+   ],
+   [
+    "WatchGuard",
+    70,
+    {
+     "other_prose": 70
+    }
+   ],
+   [
+    "XEN",
+    68,
+    {
+     "other_prose": 54,
+     "cli_or_config_literal": 14
+    }
+   ],
+   [
+    "mitre",
+    39,
+    {
+     "other_prose": 31,
+     "cli_or_config_literal": 7,
+     "boilerplate_no_config_needed": 1
+    }
+   ],
+   [
+    "Zabbix",
+    37,
+    {
+     "other_prose": 36,
+     "cli_or_config_literal": 1
+    }
+   ],
+   [
+    "rapid7",
+    36,
+    {
+     "other_prose": 32,
+     "cli_or_config_literal": 4
+    }
+   ],
+   [
+    "Temporal",
+    27,
+    {
+     "other_prose": 22,
+     "cli_or_config_literal": 5
+    }
+   ],
+   [
+    "elastic",
+    24,
+    {
+     "cli_or_config_literal": 5,
+     "other_prose": 19
+    }
+   ]
+  ]
+ },
+ "workarounds": {
+  "population": 5098,
+  "classes": {
+   "other_prose": 2312,
+   "cli_or_config_literal": 1337,
+   "none_available": 1449
+  },
+  "classes_pct": {
+   "other_prose": 45.35,
+   "cli_or_config_literal": 26.23,
+   "none_available": 28.42
+  },
+  "top12_cnas": [
+   [
+    "redhat",
+    1985,
+    {
+     "none_available": 877,
+     "cli_or_config_literal": 476,
+     "other_prose": 632
+    }
+   ],
+   [
+    "icscert",
+    344,
+    {
+     "cli_or_config_literal": 24,
+     "other_prose": 319,
+     "none_available": 1
+    }
+   ],
+   [
+    "juniper",
+    339,
+    {
+     "none_available": 267,
+     "other_prose": 51,
+     "cli_or_config_literal": 21
+    }
+   ],
+   [
+    "EEF",
+    268,
+    {
+     "cli_or_config_literal": 207,
+     "other_prose": 58,
+     "none_available": 3
+    }
+   ],
+   [
+    "CPANSec",
+    207,
+    {
+     "other_prose": 141,
+     "cli_or_config_literal": 66
+    }
+   ],
+   [
+    "palo_alto",
+    170,
+    {
+     "other_prose": 60,
+     "none_available": 99,
+     "cli_or_config_literal": 11
+    }
+   ],
+   [
+    "Arista",
+    145,
+    {
+     "other_prose": 63,
+     "none_available": 47,
+     "cli_or_config_literal": 35
+    }
+   ],
+   [
+    "cisco",
+    145,
+    {
+     "cli_or_config_literal": 144,
+     "other_prose": 1
+    }
+   ],
+   [
+    "ibm",
+    109,
+    {
+     "other_prose": 53,
+     "cli_or_config_literal": 55,
+     "none_available": 1
+    }
+   ],
+   [
+    "PostgreSQL",
+    71,
+    {
+     "none_available": 4,
+     "other_prose": 24,
+     "cli_or_config_literal": 43
+    }
+   ],
+   [
+    "XEN",
+    68,
+    {
+     "other_prose": 22,
+     "none_available": 33,
+     "cli_or_config_literal": 13
+    }
+   ],
+   [
+    "f5",
+    61,
+    {
+     "other_prose": 21,
+     "cli_or_config_literal": 17,
+     "none_available": 23
+    }
+   ]
+  ]
+ }
+}
