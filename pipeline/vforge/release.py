@@ -20,93 +20,57 @@ starts with "dev-".
 
 from __future__ import annotations
 
-import base64
-import binascii
 import json
 import os
-import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import config, schemas
+from . import config, schemas, signing
 from .assemble import find_vscan, run_vscan
-from .util import PipelineError, loud_warning, pretty_json, read_json, rfc3339, sha256_hex, utc_now, write_bytes_atomic
+from .signing import (
+    INDEX_FILE,
+    KEY_ID_RE,
+    SIGNATURE_FILE,
+    SigningKey,
+    signature_document,
+    verify_signature,
+    write_signed_index,
+)
+from .util import (
+    PipelineError,
+    info,
+    loud_warning,
+    parse_json,
+    pretty_json,
+    read_json,
+    rfc3339,
+    sha256_hex,
+    utc_now,
+    write_bytes_atomic,
+)
 
-ALGORITHM = "ed25519"
 DEFAULT_EXPIRES_DAYS = 14
 DEFAULT_MIN_ENGINE = "0.1.0"
-INDEX_FILE = "index.json"
-SIGNATURE_FILE = "index.json.sig"
 DEV_KEY_PREFIX = "dev-"
 MAX_SIGNATURE_BYTES = 16 * 1024
-_KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# One release an hour for a hundred years stays below this. A higher number in
+# an earlier index is a mistake or an attack: scanners never accept a lower
+# one again, so signing its successor would end all updates.
+MAX_PLAUSIBLE_VERSION = 1_000_000
 
 
 # --- keys -----------------------------------------------------------------------
 
 
-class SigningKey:
-    """An Ed25519 signing key with its key id. The seed never appears in a message or a repr."""
-
-    def __init__(self, key_id: str, private: Ed25519PrivateKey) -> None:
-        self.key_id = key_id
-        self._private = private
-
-    def __repr__(self) -> str:
-        return f"SigningKey(key_id={self.key_id!r})"
-
-    def sign(self, data: bytes) -> bytes:
-        return self._private.sign(data)
-
-    def public_bytes(self) -> bytes:
-        return self._private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-
-    def public_document(self) -> dict[str, str]:
-        return {
-            "key_id": self.key_id,
-            "algorithm": ALGORITHM,
-            "public_key": base64.b64encode(self.public_bytes()).decode("ascii"),
-        }
-
-    def private_document(self) -> dict[str, str]:
-        seed = self._private.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
-        return {"key_id": self.key_id, "algorithm": ALGORITHM, "private_key": base64.b64encode(seed).decode("ascii")}
-
-
-def parse_signing_key(text: str, origin: str) -> SigningKey:
-    """Parse the private key JSON. Error messages name the origin and never the content."""
-    try:
-        document = json.loads(text)
-    except ValueError:
-        raise PipelineError(f"{origin}: the signing key is not JSON") from None
-    if schemas.schema_errors(schemas.PRIVATE_KEY_REF, document):
-        raise PipelineError(f"{origin}: the signing key does not have the key_id, algorithm and private_key fields")
-    try:
-        seed = base64.b64decode(document["private_key"], validate=True)
-    except (binascii.Error, ValueError):
-        raise PipelineError(f"{origin}: private_key is not standard base64") from None
-    if len(seed) != 32:
-        raise PipelineError(f"{origin}: the private key seed must be 32 bytes")
-    return SigningKey(document["key_id"], Ed25519PrivateKey.from_private_bytes(seed))
-
-
 def load_signing_key(key_file: Path | None = None) -> SigningKey:
-    """The signing key from the file, else from VFORGE_SIGNING_KEY."""
-    if key_file is not None:
-        try:
-            text = Path(key_file).read_text(encoding="utf-8")
-        except OSError as exc:
-            raise PipelineError(f"cannot read the key file {key_file}: {exc.strerror}") from None
-        return parse_signing_key(text, str(key_file))
-    text = os.environ.get(config.ENV_SIGNING_KEY, "")
-    if not text.strip():
-        raise PipelineError(f"no signing key: pass --key-file or set {config.ENV_SIGNING_KEY}")
-    return parse_signing_key(text, config.ENV_SIGNING_KEY)
+    """signing.load_signing_key with the error type of the command line."""
+    try:
+        return signing.load_signing_key(key_file)
+    except signing.SigningError as exc:
+        raise PipelineError(str(exc)) from None
 
 
 def keygen(directory: Path, key_id: str = "dev-1", force: bool = False) -> dict[str, str]:
@@ -116,8 +80,8 @@ def keygen(directory: Path, key_id: str = "dev-1", force: bool = False) -> dict[
     the lab and for local runs. Release keys are created and held outside the
     repository.
     """
-    if not _KEY_ID_RE.match(key_id):
-        raise PipelineError(f"key id {key_id!r} must match {_KEY_ID_RE.pattern}")
+    if not KEY_ID_RE.match(key_id):
+        raise PipelineError(f"key id {key_id!r} must match {KEY_ID_RE.pattern}")
     directory = Path(directory)
     private_path = directory / f"{key_id}.private.json"
     public_path = directory / f"{key_id}.public.json"
@@ -135,21 +99,6 @@ def keygen(directory: Path, key_id: str = "dev-1", force: bool = False) -> dict[
     return {"key_id": key_id, "private": str(private_path), "public": str(public_path)}
 
 
-def verify_signature(index_bytes: bytes, signature_document: dict[str, Any], public_document: dict[str, Any]) -> bool:
-    """Check a detached signature the way the scanner does: over the exact bytes, before parsing."""
-    if signature_document.get("algorithm") != ALGORITHM or public_document.get("algorithm") != ALGORITHM:
-        return False
-    if signature_document.get("key_id") != public_document.get("key_id"):
-        return False
-    try:
-        signature = base64.b64decode(signature_document["signature"], validate=True)
-        public = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_document["public_key"], validate=True))
-        public.verify(signature, index_bytes)
-    except (InvalidSignature, binascii.Error, ValueError, KeyError):
-        return False
-    return True
-
-
 def check_index(index_bytes: bytes, signature_bytes: bytes, trusted: list[dict[str, Any]]) -> str:
     """The result a scanner reaches for an index, its signature file and a list of trusted public keys.
 
@@ -163,7 +112,7 @@ def check_index(index_bytes: bytes, signature_bytes: bytes, trusted: list[dict[s
     if len(signature_bytes) > MAX_SIGNATURE_BYTES:
         return "bad_signature"
     try:
-        signature = json.loads(signature_bytes.decode("utf-8"))
+        signature = parse_json(signature_bytes)
     except ValueError:
         return "bad_signature"
     if schemas.schema_errors(schemas.SIGNATURE_REF, signature):
@@ -174,7 +123,7 @@ def check_index(index_bytes: bytes, signature_bytes: bytes, trusted: list[dict[s
     if not any(verify_signature(index_bytes, signature, key) for key in keys):
         return "bad_signature"
     try:
-        index = json.loads(index_bytes.decode("utf-8"))
+        index = parse_json(index_bytes)
     except ValueError:
         return "invalid_index"
     if len(index_bytes) > config.MAX_INDEX_BYTES or schemas.schema_errors(schemas.INDEX_REF, index):
@@ -206,7 +155,7 @@ def _load_detections(content: Path, allow_unreviewed: bool) -> tuple[list[dict[s
             problems.append(f"{name}: {len(raw)} bytes is over the cap of {config.MAX_DETECTION_BYTES}")
             continue
         try:
-            document = json.loads(raw.decode("utf-8"))
+            document = parse_json(raw)
         except ValueError as exc:
             problems.append(f"{name}: not JSON: {exc}")
             continue
@@ -238,10 +187,42 @@ def _load_detections(content: Path, allow_unreviewed: bool) -> tuple[list[dict[s
     return entries, problems, unreviewed
 
 
+def _previous(directory: Path, trusted: list[dict[str, Any]], accept_unverified: bool) -> tuple[int, list[str]]:
+    """content_version and revoked list of the signed index in a directory, (0, []) when there is none.
+
+    Both decide what the next index says, so they are believed only when the
+    signature verifies against a key in content/keys. An index that somebody
+    edited could otherwise drop a revocation or raise the version so far that
+    no later release is possible.
+    """
+    index_path = directory / INDEX_FILE
+    if not index_path.is_file():
+        return 0, []
+    index_bytes = index_path.read_bytes()
+    signature_path = directory / SIGNATURE_FILE
+    result = check_index(index_bytes, signature_path.read_bytes() if signature_path.is_file() else b"", trusted)
+    if result == "invalid_index" or (result != "ok" and not accept_unverified):
+        raise PipelineError(
+            f"{index_path} cannot be used as the previous index: {result.replace('_', ' ')}. Its version and its revoked list "
+            "carry over into the new index, so its signature has to verify against a key in content/keys. "
+            "Restore the last released files. After a key was removed, --accept-unverified-previous takes the file as it is."
+        )
+    index = parse_json(index_bytes)
+    if result != "ok":
+        loud_warning(
+            f"release: the signature of {index_path} does not verify ({result.replace('_', ' ')}) and was accepted by option. "
+            f"The new index continues from version {index['content_version']} and revokes {', '.join(index['revoked']) or 'nothing'}. Check both by hand."
+        )
+    version = index["content_version"]
+    if version > MAX_PLAUSIBLE_VERSION:
+        raise PipelineError(f"{index_path}: content_version {version} is not plausible (over {MAX_PLAUSIBLE_VERSION}). Nothing was signed.")
+    return version, list(index["revoked"])
+
+
 def release(
     content: Path,
     *,
-    key: SigningKey,
+    key: SigningKey | None,
     expires_days: int = DEFAULT_EXPIRES_DAYS,
     min_engine: str = DEFAULT_MIN_ENGINE,
     revoke: list[str] | None = None,
@@ -249,6 +230,9 @@ def release(
     allow_unreviewed: bool = False,
     vscan_bin: str | None = None,
     require_vscan: bool = False,
+    accept_unverified_previous: bool = False,
+    pending: Path | None = None,
+    index_out: Path | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Rebuild <content>/index.json, sign it and write the signature and the public key file.
@@ -258,16 +242,27 @@ def release(
     in <content>/detections, including one whose id is revoked.
     content_version is one more than the version of the index that is being
     replaced, and the revoked list carries over from it: revoke adds ids to
-    the list and unrevoke takes ids off it. Returns a summary.
+    the list and unrevoke takes ids off it. The signature of that index has to
+    verify. Returns a summary.
+
+    pending is a directory with an index and signature that were made earlier
+    and are not merged yet. Its version counts and its revocations are kept,
+    so two runs never sign two indexes with one version.
+
+    index_out writes the finished, unsigned index to that file and changes
+    nothing in content. No key is needed: signing.py signs the file.
 
     allow_unreviewed lifts the reviewer rule for development. It is refused
-    for a key whose id does not start with "dev-".
+    for a key whose id does not start with "dev-". With such a key the scanner
+    binary may be missing. With any other key it may not.
     """
     content = Path(content)
-    if allow_unreviewed and not key.key_id.startswith(DEV_KEY_PREFIX):
-        raise PipelineError(
-            f"--allow-unreviewed is for development keys only: key id {key.key_id!r} does not start with {DEV_KEY_PREFIX!r}"
-        )
+    if key is None and index_out is None:
+        raise PipelineError("release needs a signing key, or --index-out to write an unsigned index")
+    development = key is not None and key.key_id.startswith(DEV_KEY_PREFIX)
+    if allow_unreviewed and not development:
+        named = f"key id {key.key_id!r} does not start with {DEV_KEY_PREFIX!r}" if key else "an index for a separate signing step has no key id yet"
+        raise PipelineError(f"--allow-unreviewed is for development keys only: {named}")
     revoke = list(dict.fromkeys(revoke or []))
     unrevoke = list(dict.fromkeys(unrevoke or []))
     both = sorted(set(revoke) & set(unrevoke))
@@ -280,13 +275,15 @@ def release(
         listed = f"{len(unreviewed)} detections that no person has reviewed: {', '.join(unreviewed)}" if unreviewed else "no unreviewed detection"
         loud_warning(
             f"release: --allow-unreviewed is set, the review gate is OFF. This run covers {listed}. "
-            f"The index is signed with development key {key.key_id!r}. Never serve it to a scanner outside your own lab."
+            f"The index is signed with development key {key.key_id if key else ''!r}. Never serve it to a scanner outside your own lab."
         )
 
     binary = find_vscan(vscan_bin)
     if binary is None:
         if require_vscan:
-            problems.append("--require-vscan is set and no scanner binary was found")
+            problems.append("--require-vscan is set and no scanner binary is named")
+        elif not development:
+            problems.append(f"no scanner binary is named ({config.ENV_VSCAN_BIN} or --vscan-bin). Only a development key may sign detections that no scanner has linted")
         elif entries:
             loud_warning(
                 "release: vscan lint and vscan test were SKIPPED because no scanner binary was found. "
@@ -300,21 +297,32 @@ def release(
     if problems:
         raise PipelineError("release refused, nothing was written:\n  " + "\n  ".join(problems))
 
-    index_path = content / INDEX_FILE
-    previous_version = 0
-    revoked: list[str] = []
-    if index_path.is_file():
+    keys_dir = content / "keys"
+    trusted = []
+    for path in sorted(keys_dir.glob("*.json")) if keys_dir.is_dir() else []:
         try:
-            previous = read_json(index_path)
-            previous_version = int(previous["content_version"])
-            revoked = [r for r in previous.get("revoked", []) if isinstance(r, str)]
-        except (ValueError, KeyError, TypeError) as exc:
-            raise PipelineError(
-                f"{index_path} exists but cannot be read ({exc}); refusing to guess the next content_version"
-            ) from exc
+            document = parse_json(path.read_bytes())
+        except ValueError:
+            continue
+        if not schemas.schema_errors(schemas.PUBLIC_KEY_REF, document):
+            trusted.append(document)
+    previous_version, revoked = _previous(content, trusted, accept_unverified_previous)
+    if pending is not None:
+        pending_version, pending_revoked = _previous(Path(pending), trusted, accept_unverified_previous)
+        if pending_version > previous_version:
+            kept = [i for i in pending_revoked if i not in revoked]
+            if kept:
+                info(f"release: {', '.join(kept)} is revoked by the pending index and stays revoked")
+            restored = [i for i in revoked if i not in pending_revoked and i not in unrevoke]
+            if restored:
+                info(f"release: the pending index no longer revoked {', '.join(restored)}. This one does, unless --unrevoke is given again")
+            previous_version = pending_version
+            revoked += kept
     not_revoked = [i for i in unrevoke if i not in revoked]
     if not_revoked:
-        raise PipelineError(f"--unrevoke: {', '.join(not_revoked)} is not on the revoked list of {index_path}")
+        raise PipelineError(f"--unrevoke: {', '.join(not_revoked)} is not on the revoked list")
+    if unrevoke:
+        info(f"release: no longer revoked: {', '.join(unrevoke)}")
     revoked = [i for i in revoked if i not in unrevoke] + [i for i in revoke if i not in revoked]
     entries = [e for e in entries if e["id"] not in revoked]
 
@@ -335,32 +343,24 @@ def release(
     if len(index_bytes) > config.MAX_INDEX_BYTES:
         raise PipelineError(f"the index is {len(index_bytes)} bytes, over the cap of {config.MAX_INDEX_BYTES}")
 
-    signature = {
-        "key_id": key.key_id,
-        "algorithm": ALGORITHM,
-        "signature": base64.b64encode(key.sign(index_bytes)).decode("ascii"),
-    }
-    signature_bytes = pretty_json(signature)
-    public = key.public_document()
-    check = check_index(index_bytes, signature_bytes, [public])
-    if check != "ok":
-        raise PipelineError(f"the new index does not pass the scanner's own check: {check}")
-
-    key_path = content / "keys" / f"{key.key_id}.json"
-    if key_path.is_file():
-        existing = read_json(key_path)
-        if existing != public:
-            raise PipelineError(
-                f"{key_path} holds a different public key for key id {key.key_id!r}; use a new key id for a new key"
-            )
+    if index_out is not None:
+        write_bytes_atomic(Path(index_out), index_bytes)
     else:
-        write_bytes_atomic(key_path, pretty_json(public))
-    # The signature is written first. A reader that sees the new index before
-    # the new signature would reject it; the other order leaves a moment in
-    # which the old index has a signature that does not match, which is the
-    # same rejection. Both are safe: the scanner keeps its last good set.
-    write_bytes_atomic(content / SIGNATURE_FILE, signature_bytes)
-    write_bytes_atomic(index_path, index_bytes)
+        assert key is not None
+        signature = signature_document(key, index_bytes)
+        public = key.public_document()
+        check = check_index(index_bytes, pretty_json(signature), [public])
+        if check != "ok":
+            raise PipelineError(f"the new index does not pass the scanner's own check: {check}")
+        key_path = keys_dir / f"{key.key_id}.json"
+        if key_path.is_file():
+            if read_json(key_path) != public:
+                raise PipelineError(
+                    f"{key_path} holds a different public key for key id {key.key_id!r}; use a new key id for a new key"
+                )
+        else:
+            write_bytes_atomic(key_path, pretty_json(public))
+        write_signed_index(content, index_bytes, signature)
 
     return {
         "content_version": index["content_version"],
@@ -368,7 +368,8 @@ def release(
         "expires_at": index["expires_at"],
         "entries": len(entries),
         "revoked": index["revoked"],
+        "unrevoked": unrevoke,
         "unreviewed": [i for i in unreviewed if i not in revoked],
-        "key_id": key.key_id,
+        "key_id": key.key_id if key and index_out is None else None,
         "index_sha256": sha256_hex(index_bytes),
     }

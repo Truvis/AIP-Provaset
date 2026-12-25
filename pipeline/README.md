@@ -20,7 +20,7 @@ make build                    # bin/vscan, used to lint and test every detection
 
 `[dev]` adds pytest. The package reads the JSON Schemas from `schema/` in this checkout and keeps no copy, so use an editable install. If you must install it elsewhere, set `VFORGE_SCHEMA_DIR`.
 
-Without a scanner binary the pipeline still runs, prints a warning in a box and records the check as `skipped`. Use `--require-vscan` wherever the result matters.
+Without a scanner binary the pipeline still builds detections, prints a warning in a box and records the check as `skipped`. Such a detection is not published (`--allow-unlinted` lifts that) and no release key signs it. A `--vscan-bin` or `VSCAN_BIN` that names a missing file is an error. Use `--require-vscan` wherever the result matters.
 
 ## The stages
 
@@ -42,8 +42,8 @@ A CVE in a batch ends as one of these:
 
 - `assembled` or `published`: done.
 - `blocked`: a draft failed a check, the model declined, or the two drafts disagree. Nothing is assembled. The reasons are in `<id>/extract/status.json`.
-- `no_rows`: no feed has a version row for a package in scope. The pipeline does not invent one.
-- `failed`: a stage could not do its work. `stage` and `detail` say where and why.
+- `no_rows`: no feed says anything about a version that could become a row. The pipeline does not invent one.
+- `failed`: a stage could not do its work. `stage` and `detail` say where and why. A structured feed that could not be read is such a failure, and the model is not asked. A feed that was not read is not the same as a feed without an entry: the detection would miss rows and nobody would notice. `--allow-missing-feeds` goes on without it and names the gap in the report and in the pull request.
 - `not_attempted`: an earlier CVE hit a failure that every further model call would repeat, for example a missing credential.
 
 Exit status: 0 when every CVE is done, 1 when at least one is not, 2 for a usage error or a failure that stopped the batch.
@@ -55,6 +55,8 @@ vforge extract --id CVE-2024-6387 --accept a --reviewer "Your Name"
 vforge assemble --id CVE-2024-6387 --vscan-bin bin/vscan --require-vscan
 vforge assemble --id CVE-2024-6387 --rows-only      # instead: version rows alone, tier T2, no model involved
 ```
+
+Every draft belongs to the evidence it was written from. `assemble` and `--accept` check it again, and stop when `research` has run since or when a file was edited by hand.
 
 Accepting a draft is not the review that the release step asks for. See "The review gate".
 
@@ -69,15 +71,21 @@ packages:
     binaries: [openssh-server]     # binary package used in the generated tests
 products:
   - name: nginx                    # a product the scanner has a version command for
-    match: [nginx]
+    match: [nginx, nginx open source]   # exact product names in a CVE record
 alpine_releases: ["3.22", "3.23", "3.24", "3.25"]
+ubuntu_releases: ["22.04", "24.04", "26.04"]   # releases that should have a row
 advisory_hosts: []                 # more hosts that advisory pages may be fetched from
 extra_advisories:                  # vendor bulletins that no structured record links to
   CVE-2024-47176:
     - https://access.redhat.com/security/vulnerabilities/RHSB-2024-002
 ```
 
-`discover` filters the KEV feed and the delta log by the scope. Ids given with `--id` are not filtered. The scope cannot widen what the scanner collects, and it cannot allow a host that the clean-room rule excludes (`DENIED_HOST_SUFFIXES` in `vforge/config.py`).
+`discover` filters the KEV feed and the delta log by the scope. Ids given with `--id` are not filtered.
+
+`rows` keeps the rows of packages in scope when the CVE affects at least one of them. One CVE can name dozens of packages, and a condition about nginx says nothing about the others. For an id given by hand that affects nothing in scope, every row stays.
+
+Read the `skipped` list before you review. It is in `rows.json` and in the pull request, and it names what the feeds said that has no row: packages out of scope, Red Hat module streams, version ranges without an exclusive end, product names that look like one in scope, and Ubuntu releases that the feed does not mention. The scanner answers `version_unknown` for an installed package without a row, never `not_affected`.
+The scope cannot widen what the scanner collects, and it cannot allow a host that the clean-room rule excludes (`DENIED_HOST_SUFFIXES` in `vforge/config.py`).
 
 ## Dry run with replay
 
@@ -143,10 +151,10 @@ Claude Opus 5.6 requires 30-day data retention on the account. Without it the AP
 
 The model gets no tools. It answers in a fixed JSON shape, and code decides whether the answer is used:
 
-- Version ranges never come from the model.
+- Version ranges never come from the model. A drafted expression cannot read a version either: not of a package, of a product or of the operating system, and not by way of a file such as `/etc/os-release`.
 - Every fact request must be in the scanner's closed catalogue and path allowlist.
 - Every expression may use catalogue variables and helpers only.
-- Every quote must appear, character for character, in the document it names.
+- Every quote must appear, character for character, in the document it names, and that document must have been sent to the model. A quote cannot run across a gap in an excerpt.
 - Two independent runs must agree on the conditions, their origin and the requested facts.
 
 Fetched pages are untrusted. They reach the model between delimiter lines, as data, and a page that tries to give instructions cannot add a command, because no field of the answer can carry one. The quote check proves that a passage exists. It does not prove that the passage is true or relevant. That is what the review is for.
@@ -162,7 +170,8 @@ vforge publish --id CVE-2024-6387 --repo .
 
 - The branch is `proposals/<id>-<UTC time>`, made from the remote's default branch or from `--base <branch>`.
 - The commit is made in a temporary worktree. Your checkout, your branch and your uncommitted changes are not touched.
-- The commit holds one file, `content/detections/<id>.json`.
+- The commit holds one file, `content/detections/<id>.json`, with the exact bytes that `assemble` checked. After an edit by hand, `publish` stops.
+- The pull request lists what the pipeline could not read, what the model saw only in part, and what the feeds said that has no row. Text from outside, such as the title of the CVE record, is in code blocks, so it cannot notify anybody or load a picture.
 - `publish` never commits to or pushes the default branch, never writes the index or its signature, and never reads the signing key.
 - `--no-push` keeps the branch local. `--no-pr` pushes without a pull request. When the remote is not on github.com or `gh` is missing, the branch is pushed and the report says why there is no pull request.
 
@@ -182,6 +191,8 @@ Nothing a model wrote reaches a scanner without a person's name on it.
 
 `release` refuses to write anything when one file in `content/detections/` names no reviewer, has tier `draft`, fails the schema, or fails `vscan lint` or `vscan test`. This covers files whose id is revoked as well.
 
+With any key whose id does not start with `dev-`, `release` needs the scanner binary.
+
 `provenance.authored_by` says who wrote a detection. The gate is the same for every value:
 
 | Value | Written by |
@@ -197,6 +208,19 @@ vforge release --key-file /secure/release-2027-01.private.json --vscan-bin bin/v
 Without `--key-file` the key is read from `VFORGE_SIGNING_KEY`. Each release raises `content_version` by one and sets the expiry (`--expires-days`, default 14). Scanners treat an expired index as stale, so release at least that often.
 
 `--revoke ID` puts an id on the revoked list and takes it out of the index. The list carries over from release to release. `--unrevoke ID` takes the id off the list again, and the detection is listed again if its file is still there and passes the gate. Both can be repeated.
+
+The version and the revoked list come from the index that is being replaced, so `release` checks its signature against `content/keys` first. An edited `content/index.json` stops the release. After you removed the key that signed it, look at the file and add `--accept-unverified-previous` once.
+
+### Building and signing apart
+
+The process that signs should run little foreign code. The release workflow therefore builds the index in one job and signs it in another:
+
+```sh
+vforge release --index-out new-index.json --vscan-bin bin/vscan --require-vscan
+python -m vforge.signing --index new-index.json --content content     # needs VFORGE_SIGNING_KEY
+```
+
+The first command runs every check and changes nothing in `content/`. The second needs the `cryptography` package and nothing else, and refuses a key that is not committed in `content/keys`. `--pending DIR` names a directory with an index that was signed earlier and is not merged yet. The new version is then above that one too, and its revocations are kept. Two different indexes with one version are an error for every scanner that has seen the first.
 
 ### Development content
 
@@ -218,18 +242,18 @@ vforge release --content dist/content --key-file .dev-keys/dev-lab.private.json 
 
 Each CVE costs two model requests, one per draft. `vforge` sends a request a second time only when the API reports that the output never matched the schema, so four is the most. Rate limits and server errors are retried by the Anthropic SDK (two retries by default), and `vforge` adds nothing on top.
 
-Prices of Claude Opus 5.6 in December 2026, per million tokens: input $4, output $20, cache read $0.20. Thinking is billed as output. The task prompt and the fact catalogue are the same for every CVE and are cached. The evidence comes after them and is paid in full on both requests.
+Prices of Claude Opus 5.6 in December 2026, per million tokens: input $4, output $20, cache write $5, cache read $0.20. Thinking is billed as output. The task prompt and the fact catalogue are the same for every CVE and are cached. The evidence comes after them and is cached for the second request, so the input of both together costs about 1.3 times the input of one.
 
 | | Input per request | Output per request | Per CVE |
 | --- | --- | --- | --- |
-| The three fixture CVEs | about 22,000 to 34,000 characters, 6,000 to 11,000 tokens | an assumed 3,000 to 6,000 tokens | about $0.15 to $0.35 |
-| Largest request allowed | 150,000 characters of evidence, about 55,000 tokens with the prompt | 16,000 tokens | about $1.10, or twice that if both requests are sent again |
+| The three fixture CVEs | about 18,000 to 30,000 characters and the output schema, 6,000 to 11,000 tokens | an assumed 3,000 to 6,000 tokens | about $0.15 to $0.30 |
+| Largest request allowed | 150,000 characters of evidence, about 55,000 tokens with the prompt | 16,000 tokens | about $0.95, or twice that if both requests are sent again |
 
 These are estimates from sizes and list prices. No live call was made while this was built. The real token counts of a run are in `run-a.json` and `run-b.json` under `result.usage`. Start with `--limit` and check them before a large batch. A request that a fallback model answers is billed at that model's prices.
 
 Limits:
 
-- One evidence document is cut at 30,000 characters. Documents beyond 150,000 characters in total are left out of the prompt.
+- One evidence document is cut to about 30,000 characters. The passages around each mention of the CVE id are kept, or the start of the page when it never names the CVE. Documents beyond 150,000 characters in total are left out of the prompt. The model is told about both, and so is the reviewer.
 - At most 10 advisory pages per CVE and 4 per host, from allowlisted hosts only. Links inside a page are not followed. Other limits are in `vforge/config.py`.
 - The first `delta` run looks at the newest 300 changed records (`--max-records`) and skips older ones. Later runs continue from there, oldest first.
 - A changed record that cannot be fetched is listed under `errors` in `candidates.json` and is not tried again by the next `delta` run. Candidates over `--limit` are named under `notes` and do not come back either. Run both with `--source ids`.

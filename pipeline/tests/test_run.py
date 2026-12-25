@@ -143,6 +143,50 @@ def test_one_failing_cve_does_not_stop_the_others(seeded, capsys):
     assert summary["results"][0]["stage"] == "research" and "offline" in summary["results"][0]["detail"]
 
 
+def test_an_unexpected_error_costs_one_cve_and_run_json_is_written(seeded, scope, monkeypatch):
+    import vforge.run as module
+    from vforge.model.replay import ReplayBackend
+
+    real = module.rows
+
+    def fragile(work, cve_id, **kwargs):
+        if cve_id == CVES[0]:
+            raise RecursionError("maximum recursion depth exceeded")
+        return real(work, cve_id, **kwargs)
+
+    monkeypatch.setattr(module, "rows", fragile)
+    summary = run(seeded, source="ids", ids=CVES[:2], scope=scope, fetcher=FixtureFetcher(), backend=ReplayBackend(FIXTURES / "replay"),
+                  model="claude-opus-5-6", effort="medium", max_tokens=16000, dry_run=True)
+    assert [r["status"] for r in summary["results"]] == ["failed", "assembled"]
+    assert summary["results"][0]["stage"] == "rows" and "unexpected RecursionError" in summary["results"][0]["detail"]
+    assert read_json(seeded / "run.json") == summary
+
+
+def test_a_missing_feed_ends_a_cve_before_the_model_is_asked(work, scope):
+    from vforge import config
+
+    url = config.REDHAT_CVE_URL.format(id="CVE-2021-23017")
+    fetcher = FixtureFetcher(extra={url: {"body": b"<html>maintenance</html>"}})
+    backend = ScriptedBackend(authored("CVE-2021-23017", "a"), authored("CVE-2021-23017", "b"))
+    common = dict(source="ids", ids=["CVE-2021-23017"], scope=scope, fetcher=fetcher, backend=backend,
+                  model="claude-opus-5-6", effort="medium", max_tokens=16000, dry_run=True)
+    (entry,) = run(work, **common)["results"]
+    assert entry["status"] == "failed" and entry["stage"] == "research" and "redhat" in entry["detail"]
+    assert backend.requests == []
+    (entry,) = run(work, allow_missing_feeds=True, **common)["results"]
+    assert entry["status"] == "assembled" and entry["warnings"] >= 1
+
+
+def test_run_does_not_publish_what_no_scanner_has_seen(seeded, content_repo, capsys):
+    clone, bare = content_repo
+    before = git(bare, "for-each-ref")
+    assert vforge("run", seeded, "--repo", clone, ids=CVES[2:]) == 1
+    (entry,) = json.loads(capsys.readouterr().out)["results"]
+    assert entry["stage"] == "publish" and "--allow-unlinted" in entry["detail"]
+    assert git(bare, "for-each-ref") == before
+    assert vforge("run", seeded, "--repo", clone, "--allow-unlinted", ids=CVES[2:]) == 0
+
+
 def test_a_missing_recording_stops_the_batch(seeded, capsys):
     """A replay miss repeats for every CVE, so it ends the batch like a missing credential would."""
     assert vforge("run", seeded, "--dry-run", "--effort", "high") == 2

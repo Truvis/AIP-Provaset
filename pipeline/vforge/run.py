@@ -12,14 +12,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .assemble import assemble
+from .assemble import assemble, require_feeds
 from .config import HostPolicy
 from .discover import discover
 from .extract import STATUS_AGREED, extract
 from .fetch import Fetcher
 from .model import ModelBackend, ModelFatalError
 from .publish import publish
-from .research import research
+from .research import load_evidence, research
 from .rows import rows
 from .scope import Scope
 from .util import PipelineError, info, rfc3339, utc_now, write_json
@@ -47,6 +47,8 @@ def run(
     pull_request: bool = True,
     vscan_bin: str | None = None,
     require_vscan: bool = False,
+    allow_missing_feeds: bool = False,
+    allow_unlinted: bool = False,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Run the pipeline and write <work>/run.json.
@@ -77,6 +79,8 @@ def run(
             info(f"{cve_id}: research")
             bundle = research(work, cve_id, fetcher=fetcher, scope=scope, policy=policy, now=now)
             entry["evidence_items"] = len(bundle["items"])
+            # Before a model is asked, not after: the answer would be thrown away.
+            require_feeds(load_evidence(work, cve_id), allow_missing_feeds)
 
             entry["stage"] = "rows"
             built = rows(work, cve_id, scope=scope)
@@ -96,15 +100,17 @@ def run(
 
             entry["stage"] = "assemble"
             report = assemble(
-                work, cve_id, scope=scope, rows_only=rows_only, vscan_bin=vscan_bin, require_vscan=require_vscan
+                work, cve_id, scope=scope, rows_only=rows_only, vscan_bin=vscan_bin, require_vscan=require_vscan,
+                allow_missing_feeds=allow_missing_feeds,
             )
-            entry.update(tier=report["tier"], vscan=report["vscan"]["status"])
+            entry.update(tier=report["tier"], vscan=report["vscan"]["status"], warnings=len(report["warnings"]))
 
             if dry_run:
                 entry.update(status="assembled", stage="assemble", detail="dry run: not published")
                 continue
             entry["stage"] = "publish"
-            published = publish(work, cve_id, repo=repo, base=base, push=push, pull_request=pull_request, now=now)
+            published = publish(work, cve_id, repo=repo, base=base, push=push, pull_request=pull_request,
+                                allow_unlinted=allow_unlinted, now=now)
             entry.update(
                 status="published",
                 branch=published["branch"],
@@ -116,6 +122,8 @@ def run(
             entry.update(status="failed", detail=fatal)
         except PipelineError as exc:
             entry.update(status="failed", detail=str(exc))
+        except Exception as exc:  # whatever one CVE's documents do, the others get their turn
+            entry.update(status="failed", detail=f"unexpected {type(exc).__name__}: {exc}"[:500])
 
     summary = {
         "started_at": rfc3339(moment),

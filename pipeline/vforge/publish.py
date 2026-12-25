@@ -13,6 +13,7 @@ job and happens after a person has reviewed and merged the proposal.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -20,15 +21,27 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .util import PipelineError, read_json, require_cve_id, rfc3339, utc_now, write_json, write_bytes_atomic
+from .util import (
+    PipelineError,
+    child_env,
+    parse_json,
+    read_json,
+    require_cve_id,
+    rfc3339,
+    sha256_hex,
+    utc_now,
+    write_bytes_atomic,
+    write_json,
+)
 from .workdir import WorkDir
 
 DETECTIONS_DIR = "content/detections"
 BRANCH_PREFIX = "proposals/"
+MAX_LISTED_SKIPS = 40
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
+    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False, env=child_env())
     if check and done.returncode != 0:
         raise PipelineError(f"git {' '.join(args)} failed: {(done.stderr or done.stdout).strip()}")
     return done
@@ -65,31 +78,57 @@ def require_proposal_branch(branch: str, protected: set[str]) -> None:
         )
 
 
+def code_block(text: str) -> list[str]:
+    """Text from outside as a fenced code block.
+
+    Whoever writes a CVE record controls its title, and a fetched page or a
+    model wrote the rest. As Markdown such text could notify people, close
+    issues or load an image from another server. Nothing inside a code block
+    does. The fence is longer than any run of backticks in the text.
+    """
+    text = re.sub(r"[^\S\n]+", " ", re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text)).strip()
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return [fence + "text", *text.split("\n"), fence]
+
+
 def pull_request_body(cve_id: str, detection: dict[str, Any], report: dict[str, Any], extract_status: dict[str, Any] | None) -> str:
     rows = detection["applicability"]["rows"]
     lines = [
         f"Proposed detection for {cve_id}, built by the vforge pipeline. It is a proposal: nothing is released until a person reviews and merges it and the release step signs a new index.",
         "",
-        f"- Title: {detection['title']}",
         f"- Tier: {detection['validation']['tier']}",
         f"- Severity: {detection['severity']['label']}",
         f"- Version rows: {len(rows)} ({', '.join(sorted({r['source']['name'] for r in rows}))})",
         f"- Embedded tests: {len(detection['tests'])}",
         f"- Scanner lint and tests: {report.get('vscan', {}).get('status', 'unknown')}",
+        "",
+        "Title, from the CVE record:",
+        "",
+        *code_block(detection["title"]),
     ]
     if detection["exposure"]:
         lines += [
             "",
             "Exposure condition (origin: " + detection["exposure"]["origin"] + "):",
             "",
-            "    " + detection["exposure"]["expr"],
+            *code_block(detection["exposure"]["expr"]),
         ]
     for mitigation in detection["mitigations"]:
-        lines += ["", f"Mitigation {mitigation['id']} (origin: {mitigation['origin']}):", "", "    " + mitigation["expr"]]
+        lines += ["", f"Mitigation {mitigation['id']} (origin: {mitigation['origin']}):", "", *code_block(mitigation["expr"])]
+    warnings = [str(w) for w in report.get("warnings") or []]
+    if warnings:
+        lines += ["", "What the pipeline could not read or check:", "", *code_block("\n".join(warnings))]
+    skipped = [f"{s.get('source')}: {s.get('item')}: {s.get('reason')}" for s in report.get("skipped") or []]
+    if skipped:
+        shown = skipped[:MAX_LISTED_SKIPS]
+        if len(skipped) > len(shown):
+            shown.append(f"... and {len(skipped) - len(shown)} more in assemble.json")
+        lines += ["", f"What the feeds say that is not in the version rows ({len(skipped)}):", "", *code_block("\n".join(shown))]
     if extract_status:
         lines += ["", f"Model drafts: {extract_status.get('status')} (prompt {extract_status.get('prompt_version')}, backend {extract_status.get('backend')})."]
         if extract_status.get("accepted_by"):
-            lines.append(f"A disagreement between the two drafts was resolved by {extract_status['accepted_by']}.")
+            lines += ["", "A disagreement between the two drafts was resolved by:", "", *code_block(str(extract_status["accepted_by"]))]
     lines += [
         "",
         "Review checklist",
@@ -112,9 +151,14 @@ def publish(
     base: str | None = None,
     push: bool = True,
     pull_request: bool = True,
+    allow_unlinted: bool = False,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Commit the detection on a new proposal branch. Returns and writes the publish report."""
+    """Commit the detection on a new proposal branch. Returns and writes the publish report.
+
+    Only the bytes that assemble checked are published. A detection that no
+    scanner has linted is refused unless allow_unlinted is set.
+    """
     require_cve_id(cve_id)
     layout = WorkDir(Path(work)).cve(cve_id)
     if not layout.detection.is_file() or not layout.assemble_report.is_file():
@@ -122,8 +166,17 @@ def publish(
     report = read_json(layout.assemble_report)
     if report.get("status") != "ok":
         raise PipelineError(f"{cve_id}: the assemble report is not ok, refusing to publish")
+    lint = (report.get("vscan") or {}).get("status")
+    if lint != "passed" and not allow_unlinted:
+        raise PipelineError(
+            f"{cve_id}: vscan lint and vscan test are {lint or 'not recorded'} in the assemble report, refusing to publish. "
+            "Run vforge assemble with --vscan-bin, or pass --allow-unlinted."
+        )
     detection_bytes = layout.detection.read_bytes()
-    detection = read_json(layout.detection)
+    digest = sha256_hex(detection_bytes)
+    if digest != report.get("sha256"):
+        raise PipelineError(f"{cve_id}: {layout.detection} is not the file that was assembled and checked; run vforge assemble again")
+    detection = parse_json(detection_bytes)
     extract_status = read_json(layout.extract_status) if layout.extract_status.is_file() else None
 
     repo = Path(repo).resolve()
@@ -186,7 +239,7 @@ def publish(
         message = (
             f"{verb} detection {cve_id} ({detection['validation']['tier']})\n\n"
             f"Proposed by the vforge pipeline for review.\n"
-            f"Detection sha256: {report.get('sha256', '')}\n"
+            f"Detection sha256: {digest}\n"
         )
         _git(worktree, *identity, "commit", "--quiet", "-m", message)
         committed = True
@@ -215,7 +268,7 @@ def publish(
                 created = subprocess.run(
                     [gh, "pr", "create", "--base", base_branch, "--head", branch,
                      "--title", f"Detection proposal: {cve_id}", "--body-file", str(body_file)],
-                    cwd=str(worktree), capture_output=True, text=True, check=False,
+                    cwd=str(worktree), capture_output=True, text=True, check=False, env=child_env(),
                 )
                 if created.returncode == 0:
                     result["pull_request"] = created.stdout.strip().splitlines()[-1] if created.stdout.strip() else "created"

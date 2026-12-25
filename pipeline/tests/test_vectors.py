@@ -13,7 +13,8 @@ import json
 import pytest
 from conftest import REPO_ROOT
 
-from vforge.release import SigningKey, check_index, parse_signing_key, verify_signature
+from vforge.release import SigningKey, check_index, verify_signature
+from vforge.signing import parse_signing_key
 from vforge.util import sha256_hex
 
 VECTORS = REPO_ROOT / "internal" / "content" / "testdata" / "vectors"

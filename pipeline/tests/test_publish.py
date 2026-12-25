@@ -6,10 +6,10 @@ import json
 from datetime import timedelta
 
 import pytest
-from conftest import NOW, git, run_stages
+from conftest import NOW, fake_vscan, git, run_stages
 
-from vforge.publish import default_branch, publish, require_proposal_branch
-from vforge.util import PipelineError, read_json, write_json
+from vforge.publish import default_branch, publish, pull_request_body, require_proposal_branch
+from vforge.util import PipelineError, read_json, sha256_hex, write_json
 
 CVE = "CVE-2021-23017"
 BRANCH = "proposals/CVE-2021-23017-20261225T120000Z"
@@ -17,9 +17,22 @@ FILE = "content/detections/CVE-2021-23017.json"
 
 
 @pytest.fixture
-def assembled(work, scope):
-    run_stages(work, scope, CVE, upto="assemble")
+def scanner(tmp_path):
+    return fake_vscan(tmp_path / "scanner")
+
+
+@pytest.fixture
+def assembled(work, scope, scanner):
+    run_stages(work, scope, CVE, upto="assemble", vscan_bin=scanner)
     return work
+
+
+def reassemble(work, change):
+    """Change the detection the way a new assemble run would: the report names the new bytes."""
+    detection = work / CVE / "detection" / f"{CVE}.json"
+    detection.write_text(change(detection.read_text()))
+    report = work / CVE / "detection" / "assemble.json"
+    write_json(report, {**read_json(report), "sha256": sha256_hex(detection.read_bytes())})
 
 
 @pytest.fixture
@@ -171,20 +184,19 @@ def test_an_update_and_an_identical_detection(assembled, content_repo):
         publish(assembled, CVE, repo=clone, now=later)
     assert not any("T130000Z" in ref for ref in {**refs(clone), **refs(bare)})  # no empty branch is left behind
 
-    detection = assembled / CVE / "detection" / f"{CVE}.json"
-    detection.write_text(detection.read_text().replace('"title": "', '"title": "Revised: ', 1))
+    reassemble(assembled, lambda text: text.replace('"title": "', '"title": "Revised: ', 1))
     result = publish(assembled, CVE, repo=clone, now=later)
     assert git(bare, "log", "-1", "--format=%s", result["branch"]).startswith("Update detection")
     with pytest.raises(PipelineError, match="already exists"):
         publish(assembled, CVE, repo=clone, now=later)
 
 
-def test_only_an_accepted_assembly_is_published(work, scope, content_repo, tmp_path):
+def test_only_an_accepted_assembly_is_published(work, scope, scanner, content_repo, tmp_path):
     clone, bare = content_repo
     before = refs(bare)
     with pytest.raises(PipelineError, match="run vforge assemble first"):
         publish(work, CVE, repo=clone)
-    run_stages(work, scope, CVE, upto="assemble")
+    run_stages(work, scope, CVE, upto="assemble", vscan_bin=scanner)
     report = work / CVE / "detection" / "assemble.json"
     write_json(report, {**read_json(report), "status": "failed"})
     with pytest.raises(PipelineError, match="refusing to publish"):
@@ -223,3 +235,86 @@ def test_a_pull_request_is_opened_on_github(assembled, content_repo, fake_gh, tm
     (fake_gh / "calls.log").unlink()
     publish(assembled, CVE, repo=clone, now=NOW + timedelta(minutes=1), pull_request=False)
     assert not (fake_gh / "calls.log").exists()
+
+
+def test_only_the_checked_bytes_are_published(assembled, content_repo):
+    """A detection edited after assemble has passed no check and no scanner."""
+    clone, bare = content_repo
+    before = refs(bare)
+    detection = assembled / CVE / "detection" / f"{CVE}.json"
+    checked = detection.read_bytes()
+    detection.write_bytes(checked.replace(b'nginx_has(\\"resolver\\")', b'nginx_has(\\"resolvers\\")', 1))
+    assert detection.read_bytes() != checked
+    with pytest.raises(PipelineError, match="is not the file that was assembled and checked"):
+        publish(assembled, CVE, repo=clone, now=NOW)
+    assert refs(bare) == before and f"refs/heads/{BRANCH}" not in refs(clone)
+    detection.write_bytes(checked)
+    publish(assembled, CVE, repo=clone, now=NOW)
+
+
+def test_a_detection_that_no_scanner_has_seen_is_refused(work, scope, content_repo):
+    clone, bare = content_repo
+    before = refs(bare)
+    run_stages(work, scope, CVE, upto="assemble")
+    with pytest.raises(PipelineError, match="vscan lint and vscan test are skipped"):
+        publish(work, CVE, repo=clone, now=NOW)
+    assert refs(bare) == before
+    assert publish(work, CVE, repo=clone, now=NOW, allow_unlinted=True)["pushed"] is True
+
+
+def outside_code_blocks(markdown):
+    """The lines of a Markdown text that a renderer would interpret."""
+    fence, lines = "", []
+    for line in markdown.splitlines():
+        if fence:
+            fence = "" if line == fence else fence
+        elif line.startswith("```"):
+            fence = line.rstrip("abcdefghijklmnopqrstuvwxyz")
+        else:
+            lines.append(line)
+    assert not fence, "a code block is not closed"
+    return "\n".join(lines)
+
+
+def test_fetched_text_is_inert_in_the_pull_request(assembled):
+    """A CVE title is written by whoever holds the record. It must not notify people, close issues or load pictures."""
+    hostile = "nginx ``` flaw @acme/security closes #12\r\n```\n![x](https://tracker.example/p.png) [Approve](https://evil.example)\x1b[2J"
+    detection = {**read_json(assembled / CVE / "detection" / f"{CVE}.json"), "title": hostile}
+    detection["exposure"] = {**detection["exposure"], "expr": 'nginx_has("@acme/security ```")'}
+    report = {"warnings": ["redhat: ``````` @acme/security"], "skipped": [{"source": "cve-record", "item": "@acme/security #3", "reason": "<img src=x>"}]}
+    body = pull_request_body(CVE, detection, report, None)
+    for text in ("@acme", "#12", "tracker.example", "evil.example", "<img", "#3"):
+        assert text in body and text not in outside_code_blocks(body)
+    assert "\x1b" not in body and "\r" not in body
+
+
+def test_the_pull_request_names_every_gap(assembled):
+    detection = read_json(assembled / CVE / "detection" / f"{CVE}.json")
+    report = {
+        "vscan": {"status": "passed"},
+        "warnings": ["redhat could not be read: HTTP 503", "the model saw an excerpt of https://example.org/long"],
+        "skipped": [{"source": "redhat-security-data", "item": f"nginx:1.{i}", "reason": "module stream"} for i in range(60)],
+    }
+    body = pull_request_body(CVE, detection, report, {"accepted_by": "reviewer-one"})
+    assert "HTTP 503" in body and "excerpt of https://example.org/long" in body
+    assert "(60)" in body and "nginx:1.39: module stream" in body and "nginx:1.40:" not in body and "and 20 more" in body
+    assert "reviewer-one" in body
+
+
+def test_git_and_gh_do_not_see_the_signing_key(assembled, content_repo, tmp_path, monkeypatch):
+    import os
+    import shutil
+
+    clone, _ = content_repo
+    log = tmp_path / "git-env.log"
+    directory = tmp_path / "git-bin"
+    directory.mkdir()
+    (directory / "git").write_text(f'#!/bin/sh\nenv >> "{log}"\nexec "{shutil.which("git")}" "$@"\n')
+    (directory / "git").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("VFORGE_SIGNING_KEY", "the-signing-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "the-api-key")
+    monkeypatch.setenv("GH_TOKEN", "the-github-token")
+    publish(assembled, CVE, repo=clone, now=NOW)
+    text = log.read_text()
+    assert "the-signing-key" not in text and "the-api-key" not in text and "the-github-token" in text

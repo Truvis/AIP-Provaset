@@ -46,6 +46,14 @@ def _add_vscan(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--require-vscan", action="store_true", help="fail when the vscan binary is absent instead of skipping lint and tests")
 
 
+def _add_missing_feeds(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--allow-missing-feeds", action="store_true", help="go on when a structured feed or the KEV catalogue could not be read; the gap is named in the report and the pull request")
+
+
+def _add_unlinted(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--allow-unlinted", action="store_true", help="publish a detection that vscan lint and vscan test have not passed")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="vforge", description="Content pipeline for the vscan scanner.")
     parser.add_argument("--version", action="version", version=f"vforge {__version__}")
@@ -82,6 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_ids(p)
     _add_vscan(p)
     p.add_argument("--rows-only", action="store_true", help="ignore the model draft and build a T2 detection")
+    _add_missing_feeds(p)
 
     p = sub.add_parser("publish", help="commit to a proposal branch and open a pull request")
     _add_common(p)
@@ -90,6 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--base", default=None, help="branch to propose against (default: the default branch)")
     p.add_argument("--no-push", action="store_true")
     p.add_argument("--no-pr", action="store_true")
+    _add_unlinted(p)
 
     p = sub.add_parser("release", help="rebuild and sign content/index.json")
     p.add_argument("--content", type=Path, default=Path("content"), help="content directory (default: content)")
@@ -98,6 +108,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--min-engine", default="0.1.0")
     p.add_argument("--revoke", action="append", default=[], metavar="ID", help="detection id to revoke, repeatable")
     p.add_argument("--unrevoke", action="append", default=[], metavar="ID", help="detection id to take off the revoked list, repeatable")
+    p.add_argument("--accept-unverified-previous", action="store_true", help="take the version and the revoked list from the existing index although its signature does not verify, after its key was removed")
+    p.add_argument("--pending", type=Path, default=None, metavar="DIR", help="directory with index.json and index.json.sig of a release that is not merged yet; the new version is above it and its revocations are kept")
+    p.add_argument("--index-out", type=Path, default=None, metavar="FILE", help="write the finished index unsigned to FILE and change nothing in the content directory; python -m vforge.signing signs it")
     p.add_argument("--allow-unreviewed", action="store_true", help="development only: release detections that no person has reviewed; needs a key whose id starts with dev-")
     _add_vscan(p)
 
@@ -113,6 +126,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--base", default=None)
     p.add_argument("--no-push", action="store_true")
     p.add_argument("--no-pr", action="store_true")
+    _add_missing_feeds(p)
+    _add_unlinted(p)
     _add_fetch(p)
     _add_model(p)
     _add_vscan(p)
@@ -166,6 +181,9 @@ def _each(ids: list[str], action) -> tuple[list[dict[str, Any]], int]:
                 raise
             failures += 1
             results.append({"id": cve_id, "status": "failed", "detail": str(exc)})
+        except Exception as exc:
+            failures += 1
+            results.append({"id": cve_id, "status": "failed", "detail": f"unexpected {type(exc).__name__}: {exc}"[:500]})
     return results, failures
 
 
@@ -193,7 +211,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "release":
         from .release import load_signing_key, release
 
-        key = load_signing_key(args.key_file)
+        key = None if args.index_out else load_signing_key(args.key_file)
         _print(
             release(
                 args.content,
@@ -205,6 +223,9 @@ def _dispatch(args: argparse.Namespace) -> int:
                 allow_unreviewed=args.allow_unreviewed,
                 vscan_bin=args.vscan_bin,
                 require_vscan=args.require_vscan,
+                accept_unverified_previous=args.accept_unverified_previous,
+                pending=args.pending,
+                index_out=args.index_out,
             )
         )
         return 0
@@ -279,6 +300,7 @@ def _dispatch(args: argparse.Namespace) -> int:
             lambda cve_id: assemble(
                 args.work, cve_id, scope=scope, rows_only=args.rows_only,
                 vscan_bin=args.vscan_bin or settings.vscan_bin, require_vscan=args.require_vscan,
+                allow_missing_feeds=args.allow_missing_feeds,
             ),
         )
         _print(results)
@@ -290,7 +312,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         results, failures = _each(
             _ids(args),
             lambda cve_id: publish(
-                args.work, cve_id, repo=args.repo, base=args.base, push=not args.no_push, pull_request=not args.no_pr
+                args.work, cve_id, repo=args.repo, base=args.base, push=not args.no_push, pull_request=not args.no_pr,
+                allow_unlinted=args.allow_unlinted,
             ),
         )
         _print(results)
@@ -307,6 +330,7 @@ def _dispatch(args: argparse.Namespace) -> int:
             ids=args.ids, since=args.since, limit=args.limit, dry_run=args.dry_run, rows_only=args.rows_only,
             repo=args.repo, base=args.base, push=not args.no_push, pull_request=not args.no_pr,
             vscan_bin=args.vscan_bin or settings.vscan_bin, require_vscan=args.require_vscan,
+            allow_missing_feeds=args.allow_missing_feeds, allow_unlinted=args.allow_unlinted,
         )
         _print(summary)
         if summary["fatal"]:
