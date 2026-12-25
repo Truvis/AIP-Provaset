@@ -470,3 +470,13 @@ def test_older_editions_go_and_those_of_other_repositories_stay(tmp_path):
     now = [Stored(url="x", file=name, size=1, sha256="", etag="", last_modified="", fetched_at="") for name in names[:2]]
     assert downloads.drop_older(now[0], r"[0-9a-f]+-updateinfo\.xml\.gz", keep=now) == sorted([names[2], f"{names[2]}.json"])
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*names[:2], *(f"{n}.json" for n in names[:2])])
+
+
+def test_texts_come_only_from_feeds_that_were_read_whole():
+    """SUSE has a file per product. When one is missing, its titles would vanish without a word."""
+    from provaforge.bundles import meta
+    from provaforge.bundles.build import _wanted
+
+    assert meta.DEFAULT_SOURCES[:2] == ("redhat", "debian") and set(meta.DEFAULT_SOURCES) <= set(meta.LICENCES) == set(meta.FEEDS)
+    assert _wanted("suse", {"sles": ("15.7",)}) and _wanted("azurelinux", {"mariner": ("2",)}) and _wanted("rocky", {"rocky": ("9",)})
+    assert not _wanted("suse", {"debian": ("12",), "sles": ()})

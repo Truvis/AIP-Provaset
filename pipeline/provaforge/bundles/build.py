@@ -121,6 +121,7 @@ class Builder:
         self.states: list[FeedState] = []
         self.entries: list[dict[str, Any]] = []
         self.texts: dict[str, dict[str, dict[str, Any]]] = {}
+        self.without_texts: set[str] = set()  # feeds of which a file could not be read
         self.cves: set[str] = set()  # every CVE that can become a finding: some row calls it affected or undetermined
         self.raw_total = 0
 
@@ -236,9 +237,12 @@ class Builder:
             del self.entries[written:]
             self.raw_total = raw_total
             self.keep(state, str(exc), only or (lambda entry: not release or entry["release"] == release))
+            self.without_texts.add(name)
+            self.texts.pop(name, None)
             return
         state.left_out = data.unusable.as_list() + data.notes.as_list()
-        self.texts[name] = data.meta
+        if name not in self.without_texts:
+            self.texts.setdefault(name, {}).update(data.meta)
 
     def debian(self) -> None:
         def read(state: FeedState) -> FeedData:
@@ -405,6 +409,11 @@ class Builder:
         self.states.append(FeedState("meta", "titles", name, "new", "", feed_time, [], notes.as_list()))
 
 
+def _wanted(feed: str, releases: dict[str, tuple[str, ...]]) -> bool:
+    """Is there a release that gets rows from this feed?"""
+    return any(releases.get(name) for name in (feed, *DISTROS.get(feed, ())))
+
+
 def build(
     out: Path,
     *,
@@ -439,9 +448,10 @@ def build(
     with tempfile.TemporaryDirectory(prefix=".provaforge-bundle-", dir=out.parent) as name:
         staging = Path(name) / "new"
         staging.mkdir()
-        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs, now=now or utc_now())
+        meta_from = tuple(s for s in meta_from if _wanted(s, releases))
+        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=meta_from, jobs=jobs, now=now or utc_now())
         for feed in FEEDS:
-            if feed not in (*releases, KEV) and not any(d in releases for d in DISTROS.get(feed, ())):
+            if feed != KEV and not _wanted(feed, releases):
                 continue  # no release of it gets rows
             if feed in only:
                 getattr(builder, feed)()

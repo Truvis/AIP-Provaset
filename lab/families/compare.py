@@ -9,12 +9,20 @@ the scanner which CVEs the machine has. Then all updates are installed and both
 are asked again. The containers have names that start with provaset-plf- and are
 removed at once.
 
+Some repositories have no advisories: those of the SUSE images, of Tumbleweed and
+of Azure Linux. There the change logs of the packages answer. A CVE that is in the
+log after the update and was not in it before is one that the update has repaired.
+
 What the two may disagree about, and what the script does with it:
 
     missed      the package manager offers an update for a CVE and the scanner does
                 not call the machine affected. This is the mistake that must not
                 happen. The script ends with 1 when there is one
     unsure      the same, and the scanner says that it does not know
+    denied      the change log names a CVE, and the feed says that this package never had it
+                on this release. The update has then brought a newer version of the
+                software, with repairs for flaws that the old one did not have. A person
+                has to look at each of them: the script prints them all
     fixed       the package manager offers an update for a CVE that the installed build
                 has fixed already, by the rows of Red Hat (--redhat). Rocky Linux
                 lists old advisories with the newest build of a package
@@ -63,6 +71,7 @@ MANAGERS = {
         "setup": "cp /ca.crt /etc/pki/trust/anchors/plf.pem 2>/dev/null; update-ca-certificates >/dev/null 2>&1; true",
         "load": "zypper -q --non-interactive --gpg-auto-import-keys refresh",
         "list": "zypper -q --non-interactive list-patches --cve",
+        "all": "zypper -q --non-interactive list-patches --all --cve",
         "update": "zypper -q --non-interactive patch --with-update --no-recommends --auto-agree-with-licenses; rc=$?; "
                   "if [ $rc = 103 ]; then zypper -q --non-interactive patch --with-update --no-recommends --auto-agree-with-licenses; fi; true",
     },
@@ -70,6 +79,7 @@ MANAGERS = {
         "setup": "grep -q sslcacert /etc/tdnf/tdnf.conf || echo sslcacert=/ca.crt >> /etc/tdnf/tdnf.conf",
         "load": "tdnf -q -y makecache",
         "list": "tdnf -q updateinfo list 2>/dev/null; true",
+        "all": "tdnf -q updateinfo list 2>/dev/null; true",
         "update": "tdnf -q -y --nogpgcheck update",
     },
 }
@@ -92,6 +102,18 @@ def start(image: str) -> None:
         argv += ["-e", f"HTTPS_PROXY={proxy}", "-e", f"https_proxy={proxy}"]
     argv += ["-v", f"{os.environ.get('PLF_CA', '/etc/ssl/certs/ca-certificates.crt')}:/ca.crt:ro", image, "7200"]
     sh(*argv)
+
+
+LOGS = r"""for p in $(rpm -qa --qf '%{NAME}\n' | sort -u); do rpm -q --changelog "$p" | grep -oE 'CVE-[0-9]{4}-[0-9]{4,}' | sort -u | sed "s/^/$p /"; done"""
+
+
+def logged() -> dict[str, set[str]]:
+    """CVE -> the installed packages whose change log names it."""
+    out: dict[str, set[str]] = defaultdict(set)
+    for line in inside(LOGS).splitlines():
+        name, _, cve = line.partition(" ")
+        out[cve].add(name)
+    return out
 
 
 def scan(scanner: str, content: str, into: Path) -> dict:
@@ -144,7 +166,26 @@ class RedHat:
         return out
 
 
-def compare(label: str, target: dict, theirs: dict[str, set[str]], show: int, redhat: RedHat) -> dict:
+def denied(content: str, target: dict, cves: list[str], theirs: dict[str, set[str]]) -> set[str]:
+    """The CVEs that the rows of the release call "not affected" for every package whose log names them."""
+    out: set[str] = set()
+    files = [Path(content) / f for f in (target.get("row_data") or {}).get("files", []) if (Path(content) / f).is_file()]
+    never: dict[str, set[str]] = defaultdict(set)
+    for file in files:
+        with gzip.open(file, "rt", encoding="utf-8") as handle:
+            next(handle)
+            for text in handle:
+                line = json.loads(text)
+                for cve in line.get("not_affected", []):
+                    never[f"CVE-{cve}"].add(line["package"])
+    for cve in cves:
+        names = {line.rpartition(" ")[2] for line in theirs[cve] if " log of " in line}
+        if names and names <= never[cve]:
+            out.add(cve)
+    return out
+
+
+def compare(label: str, target: dict, theirs: dict[str, set[str]], show: int, redhat: RedHat, content: str) -> dict:
     ours: dict[str, str] = {}
     for f in target["findings"]:
         for name in [f["id"], *(f.get("aliases") or [])]:
@@ -154,14 +195,17 @@ def compare(label: str, target: dict, theirs: dict[str, set[str]], show: int, re
     unsure = {c for c, verdict in ours.items() if verdict == "version_unknown"}
     missed = sorted(set(theirs) - affected - unsure)
     fixed = redhat.has_fixed(missed, theirs)
-    missed = [c for c in missed if c not in fixed]
+    never = denied(content, target, missed, theirs)
+    missed = [c for c in missed if c not in fixed | never]
     row = {
-        "image": label, "theirs": len(theirs), "ours": len(affected), "both": len(set(theirs) & affected), "missed": len(missed), "fixed": len(fixed),
+        "image": label, "theirs": len(theirs), "ours": len(affected), "both": len(set(theirs) & affected), "missed": len(missed), "denied": len(never), "fixed": len(fixed),
         "unsure": len(set(theirs) & unsure), "more": len(affected - set(theirs)), "unknown": len(unsure - set(theirs)),
     }
     print("  " + "  ".join(f"{k} {v}" for k, v in row.items()), flush=True)
     for cve in missed[:show]:
         print(f"    MISSED {cve}: {'; '.join(sorted(theirs[cve])[:3])[:200]}")
+    for cve in sorted(never):
+        print(f"    denied {cve}: {'; '.join(sorted(theirs[cve]))[:200]}")
     more = sorted(affected - set(theirs))
     by_id = {f["id"]: f for f in target["findings"]}
     for cve in more[:show]:
@@ -196,13 +240,23 @@ def main() -> int:
                     inside(args.before)
                 inside(do["setup"])
                 inside(do["load"])
-                rows.append(compare(f"{image} as it is", scan(args.scanner, args.content, Path(tmp) / "a.json"), offered(inside(do["list"])), args.show, redhat))
+                first = scan(args.scanner, args.content, Path(tmp) / "a.json")
+                by_log = manager in ("zypper", "tdnf") and not CVE.search(inside(do["all"], check=False))
+                if by_log and args.no_update:
+                    raise RuntimeError("the repositories have no advisories, and the change logs need the update")
+                if not by_log:
+                    rows.append(compare(f"{image} as it is", first, offered(inside(do["list"])), args.show, redhat, args.content))
                 if not args.no_update:
-                    before = inside("rpm -qa | sort")
+                    before, logs = inside("rpm -qa | sort"), logged() if by_log else {}
+                    had = set(inside(r"rpm -qa --qf '%{NAME}\n'").split())  # a package that came with the update had no flaw to repair
                     inside(do["update"])
-                    if rows[-1]["theirs"] and inside("rpm -qa | sort") == before:
+                    changed = inside("rpm -qa | sort") != before
+                    if by_log:
+                        new = {cve: {f"{cve} log of {n}" for n in fresh} for cve, names in logged().items() if (fresh := (names & had) - logs.get(cve, set()))}
+                        rows.append(compare(f"{image} as it is, by change logs", first, new, args.show, redhat, args.content))
+                    elif rows[-1]["theirs"] and not changed:
                         raise RuntimeError("the update has changed no package")
-                    rows.append(compare(f"{image} updated", scan(args.scanner, args.content, Path(tmp) / "b.json"), offered(inside(do["list"])), args.show, redhat))
+                    rows.append(compare(f"{image} updated", scan(args.scanner, args.content, Path(tmp) / "b.json"), {} if by_log else offered(inside(do["list"])), args.show, redhat, args.content))
             except (RuntimeError, StopIteration, subprocess.TimeoutExpired) as exc:
                 print(f"  not compared: {type(exc).__name__}: {exc}")
                 rows.append({"image": image, "error": str(exc)[:300]})

@@ -24,8 +24,8 @@ Provaset knows a device in one of four rings. Each ring knows more than the one 
 | Device | Today | Next | Later | Needs you |
 | --- | --- | --- | --- | --- |
 | Linux: Debian, Ubuntu, Red Hat, Alpine | Ring 4 with settings | Server programs that were installed by hand | Libraries inside applications | |
-| Linux: AlmaLinux, Rocky, SUSE, openSUSE, Azure Linux | Package list, no verdict | Ring 4 | | One virtual machine each for two of them |
-| Linux: Amazon, Oracle, Fedora | Package list, no verdict | The answer of the machine's own package manager | Own data | A letter to Amazon and Oracle |
+| Linux: AlmaLinux, Rocky, SUSE, openSUSE, Azure Linux | Ring 4 | | Settings | One virtual machine each for two of them |
+| Linux: Amazon, Oracle, Fedora | The answer of the machine's own package manager | | Own data | A letter to Amazon and Oracle |
 | Windows servers and PCs | Nothing | Ring 4 for Windows itself, over SSH | Office, SQL Server, Exchange, browsers, settings, the small program (agent), WinRM | Your permission for Windows data, a test machine, five tests |
 | Firewalls and routers: Fortinet, NetScaler, Palo Alto, Cisco, OPNsense, VyOS | Open port only | Ring 4 for the version, first settings | Juniper, Arista, F5, Check Point, MikroTik, Aruba, Ivanti | Test images, most with an account at the maker |
 | Virtualisation: VMware, Proxmox | Open port only | Version from VMware without a login, Proxmox with a login | Hyper-V, Nutanix, Xen | One Proxmox machine |
@@ -500,6 +500,17 @@ Each stage ends with its tests, the changed contract, the page in the manual and
 Stages 1 and 2, 3 to 6, 7 to 9, and 10 to 14 are four lines that can run side by side after stage 0. Two agents never change `schema/` or `internal/model` at the same time. When only one line runs, the order is the one of the table. Stages 0, 2, 3, 4, 5 and 10, the reader of stage 7 and the first part of 11 need no machine from the owner.
 
 What stages 7 to 13 open up: 7,608 CVEs of Windows (W 1.1), 2,120 of the first network systems with 129 entries of the KEV list (N 7).
+
+**Built on 2026-12-25: stage 1, and from stage 0 the greeting and the kernel remark.** What came out different from the plan:
+
+- Rocky Linux is read from the advisories in its repositories and not from OSV. The OSV records lack advisories: on three official images `dnf` offered updates for 43 flaws that no record had.
+- AlmaLinux is read from `errata.full.json`. Its OSV records are made from that file and leave out the source and the module of a package.
+- `dnf -C updateinfo` works for an ordinary account on Amazon Linux 2023 and Oracle Linux 9, and it makes a directory below `/var/tmp`. Provaset writes nothing to a machine, so it reads the files that `dnf` reads (`internal/advice`). The answer is the same.
+- Amazon Linux 2023 holds its repositories at the installed release. `dnf` on the image of August 2024 names no flaw, and 366 after `echo latest > /etc/dnf/vars/releasever`. The report says at which release a machine is held.
+- No page of Microsoft was found that names the last day of Azure Linux 3. The table of releases has no entry for it.
+- The greeting: a server that calls itself a Cisco device, a Windows machine or one of some twenty others ends the scan before the login (`internal/collect/greeting.go`). FortiOS says random letters and is not recognised by them.
+
+The comparison with the package managers is `lab/families/compare.py`, its result `docs/research/platforms/linux-compare.md`.
 
 ### 5.2 Second block
 

@@ -245,7 +245,7 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 `docs/LIMITS.md` has the full list. The ones that matter most:
 
 - Version checks say that an update is missing and not that the flaw can be reached. Only a handful of detections in `content/detections/` look at the configuration. This is not parity with Nessus or any commercial scanner.
-- Rocky Linux, AlmaLinux, Oracle Linux, SUSE, Amazon Linux and Fedora have no row data. Neither has software from other repositories, from source or from a language package manager.
+- Amazon Linux, Oracle Linux and Fedora have no row data of ours. The scanner reads the advisories that their package manager keeps on the machine and says so. Software from other repositories, from source or from a language package manager has none at all.
 - With version rows nearly every host has findings without a fix, so `provaset scan` exits with 1. Gate automation on the counts.
 - Linux only, with a closed catalogue of facts. A new kind of fact needs an engine release.
 - Version data from the Debian tracker carries no stated licence. Ubuntu and Alpine data are CC BY-SA 4.0. Microsoft data is not used. These terms are unresolved for a commercial product.

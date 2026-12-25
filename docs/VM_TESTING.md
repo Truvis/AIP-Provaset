@@ -267,7 +267,7 @@ No line in this section has been tried on a virtual machine or on hardware. Line
 
 - [ ] **5.2.1** `getenforce` on B says `Enforcing`. `prepare-target.sh` ends with `Done`, and the login of the scan works. When it is refused, that is the most likely fault in this list: send the output of `sudo ausearch -m avc -ts recent`.
 - [ ] **5.2.2** The scan names Rocky Linux and a plausible number of packages. `rpm -qa | wc -l` on B shows the real one.
-- [ ] **5.2.3** The flaws of OpenSSH are `Version unknown`. This build has entries for Red Hat Enterprise Linux and none for Rocky Linux. It must not say that the machine is not affected.
+- [ ] **5.2.3** With content that has the version data of Rocky Linux: run `sudo dnf updateinfo list --security --with-cve | grep -o "CVE-[0-9-]*" | sort -u | wc -l` on B. The scan shows as many flaws with an update, or a few more. It must never show fewer. After `sudo dnf -y update` and a restart both show none. Without that data the flaws of OpenSSH are `Version unknown`.
 
 ### 5.3 What containers could never show
 
