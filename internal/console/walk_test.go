@@ -68,7 +68,9 @@ func walked(t *testing.T, n int) *client {
 	cfg.Network.Discovery = []netip.Prefix{here}
 	cfg.Network.Notification = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
 	systems := []string{"debian12", "rocky9", "alpine319"}
-	status := func(i int) string { return filepath.Join(dir, "mounts", fmt.Sprintf("m%04d", i), "var/lib/dpkg/status") }
+	status := func(i int) string {
+		return filepath.Join(dir, "mounts", fmt.Sprintf("m%04d", i), "var/lib/dpkg/status")
+	}
 	for i := range n {
 		name := fmt.Sprintf("m%04d", i)
 		must(os.CopyFS(filepath.Join(dir, "mounts", name), os.DirFS("../collect/testdata/rootfs/"+systems[i%3])))
@@ -275,7 +277,7 @@ func walk(t *testing.T, n int) {
 		_, main, _ := strings.Cut(page, "<main")
 		main = choices.ReplaceAllString(main, "")
 		for _, m := range empty.FindAllStringIndex(main, -1) {
-			if !strings.Contains(main[m[0]:m[1]], "aria-live") {
+			if tag := main[m[0]:m[1]]; !strings.Contains(tag, "aria-live") && !strings.Contains(tag, "c-pick") { // no box in this row
 				t.Errorf("%s has an empty field: %s", path, strings.Join(strings.Fields(main[max(0, m[0]-160):min(len(main), m[1]+60)]), " "))
 			}
 		}
