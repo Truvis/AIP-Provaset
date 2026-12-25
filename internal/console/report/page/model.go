@@ -7,6 +7,8 @@
 // the sections and for one line, never for data (decision U11).
 package page
 
+import "strings"
+
 // Page is a report that is ready to be drawn.
 type Page struct {
 	Title, Subtitle string
@@ -28,6 +30,14 @@ type Page struct {
 	// Outline are the sections as they were asked for. Sections has those that
 	// found nothing in one.
 	Outline []Outlined
+}
+
+// Lead is the name of a section in front of its only sentence.
+func (s Section) Lead() string {
+	if strings.HasSuffix(s.Name, "?") || strings.HasSuffix(s.Name, "!") {
+		return s.Name + " "
+	}
+	return s.Name + ". "
 }
 
 // Outlined is a section with the number of its rows.
@@ -54,6 +64,9 @@ type Section struct {
 	// Empty marks a section that has one sentence, which says that there is
 	// nothing to list.
 	Empty bool
+	// Brief is a table of the first rows for a section whose blocks need pages. A
+	// slide shows it in their place.
+	Brief *Table
 	// File says which file has the whole list, "" when no file has it.
 	File string
 	// Rows is how many rows of its list the section shows, Total how many there

@@ -102,9 +102,13 @@ func TestGroupsAddUpToTheHeadline(t *testing.T) {
 		if n != c.sum {
 			t.Errorf("%s: the bars add up to %d, want %d", c.section, n, c.sum)
 		}
-		if c.section != "technical.findings" && !strings.Contains(s.Note, "The bars count ") {
-			t.Errorf("%s: the remark does not say what the bars count: %q", c.section, s.Note)
+		if head := tableOf(t, s).Cols[1].Head; head != c.unit+", drawn" {
+			t.Errorf("%s: the head of the bars is %q", c.section, head)
 		}
+	}
+	// The machines that nobody checked are what that part is about.
+	if d := tableOf(t, buildItem(t, doc, core.ReportItem{Section: "executive.not_checked_short", Detail: core.DetailSummary}).Sections[1]).Data; d.Unit != "Machines" {
+		t.Errorf("the drawing of the machines that were not checked counts %q", d.Unit)
 	}
 	// A list of machines does not know how many findings are exposed, so its
 	// drawing does not call them "Others" beside something exposed.

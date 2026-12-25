@@ -342,6 +342,7 @@ func (b *bench) checkSlides(t *testing.T, r core.Report, p *page.Page) {
 		if d == nil {
 			return
 		}
+		all += squeeze(d.Unit) + "\n"
 		for _, n := range d.Names {
 			all += squeeze(n) + "\n"
 		}

@@ -4,8 +4,9 @@
 // a chart carries its numbers in a small workbook.
 //
 // The first slide has the section about the report, the last one what it cannot
-// tell. A list that is longer than a slide says how many rows it has. The last
-// slide names the sections that have no slide.
+// tell. A list that is longer than a slide says how many rows it has, and a text
+// of the sender goes on on the next one. The last slide names the sections that
+// have no slide, and those of which something had no room.
 package pptxout
 
 import (
@@ -20,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
@@ -31,8 +33,6 @@ import (
 type Options struct {
 	// At is the time of the data. It stands in the file as the time it was made.
 	At time.Time
-	// List names the file with the whole lists, "" when the report has none.
-	List string
 	// Every is set for a report whose sections somebody chose: none of them is
 	// left out because another one says the same.
 	Every bool
@@ -68,6 +68,9 @@ type deck struct {
 	// have one sentence: that there is nothing to list.
 	absent  []string
 	nothing []paragraph
+	// partly are the sections of which a slide shows a part without saying so
+	// itself.
+	partly []string
 }
 
 type logo struct {
@@ -132,74 +135,122 @@ func (d *deck) section(s page.Section) error {
 func (d *deck) opening(s page.Section) {
 	c := d.slide("titleLayout")
 	p := d.page
-	y := 60.0
+	const wide = 440.0
+	left, room := edge, wide
 	if d.logo != nil {
-		c.picture("../media/"+d.logo.name, edge, y, d.logo.wide, d.logo.high, "Logo of "+p.Brand.Name)
-		c.box("Sender", edge+d.logo.wide+12, y, 440-d.logo.wide-12, d.logo.high, style{size: 18, bold: true, middle: true}, text(p.Brand.Name))
-	} else {
-		c.box("Sender", edge, y, 440, 40, style{size: 18, bold: true, middle: true}, text(p.Brand.Name))
+		c.picture("../media/"+d.logo.name, edge, 60+(40-d.logo.high)/2, d.logo.wide, d.logo.high, "Logo of "+p.Brand.Name)
+		left, room = left+d.logo.wide+12, room-d.logo.wide-12
 	}
-	size := 38.0
-	lines := linesOf(p.Title, size, 440, true)
-	for lines > 4 && size > 22 {
-		size -= 4
-		lines = linesOf(p.Title, size, 440, true)
+	size, _ := fitting([]paragraph{{spans: []page.Span{{Text: p.Brand.Name, Style: page.Strong}}}}, room, 96, 18, 9)
+	c.box("Sender", left, 32, room, 96, style{size: size, bold: true, middle: true}, text(p.Brand.Name))
+	size = 38.0
+	for size > 16 && float64(linesOf(p.Title, size, wide, true))*lineHigh(text(p.Title), size)*.95 > 172 {
+		size -= 2
 	}
 	c.placeholder("ctrTitle", style{size: size}, text(p.Title))
 	sub := []paragraph{{spans: text(p.Subtitle)}, {spans: text(p.State)}}
 	for _, l := range p.Brand.By {
 		sub = append(sub, paragraph{spans: text(l)})
 	}
+	var cover []paragraph
 	for _, l := range p.Cover {
-		sub = append(sub, paragraph{spans: text(l), before: 8})
+		cover = append(cover, paragraph{spans: text(l), before: 8})
 	}
-	c.placeholder("subTitle", style{}, nil, sub...)
+	// A long note of the sender gets a slide of its own.
+	size, ok := fitting(append(slices.Clone(sub), cover...), wide, 150, 15, 12)
+	if ok {
+		sub, cover = append(sub, cover...), nil
+	} else {
+		size, _ = fitting(sub, wide, 150, 15, 8)
+	}
+	c.placeholder("subTitle", style{size: size}, nil, sub...)
 
 	c.box("About this report", 548, 60, 368, 24, style{size: 15, bold: true, colour: d.accent}, text(s.Name))
-	y = 92
+	var facts []page.Fact
 	for _, b := range s.Blocks {
-		f, ok := b.(page.Facts)
-		if !ok {
-			continue
+		if f, ok := b.(page.Facts); ok {
+			facts = append(facts, f.Items...)
 		}
-		var rows [][]cell
-		for _, x := range f.Items {
-			rows = append(rows, []cell{{lines: one(page.Span{Text: x.Name, Style: page.Quiet})}, {lines: []page.Line{{Spans: x.Text}}}})
-		}
-		widths := []float64{92, 276}
-		size := 13.0
-		for high := 1000.0; high > 390 && size > 9; size-- {
-			high = 0
-			for _, r := range rows {
-				high += float64(linesOf(page.PlainText(r[1].lines[0].Spans), size, widths[1]-10, false))*size*1.2 + 5
-			}
-			if high <= 390 {
-				break
-			}
-		}
-		c.table("What the report is about", edge+504, y, widths, nil, rows, size, true)
+	}
+	size, ok = factSize(facts, 92, 276, 400)
+	if ok {
+		c.table("What the report is about", 548, 92, []float64{92, 276}, nil, factRows(facts), size, true)
+	} else {
+		c.box("Where it stands", 548, 92, 368, 40, style{size: 13, colour: ink2}, text("The next slide says what the report is about."))
 	}
 	c.end()
+	if !ok {
+		c := d.slide("contentLayout")
+		c.placeholder("title", style{}, text(s.Name))
+		c.placeholder("body", style{}, nil)
+		size, _ := factSize(facts, 150, content-150, 380)
+		c.table("What the report is about", edge, 100, []float64{150, content - 150}, nil, factRows(facts), size, true)
+		c.end()
+	}
+	if len(cover) > 0 {
+		d.flow("A note of the sender", "It stands below the title of the report. No scan says this.", cover, 15)
+	}
+}
+
+func factRows(list []page.Fact) (rows [][]cell) {
+	for _, x := range list {
+		rows = append(rows, []cell{{lines: one(page.Span{Text: x.Name, Style: page.Quiet})}, {lines: []page.Line{{Spans: x.Text}}}})
+	}
+	return rows
+}
+
+// factSize is the largest size at which facts have room.
+func factSize(list []page.Fact, names, texts, room float64) (size float64, ok bool) {
+	for size = 13; size >= 9; size-- {
+		high := 0.0
+		for _, r := range factRows(list) {
+			high += max(r[0].high(size, names, false), r[1].high(size, texts, false)) + 5
+		}
+		if high <= room {
+			return size, true
+		}
+	}
+	return 9, false
 }
 
 // statement is a slide that says one thing: the sentence is its title.
 func (d *deck) statement(s page.Section, a page.Answer) error {
-	c := d.slide("statementLayout")
-	size := 36.0
-	for linesOf(a.Text, size, content, true) > 2 && size > 22 {
-		size -= 2
-	}
-	c.placeholder("title", style{size: size}, text(strings.TrimSuffix(a.Text, ".")))
+	says := strings.TrimSuffix(a.Text, ".")
+	var c *canvas
 	y := 226.0
-	for _, b := range s.Blocks[1:] {
+	if slices.ContainsFunc(s.Blocks, func(b page.Block) bool {
+		switch b.(type) {
+		case *page.Table, *page.Chart:
+			return true
+		}
+		return false
+	}) { // a drawing needs the room that a sentence alone leaves empty
+		c, y = d.slide("contentLayout"), 96
+		c.placeholder("title", style{size: titleSize(says)}, text(says))
+		c.placeholder("body", style{}, nil)
+	} else {
+		c = d.slide("statementLayout")
+		size := 36.0
+		for linesOf(says, size, content, true) > 2 && size > 22 {
+			size -= 2
+		}
+		c.placeholder("title", style{size: size}, text(says))
+	}
+	for i, b := range s.Blocks[1:] {
+		if y > 470 {
+			c.lost = c.lost || slices.ContainsFunc(s.Blocks[i+1:], matters)
+			break
+		}
 		switch x := b.(type) {
 		case page.Para:
-			size, colour := 18.0, ink2
+			size := 18.0
 			if x.Look == page.Small {
 				size = 14
 			}
-			h := c.para(edge, y, content, style{size: size, colour: colour}, x.Spans)
-			y += h + 10
+			for y+highOf(x.Spans, size, content, false) > 496 && size > 10 {
+				size--
+			}
+			y += c.para(edge, y, content, style{size: size, colour: ink2}, x.Spans) + 10
 		case page.Figures:
 			y = max(y+8, 330)
 			const gap = 16.0
@@ -207,23 +258,43 @@ func (d *deck) statement(s page.Section, a page.Answer) error {
 			for i, f := range x {
 				at := edge + float64(i)*(wide+gap)
 				c.panel(at, y, wide, 122)
-				c.box("Figure", at+16, y+10, wide-32, 56, style{size: 44, bold: true, middle: true}, text(f.Number))
+				size := 44.0
+				for size > 16 && widthOf(f.Number, size, true) > wide-32 {
+					size -= 2
+				}
+				c.box("Figure", at+16, y+10, wide-32, 56, style{size: size, bold: true, middle: true}, text(f.Number))
 				c.box("What it counts", at+16, y+68, wide-32, 46, style{size: 14, colour: ink2}, text(f.Label))
 			}
-			y += 122
+			y += 132
 		case *page.Table:
-			if x.Data != nil && len(x.Data.Names) > 0 && y < 380 {
-				c.bars(x.Data, s, edge, y+4, content, 486-y-4)
-				y = 486
+			if x.Data != nil && len(x.Data.Names) > 0 {
+				if y >= 380 {
+					c.lost = true
+					continue
+				}
+				high := min(486-y-4-after(s.Blocks[i+2:], content), 78+float64(len(x.Data.Names))*34)
+				c.bars(x.Data, s, edge, y+4, content, high)
+				y += high + 8
+				continue
 			}
+			y = c.blocks([]page.Block{x}, edge, y+4, content, s)
 		case *page.Chart:
-			if y < 380 {
-				y += c.chart(x, edge, y+4, content, 486-y-4)
+			if y >= 380 {
+				c.lost = true
+				continue
 			}
+			y += c.chart(x, edge, y+4, content, 486-y-4)
+		default:
+			y = c.blocks([]page.Block{x}, edge, y, content, s)
 		}
-		if y > 470 {
-			break
-		}
+	}
+	return d.done(c, s)
+}
+
+// done ends the slide of a section and notes whether all of it is there.
+func (d *deck) done(c *canvas, s page.Section) error {
+	if c.lost {
+		d.partly = append(d.partly, s.Name)
 	}
 	return c.end()
 }
@@ -232,18 +303,42 @@ func (d *deck) statement(s page.Section, a page.Answer) error {
 // or text.
 func (d *deck) plain(s page.Section) error {
 	blocks := s.Blocks
-	if !slices.ContainsFunc(blocks, func(b page.Block) bool {
+	if s.Key == core.ReportText || s.Key == "intro" {
+		var list []paragraph
+		for _, b := range blocks {
+			if x, ok := b.(page.Para); ok {
+				list = append(list, paragraph{spans: x.Spans, after: 8})
+			}
+		}
+		d.flow(s.Name, s.Note, list, 15)
+		return nil
+	}
+	if slices.ContainsFunc(blocks, func(b page.Block) bool {
 		switch b.(type) {
-		case page.MachineHead, page.Finding, nil:
+		case page.MachineHead, page.Finding:
+			return true
+		}
+		return false
+	}) {
+		// Pages of detail are for reading. A slide has the same rows as a table.
+		if s.Brief == nil {
+			d.absent = append(d.absent, s.Name)
+			return nil
+		}
+		blocks = slices.DeleteFunc(slices.Clone(blocks), func(b page.Block) bool { _, ok := b.(page.Para); return !ok })
+		blocks = append(blocks, s.Brief)
+	}
+	if !slices.ContainsFunc(blocks, func(b page.Block) bool {
+		if t, ok := b.(*page.Table); ok && t.Tight { // a calendar, which no slide can hold
 			return false
 		}
-		return true
-	}) || slices.ContainsFunc(blocks, func(b page.Block) bool { _, ok := b.(page.MachineHead); return ok }) {
+		return matters(b)
+	}) {
 		d.absent = append(d.absent, s.Name)
 		return nil
 	}
-	if x, ok := blocks[0].(page.Para); ok && len(blocks) == 1 && x.Look == page.Normal && s.Key != "text" {
-		d.nothing = append(d.nothing, paragraph{spans: append([]page.Span{{Text: s.Name + ". ", Style: page.Strong}}, x.Spans...), after: 9})
+	if x, ok := blocks[0].(page.Para); ok && len(blocks) == 1 && x.Look == page.Normal {
+		d.nothing = append(d.nothing, paragraph{spans: append([]page.Span{{Text: s.Lead(), Style: page.Strong}}, x.Spans...), after: 9})
 		return nil
 	}
 	if s.Empty { // several of them, put together by the page
@@ -265,19 +360,12 @@ func (d *deck) plain(s page.Section) error {
 		y = 136
 	}
 	c.blocks(blocks, edge, y, content, s)
-	return c.end()
+	return d.done(c, s)
 }
 
-// quiet is one slide for the sections that found nothing to list.
+// quiet puts the sections that found nothing to list on one slide.
 func (d *deck) quiet() {
-	if len(d.nothing) == 0 {
-		return
-	}
-	c := d.slide("contentLayout")
-	c.placeholder("title", style{}, text("Nothing to list"))
-	c.placeholder("body", style{}, text("The report looked for these. Each sentence says what it found."))
-	c.box("Sections without a list", edge, 126, content, 350, style{size: 15}, nil, d.nothing...)
-	c.end()
+	d.flow("Nothing to list", "The report looked for these. Each sentence says what it found.", d.nothing, 15)
 }
 
 // titleSize is 0 for a title that fits as the layout has it.
@@ -285,6 +373,9 @@ func titleSize(s string) float64 {
 	size := 30.0
 	for linesOf(s, size, content, true) > 1 && size > 18 {
 		size -= 2
+	}
+	for highOf([]page.Span{{Text: s, Style: page.Strong}}, size, content, true) > 46 && size > 12 {
+		size--
 	}
 	if size == 30 {
 		return 0
@@ -304,24 +395,49 @@ func (d *deck) closing(s page.Section) {
 			list = append(list, paragraph{spans: x.Spans, after: 9})
 		}
 	}
-	y := 116.0
-	c.box("Limits", edge, y, content, 280, style{size: 15}, nil, list...)
+	size, _ := fitting(list, content, 270, 15, 10)
+	c.box("Limits", edge, 116, content, 270, style{size: size}, nil, list...)
 	var more []string
 	if n := d.page.TotalRows; n > d.rows {
+		var files []string
+		for _, x := range d.page.Sections {
+			if x.Total > 0 && x.File != "" && !slices.Contains(files, x.File) {
+				files = append(files, x.File)
+			}
+		}
 		where := ""
-		if d.opts.List != "" {
-			where = " All of them are in " + d.opts.List + "."
+		if len(files) > 0 {
+			where = " All of them are in " + strings.Join(files, " and in ") + "."
 		}
 		more = append(more, fmt.Sprintf("The slides show %s of %s rows of the lists.%s", number(d.rows), number(n), where))
 	}
+	const whole = " in the PDF, HTML and Word file of the report."
 	if len(d.absent) > 0 {
-		more = append(more, "These sections have no slide: "+strings.Join(d.absent, ", ")+". They are in the PDF, HTML and Word file of the report.")
+		more = append(more, "These sections have no slide: "+names(d.absent)+". They are"+whole)
+	}
+	if len(d.partly) > 0 {
+		more = append(more, "These had no room for everything: "+names(d.partly)+". All of it is"+whole)
 	}
 	if len(more) > 0 {
-		c.panel(edge, 412, content, 66)
-		c.box("Not on these slides", edge+16, 412, content-32, 66, style{size: 13, middle: true, colour: ink2}, text(strings.Join(more, " ")))
+		spans := text(strings.Join(more, " "))
+		size, _ := fitting([]paragraph{{spans: spans}}, content-32, 80, 13, 9)
+		c.panel(edge, 396, content, 92)
+		c.box("Not on these slides", edge+16, 396, content-32, 92, style{size: size, middle: true, colour: ink2}, spans)
 	}
 	c.end()
+}
+
+// names lists the names of sections, and counts those behind the first ones.
+func names(list []string) string {
+	out, n := list[0], 1
+	for n < len(list) && utf8.RuneCountInString(out)+utf8.RuneCountInString(list[n]) < 300 {
+		out += ", " + list[n]
+		n++
+	}
+	if n < len(list) {
+		out += fmt.Sprintf(" and %d more", len(list)-n)
+	}
+	return out
 }
 
 func number(n int) string {

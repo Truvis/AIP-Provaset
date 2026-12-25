@@ -116,6 +116,9 @@ func (b *builder) item(x core.ReportItem) []Section {
 		out = []Section{b.listed(part, x, rows)}
 	} else {
 		out = b.section(part.Name)
+		if part.Key == "technical.findings" && len(out) > 0 && rows.Len > 0 {
+			out[0].Brief = b.brief(part, rows, rows.Order(x), b.own.rows)
+		}
 	}
 	b.left = left - b.own.rows
 	if len(out) == 0 {
@@ -453,6 +456,7 @@ func (b *builder) listed(part core.CustomPart, x core.ReportItem, rows lists.Row
 		}
 	}
 	if x.Detail == core.DetailFull {
+		s.Brief = b.brief(part, rows, order, shown)
 		for _, g := range groups {
 			if len(g.rows) == 0 {
 				continue
@@ -471,6 +475,19 @@ func (b *builder) listed(part core.CustomPart, x core.ReportItem, rows lists.Row
 		}
 		return s
 	}
+	if t := b.table(part, x, rows, groups); len(t.Rows) > 0 {
+		s.Blocks = append(s.Blocks, t)
+	}
+	return s
+}
+
+// brief are the first rows with the usual columns.
+func (b *builder) brief(part core.CustomPart, rows lists.Rows, order []int, shown int) *Table {
+	return b.table(part, core.ReportItem{Section: part.Key}, rows, []*group{{rows: order[:min(len(order), shown, 10)]}})
+}
+
+// table has the rows of some groups.
+func (b *builder) table(part core.CustomPart, x core.ReportItem, rows lists.Rows, groups []*group) *Table {
 	t, cells, names := b.columns(part, x)
 	for _, g := range groups {
 		if len(g.rows) == 0 {
@@ -492,10 +509,7 @@ func (b *builder) listed(part core.CustomPart, x core.ReportItem, rows lists.Row
 			t.Rows = append(t.Rows, r)
 		}
 	}
-	if len(t.Rows) > 0 {
-		s.Blocks = append(s.Blocks, t)
-	}
-	return s
+	return t
 }
 
 // summed has the numbers of each group and no row.
@@ -508,9 +522,6 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 		}
 	}
 	groups := b.groupsOf(by, rows, order, 0)
-	slices.SortStableFunc(groups, func(p, q *group) int {
-		return cmp.Or(cmp.Compare(q.total.exposed, p.total.exposed), cmp.Compare(q.total.kev, p.total.kev), cmp.Compare(q.total.findings, p.total.findings), cmp.Compare(q.total.rows, p.total.rows))
-	})
 	// Groups are no rows of the list. They have a limit of their own.
 	n := min(len(groups), 200)
 	if x.Rows > 0 {
@@ -523,21 +534,25 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 	}
 	// What a bar counts: the findings of a machine or an update, or the rows
 	// themselves. One drawing never mixes the two.
-	of, unit, size := "", upperFirst(plural(word)), func(t tally) int { return t.rows }
-	if word != "finding" && word != "exception" && all.findings > 0 {
-		of, unit, size = " The bars count findings.", "Findings", func(t tally) int { return t.findings }
+	unit, size := upperFirst(plural(word)), func(t tally) int { return t.rows }
+	if word != "finding" && word != "exception" && part.Name != "not_checked_short" && all.findings > 0 {
+		unit, size = "Findings", func(t tally) int { return t.findings }
 		if word == "machine" {
-			of, unit = " The bars count open findings.", "Open findings"
+			unit = "Open findings"
 		}
 	}
 	first := "Those with the most exposed findings come first."
 	if all.exposed == 0 {
 		first = "The largest come first."
 	}
+	slices.SortStableFunc(groups, func(p, q *group) int {
+		n := cmp.Compare(size(q.total), size(p.total))
+		if all.exposed == 0 {
+			return cmp.Or(n, cmp.Compare(q.total.rows, p.total.rows))
+		}
+		return cmp.Or(cmp.Compare(q.total.exposed, p.total.exposed), cmp.Compare(q.total.kev, p.total.kev), n)
+	})
 	s.Note = "The numbers of " + count(len(order), word) + " in " + count(len(groups), "group") + ". " + first
-	if !x.NoCharts {
-		s.Note += of
-	}
 	if word == "installation" {
 		s.Note += " An installation is one update on one machine."
 	}
@@ -569,7 +584,7 @@ func (b *builder) summed(s Section, part core.CustomPart, x core.ReportItem, row
 	for _, g := range groups[:n] {
 		most = max(most, size(g.total))
 	}
-	t := &Table{Cols: []Col{{Head: groupWord(by), Share: .5}, {Head: "Drawn", Silent: true, Share: 1}}}
+	t := &Table{Cols: []Col{{Head: groupWord(by), Share: .5}, {Head: unit + ", drawn", Share: 1}}}
 	for _, c := range cols {
 		t.Cols = append(t.Cols, Col{Head: c.head, Right: true, Fit: true})
 	}
@@ -699,7 +714,7 @@ func (b *builder) doubts(m map[string]any, names []string) []Span {
 		if since.IsZero() {
 			since, _ = m["last_seen_at"].(time.Time)
 		}
-		if since.IsZero() {
+		if since.IsZero() || !since.Before(b.doc.AsOf.Add(-24*time.Hour)) {
 			out = append(out, attend("Not checked by the last scan"))
 		} else {
 			out = append(out, attend("Not checked since "+b.day(since)))

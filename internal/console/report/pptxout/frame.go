@@ -58,9 +58,9 @@ func (d *deck) frame() {
 	sender := ""
 	layoutRels := []ooxml.Rel{{ID: "rId1", Type: "slideMaster", Target: "../slideMasters/slideMaster1.xml"}}
 	if d.logo != nil {
-		k := 20 / d.logo.high
+		k := min(20/d.logo.high, 160/d.logo.wide) // a wide one must not stand over the title
 		sender = fmt.Sprintf(`<p:pic><p:nvPicPr><p:cNvPr id="20" name="Logo" descr="%s"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr userDrawn="1"/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm>%s</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`,
-			ooxml.Text("Logo of "+d.page.Brand.Name), frame(slideWidth-edge-d.logo.wide*k, 18, d.logo.wide*k, 20))
+			ooxml.Text("Logo of "+d.page.Brand.Name), frame(slideWidth-edge-d.logo.wide*k, 18+(20-d.logo.high*k)/2, d.logo.wide*k, d.logo.high*k))
 		layoutRels = append(layoutRels, ooxml.Rel{ID: "rId2", Type: "image", Target: "../media/" + d.logo.name})
 	}
 	panel := fmt.Sprintf(`<p:sp><p:nvSpPr><p:cNvPr id="21" name="Panel"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr><a:xfrm>%s</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="bg2"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-GB"/></a:p></p:txBody></p:sp>`, frame(520, 0, slideWidth-520, slideHeight))

@@ -103,7 +103,7 @@ func together(list []Section) []Section {
 		}
 		s := Section{Key: list[i].Key, Name: "Nothing to list", Note: "The report looked for these and found none.", Empty: true}
 		for _, x := range list[i:n] {
-			s.Blocks = append(s.Blocks, Para{Spans: append(text(strong(x.Name+". ")), x.Blocks[0].(Para).Spans...)})
+			s.Blocks = append(s.Blocks, Para{Spans: append(text(strong(x.Lead())), x.Blocks[0].(Para).Spans...)})
 		}
 		out = append(out, s)
 		i = n - 1

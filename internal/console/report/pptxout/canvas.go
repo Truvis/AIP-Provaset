@@ -3,7 +3,10 @@ package pptxout
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/report/draw"
@@ -39,6 +42,8 @@ type canvas struct {
 	rels   []ooxml.Rel
 	id     int
 	err    error
+	// lost is set when something of a section had no room.
+	lost bool
 }
 
 // style is how a text is set.
@@ -175,12 +180,25 @@ func (c *canvas) paragraphs(s style, spans []page.Span, more []paragraph) string
 		align = ` algn="r"`
 	}
 	for _, p := range list {
-		fmt.Fprintf(&b, `<a:p><a:pPr%s><a:spcBef><a:spcPts val="%d"/></a:spcBef><a:spcAft><a:spcPts val="%d"/></a:spcAft></a:pPr>%s</a:p>`, align, int(p.before*100), int(p.after*100), c.runs(p.spans, s))
+		runs := c.runs(p.spans, s)
+		if runs == "" {
+			runs = nothing(s)
+		}
+		fmt.Fprintf(&b, `<a:p><a:pPr%s><a:spcBef><a:spcPts val="%d"/></a:spcBef><a:spcAft><a:spcPts val="%d"/></a:spcAft></a:pPr>%s</a:p>`, align, int(p.before*100), int(p.after*100), runs)
 	}
 	if len(list) == 0 {
-		b.WriteString(`<a:p><a:endParaRPr lang="en-GB"/></a:p>`)
+		b.WriteString(`<a:p>` + nothing(s) + `</a:p>`)
 	}
 	return b.String()
+}
+
+// nothing ends a paragraph without text. It has a size: the usual 18 points
+// would make every row with an empty cell higher than it was measured.
+func nothing(s style) string {
+	if s.size > 0 {
+		return fmt.Sprintf(`<a:endParaRPr lang="en-GB" sz="%d"/>`, int(s.size*100))
+	}
+	return `<a:endParaRPr lang="en-GB"/>`
 }
 
 // box writes text at a place.
@@ -195,7 +213,7 @@ func (c *canvas) box(name string, x, y, w, h float64, s style, spans []page.Span
 
 // para writes a paragraph and returns its height.
 func (c *canvas) para(x, y, w float64, s style, spans []page.Span) float64 {
-	h := float64(linesOf(page.PlainText(spans), s.size, w, s.bold)) * s.size * 1.2
+	h := highOf(spans, s.size, w, s.bold)
 	c.box("Text", x, y, w, h, s, spans)
 	return h
 }
@@ -225,7 +243,9 @@ func (c *canvas) picture(target string, x, y, w, h float64, says string) {
 }
 
 // drawing puts a chart without numbers on the slide as a picture.
-func (c *canvas) drawing(p *draw.Picture, x, y float64, says string) {
+//
+// k is how much larger it stands on the slide than it was drawn.
+func (c *canvas) drawing(p *draw.Picture, x, y, k float64, says string) {
 	png, err := p.PNG(3)
 	if err != nil {
 		c.err = err
@@ -237,7 +257,7 @@ func (c *canvas) drawing(p *draw.Picture, x, y float64, says string) {
 	c.d.pack.Add("ppt/media/"+name+".svg", "image/svg+xml", p.SVG())
 	raster, vector := c.rel("image", "../media/"+name+".png", false), c.rel("image", "../media/"+name+".svg", false)
 	fmt.Fprintf(&c.b, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Chart" descr="%s"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="%s"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="%s"/></a:ext></a:extLst></a:blip><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm>%s</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`,
-		c.next(), ooxml.Text(says), raster, vector, frame(x, y, p.W, p.H))
+		c.next(), ooxml.Text(says), raster, vector, frame(x, y, p.W*k, p.H*k))
 }
 
 // widthOf measures a text in the font of the slides.
@@ -249,30 +269,106 @@ func widthOf(s string, size float64, bold bool) float64 {
 	return draw.Width(f, s, size) * wider
 }
 
+// monoWidth measures a text in the font for values, whose letters all have the
+// same width. It is much wider than the other one.
+func monoWidth(s string, size float64) float64 {
+	w := 0.0
+	for _, r := range s {
+		switch {
+		case r >= 0x1100: // from another font, as wide as high
+			w += size
+		default:
+			w += .6 * size
+		}
+	}
+	return w
+}
+
+// spansWidth is the width of spans on one line, with room for their signs.
+func spansWidth(list []page.Span, size float64, bold bool) float64 {
+	w := 0.0
+	for _, s := range list {
+		if s.Mark != "" {
+			w += widthOf("MM", size, bold)
+		}
+		w += spanWidth(s, s.Text, size, bold)
+	}
+	return w
+}
+
+func spanWidth(s page.Span, text string, size float64, bold bool) float64 {
+	if s.Style.Has(page.Mono) {
+		return monoWidth(text, size)
+	}
+	return widthOf(text, size, bold || s.Style.Has(page.Strong))
+}
+
 // linesOf is how many lines a text needs.
 func linesOf(s string, size, width float64, bold bool) int {
-	n, x := 1, 0.0
+	return linesOfSpans(text(s), size, width, bold)
+}
+
+// linesOfSpans is how many lines spans need that follow each other.
+func linesOfSpans(list []page.Span, size, width float64, bold bool) int {
+	n, x, word := 1, 0.0, 0.0
 	space := widthOf(" ", size, bold)
-	for _, word := range strings.Fields(s) {
-		w := widthOf(word, size, bold)
-		if x > 0 && x+space+w > width {
+	end := func() {
+		if word == 0 {
+			return
+		}
+		if x > 0 && x+space+word > width {
 			n, x = n+1, 0
 		}
 		if x > 0 {
 			x += space
 		}
-		x += w
+		x += word
 		for x > width { // a word longer than a line
 			n, x = n+1, x-width
 		}
+		word = 0
 	}
+	for _, s := range list {
+		if s.Mark != "" {
+			word += widthOf("MM", size, bold)
+		}
+		for rest := s.Text; rest != ""; {
+			i := strings.IndexFunc(rest, unicode.IsSpace)
+			if i < 0 {
+				word += spanWidth(s, rest, size, bold)
+				break
+			}
+			word += spanWidth(s, rest[:i], size, bold)
+			end()
+			_, wide := utf8.DecodeRuneInString(rest[i:])
+			rest = rest[i+wide:]
+		}
+	}
+	end()
 	return n
+}
+
+// lineHigh is the height of a line. Letters of many scripts come from other
+// fonts, which are higher.
+func lineHigh(list []page.Span, size float64) float64 {
+	for _, s := range list {
+		if strings.ContainsFunc(s.Text, func(r rune) bool { return r >= 0x590 && r < 0x2000 || r >= 0x2E80 }) {
+			return size * 1.45
+		}
+	}
+	return size * 1.2
+}
+
+func highOf(list []page.Span, size, width float64, bold bool) float64 {
+	return float64(linesOfSpans(list, size, width, bold)) * lineHigh(list, size)
 }
 
 type cell struct {
 	lines []page.Line
-	right bool
-	sum   bool
+	// colour is that of a sign, "" for text.
+	colour string
+	right  bool
+	sum    bool
 	// all is the name of a group: it has the whole width.
 	all bool
 }
@@ -288,18 +384,15 @@ func (c *canvas) table(name string, x, y float64, widths []float64, head []cell,
 		top, end = 2.5, 2.5
 	}
 	heightOf := func(r []cell, bold bool) float64 {
-		most := 1
+		most := size * 1.2
 		for i, x := range r {
-			n, wide := 0, widths[i]
+			wide := widths[i]
 			if x.all {
 				wide = total
 			}
-			for _, l := range x.lines {
-				n += linesOf(signed(l.Spans), size, wide-10, bold)
-			}
-			most = max(most, n)
+			most = max(most, x.high(size, wide, bold))
 		}
-		return float64(most)*size*1.2 + top + end
+		return most + top + end
 	}
 	var b strings.Builder
 	row := func(r []cell, isHead bool) {
@@ -319,6 +412,9 @@ func (c *canvas) table(name string, x, y float64, widths []float64, head []cell,
 			s := style{size: size, right: x.right, bold: x.sum}
 			if isHead {
 				s.bold, s.colour = true, ink2
+			}
+			if x.colour != "" {
+				s.colour = x.colour
 			}
 			var list []paragraph
 			for _, l := range x.lines {
@@ -360,16 +456,56 @@ func (c *canvas) table(name string, x, y float64, widths []float64, head []cell,
 	return height
 }
 
-// signed is the text of spans with room for their signs.
-func signed(list []page.Span) string {
-	var b strings.Builder
-	for _, s := range list {
-		if s.Mark != "" {
-			b.WriteString("MM")
-		}
-		b.WriteString(s.Text)
+// high is the height of a cell without its margins.
+func (x cell) high(size, wide float64, bold bool) float64 {
+	h := 0.0
+	for _, l := range x.lines {
+		h += highOf(l.Spans, size, wide-10, bold || x.sum)
 	}
-	return b.String()
+	return h
+}
+
+// after is the room that the remarks need that stand directly below a drawing.
+func after(list []page.Block, w float64) (h float64) {
+	for _, b := range list {
+		x, ok := b.(page.Para)
+		if !ok {
+			break
+		}
+		if !showing(x) {
+			h += highOf(x.Spans, 13, w, false) + 8
+		}
+	}
+	return min(h, 90)
+}
+
+// key writes the names of the fills of a drawing.
+func (c *canvas) key(k page.Key, x, y float64) {
+	for _, i := range k.Items {
+		fill := strings.TrimPrefix(page.FillColour(i.Fill), "#")
+		fmt.Fprintf(&c.b, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Colour of the key"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>%s</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-GB"/></a:p></p:txBody></p:sp>`,
+			c.next(), frame(x, y+4, 9, 9), fill)
+		wide := widthOf(i.Text, 12, false) + 6
+		c.box("Key", x+14, y, wide, 16, style{size: 12, colour: ink2}, text(i.Text))
+		x += 14 + wide + 16
+	}
+}
+
+// matters reports whether a reader misses something when a block is not there.
+func matters(b page.Block) bool {
+	switch v := b.(type) {
+	case nil, page.Key:
+		return false
+	case page.Para:
+		return !showing(v)
+	}
+	return true
+}
+
+// showing finds the remark that says how many rows a page shows. A slide shows
+// fewer and says so itself.
+func showing(p page.Para) bool {
+	return p.Look == page.Small && len(p.Spans) == 2 && strings.HasPrefix(p.Spans[0].Text, "Showing ")
 }
 
 // blocks writes the blocks of a section from a place downwards.
@@ -377,6 +513,7 @@ func (c *canvas) blocks(list []page.Block, x, y, w float64, s page.Section) floa
 	const floor = 486.0 // the foot stands below
 	for i, b := range list {
 		if y > floor-16 {
+			c.lost = c.lost || slices.ContainsFunc(list[i:], matters)
 			break
 		}
 		switch v := b.(type) {
@@ -387,8 +524,15 @@ func (c *canvas) blocks(list []page.Block, x, y, w float64, s page.Section) floa
 			} else if v.Look == page.Lead {
 				size, colour = 18, ink2
 			}
-			if v.Look == page.Small && strings.HasPrefix(page.PlainText(v.Spans), "Showing ") {
-				continue // the slide shows fewer rows and says so itself
+			if showing(v) {
+				continue
+			}
+			for y+highOf(v.Spans, size, w, false) > floor+10 && size > 11 {
+				size--
+			}
+			if y+highOf(v.Spans, size, w, false) > floor+14 {
+				c.lost = true
+				continue
 			}
 			y += c.para(x, y, w, style{size: size, colour: colour}, v.Spans) + 8
 		case page.Heading:
@@ -396,6 +540,10 @@ func (c *canvas) blocks(list []page.Block, x, y, w float64, s page.Section) floa
 		case page.Note:
 			for _, l := range v.Items {
 				spans := append([]page.Span{{Text: "\u25B2 ", Style: page.Attend}}, l.Spans...)
+				if y+highOf(spans, 16, w, false) > floor+8 {
+					c.lost = true
+					break
+				}
 				y += c.para(x, y, w, style{size: 16}, spans) + 10
 			}
 		case page.Figures:
@@ -406,27 +554,45 @@ func (c *canvas) blocks(list []page.Block, x, y, w float64, s page.Section) floa
 			y += c.para(x, y, w, style{size: 15}, parts) + 8
 		case page.Facts:
 			var rows [][]cell
+			room := floor - y
 			for _, f := range v.Items {
-				rows = append(rows, []cell{{lines: one(page.Span{Text: f.Name, Style: page.Quiet})}, {lines: []page.Line{{Spans: f.Text}}}})
+				r := []cell{{lines: one(page.Span{Text: f.Name, Style: page.Quiet})}, {lines: []page.Line{{Spans: f.Text}}}}
+				if room -= max(r[0].high(13, w*.24, false), r[1].high(13, w*.76, false)) + 5; room < 0 {
+					c.lost = true
+					break
+				}
+				rows = append(rows, r)
+			}
+			if len(rows) == 0 {
+				continue
 			}
 			y += c.table(s.Name, x, y, []float64{w * .24, w * .76}, nil, rows, 13, true) + 10
 		case page.Key:
-			// A chart of PowerPoint has its own key, and a table has its numbers.
+			// A chart of PowerPoint has its own key, and a table has its numbers. A
+			// drawing has neither.
+			if i+1 < len(list) {
+				if next, ok := list[i+1].(*page.Chart); ok && !native(next) {
+					c.key(v, x, y)
+					y += 20
+				}
+			}
 		case page.Bar:
 			y += c.shares(v, list, i, x, y, w, s) + 10
 		case page.Columns:
 			half := (w - 32) / 2
 			y = max(c.blocks(v.Left, x, y, half, s), c.blocks(v.Right, x+half+32, y, half, s))
 		case *page.Chart:
-			y += c.chart(v, x, y, w, floor-y) + 8
+			y += c.chart(v, x, y, w, floor-y-after(list[i+1:], w)) + 8
 		case *page.Table:
 			if v.Data != nil && len(v.Data.Names) > 0 {
-				high := min(floor-y, 60+float64(len(v.Data.Names))*34)
+				high := min(floor-y-after(list[i+1:], w), 78+float64(len(v.Data.Names))*34)
 				c.bars(v.Data, s, x, y, w, high)
 				y += high + 8
 				continue
 			}
-			y += c.list(v, x, y, w, floor-y, s) + 8
+			high := c.list(v, x, y, w, floor-y, s)
+			c.lost = c.lost || high == 0 && len(v.Rows) > 0
+			y += high + 8
 		}
 	}
 	return y
@@ -480,27 +646,23 @@ func (c *canvas) list(t *page.Table, x, y, w, room float64, s page.Section) floa
 			continue
 		}
 		var row []cell
-		lines := 1
+		tall := size * 1.2
 		for k, i := range cols {
 			x := cell{right: t.Cols[i].Right, sum: r.Kind != page.Plain, all: r.Kind == page.Group && k == 0}
 			if i < len(r.Cells) && (r.Kind != page.Group || k == 0) {
 				x.lines = r.Cells[i].Lines
 				if q := r.Cells[i].Square; q != "" {
-					x.lines = one(page.Span{Text: q.Sign()})
+					x.lines, x.colour = one(page.Span{Text: q.Sign()}), strings.TrimPrefix(page.FillColour(q), "#")
 				}
 			}
-			n := 0
 			wide := widths[k]
 			if x.all {
 				wide = w
 			}
-			for _, l := range x.lines {
-				n += linesOf(signed(l.Spans), size, wide-10, false)
-			}
-			lines = max(lines, n)
+			tall = max(tall, x.high(size, wide, false))
 			row = append(row, x)
 		}
-		h := float64(lines)*size*1.2 + 8
+		h := tall + 8
 		if used+h > room-26 || shown >= mostRows && r.Kind == page.Plain {
 			full = true
 			continue
@@ -519,16 +681,17 @@ func (c *canvas) list(t *page.Table, x, y, w, room float64, s page.Section) floa
 		return 0
 	}
 	high := c.table(s.Name, x, y, widths, head, rows, size, false)
+	what, where := "lines", ". The others are in the PDF, HTML and Word file."
 	if s.Total > 0 {
 		all = s.Total
 		c.d.rows += shown
+		what, where = "rows", "."
+		if s.File != "" {
+			where = ". All are in " + s.File + "."
+		}
 	}
 	if shown < all {
-		where := "."
-		if c.d.opts.List != "" {
-			where = ". All are in " + c.d.opts.List + "."
-		}
-		c.box("How much is shown", x, y+high+6, w, 16, style{size: 12, colour: strings.TrimPrefix(page.ColourAttend, "#")}, text(fmt.Sprintf("The first %s of %s rows%s", number(shown), number(all), where)))
+		c.box("How much is shown", x, y+high+6, w, 16, style{size: 12, colour: strings.TrimPrefix(page.ColourAttend, "#")}, text(fmt.Sprintf("The first %s of %s %s%s", number(shown), number(all), what, where)))
 		high += 24
 	}
 	return high
@@ -541,7 +704,7 @@ func fits(t *page.Table, cols []int, w, size float64) bool {
 		for _, r := range t.Rows {
 			if i := cols[k]; r.Kind != page.Group && i < len(r.Cells) {
 				for _, l := range r.Cells[i].Lines {
-					if widthOf(signed(l.Spans), size, false) > need-10 {
+					if spansWidth(l.Spans, size, false) > need-10 {
 						return false
 					}
 				}
@@ -567,7 +730,7 @@ func tableWidths(t *page.Table, cols []int, w, size float64) []float64 {
 				continue
 			}
 			for _, l := range r.Cells[i].Lines {
-				need[k] = max(need[k], widthOf(signed(l.Spans), size, k == 0 || r.Kind == page.Sum))
+				need[k] = max(need[k], spansWidth(l.Spans, size, k == 0 || r.Kind == page.Sum))
 			}
 		}
 		need[k] = min(need[k], w*.42) + 14

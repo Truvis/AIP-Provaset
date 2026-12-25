@@ -3,6 +3,7 @@ package pptxout
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 
 	"provaset/internal/console/core"
@@ -11,17 +12,18 @@ import (
 	"provaset/internal/console/report/page"
 )
 
+// native reports whether PowerPoint can draw a chart by itself.
+func native(x *page.Chart) bool {
+	return !slices.ContainsFunc(x.Plots, func(p page.Plot) bool { return p.Data == nil || len(p.Data.Names) == 0 })
+}
+
 // chart writes the plots of a chart under each other, each as a chart of
 // PowerPoint, or the whole as a picture when it has no numbers of its own.
 func (c *canvas) chart(x *page.Chart, left, top, w, room float64) float64 {
-	native := true
-	for _, p := range x.Plots {
-		native = native && p.Data != nil && len(p.Data.Names) > 0
-	}
-	if !native {
+	if !native(x) {
 		p := draw.Chart(x, 600)
 		k := min(w/p.W, room/p.H)
-		c.drawing(draw.Chart(x, w/k), left, top, x.Label) // drawn again, so that its letters keep their size
+		c.drawing(draw.Chart(x, w/k), left, top, k, x.Label) // drawn again, so that it takes the whole width
 		return p.H * k
 	}
 	parts := 0.0
@@ -46,7 +48,7 @@ func (c *canvas) chart(x *page.Chart, left, top, w, room float64) float64 {
 		if len(p.Lines) == 0 {
 			kind = "column"
 		}
-		c.graph(p.Data, kind, says, left, y+20, w, high)
+		c.graph(p.Data, kind, false, says, left, y+20, w, high)
 		y += high + 24
 	}
 	return y - top
@@ -68,7 +70,15 @@ func (c *canvas) bars(d *page.Data, s page.Section, x, y, w, h float64) {
 	if len(shown.Series) == 0 {
 		shown.Series = d.Series[:1]
 	}
-	c.graph(shown, "bar", s.Name+". "+inWords(shown), x, y, w, h)
+	says := s.Name + ". "
+	if d.Unit != "" {
+		c.box("What the bars count", x, y, w, 18, style{size: 13, bold: true}, text(d.Unit))
+		says += d.Unit + ". "
+		y, h = y+20, h-20
+	}
+	// The key stays when one kind is left of several: its colour says nothing
+	// by itself.
+	c.graph(shown, "bar", len(d.Series) > 1, says+inWords(shown), x, y, w, h)
 }
 
 // shares writes a bar of parts. Its numbers are in the key or the table that
@@ -114,7 +124,7 @@ func inWords(d *page.Data) string {
 }
 
 // graph writes a chart with the workbook behind it.
-func (c *canvas) graph(d *page.Data, kind, says string, x, y, w, h float64) {
+func (c *canvas) graph(d *page.Data, kind string, key bool, says string, x, y, w, h float64) {
 	c.d.charts++
 	n := c.d.charts
 	book, err := workbook(d)
@@ -124,7 +134,7 @@ func (c *canvas) graph(d *page.Data, kind, says string, x, y, w, h float64) {
 	}
 	part := fmt.Sprintf("ppt/charts/chart%d.xml", n)
 	c.d.pack.Add(fmt.Sprintf("ppt/embeddings/numbers%d.xlsx", n), "spreadsheetml.sheet", book)
-	c.d.pack.Add(part, "drawingml.chart+xml", []byte(chartXML(d, kind)))
+	c.d.pack.Add(part, "drawingml.chart+xml", []byte(chartXML(d, kind, key, h)))
 	c.d.pack.Rels(part, []ooxml.Rel{{ID: "rId1", Type: "package", Target: fmt.Sprintf("../embeddings/numbers%d.xlsx", n)}})
 	id := c.rel("chart", fmt.Sprintf("../charts/chart%d.xml", n), false)
 	fmt.Fprintf(&c.b, `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="%d" name="Chart" descr="%s"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm>%s</p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="%s"/></a:graphicData></a:graphic></p:graphicFrame>`,
@@ -174,7 +184,18 @@ func seriesColours(f page.Fill) (area, label string) {
 	return strings.TrimPrefix(page.FillColour(f), "#"), "FFFFFF"
 }
 
-func chartXML(d *page.Data, kind string) string {
+// chartXML writes a chart that is so high. key adds the names of the colours.
+func chartXML(d *page.Data, kind string, key bool, high float64) string {
+	small := 12
+	if kind == "bar" {
+		// Bars that stand close need smaller names, or a program leaves some out.
+		switch each := (high - 30) / float64(max(len(d.Names), 1)); {
+		case each < 14:
+			small = 9
+		case each < 20:
+			small = 10
+		}
+	}
 	var b strings.Builder
 	font := func(size int, colour string, bold bool) string {
 		return fmt.Sprintf(`<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="%d" b="%d"><a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:latin typeface="%s"/></a:defRPr></a:pPr><a:endParaRPr lang="en-GB"/></a:p></c:txPr>`, size*100, map[bool]int{true: 1}[bold], colour, face)
@@ -224,7 +245,7 @@ func chartXML(d *page.Data, kind string) string {
 						fmt.Fprintf(&b, `<c:dLbl><c:idx val="%d"/><c:delete val="1"/></c:dLbl>`, i)
 					}
 				}
-				b.WriteString(`<c:spPr><a:noFill/></c:spPr>` + font(12, label, true) + `<c:dLblPos val="ctr"/>` + flags + `</c:dLbls>`)
+				b.WriteString(`<c:spPr><a:noFill/></c:spPr>` + font(small, label, true) + `<c:dLblPos val="ctr"/>` + flags + `</c:dLbls>`)
 			}
 		}
 		fmt.Fprintf(&b, `<c:cat><c:strRef><c:f>Numbers!$A$2:$A$%d</c:f><c:strCache><c:ptCount val="%d"/>`, len(d.Names)+1, len(d.Names))
@@ -254,12 +275,14 @@ func chartXML(d *page.Data, kind string) string {
 		order, catAt, valAt = "maxMin", "l", "t"
 	}
 	every := ""
-	if kind != "bar" && len(d.Names) > 10 {
+	if kind == "bar" {
+		every = `<c:tickLblSkip val="1"/>`
+	} else if len(d.Names) > 10 {
 		n := (len(d.Names) + 7) / 8
 		every = fmt.Sprintf(`<c:tickLblSkip val="%d"/><c:tickMarkSkip val="%d"/>`, n, n)
 	}
 	fmt.Fprintf(&b, `<c:catAx><c:axId val="1001"/><c:scaling><c:orientation val="%s"/></c:scaling><c:delete val="0"/><c:axPos val="%s"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>%s%s<c:crossAx val="1002"/><c:crosses val="autoZero"/><c:auto val="0"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/>%s<c:noMultiLvlLbl val="1"/></c:catAx>`,
-		order, catAt, line(control, 9525), font(12, ink2, false), every)
+		order, catAt, line(control, 9525), font(small, ink2, false), every)
 	hidden := map[bool]int{true: 1}[kind == "bar"]
 	grid := `<c:majorGridlines>` + line(rule, 6350) + `</c:majorGridlines>`
 	if kind == "bar" {
@@ -270,7 +293,7 @@ func chartXML(d *page.Data, kind string) string {
 		fmt.Fprintf(&b, `<c:majorUnit val="%d"/>`, unit)
 	}
 	b.WriteString(`</c:valAx><c:spPr><a:noFill/></c:spPr></c:plotArea>`)
-	if len(d.Series) > 1 {
+	if key {
 		b.WriteString(`<c:legend><c:legendPos val="t"/><c:overlay val="0"/>` + font(12, ink2, false) + `</c:legend>`)
 	}
 	b.WriteString(`<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>` + strings.Replace(font(12, ink, false), "<c:txPr>", "<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr><c:txPr>", 1) + `<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>`)
