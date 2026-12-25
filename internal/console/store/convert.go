@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // ms is a time as it is stored: milliseconds, 0 for the zero time.

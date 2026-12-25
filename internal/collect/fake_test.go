@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // fakeCmd is the recorded outcome of one command line.

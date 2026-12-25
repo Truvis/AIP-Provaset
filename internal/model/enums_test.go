@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // schemaEnum reads the "enum" list at a JSON Pointer inside a schema file.

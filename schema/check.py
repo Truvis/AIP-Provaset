@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the vscan JSON Schemas with the Python jsonschema package.
+"""Check the provaset JSON Schemas with the Python jsonschema package.
 
 Run from anywhere:  python3 schema/check.py
 
@@ -25,7 +25,7 @@ from referencing import Registry, Resource
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
-BASE = "https://vscan.example/schema/"
+BASE = "https://provaset.example/schema/"
 NAMES = ["detection", "index", "facts", "report"]
 # The SPEC examples use two placeholders that cannot satisfy a pattern:
 # "<hex>" where a digest goes and "..." where a mitigation evidence URL goes.

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // unprivilegedFS is the remoteFS of ssh and docker targets with an account

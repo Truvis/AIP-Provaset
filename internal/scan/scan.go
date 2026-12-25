@@ -29,11 +29,11 @@ import (
 	"sync"
 	"time"
 
-	"vscan/internal/collect"
-	"vscan/internal/content"
-	"vscan/internal/eval"
-	"vscan/internal/model"
-	"vscan/internal/probe"
+	"provaset/internal/collect"
+	"provaset/internal/content"
+	"provaset/internal/eval"
+	"provaset/internal/model"
+	"provaset/internal/probe"
 )
 
 // Defaults for Options.

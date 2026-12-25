@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // nginxConfigFiles are the main configuration files looked for when the

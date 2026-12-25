@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/console/core"
-	"vscan/internal/model"
+	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 func user(name string, rs ...core.Role) core.UserAuth {

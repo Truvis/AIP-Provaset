@@ -13,7 +13,7 @@ Status: prototype. One signing key, one content origin, one reviewer. Section 4 
         |                       | tool-less calls, schema-constrained output
         v                       v
  +-------------------------------------+        +------------------+
- | vforge pipeline (central, CI)       |  PR    | content repo     |
+ | provaforge pipeline (central, CI)       |  PR    | content repo     |
  | discover research rows extract      +------->| review, merge    |
  | assemble publish                    |        | to default branch|
  +-------------------------------------+        +--------+---------+
@@ -26,7 +26,7 @@ Status: prototype. One signing key, one content origin, one reviewer. Section 4 
                                                          |
                                                          v
  credentials (ssh key,     +-------------------------------------------+
- known_hosts, token) ----->| vscan scanner (customer site)             |
+ known_hosts, token) ----->| provaset scanner (customer site)             |
                            | verify, lint, self-test, collect, evaluate|
                            +----------------------+--------------------+
                                                   | read-only collection,
@@ -104,7 +104,7 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 | T | The index or a detection is changed in transit | Signature over the exact index bytes. Size and sha256 of every detection are checked before parsing | |
 | T | An old, validly signed index is replayed (rollback) | A `content_version` lower than the last accepted version is rejected, and so is another index with the same version | A new state directory has no floor. Serving the same old index for ever (freeze) is bounded only by `expires_at` |
 | R | None of note | | |
-| I | The content token leaks | Read from `VSCAN_CONTENT_TOKEN` only, sent only to the source host, never written to state, a report or a log. Redirects to another host are not followed | |
+| I | The content token leaks | Read from `PROVASET_CONTENT_TOKEN` only, sent only to the source host, never written to state, a report or a log. Redirects to another host are not followed | |
 | D | The origin is down, slow or serves huge files | Size caps (index 5 MB, signature 16 KB, detection 256 KB) and timeouts. A failed pull changes nothing in the state directory | One origin. No offline bundle format |
 | E | Malformed content attacks the parser or the evaluator | Verify before parse. Schema validation and strict decoding. CEL has no I/O and an enforced cost limit. Every new set runs its embedded tests before activation. A failing detection is skipped and reported | |
 
@@ -115,7 +115,7 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 | S | A modified binary or image is run | | The binary and the image are not signed and carry no build provenance |
 | T | The state directory is edited to swap content or reset the rollback floor | Files of the active set are checked against the stored index hashes when they are loaded | The state directory is trusted storage. Protect it with file permissions. The image keeps it in a volume owned by uid 65532 |
 | R | A report cannot be tied to the content that produced it | Every report records scanner version, content version and age, verified and stale flags, the strict flag, and detections loaded, evaluated and skipped | Reports are not signed |
-| I | A report or a facts dump exposes host secrets | No collector returns raw file content. `kv` holds parsed keys and tokens, `file` holds metadata. Paths are limited to an allowlist. `/etc/shadow`, `/etc/gshadow`, SSH host private keys and files ending `.key` or `.pem` are always denied, and the deny list is checked again on the path a symlink resolves to | A configuration file under an allowed path can hold a password as an ordinary value. Values whose key names a secret are replaced, by a list of names that is not complete. If content requests such a file, other tokens can appear as evidence. Reviewers must reject `kv` requests for files that hold secrets. `vscan facts` prints nginx directives with their arguments, a report never does |
+| I | A report or a facts dump exposes host secrets | No collector returns raw file content. `kv` holds parsed keys and tokens, `file` holds metadata. Paths are limited to an allowlist. `/etc/shadow`, `/etc/gshadow`, SSH host private keys and files ending `.key` or `.pem` are always denied, and the deny list is checked again on the path a symlink resolves to | A configuration file under an allowed path can hold a password as an ordinary value. Values whose key names a secret are replaced, by a list of names that is not complete. If content requests such a file, other tokens can appear as evidence. Reviewers must reject `kv` requests for files that hold secrets. `provaset facts` prints nginx directives with their arguments, a report never does |
 | D | Hostile content or a hostile target hangs a scan, or uses up the memory of the scanner | CEL cost limit, a limit on the size of patterns and 10 seconds per detection. Command timeout, file size cap and output cap in the collectors, at most 100,000 packages and 16 MB of nginx configuration per target. An SSH server that stops answering loses its connection, and no transport call outlives the time of its target. An rpm database is read in a separate process with memory, CPU and time limits. An evaluation error is recorded per detection and never treated as "not affected" | Up to four targets are scanned at once in one process. The limits bound each of them, not the sum. Set a memory limit for the container, as the compose files do |
 | E | The scanner holds more privilege than it needs | The image runs as uid 65532 with no shell. The compose files drop all capabilities and mount the root filesystem read-only. Collectors run a fixed argv and never a shell string. Parameters are validated and never interpolated | The `docker:` target needs the Docker socket, which is root on that machine. Lab use only |
 
@@ -126,7 +126,7 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 | S | The scanner authenticates to an impostor host | The SSH host key is checked against `known_hosts`. Public key authentication discloses no reusable secret. `--ssh-insecure-host-key` exists for labs and prints a warning | |
 | T | None of note | | |
 | R | Scanner logins cannot be told apart from an operator's | Use a dedicated scan account, so the target's own logs show it | |
-| I | A key or token leaks through a command line, a log, a report or an image layer | Secrets are never accepted as command-line values. They come from files or environment variables: the key from a file or an SSH agent, its passphrase from `VSCAN_SSH_KEY_PASSPHRASE`, the content token from `VSCAN_CONTENT_TOKEN`. The Docker build context is an allowlist | The key file must be readable by uid 65532, and a passphrase in the environment is visible to anyone who can inspect the container. No vault integration and no credential store. Collectors that hold credentials do not run in a separate process |
+| I | A key or token leaks through a command line, a log, a report or an image layer | Secrets are never accepted as command-line values. They come from files or environment variables: the key from a file or an SSH agent, its passphrase from `PROVASET_SSH_KEY_PASSPHRASE`, the content token from `PROVASET_CONTENT_TOKEN`. The Docker build context is an allowlist | The key file must be readable by uid 65532, and a passphrase in the environment is visible to anyone who can inspect the container. No vault integration and no credential store. Collectors that hold credentials do not run in a separate process |
 | D | None of note | | |
 | E | The scan account can do more than read | Collection is read-only by design. Use an unprivileged account | No tested least-privilege recipe per platform. Facts that need root are reported as unknown |
 
@@ -143,7 +143,7 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 
 ## 3. The scanner's verification order
 
-The order is part of the contract (`docs/SPEC.md` section 7). Each step has a negative test. A failure in steps 1 or 2 rejects the whole pull and changes nothing in the state directory. `vscan content pull` then exits with code 3, and `vscan run` keeps the set it already has and tries again at the next interval.
+The order is part of the contract (`docs/SPEC.md` section 7). Each step has a negative test. A failure in steps 1 or 2 rejects the whole pull and changes nothing in the state directory. `provaset content pull` then exits with code 3, and `provaset run` keeps the set it already has and tries again at the next interval.
 
 | Step | Check | On failure |
 | --- | --- | --- |

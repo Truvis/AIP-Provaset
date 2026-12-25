@@ -17,7 +17,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // TestMain lets the test binary act as a second process.

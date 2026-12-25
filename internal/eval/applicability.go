@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // rowDecision is the version half of a verdict: what the applicability rows

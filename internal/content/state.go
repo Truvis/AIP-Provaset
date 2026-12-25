@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 const (

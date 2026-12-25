@@ -15,7 +15,7 @@ import (
 	"fmt"
 	"os"
 
-	"vscan/internal/tools/consolestubs/stubs"
+	"provaset/internal/tools/consolestubs/stubs"
 )
 
 func main() {

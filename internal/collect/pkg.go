@@ -13,7 +13,7 @@ import (
 	debversion "github.com/knqyf263/go-deb-version"
 	rpmversion "github.com/knqyf263/go-rpm-version"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Package database locations.

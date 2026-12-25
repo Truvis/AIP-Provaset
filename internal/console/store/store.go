@@ -32,7 +32,7 @@ import (
 
 	_ "github.com/glebarez/go-sqlite" // the driver "sqlite"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 const (

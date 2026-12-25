@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 const reviewColumns = "id, detection_id, sha256, decision, reviewer, answers_json, comment, at"

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/internal/spectest"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/internal/spectest"
+	"provaset/schema"
 )
 
 // testNow is the fixed clock of every test in this package.
@@ -26,7 +26,7 @@ var testNow = time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 // keys exist only in memory. No test key is written to the repository
 // except the published RFC 8032 key under testdata/vectors.
 func testKey(keyID, label string) (model.PublicKey, model.PrivateKey) {
-	seed := sha256.Sum256([]byte("vscan content test key: " + label))
+	seed := sha256.Sum256([]byte("provaset content test key: " + label))
 	return model.NewKeyFiles(keyID, ed25519.NewKeyFromSeed(seed[:]))
 }
 

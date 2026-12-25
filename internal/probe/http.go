@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // parseBase checks a probe target: "http://host[:port]" or
@@ -159,7 +159,7 @@ func newRunner(base *url.URL, opts Options) (*runner, error) {
 		r.timeout = DefaultTimeout
 	}
 	if r.userAgent == "" {
-		r.userAgent = "vscan/" + model.EngineVersion
+		r.userAgent = "provaset/" + model.EngineVersion
 	}
 	if len(r.userAgent) > 200 || !plainASCII(r.userAgent) {
 		return nil, fmt.Errorf("%w: the user agent must be printable ASCII of at most 200 characters", ErrOptions)

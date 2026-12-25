@@ -9,9 +9,9 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from vforge.config import HostPolicy, host_is_denied
-from vforge.fetch import PURPOSE_ADVISORY, PURPOSE_FEED, FetchError, FetchResult, HttpFetcher, check_url, normalise_url
-from vforge.util import sha256_hex
+from provaforge.config import HostPolicy, host_is_denied
+from provaforge.fetch import PURPOSE_ADVISORY, PURPOSE_FEED, FetchError, FetchResult, HttpFetcher, check_url, normalise_url
+from provaforge.util import sha256_hex
 
 FEED = "https://api.osv.dev/v1/vulns/UBUNTU-CVE-2024-6387"
 

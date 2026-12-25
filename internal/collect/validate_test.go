@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // ValidateRequest is the engine-side gate. These cases must keep holding

@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // maxSysctlBytes caps one /proc/sys value.

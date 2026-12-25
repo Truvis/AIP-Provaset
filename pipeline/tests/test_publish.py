@@ -6,10 +6,10 @@ import json
 from datetime import timedelta
 
 import pytest
-from conftest import NOW, fake_vscan, git, run_stages
+from conftest import NOW, fake_provaset, git, run_stages
 
-from vforge.publish import default_branch, publish, pull_request_body, require_proposal_branch
-from vforge.util import PipelineError, read_json, sha256_hex, write_json
+from provaforge.publish import default_branch, publish, pull_request_body, require_proposal_branch
+from provaforge.util import PipelineError, read_json, sha256_hex, write_json
 
 CVE = "CVE-2021-23017"
 BRANCH = "proposals/CVE-2021-23017-20261225T120000Z"
@@ -18,12 +18,12 @@ FILE = "content/detections/CVE-2021-23017.json"
 
 @pytest.fixture
 def scanner(tmp_path):
-    return fake_vscan(tmp_path / "scanner")
+    return fake_provaset(tmp_path / "scanner")
 
 
 @pytest.fixture
 def assembled(work, scope, scanner):
-    run_stages(work, scope, CVE, upto="assemble", vscan_bin=scanner)
+    run_stages(work, scope, CVE, upto="assemble", provaset_bin=scanner)
     return work
 
 
@@ -90,7 +90,7 @@ def test_the_default_branch_and_the_checkout_are_untouched(assembled, content_re
 def test_publish_never_signs(assembled, content_repo, monkeypatch):
     """One detection file changes and nothing else, also when a signing key is within reach."""
     clone, bare = content_repo
-    monkeypatch.setenv("VFORGE_SIGNING_KEY", "a value that would fail to parse if anything read it")
+    monkeypatch.setenv("PROVAFORGE_SIGNING_KEY", "a value that would fail to parse if anything read it")
     publish(assembled, CVE, repo=clone, now=NOW)
     assert git(bare, "diff", "--name-status", "main", BRANCH) == f"A\t{FILE}"
     for name in ("content/index.json", "content/index.json.sig", "content/keys/k.json"):
@@ -123,7 +123,7 @@ def test_the_default_branch_is_refused_as_a_target(assembled, content_repo):
 
 def test_a_commit_is_refused_when_git_is_on_another_branch(assembled, content_repo, monkeypatch):
     """The second check: what git reports as the branch of the worktree, just before the commit."""
-    import vforge.publish as module
+    import provaforge.publish as module
 
     clone, bare = content_repo
     real, before = module._git, refs(bare)
@@ -194,9 +194,9 @@ def test_an_update_and_an_identical_detection(assembled, content_repo):
 def test_only_an_accepted_assembly_is_published(work, scope, scanner, content_repo, tmp_path):
     clone, bare = content_repo
     before = refs(bare)
-    with pytest.raises(PipelineError, match="run vforge assemble first"):
+    with pytest.raises(PipelineError, match="run provaforge assemble first"):
         publish(work, CVE, repo=clone)
-    run_stages(work, scope, CVE, upto="assemble", vscan_bin=scanner)
+    run_stages(work, scope, CVE, upto="assemble", provaset_bin=scanner)
     report = work / CVE / "detection" / "assemble.json"
     write_json(report, {**read_json(report), "status": "failed"})
     with pytest.raises(PipelineError, match="refusing to publish"):
@@ -212,7 +212,7 @@ def test_the_report_says_why_there_is_no_pull_request(assembled, content_repo, f
     clone, _ = content_repo
     result = publish(assembled, CVE, repo=clone, now=NOW)
     assert result["pushed"] and result["notes"] == ["the remote is not on github.com, no pull request was opened"]
-    monkeypatch.setattr("vforge.publish.shutil.which", lambda name: None)
+    monkeypatch.setattr("provaforge.publish.shutil.which", lambda name: None)
     result = publish(assembled, CVE, repo=clone, now=NOW + timedelta(minutes=1))
     assert result["pushed"] and result["notes"] == ["gh is not installed, no pull request was opened"]
     assert not (fake_gh / "calls.log").exists()
@@ -256,7 +256,7 @@ def test_a_detection_that_no_scanner_has_seen_is_refused(work, scope, content_re
     clone, bare = content_repo
     before = refs(bare)
     run_stages(work, scope, CVE, upto="assemble")
-    with pytest.raises(PipelineError, match="vscan lint and vscan test are skipped"):
+    with pytest.raises(PipelineError, match="provaset lint and provaset test are skipped"):
         publish(work, CVE, repo=clone, now=NOW)
     assert refs(bare) == before
     assert publish(work, CVE, repo=clone, now=NOW, allow_unlinted=True)["pushed"] is True
@@ -291,7 +291,7 @@ def test_fetched_text_is_inert_in_the_pull_request(assembled):
 def test_the_pull_request_names_every_gap(assembled):
     detection = read_json(assembled / CVE / "detection" / f"{CVE}.json")
     report = {
-        "vscan": {"status": "passed"},
+        "provaset": {"status": "passed"},
         "warnings": ["redhat could not be read: HTTP 503", "the model saw an excerpt of https://example.org/long"],
         "skipped": [{"source": "redhat-security-data", "item": f"nginx:1.{i}", "reason": "module stream"} for i in range(60)],
     }
@@ -312,7 +312,7 @@ def test_git_and_gh_do_not_see_the_signing_key(assembled, content_repo, tmp_path
     (directory / "git").write_text(f'#!/bin/sh\nenv >> "{log}"\nexec "{shutil.which("git")}" "$@"\n')
     (directory / "git").chmod(0o755)
     monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setenv("VFORGE_SIGNING_KEY", "the-signing-key")
+    monkeypatch.setenv("PROVAFORGE_SIGNING_KEY", "the-signing-key")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "the-api-key")
     monkeypatch.setenv("GH_TOKEN", "the-github-token")
     publish(assembled, CVE, repo=clone, now=NOW)

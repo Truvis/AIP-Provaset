@@ -12,7 +12,7 @@ import (
 	"sort"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // updateFixtures rewrites generated fixtures:

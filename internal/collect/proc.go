@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // commLen is the length the kernel truncates a process name to.

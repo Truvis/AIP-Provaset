@@ -7,10 +7,10 @@ import json
 import pytest
 from conftest import NOW, FixtureFetcher
 
-from vforge import config
-from vforge.discover import discover, load_candidates
-from vforge.scope import parse_scope
-from vforge.util import PipelineError, read_json
+from provaforge import config
+from provaforge.discover import discover, load_candidates
+from provaforge.scope import parse_scope
+from provaforge.util import PipelineError, read_json
 
 
 def body(document):
@@ -71,7 +71,7 @@ def test_ids_source_needs_an_id_and_sources_are_a_closed_list(work, scope):
         discover(work, source="ids", scope=scope, ids=[])
     with pytest.raises(PipelineError, match="unknown discover source"):
         discover(work, source="rss", scope=scope)
-    with pytest.raises(PipelineError, match="run vforge discover first"):
+    with pytest.raises(PipelineError, match="run provaforge discover first"):
         load_candidates(work)
 
 
@@ -152,7 +152,7 @@ def test_a_record_that_breaks_the_parser_does_not_stop_the_feed(work, scope, mon
     result = discover(work, source="delta", scope=scope, fetcher=fetcher)
     assert ids(result) == ["CVE-2099-0002"] and [e["id"] for e in result["errors"]] == ["CVE-2099-0001"]
 
-    from vforge.feeds import cve as cve_feed
+    from provaforge.feeds import cve as cve_feed
 
     real = cve_feed.parse_cve_record
 

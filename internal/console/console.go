@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/brand"
-	"vscan/internal/console/core"
-	"vscan/internal/console/store"
-	"vscan/internal/console/web"
+	"provaset/internal/brand"
+	"provaset/internal/console/core"
+	"provaset/internal/console/store"
+	"provaset/internal/console/web"
 )
 
 // Limits of the HTTP server. A handler that needs longer to write, for

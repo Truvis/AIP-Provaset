@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // dotted is the comparator the tests inject: dotted decimal versions under
@@ -81,7 +81,7 @@ func detWith(probes ...model.Probe) *model.Detection {
 	cvss := 7.5
 	return &model.Detection{
 		SchemaVersion: model.SchemaVersion,
-		ID:            "VSCAN-TEST-0100",
+		ID:            "PROVASET-TEST-0100",
 		Title:         "Synthetic fixture: example server banner",
 		Summary:       "Synthetic fixture.",
 		Severity: model.Severity{

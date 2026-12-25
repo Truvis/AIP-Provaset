@@ -2,23 +2,22 @@
 // reads. Every page, message, report and mail takes the name from here, so
 // that a change of name is a change of one line.
 //
-// The module, the binary and the image still use a working name. Command is
-// that name. Text that tells a user what to type uses Command, every other
-// text uses Name.
+// Command is the name of the binary. Text that tells a user what to type uses
+// Command, every other text uses Name.
 package brand
 
 import (
 	"runtime/debug"
 	"sync"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 const (
 	// Name is the product name.
 	Name = "Provaset"
 	// Command is the name of the binary, as a user types it.
-	Command = "vscan"
+	Command = "provaset"
 	// Version is the version of the product. The console and the scanner are
 	// one binary and have one version.
 	Version = model.EngineVersion

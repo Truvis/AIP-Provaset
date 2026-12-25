@@ -27,8 +27,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 var updateVectors = flag.Bool("update", false, "rewrite internal/content/testdata/vectors")
@@ -140,7 +140,7 @@ func buildVectors(t testing.TB, dets map[string][]byte) map[string][]byte {
 	}
 	sort.Strings(ids)
 	manifest := vectorManifest{
-		Description: "Test vectors for the vscan content index signature (docs/SPEC.md section 7). " +
+		Description: "Test vectors for the provaset content index signature (docs/SPEC.md section 7). " +
 			"A signer is correct when signing the bytes of index.file with the key gives signature.signature_base64. " +
 			"A verifier is correct when it accepts index.file with signature.file and gives the listed result for every negative case.",
 		Format: 1,
@@ -256,8 +256,8 @@ func buildVectors(t testing.TB, dets map[string][]byte) map[string][]byte {
 func TestVectors(t *testing.T) {
 	if *updateVectors {
 		dets := map[string][]byte{
-			"VSCAN-TEST-0001": detectionBytes(t, "VSCAN-TEST-0001", nil),
-			"VSCAN-TEST-0002": detectionBytes(t, "VSCAN-TEST-0002", nil),
+			"PROVASET-TEST-0001": detectionBytes(t, "PROVASET-TEST-0001", nil),
+			"PROVASET-TEST-0002": detectionBytes(t, "PROVASET-TEST-0002", nil),
 		}
 		for rel, data := range buildVectors(t, dets) {
 			mustWrite(t, filepath.Join(vectorsDir, filepath.FromSlash(rel)), data)

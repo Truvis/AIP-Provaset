@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // rejectedPull runs a pull that must fail with want and with
@@ -49,9 +49,9 @@ func (f *fixture) rejectedPull(want error, edit ...func(*PullOptions)) error {
 // threeDetections is the usual content of a test set.
 func threeDetections(t *testing.T) map[string][]byte {
 	return map[string][]byte{
-		"VSCAN-TEST-0001": detectionBytes(t, "VSCAN-TEST-0001", nil),
-		"VSCAN-TEST-0002": detectionBytes(t, "VSCAN-TEST-0002", nil),
-		"VSCAN-TEST-0003": detectionBytes(t, "VSCAN-TEST-0003", nil),
+		"PROVASET-TEST-0001": detectionBytes(t, "PROVASET-TEST-0001", nil),
+		"PROVASET-TEST-0002": detectionBytes(t, "PROVASET-TEST-0002", nil),
+		"PROVASET-TEST-0003": detectionBytes(t, "PROVASET-TEST-0003", nil),
 	}
 }
 
@@ -127,21 +127,21 @@ func TestNegativeTamperedDetection(t *testing.T) {
 			f := newFixture(t)
 			dets := threeDetections(t)
 			f.publish(1, dets)
-			target := filepath.Join(f.source, detectionsDirName, "VSCAN-TEST-0002.json")
-			bad := tc.tamper(dets["VSCAN-TEST-0002"])
-			if bytes.Equal(bad, dets["VSCAN-TEST-0002"]) {
+			target := filepath.Join(f.source, detectionsDirName, "PROVASET-TEST-0002.json")
+			bad := tc.tamper(dets["PROVASET-TEST-0002"])
+			if bytes.Equal(bad, dets["PROVASET-TEST-0002"]) {
 				t.Fatal("the test did not change the detection")
 			}
 			mustWrite(t, target, bad)
 
 			set := f.mustPull()
-			if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0001", "VSCAN-TEST-0003"}) {
+			if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0001", "PROVASET-TEST-0003"}) {
 				t.Errorf("loaded %v, want the two untouched detections", got)
 			}
-			if reason := skippedReason(set, "VSCAN-TEST-0002"); !strings.Contains(reason, tc.reason) {
+			if reason := skippedReason(set, "PROVASET-TEST-0002"); !strings.Contains(reason, tc.reason) {
 				t.Errorf("skip reason %q, want it to contain %q", reason, tc.reason)
 			}
-			if _, ok := set.Raw["VSCAN-TEST-0002"]; ok {
+			if _, ok := set.Raw["PROVASET-TEST-0002"]; ok {
 				t.Error("the tampered bytes were kept in the set")
 			}
 			// The tampered file must not reach the state directory either.
@@ -149,10 +149,10 @@ func TestNegativeTamperedDetection(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(active.Detections) != 2 || skippedReason(active, "VSCAN-TEST-0002") == "" {
+			if len(active.Detections) != 2 || skippedReason(active, "PROVASET-TEST-0002") == "" {
 				t.Errorf("stored set: %v loaded, skipped %+v", detectionIDs(active), active.Skipped)
 			}
-			matches, _ := filepath.Glob(filepath.Join(f.state, setsDirName, "*", detectionsDirName, "VSCAN-TEST-0002.json"))
+			matches, _ := filepath.Glob(filepath.Join(f.state, setsDirName, "*", detectionsDirName, "PROVASET-TEST-0002.json"))
 			if len(matches) != 0 {
 				t.Errorf("the tampered detection was written to the state directory: %v", matches)
 			}
@@ -554,15 +554,15 @@ func TestNegativeOversizedDetection(t *testing.T) {
 			// the cap and the file at the source is one byte larger.
 			idx.Entries[1].Size = model.MaxDetectionBytes
 		})
-		big := append([]byte{}, dets["VSCAN-TEST-0002"]...)
+		big := append([]byte{}, dets["PROVASET-TEST-0002"]...)
 		big = append(big, bytes.Repeat([]byte{' '}, model.MaxDetectionBytes+1-len(big))...)
-		mustWrite(t, filepath.Join(f.source, detectionsDirName, "VSCAN-TEST-0002.json"), big)
+		mustWrite(t, filepath.Join(f.source, detectionsDirName, "PROVASET-TEST-0002.json"), big)
 
 		set := f.mustPull()
-		if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0001", "VSCAN-TEST-0003"}) {
+		if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0001", "PROVASET-TEST-0003"}) {
 			t.Errorf("loaded %v", got)
 		}
-		if reason := skippedReason(set, "VSCAN-TEST-0002"); !strings.Contains(reason, "exceeds the size cap") {
+		if reason := skippedReason(set, "PROVASET-TEST-0002"); !strings.Contains(reason, "exceeds the size cap") {
 			t.Errorf("skip reason %q", reason)
 		}
 	})
@@ -581,13 +581,13 @@ func TestNegativeWrongSHA256(t *testing.T) {
 		idx.Entries[0].SHA256 = sha256Hex([]byte("not this file"))
 	})
 	set := f.mustPull()
-	if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0002", "VSCAN-TEST-0003"}) {
+	if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0002", "PROVASET-TEST-0003"}) {
 		t.Errorf("loaded %v", got)
 	}
-	if reason := skippedReason(set, "VSCAN-TEST-0001"); !strings.Contains(reason, "sha256 mismatch") {
+	if reason := skippedReason(set, "PROVASET-TEST-0001"); !strings.Contains(reason, "sha256 mismatch") {
 		t.Errorf("skip reason %q", reason)
 	}
-	if set.Skipped[0].Path != "detections/VSCAN-TEST-0001.json" {
+	if set.Skipped[0].Path != "detections/PROVASET-TEST-0001.json" {
 		t.Errorf("skip path %q", set.Skipped[0].Path)
 	}
 
@@ -607,12 +607,12 @@ func TestNegativeEntryPathEscapesContentBase(t *testing.T) {
 		"absolute to the outside":    "", // filled in below with a real absolute path
 		"backslash traversal":        `detections\..\..\outside.json`,
 		"drive letter":               "C:/outside.json",
-		"sub-directory with dot-dot": "detections/sub/../VSCAN-TEST-0001.json",
+		"sub-directory with dot-dot": "detections/sub/../PROVASET-TEST-0001.json",
 		"percent-encoded dot-dot":    "detections/%2e%2e/outside.json",
-		"dot segment":                "detections/./VSCAN-TEST-0001.json",
-		"double slash":               "detections//VSCAN-TEST-0001.json",
-		"file of another id":         "detections/VSCAN-TEST-0002.json",
-		"not under detections":       "VSCAN-TEST-0001.json",
+		"dot segment":                "detections/./PROVASET-TEST-0001.json",
+		"double slash":               "detections//PROVASET-TEST-0001.json",
+		"file of another id":         "detections/PROVASET-TEST-0002.json",
+		"not under detections":       "PROVASET-TEST-0001.json",
 		"empty":                      "",
 	}
 	for name, path := range paths {
@@ -622,7 +622,7 @@ func TestNegativeEntryPathEscapesContentBase(t *testing.T) {
 			// A real, valid detection sits outside the content base. If
 			// any path below reached it, it would load.
 			outside := filepath.Join(filepath.Dir(f.source), "outside.json")
-			mustWrite(t, outside, dets["VSCAN-TEST-0001"])
+			mustWrite(t, outside, dets["PROVASET-TEST-0001"])
 			if name == "absolute to the outside" {
 				path = filepath.ToSlash(outside)
 			}
@@ -690,7 +690,7 @@ func TestNegativeEntryPathEscapesContentBase(t *testing.T) {
 	})
 
 	t.Run("safeRelPath", func(t *testing.T) {
-		for _, ok := range []string{"index.json", "index.json.sig", "detections/CVE-2024-47176.json", "detections/VSCAN-TEST-0001.json"} {
+		for _, ok := range []string{"index.json", "index.json.sig", "detections/CVE-2024-47176.json", "detections/PROVASET-TEST-0001.json"} {
 			if !safeRelPath(ok) {
 				t.Errorf("safeRelPath(%q) = false", ok)
 			}
@@ -709,8 +709,8 @@ func TestNegativeEntryPathEscapesContentBase(t *testing.T) {
 		// The link target holds exactly the bytes the index expects, so
 		// only the confinement of the source can stop it from loading.
 		outside := filepath.Join(filepath.Dir(f.source), "outside.json")
-		mustWrite(t, outside, dets["VSCAN-TEST-0002"])
-		link := filepath.Join(f.source, detectionsDirName, "VSCAN-TEST-0002.json")
+		mustWrite(t, outside, dets["PROVASET-TEST-0002"])
+		link := filepath.Join(f.source, detectionsDirName, "PROVASET-TEST-0002.json")
 		if err := os.Remove(link); err != nil {
 			t.Fatal(err)
 		}
@@ -718,10 +718,10 @@ func TestNegativeEntryPathEscapesContentBase(t *testing.T) {
 			t.Skipf("cannot create a symbolic link: %v", err)
 		}
 		set := f.mustPull()
-		if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0001", "VSCAN-TEST-0003"}) {
+		if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0001", "PROVASET-TEST-0003"}) {
 			t.Errorf("loaded %v, the linked file must be skipped", got)
 		}
-		if reason := skippedReason(set, "VSCAN-TEST-0002"); !strings.Contains(reason, "fetch failed") {
+		if reason := skippedReason(set, "PROVASET-TEST-0002"); !strings.Contains(reason, "fetch failed") {
 			t.Errorf("skip reason %q", reason)
 		}
 	})
@@ -815,36 +815,36 @@ func TestNegativeInvalidIndex(t *testing.T) {
 
 func TestNegativePartialFailure(t *testing.T) {
 	f := newFixture(t)
-	good1 := detectionBytes(t, "VSCAN-TEST-0001", nil)
-	good2 := detectionBytes(t, "VSCAN-TEST-0002", setTitle("Synthetic fixture LINT-WARNING: a warning does not block"))
+	good1 := detectionBytes(t, "PROVASET-TEST-0001", nil)
+	good2 := detectionBytes(t, "PROVASET-TEST-0002", setTitle("Synthetic fixture LINT-WARNING: a warning does not block"))
 	dets := map[string][]byte{
-		"VSCAN-TEST-0001": good1,
-		"VSCAN-TEST-0002": good2,
-		"VSCAN-TEST-0003": detectionBytes(t, "VSCAN-TEST-0003", setTitle("Synthetic fixture LINT-ERROR")),
-		"VSCAN-TEST-0004": detectionBytes(t, "VSCAN-TEST-0004", func(doc map[string]any) {
+		"PROVASET-TEST-0001": good1,
+		"PROVASET-TEST-0002": good2,
+		"PROVASET-TEST-0003": detectionBytes(t, "PROVASET-TEST-0003", setTitle("Synthetic fixture LINT-ERROR")),
+		"PROVASET-TEST-0004": detectionBytes(t, "PROVASET-TEST-0004", func(doc map[string]any) {
 			doc["tests"].([]any)[0].(map[string]any)["name"] = "old package FAILS"
 		}),
-		"VSCAN-TEST-0005": detectionBytes(t, "VSCAN-TEST-0005", func(doc map[string]any) { doc["surprise"] = true }),
-		"VSCAN-TEST-0006": detectionBytes(t, "VSCAN-TEST-0006", nil), // removed from the source below
-		"VSCAN-TEST-0007": detectionBytes(t, "VSCAN-TEST-0099", nil), // the file holds another id
-		"VSCAN-TEST-0008": detectionBytes(t, "VSCAN-TEST-0008", nil), // the index lists tier T3
-		"VSCAN-TEST-0009": detectionBytes(t, "VSCAN-TEST-0009", nil), // revoked
-		"VSCAN-TEST-0010": detectionBytes(t, "VSCAN-TEST-0010", setTitle("Synthetic fixture LINT-PANIC")),
-		"VSCAN-TEST-0011": []byte("this is not JSON\n"),
-		"VSCAN-TEST-0012": detectionBytes(t, "VSCAN-TEST-0012", func(doc map[string]any) {
+		"PROVASET-TEST-0005": detectionBytes(t, "PROVASET-TEST-0005", func(doc map[string]any) { doc["surprise"] = true }),
+		"PROVASET-TEST-0006": detectionBytes(t, "PROVASET-TEST-0006", nil), // removed from the source below
+		"PROVASET-TEST-0007": detectionBytes(t, "PROVASET-TEST-0099", nil), // the file holds another id
+		"PROVASET-TEST-0008": detectionBytes(t, "PROVASET-TEST-0008", nil), // the index lists tier T3
+		"PROVASET-TEST-0009": detectionBytes(t, "PROVASET-TEST-0009", nil), // revoked
+		"PROVASET-TEST-0010": detectionBytes(t, "PROVASET-TEST-0010", setTitle("Synthetic fixture LINT-PANIC")),
+		"PROVASET-TEST-0011": []byte("this is not JSON\n"),
+		"PROVASET-TEST-0012": detectionBytes(t, "PROVASET-TEST-0012", func(doc map[string]any) {
 			doc["validation"].(map[string]any)["tier"] = "draft"
 		}),
-		"VSCAN-TEST-0013": detectionBytes(t, "VSCAN-TEST-0013", func(doc map[string]any) { doc["tests"] = []any{} }),
+		"PROVASET-TEST-0013": detectionBytes(t, "PROVASET-TEST-0013", func(doc map[string]any) { doc["tests"] = []any{} }),
 	}
 	f.publish(1, dets, func(idx *model.Index) {
 		for i := range idx.Entries {
-			if idx.Entries[i].ID == "VSCAN-TEST-0008" {
+			if idx.Entries[i].ID == "PROVASET-TEST-0008" {
 				idx.Entries[i].Tier = model.TierT3
 			}
 		}
-		idx.Revoked = []string{"VSCAN-TEST-0009", "CVE-2020-0000"}
+		idx.Revoked = []string{"PROVASET-TEST-0009", "CVE-2020-0000"}
 	})
-	if err := os.Remove(filepath.Join(f.source, detectionsDirName, "VSCAN-TEST-0006.json")); err != nil {
+	if err := os.Remove(filepath.Join(f.source, detectionsDirName, "PROVASET-TEST-0006.json")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -852,24 +852,24 @@ func TestNegativePartialFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a failing detection aborted the pull: %v", err)
 	}
-	if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0001", "VSCAN-TEST-0002"}) {
+	if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0001", "PROVASET-TEST-0002"}) {
 		t.Errorf("loaded %v, want the two good detections", got)
 	}
-	if !bytes.Equal(set.Raw["VSCAN-TEST-0001"], good1) || !bytes.Equal(set.Raw["VSCAN-TEST-0002"], good2) || len(set.Raw) != 2 {
+	if !bytes.Equal(set.Raw["PROVASET-TEST-0001"], good1) || !bytes.Equal(set.Raw["PROVASET-TEST-0002"], good2) || len(set.Raw) != 2 {
 		t.Error("Set.Raw does not hold exactly the bytes of the loaded detections")
 	}
 	wantReasons := map[string]string{
-		"VSCAN-TEST-0003": "lint: cel_compile at /exposure/expr: synthetic lint failure",
-		"VSCAN-TEST-0004": "self-test: 1 of 2 embedded tests failed",
-		"VSCAN-TEST-0005": "schema:",
-		"VSCAN-TEST-0006": "fetch failed: the file was not found",
-		"VSCAN-TEST-0007": "id mismatch",
-		"VSCAN-TEST-0008": "tier mismatch",
-		"VSCAN-TEST-0009": "revoked",
-		"VSCAN-TEST-0010": "lint: the validator panicked",
-		"VSCAN-TEST-0011": "schema:",
-		"VSCAN-TEST-0012": "tier mismatch",
-		"VSCAN-TEST-0013": "schema:",
+		"PROVASET-TEST-0003": "lint: cel_compile at /exposure/expr: synthetic lint failure",
+		"PROVASET-TEST-0004": "self-test: 1 of 2 embedded tests failed",
+		"PROVASET-TEST-0005": "schema:",
+		"PROVASET-TEST-0006": "fetch failed: the file was not found",
+		"PROVASET-TEST-0007": "id mismatch",
+		"PROVASET-TEST-0008": "tier mismatch",
+		"PROVASET-TEST-0009": "revoked",
+		"PROVASET-TEST-0010": "lint: the validator panicked",
+		"PROVASET-TEST-0011": "schema:",
+		"PROVASET-TEST-0012": "tier mismatch",
+		"PROVASET-TEST-0013": "schema:",
 	}
 	if len(set.Skipped) != len(wantReasons) {
 		t.Errorf("%d skipped, want %d: %+v", len(set.Skipped), len(wantReasons), set.Skipped)
@@ -909,7 +909,7 @@ func TestNegativePartialFailure(t *testing.T) {
 
 	// Without a self-tester only the lint decides, so 0004 loads.
 	f2 := newFixture(t)
-	f2.publish(1, map[string][]byte{"VSCAN-TEST-0004": dets["VSCAN-TEST-0004"]})
+	f2.publish(1, map[string][]byte{"PROVASET-TEST-0004": dets["PROVASET-TEST-0004"]})
 	if set := f2.mustPull(func(o *PullOptions) { o.SelfTest = nil }); len(set.Detections) != 1 {
 		t.Errorf("without a self-tester: %d loaded, skipped %+v", len(set.Detections), set.Skipped)
 	}
@@ -919,7 +919,7 @@ func TestNegativeActivationFailureFallsBackToLastKnownGood(t *testing.T) {
 	damage := func(setDir string) {
 		// Simulates a disk that did not keep what was written: one stored
 		// detection changes after it was synced and before it is read back.
-		path := filepath.Join(setDir, detectionsDirName, "VSCAN-TEST-0002.json")
+		path := filepath.Join(setDir, detectionsDirName, "PROVASET-TEST-0002.json")
 		data, err := os.ReadFile(path)
 		if err != nil {
 			panic(err)
@@ -934,7 +934,7 @@ func TestNegativeActivationFailureFallsBackToLastKnownGood(t *testing.T) {
 	t.Run("the previous set stays active and is returned as last known good", func(t *testing.T) {
 		f := withGoodV1(t)
 		four := threeDetections(t)
-		four["VSCAN-TEST-0004"] = detectionBytes(t, "VSCAN-TEST-0004", nil)
+		four["PROVASET-TEST-0004"] = detectionBytes(t, "PROVASET-TEST-0004", nil)
 		f.publish(2, four)
 		before := f.snapshot()
 

@@ -6,8 +6,8 @@
 
 | Part | Language | Where it runs | What it does |
 | --- | --- | --- | --- |
-| `vscan` | Go | At the site being scanned, as a container or a plain binary | Pulls signed content, collects facts from targets, evaluates detections, writes reports |
-| `vforge` | Python | Centrally, on a workstation or in CI | Finds CVEs, gathers evidence, builds version rows from feeds, drafts conditions with a model, validates, proposes pull requests. A separate step builds and signs the index |
+| `provaset` | Go | At the site being scanned, as a container or a plain binary | Pulls signed content, collects facts from targets, evaluates detections, writes reports |
+| `provaforge` | Python | Centrally, on a workstation or in CI | Finds CVEs, gathers evidence, builds version rows from feeds, drafts conditions with a model, validates, proposes pull requests. A separate step builds and signs the index |
 | `content/` | JSON | In a git repository, read by scanners over HTTPS or from a directory | One file per detection, a signed index, public keys |
 | `lab/` | Docker | On a developer machine or in CI | Targets in vulnerable, fixed, backported and feature-off states, and an end-to-end harness |
 
@@ -26,7 +26,7 @@ Design rules that shape everything else:
 ```
                     CENTRAL                                   SITE
  +---------------------------------------+      +--------------------------------+
- | vforge                                |      | vscan                          |
+ | provaforge                                |      | provaset                          |
  |                                       |      |                                |
  |  discover   CVE List delta, KEV, ids  |      |  content   fetch, verify,      |
  |     |                                 |      |     |      lint, self-test,    |
@@ -51,7 +51,7 @@ Design rules that shape everything else:
 
 Content moves one way: from the pipeline, through review, to the scanner. Nothing about a target moves back. The scanner sends no telemetry.
 
-### 2.1 From CVE to pull request (vforge)
+### 2.1 From CVE to pull request (provaforge)
 
 Each stage is a subcommand and a pure function over files in a work directory, so a stage can be re-run and tested alone.
 
@@ -59,7 +59,7 @@ Each stage is a subcommand and a pure function over files in a work directory, s
 2. `research` builds an evidence bundle per CVE: the CVE record, distribution tracker entries, vendor data and the text of referenced advisories from an allowlist of hosts. Each item is stored with its URL, fetch time and sha256. Text is data. It is never executed and links in it are never followed.
 3. `rows` turns structured feeds into applicability rows: Debian security tracker, Red Hat Security Data API, Alpine secdb, and OSV for Ubuntu. Each row carries its source and a licence note. No model is involved.
 4. `extract` asks Claude to draft `exposure`, `mitigations`, `requires` and test scenarios as structured output limited to the fact catalogue. The call has no tools. It runs twice, and disagreement between the runs is recorded and blocks automatic assembly. Every evidence quote must appear verbatim in the evidence bundle.
-5. `assemble` writes the detection with tier `T3`, or `T2` when there is no exposure logic, fills `provenance`, then runs schema validation, `vscan lint` and `vscan test`.
+5. `assemble` writes the detection with tier `T3`, or `T2` when there is no exposure logic, fills `provenance`, then runs schema validation, `provaset lint` and `provaset test`.
 6. `publish` writes `content/detections/<id>.json` on a new branch, commits, pushes and opens a pull request. It never writes to the default branch and never signs.
 7. `release` rebuilds `index.json`, increments `content_version`, sets the expiry, refuses `draft` items and detections that no person has reviewed, and signs with an Ed25519 key. In CI it runs on the default branch, after a person has reviewed and merged, and the signature is made in a job of its own that holds the key and little else.
 
@@ -80,9 +80,9 @@ The scanner reads a base from an `https://` URL, a `file://` URL or a directory.
 
 The state directory holds the active set, the previous set (last known good) and the last accepted `content_version`. A failed pull changes nothing in it.
 
-Trust comes from the trust directory on the scanner, which the operator fills once with the release public key. `keys/` inside a content base lets `vscan scan --content <dir>` check that a directory is consistent. It is not a trust decision, because those keys arrive with the content they would vouch for.
+Trust comes from the trust directory on the scanner, which the operator fills once with the release public key. `keys/` inside a content base lets `provaset scan --content <dir>` check that a directory is consistent. It is not a trust decision, because those keys arrive with the content they would vouch for.
 
-### 2.3 From target to finding (vscan)
+### 2.3 From target to finding (provaset)
 
 1. **Plan.** `os` and `pkg` are always collected, and they come first. Then the scanner asks for the products that version rows still need, and last for the `requires` of the detections whose rows say "affected". Facts that no verdict depends on are not read.
 2. **Collect.** One transport per target kind (`local:`, `rootfs:`, `ssh://`, `docker:`). Collectors run fixed commands as an argv, or read files, and produce one typed facts document. A fact that could not be collected goes into `unknown` with a reason. A truncated or partly readable source is unknown, never empty.
@@ -117,7 +117,7 @@ Exit codes: 0 no `exposed` or `potential` finding, 1 at least one, also when ano
 
 | Package | Responsibility | May import |
 | --- | --- | --- |
-| `cmd/vscan` | Command line | `internal/scan` and what it needs |
+| `cmd/provaset` | Command line | `internal/scan` and what it needs |
 | `internal/model` | Shared types, enums, the fact catalogue rules | Standard library |
 | `schema` | The four JSON Schemas, embedded, and `Validate` | `jsonschema` |
 | `internal/vercmp` | Version comparison: `deb`, `rpm`, `apk`, `generic` | `model` |
@@ -146,11 +146,11 @@ Packages other than `scan` do not import each other. Where one needs another's b
 
 ## 6. What the container holds
 
-The image is built from an empty base. It contains the static `vscan` binary, a CA bundle, `/etc/passwd` and `/etc/group` with one unprivileged account (uid 65532), and empty directories.
+The image is built from an empty base. It contains the static `provaset` binary, a CA bundle, `/etc/passwd` and `/etc/group` with one unprivileged account (uid 65532), and empty directories.
 
 | Path | Purpose | Mount |
 | --- | --- | --- |
-| `/config/vscan.yaml` | Configuration for `vscan run` | Read-only |
+| `/config/provaset.yaml` | Configuration for `provaset run` | Read-only |
 | `/trust` | Trusted public keys | Read-only |
 | `/data/state` | Content state | Volume |
 | `/data/reports` | Reports | Volume |

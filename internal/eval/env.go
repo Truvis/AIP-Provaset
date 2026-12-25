@@ -20,8 +20,8 @@ import (
 	"github.com/google/cel-go/interpreter"
 	"github.com/google/cel-go/interpreter/functions"
 
-	"vscan/internal/model"
-	"vscan/internal/vercmp"
+	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 // Limits of the expression language. They are part of the content contract:
@@ -68,9 +68,9 @@ const (
 	fnNginxHas  = "@nginx_has"
 	fnVercmp    = "vercmp"
 
-	overloadListening = "vscan_listening"
-	overloadNginxHas  = "vscan_nginx_has"
-	overloadVercmp    = "vscan_vercmp"
+	overloadListening = "provaset_listening"
+	overloadNginxHas  = "provaset_nginx_has"
+	overloadVercmp    = "provaset_vercmp"
 )
 
 // The struct types of the fact catalogue (SPEC section 4). Values of these
@@ -78,15 +78,15 @@ const (
 // the checker reject an unknown field and a comparison between a field and a
 // value of another type, both of which a map of dyn would let through.
 const (
-	typeOS        = "vscan.OS"
-	typePackage   = "vscan.Package"
-	typeUnit      = "vscan.Unit"
-	typeListener  = "vscan.Listener"
-	typeDirective = "vscan.Directive"
-	typeNginx     = "vscan.Nginx"
-	typeFile      = "vscan.File"
-	typeProcess   = "vscan.Process"
-	typeProduct   = "vscan.Product"
+	typeOS        = "provaset.OS"
+	typePackage   = "provaset.Package"
+	typeUnit      = "provaset.Unit"
+	typeListener  = "provaset.Listener"
+	typeDirective = "provaset.Directive"
+	typeNginx     = "provaset.Nginx"
+	typeFile      = "provaset.File"
+	typeProcess   = "provaset.Process"
+	typeProduct   = "provaset.Product"
 )
 
 type fieldDef struct {

@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // osReleasePaths are read in this order, as os-release(5) specifies.

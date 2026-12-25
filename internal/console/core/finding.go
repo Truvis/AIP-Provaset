@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // FindingState is the state of a finding (CONSOLE.md section 8).

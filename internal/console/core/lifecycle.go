@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // This file is the finding life cycle of CONSOLE.md section 8. It is data in,

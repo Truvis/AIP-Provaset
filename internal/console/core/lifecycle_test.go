@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/internal/vercmp"
+	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 var (

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 const credentialColumns = `c.id, c.name, c.kind, c.public_key, c.fingerprint, c.generated, c.passphrase_sealed IS NOT NULL,

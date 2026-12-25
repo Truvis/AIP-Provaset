@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/collect"
-	"vscan/internal/content"
-	"vscan/internal/eval"
-	"vscan/internal/model"
-	"vscan/internal/probe"
-	"vscan/internal/report"
-	"vscan/internal/scan"
-	"vscan/internal/vercmp"
-	"vscan/schema"
+	"provaset/internal/collect"
+	"provaset/internal/content"
+	"provaset/internal/eval"
+	"provaset/internal/model"
+	"provaset/internal/probe"
+	"provaset/internal/report"
+	"provaset/internal/scan"
+	"provaset/internal/vercmp"
+	"provaset/schema"
 )
 
 // Each assignment pins one signature from docs/API.md. A mismatch is a

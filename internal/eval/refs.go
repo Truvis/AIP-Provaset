@@ -11,7 +11,7 @@ import (
 	"github.com/google/cel-go/common/overloads"
 	"github.com/google/cel-go/common/types"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // factRef is one read of a fact in an expression, found by walking the

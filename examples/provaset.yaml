@@ -1,0 +1,93 @@
+# Configuration for "provaset run --config <file>".
+#
+# The scanner loops: it pulls signed content on an interval, scans every
+# target on a schedule and writes one report per scan round.
+#
+# Durations use Go syntax: 90s, 10m, 6h, 720h. The largest unit is the hour.
+# Paths are paths inside the container (or on the machine, when the plain
+# binary is used). Unknown keys are an error, so a typing mistake cannot
+# silently switch a setting off.
+#
+# No secret belongs in this file. A key is named by its file path. The
+# content token comes from the PROVASET_CONTENT_TOKEN environment variable.
+
+version: 1
+
+content:
+  # Where the signed content lives: an https:// base URL, a directory path or
+  # a file:// URL. The scanner fetches <source>/index.json,
+  # <source>/index.json.sig and <source>/detections/<id>.json.
+  # Replace OWNER and REPO. For GitHub this is the raw URL of the content
+  # directory on the default branch.
+  source: https://raw.githubusercontent.com/OWNER/REPO/main/content
+
+  # Directory of trusted public keys (one JSON file per key). The index
+  # signature must verify against one of them before the index is parsed.
+  # Provision this directory yourself. Do not fill it from the content source.
+  trust_dir: /trust
+
+  # Where the active content set, the last known good set and the last
+  # accepted content version are kept. It must survive restarts, or the
+  # rollback check starts from zero.
+  state_dir: /data/state
+
+  # Time between content pulls, and a random extra wait of 0 to pull_jitter
+  # added to each interval so that a fleet does not pull at the same moment.
+  pull_interval: 1h
+  pull_jitter: 10m
+
+  # Content past its expires_at is stale: it is still used, every report says
+  # so and strict mode is forced. With max_content_age set, stale content
+  # whose generated_at is older than this is refused and no scan runs until
+  # newer content arrives. 0 means stale content is always used and flagged.
+  max_content_age: 720h
+
+scan:
+  # The schedule: time between scan rounds, a random extra wait of 0 to
+  # jitter, and whether to scan once right after the first successful pull.
+  interval: 6h
+  jitter: 5m
+  on_start: true
+
+  # strict: report every affected finding at vendor severity. No finding is
+  # lowered, whatever the content says. Stale content forces this on.
+  strict: false
+
+ssh:
+  # Used by every ssh:// target. The private key is read from a file and the
+  # host key is checked against known_hosts. A host that is not listed there
+  # is not scanned. There is no setting here that turns the check off.
+  key_file: /secrets/ssh/id_ed25519
+  known_hosts_file: /secrets/ssh/known_hosts
+
+report:
+  # One file per scan round, named by its UTC start time, for example
+  # report-20261224T010000Z.json. The scanner does not delete old reports.
+  dir: /data/reports
+  # json (validates against schema/report.schema.json) or table.
+  format: json
+
+targets:
+  # One entry per target. Quote "local:" so YAML reads it as a string.
+
+  # The machine or container the scanner itself runs in. Useful with the
+  # plain binary on a host. Inside the scanner image there is nothing to find.
+  - "local:"
+
+  # A filesystem mounted read-only, for example the Docker host's root at
+  # /host or an unpacked image. Offline facts only: packages, files and
+  # configuration. Runtime facts (listeners, running processes, active
+  # units, sysctl) are reported as unknown, never as absent.
+  - rootfs:/host
+
+  # A live Linux host over SSH. Read-only collection with an unprivileged
+  # account. The port defaults to 22.
+  - ssh://provaset@host1.example.internal:22
+
+  # A web endpoint. Probes only: a non-destructive HTTP fingerprint that can
+  # add a "potential" finding and can never clear one.
+  - https://www.example.internal
+
+  # A local container, by name. Lab use only: it needs the docker CLI, which
+  # the scanner image does not contain.
+  # - docker:lab-debian12-vuln

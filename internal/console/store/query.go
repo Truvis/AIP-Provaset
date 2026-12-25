@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // scanner is a row to read from.

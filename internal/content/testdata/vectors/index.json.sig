@@ -1,5 +1,5 @@
 {
   "key_id": "rfc8032-test-1",
   "algorithm": "ed25519",
-  "signature": "++bAiH7ot2ZSs8CeJGXTXybHdAd8uNg0DYZ01Py/mGZICn+5zUbz6XUUhUgqH496CiUXDdhrs7Qy4vUdJzbOCw=="
+  "signature": "3NOM2+tM3g/zmFH21XziBbG+zRjC/fhuKmgiRief8Met4p5NuI5NPJUwQbualrudHO0S9R5Wl7Cc6hah6sUrAA=="
 }

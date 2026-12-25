@@ -18,13 +18,13 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // PassphraseEnv names the environment variable that holds the passphrase of
 // an encrypted SSH private key file. Secrets are never taken from the
 // command line.
-const PassphraseEnv = "VSCAN_SSH_KEY_PASSPHRASE"
+const PassphraseEnv = "PROVASET_SSH_KEY_PASSPHRASE"
 
 // Host key errors. All of them stop the connection before any command is
 // sent.
@@ -270,7 +270,7 @@ func sshClientConfig(t sshTarget, opts OpenOptions) (*ssh.ClientConfig, io.Close
 		HostKeyCallback:   callback,
 		HostKeyAlgorithms: algos,
 		Timeout:           timeout,
-		ClientVersion:     "SSH-2.0-vscan",
+		ClientVersion:     "SSH-2.0-provaset",
 	}, closer, nil
 }
 

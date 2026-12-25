@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/internal/spectest"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/internal/spectest"
+	"provaset/schema"
 )
 
 // roundTrip decodes data strictly into v, encodes it again and checks that

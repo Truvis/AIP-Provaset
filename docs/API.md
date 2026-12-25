@@ -1,4 +1,4 @@
-# vscan internal API (v0.1)
+# provaset internal API (v0.1)
 
 This file lists the exported Go API each package provides, the shared types, and the decisions the foundation made where `docs/SPEC.md` left a gap. `SPEC.md` stays the contract for formats and behaviour. This file is the contract between packages.
 
@@ -6,7 +6,7 @@ This file lists the exported Go API each package provides, the shared types, and
 
 ## 1. Rules
 
-- Go module path `vscan`, Go 1.27. All third-party modules are already in `go.mod` (see `docs/THIRD_PARTY.md`). You should not need `go get`.
+- Go module path `provaset`, Go 1.27. All third-party modules are already in `go.mod` (see `docs/THIRD_PARTY.md`). You should not need `go get`.
 - Exported signatures use only `model` types and standard library types.
 - Packages do not import each other. The exceptions: everything may import `internal/model` and `schema`, `internal/eval` imports `internal/vercmp`, and `internal/scan` imports everything. Tests may import anything.
 - Run `go build ./... && go vet ./... && go test ./...` before you hand over.
@@ -26,7 +26,7 @@ Every package below is written and tested on its own. Status of the whole, on 25
 | `internal/probe` | HTTP fingerprints and their safe-check |
 | `internal/report` | JSON and table output, exit code of a report |
 | `internal/scan` | Orchestration of a scan (section 11) |
-| `cmd/vscan` | Command line, the `run` loop and its configuration |
+| `cmd/provaset` | Command line, the `run` loop and its configuration |
 | `internal/spectest` | Test helper: SPEC examples and shared fixtures |
 | `internal/apicheck` | Compile-time checks of this file |
 | `internal/deps` | Pins modules and smoke-tests them |
@@ -35,7 +35,7 @@ Every package below is written and tested on its own. Status of the whole, on 25
 ## 3. `schema`
 
 ```go
-const BaseURL = "https://vscan.example/schema/"
+const BaseURL = "https://provaset.example/schema/"
 const DetectionID, IndexID, FactsID, ReportID                  // schema $ids
 const SignatureRef, PublicKeyRef, PrivateKeyRef                // IndexID + "#/$defs/..."
 const FactRequestRef, ProbeRef, FindingRef
@@ -56,7 +56,7 @@ import json, pathlib
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-BASE = "https://vscan.example/schema/"
+BASE = "https://provaset.example/schema/"
 schemas = [json.loads(p.read_text()) for p in pathlib.Path("schema").glob("*.schema.json")]
 registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas)
 validator = Draft202012Validator({"$ref": BASE + "detection.schema.json"}, registry=registry)
@@ -76,7 +76,7 @@ What the schemas enforce beyond field types:
 
 What they leave to the lint (`eval.Lint`): CEL type-check and cost, variables without a matching `requires`, mandatory test coverage, the embedded tests, unique row and mitigation ids. The lint still reports `may_lower` and missing evidence under their own codes even though the schema rejects them first.
 
-Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/invalid/*.json` and `schema/testdata/cases.json`. The detections in them are synthetic (`VSCAN-TEST-*`, example.com) and describe no real vulnerability.
+Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/invalid/*.json` and `schema/testdata/cases.json`. The detections in them are synthetic (`PROVASET-TEST-*`, example.com) and describe no real vulnerability.
 
 ## 4. `internal/model`
 
@@ -409,7 +409,7 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 - `ReadFile` over the cap fails with `ErrTooLarge` and returns no partial data.
 - Missing files are reported with `fs.ErrNotExist`, missing permission with `fs.ErrPermission`.
 - `Collect` validates every request before touching the target and fails on the first invalid one. It always collects `os` and `pkg`. Anything it cannot collect goes into `Facts.Unknown` and collection goes on.
-- A binary rpm database is read by a second process of the same binary (`argv[0]` is `vscan-rpmdb-reader`, handled in an `init` function), one at a time, with a memory limit of 1 GB and 60 seconds. A crash there makes `pkg` unknown for one target.
+- A binary rpm database is read by a second process of the same binary (`argv[0]` is `provaset-rpmdb-reader`, handled in an `init` function), one at a time, with a memory limit of 1 GB and 60 seconds. A crash there makes `pkg` unknown for one target.
 - `Extend` adds facts to a document that `Collect` made from the same target. All `kv` requests belong in one call, because two formats for one path are only seen as a conflict inside a call.
 - Offline, a product is absent when no known binary of it exists and unknown when one does (SPEC section 4).
 - `http://` and `https://` targets are probe-only. `Open` rejects them with `ErrUnsupportedTarget`. The scan layer routes them to `probe.Run`.
@@ -454,7 +454,7 @@ func LoadTrust(dir string) ([]model.PublicKey, error)
 func SignIndex(indexBytes []byte, key model.PrivateKey) (model.Signature, error)
 func VerifyIndex(indexBytes, sigBytes []byte, trusted []model.PublicKey) (keyID string, err error)
 
-const TokenEnv = "VSCAN_CONTENT_TOKEN"
+const TokenEnv = "PROVASET_CONTENT_TOKEN"
 const IndexFile, SignatureFile = "index.json", "index.json.sig"
 var ErrVerification                    // matches every error below with errors.Is
 var ErrMissingSignature, ErrUnknownKey, ErrBadSignature, ErrInvalidIndex, ErrRollback,
@@ -468,7 +468,7 @@ var ErrActivation                      // the set verified and could not be stor
 - `errors.Is(err, content.ErrVerification)` maps to exit code `model.ExitContent`.
 - `LoadActive` and `LoadDir` take no validator, as specified. They check hashes and decode strictly. Call `set.Revalidate(validator)` to lint what they loaded.
 - `state.json` holds the last accepted version and the digest of its index (`last_accepted_index`). A state directory from before that field takes the digest from its active set.
-- The token from `VSCAN_CONTENT_TOKEN` is sent only to the source host and is never written to state, reports or logs.
+- The token from `PROVASET_CONTENT_TOKEN` is sent only to the source host and is never written to state, reports or logs.
 
 ## 9. `internal/probe`
 
@@ -477,7 +477,7 @@ type Options struct {
     Compare    model.CompareFunc   // pass vercmp.Compare
     HTTPClient *http.Client
     Timeout    time.Duration       // 0 means 10 s
-    UserAgent  string              // "" means "vscan/<engine version>"
+    UserAgent  string              // "" means "provaset/<engine version>"
     InsecureTLS bool               // lab option, noted on every finding it produced
     Warn        io.Writer          // one line per Run while InsecureTLS is in effect. scan warns once itself
 }
@@ -506,7 +506,7 @@ func ExitCode(r *model.Report) int                    // ExitFindings, else Exit
 - The table names every failed target twice: in its own block and in a `not scanned:` line at the end. It marks findings of unreviewed detections with `NO` in the REVIEWED column.
 - The golden files under `testdata` are the reviewed look of the table. `go test ./internal/report -run TestWriteTableGolden -update` rewrites them.
 
-## 11. `internal/scan` and `cmd/vscan`
+## 11. `internal/scan` and `cmd/provaset`
 
 ```go
 type Options struct {
@@ -531,8 +531,8 @@ How the parts are wired:
 
 ```go
 set, err := content.Pull(ctx, content.PullOptions{Source: src, TrustDir: trust, StateDir: state,
-    Validate: scan.Validate, SelfTest: eval.RunTests})          // vscan content pull, vscan run
-set, err := content.LoadActive(state)                           // vscan scan --state
+    Validate: scan.Validate, SelfTest: eval.RunTests})          // provaset content pull, provaset run
+set, err := content.LoadActive(state)                           // provaset scan --state
 err = set.Revalidate(scan.Validate)                             // loading does not lint
 rep, err := scan.Run(ctx, set, targets, scan.Options{Strict: flagStrict, Warn: os.Stderr})
 report.WriteJSON(w, rep)
@@ -549,7 +549,7 @@ Inside `Run`, for each target that is not http or https:
 For an http or https target it calls `probe.Run` for every detection that has probes. It stops after the first detection when the target never answered, and after two in a row that got no answer later on.
 
 - `Run` returns an error only when there is nothing to report: no set, no target, a target of an unknown form, a cancelled context. A target that fails is a `TargetReport` with `Error` set. A panic in a transport, a detection or a probe is contained in the same way.
-- `cmd/vscan` holds one file per group of commands. `app` carries the output streams and the clock, so tests run command lines in the test process. `service` is the `run` loop with its clock, wait, jitter, pull and scan as fields, so tests drive it without waiting.
+- `cmd/provaset` holds one file per group of commands. `app` carries the output streams and the clock, so tests run command lines in the test process. `service` is the `run` loop with its clock, wait, jitter, pull and scan as fields, so tests drive it without waiting.
 
 ## 12. Decisions made where the SPEC was silent
 
@@ -572,16 +572,16 @@ Each of these is also listed in the foundation's hand-over as a spec issue. They
 15. **A missing `kv` file is a known empty map.** A file that exists and cannot be read is unknown.
 16. **Test expectations may also assert** `basis`, `priority` and `missing_facts`. Only `verdict` is mandatory. `potential` cannot be expected by an embedded test.
 17. **`exposure` may be absent or null.** `requires` is required and may be empty.
-18. **Private key file format:** `{"key_id", "algorithm": "ed25519", "private_key": "<base64 of the 32 byte seed>"}`. `VFORGE_SIGNING_KEY` holds that same JSON. `make dev-keys` writes one under `.dev-keys/`.
+18. **Private key file format:** `{"key_id", "algorithm": "ed25519", "private_key": "<base64 of the 32 byte seed>"}`. `PROVAFORGE_SIGNING_KEY` holds that same JSON. `make dev-keys` writes one under `.dev-keys/`.
 19. **Probe `match.version_group` is optional** and `affected` requires it. Without `affected`, any match is a finding.
 20. **`provenance.authored_by`** is `human`, `pipeline` or `ai-assisted`. Reference kinds are `advisory`, `cve`, `tracker`, `vendor`, `patch`, `article`, `other`.
 21. **Exit code 1 means exposed or potential findings exist**, also when a target failed. Without such a finding a failed target gives 2. `affected_exposure_unknown` and `version_unknown` alone exit 0. They are always listed in the report.
-22. **Schema `$id`s use `https://vscan.example/schema/`.** The host is reserved and is never fetched.
+22. **Schema `$id`s use `https://provaset.example/schema/`.** The host is reserved and is never fetched.
 23. **The SPEC examples contain two placeholders that cannot match a pattern:** `<hex>` for a digest and `"url": "..."` in the mitigation evidence. The tests replace them and nothing else.
 24. **A target about which nothing could be learned is a failed target.** No distribution, no package list and no product means an empty mount point or a broken connection, and exit code 0 would call that clean. The same goes for an http target when the content has no probe.
 25. **Facts are collected in stages** (section 11). A detection that is not affected by version causes no reads beyond `os`, `pkg` and the products its rows need. A test compares the findings with those of a full collection.
-26. **`vscan scan --allow-unsigned`** makes `LoadDir(dir, true)` reachable for development. `vscan run` has no such setting.
-27. **`vscan lint` and `vscan test` exit 1** for a detection that fails and 2 for a file that cannot be read. A file whose name is not `<id>.json` gets a lint warning.
+26. **`provaset scan --allow-unsigned`** makes `LoadDir(dir, true)` reachable for development. `provaset run` has no such setting.
+27. **`provaset lint` and `provaset test` exit 1** for a detection that fails and 2 for a file that cannot be read. A file whose name is not `<id>.json` gets a lint warning.
 28. **The time between two pulls or rounds counts from the end of the first.** A round that takes longer than its interval therefore never leads to rounds without a pause.
 
 ## 13. Test helpers

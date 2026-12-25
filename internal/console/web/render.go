@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/brand"
-	"vscan/internal/console/core"
+	"provaset/internal/brand"
+	"provaset/internal/console/core"
 )
 
 // The templates. base.html is the frame of every page and calls the template

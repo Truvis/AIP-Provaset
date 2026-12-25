@@ -9,7 +9,7 @@ Docker containers in known states, and a harness that scans them and compares ev
 | `expected.yaml` | The verdict of every detection on every fixture, live and offline, with one line of reasoning each |
 | `observations/` | Raw command output and configuration files from each fixture, recorded without the scanner. Parsers and expectations are written against these |
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
-| `selftest.py`, `selftest/fake-vscan` | A test of the harness with a stand-in that prints canned reports |
+| `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
 | `test_e2e.py` | Unit tests of the harness logic and consistency checks of the files above. No Docker needed |
 | `demo.sh`, `demo_tools.py` | `make demo`: the signed content loop and the pipeline loop from start to end, with every refusal. `docs/DEMO.md` shows a run |
 
@@ -42,7 +42,7 @@ No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not b
 
 | Mode | How the scanner runs | Target |
 | --- | --- | --- |
-| `docker` | `bin/vscan` on the host | `docker:<container>`, live facts |
+| `docker` | `bin/provaset` on the host | `docker:<container>`, live facts |
 | `rootfs` | The scanner image, no network, read-only | `rootfs:/target`, the exported file system mounted read-only |
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
@@ -54,7 +54,7 @@ For each scan the harness checks:
 - the verdict of every detection, or for `http` whether there is a `potential` finding. An `affected_exposure_unknown` finding has to name the facts it lacks;
 - the counts by verdict, which is how `not_affected` and `not_applicable` are told apart, because a report does not list them;
 - the exit code against the findings in the report;
-- `vscan facts`: operating system and package versions (not for `http`);
+- `provaset facts`: operating system and package versions (not for `http`);
 - for `http`, the web server's own access log: the scan sent at least one request, at most three for each detection with a probe, and only `GET`, `HEAD` or `OPTIONS`. Without this, a scan that never asked would pass for the fixed nginx.
 
 ## Run it
@@ -64,8 +64,8 @@ Behind a proxy that inspects TLS, `make docker` needs `DOCKER_BUILD_ARGS`: the r
 Needs Docker with BuildKit and a Python 3.11 or later with the pipeline installed (`pip install -e "./pipeline[dev]"`). `e2e.py` alone needs PyYAML only.
 
 ```
-make docker                 # the scanner image, vscan:dev
-make e2e                    # builds bin/vscan, signs dist/content, runs the harness
+make docker                 # the scanner image, provaset:dev
+make e2e                    # builds bin/provaset, signs dist/content, runs the harness
 make demo                   # the two loops
 
 lab/e2e.py --dry-run        # everything that needs no scanner
@@ -82,7 +82,7 @@ Useful options:
 
 - `--jobs N`: fixtures handled at the same time. The default is the number of CPUs, at most 4. Each phase (build, start, export, scan and so on) runs over the fixtures in parallel. The checks of one fixture run one after the other. The table, `results.json` and the log are always in the order of `fixtures.yaml`; only the measured times differ between runs.
 - `--keep`: leave containers, network and exports in place for a look around. `--purge` removes the containers and networks of every lab run on the machine later, also those of a run that was killed or of somebody else.
-- `--scan-arg ARG`: an extra argument for `vscan scan`.
+- `--scan-arg ARG`: an extra argument for `provaset scan`.
 - `--observe`: record `observations/` again after a fixture changed. Process ids and the ports of Docker's DNS change every time.
 
 `Ctrl-C` and `SIGTERM` stop the run within seconds and still clean up. Do not start two runs of `selftest.py`, or one next to `e2e.py`: it checks that no lab container is left on the machine.

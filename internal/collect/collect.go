@@ -23,7 +23,7 @@
 //     follows one out of it. After resolving a link, collectors check the
 //     resolved path against model.DeniedPath again.
 //
-// collect imports model and nothing else from vscan.
+// collect imports model and nothing else from provaset.
 package collect
 
 import (
@@ -35,7 +35,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Sentinel errors a Transport returns, wrapped. A file or directory that
@@ -127,7 +127,7 @@ type Transport interface {
 type OpenOptions struct {
 	// SSHKeyFile is the private key file for ssh:// targets. Empty means
 	// use the agent at SSH_AUTH_SOCK. The passphrase of an encrypted key is
-	// read from the environment variable VSCAN_SSH_KEY_PASSPHRASE.
+	// read from the environment variable PROVASET_SSH_KEY_PASSPHRASE.
 	SSHKeyFile string
 	// SSHKnownHostsFile is the known_hosts file the host key is checked
 	// against. Required for ssh:// unless SSHInsecureHostKey is set.

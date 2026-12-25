@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://vscan.example/schema/report.schema.json",
-  "title": "vscan report",
+  "$id": "https://provaset.example/schema/report.schema.json",
+  "title": "provaset report",
   "description": "Scan report (SPEC section 8). not_affected and not_applicable results are counted but not listed as findings by default.",
   "type": "object",
   "additionalProperties": false,

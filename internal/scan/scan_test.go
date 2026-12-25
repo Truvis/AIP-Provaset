@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/collect"
-	"vscan/internal/content"
-	"vscan/internal/eval"
-	"vscan/internal/model"
-	"vscan/internal/report"
-	"vscan/internal/spectest"
+	"provaset/internal/collect"
+	"provaset/internal/content"
+	"provaset/internal/eval"
+	"provaset/internal/model"
+	"provaset/internal/report"
+	"provaset/internal/spectest"
 )
 
 func debianHost(demo string, more map[string]string) *fakeHost {
@@ -63,9 +63,9 @@ func TestSampleContentLoads(t *testing.T) {
 // in another order than they were given in.
 func TestRunManyTargets(t *testing.T) {
 	set := contentSet(t,
-		detection(t, "VSCAN-TEST-0001"),
-		detection(t, "VSCAN-TEST-0002", withKV("/etc/demo.conf", "space"), unreviewed),
-		detection(t, "VSCAN-TEST-0003", forPackage("other")))
+		detection(t, "PROVASET-TEST-0001"),
+		detection(t, "PROVASET-TEST-0002", withKV("/etc/demo.conf", "space"), unreviewed),
+		detection(t, "PROVASET-TEST-0003", forPackage("other")))
 	slow := debianHost("1.0-1", map[string]string{"etc/demo.conf": "Mode open\n"})
 	slow.delay = 150 * time.Millisecond
 	l := &lab{hosts: map[string]*fakeHost{
@@ -93,9 +93,9 @@ func TestRunManyTargets(t *testing.T) {
 		t.Errorf("%d targets were open at the same time, want 2: the limit, and work in parallel up to it", l.max)
 	}
 	want := map[string]map[string]model.Verdict{
-		"ssh://scan@slow":   {"VSCAN-TEST-0001": "exposed", "VSCAN-TEST-0002": "exposed"},
+		"ssh://scan@slow":   {"PROVASET-TEST-0001": "exposed", "PROVASET-TEST-0002": "exposed"},
 		"ssh://scan@fixed":  {},
-		"ssh://scan@closed": {"VSCAN-TEST-0001": "exposed", "VSCAN-TEST-0002": "affected_not_exposed"},
+		"ssh://scan@closed": {"PROVASET-TEST-0001": "exposed", "PROVASET-TEST-0002": "affected_not_exposed"},
 	}
 	wantErr := map[string]string{
 		"ssh://scan@refused": "connection refused",
@@ -129,10 +129,10 @@ func TestRunManyTargets(t *testing.T) {
 	if code := report.ExitCode(rep); code != model.ExitFindings {
 		t.Errorf("exit code %d, want %d", code, model.ExitFindings)
 	}
-	if f := findingOf(rep.Targets[0], "VSCAN-TEST-0001"); f == nil || !f.Reviewed {
+	if f := findingOf(rep.Targets[0], "PROVASET-TEST-0001"); f == nil || !f.Reviewed {
 		t.Errorf("a finding of a reviewed detection is not marked as reviewed: %+v", f)
 	}
-	if f := findingOf(rep.Targets[0], "VSCAN-TEST-0002"); f == nil || f.Reviewed {
+	if f := findingOf(rep.Targets[0], "PROVASET-TEST-0002"); f == nil || f.Reviewed {
 		t.Errorf("a finding of an unreviewed detection is marked as reviewed: %+v", f)
 	}
 	for name, h := range l.hosts {
@@ -155,7 +155,7 @@ func TestRunManyTargets(t *testing.T) {
 // A detection that cannot be evaluated on a target is reported there and the
 // others go on.
 func TestRunDetectionFailure(t *testing.T) {
-	set := contentSet(t, detection(t, "VSCAN-TEST-0001"), detection(t, "VSCAN-TEST-0002"))
+	set := contentSet(t, detection(t, "PROVASET-TEST-0001"), detection(t, "PROVASET-TEST-0002"))
 	// Damage one detection after loading, the way no lint would let through.
 	broken := *set.Detections[0]
 	broken.Exposure = &model.Condition{Expr: "nosuch == 1"}
@@ -163,17 +163,17 @@ func TestRunDetectionFailure(t *testing.T) {
 	l := &lab{hosts: map[string]*fakeHost{"docker:a": debianHost("1.0-1", nil)}}
 	rep := run(t, set, l, []string{"docker:a"})
 	tr := rep.Targets[0]
-	if len(tr.DetectionsFailed) != 1 || tr.DetectionsFailed[0].ID != "VSCAN-TEST-0001" || tr.DetectionsFailed[0].Reason == "" {
+	if len(tr.DetectionsFailed) != 1 || tr.DetectionsFailed[0].ID != "PROVASET-TEST-0001" || tr.DetectionsFailed[0].Reason == "" {
 		t.Errorf("failed detections: %+v", tr.DetectionsFailed)
 	}
-	if tr.DetectionsEvaluated != 1 || findingOf(tr, "VSCAN-TEST-0002") == nil {
+	if tr.DetectionsEvaluated != 1 || findingOf(tr, "PROVASET-TEST-0002") == nil {
 		t.Errorf("the other detection was not evaluated: %+v", tr)
 	}
 }
 
 // Facts are read only when a verdict can depend on them.
 func TestRunCollectsOnlyWhatMatters(t *testing.T) {
-	set := contentSet(t, detection(t, "VSCAN-TEST-0002", withKV("/etc/demo.conf", "space")))
+	set := contentSet(t, detection(t, "PROVASET-TEST-0002", withKV("/etc/demo.conf", "space")))
 	conf := map[string]string{"etc/demo.conf": "mode open\n"}
 	affected, fixed := debianHost("1.0-1", conf), debianHost("2.0-1", conf)
 	absent := &fakeHost{files: map[string]string{"etc/os-release": debian12, statusFile: dpkg([3]string{"base-files", "12.4", ""}), "etc/demo.conf": "mode open\n"}}
@@ -336,11 +336,11 @@ func TestSpecExampleFitsTheParser(t *testing.T) {
 // right about it, so neither gets a value.
 func TestConflictingFormatsAreUnknown(t *testing.T) {
 	set := contentSet(t,
-		detection(t, "VSCAN-TEST-0001", withKV("/etc/demo.conf", "space")),
-		detection(t, "VSCAN-TEST-0002", withKV("/etc/demo.conf", "equals")))
+		detection(t, "PROVASET-TEST-0001", withKV("/etc/demo.conf", "space")),
+		detection(t, "PROVASET-TEST-0002", withKV("/etc/demo.conf", "equals")))
 	l := &lab{hosts: map[string]*fakeHost{"docker:a": debianHost("1.0-1", map[string]string{"etc/demo.conf": "mode open\n"})}}
 	tr := run(t, set, l, []string{"docker:a"}).Targets[0]
-	for _, id := range []string{"VSCAN-TEST-0001", "VSCAN-TEST-0002"} {
+	for _, id := range []string{"PROVASET-TEST-0001", "PROVASET-TEST-0002"} {
 		if f := findingOf(tr, id); f == nil || f.Verdict != model.VerdictAffectedExposureUnknown {
 			t.Errorf("%s: %+v, want affected_exposure_unknown", id, f)
 		}
@@ -353,7 +353,7 @@ func TestContentStateInReport(t *testing.T) {
 	clock := func(o *Options) { o.Now = func() time.Time { return now } }
 
 	// An unsigned directory: no version, no age, not verified.
-	set := contentSet(t, detection(t, "VSCAN-TEST-0001"))
+	set := contentSet(t, detection(t, "PROVASET-TEST-0001"))
 	rep := run(t, set, l, []string{"docker:a"}, clock)
 	if c := rep.Content; c.Verified || c.ContentVersion != 0 || c.AgeSeconds != nil || c.Stale || rep.Strict {
 		t.Errorf("unsigned content: %+v, strict %v", c, rep.Strict)
@@ -362,7 +362,7 @@ func TestContentStateInReport(t *testing.T) {
 	// A signed set that was fresh when it was loaded and expired since.
 	set.Index = &model.Index{ContentVersion: 7, GeneratedAt: now.Add(-48 * time.Hour), ExpiresAt: now.Add(-time.Hour)}
 	set.Verified, set.KeyID, set.Stale = true, "test-1", false
-	set.Skipped = []model.SkippedDetection{{ID: "VSCAN-TEST-0009", Reason: "sha256 mismatch"}}
+	set.Skipped = []model.SkippedDetection{{ID: "PROVASET-TEST-0009", Reason: "sha256 mismatch"}}
 	rep = run(t, set, l, []string{"docker:a"}, clock)
 	c := rep.Content
 	if !c.Stale || !rep.Strict || !c.Verified || c.ContentVersion != 7 || c.DetectionsLoaded != 1 || len(c.DetectionsSkipped) != 1 {
@@ -385,7 +385,7 @@ func TestContentStateInReport(t *testing.T) {
 }
 
 func TestRunStops(t *testing.T) {
-	set := contentSet(t, detection(t, "VSCAN-TEST-0001"))
+	set := contentSet(t, detection(t, "PROVASET-TEST-0001"))
 	hang := make(chan struct{})
 	defer close(hang)
 	l := &lab{t: t, hosts: map[string]*fakeHost{"docker:hangs": {hang: hang}, "docker:a": debianHost("1.0-1", nil)}}
@@ -419,7 +419,7 @@ func TestStuckTransportDoesNotHoldTheScan(t *testing.T) {
 	old := stopGrace
 	stopGrace = 200 * time.Millisecond
 	defer func() { stopGrace = old }()
-	set := contentSet(t, detection(t, "VSCAN-TEST-0001"))
+	set := contentSet(t, detection(t, "PROVASET-TEST-0001"))
 	stuck := func(deaf bool) *fakeHost {
 		h := debianHost("1.0-1", nil)
 		h.stuck, h.deaf, h.released = true, deaf, make(chan struct{})
@@ -448,7 +448,7 @@ func TestStuckTransportDoesNotHoldTheScan(t *testing.T) {
 }
 
 func TestRunRejectsBadInput(t *testing.T) {
-	set := contentSet(t, detection(t, "VSCAN-TEST-0001"))
+	set := contentSet(t, detection(t, "PROVASET-TEST-0001"))
 	ctx := context.Background()
 	opened := 0
 	opts := Options{openTransport: func(string, collect.OpenOptions) (collect.Transport, error) {
@@ -498,7 +498,7 @@ func TestCheckTarget(t *testing.T) {
 // Warnings of several targets do not mix inside a line.
 func TestWarningsAreWholeLines(t *testing.T) {
 	var buf bytes.Buffer
-	set := contentSet(t, detection(t, "VSCAN-TEST-0001"))
+	set := contentSet(t, detection(t, "PROVASET-TEST-0001"))
 	var targets []string
 	l := &lab{t: t, hosts: map[string]*fakeHost{}}
 	for i := range 12 {

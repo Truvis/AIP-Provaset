@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // AccessKind says how a machine is reached. It decides what a scan can see.

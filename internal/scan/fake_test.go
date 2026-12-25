@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/collect"
-	"vscan/internal/content"
-	"vscan/internal/model"
-	"vscan/internal/report"
-	"vscan/internal/spectest"
-	"vscan/schema"
+	"provaset/internal/collect"
+	"provaset/internal/content"
+	"provaset/internal/model"
+	"provaset/internal/report"
+	"provaset/internal/spectest"
+	"provaset/schema"
 )
 
 // fakeHost is a target made of a directory tree and recorded command output.

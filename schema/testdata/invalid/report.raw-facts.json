@@ -10,13 +10,13 @@
     "age_seconds": 3600,
     "verified": true,
     "stale": false,
-    "source": "https://raw.githubusercontent.com/example/vscan/main/content",
+    "source": "https://raw.githubusercontent.com/example/provaset/main/content",
     "key_id": "dev-1",
     "detections_loaded": 12,
     "detections_skipped": [
       {
-        "id": "VSCAN-TEST-0009",
-        "path": "detections/VSCAN-TEST-0009.json",
+        "id": "PROVASET-TEST-0009",
+        "path": "detections/PROVASET-TEST-0009.json",
         "reason": "lint: embedded test failed"
       }
     ]
@@ -107,7 +107,7 @@
           ]
         },
         {
-          "id": "VSCAN-TEST-0001",
+          "id": "PROVASET-TEST-0001",
           "title": "cups-browsed binds UDP 631 and trusts packets from any source",
           "verdict": "affected_not_exposed",
           "basis": "mitigation_applied",

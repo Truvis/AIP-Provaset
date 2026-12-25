@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://vscan.example/schema/index.schema.json",
-  "title": "vscan content index",
+  "$id": "https://provaset.example/schema/index.schema.json",
+  "title": "provaset content index",
   "description": "content/index.json (SPEC section 7). The detached signature and the key files are described under $defs. The signature covers the exact bytes of index.json and is verified before the index is parsed.",
   "type": "object",
   "additionalProperties": false,

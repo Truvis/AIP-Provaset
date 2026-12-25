@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // rpmDBFiles are the places an rpm database is kept, newest format first in
@@ -212,7 +212,7 @@ func splitSourceRPM(s string) (name, verRel string, ok bool) {
 // rpmFromDB copies the database file to a private temporary directory on
 // the scanner and reads it with go-rpmdb.
 func (c *collector) rpmFromDB(ctx context.Context, dbFile string) (map[string]model.PkgFact, error) {
-	tmp, err := os.MkdirTemp("", "vscan-rpmdb-")
+	tmp, err := os.MkdirTemp("", "provaset-rpmdb-")
 	if err != nil {
 		return nil, fmt.Errorf("temporary directory: %w", err)
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // ReviewDecision is the outcome of a review.

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // notExposed returns a detection and facts that evaluate to

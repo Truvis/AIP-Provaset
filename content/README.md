@@ -6,7 +6,7 @@ The format is defined in `docs/SPEC.md` sections 3 to 6 and validated by `schema
 
 ## Status of the sample set
 
-The seven detections here were written from primary sources on 2026-12-24 and 2026-12-25. A model did the writing, outside the pipeline, so `provenance.authored_by` is `ai-assisted`. **No person has reviewed them yet**: `provenance.reviewed_by` and `validation.approved_by` are empty in every file, and none of them may lower a priority. Until a reviewer has gone through the checklist below and added their name, treat every file as a draft. `vforge release` refuses to sign them for that reason. `make content-release-dev` signs a copy for the lab with a development key, and every finding from it is marked as unreviewed.
+The seven detections here were written from primary sources on 2026-12-24 and 2026-12-25. A model did the writing, outside the pipeline, so `provenance.authored_by` is `ai-assisted`. **No person has reviewed them yet**: `provenance.reviewed_by` and `validation.approved_by` are empty in every file, and none of them may lower a priority. Until a reviewer has gone through the checklist below and added their name, treat every file as a draft. `provaforge release` refuses to sign them for that reason. `make content-release-dev` signs a copy for the lab with a development key, and every finding from it is marked as unreviewed.
 
 Three files are tier `T1`. That says one thing: the scanner gave the right verdict on the lab fixtures listed in `validation.fixtures`, which cover the vulnerable, the fixed and the feature-off state. It does not say that a person agreed, and it changes no priority while `may_lower` is false.
 
@@ -88,12 +88,12 @@ Every detection carries its own tests and the scanner runs them before it activa
 ## Checking a file
 
 ```
-make lint-content                               # builds bin/vscan, then lints every file here
-bin/vscan lint content/detections/CVE-2024-6387.json
-bin/vscan test content/detections/CVE-2024-6387.json
+make lint-content                               # builds bin/provaset, then lints every file here
+bin/provaset lint content/detections/CVE-2024-6387.json
+bin/provaset test content/detections/CVE-2024-6387.json
 ```
 
-`vscan lint` checks the schema, type-checks the expressions, checks that every fact an expression reads is requested, checks the mandatory tests and runs the embedded tests. A file that fails is skipped by the scanner and reported; it does not stop a pull.
+`provaset lint` checks the schema, type-checks the expressions, checks that every fact an expression reads is requested, checks the mandatory tests and runs the embedded tests. A file that fails is skipped by the scanner and reported; it does not stop a pull.
 
 The schema alone can be checked without the scanner, with the snippet in `docs/API.md` section 3.
 
@@ -128,7 +128,7 @@ Tests and metadata
 - [ ] Each expected verdict is the one I would defend to the owner of that host.
 - [ ] Severity and vector are the CVE record's (the CNA's score, otherwise the CISA ADP's, otherwise NVD's), and `kev` matches the CISA catalogue today.
 - [ ] Tier is `T2` without conditions, and with them `T3`, or `T1` when `make e2e` passes on the listed fixtures. `may_lower` is false. `approved_by` is empty unless this is a `T1` approval.
-- [ ] `vscan lint` reports no error and I have read its warnings.
+- [ ] `provaset lint` reports no error and I have read its warnings.
 - [ ] A change that removes or weakens a finding (a deleted row, a new `not_affected`, a new mitigation) has the same evidence a new detection would need.
 - [ ] My name is in `provenance.reviewed_by`.
 

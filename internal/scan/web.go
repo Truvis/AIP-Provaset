@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"vscan/internal/model"
-	"vscan/internal/probe"
-	"vscan/internal/vercmp"
+	"provaset/internal/model"
+	"provaset/internal/probe"
+	"provaset/internal/vercmp"
 )
 
 // maxSilent is how many detections in a row may find that the target does

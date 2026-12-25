@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/brand"
+	"provaset/internal/brand"
 )
 
 // How long a self-signed certificate is valid, and how long before the end a

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 func sampleFinding() model.Finding {
@@ -59,7 +59,7 @@ func TestReportBuiltInGoValidates(t *testing.T) {
 		Content: model.ContentInfo{
 			ContentVersion: 42, GeneratedAt: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC),
 			ExpiresAt: time.Date(2027, 1, 7, 0, 0, 0, 0, time.UTC), AgeSeconds: &age,
-			Verified: true, Source: "/var/lib/vscan/content", KeyID: "dev-1", DetectionsLoaded: 3,
+			Verified: true, Source: "/var/lib/provaset/content", KeyID: "dev-1", DetectionsLoaded: 3,
 		},
 		Targets: []model.TargetReport{
 			host,

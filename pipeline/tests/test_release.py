@@ -11,14 +11,14 @@ import sys
 from datetime import timedelta
 
 import pytest
-from conftest import CVES, NOW, REPO_ROOT, fake_vscan, run_stages
+from conftest import CVES, NOW, REPO_ROOT, fake_provaset, run_stages
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from vforge import cli, config
-from vforge.release import SigningKey, check_index, keygen, load_signing_key, release
-from vforge.signing import SigningError, parse_signing_key, sign_index, signature_document
-from vforge.util import PipelineError, pretty_json, read_json, rfc3339, sha256_hex
+from provaforge import cli, config
+from provaforge.release import SigningKey, check_index, keygen, load_signing_key, release
+from provaforge.signing import SigningError, parse_signing_key, sign_index, signature_document
+from provaforge.util import PipelineError, pretty_json, read_json, rfc3339, sha256_hex
 
 DEV = SigningKey("dev-test", Ed25519PrivateKey.from_private_bytes(bytes(range(32))))
 PROD = SigningKey("release-2026", Ed25519PrivateKey.from_private_bytes(bytes(range(1, 33))))
@@ -29,12 +29,12 @@ def assembled(tmp_path_factory):
     """Two detections built by the pipeline itself, as parsed documents without a reviewer."""
     from conftest import FIXTURES
 
-    from vforge.scope import load_scope
+    from provaforge.scope import load_scope
 
     work = tmp_path_factory.mktemp("assembled")
     patch = pytest.MonkeyPatch()
-    patch.setenv("VFORGE_SCHEMA_DIR", str(REPO_ROOT / "schema"))
-    patch.delenv("VSCAN_BIN", raising=False)
+    patch.setenv("PROVAFORGE_SCHEMA_DIR", str(REPO_ROOT / "schema"))
+    patch.delenv("PROVASET_BIN", raising=False)
     try:
         documents = {}
         for cve_id in CVES[:2]:
@@ -48,7 +48,7 @@ def assembled(tmp_path_factory):
 @pytest.fixture
 def content(tmp_path, assembled, monkeypatch):
     """A content directory with two reviewed detections, and a scanner that passes them."""
-    monkeypatch.setenv("VSCAN_BIN", str(fake_vscan(tmp_path / "scanner")))
+    monkeypatch.setenv("PROVASET_BIN", str(fake_provaset(tmp_path / "scanner")))
     root = tmp_path / "content"
     for document in json.loads(json.dumps(list(assembled.values()))):
         document["provenance"]["reviewed_by"] = ["reviewer-one"]
@@ -237,37 +237,37 @@ def test_a_bad_file_stops_the_whole_release(content, damage, fragment):
 
 
 def test_the_scanner_lints_every_detection_before_signing(content, tmp_path, capsys, monkeypatch):
-    monkeypatch.delenv("VSCAN_BIN")
-    good = fake_vscan(tmp_path / "good")
-    release(content, key=PROD, vscan_bin=str(good), require_vscan=True)
+    monkeypatch.delenv("PROVASET_BIN")
+    good = fake_provaset(tmp_path / "good")
+    release(content, key=PROD, provaset_bin=str(good), require_provaset=True)
     calls = (tmp_path / "good" / "calls.log").read_text().splitlines()
     assert calls == [f"{verb} {content / 'detections' / (i + '.json')}" for i in ("CVE-2024-47176", "CVE-2024-6387") for verb in ("lint", "test")]
     assert capsys.readouterr().err == ""
     before = tree(content)
-    with pytest.raises(PipelineError, match="CVE-2024-47176: vscan lint or test failed"):
-        release(content, key=PROD, vscan_bin=str(fake_vscan(tmp_path / "bad", lint_exit=1)))
-    with pytest.raises(PipelineError, match="--require-vscan"):
-        release(content, key=PROD, require_vscan=True)
+    with pytest.raises(PipelineError, match="CVE-2024-47176: provaset lint or test failed"):
+        release(content, key=PROD, provaset_bin=str(fake_provaset(tmp_path / "bad", lint_exit=1)))
+    with pytest.raises(PipelineError, match="--require-provaset"):
+        release(content, key=PROD, require_provaset=True)
     with pytest.raises(PipelineError, match="Only a development key may sign"):
         release(content, key=PROD)  # also without the option: a missing scanner is not a pass
     with pytest.raises(PipelineError, match="names .*, which is not an executable file"):
-        release(content, key=DEV, vscan_bin=str(tmp_path / "typo"))
+        release(content, key=DEV, provaset_bin=str(tmp_path / "typo"))
     assert tree(content) == before
     release(content, key=DEV)
     assert "SKIPPED" in capsys.readouterr().err
 
 
-def test_the_real_engine_passes_what_the_pipeline_built(content, real_vscan):
-    assert release(content, key=PROD, vscan_bin=real_vscan, require_vscan=True)["entries"] == 2
+def test_the_real_engine_passes_what_the_pipeline_built(content, real_provaset):
+    assert release(content, key=PROD, provaset_bin=real_provaset, require_provaset=True)["entries"] == 2
 
 
-def test_the_go_scanner_accepts_and_rejects_what_release_wrote(content, tmp_path, real_vscan):
+def test_the_go_scanner_accepts_and_rejects_what_release_wrote(content, tmp_path, real_provaset):
     """Python signs and the scanner's own content pull verifies: the release, a rollback and a changed byte."""
     trust, state = tmp_path / "trust", tmp_path / "state"
 
     def pull(state_dir=state, trust_dir=trust):
         done = subprocess.run(
-            [real_vscan, "content", "pull", "--source", str(content), "--trust", str(trust_dir), "--state", str(state_dir)],
+            [real_provaset, "content", "pull", "--source", str(content), "--trust", str(trust_dir), "--state", str(state_dir)],
             capture_output=True, text=True, check=False,
         )
         return done.returncode, done.stdout + done.stderr
@@ -411,8 +411,8 @@ def test_an_index_is_built_in_one_place_and_signed_in_another(content, tmp_path)
     summary = release(content, key=None, index_out=unsigned, revoke=[CVES[0]])
     assert tree(content) == before and summary["key_id"] is None and summary["content_version"] == 2
 
-    env = {"VFORGE_SIGNING_KEY": json.dumps(PROD.private_document())}
-    code, out, err = _python("-m", "vforge.signing", "--index", unsigned, "--content", content, env=env)
+    env = {"PROVAFORGE_SIGNING_KEY": json.dumps(PROD.private_document())}
+    code, out, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, env=env)
     assert code == 0, err
     assert json.loads(out) == {"content_version": 2, "entries": 1, "revoked": [CVES[0]], "key_id": "release-2026"}
     after = tree(content)
@@ -428,13 +428,13 @@ def test_the_signing_step_refuses_a_key_that_is_not_committed(content, tmp_path)
     same_id = SigningKey("release-2026", Ed25519PrivateKey.generate())
     for key in (SigningKey("release-2027", Ed25519PrivateKey.generate()), same_id):
         secret = key.private_document()
-        code, out, err = _python("-m", "vforge.signing", "--index", unsigned, "--content", content, env={"VFORGE_SIGNING_KEY": json.dumps(secret)})
+        code, out, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, env={"PROVAFORGE_SIGNING_KEY": json.dumps(secret)})
         assert code == 2 and "is not committed" in err and secret["private_key"] not in out + err
-    code, _, err = _python("-m", "vforge.signing", "--index", unsigned, "--content", content)
+    code, _, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content)
     assert code == 2 and "no signing key" in err
     (tmp_path / "other.json").write_text("{}")
-    code, _, err = _python("-m", "vforge.signing", "--index", tmp_path / "other.json", "--content", content,
-                           env={"VFORGE_SIGNING_KEY": json.dumps(PROD.private_document())})
+    code, _, err = _python("-m", "provaforge.signing", "--index", tmp_path / "other.json", "--content", content,
+                           env={"PROVAFORGE_SIGNING_KEY": json.dumps(PROD.private_document())})
     assert code == 2 and "not a content index" in err
     assert tree(content) == before
 
@@ -496,10 +496,10 @@ def test_the_signer_checks_the_current_index_too(content, tmp_path):
 
 def test_the_signing_step_loads_nothing_but_cryptography():
     """The process that holds the release key must not run httpx, jsonschema or an SDK."""
-    code = "import sys, vforge.signing; print(sorted({m.partition('.')[0] for m, v in sys.modules.items() if 'site-packages' in (getattr(v, '__file__', None) or '')}))"
+    code = "import sys, provaforge.signing; print(sorted({m.partition('.')[0] for m, v in sys.modules.items() if 'site-packages' in (getattr(v, '__file__', None) or '')}))"
     status, out, err = _python("-c", code)
     assert status == 0, err
-    # The editable install of vforge itself puts a finder on the path.
+    # The editable install of provaforge itself puts a finder on the path.
     assert {name for name in json.loads(out.replace("'", '"')) if not name.startswith("__editable__")} <= {"cryptography", "cffi", "_cffi_backend"}
 
 
@@ -520,12 +520,12 @@ def test_programs_that_release_starts_do_not_see_a_key(content, tmp_path, monkey
     spy = tmp_path / "spy"
     spy.write_text(f'#!/bin/sh\nenv >> "{log}"\n')
     spy.chmod(0o755)
-    monkeypatch.setenv("VFORGE_SIGNING_KEY", json.dumps(PROD.private_document()))
+    monkeypatch.setenv("PROVAFORGE_SIGNING_KEY", json.dumps(PROD.private_document()))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "a-credential")
-    assert cli.main(["release", "--content", str(content), "--vscan-bin", str(spy)]) == 0
+    assert cli.main(["release", "--content", str(content), "--provaset-bin", str(spy)]) == 0
     text = log.read_text()
-    assert "PATH=" in text and "VFORGE_SIGNING_KEY" not in text and "a-credential" not in text
-    assert "VFORGE_SIGNING_KEY" not in os.environ
+    assert "PATH=" in text and "PROVAFORGE_SIGNING_KEY" not in text and "a-credential" not in text
+    assert "PROVAFORGE_SIGNING_KEY" not in os.environ
 
 
 # --- keys ---------------------------------------------------------------------------------------------
@@ -570,7 +570,7 @@ def test_keygen_leaves_the_mode_of_an_existing_directory_alone(tmp_path):
 def test_signing_key_from_file_or_environment(tmp_path, monkeypatch):
     with pytest.raises(PipelineError, match="no signing key"):
         load_signing_key()
-    monkeypatch.setenv("VFORGE_SIGNING_KEY", json.dumps(DEV.private_document()))
+    monkeypatch.setenv("PROVAFORGE_SIGNING_KEY", json.dumps(DEV.private_document()))
     assert load_signing_key().public_document() == DEV.public_document()
     path = tmp_path / "k.json"
     path.write_text(json.dumps(PROD.private_document()))
@@ -590,7 +590,7 @@ def test_signing_key_from_file_or_environment(tmp_path, monkeypatch):
 )
 def test_a_bad_key_is_refused_without_echoing_it(text):
     with pytest.raises(SigningError) as caught:
-        parse_signing_key(text, "VFORGE_SIGNING_KEY")
+        parse_signing_key(text, "PROVAFORGE_SIGNING_KEY")
     assert "c2VjcmV0" not in str(caught.value) and "AAAA" not in str(caught.value)
 
 
@@ -607,7 +607,7 @@ def test_release_and_keygen_from_the_command_line(content, tmp_path, monkeypatch
     assert cli.main(base) == 2  # no key
     assert cli.main(base + dev) == 2  # unreviewed
     assert "CVE-2024-6387.json: provenance.reviewed_by is empty" in capsys.readouterr().err
-    monkeypatch.setenv("VFORGE_SIGNING_KEY", json.dumps(PROD.private_document()))
+    monkeypatch.setenv("PROVAFORGE_SIGNING_KEY", json.dumps(PROD.private_document()))
     assert cli.main(base + ["--allow-unreviewed"]) == 2
     assert "development keys only" in capsys.readouterr().err
     assert not (content / "index.json").exists()

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/console/core"
-	"vscan/internal/model"
+	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 // The size that CONSOLE.md section 14 names.

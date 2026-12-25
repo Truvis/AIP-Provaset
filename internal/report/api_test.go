@@ -3,7 +3,7 @@ package report
 import (
 	"io"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // The signatures docs/API.md section 10 promises. internal/apicheck pins the

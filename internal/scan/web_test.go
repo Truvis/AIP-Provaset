@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/internal/probe"
-	"vscan/internal/report"
+	"provaset/internal/model"
+	"provaset/internal/probe"
+	"provaset/internal/report"
 )
 
 func demoServer(version string, requests *atomic.Int64) http.Handler {
@@ -32,20 +32,20 @@ func TestWebTargets(t *testing.T) {
 	gone.Close()
 
 	set := contentSet(t,
-		detection(t, "VSCAN-TEST-0001"),
-		detection(t, "VSCAN-TEST-0002", withProbe("/"), unreviewed),
-		detection(t, "VSCAN-TEST-0003", withProbe("/status")))
+		detection(t, "PROVASET-TEST-0001"),
+		detection(t, "PROVASET-TEST-0002", withProbe("/"), unreviewed),
+		detection(t, "PROVASET-TEST-0003", withProbe("/status")))
 	rep := run(t, set, &lab{}, []string{old.URL, fixed.URL, gone.URL})
 
 	tr := rep.Targets[0]
 	if tr.Error != "" || tr.Transport != model.TransportHTTP || tr.DetectionsEvaluated != 2 || tr.DetectionsWithoutProbe != 1 || tr.Counts.Potential != 2 {
 		t.Errorf("old server: %+v", tr)
 	}
-	f := findingOf(tr, "VSCAN-TEST-0002")
+	f := findingOf(tr, "PROVASET-TEST-0002")
 	if f == nil || f.Verdict != model.VerdictPotential || f.Confidence != model.ConfidenceRemoteBanner || f.InstalledVersion != "1.5" || f.Reviewed {
 		t.Errorf("finding %+v", f)
 	}
-	if f := findingOf(tr, "VSCAN-TEST-0003"); f == nil || !f.Reviewed {
+	if f := findingOf(tr, "PROVASET-TEST-0003"); f == nil || !f.Reviewed {
 		t.Errorf("a probe finding of a reviewed detection is not marked as reviewed: %+v", f)
 	}
 	if tr := rep.Targets[1]; tr.Error != "" || len(tr.Findings) != 0 || tr.Counts.Total() != 0 || tr.DetectionsEvaluated != 2 {
@@ -63,7 +63,7 @@ func TestWebTargets(t *testing.T) {
 
 	// Content without probes checks nothing on a web target. That is not a
 	// clean result, and nothing is sent.
-	rep = run(t, contentSet(t, detection(t, "VSCAN-TEST-0001")), &lab{}, []string{old.URL})
+	rep = run(t, contentSet(t, detection(t, "PROVASET-TEST-0001")), &lab{}, []string{old.URL})
 	if tr := rep.Targets[0]; !strings.Contains(tr.Error, "nothing was checked") {
 		t.Errorf("content without probes: %+v", tr)
 	}
@@ -80,7 +80,7 @@ func TestWebInsecureTLS(t *testing.T) {
 	srv := httptest.NewTLSServer(demoServer("1.5", &requests))
 	defer srv.Close()
 	srv.Config.ErrorLog = nil
-	set := contentSet(t, detection(t, "VSCAN-TEST-0001", withProbe("/")), detection(t, "VSCAN-TEST-0002", withProbe("/x")))
+	set := contentSet(t, detection(t, "PROVASET-TEST-0001", withProbe("/")), detection(t, "PROVASET-TEST-0002", withProbe("/x")))
 
 	rep := run(t, set, &lab{}, []string{srv.URL})
 	if tr := rep.Targets[0]; !strings.Contains(tr.Error, "certificate") {
@@ -110,11 +110,11 @@ func TestWebInsecureTLS(t *testing.T) {
 func TestWebFailures(t *testing.T) {
 	var raws [][]byte
 	for i := 1; i <= 5; i++ {
-		raws = append(raws, detection(t, fmt.Sprintf("VSCAN-TEST-000%d", i), withProbe("/")))
+		raws = append(raws, detection(t, fmt.Sprintf("PROVASET-TEST-000%d", i), withProbe("/")))
 	}
 	set := contentSet(t, raws...)
 	unreachable := fmt.Errorf("probe p1: %w: timeout", probe.ErrUnreachable)
-	hit := []model.Finding{{ID: "VSCAN-TEST-0001", Title: "x", Verdict: model.VerdictPotential, Basis: model.BasisRemoteBanner,
+	hit := []model.Finding{{ID: "PROVASET-TEST-0001", Title: "x", Verdict: model.VerdictPotential, Basis: model.BasisRemoteBanner,
 		Confidence: model.ConfidenceRemoteBanner, Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT3}}
 	type answer struct {
 		f     []model.Finding

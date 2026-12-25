@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // testUnknownReason is the reason recorded for a path a test lists in

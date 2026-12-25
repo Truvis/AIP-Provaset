@@ -32,7 +32,7 @@
 // Response text is hostile input. It is matched, cut to MaxEvidenceLen and
 // stripped of non-printable characters before it reaches a finding.
 //
-// probe imports model and nothing else from vscan. The version comparator is
+// probe imports model and nothing else from provaset. The version comparator is
 // injected.
 package probe
 
@@ -45,7 +45,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Limits from SPEC section 6.
@@ -117,7 +117,7 @@ type Options struct {
 	HTTPClient *http.Client
 	// Timeout bounds one probe, redirects included. Zero means 10 seconds.
 	Timeout time.Duration
-	// UserAgent identifies the scanner. Empty means "vscan/<engine version>".
+	// UserAgent identifies the scanner. Empty means "provaset/<engine version>".
 	UserAgent string
 	// InsecureTLS turns TLS certificate verification off in the built-in
 	// client. It exists for labs with self-signed certificates. Every

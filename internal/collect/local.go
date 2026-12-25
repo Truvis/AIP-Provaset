@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // localTransport reads the machine or container the scanner runs in.

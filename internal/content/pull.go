@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // maxReasonLength bounds a skip reason. The report schema allows 2000.

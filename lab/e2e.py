@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end harness for the vscan lab.
+"""End-to-end harness for the provaset lab.
 
 Builds the fixtures in lab/fixtures, starts them on an isolated Docker
 network, checks that each one is in the state it claims, then runs the
@@ -82,8 +82,8 @@ SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 MAX_REQUESTS_PER_DETECTION = 3
 FAMILIES = ("debian", "alpine", "rpm")
 
-LABEL_RUN = "vscan.lab.run"
-LABEL_FIXTURE = "vscan.lab.fixture"
+LABEL_RUN = "provaset.lab.run"
+LABEL_FIXTURE = "provaset.lab.fixture"
 
 # Fixtures handled at the same time. Four docker commands at once keep four
 # CPUs busy; more only makes each one slower.
@@ -836,7 +836,7 @@ class Lab:
         self.fixtures = fixtures
         self.expected = expected
         self.run_id = time.strftime("%H%M%S") + f"{os.getpid() % 10000:04d}"
-        self.network = f"vscan-lab-{self.run_id}"
+        self.network = f"provaset-lab-{self.run_id}"
         self.out_dir = Path(args.out).resolve()
         self.rootfs_base = self.out_dir / f"rootfs-{self.run_id}"
         self.ssh_dir: Path | None = None
@@ -854,7 +854,7 @@ class Lab:
         return f"{self.args.image_prefix}/{fx['name']}:lab"
 
     def container(self, fx: dict) -> str:
-        return f"vscan-lab-{self.run_id}-{fx['name']}"
+        return f"provaset-lab-{self.run_id}-{fx['name']}"
 
     # ---- records ----------------------------------------------------------
 
@@ -1109,7 +1109,7 @@ class Lab:
         t0 = time.monotonic()
         dest = self.rootfs_base / fx["name"]
         dest.mkdir()
-        tmp = f"vscan-lab-{self.run_id}-export-{fx['name']}"
+        tmp = f"provaset-lab-{self.run_id}-export-{fx['name']}"
         try:
             # A container that is created and never started: the image at rest.
             must(
@@ -1205,14 +1205,14 @@ class Lab:
         if not fixtures:
             return
         helper = self.image(fixtures[0])
-        self.ssh_dir = Path(tempfile.mkdtemp(prefix="vscan-lab-ssh-"))
+        self.ssh_dir = Path(tempfile.mkdtemp(prefix="provaset-lab-ssh-"))
         os.chmod(self.ssh_dir, 0o755)
         marker = "-----LAB-SPLIT-----"
         out = must(
             [
                 "docker", "run", "--rm", "--network", "none", "--label", f"{LABEL_RUN}={self.run_id}",
                 "--entrypoint", "sh", helper, "-c",
-                "ssh-keygen -q -t ed25519 -N '' -C vscan-lab-throwaway -f /tmp/k && cat /tmp/k && "
+                "ssh-keygen -q -t ed25519 -N '' -C provaset-lab-throwaway -f /tmp/k && cat /tmp/k && "
                 f"echo '{marker}' && cat /tmp/k.pub",
             ],
             timeout=120,
@@ -1317,7 +1317,7 @@ class Lab:
         port = fx["http"]["port"]
         script = (
             f"exec 3<>/dev/tcp/{fx['name']}/{port} && "
-            f"printf 'GET / HTTP/1.1\\r\\nHost: {fx['name']}\\r\\nUser-Agent: vscan-lab-check\\r\\nConnection: close\\r\\n\\r\\n' >&3 && "
+            f"printf 'GET / HTTP/1.1\\r\\nHost: {fx['name']}\\r\\nUser-Agent: provaset-lab-check\\r\\nConnection: close\\r\\n\\r\\n' >&3 && "
             "cat <&3"
         )
         code, out, err = run(
@@ -1369,7 +1369,7 @@ class Lab:
     def scanner_env(self, fx: dict, mode: str) -> dict[str, str]:
         # Names the fixture and mode for lab/selftest's stand-in scanner.
         # The real scanner does not read these.
-        return {"VSCAN_LAB_FIXTURE": fx["name"], "VSCAN_LAB_MODE": mode}
+        return {"PROVASET_LAB_FIXTURE": fx["name"], "PROVASET_LAB_MODE": mode}
 
     def scanner_argv(self, fx: dict, mode: str, sub: list[str]) -> tuple[list[str], dict | None]:
         """Command line that runs the scanner with subcommand arguments `sub`.
@@ -1802,8 +1802,8 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser(
         description="Build the lab fixtures, scan them up to four ways and compare the verdicts with expected.yaml.",
     )
-    p.add_argument("--binary", default=str(REPO_DIR / "bin" / "vscan"), help="scanner binary for the docker: target (default: bin/vscan)")
-    p.add_argument("--image", default="vscan:dev", help="scanner container image for the rootfs:, ssh:// and http:// targets (default: vscan:dev)")
+    p.add_argument("--binary", default=str(REPO_DIR / "bin" / "provaset"), help="scanner binary for the docker: target (default: bin/provaset)")
+    p.add_argument("--image", default="provaset:dev", help="scanner container image for the rootfs:, ssh:// and http:// targets (default: provaset:dev)")
     p.add_argument("--content", default=str(REPO_DIR / "dist" / "content"), help="signed content directory handed to --content (default: dist/content, which 'make content-release-dev' writes)")
     p.add_argument("--fixtures", default="", help="comma-separated fixture names (default: all)")
     p.add_argument("--modes", default=",".join(MODES), help="comma-separated scan modes: docker, rootfs, ssh, http (default: all)")
@@ -1814,14 +1814,14 @@ def parse_args(argv=None):
     p.add_argument("--expected", default=str(LAB_DIR / "expected.yaml"), help="expected verdicts file")
     p.add_argument("--fixtures-file", default=str(LAB_DIR / "fixtures" / "fixtures.yaml"), help="fixture definitions; its directory is the build context")
     p.add_argument("--no-build", action="store_true", help="use fixture images that already exist")
-    p.add_argument("--no-facts", action="store_true", help="skip the 'vscan facts' checks")
+    p.add_argument("--no-facts", action="store_true", help="skip the 'provaset facts' checks")
     p.add_argument("--keep", action="store_true", help="leave containers, network, exports and ssh files in place")
     p.add_argument("--purge", action="store_true", help="remove containers and networks left by earlier runs, then exit")
-    p.add_argument("--scan-arg", action="append", default=[], metavar="ARG", help="extra argument for 'vscan scan' (repeatable)")
+    p.add_argument("--scan-arg", action="append", default=[], metavar="ARG", help="extra argument for 'provaset scan' (repeatable)")
     p.add_argument("--ssh-user", default="root", help="account for ssh:// targets: root or labscan (default: root)")
     p.add_argument("--container-user", default="", metavar="UID:GID", help="user for the scanner container (default: the uid and gid running this script, so it can read the export and the key)")
     p.add_argument("--image-entrypoint", default="", help="override the scanner image entry point")
-    p.add_argument("--image-prefix", default="vscan-lab", help="repository prefix of fixture images (default: vscan-lab)")
+    p.add_argument("--image-prefix", default="provaset-lab", help="repository prefix of fixture images (default: provaset-lab)")
     p.add_argument("--build-proxy", default=None, metavar="URL", help="HTTPS proxy for fixture builds (default: $HTTPS_PROXY; '' for none)")
     p.add_argument("--build-ca", default=None, metavar="FILE", help="CA bundle for fixture builds behind a TLS-inspecting proxy (default: $LAB_CA_BUNDLE, or $SSL_CERT_FILE when a proxy is set)")
     p.add_argument("--build-network", default=None, metavar="NAME", help="docker build --network value (default: host when the proxy is on loopback)")
@@ -1915,7 +1915,7 @@ def main(argv=None) -> int:
     lab.timings["total"] = round(time.monotonic() - started, 1)
     summary = summarise(lab.records)
     results = {
-        "schema": "vscan-lab-results/1",
+        "schema": "provaset-lab-results/1",
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "dry_run": bool(args.dry_run),
         "modes": args.modes,

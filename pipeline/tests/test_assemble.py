@@ -1,30 +1,30 @@
-"""The assemble stage: detection JSON, schema validation, embedded tests and the vscan hand-off."""
+"""The assemble stage: detection JSON, schema validation, embedded tests and the provaset hand-off."""
 
 from __future__ import annotations
 
 import json
 
 import pytest
-from conftest import CVES, REPO_ROOT, fake_vscan, run_stages
+from conftest import CVES, REPO_ROOT, fake_provaset, run_stages
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-from vforge.assemble import (
+from provaforge.assemble import (
     assemble,
     build_detection,
     build_severity,
     build_tests,
     build_title,
     local_problems,
-    run_vscan,
+    run_provaset,
     severity_label,
     version_below,
 )
-from vforge.prompt import PROMPT_VERSION
-from vforge.research import load_evidence
-from vforge.rows import rows
-from vforge.scope import Scope
-from vforge.util import PipelineError, read_json, sha256_hex
+from provaforge.prompt import PROMPT_VERSION
+from provaforge.research import load_evidence
+from provaforge.rows import rows
+from provaforge.scope import Scope
+from provaforge.util import PipelineError, read_json, sha256_hex
 
 SPEC_KEY_ORDER = [
     "schema_version", "id", "aliases", "title", "summary", "severity", "kev", "references", "applicability",
@@ -36,7 +36,7 @@ def independent_schema_errors(document):
     """Validate with a registry built here, so the test does not lean on the code under test."""
     schemas = [json.loads(p.read_text()) for p in (REPO_ROOT / "schema").glob("*.schema.json")]
     registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas)
-    validator = Draft202012Validator({"$ref": "https://vscan.example/schema/detection.schema.json"}, registry=registry)
+    validator = Draft202012Validator({"$ref": "https://provaset.example/schema/detection.schema.json"}, registry=registry)
     return [e.message for e in validator.iter_errors(document)]
 
 
@@ -56,7 +56,7 @@ def test_assembled_detection_is_schema_valid(work, scope, cve_id, capsys):
     assert document["exposure"]["evidence"] and document["exposure"]["origin"] in ("quoted", "model")
     assert local_problems(document) == []
     # No scanner binary in this environment: the skip is loud and it is on the record.
-    assert report["vscan"]["status"] == "skipped"
+    assert report["provaset"]["status"] == "skipped"
     assert "SKIPPED" in capsys.readouterr().err
     assert read_json(work / cve_id / "detection" / "assemble.json") == report
 
@@ -66,7 +66,7 @@ def test_provenance_names_model_prompt_and_source_hashes(work, scope):
     document = read_json(work / "CVE-2024-6387" / "detection" / "CVE-2024-6387.json")
     provenance = document["provenance"]
     assert provenance["authored_by"] == "pipeline" and provenance["reviewed_by"] == []
-    assert provenance["pipeline_version"] == f"vforge/0.1.0 prompt/{PROMPT_VERSION}"
+    assert provenance["pipeline_version"] == f"provaforge/0.1.0 prompt/{PROMPT_VERSION}"
     assert "authored-fixture" in provenance["model"]
     bundle = {i["url"]: i for i in read_json(work / "CVE-2024-6387" / "evidence" / "bundle.json")["items"] if "sha256" in i}
     assert len(provenance["sources"]) >= 8
@@ -111,7 +111,7 @@ def test_rows_only_gives_a_t2_detection_without_a_model(work, scope):
     document = read_json(work / "CVE-2024-47176" / "detection" / "CVE-2024-47176.json")
     assert report["tier"] == document["validation"]["tier"] == "T2"
     assert document["exposure"] is None and document["mitigations"] == [] and document["requires"] == []
-    assert document["provenance"]["model"] is None and document["provenance"]["pipeline_version"] == "vforge/0.1.0"
+    assert document["provenance"]["model"] is None and document["provenance"]["pipeline_version"] == "provaforge/0.1.0"
     assert independent_schema_errors(document) == []
     assert sorted({t["expect"]["verdict"] for t in document["tests"]}) == ["exposed", "not_affected"]
     assert all(set(t["facts"]) == {"os", "pkg"} for t in document["tests"])
@@ -131,13 +131,13 @@ def test_no_rows_means_nothing_to_assemble(work, scope):
         assemble(work, "CVE-2021-23017", scope=scope, rows_only=True)
 
 
-# --- vscan hand-off ------------------------------------------------------------------
+# --- provaset hand-off ------------------------------------------------------------------
 
 
-def test_require_vscan_fails_when_the_binary_is_absent(work, scope):
+def test_require_provaset_fails_when_the_binary_is_absent(work, scope):
     run_stages(work, scope, "CVE-2021-23017", upto="extract")
-    with pytest.raises(PipelineError, match="--require-vscan"):
-        assemble(work, "CVE-2021-23017", scope=scope, require_vscan=True)
+    with pytest.raises(PipelineError, match="--require-provaset"):
+        assemble(work, "CVE-2021-23017", scope=scope, require_provaset=True)
     directory = work / "CVE-2021-23017" / "detection"
     assert not (directory / "CVE-2021-23017.json").exists()
     assert (directory / "CVE-2021-23017.rejected.json").exists()
@@ -146,57 +146,57 @@ def test_require_vscan_fails_when_the_binary_is_absent(work, scope):
 
 @pytest.mark.parametrize("require", [False, True])
 def test_a_scanner_that_is_named_but_missing_is_an_error(work, scope, monkeypatch, require):
-    """A typing mistake in VSCAN_BIN must not turn into a skipped check."""
+    """A typing mistake in PROVASET_BIN must not turn into a skipped check."""
     run_stages(work, scope, "CVE-2021-23017", upto="extract")
     missing = str(work / "missing-binary")
-    with pytest.raises(PipelineError, match="--vscan-bin names .*missing-binary, which is not an executable file"):
-        assemble(work, "CVE-2021-23017", scope=scope, require_vscan=require, vscan_bin=missing)
-    monkeypatch.setenv("VSCAN_BIN", missing)
-    with pytest.raises(PipelineError, match="VSCAN_BIN names .*missing-binary, which is not an executable file"):
-        assemble(work, "CVE-2021-23017", scope=scope, require_vscan=require)
+    with pytest.raises(PipelineError, match="--provaset-bin names .*missing-binary, which is not an executable file"):
+        assemble(work, "CVE-2021-23017", scope=scope, require_provaset=require, provaset_bin=missing)
+    monkeypatch.setenv("PROVASET_BIN", missing)
+    with pytest.raises(PipelineError, match="PROVASET_BIN names .*missing-binary, which is not an executable file"):
+        assemble(work, "CVE-2021-23017", scope=scope, require_provaset=require)
     assert not (work / "CVE-2021-23017" / "detection" / "CVE-2021-23017.json").exists()
 
 
-def test_vscan_lint_and_test_are_run_through_vscan_bin(work, scope, tmp_path, monkeypatch, capsys):
+def test_provaset_lint_and_test_are_run_through_provaset_bin(work, scope, tmp_path, monkeypatch, capsys):
     run_stages(work, scope, "CVE-2021-23017", upto="extract")
-    binary = fake_vscan(tmp_path / "bin")
-    monkeypatch.setenv("VSCAN_BIN", str(binary))
-    report = assemble(work, "CVE-2021-23017", scope=scope, require_vscan=True)
-    assert report["status"] == "ok" and report["vscan"]["status"] == "passed"
-    assert report["vscan"]["lint"]["exit_code"] == 0 and report["vscan"]["test"]["exit_code"] == 0
+    binary = fake_provaset(tmp_path / "bin")
+    monkeypatch.setenv("PROVASET_BIN", str(binary))
+    report = assemble(work, "CVE-2021-23017", scope=scope, require_provaset=True)
+    assert report["status"] == "ok" and report["provaset"]["status"] == "passed"
+    assert report["provaset"]["lint"]["exit_code"] == 0 and report["provaset"]["test"]["exit_code"] == 0
     detection = work / "CVE-2021-23017" / "detection" / "CVE-2021-23017.json"
     assert (tmp_path / "bin" / "calls.log").read_text().splitlines() == [f"lint {detection}", f"test {detection}"]
     assert "SKIPPED" not in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("lint_exit, test_exit, failed", [(1, 0, "lint"), (0, 1, "test"), (3, 3, "lint and test")])
-def test_a_detection_that_fails_vscan_is_rejected(work, scope, tmp_path, lint_exit, test_exit, failed):
+def test_a_detection_that_fails_provaset_is_rejected(work, scope, tmp_path, lint_exit, test_exit, failed):
     run_stages(work, scope, "CVE-2021-23017", upto="extract")
-    binary = fake_vscan(tmp_path / "bin", lint_exit=lint_exit, test_exit=test_exit)
-    with pytest.raises(PipelineError, match=f"vscan {failed} failed"):
-        assemble(work, "CVE-2021-23017", scope=scope, vscan_bin=str(binary))
+    binary = fake_provaset(tmp_path / "bin", lint_exit=lint_exit, test_exit=test_exit)
+    with pytest.raises(PipelineError, match=f"provaset {failed} failed"):
+        assemble(work, "CVE-2021-23017", scope=scope, provaset_bin=str(binary))
     directory = work / "CVE-2021-23017" / "detection"
     assert not (directory / "CVE-2021-23017.json").exists() and (directory / "CVE-2021-23017.rejected.json").exists()
     report = read_json(directory / "assemble.json")
-    assert report["status"] == "failed" and report["vscan"]["status"] == "failed"
+    assert report["status"] == "failed" and report["provaset"]["status"] == "failed"
 
 
 @pytest.mark.parametrize("cve_id", CVES)
-def test_real_scanner_accepts_the_assembled_detection(work, scope, cve_id, real_vscan):
+def test_real_scanner_accepts_the_assembled_detection(work, scope, cve_id, real_provaset):
     run_stages(work, scope, cve_id, upto="extract")
-    report = assemble(work, cve_id, scope=scope, vscan_bin=real_vscan, require_vscan=True)
-    assert report["vscan"]["status"] == "passed", report["vscan"]
+    report = assemble(work, cve_id, scope=scope, provaset_bin=real_provaset, require_provaset=True)
+    assert report["provaset"]["status"] == "passed", report["provaset"]
 
 
-def test_real_scanner_rejects_a_broken_detection(work, scope, real_vscan):
+def test_real_scanner_rejects_a_broken_detection(work, scope, real_provaset):
     """The accepting test means something only when the same program can say no."""
-    report = run_stages(work, scope, "CVE-2021-23017", upto="assemble", vscan_bin=real_vscan)["assemble"]
-    assert report["vscan"]["status"] == "passed"
+    report = run_stages(work, scope, "CVE-2021-23017", upto="assemble", provaset_bin=real_provaset)["assemble"]
+    assert report["provaset"]["status"] == "passed"
     path = work / "CVE-2021-23017" / "detection" / "CVE-2021-23017.json"
     document = read_json(path)
     document["exposure"]["expr"] = 'nginx_has("resolver"'
     path.write_text(json.dumps(document))
-    outcome = run_vscan(real_vscan, path)
+    outcome = run_provaset(real_provaset, path)
     assert outcome["status"] == "failed" and outcome["lint"]["exit_code"] != 0
 
 
@@ -215,7 +215,7 @@ def test_an_edited_draft_is_not_assembled(work, scope, where, change):
     """The files between two stages are ordinary files. What assemble uses is what the checks saw."""
     run_stages(work, scope, "CVE-2021-23017", upto="extract")
     _edit(work / "CVE-2021-23017" / where, change)
-    with pytest.raises(PipelineError, match="run vforge extract again"):
+    with pytest.raises(PipelineError, match="run provaforge extract again"):
         assemble(work, "CVE-2021-23017", scope=scope)
 
 

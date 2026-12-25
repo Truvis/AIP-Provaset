@@ -17,7 +17,7 @@ import (
 
 // These tests prove that the provisioned modules build and behave as the
 // builders will rely on, under the Go version in go.mod. They are smoke
-// tests of third-party code, not tests of vscan logic.
+// tests of third-party code, not tests of provaset logic.
 
 // CEL partial evaluation gives the three-valued logic SPEC section 4 asks
 // for: an unknown attribute poisons the result unless the other operand of

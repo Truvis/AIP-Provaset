@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/internal/tools/consolestubs/stubs"
+	"provaset/internal/model"
+	"provaset/internal/tools/consolestubs/stubs"
 )
 
 func TestStubsAreUpToDate(t *testing.T) {

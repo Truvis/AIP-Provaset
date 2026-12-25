@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // untouchable is a transport that fails the test when anything uses it. It

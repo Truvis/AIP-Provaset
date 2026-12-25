@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // containerNameRE is Docker's own rule for container names. It also covers

@@ -1,5 +1,5 @@
 // Package schema embeds the four JSON Schemas (draft 2020-12) that define the
-// vscan document formats, and validates documents against them.
+// provaset document formats, and validates documents against them.
 //
 // The schemas refer to each other by relative $ref (for example the detection
 // schema uses facts.schema.json for embedded test facts), so a validator must
@@ -13,7 +13,7 @@ import (
 
 // BaseURL is the $id prefix shared by all schemas. The host is under the
 // reserved .example TLD and is never fetched.
-const BaseURL = "https://vscan.example/schema/"
+const BaseURL = "https://provaset.example/schema/"
 
 // Schema ids. Pass one of these to Validate.
 const (

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Limits and defaults for https sources.
@@ -356,7 +356,7 @@ func (s *httpSource) get(ctx context.Context, u *url.URL, rel string, max int64)
 	if err != nil {
 		return nil, false, fmt.Errorf("%s: cannot build the request", rel)
 	}
-	req.Header.Set("User-Agent", "vscan/"+model.EngineVersion)
+	req.Header.Set("User-Agent", "provaset/"+model.EngineVersion)
 	req.Header.Set("Accept", "application/json, */*;q=0.1")
 	if s.token != "" {
 		req.Header.Set("Authorization", "Bearer "+s.token)

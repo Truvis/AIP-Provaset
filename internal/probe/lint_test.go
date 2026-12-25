@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/internal/spectest"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/internal/spectest"
+	"provaset/schema"
 )
 
 func TestLintAcceptsTheSpecExample(t *testing.T) {

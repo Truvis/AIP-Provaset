@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Reasons used for facts that an offline target cannot have.

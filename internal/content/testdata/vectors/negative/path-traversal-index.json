@@ -6,17 +6,17 @@
   "min_engine": "0.1.0",
   "entries": [
     {
-      "id": "VSCAN-TEST-0001",
+      "id": "PROVASET-TEST-0001",
       "path": "detections/../../outside.json",
-      "sha256": "6dfeb39c67c8a72b8153a93180e746a7aec0c776c3bbf722c9d1c7658f3214aa",
-      "size": 2141,
+      "sha256": "a0b217af436b48a94e29066d541635e4d28d76888acee2741389825b5a9b6224",
+      "size": 2144,
       "tier": "T2"
     },
     {
-      "id": "VSCAN-TEST-0002",
-      "path": "detections/VSCAN-TEST-0002.json",
-      "sha256": "87a7f014f5aa795d612f36e806f64fdc9d4283e187decf64c7e45e82ee8e3b26",
-      "size": 2141,
+      "id": "PROVASET-TEST-0002",
+      "path": "detections/PROVASET-TEST-0002.json",
+      "sha256": "05e529c514bfadd2477e42e51c7cd8cd74be6cc7f4aa1cd9f51bea602c3d91f3",
+      "size": 2144,
       "tier": "T2"
     }
   ],

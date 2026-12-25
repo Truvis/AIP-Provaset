@@ -7,10 +7,10 @@ import json
 import pytest
 from conftest import CVES, FIXTURES, NOW, FixtureFetcher
 
-from vforge import config
-from vforge.config import HostPolicy
-from vforge.research import OMISSION_MARK, advisory_candidates, load_evidence, research, select_text
-from vforge.util import PipelineError, sha256_hex
+from provaforge import config
+from provaforge.config import HostPolicy
+from provaforge.research import OMISSION_MARK, advisory_candidates, load_evidence, research, select_text
+from provaforge.util import PipelineError, sha256_hex
 
 
 @pytest.mark.parametrize("cve_id", CVES)

@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // rootfsTransport reads a mounted filesystem tree (an unpacked image, a

@@ -7,7 +7,7 @@ import (
 
 	"github.com/glebarez/go-sqlite"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // SQLite result codes that are told apart (sqlite.org/rescode.html). The

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // response remembers what was sent, for the log and for error handling.

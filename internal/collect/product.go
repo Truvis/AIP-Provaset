@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // productProbe is the fixed way to ask one product for its version.

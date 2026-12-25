@@ -19,12 +19,12 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"vscan/internal/content"
-	"vscan/internal/scan"
+	"provaset/internal/content"
+	"provaset/internal/scan"
 )
 
 // Example is the commented configuration file. examples/console.yaml is a
-// copy of it, which a test checks, and "vscan console init" writes it with the
+// copy of it, which a test checks, and "provaset console init" writes it with the
 // paths of the chosen directory.
 //
 //go:embed console.yaml
@@ -74,7 +74,7 @@ func (s ServerConfig) PlainHTTP() bool {
 }
 
 // ContentConfig is where signed detection content comes from. The rules are
-// those of "vscan run".
+// those of "provaset run".
 type ContentConfig struct {
 	Source        string
 	TrustDir      string

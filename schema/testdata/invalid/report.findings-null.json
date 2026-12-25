@@ -10,13 +10,13 @@
     "age_seconds": 3600,
     "verified": true,
     "stale": false,
-    "source": "https://raw.githubusercontent.com/example/vscan/main/content",
+    "source": "https://raw.githubusercontent.com/example/provaset/main/content",
     "key_id": "dev-1",
     "detections_loaded": 12,
     "detections_skipped": [
       {
-        "id": "VSCAN-TEST-0009",
-        "path": "detections/VSCAN-TEST-0009.json",
+        "id": "PROVASET-TEST-0009",
+        "path": "detections/PROVASET-TEST-0009.json",
         "reason": "lint: embedded test failed"
       }
     ]

@@ -1,11 +1,11 @@
-# vscan build contract (v0.1)
+# provaset build contract (v0.1)
 
-This file is the contract every component is built against. If code and this file disagree, fix the code or change this file in the same commit and say why. Working names (`vscan`, `vforge`) are placeholders.
+This file is the contract every component is built against. If code and this file disagree, fix the code or change this file in the same commit and say why. Provaset is the product name. `provaset` is the scanner binary and the Go module, `provaforge` is the content pipeline.
 
 ## 1. What is being built
 
-1. **vscan**: a scanner written in Go that runs as a Docker container (and as a plain binary). It pulls signed detection content, collects typed facts from targets with read-only collectors, evaluates detections locally and writes a report.
-2. **vforge**: a content pipeline written in Python. It finds CVEs, gathers evidence, generates version rows from structured feeds, uses Claude to draft configuration preconditions, validates the result and proposes it to a git repository as a pull request. A separate release step builds and signs the content index.
+1. **provaset**: a scanner written in Go that runs as a Docker container (and as a plain binary). It pulls signed detection content, collects typed facts from targets with read-only collectors, evaluates detections locally and writes a report.
+2. **provaforge**: a content pipeline written in Python. It finds CVEs, gathers evidence, generates version rows from structured feeds, uses Claude to draft configuration preconditions, validates the result and proposes it to a git repository as a pull request. A separate release step builds and signs the content index.
 3. **content/**: the detection content (JSON) with a signed index. For now it lives in this repository; the scanner reads it from a base URL (GitHub raw) or a local path.
 4. **lab/**: Docker targets in vulnerable, fixed, backported and feature-off states, and an end-to-end harness.
 
@@ -23,7 +23,7 @@ Design rules that are not negotiable (they come from the feasibility study):
 ## 2. Repository layout
 
 ```
-cmd/vscan/                 CLI entry point, the "run" loop and its configuration
+cmd/provaset/                 CLI entry point, the "run" loop and its configuration
 internal/model/            shared types: Facts, Detection, Index, Verdict, Report (no logic)
 internal/vercmp/           version comparators: deb, rpm, apk, semver-like "generic"
 internal/eval/             CEL environment, three-valued evaluation, verdict function, lint rules
@@ -36,13 +36,13 @@ schema/                    JSON Schemas: detection, index, facts, report (draft 
 content/detections/        one JSON file per detection, named <ID>.json
 content/index.json         signed index; content/index.json.sig detached signature
 content/keys/              public keys only
-pipeline/                  Python package vforge, pyproject.toml, tests
+pipeline/                  Python package provaforge, pyproject.toml, tests
 lab/                       Docker fixtures and the end-to-end harness
 docs/                      this file, architecture, authoring guide, security notes, runbook
 Dockerfile, docker-compose.yml, Makefile, .github/workflows/
 ```
 
-Go module path: `vscan`. Go 1.27. Python 3.11 or later.
+Go module path: `provaset`. Go 1.27. Python 3.11 or later.
 
 ## 3. Detection document
 
@@ -101,7 +101,7 @@ Field rules:
 - `requires`: fact requests from the closed catalogue in section 4. `os` and `pkg` are always collected and are not listed.
 - `exposure` and `mitigations[]`: CEL expressions over the variables in section 4. `origin` is `quoted` (the observable is stated by the vendor) or `model` (the observable was supplied by the author or model). Every item needs at least one evidence quote with its URL.
 - `validation.tier`: `T1` lab-validated on fixtures listed in `fixtures`; `T2` authoritative structured data only (no exposure logic); `T3` advisory-derived and reviewed; `draft` never released. `may_lower` may be true only for `T1` with a non-empty `approved_by`.
-- `provenance.authored_by`: `human` (a person wrote it), `pipeline` (vforge assembled it from its own recorded stages) or `ai-assisted` (a model drafted it outside the pipeline). `provenance.reviewed_by` names the people who reviewed the detection. A detection counts as reviewed when it names at least one. Unreviewed detections are not released (section 9), and a report says for every finding whether its detection was reviewed.
+- `provenance.authored_by`: `human` (a person wrote it), `pipeline` (provaforge assembled it from its own recorded stages) or `ai-assisted` (a model drafted it outside the pipeline). `provenance.reviewed_by` names the people who reviewed the detection. A detection counts as reviewed when it names at least one. Unreviewed detections are not released (section 9), and a report says for every finding whether its detection was reviewed.
 - `tests`: mandatory. At least one test expecting `exposed` and one expecting `not_affected`. If `exposure` or `mitigations` exist: at least one test for each of `affected_not_exposed` and `affected_exposure_unknown`. Test `facts` use the facts shape in section 4; `unknown` lists unknown paths.
 
 ## 4. Facts
@@ -194,7 +194,7 @@ Optional `probes` array. Version 0.1 supports HTTP fingerprints only, and a matc
 
 Safe-check lint: method GET, HEAD or OPTIONS only; no request body; path at most 200 characters with no `..`, no percent-encoded dots or slashes, no query longer than 100 characters; at most 3 requests per detection; redirects not followed across hosts. A probe match yields a finding with verdict `potential` (confidence `remote_banner`). A probe can add a finding or raise one; it can never clear or lower one.
 
-TLS certificates are verified. `vscan scan --probe-insecure-tls` switches that off for labs, prints a warning and is noted on every finding it produced. `vscan run` has no such setting.
+TLS certificates are verified. `provaset scan --probe-insecure-tls` switches that off for labs, prints a warning and is noted on every finding it produced. `provaset run` has no such setting.
 
 ## 7. Content index, signing and the scanner's trust rules
 
@@ -218,26 +218,26 @@ Scanner rules, in this order, each with a negative test:
 5. Run every detection's embedded tests in the new set (self-test). Activate the new set atomically only if the index verified; keep the previous set as last known good and fall back to it only when activation of the new set fails.
 6. Record content version and content age in every report, plus detections loaded, evaluated and skipped (result completeness).
 
-Sources: `file://` or a plain directory path, and `https://` base URLs (for example a GitHub raw URL ending in `/content`). An optional bearer token is read from the `VSCAN_CONTENT_TOKEN` environment variable. Size caps: index 5 MB, detection 256 KB.
+Sources: `file://` or a plain directory path, and `https://` base URLs (for example a GitHub raw URL ending in `/content`). An optional bearer token is read from the `PROVASET_CONTENT_TOKEN` environment variable. Size caps: index 5 MB, detection 256 KB.
 
-`vscan scan --content <dir>` reads a signed directory without a state directory. The signature is then checked against the keys in `<dir>/keys`, which shows that the directory is intact and not who made it, or against `--trust <dir>`. A directory without a signed index is refused. `--allow-unsigned` accepts one for development only: it prints a warning, the report says `"verified": false` with content version 0, and there is no such setting for `vscan run`. A signature that does not verify is always an error, with or without that flag.
+`provaset scan --content <dir>` reads a signed directory without a state directory. The signature is then checked against the keys in `<dir>/keys`, which shows that the directory is intact and not who made it, or against `--trust <dir>`. A directory without a signed index is refused. `--allow-unsigned` accepts one for development only: it prints a warning, the report says `"verified": false` with content version 0, and there is no such setting for `provaset run`. A signature that does not verify is always an error, with or without that flag.
 
 This is a single-key scheme for the prototype. `docs/SECURITY.md` must state what a production scheme adds (TUF roles and thresholds, offline root, key rotation, transparency log).
 
 ## 8. Scanner CLI
 
 ```
-vscan version
-vscan content pull   --source <url-or-path> --trust <dir> --state <dir> [--max-content-age <duration>]
-vscan content status --state <dir>
-vscan lint  <detection.json>...                 # schema, CEL type-check, lint rules, probe safe-check, embedded tests
-vscan test  <detection.json>...                 # run embedded tests only
-vscan eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
-vscan facts --target <target> [--for <detection.json>...] [ssh options]   # dump collected facts as JSON
-vscan scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
+provaset version
+provaset content pull   --source <url-or-path> --trust <dir> --state <dir> [--max-content-age <duration>]
+provaset content status --state <dir>
+provaset lint  <detection.json>...                 # schema, CEL type-check, lint rules, probe safe-check, embedded tests
+provaset test  <detection.json>...                 # run embedded tests only
+provaset eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
+provaset facts --target <target> [--for <detection.json>...] [ssh options]   # dump collected facts as JSON
+provaset scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
             [--strict] [--max-content-age <duration>] [--format json|table] [--output <file>]
             [ssh options] [--probe-insecure-tls]
-vscan run   --config <file>                     # loop: pull on an interval with jitter, scan targets on a schedule, write reports
+provaset run   --config <file>                     # loop: pull on an interval with jitter, scan targets on a schedule, write reports
 
 ssh options: --ssh-key <file> --known-hosts <file> --ssh-insecure-host-key
 ```
@@ -246,7 +246,7 @@ Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path`
 
 Several targets are scanned at the same time, at most 4. The report lists them in the order given. A target or a detection that fails never stops the others.
 
-From one target the scanner reads `os` and `pkg` first, then the products that applicability rows still need, then the facts required by detections whose rows say "affected". No verdict depends on the others, so they are not read. `vscan facts` collects everything the named detections require.
+From one target the scanner reads `os` and `pkg` first, then the products that applicability rows still need, then the facts required by detections whose rows say "affected". No verdict depends on the others, so they are not read. `provaset facts` collects everything the named detections require.
 
 ### 8.1 Exit codes
 
@@ -257,11 +257,11 @@ From one target the scanner reads `os` and `pkg` first, then the products that a
 | 2 | Usage or runtime error. `scan`: no exposed or potential finding, and at least one target could not be scanned. `content status`: no active set |
 | 3 | Content verification failure |
 
-`vscan content status` prints the active set and the last known good set as JSON and exits 0 when a set is active. `vscan run` exits 0 when it is stopped by SIGINT or SIGTERM and 2 when it cannot start.
+`provaset content status` prints the active set and the last known good set as JSON and exits 0 when a set is active. `provaset run` exits 0 when it is stopped by SIGINT or SIGTERM and 2 when it cannot start.
 
 A target could not be scanned when it cannot be reached or opened, when it is not finished within 15 minutes, when neither its distribution, nor its package list, nor any product can be identified (an empty mount point looks like that), or when it is an http target and no loaded detection has a probe. Such a target is never reported as clean: it has an `error`, no findings and no counts. The JSON report, the table and standard error all name it. A scan whose content has no usable detection writes its report and exits 2.
 
-`vscan scan --output` checks before the scan that the file can be written. All JSON output escapes control and format characters that came from a target.
+`provaset scan --output` checks before the scan that the file can be written. All JSON output escapes control and format characters that came from a target.
 
 ### 8.2 Report
 
@@ -269,18 +269,18 @@ Validated by `schema/report.schema.json`: scanner version, content version and a
 
 `reviewed` is true when the detection's `provenance.reviewed_by` names somebody. The table marks every other finding with `NO` in its REVIEWED column and says at the top how many there are.
 
-### 8.3 `vscan run`
+### 8.3 `provaset run`
 
-The configuration is one YAML file. `examples/vscan.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
+The configuration is one YAML file. `examples/provaset.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
 
 - The first pull happens at the start. Every later pull starts `pull_interval` plus a random 0 to `pull_jitter` after the end of the one before. Scan rounds follow the same rule with `scan.interval` and `scan.jitter`. When both are due, the pull goes first.
-- `vscan run` exits with code 2 at the start when the configuration is wrong, when `report.dir` cannot be written, or when `content.trust_dir` is missing or holds no usable public key.
+- `provaset run` exits with code 2 at the start when the configuration is wrong, when `report.dir` cannot be written, or when `content.trust_dir` is missing or holds no usable public key.
 - With `on_start` one round runs right after the first pull that succeeds.
 - A failed pull keeps the set that is in use, also one that an earlier process pulled. The failure is logged with the time of the next pull, which is one interval later. A round is skipped, and the log says so, while there is no content or while `max_content_age` refuses it.
 - Each round writes one file to `report.dir`, `report-<UTC start time>.json` or `.txt` for a table, in one step. An existing file is never replaced and nothing is ever deleted.
 - SIGINT and SIGTERM stop the pull or the round in progress. An interrupted round leaves no report. A second signal ends the process at once.
 
-## 9. Pipeline (vforge)
+## 9. Pipeline (provaforge)
 
 Python package in `pipeline/`. Stages, each a subcommand and a pure function over files in a work directory, so every stage can be re-run and tested alone:
 
@@ -288,9 +288,9 @@ Python package in `pipeline/`. Stages, each a subcommand and a pure function ove
 2. `research`: evidence bundle per CVE: CVE record, distribution tracker entries, vendor data, and the text of referenced advisories from an allowlist of hosts and paths, with URL (the one that answered, after redirects), fetch time and sha256. Size caps. Of a page that is too long the passages around the CVE id are kept and the gap is marked. Text is stored as data and never executed or followed.
 3. `rows`: deterministic applicability rows from structured feeds (Debian security tracker, Red Hat Security Data API, Alpine secdb, OSV for Ubuntu), each row carrying its source and licence note. Product rows come from exact product names in the CVE record. When the CVE affects a package in scope, the rows of other packages are left out. Whatever a feed said that has no row (module streams, open ranges, packages out of scope, Ubuntu releases it does not mention) is listed with the reason. No model involved.
 4. `extract`: Claude drafts `exposure`, `mitigations`, `requires` and test scenarios as structured output, constrained to the fact catalogue. Tool-less call. Two independent runs; disagreement is recorded and blocks auto-assembly. Every evidence quote must appear verbatim in a document that was sent to the model. An expression cannot read a version of anything, and no request may name a file that states the release. Output `origin` separates vendor-quoted observables from model-supplied ones.
-5. `assemble`: detection JSON with tier `T3` (or `T2` when there is no exposure logic), provenance filled, then schema validation and `vscan lint` and `vscan test`. The draft is checked again and has to belong to the evidence in the work directory. A structured feed that could not be read stops the CVE unless `--allow-missing-feeds` is given.
+5. `assemble`: detection JSON with tier `T3` (or `T2` when there is no exposure logic), provenance filled, then schema validation and `provaset lint` and `provaset test`. The draft is checked again and has to belong to the evidence in the work directory. A structured feed that could not be read stops the CVE unless `--allow-missing-feeds` is given.
 6. `publish`: writes `content/detections/<id>.json` on a new branch in a git working copy, commits, pushes and opens a pull request when a GitHub remote and `gh` are available. It never writes to the default branch and never signs. It publishes only the bytes that `assemble` checked, refuses a detection that no scanner has linted unless `--allow-unlinted` is given, and lists every gap in the pull request.
-7. `release`: rebuilds `index.json` (increments `content_version`, sets expiry), signs with an Ed25519 key from a file or the `VFORGE_SIGNING_KEY` environment variable. Intended to run in CI on the default branch after human review. Review gate: it refuses the whole release when any detection has tier `draft` or an empty `provenance.reviewed_by`. `--allow-unreviewed` is for development only. It lifts the second rule and not the first, prints a loud warning and is refused for a key whose `key_id` does not start with `dev-`. `--revoke ID` adds an id to the revoked list and `--unrevoke ID` takes one off it. The list and the version carry over from the previous index, whose signature has to verify against a key in `content/keys` (`--accept-unverified-previous` after its key was removed). `--pending DIR` names an index that is signed and not merged yet: the new version is above it and its revocations are kept. A key whose id does not start with `dev-` needs the scanner binary. In CI, `--index-out` writes the finished index without a key, and `python -m vforge.signing` signs it in a job of its own after comparing it with the reviewed files.
+7. `release`: rebuilds `index.json` (increments `content_version`, sets expiry), signs with an Ed25519 key from a file or the `PROVAFORGE_SIGNING_KEY` environment variable. Intended to run in CI on the default branch after human review. Review gate: it refuses the whole release when any detection has tier `draft` or an empty `provenance.reviewed_by`. `--allow-unreviewed` is for development only. It lifts the second rule and not the first, prints a loud warning and is refused for a key whose `key_id` does not start with `dev-`. `--revoke ID` adds an id to the revoked list and `--unrevoke ID` takes one off it. The list and the version carry over from the previous index, whose signature has to verify against a key in `content/keys` (`--accept-unverified-previous` after its key was removed). `--pending DIR` names an index that is signed and not merged yet: the new version is above it and its revocations are kept. A key whose id does not start with `dev-` needs the scanner binary. In CI, `--index-out` writes the finished index without a key, and `python -m provaforge.signing` signs it in a job of its own after comparing it with the reviewed files.
 
 Model calls go through one interface with three backends: `anthropic` (the official Python SDK), `replay` (recorded responses, used by tests) and `record`. No API key is needed to run the test suite.
 

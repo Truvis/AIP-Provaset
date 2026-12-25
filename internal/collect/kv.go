@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Limits on one parsed kv file. A file past a limit is unknown.

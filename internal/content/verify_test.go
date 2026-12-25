@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // RFC 8032 section 7.1, TEST 1. A published known-answer test: the seed, the

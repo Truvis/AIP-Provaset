@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // ContentStatus is the state of the detection content.

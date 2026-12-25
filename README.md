@@ -1,13 +1,13 @@
-# vscan
+# Provaset
 
 A vulnerability scanner for Linux hosts that checks more than the installed version. Each detection says which package versions are affected and, where the vendor states it, which configuration makes the flaw reachable. The scanner reports both, with the evidence it read.
 
-`vscan` and `vforge` are working names. This is a prototype: read `docs/LIMITS.md` before relying on any result.
+Provaset is the product, `provaset` its scanner and console, `provaforge` the pipeline that drafts detections. This is a prototype: read `docs/LIMITS.md` before relying on any result.
 
 ## What this is
 
-- **`vscan`**, a scanner written in Go. It runs as a Docker container or as a plain static binary. It pulls signed detection content, collects typed facts from targets with read-only collectors, evaluates the detections locally and writes a report.
-- **`vforge`**, a content pipeline written in Python. It finds CVEs, gathers evidence, builds version rows from structured feeds, uses Claude to draft configuration conditions, validates the result and proposes it as a pull request. A separate release step builds and signs the content index.
+- **`provaset`**, a scanner written in Go. It runs as a Docker container or as a plain static binary. It pulls signed detection content, collects typed facts from targets with read-only collectors, evaluates the detections locally and writes a report.
+- **`provaforge`**, a content pipeline written in Python. It finds CVEs, gathers evidence, builds version rows from structured feeds, uses Claude to draft configuration conditions, validates the result and proposes it as a pull request. A separate release step builds and signs the content index.
 - **`content/`**, the detections: one JSON file each, a signed index and the public keys. For now it lives in this repository, and scanners read it from a GitHub raw URL or from a directory.
 - **`lab/`**, Docker targets in vulnerable, fixed, backported and feature-off states, a harness that compares every verdict with one written down beforehand, and a demo of both loops: content signing and the pipeline.
 
@@ -41,7 +41,7 @@ You need Go 1.27, Python 3.11 or later, GNU make, and Docker for the image and t
 ### Build and test
 
 ```sh
-make build            # bin/vscan, static, no cgo
+make build            # bin/provaset, static, no cgo
 make test             # Go tests
 make vet              # gofmt check and go vet
 python3 -m venv .venv && . .venv/bin/activate
@@ -49,7 +49,7 @@ pip install -e "./pipeline[dev]"
 make pytest           # pipeline tests, no network and no API key
 make schema-check     # JSON Schemas and their fixtures
 make check-packaging  # Dockerfile, compose files, workflows, examples, docs
-bin/vscan version
+bin/provaset version
 ```
 
 `make help` lists every target. The targets that run Python use `python3`. Keep the virtual environment active, or pass `PYTHON=.venv/bin/python`.
@@ -69,7 +69,7 @@ make content-release-dev  # copies the detections to dist/content and signs the 
 ### Run the lab
 
 ```sh
-make docker    # the scanner image, vscan:dev (behind a proxy: see below)
+make docker    # the scanner image, provaset:dev (behind a proxy: see below)
 make e2e       # about 50 seconds when the fixture images are built
 make demo      # about 50 seconds
 ```
@@ -94,14 +94,14 @@ Any directory that holds a Linux root filesystem works: a mounted disk, an unpac
 
 ```sh
 # Plain binary, with the content signed above
-bin/vscan scan --target rootfs:/mnt/image --content dist/content --format table
+bin/provaset scan --target rootfs:/mnt/image --content dist/content --format table
 
 # Container, scanning the Docker host through a read-only mount
 make docker
 docker run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true \
   -v /:/host:ro -v "$PWD/dist/content:/content:ro" \
-  vscan:dev scan --target rootfs:/host --content /content --format table
+  provaset:dev scan --target rootfs:/host --content /content --format table
 ```
 
 `--content` checks the signature against the keys inside the directory, which shows that it is intact and not who made it. Add `--trust <dir>`, or pull into a state directory as below, to check it against your own keys.
@@ -111,7 +111,7 @@ An offline scan reads packages, files and configuration. It reports runtime fact
 ### Scan over SSH
 
 ```sh
-bin/vscan scan --target ssh://vscan@host1.example.internal \
+bin/provaset scan --target ssh://provaset@host1.example.internal \
   --ssh-key /path/to/id_ed25519 --known-hosts /path/to/known_hosts \
   --content dist/content --format table
 ```
@@ -123,19 +123,19 @@ The host key must already be in `known_hosts`. The key comes from a file or from
 This needs a content repository with a first release in it (`docs/RUNBOOK.md` section 3.2). To try the same commands before that, use `--source dist/content --trust dist/content/keys`.
 
 ```sh
-mkdir -p /var/lib/vscan/state /etc/vscan/trust
-cp content/keys/release-2027-01.json /etc/vscan/trust/   # the release key only, once, after checking its fingerprint
+mkdir -p /var/lib/provaset/state /etc/provaset/trust
+cp content/keys/release-2027-01.json /etc/provaset/trust/   # the release key only, once, after checking its fingerprint
 
-bin/vscan content pull \
+bin/provaset content pull \
   --source https://raw.githubusercontent.com/OWNER/REPO/main/content \
-  --trust /etc/vscan/trust --state /var/lib/vscan/state
-bin/vscan content status --state /var/lib/vscan/state
+  --trust /etc/provaset/trust --state /var/lib/provaset/state
+bin/provaset content status --state /var/lib/provaset/state
 
 mkdir -p reports          # git-ignored: a report describes a real host
-bin/vscan scan --target local: --state /var/lib/vscan/state --format json --output reports/report.json
+bin/provaset scan --target local: --state /var/lib/provaset/state --format json --output reports/report.json
 ```
 
-Trust the release key only. A development key (`dev-1.json`) signs lab content and must not be installed on a scanner that pulls from anywhere else. `docs/RUNBOOK.md` section 2 covers key handling. For a private repository, put a token in the `VSCAN_CONTENT_TOKEN` environment variable. It is sent to the source host only.
+Trust the release key only. A development key (`dev-1.json`) signs lab content and must not be installed on a scanner that pulls from anywhere else. `docs/RUNBOOK.md` section 2 covers key handling. For a private repository, put a token in the `PROVASET_CONTENT_TOKEN` environment variable. It is sent to the source host only.
 
 The pull verifies the index signature against the keys in the trust directory before it parses anything, rejects a rollback, checks the size and hash of every detection, lints it and runs its embedded tests. Exit code 3 means the content could not be trusted. `docs/RUNBOOK.md` section 6 says what to do then.
 
@@ -143,8 +143,8 @@ The pull verifies the index signature against the keys in the trust directory be
 
 ```sh
 make docker
-cp examples/vscan.yaml /etc/vscan/vscan.yaml      # edit content.source and targets
-VSCAN_CONFIG=/etc/vscan/vscan.yaml VSCAN_TRUST_DIR=/etc/vscan/trust docker compose up -d
+cp examples/provaset.yaml /etc/provaset/provaset.yaml      # edit content.source and targets
+PROVASET_CONFIG=/etc/provaset/provaset.yaml PROVASET_TRUST_DIR=/etc/provaset/trust docker compose up -d
 docker compose logs -f scanner
 docker compose cp scanner:/data/reports ./reports
 ```
@@ -152,13 +152,13 @@ docker compose cp scanner:/data/reports ./reports
 Before the first release, try the service with the content you signed above. The compose file mounts it at `/content`:
 
 ```sh
-sed 's#^  source: .*#  source: /content#' examples/vscan.yaml > dist/vscan.yaml   # then edit targets
-export VSCAN_CONFIG="$PWD/dist/vscan.yaml"
-export VSCAN_CONTENT_DIR="$PWD/dist/content" VSCAN_TRUST_DIR="$PWD/dist/content/keys"
+sed 's#^  source: .*#  source: /content#' examples/provaset.yaml > dist/provaset.yaml   # then edit targets
+export PROVASET_CONFIG="$PWD/dist/provaset.yaml"
+export PROVASET_CONTENT_DIR="$PWD/dist/content" PROVASET_TRUST_DIR="$PWD/dist/content/keys"
 docker compose up -d
 ```
 
-`vscan run` pulls content on an interval with jitter, scans the configured targets on a schedule and writes one report per round. The configuration keys are listed in `examples/README.md`.
+`provaset run` pulls content on an interval with jitter, scans the configured targets on a schedule and writes one report per round. The configuration keys are listed in `examples/README.md`.
 
 ### Exit codes
 
@@ -174,7 +174,7 @@ A scan whose only findings are `affected_exposure_unknown` or `version_unknown` 
 ## How content flows
 
 ```
- vforge (central)                 GitHub                         vscan (your site)
+ provaforge (central)                 GitHub                         provaset (your site)
 
  discover, research, rows,
  extract, assemble, publish  -->  pull request, one per detection
@@ -205,9 +205,9 @@ The scanner calls out for content only. Research, drafting and signing stay cent
 
 Four things stand between a model's draft and a scanner, and none of them is the model:
 
-- **The pipeline cannot release.** `vforge publish` never writes to the default branch and never signs. `.github/workflows/content-propose.yml` has no access to the signing key, starts by hand only, and stays off until a repository variable enables it.
+- **The pipeline cannot release.** `provaforge publish` never writes to the default branch and never signs. `.github/workflows/content-propose.yml` has no access to the signing key, starts by hand only, and stays off until a repository variable enables it.
 - **A person merges.** Protect the default branch so that every change to `content/` needs an approving review from someone other than the author. That is a repository setting. `docs/RUNBOOK.md` section 1 lists the settings this design relies on.
-- **The release step wants a name.** `vforge release` refuses to sign anything while one detection names no reviewer or has tier `draft`. The development override works with a `dev-` key only, and the scanner marks every finding from an unreviewed detection.
+- **The release step wants a name.** `provaforge release` refuses to sign anything while one detection names no reviewer or has tier `draft`. The development override works with a `dev-` key only, and the scanner marks every finding from an unreviewed detection.
 - **The scanner checks for itself.** A detection that is not in the signed index is not loaded. One that is signed but asks for a fact outside the closed catalogue, or fails its own embedded tests, is skipped and reported.
 
 And one rule limits what reviewed content can do: only lab-validated content (tier `T1`, with fixtures and a named approver) may lower the priority of a finding. Advisory-derived content adds evidence and changes nothing else.
@@ -227,11 +227,11 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 ## Repository layout
 
 ```
-cmd/vscan/            command line entry point
+cmd/provaset/            command line entry point
 internal/             scanner packages: model, vercmp, eval, collect, content, probe, report, scan
 schema/               JSON Schemas for detections, the index, facts and reports
 content/              detections, signed index, public keys
-pipeline/             vforge, the content pipeline (Python)
+pipeline/             provaforge, the content pipeline (Python)
 lab/                  Docker fixtures and the end-to-end harness
 examples/             configurations, compose files, the worked example detection
 docs/                 contract, architecture, authoring guide, security notes, runbook, limits

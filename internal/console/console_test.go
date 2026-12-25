@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/console/core"
-	"vscan/internal/console/store"
+	"provaset/internal/console/core"
+	"provaset/internal/console/store"
 )
 
 // buffer is a log that several goroutines write.

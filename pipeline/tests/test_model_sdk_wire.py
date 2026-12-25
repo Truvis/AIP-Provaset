@@ -16,11 +16,11 @@ import anthropic
 import httpx2
 import pytest
 
-from vforge.catalogue import load_catalogue
-from vforge.config import DEFAULT_MODEL
-from vforge.model import STATUS_ERROR, STATUS_OK, STATUS_REFUSAL, STATUS_SCHEMA_FAILED, ModelFatalError
-from vforge.model.anthropic_backend import AnthropicBackend
-from vforge.prompt import build_request
+from provaforge.catalogue import load_catalogue
+from provaforge.config import DEFAULT_MODEL
+from provaforge.model import STATUS_ERROR, STATUS_OK, STATUS_REFUSAL, STATUS_SCHEMA_FAILED, ModelFatalError
+from provaforge.model.anthropic_backend import AnthropicBackend
+from provaforge.prompt import build_request
 
 OUTPUT = {"requires": [], "exposure": None, "mitigations": [], "scenarios": [], "notes": "nothing"}
 DOCS = [{"id": "e01", "kind": "cve_record", "url": "https://cveawg.mitre.org/api/cve/CVE-2099-0001", "text": "Description: a flaw."}]

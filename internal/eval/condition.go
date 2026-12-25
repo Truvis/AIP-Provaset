@@ -11,7 +11,7 @@ import (
 	celast "github.com/google/cel-go/common/ast"
 	"github.com/google/cel-go/common/types"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // truth is a three-valued (Kleene) result.

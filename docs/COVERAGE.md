@@ -1,0 +1,51 @@
+# Coverage build contract (v0.1)
+
+How Provaset gets from a handful of sample detections to broad coverage. This file extends `docs/SPEC.md`. When a part of it is built, the matching section of the SPEC is updated in the same commit. Measurements and reasons: `docs/research/coverage.md`. The section numbers A5, A6, B, C, D3, D4 and D5 below refer to it.
+
+Two layers:
+
+- **Breadth.** Version checks for tens of thousands of CVEs, made by code from the structured feeds of the distributions. No model, no hand-written file. Tier T2.
+- **Depth.** Detections for CVEs where a setting decides whether a machine is exposed. Agents research, write and test them, another agent tries to break them, a person approves them. Tier T3, and T1 after the lab gate.
+
+## 1. Row bundles
+
+As proposed in A5: `content/rows/<distro>-<release>.jsonl.gz`, one file per feed and release, listed under `bundles` in the signed index, plus `content/meta/<year>.jsonl.gz` with title, CVSS and references per CVE and `content/signals.json.gz` with the CISA KEV data (date added, due date, ransomware flag). Binding points:
+
+1. Index schema 1.1. An index without `bundles` stays valid. An engine that is too old refuses the new index through `min_engine`.
+2. Hash and size are checked on the compressed bytes before anything is unpacked. Unpacking stops at `raw_size`, which is at most 64 MB.
+3. A bad line skips one package and names it. A bad file keeps the last good copy of that file and marks the platform. A platform without row data is said in every report and never looks like a clean host.
+4. `feed_time` of a bundle must not go backwards. The rollback rule of the index is unchanged.
+5. The engine derives the two boundary tests from each distinct version and runs them when it activates a set.
+6. `revoked` covers ids in bundles. `revoked_rows` takes back one row.
+7. A single detection with the same id wins over bundle rows for the platforms and packages it has rows for.
+8. `complete: true` means that no row is no statement by this feed. Such CVEs are counted for the platform and not listed as `version_unknown`.
+9. Rows are looked up by distribution, release and package. A finding is created only for a hit. Loading all bundles takes under 2 s and evaluating one host under 50 ms on the build machine.
+10. Licence, feed and URL are stated per file, so that one feed can be removed by removing one entry.
+
+**Release gate for bundles.** Nobody can read 60,000 rows. `provaforge bundle` writes a change report: rows added, removed and changed per release, every removed or lowered row, 50 random rows with the address of their source page. A move of more than 10% stops the release. `provaforge release` signs bundles only with `--batch-approved-by <name>` and the sha256 of that report, and records both. Reports and pages say "feed data, batch review by <name>" and never "reviewed". **Whether batch review is accepted for real releases is a decision of the product owner and is open.** Until it is made, bundles are signed with `dev-` keys only, and the code enforces that.
+
+**Group by update.** Findings from rows carry source package, installed version and fixed version, so that the table output, the reports and the console can group them. `provaset scan --format table` shows one line per update by default and all CVEs with `--all`.
+
+## 2. Defects of section A6
+
+Fix what is still open after the review fixes, each with a test that uses the real case named there: signed Debian kernels are matched to `linux`; Debian `unimportant` and `not-affected` entries never become findings; all affected packages of a CVE are decided; missing rows of a complete feed are not listed; Red Hat module streams get a `module` in the row and are compared only with packages of that stream; minor release rows; the lowered version of the boundary test really sorts below; the licence note for Alpine.
+
+An end-of-life finding, `platform_eol`, from a small table in signed content: distribution, release, end of support, source. It says that no fixes are published any more, and the CVE results of such a host are marked as incomplete.
+
+## 3. New facts
+
+Order: `kernel`, `kmod`, `ini`, `directives`, `httpd`, `xmlconf` with the `tomcat` product, `php`, block numbers for `nginx`, `jsonconf` and `yamlconf`, `jar`. What each returns and what it may reveal: section C. Rules for all of them:
+
+- They follow SPEC section 4: closed catalogue, validated parameters, path allowlist, read-only, live and offline, unknown when anything could not be read in full. The meaning is that of the program that reads the file, checked against that program in a container.
+- No raw content in reports. Values are returned only for the keys a detection asks for. Names that hold secrets (`password`, `secret`, `token`, `key`, `requirepass`, `masterauth`, URL user information and the like) return whether they are set and never the value. Every fixture plants a marker string in such fields, and the harness searches the report for it.
+- XML is parsed without external entities and with limits. Archives are read without unpacking to disk, with limits on size, depth, number and time.
+- `kernel` tells the running release, the package it belongs to and whether a newer one is installed and waits for a restart. A fixed kernel on disk does not make a running old kernel fixed.
+- `kv` is refused by lint for files that have sections or repeatable keys, once `ini` and `directives` exist.
+
+## 4. How a detection is made
+
+The steps of section D3 and the gate of section D4 are binding. No agent passes its own work. The author never sees the fixtures before the expression is written, the fixture builder never sees the expression, and the breaker sees neither the reasoning of the author nor its tests before it has written its own attacks (section D5). One wrong "not exposed" or "not affected" rejects a detection. Counterexamples become permanent fixtures. `reviewed_by` stays empty: only a person fills it.
+
+Each detection has a dossier in `content/dossiers/<ID>/`: `research.md` (the condition in one sentence, quote, address, default per packaged version, places where the setting can be made), `states.yaml` (configuration and expected verdict, written before the expression) and `break.md` (every attempt with its result). Dossiers are for reviewers. They are not signed and not pulled by scanners.
+
+Batches: section D2. Fixtures hold no exploit code and have no route to a network. The state is proven by the software's own tool.

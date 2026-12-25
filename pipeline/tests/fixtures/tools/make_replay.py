@@ -32,14 +32,14 @@ sys.path.insert(0, str(FIXTURES.parent))
 
 from conftest import CVES, FixtureFetcher  # noqa: E402
 
-from vforge.catalogue import load_catalogue  # noqa: E402
-from vforge.config import DEFAULT_EFFORT, DEFAULT_MAX_TOKENS, DEFAULT_MODEL, HostPolicy  # noqa: E402
-from vforge.extract import RUN_LABELS, validate_draft  # noqa: E402
-from vforge.model import STATUS_OK, ModelRequest, ModelResult  # noqa: E402
-from vforge.model.replay import RecordBackend  # noqa: E402
-from vforge.prompt import build_request  # noqa: E402
-from vforge.research import load_evidence, research  # noqa: E402
-from vforge.scope import load_scope  # noqa: E402
+from provaforge.catalogue import load_catalogue  # noqa: E402
+from provaforge.config import DEFAULT_EFFORT, DEFAULT_MAX_TOKENS, DEFAULT_MODEL, HostPolicy  # noqa: E402
+from provaforge.extract import RUN_LABELS, validate_draft  # noqa: E402
+from provaforge.model import STATUS_OK, ModelRequest, ModelResult  # noqa: E402
+from provaforge.model.replay import RecordBackend  # noqa: E402
+from provaforge.prompt import build_request  # noqa: E402
+from provaforge.research import load_evidence, research  # noqa: E402
+from provaforge.scope import load_scope  # noqa: E402
 
 AUTHORED_MODEL = "authored-fixture (written by the build agent, not an API response)"
 
@@ -66,7 +66,7 @@ def main() -> int:
     for stale in replay_dir.glob("*.json"):
         stale.unlink()
     backend = RecordBackend(AuthoredBackend(FIXTURES / "authored"), replay_dir)
-    work = Path(tempfile.mkdtemp(prefix="vforge-replay-"))
+    work = Path(tempfile.mkdtemp(prefix="provaforge-replay-"))
     failed = False
     for cve_id in CVES:
         research(work, cve_id, fetcher=FixtureFetcher(HostPolicy(extra_advisory_hosts=scope.advisory_hosts)), scope=scope)
@@ -89,5 +89,5 @@ def main() -> int:
 if __name__ == "__main__":
     import os
 
-    os.environ.setdefault("VFORGE_SCHEMA_DIR", str(FIXTURES.parents[2] / "schema"))
+    os.environ.setdefault("PROVAFORGE_SCHEMA_DIR", str(FIXTURES.parents[2] / "schema"))
     raise SystemExit(main())

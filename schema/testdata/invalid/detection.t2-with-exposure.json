@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "id": "VSCAN-TEST-0002",
+  "id": "PROVASET-TEST-0002",
   "title": "Synthetic fixture: version-only detection",
   "summary": "Synthetic T2 detection with rows only. It does not describe a real vulnerability.",
   "severity": {

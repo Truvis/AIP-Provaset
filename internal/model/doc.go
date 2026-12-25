@@ -1,4 +1,4 @@
-// Package model holds the types shared by every vscan package: facts,
+// Package model holds the types shared by every provaset package: facts,
 // detections, the content index, findings and reports. They mirror the JSON
 // formats in docs/SPEC.md and the schemas in schema/.
 //
@@ -42,7 +42,7 @@ const (
 	MaxDetectionBytes = 256 << 10 // 256 KB
 )
 
-// Process exit codes of the vscan CLI (SPEC section 8).
+// Process exit codes of the provaset CLI (SPEC section 8).
 const (
 	ExitOK       = 0 // no exposed or potential findings
 	ExitFindings = 1 // at least one exposed or potential finding

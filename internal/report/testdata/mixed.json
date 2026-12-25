@@ -10,12 +10,12 @@
     "age_seconds": 2266200,
     "verified": true,
     "stale": true,
-    "source": "/var/lib/vscan/content",
+    "source": "/var/lib/provaset/content",
     "key_id": "dev-1",
     "detections_loaded": 40,
     "detections_skipped": [
-      {"id": "VSCAN-TEST-0031", "path": "detections/VSCAN-TEST-0031.json", "reason": "schema: /requires/0/path: path is outside the allowlist"},
-      {"id": "VSCAN-TEST-0032", "reason": "sha256 mismatch"}
+      {"id": "PROVASET-TEST-0031", "path": "detections/PROVASET-TEST-0031.json", "reason": "schema: /requires/0/path: path is outside the allowlist"},
+      {"id": "PROVASET-TEST-0032", "reason": "sha256 mismatch"}
     ]
   },
   "targets": [
@@ -37,7 +37,7 @@
       ],
       "findings": [
         {
-          "id": "VSCAN-TEST-0004",
+          "id": "PROVASET-TEST-0004",
           "title": "Synthetic fixture: low severity issue listed last",
           "verdict": "exposed",
           "basis": "unconditional",
@@ -54,7 +54,7 @@
           "references": [{"url": "https://example.com/advisory/4", "kind": "advisory"}]
         },
         {
-          "id": "VSCAN-TEST-0002",
+          "id": "PROVASET-TEST-0002",
           "title": "Synthetic fixture: exposure cannot be decided offline",
           "verdict": "affected_exposure_unknown",
           "basis": "exposure_unknown",
@@ -72,7 +72,7 @@
           "references": [{"url": "https://example.com/advisory/2", "kind": "advisory"}]
         },
         {
-          "id": "VSCAN-TEST-0003",
+          "id": "PROVASET-TEST-0003",
           "title": "Synthetic fixture: lab-validated detection with the feature switched off",
           "verdict": "affected_not_exposed",
           "basis": "precondition_false",
@@ -94,7 +94,7 @@
           "references": [{"url": "https://example.com/advisory/3", "kind": "advisory"}]
         },
         {
-          "id": "VSCAN-TEST-0001",
+          "id": "PROVASET-TEST-0001",
           "title": "Synthetic fixture: actively exploited issue in a default configuration",
           "verdict": "exposed",
           "basis": "condition_met",
@@ -116,7 +116,7 @@
           "references": [{"url": "https://example.com/advisory/1", "kind": "advisory"}]
         },
         {
-          "id": "VSCAN-TEST-0005",
+          "id": "PROVASET-TEST-0005",
           "title": "Synthetic fixture: package installed on a release without a row",
           "verdict": "version_unknown",
           "basis": "no_row_for_platform",
@@ -132,7 +132,7 @@
           "references": []
         },
         {
-          "id": "VSCAN-TEST-0006",
+          "id": "PROVASET-TEST-0006",
           "title": "Synthetic fixture: lowered priority",
           "verdict": "affected_not_exposed",
           "basis": "mitigation_applied",
@@ -157,7 +157,7 @@
       },
       "detections_evaluated": 39,
       "detections_failed": [
-        {"id": "VSCAN-TEST-0020", "reason": "evaluation error: cost limit exceeded"}
+        {"id": "PROVASET-TEST-0020", "reason": "evaluation error: cost limit exceeded"}
       ]
     },
     {
@@ -166,7 +166,7 @@
       "unknown": [],
       "findings": [
         {
-          "id": "VSCAN-TEST-0100",
+          "id": "PROVASET-TEST-0100",
           "title": "Synthetic fixture: example server banner",
           "verdict": "potential",
           "basis": "remote_banner",
@@ -194,7 +194,7 @@
       },
       "detections_evaluated": 2,
       "detections_failed": [
-        {"id": "VSCAN-TEST-0101", "reason": "probe p1: probe matched but the version could not be compared"}
+        {"id": "PROVASET-TEST-0101", "reason": "probe p1: probe matched but the version could not be compared"}
       ]
     }
   ],

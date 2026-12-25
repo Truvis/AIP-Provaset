@@ -5,7 +5,7 @@ import (
 	"net"
 	"net/netip"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Engine is what services ask of the scan engine. internal/console/engine

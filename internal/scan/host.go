@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/collect"
-	"vscan/internal/eval"
-	"vscan/internal/model"
+	"provaset/internal/collect"
+	"provaset/internal/eval"
+	"provaset/internal/model"
 )
 
 // host scans a target that facts can be collected from.
@@ -190,7 +190,7 @@ func union(reqs []model.FactRequest) []model.FactRequest {
 	return out
 }
 
-// Facts collects facts from one target for "vscan facts": os, pkg and every
+// Facts collects facts from one target for "provaset facts": os, pkg and every
 // request of the given detections, whether or not they apply to the target.
 func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error) {
 	if err := CheckTarget(target); err != nil {

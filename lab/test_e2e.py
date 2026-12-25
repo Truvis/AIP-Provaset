@@ -239,8 +239,8 @@ class CompareHttpReportTest(unittest.TestCase):
 class AccessLogTest(unittest.TestCase):
     LOG = (
         "/docker-entrypoint.sh: Configuration complete; ready for start up\n"
-        '172.18.0.5 - - [25/Dec/2026:00:31:58 +0000] "GET / HTTP/1.1" 200 612 "-" "vscan/0.1.0" "-"\n'
-        '172.18.0.5 - - [25/Dec/2026:00:31:59 +0000] "HEAD /x HTTP/1.0" 404 0 "-" "vscan/0.1.0"\n'
+        '172.18.0.5 - - [25/Dec/2026:00:31:58 +0000] "GET / HTTP/1.1" 200 612 "-" "provaset/0.1.0" "-"\n'
+        '172.18.0.5 - - [25/Dec/2026:00:31:59 +0000] "HEAD /x HTTP/1.0" 404 0 "-" "provaset/0.1.0"\n'
     )
 
     def test_parse(self):
@@ -350,7 +350,7 @@ def make_tar(members) -> io.BytesIO:
 
 class ExtractRootfsTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="vscan-lab-test-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="provaset-lab-test-"))
         self.addCleanup(e2e.remove_tree, self.tmp)
 
     def test_extract_keeps_links_and_modes(self):

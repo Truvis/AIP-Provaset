@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 func TestPullActivatesVerifiedContent(t *testing.T) {
@@ -30,7 +30,7 @@ func TestPullActivatesVerifiedContent(t *testing.T) {
 	if set.Index == nil || set.Index.ContentVersion != 7 || len(set.Index.Revoked) != 1 {
 		t.Fatalf("index: %+v", set.Index)
 	}
-	if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0001", "VSCAN-TEST-0002", "VSCAN-TEST-0003"}) {
+	if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0001", "PROVASET-TEST-0002", "PROVASET-TEST-0003"}) {
 		t.Errorf("loaded %v", got)
 	}
 	for id, raw := range dets {
@@ -143,7 +143,7 @@ func TestPullOfTheActiveIndexChangesNothing(t *testing.T) {
 	// The same holds when the set has a permanently failing detection.
 	g := newFixture(t)
 	dets := threeDetections(t)
-	dets["VSCAN-TEST-0003"] = detectionBytes(t, "VSCAN-TEST-0003", setTitle("Synthetic fixture LINT-ERROR"))
+	dets["PROVASET-TEST-0003"] = detectionBytes(t, "PROVASET-TEST-0003", setTitle("Synthetic fixture LINT-ERROR"))
 	g.publish(1, dets)
 	g.mustPull()
 	before = g.snapshot()
@@ -159,7 +159,7 @@ func TestPullCompletesASetWhenAMissingFileAppears(t *testing.T) {
 	f := newFixture(t)
 	dets := threeDetections(t)
 	f.publish(1, dets)
-	missing := filepath.Join(f.source, detectionsDirName, "VSCAN-TEST-0002.json")
+	missing := filepath.Join(f.source, detectionsDirName, "PROVASET-TEST-0002.json")
 	if err := os.Remove(missing); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestPullCompletesASetWhenAMissingFileAppears(t *testing.T) {
 		t.Fatalf("first pull: %d loaded, %d skipped", len(set.Detections), len(set.Skipped))
 	}
 
-	mustWrite(t, missing, dets["VSCAN-TEST-0002"])
+	mustWrite(t, missing, dets["PROVASET-TEST-0002"])
 	set := f.mustPull()
 	if len(set.Detections) != 3 || len(set.Skipped) != 0 {
 		t.Fatalf("second pull: %d loaded, skipped %+v", len(set.Detections), set.Skipped)
@@ -195,9 +195,9 @@ func TestPullReusesFilesAlreadyInTheStateDirectory(t *testing.T) {
 	// Version 2 lists the same three detections and one new one. The three
 	// old files are deleted from the source: if they still load, they came
 	// from the state directory, after the same size and digest checks.
-	dets["VSCAN-TEST-0004"] = detectionBytes(t, "VSCAN-TEST-0004", nil)
+	dets["PROVASET-TEST-0004"] = detectionBytes(t, "PROVASET-TEST-0004", nil)
 	f.publish(2, dets)
-	for _, id := range []string{"VSCAN-TEST-0001", "VSCAN-TEST-0002", "VSCAN-TEST-0003"} {
+	for _, id := range []string{"PROVASET-TEST-0001", "PROVASET-TEST-0002", "PROVASET-TEST-0003"} {
 		if err := os.Remove(filepath.Join(f.source, detectionsDirName, id+".json")); err != nil {
 			t.Fatal(err)
 		}
@@ -209,32 +209,32 @@ func TestPullReusesFilesAlreadyInTheStateDirectory(t *testing.T) {
 
 	// A stored file whose digest is not the one the new index lists is not
 	// reused. Version 3 changes detection 0001 and the source lacks it.
-	changed := detectionBytes(t, "VSCAN-TEST-0001", setTitle("Synthetic fixture: changed in version 3"))
-	dets["VSCAN-TEST-0001"] = changed
+	changed := detectionBytes(t, "PROVASET-TEST-0001", setTitle("Synthetic fixture: changed in version 3"))
+	dets["PROVASET-TEST-0001"] = changed
 	f.publish(3, dets)
-	for _, id := range []string{"VSCAN-TEST-0001", "VSCAN-TEST-0002", "VSCAN-TEST-0003", "VSCAN-TEST-0004"} {
+	for _, id := range []string{"PROVASET-TEST-0001", "PROVASET-TEST-0002", "PROVASET-TEST-0003", "PROVASET-TEST-0004"} {
 		_ = os.Remove(filepath.Join(f.source, detectionsDirName, id+".json"))
 	}
 	set = f.mustPull()
-	if len(set.Detections) != 3 || !strings.Contains(skippedReason(set, "VSCAN-TEST-0001"), "not found") {
+	if len(set.Detections) != 3 || !strings.Contains(skippedReason(set, "PROVASET-TEST-0001"), "not found") {
 		t.Errorf("version 3: loaded %v, skipped %+v", detectionIDs(set), set.Skipped)
 	}
 
 	// Version 4 changes detection 0002 without changing its length. The
 	// stored copy has the right name and the right size and the wrong
 	// digest, so it must not be used: the new bytes come from the source.
-	old := dets["VSCAN-TEST-0002"]
+	old := dets["PROVASET-TEST-0002"]
 	updated := bytes.Replace(old, []byte("version-only detection"), []byte("version-only DETECTION"), 1)
 	if len(updated) != len(old) || bytes.Equal(updated, old) {
 		t.Fatal("the test needs a change that keeps the length")
 	}
-	dets["VSCAN-TEST-0002"] = updated
+	dets["PROVASET-TEST-0002"] = updated
 	f.publish(4, dets)
 	set = f.mustPull()
 	if len(set.Detections) != 4 || len(set.Skipped) != 0 {
 		t.Fatalf("version 4: loaded %v, skipped %+v", detectionIDs(set), set.Skipped)
 	}
-	if !bytes.Equal(set.Raw["VSCAN-TEST-0002"], updated) {
+	if !bytes.Equal(set.Raw["PROVASET-TEST-0002"], updated) {
 		t.Error("version 4 loaded the stored copy of a detection that changed")
 	}
 }
@@ -243,12 +243,12 @@ func TestPullHonoursRevocation(t *testing.T) {
 	f := withGoodV1(t)
 	// Version 2 still lists detection 0002 and revokes it. The file is in
 	// the source and in the state directory, and must not load from either.
-	f.publish(2, threeDetections(t), func(idx *model.Index) { idx.Revoked = []string{"VSCAN-TEST-0002"} })
+	f.publish(2, threeDetections(t), func(idx *model.Index) { idx.Revoked = []string{"PROVASET-TEST-0002"} })
 	set := f.mustPull()
-	if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0001", "VSCAN-TEST-0003"}) {
+	if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0001", "PROVASET-TEST-0003"}) {
 		t.Errorf("loaded %v", got)
 	}
-	if reason := skippedReason(set, "VSCAN-TEST-0002"); !strings.Contains(reason, "revoked") {
+	if reason := skippedReason(set, "PROVASET-TEST-0002"); !strings.Contains(reason, "revoked") {
 		t.Errorf("skip reason %q", reason)
 	}
 	active, err := loadActive(f.state, f.now)
@@ -256,11 +256,11 @@ func TestPullHonoursRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range active.Detections {
-		if d.ID == "VSCAN-TEST-0002" {
+		if d.ID == "PROVASET-TEST-0002" {
 			t.Error("a revoked detection was loaded from the state directory")
 		}
 	}
-	if matches, _ := filepath.Glob(filepath.Join(f.state, setsDirName, "v2-*", detectionsDirName, "VSCAN-TEST-0002.json")); len(matches) != 0 {
+	if matches, _ := filepath.Glob(filepath.Join(f.state, setsDirName, "v2-*", detectionsDirName, "PROVASET-TEST-0002.json")); len(matches) != 0 {
 		t.Errorf("a revoked detection was stored: %v", matches)
 	}
 }
@@ -304,7 +304,7 @@ func TestStatusIsSerialisable(t *testing.T) {
 func TestRevalidate(t *testing.T) {
 	f := newFixture(t)
 	dets := threeDetections(t)
-	dets["VSCAN-TEST-0003"] = detectionBytes(t, "VSCAN-TEST-0003", setTitle("Synthetic fixture LINT-ERROR"))
+	dets["PROVASET-TEST-0003"] = detectionBytes(t, "PROVASET-TEST-0003", setTitle("Synthetic fixture LINT-ERROR"))
 	f.publish(1, dets)
 	// A pull with a validator that accepts everything stores all three.
 	lenient := func(raw []byte) (*model.Detection, []model.Issue) {
@@ -327,13 +327,13 @@ func TestRevalidate(t *testing.T) {
 	if err := set.Revalidate(fakeValidate); err != nil {
 		t.Fatal(err)
 	}
-	if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0001", "VSCAN-TEST-0002"}) {
+	if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0001", "PROVASET-TEST-0002"}) {
 		t.Errorf("after Revalidate: %v", got)
 	}
-	if reason := skippedReason(set, "VSCAN-TEST-0003"); !strings.Contains(reason, "lint: cel_compile") {
+	if reason := skippedReason(set, "PROVASET-TEST-0003"); !strings.Contains(reason, "lint: cel_compile") {
 		t.Errorf("skip reason %q", reason)
 	}
-	if _, ok := set.Raw["VSCAN-TEST-0003"]; ok {
+	if _, ok := set.Raw["PROVASET-TEST-0003"]; ok {
 		t.Error("Raw still holds the detection that failed")
 	}
 	if set.Info(f.now).DetectionsLoaded != 2 {

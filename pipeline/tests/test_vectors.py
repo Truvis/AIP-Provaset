@@ -13,9 +13,9 @@ import json
 import pytest
 from conftest import REPO_ROOT
 
-from vforge.release import SigningKey, check_index, verify_signature
-from vforge.signing import parse_signing_key
-from vforge.util import sha256_hex
+from provaforge.release import SigningKey, check_index, verify_signature
+from provaforge.signing import parse_signing_key
+from provaforge.util import sha256_hex
 
 VECTORS = REPO_ROOT / "internal" / "content" / "testdata" / "vectors"
 MANIFEST = json.loads((VECTORS / "vectors.json").read_text(encoding="utf-8"))
@@ -92,7 +92,7 @@ def test_the_entries_match_the_detection_files():
         lambda i: i.update(extra=1),
         lambda i: i.pop("expires_at"),
         lambda i: i["entries"].append(dict(i["entries"][0])),
-        lambda i: i["entries"][0].update(path="detections/VSCAN-TEST-0002.json"),
+        lambda i: i["entries"][0].update(path="detections/PROVASET-TEST-0002.json"),
     ],
     ids=["draft-tier", "version-zero", "unknown-key", "no-expiry", "id-twice", "path-of-another-id"],
 )

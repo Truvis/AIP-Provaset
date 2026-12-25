@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"vscan/internal/console/core"
-	"vscan/internal/console/store"
+	"provaset/internal/console/core"
+	"provaset/internal/console/store"
 )
 
 // MasterKeyBytes is the length of a master key.

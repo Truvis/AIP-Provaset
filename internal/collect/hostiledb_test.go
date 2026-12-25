@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Berkeley DB hash file parts, as far as the reader looks at them.

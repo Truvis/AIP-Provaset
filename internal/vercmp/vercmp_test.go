@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Where the examples come from.

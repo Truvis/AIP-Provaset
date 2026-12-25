@@ -22,8 +22,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"vscan/internal/console/core"
-	"vscan/internal/model"
+	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/routes.txt")

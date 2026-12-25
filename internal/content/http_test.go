@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 const testToken = "s3cr3t-content-token-0123456789"
@@ -91,7 +91,7 @@ func TestPullOverHTTPSWithToken(t *testing.T) {
 		if got := r.Header.Get("Authorization"); got != "Bearer "+testToken {
 			t.Errorf("%s: Authorization %q", r.URL.Path, got)
 		}
-		if got := r.Header.Get("User-Agent"); got != "vscan/"+model.EngineVersion {
+		if got := r.Header.Get("User-Agent"); got != "provaset/"+model.EngineVersion {
 			t.Errorf("%s: User-Agent %q", r.URL.Path, got)
 		}
 		if r.Method != http.MethodGet || r.URL.RawQuery != "" {
@@ -233,23 +233,23 @@ func TestNegativeRedirectToAnotherHost(t *testing.T) {
 		f.publish(1, threeDetections(t))
 		h := hosts{f: f, cs: newContentServer(t, f.source), other: newContentServer(t, f.source), hits: &atomic.Int32{}}
 		h.other.override = func(w http.ResponseWriter, r *http.Request) bool { h.hits.Add(1); return false }
-		redirect(h, "/content/detections/VSCAN-TEST-0002.json", h.other.URL+"/content/detections/VSCAN-TEST-0002.json")
+		redirect(h, "/content/detections/PROVASET-TEST-0002.json", h.other.URL+"/content/detections/PROVASET-TEST-0002.json")
 
 		set, err := f.pull(permissive(h))
 		if err != nil {
 			t.Fatalf("a redirected detection aborted the pull: %v", err)
 		}
-		if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0001", "VSCAN-TEST-0003"}) {
+		if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0001", "PROVASET-TEST-0003"}) {
 			t.Errorf("loaded %v", got)
 		}
-		if reason := skippedReason(set, "VSCAN-TEST-0002"); !strings.Contains(reason, "redirect to another host refused") {
+		if reason := skippedReason(set, "PROVASET-TEST-0002"); !strings.Contains(reason, "redirect to another host refused") {
 			t.Errorf("skip reason %q", reason)
 		}
 		if n := h.hits.Load(); n != 0 {
 			t.Errorf("%d requests reached the other host", n)
 		}
 		// A refused redirect is not retried.
-		if n := h.cs.count("/content/detections/VSCAN-TEST-0002.json"); n != 1 {
+		if n := h.cs.count("/content/detections/PROVASET-TEST-0002.json"); n != 1 {
 			t.Errorf("the redirected file was requested %d times, want 1", n)
 		}
 	})
@@ -416,17 +416,17 @@ func TestNegativeOversizedOverHTTPS(t *testing.T) {
 			f.publish(1, threeDetections(t))
 			cs := newContentServer(t, f.source)
 			cs.override = func(w http.ResponseWriter, r *http.Request) bool {
-				if r.URL.Path != "/content/detections/VSCAN-TEST-0003.json" {
+				if r.URL.Path != "/content/detections/PROVASET-TEST-0003.json" {
 					return false
 				}
 				big(w, model.MaxDetectionBytes+1, declare)
 				return true
 			}
 			set := f.mustPull(viaHTTPS(cs))
-			if len(set.Detections) != 2 || !strings.Contains(skippedReason(set, "VSCAN-TEST-0003"), "exceeds the size cap") {
+			if len(set.Detections) != 2 || !strings.Contains(skippedReason(set, "PROVASET-TEST-0003"), "exceeds the size cap") {
 				t.Errorf("loaded %v, skipped %+v", detectionIDs(set), set.Skipped)
 			}
-			if n := cs.count("/content/detections/VSCAN-TEST-0003.json"); n != 1 {
+			if n := cs.count("/content/detections/PROVASET-TEST-0003.json"); n != 1 {
 				t.Errorf("an oversized file was requested %d times, want 1", n)
 			}
 		})
@@ -505,7 +505,7 @@ func TestHTTPSStatusHandling(t *testing.T) {
 		f := newFixture(t)
 		f.publish(1, threeDetections(t))
 		cs := newContentServer(t, f.source)
-		n := status(cs, "/content/detections/VSCAN-TEST-0001.json", http.StatusBadGateway, httpAttempts-1)
+		n := status(cs, "/content/detections/PROVASET-TEST-0001.json", http.StatusBadGateway, httpAttempts-1)
 		set := f.mustPull(viaHTTPS(cs))
 		if len(set.Detections) != 3 {
 			t.Errorf("loaded %v, skipped %+v", detectionIDs(set), set.Skipped)
@@ -518,10 +518,10 @@ func TestHTTPSStatusHandling(t *testing.T) {
 		f := newFixture(t)
 		f.publish(1, threeDetections(t))
 		cs := newContentServer(t, f.source)
-		status(cs, "/content/detections/VSCAN-TEST-0001.json", http.StatusTooManyRequests, httpAttempts)
+		status(cs, "/content/detections/PROVASET-TEST-0001.json", http.StatusTooManyRequests, httpAttempts)
 		set := f.mustPull(viaHTTPS(cs))
-		if len(set.Detections) != 2 || !strings.Contains(skippedReason(set, "VSCAN-TEST-0001"), "fetch failed") ||
-			!strings.Contains(skippedReason(set, "VSCAN-TEST-0001"), "HTTP 429") {
+		if len(set.Detections) != 2 || !strings.Contains(skippedReason(set, "PROVASET-TEST-0001"), "fetch failed") ||
+			!strings.Contains(skippedReason(set, "PROVASET-TEST-0001"), "HTTP 429") {
 			t.Fatalf("first pull: loaded %v, skipped %+v", detectionIDs(set), set.Skipped)
 		}
 		set = f.mustPull(viaHTTPS(cs))
@@ -548,7 +548,7 @@ func TestHTTPSStatusHandling(t *testing.T) {
 	eleven := func(t *testing.T) map[string][]byte {
 		dets := threeDetections(t)
 		for i := 4; i <= 11; i++ {
-			id := fmt.Sprintf("VSCAN-TEST-%04d", i)
+			id := fmt.Sprintf("PROVASET-TEST-%04d", i)
 			dets[id] = detectionBytes(t, id, nil)
 		}
 		return dets
@@ -600,7 +600,7 @@ func TestHTTPSStatusHandling(t *testing.T) {
 		// Every second new detection fails. No run reaches the limit.
 		failing := map[string]bool{}
 		for _, i := range []int{4, 6, 8, 10} {
-			failing[fmt.Sprintf("/content/detections/VSCAN-TEST-%04d.json", i)] = true
+			failing[fmt.Sprintf("/content/detections/PROVASET-TEST-%04d.json", i)] = true
 		}
 		outage(cs, func(path string) bool { return failing[path] })
 		set, err := f.pull(viaHTTPS(cs))
@@ -623,7 +623,7 @@ func TestHTTPSStatusHandling(t *testing.T) {
 		dets := eleven(t)
 		f.publish(2, dets)
 		for i := 4; i <= 11; i++ {
-			if err := os.Remove(filepath.Join(f.source, detectionsDirName, fmt.Sprintf("VSCAN-TEST-%04d.json", i))); err != nil {
+			if err := os.Remove(filepath.Join(f.source, detectionsDirName, fmt.Sprintf("PROVASET-TEST-%04d.json", i))); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // The signatures docs/API.md section 9 promises. internal/apicheck pins the

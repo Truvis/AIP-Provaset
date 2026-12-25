@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // status maps an error code to an HTTP status.

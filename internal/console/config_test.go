@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/internal/spectest"
+	"provaset/internal/model"
+	"provaset/internal/spectest"
 )
 
 func TestExampleIsTheReference(t *testing.T) {

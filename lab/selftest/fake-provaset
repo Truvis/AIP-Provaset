@@ -1,0 +1,91 @@
+#!/bin/sh
+# Stand-in scanner, used only by lab/selftest.py to test the harness itself.
+#
+# This is not a scanner and decides nothing. It checks that the harness
+# handed it what a real scanner needs in each mode (a running container, a
+# read-only root filesystem, a readable key and a known_hosts entry, a web
+# server that can be reached), then prints a canned document. The document is chosen by the fixture and mode
+# names that lab/e2e.py puts in the environment.
+set -u
+
+dir=${PROVASET_FAKE_DIR:-/canned}
+fixture=${PROVASET_LAB_FIXTURE:-}
+mode=${PROVASET_LAB_MODE:-}
+sub=${1:-}
+
+fail() {
+    echo "fake provaset: $*" >&2
+    exit 2
+}
+
+[ -n "$fixture" ] && [ -n "$mode" ] && [ -n "$sub" ] || fail "needs a subcommand, PROVASET_LAB_FIXTURE and PROVASET_LAB_MODE"
+shift
+
+target=
+content=
+key=
+known=
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --target) target=${2:-}; shift 2 ;;
+        --content) content=${2:-}; shift 2 ;;
+        --ssh-key) key=${2:-}; shift 2 ;;
+        --known-hosts) known=${2:-}; shift 2 ;;
+        --format) shift 2 ;;
+        *) shift ;;
+    esac
+done
+
+case $mode in
+    docker)
+        case $target in
+            docker:*) ;;
+            *) fail "docker mode needs a docker: target, got '$target'" ;;
+        esac
+        state=$(docker inspect --format '{{.State.Running}}' "${target#docker:}" 2>/dev/null)
+        [ "$state" = true ] || fail "container ${target#docker:} is not running"
+        ;;
+    rootfs)
+        [ "$target" = rootfs:/target ] || fail "rootfs mode needs rootfs:/target, got '$target'"
+        [ -e /target/etc/os-release ] || [ -L /target/etc/os-release ] || fail "/target has no etc/os-release"
+        if touch /target/.fake-provaset-write 2>/dev/null; then
+            fail "/target is writable"
+        fi
+        ;;
+    ssh)
+        case $target in
+            ssh://*@"$fixture":22) ;;
+            *) fail "ssh mode needs ssh://user@$fixture:22, got '$target'" ;;
+        esac
+        [ -r "$key" ] || fail "ssh key '$key' is not readable"
+        grep -q "^$fixture " "$known" || fail "known_hosts '$known' has no entry for $fixture"
+        ;;
+    http)
+        case $target in
+            http://"$fixture":[0-9]*) ;;
+            *) fail "http mode needs http://$fixture:<port>, got '$target'" ;;
+        esac
+        # One GET, like the sample probe. An error status is an answer too.
+        # A canned ".silent" file makes the stand-in lie: it reports without
+        # having asked, which the harness has to notice.
+        if [ ! -f "$dir/$fixture.http.silent" ]; then
+            answer=$(wget -q -O /dev/null "$target/" 2>&1) || case $answer in
+                *"HTTP/1."*) ;;
+                *) fail "no answer from $target: $answer" ;;
+            esac
+        fi
+        ;;
+    *) fail "unknown mode '$mode'" ;;
+esac
+
+if [ "$sub" = scan ]; then
+    [ -d "$content/detections" ] || fail "content directory '$content' has no detections directory"
+fi
+
+doc="$dir/$fixture.$mode.$sub.json"
+[ -f "$doc" ] || fail "no canned output $doc"
+cat "$doc"
+if [ "$sub" = scan ] && [ -f "$doc.exit" ]; then
+    exit "$(cat "$doc.exit")"
+fi
+exit 0

@@ -18,18 +18,18 @@
 #
 # Before the first release, try it with content signed for your own lab
 # ("make content-release-dev"): set content.source to /content in
-# examples/ssh/vscan.yaml and export
-#   VSCAN_CONTENT_DIR="$PWD/dist/content" VSCAN_TRUST_DIR="$PWD/dist/content/keys"
+# examples/ssh/provaset.yaml and export
+#   PROVASET_CONTENT_DIR="$PWD/dist/content" PROVASET_TRUST_DIR="$PWD/dist/content/keys"
 #
 # The secrets directory holds a private key. Keep it out of version control
 # and out of any image.
 
-name: vscan-ssh
+name: provaset-ssh
 
 services:
   scanner:
-    image: ${VSCAN_IMAGE:-vscan:dev}
-    command: ["run", "--config", "/config/vscan.yaml"]
+    image: ${PROVASET_IMAGE:-provaset:dev}
+    command: ["run", "--config", "/config/provaset.yaml"]
     restart: unless-stopped
 
     read_only: true
@@ -47,19 +47,19 @@ services:
 
     environment:
       # Names only. The values come from the caller's environment.
-      - VSCAN_CONTENT_TOKEN
+      - PROVASET_CONTENT_TOKEN
       # Passphrase of the private key, when the key file is encrypted.
-      - VSCAN_SSH_KEY_PASSPHRASE
+      - PROVASET_SSH_KEY_PASSPHRASE
 
     volumes:
       - type: bind
-        source: ./vscan.yaml
-        target: /config/vscan.yaml
+        source: ./provaset.yaml
+        target: /config/provaset.yaml
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${VSCAN_TRUST_DIR:-../../content/keys}
+        source: ${PROVASET_TRUST_DIR:-../../content/keys}
         target: /trust
         read_only: true
         bind:
@@ -67,7 +67,7 @@ services:
       # A content directory for content.source: /content. With an https://
       # source it is not read.
       - type: bind
-        source: ${VSCAN_CONTENT_DIR:-../../content}
+        source: ${PROVASET_CONTENT_DIR:-../../content}
         target: /content
         read_only: true
         bind:
@@ -75,7 +75,7 @@ services:
       # Private key and known_hosts, read-only. The scanner refuses a host
       # whose key is not in known_hosts.
       - type: bind
-        source: ${VSCAN_SSH_DIR:-./secrets}
+        source: ${PROVASET_SSH_DIR:-./secrets}
         target: /secrets/ssh
         read_only: true
         bind:

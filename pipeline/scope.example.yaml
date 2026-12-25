@@ -1,5 +1,5 @@
-# Example scope file for vforge. Copy it, edit it and pass it with --scope.
-# It starts as a copy of the built-in default (vforge/data/default_scope.yaml).
+# Example scope file for provaforge. Copy it, edit it and pass it with --scope.
+# It starts as a copy of the built-in default (provaforge/data/default_scope.yaml).
 #
 # packages: source package names as the distribution feeds spell them.
 #   match     words a CVE record or a KEV entry may use for the software

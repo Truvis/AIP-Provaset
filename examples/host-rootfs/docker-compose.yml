@@ -6,7 +6,7 @@
 # to be signed. Before the first release that is a copy made for the lab with
 # "make content-release-dev":
 #
-#   export VSCAN_CONTENT_DIR="$PWD/dist/content" VSCAN_TRUST_DIR="$PWD/dist/content/keys"
+#   export PROVASET_CONTENT_DIR="$PWD/dist/content" PROVASET_TRUST_DIR="$PWD/dist/content/keys"
 #   docker compose -f examples/host-rootfs/docker-compose.yml up -d
 #   docker compose -f examples/host-rootfs/docker-compose.yml logs -f scanner
 #   docker compose -f examples/host-rootfs/docker-compose.yml cp scanner:/data/reports ./reports
@@ -16,7 +16,7 @@
 #   docker run --rm --network none --read-only --cap-drop ALL \
 #     --security-opt no-new-privileges:true \
 #     -v /:/host:ro -v "$PWD/dist/content:/content:ro" \
-#     vscan:dev scan --target rootfs:/host --content /content --format table
+#     provaset:dev scan --target rootfs:/host --content /content --format table
 #
 # What a rootfs: scan can and cannot see:
 #   - Installed packages, files and configuration are read from the mount.
@@ -26,12 +26,12 @@
 #   - The scanner runs as uid 65532. A file only root can read (for example
 #     /etc/ssh/sshd_config on the RHEL family) is reported as unknown.
 
-name: vscan-host
+name: provaset-host
 
 services:
   scanner:
-    image: ${VSCAN_IMAGE:-vscan:dev}
-    command: ["run", "--config", "/config/vscan.yaml"]
+    image: ${PROVASET_IMAGE:-provaset:dev}
+    command: ["run", "--config", "/config/provaset.yaml"]
     restart: unless-stopped
 
     # Content comes from a mounted directory, so the container gets no
@@ -67,21 +67,21 @@ services:
 
     volumes:
       - type: bind
-        source: ./vscan.yaml
-        target: /config/vscan.yaml
+        source: ./provaset.yaml
+        target: /config/provaset.yaml
         read_only: true
         bind:
           create_host_path: false
       # Signed content from the checkout. In production use a URL, or a
       # directory that your own process fills with a verified offline copy.
       - type: bind
-        source: ${VSCAN_CONTENT_DIR:-../../content}
+        source: ${PROVASET_CONTENT_DIR:-../../content}
         target: /content
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${VSCAN_TRUST_DIR:-../../content/keys}
+        source: ${PROVASET_TRUST_DIR:-../../content/keys}
         target: /trust
         read_only: true
         bind:

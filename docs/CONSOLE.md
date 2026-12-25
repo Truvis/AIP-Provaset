@@ -2,17 +2,19 @@
 
 The web console of Provaset. This file is the contract every console component is built against, next to `docs/SPEC.md` (the scanner) and `docs/API.md` (the Go packages). If code and this file disagree, fix the code, or change this file in the same commit and say why.
 
-Names: the product is **Provaset**. The Go module, the binary and the image are still called `vscan` on this branch. A mechanical rename follows after the merge. So: write `Provaset` in every text a user reads, through the constant in `internal/brand`, and keep the existing working name in identifiers, paths and environment variables.
+Research behind it: `docs/research/users.md` (what users of scanners value) and `docs/research/reporting.md`. Where this file names a section of the reporting research as binding, that section is part of the contract.
+
+Names: the product is **Provaset**, the binary, the Go module and the image are `provaset`. Text that a user reads takes the product name from `internal/brand`.
 
 ## 1. What it is
 
-A console that runs from the same binary and the same container image as the scanner: `vscan console --config <file>`. It adds what the command line lacks: a machine inventory, stored SSH access, schedules, findings that are tracked over time, a detection browser, a review workspace, users with roles, reports, discovery of machines, notifications, an audit log and an HTTP API.
+A console that runs from the same binary and the same container image as the scanner: `provaset console --config <file>`. It adds what the command line lacks: a machine inventory, stored SSH access, schedules, findings that are tracked over time, a detection browser, a review workspace, users with roles, reports, discovery of machines, notifications, an audit log and an HTTP API.
 
 The product goal behind it: the working functions of an established commercial vulnerability scanner, built independently. Functions are matched, never code, content, text, names or screen designs of another product. The clean-room rule of SPEC section 1 covers the console too.
 
 It does not add a second scan engine. Every scan goes through `internal/scan`, every content pull through `internal/content`. The console never decides a verdict.
 
-Out of scope for v0.1, and named as such in the UI where a user would look for it: Windows and macOS targets, an installable agent, single sign-on, several scan engines, high availability, SSH passwords, sudo.
+Out of scope for v0.1, and named as such in the UI where a user would look for it: Windows and macOS targets, an installable agent, single sign-on, ticket system connectors (a link field, signed webhooks and the API exist), several scan engines, high availability, SSH passwords, sudo.
 
 Rules that are not negotiable:
 
@@ -32,6 +34,8 @@ Rules that are not negotiable:
 | C4 | The scan engine runs inside the console process | Simplest thing that works. The job queue is the seam where remote engines attach later. The cost: a flaw in a parser runs next to the key store. `docs/SECURITY.md` says so |
 | C5 | SSH keys only. Passwords for SSH are not supported | With public key authentication a hostile machine learns nothing it can reuse. A password would be handed to it |
 | C6 | Roles are a set per user, and `admin` does not include `reviewer` | The person who runs the system is not automatically the person who vouches for a detection |
+| C7 | No single risk score, no widget builder, no command palette, no query language, no assistant | The research found little need or poor value now. The order of work explains itself: known exploited, exposed, number of machines |
+| C8 | Trends come from `finding_spans`, never from daily counters | One source for one question. A line of findings is always drawn with the number of machines checked, so a lost login cannot look like progress |
 
 ## 3. Packages
 
@@ -48,7 +52,7 @@ internal/console/report/      report definitions, data selection, renderers (HTM
 internal/console/discover/    discovery of machines on allowed networks
 internal/console/notify/      mail and webhook delivery
 internal/console/web/        router, pages, JSON API, templates/, static/
-cmd/vscan/console.go         the subcommands of section 11
+cmd/provaset/console.go         the subcommands of section 11
 lab/console_e2e/             browser tests against the real binary and lab containers
 ```
 
@@ -56,18 +60,18 @@ lab/console_e2e/             browser tests against the real binary and lab conta
 
 Times are UTC. Ids are random (128 bits, URL-safe), never sequential. Tables, with the fields that matter:
 
-- `users`: name (unique, case-folded), password hash, roles, disabled, one-time code secret (encrypted by the vault), recovery code hashes, last used one-time code step, created, last login.
+- `users`: name (unique, case-folded), display name (the only name that reports show), password hash, roles, disabled, one-time code secret (encrypted by the vault), recovery code hashes, last used one-time code step, created, last login.
 - `sessions`: hash of the session id, user, created, last seen, expires, user agent, address. `api_tokens`: name, hash, prefix for display, roles, created by, expires, last used, revoked.
 - `credentials`: name, kind `ssh_key`, public key, fingerprint, encrypted private key, encrypted passphrase or none, created by, last used. Deleting is refused while a machine uses it, and the message names the machines.
-- `machines`: display name, target string (the forms of SPEC section 8 that section 6 allows), credential, tags, enabled, notes, last scan, last successful scan, last error.
+- `machines`: display name, importance (`low`, `normal`, `high`), owner (free text, a team or a person), reachable from the internet (`yes`, `no`, `unknown`), `removed_at` (deleting hides a machine, ends its spans with the reason `machine_removed` and purges after the retention time), target string (the forms of SPEC section 8 that section 6 allows), credential, tags, enabled, notes, last scan, last successful scan, last error.
 - `host_keys`: machine, key type, key bytes, SHA256 fingerprint, state `pending`, `trusted` or `rejected`, first seen, approved by, approved at.
-- `scans`: trigger (`manual`, `schedule`, `api`), requested by, state, content version and key id, strict, counts, timestamps, report JSON (the exact report of `internal/scan`, compressed). `scan_targets`: scan, machine, state, error, unknown facts, counts.
-- `findings`: one row per machine and detection id, unique. Current verdict, basis, severity, priority, tier, reviewed flag, KEV flag, state, first seen, last seen, last scan, resolved at, times reopened. `finding_events`: append-only history of every change with the scan that caused it.
-- `exceptions`: finding, reason (required), expiry (required, at most 365 days), created by, revoked by.
-- `schedules`: name, machines by id or by tag, cadence (`hourly`, every N hours, `daily`, `weekly` with time of day and IANA time zone), enabled, next run, last run.
+- `scans`: trigger (`manual`, `schedule`, `api`), requested by, state, content version and key id, strict, counts, timestamps, report JSON (the exact report of `internal/scan`, compressed). `scan_targets`: scan, machine, state, error, error kind (`unreachable`, `host_key`, `login`, `timeout`, `platform`, `no_facts`, `other`), access level (`full`, `reduced`, `none`), names of the facts that could not be read and of those lost since the last good scan, ids of the evaluated detections (compressed), numbers of failed detections and of detections without a probe, counts.
+- `findings`: one row per machine and detection id, unique. Current verdict, basis, severity, priority, tier, reviewed flag, KEV flag, state, first seen, last seen, last scan, resolved at, times reopened. Also ecosystem, distribution, release and package of the matched row, start of the current episode, owner (inherited from the machine unless set), due date with the rule that set it, note, ticket link (https only) and work state (`none`, `in_progress`, `reported_fixed`). A work state never closes a finding, only a scan does. `finding_events`: append-only history of every change with the scan, the content version and the cause (`machine`, `content`, `access`, `person`). `finding_spans`: finding, episode, start, end, state, verdict, priority, accepted, start scan, end scan, end reason. Written in the same transaction as the event and rebuildable from the events.
+- `exceptions`: kind (`accepted_risk`, `false_alarm`), scope (one finding, one detection on a tag, one detection on all machines), reason (required), expiry (required, at most 365 days), created by, extended by with a new reason, revoked by, sha256 of the detection at the time. A false alarm ends when the detection changes.
+- `saved_filters`: name, owner or shared, page, query string, shown on the dashboard. `target_policies`: versioned rules for due dates (days per priority, known exploited, importance, reachable from the internet). Off until an admin sets one.
+- `schedules`: name, machines by id or by tag, cadence (every N hours, daily, several weekdays, monthly, with time of day and IANA time zone), latest time to start another machine, enabled, next run, last run.
 - `reviews`: detection id, sha256 of the reviewed bytes, decision, reviewer, checklist answers, comment, time.
-- `reports`: definition (type, scope, filters, format, title), requested by, state, finished file (compressed) with its sha256, content version, created, expires. `report_schedules`: definition, cadence as in `schedules`, recipients.
-- `daily_stats`: one row per day and verdict and priority, for trends. Written after scans, never recomputed from deleted reports.
+- `reports`: the frozen data of a report as one compressed JSON document with its sha256, definition, period, requested by, state, content version, created, expires, keep. `report_files`: one rendered file per format with size, rows and sha256. `report_templates` and `brands`. `report_plans`: template or definition, formats, period, cadence or "after schedule X", recipients.
 - `discoveries` and `discovered_hosts`: network, ports, state, address, name, open ports, already known machine.
 - `destinations`: kind `smtp` or `webhook`, address, events, secret encrypted by the vault. `deliveries`: destination, event, state, attempts, last error.
 - `audit`: time, principal, address, action, object, outcome, details without secrets. Rows are never updated or deleted by the application.
@@ -135,14 +139,16 @@ Other ways in: CSV import (`name,address,port,user,credential,tags`; a preview s
 - States: `queued`, `running`, `completed`, `completed_with_errors`, `failed`, `cancelled`, `interrupted` (the process ended during the scan; set at the next start, never resumed silently).
 - A machine is in at most one running scan. A second request for it waits. A bounded number of machines runs at the same time.
 - Progress per machine is visible while a scan runs, by polling a small JSON endpoint.
+- **Check again** is offered on a finding, a machine and a selection. It queues a normal scan of those machines with the full content, is never held back by the window of a schedule, and the finding page shows before and after.
+- After every scan the access of a machine is compared with its last good scan. Losing facts is shown and can notify, also when the scan "worked".
 - Cancel works at once and leaves findings untouched. A panic or a hang on one machine never affects another or the web server.
 - A schedule that was missed while the console was down runs once after start, not once per missed time. Two runs of one schedule never overlap. Daylight saving changes neither skip nor double a daily run.
 - The content set is read once per scan, and its version is recorded. Stale content is shown on every page that shows findings.
-- Reports are kept for a configurable number of days (default 365). Findings and their history stay.
+- Scan reports are kept for a configurable number of days (default 400, so that a yearly audit finds its start). Findings and their history stay.
 
 ## 8. Finding life cycle
 
-The unit is one machine and one detection id. After each scan, for each machine in it:
+The unit is one machine and one detection id. Version-only findings from row bundles (SPEC section 7) can be thousands per machine: they are stored and listed per CVE like all others, and every page and report groups them by the update that ends them, so that a person sees tens of updates and not thousands of rows. After each scan, for each machine in it:
 
 | What the scan says | Effect |
 | --- | --- |
@@ -158,16 +164,23 @@ The list of evaluated detections must come from the engine and not be guessed fr
 
 An accepted risk hides nothing: the finding keeps its verdict, is counted under "accepted", and returns to the open list when the exception ends or when the verdict gets worse. "Worse" means a move to `exposed` or to `potential` from any other verdict, or a higher priority.
 
+When a host key changed because a machine was rebuilt, the person who approves the new key chooses: keep the history, or start a new machine and retire the old one.
+
 Web and SSH access to the same host are two machines. The console says so and does not merge them.
 
 ## 9. Pages
 
-`/setup`, `/login`, `/` (dashboard), `/findings`, `/findings/{id}`, `/machines`, `/machines/new`, `/machines/import`, `/machines/{id}`, `/scans`, `/scans/{id}`, `/schedules`, `/discovery`, `/reports`, `/reports/new`, `/reports/{id}`, `/credentials`, `/detections`, `/detections/{id}`, `/review`, `/review/{id}`, `/settings/users`, `/settings/tokens`, `/settings/content`, `/settings/notifications`, `/settings/audit`, `/account`.
+`/setup`, `/login`, `/` (dashboard), `/fixes`, `/fixes/{key}`, `/findings`, `/findings/{id}`, `/exceptions`, `/machines`, `/access`, `/machines/new`, `/machines/import`, `/machines/{id}`, `/scans`, `/scans/{id}`, `/schedules`, `/discovery`, `/reports`, `/reports/new`, `/reports/{id}`, `/credentials`, `/detections`, `/detections/{id}`, `/review`, `/review/{id}`, `/settings/users`, `/settings/tokens`, `/settings/content`, `/settings/notifications`, `/settings/audit`, `/account`.
 
 - **Dashboard** answers, in this order: what is exposed and needs work, which machines were not checked and why, how old the detection content is. Known exploited findings come first. Zero findings on machines that were never scanned successfully is not a green state.
-- **Findings**: filter by verdict, priority, state, KEV, machine, tag, reviewed; all filters live in the URL; sort; group by detection or machine; export what is filtered as CSV or JSON. CSV cells that start with `=`, `+`, `-`, `@`, tab or carriage return are neutralised.
-- **Finding detail** is the signature page. It shows how the verdict was reached as a chain of checks with the values read from this machine: the installed version against the fixed one, then the configuration condition, then mitigations, then the verdict. Each link of the chain says what was read, where from, and the vendor sentence it rests on with its source. Unknown links say what was missing and how to make it readable. Below: what to do (the fixed version and the vendor link), history, exception.
-- **Detections**: what the active content can check, per detection its platforms, conditions, evidence quotes, tier, who reviewed it, embedded test results, and which machines it hits.
+- Navigation has at most eight entries: Overview, Fixes, Findings, Machines, Scans, Reports, Detections, Settings. Exceptions belong to Findings, Access and Discovery to Machines, Schedules to Scans. Review appears only when section 10 is switched on. A search box in the header finds a machine, a CVE or a package.
+- **Fixes**: open findings grouped by the update that ends them: source package and the lowest version that fixes all of them on that distribution release, with the machines, the number of findings it closes, known exploited yes or no. Separate groups for "no fix available", "fix needs a subscription" and "change a setting". This is where the daily work starts.
+- **Access**: machines whose login failed or that are read less well than before, grouped by cause, with what is lost and how to repair it, and a repeat for many at once.
+- **Lists** have selection with bulk actions (owner, due date, note, exception, check again, tag). "Select all N that match the filter" is a separate, explicit choice, followed by a page that states number and effect. Works without JavaScript. A detail page opened from a filtered list has previous and next.
+- After signing in again the user returns to the same page with the same filter, and the text of a half-written form is not lost.
+- **Findings**: filter by verdict, priority, state, KEV, machine, tag, owner, due, work state, reviewed; all filters live in the URL and can be saved; sort; choose columns; group by detection or machine; export what is filtered as CSV, XLSX or JSON. An export is streamed, has no silent limit, states its number of rows and puts each finding on one line. CSV cells that start with `=`, `+`, `-`, `@`, tab or carriage return are neutralised.
+- **Finding detail** is the signature page. Verdict and fix come first, with "check again", owner, due date, note and ticket link. Then it shows how the verdict was reached as a chain of checks with the values read from this machine: the installed version against the fixed one, then the configuration condition, then mitigations, then the verdict. Each link of the chain says what was read, where from, and the vendor sentence it rests on with its source. Unknown links say what was missing and how to make it readable. Below: what to do (the fixed version and the vendor link), history, exception.
+- **Detections**: what the active content can check, per detection its platforms, conditions, evidence quotes, "tested in a lab" yes or no, who reviewed it, and which machines it hits. Tier codes and raw test results are for the review workspace.
 - **Review**: section 10.
 - Verdicts have fixed names in the UI: Exposed; Affected, exposure unknown; Affected, not exposed; Version unknown; Potential (banner only). Colour is never the only sign.
 
@@ -186,39 +199,44 @@ Detections must be read by a person before release (SPEC section 9). The workspa
 ## 11. Command line
 
 ```
-vscan console --config <file>                   # the server
-vscan console check-config --config <file>      # validates and exits
-vscan console init --dir <dir>                  # writes a master key (0600), a commented configuration and the trust directory
-vscan console reset-password --config <file> --user <name>   # prints a one-time password; ends all sessions of the user
-vscan console rotate-master-key --config <file> --new-key-file <file>
-vscan console backup --config <file> --output <file>         # consistent copy of the database; it does not contain the master key
+provaset console --config <file>                   # the server
+provaset console check-config --config <file>      # validates and exits
+provaset console init --dir <dir>                  # writes a master key (0600), a commented configuration and the trust directory
+provaset console reset-password --config <file> --user <name>   # prints a one-time password; ends all sessions of the user
+provaset console rotate-master-key --config <file> --new-key-file <file>
+provaset console backup --config <file> --output <file>         # consistent copy of the database; it does not contain the master key
 ```
 
-The configuration file is YAML with the rules of `vscan run`: unknown keys are errors, no key holds a secret, no key switches a signature or host key check off. `examples/console.yaml` is the reference, `examples/console/docker-compose.yml` starts it.
+The configuration file is YAML with the rules of `provaset run`: unknown keys are errors, no key holds a secret, no key switches a signature or host key check off. `examples/console.yaml` is the reference, `examples/console/docker-compose.yml` starts it.
 
 `GET /healthz` answers without a session and says only `ok` or `unavailable`.
 
 ## 12. JSON API
 
-`/api/v1/...` with bearer tokens or a session: machines, scans (start, status, report), findings (list, detail, history), schedules, detections, content status. Lists are paged with an opaque cursor. Errors are `{"error": {"code", "message", "field"}}`. `docs/openapi.yaml` describes it, and a test compares the file with the route table. Credentials can be listed (name, fingerprint) and not read.
+`/api/v1/...` with bearer tokens or a session: machines, scans (start, status, report), findings (list, detail, history, owner, note, due date), fixes, exceptions, check again, reports, schedules, detections, content status. Changes to many items take up to 1,000 ids in one call. Lists are paged with an opaque cursor. Errors are `{"error": {"code", "message", "field"}}`. `docs/openapi.yaml` describes it, and a test compares the file with the route table. Credentials can be listed (name, fingerprint) and not read.
 
 ## 13. Reports, discovery and notifications
 
-**Reports.** A report is a frozen answer: it states its scope, filters, time, content version and age, the machines that were not checked and why, and how many findings come from detections no person reviewed. It never claims compliance with a standard or complete coverage.
+**Reports.** A report is a frozen answer. Its data is collected once, stored as one document with its SHA-256, and every format is made from that document. It states scope, filters, period, time, content version and age, the machines selected, checked and not checked with the reason, the findings shown and left out, and how many findings come from detections no person reviewed. It never claims compliance with a standard or complete coverage. A test bans words such as PCI, compliant, certified and passed from every template.
 
-- Types: *Executive summary* (one or two pages for a reader who is not technical: what is exposed, trend, what to do first), *Technical detail* (per machine and per finding with the chain of checks and evidence), *Remediation plan* (grouped by the update that fixes most findings first, with the affected machines), *Changes* (new, resolved, reopened and accepted between two dates or two scans), *Machine report*, *Accepted risks*, *Coverage* (what was checked, what was not and why).
-- Formats: HTML (one self-contained file that prints well), PDF, CSV, JSON. PDF is made in the process, without a browser or a second program.
-- Scope by machine, tag, verdict, priority, KEV and time. A definition can be saved, run again and put on a schedule. A finished file can be downloaded by users of the console and sent to configured mail recipients.
-- Untrusted text is escaped for the format it goes into. A report never contains credentials, account names of the console or raw configuration files.
+- Types: *Executive summary* (at most two pages for 500 machines), *Technical detail* (with one machine as scope it is the machine report), *Remediation plan* (by update), *Changes* (between two dates, two scans, or since the last run), *Closed findings* (dated proof, days open, median and 90th percentile), *Targets*, *Accepted risks*, *Coverage*, *Evidence pack* (ZIP with all lists of a period). Sections and their order: `docs/research/reporting.md` section 4, binding.
+- A type is a list of sections. A template chooses sections, order, columns, filters, formats and a brand. The first section (about this report) and the last (what this report cannot tell) are always there.
+- Measures and their pitfalls: `docs/research/reporting.md` section 5, binding. Times to fix count open findings in. A mean is never shown alone. Under 20 cases no estimate is shown.
+- *Changes* separates a flaw that is new on the machine from one that a new detection found, and "resolved" from "not checked", "detection retired" and "machine removed".
+- Formats: HTML (one self-contained file, no script, no request, prints well, the accessible form), PDF (PDF/A-2b, made in the process with `github.com/carlos7ags/folio` behind an interface, untagged until that library tags every page), CSV and XLSX for lists, JSON (the frozen document). PDF and HTML show at most 5,000 table rows and say how many there are and in which file.
+- One report per owner in one run is possible. A definition can be saved as a template, run again and planned from daily to quarterly, or after a scan schedule. Mail carries a link. An attachment has to be allowed by an admin for listed domains, at most 10 MiB.
+- Untrusted text is escaped for the format it goes into. A report contains no credentials, no SSH account names, no login names of the console and no raw configuration files. *Accepted risks* and the *Evidence pack* name people by display name.
+- A brand has lines of text, a re-encoded PNG or JPEG logo and one accent colour that is checked for contrast.
+- Not made: SARIF, CSAF, OpenVEX or OSCAL files, a compliance report, an own risk score, HTML templates written by users. EPSS and SSVC values are left out until their licence for a commercial product is settled in writing.
 
 **Discovery.** Finds machines on networks that the configuration lists in `discovery_networks`; without that list the function is off. TCP connection attempts to a short list of ports, rate-limited, at most a /20 per run, cancellable. No raw packets, no evasion, no operating system fingerprinting, no login. The result is a list to pick machines from, compared with those already known. Every run is in the audit log.
 
-**Notifications.** Events: new exposed finding, new known exploited finding, scan failed, machine not reachable, host key changed, content stale, report ready. Mail over TLS and webhooks over HTTPS, signed with HMAC-SHA256 and a timestamp. Destination addresses pass the connection rules of section 5. A failed delivery is retried with growing delays, is visible, and never blocks a scan. Messages carry names, counts and links, and no evidence values.
+**Notifications.** Events: new exposed finding, new known exploited finding, scan failed, machine not reachable, login failed, access reduced, host key changed, exception ends soon, schedule ended before all machines were done, content stale, report ready. Each can be sent at once or in one daily summary. Mail over TLS and webhooks over HTTPS, signed with HMAC-SHA256 and a timestamp. Destination addresses have their own list, `notification_networks`, checked like `allowed_networks`, so that a webhook on the internet does not open that address for scans. A failed delivery is retried with growing delays, is visible, and never blocks a scan. Messages carry names, counts and links, and no evidence values.
 
 ## 14. Quality bar
 
 - `go vet`, `go test -race` for the console packages, the existing suites unchanged and passing.
 - Table tests for the life cycle (section 8, every row), the authorization matrix, address checks, the vault (wrong key, moved ciphertext, truncated data), schedules across a daylight saving change.
 - Browser tests with the real binary and real lab containers: first start, add a machine with a generated key, approve its host key, access check, scan, the exposed finding with its chain, then the same machine repaired (finding resolved), stopped (finding stays open, machine shows the error) and replaced by one with another host key (scan refused, alert). Each role sees and can do what section 5 says.
-- 500 machines and 50,000 findings: every list page answers in under 300 ms on the build machine.
+- 500 machines, 50,000 open and 500,000 closed findings, 10 parallel users while a scan writes: every list page answers in under 300 ms at the 95th percentile on the build machine.
 - `docs/CONSOLE_GUIDE.md` tells an operator how to install, add machines, back up, restore, rotate the master key and recover a lost admin.

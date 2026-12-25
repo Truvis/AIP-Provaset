@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 func openLocalT(t *testing.T) *localTransport {
@@ -79,7 +79,7 @@ func TestLocalRunResults(t *testing.T) {
 		t.Errorf("a non-zero exit must be a result: %+v, %v", res, err)
 	}
 
-	_, err = tr.Run(bg, []string{"vscan-no-such-command"}, 5*time.Second)
+	_, err = tr.Run(bg, []string{"provaset-no-such-command"}, 5*time.Second)
 	if !errors.Is(err, ErrCommandNotFound) {
 		t.Errorf("missing command: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestLocalRunResults(t *testing.T) {
 
 	// The environment is fixed, whatever the scanner was started with.
 	t.Setenv("LC_ALL", "de_DE.UTF-8")
-	t.Setenv("VSCAN_TEST_LEAK", "leak")
+	t.Setenv("PROVASET_TEST_LEAK", "leak")
 	res, err = tr.Run(bg, []string{"env"}, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestLocalRunResults(t *testing.T) {
 	if !strings.Contains(env, "LC_ALL=C\n") || !strings.Contains(env, "PATH="+commandPath+"\n") {
 		t.Errorf("environment is not the fixed one:\n%s", env)
 	}
-	if strings.Contains(env, "VSCAN_TEST_LEAK") {
+	if strings.Contains(env, "PROVASET_TEST_LEAK") {
 		t.Error("the scanner's environment leaked into the command")
 	}
 }
@@ -325,32 +325,32 @@ func TestCollectLocalSmoke(t *testing.T) {
 	tr := openLocalT(t)
 	reqs := []model.FactRequest{
 		fileReq("/etc/hostname"),
-		fileReq("/etc/vscan-test-does-not-exist"),
-		kvReq("/etc/vscan-test-does-not-exist.conf", model.KVEquals),
+		fileReq("/etc/provaset-test-does-not-exist"),
+		kvReq("/etc/provaset-test-does-not-exist.conf", model.KVEquals),
 		sysctlReq("kernel.ostype"),
-		sysctlReq("kernel.vscan_no_such_key"),
-		procReq("vscan-no-such-process"),
+		sysctlReq("kernel.provaset_no_such_key"),
+		procReq("provaset-no-such-process"),
 		listenersReq,
 	}
 	facts := collectOK(t, tr, reqs...)
 	if facts.Target.Transport != model.TransportLocal || facts.Target.ID != tr.ID() {
 		t.Errorf("target = %+v", facts.Target)
 	}
-	if f, ok := facts.File["/etc/vscan-test-does-not-exist"]; !ok || f.Exists {
+	if f, ok := facts.File["/etc/provaset-test-does-not-exist"]; !ok || f.Exists {
 		t.Errorf("missing file = %+v (present %v)", f, ok)
 	}
-	if m, ok := facts.KV["/etc/vscan-test-does-not-exist.conf"]; !ok || len(m) != 0 {
+	if m, ok := facts.KV["/etc/provaset-test-does-not-exist.conf"]; !ok || len(m) != 0 {
 		t.Errorf("kv of a missing file = %v (present %v)", m, ok)
 	}
 	if _, err := os.Stat("/proc/sys/kernel/ostype"); err == nil {
 		if facts.Sysctl["kernel.ostype"] != "Linux" {
 			t.Errorf("sysctl kernel.ostype = %q, unknown %v", facts.Sysctl["kernel.ostype"], facts.Unknown)
 		}
-		if _, ok := facts.Sysctl["kernel.vscan_no_such_key"]; ok || facts.IsUnknown("sysctl.kernel.vscan_no_such_key") {
+		if _, ok := facts.Sysctl["kernel.provaset_no_such_key"]; ok || facts.IsUnknown("sysctl.kernel.provaset_no_such_key") {
 			t.Error("a sysctl key that does not exist must be known and absent")
 		}
 	}
-	if p, ok := facts.Proc["vscan-no-such-process"]; ok && p.Running {
+	if p, ok := facts.Proc["provaset-no-such-process"]; ok && p.Running {
 		t.Error("a process that does not exist is reported as running")
 	}
 	t.Logf("local: os %+v, %d packages, %d listeners, unknown %v", facts.OS, len(facts.Pkg), len(facts.Listeners), facts.Unknown)

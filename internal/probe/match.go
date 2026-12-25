@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Notes attached to probe findings.

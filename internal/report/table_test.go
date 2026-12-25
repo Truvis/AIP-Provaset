@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files under testdata")
@@ -178,13 +178,13 @@ func TestWriteTableOrder(t *testing.T) {
 	r := decode(t, data)
 	out := render(t, r)
 	want := []string{
-		"critical  VSCAN-TEST-0001  exposed ",
-		"high      VSCAN-TEST-0002  affected_exposure_unknown ",
-		"high      VSCAN-TEST-0003  affected_not_exposed ",
-		"high      VSCAN-TEST-0005  version_unknown ",
-		"low       VSCAN-TEST-0004  exposed ",
-		"low       VSCAN-TEST-0006  affected_not_exposed ",
-		"high      VSCAN-TEST-0100  potential ",
+		"critical  PROVASET-TEST-0001  exposed ",
+		"high      PROVASET-TEST-0002  affected_exposure_unknown ",
+		"high      PROVASET-TEST-0003  affected_not_exposed ",
+		"high      PROVASET-TEST-0005  version_unknown ",
+		"low       PROVASET-TEST-0004  exposed ",
+		"low       PROVASET-TEST-0006  affected_not_exposed ",
+		"high      PROVASET-TEST-0100  potential ",
 	}
 	pos := 0
 	for _, w := range want {
@@ -194,7 +194,7 @@ func TestWriteTableOrder(t *testing.T) {
 		}
 		pos += i + len(w)
 	}
-	if r.Targets[0].Findings[0].ID != "VSCAN-TEST-0004" {
+	if r.Targets[0].Findings[0].ID != "PROVASET-TEST-0004" {
 		t.Error("WriteTable reordered the findings of the report")
 	}
 
@@ -255,11 +255,11 @@ func TestWriteTableMarksUnreviewedFindings(t *testing.T) {
 		return ""
 	}
 	out := render(t, r)
-	if !strings.HasSuffix(row(out, "VSCAN-TEST-0001"), "  yes  yes") {
-		t.Errorf("a reviewed finding is not shown as reviewed: %q", row(out, "VSCAN-TEST-0001"))
+	if !strings.HasSuffix(row(out, "PROVASET-TEST-0001"), "  yes  yes") {
+		t.Errorf("a reviewed finding is not shown as reviewed: %q", row(out, "PROVASET-TEST-0001"))
 	}
-	if !strings.HasSuffix(row(out, "VSCAN-TEST-0100"), "  NO") {
-		t.Errorf("an unreviewed finding is not marked: %q", row(out, "VSCAN-TEST-0100"))
+	if !strings.HasSuffix(row(out, "PROVASET-TEST-0100"), "  NO") {
+		t.Errorf("an unreviewed finding is not marked: %q", row(out, "PROVASET-TEST-0100"))
 	}
 	const warning = "WARNING: 1 of 2 findings come from detections that no person has reviewed."
 	if !strings.Contains(out, warning) {
@@ -308,7 +308,7 @@ func TestWriteTableNeutralisesHostileText(t *testing.T) {
 	r := sample()
 	r.Targets[0].Target = "local:" + esc
 	r.Targets[0].Unknown = []model.UnknownFact{{Path: "sshd", Reason: "failed" + esc + "\nWARNING: forged line\r\n"}}
-	r.Targets[0].DetectionsFailed = []model.SkippedDetection{{ID: "VSCAN-TEST-0008" + esc, Reason: "error\x00\u009b31m"}}
+	r.Targets[0].DetectionsFailed = []model.SkippedDetection{{ID: "PROVASET-TEST-0008" + esc, Reason: "error\x00\u009b31m"}}
 	r.Targets[2].Error = "refused\n\ntarget forged (ssh)\n  findings: none listed"
 	f := &r.Targets[1].Findings[0]
 	f.Title = "title" + esc

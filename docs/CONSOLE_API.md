@@ -829,7 +829,7 @@ The engine calls `scan.Run` **once per machine** with one target. Every machine 
 
 ### 9.2 Formats that two packages share
 
-- **Master key file.** The standard base64 of 32 random bytes with an optional line break at the end. `vscan console init` writes it, `openssl rand -base64 32` makes the same. `console.CheckMasterKeyFile` checks place and mode, the vault checks the contents.
+- **Master key file.** The standard base64 of 32 random bytes with an optional line break at the end. `provaset console init` writes it, `openssl rand -base64 32` makes the same. `console.CheckMasterKeyFile` checks place and mode, the vault checks the contents.
 - **Additional data of a sealed secret.** `SecretRef{Table, Row, Field}`. Use the constructors in `core/vault.go`: `CredentialKeyRef(id)` and so on. The vault may keep a sealed known value in the setting `vault.check` to recognise a wrong master key at start.
 - **Rotation.** `Vault.Rotate` runs `tx.WalkSecrets` in one `Update`. The command takes the lock of the data directory, so it is refused while the console runs.
 - **Cookie.** `web.SetSession` and `web.ClearSession` write it, `Auth.Session` gets its value.
@@ -882,14 +882,14 @@ Configuration and operation:
 
 23. **`network.allowed_networks` is required.** An empty list that means "everywhere" is a trap, and one that means "nowhere" makes a console that cannot work. `init` writes the private ranges.
 24. **Plain HTTP follows from `public_url`**, not from a switch of its own: `http://localhost` with a listener on a loopback address, or `behind_proxy` without a certificate. Behind a proxy, `public_url` must be https, and only `trusted_proxies` may connect.
-25. **Keys that the contract did not name:** `server.listen`, `server.aliases`, `server.tls.*`, `scan.machines_at_once`, `scan.machine_timeout`, `mounts`, `retention.report_days` (default 90). The keys under `content` are those of `vscan run`.
+25. **Keys that the contract did not name:** `server.listen`, `server.aliases`, `server.tls.*`, `scan.machines_at_once`, `scan.machine_timeout`, `mounts`, `retention.report_days` (default 90). The keys under `content` are those of `provaset run`.
 26. **The self-signed certificate** is made again when it has less than 30 days left or does not cover a configured name. The fingerprint is printed at every start.
 27. **A backup changes no data**, not even the schema, so it can be made with the new program before an upgrade. It therefore leaves no entry in the audit log.
 28. **The master key file must lie outside `data_dir` after links are followed**, and so must the trust directory by its path: the console can write into its data directory and must not be able to add a key that it trusts.
 
 ## 11. Open points
 
-- The image has no program that can ask `/healthz`, and its health check looks at the content state of `vscan run`. A compose file for the console needs a small subcommand for that, which CONSOLE.md section 11 does not list.
+- The image has no program that can ask `/healthz`, and its health check looks at the content state of `provaset run`. A compose file for the console needs a small subcommand for that, which CONSOLE.md section 11 does not list.
 - `examples/console/docker-compose.yml`, `docs/openapi.yaml` and `docs/CONSOLE_GUIDE.md` do not exist yet.
 - The session cookie has the prefix `__Host-` and is `Secure`. Whether every browser accepts it over `http://localhost` was not tested. HTTPS is the default.
 - A certificate from files is read once, at start. A renewed one needs a restart.

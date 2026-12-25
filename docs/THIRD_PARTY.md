@@ -6,7 +6,7 @@ Every licence below was read from the LICENSE file of the module version in the 
 
 ## Go modules used directly
 
-These are imported by vscan code. `internal/deps/deps.go` blank-imports them so they stay in `go.mod` until the packages that use them exist.
+These are imported by provaset code. `internal/deps/deps.go` blank-imports them so they stay in `go.mod` until the packages that use them exist.
 
 | Module | Version | Licence | Used for |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ These are imported by vscan code. `internal/deps/deps.go` blank-imports them so 
 | github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 | JSON Schema draft 2020-12 validation (`schema`) |
 | golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`) |
 | golang.org/x/text | v0.45.0 | BSD-3-Clause | Message printer for schema error text (`schema`) |
-| gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 (dual notice in LICENSE, plus NOTICE) | The configuration files of `vscan run` and `vscan console` |
+| gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 (dual notice in LICENSE, plus NOTICE) | The configuration files of `provaset run` and `provaset console` |
 
 ## Go modules compiled in indirectly
 
@@ -56,7 +56,7 @@ Nothing on either list is GPL, AGPL, LGPL, MPL or source-available, so nothing w
 
 ```sh
 # modules that are compiled into the build and the tests
-go list -deps -test -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./... | sort -u | grep -v '^vscan '
+go list -deps -test -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./... | sort -u | grep -v '^provaset '
 
 # where a module's licence file is
 ls "$(go list -m -f '{{.Dir}}' github.com/google/cel-go)" | grep -i -E 'licen|notice|copying'

@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"vscan/internal/model"
-	"vscan/internal/spectest"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/internal/spectest"
+	"provaset/schema"
 )
 
 // input is one report document the tests render.
@@ -68,7 +68,7 @@ func sample() *model.Report {
 	cvss := 9.8
 	age := int64(90)
 	exposed := model.Finding{
-		ID: "VSCAN-TEST-0001", Title: "Synthetic fixture: built in code",
+		ID: "PROVASET-TEST-0001", Title: "Synthetic fixture: built in code",
 		Verdict: model.VerdictExposed, Basis: model.BasisUnconditional, Confidence: model.ConfidenceLocal,
 		Severity: model.Severity{Label: model.LevelCritical, CVSSv3: &cvss, Vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"},
 		Priority: model.LevelCritical, Tier: model.TierT2, KEV: true, Reviewed: true,
@@ -81,7 +81,7 @@ func sample() *model.Report {
 		Evidence: []model.FactValue{{Path: "pkg.example.version", Value: "1.2-1"}},
 	}
 	banner := model.Finding{
-		ID: "VSCAN-TEST-0100", Title: "Synthetic fixture: <banner> & probe",
+		ID: "PROVASET-TEST-0100", Title: "Synthetic fixture: <banner> & probe",
 		Verdict: model.VerdictPotential, Basis: model.BasisRemoteBanner, Confidence: model.ConfidenceRemoteBanner,
 		Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT3,
 		InstalledVersion: "1.18.0", FixedVersion: "1.20.1",
@@ -192,10 +192,10 @@ func TestWriteJSONCutsLongText(t *testing.T) {
 	wide := strings.Repeat("\u00e9", 5000) // 2 bytes per character
 	r := sample()
 	r.Content.Source = "https://example.com/" + long
-	r.Content.DetectionsSkipped = []model.SkippedDetection{{ID: "VSCAN-TEST-0009", Path: long, Reason: long}}
+	r.Content.DetectionsSkipped = []model.SkippedDetection{{ID: "PROVASET-TEST-0009", Path: long, Reason: long}}
 	r.Targets[2].Error = wide
 	r.Targets[0].Unknown = []model.UnknownFact{{Path: "sshd", Reason: long}}
-	r.Targets[0].DetectionsFailed = []model.SkippedDetection{{ID: "VSCAN-TEST-0008", Reason: wide}}
+	r.Targets[0].DetectionsFailed = []model.SkippedDetection{{ID: "PROVASET-TEST-0008", Reason: wide}}
 	f := &r.Targets[0].Findings[0]
 	f.Title = long
 	f.Lowering = long
@@ -255,9 +255,9 @@ func TestWriteJSONRepairsWhatItCan(t *testing.T) {
 	r := sample()
 	negative := int64(-30)
 	r.Content.AgeSeconds = &negative
-	r.Content.DetectionsSkipped = []model.SkippedDetection{{ID: "VSCAN-TEST-0009"}}
+	r.Content.DetectionsSkipped = []model.SkippedDetection{{ID: "PROVASET-TEST-0009"}}
 	r.Targets[0].Unknown = []model.UnknownFact{{Path: "listeners"}}
-	r.Targets[0].DetectionsFailed = []model.SkippedDetection{{ID: "VSCAN-TEST-0008"}}
+	r.Targets[0].DetectionsFailed = []model.SkippedDetection{{ID: "PROVASET-TEST-0008"}}
 
 	var buf bytes.Buffer
 	if err := WriteJSON(&buf, r); err != nil {
@@ -446,7 +446,7 @@ func TestCut(t *testing.T) {
 }
 
 func TestExitCode(t *testing.T) {
-	finding := func(v model.Verdict) model.Finding { return model.Finding{ID: "VSCAN-TEST-0001", Verdict: v} }
+	finding := func(v model.Verdict) model.Finding { return model.Finding{ID: "PROVASET-TEST-0001", Verdict: v} }
 	target := func(findings ...model.Finding) model.TargetReport {
 		tr := model.TargetReport{Target: "local:", Transport: model.TransportLocal, Findings: findings}
 		for _, f := range findings {
@@ -481,7 +481,7 @@ func TestExitCode(t *testing.T) {
 		{"a failed target next to an exposed one", report(target(finding(model.VerdictExposed)), failed), model.ExitFindings},
 		{"detections failed on a target", report(model.TargetReport{
 			Target: "local:", Transport: model.TransportLocal,
-			DetectionsFailed: []model.SkippedDetection{{ID: "VSCAN-TEST-0002", Reason: "evaluation error"}},
+			DetectionsFailed: []model.SkippedDetection{{ID: "PROVASET-TEST-0002", Reason: "evaluation error"}},
 		}), model.ExitOK},
 	}
 	for _, c := range cases {

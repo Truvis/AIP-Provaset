@@ -15,8 +15,8 @@ The review gate is made of repository settings, not code. Apply them before the 
 | Require review from code owners for `content/` and `.github/` | A `CODEOWNERS` file and the rule above | A workflow change can read a secret. A content change can remove a finding |
 | Allow GitHub Actions to create pull requests | Settings, Actions, General, Workflow permissions | `content-release` and `content-propose` open pull requests with the workflow token |
 | Keep the default workflow token read-only | Same page | Each workflow asks for the write scopes it needs and no more |
-| Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add required reviewers. Store `VFORGE_SIGNING_KEY` in it, **never as a secret of the repository** | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run |
-| Leave the variable `VFORGE_PROPOSE_ENABLED` unset until you want model drafting | Settings, Variables | `content-propose` does nothing without it |
+| Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add required reviewers. Store `PROVAFORGE_SIGNING_KEY` in it, **never as a secret of the repository** | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run |
+| Leave the variable `PROVAFORGE_PROPOSE_ENABLED` unset until you want model drafting | Settings, Variables | `content-propose` does nothing without it |
 
 Pull requests opened by a workflow with the workflow token do not start other workflows. To get `ci` results on a release or proposal pull request, start `ci` by hand on its branch (Actions, ci, Run workflow, choose the branch), or close and reopen the pull request.
 
@@ -27,11 +27,11 @@ Two kinds of key exist. Do not mix them.
 | | Development key | Release key |
 | --- | --- | --- |
 | Made by | `make dev-keys` | The same tool, on a trusted machine, written outside any checkout |
-| Lives in | `.dev-keys/` (git-ignored) | The `VFORGE_SIGNING_KEY` secret, and one offline backup |
+| Lives in | `.dev-keys/` (git-ignored) | The `PROVAFORGE_SIGNING_KEY` secret, and one offline backup |
 | Signs | Local content for the lab and for tests | Content that scanners at other sites pull |
 | Trusted by | Scanners you run yourself | Every scanner that holds its public key |
 
-Key files are JSON. The private file is `{"key_id", "algorithm": "ed25519", "private_key": "<base64 of the 32 byte seed>"}`. The public file has `public_key` in place of `private_key`. `VFORGE_SIGNING_KEY` holds the whole private JSON document.
+Key files are JSON. The private file is `{"key_id", "algorithm": "ed25519", "private_key": "<base64 of the 32 byte seed>"}`. The public file has `public_key` in place of `private_key`. `PROVAFORGE_SIGNING_KEY` holds the whole private JSON document.
 
 In a content base the public key of key id `K` is the file `keys/K.json`. The release step expects exactly that name: it compares the file with the key it is signing with and refuses to sign when they differ.
 
@@ -49,8 +49,8 @@ On a trusted machine, not in CI and not in a shared directory:
 
 ```sh
 umask 077
-mkdir -p "$HOME/vscan-release-keys"
-go run ./internal/tools/devkeys -out "$HOME/vscan-release-keys" -key-id release-2027-01
+mkdir -p "$HOME/provaset-release-keys"
+go run ./internal/tools/devkeys -out "$HOME/provaset-release-keys" -key-id release-2027-01
 ```
 
 Then:
@@ -59,14 +59,14 @@ Then:
 
    ```sh
    python3 -c 'import base64, hashlib, json, sys; k = json.load(open(sys.argv[1])); print(k["key_id"], hashlib.sha256(base64.b64decode(k["public_key"])).hexdigest())' \
-     "$HOME/vscan-release-keys/release-2027-01.public.json"
+     "$HOME/provaset-release-keys/release-2027-01.public.json"
    ```
 
 2. Add the public key to the repository through a pull request, under the name the release step expects: copy `release-2027-01.public.json` to `content/keys/release-2027-01.json`. Only public keys belong in `content/keys/`. The signing run fails until this file is merged, so a key that nobody reviewed cannot sign a release.
 3. Store the private key as the secret, on the environment:
 
    ```sh
-   gh secret set VFORGE_SIGNING_KEY --env content-release --repo OWNER/REPO < "$HOME/vscan-release-keys/release-2027-01.private.json"
+   gh secret set PROVAFORGE_SIGNING_KEY --env content-release --repo OWNER/REPO < "$HOME/provaset-release-keys/release-2027-01.private.json"
    ```
 
 4. Move the private file to offline storage (an encrypted removable disk in a safe is enough for a prototype) and remove it from the machine. Whoever holds this file can sign content that every scanner accepts.
@@ -79,8 +79,8 @@ Rules: a key id is never reused. A private key never enters a repository, an ima
 The trust directory holds public key files and nothing else. Every `*.json` file in it must be a valid public key, or the scanner refuses to pull. Sub-directories and files whose name starts with a dot are ignored.
 
 ```sh
-install -d -m 0755 /etc/vscan/trust
-install -m 0644 release-2027-01.public.json /etc/vscan/trust/
+install -d -m 0755 /etc/provaset/trust
+install -m 0644 release-2027-01.public.json /etc/provaset/trust/
 ```
 
 Compare the fingerprint with the published one before you install the file. Do not fill the trust directory from the content URL: a key that arrives with the content it vouches for proves nothing. The `keys/` directory inside a content base exists for the repository's own consistency checks.
@@ -98,13 +98,13 @@ make lint-content
 make content-release-dev
 
 state="$(mktemp -d)"
-bin/vscan content pull --source dist/content --trust dist/content/keys --state "$state"
-bin/vscan content status --state "$state"
+bin/provaset content pull --source dist/content --trust dist/content/keys --state "$state"
+bin/provaset content status --state "$state"
 make docker
 make e2e
 ```
 
-`content-release-dev` copies the detections to `dist/content` (git-ignored) and runs the pipeline's release stage on the copy with the development key. `content/` is not touched, so an index signed with a throwaway key cannot be committed by accident. The stage lints every detection with `bin/vscan`, refuses drafts, writes `index.json` with the next `content_version` and a 14 day expiry, its signature, and the public key under `keys/`. When any detection fails a check it writes nothing.
+`content-release-dev` copies the detections to `dist/content` (git-ignored) and runs the pipeline's release stage on the copy with the development key. `content/` is not touched, so an index signed with a throwaway key cannot be committed by accident. The stage lints every detection with `bin/provaset`, refuses drafts, writes `index.json` with the next `content_version` and a 14 day expiry, its signature, and the public key under `keys/`. When any detection fails a check it writes nothing.
 
 The target passes `--allow-unreviewed`, which switches the review gate off for a key whose id starts with `dev-` and prints a warning that names every detection no person has reviewed. Reports mark their findings. Content signed this way is for your own lab only.
 
@@ -124,9 +124,9 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 8. On one scanner, pull and check:
 
    ```sh
-   bin/vscan content pull --source https://raw.githubusercontent.com/OWNER/REPO/main/content \
-     --trust /etc/vscan/trust --state /var/lib/vscan/state
-   bin/vscan content status --state /var/lib/vscan/state
+   bin/provaset content pull --source https://raw.githubusercontent.com/OWNER/REPO/main/content \
+     --trust /etc/provaset/trust --state /var/lib/provaset/state
+   bin/provaset content status --state /var/lib/provaset/state
    ```
 
    The status must show the new `content_version` and the release key id.
@@ -139,7 +139,7 @@ The run stops when the signature of the index on the default branch, or of the p
 
 The packages that the workflows install are pinned in `pipeline/requirements.lock` and, for the signing job, in `pipeline/requirements-signing.lock`. `make lock` renews both (it needs `uv`). Review the change like code: it runs next to the key.
 
-On a trusted machine without GitHub Actions, `make content-release` does all of it in one step, with the key in `VFORGE_SIGNING_KEY`.
+On a trusted machine without GitHub Actions, `make content-release` does all of it in one step, with the key in `PROVAFORGE_SIGNING_KEY`.
 
 ### 3.3 Routine releases and expiry
 
@@ -156,16 +156,16 @@ The order matters. A scanner that does not yet hold the new public key rejects e
 3. Confirm that every scanner has it. The prototype has no way to check this remotely. Use your own inventory.
 4. Replace the secret with the new private key (section 2.2, step 3). Start `content-release` by hand.
 5. In the release pull request, check that `content/index.json.sig` names the new key id. Merge.
-6. On scanners, `vscan content status` must show the new key id after the next pull.
+6. On scanners, `provaset content status` must show the new key id after the next pull.
 7. When every scanner has accepted a release signed with the new key, remove the old public key from every trust directory and from `content/keys/`, and destroy the old private key and its backup.
 
 A scanner that was missed in step 2 fails every pull with "signed with a key that is not trusted" (exit code 3), keeps its last content, and goes stale and strict when that content expires. Its reports show both. Install the new public key to fix it.
 
 ### 4.2 Emergency rotation, when the key may be compromised
 
-1. **Stop signing.** Disable the `content-release` workflow and delete the `VFORGE_SIGNING_KEY` secret.
+1. **Stop signing.** Disable the `content-release` workflow and delete the `PROVAFORGE_SIGNING_KEY` secret.
 2. **Stop trusting.** Remove the old public key from the trust directory of every scanner. From then on no scanner accepts anything new signed with it. This is manual and per scanner: the prototype cannot revoke a key remotely.
-3. **Decide whether bad content was accepted.** A scanner keeps using the set it already activated, because that set was verified when it was pulled. Run `vscan content status` and compare `content_version`, `generated_at` and the detection count with what you released. If anything is unexplained: stop the scanner, move its state directory aside as evidence (do not delete it), and continue with an empty state directory after step 5. An empty state directory has no rollback floor. That is acceptable here only because the old key is no longer trusted.
+3. **Decide whether bad content was accepted.** A scanner keeps using the set it already activated, because that set was verified when it was pulled. Run `provaset content status` and compare `content_version`, `generated_at` and the detection count with what you released. If anything is unexplained: stop the scanner, move its state directory aside as evidence (do not delete it), and continue with an empty state directory after step 5. An empty state directory has no rollback floor. That is acceptable here only because the old key is no longer trusted.
 4. **Audit the repository.** Read the history of `content/` and `.github/` since the last release you are sure of. Check every `content-release` run in the Actions history against a merge you know about. Look for changes that remove findings: deleted rows, statuses changed to `not_affected`, new mitigations, revoked ids.
 5. **Start again with a new key.** Section 2.2, then section 3.2. The new release needs a `content_version` higher than any version a scanner may have seen. Remove the old public key from `content/keys/`, delete the branch `content-release/next`, and check the version and the revoked list in `content/index.json` by hand against the last release you trust. Then start `content-release` with `accept_unverified_previous` ticked: the old index no longer verifies, because its key is gone, and the run continues from its version and its revoked list.
 6. **Tell the people who rely on the reports.** Reports produced between the suspected compromise and step 2 may be wrong, in either direction.
@@ -177,7 +177,7 @@ Revoke when a released detection is wrong in a way that hides risk or cannot be 
 1. Start `content-release` by hand on the default branch and put the id in the `revoke` input (several ids are separated by spaces). Locally the same is `make content-release-dev REVOKE="<ID>"`.
 2. The release stage adds the id to `revoked` in the index and leaves its entry out of `entries`, whether or not the file is still in `content/detections/`.
 3. In the release pull request, check that the id is in `revoked` and no longer in `entries`. State the reason in the pull request. Merge.
-4. Scanners drop the detection at their next pull: at most one pull interval plus jitter later. To force it on one scanner, run `vscan content pull` there.
+4. Scanners drop the detection at their next pull: at most one pull interval plus jitter later. To force it on one scanner, run `provaset content pull` there.
 5. Remove `content/detections/<ID>.json` in an ordinary pull request afterwards, so the repository does not keep a file that is never released.
 
 What revocation does on a scanner: the detection is not loaded, so it produces no finding at all. Hosts that were reported under it drop out of the next report. Say so to the people who read the reports, and say what replaces it.
@@ -188,7 +188,7 @@ Revocation is itself a change that removes findings. It needs the same review as
 
 ## 6. When content verification fails
 
-`vscan content pull` exits with code 3 and names the reason. `vscan run` logs it, keeps the content it has and tries again at the next interval. In every case below the state directory is unchanged and the previously active set stays in use.
+`provaset content pull` exits with code 3 and names the reason. `provaset run` logs it, keeps the content it has and tries again at the next interval. In every case below the state directory is unchanged and the previously active set stays in use.
 
 Do not work around a verification failure. Do not delete the state directory to get past a rollback error, do not add a key to the trust directory because an error names it, and do not switch a scanner to unsigned content.
 
@@ -198,9 +198,9 @@ Do not work around a verification failure. Do not delete the state directory to 
 | signed with a key that is not trusted | The scanner lacks the public key of the key that signed. Usually a rotation that missed this scanner | The key id in the message, against the files in the trust directory and the fingerprint you were given | Install the right public key (section 2.3). If nobody announced a new key, treat it as an incident and go to section 4.2 |
 | index signature does not verify | The index and the signature do not belong together | Fetch both files and compare with the repository at the same commit | See the note on caches below. If it persists, someone or something changed a file after signing: do not use the content, find out what changed |
 | index is not valid | The index is not valid JSON or violates its schema | `python3 schema/check.py` in the content repository | A release tool bug. Fix it and release again |
-| content version is lower than the last accepted version | An older index is being served: a stale cache, a reverted commit, a wrong branch in the URL, or a replay | `content_version` at the source against `vscan content status` | Serve the newer index again, or release a new one with a higher version. Never lower the floor by hand |
-| content needs a newer engine | `min_engine` in the index is newer than this scanner | `vscan version` | Upgrade the scanner |
-| content is expired | The content is stale and older than `max_content_age` | `expires_at` and `generated_at` in `vscan content status` | Release fresh content (section 3.3). Do not raise `max_content_age` to make the message go away |
+| content version is lower than the last accepted version | An older index is being served: a stale cache, a reverted commit, a wrong branch in the URL, or a replay | `content_version` at the source against `provaset content status` | Serve the newer index again, or release a new one with a higher version. Never lower the floor by hand |
+| content needs a newer engine | `min_engine` in the index is newer than this scanner | `provaset version` | Upgrade the scanner |
+| content is expired | The content is stale and older than `max_content_age` | `expires_at` and `generated_at` in `provaset content status` | Release fresh content (section 3.3). Do not raise `max_content_age` to make the message go away |
 | content file exceeds its size cap | The index is over 5 MB or the signature over 16 KB | The size of the files at the source | Almost always a wrong URL that returns an HTML page. Fix the URL |
 | no trusted keys | The trust directory is empty or missing | `ls -l` on the trust directory, as the user the scanner runs as (uid 65532 in the container) | Install the public key (section 2.3) |
 | trust directory is not usable | A file in the trust directory is not a valid public key: a private key file, a damaged file, an unreadable file | Each `*.json` file in the directory | Remove whatever is not a public key. A private key must never be on a scanner host |
@@ -224,7 +224,7 @@ To draft for real you need an Anthropic API key in the `ANTHROPIC_API_KEY` envir
 ```sh
 make content-draft IDS="CVE-2024-6387" WORK=work     # research, rows, extract, assemble. Nothing is published
 cat work/run.json                                    # one result per CVE: assembled, blocked, no_rows or failed
-bin/vscan lint work/CVE-2024-6387/detection/CVE-2024-6387.json
+bin/provaset lint work/CVE-2024-6387/detection/CVE-2024-6387.json
 make content-publish IDS="CVE-2024-6387" WORK=work   # branch proposals/<id>-<time>, push, pull request
 ```
 
@@ -232,24 +232,24 @@ make content-publish IDS="CVE-2024-6387" WORK=work   # branch proposals/<id>-<ti
 
 In the repository:
 
-1. Set the repository variable `VFORGE_PROPOSE_ENABLED` to `true` and add the `ANTHROPIC_API_KEY` secret.
+1. Set the repository variable `PROVAFORGE_PROPOSE_ENABLED` to `true` and add the `ANTHROPIC_API_KEY` secret.
 2. Start `content-propose` by hand on the default branch. Give CVE ids, or choose the KEV feed or the CVE delta log as the source. Set the limit. Tick the spend confirmation.
 3. The `draft` job researches and drafts. The `publish` job lints each draft again and opens one pull request per detection, from a branch named `proposals/<id>-<time>`. Neither job can sign, and neither can write to the default branch. The run's summary lists the result per CVE, and its artifact holds the work directory.
 4. Run `ci` on each proposal branch (section 1). Review each pull request with the checklist in `docs/AUTHORING.md` section 8. Add your name to `provenance.reviewed_by`. Merge or close.
 5. Merging starts `content-release` (section 3.2).
 
-A candidate is `blocked` when the two drafting runs disagree. The pipeline records both runs and does not assemble a detection. That is the intended result: a person decides. Read the two runs in the work directory, then either accept one by name (`vforge extract --accept a --reviewer <your name>`, then `assemble`), or build a version-only `T2` detection with `assemble --rows-only`.
+A candidate is `blocked` when the two drafting runs disagree. The pipeline records both runs and does not assemble a detection. That is the intended result: a person decides. Read the two runs in the work directory, then either accept one by name (`provaforge extract --accept a --reviewer <your name>`, then `assemble`), or build a version-only `T2` detection with `assemble --rows-only`.
 
 A candidate is `no_rows` when the structured feeds give no version row for a package in scope. The pipeline never invents one.
 
-Set `VFORGE_PROPOSE_ENABLED` back to anything else when you are done, so the workflow cannot be started by mistake.
+Set `PROVAFORGE_PROPOSE_ENABLED` back to anything else when you are done, so the workflow cannot be started by mistake.
 
 ## 8. Operating a scanner
 
 | Task | How |
 | --- | --- |
-| See what content is active | `vscan content status --state <dir>`. In the container: `docker compose exec scanner /usr/local/bin/vscan content status --state /data/state` |
-| Pull now | `vscan content pull --source <url> --trust <dir> --state <dir>` |
+| See what content is active | `provaset content status --state <dir>`. In the container: `docker compose exec scanner /usr/local/bin/provaset content status --state /data/state` |
+| Pull now | `provaset content pull --source <url> --trust <dir> --state <dir>` |
 | Read reports | `docker compose cp scanner:/data/reports ./reports`. One file per scan round |
 | Container health | `docker inspect --format '{{.State.Health.Status}}' <container>`. Healthy means the state directory holds an active, verified content set. It does not prove that scans are running: read the log and the newest report for that |
 | Keep reports from growing without bound | The scanner never deletes a report. Rotate or archive `/data/reports` yourself |

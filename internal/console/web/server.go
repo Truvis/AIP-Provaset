@@ -29,7 +29,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // Options configures New.

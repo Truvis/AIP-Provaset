@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // The columns of the verdict table in SPEC section 5.

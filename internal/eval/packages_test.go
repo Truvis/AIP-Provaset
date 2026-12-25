@@ -3,7 +3,7 @@ package eval
 import (
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 func rpmPkg(version, source, sourceVersion string) model.PkgFact {

@@ -9,9 +9,9 @@ import anthropic
 import httpx2
 import pytest
 
-from vforge.catalogue import load_catalogue
-from vforge.config import Settings
-from vforge.model import (
+from provaforge.catalogue import load_catalogue
+from provaforge.config import Settings
+from provaforge.model import (
     STATUS_ERROR,
     STATUS_INVALID_OUTPUT,
     STATUS_MAX_TOKENS,
@@ -21,8 +21,8 @@ from vforge.model import (
     ModelFatalError,
     make_backend,
 )
-from vforge.model.anthropic_backend import AnthropicBackend
-from vforge.prompt import CATALOGUE_PROMPT, SYSTEM_TASK, build_request
+from provaforge.model.anthropic_backend import AnthropicBackend
+from provaforge.prompt import CATALOGUE_PROMPT, SYSTEM_TASK, build_request
 
 OUTPUT = {"requires": [], "exposure": None, "mitigations": [], "scenarios": [], "notes": ""}
 DOCS = [{"id": "e01", "kind": "cve_record", "url": "https://cveawg.mitre.org/api/cve/CVE-2099-0001", "text": "Description: a flaw."}]
@@ -122,30 +122,30 @@ def test_fallback_can_be_switched_off(monkeypatch):
     surface, kwargs = client.calls[0]
     assert surface == "messages" and "fallbacks" not in kwargs and "betas" not in kwargs
 
-    monkeypatch.setenv("VFORGE_REFUSAL_FALLBACK", "0")
+    monkeypatch.setenv("PROVAFORGE_REFUSAL_FALLBACK", "0")
     assert Settings.from_env().refusal_fallback is False
-    monkeypatch.setenv("VFORGE_REFUSAL_FALLBACK", "off")
+    monkeypatch.setenv("PROVAFORGE_REFUSAL_FALLBACK", "off")
     assert Settings.from_env().refusal_fallback is False
-    monkeypatch.delenv("VFORGE_REFUSAL_FALLBACK")
+    monkeypatch.delenv("PROVAFORGE_REFUSAL_FALLBACK")
     assert Settings.from_env().refusal_fallback is True
 
 
 def test_model_and_effort_come_from_the_environment(monkeypatch):
     assert Settings.from_env().model == "claude-opus-5-6" and Settings.from_env().effort == "medium"
-    monkeypatch.setenv("VFORGE_MODEL", "claude-opus-5-5")
-    monkeypatch.setenv("VFORGE_EFFORT", "high")
-    monkeypatch.setenv("VFORGE_MAX_TOKENS", "20000")
+    monkeypatch.setenv("PROVAFORGE_MODEL", "claude-opus-5-5")
+    monkeypatch.setenv("PROVAFORGE_EFFORT", "high")
+    monkeypatch.setenv("PROVAFORGE_MAX_TOKENS", "20000")
     settings = Settings.from_env()
     assert (settings.model, settings.effort, settings.max_tokens) == ("claude-opus-5-5", "high", 20000)
     client = FakeClient(message(model="claude-opus-5-5"))
     AnthropicBackend(client).complete(request(model=settings.model, effort=settings.effort, max_tokens=settings.max_tokens))
     _, kwargs = client.calls[0]
     assert kwargs["model"] == "claude-opus-5-5" and kwargs["output_config"]["effort"] == "high"
-    monkeypatch.setenv("VFORGE_EFFORT", "extreme")
+    monkeypatch.setenv("PROVAFORGE_EFFORT", "extreme")
     with pytest.raises(ValueError):
         Settings.from_env()
-    monkeypatch.setenv("VFORGE_EFFORT", "low")
-    monkeypatch.setenv("VFORGE_MAX_TOKENS", "500000")
+    monkeypatch.setenv("PROVAFORGE_EFFORT", "low")
+    monkeypatch.setenv("PROVAFORGE_MAX_TOKENS", "500000")
     with pytest.raises(ValueError):
         Settings.from_env()
 
@@ -206,7 +206,7 @@ def test_max_tokens_is_a_recorded_failure():
     client = FakeClient(message(stop_reason="max_tokens", text='{"requires": ['))
     result = AnthropicBackend(client).complete(request())
     assert result.status == STATUS_MAX_TOKENS and result.output is None
-    assert "VFORGE_MAX_TOKENS" in result.detail and len(client.calls) == 1
+    assert "PROVAFORGE_MAX_TOKENS" in result.detail and len(client.calls) == 1
 
 
 def test_schema_failure_is_discarded_and_retried_once_then_succeeds():

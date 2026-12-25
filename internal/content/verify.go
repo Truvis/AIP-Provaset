@@ -13,8 +13,8 @@ import (
 	"sort"
 	"strings"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // keyIDPattern is the key_id rule of schema/index.schema.json.

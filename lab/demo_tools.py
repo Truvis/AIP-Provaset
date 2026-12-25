@@ -7,7 +7,7 @@
         Replace the only occurrence of OLD by NEW, which differs in one byte.
   resign CONTENT KEY_FILE [--age-days N] [--expired-days N]
         Move the dates of an index into the past, raise its version by one and
-        sign it again. "vforge release" cannot do this on purpose.
+        sign it again. "provaforge release" cannot do this on purpose.
   verdicts REPORT
         One line per finding: target, id, verdict, priority. For comparing two
         scans of the same target.
@@ -16,7 +16,7 @@
   review FILE NAME
         Put a name into provenance.reviewed_by. Stands in for the person who
         reviews a proposal, on a scratch clone only.
-  compare --bin VSCAN --samples DIR --pipeline DIR --sample-report FILE
+  compare --bin PROVASET --samples DIR --pipeline DIR --sample-report FILE
           --pipeline-report FILE --run-id ID
         Compare the detections the pipeline made with the samples for the same
         CVEs, on every lab fixture, and print every difference.
@@ -44,7 +44,7 @@ LAB = Path(__file__).resolve().parent
 sys.path.insert(0, str(LAB))
 sys.path.insert(0, str(LAB.parent / "pipeline"))
 
-MARKER = ".vscan-demo"
+MARKER = ".provaset-demo"
 
 
 class DemoError(Exception):
@@ -93,8 +93,8 @@ def flip(args) -> int:
 
 
 def resign(args) -> int:
-    from vforge import release
-    from vforge.util import pretty_json, rfc3339
+    from provaforge import release
+    from provaforge.util import pretty_json, rfc3339
 
     content = Path(args.content)
     index = load(content / release.INDEX_FILE)
@@ -216,7 +216,7 @@ def compare(args) -> int:
         raise DemoError("the pipeline content has no detection")
     samples = {i: Path(args.samples, "detections", f"{i}.json") for i in made}
     expected = e2e.load_expected(LAB / "expected.yaml", e2e.load_fixtures(LAB / "fixtures" / "fixtures.yaml"))["fixtures"]
-    prefix = f"docker:vscan-lab-{args.run_id}-"
+    prefix = f"docker:provaset-lab-{args.run_id}-"
 
     def findings(report):
         out = {}
@@ -236,7 +236,7 @@ def compare(args) -> int:
     def scanner(*argv, codes=(0, 1)):
         done = subprocess.run([args.bin, *map(str, argv)], capture_output=True, text=True, timeout=120)
         if done.returncode not in codes:
-            raise DemoError(f"vscan {argv[0]} failed: {done.stderr.strip()}")
+            raise DemoError(f"provaset {argv[0]} failed: {done.stderr.strip()}")
         return done.stdout
 
     # A report counts not_affected and not_applicable and does not list them.

@@ -837,10 +837,10 @@
   "doc": "GHSA-abcd-1234-wxyz"
  },
  {
-  "name": "id ok: VSCAN-2026-0001",
+  "name": "id ok: PROVASET-2026-0001",
   "ref": "detection.schema.json#/$defs/id",
   "valid": true,
-  "doc": "VSCAN-2026-0001"
+  "doc": "PROVASET-2026-0001"
  },
  {
   "name": "id ok: DSA-5678-1",

@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/internal/probe"
-	"vscan/internal/report"
-	"vscan/internal/spectest"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/internal/probe"
+	"provaset/internal/report"
+	"provaset/internal/spectest"
+	"provaset/schema"
 )
 
 // numeric compares dotted decimal versions. It stands in for vercmp.Compare,
@@ -55,7 +55,7 @@ func TestProbeFindingThroughBothWriters(t *testing.T) {
 	}
 	det := &model.Detection{
 		SchemaVersion: model.SchemaVersion,
-		ID:            "VSCAN-TEST-0100",
+		ID:            "PROVASET-TEST-0100",
 		Title:         "Synthetic fixture: example server banner",
 		Severity:      model.Severity{Label: model.LevelHigh},
 		References:    []model.Reference{{URL: "https://example.com/advisory", Kind: model.RefAdvisory}},
@@ -121,7 +121,7 @@ func TestProbeFindingThroughBothWriters(t *testing.T) {
 				return
 			}
 			for _, must := range []string{
-				"VSCAN-TEST-0100", "potential", "remote_banner", "1.18.0", "1.20.1",
+				"PROVASET-TEST-0100", "potential", "remote_banner", "1.18.0", "1.20.1",
 				`evidence: probe.p1.header.Server = "nginx/1.18.0 (Ubuntu)"`,
 				"potential 1,",
 			} {

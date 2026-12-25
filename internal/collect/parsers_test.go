@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 func TestParseKV(t *testing.T) {

@@ -5,7 +5,7 @@
 //	enginecheck test <detection.json>
 //	enginecheck content pull --source <dir> --trust <dir> --state <dir>
 //
-// The tests build it when no vscan binary is given, so that what the
+// The tests build it when no provaset binary is given, so that what the
 // pipeline makes is always judged by the real engine and not by a stand-in.
 // The command lines and exit codes are those of docs/SPEC.md section 8. It is
 // no part of the product: the go tool skips testdata directories, so "./..."
@@ -19,10 +19,10 @@ import (
 	"fmt"
 	"os"
 
-	"vscan/internal/content"
-	"vscan/internal/eval"
-	"vscan/internal/model"
-	"vscan/internal/probe"
+	"provaset/internal/content"
+	"provaset/internal/eval"
+	"provaset/internal/model"
+	"provaset/internal/probe"
 )
 
 func main() {

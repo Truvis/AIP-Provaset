@@ -1,0 +1,217 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+
+	"provaset/internal/brand"
+	"provaset/internal/console"
+	"provaset/internal/content"
+	"provaset/internal/model"
+)
+
+const consoleUsage = `usage: provaset console --config <file>
+       provaset console check-config --config <file>
+       provaset console init --dir <dir>
+       provaset console reset-password --config <file> --user <name>
+       provaset console rotate-master-key --config <file> --new-key-file <file>
+       provaset console backup --config <file> --output <file>
+
+Without a subcommand it runs the ` + brand.Name + ` web console until it is stopped.
+SIGINT and SIGTERM end it cleanly with exit code 0: requests in progress are
+finished and running scans are marked as interrupted. examples/console.yaml
+explains every setting.
+
+  check-config       checks the configuration and the files it names, changes nothing
+  init               writes a new master key (mode 0600), a commented configuration
+                     and a directory for trusted keys. It never replaces a file
+  reset-password     sets a one-time password for a user, prints it and ends all
+                     sessions of the user. The console may be running
+  rotate-master-key  encrypts the stored secrets with another master key. Stop the
+                     console first and name the new file in the configuration afterwards
+  backup             writes a consistent copy of the database to a new file, also while
+                     the console runs. The copy does not contain the master key
+
+The bearer token for an https content source is read from ` + content.TokenEnv + `.
+`
+
+func (a *app) console(ctx context.Context, args []string) (int, error) {
+	if len(args) > 0 {
+		switch args[0] {
+		case "check-config":
+			return a.consoleCheck(args[1:])
+		case "init":
+			return a.consoleInit(args[1:])
+		case "reset-password":
+			return a.consoleResetPassword(ctx, args[1:])
+		case "rotate-master-key":
+			return a.consoleRotate(ctx, args[1:])
+		case "backup":
+			return a.consoleBackup(ctx, args[1:])
+		}
+	}
+	v, err := consoleFlags("console", args, "config")
+	if err != nil {
+		return 0, err
+	}
+	cfg, err := readConsoleConfig(v["config"])
+	if err != nil {
+		return 0, err
+	}
+	c, err := console.New(ctx, cfg, a.consoleOptions())
+	if err != nil {
+		return 0, err
+	}
+	err = c.Run(ctx)
+	if err := errors.Join(err, c.Close()); err != nil {
+		return 0, err
+	}
+	return model.ExitOK, nil
+}
+
+// consoleOptions sends the log and the notices for the person who starts the
+// console to standard error.
+func (a *app) consoleOptions() console.Options {
+	return console.Options{Log: slog.New(slog.NewTextHandler(a.stderr, nil)), Notice: a.stderr, Now: a.now}
+}
+
+// consoleFlags reads flags that all take a value and are all required.
+func consoleFlags(name string, args []string, names ...string) (map[string]string, error) {
+	fs := newFlags(name)
+	values := map[string]*string{}
+	for _, n := range names {
+		values[n] = fs.String(n, "", "")
+	}
+	rest, err := fs.parse(args)
+	if err != nil {
+		return nil, err
+	}
+	if len(rest) > 0 {
+		return nil, usagef("unexpected argument %q", rest[0])
+	}
+	out := map[string]string{}
+	for _, n := range names {
+		if *values[n] == "" {
+			return nil, usagef("--%s is required", n)
+		}
+		out[n] = *values[n]
+	}
+	return out, nil
+}
+
+func readConsoleConfig(file string) (*console.Config, error) {
+	cfg, err := console.ReadConfig(file)
+	if err != nil {
+		return nil, fmt.Errorf("configuration %s: %w", file, err)
+	}
+	return cfg, nil
+}
+
+func (a *app) consoleCheck(args []string) (int, error) {
+	v, err := consoleFlags("console check-config", args, "config")
+	if err != nil {
+		return 0, err
+	}
+	file := v["config"]
+	cfg, err := console.ReadConfig(file)
+	if err == nil {
+		var warnings []string
+		warnings, err = cfg.CheckEnvironment()
+		for _, w := range warnings {
+			a.warnf("%s", w)
+		}
+	}
+	var problems console.Problems
+	if errors.As(err, &problems) {
+		fmt.Fprintf(a.stderr, "%s has %d problem(s):\n", file, len(problems))
+		for _, p := range problems {
+			fmt.Fprintf(a.stderr, "  %s\n", oneLine(p))
+		}
+		return model.ExitError, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	fmt.Fprintf(a.stdout, "%s is valid\n", file)
+	return model.ExitOK, nil
+}
+
+func (a *app) consoleInit(args []string) (int, error) {
+	v, err := consoleFlags("console init", args, "dir")
+	if err != nil {
+		return 0, err
+	}
+	dir := v["dir"]
+	if err := console.Init(dir); err != nil {
+		return 0, err
+	}
+	config := filepath.Join(dir, console.InitConfig)
+	fmt.Fprintf(a.stdout, `%[1]s is ready.
+
+  %[2]s  the master key. Keep a copy of it in another place than the backups
+  %[3]s  the configuration
+  %[4]s  public keys that may sign detection content
+
+Next:
+  1. Put the public key of your content publisher into %[4]s, as <key id>.json.
+  2. Set content.source in %[3]s, and network.allowed_networks to your networks.
+  3. Run: %[5]s console check-config --config %[3]s
+  4. Run: %[5]s console --config %[3]s
+`, dir, filepath.Join(dir, console.InitMasterKey), config, filepath.Join(dir, console.InitTrust), brand.Command)
+	return model.ExitOK, nil
+}
+
+func (a *app) consoleResetPassword(ctx context.Context, args []string) (int, error) {
+	v, err := consoleFlags("console reset-password", args, "config", "user")
+	if err != nil {
+		return 0, err
+	}
+	cfg, err := readConsoleConfig(v["config"])
+	if err != nil {
+		return 0, err
+	}
+	password, err := console.ResetPassword(ctx, cfg, a.consoleOptions(), v["user"])
+	if err != nil {
+		return 0, err
+	}
+	fmt.Fprintf(a.stdout, "%s\n", password)
+	fmt.Fprintf(a.stderr, "This is a one-time password for %s. All sessions of the user have ended, and the user must set a new password after the login.\n", oneLine(v["user"]))
+	return model.ExitOK, nil
+}
+
+func (a *app) consoleRotate(ctx context.Context, args []string) (int, error) {
+	v, err := consoleFlags("console rotate-master-key", args, "config", "new-key-file")
+	if err != nil {
+		return 0, err
+	}
+	cfg, err := readConsoleConfig(v["config"])
+	if err != nil {
+		return 0, err
+	}
+	n, err := console.RotateMasterKey(ctx, cfg, a.consoleOptions(), v["new-key-file"])
+	if err != nil {
+		return 0, err
+	}
+	fmt.Fprintf(a.stdout, "%d stored secret(s) are encrypted with the key in %s\nSet master_key_file in %s to it before you start the console. Older backups still need the old key.\n",
+		n, v["new-key-file"], v["config"])
+	return model.ExitOK, nil
+}
+
+func (a *app) consoleBackup(ctx context.Context, args []string) (int, error) {
+	v, err := consoleFlags("console backup", args, "config", "output")
+	if err != nil {
+		return 0, err
+	}
+	cfg, err := readConsoleConfig(v["config"])
+	if err != nil {
+		return 0, err
+	}
+	if err := console.Backup(ctx, cfg, v["output"]); err != nil {
+		return 0, err
+	}
+	fmt.Fprintf(a.stdout, "%s is a copy of the database. It does not contain the master key: keep a copy of %s in another place.\n", v["output"], cfg.MasterKeyFile)
+	return model.ExitOK, nil
+}

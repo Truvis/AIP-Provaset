@@ -1,0 +1,51 @@
+# Default scope of provaforge, used when no --scope file is given.
+#
+# packages: source package names as the distribution feeds spell them.
+#   match     words a CVE record or a KEV entry may use for the software
+#   binaries  a binary package to use in generated tests
+# products: products the scanner has a version command for. match lists the
+#   exact product names a CVE record uses, in lower case. "NGINX Plus" is
+#   another product with its own version numbers and does not belong here.
+# alpine_releases: Alpine releases whose secdb files are read. Keep this
+#   list on the releases Alpine still supports.
+# ubuntu_releases: Ubuntu releases that should have a row. One the feed does
+#   not mention is reported to the reviewer. It has no effect on the rows.
+packages:
+  - name: openssh
+    match: [openssh]
+    binaries: [openssh-server]
+  - name: nginx
+    match: [nginx]
+    binaries: [nginx]
+  - name: cups-filters
+    match: [cups-filters, cups-browsed]
+    binaries: [cups-browsed]
+  - name: cups-browsed
+    match: [cups-browsed]
+    binaries: [cups-browsed]
+  - name: sudo
+    match: [sudo]
+    binaries: [sudo]
+  - name: glibc
+    match: [glibc]
+    binaries: [libc6]
+  - name: apache2
+    match: [apache http server, httpd]
+    binaries: [apache2]
+  - name: httpd
+    match: [apache http server, httpd]
+    binaries: [httpd]
+  - name: openssl
+    match: [openssl]
+    binaries: [openssl]
+products:
+  - name: nginx
+    match: [nginx, nginx open source]
+  - name: openssh
+    match: [openssh]
+  - name: httpd
+    match: [apache http server, httpd]
+alpine_releases: ["3.22", "3.23", "3.24", "3.25"]
+ubuntu_releases: ["22.04", "24.04", "26.04"]
+advisory_hosts: []
+extra_advisories: {}

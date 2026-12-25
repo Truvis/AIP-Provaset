@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 func TestRunMatch(t *testing.T) {
@@ -64,7 +64,7 @@ func TestRunMatch(t *testing.T) {
 	if r.Method != "GET" || r.Path != "/" || r.Query != "" {
 		t.Errorf("request = %s %s?%s, want GET /", r.Method, r.Path, r.Query)
 	}
-	if want := "vscan/" + model.EngineVersion; r.UserAgent != want {
+	if want := "provaset/" + model.EngineVersion; r.UserAgent != want {
 		t.Errorf("User-Agent = %q, want %q", r.UserAgent, want)
 	}
 	if r.BodyLen != 0 || r.ContentLength > 0 {
@@ -216,11 +216,11 @@ func TestRunMethodsAndQuery(t *testing.T) {
 
 func TestRunUserAgentOverride(t *testing.T) {
 	srv := newRecorder(t, false, banner("nginx/1.18.0"))
-	_, err := Run(context.Background(), srv.URL, detWith(specProbe()), Options{Compare: dotted, UserAgent: "vscan/9.9 (lab)"})
+	_, err := Run(context.Background(), srv.URL, detWith(specProbe()), Options{Compare: dotted, UserAgent: "provaset/9.9 (lab)"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := srv.requests()[0].UserAgent; got != "vscan/9.9 (lab)" {
+	if got := srv.requests()[0].UserAgent; got != "provaset/9.9 (lab)" {
 		t.Errorf("User-Agent = %q", got)
 	}
 
@@ -633,7 +633,7 @@ func TestRunConnectionRefused(t *testing.T) {
 	if len(findings) != 0 {
 		t.Errorf("findings from an unreachable target: %+v", findings)
 	}
-	if !strings.Contains(err.Error(), "VSCAN-TEST-0100") || !strings.Contains(err.Error(), "p1") {
+	if !strings.Contains(err.Error(), "PROVASET-TEST-0100") || !strings.Contains(err.Error(), "p1") {
 		t.Errorf("error does not name the detection and the probe: %v", err)
 	}
 }

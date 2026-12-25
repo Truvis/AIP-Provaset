@@ -21,7 +21,7 @@
 # list only where the contract itself leaves the outcome open, and say so in
 # "why".
 #
-# "facts" holds values that must appear in the output of "vscan facts" in
+# "facts" holds values that must appear in the output of "provaset facts" in
 # every mode that collects facts. Only os and pkg are listed, because they are
 # collected without a request and so do not depend on what the detections ask
 # for. {any_of: [...]} accepts any of the listed values.

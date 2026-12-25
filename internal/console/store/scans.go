@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 const scanColumns = `s.id, s.trigger, s.requested_by, s.schedule_id, s.state, s.strict, s.content_version, s.content_key_id, s.content_stale,

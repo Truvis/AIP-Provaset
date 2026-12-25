@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // maxEvidenceItems bounds a list value in the evidence of a finding.

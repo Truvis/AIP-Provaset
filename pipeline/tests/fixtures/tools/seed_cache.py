@@ -3,7 +3,7 @@
 
     python tests/fixtures/tools/seed_cache.py <work directory>
 
-After that, "vforge run --offline --backend replay" runs on the captured
+After that, "provaforge run --offline --backend replay" runs on the captured
 feeds and pages, for which recorded model outputs exist. No network and no
 API key are needed. pipeline/README.md shows the whole command.
 """
@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from conftest import seed_http_cache  # noqa: E402
 
-from vforge.workdir import WorkDir  # noqa: E402
+from provaforge.workdir import WorkDir  # noqa: E402
 
 
 def main(argv: list[str]) -> int:

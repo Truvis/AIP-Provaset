@@ -1,6 +1,6 @@
 package eval
 
-import "vscan/internal/model"
+import "provaset/internal/model"
 
 // Need returns the entries of det.Requires that can still change the result
 // of the detection on a target, given the facts collected so far. It lets a

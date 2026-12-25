@@ -86,13 +86,13 @@ REQUIRED_FILES = [
     "docs/RUNBOOK.md",
     "docs/LIMITS.md",
     "examples/README.md",
-    "examples/vscan.yaml",
+    "examples/provaset.yaml",
     "examples/host-rootfs/docker-compose.yml",
-    "examples/host-rootfs/vscan.yaml",
+    "examples/host-rootfs/provaset.yaml",
     "examples/ssh/docker-compose.yml",
-    "examples/ssh/vscan.yaml",
+    "examples/ssh/provaset.yaml",
     "examples/ssh/known_hosts.example",
-    "examples/detections/VSCAN-EXAMPLE-0001.json",
+    "examples/detections/PROVASET-EXAMPLE-0001.json",
     ".github/workflows/ci.yml",
     ".github/workflows/content-release.yml",
     ".github/workflows/content-propose.yml",
@@ -212,8 +212,8 @@ def check_dockerfile() -> None:
     build_stage, final = ins[:last_from], ins[last_from:]
     build_text = "\n".join(f"{n} {a}" for n, a in build_stage)
     check("CGO_ENABLED=0" in build_text, "Dockerfile: the build stage must set CGO_ENABLED=0")
-    check(re.search(r"go build\b.*\./cmd/vscan", build_text) is not None,
-          "Dockerfile: the build stage must build ./cmd/vscan")
+    check(re.search(r"go build\b.*\./cmd/provaset", build_text) is not None,
+          "Dockerfile: the build stage must build ./cmd/provaset")
     check("ca-certificates.crt" in build_text, "Dockerfile: the CA bundle must be placed in the final tree")
 
     final_names = [n for n, _ in final]
@@ -232,7 +232,7 @@ def check_dockerfile() -> None:
     hc = [a for n, a in final if n == "HEALTHCHECK"]
     if hc:
         check("CMD [" in hc[-1], "Dockerfile: HEALTHCHECK must use the exec form (there is no shell)")
-        check("/usr/local/bin/vscan" in hc[-1], "Dockerfile: HEALTHCHECK must call the scanner binary")
+        check("/usr/local/bin/provaset" in hc[-1], "Dockerfile: HEALTHCHECK must call the scanner binary")
 
     ep = [a for n, a in final if n == "ENTRYPOINT"]
     if check(bool(ep), "Dockerfile: no ENTRYPOINT"):
@@ -240,8 +240,8 @@ def check_dockerfile() -> None:
             argv = json.loads(ep[-1])
         except ValueError:
             argv = None
-        check(isinstance(argv, list) and len(argv) == 1 and argv[0].endswith("/vscan"),
-              f"Dockerfile: ENTRYPOINT must be the exec form of the vscan binary, found {ep[-1]}")
+        check(isinstance(argv, list) and len(argv) == 1 and argv[0].endswith("/provaset"),
+              f"Dockerfile: ENTRYPOINT must be the exec form of the provaset binary, found {ep[-1]}")
 
     vols = " ".join(a for n, a in final if n == "VOLUME")
     check('"/data"' in vols, "Dockerfile: VOLUME /data is missing")
@@ -284,7 +284,7 @@ COMPOSE_FILES = [
     "examples/host-rootfs/docker-compose.yml",
     "examples/ssh/docker-compose.yml",
 ]
-RUN_COMMAND = ["run", "--config", "/config/vscan.yaml"]
+RUN_COMMAND = ["run", "--config", "/config/provaset.yaml"]
 
 
 def mounts_by_target(service: dict) -> dict[str, dict]:
@@ -320,7 +320,7 @@ def check_compose() -> None:
         check("cap_add" not in svc, f"{rel}: cap_add must not be used")
         mounts = mounts_by_target(svc)
         check(re.match(r"^[0-9]+[mg]$", str(svc.get("mem_limit", ""))) is not None, f"{rel}: no mem_limit")
-        for target in ("/config/vscan.yaml", "/trust", "/content"):
+        for target in ("/config/provaset.yaml", "/trust", "/content"):
             if check(target in mounts, f"{rel}: no mount at {target}"):
                 check(mounts[target].get("read_only") is True, f"{rel}: {target} must be read-only")
         for target in ("/data/state", "/data/reports"):
@@ -359,7 +359,7 @@ DURATION_KEYS = {("content", "pull_interval"), ("content", "pull_jitter"), ("con
                  ("scan", "interval"), ("scan", "jitter")}
 GO_DURATION = re.compile(r"^(0|([0-9]+(\.[0-9]+)?(ns|us|ms|s|m|h))+)$")
 TARGET = re.compile(r"^(local:|rootfs:/\S+|docker:[A-Za-z0-9][A-Za-z0-9_.-]*|ssh://[^@\s/]+@[^\s/:]+(:[0-9]{1,5})?|https?://[^\s/]+(:[0-9]{1,5})?/?)$")
-CONFIG_FILES = ["examples/vscan.yaml", "examples/host-rootfs/vscan.yaml", "examples/ssh/vscan.yaml"]
+CONFIG_FILES = ["examples/provaset.yaml", "examples/host-rootfs/provaset.yaml", "examples/ssh/provaset.yaml"]
 
 
 def check_configs() -> None:
@@ -399,17 +399,17 @@ def check_configs() -> None:
         check(re.search(r"(password|passphrase|token)\s*:", text, re.I) is None, f"{rel}: must not hold a secret")
 
     # The reference example names every kind of target.
-    main = yaml.safe_load(read("examples/vscan.yaml"))
-    main_text = read("examples/vscan.yaml")
+    main = yaml.safe_load(read("examples/provaset.yaml"))
+    main_text = read("examples/provaset.yaml")
     targets = [t for t in main.get("targets", []) if isinstance(t, str)]
     for prefix in ("local:", "rootfs:", "ssh://", "http"):
-        check(any(t.startswith(prefix) for t in targets), f"examples/vscan.yaml: no {prefix} target")
-    check("docker:" in main_text, "examples/vscan.yaml: the docker: target kind is not mentioned")
+        check(any(t.startswith(prefix) for t in targets), f"examples/provaset.yaml: no {prefix} target")
+    check("docker:" in main_text, "examples/provaset.yaml: the docker: target kind is not mentioned")
     check(str(main["content"]["source"]).startswith("https://raw.githubusercontent.com/"),
-          "examples/vscan.yaml: content.source must be a GitHub raw base URL placeholder")
-    check(str(main["content"]["source"]).endswith("/content"), "examples/vscan.yaml: content.source must end in /content")
-    host = yaml.safe_load(read("examples/host-rootfs/vscan.yaml"))
-    check(host.get("targets") == ["rootfs:/host"], "examples/host-rootfs/vscan.yaml: the target must be rootfs:/host")
+          "examples/provaset.yaml: content.source must be a GitHub raw base URL placeholder")
+    check(str(main["content"]["source"]).endswith("/content"), "examples/provaset.yaml: content.source must end in /content")
+    host = yaml.safe_load(read("examples/host-rootfs/provaset.yaml"))
+    check(host.get("targets") == ["rootfs:/host"], "examples/host-rootfs/provaset.yaml: the target must be rootfs:/host")
 
 
 # --------------------------------------------------------------------------
@@ -427,7 +427,7 @@ WRITE_SCOPES_ALLOWED = {
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
-    "content-release.yml": {"VFORGE_SIGNING_KEY"},
+    "content-release.yml": {"PROVAFORGE_SIGNING_KEY"},
     "content-propose.yml": {"ANTHROPIC_API_KEY"},
 }
 
@@ -564,15 +564,15 @@ def check_workflows() -> None:
             check(sign.get("environment") == "content-release", "content-release.yml: the sign job must use the content-release environment")
             check(index.get("permissions") == {"contents": "read"} == sign.get("permissions"),
                   "content-release.yml: the index and sign jobs must be read-only")
-            key_steps = [s for s in sign["steps"] if "VFORGE_SIGNING_KEY" in json.dumps(s)]
+            key_steps = [s for s in sign["steps"] if "PROVAFORGE_SIGNING_KEY" in json.dumps(s)]
             check(1 <= len(key_steps) <= 2 and all("run" in s for s in key_steps),
                   "content-release.yml: the signing key may reach the presence check and the signing step only")
             check("setup-go" not in json.dumps(sign) and re.search(r"\b(make|go|npm|docker|curl)\b", sign_runs) is None,
-                  "content-release.yml: the sign job may run Python and vforge.signing only")
+                  "content-release.yml: the sign job may run Python and provaforge.signing only")
             installs = [ln.strip() for ln in sign_runs.splitlines() if "install" in ln]
             check(len(installs) == 1 and installs[0].endswith("pipeline/requirements-signing.lock"),
                   "content-release.yml: the sign job may install pipeline/requirements-signing.lock only")
-            check("python -m vforge.signing" in sign_runs, "content-release.yml: the sign job must sign with vforge.signing")
+            check("python -m provaforge.signing" in sign_runs, "content-release.yml: the sign job must sign with provaforge.signing")
 
             order = [str(s.get("run", "")) for s in index["steps"]]
             lint = next((n for n, r in enumerate(order) if "make lint-content" in r), None)
@@ -596,13 +596,13 @@ def check_workflows() -> None:
         check(set(on) == {"workflow_dispatch"}, f"content-propose.yml: the only trigger must be workflow_dispatch, found {sorted(map(str, on))}")
         check(doc.get("permissions") == {}, "content-propose.yml: top-level permissions must be empty")
         draft = doc["jobs"]["draft"]
-        check("VFORGE_PROPOSE_ENABLED" in str(draft.get("if", "")), "content-propose.yml: the repository variable switch is missing")
+        check("PROVAFORGE_PROPOSE_ENABLED" in str(draft.get("if", "")), "content-propose.yml: the repository variable switch is missing")
         check("confirm_spend" in str(draft.get("if", "")), "content-propose.yml: the spend confirmation is missing")
         check(draft.get("permissions") == {"contents": "read"}, "content-propose.yml: the draft job must be read-only")
         publish = doc["jobs"]["publish"]
         check(publish.get("needs") in ("draft", ["draft"]), "content-propose.yml: publish must depend on draft")
         check("ANTHROPIC_API_KEY" not in json.dumps(publish), "content-propose.yml: the publish job must not see the API key")
-        check("VFORGE_SIGNING_KEY" not in text, "content-propose.yml: must not reference the signing key")
+        check("PROVAFORGE_SIGNING_KEY" not in text, "content-propose.yml: must not reference the signing key")
         inputs = (on.get("workflow_dispatch") or {}).get("inputs") or {}
         check(inputs.get("confirm_spend", {}).get("default") is False, "content-propose.yml: confirm_spend must default to false")
 
@@ -656,7 +656,7 @@ def check_makefile() -> None:
     m = re.search(r"^clean:[^\n]*\n((?:\t[^\n]*\n?)+)", text, re.M)
     if check(m is not None, "Makefile: clean has no recipe"):
         recipe = [ln.strip() for ln in m.group(1).splitlines() if ln.strip()]
-        check(recipe == ['rm -f "$(ROOT)bin/vscan"', 'rm -rf "$(ROOT)dist"'],
+        check(recipe == ['rm -f "$(ROOT)bin/provaset"', 'rm -rf "$(ROOT)dist"'],
               f"Makefile: clean must remove only the binary and dist, found {recipe}")
     # No other recipe deletes.
     for other in re.finditer(r"^([A-Za-z0-9_-]+):[^\n]*\n((?:\t[^\n]*\n?)+)", text, re.M):
@@ -774,7 +774,7 @@ def check_docs() -> None:
 
 
 def check_worked_example() -> None:
-    rel = "examples/detections/VSCAN-EXAMPLE-0001.json"
+    rel = "examples/detections/PROVASET-EXAMPLE-0001.json"
     if not exists(rel) or not exists("docs/AUTHORING.md"):
         return
     try:
@@ -782,7 +782,7 @@ def check_worked_example() -> None:
     except ValueError as err:
         check(False, f"{rel}: not valid JSON: {err}")
         return
-    check(det.get("id") == "VSCAN-EXAMPLE-0001", f"{rel}: the id must match the file name")
+    check(det.get("id") == "PROVASET-EXAMPLE-0001", f"{rel}: the id must match the file name")
     text = json.dumps(det)
     check("example.com" in text and "does not describe a real vulnerability" in det.get("summary", ""),
           f"{rel}: must be marked as synthetic")
@@ -833,7 +833,7 @@ def check_worked_example() -> None:
     except ImportError:
         note("jsonschema or referencing is not installed: schema validation of the worked example was skipped")
         return
-    base = "https://vscan.example/schema/"
+    base = "https://provaset.example/schema/"
     schemas = [json.loads(p.read_text()) for p in sorted((ROOT / "schema").glob("*.schema.json"))]
     registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas)
     validator = Draft202012Validator({"$ref": base + "detection.schema.json"}, registry=registry)
@@ -863,7 +863,7 @@ def check_worked_example() -> None:
 
 SECRET_PATTERNS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "a PEM private key"),
-    (re.compile(r'"private_key"\s*:\s*"[A-Za-z0-9+/]{40,}={0,2}"'), "a vscan private key file"),
+    (re.compile(r'"private_key"\s*:\s*"[A-Za-z0-9+/]{40,}={0,2}"'), "a provaset private key file"),
     (re.compile(r"\bsk-ant-[A-Za-z0-9_-]{10,}"), "an Anthropic API key"),
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), "a GitHub token"),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "an AWS access key id"),

@@ -7,7 +7,7 @@ import (
 	"path"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // systemd directories, in the order systemd itself searches them.

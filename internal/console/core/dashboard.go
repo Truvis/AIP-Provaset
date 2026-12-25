@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // DailyStat is the number of findings at the end of a day with one verdict

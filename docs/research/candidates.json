@@ -1,0 +1,1378 @@
+[
+ {
+  "id": "CVE-2026-123158",
+  "product": "OpenSSH server on musl libc (Alpine)",
+  "packages": [
+   "apk: openssh (openssh-server, openssh-server-pam)"
+  ],
+  "kev": true,
+  "kev_date": "2026-11-09",
+  "condition": "sshd runs without PAM (openssh-server, or openssh-server-pam with UsePAM no) and PasswordAuthentication is on, which is the default.",
+  "vendor_url": "https://alpinelinux.org/posts/2026-11-05-openssh-password-authentication-bypass/",
+  "facts": [
+   "pkg",
+   "sshd: usepam, passwordauthentication",
+   "unit or proc: sshd"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 1,
+  "notes": "The vendor names two more conditions, an account with * in the password field and one account with a $5$ or $6$ hash. Both sit in /etc/shadow, which the engine must not read. The detection has to say that this part was not checked. The Debian tracker lists the same CVE as open and \"unimportant\" for Debian 12 and 13, and provaforge turns that into an \"unfixed\" row, which is a false positive on every Debian host with OpenSSH. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2026-24061",
+  "product": "GNU InetUtils telnetd",
+  "packages": [
+   "deb: inetutils (inetutils-telnetd)"
+  ],
+  "kev": true,
+  "kev_date": "2026-01-26",
+  "condition": "The InetUtils telnetd server is started, by inetd, xinetd or a unit. The vendor recommends not to run telnetd at all.",
+  "vendor_url": "https://lists.gnu.org/archive/html/bug-inetutils/2026-01/msg00004.html",
+  "facts": [
+   "pkg: inetutils-telnetd",
+   "kv /etc/inetd.conf (space): telnet",
+   "listeners: tcp 23"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 2,
+  "notes": "Checked: the kv parser returns the telnet line of /etc/inetd.conf and skips a commented one. The row must name the binary package inetutils-telnetd, because the source package also builds ping, telnet and others. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04."
+ },
+ {
+  "id": "CVE-2026-109619",
+  "product": "PHP (php2shell)",
+  "packages": [
+   "deb: php8.1, php8.2, php8.3, php8.4, php8.5",
+   "rpm: php",
+   "apk: php82 to php85"
+  ],
+  "kev": true,
+  "kev_date": "2026-10-26",
+  "condition": "Session upload progress is on, which is the default, and PHP serves untrusted HTTP requests. Red Hat names session.upload_progress.enabled = 0 as the mitigation for the confirmed paths.",
+  "vendor_url": "https://access.redhat.com/security/vulnerabilities/RHSB-2026-013",
+  "facts": [
+   "pkg",
+   "merged php.ini per SAPI: session.upload_progress.enabled, fatal_error_backtraces",
+   "SAPI in use: mod_php, FPM, CLI"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "php"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 3,
+  "notes": "kv reads one php.ini, but not conf.d, not php_admin_value in a pool or in Apache, and the path holds the version on Debian. The vendor calls the setting a mitigation of confirmed paths only (complete on RHEL 7), so it may add evidence and must not lower the priority. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, ubuntu 26.04, rhel 9, rhel 10, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2026-109618",
+  "product": "PHP (php2shell)",
+  "packages": [
+   "deb: php8.1, php8.2, php8.3, php8.4, php8.5",
+   "rpm: php",
+   "apk: php82 to php85"
+  ],
+  "kev": true,
+  "kev_date": "2026-10-26",
+  "condition": "memory_limit is finite, which is the default. Red Hat rates default mod_php set-ups as higher risk than PHP-FPM, whose workers exit on early start failures.",
+  "vendor_url": "https://access.redhat.com/security/vulnerabilities/RHSB-2026-013",
+  "facts": [
+   "pkg",
+   "merged php.ini: memory_limit, post_max_size",
+   "SAPI in use"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "php",
+   "httpd"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 4,
+  "notes": "The setting that closes the path (memory_limit = -1) is unusual, so most hosts stay exposed. The value of the check is the SAPI and the evidence. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, ubuntu 26.04, rhel 9, rhel 10, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2024-38475",
+  "product": "Apache HTTP Server, mod_rewrite",
+  "packages": [
+   "deb: apache2",
+   "rpm: httpd",
+   "apk: apache2"
+  ],
+  "kev": true,
+  "kev_date": "2025-05-01",
+  "condition": "A RewriteRule in server context uses a backreference or a variable as the first segment of its substitution.",
+  "vendor_url": "https://httpd.apache.org/security/vulnerabilities_24.html",
+  "facts": [
+   "httpd modules: rewrite",
+   "httpd directives: RewriteEngine, RewriteRule with context"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "httpd"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 5,
+  "notes": "Needs the parsed substitution and the context (server or directory). The flag UnsafePrefixStat opts back in after the fix, which is a second check on fixed versions. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, ubuntu 24.04, rhel 9, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2024-38474",
+  "product": "Apache HTTP Server, mod_rewrite",
+  "packages": [
+   "deb: apache2",
+   "rpm: httpd",
+   "apk: apache2"
+  ],
+  "kev": true,
+  "kev_date": "2026-12-16",
+  "condition": "mod_rewrite is used with RewriteRules that capture and substitute unsafely. After the fix such rules fail unless the flag UnsafeAllow3F is set.",
+  "vendor_url": "https://httpd.apache.org/security/vulnerabilities_24.html",
+  "facts": [
+   "httpd modules: rewrite",
+   "httpd directives: RewriteRule flags"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "httpd"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 6,
+  "notes": "The vendor does not define \"unsafely\" as a pattern. The first version of the check should ask for mod_rewrite plus a rule with a capture in the substitution, and report the rule as evidence. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, ubuntu 24.04, rhel 9, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2021-41773",
+  "product": "Apache HTTP Server 2.4.49",
+  "packages": [
+   "product: httpd",
+   "apk: apache2"
+  ],
+  "kev": true,
+  "kev_date": "2021-11-03",
+  "condition": "Files outside the document root are not protected by the usual \"require all denied\". With CGI enabled for aliased paths the result is code execution.",
+  "vendor_url": "https://httpd.apache.org/security/vulnerabilities_24.html",
+  "facts": [
+   "product: httpd version",
+   "httpd directives: Directory / with Require, Alias, ScriptAlias",
+   "httpd modules: cgi, cgid"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "httpd"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 7,
+  "notes": "Affects 2.4.49 only. No supported Debian, Ubuntu or RHEL release shipped it, so the row that matters is the product row (container images, source builds). Image tags httpd:2.4.49, 2.4.51 exist. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2021-42013",
+  "product": "Apache HTTP Server 2.4.49 and 2.4.50",
+  "packages": [
+   "product: httpd",
+   "apk: apache2"
+  ],
+  "kev": true,
+  "kev_date": "2021-11-03",
+  "condition": "The same as CVE-2021-41773: directories reachable by alias are not covered by \"require all denied\", and CGI decides between file read and code execution.",
+  "vendor_url": "https://httpd.apache.org/security/vulnerabilities_24.html",
+  "facts": [
+   "product: httpd version",
+   "httpd directives and modules"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "httpd"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 8,
+  "notes": "Shares the expression and the fixtures with CVE-2021-41773. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2026-31431",
+  "product": "Linux kernel, algif_aead (Copy Fail)",
+  "packages": [
+   "deb: linux",
+   "rpm: kernel"
+  ],
+  "kev": true,
+  "kev_date": "2026-05-01",
+  "condition": "The AF_ALG interface with algif_aead can be reached by a local account. Red Hat lists initcall_blacklist=algif_aead_init as a boot argument that blocks it.",
+  "vendor_url": "https://access.redhat.com/security/vulnerabilities/RHSB-2026-002",
+  "facts": [
+   "running kernel release",
+   "kernel command line: initcall_blacklist",
+   "module state: algif_aead loaded, built in or blocked"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "kernel",
+   "kmod"
+  ],
+  "fixture_feasible": "partial",
+  "rank": 9,
+  "notes": "On RHEL the module is built into the kernel and cannot be blocklisted, elsewhere it may be a loadable module. The check has to know which. Container: offline states only (installed kernel package, files in /etc/sysctl.d and /etc/modprobe.d). A live check needs a virtual machine, because a container shows the kernel of its host. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, ubuntu 26.04, rhel 8, rhel 9, rhel 10."
+ },
+ {
+  "id": "CVE-2026-46300",
+  "product": "Linux kernel, XFRM ESP-in-TCP (Fragnesia)",
+  "packages": [
+   "deb: linux",
+   "rpm: kernel"
+  ],
+  "kev": true,
+  "kev_date": "2026-10-28",
+  "condition": "The modules esp4 and esp6 can be loaded and unprivileged user namespaces are allowed. Blocking the modules or user.max_user_namespaces=0 closes the path.",
+  "vendor_url": "https://access.redhat.com/security/vulnerabilities/RHSB-2026-003",
+  "facts": [
+   "running kernel release",
+   "module state: esp4, esp6",
+   "sysctl: user.max_user_namespaces"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "kernel",
+   "kmod"
+  ],
+  "fixture_feasible": "partial",
+  "rank": 10,
+  "notes": "The sysctl half works today. The same bulletin covers CVE-2026-43284 with the same condition, so one expression serves two CVEs. Container: offline states only (installed kernel package, files in /etc/sysctl.d and /etc/modprobe.d). A live check needs a virtual machine, because a container shows the kernel of its host. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, ubuntu 26.04, rhel 8, rhel 9, rhel 10."
+ },
+ {
+  "id": "CVE-2026-53362",
+  "product": "Linux kernel, IPv6 fragmentation",
+  "packages": [
+   "deb: linux",
+   "rpm: kernel"
+  ],
+  "kev": true,
+  "kev_date": "2026-08-27",
+  "condition": "An unprivileged account can create network namespaces through user namespaces. user.max_user_namespaces=0 removes that.",
+  "vendor_url": "https://access.redhat.com/security/vulnerabilities/RHSB-2026-009",
+  "facts": [
+   "running kernel release",
+   "sysctl: user.max_user_namespaces"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "kernel"
+  ],
+  "fixture_feasible": "partial",
+  "rank": 11,
+  "notes": "The vendor says the setting reduces the attack surface and does not fix the bug. Container: offline states only (installed kernel package, files in /etc/sysctl.d and /etc/modprobe.d). A live check needs a virtual machine, because a container shows the kernel of its host. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, ubuntu 26.04, rhel 10."
+ },
+ {
+  "id": "CVE-2024-1086",
+  "product": "Linux kernel, nf_tables",
+  "packages": [
+   "deb: linux",
+   "rpm: kernel"
+  ],
+  "kev": true,
+  "kev_date": "2024-05-30",
+  "condition": "nf_tables can be loaded and unprivileged user namespaces are allowed. Blocking the module or user.max_user_namespaces=0 mitigates.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2024-1086.json",
+  "facts": [
+   "running kernel release",
+   "module state: nf_tables",
+   "sysctl: user.max_user_namespaces, kernel.unprivileged_userns_clone"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "kernel",
+   "kmod"
+  ],
+  "fixture_feasible": "partial",
+  "rank": 12,
+  "notes": "Known ransomware use according to the KEV entry. Container: offline states only (installed kernel package, files in /etc/sysctl.d and /etc/modprobe.d). A live check needs a virtual machine, because a container shows the kernel of its host. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, rhel 8, rhel 9."
+ },
+ {
+  "id": "CVE-2025-24813",
+  "product": "Apache Tomcat, partial PUT",
+  "packages": [
+   "deb: tomcat9, tomcat10",
+   "rpm: tomcat",
+   "product: tomcat"
+  ],
+  "kev": true,
+  "kev_date": "2025-04-01",
+  "condition": "Writes are enabled for the default servlet (readonly=false, off by default) and partial PUT is allowed (on by default). Code execution also needs file based session persistence in the default location.",
+  "vendor_url": "https://tomcat.apache.org/security-9.html",
+  "facts": [
+   "web.xml: DefaultServlet readonly, allowPartialPut",
+   "context.xml: Manager, Store"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "xmlconf",
+   "product: tomcat"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 13,
+  "notes": "The last vendor condition, a library that can be misused in deserialisation, cannot be observed reliably. Say so in the evidence. Image tags tomcat:9.0.98 and 9.0.99 exist. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, ubuntu 24.04, rhel 8, rhel 9, rhel 10."
+ },
+ {
+  "id": "CVE-2021-44228",
+  "product": "Apache Log4j 2 (Log4Shell)",
+  "packages": [
+   "deb: apache-log4j2",
+   "product: log4j-core jar on disk"
+  ],
+  "kev": true,
+  "kev_date": "2021-12-10",
+  "condition": "A log4j-core jar in the affected range lies on disk and still contains the class JndiLookup.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-44228.json",
+  "facts": [
+   "jar inventory: artifact, version, presence of org/apache/logging/log4j/core/lookup/JndiLookup.class, path"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "jar"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 14,
+  "notes": "Upstream page read as well: https://logging.apache.org/log4j/2.x/security.html (three fixed branches: 2.3.1, 2.12.2, 2.15.0). Whether attacker text reaches a logger cannot be observed. Jars inside other jars and wars decide most real cases. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2023-46604",
+  "product": "Apache ActiveMQ, OpenWire",
+  "packages": [
+   "deb: activemq",
+   "product: activemq"
+  ],
+  "kev": true,
+  "kev_date": "2023-11-02",
+  "condition": "The broker offers the OpenWire protocol to an untrusted network.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-46604.json",
+  "facts": [
+   "activemq.xml: transportConnector uri",
+   "listeners: tcp 61616",
+   "jar inventory: activemq version"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "xmlconf",
+   "jar"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 15,
+  "notes": "Upstream announcement read as well: https://activemq.apache.org/security-advisories.data/CVE-2023-46604-announcement.txt. The archive of version 5.18.2 is on archive.apache.org, the image tag 5.18.2 does not exist. Fixed inside the life of a supported release: debian 12, ubuntu 22.04."
+ },
+ {
+  "id": "CVE-2025-14847",
+  "product": "MongoDB server (MongoBleed)",
+  "packages": [
+   "deb and rpm: mongodb-org-server from the vendor repository",
+   "product: mongod"
+  ],
+  "kev": true,
+  "kev_date": "2025-12-29",
+  "condition": "zlib is among the network compressors. The vendor workaround is a networkMessageCompressors or net.compression.compressors setting that leaves zlib out.",
+  "vendor_url": "https://jira.mongodb.org/browse/SERVER-115508",
+  "facts": [
+   "mongod.conf (YAML): net.compression.compressors, net.bindIp",
+   "product: mongod version",
+   "unit ExecStart options"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "yamlconf",
+   "product: mongod"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 16,
+  "notes": "No distribution feed has a row: version rows must come from the CVE record of the vendor. The workaround asks for a setting that explicitly leaves zlib out, so an absent key counts as exposed. Image tags mongo:7.0.26 and 7.0.28 exist. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2023-44487",
+  "product": "HTTP/2 rapid reset (nginx, Tomcat, HAProxy, Varnish, nghttp2, Go, dotnet and others)",
+  "packages": [
+   "deb: nginx, haproxy, nghttp2, tomcat9, tomcat10, varnish, trafficserver",
+   "rpm: nginx, nghttp2, tomcat, varnish, golang, nodejs, dotnet",
+   "apk: nginx, nghttp2, varnish"
+  ],
+  "kev": true,
+  "kev_date": "2023-10-10",
+  "condition": "An HTTP/2 endpoint is enabled. Red Hat: disabling http2 endpoints avoids the flaw.",
+  "vendor_url": "https://access.redhat.com/security/vulnerabilities/RHSB-2023-003",
+  "facts": [
+   "nginx directives: listen ... http2, http2 on, keepalive_requests",
+   "Tomcat server.xml: UpgradeProtocol Http2Protocol"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "xmlconf"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 17,
+  "notes": "nginx is covered today. Package names are those in the feeds; apache2 and httpd have no row for this CVE. One CVE with many products needs a condition per row, which the format does not have: split it into one detection per product or add a \"when row\" selector. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, ubuntu 24.04, rhel 8, rhel 9, rhel 10."
+ },
+ {
+  "id": "CVE-2026-42945",
+  "product": "nginx, ngx_http_rewrite_module (nginx Rift)",
+  "packages": [
+   "deb: nginx",
+   "rpm: nginx",
+   "apk: nginx",
+   "product: nginx"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "A rewrite directive with an unnamed capture and a question mark in the replacement is followed by a rewrite, if or set directive.",
+  "vendor_url": "https://cveawg.mitre.org/api/cve/CVE-2026-42945",
+  "facts": [
+   "nginx directives in order: rewrite, if, set"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 18,
+  "notes": "Condition read in the CVE record that F5 publishes as the responsible vendor; the F5 article K000161019 was not opened. The fact keeps order and arguments. It does not say which location block a directive belongs to, so the expression has to accept some false positives until the fact carries a block number. Image tags nginx:1.30.1 and 1.31.0 exist. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, ubuntu 26.04, rhel 9, rhel 10, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2026-9256",
+  "product": "nginx, ngx_http_rewrite_module",
+  "packages": [
+   "deb: nginx",
+   "rpm: nginx",
+   "apk: nginx",
+   "product: nginx"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "A rewrite pattern has overlapping unnamed captures and the replacement uses more than one of them. Named captures avoid the flaw.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2026-9256.json",
+  "facts": [
+   "nginx directives: rewrite pattern and replacement"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 19,
+  "notes": "Two or more $n in the replacement is a safe over-approximation. A second pattern on the first argument exceeded the cost limit of the expression language in a test. \"Overlapping\" cannot be decided with a regular expression. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, ubuntu 26.04, rhel 9, rhel 10, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2021-40438",
+  "product": "Apache HTTP Server, mod_proxy",
+  "packages": [
+   "deb: apache2",
+   "rpm: httpd",
+   "apk: apache2"
+  ],
+  "kev": true,
+  "kev_date": "2021-12-01",
+  "condition": "mod_proxy is in use (ProxyPass, ProxyPassMatch or a RewriteRule with the P flag).",
+  "vendor_url": "https://httpd.apache.org/security/vulnerabilities_24.html",
+  "facts": [
+   "httpd modules: proxy, proxy_http",
+   "httpd directives: ProxyPass, RewriteRule [P]"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "httpd"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 20,
+  "notes": "Known ransomware use according to the KEV entry. Fixed inside the life of a supported release: rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2023-25690",
+  "product": "Apache HTTP Server, mod_proxy with rewrite",
+  "packages": [
+   "deb: apache2",
+   "rpm: httpd, mod_http2",
+   "apk: apache2"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "mod_proxy is enabled together with a RewriteRule or ProxyPassMatch whose non-specific pattern is inserted into the proxied request target.",
+  "vendor_url": "https://httpd.apache.org/security/vulnerabilities_24.html",
+  "facts": [
+   "httpd modules: proxy",
+   "httpd directives: RewriteRule, ProxyPassMatch"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "httpd"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 21,
+  "notes": "The vendor page shows an example rule, which becomes the \"vulnerable\" fixture. Fixed inside the life of a supported release: ubuntu 22.04, rhel 9, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2025-49844",
+  "product": "Redis and Valkey, Lua (RediShell)",
+  "packages": [
+   "deb: redis, valkey",
+   "rpm: redis, valkey",
+   "apk: redis, valkey"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "Clients may run Lua scripts. The vendor workaround is an ACL that denies EVAL and EVALSHA.",
+  "vendor_url": "https://github.com/redis/redis/security/advisories/GHSA-4789-qfc9-5f9q",
+  "facts": [
+   "redis.conf: user, rename-command, requirepass set or not, bind, protected-mode",
+   "listeners: tcp 6379"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "directives"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 22,
+  "notes": "redis.conf holds passwords and ACL hashes. The parser must return \"password set: yes or no\" and never the value. The file is 0640 redis:redis on Debian and RHEL 9, so an account without root sees nothing. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, ubuntu 26.04, rhel 9, rhel 10, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2019-11043",
+  "product": "PHP-FPM behind nginx",
+  "packages": [
+   "rpm: php",
+   "product: php"
+  ],
+  "kev": true,
+  "kev_date": "2022-03-25",
+  "condition": "nginx uses fastcgi_split_path_info with a pattern of the kind ^(.+?\\.php)(/.*)$ and passes PATH_INFO to PHP-FPM.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2019-11043.json",
+  "facts": [
+   "nginx directives: fastcgi_split_path_info, fastcgi_param PATH_INFO, fastcgi_pass, try_files",
+   "pkg or product: php"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 23,
+  "notes": "Works when nginx and PHP-FPM share a host. Checked: the nginx fact returns these directives. Known ransomware use according to the KEV entry. Image tags php:7.3.10-fpm and 7.3.11-fpm exist. Fixed inside the life of a supported release: rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2023-0386",
+  "product": "Linux kernel, OverlayFS",
+  "packages": [
+   "deb: linux",
+   "rpm: kernel"
+  ],
+  "kev": true,
+  "kev_date": "2025-06-17",
+  "condition": "The overlay module can be loaded. Red Hat: preventing that mitigates.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-0386.json",
+  "facts": [
+   "running kernel release",
+   "module state: overlay"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "kernel",
+   "kmod"
+  ],
+  "fixture_feasible": "partial",
+  "rank": 24,
+  "notes": "Hosts that run containers need overlay, so most of them stay exposed. Container: offline states only (installed kernel package, files in /etc/sysctl.d and /etc/modprobe.d). A live check needs a virtual machine, because a container shows the kernel of its host. Fixed inside the life of a supported release: ubuntu 22.04, rhel 8, rhel 9."
+ },
+ {
+  "id": "CVE-2022-0185",
+  "product": "Linux kernel, filesystem context",
+  "packages": [
+   "deb: linux",
+   "rpm: kernel"
+  ],
+  "kev": true,
+  "kev_date": "2024-08-21",
+  "condition": "Unprivileged user namespaces are allowed. user.max_user_namespaces=0 mitigates on hosts without containers.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2022-0185.json",
+  "facts": [
+   "running kernel release",
+   "sysctl: user.max_user_namespaces"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "kernel"
+  ],
+  "fixture_feasible": "partial",
+  "rank": 25,
+  "notes": "Container: offline states only (installed kernel package, files in /etc/sysctl.d and /etc/modprobe.d). A live check needs a virtual machine, because a container shows the kernel of its host. Fixed inside the life of a supported release: rhel 8."
+ },
+ {
+  "id": "CVE-2025-39682",
+  "product": "Linux kernel, kTLS",
+  "packages": [
+   "deb: linux",
+   "rpm: kernel"
+  ],
+  "kev": true,
+  "kev_date": "2026-09-18",
+  "condition": "Kernel TLS is in use, which needs the tls module. Red Hat: preventing the module from loading mitigates.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-39682.json",
+  "facts": [
+   "running kernel release",
+   "module state: tls"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "kernel",
+   "kmod"
+  ],
+  "fixture_feasible": "partial",
+  "rank": 26,
+  "notes": "The only item of the kernel group that can be reached over the network. A loaded tls module is strong evidence. Container: offline states only (installed kernel package, files in /etc/sysctl.d and /etc/modprobe.d). A live check needs a virtual machine, because a container shows the kernel of its host. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, rhel 9, rhel 10."
+ },
+ {
+  "id": "CVE-2020-1938",
+  "product": "Apache Tomcat, AJP (Ghostcat)",
+  "packages": [
+   "deb: tomcat9",
+   "rpm: tomcat",
+   "product: tomcat"
+  ],
+  "kev": true,
+  "kev_date": "2022-03-03",
+  "condition": "An AJP connector is enabled and reachable by untrusted users.",
+  "vendor_url": "https://tomcat.apache.org/security-9.html",
+  "facts": [
+   "server.xml: Connector protocol, address, secretRequired",
+   "listeners: tcp 8009"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "xmlconf",
+   "product: tomcat"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 27,
+  "notes": "The connector element can hold a secret attribute: return only whether it is set. Image tags tomcat:9.0.30 and 9.0.31 exist. Fixed inside the life of a supported release: rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2021-45046",
+  "product": "Apache Log4j 2, incomplete first fix",
+  "packages": [
+   "deb: apache-log4j2",
+   "product: log4j-core jar on disk"
+  ],
+  "kev": true,
+  "kev_date": "2023-05-01",
+  "condition": "A log4j-core jar in the affected range with the class JndiLookup, used with a pattern layout that contains a context lookup.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-45046.json",
+  "facts": [
+   "jar inventory with class presence",
+   "log4j2.xml: pattern"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "jar"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 28,
+  "notes": "The pattern can sit inside a jar or be set in code, so the class test decides and the pattern only adds evidence. Red Hat says the setting advised for CVE-2021-44228 mostly does not help here, which the check must state. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2026-34197",
+  "product": "Apache ActiveMQ, Jolokia",
+  "packages": [
+   "deb: activemq",
+   "product: activemq"
+  ],
+  "kev": true,
+  "kev_date": "2026-04-16",
+  "condition": "The web console with Jolokia runs with the default access policy, which permits exec on all ActiveMQ MBeans. The attacker needs a login.",
+  "vendor_url": "https://activemq.apache.org/security-advisories.data/CVE-2026-34197-announcement.txt",
+  "facts": [
+   "jolokia-access.xml",
+   "jetty.xml: console enabled",
+   "listeners: tcp 8161",
+   "jar inventory"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "xmlconf",
+   "jar"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 29,
+  "notes": "Debian and Ubuntu list activemq as not fixed. The Debian 12 package ships activemq.xml and no jetty.xml or jolokia-access.xml in /etc/activemq, so its hosts are probably not exposed. A fixture has to prove that. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2025-4123",
+  "product": "Grafana",
+  "packages": [
+   "rpm: grafana",
+   "deb and rpm: grafana from the vendor repository"
+  ],
+  "kev": true,
+  "kev_date": "2026-12-16",
+  "condition": "Anonymous access is enabled. The default Content-Security-Policy blocks the script part, and the image renderer plugin widens the flaw to a full read SSRF.",
+  "vendor_url": "https://grafana.com/security/security-advisories/cve-2025-4123/",
+  "facts": [
+   "grafana.ini: [auth.anonymous] enabled, [security] content_security_policy",
+   "file: image renderer plugin directory"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "ini"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 30,
+  "notes": "Checked: the kv parser drops section names and keeps the last \"enabled\" of the file, so it can return the value of another section. grafana.ini is 0640 root:grafana on RHEL 9 and holds secrets. Fixed inside the life of a supported release: rhel 8, rhel 9, rhel 10."
+ },
+ {
+  "id": "CVE-2021-39226",
+  "product": "Grafana, snapshots",
+  "packages": [
+   "rpm: grafana",
+   "deb and rpm: grafana from the vendor repository"
+  ],
+  "kev": true,
+  "kev_date": "2022-08-25",
+  "condition": "The snapshot setting public_mode is true (default false) decides whether an unauthenticated user can delete snapshots. Viewing the oldest snapshot needs no setting.",
+  "vendor_url": "https://github.com/grafana/grafana/security/advisories/GHSA-69j6-29vr-p3j9",
+  "facts": [
+   "grafana.ini: [snapshots] public_mode"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "ini"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 31,
+  "notes": "The key name is unique in the file, so kv returns it today where the file can be read. The setting decides the worse half only, therefore evidence and not a lowering condition. Image tags grafana/grafana:8.1.5 and 8.1.6 exist. Fixed inside the life of a supported release: rhel 8."
+ },
+ {
+  "id": "CVE-2017-7494",
+  "product": "Samba (SambaCry)",
+  "packages": [
+   "deb: samba",
+   "rpm: samba"
+  ],
+  "kev": true,
+  "kev_date": "2023-03-30",
+  "condition": "A client can write to a share, and \"nt pipe support = no\" is not set in the global section.",
+  "vendor_url": "https://www.samba.org/samba/security/CVE-2017-7494.html",
+  "facts": [
+   "kv /etc/samba/smb.conf (equals): nt pipe support",
+   "shares: read only, writable, guest ok"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "ini"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 32,
+  "notes": "The mitigation works today. The writable share needs sections. Only end-of-life releases are affected, for which the current Debian data has no rows. Known ransomware use according to the KEV entry. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2020-1472",
+  "product": "Samba as domain controller (Zerologon)",
+  "packages": [
+   "deb: samba",
+   "rpm: samba",
+   "apk: samba"
+  ],
+  "kev": true,
+  "kev_date": "2021-11-03",
+  "condition": "Samba is a domain controller and \"server schannel\" is no or auto; below 4.8 also when it is not set to yes.",
+  "vendor_url": "https://www.samba.org/samba/security/CVE-2020-1472.html",
+  "facts": [
+   "kv /etc/samba/smb.conf (equals): server role, server schannel"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 33,
+  "notes": "The KEV entry names Microsoft Netlogon. The Samba page is the vendor source for this product. Samba ignores case and spaces in parameter names, which kv does not. Fixed inside the life of a supported release: rhel 8."
+ },
+ {
+  "id": "CVE-2019-0211",
+  "product": "Apache HTTP Server, privilege escalation",
+  "packages": [
+   "deb: apache2",
+   "rpm: httpd",
+   "product: httpd"
+  ],
+  "kev": true,
+  "kev_date": "2021-11-03",
+  "condition": "Less trusted code runs in the server child processes, for example scripts in an in-process interpreter such as mod_php, under MPM event, worker or prefork.",
+  "vendor_url": "https://httpd.apache.org/security/vulnerabilities_24.html",
+  "facts": [
+   "httpd modules: php, perl, python, lua, mpm_*"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "httpd"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 34,
+  "notes": "Any web hosting set-up with in-process scripts is exposed. Fixed inside the life of a supported release: rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2021-22555",
+  "product": "Linux kernel, x_tables",
+  "packages": [
+   "deb: linux",
+   "rpm: kernel"
+  ],
+  "kev": true,
+  "kev_date": "2025-10-06",
+  "condition": "Unprivileged user namespaces are allowed. user.max_user_namespaces=0 mitigates on RHEL 8.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2021-22555.json",
+  "facts": [
+   "running kernel release",
+   "sysctl: user.max_user_namespaces"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "kernel"
+  ],
+  "fixture_feasible": "partial",
+  "rank": 35,
+  "notes": "Container: offline states only (installed kernel package, files in /etc/sysctl.d and /etc/modprobe.d). A live check needs a virtual machine, because a container shows the kernel of its host. Fixed inside the life of a supported release: rhel 8."
+ },
+ {
+  "id": "CVE-2025-10230",
+  "product": "Samba AD domain controller, WINS hook",
+  "packages": [
+   "deb: samba",
+   "apk: samba"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "The server role is domain controller, \"wins support\" is on (off by default) and \"wins hook\" is set.",
+  "vendor_url": "https://www.samba.org/samba/security/CVE-2025-10230.html",
+  "facts": [
+   "kv /etc/samba/smb.conf (equals): server role, wins support, wins hook"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 36,
+  "notes": "All three are global parameters, and kv returned them in a test. The fix is in the Samba releases 4.23.2, 4.22.5 and 4.21.9. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04."
+ },
+ {
+  "id": "CVE-2025-32462",
+  "product": "sudo, host option",
+  "packages": [
+   "deb: sudo",
+   "rpm: sudo",
+   "apk: sudo"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "sudoers has a rule whose host field is neither ALL nor the current host.",
+  "vendor_url": "https://www.sudo.ws/security/advisories/host_any/",
+  "facts": [
+   "sudoers: host fields, aliases, includes"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "sudoers"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 37,
+  "notes": "sudoers is 0440 root:root, so only a root account or an offline image can decide it. In LDAP or SSSD set-ups the rules are not in the file. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, ubuntu 24.04, rhel 8, rhel 9, rhel 10."
+ },
+ {
+  "id": "CVE-2023-22809",
+  "product": "sudo, sudoedit",
+  "packages": [
+   "deb: sudo",
+   "rpm: sudo",
+   "apk: sudo"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "sudoers lets a user run sudoedit. A line with env_delete for SUDO_EDITOR, VISUAL and EDITOR is the workaround.",
+  "vendor_url": "https://www.sudo.ws/security/advisories/sudoedit_any/",
+  "facts": [
+   "sudoers: command sudoedit, Defaults!sudoedit env_delete"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "sudoers"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 38,
+  "notes": "Same parser and fixtures as CVE-2025-32462. Fixed inside the life of a supported release: ubuntu 22.04, rhel 8, rhel 9."
+ },
+ {
+  "id": "CVE-2019-14287",
+  "product": "sudo, runas user id -1",
+  "packages": [
+   "deb: sudo",
+   "rpm: sudo",
+   "apk: sudo"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "A sudoers rule has the keyword ALL in its Runas specifier.",
+  "vendor_url": "https://www.sudo.ws/security/advisories/minus_1_uid/",
+  "facts": [
+   "sudoers: runas lists"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "sudoers"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 39,
+  "notes": "Own conclusion, not a vendor sentence: a rule that does not exclude root grants root anyway, so the check should report rules of the kind (ALL, !root). Fixed inside the life of a supported release: rhel 8."
+ },
+ {
+  "id": "CVE-2021-44142",
+  "product": "Samba, vfs_fruit",
+  "packages": [
+   "deb: samba",
+   "rpm: samba"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "A share loads the vfs module fruit with fruit:metadata=netatalk or fruit:resource=file, which are the defaults.",
+  "vendor_url": "https://www.samba.org/samba/security/CVE-2021-44142.html",
+  "facts": [
+   "smb.conf per share: vfs objects, fruit:metadata, fruit:resource"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "ini"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 40,
+  "notes": "Checked: with two shares, kv keeps the \"vfs objects\" of the last one and loses fruit. A detection on kv would answer \"not exposed\" wrongly. Fixed inside the life of a supported release: rhel 8."
+ },
+ {
+  "id": "CVE-2023-51764",
+  "product": "Postfix, SMTP smuggling",
+  "packages": [
+   "deb: postfix",
+   "rpm: postfix"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "main.cf has neither smtpd_forbid_bare_newline nor smtpd_data_restrictions=reject_unauth_pipelining together with smtpd_discard_ehlo_keywords=chunking.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-51764.json",
+  "facts": [
+   "kv /etc/postfix/main.cf (equals): smtpd_forbid_bare_newline, smtpd_data_restrictions, smtpd_discard_ehlo_keywords"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "directives"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 41,
+  "notes": "Checked: kv returns single-line settings and loses continuation lines, so a value on the next line is not seen. www.postfix.org answered the fetch with status 402 and was left alone; the vendor source here is Red Hat. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, rhel 9."
+ },
+ {
+  "id": "CVE-2023-42115",
+  "product": "Exim, EXTERNAL authentication",
+  "packages": [
+   "deb: exim4",
+   "apk: exim"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "An authenticator with driver external is offered. The vendor mitigation is not to offer it.",
+  "vendor_url": "https://www.exim.org/static/doc/security/CVE-2023-zdi.txt",
+  "facts": [
+   "exim configuration: authenticators, driver"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "exim"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 42,
+  "notes": "The same page gives conditions for CVE-2023-42114 and 42116 (SPA), 42117 (proxy protocol), 42118 (spf condition) and 42119 (DNS lookups). One parser serves six CVEs. Fixed inside the life of a supported release: debian 12, ubuntu 22.04."
+ },
+ {
+  "id": "CVE-2024-41110",
+  "product": "Docker Engine, AuthZ plugins",
+  "packages": [
+   "deb: docker.io, docker-ce from the vendor repository",
+   "apk: docker"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "The daemon uses an authorization plugin that inspects request or response bodies.",
+  "vendor_url": "https://github.com/moby/moby/security/advisories/GHSA-v23v-6jw2-98fq",
+  "facts": [
+   "daemon.json: authorization-plugins",
+   "unit ExecStart: --authorization-plugin"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "jsonconf",
+   "unit: exec options"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 43,
+  "notes": "Probably few hosts use such plugins, so the check separates a small exposed group from many that are not. Images docker:27.1.0-dind and 27.1.1-dind exist. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, ubuntu 24.04."
+ },
+ {
+  "id": "CVE-2024-48990",
+  "product": "needrestart, interpreter scanning",
+  "packages": [
+   "deb: needrestart"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "Interpreter scanning is on, which is the default. $nrconf{interpscan} = 0 turns it off.",
+  "vendor_url": "https://ubuntu.com/blog/needrestart-local-privilege-escalation",
+  "facts": [
+   "kv /etc/needrestart/needrestart.conf (equals)"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 44,
+  "notes": "Checked: kv returns the key \"$nrconf{interpscan}\" with the token \"0;\". Files in conf.d are not read. The vendor calls the setting a last resort. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, ubuntu 24.04."
+ },
+ {
+  "id": "CVE-2025-4598",
+  "product": "systemd-coredump",
+  "packages": [
+   "deb: systemd (systemd-coredump)",
+   "rpm: systemd"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "fs.suid_dumpable is not 0 and systemd-coredump handles core dumps.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-4598.json",
+  "facts": [
+   "sysctl: fs.suid_dumpable, kernel.core_pattern"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "partial",
+  "rank": 45,
+  "notes": "fs.suid_dumpable belongs to the whole host, so a container cannot show the feature-off state without changing the lab machine. The row must name the package systemd-coredump on Debian and Ubuntu. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, ubuntu 24.04, rhel 9, rhel 10."
+ },
+ {
+  "id": "CVE-2025-62168",
+  "product": "Squid, credentials in error pages",
+  "packages": [
+   "deb: squid",
+   "rpm: squid"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "email_err_data is on or absent. \"off\" makes every affected version not vulnerable, in the words of the vendor.",
+  "vendor_url": "https://github.com/squid-cache/squid/security/advisories/GHSA-c8cc-phh7-xmxr",
+  "facts": [
+   "kv /etc/squid/squid.conf (space): email_err_data"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 46,
+  "notes": "Checked: kv returns the setting. squid.conf is 0640 root:squid on RHEL 9, so an account without root gets \"unknown\" there. Files pulled in with include are not read. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, rhel 9, rhel 10, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2026-27654",
+  "product": "nginx, ngx_http_dav_module",
+  "packages": [
+   "deb: nginx",
+   "rpm: nginx",
+   "apk: nginx",
+   "product: nginx"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "dav_methods allows MOVE or COPY in a prefix location that also uses alias.",
+  "vendor_url": "https://cveawg.mitre.org/api/cve/CVE-2026-27654",
+  "facts": [
+   "nginx directives: dav_methods, alias, location"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "nginx: block identity"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 47,
+  "notes": "Read in the CVE record of F5. Checked: two different location blocks have the same context text, so \"in the same location\" cannot be expressed today. Fixed inside the life of a supported release: debian 12, debian 13, ubuntu 22.04, ubuntu 24.04, rhel 9, rhel 10, rhel 8 (module)."
+ },
+ {
+  "id": "CVE-2023-48795",
+  "product": "SSH prefix truncation (Terrapin)",
+  "packages": [
+   "deb: openssh, dropbear, libssh",
+   "rpm: openssh, libssh",
+   "apk: openssh, dropbear"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "sshd offers chacha20-poly1305@openssh.com or an encrypt-then-MAC mode. Red Hat lists the names to switch off.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-48795.json",
+  "facts": [
+   "sshd: ciphers, macs"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 48,
+  "notes": "Low practical impact, high demand in audits. Offline the built-in defaults of the version have to be known. A row for a source package matches many libraries, so split the detection by product. Fixed inside the life of a supported release: debian 12, ubuntu 22.04, ubuntu 24.04, rhel 8, rhel 9."
+ },
+ {
+  "id": "CVE-2019-15107",
+  "product": "Webmin",
+  "packages": [
+   "deb and rpm: webmin from the vendor repository"
+  ],
+  "kev": true,
+  "kev_date": "2022-03-25",
+  "condition": "Version 1.890 in any set-up; 1.900 to 1.920 only when changing expired passwords is enabled (passwd_mode=2 in miniserv.conf).",
+  "vendor_url": "https://www.webmin.com/security.html",
+  "facts": [
+   "pkg: webmin",
+   "kv /etc/webmin/miniserv.conf (equals): passwd_mode"
+  ],
+  "fits_catalogue": "yes",
+  "new_facts": [],
+  "fixture_feasible": "yes",
+  "rank": 49,
+  "notes": "The vendor page files the issue under CVE-2019-15231, and the CVE record of CVE-2019-15107 points to this page. No distribution feed has rows. Checked: kv reads the key. Known ransomware use according to the KEV entry. The package file of 1.920 was not found at the address that was tried. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2015-3306",
+  "product": "ProFTPD, mod_copy",
+  "packages": [
+   "deb: proftpd-dfsg"
+  ],
+  "kev": true,
+  "kev_date": "2026-10-08",
+  "condition": "The module mod_copy is loaded.",
+  "vendor_url": "https://lists.debian.org/debian-security-announce/2015/msg00154.html",
+  "facts": [
+   "proftpd configuration: LoadModule mod_copy.c"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "directives"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 50,
+  "notes": "Added to KEV on 2026-10-08. Checked: kv keeps the last LoadModule line only. No supported release is affected, the target is old and hand-built servers. The ProFTPD bug tracker answered 503 twice. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2016-3714",
+  "product": "ImageMagick (ImageTragick), code execution",
+  "packages": [
+   "deb: imagemagick, graphicsmagick",
+   "rpm: ImageMagick"
+  ],
+  "kev": true,
+  "kev_date": "2024-09-09",
+  "condition": "policy.xml does not deny the coders EPHEMERAL, HTTPS, HTTP, URL, FTP, MVG and MSL.",
+  "vendor_url": "https://access.redhat.com/security/vulnerabilities/2296071",
+  "facts": [
+   "policy.xml: policy domain, rights, pattern"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "xmlconf"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 51,
+  "notes": "One parser and one set of fixtures for three KEV entries. No supported release is affected by version. The same policy facts serve a hardening check on current releases. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2016-3715",
+  "product": "ImageMagick (ImageTragick), file deletion",
+  "packages": [
+   "deb: imagemagick, graphicsmagick",
+   "rpm: ImageMagick"
+  ],
+  "kev": true,
+  "kev_date": "2021-11-03",
+  "condition": "policy.xml does not deny the coder EPHEMERAL.",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2016-3715.json",
+  "facts": [
+   "policy.xml: policy domain, rights, pattern"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "xmlconf"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 52,
+  "notes": "One parser and one set of fixtures for three KEV entries. No supported release is affected by version. The same policy facts serve a hardening check on current releases. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2016-3718",
+  "product": "ImageMagick (ImageTragick), server-side request forgery",
+  "packages": [
+   "deb: imagemagick, graphicsmagick",
+   "rpm: ImageMagick"
+  ],
+  "kev": true,
+  "kev_date": "2021-11-03",
+  "condition": "policy.xml does not deny the coders HTTP and FTP (and MVG, URL, HTTPS).",
+  "vendor_url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2016-3718.json",
+  "facts": [
+   "policy.xml: policy domain, rights, pattern"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "xmlconf"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 53,
+  "notes": "One parser and one set of fixtures for three KEV entries. No supported release is affected by version. The same policy facts serve a hardening check on current releases. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2017-12617",
+  "product": "Apache Tomcat, JSP upload with PUT",
+  "packages": [
+   "rpm: tomcat",
+   "product: tomcat"
+  ],
+  "kev": true,
+  "kev_date": "2022-03-25",
+  "condition": "HTTP PUT is enabled, for example by readonly=false on the default servlet.",
+  "vendor_url": "https://tomcat.apache.org/security-9.html",
+  "facts": [
+   "web.xml: DefaultServlet readonly"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "xmlconf",
+   "product: tomcat"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 54,
+  "notes": "Shares the expression with CVE-2025-24813. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2016-3088",
+  "product": "Apache ActiveMQ, fileserver",
+  "packages": [
+   "deb: activemq",
+   "product: activemq"
+  ],
+  "kev": true,
+  "kev_date": "2022-02-10",
+  "condition": "The fileserver web application is mapped in jetty.xml. It is off by default since 5.12.0 and gone in 5.14.0.",
+  "vendor_url": "https://activemq.apache.org/security-advisories.data/CVE-2016-3088-announcement.txt",
+  "facts": [
+   "jetty.xml: contextPath /fileserver",
+   "jar inventory"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "xmlconf",
+   "jar"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 55,
+  "notes": "Shares parser and fixtures with the other two ActiveMQ items. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2020-13927",
+  "product": "Apache Airflow, experimental API",
+  "packages": [
+   "product: apache-airflow (Python package)"
+  ],
+  "kev": true,
+  "kev_date": "2022-01-18",
+  "condition": "Before 1.10.11, [api] auth_backend is absent or not airflow.api.auth.backend.deny_all.",
+  "vendor_url": "https://airflow.apache.org/security/cve-2020-13927/",
+  "facts": [
+   "airflow.cfg: [api] auth_backend",
+   "Python package inventory"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "ini",
+   "pydist"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 56,
+  "notes": "airflow.cfg holds the fernet key and database passwords. Its place depends on AIRFLOW_HOME. Image tag apache/airflow:1.10.10 exists. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2020-11978",
+  "product": "Apache Airflow, example DAG",
+  "packages": [
+   "product: apache-airflow (Python package)"
+  ],
+  "kev": true,
+  "kev_date": "2022-01-18",
+  "condition": "Up to 1.10.10 with example DAGs loaded. With load_examples=False an installation is not vulnerable, in the words of the vendor.",
+  "vendor_url": "https://airflow.apache.org/security/cve-2020-11978/",
+  "facts": [
+   "airflow.cfg: [core] load_examples",
+   "Python package inventory"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "ini",
+   "pydist"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 57,
+  "notes": "Shares parser and fixtures with CVE-2020-13927. Fixed inside the life of a supported release: none in the distribution feeds measured."
+ },
+ {
+  "id": "CVE-2020-8625",
+  "product": "BIND, GSS-TSIG",
+  "packages": [
+   "deb: bind9",
+   "rpm: bind",
+   "apk: bind"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "tkey-gssapi-keytab or tkey-gssapi-credential is set. The default settings do not expose the path.",
+  "vendor_url": "https://kb.isc.org/docs/cve-2020-8625",
+  "facts": [
+   "named.conf options: tkey-gssapi-keytab, tkey-gssapi-credential"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "named"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 58,
+  "notes": "Typical for BIND next to Samba AD. The named parser also serves CVE-2023-3341 (controls) and most other BIND advisories. named.conf is 0640 root:named on RHEL 9. Fixed inside the life of a supported release: rhel 8."
+ },
+ {
+  "id": "CVE-2019-18634",
+  "product": "sudo, pwfeedback",
+  "packages": [
+   "deb: sudo",
+   "rpm: sudo",
+   "apk: sudo"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "The option pwfeedback is enabled in sudoers.",
+  "vendor_url": "https://www.sudo.ws/security/advisories/pwfeedback/",
+  "facts": [
+   "sudoers: Defaults pwfeedback"
+  ],
+  "fits_catalogue": "no",
+  "new_facts": [
+   "sudoers"
+  ],
+  "fixture_feasible": "yes",
+  "rank": 59,
+  "notes": "The fixture must use the sudoers file of the distribution, because a distribution can switch the option on by default. Fixed inside the life of a supported release: rhel 8."
+ },
+ {
+  "id": "CVE-2019-11477",
+  "product": "Linux kernel, TCP SACK panic",
+  "packages": [
+   "deb: linux",
+   "rpm: kernel"
+  ],
+  "kev": false,
+  "kev_date": null,
+  "condition": "net.ipv4.tcp_sack is 1, which is the default. 0 is the first mitigation the vendor names.",
+  "vendor_url": "https://access.redhat.com/security/vulnerabilities/tcpsack",
+  "facts": [
+   "running kernel release",
+   "sysctl: net.ipv4.tcp_sack"
+  ],
+  "fits_catalogue": "partial",
+  "new_facts": [
+   "kernel"
+  ],
+  "fixture_feasible": "partial",
+  "rank": 60,
+  "notes": "The second vendor mitigation, a firewall rule for a small MSS, is not observable today. net.ipv4.tcp_sack can be set per container, the kernel cannot. Container: offline states only (installed kernel package, files in /etc/sysctl.d and /etc/modprobe.d). A live check needs a virtual machine, because a container shows the kernel of its host. Fixed inside the life of a supported release: rhel 8."
+ }
+]

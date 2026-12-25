@@ -23,13 +23,13 @@ import (
 // 2. The native tools, when the environment names them (TestOracle*). These
 //    tests never run by default, so "go test" starts no external program:
 //
-//	VSCAN_ORACLE_DPKG  path of dpkg            (dpkg --compare-versions)
-//	VSCAN_ORACLE_RPM   rpm command line        (rpm --eval with rpm.vercmp)
-//	VSCAN_ORACLE_APK   path of apk-tools 3     (apk version -t)
-//	VSCAN_ORACLE_APK2  path of apk-tools 2.14  (apk version -t)
-//	VSCAN_ORACLE_PAIRS generated pairs per tool, default 400
+//	PROVASET_ORACLE_DPKG  path of dpkg            (dpkg --compare-versions)
+//	PROVASET_ORACLE_RPM   rpm command line        (rpm --eval with rpm.vercmp)
+//	PROVASET_ORACLE_APK   path of apk-tools 3     (apk version -t)
+//	PROVASET_ORACLE_APK2  path of apk-tools 2.14  (apk version -t)
+//	PROVASET_ORACLE_PAIRS generated pairs per tool, default 400
 //
-// VSCAN_ORACLE_RPM is split on spaces, so it can carry flags such as
+// PROVASET_ORACLE_RPM is split on spaces, so it can carry flags such as
 // "--rcfile <file> --macros <file>" for an rpm that is unpacked and not
 // installed.
 
@@ -398,7 +398,7 @@ type oracle struct {
 
 func oracles(t *testing.T) []oracle {
 	var out []oracle
-	if path := os.Getenv("VSCAN_ORACLE_DPKG"); path != "" {
+	if path := os.Getenv("PROVASET_ORACLE_DPKG"); path != "" {
 		out = append(out, oracle{name: "dpkg", scheme: "deb", compare: func(pairs [][2]string) ([]int, error) {
 			res := make([]int, len(pairs))
 			for i, p := range pairs {
@@ -422,7 +422,7 @@ func oracles(t *testing.T) []oracle {
 			return res, nil
 		}})
 	}
-	if cmdline := os.Getenv("VSCAN_ORACLE_RPM"); cmdline != "" {
+	if cmdline := os.Getenv("PROVASET_ORACLE_RPM"); cmdline != "" {
 		argv := strings.Fields(cmdline)
 		out = append(out, oracle{name: "rpm", scheme: "rpm", compare: func(pairs [][2]string) ([]int, error) {
 			return rpmBatch(argv, pairs)
@@ -458,10 +458,10 @@ func oracles(t *testing.T) []oracle {
 			return res, nil
 		}})
 	}
-	apk("VSCAN_ORACLE_APK", false)
-	apk("VSCAN_ORACLE_APK2", true)
+	apk("PROVASET_ORACLE_APK", false)
+	apk("PROVASET_ORACLE_APK2", true)
 	if len(out) == 0 {
-		t.Skip("no native tool named in VSCAN_ORACLE_DPKG, VSCAN_ORACLE_RPM, VSCAN_ORACLE_APK or VSCAN_ORACLE_APK2")
+		t.Skip("no native tool named in PROVASET_ORACLE_DPKG, PROVASET_ORACLE_RPM, PROVASET_ORACLE_APK or PROVASET_ORACLE_APK2")
 	}
 	return out
 }
@@ -552,10 +552,10 @@ func TestOracleTable(t *testing.T) {
 // TestOracleGenerated compares generated pairs with the native tool.
 func TestOracleGenerated(t *testing.T) {
 	n := 400
-	if s := os.Getenv("VSCAN_ORACLE_PAIRS"); s != "" {
+	if s := os.Getenv("PROVASET_ORACLE_PAIRS"); s != "" {
 		v, err := strconv.Atoi(s)
 		if err != nil || v <= 0 {
-			t.Fatalf("VSCAN_ORACLE_PAIRS=%q is not a positive number", s)
+			t.Fatalf("PROVASET_ORACLE_PAIRS=%q is not a positive number", s)
 		}
 		n = v
 	}
@@ -592,9 +592,9 @@ func TestOracleGenerated(t *testing.T) {
 // TestOracleAPKValidity checks that the apk parser accepts and rejects the
 // same strings as "apk version -c" of apk-tools 3.
 func TestOracleAPKValidity(t *testing.T) {
-	path := os.Getenv("VSCAN_ORACLE_APK")
+	path := os.Getenv("PROVASET_ORACLE_APK")
 	if path == "" {
-		t.Skip("VSCAN_ORACLE_APK is not set")
+		t.Skip("PROVASET_ORACLE_APK is not set")
 	}
 	valid := func(v string) bool {
 		return exec.Command(path, "version", "-c", v).Run() == nil

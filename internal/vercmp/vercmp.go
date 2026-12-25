@@ -28,7 +28,7 @@
 // guesses: callers treat an error as "cannot decide", never as "not
 // affected".
 //
-// This package depends on nothing else in vscan apart from model, and only
+// This package depends on nothing else in provaset apart from model, and only
 // for the scheme names and the CompareFunc type.
 package vercmp
 
@@ -37,7 +37,7 @@ import (
 	"fmt"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // ErrUnknownScheme is returned, wrapped, when the scheme is not one of deb,

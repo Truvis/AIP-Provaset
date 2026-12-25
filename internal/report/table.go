@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Limits of the text table. The JSON report is the complete record. The
@@ -79,7 +79,7 @@ func (t *table) blank() { t.b.WriteByte('\n') }
 
 func (t *table) header(r *model.Report) {
 	c := &r.Content
-	t.line("vscan scan report")
+	t.line("provaset scan report")
 	t.line("  scanner    %s", dash(clean(r.ScannerVersion, 64)))
 	t.line("  generated  %s", stamp(r.GeneratedAt))
 	if r.Strict {

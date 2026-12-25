@@ -3,7 +3,7 @@
 # This workflow calls a paid model API, so it is off by default and cannot
 # run unattended:
 #   - It has one trigger: a person starts it by hand. No schedule, no push.
-#   - It does nothing unless the repository variable VFORGE_PROPOSE_ENABLED
+#   - It does nothing unless the repository variable PROVAFORGE_PROPOSE_ENABLED
 #     is set to "true".
 #   - The person starting it must tick "confirm_spend".
 #   - The number of CVEs per run is capped at 10.
@@ -61,7 +61,7 @@ jobs:
   draft:
     name: Research and draft
     if: >-
-      vars.VFORGE_PROPOSE_ENABLED == 'true' && inputs.confirm_spend
+      vars.PROVAFORGE_PROPOSE_ENABLED == 'true' && inputs.confirm_spend
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -141,7 +141,7 @@ jobs:
       - name: Run the pipeline up to assembled detections
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          VFORGE_BACKEND: anthropic
+          PROVAFORGE_BACKEND: anthropic
           DRAFT_SOURCE: ${{ steps.inputs.outputs.source }}
           DRAFT_LIMIT: ${{ steps.inputs.outputs.limit }}
           DRAFT_IDS: ${{ steps.inputs.outputs.ids }}
@@ -192,7 +192,7 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
-          name: vforge-work
+          name: provaforge-work
           path: |
             work/
             !work/cache/
@@ -231,7 +231,7 @@ jobs:
         run: make build
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: vforge-work
+          name: provaforge-work
           path: work/
 
       # The drafts crossed a job boundary as an artifact. Check the ids
@@ -249,8 +249,8 @@ jobs:
             if [ ! -f "$file" ]; then
               echo "::error::$id has no assembled detection in the artifact"; exit 1
             fi
-            bin/vscan lint "$file"
-            bin/vscan test "$file"
+            bin/provaset lint "$file"
+            bin/provaset test "$file"
             ids="$ids $id"
           done
           echo "ids=${ids# }" >> "$GITHUB_OUTPUT"

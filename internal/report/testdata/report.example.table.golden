@@ -1,10 +1,10 @@
-vscan scan report
+provaset scan report
   scanner    0.1.0
   generated  2026-12-24T01:00:00Z
   mode       normal
   content    version 42, age 1h 0m, generated 2026-12-24T00:00:00Z, expires 2027-01-07T00:00:00Z
   trust      signature verified, key dev-1
-  source     https://raw.githubusercontent.com/example/vscan/main/content
+  source     https://raw.githubusercontent.com/example/provaset/main/content
   loaded     12 detections, 1 skipped
 
 WARNING: 1 of 3 targets could not be scanned. This report says nothing about them.
@@ -17,12 +17,12 @@ target ssh://scan@host1 (ssh, id host1)
   not collected: 1 fact
     sshd  sshd -T failed: permission denied
 
-  PRIORITY  ID               VERDICT               BASIS               PACKAGE       INSTALLED  FIXED              TIER  KEV  REVIEWED
-  high      CVE-2024-47176   exposed               condition_met       cups-browsed  1.28.17-3  1.28.17-3+deb12u1  T3    no   yes
+  PRIORITY  ID                  VERDICT               BASIS               PACKAGE       INSTALLED  FIXED              TIER  KEV  REVIEWED
+  high      CVE-2024-47176      exposed               condition_met       cups-browsed  1.28.17-3  1.28.17-3+deb12u1  T3    no   yes
       title: cups-browsed binds UDP 631 and trusts packets from any source
       evidence: unit.cups-browsed.service.enabled = true
       evidence: kv./etc/cups/cups-browsed.conf.browseremoteprotocols = ["dnssd","cups"]
-  high      VSCAN-TEST-0001  affected_not_exposed  mitigation_applied  cups-browsed  1.28.17-3  1.28.17-3+deb12u1  T3    no   NO
+  high      PROVASET-TEST-0001  affected_not_exposed  mitigation_applied  cups-browsed  1.28.17-3  1.28.17-3+deb12u1  T3    no   NO
       title: cups-browsed binds UDP 631 and trusts packets from any source
       lowering: not lowered: tier T3 content may not lower priority
       mitigations applied: m1
@@ -45,4 +45,4 @@ summary: 3 targets, 1 failed
 counts: exposed 1, potential 0, affected_exposure_unknown 0, affected_not_exposed 1, version_unknown 0, not_affected 7, not_applicable 3
 not scanned: ssh://scan@host2: ssh: connection refused
 skipped: 1 detection could not be loaded from the content
-  VSCAN-TEST-0009  lint: embedded test failed (detections/VSCAN-TEST-0009.json)
+  PROVASET-TEST-0009  lint: embedded test failed (detections/PROVASET-TEST-0009.json)

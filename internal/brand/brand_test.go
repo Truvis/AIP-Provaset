@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 func TestStrings(t *testing.T) {

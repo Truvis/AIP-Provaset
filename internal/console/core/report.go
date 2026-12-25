@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // ReportType is a kind of report (CONSOLE.md section 13).

@@ -61,12 +61,12 @@ Rules that follow, and where they are enforced:
 
 | Rule | Enforced by |
 | --- | --- |
-| The pipeline never writes to the default branch and never signs | `vforge publish` and `vforge release` are separate steps. The propose workflow has no signing key |
+| The pipeline never writes to the default branch and never signs | `provaforge publish` and `provaforge release` are separate steps. The propose workflow has no signing key |
 | A person reviews every pipeline pull request before merge | Branch protection on the content repository. This is a setting, not code: see `docs/RUNBOOK.md` |
-| The reviewer is recorded, and nothing is released without one | `provenance.reviewed_by` in the detection. `vforge release` refuses a detection that names nobody. It checks that a name is there, not who wrote it |
+| The reviewer is recorded, and nothing is released without one | `provenance.reviewed_by` in the detection. `provaforge release` refuses a detection that names nobody. It checks that a name is there, not who wrote it |
 | Unreviewed detections are visible | The development override needs a `dev-` key. Every finding says whether its detection was reviewed |
-| Pipeline output is tier `T3` at most, or `T2` when there is no exposure logic | `vforge assemble` |
-| `draft` content is never released | `vforge release` refuses it, and the index schema has no `draft` tier |
+| Pipeline output is tier `T3` at most, or `T2` when there is no exposure logic | `provaforge assemble` |
+| `draft` content is never released | `provaforge release` refuses it, and the index schema has no `draft` tier |
 | Every condition carries a verbatim quote and its URL | Schema, lint, and the pipeline's quote check against the evidence bundle |
 
 What review cannot be replaced by: the quote check shows that the sentence exists in the source. It does not show that the expression tests the right thing. Only a reviewer who reads the expression against the advisory, or a lab run, can show that.

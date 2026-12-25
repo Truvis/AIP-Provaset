@@ -1,4 +1,4 @@
-# vscan scanner image.
+# provaset scanner image.
 #
 # Stage "build" compiles a static binary (CGO disabled) and lays out the
 # final file tree. The final stage starts from an empty image and holds the
@@ -6,8 +6,8 @@
 # shell, no package manager, no detection content and no keys. Content is
 # pulled at run time and verified against the public keys mounted at /trust.
 #
-#   docker build -t vscan:dev .
-#   docker run --rm vscan:dev version
+#   docker build -t provaset:dev .
+#   docker run --rm provaset:dev version
 #
 # Building behind a TLS-inspecting proxy: pass the proxy as a build argument
 # and the CA bundle as a build secret. The bundle must hold every root the
@@ -15,7 +15,7 @@
 # written to a layer.
 #
 #   docker build --build-arg HTTPS_PROXY=http://proxy.example:3128 \
-#     --secret id=build_ca,src=/path/to/ca-bundle.crt -t vscan:dev .
+#     --secret id=build_ca,src=/path/to/ca-bundle.crt -t provaset:dev .
 
 ARG GO_IMAGE=golang:1.27-alpine
 
@@ -40,18 +40,18 @@ COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY schema/ ./schema/
 
-RUN go build -trimpath -ldflags="-s -w" -o /out/vscan ./cmd/vscan \
-    && /out/vscan version
+RUN go build -trimpath -ldflags="-s -w" -o /out/provaset ./cmd/provaset \
+    && /out/provaset version
 
 # File tree of the final image. Account 65532 owns /data and nothing else.
 RUN mkdir -p /rootfs/usr/local/bin /rootfs/etc/ssl/certs \
         /rootfs/config /rootfs/trust /rootfs/tmp \
         /rootfs/data/state /rootfs/data/reports \
-    && cp /out/vscan /rootfs/usr/local/bin/vscan \
+    && cp /out/provaset /rootfs/usr/local/bin/provaset \
     && cp /etc/ssl/certs/ca-certificates.crt /rootfs/etc/ssl/certs/ca-certificates.crt \
-    && printf '%s\n' 'root:x:0:0:root:/:/sbin/nologin' 'vscan:x:65532:65532:vscan:/data:/sbin/nologin' > /rootfs/etc/passwd \
-    && printf '%s\n' 'root:x:0:' 'vscan:x:65532:' > /rootfs/etc/group \
-    && chmod 0755 /rootfs/usr/local/bin/vscan \
+    && printf '%s\n' 'root:x:0:0:root:/:/sbin/nologin' 'provaset:x:65532:65532:provaset:/data:/sbin/nologin' > /rootfs/etc/passwd \
+    && printf '%s\n' 'root:x:0:' 'provaset:x:65532:' > /rootfs/etc/group \
+    && chmod 0755 /rootfs/usr/local/bin/provaset \
     && chmod 0644 /rootfs/etc/passwd /rootfs/etc/group /rootfs/etc/ssl/certs/ca-certificates.crt \
     && chmod 1777 /rootfs/tmp \
     && chown -R 65532:65532 /rootfs/data \
@@ -64,7 +64,7 @@ ARG VERSION=0.1.0
 ARG REVISION=unknown
 ARG CREATED=unknown
 
-LABEL org.opencontainers.image.title="vscan" \
+LABEL org.opencontainers.image.title="provaset" \
       org.opencontainers.image.description="Vulnerability scanner that evaluates signed, declarative detection content against read-only facts collected from Linux targets." \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
@@ -91,7 +91,7 @@ ENV GOMEMLIMIT=1GiB
 # first check. If the configuration uses another state directory, override
 # this check in the compose file.
 HEALTHCHECK --interval=5m --timeout=20s --start-period=2m --retries=3 \
-    CMD ["/usr/local/bin/vscan", "content", "status", "--state", "/data/state"]
+    CMD ["/usr/local/bin/provaset", "content", "status", "--state", "/data/state"]
 
-ENTRYPOINT ["/usr/local/bin/vscan"]
-CMD ["run", "--config", "/config/vscan.yaml"]
+ENTRYPOINT ["/usr/local/bin/provaset"]
+CMD ["run", "--config", "/config/provaset.yaml"]

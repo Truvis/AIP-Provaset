@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Offline, a product is absent when none of its known binaries exist, and

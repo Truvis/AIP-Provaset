@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/spectest"
-	"vscan/schema"
+	"provaset/internal/spectest"
+	"provaset/schema"
 )
 
 func TestEmbeddedSchemasHaveExpectedIDs(t *testing.T) {

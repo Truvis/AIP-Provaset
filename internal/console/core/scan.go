@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // ScanTrigger says what started a scan.

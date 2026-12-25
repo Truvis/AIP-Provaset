@@ -8,7 +8,7 @@ import (
 	"net"
 	"net/netip"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // UnimplementedAudit answers every method of Audit with an error of code

@@ -7,9 +7,9 @@ import json
 import pytest
 from conftest import CVES, run_stages
 
-from vforge import schemas
-from vforge.rows import ROW_REF, assign_ids, rows
-from vforge.scope import load_scope, parse_scope
+from provaforge import schemas
+from provaforge.rows import ROW_REF, assign_ids, rows
+from provaforge.scope import load_scope, parse_scope
 
 EXPECTED = {
     "CVE-2024-6387": [
@@ -82,7 +82,7 @@ def test_rows_for_fixture_cve(work, scope, cve_id):
 
 
 def test_rows_are_deterministic_and_use_no_model(work, scope, monkeypatch):
-    import vforge.model.anthropic_backend as backend_module
+    import provaforge.model.anthropic_backend as backend_module
 
     def boom(*args, **kwargs):
         raise AssertionError("the rows stage must not construct a model client")
@@ -168,15 +168,15 @@ def test_an_id_given_by_hand_keeps_every_row(work):
     assert {r["package"] for r in result["rows"]} == {"nginx", "haproxy", "nghttp2"}
 
 
-def test_the_scanner_decides_each_package_of_a_multi_package_detection(work, real_vscan):
+def test_the_scanner_decides_each_package_of_a_multi_package_detection(work, real_provaset):
     """Embedded tests of a detection with rows for three packages on one release, run by the scanner's engine."""
-    from vforge.assemble import assemble
+    from provaforge.assemble import assemble
 
     write_bundle(work, "CVE-2023-44487", RAPID_RESET)
     other = parse_scope({"packages": [{"name": "sudo", "match": ["sudo"]}]})
     rows(work, "CVE-2023-44487", scope=other)
-    report = assemble(work, "CVE-2023-44487", scope=other, rows_only=True, allow_missing_feeds=True, vscan_bin=real_vscan, require_vscan=True)
-    assert report["vscan"]["status"] == "passed", report["vscan"]
+    report = assemble(work, "CVE-2023-44487", scope=other, rows_only=True, allow_missing_feeds=True, provaset_bin=real_provaset, require_provaset=True)
+    assert report["provaset"]["status"] == "passed", report["provaset"]
 
 
 def test_a_module_build_has_no_row_and_is_named(work, scope):

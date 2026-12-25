@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // Handler answers one route. It runs after the request was admitted, so

@@ -8,9 +8,9 @@ import json
 import pytest
 from conftest import FIXTURES, run_stages
 
-from vforge.catalogue import load_catalogue
-from vforge.extract import compare_drafts, quote_problem, validate_draft
-from vforge.research import load_evidence
+from provaforge.catalogue import load_catalogue
+from provaforge.extract import compare_drafts, quote_problem, validate_draft
+from provaforge.research import load_evidence
 
 URL = "https://mailman.nginx.org/pipermail/nginx-announce/2021/000300.html"
 DOCS = [
@@ -119,7 +119,7 @@ def test_a_different_kv_format_is_a_disagreement(clean_pair):
 
 
 def test_a_quote_may_not_run_over_a_gap_in_an_excerpt():
-    from vforge.research import OMISSION_MARK
+    from provaforge.research import OMISSION_MARK
 
     documents = [{"id": "e01", "kind": "advisory", "url": URL, "text": f"The first passage ends here.\n{OMISSION_MARK}\nThe second passage starts here."}]
     assert quote_problem("The first passage ends here.", URL, documents) is None

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 const userColumns = `id, name, roles, disabled, must_change, totp_secret_sealed IS NOT NULL,

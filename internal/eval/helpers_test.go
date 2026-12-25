@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/internal/spectest"
+	"provaset/internal/model"
+	"provaset/internal/spectest"
 )
 
-// Everything in these tests is synthetic: VSCAN-TEST ids, example.com URLs,
+// Everything in these tests is synthetic: PROVASET-TEST ids, example.com URLs,
 // a package called "demo". Nothing describes a real vulnerability.
 
 const (
@@ -46,7 +46,7 @@ func debRow() model.Row {
 func newDetection(mods ...func(*model.Detection)) *model.Detection {
 	d := &model.Detection{
 		SchemaVersion: model.SchemaVersion,
-		ID:            "VSCAN-TEST-9001",
+		ID:            "PROVASET-TEST-9001",
 		Title:         "Synthetic test detection",
 		Summary:       "Synthetic. It does not describe a real vulnerability.",
 		Severity:      model.Severity{Label: model.LevelHigh},

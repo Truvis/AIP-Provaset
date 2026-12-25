@@ -173,7 +173,7 @@ type Validation struct {
 // Authors named in Provenance.AuthoredBy.
 const (
 	AuthorHuman      = "human"       // a person wrote it
-	AuthorPipeline   = "pipeline"    // vforge assembled it from its own recorded stages
+	AuthorPipeline   = "pipeline"    // provaforge assembled it from its own recorded stages
 	AuthorAIAssisted = "ai-assisted" // a model drafted it outside the pipeline
 )
 

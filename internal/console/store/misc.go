@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, created_at, started_at, finished_at"

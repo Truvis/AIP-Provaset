@@ -80,7 +80,7 @@ func Generate(dir, out string) ([]byte, error) {
 			src.WriteString("\n")
 		}
 		for _, p := range paths {
-			if std != strings.HasPrefix(p, "vscan/") {
+			if std != strings.HasPrefix(p, "provaset/") {
 				fmt.Fprintf(&src, "\t%q\n", p)
 			}
 		}

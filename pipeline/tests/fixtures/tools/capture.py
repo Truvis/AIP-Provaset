@@ -17,7 +17,7 @@ records every request, then trims what was fetched:
   CVE records, the Red Hat documents and the OSV records, and the fields that
   only credit the reporter are removed (CVE record "credits", Red Hat
   "acknowledgement");
-- advisory pages are reduced to text with vforge.htmltext and cut to the
+- advisory pages are reduced to text with provaforge.htmltext and cut to the
   section between two marker lines listed in TRIMS below.
 
 Because of the trimming, the sha256 values in a test bundle are hashes of the
@@ -41,14 +41,14 @@ HERE = Path(__file__).resolve().parent
 FIXTURES = HERE.parent
 sys.path.insert(0, str(FIXTURES.parent.parent))
 
-from vforge import config  # noqa: E402
-from vforge.config import HostPolicy, host_is_denied  # noqa: E402
-from vforge.feeds import alpine, debian, deltalog, kev  # noqa: E402
-from vforge.fetch import FetchError, HttpFetcher  # noqa: E402
-from vforge.htmltext import body_to_text  # noqa: E402
-from vforge.research import research  # noqa: E402
-from vforge.scope import load_scope  # noqa: E402
-from vforge.util import pretty_json, sha256_hex  # noqa: E402
+from provaforge import config  # noqa: E402
+from provaforge.config import HostPolicy, host_is_denied  # noqa: E402
+from provaforge.feeds import alpine, debian, deltalog, kev  # noqa: E402
+from provaforge.fetch import FetchError, HttpFetcher  # noqa: E402
+from provaforge.htmltext import body_to_text  # noqa: E402
+from provaforge.research import research  # noqa: E402
+from provaforge.scope import load_scope  # noqa: E402
+from provaforge.util import pretty_json, sha256_hex  # noqa: E402
 
 CVES = ["CVE-2024-6387", "CVE-2024-47176", "CVE-2021-23017"]
 
@@ -148,7 +148,7 @@ def main() -> int:
 
     scope = load_scope(FIXTURES / "scope.yaml")
     policy = HostPolicy(extra_advisory_hosts=scope.advisory_hosts)
-    work = Path(tempfile.mkdtemp(prefix="vforge-capture-"))
+    work = Path(tempfile.mkdtemp(prefix="provaforge-capture-"))
     recorder = Recorder(HttpFetcher(policy, work / "cache"))
 
     for url, cap in ((config.KEV_URL, config.MAX_SMALL_FEED_BYTES), (config.DELTA_LOG_URL, config.MAX_DELTA_LOG_BYTES)):

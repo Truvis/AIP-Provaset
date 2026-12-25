@@ -7,8 +7,8 @@ import json
 import pytest
 from conftest import REPO_ROOT
 
-from vforge import catalogue as cat_module
-from vforge.catalogue import (
+from provaforge import catalogue as cat_module
+from provaforge.catalogue import (
     CatalogueDriftError,
     check_prompt_covers,
     clean_request,
@@ -18,7 +18,7 @@ from vforge.catalogue import (
     request_id,
     tokenize,
 )
-from vforge.extraction import output_model, output_schema
+from provaforge.extraction import output_model, output_schema
 
 
 def test_catalogue_comes_from_the_schema_file():

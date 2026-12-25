@@ -66,7 +66,7 @@ jobs:
         run: make schema-check
       - name: Pipeline tests (no network, no API key)
         env:
-          VSCAN_BIN: ${{ github.workspace }}/bin/vscan
+          PROVASET_BIN: ${{ github.workspace }}/bin/provaset
         run: make pytest
 
   content:
@@ -98,8 +98,8 @@ jobs:
       - name: Verify the signed index
         run: |
           if [ -f content/index.json ] && [ -f content/index.json.sig ]; then
-            bin/vscan content pull --source content --trust content/keys --state "$RUNNER_TEMP/vscan-state"
-            bin/vscan content status --state "$RUNNER_TEMP/vscan-state"
+            bin/provaset content pull --source content --trust content/keys --state "$RUNNER_TEMP/provaset-state"
+            bin/provaset content status --state "$RUNNER_TEMP/provaset-state"
           else
             echo "no signed index in content/ yet"
           fi
@@ -113,11 +113,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the image
-        run: make docker IMAGE=vscan:ci
+        run: make docker IMAGE=provaset:ci
       - name: The image runs, as a user that is not root
         run: |
-          docker run --rm --read-only --cap-drop ALL vscan:ci version
-          user="$(docker image inspect --format '{{.Config.User}}' vscan:ci)"
+          docker run --rm --read-only --cap-drop ALL provaset:ci version
+          user="$(docker image inspect --format '{{.Config.User}}' provaset:ci)"
           echo "image user: $user"
           case "$user" in
             ""|0|0:*|root|root:*) echo "::error::the image must not run as root"; exit 1 ;;
@@ -129,7 +129,7 @@ jobs:
           if [ -f content/index.json ] && [ -f content/index.json.sig ]; then
             docker run --rm --read-only --cap-drop ALL --network none \
               -v "$PWD/content:/content:ro" \
-              vscan:ci content pull --source /content --trust /content/keys --state /data/state
+              provaset:ci content pull --source /content --trust /content/keys --state /data/state
           else
             echo "no signed index in content/ yet"
           fi

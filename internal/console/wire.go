@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"strings"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // parts is everything that is built between the store and the web server.

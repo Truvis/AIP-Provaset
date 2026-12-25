@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 func requestIDsOf(reqs []model.FactRequest) []string {

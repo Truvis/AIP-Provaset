@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://vscan.example/schema/facts.schema.json",
-  "title": "vscan facts",
+  "$id": "https://provaset.example/schema/facts.schema.json",
+  "title": "provaset facts",
   "description": "Typed facts collected from one target (SPEC section 4). Every property is optional so that detection tests can supply partial facts. A property that is absent was not collected. A fact that was requested but could not be collected is listed in unknown and is never reported as empty.",
   "type": "object",
   "additionalProperties": false,

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // kleeneFacts is one target with a mix of known facts, facts listed as

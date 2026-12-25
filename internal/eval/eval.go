@@ -36,7 +36,7 @@
 //	                        that cares about a default must test for the key.
 //
 // eval imports vercmp for the default comparator and model for every type in
-// its signatures. It imports no other vscan package apart from schema.
+// its signatures. It imports no other provaset package apart from schema.
 package eval
 
 import (
@@ -46,8 +46,8 @@ import (
 	"sort"
 	"strings"
 
-	"vscan/internal/model"
-	"vscan/internal/vercmp"
+	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 // Issue is a lint finding. It is an alias so that Lint has exactly the type

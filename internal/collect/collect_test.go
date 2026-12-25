@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // debianRequests is every kind of request, against the Debian fixture.

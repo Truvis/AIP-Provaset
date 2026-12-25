@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"vscan/internal/brand"
+	"provaset/internal/brand"
 )
 
 // The migrations are numbered from 1 without a gap. A released one is never

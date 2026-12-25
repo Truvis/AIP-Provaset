@@ -1,10 +1,10 @@
-vscan scan report
+provaset scan report
   scanner    0.1.0
   generated  2027-01-27T12:00:00Z
   mode       strict (priority is never lowered)
   content    version 57, age 26d 5h, generated 2027-01-01T06:30:00Z, expires 2027-01-15T06:30:00Z
   trust      signature verified, key dev-1
-  source     /var/lib/vscan/content
+  source     /var/lib/provaset/content
   loaded     40 detections, 2 skipped
 
 WARNING: the content expired on 2027-01-15T06:30:00Z and is stale. Strict mode is forced. Recent vulnerabilities may be missing: pull new content.
@@ -19,10 +19,10 @@ target rootfs:/mnt/image (rootfs, id /mnt/image)
     unit.example-daemon.service.active  offline rootfs: no runtime state
     kv./etc/example/daemon.conf         read failed: permission denied ?[31mred?[0m
   failed: 1 detection could not be evaluated on this target
-    VSCAN-TEST-0020  evaluation error: cost limit exceeded
+    PROVASET-TEST-0020  evaluation error: cost limit exceeded
 
-  PRIORITY  ID               VERDICT                    BASIS                PACKAGE         INSTALLED  FIXED     TIER  KEV  REVIEWED
-  critical  VSCAN-TEST-0001  exposed                    condition_met        example-daemon  1.4.2-r1   1.4.5-r0  T1    yes  yes
+  PRIORITY  ID                  VERDICT                    BASIS                PACKAGE         INSTALLED  FIXED     TIER  KEV  REVIEWED
+  critical  PROVASET-TEST-0001  exposed                    condition_met        example-daemon  1.4.2-r1   1.4.5-r0  T1    yes  yes
       title: Synthetic fixture: actively exploited issue in a default configuration
       evidence: e.1 = 1
       evidence: e.2 = 2
@@ -33,24 +33,24 @@ target rootfs:/mnt/image (rootfs, id /mnt/image)
       evidence: e.7 = 7
       evidence: e.8 = 8
       evidence: 2 more in the JSON report
-  high      VSCAN-TEST-0002  affected_exposure_unknown  exposure_unknown     example-daemon  1.4.2-r1   1.4.5-r0  T3    no   NO
+  high      PROVASET-TEST-0002  affected_exposure_unknown  exposure_unknown     example-daemon  1.4.2-r1   1.4.5-r0  T3    no   NO
       title: Synthetic fixture: exposure cannot be decided offline
       missing facts: listeners, unit.example-daemon.service.active
       note: mitigation m1 could not be evaluated: kv./etc/example/daemon.conf is unknown
       evidence: unit.example-daemon.service.enabled = true
-  high      VSCAN-TEST-0003  affected_not_exposed       precondition_false   example-proxy   0.9.0-r2   0.9.4-r0  T1    no   yes
+  high      PROVASET-TEST-0003  affected_not_exposed       precondition_false   example-proxy   0.9.0-r2   0.9.4-r0  T1    no   yes
       title: Synthetic fixture: lab-validated detection with the feature switched off
       lowering: not lowered: the content is past its expiry and the scan is strict
       evidence: kv./etc/example/proxy.conf.listen = []
       evidence: file./etc/example/proxy.conf.exists = true
       evidence: file./etc/example/proxy.conf.size = 812
-  high      VSCAN-TEST-0005  version_unknown            no_row_for_platform  example-tool    5.1-r0     -         T2    no   yes
+  high      PROVASET-TEST-0005  version_unknown            no_row_for_platform  example-tool    5.1-r0     -         T2    no   yes
       title: Synthetic fixture: package installed on a release without a row
       evidence: os.version_id = "3.19.1"
-  low       VSCAN-TEST-0004  exposed                    unconditional        example-lib     2.0.1-r0   2.0.3-r0  T2    no   yes
+  low       PROVASET-TEST-0004  exposed                    unconditional        example-lib     2.0.1-r0   2.0.3-r0  T2    no   yes
       title: Synthetic fixture: low severity issue listed last
       evidence: pkg.example-lib.version = "2.0.1-r0"
-  low       VSCAN-TEST-0006  affected_not_exposed       mitigation_applied   example-tool    5.1-r0     5.2-r0    T1    no   yes
+  low       PROVASET-TEST-0006  affected_not_exposed       mitigation_applied   example-tool    5.1-r0     5.2-r0    T1    no   yes
       title: Synthetic fixture: lowered priority
       severity: medium
       lowering: lowered one level: tier T1 content with may_lower, approved by reviewer-a
@@ -62,10 +62,10 @@ target rootfs:/mnt/image (rootfs, id /mnt/image)
 target https://127.0.0.1:8443 (http)
   detections: 2 evaluated, 1 failed
   failed: 1 detection could not be evaluated on this target
-    VSCAN-TEST-0101  probe p1: probe matched but the version could not be compared
+    PROVASET-TEST-0101  probe p1: probe matched but the version could not be compared
 
-  PRIORITY  ID               VERDICT                    BASIS                PACKAGE         INSTALLED  FIXED     TIER  KEV  REVIEWED
-  high      VSCAN-TEST-0100  potential                  remote_banner        -               1.18.0     1.20.1    T3    no   NO
+  PRIORITY  ID                  VERDICT                    BASIS                PACKAGE         INSTALLED  FIXED     TIER  KEV  REVIEWED
+  high      PROVASET-TEST-0100  potential                  remote_banner        -               1.18.0     1.20.1    T3    no   NO
       title: Synthetic fixture: example server banner
       confidence: remote_banner
       note: Read from an unauthenticated response header.
@@ -80,5 +80,5 @@ target https://127.0.0.1:8443 (http)
 summary: 2 targets, 0 failed
 counts: exposed 2, potential 1, affected_exposure_unknown 1, affected_not_exposed 2, version_unknown 1, not_affected 9, not_applicable 24
 skipped: 2 detections could not be loaded from the content
-  VSCAN-TEST-0031  schema: /requires/0/path: path is outside the allowlist (detections/VSCAN-TEST-0031.json)
-  VSCAN-TEST-0032  sha256 mismatch
+  PROVASET-TEST-0031  schema: /requires/0/path: path is outside the allowlist (detections/PROVASET-TEST-0031.json)
+  PROVASET-TEST-0032  sha256 mismatch

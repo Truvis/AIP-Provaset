@@ -1,6 +1,6 @@
 package core
 
-import "vscan/internal/model"
+import "provaset/internal/model"
 
 // The names of verdicts and states are fixed (CONSOLE.md section 9). Pages,
 // reports and mails take them from here, so that a verdict is called the same

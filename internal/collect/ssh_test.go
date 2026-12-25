@@ -23,7 +23,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // The SSH tests use no network. A server from golang.org/x/crypto/ssh runs
@@ -532,7 +532,7 @@ func TestSSHClientAuthentication(t *testing.T) {
 		if err := keyring.Add(agent.AddedKey{PrivateKey: priv}); err != nil {
 			t.Fatal(err)
 		}
-		dir, err := os.MkdirTemp("", "vscan-agent-")
+		dir, err := os.MkdirTemp("", "provaset-agent-")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -631,7 +631,7 @@ func TestSSHRun(t *testing.T) {
 	}
 
 	// Exit codes and stderr.
-	res, err = tr.Run(bg, []string{"ls", "--", "/vscan-does-not-exist"}, 10*time.Second)
+	res, err = tr.Run(bg, []string{"ls", "--", "/provaset-does-not-exist"}, 10*time.Second)
 	if err != nil || res.ExitCode == 0 || !strings.Contains(string(res.Stderr), "No such file") {
 		t.Errorf("failing command: %+v, %v", res, err)
 	}
@@ -641,7 +641,7 @@ func TestSSHRun(t *testing.T) {
 		t.Errorf("environment: %v\n%s", err, res.Stdout)
 	}
 	// Missing command.
-	if _, err = tr.Run(bg, []string{"vscan-no-such-command"}, 10*time.Second); !errors.Is(err, ErrCommandNotFound) {
+	if _, err = tr.Run(bg, []string{"provaset-no-such-command"}, 10*time.Second); !errors.Is(err, ErrCommandNotFound) {
 		t.Errorf("missing command: %v", err)
 	}
 	// Timeout.

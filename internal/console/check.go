@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"vscan/internal/content"
+	"provaset/internal/content"
 )
 
 // CheckEnvironment looks at the files and directories that the configuration
 // names. The console runs it at start and refuses to start with a problem.
-// "vscan console check-config" runs it too. It changes nothing.
+// "provaset console check-config" runs it too. It changes nothing.
 //
 // Warnings are things that work and that somebody should know.
 func (c *Config) CheckEnvironment() (warnings []string, err error) {
@@ -79,7 +79,7 @@ func (c *Config) CheckEnvironment() (warnings []string, err error) {
 func CheckMasterKeyFile(file, dataDir string) error {
 	real, err := filepath.EvalSymlinks(file)
 	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s does not exist. \"vscan console init\" makes a new key. If this console had one before, put that one back: stored secrets cannot be read without it", file)
+		return fmt.Errorf("%s does not exist. \"provaset console init\" makes a new key. If this console had one before, put that one back: stored secrets cannot be read without it", file)
 	}
 	if err != nil {
 		return err

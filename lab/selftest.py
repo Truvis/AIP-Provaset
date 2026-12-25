@@ -4,7 +4,7 @@
 A red run of lab/e2e.py should point at the scanner or the content, not at
 the harness. This script runs the complete harness (build, start, export, ssh
 set-up, the four scan modes, comparison, table, results.json, exit code)
-against lab/selftest/fake-vscan, a shell script that prints canned reports.
+against lab/selftest/fake-provaset, a shell script that prints canned reports.
 
 Three runs:
   1. Canned reports that agree with expected.yaml. The harness must exit 0
@@ -41,8 +41,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import e2e  # noqa: E402
 
 LAB = Path(__file__).resolve().parent
-FAKE = LAB / "selftest" / "fake-vscan"
-FAKE_IMAGE = "vscan-lab/selftest-scanner:lab"
+FAKE = LAB / "selftest" / "fake-provaset"
+FAKE_IMAGE = "provaset-lab/selftest-scanner:lab"
 # Same pinned base as lab/fixtures/alpine. Only a shell is needed.
 FAKE_BASE = "alpine:3.19.1@sha256:c5b1261d6d3e43071626931fc004f70149baeba2c8ec672bd4f27761f8e1ad6b"
 DEFAULT_FIXTURES = ["ssh-vuln", "ssh-fixed", "cups-fixed", "nginx-vuln-on", "nginx-fixed-on", "nginx-backport", "alpine"]
@@ -142,13 +142,13 @@ def build_fake_image(work: Path, canned: Path) -> None:
     if context.exists():
         shutil.rmtree(context)
     context.mkdir()
-    shutil.copy(FAKE, context / "vscan")
+    shutil.copy(FAKE, context / "provaset")
     shutil.copytree(canned, context / "canned")
     (context / "Dockerfile").write_text(
         f"FROM {FAKE_BASE}\n"
-        "COPY --chmod=0755 vscan /usr/local/bin/vscan\n"
+        "COPY --chmod=0755 provaset /usr/local/bin/provaset\n"
         "COPY canned/ /canned/\n"
-        'ENTRYPOINT ["/usr/local/bin/vscan"]\n',
+        'ENTRYPOINT ["/usr/local/bin/provaset"]\n',
         encoding="utf-8",
     )
     e2e.must(["docker", "build", "-q", "-t", FAKE_IMAGE, str(context)], timeout=600, what="building the stand-in scanner image")
@@ -169,7 +169,7 @@ def harness_argv(work: Path, names: list[str], extra: list[str]) -> list[str]:
 
 def run_harness(work: Path, canned: Path, names: list[str], extra: list[str]) -> tuple[int, dict, str]:
     out = work / "out"
-    env = {**os.environ, "VSCAN_FAKE_DIR": str(canned)}
+    env = {**os.environ, "PROVASET_FAKE_DIR": str(canned)}
     proc = subprocess.run(harness_argv(work, names, extra), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
     text = proc.stdout.decode("utf-8", "replace")
     results = {}
@@ -224,7 +224,7 @@ def main() -> int:
     document = yaml.safe_load((LAB / "expected.yaml").read_text(encoding="utf-8"))
     entry = document["fixtures"][alt_case[0]]["verdicts"][alt_case[2]]
     entry[alt_case[1]] = [entry[alt_case[1]], alternative]
-    work = Path(tempfile.mkdtemp(prefix="vscan-lab-selftest-"))
+    work = Path(tempfile.mkdtemp(prefix="provaset-lab-selftest-"))
     (work / "expected.yaml").write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     expected = e2e.load_expected(work / "expected.yaml", all_fixtures)
     names = [f["name"] for f in all_fixtures] if args.all else DEFAULT_FIXTURES

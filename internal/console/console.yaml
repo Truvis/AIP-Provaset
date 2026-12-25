@@ -1,16 +1,16 @@
-# Configuration for "vscan console --config <file>", the web console of
+# Configuration for "provaset console --config <file>", the web console of
 # Provaset.
 #
-# "vscan console init --dir <dir>" writes this file with the paths of <dir>,
+# "provaset console init --dir <dir>" writes this file with the paths of <dir>,
 # a new master key and a directory for trusted keys.
-# "vscan console check-config --config <file>" checks it and changes nothing.
+# "provaset console check-config --config <file>" checks it and changes nothing.
 #
 # Unknown keys are an error, so a typing mistake cannot silently switch a
 # setting off. Durations use Go syntax: 90s, 10m, 6h. The largest unit is the
 # hour. Paths are absolute. Inside a container they are paths in the container.
 #
 # No secret belongs in this file. The master key is named by its path. A token
-# for the content source comes from the VSCAN_CONTENT_TOKEN environment
+# for the content source comes from the PROVASET_CONTENT_TOKEN environment
 # variable. SSH keys, mail passwords and users are managed in the console and
 # stored encrypted.
 
@@ -45,7 +45,7 @@ server:
   trusted_proxies: []
 
 # The database and the self-signed certificate. It is made with mode 0700.
-# Back it up with "vscan console backup".
+# Back it up with "provaset console backup".
 data_dir: /data/console
 
 # The key that encrypts stored secrets. It must lie outside data_dir and be

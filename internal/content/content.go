@@ -38,7 +38,7 @@
 //
 // Sources are a directory path, a file:// URL or an https:// base URL (for
 // example a GitHub raw URL ending in /content). Plain http is refused. An
-// optional bearer token is read from the VSCAN_CONTENT_TOKEN environment
+// optional bearer token is read from the PROVASET_CONTENT_TOKEN environment
 // variable and sent only to the source host. A redirect to another host is
 // refused. Size caps: model.MaxIndexBytes, model.MaxSignatureBytes and
 // model.MaxDetectionBytes.
@@ -58,7 +58,7 @@
 // the scanner's trust boundary: LoadActive checks stored files against the
 // stored index and does not consult the trust directory again.
 //
-// content imports model and schema and nothing else from vscan. The
+// content imports model and schema and nothing else from provaset. The
 // detection validator and the test runner are injected so that it does not
 // import eval.
 package content
@@ -70,13 +70,13 @@ import (
 	"sort"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // TokenEnv names the environment variable that holds an optional bearer
 // token for https sources. The token is never accepted on the command line
 // and never written to the state directory, a report or a log.
-const TokenEnv = "VSCAN_CONTENT_TOKEN"
+const TokenEnv = "PROVASET_CONTENT_TOKEN"
 
 // File names inside a content base.
 const (
@@ -337,7 +337,7 @@ type SetStatus struct {
 	Stale          bool                     `json:"stale"`
 }
 
-// State is what "vscan content status" prints.
+// State is what "provaset content status" prints.
 type State struct {
 	// Active is the set scans use. Nil when nothing has been pulled.
 	Active *SetStatus `json:"active,omitempty"`

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // signedDir makes a self-contained signed content directory: the fixture's
@@ -73,13 +73,13 @@ func TestLoadDirNegative(t *testing.T) {
 	})
 	t.Run("tampered detection is skipped", func(t *testing.T) {
 		f, dets := signedDir(t)
-		mustWrite(t, filepath.Join(f.source, detectionsDirName, "VSCAN-TEST-0002.json"),
-			bytes.Replace(dets["VSCAN-TEST-0002"], []byte("medium"), []byte("info  "), 1))
+		mustWrite(t, filepath.Join(f.source, detectionsDirName, "PROVASET-TEST-0002.json"),
+			bytes.Replace(dets["PROVASET-TEST-0002"], []byte("medium"), []byte("info  "), 1))
 		set, err := loadDir(f.source, "", false, f.now)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(set.Detections) != 2 || !strings.Contains(skippedReason(set, "VSCAN-TEST-0002"), "sha256 mismatch") {
+		if len(set.Detections) != 2 || !strings.Contains(skippedReason(set, "PROVASET-TEST-0002"), "sha256 mismatch") {
 			t.Errorf("loaded %v, skipped %+v", detectionIDs(set), set.Skipped)
 		}
 	})
@@ -149,21 +149,21 @@ func TestLoadDirNegative(t *testing.T) {
 
 func TestLoadDirUnsigned(t *testing.T) {
 	dir := t.TempDir()
-	good := detectionBytes(t, "VSCAN-TEST-0001", nil)
-	draft := detectionBytes(t, "VSCAN-TEST-0002", func(doc map[string]any) {
+	good := detectionBytes(t, "PROVASET-TEST-0001", nil)
+	draft := detectionBytes(t, "PROVASET-TEST-0002", func(doc map[string]any) {
 		doc["validation"].(map[string]any)["tier"] = "draft"
 	})
-	mustWrite(t, filepath.Join(dir, detectionsDirName, "VSCAN-TEST-0001.json"), good)
-	mustWrite(t, filepath.Join(dir, detectionsDirName, "VSCAN-TEST-0002.json"), draft)
+	mustWrite(t, filepath.Join(dir, detectionsDirName, "PROVASET-TEST-0001.json"), good)
+	mustWrite(t, filepath.Join(dir, detectionsDirName, "PROVASET-TEST-0002.json"), draft)
 	// Files that must be skipped and reported.
-	mustWrite(t, filepath.Join(dir, detectionsDirName, "VSCAN-TEST-0003.json"), detectionBytes(t, "VSCAN-TEST-0099", nil))
-	mustWrite(t, filepath.Join(dir, detectionsDirName, "VSCAN-TEST-0004.json"), []byte(`{"id": "VSCAN-TEST-0004"}`))
-	mustWrite(t, filepath.Join(dir, detectionsDirName, "VSCAN-TEST-0005.json"),
-		append(detectionBytes(t, "VSCAN-TEST-0005", nil), bytes.Repeat([]byte{' '}, model.MaxDetectionBytes)...))
+	mustWrite(t, filepath.Join(dir, detectionsDirName, "PROVASET-TEST-0003.json"), detectionBytes(t, "PROVASET-TEST-0099", nil))
+	mustWrite(t, filepath.Join(dir, detectionsDirName, "PROVASET-TEST-0004.json"), []byte(`{"id": "PROVASET-TEST-0004"}`))
+	mustWrite(t, filepath.Join(dir, detectionsDirName, "PROVASET-TEST-0005.json"),
+		append(detectionBytes(t, "PROVASET-TEST-0005", nil), bytes.Repeat([]byte{' '}, model.MaxDetectionBytes)...))
 	// Files that are not detections and are ignored.
 	mustWrite(t, filepath.Join(dir, detectionsDirName, "README.md"), []byte("notes\n"))
-	mustWrite(t, filepath.Join(dir, detectionsDirName, ".VSCAN-TEST-0006.json.swp"), []byte("x"))
-	mustWrite(t, filepath.Join(dir, detectionsDirName, "archive", "VSCAN-TEST-0007.json"), good)
+	mustWrite(t, filepath.Join(dir, detectionsDirName, ".PROVASET-TEST-0006.json.swp"), []byte("x"))
+	mustWrite(t, filepath.Join(dir, detectionsDirName, "archive", "PROVASET-TEST-0007.json"), good)
 
 	t.Run("refused unless allowed", func(t *testing.T) {
 		set, err := LoadDir(dir, false)
@@ -179,16 +179,16 @@ func TestLoadDirUnsigned(t *testing.T) {
 		if set.Verified || set.KeyID != "" || set.Index != nil || set.Stale || set.LastKnownGood {
 			t.Errorf("an unsigned set must say so: verified %v, key %q, index %v", set.Verified, set.KeyID, set.Index)
 		}
-		if got := detectionIDs(set); !equalStrings(got, []string{"VSCAN-TEST-0001", "VSCAN-TEST-0002"}) {
+		if got := detectionIDs(set); !equalStrings(got, []string{"PROVASET-TEST-0001", "PROVASET-TEST-0002"}) {
 			t.Errorf("loaded %v", got)
 		}
-		if !bytes.Equal(set.Raw["VSCAN-TEST-0001"], good) {
+		if !bytes.Equal(set.Raw["PROVASET-TEST-0001"], good) {
 			t.Error("Raw differs from the file")
 		}
 		want := map[string]string{
-			"VSCAN-TEST-0003": "id mismatch",
-			"VSCAN-TEST-0004": "schema:",
-			"VSCAN-TEST-0005": "exceeds the size cap",
+			"PROVASET-TEST-0003": "id mismatch",
+			"PROVASET-TEST-0004": "schema:",
+			"PROVASET-TEST-0005": "exceeds the size cap",
 		}
 		if len(set.Skipped) != len(want) {
 			t.Errorf("skipped %+v", set.Skipped)
@@ -214,7 +214,7 @@ func TestLoadDirUnsigned(t *testing.T) {
 		// allowUnsigned the files are loaded as they are and the set is
 		// still marked unsigned.
 		withIndex := t.TempDir()
-		mustWrite(t, filepath.Join(withIndex, detectionsDirName, "VSCAN-TEST-0001.json"), good)
+		mustWrite(t, filepath.Join(withIndex, detectionsDirName, "PROVASET-TEST-0001.json"), good)
 		mustWrite(t, filepath.Join(withIndex, IndexFile), []byte(`{"content_version": 99}`))
 		set, err := LoadDir(withIndex, true)
 		if err != nil {
@@ -258,7 +258,7 @@ func TestLoadDirTrusted(t *testing.T) {
 	})
 	t.Run("never loads unsigned content", func(t *testing.T) {
 		dir := t.TempDir()
-		mustWrite(t, filepath.Join(dir, detectionsDirName, "VSCAN-TEST-0001.json"), detectionBytes(t, "VSCAN-TEST-0001", nil))
+		mustWrite(t, filepath.Join(dir, detectionsDirName, "PROVASET-TEST-0001.json"), detectionBytes(t, "PROVASET-TEST-0001", nil))
 		if _, err := LoadDirTrusted(dir, f.trust); !errors.Is(err, ErrMissingSignature) {
 			t.Errorf("error %v, want ErrMissingSignature", err)
 		}

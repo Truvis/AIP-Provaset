@@ -8,10 +8,10 @@ import json
 import pytest
 from conftest import CVES, FIXTURES, FixtureFetcher, run_stages
 
-from vforge import config
-from vforge.assemble import assemble
-from vforge.catalogue import load_catalogue
-from vforge.extract import (
+from provaforge import config
+from provaforge.assemble import assemble
+from provaforge.catalogue import load_catalogue
+from provaforge.extract import (
     STATUS_ACCEPTED,
     STATUS_AGREED,
     STATUS_DISAGREEMENT,
@@ -20,11 +20,11 @@ from vforge.extract import (
     extract,
     validate_draft,
 )
-from vforge.model import STATUS_OK, STATUS_REFUSAL, STATUS_SCHEMA_FAILED, ModelResult
-from vforge.model.replay import RecordBackend, ReplayBackend, ReplayMissError
-from vforge.prompt import PROMPT_VERSION, build_request, build_user_message, delimiter_token
-from vforge.research import load_evidence
-from vforge.util import PipelineError, read_json
+from provaforge.model import STATUS_OK, STATUS_REFUSAL, STATUS_SCHEMA_FAILED, ModelResult
+from provaforge.model.replay import RecordBackend, ReplayBackend, ReplayMissError
+from provaforge.prompt import PROMPT_VERSION, build_request, build_user_message, delimiter_token
+from provaforge.research import load_evidence
+from provaforge.util import PipelineError, read_json
 
 MODEL = dict(model="claude-opus-5-6", effort="medium", max_tokens=16000)
 
@@ -135,7 +135,7 @@ def test_evidence_is_delimited_with_a_token_it_cannot_contain(work, scope):
 
 
 def test_prompt_evidence_is_capped(work, scope, monkeypatch):
-    import vforge.prompt as prompt_module
+    import provaforge.prompt as prompt_module
 
     run_stages(work, scope, "CVE-2024-47176", upto="research")
     documents = load_evidence(work, "CVE-2024-47176").documents()
@@ -148,7 +148,7 @@ def test_prompt_evidence_is_capped(work, scope, monkeypatch):
 
 def test_what_did_not_fit_is_named_and_cannot_be_quoted(work, scope, monkeypatch):
     """A document that the model did not get is listed in the message, in the status and nowhere as a source of a quote."""
-    import vforge.prompt as prompt_module
+    import provaforge.prompt as prompt_module
 
     run_stages(work, scope, "CVE-2021-23017", upto="rows")
     documents = load_evidence(work, "CVE-2021-23017").documents()
@@ -172,7 +172,7 @@ def test_accept_checks_the_run_again(work, scope):
     document = read_json(path)
     document["clean"]["exposure"]["expr"] = "true"
     path.write_text(json.dumps(document))
-    with pytest.raises(PipelineError, match="run vforge extract again"):
+    with pytest.raises(PipelineError, match="run provaforge extract again"):
         accept_run(work, "CVE-2021-23017", "b", "reviewer-one")
 
 

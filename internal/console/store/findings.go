@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/console/core"
-	"vscan/internal/model"
+	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 const findingFrom = "findings f JOIN machines m ON m.id = f.machine_id"

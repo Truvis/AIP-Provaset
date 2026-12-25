@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // fakeDockerScript stands in for the docker CLI. It never talks to a Docker
@@ -149,7 +149,7 @@ func TestDockerTransport(t *testing.T) {
 	if err != nil || res.ExitCode != 1 {
 		t.Errorf("non-zero exit: %+v, %v", res, err)
 	}
-	if _, err = tr.Run(bg, []string{"vscan-no-such-command"}, 10*time.Second); !errors.Is(err, ErrCommandNotFound) {
+	if _, err = tr.Run(bg, []string{"provaset-no-such-command"}, 10*time.Second); !errors.Is(err, ErrCommandNotFound) {
 		t.Errorf("missing command: %v", err)
 	}
 	if _, err = tr.Run(bg, []string{"printf", "a\nb"}, time.Second); !errors.Is(err, errInvalidArgv) {

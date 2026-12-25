@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from vforge.config import HostPolicy
-from vforge.fetch import FetchError, FetchResult, check_url, normalise_url
-from vforge.scope import load_scope
-from vforge.util import sha256_hex, write_bytes_atomic, write_json
+from provaforge.config import HostPolicy
+from provaforge.fetch import FetchError, FetchResult, check_url, normalise_url
+from provaforge.scope import load_scope
+from provaforge.util import sha256_hex, write_bytes_atomic, write_json
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -23,12 +23,12 @@ CVES = ["CVE-2024-6387", "CVE-2024-47176", "CVE-2021-23017"]
 NOW = datetime(2026, 12, 25, 12, 0, 0, tzinfo=timezone.utc)
 
 _ENV_TO_CLEAR = (
-    "VFORGE_MODEL", "VFORGE_EFFORT", "VFORGE_MAX_TOKENS", "VFORGE_REFUSAL_FALLBACK", "VFORGE_BACKEND",
-    "VFORGE_REPLAY_DIR", "VFORGE_SIGNING_KEY", "VSCAN_BIN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+    "PROVAFORGE_MODEL", "PROVAFORGE_EFFORT", "PROVAFORGE_MAX_TOKENS", "PROVAFORGE_REFUSAL_FALLBACK", "PROVAFORGE_BACKEND",
+    "PROVAFORGE_REPLAY_DIR", "PROVAFORGE_SIGNING_KEY", "PROVASET_BIN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
 )
 
 # A scanner binary named by the caller, read before isolated() clears the variables.
-_SCANNER_FROM_ENV = os.environ.get("VFORGE_TEST_VSCAN_BIN", "").strip() or os.environ.get("VSCAN_BIN", "").strip()
+_SCANNER_FROM_ENV = os.environ.get("PROVAFORGE_TEST_PROVASET_BIN", "").strip() or os.environ.get("PROVASET_BIN", "").strip()
 
 
 @pytest.fixture(autouse=True)
@@ -42,7 +42,7 @@ def isolated(monkeypatch):
     monkeypatch.setattr(socket, "create_connection", refuse)
     for name in _ENV_TO_CLEAR:
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("VFORGE_SCHEMA_DIR", str(REPO_ROOT / "schema"))
+    monkeypatch.setenv("PROVAFORGE_SCHEMA_DIR", str(REPO_ROOT / "schema"))
 
 
 class FixtureFetcher:
@@ -107,13 +107,13 @@ def replay_dir():
     return FIXTURES / "replay"
 
 
-def run_stages(work, scope, cve_id, upto="rows", fetcher=None, backend=None, vscan_bin=None):
+def run_stages(work, scope, cve_id, upto="rows", fetcher=None, backend=None, provaset_bin=None):
     """Run the pipeline for one fixture CVE up to and including the named stage."""
-    from vforge.assemble import assemble
-    from vforge.extract import extract
-    from vforge.model.replay import ReplayBackend
-    from vforge.research import research
-    from vforge.rows import rows
+    from provaforge.assemble import assemble
+    from provaforge.extract import extract
+    from provaforge.model.replay import ReplayBackend
+    from provaforge.research import research
+    from provaforge.rows import rows
 
     order = ["research", "rows", "extract", "assemble"]
     last = order.index(upto)
@@ -128,12 +128,12 @@ def run_stages(work, scope, cve_id, upto="rows", fetcher=None, backend=None, vsc
             work, cve_id, backend=backend, model="claude-opus-5-6", effort="medium", max_tokens=16000
         )
     if last >= 3:
-        out["assemble"] = assemble(work, cve_id, scope=scope, vscan_bin=str(vscan_bin) if vscan_bin else None)
+        out["assemble"] = assemble(work, cve_id, scope=scope, provaset_bin=str(provaset_bin) if provaset_bin else None)
     return out
 
 
 def seed_http_cache(cache_dir: Path) -> int:
-    """Fill an HTTP cache directory with the captured feeds and pages, as "vforge research" would have left it.
+    """Fill an HTTP cache directory with the captured feeds and pages, as "provaforge research" would have left it.
 
     Together with --offline this lets the command line run on the fixture
     evidence without a network. Returns the number of entries written.
@@ -155,10 +155,10 @@ def seed_http_cache(cache_dir: Path) -> int:
 
 
 @pytest.fixture(scope="session")
-def real_vscan(tmp_path_factory) -> str:
+def real_provaset(tmp_path_factory) -> str:
     """A program that runs the scanner's own lint and embedded tests.
 
-    VFORGE_TEST_VSCAN_BIN or VSCAN_BIN names a vscan binary. Without one the
+    PROVAFORGE_TEST_PROVASET_BIN or PROVASET_BIN names a provaset binary. Without one the
     small program in testdata/enginecheck is built from this checkout. It
     calls the same engine packages. The build uses downloaded Go modules only.
     """
@@ -168,14 +168,14 @@ def real_vscan(tmp_path_factory) -> str:
         return str(path)
     go = shutil.which("go")
     if go is None:
-        pytest.skip("needs a scanner: set VFORGE_TEST_VSCAN_BIN, or install Go")
+        pytest.skip("needs a scanner: set PROVAFORGE_TEST_PROVASET_BIN, or install Go")
     binary = tmp_path_factory.mktemp("engine") / "enginecheck"
     built = subprocess.run(
         [go, "build", "-o", str(binary), "./pipeline/tests/testdata/enginecheck"],
         cwd=REPO_ROOT, env={**os.environ, "GOPROXY": "off", "CGO_ENABLED": "0"}, capture_output=True, text=True, check=False,
     )
     if built.returncode != 0 and "GOPROXY=off" in built.stderr:
-        pytest.skip("needs a scanner: set VFORGE_TEST_VSCAN_BIN, or run go mod download")
+        pytest.skip("needs a scanner: set PROVAFORGE_TEST_PROVASET_BIN, or run go mod download")
     assert built.returncode == 0, built.stderr
     return str(binary)
 
@@ -209,10 +209,10 @@ def content_repo(tmp_path, monkeypatch):
     return clone, bare
 
 
-def fake_vscan(directory: Path, lint_exit: int = 0, test_exit: int = 0) -> Path:
-    """A stand-in for the vscan binary: answers "lint" and "test" with fixed exit codes and logs its calls."""
+def fake_provaset(directory: Path, lint_exit: int = 0, test_exit: int = 0) -> Path:
+    """A stand-in for the provaset binary: answers "lint" and "test" with fixed exit codes and logs its calls."""
     directory.mkdir(parents=True, exist_ok=True)
-    script = directory / "vscan"
+    script = directory / "provaset"
     log = directory / "calls.log"
     script.write_text(
         "#!/bin/sh\n"

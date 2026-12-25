@@ -1,4 +1,4 @@
-module vscan
+module provaset
 
 go 1.27
 

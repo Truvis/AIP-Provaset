@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"vscan/internal/model"
-	"vscan/internal/vercmp"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/internal/vercmp"
+	"provaset/schema"
 )
 
 // Lint checks one detection document given as raw bytes and returns the

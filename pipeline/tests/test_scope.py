@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from conftest import FIXTURES
 
-from vforge import config
-from vforge.scope import DEFAULT_SCOPE_FILE, load_scope, parse_scope
-from vforge.util import PipelineError
+from provaforge import config
+from provaforge.scope import DEFAULT_SCOPE_FILE, load_scope, parse_scope
+from provaforge.util import PipelineError
 
 
 def test_fixture_scope_loads(scope):

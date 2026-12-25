@@ -7,7 +7,7 @@
 // format character. The table writer replaces every character that is not
 // printable before it reaches a terminal.
 //
-// report imports model and nothing else from vscan.
+// report imports model and nothing else from provaset.
 package report
 
 import (
@@ -20,7 +20,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Length limits of free text in schema/report.schema.json. WriteJSON cuts

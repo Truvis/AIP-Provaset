@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/internal/spectest"
+	"provaset/internal/model"
+	"provaset/internal/spectest"
 )
 
 // The shared valid fixtures lint clean, and their embedded tests pass.

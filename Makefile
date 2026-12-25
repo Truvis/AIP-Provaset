@@ -1,4 +1,4 @@
-# vscan build targets.
+# provaset build targets.
 #
 # Every target is safe to run on a fresh checkout: a target whose inputs do
 # not exist yet says so and succeeds.
@@ -12,8 +12,8 @@
 GO      ?= go
 PYTHON  ?= python3
 DOCKER  ?= docker
-BIN     := bin/vscan
-IMAGE   ?= vscan:dev
+BIN     := bin/provaset
+IMAGE   ?= provaset:dev
 KEY_ID  ?= dev-1
 
 # Development copy of the content: the detections of content/, signed with a
@@ -28,11 +28,11 @@ ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 DETECTIONS := $(wildcard content/detections/*.json)
 EXAMPLES   := $(wildcard examples/detections/*.json)
 
-# The pipeline (vforge), run from the checkout without installing it. Its
+# The pipeline (provaforge), run from the checkout without installing it. Its
 # dependencies must be installed: pip install -e "./pipeline[dev]".
-# VSCAN_BIN tells the assemble and release stages which scanner binary lints
-# a detection. With --require-vscan they refuse to go on without it.
-VFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" VSCAN_BIN="$(ROOT)$(BIN)" $(PYTHON) -m vforge.cli
+# PROVASET_BIN tells the assemble and release stages which scanner binary lints
+# a detection. With --require-provaset they refuse to go on without it.
+PROVAFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" PROVASET_BIN="$(ROOT)$(BIN)" $(PYTHON) -m provaforge.cli
 
 # Pipeline inputs.
 #   WORK    work directory (git-ignored)
@@ -44,7 +44,7 @@ VFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" VSCAN_
 #   UNREVOKE  detection ids to take off that list
 #   INDEX_OUT file that "content-release-index" writes the unsigned index to
 #   PENDING   directory with the signed index of a release that is not merged yet
-#   RELEASE_ARGS  extra options for "vforge release", for example --expires-days 30
+#   RELEASE_ARGS  extra options for "provaforge release", for example --expires-days 30
 WORK   ?= work
 SOURCE ?= ids
 IDS    ?=
@@ -77,9 +77,9 @@ all: vet test build
 help:
 	@sed -n 's/^## /  /p' $(firstword $(MAKEFILE_LIST))
 
-## build: compile the scanner into bin/vscan (static, no cgo)
+## build: compile the scanner into bin/provaset (static, no cgo)
 build:
-	CGO_ENABLED=0 $(GO) build -trimpath -o $(BIN) ./cmd/vscan
+	CGO_ENABLED=0 $(GO) build -trimpath -o $(BIN) ./cmd/provaset
 
 ## test: run the Go test suite
 test:
@@ -143,7 +143,7 @@ dev-keys:
 # For your own lab only. content/ is not touched. --allow-unreviewed lets
 # detections through that no person has reviewed yet and prints a warning that
 # names them. It works only with a key id that starts with "dev-" and never
-# lets a draft through. The release stage lints every detection with bin/vscan
+# lets a draft through. The release stage lints every detection with bin/provaset
 # first. Each run raises content_version by one.
 content-release-dev: build dev-keys
 	@set -e; \
@@ -154,39 +154,39 @@ content-release-dev: build dev-keys
 		fi; \
 	done; \
 	cp content/detections/*.json $(DEV_CONTENT)/detections/; \
-	$(VFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-vscan \
+	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
 	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
 
 ## content-release-index: check the content and write the next index, unsigned, to INDEX_OUT
 # What the release workflow runs in a job without any secret. content/ is not
-# changed. "python -m vforge.signing" checks and signs the file in another job.
+# changed. "python -m provaforge.signing" checks and signs the file in another job.
 content-release-index: build
 	@mkdir -p "$(dir $(INDEX_OUT))"
-	$(VFORGE) release --content content --index-out "$(INDEX_OUT)" --require-vscan \
+	$(PROVAFORGE) release --content content --index-out "$(INDEX_OUT)" --require-provaset \
 		$(if $(PENDING),--pending "$(PENDING)",) \
 		$(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS)
 
-## content-release: rebuild and sign content/index.json in one step with the key in VFORGE_SIGNING_KEY
+## content-release: rebuild and sign content/index.json in one step with the key in PROVAFORGE_SIGNING_KEY
 # For a trusted machine. The workflow builds and signs in separate jobs.
 content-release: build
-	@if [ -z "$$VFORGE_SIGNING_KEY" ]; then \
-		echo "content-release: VFORGE_SIGNING_KEY is not set"; exit 2; fi
-	$(VFORGE) release --content content --require-vscan \
+	@if [ -z "$$PROVAFORGE_SIGNING_KEY" ]; then \
+		echo "content-release: PROVAFORGE_SIGNING_KEY is not set"; exit 2; fi
+	$(PROVAFORGE) release --content content --require-provaset \
 		$(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS)
 
 ## content-draft: run the pipeline up to assembled detections in WORK, without publishing
-# Calls the model unless VFORGE_BACKEND=replay. Exit status 1 means that some
+# Calls the model unless PROVAFORGE_BACKEND=replay. Exit status 1 means that some
 # candidates were blocked or failed: WORK/run.json says which and why.
 content-draft: build
-	$(VFORGE) run --work $(WORK) --source $(SOURCE) --limit $(LIMIT) \
-		$(foreach id,$(IDS),--id $(id)) --dry-run --require-vscan
+	$(PROVAFORGE) run --work $(WORK) --source $(SOURCE) --limit $(LIMIT) \
+		$(foreach id,$(IDS),--id $(id)) --dry-run --require-provaset
 
 ## content-publish: open one pull request per detection in IDS, from WORK (needs git, gh and a token)
 # Never the default branch, never signed.
 content-publish:
-	$(VFORGE) publish --work $(WORK) --repo . $(if $(BASE),--base $(BASE),) \
+	$(PROVAFORGE) publish --work $(WORK) --repo . $(if $(BASE),--base $(BASE),) \
 		$(foreach id,$(IDS),--id $(id))
 
 ## docker: build the scanner image
@@ -214,5 +214,5 @@ demo: build
 # Fixed paths below this Makefile's directory. It does not touch .dev-keys,
 # work, content, state or reports.
 clean:
-	rm -f "$(ROOT)bin/vscan"
+	rm -f "$(ROOT)bin/provaset"
 	rm -rf "$(ROOT)dist"

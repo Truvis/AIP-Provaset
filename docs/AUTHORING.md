@@ -11,31 +11,31 @@ Three rules to keep in mind while writing:
 ## 1. Workflow
 
 ```sh
-make build                                              # bin/vscan
-bin/vscan lint content/detections/CVE-2026-12345.json   # schema, CEL type-check, lint rules, embedded tests
-bin/vscan test content/detections/CVE-2026-12345.json   # embedded tests only
-bin/vscan eval --detection content/detections/CVE-2026-12345.json --facts facts.json
-bin/vscan facts --target docker:lab-debian12 --for content/detections/CVE-2026-12345.json > facts.json
+make build                                              # bin/provaset
+bin/provaset lint content/detections/CVE-2026-12345.json   # schema, CEL type-check, lint rules, embedded tests
+bin/provaset test content/detections/CVE-2026-12345.json   # embedded tests only
+bin/provaset eval --detection content/detections/CVE-2026-12345.json --facts facts.json
+bin/provaset facts --target docker:lab-debian12 --for content/detections/CVE-2026-12345.json > facts.json
 ```
 
 1. Create `content/detections/<ID>.json`. The file name is the `id` plus `.json`.
 2. Fill the applicability rows from the feeds, then `requires`, `exposure`, `mitigations` and the tests.
-3. Run `vscan lint` until it reports no error. Read every warning.
+3. Run `provaset lint` until it reports no error. Read every warning.
 4. Open a pull request. A person other than the author reviews it against the checklist in section 8.
 5. After the merge, the release step rebuilds and signs the index. A detection that is not in the signed index is never loaded by a scanner.
 
-`vscan facts` shows what the collectors really return on a target. Use it to check key names and token lists before writing an expression against them.
+`provaset facts` shows what the collectors really return on a target. Use it to check key names and token lists before writing an expression against them.
 
 ## 2. A worked example
 
-The full file is `examples/detections/VSCAN-EXAMPLE-0001.json`. It is synthetic: the product `exampled` and its advisory do not exist. It is linted in CI, so it stays valid as the format changes. The fragments below are parts of that file.
+The full file is `examples/detections/PROVASET-EXAMPLE-0001.json`. It is synthetic: the product `exampled` and its advisory do not exist. It is linted in CI, so it stays valid as the format changes. The fragments below are parts of that file.
 
 ### 2.1 Identity, severity and references
 
 ```json
 {
   "schema_version": "1.0",
-  "id": "VSCAN-EXAMPLE-0001",
+  "id": "PROVASET-EXAMPLE-0001",
   "aliases": [],
   "title": "Synthetic example: exampled remote administration accepts unauthenticated requests",
   "summary": "A worked example for docs/AUTHORING.md. It does not describe a real vulnerability. The flaw is reachable only when the service is enabled and remote_admin is on.",
@@ -47,7 +47,7 @@ The full file is `examples/detections/VSCAN-EXAMPLE-0001.json`. It is synthetic:
   "kev": false,
   "references": [
     {"url": "https://example.com/advisories/exampled-2026-001", "kind": "advisory"},
-    {"url": "https://example.com/tracker/VSCAN-EXAMPLE-0001", "kind": "tracker"}
+    {"url": "https://example.com/tracker/PROVASET-EXAMPLE-0001", "kind": "tracker"}
   ]
 }
 ```
@@ -73,7 +73,7 @@ The full file is `examples/detections/VSCAN-EXAMPLE-0001.json`. It is synthetic:
         "introduced": null,
         "fixed": "2.4.1-1+deb12u2",
         "status": "fixed",
-        "source": {"name": "example-tracker", "url": "https://example.com/tracker/VSCAN-EXAMPLE-0001", "licence": "unstated"}
+        "source": {"name": "example-tracker", "url": "https://example.com/tracker/PROVASET-EXAMPLE-0001", "licence": "unstated"}
       },
       {
         "id": "rhel-9",
@@ -85,7 +85,7 @@ The full file is `examples/detections/VSCAN-EXAMPLE-0001.json`. It is synthetic:
         "introduced": null,
         "fixed": "2.4.1-3.el9_4",
         "status": "fixed",
-        "source": {"name": "example-tracker", "url": "https://example.com/tracker/VSCAN-EXAMPLE-0001", "licence": "unstated"}
+        "source": {"name": "example-tracker", "url": "https://example.com/tracker/PROVASET-EXAMPLE-0001", "licence": "unstated"}
       },
       {
         "id": "alpine-3.19",
@@ -97,7 +97,7 @@ The full file is `examples/detections/VSCAN-EXAMPLE-0001.json`. It is synthetic:
         "introduced": null,
         "fixed": null,
         "status": "unfixed",
-        "source": {"name": "example-tracker", "url": "https://example.com/tracker/VSCAN-EXAMPLE-0001", "licence": "unstated"}
+        "source": {"name": "example-tracker", "url": "https://example.com/tracker/PROVASET-EXAMPLE-0001", "licence": "unstated"}
       }
     ]
   }
@@ -193,7 +193,7 @@ A mitigation is a condition that, when true, makes an affected host `affected_no
     "reviewed_by": ["reviewer-a"],
     "sources": [
       {"url": "https://example.com/advisories/exampled-2026-001", "sha256": null, "fetched_at": null},
-      {"url": "https://example.com/tracker/VSCAN-EXAMPLE-0001", "sha256": null, "fetched_at": null}
+      {"url": "https://example.com/tracker/PROVASET-EXAMPLE-0001", "sha256": null, "fetched_at": null}
     ]
   }
 }
@@ -206,7 +206,7 @@ A mitigation is a condition that, when true, makes an affected host `affected_no
 | `T3` | Derived from an advisory and reviewed by a person | No |
 | `draft` | Work in progress. Never released | No |
 
-`authored_by` is `human`, `pipeline` (assembled by vforge) or `ai-assisted` (drafted by a model outside the pipeline). The pipeline fills `pipeline_version`, `model`, and the sha256 and fetch time of each source. A reviewer adds their name to `reviewed_by` before the merge. The release step refuses a detection without one, and the scanner marks its findings as unreviewed.
+`authored_by` is `human`, `pipeline` (assembled by provaforge) or `ai-assisted` (drafted by a model outside the pipeline). The pipeline fills `pipeline_version`, `model`, and the sha256 and fetch time of each source. A reviewer adds their name to `reviewed_by` before the merge. The release step refuses a detection without one, and the scanner marks its findings as unreviewed.
 
 ### 2.7 Tests
 
@@ -387,7 +387,7 @@ A match gives a `potential` finding with confidence `remote_banner`. A version o
 
 ## 7. Lint
 
-`vscan lint` reports errors and warnings. A detection with an error is not loaded.
+`provaset lint` reports errors and warnings. A detection with an error is not loaded.
 
 | Code | Severity | Meaning |
 | --- | --- | --- |
@@ -426,5 +426,5 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - [ ] The tests cover every mitigation and every way a key can be absent, and each expected verdict is the one you would defend to a customer.
 - [ ] Tier is `T3` or `T2` unless lab fixtures exist and are listed. `may_lower` is false unless a named approver has signed off on a `T1` validation.
 - [ ] A change that removes a finding (a deleted row, a status changed to `not_affected`, a new mitigation) has the same evidence as a new condition would need.
-- [ ] `vscan lint` passes with no error, and you have read the warnings.
+- [ ] `provaset lint` passes with no error, and you have read the warnings.
 - [ ] Your name is in `provenance.reviewed_by`.

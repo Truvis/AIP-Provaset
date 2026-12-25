@@ -7,9 +7,9 @@ import copy
 import pytest
 from conftest import CVES, fixture_json
 
-from vforge import config
-from vforge.feeds import alpine, debian, deltalog, kev, osv, redhat
-from vforge.feeds import cve as cve_feed
+from provaforge import config
+from provaforge.feeds import alpine, debian, deltalog, kev, osv, redhat
+from provaforge.feeds import cve as cve_feed
 
 
 def _cve(cve_id):
@@ -125,7 +125,7 @@ def test_changes_inside_a_range_are_followed(version, expected, reason):
 
 
 def test_the_current_nginx_product_name_is_known_and_a_near_miss_is_listed():
-    from vforge.scope import load_scope
+    from provaforge.scope import load_scope
 
     record = _record(
         {"vendor": "F5", "product": "NGINX Open Source", "versions": [{"version": "1.25.3", "lessThan": "1.25.4", "status": "affected"}]},
@@ -268,7 +268,7 @@ def test_redhat_nghttp2_of_cve_2023_44487():
     ("1.0-1.fc1", "1.0-1.1"),
 ])
 def test_rpm_order(low, high):
-    from vforge.rpmversion import compare, highest
+    from provaforge.rpmversion import compare, highest
 
     assert compare(low, high) == -1 and compare(high, low) == 1 and compare(low, low) == 0
     assert highest([high, low]) == highest([low, high]) == high

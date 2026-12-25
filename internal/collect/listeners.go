@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // ssArgv lists listening TCP and UDP sockets, numeric, without a header.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Rows whose mistake would only show on a target the row is for.

@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // LoadDir loads a content directory without a state directory, for
-// "vscan scan --content <dir>" and for development.
+// "provaset scan --content <dir>" and for development.
 //
 // When the directory holds index.json and index.json.sig, the signature is
 // verified against the keys in <dir>/keys and the entries against their

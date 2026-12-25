@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"vscan/internal/console/core"
+	"provaset/internal/console/core"
 )
 
 // The static files: style sheets, scripts and icons. They hold no data, so

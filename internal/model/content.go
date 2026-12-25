@@ -69,7 +69,7 @@ type PublicKey struct {
 
 // PrivateKey is a signing key file. It is never stored in the repository:
 // development keys live under .dev-keys/, release keys come from a file or
-// the VFORGE_SIGNING_KEY environment variable, which holds this same JSON.
+// the PROVAFORGE_SIGNING_KEY environment variable, which holds this same JSON.
 type PrivateKey struct {
 	KeyID      string `json:"key_id"`
 	Algorithm  string `json:"algorithm"`   // AlgorithmEd25519

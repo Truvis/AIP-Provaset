@@ -7,7 +7,7 @@ import (
 	"regexp/syntax"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 var (

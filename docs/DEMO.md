@@ -9,7 +9,7 @@ make demo
 
 `make demo DEMO_ARGS=--keep` leaves the containers, the network, the volume and the work directory in place for a look around, and ends with the exact commands that remove them. Use those. `lab/e2e.py --purge` removes the containers of every lab run on the machine, also those of somebody else, and leaves the volume and the work directory.
 
-The text blocks below are the real output of a run on 25 December 2026, in order. They were shortened where a line says `...`. The script itself shortens long output and says how many lines it left out. In the output, `vscan` is `bin/vscan`, `vforge` is the command line of `pipeline/`, `$WORK` is a temporary directory and `<lab>` is the prefix of the containers that belong to the run. A line that starts with `#` explains the next command, and `[ok]` marks a check that passed. The script stops with exit code 1 at the first result that is not the expected one.
+The text blocks below are the real output of a run on 25 December 2026, in order. They were shortened where a line says `...`. The script itself shortens long output and says how many lines it left out. In the output, `provaset` is `bin/provaset`, `provaforge` is the command line of `pipeline/`, `$WORK` is a temporary directory and `<lab>` is the prefix of the containers that belong to the run. A line that starts with `#` explains the next command, and `[ok]` marks a check that passed. The script stops with exit code 1 at the first result that is not the expected one.
 
 What the demo does not show: nothing here ran on GitHub, no live model was called, and no person reviewed anything. The reviewer in part 6 is a string that the script writes into a scratch clone.
 
@@ -20,14 +20,14 @@ The release step refuses content that no person has reviewed. For the lab there 
 ```
 # A throwaway key. Its id starts with dev-, which is what the development override asks for.
 
-$ vforge keygen --out $WORK/keys --key-id dev-demo
+$ provaforge keygen --out $WORK/keys --key-id dev-demo
 
-$ vforge keygen --out $WORK/other --key-id dev-other
+$ provaforge keygen --out $WORK/other --key-id dev-other
 
 # The review gate. No person has reviewed the samples, so they are not released.
 
-$ vforge release --content $WORK/content --key-file $WORK/keys/dev-demo.private.json --require-vscan
-vforge: error: release refused, nothing was written:
+$ provaforge release --content $WORK/content --key-file $WORK/keys/dev-demo.private.json --require-provaset
+provaforge: error: release refused, nothing was written:
   CVE-2021-23017.json: provenance.reviewed_by is empty; a person has to review it and add their name
   CVE-2021-3156.json: provenance.reviewed_by is empty; a person has to review it and add their name
 ... (5 more lines)
@@ -36,9 +36,9 @@ exit code 2
 
 # The development override. It warns, and works with a dev- key only.
 
-$ vforge release --content $WORK/content --key-file $WORK/keys/dev-demo.private.json --require-vscan --allow-unreviewed
+$ provaforge release --content $WORK/content --key-file $WORK/keys/dev-demo.private.json --require-provaset --allow-unreviewed
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-vforge: WARNING: release: --allow-unreviewed is set, the review gate is OFF. This run covers 7 detections that no person has reviewed: CVE-2021-23017, CVE-2021-3156, CVE-2022-41741, CVE-2023-4911, CVE-2024-47176, CVE-2024-6387, CVE-2025-26465. The index is signed with development key 'dev-demo'. Never serve it to a scanner outside your own lab.
+provaforge: WARNING: release: --allow-unreviewed is set, the review gate is OFF. This run covers 7 detections that no person has reviewed: CVE-2021-23017, CVE-2021-3156, CVE-2022-41741, CVE-2023-4911, CVE-2024-47176, CVE-2024-6387, CVE-2025-26465. The index is signed with development key 'dev-demo'. Never serve it to a scanner outside your own lab.
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 {
   "content_version": 1,
@@ -51,7 +51,7 @@ vforge: WARNING: release: --allow-unreviewed is set, the review gate is OFF. Thi
 The scanner does not accept plain http, so the script serves the content over TLS on 127.0.0.1, with a certificate from a CA that it makes for the run. `SSL_CERT_FILE` tells the scanner to trust that CA.
 
 ```
-$ vscan content pull --source $WORK/www/content --trust $WORK/trust --state $WORK/state-dir
+$ provaset content pull --source $WORK/www/content --trust $WORK/trust --state $WORK/state-dir
 content version 2 is active
   source      $WORK/www/content
   signed by   dev-demo
@@ -61,17 +61,17 @@ content version 2 is active
 
 # Plain http is refused by design, and so is a certificate from an unknown CA.
 
-$ vscan content pull --source http://127.0.0.1:46479/content --trust $WORK/trust --state $WORK/state
-vscan content: content source: plain http is not accepted, use an https URL, a file URL or a directory
+$ provaset content pull --source http://127.0.0.1:46479/content --trust $WORK/trust --state $WORK/state
+provaset content: content source: plain http is not accepted, use an https URL, a file URL or a directory
 exit code 2
 
-$ vscan content pull --source https://127.0.0.1:46479/content --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:46479/content: cannot fetch index.json: index.json: Get "https://127.0.0.1:46479/content/index.json": tls: failed to verify certificate: x509: certificate signed by unknown authority: the source is not answering
+$ provaset content pull --source https://127.0.0.1:46479/content --trust $WORK/trust --state $WORK/state
+provaset content: content pull from https://127.0.0.1:46479/content: cannot fetch index.json: index.json: Get "https://127.0.0.1:46479/content/index.json": tls: failed to verify certificate: x509: certificate signed by unknown authority: the source is not answering
 exit code 2
 
 # With the CA of this run it works.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/content --trust $WORK/trust --state $WORK/state
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/content --trust $WORK/trust --state $WORK/state
 content version 2 is active
   source      https://127.0.0.1:46479/content
   signed by   dev-demo
@@ -82,27 +82,27 @@ content version 2 is active
 
 ## 3. Scan from the pulled state, in the container
 
-The service runs with `examples/host-rootfs/vscan.yaml`. Only `content.source` is changed. It runs as uid 65532, with a read-only root file system and no capabilities, and keeps its state in a named volume. The target is the unpacked file system of the `ssh-vuln` fixture.
+The service runs with `examples/host-rootfs/provaset.yaml`. Only `content.source` is changed. It runs as uid 65532, with a read-only root file system and no capabilities, and keeps its state in a named volume. The target is the unpacked file system of the `ssh-vuln` fixture.
 
 ```
   [ok] 13 lab fixtures are running and in the state they claim
 
-# examples/host-rootfs/vscan.yaml with another content source. Nothing else is changed.
+# examples/host-rootfs/provaset.yaml with another content source. Nothing else is changed.
 
 # Before the first pull there is no content, and the health check says so.
 
-$ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp -v demo-data:/data vscan:dev content status --state /data/state
-vscan content: no active content set in /data/state
+$ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp -v demo-data:/data provaset:dev content status --state /data/state
+provaset content: no active content set in /data/state
 exit code 2
 
 # The service: pull over HTTPS, scan the mounted file system, write a report.
 
-$ docker run -d --name demo-service --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp --health-interval 1s -e SSL_CERT_FILE=/ca/ca.pem -v $WORK/ca:/ca:ro -v $WORK/vscan.yaml:/config/vscan.yaml:ro -v $WORK/trust:/trust:ro -v $WORK/rootfs:/host:ro -v demo-data:/data vscan:dev
+$ docker run -d --name demo-service --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp --health-interval 1s -e SSL_CERT_FILE=/ca/ca.pem -v $WORK/ca:/ca:ro -v $WORK/provaset.yaml:/config/provaset.yaml:ro -v $WORK/trust:/trust:ro -v $WORK/rootfs:/host:ro -v demo-data:/data provaset:dev
   [ok] health of the container: healthy
   [ok] exit code after docker stop: 0
 
 $ docker logs demo-service
-2026-12-25T01:38:18Z vscan 0.1.0 started: 1 target(s), content from https://127.0.0.1:46479/content
+2026-12-25T01:38:18Z provaset 0.1.0 started: 1 target(s), content from https://127.0.0.1:46479/content
 2026-12-25T01:38:18Z content version 2 is active, signed by dev-demo, expires 2027-01-08T01:38:14Z: 7 detection(s) loaded, 0 skipped
 2026-12-25T01:38:18Z scan round finished: 1 target(s), 0 not scanned, 1 exposed, 0 potential, 1 exposure unknown, 0 version unknown. Report /data/reports/report-20261225T013818Z.json
 2026-12-25T01:38:23Z stopped
@@ -114,8 +114,8 @@ rootfs:/host CVE-2025-26465 affected_exposure_unknown medium
 
 # The same state in a one-shot scan of an offline and a remote target. The state is mounted read-only.
 
-$ docker run --rm --network <lab> --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp -v demo-data:/data:ro -v $WORK/rootfs:/host:ro vscan:dev scan --target rootfs:/host http://nginx-vuln-on --state /data/state --format table
-vscan scan report
+$ docker run --rm --network <lab> --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp -v demo-data:/data:ro -v $WORK/rootfs:/host:ro provaset:dev scan --target rootfs:/host http://nginx-vuln-on --state /data/state --format table
+provaset scan report
   scanner    0.1.0
   generated  2026-12-25T01:38:24Z
   mode       normal
@@ -158,7 +158,7 @@ Every refusal is followed by two checks: content version 2 is still the active s
 ```
 # The scan every refusal is followed by. It has to give the same findings each time.
 
-$ vscan scan --target rootfs:$WORK/rootfs --state $WORK/state --output $WORK/before.json
+$ provaset scan --target rootfs:$WORK/rootfs --state $WORK/state --output $WORK/before.json
 exit code 1
 rootfs:$WORK/rootfs CVE-2024-6387 exposed high
 rootfs:$WORK/rootfs CVE-2025-26465 affected_exposure_unknown medium
@@ -168,36 +168,36 @@ rootfs:$WORK/rootfs CVE-2025-26465 affected_exposure_unknown medium
 $ python3 lab/demo_tools.py flip $WORK/www/bad-index/index.json "content_version": 2 "content_version": 9
 index.json, byte 50: "content_version": 2 became "content_version": 9
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/bad-index --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:46479/bad-index: index signature does not verify: key id "dev-demo"
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/bad-index --trust $WORK/trust --state $WORK/state
+provaset content: content pull from https://127.0.0.1:46479/bad-index: index signature does not verify: key id "dev-demo"
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # Signed by a key the scanner does not trust. The index is valid otherwise.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/other-key --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:46479/other-key: index is signed with a key that is not trusted: key id "dev-other"
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/other-key --trust $WORK/trust --state $WORK/state
+provaset content: content pull from https://127.0.0.1:46479/other-key: index is signed with a key that is not trusted: key id "dev-other"
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # The same, with the trusted key id written into the signature.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/other-key --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:46479/other-key: index signature does not verify: key id "dev-demo"
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/other-key --trust $WORK/trust --state $WORK/state
+provaset content: content pull from https://127.0.0.1:46479/other-key: index signature does not verify: key id "dev-demo"
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # No signature.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/no-signature --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:46479/no-signature: index signature is missing: index.json.sig was not found
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/no-signature --trust $WORK/trust --state $WORK/state
+provaset content: content pull from https://127.0.0.1:46479/no-signature: index signature is missing: index.json.sig was not found
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # An older release, correctly signed.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/older --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:46479/older: content version is lower than the last accepted version: offered 1, last accepted 2
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/older --trust $WORK/trust --state $WORK/state
+provaset content: content pull from https://127.0.0.1:46479/older: content version is lower than the last accepted version: offered 1, last accepted 2
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
@@ -206,7 +206,7 @@ exit code 3
 $ python3 lab/demo_tools.py flip $WORK/www/bad-detection/detections/CVE-2024-6387.json "fixed": "1:9.2p1-2+deb12u3" "fixed": "1:9.2p1-2+deb12u2"
 CVE-2024-6387.json, byte 2001: "fixed": "1:9.2p1-2+deb12u3" became "fixed": "1:9.2p1-2+deb12u2"
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/bad-detection --trust $WORK/trust --state $WORK/state-new
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/bad-detection --trust $WORK/trust --state $WORK/state-new
 content version 2 is active
   source      https://127.0.0.1:46479/bad-detection
   signed by   dev-demo
@@ -215,13 +215,13 @@ content version 2 is active
   detections  6 loaded, 1 skipped
     skipped CVE-2024-6387: sha256 mismatch: the file does not match the digest in the index
 
-$ vscan scan --target rootfs:$WORK/rootfs --state $WORK/state-new --output $WORK/skipped.json
+$ provaset scan --target rootfs:$WORK/rootfs --state $WORK/state-new --output $WORK/skipped.json
 warning: 1 detection(s) were skipped when the content was loaded. The report says which and why.
   [ok] the report names the skipped detection: CVE-2024-6387
 
 # A scanner that already holds that detection does not need the damaged copy.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/bad-detection --trust $WORK/trust --state $WORK/state
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/bad-detection --trust $WORK/trust --state $WORK/state
 content version 2 is active
   source      https://127.0.0.1:46479/bad-detection
   signed by   dev-demo
@@ -235,14 +235,14 @@ content version 2 is active
 $ python3 lab/demo_tools.py resign $WORK/www/expired $WORK/keys/dev-demo.private.json --age-days 30 --expired-days 16
 content version 3, generated 2026-11-25T01:38:28Z, expired 2026-12-09T01:38:28Z, signed by dev-demo
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/expired --trust $WORK/trust --state $WORK/state --max-content-age 240h
-vscan content: content pull from https://127.0.0.1:46479/expired: content is expired: content version 3 expired at 2026-12-09T01:38:28Z and was generated 720h0m0s ago, the limit is 240h0m0s
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/expired --trust $WORK/trust --state $WORK/state --max-content-age 240h
+provaset content: content pull from https://127.0.0.1:46479/expired: content is expired: content version 3 expired at 2026-12-09T01:38:28Z and was generated 720h0m0s ago, the limit is 240h0m0s
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # The same index without a maximum age is used, and every report says that it is stale.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/expired --trust $WORK/trust --state $WORK/state-stale
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/expired --trust $WORK/trust --state $WORK/state-stale
 content version 3 is active
   source      https://127.0.0.1:46479/expired
   signed by   dev-demo
@@ -251,13 +251,13 @@ content version 3 is active
   detections  7 loaded, 0 skipped
 warning: the content expired on 2026-12-09T01:38:28Z. Scans run in strict mode until newer content is pulled.
 
-$ vscan scan --target rootfs:$WORK/rootfs --state $WORK/state-stale --output $WORK/stale.json
+$ provaset scan --target rootfs:$WORK/rootfs --state $WORK/state-stale --output $WORK/stale.json
 warning: the content is past its expiry. Strict mode was forced.
 exit code 1
   [ok] report: stale, strict: true true
 
-$ vscan scan --target rootfs:$WORK/rootfs --state $WORK/state-stale --max-content-age 240h
-vscan scan: content is expired: content version 3 expired at 2026-12-09T01:38:28Z and was generated 720h0m1s ago, the limit is 240h0m0s
+$ provaset scan --target rootfs:$WORK/rootfs --state $WORK/state-stale --max-content-age 240h
+provaset scan: content is expired: content version 3 expired at 2026-12-09T01:38:28Z and was generated 720h0m1s ago, the limit is 240h0m0s
 exit code 3
 ```
 
@@ -273,18 +273,18 @@ The evidence and the model outputs are recordings. The outputs were written for 
 $ python3 pipeline/tests/fixtures/tools/seed_cache.py $WORK/work
 32 captured responses written to $WORK/work/cache/http
 
-$ vforge run --work $WORK/work --offline --dry-run --scope pipeline/tests/fixtures/scope.yaml --backend replay --replay-dir pipeline/tests/fixtures/replay --require-vscan --source ids --id CVE-2024-6387 --id CVE-2024-47176 --id CVE-2021-23017
+$ provaforge run --work $WORK/work --offline --dry-run --scope pipeline/tests/fixtures/scope.yaml --backend replay --replay-dir pipeline/tests/fixtures/replay --require-provaset --source ids --id CVE-2024-6387 --id CVE-2024-47176 --id CVE-2021-23017
   [ok] CVE-2024-6387, result and scanner checks: assembled passed
   [ok] CVE-2024-47176, result and scanner checks: assembled passed
   [ok] CVE-2021-23017, result and scanner checks: assembled passed
 
 # A bare repository stands in for GitHub. Its default branch holds no detection yet.
 
-$ vforge publish --work $WORK/work --repo $WORK/operator --id CVE-2021-23017 --no-pr
+$ provaforge publish --work $WORK/work --repo $WORK/operator --id CVE-2021-23017 --no-pr
 
-$ vforge publish --work $WORK/work --repo $WORK/operator --id CVE-2024-47176 --no-pr
+$ provaforge publish --work $WORK/work --repo $WORK/operator --id CVE-2024-47176 --no-pr
 
-$ vforge publish --work $WORK/work --repo $WORK/operator --id CVE-2024-6387 --no-pr
+$ provaforge publish --work $WORK/work --repo $WORK/operator --id CVE-2024-6387 --no-pr
 
 $ git -C $WORK/origin.git for-each-ref --format %(refname:short) refs/heads
 main
@@ -303,8 +303,8 @@ proposals/CVE-2024-6387-20261225T013831Z
 ```
 # Merged without a review, on a scratch clone. The release step refuses.
 
-$ vforge release --content $WORK/reviewer/content --key-file $WORK/keys/dev-demo.private.json --require-vscan
-vforge: error: release refused, nothing was written:
+$ provaforge release --content $WORK/reviewer/content --key-file $WORK/keys/dev-demo.private.json --require-provaset
+provaforge: error: release refused, nothing was written:
   CVE-2021-23017.json: provenance.reviewed_by is empty; a person has to review it and add their name
   CVE-2024-47176.json: provenance.reviewed_by is empty; a person has to review it and add their name
   CVE-2024-6387.json: provenance.reviewed_by is empty; a person has to review it and add their name
@@ -321,7 +321,7 @@ $ python3 lab/demo_tools.py review $WORK/reviewer/content/detections/CVE-2024-63
 
 # Now the release works, without the development override.
 
-$ vforge release --content $WORK/reviewer/content --key-file $WORK/keys/dev-demo.private.json --require-vscan
+$ provaforge release --content $WORK/reviewer/content --key-file $WORK/keys/dev-demo.private.json --require-provaset
 {
   "content_version": 1,
   "generated_at": "2026-12-25T01:38:33Z",
@@ -332,7 +332,7 @@ $ vforge release --content $WORK/reviewer/content --key-file $WORK/keys/dev-demo
   "unreviewed": [],
 ... (3 more lines)
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/pipeline/content --trust $WORK/trust --state $WORK/state-pipeline
+$ SSL_CERT_FILE=$WORK/ca/ca.pem provaset content pull --source https://127.0.0.1:46479/pipeline/content --trust $WORK/trust --state $WORK/state-pipeline
 content version 1 is active
   source      https://127.0.0.1:46479/pipeline/content
   signed by   dev-demo
@@ -350,7 +350,7 @@ Both sets are pulled content, and both scan the same 13 running fixtures. The ve
   [ok] exit code of the scan with the samples: 1
   [ok] reviewed, sample and pipeline finding: false true
 
-$ python3 lab/demo_tools.py compare --bin bin/vscan --samples $WORK/content --pipeline $WORK/www/pipeline/content --sample-report $WORK/samples.json --pipeline-report $WORK/pipeline.json --run-id 0138104696
+$ python3 lab/demo_tools.py compare --bin bin/provaset --samples $WORK/content --pipeline $WORK/www/pipeline/content --sample-report $WORK/samples.json --pipeline-report $WORK/pipeline.json --run-id 0138104696
 CVE             FIXTURE           SAMPLE                      PIPELINE
 CVE-2021-23017  nginx-vuln-on     exposed                     version_unknown             differs
 CVE-2021-23017  nginx-vuln-off    affected_not_exposed        version_unknown             differs
@@ -434,11 +434,11 @@ CVE-2024-6387, what the files say differently:
 
 # A case that no fixture covers: nginx.org's own package on Debian 12. Its name is also the name of Debian's source package.
 
-$ vscan eval --detection $WORK/content/detections/CVE-2021-23017.json --facts $WORK/nginx-org.json
+$ provaset eval --detection $WORK/content/detections/CVE-2021-23017.json --facts $WORK/nginx-org.json
 exit code 1
   [ok] the sample, which has a product row and rows on nginx-common: exposed
 
-$ vscan eval --detection $WORK/www/pipeline/content/detections/CVE-2021-23017.json --facts $WORK/nginx-org.json
+$ provaset eval --detection $WORK/www/pipeline/content/detections/CVE-2021-23017.json --facts $WORK/nginx-org.json
   [ok] the pipeline's detection, WRONG: a known limit, see docs/LIMITS.md: not_affected
 ```
 
@@ -446,7 +446,7 @@ What the differences mean:
 
 - **CVE-2021-23017: no firm verdict on any of the five fixtures.** The pipeline had no row for Debian 10, Debian 11 or Alpine 3.19, and no product row, because the CVE record names the product in free text ("nginx web server, nginx plus"). It says `version_unknown`, which is honest and not useful.
 - **CVE-2021-23017 on a package from nginx.org: a wrong verdict.** The drafted row on the source package `nginx` takes nginx.org's build for Debian's and calls it fixed. This is the known limit in `docs/LIMITS.md` section 7.1.
-- **CVE-2024-6387 and CVE-2024-47176: the same verdict on every fixture, with conditions that are not the same.** The fixtures do not cover what separates them. These cases were checked by hand with `vscan eval`, on Debian 12 with the affected package:
+- **CVE-2024-6387 and CVE-2024-47176: the same verdict on every fixture, with conditions that are not the same.** The fixtures do not cover what separates them. These cases were checked by hand with `provaset eval`, on Debian 12 with the affected package:
 
 | Case | Sample | Pipeline |
 | --- | --- | --- |

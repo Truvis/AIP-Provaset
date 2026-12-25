@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 func TestGenerateWritesUsableKeyFiles(t *testing.T) {

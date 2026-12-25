@@ -8,7 +8,7 @@
 #      secret and a read-only token. It runs the pipeline and its packages.
 #   3. The "sign" job has the key and little else: a checkout, Python and the
 #      cryptography package, pinned by hash. It compares the index with the
-#      reviewed files before it signs (pipeline/vforge/signing.py).
+#      reviewed files before it signs (pipeline/provaforge/signing.py).
 #   4. The "publish" job has a token that can write and no key. It checks the
 #      signed index with the scanner against the public keys in content/keys,
 #      pushes it to the branch content-release/next and opens a pull request,
@@ -33,7 +33,7 @@
 #     the Actions bot.
 #   - Runs are serialised, and there is one rolling release branch.
 #
-# Setup (docs/RUNBOOK.md section 1): the VFORGE_SIGNING_KEY secret, the
+# Setup (docs/RUNBOOK.md section 1): the PROVAFORGE_SIGNING_KEY secret, the
 # matching public key committed as content/keys/<key id>.json, and the
 # repository setting that lets Actions create pull requests. The secret
 # belongs to the "content-release" environment, never to the repository. The
@@ -179,13 +179,13 @@ jobs:
       - name: Check that a signing key is configured
         id: key
         env:
-          VFORGE_SIGNING_KEY: ${{ secrets.VFORGE_SIGNING_KEY }}
+          PROVAFORGE_SIGNING_KEY: ${{ secrets.PROVAFORGE_SIGNING_KEY }}
         run: |
-          if [ -n "$VFORGE_SIGNING_KEY" ]; then
+          if [ -n "$PROVAFORGE_SIGNING_KEY" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::VFORGE_SIGNING_KEY is not set. Nothing was signed. See docs/RUNBOOK.md."
+            echo "::warning::PROVAFORGE_SIGNING_KEY is not set. Nothing was signed. See docs/RUNBOOK.md."
           fi
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
         if: steps.key.outputs.present == 'true'
@@ -211,12 +211,12 @@ jobs:
       - name: Check and sign the index
         if: steps.key.outputs.present == 'true'
         env:
-          VFORGE_SIGNING_KEY: ${{ secrets.VFORGE_SIGNING_KEY }}
+          PROVAFORGE_SIGNING_KEY: ${{ secrets.PROVAFORGE_SIGNING_KEY }}
           PYTHONPATH: pipeline
           IN_UNREVOKE: ${{ inputs.unrevoke }}
           ACCEPT: ${{ inputs.accept_unverified_previous && '--accept-unverified-previous' || '' }}
         run: |
-          python -m vforge.signing --index "$RUNNER_TEMP/unsigned/index.json" --content content \
+          python -m provaforge.signing --index "$RUNNER_TEMP/unsigned/index.json" --content content \
             --unrevoke "$IN_UNREVOKE" $ACCEPT
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: steps.key.outputs.present == 'true'
@@ -277,8 +277,8 @@ jobs:
       # when any entry does not match its hash.
       - name: Verify the new index with the scanner
         run: |
-          bin/vscan content pull --source content --trust content/keys --state "$RUNNER_TEMP/vscan-state"
-          bin/vscan content status --state "$RUNNER_TEMP/vscan-state"
+          bin/provaset content pull --source content --trust content/keys --state "$RUNNER_TEMP/provaset-state"
+          bin/provaset content status --state "$RUNNER_TEMP/provaset-state"
 
       - name: Push the release branch and open the pull request
         env:

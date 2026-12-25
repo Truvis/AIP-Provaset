@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/internal/vercmp"
+	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 func row(id string, eco model.Ecosystem, distro, release, pkg string, kind model.PackageKind, introduced, fixed string, status model.RowStatus) model.Row {

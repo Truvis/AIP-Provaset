@@ -1,4 +1,4 @@
-vscan scan report
+provaset scan report
   scanner    0.1.0
   generated  2026-12-24T01:00:00Z
   mode       normal
@@ -14,8 +14,8 @@ target local: (local)
   facts: none
   detections: 2 evaluated, 0 failed
 
-  PRIORITY  ID               VERDICT    BASIS          PACKAGE  INSTALLED  FIXED   TIER  KEV  REVIEWED
-  critical  VSCAN-TEST-0001  exposed    unconditional  example  1.2-1      1.2-3   T2    yes  yes
+  PRIORITY  ID                  VERDICT    BASIS          PACKAGE  INSTALLED  FIXED   TIER  KEV  REVIEWED
+  critical  PROVASET-TEST-0001  exposed    unconditional  example  1.2-1      1.2-3   T2    yes  yes
       title: Synthetic fixture: built in code
       evidence: pkg.example.version = "1.2-1"
 
@@ -24,8 +24,8 @@ target local: (local)
 target http://127.0.0.1:8080 (http)
   detections: 1 evaluated, 0 failed, 2 not run because they carry no probe
 
-  PRIORITY  ID               VERDICT    BASIS          PACKAGE  INSTALLED  FIXED   TIER  KEV  REVIEWED
-  high      VSCAN-TEST-0100  potential  remote_banner  -        1.18.0     1.20.1  T3    no   NO
+  PRIORITY  ID                  VERDICT    BASIS          PACKAGE  INSTALLED  FIXED   TIER  KEV  REVIEWED
+  high      PROVASET-TEST-0100  potential  remote_banner  -        1.18.0     1.20.1  T3    no   NO
       title: Synthetic fixture: <banner> & probe
       confidence: remote_banner
       note: remote banner only

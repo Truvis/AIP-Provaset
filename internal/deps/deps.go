@@ -36,6 +36,6 @@ import (
 	_ "golang.org/x/crypto/ssh/agent"
 	_ "golang.org/x/crypto/ssh/knownhosts"
 
-	// YAML for the "vscan run" configuration file (internal/scan).
+	// YAML for the "provaset run" configuration file (internal/scan).
 	_ "gopkg.in/yaml.v3"
 )

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"vscan/internal/model"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/schema"
 )
 
 func TestVerificationSentinels(t *testing.T) {
@@ -45,8 +45,8 @@ func TestSetInfo(t *testing.T) {
 			SchemaVersion: model.SchemaVersion, ContentVersion: 42,
 			GeneratedAt: generated, ExpiresAt: generated.Add(14 * 24 * time.Hour), MinEngine: "0.1.0",
 		},
-		Detections: []*model.Detection{{ID: "CVE-2024-47176"}, {ID: "VSCAN-TEST-0001"}},
-		Skipped:    []model.SkippedDetection{{ID: "VSCAN-TEST-0009", Path: "detections/VSCAN-TEST-0009.json", Reason: "sha256 mismatch"}},
+		Detections: []*model.Detection{{ID: "CVE-2024-47176"}, {ID: "PROVASET-TEST-0001"}},
+		Skipped:    []model.SkippedDetection{{ID: "PROVASET-TEST-0009", Path: "detections/PROVASET-TEST-0009.json", Reason: "sha256 mismatch"}},
 		Source:     "https://example.com/content", KeyID: "dev-1", Verified: true,
 	}
 	info := s.Info(generated.Add(90 * time.Minute))
@@ -70,7 +70,7 @@ func TestSetInfo(t *testing.T) {
 	}
 
 	// Unsigned development directory: no index, nothing skipped.
-	dev := &Set{Detections: []*model.Detection{{ID: "VSCAN-TEST-0001"}}, Source: "./content"}
+	dev := &Set{Detections: []*model.Detection{{ID: "PROVASET-TEST-0001"}}, Source: "./content"}
 	info = dev.Info(generated)
 	if info.ContentVersion != 0 || info.Verified || info.AgeSeconds != nil || info.DetectionsSkipped == nil {
 		t.Errorf("unsigned info: %+v", info)

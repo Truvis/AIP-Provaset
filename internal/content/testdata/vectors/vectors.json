@@ -1,5 +1,5 @@
 {
-  "description": "Test vectors for the vscan content index signature (docs/SPEC.md section 7). A signer is correct when signing the bytes of index.file with the key gives signature.signature_base64. A verifier is correct when it accepts index.file with signature.file and gives the listed result for every negative case.",
+  "description": "Test vectors for the provaset content index signature (docs/SPEC.md section 7). A signer is correct when signing the bytes of index.file with the key gives signature.signature_base64. A verifier is correct when it accepts index.file with signature.file and gives the listed result for every negative case.",
   "format": 1,
   "key": {
     "key_id": "rfc8032-test-1",
@@ -17,28 +17,28 @@
   },
   "index": {
     "file": "index.json",
-    "size": 653,
-    "sha256": "e67cc383d9b38aaa0885ad62f0013c6a7519834d5ad2071f76b5b779ec1e4e76"
+    "size": 665,
+    "sha256": "f3b986eb97d57f2dacb828e0ff9450f0cf472669b5e2b05a22ff47a199014e62"
   },
   "signature": {
     "file": "index.json.sig",
     "key_id": "rfc8032-test-1",
     "algorithm": "ed25519",
-    "signature_base64": "++bAiH7ot2ZSs8CeJGXTXybHdAd8uNg0DYZ01Py/mGZICn+5zUbz6XUUhUgqH496CiUXDdhrs7Qy4vUdJzbOCw==",
-    "signature_hex": "fbe6c0887ee8b76652b3c09e2465d35f26c774077cb8d8340d8674d4fcbf9866480a7fb9cd46f3e9751485482a1f8f7a0a25170dd86bb3b432e2f51d2736ce0b"
+    "signature_base64": "3NOM2+tM3g/zmFH21XziBbG+zRjC/fhuKmgiRief8Met4p5NuI5NPJUwQbualrudHO0S9R5Wl7Cc6hah6sUrAA==",
+    "signature_hex": "dcd38cdbeb4cde0ff39851f6d57ce205b1becd18c2fdf86e2a682246279ff0c7ade29e4db88e4d3c953041bb9a96bb9d1ced12f51e5697b09cea16a1eac52b00"
   },
   "detections": [
     {
-      "id": "VSCAN-TEST-0001",
-      "file": "detections/VSCAN-TEST-0001.json",
-      "size": 2141,
-      "sha256": "6dfeb39c67c8a72b8153a93180e746a7aec0c776c3bbf722c9d1c7658f3214aa"
+      "id": "PROVASET-TEST-0001",
+      "file": "detections/PROVASET-TEST-0001.json",
+      "size": 2144,
+      "sha256": "a0b217af436b48a94e29066d541635e4d28d76888acee2741389825b5a9b6224"
     },
     {
-      "id": "VSCAN-TEST-0002",
-      "file": "detections/VSCAN-TEST-0002.json",
-      "size": 2141,
-      "sha256": "87a7f014f5aa795d612f36e806f64fdc9d4283e187decf64c7e45e82ee8e3b26"
+      "id": "PROVASET-TEST-0002",
+      "file": "detections/PROVASET-TEST-0002.json",
+      "size": 2144,
+      "sha256": "05e529c514bfadd2477e42e51c7cd8cd74be6cc7f4aa1cd9f51bea602c3d91f3"
     }
   ],
   "negative": [

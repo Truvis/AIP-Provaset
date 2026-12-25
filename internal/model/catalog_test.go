@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"vscan/internal/model"
-	"vscan/internal/spectest"
-	"vscan/schema"
+	"provaset/internal/model"
+	"provaset/internal/spectest"
+	"provaset/schema"
 )
 
 // The allowlist exists twice: as Go code (FactRequest.Validate) and as JSON

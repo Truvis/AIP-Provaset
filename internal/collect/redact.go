@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // Redacted replaces a value that is likely to be a secret. The key or the

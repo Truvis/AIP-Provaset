@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from conftest import FIXTURES
 
-from vforge.htmltext import body_to_text, html_to_text, tidy_text
+from provaforge.htmltext import body_to_text, html_to_text, tidy_text
 
 PAGE = """<!DOCTYPE html>
 <html><head><title>Advisory</title><style>p { color: red }</style>

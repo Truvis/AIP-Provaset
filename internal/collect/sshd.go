@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"vscan/internal/model"
+	"provaset/internal/model"
 )
 
 // sshdConfigFiles are the configuration files looked for, in order.

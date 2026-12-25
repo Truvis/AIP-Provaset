@@ -1,13 +1,13 @@
-vscan scan report
+provaset scan report
   scanner    0.1.0
   generated  2026-12-24T01:00:00Z
   mode       normal
   content    version 42, age 1h 0m, generated 2026-12-24T00:00:00Z, expires 2027-01-07T00:00:00Z
   trust      signature verified, key dev-1
-  source     https://raw.githubusercontent.com/example/vscan/main/content
+  source     https://raw.githubusercontent.com/example/provaset/main/content
   loaded     12 detections, 1 skipped
 
 summary: 0 targets, 0 failed
 counts: exposed 0, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 0, not_affected 0, not_applicable 0
 skipped: 1 detection could not be loaded from the content
-  VSCAN-TEST-0009  lint: embedded test failed (detections/VSCAN-TEST-0009.json)
+  PROVASET-TEST-0009  lint: embedded test failed (detections/PROVASET-TEST-0009.json)

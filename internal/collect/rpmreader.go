@@ -33,7 +33,7 @@ import (
 // rpmReaderArg0 is argv[0] of the reader process. init recognises it, so any
 // program that links this package can serve as the reader, test binaries
 // included. A user cannot reach it through a command line.
-const rpmReaderArg0 = "vscan-rpmdb-reader"
+const rpmReaderArg0 = "provaset-rpmdb-reader"
 
 // Limits of the reader process. Variables, so that tests can lower them.
 var (
