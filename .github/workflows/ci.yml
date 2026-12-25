@@ -91,8 +91,11 @@ jobs:
         run: make lint-content
       - name: Lint the worked example
         run: make lint-examples
-      - name: Check the Dockerfile, compose files, workflows, examples and docs
+      # The runner image has shellcheck, so the scripts are linted here too.
+      - name: Check the Dockerfile, compose files, scripts, workflows, examples and docs
         run: make check-packaging
+      - name: Test the scripts with stand-ins for Docker
+        run: make check-scripts
       # When the repository holds a signed index, prove that it verifies
       # against the committed public keys and that every entry loads.
       - name: Verify the signed index

@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Tests of the scripts in scripts/ without Docker, without root and without a network.
+
+    python3 scripts/tests/test_scripts.py        (or: make check-scripts)
+
+Each test copies the project files that the scripts read into a temporary
+directory, gives them a home directory of their own, and puts stand-ins for
+docker, sudo, curl, gpg and ssh-keyscan first in PATH. The stand-ins write down
+how they were called. So the tests show what the scripts would do and what they
+refuse. They do not show that Docker, a real SSH server or the scanner works:
+docs/VM_TESTING.md says how that was tested.
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import pty
+import re
+import select
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+sys.path.insert(0, str(HERE.parent / "tools"))
+import show_report  # noqa: E402
+
+SCRIPTS = sorted(p.name for p in (REPO / "scripts").glob("*.sh"))
+ON_TARGET = "prepare-target.sh"
+KEYGEN = shutil.which("ssh-keygen")
+PUBLIC_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDd9mUzLsxL7NqFXisIy3qCHmHfGgZbtXvyl5Hm8ridj"
+SETUP_TOKEN = "setup-token-that-nobody-may-see-in-a-file"
+
+REPORT = {
+    "schema_version": "1", "scanner_version": "0.1.0", "generated_at": "2026-12-25T00:00:00Z", "strict": False,
+    "content": {"content_version": 3, "verified": True, "stale": False, "key_id": "dev-x", "age_seconds": 7200, "detections_loaded": 1, "detections_skipped": []},
+    "targets": [{"target": "local:", "transport": "local", "unknown": [], "findings": [], "counts": {}, "detections_evaluated": 1, "detections_failed": []}],
+}
+
+# The stand-in for docker. Its behaviour is chosen by files in $FAKE.
+FAKE_DOCKER = r'''#!/bin/sh
+printf '%s\n' "docker $*" >>"$FAKE/calls"
+case "$1 $2" in
+    "version "* | "image inspect" | "buildx version" | "compose version") exit 0 ;;
+    "container inspect") [ -e "$FAKE/console" ] || exit 1; echo true; exit 0 ;;
+    "logs "*) cat "$FAKE/console" 2>/dev/null; exit 0 ;;
+esac
+[ "$1" != run ] || case " $* " in
+    *" -d "*) cp "$FAKE/console-log" "$FAKE/console"; exit 0 ;;
+    *" show_report.py "* | *"/show_report.py "*) cat >/dev/null; echo "(the report in plain words)"; exit 0 ;;
+    *" console --help "*) exit 0 ;;
+    *" console init "*)
+        dir=$(printf '%s' "$*" | sed 's/.*source=\([^,]*\),target=\/console.*/\1/')
+        mkdir -p "$dir/trust"; echo key >"$dir/master.key"
+        printf 'content:\n  source: https://example.com\n' >"$dir/console.yaml"; exit 0 ;;
+    *" scan --target "*) cat "$FAKE/report"; cat "$FAKE/messages" >&2; exit "$(cat "$FAKE/code")" ;;
+esac
+[ "$1" != rm ] || rm -f "$FAKE/console"
+exit 0
+'''
+
+
+class Box:
+    """A copy of the project, a home directory and the stand-ins."""
+
+    def __init__(self, base: pathlib.Path) -> None:
+        self.project, self.home, self.bin, self.fake = (base / n for n in ("project", "home", "bin", "fake"))
+        for d in (self.home, self.bin, self.fake):
+            d.mkdir()
+        for tree in ("scripts", "examples", "content", "lab/fixtures"):
+            shutil.copytree(REPO / tree, self.project / tree, ignore=shutil.ignore_patterns("__pycache__", "secrets"))
+        for name in ("Dockerfile", "internal/model/doc.go"):
+            (self.project / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO / name, self.project / name)
+        self.command("docker", FAKE_DOCKER)
+        # sudo passes a call of docker on and only writes everything else down.
+        self.command("sudo", '#!/bin/sh\nprintf "%s\\n" "sudo $*" >>"$FAKE/calls"\n[ "$1" != docker ] || exec "$@"\nexit 0\n')
+        (self.fake / "report").write_text(json.dumps(REPORT))
+        (self.fake / "messages").write_text("")
+        (self.fake / "code").write_text("0")
+        self.data = self.home / "provaset-data"
+
+    def command(self, name: str, body: str) -> None:
+        path = self.bin / name
+        path.write_text(body)
+        path.chmod(0o755)
+
+    def env(self, **more: str) -> dict[str, str]:
+        out = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": str(self.home), "FAKE": str(self.fake), "LC_ALL": "C.UTF-8"}
+        out.update(more)
+        return out
+
+    def run(self, script: str, *args: str, **env: str) -> subprocess.CompletedProcess:
+        return subprocess.run([str(self.project / "scripts" / script), *args], env=self.env(**env), stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+
+    def answer(self, answer: str, script: str, *args: str) -> tuple[int, str]:
+        """Run a script on a terminal and type an answer when it asks."""
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execvpe(str(self.project / "scripts" / script), [script, *args], self.env())
+        seen, sent, end = b"", False, time.time() + 60
+        while time.time() < end:
+            if select.select([fd], [], [], 0.5)[0]:
+                try:
+                    data = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not data:
+                    break
+                seen += data
+                if not sent and b"[y/N] " in seen:
+                    os.write(fd, answer.encode() + b"\n")
+                    sent = True
+        os.close(fd)
+        return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), seen.decode(errors="replace")
+
+    def calls(self) -> list[str]:
+        path = self.fake / "calls"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def installed(self) -> None:
+        """The state after install.sh, as far as the scan scripts look at it."""
+        for name in ("reports", "logs", "tmp", "ssh", "signing", "trust", "content", "state", "bin"):
+            (self.data / name).mkdir(parents=True)
+        (self.data / ".provaset-data").write_text("x\n")
+        (self.data / "state/state.json").write_text("{}\n")
+        (self.data / "ssh/id_ed25519").write_text("-----BEGIN OPENSSH " + "PRIVATE KEY-----\nabc\n")
+        (self.data / "ssh/id_ed25519.pub").write_text(PUBLIC_KEY + " provaset-scan\n")
+        (self.data / "ssh/known_hosts").write_text("")
+        (self.data / "trust/dev-x.json").write_text("{}\n")
+        (self.data / "signing/dev-x.public.json").write_text("{}\n")
+        (self.data / "signing/dev-x.private.json").write_text('{"private_key": "secret"}\n')
+        self.data.chmod(0o700)
+
+
+class ScriptTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="provaset-scripts-")
+        self.addCleanup(tmp.cleanup)
+        self.box = Box(pathlib.Path(tmp.name))
+
+    def tree(self) -> list[str]:
+        return sorted(str(p.relative_to(self.box.home)) for p in self.box.home.rglob("*"))
+
+    def assertRefused(self, result: subprocess.CompletedProcess, text: str, code: int = 2) -> None:
+        self.assertEqual(result.returncode, code, result.stdout)
+        self.assertIn(text, result.stdout)
+
+
+class EveryScript(ScriptTest):
+    def test_help_and_unknown_options(self) -> None:
+        for name in SCRIPTS:
+            with self.subTest(script=name):
+                result = self.box.run(name, "--help")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("--help", result.stdout)
+                self.assertIn("Exit code", result.stdout)
+                self.assertNotIn("#!/bin/sh", result.stdout)
+                self.assertRefused(self.box.run(name, "--no-such-option"), "--no-such-option")
+        self.assertEqual(self.tree(), [])
+        self.assertEqual(self.box.calls(), [])
+
+    def test_nothing_is_written_before_the_installation(self) -> None:
+        arguments = {"scan-ssh.sh": ["192.0.2.1"], "scan-web.sh": ["http://192.0.2.1"], "scan-image.sh": ["debian:12"], "install.sh": ["--dry-run"]}
+        for name in SCRIPTS:
+            if name == ON_TARGET:
+                continue
+            with self.subTest(script=name):
+                result = self.box.run(name, *arguments.get(name, []))
+                if name.startswith("scan-") or name in ("update-content.sh", "start-console.sh"):
+                    self.assertRefused(result, "not installed for this user yet")
+                self.assertEqual(self.tree(), [], result.stdout)
+        changing = [c for c in self.box.calls() if re.match(r"docker (run|build|create|pull|network create|compose .* up)\b|sudo (?!-n|docker )", c)]
+        self.assertEqual(changing, [])
+
+    def test_a_directory_of_somebody_else_is_left_alone(self) -> None:
+        other = self.box.home / "documents"
+        other.mkdir()
+        (other / "letter").write_text("dear reader\n")
+        for value, text in ((str(other), "was not made by these scripts"), ("relative", "full path"), (str(self.box.home / "a,b"), "character"),
+                            (str(self.box.project / "data"), "inside the project"), (str(self.box.home / "a/../b"), "plain path")):
+            with self.subTest(data=value):
+                self.assertRefused(self.box.run("install.sh", "--yes", PROVASET_DATA=value), text)
+                self.assertRefused(self.box.run("scan-this-machine.sh", PROVASET_DATA=value), text)
+        self.assertEqual(self.tree(), ["documents", "documents/letter"])
+
+
+class Install(ScriptTest):
+    def test_a_key_of_docker_with_another_fingerprint_is_refused(self) -> None:
+        if not pathlib.Path("/etc/debian_version").exists() or shutil.which("dpkg-query") is None:
+            self.skipTest("install.sh works on Debian and Ubuntu only")
+        self.box.command("docker", "#!/bin/sh\nexit 1\n")
+        # No Docker on this machine as far as the script can see.
+        for name in ("curl", "gpg", "ssh-keygen", "tar", "dpkg-query"):
+            self.box.command(name, "#!/bin/sh\nexit 1\n")
+        self.box.command("curl", '#!/bin/sh\nwhile [ "$1" != --output ]; do shift; done\necho "another key" >"$2"\n')
+        self.box.command("gpg", "#!/bin/sh\nprintf 'pub:-:4096:1:0000000000000000:0:::::::\\nfpr:::::::::0000000000000000000000000000000000000000:\\n'\n")
+        text = (self.box.project / "scripts/install.sh").read_text()
+        # The stand-in cannot make "command -v docker" fail, so take that branch by hand.
+        text = text.replace("elif command -v docker >/dev/null 2>&1 && ! find_docker; then", "elif false; then")
+        (self.box.project / "scripts/install.sh").write_text(text)
+        result = self.box.run("install.sh", "--yes")
+        self.assertRefused(result, "is not the expected one")
+        self.assertFalse([c for c in self.box.calls() if "keyrings" in c or "docker-ce" in c or "sources.list" in c], self.box.calls())
+
+    def test_a_question_without_a_terminal_is_a_no(self) -> None:
+        self.assertRefused(self.box.run("install.sh"), "nobody can type one here")
+        self.assertFalse([c for c in self.box.calls() if c.startswith("docker build ")])
+
+
+class Scans(ScriptTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.box.installed()
+
+    def scan_call(self) -> str:
+        calls = [c for c in self.box.calls() if " scan --target " in c]
+        self.assertEqual(len(calls), 1, calls)
+        for option in ("--read-only", "--cap-drop ALL", "no-new-privileges:true", "--memory ", "target=/state,readonly"):
+            self.assertIn(option, calls[0])
+        self.assertNotIn("insecure", calls[0])
+        self.assertNotIn("--privileged", calls[0])
+        return calls[0]
+
+    def test_offline_scan_has_no_network_and_cannot_write(self) -> None:
+        result = self.box.run("scan-this-machine.sh", "--offline")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        call = self.scan_call()
+        self.assertIn("--network none", call)
+        self.assertIn("source=/,target=/host,readonly", call)
+        reports = list((self.box.data / "reports").iterdir())
+        self.assertEqual(len(reports), 1)
+        self.assertEqual(stat.S_IMODE(reports[0].stat().st_mode), 0o600)
+
+    def test_the_exit_code_of_the_scanner_is_passed_on(self) -> None:
+        for code in ("1", "2", "3"):
+            (self.box.fake / "code").write_text(code)
+            self.assertEqual(self.box.run("scan-web.sh", "http://192.0.2.1").returncode, int(code))
+        (self.box.fake / "report").write_text("")
+        (self.box.fake / "messages").write_text("provaset scan: something \x1b[31mbroke \u009b31m caf\u00e9\n")
+        result = self.box.run("scan-web.sh", "http://192.0.2.1")
+        self.assertIn("did not make a report", result.stdout)
+        self.assertNotIn("\x1b", result.stdout)
+        self.assertNotIn("\u009b", result.stdout)
+        self.assertIn("caf\u00e9", result.stdout)
+
+    def test_addresses_that_are_none(self) -> None:
+        for args in (["-oProxyCommand=x"], ["a b"], ["a;b"], ["$(id)"], ["--port", "0", "h"], ["--port", "x", "h"], ["--user", "a b", "h"], ["--user", "-x", "h"], ["a", "b"], []):
+            with self.subTest(args=args):
+                self.assertEqual(self.box.run("scan-ssh.sh", *args).returncode, 2)
+        for url in ("ftp://a", "http://", "http://a/path", "http://a b", "http://a;b", "a"):
+            with self.subTest(url=url):
+                self.assertEqual(self.box.run("scan-web.sh", url).returncode, 2)
+        for args in (["a b"], ["-x"], ["--directory", "rel"], ["--directory", "/no/such"], ["--directory", "/", "debian:12"]):
+            with self.subTest(image=args):
+                self.assertEqual(self.box.run("scan-image.sh", *args).returncode, 2)
+        self.assertFalse([c for c in self.box.calls() if " scan --target " in c])
+
+    @unittest.skipUnless(KEYGEN, "ssh-keygen is not installed")
+    def test_a_host_key_needs_a_person_or_a_fingerprint(self) -> None:
+        known = self.box.data / "ssh/known_hosts"
+        self.box.command("ssh-keyscan", f'#!/bin/sh\necho "192.0.2.1 {PUBLIC_KEY}"\n')
+        fingerprint = subprocess.run([KEYGEN, "-l", "-f", str(self.box.data / "ssh/id_ed25519.pub")], capture_output=True, text=True, check=True).stdout.split()[1]
+        self.assertRefused(self.box.run("scan-ssh.sh", "192.0.2.1"), "nobody can type one here")
+        self.assertRefused(self.box.run("scan-ssh.sh", "--fingerprint", "SHA256:other", "192.0.2.1"), "not the fingerprint that you gave")
+        code, text = self.box.answer("n", "scan-ssh.sh", "192.0.2.1")
+        self.assertEqual(code, 2, text)
+        self.assertIn(fingerprint, text)
+        self.assertEqual(known.read_text(), "")
+        self.assertFalse([c for c in self.box.calls() if " scan --target " in c])
+        code, text = self.box.answer("y", "scan-ssh.sh", "192.0.2.1")
+        self.assertEqual(code, 0, text)
+        self.assertEqual(known.read_text(), f"192.0.2.1 {PUBLIC_KEY}\n")
+        self.assertIn("--known-hosts /ssh/known_hosts", self.scan_call())
+        # A stored key that is not the expected one stops before the scan.
+        self.assertRefused(self.box.run("scan-ssh.sh", "--fingerprint", "SHA256:other", "192.0.2.1"), "another fingerprint")
+        self.assertEqual(self.box.run("scan-ssh.sh", "--fingerprint", fingerprint, "192.0.2.1").returncode, 0)
+
+    @unittest.skipUnless(KEYGEN, "ssh-keygen is not installed")
+    def test_a_changed_host_key_is_explained(self) -> None:
+        (self.box.data / "ssh/known_hosts").write_text(f"192.0.2.1 {PUBLIC_KEY}\n")
+        (self.box.fake / "code").write_text("2")
+        (self.box.fake / "messages").write_text("warning: target x was not scanned: ssh host key does not match the known_hosts file\n")
+        self.assertRefused(self.box.run("scan-ssh.sh", "192.0.2.1"), "THE HOST KEY CHANGED")
+
+
+class Content(ScriptTest):
+    def test_the_signing_key_is_mounted_read_only_and_without_a_network(self) -> None:
+        self.box.installed()
+        # The stand-in signs nothing, so the script has to stop before it publishes.
+        result = self.box.run("update-content.sh")
+        self.assertNotEqual(result.returncode, 0)
+        signing = [c for c in self.box.calls() if "provaforge.cli release" in c]
+        self.assertEqual(len(signing), 1, result.stdout)
+        for option in ("--network none", "target=/signing-key.json,readonly", "--require-provaset", "--cap-drop ALL"):
+            self.assertIn(option, signing[0])
+        self.assertEqual(list((self.box.data / "content").glob("index.json*")), [])
+
+
+class Collect(ScriptTest):
+    def test_secrets_stay_out(self) -> None:
+        self.box.installed()
+        (self.box.data / "reports/20260101T000000Z-a.json").write_text(json.dumps(REPORT))
+        (self.box.data / "logs/history.log").write_text(f"a line about {self.box.home}/x\n")
+        (self.box.data / "logs/bad.log").write_text("-----BEGIN OPENSSH " + "PRIVATE KEY-----\n")
+        (self.box.fake / "console").write_text(f"This console has no user yet. Open /setup and enter this one-time setup token:\n  {SETUP_TOKEN}\nlast line\n")
+        result = self.box.run("collect-results.sh", "--yes", "--note", "it does not work")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("logs/bad.log is left out", result.stdout)
+        files = list((self.box.data / "outgoing").glob("*.tar.gz"))
+        self.assertEqual(len(files), 1)
+        self.assertEqual(stat.S_IMODE(files[0].stat().st_mode), 0o600)
+        with tarfile.open(files[0]) as tar:
+            content = {m.name.split("/", 1)[1]: tar.extractfile(m).read().decode() for m in tar.getmembers() if m.isfile()}
+        self.assertIn("reports/20260101T000000Z-a.json", content)
+        self.assertIn("it does not work", content["about.txt"])
+        self.assertIn("last line", content["logs/console.log"])
+        self.assertNotIn("logs/bad.log", content)
+        self.assertFalse([n for n in content if re.search(r"id_ed25519|known_hosts|private\.json|master", n)], sorted(content))
+        everything = "\n".join(content.values())
+        for secret in ("PRIVATE KEY", '"private_key"', SETUP_TOKEN, str(self.box.home)):
+            self.assertNotIn(secret, everything)
+
+    def test_no_answer_no_file(self) -> None:
+        self.box.installed()
+        self.assertRefused(self.box.run("collect-results.sh"), "nobody can type one here")
+        self.assertFalse((self.box.data / "outgoing").exists())
+
+
+class Console(ScriptTest):
+    READY = "Provaset 0.1.0 is ready at https://localhost:8443 (listening on 127.0.0.1:8443)\n"
+
+    def test_a_build_without_a_console_says_so(self) -> None:
+        self.box.installed()
+        before = self.tree()
+        (self.box.fake / "console-log").write_text(self.READY + 'level=WARN msg="this build is not complete. These parts answer with an error" parts="Vault, Setup, Auth" routes=3\n')
+        result = self.box.run("start-console.sh")
+        self.assertRefused(result, "THIS BUILD HAS NO CONSOLE YET", 4)
+        self.assertEqual([p for p in self.tree() if p not in before], ["provaset-data/logs/history.log"])
+        self.assertIn("does not run", self.box.run("stop-console.sh").stdout)
+
+    def test_a_console_is_started_for_this_machine_only(self) -> None:
+        self.box.installed()
+        (self.box.fake / "console-log").write_text(
+            self.READY + "The certificate is self-signed. Compare its SHA-256 fingerprint in the browser:\n  AA:BB\n"
+            f"This console has no user yet. Open https://localhost:8443/setup and enter this one-time setup token:\n  {SETUP_TOKEN}\n")
+        result = self.box.run("start-console.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for text in (SETUP_TOKEN, "AA:BB", "ssh -L 8443:127.0.0.1:8443"):
+            self.assertIn(text, result.stdout)
+        start = next(c for c in self.box.calls() if c.startswith("docker run -d"))
+        for option in ("--read-only", "--cap-drop ALL", "no-new-privileges:true", "console --config /console/console.yaml"):
+            self.assertIn(option, start)
+        self.assertNotIn(" -p ", start)
+        config = (self.box.data / "console/console.yaml").read_text()
+        self.assertIn("  source: /content\n", config)
+        self.assertIn("is stopped", self.box.run("stop-console.sh").stdout)
+        self.assertTrue((self.box.data / "console/master.key").exists())
+
+
+class PrepareTarget(ScriptTest):
+    def test_keys_and_names_that_are_refused(self) -> None:
+        bad = {
+            "a private key": "-----BEGIN OPENSSH " + "PRIVATE KEY-----",
+            "one line": PUBLIC_KEY + "\n" + PUBLIC_KEY,
+            "not a public key": 'command="id" ' + PUBLIC_KEY,
+            "damaged": "ssh-ed25519 AAAA'$(id)" + "A" * 60,
+            "cut off": "ssh-ed25519 AAAAC3Nz",
+        }
+        for text, key in bad.items():
+            with self.subTest(key=text):
+                self.assertRefused(self.box.run(ON_TARGET, "--dry-run", "--key", key), text)
+        for user in ("root", "a b", "-x", "../x", "A", "x" * 33):
+            with self.subTest(user=user):
+                self.assertEqual(self.box.run(ON_TARGET, "--dry-run", "--user", user, "--key", PUBLIC_KEY).returncode, 2)
+        self.assertRefused(self.box.run(ON_TARGET, "--dry-run", "--from", '1.2.3.4",command="id', "--key", PUBLIC_KEY), "--from takes one address")
+
+    def test_a_dry_run_shows_the_restriction(self) -> None:
+        result = self.box.run(ON_TARGET, "--dry-run", "--user", "provaset-test", "--from", "192.0.2.10", "--key", PUBLIC_KEY)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('with the options restrict,from="192.0.2.10"', result.stdout)
+        self.assertFalse(pathlib.Path("/home/provaset-test").exists())
+
+    def test_an_account_of_somebody_else_is_never_removed(self) -> None:
+        result = self.box.run(ON_TARGET, "--dry-run", "--undo", "--user", "daemon")
+        self.assertRefused(result, "was not made by this script")
+
+
+class ShowReport(unittest.TestCase):
+    def report(self, **target: object) -> dict:
+        report = json.loads(json.dumps(REPORT))
+        report["targets"][0].update(target)
+        return report
+
+    def finding(self, **more: object) -> dict:
+        return {"id": "CVE-2099-0001", "title": "A title", "verdict": "exposed", "priority": "high", "kev": False, "reviewed": True, **more}
+
+    def test_a_failed_target_is_not_a_good_result(self) -> None:
+        text = show_report.render(self.report(error="dial tcp: refused"))
+        self.assertIn("NOT SCANNED: dial tcp: refused", text)
+        self.assertNotIn("No finding", text)
+
+    def test_every_verdict_has_its_group(self) -> None:
+        verdicts = json.loads((REPO / "schema/detection.schema.json").read_text())["$defs"]["verdict"]["enum"]
+        listed = {v for _, names, _ in show_report.GROUPS for v in names}
+        self.assertEqual(listed, set(verdicts) - {"not_affected", "not_applicable"})
+        text = show_report.render(self.report(findings=[self.finding(verdict="something_new")]))
+        self.assertIn("something_new", text)
+
+    def test_text_from_a_machine_cannot_control_the_terminal(self) -> None:
+        text = show_report.render(self.report(target="ssh://a\x1b[2J", findings=[self.finding(title="x\r\n\x1b]0;y\x07\u202eabc", package="p\nNo finding.")]))
+        self.assertTrue(all(c == "\n" or c.isprintable() for c in text))
+        self.assertNotIn("\n  No finding", text)
+
+    def test_warnings_come_first(self) -> None:
+        report = self.report(findings=[self.finding(reviewed=False)])
+        report["content"].update(stale=True, verified=False, detections_skipped=[{"id": "CVE-2099-0002", "reason": "x"}])
+        text = show_report.render(report)
+        self.assertLess(text.index("not signed"), text.index("Result for"))
+        self.assertLess(text.index("past its end date"), text.index("Result for"))
+        self.assertIn("CVE-2099-0002", text)
+        self.assertIn("No person has reviewed", text)
+
+    def test_known_exploited_comes_first(self) -> None:
+        text = show_report.render(self.report(findings=[self.finding(id="CVE-2099-1", priority="critical"), self.finding(id="CVE-2099-2", priority="low", kev=True)]))
+        self.assertLess(text.index("CVE-2099-2"), text.index("CVE-2099-1"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
