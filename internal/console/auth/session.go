@@ -183,6 +183,16 @@ func (a *Auth) Sessions(ctx context.Context, p core.Principal) ([]core.SessionIn
 	return a.sessions(ctx, p.UserID, p.SessionHash)
 }
 
+// Account returns the user's own record.
+func (a *Auth) Account(ctx context.Context, p core.Principal) (core.Account, error) {
+	if err := person(p); err != nil {
+		return core.Account{}, err
+	}
+	var u core.User
+	err := a.Store.View(ctx, func(r core.Reader) (err error) { u, err = r.User(ctx, p.UserID); return err })
+	return core.Account{User: u, CodesRequired: a.RequireTOTP && u.Roles.HasAny(core.RoleOperator, core.RoleAdmin)}, err
+}
+
 // EndSession ends one session of the user.
 func (a *Auth) EndSession(ctx context.Context, p core.Principal, id string) error {
 	if err := person(p); err != nil {

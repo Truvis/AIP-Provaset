@@ -148,9 +148,10 @@ func TestRolesOfEveryMethod(t *testing.T) {
 			_, err := s.SaveBrand(ctx, p, core.BrandInput{Brand: core.Brand{Name: "b"}})
 			return err
 		}},
-		"DeleteBrand": {core.RoleOperator, func(p core.Principal) error { return s.DeleteBrand(ctx, p, id) }},
-		"Plans":       {core.RoleOperator, func(p core.Principal) error { _, err := s.Plans(ctx, p, core.Page{}); return err }},
-		"Plan":        {core.RoleOperator, func(p core.Principal) error { _, err := s.Plan(ctx, p, id); return err }},
+		"DeleteBrand":  {core.RoleOperator, func(p core.Principal) error { return s.DeleteBrand(ctx, p, id) }},
+		"Destinations": {core.RoleOperator, func(p core.Principal) error { _, err := s.Destinations(ctx, p); return err }},
+		"Plans":        {core.RoleOperator, func(p core.Principal) error { _, err := s.Plans(ctx, p, core.Page{}); return err }},
+		"Plan":         {core.RoleOperator, func(p core.Principal) error { _, err := s.Plan(ctx, p, id); return err }},
 		"SavePlan": {core.RoleOperator, func(p core.Principal) error {
 			_, err := s.SavePlan(ctx, p, core.ReportPlan{Name: "p", Definition: def})
 			return err

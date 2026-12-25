@@ -130,10 +130,16 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 	if err := checkID(id, "finding"); err != nil {
 		return FindingDetail{}, err
 	}
+	system := ""
 	d, err := query(ctx, s.store, func(ctx context.Context, r Reader) (d FindingDetail, err error) {
 		if d.Finding, err = r.Finding(ctx, id); err != nil {
 			return d, err
 		}
+		m, err := r.Machine(ctx, d.Finding.Machine.ID)
+		if err != nil {
+			return d, err
+		}
+		system = m.OS
 		if d.Result, err = r.FindingResult(ctx, id); err != nil {
 			return d, err
 		}
@@ -148,6 +154,9 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 	})
 	if err == nil && s.content != nil {
 		d.Detection = s.content.ActiveDetection(d.Finding.DetectionID)
+	}
+	if err == nil {
+		d.Chain = ChainOf(d.Result, d.Detection, system)
 	}
 	return d, err
 }

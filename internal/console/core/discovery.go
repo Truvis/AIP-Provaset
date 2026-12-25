@@ -39,9 +39,9 @@ func DiscoveryTime(addresses, ports int) time.Duration {
 
 // DiscoveryPort is a port that the page offers.
 type DiscoveryPort struct {
-	Port    int
-	Name    string
-	Default bool
+	Port    int    `json:"port"`
+	Name    string `json:"name"`
+	Default bool   `json:"default"`
 }
 
 // DiscoveryPorts returns the ports that the page offers. Those with Default

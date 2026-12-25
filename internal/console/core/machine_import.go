@@ -157,7 +157,14 @@ func (s *MachineService) newImporter(ctx context.Context, p Principal, in io.Rea
 		}
 		opts.Tag = strings.Join(tags, "")
 	}
-	im := &importer{s: s, p: p, opts: opts, now: s.now(), lines: lines, ignored: ignored, machines: make([]Machine, len(lines))}
+	im := s.importLines(ctx, p, lines, opts)
+	im.ignored = ignored
+	return im, nil
+}
+
+// importLines checks each line by itself.
+func (s *MachineService) importLines(ctx context.Context, p Principal, lines []ImportLine, opts ImportOptions) *importer {
+	im := &importer{s: s, p: p, opts: opts, now: s.now(), lines: lines, machines: make([]Machine, len(lines))}
 	hosts := map[string]bool{}
 	for i := range im.lines {
 		line := &im.lines[i]
@@ -174,7 +181,7 @@ func (s *MachineService) newImporter(ctx context.Context, p Principal, in io.Rea
 		}
 	}
 	im.lookUp(ctx, hosts)
-	return im, nil
+	return im
 }
 
 // lookUp asks for every address whether the console may connect to it.
@@ -212,7 +219,7 @@ func (im *importer) check(ctx context.Context, r Reader) (ImportPreview, error) 
 	filled := ""
 	if im.opts.CredentialID != "" {
 		if filled = keys[im.opts.CredentialID]; filled == "" {
-			return ImportPreview{}, Invalidf("credential", "The key for lines without one does not exist, or no longer.")
+			return ImportPreview{}, Invalidf("credential_id", "The key for lines without one does not exist, or no longer.")
 		}
 	}
 	machines, err := r.SelectedMachines(ctx, MachineSelection{Filter: &MachineFilter{Kind: AccessSSH}})
@@ -316,19 +323,8 @@ func (s *MachineService) Import(ctx context.Context, p Principal, csv io.Reader,
 		case preview.Good == 0:
 			return Invalidf("csv", "No line can be stored. Every one has a problem.")
 		}
-		for i, line := range preview.Lines {
-			if len(line.Problems) > 0 {
-				continue
-			}
-			m := im.machines[i]
-			if err := tx.InsertMachine(ctx, m); err != nil {
-				return err
-			}
-			e := p.Entry(im.now, ActionMachineCreate, machineObject(m))
-			e.Details = map[string]string{"target": m.Target, "import_line": strconv.Itoa(line.Line)}
-			if err := tx.AddAudit(ctx, e); err != nil {
-				return err
-			}
+		if err := im.insert(ctx, tx, preview, "import_line"); err != nil {
+			return err
 		}
 		stored = preview.Good
 		e := p.Entry(im.now, ActionMachineImport, Object{})
@@ -342,4 +338,83 @@ func (s *MachineService) Import(ctx context.Context, p Principal, csv io.Reader,
 		s.Imported()
 	}
 	return stored, nil
+}
+
+// insert stores the lines without a problem.
+func (im *importer) insert(ctx context.Context, tx Tx, preview ImportPreview, number string) error {
+	for i, line := range preview.Lines {
+		if len(line.Problems) > 0 {
+			continue
+		}
+		m := im.machines[i]
+		if err := tx.InsertMachine(ctx, m); err != nil {
+			return err
+		}
+		e := im.p.Entry(im.now, ActionMachineCreate, machineObject(m))
+		e.Details = map[string]string{"target": m.Target}
+		if number != "" {
+			e.Details[number] = strconv.Itoa(line.Line)
+		}
+		if err := tx.AddAudit(ctx, e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CreateMany adds machines that are reached over SSH, all of them or none. It
+// follows the rules of an import: the host keys are fetched in the background.
+func (s *MachineService) CreateMany(ctx context.Context, p Principal, in []NewMachine) (int, error) {
+	if err := p.Require(RoleOperator); err != nil {
+		return 0, err
+	}
+	switch {
+	case len(in) == 0:
+		return 0, Invalidf("machines", "Nothing is selected.")
+	case len(in) > MaxSelection:
+		return 0, Invalidf("machines", "At most %d machines can be added in one call. Import a file for more.", MaxSelection)
+	}
+	lines := make([]ImportLine, len(in))
+	for i, m := range in {
+		if m.Kind != AccessSSH {
+			return 0, Invalidf("machines", "Only machines that are reached over SSH can be added together.")
+		}
+		lines[i] = ImportLine{Line: i + 1, Input: m}
+	}
+	im := s.importLines(ctx, p, lines, ImportOptions{})
+	err := s.Store.Update(ctx, func(tx Tx) error {
+		keys, _, err := keyNames(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for i := range im.lines {
+			// check finds a key by its name, as in a file.
+			if id := in[i].CredentialID; id != "" {
+				if im.lines[i].CredentialName = keys[id]; keys[id] == "" {
+					return Invalidf("credential_id", "The chosen key does not exist, or no longer.")
+				}
+			}
+		}
+		preview, err := im.check(ctx, tx)
+		if err != nil {
+			return err
+		}
+		var problems Problems
+		for i, line := range preview.Lines {
+			for _, f := range line.Problems {
+				problems.Addf("", "%s: %s", Visible(in[i].Address, 100), f.Message)
+			}
+		}
+		if err := problems.Err(); err != nil {
+			return err
+		}
+		return im.insert(ctx, tx, preview, "")
+	})
+	if err != nil {
+		return 0, err
+	}
+	if s.Imported != nil {
+		s.Imported()
+	}
+	return len(in), nil
 }

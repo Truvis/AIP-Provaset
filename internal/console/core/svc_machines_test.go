@@ -115,7 +115,7 @@ func TestCreateMachine(t *testing.T) {
 	for _, f := range core.AsError(err).FieldErrors() {
 		fields = append(fields, f.Field)
 	}
-	if !slices.Equal(fields, []string{"address", "port", "user", "name", "tags", "notes", "importance", "internet", "owner", "credential"}) {
+	if !slices.Equal(fields, []string{"address", "port", "user", "name", "tags", "notes", "importance", "internet", "owner", "credential_id"}) {
 		t.Errorf("problems in %v", fields)
 	}
 	for address, says := range map[string]string{
@@ -382,6 +382,10 @@ func TestInventoryRoles(t *testing.T) {
 		{"Machines.Tags", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.Tags(bg, p); return err }},
 		{"Machines.Access", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.Access(bg, p); return err }},
 		{"Machines.AccessResult", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.AccessResult(bg, p, m.ID); return err }},
+		{"Machines.Health", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.Health(bg, p); return err }},
+		{"Machines.Preview", core.RoleViewer, false, func(p core.Principal) error { _, err := v.machines.Preview(bg, p, sel); return err }},
+		{"Machines.CreateMany", core.RoleOperator, false, func(p core.Principal) error { _, err := v.machines.CreateMany(bg, p, nil); return err }},
+		{"HostKeys.Get", core.RoleViewer, false, func(p core.Principal) error { _, err := v.hostKeys.Get(bg, p, k.ID); return err }},
 		{"Machines.Mounts", core.RoleOperator, false, func(p core.Principal) error { _, err := v.machines.Mounts(bg, p); return err }},
 		{"Machines.Create", core.RoleOperator, false, func(p core.Principal) error { _, err := v.machines.Create(bg, p, core.NewMachine{}); return err }},
 		{"Machines.Update", core.RoleOperator, false, func(p core.Principal) error {
@@ -448,6 +452,111 @@ func TestInventoryRoles(t *testing.T) {
 			if got := err != nil && err.Code == core.CodeProofRequired; got != c.proof {
 				t.Errorf("%s %s: %v", c.name, who, err)
 			}
+		}
+	}
+}
+
+// TestCreateMany adds machines that a search has found: all of them or none.
+func TestCreateMany(t *testing.T) {
+	v := newInventory(t)
+	key := v.key("fleet")
+	v.add("web-01", "10.0.0.1")
+	found := func(addresses ...string) (in []core.NewMachine) {
+		for _, a := range addresses {
+			in = append(in, core.NewMachine{Kind: core.AccessSSH, Name: "found " + a, Address: a, CredentialID: key.ID, Tags: []string{"new"}, Owner: "Platform"})
+		}
+		return in
+	}
+	count := func() int {
+		list, err := v.machines.List(bg, viewer, core.MachineFilter{}, core.SortMachineName, core.Ascending, core.Page{})
+		no(t, err)
+		return len(list.Items)
+	}
+	for name, c := range map[string]struct {
+		in   []core.NewMachine
+		says string
+	}{
+		"nothing":                 {nil, "Nothing is selected"},
+		"a known address":         {found("10.0.0.2", "10.0.0.1"), "10.0.0.1: "},
+		"the same address twice":  {found("10.0.0.2", "10.0.0.2"), "10.0.0.2: "},
+		"an address out of reach": {found("10.0.0.2", "169.254.169.254"), "169.254.169.254: "},
+		"another way in":          {[]core.NewMachine{{Kind: core.AccessWeb, URL: "https://10.0.0.2/"}}, "SSH"},
+		"too many":                {found(strings.Split(strings.Repeat("10.0.0.2 ", core.MaxSelection+1), " ")[:core.MaxSelection+1]...), "At most"},
+	} {
+		_, err := v.machines.CreateMany(bg, operator, c.in)
+		wantError(t, err, core.CodeInvalid, c.says)
+		if n := count(); n != 1 {
+			t.Fatalf("%s: there are %d machines now", name, n)
+		}
+	}
+	unknown := found("10.0.0.2")
+	unknown[0].CredentialID = core.NewID()
+	_, err := v.machines.CreateMany(bg, operator, unknown)
+	wantError(t, err, core.CodeInvalid, "key")
+
+	n, err := v.machines.CreateMany(bg, operator, found("10.0.0.2", "10.0.0.3"))
+	if err != nil || n != 2 || count() != 3 {
+		t.Fatalf("%d, %v", n, err)
+	}
+	list, err := v.machines.List(bg, viewer, core.MachineFilter{Tag: "new"}, core.SortMachineName, core.Ascending, core.Page{})
+	if err != nil || len(list.Items) != 2 || list.Items[0].CredentialID != key.ID || list.Items[0].Owner != "Platform" || list.Items[0].HostKey != core.HostKeyNone {
+		t.Errorf("%+v, %v", list, err)
+	}
+	v.audited(operator, core.ActionMachineCreate)
+}
+
+// TestPreviewMachines: the numbers between a selection and its effect.
+func TestPreviewMachines(t *testing.T) {
+	v := newInventory(t)
+	a, b := v.add("a", "10.0.0.1"), v.add("b", "10.0.0.2")
+	web, err := v.machines.Create(bg, operator, core.NewMachine{Kind: core.AccessWeb, URL: "https://10.0.0.3/", Name: "c"})
+	no(t, err)
+	off := false
+	_, err = v.machines.Update(bg, operator, b.ID, core.MachineChange{Enabled: &off})
+	no(t, err)
+	v.scanned(a, "d1", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh), benchFinding("CVE-2", model.VerdictVersionUnknown, model.LevelLow))
+	for name, c := range map[string]struct {
+		sel                             core.MachineSelection
+		machines, enabled, ssh, finding int
+	}{
+		"ids":    {core.MachineSelection{IDs: []string{a.ID, web.ID}}, 2, 2, 1, 2},
+		"filter": {core.MachineSelection{Filter: &core.MachineFilter{Kind: core.AccessSSH}}, 2, 1, 2, 2},
+		"all":    {core.MachineSelection{Filter: &core.MachineFilter{}}, 3, 2, 2, 2},
+		"none":   {core.MachineSelection{Filter: &core.MachineFilter{Tag: "nothing"}}, 0, 0, 0, 0},
+	} {
+		p, err := v.machines.Preview(bg, viewer, c.sel)
+		if err != nil || p.Machines != c.machines || p.Enabled != c.enabled || p.SSH != c.ssh || p.OpenFindings.N != c.finding || len(p.Examples) != c.machines {
+			t.Errorf("%s: %+v, %v", name, p, err)
+		}
+	}
+	_, err = v.machines.Preview(bg, viewer, core.MachineSelection{})
+	wantError(t, err, core.CodeInvalid)
+	h, err := v.machines.Health(bg, viewer)
+	if err != nil || h.Enabled != 2 || h.Disabled != 1 {
+		t.Errorf("%+v, %v", h, err)
+	}
+}
+
+// TestMarkOfAMachine: a machine without a current answer never has the mark of
+// a clean one, whatever was found before.
+func TestMarkOfAMachine(t *testing.T) {
+	now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	good := core.Machine{LastGoodScanAt: now.Add(-time.Hour)}
+	failed, old := good, good
+	failed.LastError = "no connection"
+	old.LastGoodScanAt = now.AddDate(0, 0, -core.FreshDays-1)
+	exposed := map[model.Verdict]int{model.VerdictExposed: 1, core.ExposedByVersion: 4}
+	for i, c := range []struct {
+		m    core.Machine
+		open map[model.Verdict]int
+		want core.Mark
+	}{
+		{good, nil, core.MarkNone}, {good, exposed, core.MarkExposed}, {good, map[model.Verdict]int{core.ExposedByVersion: 1, model.VerdictVersionUnknown: 1}, core.MarkByVersion},
+		{good, map[model.Verdict]int{model.VerdictVersionUnknown: 2}, core.MarkOther}, {good, map[model.Verdict]int{model.VerdictExposed: 0}, core.MarkNone},
+		{core.Machine{}, nil, core.MarkNotChecked}, {failed, nil, core.MarkNotChecked}, {failed, exposed, core.MarkNotChecked}, {old, nil, core.MarkNotChecked},
+	} {
+		if got := c.m.MarkOf(c.open, now); got != c.want {
+			t.Errorf("%d: %c, want %c", i, got, c.want)
 		}
 	}
 }

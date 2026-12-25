@@ -138,6 +138,7 @@ type Auth interface {
 	LoginCode(ctx context.Context, p Principal, code string, c Client) (SignIn, error)
 	Logout(ctx context.Context, p Principal) error
 	SignOutEverywhere(ctx context.Context, p Principal) error
+	Account(ctx context.Context, p Principal) (Account, error)
 	Sessions(ctx context.Context, p Principal) ([]SessionInfo, error)
 	EndSession(ctx context.Context, p Principal, id string) error
 	Session(ctx context.Context, value string, c Client, extend bool) (Principal, error)
@@ -397,6 +398,7 @@ type FindingWriter interface {
 ```go
 type HostKeys interface {
 	List(ctx context.Context, p Principal, machineID string) ([]HostKey, error)
+	Get(ctx context.Context, p Principal, keyID string) (HostKey, error)
 	Waiting(ctx context.Context, p Principal, page Page) (List[HostKey], error)
 	Fetch(ctx context.Context, p Principal, machineID string) (HostKey, error)
 	ApproveFirst(ctx context.Context, p Principal, in FirstApproval) (int, error)
@@ -429,10 +431,13 @@ type Machines interface {
 	Create(ctx context.Context, p Principal, in NewMachine) (Machine, error)
 	Update(ctx context.Context, p Principal, id string, in MachineChange) (Machine, error)
 	Mounts(ctx context.Context, p Principal) ([]string, error)
+	Health(ctx context.Context, p Principal) (MachineHealth, error)
+	Preview(ctx context.Context, p Principal, sel MachineSelection) (MachinePreview, error)
 	Delete(ctx context.Context, p Principal, sel MachineSelection, reason string) (int, error)
 	ChangeMany(ctx context.Context, p Principal, sel MachineSelection, change MachineBulkChange) (int, error)
 	PreviewImport(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (ImportPreview, error)
 	Import(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (int, error)
+	CreateMany(ctx context.Context, p Principal, in []NewMachine) (int, error)
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)
 	AccessResult(ctx context.Context, p Principal, id string) (AccessResult, error)
 	Access(ctx context.Context, p Principal) (AccessOverview, error)
@@ -522,6 +527,7 @@ type Reports interface {
 	SavePlan(ctx context.Context, p Principal, in ReportPlan) (ReportPlan, error)
 	RunPlan(ctx context.Context, p Principal, id string) ([]Report, error)
 	DeletePlan(ctx context.Context, p Principal, id string) error
+	Destinations(ctx context.Context, p Principal) ([]DestinationRef, error)
 	Settings(ctx context.Context, p Principal) (ReportSettings, error)
 	SaveSettings(ctx context.Context, p Principal, in ReportSettings) error
 }

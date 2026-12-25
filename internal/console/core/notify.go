@@ -125,6 +125,14 @@ type Destination struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// DestinationRef names a destination without its address.
+type DestinationRef struct {
+	ID      string          `json:"id"`
+	Name    string          `json:"name"`
+	Kind    DestinationKind `json:"kind"`
+	Enabled bool            `json:"enabled"`
+}
+
 // DestinationInput is the form of a destination. Secret is nil to keep the
 // stored one.
 type DestinationInput struct {

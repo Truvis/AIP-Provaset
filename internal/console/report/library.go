@@ -262,6 +262,29 @@ func (s *Service) SavePlan(ctx context.Context, p core.Principal, in core.Report
 	return in, err
 }
 
+// Destinations names the destinations that a plan can send to.
+func (s *Service) Destinations(ctx context.Context, p core.Principal) ([]core.DestinationRef, error) {
+	if err := p.Require(core.RoleOperator); err != nil {
+		return nil, err
+	}
+	out := []core.DestinationRef{}
+	err := s.store.View(ctx, func(r core.Reader) error {
+		for page := (core.Page{Limit: core.MaxPageSize}); ; {
+			list, err := r.Destinations(ctx, page)
+			if err != nil {
+				return err
+			}
+			for _, d := range list.Items {
+				out = append(out, core.DestinationRef{ID: d.ID, Name: d.Name, Kind: d.Kind, Enabled: d.Enabled})
+			}
+			if page.Cursor = list.Next; page.Cursor == "" {
+				return nil
+			}
+		}
+	})
+	return out, err
+}
+
 // checkDestinations looks up the destinations of a plan. Files go only to mail
 // addresses in domains that an admin has allowed. The sender checks that once
 // more when it sends.

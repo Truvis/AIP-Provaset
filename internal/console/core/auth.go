@@ -72,6 +72,9 @@ type Auth interface {
 	Logout(ctx context.Context, p Principal) error
 	// SignOutEverywhere ends every session of the user, this one included.
 	SignOutEverywhere(ctx context.Context, p Principal) error
+	// Account is what a person sees about their own account. Users.Get is for
+	// admins.
+	Account(ctx context.Context, p Principal) (Account, error)
 	// Sessions lists where the user is signed in, the last active first.
 	// EndSession ends one of them by SessionInfo.ID.
 	Sessions(ctx context.Context, p Principal) ([]SessionInfo, error)
@@ -96,6 +99,14 @@ type Auth interface {
 	// DisableTOTP and NewRecoveryCodes need a fresh proof of identity.
 	DisableTOTP(ctx context.Context, p Principal) error
 	NewRecoveryCodes(ctx context.Context, p Principal) ([]string, error)
+}
+
+// Account is the own account of the person who asks.
+type Account struct {
+	User User `json:"user"`
+	// CodesRequired is true when the configuration asks for one-time codes for
+	// one of the user's roles, so they cannot be switched off.
+	CodesRequired bool `json:"codes_required"`
 }
 
 // Session is a stored session. The store never sees the cookie value.

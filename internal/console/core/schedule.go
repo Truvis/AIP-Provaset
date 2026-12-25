@@ -194,16 +194,16 @@ type Schedule struct {
 
 // ScheduleInput is the form of a schedule, new or edited.
 type ScheduleInput struct {
-	Name string
+	Name string `json:"name,omitempty"`
 	// All leaves no room for MachineIDs and Tags.
-	All        bool
-	MachineIDs []string
-	Tags       []string
-	Cadence    Cadence
+	All        bool     `json:"all,omitempty"`
+	MachineIDs []string `json:"machine_ids,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+	Cadence    Cadence  `json:"cadence,omitempty"`
 	// LatestStart is nil for no limit.
-	LatestStart *TimeOfDay
-	Strict      bool
-	Enabled     bool
+	LatestStart *TimeOfDay `json:"latest_start,omitempty"`
+	Strict      bool       `json:"strict,omitempty"`
+	Enabled     bool       `json:"enabled,omitempty"`
 }
 
 // Schedules manages scan schedules. All methods need operator.

@@ -273,7 +273,7 @@ type ReportPlan struct {
 	Name string `json:"name"`
 	// Definition is used as it is, or the one of the template TemplateID as it
 	// is at the time of the run, when that is set.
-	Definition ReportDefinition `json:"definition"`
+	Definition ReportDefinition `json:"definition,omitzero"`
 	TemplateID string           `json:"template_id,omitempty"`
 	Cadence    *Cadence         `json:"cadence,omitempty"`
 	// AfterScheduleID runs the plan when a scan of that schedule has ended,
@@ -338,6 +338,9 @@ type Reports interface {
 	RunPlan(ctx context.Context, p Principal, id string) ([]Report, error)
 	DeletePlan(ctx context.Context, p Principal, id string) error
 
+	// Destinations names what a plan can send to. Operators plan reports and
+	// only admins see addresses, so this has none. It needs operator.
+	Destinations(ctx context.Context, p Principal) ([]DestinationRef, error)
 	Settings(ctx context.Context, p Principal) (ReportSettings, error)
 	SaveSettings(ctx context.Context, p Principal, in ReportSettings) error
 }

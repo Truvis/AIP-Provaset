@@ -340,6 +340,9 @@ func TestFindingDetailAndFixes(t *testing.T) {
 	if d.Finding.Machine != m.Ref() || d.Result.Package != "openssh-server" || d.Detection.Title != "active" || d.Exception != nil {
 		t.Errorf("detail: %+v", d)
 	}
+	if len(d.Chain.Links) != 3 || d.Chain.Links[0].Kind != core.LinkVersion || d.Chain.Links[1].Kind != core.LinkCondition || d.Chain.Links[2].Outcome != core.ChainNone {
+		t.Errorf("the chain of checks: %+v", d.Chain)
+	}
 	if d, err = s.Get(bg, viewer, fs["CVE-2"].ID); err != nil || d.Detection != nil {
 		t.Errorf("a detection that left the content: %+v, %v", d.Detection, err)
 	}

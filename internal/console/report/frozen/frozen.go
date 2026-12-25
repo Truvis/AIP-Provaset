@@ -289,54 +289,26 @@ func Days(from, to time.Time) int {
 	return int(to.Sub(from) / (24 * time.Hour))
 }
 
-// Chain is how the verdict of a finding was reached.
-type Chain struct {
-	CVSS     float64  `json:"cvss_v3,omitempty"`
-	Platform string   `json:"platform,omitempty"`
-	Source   string   `json:"source,omitempty"` // the feed of the version row
-	Link     string   `json:"link,omitempty"`   // https only
-	Reviewer []string `json:"reviewed_by,omitempty"`
-	// Lowering says why the priority is or is not lower than the severity.
-	Lowering string `json:"lowering,omitempty"`
-	Links    []Link `json:"links"`
-}
-
-// Kinds of a link in a chain.
-const (
-	LinkVersion    = "version"
-	LinkCondition  = "condition"
-	LinkMitigation = "mitigation"
+// The chain of checks behind a verdict is a rule of core, and the page of a
+// finding shows the same one.
+type (
+	Chain = core.Chain
+	Link  = core.ChainLink
+	Read  = core.ChainRead
 )
 
-// Outcomes of a link.
+// Kinds and outcomes of a link.
 const (
-	OutcomeHolds   = "holds"   // it is a step towards exposure
-	OutcomeNone    = "none"    // there is no such condition or mitigation
-	OutcomeOpen    = "open"    // a mitigation that is not in place
-	OutcomeStops   = "stops"   // it prevents exposure
-	OutcomeUnknown = "unknown" // a value could not be read
+	LinkVersion    = core.LinkVersion
+	LinkCondition  = core.LinkCondition
+	LinkMitigation = core.LinkMitigation
+
+	OutcomeHolds   = core.ChainHolds
+	OutcomeNone    = core.ChainNone
+	OutcomeOpen    = core.ChainOpen
+	OutcomeStops   = core.ChainStops
+	OutcomeUnknown = core.ChainUnknown
 )
-
-// Link is one check of a chain.
-type Link struct {
-	Kind    string `json:"kind"`
-	Outcome string `json:"outcome"`
-	// Text is the description from the detection. Reads are the values from
-	// the machine, Missing the facts that could not be read.
-	Text    string        `json:"text,omitempty"`
-	Reads   []Read        `json:"reads,omitempty"`
-	Missing []string      `json:"missing,omitempty"`
-	Quotes  []model.Quote `json:"quotes,omitempty"`
-	// Worded is true when the author of the detection worded the condition
-	// and the vendor did not.
-	Worded bool `json:"worded_by_author,omitempty"`
-}
-
-// Read is a value that was read from the machine.
-type Read struct {
-	Path  string `json:"path"`
-	Value string `json:"value"`
-}
 
 // Day is one day of a trend.
 type Day struct {

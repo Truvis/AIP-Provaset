@@ -124,19 +124,19 @@ func (m Machine) NextStep() SetupStep {
 // For a web address: URL. For an offline mount: Mount, the name of a rootfs
 // entry of the configuration.
 type NewMachine struct {
-	Name         string
-	Kind         AccessKind
-	Address      string
-	Port         int    // 0 means 22
-	User         string // "" means DefaultSSHUser
-	URL          string
-	Mount        string
-	CredentialID string
-	Tags         []string
-	Notes        string
-	Importance   Importance // "" means normal
-	Internet     Reach      // "" means unknown
-	Owner        string
+	Name         string     `json:"name,omitempty"`
+	Kind         AccessKind `json:"kind,omitempty"`
+	Address      string     `json:"address,omitempty"`
+	Port         int        `json:"port,omitempty"` // 0 means 22
+	User         string     `json:"user,omitempty"` // "" means DefaultSSHUser
+	URL          string     `json:"url,omitempty"`
+	Mount        string     `json:"mount,omitempty"`
+	CredentialID string     `json:"credential_id,omitempty"`
+	Tags         []string   `json:"tags,omitempty"`
+	Notes        string     `json:"notes,omitempty"`
+	Importance   Importance `json:"importance,omitempty"` // "" means normal
+	Internet     Reach      `json:"internet,omitempty"`   // "" means unknown
+	Owner        string     `json:"owner,omitempty"`
 }
 
 // DefaultSSHUser is the account name that "Add a machine" suggests.
@@ -146,14 +146,14 @@ const DefaultSSHUser = "provaset"
 // machine does not change: another address is another machine with another
 // host key.
 type MachineChange struct {
-	Name         *string
-	CredentialID *string
-	Tags         *[]string
-	Notes        *string
-	Enabled      *bool
-	Importance   *Importance
-	Internet     *Reach
-	Owner        *string
+	Name         *string     `json:"name,omitempty"`
+	CredentialID *string     `json:"credential_id,omitempty"`
+	Tags         *[]string   `json:"tags,omitempty"`
+	Notes        *string     `json:"notes,omitempty"`
+	Enabled      *bool       `json:"enabled,omitempty"`
+	Importance   *Importance `json:"importance,omitempty"`
+	Internet     *Reach      `json:"internet,omitempty"`
+	Owner        *string     `json:"owner,omitempty"`
 }
 
 // MachineBulkChange is an edit of many machines. A nil field and an empty
@@ -218,17 +218,17 @@ const (
 // ImportLine is one line of a CSV import in the preview.
 type ImportLine struct {
 	// Line is the line number in the file, from 1.
-	Line int
+	Line int `json:"line"`
 	// Input is what the line says, with what was filled in where it says
 	// nothing.
-	Input  NewMachine
-	Target string
+	Input  NewMachine `json:"input"`
+	Target string     `json:"target"`
 	// CredentialName is the name of the key as the line has it, or of the one
 	// that was filled in.
-	CredentialName string
+	CredentialName string `json:"credential"`
 	// Problems is empty when the line can be imported. Field is the name of
 	// the column.
-	Problems []FieldError
+	Problems []FieldError `json:"problems"`
 }
 
 // ImportOptions are the choices next to the file.
@@ -248,11 +248,11 @@ type ImportOptions struct {
 
 // ImportPreview is what an import would do.
 type ImportPreview struct {
-	Lines []ImportLine
-	Good  int
-	Bad   int
+	Lines []ImportLine `json:"lines"`
+	Good  int          `json:"good"`
+	Bad   int          `json:"bad"`
 	// Ignored are the columns that Provaset does not know.
-	Ignored []string
+	Ignored []string `json:"ignored"`
 }
 
 // MaxImportMachines is the most lines of one import.
@@ -295,6 +295,11 @@ type Machines interface {
 	// Mounts lists the names of the offline mounts of the configuration, for
 	// NewMachine.Mount. Needs operator.
 	Mounts(ctx context.Context, p Principal) ([]string, error)
+	// Health counts machines by what is wrong with them. Needs viewer.
+	Health(ctx context.Context, p Principal) (MachineHealth, error)
+	// Preview says what a selection covers, before something is done to it.
+	// Needs viewer.
+	Preview(ctx context.Context, p Principal, sel MachineSelection) (MachinePreview, error)
 	// Delete hides machines and ends their findings with the reason "machine
 	// removed". The history stays until the retention time is over. The
 	// addresses are free again at once. reason goes into the audit log. The
@@ -312,6 +317,9 @@ type Machines interface {
 	// fetched in the background.
 	PreviewImport(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (ImportPreview, error)
 	Import(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (int, error)
+	// CreateMany adds machines that are reached over SSH, all of them or none,
+	// for example those that a discovery found.
+	CreateMany(ctx context.Context, p Principal, in []NewMachine) (int, error)
 	// CheckAccess connects once with the normal read-only collectors. It
 	// makes no finding. AccessResult returns the last result.
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)
@@ -325,6 +333,45 @@ type Machines interface {
 	// AcknowledgeAccess says that the lost facts of machines are meant to be
 	// unreadable. They no longer count as lost.
 	AcknowledgeAccess(ctx context.Context, p Principal, sel MachineSelection) (int, error)
+}
+
+// MachinePreview is the page between a selection of machines and its effect.
+type MachinePreview struct {
+	Machines int `json:"machines"`
+	// Enabled are switched on. SSH are reached over SSH: only they can have a
+	// key.
+	Enabled int `json:"enabled"`
+	SSH     int `json:"ssh"`
+	// OpenFindings end when the machines are deleted. Findings under an
+	// exception are not in it.
+	OpenFindings FindingTotal `json:"open_findings"`
+	// Examples are the first MaxPreviewRows machines by name.
+	Examples []Machine `json:"examples"`
+}
+
+// MarkOf is the letter of a machine in a strip of many: what is known about
+// it now. open has the number of open findings by shown verdict. A machine
+// without a current answer is "not checked", whatever was found before: its
+// last scan failed, is older than FreshDays, or there was none.
+func (m Machine) MarkOf(open map[model.Verdict]int, now time.Time) Mark {
+	if m.LastError != "" || m.LastGoodScanAt.IsZero() || now.Sub(m.LastGoodScanAt) > FreshDays*24*time.Hour {
+		return MarkNotChecked
+	}
+	other := 0
+	for v, n := range open {
+		if v != model.VerdictExposed && v != ExposedByVersion {
+			other += n
+		}
+	}
+	switch {
+	case open[model.VerdictExposed] > 0:
+		return MarkExposed
+	case open[ExposedByVersion] > 0:
+		return MarkByVersion
+	case other > 0:
+		return MarkOther
+	}
+	return MarkNone
 }
 
 // TagCount is a tag with the number of machines that have it.

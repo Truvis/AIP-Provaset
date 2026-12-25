@@ -669,6 +669,10 @@ func TestRequireTOTP(t *testing.T) {
 		t.Fatalf("the first admin: %+v", in.Principal)
 	}
 	wantCode(t, in.Principal.Require(core.RoleAdmin), core.CodeAccountIncomplete)
+	// The page of the account is where the person finishes it.
+	if a, err := w.Auth.Account(ctx, in.Principal); err != nil || !a.CodesRequired || a.User.ID != in.Principal.UserID || a.User.TOTPEnabled {
+		t.Errorf("the account: %+v, %v", a, err)
+	}
 	_, err := w.Users.List(ctx, in.Principal, core.Page{})
 	wantCode(t, err, core.CodeAccountIncomplete)
 	w.codes(in.Principal)
@@ -697,6 +701,7 @@ func TestTokensAndTheSystemHaveNoAccount(t *testing.T) {
 			"Logout":            w.Auth.Logout(ctx, p),
 			"SignOutEverywhere": w.Auth.SignOutEverywhere(ctx, p),
 			"Sessions":          func() error { _, err := w.Auth.Sessions(ctx, p); return err }(),
+			"Account":           func() error { _, err := w.Auth.Account(ctx, p); return err }(),
 			"EndSession":        w.Auth.EndSession(ctx, p, core.NewID()),
 			"Prove":             func() error { _, err := w.Auth.Prove(ctx, p, goodPassword); return err }(),
 			"ChangePassword": func() error {

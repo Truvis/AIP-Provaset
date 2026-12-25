@@ -175,7 +175,7 @@ func (c *collector) chains() error {
 		if c.content.detail != nil {
 			det = c.content.detail(f.Detection)
 		}
-		c.doc.Chains[f.ID] = chainOf(result, det, c.doc.MachineList[f.Machine].OS)
+		c.doc.Chains[f.ID] = core.ChainOf(result, det, c.doc.MachineList[f.Machine].OS)
 	}
 	return nil
 }

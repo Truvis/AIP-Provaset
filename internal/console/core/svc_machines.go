@@ -119,9 +119,9 @@ func (s *MachineService) prepare(p Principal, in NewMachine, now time.Time) (dra
 	switch {
 	case in.CredentialID == "":
 	case in.Kind != AccessSSH:
-		problems.Addf("credential", "Only a machine that is reached over SSH has a key.")
+		problems.Addf("credential_id", "Only a machine that is reached over SSH has a key.")
 	case !ValidID(in.CredentialID):
-		problems.Addf("credential", "The chosen key does not exist, or no longer.")
+		problems.Addf("credential_id", "The chosen key does not exist, or no longer.")
 	}
 	m := Machine{ID: NewID(), Name: in.Name, Kind: in.Kind, Target: target, CredentialID: in.CredentialID, Tags: in.Tags, Enabled: true, Notes: in.Notes,
 		Importance: in.Importance, Internet: in.Internet, Owner: in.Owner, HostKey: HostKeyNone, CreatedBy: p.Actor(), CreatedAt: now}
@@ -279,7 +279,7 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 	}
 	if m.Kind != AccessSSH && e.credential != nil {
 		if !bulk && *e.credential != "" {
-			return false, Invalidf("credential", "Only a machine that is reached over SSH has a key.")
+			return false, Invalidf("credential_id", "Only a machine that is reached over SSH has a key.")
 		}
 		e.credential = nil
 	}
@@ -290,7 +290,7 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 	if id := details["credential"]; id != "" {
 		c, err := tx.Credential(ctx, id)
 		if errors.Is(err, ErrNotFound) {
-			return false, Invalidf("credential", "The chosen key does not exist, or no longer.")
+			return false, Invalidf("credential_id", "The chosen key does not exist, or no longer.")
 		} else if err != nil {
 			return false, err
 		}
@@ -473,6 +473,52 @@ func (s *MachineService) Delete(ctx context.Context, p Principal, sel MachineSel
 			e.Details["reason"] = reason
 		}
 		return true, tx.AddAudit(ctx, e)
+	})
+}
+
+// Health counts the machines of the inventory.
+func (s *MachineService) Health(ctx context.Context, p Principal) (MachineHealth, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return MachineHealth{}, err
+	}
+	return query(ctx, s.Store, func(ctx context.Context, r Reader) (MachineHealth, error) { return r.MachineHealth(ctx) })
+}
+
+// Preview counts a selection of machines.
+func (s *MachineService) Preview(ctx context.Context, p Principal, sel MachineSelection) (MachinePreview, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return MachinePreview{}, err
+	}
+	if err := sel.Check(); err != nil {
+		return MachinePreview{}, err
+	}
+	return query(ctx, s.Store, func(ctx context.Context, r Reader) (MachinePreview, error) {
+		list, err := r.SelectedMachines(ctx, sel)
+		out := MachinePreview{Machines: len(list), Examples: list[:min(len(list), MaxPreviewRows)]}
+		if err != nil || len(list) == 0 {
+			out.Examples = []Machine{}
+			return out, err
+		}
+		ids := make([]string, len(list))
+		for i, m := range list {
+			ids[i] = m.ID
+			if m.Enabled {
+				out.Enabled++
+			}
+			if m.Kind == AccessSSH {
+				out.SSH++
+			}
+		}
+		// The filter names machines one by one, and a query has a limit.
+		for part := range slices.Chunk(ids, MaxSelection) {
+			n, err := r.TotalFindings(ctx, FindingFilter{Machines: part, States: []FindingState{FindingOpen}}, MaxTotal)
+			if err != nil {
+				return out, err
+			}
+			out.OpenFindings.N += n.N
+			out.OpenFindings.More = out.OpenFindings.More || n.More
+		}
+		return out, nil
 	})
 }
 

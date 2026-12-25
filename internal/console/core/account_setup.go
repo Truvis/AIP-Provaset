@@ -26,34 +26,34 @@ import (
 // checked again here, whatever the database says, so that nothing in them can
 // end a quotation or begin a command.
 type AccountSetup struct {
-	Account string
+	Account string `json:"account"`
 	// Root is true for the account root. There is nothing to create then, and
 	// what the account cannot do is a promise of the console and no longer one
 	// of the machine.
-	Root bool
+	Root bool `json:"root"`
 	// KeyLine is the line for authorized_keys, with "restrict" in front.
-	KeyLine string
-	KeyFile string
+	KeyLine string `json:"key_line"`
+	KeyFile string `json:"key_file"`
 	// Systems has the commands for a new account, by kind of system. It is
 	// empty for root.
-	Systems []SystemCommands
+	Systems []SystemCommands `json:"systems"`
 	// Existing adds the key to an account that is there already. The account
 	// itself runs it, so it needs no other right.
-	Existing []Command
+	Existing []Command `json:"existing"`
 }
 
 // SystemCommands are commands for one kind of system.
 type SystemCommands struct {
-	System   string
-	Commands []Command
+	System   string    `json:"system"`
+	Commands []Command `json:"commands"`
 	// Remove takes the account away again.
-	Remove []Command
+	Remove []Command `json:"remove"`
 }
 
 // Command is one step: a sentence about it, and the text to copy.
 type Command struct {
-	About string
-	Text  string
+	About string `json:"about"`
+	Text  string `json:"text"`
 }
 
 // keyLineForm is what a stored public key looks like: type, key and a comment

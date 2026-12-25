@@ -110,6 +110,8 @@ const (
 type HostKeys interface {
 	// List returns every key a machine has shown. Needs viewer.
 	List(ctx context.Context, p Principal, machineID string) ([]HostKey, error)
+	// Get returns one key. Needs viewer.
+	Get(ctx context.Context, p Principal, keyID string) (HostKey, error)
 	// Waiting lists keys that need a decision, over all machines. Needs
 	// viewer.
 	Waiting(ctx context.Context, p Principal, page Page) (List[HostKey], error)

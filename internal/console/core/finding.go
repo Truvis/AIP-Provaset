@@ -443,6 +443,10 @@ type FindingDetail struct {
 	// Detection is the active version of the detection, nil when it left the
 	// content. The chain of checks takes its conditions and quotes from it.
 	Detection *model.Detection `json:"-"`
+	// Chain is how the verdict was reached: version, condition, mitigation,
+	// each with what was read, what could not be read and what the vendor
+	// says. Text in it comes from the machine and from content.
+	Chain Chain `json:"chain"`
 	// Exception is the one in force, if any.
 	Exception *Exception `json:"exception,omitempty"`
 }

@@ -346,7 +346,7 @@ func TestSavedFilters(t *testing.T) {
 	b := newBench(t)
 	s := core.NewFilterService(b.store, b.now)
 	mine, err := s.Save(bg, viewer, core.SavedFilter{Name: " Web ", Page: core.FilterFindings, Query: "?tag=web&cursor=abc&limit=5&sort=due", Dashboard: true, UserID: admin.UserID})
-	if err != nil || mine.Name != "Web" || mine.Query != "sort=due&tag=web" || mine.UserID != viewer.UserID {
+	if err != nil || mine.Name != "Web" || mine.Query != "sort=due&state=open&tag=web" || mine.UserID != viewer.UserID {
 		t.Fatalf("%+v, %v", mine, err)
 	}
 	b.audited(viewer, core.ActionFilterSave)
@@ -551,7 +551,7 @@ func TestOverview(t *testing.T) {
 	for _, f := range o.Filters {
 		numbers = append(numbers, fmt.Sprint(f.Filter.Name, " ", f.Total.N))
 	}
-	if want := []string{"Broken 1", "Fixes 2", "Web 3"}; !slices.Equal(numbers, want) {
+	if want := []string{"Broken 1", "Fixes 2", "Web 2"}; !slices.Equal(numbers, want) {
 		t.Errorf("filters: %q", numbers)
 	}
 

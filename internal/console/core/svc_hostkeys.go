@@ -66,6 +66,24 @@ func (s *HostKeyService) List(ctx context.Context, p Principal, machineID string
 	})
 }
 
+// Get returns one key of a machine that is still there.
+func (s *HostKeyService) Get(ctx context.Context, p Principal, keyID string) (HostKey, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return HostKey{}, err
+	}
+	if err := checkID(keyID, "host key"); err != nil {
+		return HostKey{}, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (HostKey, error) {
+		k, err := r.HostKey(ctx, keyID)
+		if err != nil {
+			return k, err
+		}
+		_, err = live(ctx, r, k.Machine.ID)
+		return k, err
+	})
+}
+
 func (s *HostKeyService) Waiting(ctx context.Context, p Principal, page Page) (List[HostKey], error) {
 	if err := p.Require(RoleViewer); err != nil {
 		return List[HostKey]{}, err

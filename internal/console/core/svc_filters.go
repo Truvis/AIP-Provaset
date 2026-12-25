@@ -56,6 +56,11 @@ func (s *FilterService) Save(ctx context.Context, p Principal, in SavedFilter) (
 	}
 	q.Del("cursor")
 	q.Del("limit")
+	if in.Page == FilterFindings && !q.Has("state") {
+		// The page of findings shows open ones unless it is asked for others.
+		// The number on the overview must count the same rows.
+		q.Set("state", string(FindingOpen))
+	}
 	in.Query = q.Encode()
 
 	now := s.now()

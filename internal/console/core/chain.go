@@ -1,27 +1,74 @@
-package report
+package core
 
 import (
 	"fmt"
 	"strings"
 
-	"provaset/internal/console/core"
-	"provaset/internal/console/report/frozen"
 	"provaset/internal/model"
 )
 
-// chainOf puts the result of the scanner and the detection side by side: the
+// Chain is how the verdict of a finding was reached.
+type Chain struct {
+	CVSS     float64  `json:"cvss_v3,omitempty"`
+	Platform string   `json:"platform,omitempty"`
+	Source   string   `json:"source,omitempty"` // the feed of the version row
+	Link     string   `json:"link,omitempty"`   // https only
+	Reviewer []string `json:"reviewed_by,omitempty"`
+	// Lowering says why the priority is or is not lower than the severity.
+	Lowering string      `json:"lowering,omitempty"`
+	Links    []ChainLink `json:"links"`
+}
+
+// Kinds of a link in a chain.
+const (
+	LinkVersion    = "version"
+	LinkCondition  = "condition"
+	LinkMitigation = "mitigation"
+)
+
+// Outcomes of a link.
+const (
+	ChainHolds   = "holds"   // it is a step towards exposure
+	ChainNone    = "none"    // there is no such condition or mitigation
+	ChainOpen    = "open"    // a mitigation that is not in place
+	ChainStops   = "stops"   // it prevents exposure
+	ChainUnknown = "unknown" // a value could not be read
+)
+
+// ChainLink is one check of a chain.
+type ChainLink struct {
+	Kind    string `json:"kind"`
+	Outcome string `json:"outcome"`
+	// Text is the description from the detection. Reads are the values from
+	// the machine, Missing the facts that could not be read.
+	Text    string        `json:"text,omitempty"`
+	Reads   []ChainRead   `json:"reads,omitempty"`
+	Missing []string      `json:"missing,omitempty"`
+	Quotes  []model.Quote `json:"quotes,omitempty"`
+	// Worded is true when the author of the detection worded the condition
+	// and the vendor did not.
+	Worded bool `json:"worded_by_author,omitempty"`
+}
+
+// ChainRead is a value that was read from the machine.
+type ChainRead struct {
+	Path  string `json:"path"`
+	Value string `json:"value"`
+}
+
+// ChainOf puts the result of the scanner and the detection side by side: the
 // installed version against the fixed one, then the condition, then the
 // mitigation. det is nil when the detection left the content.
-func chainOf(f *model.Finding, det *model.Detection, os string) frozen.Chain {
-	c := frozen.Chain{Platform: os, Lowering: f.Lowering, CVSS: cvssOf(f.Severity)}
+func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
+	c := Chain{Platform: os, Lowering: f.Lowering, CVSS: cvss(f.Severity)}
 	if row := f.MatchedRow; row != nil {
 		c.Source = row.Source.Name
-		c.Link, _ = core.SafeLink(row.Source.URL)
+		c.Link, _ = SafeLink(row.Source.URL)
 	}
 	if c.Link == "" || strings.HasSuffix(c.Link, ".json") || strings.HasSuffix(c.Link, "/json") {
 		// The feed is for programs. A page of the vendor is for people.
 		for _, r := range f.References {
-			if link, ok := core.SafeLink(r.URL); ok && sameSite(link, c.Link) {
+			if link, ok := SafeLink(r.URL); ok && sameSite(link, c.Link) {
 				c.Link = link
 				break
 			}
@@ -35,10 +82,10 @@ func chainOf(f *model.Finding, det *model.Detection, os string) frozen.Chain {
 		}
 	}
 
-	version := frozen.Link{Kind: frozen.LinkVersion, Outcome: frozen.OutcomeHolds}
-	var rest []frozen.Read
+	version := ChainLink{Kind: LinkVersion, Outcome: ChainHolds}
+	var rest []ChainRead
 	for _, e := range f.Evidence {
-		read := frozen.Read{Path: e.Path, Value: valueText(e.Value)}
+		read := ChainRead{Path: e.Path, Value: factText(e.Value)}
 		if strings.HasPrefix(e.Path, "os.") || strings.HasPrefix(e.Path, "pkg.") || strings.HasPrefix(e.Path, "product.") {
 			version.Reads = append(version.Reads, read)
 		} else {
@@ -46,11 +93,11 @@ func chainOf(f *model.Finding, det *model.Detection, os string) frozen.Chain {
 		}
 	}
 	if f.Verdict == model.VerdictVersionUnknown || f.Verdict == model.VerdictPotential {
-		version.Outcome = frozen.OutcomeUnknown
+		version.Outcome = ChainUnknown
 		if f.Verdict == model.VerdictPotential {
 			version.Reads = append(version.Reads, rest...)
 		}
-		c.Links = []frozen.Link{version}
+		c.Links = []ChainLink{version}
 		return c
 	}
 	c.Links = append(c.Links, version)
@@ -62,7 +109,7 @@ func chainOf(f *model.Finding, det *model.Detection, os string) frozen.Chain {
 	}
 	// The scanner lists the facts of condition and mitigations together. A
 	// fact belongs to a mitigation when only its expression names it.
-	uses := func(expr, path string) bool { return expr != "" && strings.Contains(expr, exprName(path)) }
+	uses := func(expr, path string) bool { return expr != "" && strings.Contains(expr, factName(path)) }
 	ofMitigation := func(path string) bool {
 		if exposure != nil && uses(exposure.Expr, path) {
 			return false
@@ -74,8 +121,8 @@ func chainOf(f *model.Finding, det *model.Detection, os string) frozen.Chain {
 		}
 		return false
 	}
-	condition := frozen.Link{Kind: frozen.LinkCondition, Outcome: frozen.OutcomeNone}
-	mitigation := frozen.Link{Kind: frozen.LinkMitigation, Outcome: frozen.OutcomeNone}
+	condition := ChainLink{Kind: LinkCondition, Outcome: ChainNone}
+	mitigation := ChainLink{Kind: LinkMitigation, Outcome: ChainNone}
 	for _, r := range rest {
 		if ofMitigation(r.Path) {
 			mitigation.Reads = append(mitigation.Reads, r)
@@ -94,22 +141,22 @@ func chainOf(f *model.Finding, det *model.Detection, os string) frozen.Chain {
 		condition.Text, condition.Quotes, condition.Worded = exposure.Description, exposure.Evidence, exposure.Origin == model.OriginModel
 		switch {
 		case f.Basis == model.BasisPreconditionFalse:
-			condition.Outcome = frozen.OutcomeStops
+			condition.Outcome = ChainStops
 		case f.Basis == model.BasisExposureUnknown && len(condition.Missing) > 0:
-			condition.Outcome = frozen.OutcomeUnknown
+			condition.Outcome = ChainUnknown
 		default:
-			condition.Outcome = frozen.OutcomeHolds
+			condition.Outcome = ChainHolds
 		}
 	} else {
 		// The detection left the content, or changed. The verdict still says
 		// how the condition came out.
 		switch f.Basis {
 		case model.BasisPreconditionFalse:
-			condition.Outcome = frozen.OutcomeStops
+			condition.Outcome = ChainStops
 		case model.BasisExposureUnknown:
-			condition.Outcome = frozen.OutcomeUnknown
+			condition.Outcome = ChainUnknown
 		case model.BasisConditionMet:
-			condition.Outcome = frozen.OutcomeHolds
+			condition.Outcome = ChainHolds
 		}
 	}
 	if len(mitigations) > 0 {
@@ -124,35 +171,35 @@ func chainOf(f *model.Finding, det *model.Detection, os string) frozen.Chain {
 		mitigation.Text, mitigation.Quotes, mitigation.Worded = m.Description, m.Evidence, m.Origin == model.OriginModel
 		switch {
 		case f.Basis == model.BasisMitigationApplied:
-			mitigation.Outcome = frozen.OutcomeStops
+			mitigation.Outcome = ChainStops
 		case len(mitigation.Missing) > 0:
-			mitigation.Outcome = frozen.OutcomeUnknown
+			mitigation.Outcome = ChainUnknown
 		default:
-			mitigation.Outcome = frozen.OutcomeOpen
+			mitigation.Outcome = ChainOpen
 		}
 	}
 	if len(mitigations) == 0 && f.Basis == model.BasisMitigationApplied {
-		mitigation.Outcome = frozen.OutcomeStops
+		mitigation.Outcome = ChainStops
 	}
 	c.Links = append(c.Links, condition, mitigation)
 	return c
 }
 
-// exprName is how an expression names a fact: the part before the first dot
+// factName is how an expression names a fact: the part before the first dot
 // and the last part of the path are in it.
-func exprName(path string) string {
+func factName(path string) string {
 	parts := strings.Split(path, ".")
 	return parts[len(parts)-1]
 }
 
-func cvssOf(s model.Severity) float64 {
+func cvss(s model.Severity) float64 {
 	if s.CVSSv3 == nil {
 		return 0
 	}
 	return *s.CVSSv3
 }
 
-func valueText(v any) string {
+func factText(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return ""
@@ -161,7 +208,7 @@ func valueText(v any) string {
 	case []any:
 		parts := make([]string, len(x))
 		for i, p := range x {
-			parts[i] = valueText(p)
+			parts[i] = factText(p)
 		}
 		return strings.Join(parts, ", ")
 	}
