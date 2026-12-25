@@ -33,7 +33,41 @@
   "cisa_kev": 1867,
   "cisa_kev_covered": 277,
   "cisa_kev_not_covered": 1590,
-  "cisa_kev_not_covered_with_usable_version_statement": 1052
+  "cisa_kev_not_covered_with_usable_version_statement": 1052,
+  "nvd_sample": {
+   "all": {
+    "read": 40,
+    "with_cpe": 38,
+    "with_range": 11,
+    "with_range_or_version": 32
+   },
+   "since2024": {
+    "read": 30,
+    "with_cpe": 18,
+    "with_range": 8,
+    "with_range_or_version": 16
+   },
+   "kev": {
+    "read": 15,
+    "with_cpe": 15,
+    "with_range": 11,
+    "with_range_or_version": 13
+   }
+  },
+  "samples": {
+   "covered_500": {
+    "range": 406,
+    "text_range": 44,
+    "single_versions": 28,
+    "no_version": 22
+   },
+   "not_covered_500": {
+    "range": 296,
+    "text_range": 65,
+    "single_versions": 93,
+    "no_version": 46
+   }
+  }
  },
  "entries": [
   {
@@ -49,11 +83,28 @@
    "terms_address": "https://cert.cyber.gouv.fr/mentions-legales/",
    "terms_sentence": "les contenus de ce site sont proposés sous licence etalab-2.0",
    "duty": "Name source and date (Etalab 2.0)",
-   "adds": "Vendor and product under fixed names, the fixed version per line in one kind of sentence (\"Tomcat versions 9.0.x antérieures à 9.0.125\") that code can read, a flag for industrial systems. The notices cover closed products too: Microsoft, Cisco, Fortinet, VMware",
+   "adds": "Vendor and product under fixed names, and the affected versions in words. 173 of 323 statements have one form that code can read (\"Tomcat versions 9.0.x antérieures à 9.0.125\"). A flag for industrial systems. Closed products too: Microsoft, Fortinet, Palo Alto, Citrix, Cisco in the 40 newest",
    "fetch": "Index once a day, then only notices with a new last_revision_date",
-   "trap": "French text. Versions are sentences, not ranges",
+   "trap": "French. Several product lines per notice, one CVE list for all: which line belongs to which CVE is not said",
    "opened": "yes",
-   "measured": null
+   "measured": {
+    "certfr": {
+     "cves": 3521,
+     "covered": 3312,
+     "not_covered": 209,
+     "no_range": 67,
+     "no_version": 31,
+     "of_2026": 3397,
+     "not_in_cve_list": 3,
+     "sample_covered": 35,
+     "sample_not_covered": 1,
+     "kev": 13,
+     "kev_not_covered": 12,
+     "documents_read": 40
+    }
+   },
+   "terms_remark": "",
+   "no": 1
   },
   {
    "id": "ncscnl",
@@ -68,9 +119,9 @@
    "terms_address": "https://www.ncsc.nl/copyright",
    "terms_sentence": "Creative Commons zero-verklaring (CC0) van toepassing",
    "duty": "none (CC0)",
-   "adds": "Own estimate of chance and damage per advisory, product lists, one document per vendor release",
+   "adds": "Own estimate of chance (\"Kans\") and damage (\"Schade\") per advisory, product lists, one document per vendor release",
    "fetch": "changes.csv, then new files",
-   "trap": "The legal note inside each file only limits liability. CC0 stands on the web page: keep a copy of it",
+   "trap": "Dutch text. The legal note inside each file only limits liability. CC0 stands on the web page: keep a copy of it",
    "opened": "yes",
    "measured": {
     "csaf-ncsc-nl": {
@@ -87,7 +138,9 @@
      "kev_not_covered": 10,
      "documents_read": 41
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 2
   },
   {
    "id": "bsiwid",
@@ -100,7 +153,7 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://wid.cert-bund.de/.well-known/csaf/white/2026/wid-sec-w-2026-5540.json",
-   "terms_sentence": "Nutzerinnen und Nutzer sind jedoch dafür verantwortlich, die Verwendung und/oder die Umsetzung ... zu prüfen (liability only, no grant)",
+   "terms_sentence": "Nutzerinnen und Nutzer sind jedoch dafür verantwortlich, die Verwendung und/oder die Umsetzung ... zu prüfen",
    "duty": "",
    "adds": "CPE names in 37 of 40 files, and notices before a CVE number exists (4 flaws without one in the sample)",
    "fetch": "The feed is 53 MB for each read: use the yearly directories",
@@ -121,7 +174,9 @@
      "kev_not_covered": 0,
      "documents_read": 41
     }
-   }
+   },
+   "terms_remark": "liability only, no grant",
+   "no": 3
   },
   {
    "id": "bsilister",
@@ -134,13 +189,15 @@
    "update": "as needed",
    "colour": "facts only",
    "terms_address": "https://wid.cert-bund.de/.well-known/csaf-aggregator/aggregator.json",
-   "terms_sentence": "BSI does not provide any warranties of any kind regarding this content (no grant)",
+   "terms_sentence": "BSI does not provide any warranties of any kind regarding this content",
    "duty": "",
    "adds": "Finds new makers with CSAF. Holds addresses only",
    "fetch": "Once a week",
    "trap": "Leaves out Cisco, Microsoft, SUSE, Palo Alto, Medtronic and all 31 providers hosted by CERT@VDE",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "no grant",
+   "no": 4
   },
   {
    "id": "certeu",
@@ -173,7 +230,9 @@
      "kev": 4,
      "kev_not_covered": 4
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 5
   },
   {
    "id": "euvd",
@@ -186,7 +245,7 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://www.enisa.europa.eu/about-enisa/legal-notice",
-   "terms_sentence": "Reproduction of ENISA material published on this website is authorized, provided the source is acknowledged (for enisa.europa.eu, no word at the data)",
+   "terms_sentence": "Reproduction of ENISA material published on this website is authorized, provided the source is acknowledged, unless it is stated otherwise",
    "duty": "",
    "adds": "EUVD numbers for reports to EU customers. No CVE that the CVE List does not have (0 of 434,406)",
    "fetch": "One dump a day",
@@ -206,7 +265,9 @@
      "kev": 1867,
      "kev_not_covered": 1590
     }
-   }
+   },
+   "terms_remark": "its definition of material includes \"data\", but the notice is that of enisa.europa.eu and nothing stands at the dump",
+   "no": 6
   },
   {
    "id": "eukev",
@@ -219,7 +280,7 @@
    "update": "several a week, last 2026-12-22",
    "colour": "ask first",
    "terms_address": "https://raw.githubusercontent.com/enisaeu/CNW/main/README.md",
-   "terms_sentence": "no licence in the repository",
+   "terms_sentence": "",
    "duty": "",
    "adds": "32 attacked CVEs that CISA does not list. Kind of use (15 ransomware, 9 state actors), who reported it",
    "fetch": "git, or one file a day",
@@ -239,7 +300,9 @@
      "kev": 132,
      "kev_not_covered": 115
     }
-   }
+   },
+   "terms_remark": "no licence in the repository",
+   "no": 7
   },
   {
    "id": "cnwadv",
@@ -252,7 +315,7 @@
    "update": "as needed",
    "colour": "ask first",
    "terms_address": "https://raw.githubusercontent.com/enisaeu/CNW/main/README.md",
-   "terms_sentence": "no licence in the repository",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Joint advice with links to national centres, 32 CVEs that are not on the CISA list",
    "fetch": "git",
@@ -272,7 +335,9 @@
      "kev": 55,
      "kev_not_covered": 48
     }
-   }
+   },
+   "terms_remark": "no licence in the repository",
+   "no": 8
   },
   {
    "id": "ncscuk",
@@ -305,7 +370,9 @@
      "kev": 3,
      "kev_not_covered": 1
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 9
   },
   {
    "id": "ncscfi",
@@ -318,7 +385,7 @@
    "update": "daily",
    "colour": "facts only",
    "terms_address": "https://www.kyberturvallisuuskeskus.fi/",
-   "terms_sentence": "no terms found on the pages opened",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Choice of the day by a national centre. No data of its own",
    "fetch": "RSS once a day",
@@ -338,7 +405,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no terms found on the pages opened",
+   "no": 10
   },
   {
    "id": "ncscnz",
@@ -371,7 +440,9 @@
      "kev": 30,
      "kev_not_covered": 19
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 11
   },
   {
    "id": "ncscie",
@@ -404,7 +475,9 @@
      "kev": 110,
      "kev_not_covered": 94
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 12
   },
   {
    "id": "canada",
@@ -417,7 +490,7 @@
    "update": "several a day",
    "colour": "facts only",
    "terms_address": "https://www.canada.ca/en/transparency/terms.html",
-   "terms_sentence": "you may not reproduce materials on this site ... for the purposes of commercial redistribution without prior written permission",
+   "terms_sentence": "you may not reproduce materials on this site, in whole or in part, for the purposes of commercial redistribution without prior written permission",
    "duty": "Link only",
    "adds": "Fast and wide: number of a notice per vendor release, with the vendor link",
    "fetch": "Feed once a day",
@@ -437,7 +510,9 @@
      "kev": 24,
      "kev_not_covered": 24
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 13
   },
   {
    "id": "hkcert",
@@ -450,9 +525,9 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://www.hkcert.org/copyright",
-   "terms_sentence": "The work in this website that is created by HKCERT is under the Creative Commons 3.0 license (kind of licence not named)",
+   "terms_sentence": "The work in this website that is created by HKCERT is under the Creative Commons 3.0 license",
    "duty": "",
-   "adds": "Rates attacks and code in public per notice",
+   "adds": "Notices per product, nothing of its own seen in the feed",
    "fetch": "RSS once a day",
    "trap": "\"Creative Commons 3.0\" without the kind: may exclude commercial use",
    "opened": "yes",
@@ -470,7 +545,9 @@
      "kev": 3,
      "kev_not_covered": 3
     }
-   }
+   },
+   "terms_remark": "kind of licence not named",
+   "no": 14
   },
   {
    "id": "govcerthk",
@@ -483,13 +560,15 @@
    "update": "weekly",
    "colour": "facts only",
    "terms_address": "https://www.govcert.gov.hk/en/",
-   "terms_sentence": "feed says \"Copyright, www.govcert.gov.hk\", no terms found",
+   "terms_sentence": "",
    "duty": "",
    "adds": "No CVE numbers in the feed",
    "fetch": "RSS",
    "trap": "Little value",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "feed says \"Copyright, www.govcert.gov.hk\", no terms found",
+   "no": 15
   },
   {
    "id": "singcert",
@@ -522,7 +601,9 @@
      "kev": 34,
      "kev_not_covered": 27
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 16
   },
   {
    "id": "jvn",
@@ -535,7 +616,7 @@
    "update": "feeds daily, years weekly",
    "colour": "ask first",
    "terms_address": "https://jvndb.jvn.jp/apis/termsofuse.html",
-   "terms_sentence": "MyJVN API 利用上の規約: 本サービスは無償でご利用いただけます (free of charge; the terms name bans on harm, and say nothing on passing the data on)",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Japanese makers: product list with names and CPE names (12.6 MB), notices of JVN with numbers of their own",
    "fetch": "checksum.txt first, then only changed files",
@@ -555,7 +636,9 @@
      "kev": 2,
      "kev_not_covered": 2
     }
-   }
+   },
+   "terms_remark": "MyJVN API 利用上の規約: 本サービスは無償でご利用いただけます (free of charge; the terms name bans on harm, and say nothing on passing the data on)",
+   "no": 17
   },
   {
    "id": "jpcert",
@@ -568,13 +651,15 @@
    "update": "a few a month",
    "colour": "ask first",
    "terms_address": "https://www.jpcert.or.jp/guide.html",
-   "terms_sentence": "転載、再配布に当たっては ... までメールにてご連絡ください (quoting is free with the source, reprints need a mail)",
+   "terms_sentence": "転載、再配布に当たっては ... までメールにてご連絡ください",
    "duty": "Quote with name, title and address",
-   "adds": "Says when attacks were seen in Japan",
+   "adds": "Alerts on flaws that matter in Japan, such as Movable Type",
    "fetch": "RDF once a day",
    "trap": "Quoting is allowed, passing on needs a mail to them",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "quoting is free with the source, reprints need a mail",
+   "no": 18
   },
   {
    "id": "certcc",
@@ -608,7 +693,9 @@
      "kev_not_covered": 0,
      "documents_read": 30
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 19
   },
   {
    "id": "certpl",
@@ -621,7 +708,7 @@
    "update": "several a week",
    "colour": "facts only",
    "terms_address": "https://cert.pl/en/about-us/",
-   "terms_sentence": "no terms found on the pages opened",
+   "terms_sentence": "",
    "duty": "",
    "adds": "They give out CVE numbers themselves, so the CVE List has the same facts, in green",
    "fetch": "CVE List instead",
@@ -641,7 +728,9 @@
      "kev": 2,
      "kev_not_covered": 2
     }
-   }
+   },
+   "terms_remark": "no terms found on the pages opened",
+   "no": 20
   },
   {
    "id": "twcert",
@@ -654,13 +743,15 @@
    "update": "weekly",
    "colour": "facts only",
    "terms_address": "https://www.twcert.org.tw/tw/mp-1.html",
-   "terms_sentence": "Copyright © TWCERT/CC (no grant)",
+   "terms_sentence": "Copyright © TWCERT/CC",
    "duty": "",
    "adds": "Taiwanese makers. The same facts are in the CVE List (assigner \"twcert\")",
    "fetch": "CVE List instead",
    "trap": "No CVE number in the feed text",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "no grant",
+   "no": 21
   },
   {
    "id": "acnit",
@@ -693,7 +784,9 @@
      "kev": 7,
      "kev_not_covered": 7
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 22
   },
   {
    "id": "certhr",
@@ -726,7 +819,9 @@
      "kev": 3,
      "kev_not_covered": 3
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 23
   },
   {
    "id": "certse",
@@ -739,7 +834,7 @@
    "update": "a few a week",
    "colour": "facts only",
    "terms_address": "https://www.cert.se/om-cert-se/",
-   "terms_sentence": "no terms found on the page opened",
+   "terms_sentence": "",
    "duty": "",
    "adds": "All 3 CVEs in the feed are on the CISA list",
    "fetch": "RSS",
@@ -759,7 +854,9 @@
      "kev": 3,
      "kev_not_covered": 3
     }
-   }
+   },
+   "terms_remark": "no terms found on the page opened",
+   "no": 24
   },
   {
    "id": "cisaot",
@@ -792,7 +889,9 @@
      "kev": 129,
      "kev_not_covered": 79
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 26
   },
   {
    "id": "cisait",
@@ -825,7 +924,9 @@
      "kev": 10,
      "kev_not_covered": 8
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 27
   },
   {
    "id": "certvde",
@@ -859,7 +960,9 @@
      "documents_read": 215
     }
    },
-   "opened": "yes"
+   "opened": "yes",
+   "terms_remark": "",
+   "no": 28
   },
   {
    "id": "siemens",
@@ -893,7 +996,9 @@
      "kev_not_covered": 0,
      "documents_read": 30
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 29
   },
   {
    "id": "schneider",
@@ -927,7 +1032,9 @@
      "kev_not_covered": 0,
      "documents_read": 30
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 30
   },
   {
    "id": "abb",
@@ -940,7 +1047,7 @@
    "update": "a few a month",
    "colour": "ask first",
    "terms_address": "https://psirt.abb.com/csaf/abb-csaf-feed-tlp-white.json",
-   "terms_sentence": "© Copyright 2026 ABB. All rights reserved. (in the files)",
+   "terms_sentence": "© Copyright 2026 ABB. All rights reserved.",
    "duty": "",
    "adds": "Ranges and workarounds, also in the CVE List",
    "fetch": "feed once a day",
@@ -961,7 +1068,9 @@
      "kev_not_covered": 0,
      "documents_read": 30
     }
-   }
+   },
+   "terms_remark": "in the files",
+   "no": 31
   },
   {
    "id": "sick",
@@ -995,7 +1104,9 @@
      "kev_not_covered": 0,
      "documents_read": 29
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 32
   },
   {
    "id": "kunbus",
@@ -1008,9 +1119,9 @@
    "update": "rare",
    "colour": "facts only",
    "terms_address": "https://psirt.kunbus.com/.well-known/csaf/white/csaf-feed-tlp-white.json",
-   "terms_sentence": "\"as is\" notice, no grant",
+   "terms_sentence": "",
    "duty": "",
-   "adds": "Industrial computers on Raspberry Pi. 9 of 19 CVEs were not in the CVE List on the day",
+   "adds": "Industrial computers (Revolution Pi), ranges in 10 of 11 files",
    "fetch": "feed once a week",
    "trap": "Small",
    "opened": "yes",
@@ -1029,7 +1140,9 @@
      "kev_not_covered": 0,
      "documents_read": 11
     }
-   }
+   },
+   "terms_remark": "\"as is\" notice, no grant",
+   "no": 33
   },
   {
    "id": "innomic",
@@ -1063,7 +1176,9 @@
      "kev_not_covered": 0,
      "documents_read": 1
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 34
   },
   {
    "id": "medtronic",
@@ -1076,7 +1191,7 @@
    "update": "monthly",
    "colour": "facts only",
    "terms_address": "https://www.medtronic.com/.well-known/csaf/provider-metadata.json",
-   "terms_sentence": "no licence and no legal note in the files",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Medical devices with model numbers (17 of 30 files)",
    "fetch": "index.txt",
@@ -1097,7 +1212,9 @@
      "kev_not_covered": 1,
      "documents_read": 20
     }
-   }
+   },
+   "terms_remark": "no licence and no legal note in the files",
+   "no": 35
   },
   {
    "id": "bosch",
@@ -1110,7 +1227,7 @@
    "update": "monthly",
    "colour": "facts only",
    "terms_address": "https://psirt.bosch.com/",
-   "terms_sentence": "no terms found on the page opened",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Cameras, building and plant technology. 35 of 322 CVEs are not in the CVE List",
    "fetch": "one page a day",
@@ -1130,7 +1247,9 @@
      "kev": 7,
      "kev_not_covered": 2
     }
-   }
+   },
+   "terms_remark": "no terms found on the page opened",
+   "no": 36
   },
   {
    "id": "moxa",
@@ -1163,7 +1282,9 @@
      "kev": 1,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 37
   },
   {
    "id": "alma",
@@ -1196,7 +1317,9 @@
      "kev": 83,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 38
   },
   {
    "id": "rocky",
@@ -1208,12 +1331,12 @@
    "size": "5,449 and 28 records, 7 MB",
    "update": "daily",
    "colour": "green",
-   "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "Rocky Linux ( BSD )",
-   "duty": "BSD: keep the notice",
+   "terms_address": "https://osv-vulnerabilities.storage.googleapis.com/Rocky%20Linux/RLSA-2026:121964.json",
+   "terms_sentence": "\"license\": \"CC-BY-4.0\"",
+   "duty": "CC BY 4.0: name RESF and Red Hat",
    "adds": "A new platform",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
-   "trap": "The word BSD stands in the list of OSV, the file with the text was not found",
+   "trap": "The list of OSV says BSD, the records say CC BY 4.0: follow the record",
    "opened": "yes",
    "measured": {
     "osv-RLSA": {
@@ -1229,7 +1352,9 @@
      "kev": 83,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "inside the record, with credits to RESF and Red Hat",
+   "no": 39
   },
   {
    "id": "suse",
@@ -1241,12 +1366,12 @@
    "size": "25,646 and 12,812 records, 54 and 25 MB",
    "update": "daily",
    "colour": "green",
-   "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "SUSE / openSUSE ( CC-BY 4.0 )",
+   "terms_address": "https://www.suse.com/support/security/csaf/",
+   "terms_sentence": "The data is available under the Creative Commons license, with attribution, CC-BY-4.0",
    "duty": "CC BY 4.0: name the source, link the licence, say what was changed",
    "adds": "openSUSE names more CVEs than any other distribution list: 46,200",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
-   "trap": "OSV has fixes only. Open flaws stand in VEX and in OVAL \"-affected\"",
+   "trap": "OSV has fixes only. Open flaws stand in VEX and in OVAL \"-affected\" on ftp.suse.com, and robots.txt there forbids everything to programs: ask SUSE before a job reads it. The copy in the OSV bucket is open",
    "opened": "yes",
    "measured": {
     "osv-openSUSE": {
@@ -1262,7 +1387,9 @@
      "kev": 210,
      "kev_not_covered": 27
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 40
   },
   {
    "id": "azl",
@@ -1295,7 +1422,9 @@
      "kev": 44,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 41
   },
   {
    "id": "oesa",
@@ -1307,12 +1436,12 @@
    "size": "10,583 records, 23 MB; 16,425 CSAF files per CVE",
    "update": "weekly",
    "colour": "green",
-   "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "openEuler ( CC-BY 4.0 )",
+   "terms_address": "https://repo.openeuler.org/security/data/osv/License.txt",
+   "terms_sentence": "The content in this directory is licensed under the Creative Commons Attribution 4.0 International License",
    "duty": "CC BY 4.0: name the source, link the licence, say what was changed",
    "adds": "A new platform, used in Asia",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
-   "trap": "The site adds rules of its own (openeuler.org/en/other/legal): copies for commercial development are allowed, notices stay",
+   "trap": "Some notes come from NVD, says the licence file",
    "opened": "yes",
    "measured": {
     "osv-OESA": {
@@ -1328,7 +1457,9 @@
      "kev": 52,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 42
   },
   {
    "id": "mageia",
@@ -1341,7 +1472,7 @@
    "update": "weekly",
    "colour": "ask first",
    "terms_address": "https://advisories.mageia.org/",
-   "terms_sentence": "no licence there, on the legal page or in the list of OSV",
+   "terms_sentence": "",
    "duty": "",
    "adds": "A new platform. 3,361 CVEs that Provaset does not cover, mostly old",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
@@ -1361,7 +1492,9 @@
      "kev": 182,
      "kev_not_covered": 38
     }
-   }
+   },
+   "terms_remark": "no licence there, on the legal page or in the list of OSV",
+   "no": 43
   },
   {
    "id": "gentoo",
@@ -1380,7 +1513,9 @@
    "fetch": "RSS, git once a day",
    "trap": "Share alike: keep apart, as with Ubuntu",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 44
   },
   {
    "id": "arch",
@@ -1393,13 +1528,15 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://wiki.archlinux.org/title/ArchWiki:Copyrights",
-   "terms_sentence": "licence of the wiki only (GFDL 1.3), none at the tracker",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Status per package group",
    "fetch": "one file a day",
    "trap": "No licence for the data",
    "opened": "server error",
-   "measured": null
+   "measured": null,
+   "terms_remark": "licence of the wiki only (GFDL 1.3), none at the tracker",
+   "no": 45
   },
   {
    "id": "vuxml",
@@ -1416,7 +1553,7 @@
    "duty": "Keep the notice as the first lines",
    "adds": "Ranges for ports, that is upstream versions, useful on any system. 1,123 entries have no CVE at all",
    "fetch": "one file a day with If-Modified-Since",
-   "trap": "165 CVE numbers do not exist in the CVE List: typing errors or withdrawn. Port epochs and revisions are part of the version",
+   "trap": "162 CVE numbers do not exist in the CVE List: typing errors or withdrawn. Port epochs and revisions are part of the version",
    "opened": "yes",
    "measured": {
     "vuxml": {
@@ -1432,7 +1569,9 @@
      "kev": 183,
      "kev_not_covered": 53
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 46
   },
   {
    "id": "netbsd",
@@ -1445,7 +1584,7 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://ftp.netbsd.org/pub/NetBSD/packages/vulns/pkg-vulnerabilities",
-   "terms_sentence": "signed file without a licence line",
+   "terms_sentence": "",
    "duty": "",
    "adds": "One simple line: package below version, kind of flaw, link",
    "fetch": "one file a day",
@@ -1465,7 +1604,9 @@
      "kev": 120,
      "kev_not_covered": 17
     }
-   }
+   },
+   "terms_remark": "signed file without a licence line",
+   "no": 47
   },
   {
    "id": "debian",
@@ -1498,7 +1639,9 @@
      "kev": 209,
      "kev_not_covered": 18
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 48
   },
   {
    "id": "elts",
@@ -1511,7 +1654,7 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://deb.freexian.com/extended-lts/tracker/data/json",
-   "terms_sentence": "no licence in the file",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Debian releases after their end of support: what is still open there",
    "fetch": "once a week, it is large",
@@ -1531,7 +1674,9 @@
      "kev": 275,
      "kev_not_covered": 21
     }
-   }
+   },
+   "terms_remark": "no licence in the file",
+   "no": 49
   },
   {
    "id": "amazon",
@@ -1564,7 +1709,9 @@
      "kev": 35,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 50
   },
   {
    "id": "oraclelinux",
@@ -1577,13 +1724,15 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://linux.oracle.com/security/oval/",
-   "terms_sentence": "\"Copyright 2026 Oracle, Inc.\" in each definition (platforms research), no grant found",
+   "terms_sentence": "",
    "duty": "",
    "adds": "A new platform, also the UEK kernels",
    "fetch": "one file per release a day",
    "trap": "Fixes only. oracle.com refuses programs (403)",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "\"Copyright 2026 Oracle, Inc.\" in each definition (platforms research), no grant found",
+   "no": 51
   },
   {
    "id": "flatcar",
@@ -1596,7 +1745,7 @@
    "update": "every two weeks",
    "colour": "ask first",
    "terms_address": "https://www.flatcar.org/",
-   "terms_sentence": "no licence for the data found on the page",
+   "terms_sentence": "",
    "duty": "",
    "adds": "A new platform: which image fixes which CVE, versions of kernel, systemd, docker per image",
    "fetch": "one file a day",
@@ -1616,7 +1765,9 @@
      "kev": 23,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no licence for the data found on the page",
+   "no": 52
   },
   {
    "id": "bottlerocket",
@@ -1628,14 +1779,16 @@
    "size": "246 KB",
    "update": "weekly",
    "colour": "ask first",
-   "terms_address": "https://advisories.bottlerocket.aws/",
-   "terms_sentence": "no licence at the file",
+   "terms_address": "https://advisories.bottlerocket.aws/updateinfo.xml.gz",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Container host of AWS, same format as RPM systems",
    "fetch": "one file a day",
    "trap": "Small use",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "no licence at the file, the start page answers 403",
+   "no": 53
   },
   {
    "id": "android",
@@ -1681,7 +1834,9 @@
      "kev": 13,
      "kev_not_covered": 6
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 54
   },
   {
    "id": "samsung",
@@ -1714,7 +1869,9 @@
      "kev": 4,
      "kev_not_covered": 3
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 55
   },
   {
    "id": "sofa",
@@ -1727,7 +1884,7 @@
    "update": "within hours of a release",
    "colour": "ask first",
    "terms_address": "https://raw.githubusercontent.com/macadmins/sofa/main/LICENSE",
-   "terms_sentence": "Apache License Version 2.0 (code; the data comes from Apple pages, whose terms bar commercial use)",
+   "terms_sentence": "Apache License Version 2.0",
    "duty": "",
    "adds": "Newest build per macOS, CVEs per release, which of them were attacked, which Mac runs which macOS",
    "fetch": "one file every 6 hours, own agent name as they ask",
@@ -1747,7 +1904,9 @@
      "kev": 56,
      "kev_not_covered": 27
     }
-   }
+   },
+   "terms_remark": "code; the data comes from Apple pages, whose terms bar commercial use",
+   "no": 56
   },
   {
    "id": "homebrew",
@@ -1780,7 +1939,9 @@
      "kev": 10,
      "kev_not_covered": 6
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 57
   },
   {
    "id": "cisco",
@@ -1793,7 +1954,7 @@
    "update": "weekly",
    "colour": "ask first",
    "terms_address": "https://www.cisco.com/.well-known/csaf/changes.csv",
-   "terms_sentence": "A standalone copy or paraphrase of the text of this document that omits the distribution URL is an uncontrolled copy ... intended for end users of Cisco products (no grant)",
+   "terms_sentence": "A standalone copy or paraphrase of the text of this document that omits the distribution URL is an uncontrolled copy ... intended for end users of Cisco products",
    "duty": "",
    "adds": "Workarounds, and in some files the command that shows whether the feature is on (appendix A)",
    "fetch": "changes.csv once a day",
@@ -1814,7 +1975,9 @@
      "kev_not_covered": 1,
      "documents_read": 27
     }
-   }
+   },
+   "terms_remark": "no grant",
+   "no": 58
   },
   {
    "id": "panw",
@@ -1827,7 +1990,7 @@
    "update": "monthly",
    "colour": "no",
    "terms_address": "https://security.paloaltonetworks.com/.well-known/csaf/",
-   "terms_sentence": "Copyright © 2024 Palo Alto Networks. All rights reserved. (site terms: no \"commercial purpose\", PLATFORMS 4.1)",
+   "terms_sentence": "Copyright © 2024 Palo Alto Networks. All rights reserved.",
    "duty": "",
    "adds": "The same ranges as its CVE records",
    "fetch": "CVE List instead",
@@ -1848,7 +2011,9 @@
      "kev_not_covered": 0,
      "documents_read": 25
     }
-   }
+   },
+   "terms_remark": "site terms: no \"commercial purpose\", PLATFORMS 4.1",
+   "no": 59
   },
   {
    "id": "aruba",
@@ -1882,7 +2047,9 @@
      "kev_not_covered": 0,
      "documents_read": 25
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 60
   },
   {
    "id": "huawei",
@@ -1895,13 +2062,15 @@
    "update": "as needed",
    "colour": "ask first",
    "terms_address": "https://securitybulletin.huawei.com/robots.txt",
-   "terms_sentence": "robots.txt forbids the directories that the metadata names",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Not measured",
    "fetch": "ask",
    "trap": "A maker that offers CSAF and shuts out programs. Ask which is meant",
    "opened": "metadata only, documents refused by robots.txt",
-   "measured": null
+   "measured": null,
+   "terms_remark": "robots.txt forbids the directories that the metadata names",
+   "no": 61
   },
   {
    "id": "sonicwall",
@@ -1934,7 +2103,9 @@
      "kev": 31,
      "kev_not_covered": 26
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 62
   },
   {
    "id": "sophos",
@@ -1947,7 +2118,7 @@
    "update": "a few a month",
    "colour": "facts only",
    "terms_address": "https://www.sophos.com/en-us/security-advisories",
-   "terms_sentence": "address of the terms gave 404",
+   "terms_sentence": "",
    "duty": "",
    "adds": "21 of its 126 CVEs are on the CISA list",
    "fetch": "RSS once a day",
@@ -1967,7 +2138,9 @@
      "kev": 21,
      "kev_not_covered": 13
     }
-   }
+   },
+   "terms_remark": "address of the terms gave 404",
+   "no": 63
   },
   {
    "id": "zyxel",
@@ -1980,7 +2153,7 @@
    "update": "monthly",
    "colour": "facts only",
    "terms_address": "https://www.zyxel.com/global/en/support/security-advisories",
-   "terms_sentence": "no terms found",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Table of models and fixed firmware",
    "fetch": "one page a day",
@@ -2000,7 +2173,9 @@
      "kev": 2,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no terms found",
+   "no": 64
   },
   {
    "id": "mikrotik",
@@ -2013,7 +2188,7 @@
    "update": "rare",
    "colour": "facts only",
    "terms_address": "https://mikrotik.com/supportsec",
-   "terms_sentence": "address of the terms gave 404",
+   "terms_sentence": "",
    "duty": "",
    "adds": "2 CVEs that are not in the CVE List",
    "fetch": "one page a week",
@@ -2033,7 +2208,9 @@
      "kev": 3,
      "kev_not_covered": 3
     }
-   }
+   },
+   "terms_remark": "address of the terms gave 404",
+   "no": 65
   },
   {
    "id": "ruckus",
@@ -2046,7 +2223,7 @@
    "update": "rare",
    "colour": "facts only",
    "terms_address": "https://support.ruckuswireless.com/security_bulletins",
-   "terms_sentence": "no terms on the page",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Some flaws with numbers that the CVE List does not have as published",
    "fetch": "one page a week",
@@ -2066,7 +2243,9 @@
      "kev": 3,
      "kev_not_covered": 1
     }
-   }
+   },
+   "terms_remark": "no terms on the page",
+   "no": 66
   },
   {
    "id": "dlink",
@@ -2079,7 +2258,7 @@
    "update": "weekly",
    "colour": "facts only",
    "terms_address": "https://supportannouncement.us.dlink.com/",
-   "terms_sentence": "no terms on the page",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Says \"end of life, no fix will come\" per model: the answer that no CVE record gives",
    "fetch": "one page a day",
@@ -2099,7 +2278,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no terms on the page",
+   "no": 67
   },
   {
    "id": "synology",
@@ -2112,7 +2293,7 @@
    "update": "a few a month",
    "colour": "ask first",
    "terms_address": "https://www.synology.com/en-global/company/legal/terms_conditions",
-   "terms_sentence": "Copyright and Limited License (no right to pass on named)",
+   "terms_sentence": "Copyright and Limited License",
    "duty": "",
    "adds": "Which program of the box is touched",
    "fetch": "RSS once a day",
@@ -2132,7 +2313,9 @@
      "kev": 18,
      "kev_not_covered": 3
     }
-   }
+   },
+   "terms_remark": "no right to pass on named",
+   "no": 68
   },
   {
    "id": "supermicro",
@@ -2145,7 +2328,7 @@
    "update": "monthly",
    "colour": "facts only",
    "terms_address": "https://www.supermicro.com/en/support/security_center",
-   "terms_sentence": "address of the terms gave 404",
+   "terms_sentence": "",
    "duty": "",
    "adds": "BIOS and BMC: which flaw of Intel, AMD or AMI touches which board",
    "fetch": "one page a day",
@@ -2165,7 +2348,9 @@
      "kev": 5,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "address of the terms gave 404",
+   "no": 69
   },
   {
    "id": "nvidia",
@@ -2178,7 +2363,7 @@
    "update": "weekly",
    "colour": "ask first",
    "terms_address": "https://raw.githubusercontent.com/NVIDIA/product-security/main/README.md",
-   "terms_sentence": "No license is granted by implication or otherwise under any patent or patent rights (legal note in the files; no licence file)",
+   "terms_sentence": "No license is granted by implication or otherwise under any patent or patent rights",
    "duty": "",
    "adds": "Drivers, CUDA, BMC, switches: affected and fixed versions with CPE names",
    "fetch": "git pull once a day",
@@ -2198,7 +2383,9 @@
      "kev": 1,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "legal note in the files; no licence file",
+   "no": 70
   },
   {
    "id": "konica",
@@ -2211,7 +2398,7 @@
    "update": "rare",
    "colour": "facts only",
    "terms_address": "https://www.konicaminolta.com/global-en/security/advisory/index.html",
-   "terms_sentence": "no terms on the page",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Printers",
    "fetch": "one page a month",
@@ -2231,7 +2418,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no terms on the page",
+   "no": 71
   },
   {
    "id": "aix",
@@ -2264,7 +2453,9 @@
      "kev": 5,
      "kev_not_covered": 3
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 72
   },
   {
    "id": "mozilla",
@@ -2297,7 +2488,9 @@
      "kev": 18,
      "kev_not_covered": 4
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 73
   },
   {
    "id": "chrome",
@@ -2310,7 +2503,7 @@
    "update": "several a week",
    "colour": "facts only",
    "terms_address": "https://chromereleases.googleblog.com/",
-   "terms_sentence": "no terms on the page",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Day and build of each release for Chrome, before other lists. The ranges are in the CVE List too",
    "fetch": "Atom every few hours",
@@ -2330,7 +2523,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no terms on the page",
+   "no": 74
   },
   {
    "id": "chromevh",
@@ -2343,13 +2538,15 @@
    "update": "hourly",
    "colour": "ask first",
    "terms_address": "https://developers.google.com/terms",
-   "terms_sentence": "Google APIs Terms of Service; no free licence named for the data",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Newest version and since when, share of the roll-out",
    "fetch": "one request a day",
    "trap": "Has no CVEs",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "Google APIs Terms of Service; no free licence named for the data",
+   "no": 75
   },
   {
    "id": "v8",
@@ -2368,7 +2565,9 @@
    "fetch": "git",
    "trap": "Has no CVEs: \"outdated\", not \"affected\"",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 76
   },
   {
    "id": "openssl",
@@ -2381,7 +2580,7 @@
    "update": "with each advisory",
    "colour": "ask first",
    "terms_address": "https://github.com/openssl/release-metadata",
-   "terms_sentence": "no licence file in the repository",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Exact fixed letter version per line, end of support per line (data.json)",
    "fetch": "git",
@@ -2401,7 +2600,9 @@
      "kev": 1,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no licence file in the repository",
+   "no": 77
   },
   {
    "id": "curl",
@@ -2412,13 +2613,13 @@
    "format": "OSV JSON",
    "size": "258 CVEs, 693 KB",
    "update": "with each release",
-   "colour": "green",
+   "colour": "ask first",
    "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "Curl ( MIT )",
-   "duty": "MIT: keep the notice",
+   "terms_sentence": "Curl ( MIT ) in the list of OSV.",
+   "duty": "",
    "adds": "First and last affected version, all fixes of the lines, fixing commit, \"tool\" or \"lib\"",
    "fetch": "one file a day",
-   "trap": "Best kept list of a single program. For curl outside of packages, also on Windows",
+   "trap": "One mail makes it green. Best kept list of a single program, for curl outside of packages",
    "opened": "yes",
    "measured": {
     "osv-CURL-CVE": {
@@ -2434,7 +2635,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "the page curl.se/docs/copyright.html speaks of the archives of curl only",
+   "no": 78
   },
   {
    "id": "node",
@@ -2467,7 +2670,9 @@
      "kev": 2,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 79
   },
   {
    "id": "psf",
@@ -2500,7 +2705,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 80
   },
   {
    "id": "httpd",
@@ -2513,7 +2720,7 @@
    "update": "with each release",
    "colour": "ask first",
    "terms_address": "https://www.apache.org/licenses/",
-   "terms_sentence": "All software produced by The Apache Software Foundation ... is licensed according to the terms of the documents listed below (software, not the site)",
+   "terms_sentence": "All software produced by The Apache Software Foundation ... is licensed according to the terms of the documents listed below",
    "duty": "",
    "adds": "Old flaws of httpd whose CVE record has no version",
    "fetch": "CVE List first",
@@ -2533,7 +2740,9 @@
      "kev": 6,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "software, not the site",
+   "no": 81
   },
   {
    "id": "tomcat",
@@ -2546,7 +2755,7 @@
    "update": "with each release",
    "colour": "ask first",
    "terms_address": "https://www.apache.org/licenses/",
-   "terms_sentence": "as above",
+   "terms_sentence": "",
    "duty": "",
    "adds": "8 old CVEs. Says which fix was in a release that never shipped",
    "fetch": "CVE List first",
@@ -2566,7 +2775,9 @@
      "kev": 9,
      "kev_not_covered": 2
     }
-   }
+   },
+   "terms_remark": "as above",
+   "no": 82
   },
   {
    "id": "postgres",
@@ -2579,7 +2790,7 @@
    "update": "every quarter",
    "colour": "ask first",
    "terms_address": "https://www.postgresql.org/about/licence/",
-   "terms_sentence": "PostgreSQL Database Management System ... use, copy, modify, and distribute this software and its documentation for any purpose (software and manual)",
+   "terms_sentence": "PostgreSQL Database Management System ... use, copy, modify, and distribute this software and its documentation for any purpose",
    "duty": "",
    "adds": "No new CVE. Fixed version per line, which part (core, client, contrib)",
    "fetch": "one page a week",
@@ -2599,7 +2810,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "software and manual",
+   "no": 83
   },
   {
    "id": "nginx",
@@ -2612,7 +2825,7 @@
    "update": "with each release",
    "colour": "facts only",
    "terms_address": "https://nginx.org/en/security_advisories.html",
-   "terms_sentence": "no terms on the page",
+   "terms_sentence": "",
    "duty": "",
    "adds": "No new CVE. \"Vulnerable\" and \"Not vulnerable\" per line",
    "fetch": "one page a day",
@@ -2632,7 +2845,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no terms on the page",
+   "no": 84
   },
   {
    "id": "samba",
@@ -2645,7 +2860,7 @@
    "update": "with each release",
    "colour": "facts only",
    "terms_address": "https://www.samba.org/samba/history/security.html",
-   "terms_sentence": "no terms on the page",
+   "terms_sentence": "",
    "duty": "",
    "adds": "13 numbers that the CVE List does not have as published",
    "fetch": "one page a week",
@@ -2665,7 +2880,9 @@
      "kev": 2,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no terms on the page",
+   "no": 85
   },
   {
    "id": "mongodb",
@@ -2678,7 +2895,7 @@
    "update": "monthly",
    "colour": "facts only",
    "terms_address": "https://www.mongodb.com/resources/products/alerts",
-   "terms_sentence": "no terms on the page opened",
+   "terms_sentence": "",
    "duty": "",
    "adds": "The same as its CVE records",
    "fetch": "CVE List instead",
@@ -2698,7 +2915,9 @@
      "kev": 1,
      "kev_not_covered": 1
     }
-   }
+   },
+   "terms_remark": "no terms on the page opened",
+   "no": 86
   },
   {
    "id": "jenkins",
@@ -2711,13 +2930,15 @@
    "update": "with each advisory",
    "colour": "ask first",
    "terms_address": "https://www.jenkins.io/",
-   "terms_sentence": "no licence for the data found",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Which plugin version is unsafe, as a pattern, and 67 warnings where no fixed version exists; withdrawn plugins",
    "fetch": "one file a day",
    "trap": "No CVE numbers: join by SECURITY number through the advisory page",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "no licence for the data found",
+   "no": 87
   },
   {
    "id": "k8s",
@@ -2750,7 +2971,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 88
   },
   {
    "id": "xen",
@@ -2763,7 +2986,7 @@
    "update": "as needed",
    "colour": "facts only",
    "terms_address": "https://xenbits.xen.org/xsa/xsa.json",
-   "terms_sentence": "no licence in the file; address of the terms gave 404",
+   "terms_sentence": "",
    "duty": "",
    "adds": "13 numbers not in the CVE List, day of publication, patches per line",
    "fetch": "one file a day",
@@ -2783,7 +3006,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no licence in the file; address of the terms gave 404",
+   "no": 89
   },
   {
    "id": "atlassian",
@@ -2796,7 +3021,7 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://developer.atlassian.com/platform/marketplace/atlassian-developer-terms/",
-   "terms_sentence": "All of your use rights in these Terms ... are limited, non-exclusive, non-sublicenseable and non-transferable (developer terms; none at the API)",
+   "terms_sentence": "All of your use rights in these Terms ... are limited, non-exclusive, non-sublicenseable and non-transferable",
    "duty": "",
    "adds": "For every version of Jira, Confluence, Bitbucket and others: AFFECTED (66,481) or FIXED (5,332) per CVE, with flaws in the libraries inside. Found nowhere else in this form",
    "fetch": "one answer a day",
@@ -2816,7 +3041,9 @@
      "kev": 9,
      "kev_not_covered": 4
     }
-   }
+   },
+   "terms_remark": "developer terms; none at the API",
+   "no": 90
   },
   {
    "id": "eclipse",
@@ -2829,7 +3056,7 @@
    "update": "weekly",
    "colour": "ask first",
    "terms_address": "https://www.eclipse.org/legal/terms-of-use/",
-   "terms_sentence": "neither the Eclipse Foundation nor the Members grant any licences to any copyrights ... in the Content (unless stated otherwise)",
+   "terms_sentence": "neither the Eclipse Foundation nor the Members grant any licences to any copyrights ... in the Content",
    "duty": "",
    "adds": "Which project a CVE belongs to (Kura, Mojarra and others)",
    "fetch": "CVE List instead",
@@ -2849,7 +3076,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "unless stated otherwise",
+   "no": 91
   },
   {
    "id": "grafana",
@@ -2862,7 +3091,7 @@
    "update": "weekly",
    "colour": "facts only",
    "terms_address": "https://grafana.com/legal/terms/",
-   "terms_sentence": "terms of the service; no grant for the feed",
+   "terms_sentence": "",
    "duty": "",
    "adds": "The same as its CVE records",
    "fetch": "CVE List instead",
@@ -2882,7 +3111,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "terms of the service; no grant for the feed",
+   "no": 92
   },
   {
    "id": "splunk",
@@ -2895,7 +3126,7 @@
    "update": "every quarter",
    "colour": "facts only",
    "terms_address": "https://www.splunk.com/en_us/legal/terms/terms-of-use.html",
-   "terms_sentence": "PROPRIETARY RIGHTS; LICENSE GRANTS (no grant for the feed)",
+   "terms_sentence": "PROPRIETARY RIGHTS; LICENSE GRANTS",
    "duty": "",
    "adds": "Lists flaws in third-party parts inside Splunk",
    "fetch": "RSS once a day",
@@ -2915,7 +3146,9 @@
      "kev": 3,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no grant for the feed",
+   "no": 93
   },
   {
    "id": "trendmicro",
@@ -2934,7 +3167,9 @@
    "fetch": "CVE List instead",
    "trap": "Test files among real ones",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 94
   },
   {
    "id": "ox",
@@ -2949,7 +3184,7 @@
    "terms_address": "https://documentation.open-xchange.com/dovecot/security/advisories/csaf/",
    "terms_sentence": "Creative Commons Attribution-NoDerivatives 4.0 ... You may not distribute a modified version of this content",
    "duty": "Whole copy or none",
-   "adds": "37 of 45 Dovecot CVEs were not in the CVE List on the day",
+   "adds": "Dovecot and OX App Suite, all with CPE names. All CVEs are in the CVE List",
    "fetch": "index once a day",
    "trap": "No derivatives: a row made from it is doubtful",
    "opened": "yes",
@@ -2968,7 +3203,9 @@
      "kev_not_covered": 0,
      "documents_read": 7
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 95
   },
   {
    "id": "stackable",
@@ -2983,7 +3220,7 @@
    "terms_address": "https://advisories.stackable.tech/csaf/v2/advisories/",
    "terms_sentence": "This content is licensed under the Creative Commons Attribution 4.0 International License",
    "duty": "CC BY 4.0: name the source, link the licence, say what was changed",
-   "adds": "Container images of Kafka, Trino, HBase with \"affected\" or not",
+   "adds": "Images of a data platform (NiFi, Hive and others) with the package address of each flawed library",
    "fetch": "index once a week",
    "trap": "Small",
    "opened": "yes",
@@ -3002,7 +3239,9 @@
      "kev_not_covered": 1,
      "documents_read": 25
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 96
   },
   {
    "id": "gcp",
@@ -3035,7 +3274,9 @@
      "kev": 3,
      "kev_not_covered": 2
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 97
   },
   {
    "id": "awsb",
@@ -3068,7 +3309,9 @@
      "kev": 3,
      "kev_not_covered": 3
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 98
   },
   {
    "id": "cloudvdb",
@@ -3101,7 +3344,9 @@
      "kev": 5,
      "kev_not_covered": 5
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 99
   },
   {
    "id": "ghsa",
@@ -3134,7 +3379,9 @@
      "kev": 154,
      "kev_not_covered": 101
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 102
   },
   {
    "id": "mal",
@@ -3151,9 +3398,11 @@
    "duty": "Apache 2.0: keep licence and notice",
    "adds": "Packages that ARE malware. No list used today has them, and only 11 of 243,971 have a CVE. A new kind of finding: \"remove, change all secrets\"",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
-   "trap": "357 withdrawn. Most records mean every version, some only one: compare versions. Names are often one letter off a real name",
+   "trap": "357 withdrawn. In a sample of 35 npm records 30 mean every version and 4 name single versions: compare versions",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 103
   },
   {
    "id": "pypa",
@@ -3186,7 +3435,9 @@
      "kev": 23,
      "kev_not_covered": 17
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 104
   },
   {
    "id": "go",
@@ -3198,8 +3449,8 @@
    "size": "5,018 records",
    "update": "several a week",
    "colour": "green",
-   "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "Go Vulnerability Database ( CC-BY 4.0 )",
+   "terms_address": "https://go.dev/copyright",
+   "terms_sentence": "the contents of this site are licensed under the Creative Commons Attribution 4.0 License",
    "duty": "CC BY 4.0: name the source, link the licence, say what was changed",
    "adds": "Names the functions that are flawed, so a program can be cleared by its symbols",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
@@ -3219,7 +3470,9 @@
      "kev": 9,
      "kev_not_covered": 4
     }
-   }
+   },
+   "terms_remark": "the list of OSV says the same about the database",
+   "no": 105
   },
   {
    "id": "rustsec",
@@ -3232,7 +3485,7 @@
    "update": "weekly",
    "colour": "green",
    "terms_address": "https://raw.githubusercontent.com/rustsec/advisory-db/main/LICENSE.txt",
-   "terms_sentence": "dedicated to the public domain (except otherwise specified ...)",
+   "terms_sentence": "dedicated to the public domain",
    "duty": "none, except records marked as taken from GHSA (CC BY)",
    "adds": "909 records without a CVE, among them \"no longer maintained\"",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
@@ -3252,7 +3505,9 @@
      "kev": 1,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "except otherwise specified ...",
+   "no": 106
   },
   {
    "id": "bitnami",
@@ -3285,7 +3540,9 @@
      "kev": 65,
      "kev_not_covered": 23
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 107
   },
   {
    "id": "drupal",
@@ -3318,7 +3575,9 @@
      "kev": 9,
      "kev_not_covered": 8
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 108
   },
   {
    "id": "rubysec",
@@ -3351,7 +3610,9 @@
      "kev": 4,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 109
   },
   {
    "id": "phpsec",
@@ -3384,7 +3645,9 @@
      "kev": 11,
      "kev_not_covered": 7
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 110
   },
   {
    "id": "retire",
@@ -3417,7 +3680,9 @@
      "kev": 2,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 111
   },
   {
    "id": "eef",
@@ -3429,8 +3694,8 @@
    "size": "999 records",
    "update": "weekly",
    "colour": "green",
-   "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "Erlang Ecosystem Foundation CNA ( CC-BY 4.0 )",
+   "terms_address": "https://cna.erlef.org/",
+   "terms_sentence": "EEF CNA data licensed CC-BY 4.0",
    "duty": "CC BY 4.0: name the source, link the licence, say what was changed",
    "adds": "Erlang and Elixir packages",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
@@ -3450,7 +3715,9 @@
      "kev": 1,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 112
   },
   {
    "id": "julia",
@@ -3483,7 +3750,9 @@
      "kev": 10,
      "kev_not_covered": 3
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 113
   },
   {
    "id": "haskell",
@@ -3516,7 +3785,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 114
   },
   {
    "id": "ocaml",
@@ -3549,7 +3820,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 115
   },
   {
    "id": "rlang",
@@ -3582,7 +3855,9 @@
      "kev": 1,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 116
   },
   {
    "id": "gradle",
@@ -3615,7 +3890,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 117
   },
   {
    "id": "ossfuzz",
@@ -3634,7 +3911,9 @@
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
    "trap": "Commits, not versions: only usable for own builds from git. 576 withdrawn",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 118
   },
   {
    "id": "osvcve",
@@ -3667,7 +3946,9 @@
      "kev": 424,
      "kev_not_covered": 166
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 119
   },
   {
    "id": "lightwell",
@@ -3700,7 +3981,9 @@
      "kev": 2,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 120
   },
   {
    "id": "dhi",
@@ -3733,7 +4016,9 @@
      "kev": 10,
      "kev_not_covered": 2
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 121
   },
   {
    "id": "bellsoft",
@@ -3766,7 +4051,9 @@
      "kev": 30,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 122
   },
   {
    "id": "minimos",
@@ -3777,10 +4064,10 @@
    "format": "OSV",
    "size": "193,195 records, 91 MB",
    "update": "daily",
-   "colour": "green",
+   "colour": "ask first",
    "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "MinimOS (CC-BY 4.0)",
-   "duty": "CC BY 4.0: name the source, link the licence, say what was changed",
+   "terms_sentence": "MinimOS (CC-BY 4.0) in the list of OSV.",
+   "duty": "",
    "adds": "A new platform (images)",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
    "trap": "Large for what it adds",
@@ -3799,7 +4086,9 @@
      "kev": 39,
      "kev_not_covered": 13
     }
-   }
+   },
+   "terms_remark": "the own site answers 403, the records name no licence",
+   "no": 123
   },
   {
    "id": "cleanstart",
@@ -3832,7 +4121,9 @@
      "kev": 101,
      "kev_not_covered": 6
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 124
   },
   {
    "id": "echo",
@@ -3843,10 +4134,10 @@
    "format": "OSV",
    "size": "15,085 records",
    "update": "daily",
-   "colour": "green",
+   "colour": "ask first",
    "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "Echo (CC-BY 4.0)",
-   "duty": "CC BY 4.0: name the source, link the licence, say what was changed",
+   "terms_sentence": "Echo (CC-BY 4.0) in the list of OSV.",
+   "duty": "",
    "adds": "A new platform (images)",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
    "trap": "4,763 withdrawn: one in three",
@@ -3865,7 +4156,9 @@
      "kev": 20,
      "kev_not_covered": 1
     }
-   }
+   },
+   "terms_remark": "the own site answers 403, the records name no licence",
+   "no": 125
   },
   {
    "id": "tuxcare",
@@ -3878,7 +4171,7 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "not in the licence list of OSV, no licence file in cloudlinux/tuxcare-osv",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Paid fixes for systems after their end of support: without this list a repaired host looks open",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
@@ -3898,7 +4191,9 @@
      "kev": 83,
      "kev_not_covered": 18
     }
-   }
+   },
+   "terms_remark": "not in the licence list of OSV, no licence file in cloudlinux/tuxcare-osv",
+   "no": 126
   },
   {
    "id": "root",
@@ -3911,7 +4206,7 @@
    "update": "daily",
    "colour": "ask first",
    "terms_address": "https://google.github.io/osv.dev/data/",
-   "terms_sentence": "not in the licence list of OSV",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Repaired packages in images",
    "fetch": "OSV zip once a day, modified_id.csv for changes in between",
@@ -3944,7 +4239,9 @@
      "kev": 16,
      "kev_not_covered": 5
     }
-   }
+   },
+   "terms_remark": "not in the licence list of OSV",
+   "no": 127
   },
   {
    "id": "chainguard",
@@ -3963,7 +4260,9 @@
    "fetch": "not used",
    "trap": "The aggregate all.zip of OSV holds it: never ship from all.zip",
    "opened": "terms only",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 128
   },
   {
    "id": "gsd",
@@ -3982,7 +4281,9 @@
    "fetch": "not used",
    "trap": "Dead project",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 129
   },
   {
    "id": "vsnode",
@@ -3995,13 +4296,15 @@
    "update": "monthly",
    "colour": "facts only",
    "terms_address": "https://gcve.eu/dist/references.json",
-   "terms_sentence": "names the licence per list (CC0 for CISA and CIRCL), none for the directory",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Where flaws are published without a CVE number",
    "fetch": "once a week",
    "trap": "Of 1 pair in 434,406 at ENISA there was no CVE: hardly used yet",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "names the licence per list (CC0 for CISA and CIRCL), none for the directory",
+   "no": 130
   },
   {
    "id": "kev",
@@ -4029,7 +4332,9 @@
      "kev": 1867,
      "kev_not_covered": 1590
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 132
   },
   {
    "id": "circlkev",
@@ -4062,7 +4367,9 @@
      "kev": 26,
      "kev_not_covered": 24
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 133
   },
   {
    "id": "siberkapan",
@@ -4081,7 +4388,9 @@
    "fetch": "not fetched",
    "trap": "robots.txt forbids the address that the directory names: ask them to open it",
    "opened": "refused by robots.txt",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 134
   },
   {
    "id": "p0",
@@ -4094,7 +4403,7 @@
    "update": "last change August 2026, no CVE of 2026",
    "colour": "facts only",
    "terms_address": "https://googleprojectzero.github.io/0days-in-the-wild/",
-   "terms_sentence": "no terms on the page",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Root cause and kind of attack in detail. 70 of 71 are on the CISA list",
    "fetch": "link",
@@ -4114,7 +4423,9 @@
      "kev": 70,
      "kev_not_covered": 41
     }
-   }
+   },
+   "terms_remark": "no terms on the page",
+   "no": 135
   },
   {
    "id": "inthewild",
@@ -4147,7 +4458,9 @@
      "kev": 575,
      "kev_not_covered": 459
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 136
   },
   {
    "id": "ransom",
@@ -4180,7 +4493,9 @@
      "kev": 154,
      "kev_not_covered": 146
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 137
   },
   {
    "id": "sigma",
@@ -4213,7 +4528,9 @@
      "kev": 102,
      "kev_not_covered": 89
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 138
   },
   {
    "id": "nuclei",
@@ -4246,7 +4563,9 @@
      "kev": 614,
      "kev_not_covered": 552
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 139
   },
   {
    "id": "pocgh",
@@ -4259,13 +4578,15 @@
    "update": "hourly",
    "colour": "facts only",
    "terms_address": "https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/LICENSE",
-   "terms_sentence": "CC0 1.0 Universal (index; the repositories behind it have their own terms)",
+   "terms_sentence": "CC0 1.0 Universal",
    "duty": "",
    "adds": "That something calls itself a proof, and since when",
    "fetch": "not used",
    "trap": "Many are fake or malware. Never a link in the product",
    "opened": "terms only",
-   "measured": null
+   "measured": null,
+   "terms_remark": "index; the repositories behind it have their own terms",
+   "no": 140
   },
   {
    "id": "trickest",
@@ -4284,7 +4605,9 @@
    "fetch": "not used",
    "trap": "As above",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 141
   },
   {
    "id": "zdi",
@@ -4297,7 +4620,7 @@
    "update": "daily",
    "colour": "facts only",
    "terms_address": "https://www.zerodayinitiative.com/",
-   "terms_sentence": "address of the terms gave 404",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Early: 23 of 160 CVEs were not in the CVE List as published on the day",
    "fetch": "RSS once a day",
@@ -4317,7 +4640,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "address of the terms gave 404",
+   "no": 142
   },
   {
    "id": "osssec",
@@ -4330,7 +4655,7 @@
    "update": "daily",
    "colour": "facts only",
    "terms_address": "https://www.openwall.com/lists/oss-security/",
-   "terms_sentence": "no terms on the page; each mail belongs to its writer",
+   "terms_sentence": "",
    "duty": "",
    "adds": "First public word on many open source flaws",
    "fetch": "one page every few hours",
@@ -4350,7 +4675,9 @@
      "kev": 0,
      "kev_not_covered": 0
     }
-   }
+   },
+   "terms_remark": "no terms on the page; each mail belongs to its writer",
+   "no": 143
   },
   {
    "id": "epssd",
@@ -4383,7 +4710,9 @@
      "kev": 1867,
      "kev_not_covered": 1590
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 144
   },
   {
    "id": "vulncheck",
@@ -4396,13 +4725,15 @@
    "update": "hourly",
    "colour": "ask first",
    "terms_address": "https://www.vulncheck.com/service-terms",
-   "terms_sentence": "two texts of the company do not fit together (intel research 1.3)",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Wider list of attacked flaws",
    "fetch": "no login in this research",
    "trap": "Forbids training of models and competing products",
    "opened": "terms only",
-   "measured": null
+   "measured": null,
+   "terms_remark": "two texts of the company do not fit together (intel research 1.3)",
+   "no": 145
   },
   {
    "id": "msf",
@@ -4415,13 +4746,15 @@
    "update": "weekly",
    "colour": "no",
    "terms_address": "https://raw.githubusercontent.com/rapid7/metasploit-framework/master/LICENSE",
-   "terms_sentence": "License: BSD-3-clause (free by its licence, shut by the clean room rule)",
+   "terms_sentence": "License: BSD-3-clause",
    "duty": "",
    "adds": "That a module exists",
    "fetch": "not used",
    "trap": "The intel research counts it as usable. Its publisher is one of the four names of the clean room rule: the owner decides. Only the licence file was read, once",
    "opened": "licence file only",
-   "measured": null
+   "measured": null,
+   "terms_remark": "free by its licence, shut by the clean room rule",
+   "no": 146
   },
   {
    "id": "cwe",
@@ -4440,7 +4773,9 @@
    "fetch": "once per version",
    "trap": "API answers with the version: ask that first",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 147
   },
   {
    "id": "capec",
@@ -4459,7 +4794,9 @@
    "fetch": "once",
    "trap": "Coarse: one CWE leads to dozens of patterns",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 148
   },
   {
    "id": "attack",
@@ -4478,7 +4815,9 @@
    "fetch": "once per version",
    "trap": "Joins by number can be wrong (BOLDMOVE case)",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 149
   },
   {
    "id": "ctid",
@@ -4497,7 +4836,9 @@
    "fetch": "once",
    "trap": "17 months old: none of the 383 entries that CISA added in 2026",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 150
   },
   {
    "id": "cve2capec",
@@ -4516,7 +4857,9 @@
    "fetch": "not used",
    "trap": "Shows what not to do: a technique by rule is a guess. The chain can be built from the green originals",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 151
   },
   {
    "id": "d3fend",
@@ -4535,7 +4878,9 @@
    "fetch": "once per version",
    "trap": "robots.txt shuts the mapping API: use the file",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 152
   },
   {
    "id": "atlas",
@@ -4568,7 +4913,9 @@
      "kev": 1,
      "kev_not_covered": 1
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 153
   },
   {
    "id": "emb3d",
@@ -4581,13 +4928,15 @@
    "update": "2 a year",
    "colour": "ask first",
    "terms_address": "https://emb3d.mitre.org/",
-   "terms_sentence": "© 2023 - 2026 The MITRE Corporation. Terms of Use (behind a link that was not found at /terms/)",
+   "terms_sentence": "© 2023 - 2026 The MITRE Corporation. Terms of Use",
    "duty": "",
    "adds": "Threats and defences for devices with firmware: fits controllers, cameras, printers",
    "fetch": "once per version",
    "trap": "Ask MITRE or find the licence in the repository",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "behind a link that was not found at /terms/",
+   "no": 154
   },
   {
    "id": "cvelist",
@@ -4606,7 +4955,9 @@
    "fetch": "one stream a day, deltas in between",
    "trap": "Read text ranges (\"< 1.2.3\", 34,380 uncovered records) and single versions (62,081) too, not only the fields lessThan",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 155
   },
   {
    "id": "vulnrich",
@@ -4625,7 +4976,9 @@
    "fetch": "with the CVE List",
    "trap": "A first look, seldom changed later",
    "opened": "terms; the data was read inside the CVE List",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 156
   },
   {
    "id": "nvd",
@@ -4637,14 +4990,16 @@
    "size": "454,000 CVEs",
    "update": "2 hours",
    "colour": "green",
-   "terms_address": "https://nvd.nist.gov/general/legal-disclaimer",
-   "terms_sentence": "page needs a browser program: not read again, see appendix A (US public domain, notice asked for)",
-   "duty": "Show the NVD notice",
-   "adds": "CPE names, and ranges where the maker has none, above all before 2024",
+   "terms_address": "https://www.nist.gov/open/license",
+   "terms_sentence": "you are hereby granted the non-exclusive irrevocable and unconditional right to print, publish, prepare derivative works and distribute the NIST data, in any medium ... on a royalty-free basis throughout the world",
+   "duty": "Name NIST as the source, say what was changed, show the NVD notice",
+   "adds": "CPE names, and versions where the maker has none. Of 40 random uncovered records without a version 38 have a CPE entry and 32 a range or a version, of 30 since 2024 18 and 16, of 15 attacked ones 15 and 13",
    "fetch": "modified feed every 2 hours, 5 requests in 30 s",
    "trap": "Since April 2026 only a part of the CVEs gets one",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "general statement of NIST for its data; the legal page of NVD itself needs a browser program",
+   "no": 157
   },
   {
    "id": "ncscnlv",
@@ -4677,7 +5032,9 @@
      "kev": 1867,
      "kev_not_covered": 1590
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 158
   },
   {
    "id": "ssvc",
@@ -4696,7 +5053,9 @@
    "fetch": "once",
    "trap": "Use the values of CISA (CC0), write the words yourself",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 159
   },
   {
    "id": "cvssbt",
@@ -4715,7 +5074,9 @@
    "fetch": "not used",
    "trap": "MIT covers the code. It joins sources that need a question (EPSS) or are shut (Metasploit): compute it yourself",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 160
   },
   {
    "id": "overrides",
@@ -4734,7 +5095,9 @@
    "fetch": "git",
    "trap": "Second source, mark as such (appendix A)",
    "opened": "terms only",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 161
   },
   {
    "id": "msrc",
@@ -4747,7 +5110,7 @@
    "update": "monthly and in between",
    "colour": "ask first",
    "terms_address": "https://learn.microsoft.com/en-us/legal/termsofuse",
-   "terms_sentence": "You may not modify, copy, distribute ... any information ... obtained from the Services ... without prior written consent (terms of learn.microsoft.com; none at the API)",
+   "terms_sentence": "You may not modify, copy, distribute ... any information ... obtained from the Services ... without prior written consent",
    "duty": "",
    "adds": "KB number, fixed build, which KB replaces which (10,882 entries in December 2026), restart needed (11,785), and a mark for hotpatches (2,931 entries \"Security Hotpatch Update\")",
    "fetch": "one file a month, again when CurrentReleaseDate changes",
@@ -4767,7 +5130,9 @@
      "kev": 6,
      "kev_not_covered": 6
     }
-   }
+   },
+   "terms_remark": "terms of learn.microsoft.com; none at the API",
+   "no": 163
   },
   {
    "id": "m365",
@@ -4800,7 +5165,9 @@
      "kev": 14,
      "kev_not_covered": 14
     }
-   }
+   },
+   "terms_remark": "",
+   "no": 164
   },
   {
    "id": "winhealth",
@@ -4819,7 +5186,9 @@
    "fetch": "one page a month",
    "trap": "as above",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 165
   },
   {
    "id": "exch",
@@ -4838,7 +5207,9 @@
    "fetch": "one page a month",
    "trap": "as above",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 166
   },
   {
    "id": "dotnet",
@@ -4857,7 +5228,9 @@
    "fetch": "git",
    "trap": "The monthly cve.json was not at the address tried (404)",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 167
   },
   {
    "id": "winbindex",
@@ -4869,14 +5242,16 @@
    "size": "17 MB without data",
    "update": "monthly",
    "colour": "no",
-   "terms_address": "https://raw.githubusercontent.com/m417z/winbindex/gh-pages/LICENSE",
+   "terms_address": "https://github.com/m417z/winbindex",
    "terms_sentence": "GNU GENERAL PUBLIC LICENSE Version 3",
    "duty": "",
    "adds": "Which build of a Windows file came with which KB",
    "fetch": "not used",
    "trap": "GPL, and the data comes from Microsoft updates",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "file LICENSE",
+   "no": 168
   },
   {
    "id": "eol",
@@ -4895,7 +5270,9 @@
    "fetch": "one file a day",
    "trap": "Written by volunteers: show the link to the maker",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 169
   },
   {
    "id": "mozver",
@@ -4914,7 +5291,9 @@
    "fetch": "one file a day",
    "trap": "Facts, small",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "",
+   "no": 170
   },
   {
    "id": "pgver",
@@ -4927,13 +5306,148 @@
    "update": "with each release",
    "colour": "facts only",
    "terms_address": "https://www.postgresql.org/about/licence/",
-   "terms_sentence": "licence of software and manual",
+   "terms_sentence": "",
    "duty": "",
    "adds": "Newest minor version per line, end of support; PHP marks releases with \"security\"",
    "fetch": "one file a day",
    "trap": "endoflife.date has the same, green",
    "opened": "yes",
-   "measured": null
+   "measured": null,
+   "terms_remark": "licence of software and manual",
+   "no": 171
+  },
+  {
+   "id": "vl",
+   "group": "National and sector centres",
+   "name": "Vulnerability-Lookup dumps",
+   "publisher": "CIRCL, Luxembourg",
+   "address": "https://vulnerability.circl.lu/dumps/",
+   "format": "NDJSON per source",
+   "size": "115 files, among them CNVD, FSTEC, JVN, 53 CSAF publishers, sightings",
+   "update": "daily",
+   "colour": "ask first",
+   "terms_address": "https://vulnerability.circl.lu/about",
+   "terms_sentence": "",
+   "duty": "",
+   "adds": "One place to see every source in one form, also the Chinese and Russian databases that are hard to reach. \"Sightings\": where a CVE was mentioned",
+   "fetch": "use it to look, fetch from the origin. The dump of sightings is shut by robots.txt",
+   "trap": "A copy at CIRCL gives us no right that the origin does not give",
+   "opened": "yes",
+   "measured": null,
+   "terms_remark": "names a licence per source: CC BY 4.0, CC0, MIT, \"Advisory license unspecified by the publisher\" and others",
+   "no": 25
+  },
+  {
+   "id": "fkie",
+   "group": "Scores and decisions",
+   "name": "NVD JSON feeds of FKIE",
+   "publisher": "Fraunhofer FKIE",
+   "address": "https://github.com/fkie-cad/nvd-json-data-feeds",
+   "format": "JSON in git, daily releases",
+   "size": "all of NVD",
+   "update": "2 hours",
+   "colour": "facts only",
+   "terms_address": "https://raw.githubusercontent.com/fkie-cad/nvd-json-data-feeds/main/README.md",
+   "terms_sentence": "This project uses and redistributes data from the NVD API but is not endorsed or certified by the NVD",
+   "duty": "",
+   "adds": "The whole NVD without the limit of 5 requests in 30 s, with changes in git",
+   "fetch": "git or one release a day",
+   "trap": "A copy: when it stops, go back to NVD",
+   "opened": "yes",
+   "measured": null,
+   "terms_remark": "no licence of its own",
+   "no": 162
+  },
+  {
+   "id": "avid",
+   "group": "Open source ecosystems",
+   "name": "AVID, flaws of AI systems",
+   "publisher": "AVID",
+   "address": "https://github.com/avidml/avid-db",
+   "format": "JSON in git",
+   "size": "21 MB",
+   "update": "irregular",
+   "colour": "green",
+   "terms_address": "https://raw.githubusercontent.com/avidml/avid-db/main/LICENSE",
+   "terms_sentence": "MIT License",
+   "duty": "MIT: keep the notice",
+   "adds": "Flaws of AI models and tools. CIRCL counts 40 of them",
+   "fetch": "git",
+   "trap": "Reports about the behaviour of a model are no finding for a scanner",
+   "opened": "yes",
+   "measured": null,
+   "terms_remark": "",
+   "no": 131
+  },
+  {
+   "id": "nozomi",
+   "group": "Applications, databases, browsers, cloud",
+   "name": "Nozomi Networks",
+   "publisher": "Nozomi Networks",
+   "address": "https://security.nozominetworks.com/rss.xml",
+   "format": "RSS, HTML",
+   "size": "32 KB",
+   "update": "monthly",
+   "colour": "facts only",
+   "terms_address": "https://security.nozominetworks.com/",
+   "terms_sentence": "",
+   "duty": "",
+   "adds": "Their own products, 4 CVEs in the feed",
+   "fetch": "CVE List instead",
+   "trap": "The CSAF address in the BSI list gave no index",
+   "opened": "yes",
+   "measured": {
+    "nozomi-rss": {
+     "cves": 4,
+     "covered": 3,
+     "not_covered": 1,
+     "no_range": 0,
+     "no_version": 0,
+     "of_2026": 4,
+     "not_in_cve_list": 0,
+     "sample_covered": 0,
+     "sample_not_covered": 0,
+     "kev": 2,
+     "kev_not_covered": 1
+    }
+   },
+   "terms_remark": "no terms on the page",
+   "no": 100
+  },
+  {
+   "id": "tailscale",
+   "group": "Applications, databases, browsers, cloud",
+   "name": "Tailscale bulletins",
+   "publisher": "Tailscale",
+   "address": "https://tailscale.com/security-bulletins/index.xml",
+   "format": "RSS",
+   "size": "168 KB, 3 CVEs",
+   "update": "irregular",
+   "colour": "facts only",
+   "terms_address": "https://tailscale.com/terms",
+   "terms_sentence": "You may not ... commercially exploit any part of the Services ... copy, reproduce",
+   "duty": "",
+   "adds": "54 bulletins in the feed, 3 CVEs: flaws that no CVE list knows",
+   "fetch": "RSS once a day",
+   "trap": "Terms are about the service, not the page",
+   "opened": "yes",
+   "measured": {
+    "tailscale": {
+     "cves": 3,
+     "covered": 3,
+     "not_covered": 0,
+     "no_range": 0,
+     "no_version": 0,
+     "of_2026": 0,
+     "not_in_cve_list": 0,
+     "sample_covered": 0,
+     "sample_not_covered": 0,
+     "kev": 0,
+     "kev_not_covered": 0
+    }
+   },
+   "terms_remark": "",
+   "no": 101
   }
  ]
 }
