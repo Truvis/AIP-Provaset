@@ -109,7 +109,7 @@ Each finding was looked at before it was fixed. No finding turned out to be wron
 - *files*: only a test with files made for it shows it. The program itself was not run.
 - *source*: read in the source of the program. It was not run.
 
-The fixes were tested by breaking them in a copy of the repository, 152 breaks, one at a time. 16 were not noticed at first. 14 of them led to a new or stricter test, and two were lines without any effect, which were removed.
+The fixes were tested by breaking them in a copy of the repository, 159 breaks, one at a time. 17 were not noticed at first. 15 of them led to a new or stricter test, and two were lines without any effect, which were removed.
 
 ## Coverage: correctness
 
@@ -167,10 +167,17 @@ These tests expected something else before. A reader should look at them first, 
 - `test_an_index_is_built_in_one_place_and_signed_in_another` names the id it revokes (security 11).
 - `lab/coverage.yaml`: two CVEs of the kernel package in the fixture `kernel` are expected offline only, because a container runs the kernel of the machine below it. Live, the report has to say so. In exchange the lab compares `not_checked` for every fixture.
 
+## Coverage: found while the fixes were checked
+
+- After `086d05f` one test file of the pipeline did not run at all, because a test was put between a decorator and its function. The full run showed it, and `23d6f08` repairs it.
+- With the race detector on a busy machine two cases of TestHostileConfigurationsStaySmall took longer than their 20 seconds. The scrubber ran its slowest expression over text that cannot match. `8f28289` avoids that. The limit of the test is the same.
+- A Squid switch that is set more than 2000 times was read from a cut list. It is unknown now (`8f28289`, TestSquidNames).
+
 ## What is left after the coverage review
 
 - **A process per target** (security 2), the source of the kernel (correctness 13) and the 1% of the gate (security 4), as said above.
 - **Kernels.** A host that runs a kernel of another vendor and has no kernel package of its distribution looks like a container, and the report says nothing about its kernel (`docs/LIMITS.md` 7.5).
 - **Red Hat's lists** that name a source and binary packages of another source (correctness 5).
 - **RHEL 6** has no `/etc/os-release`, so its line in the platform table helps only where somebody added the file.
+- **Tests with a time limit.** TestMatchesRunTimeCost, which is older than this work, and TestHostileConfigurationsStaySmall measure time on the clock. With the race detector they can fail on a machine that is busy with other work.
 - **No real host was scanned.** Everything ran in containers and on facts made by hand.
