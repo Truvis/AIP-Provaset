@@ -542,9 +542,37 @@ func answer(one string, lead ...string) []Block {
 func (b *builder) notCheckedTail() string {
 	n := b.doc.Machines.NotChecked()
 	if n == 0 {
+		return b.versionTail()
+	}
+	return strings.TrimSpace(count(n, "machine") + " " + is(n, "was", "were") + " not checked, so the real number may be higher. " + b.versionTail())
+}
+
+// versionTail says that flaws can be missing because the version data does not
+// cover a checked machine, "" when it covers all.
+func (b *builder) versionTail() string {
+	m := b.doc.Machines
+	if m.VersionGaps == 0 {
 		return ""
 	}
-	return count(n, "machine") + " " + is(n, "was", "were") + " not checked, so the real number may be higher."
+	var why []string
+	if m.NoVersionData > 0 {
+		why = append(why, "for "+num(m.NoVersionData)+" there is none")
+	}
+	if m.Unsupported > 0 {
+		why = append(why, num(m.Unsupported)+" "+is(m.Unsupported, "gets", "get")+" no security fixes any more")
+	}
+	out := "The version data does not cover " + count(m.VersionGaps, "checked machine") + " in full"
+	if len(why) > 0 {
+		out += ": " + strings.Join(why, ", ")
+	}
+	return out + ". Flaws can be missing there."
+}
+
+func (b *builder) versionTailAfter() string {
+	if t := b.versionTail(); t != "" {
+		return " " + t
+	}
+	return ""
 }
 
 // executiveAnswer makes one sentence from fixed rules. The order matters:
@@ -597,11 +625,11 @@ func (b *builder) executiveAnswer() []Block {
 		}
 		out = answer(count(f.Open, "finding")+" "+is(f.Open, "is", "are")+" open, and none is known to be exposed.", version, u, b.notCheckedTail(), filter)
 	case m.NotChecked() > 0:
-		out = answer("No open findings on the "+count(m.Checked, "machine")+" that "+is(m.Checked, "was", "were")+" checked.", "Nothing is known about "+is(m.NotChecked(), "1 other machine", num(m.NotChecked())+" others")+", because no scan of "+is(m.NotChecked(), "it", "them")+" worked lately.", filter)
+		out = answer("No open findings on the "+count(m.Checked, "machine")+" that "+is(m.Checked, "was", "were")+" checked.", "Nothing is known about "+is(m.NotChecked(), "1 other machine", num(m.NotChecked())+" others")+", because no scan of "+is(m.NotChecked(), "it", "them")+" worked lately.", b.versionTail(), filter)
 	default:
-		out = answer("No open findings in what was checked.", "All "+count(m.Enabled(), "machine")+" were checked with "+count(b.doc.Content.Loaded, "detection")+".", filter)
+		out = answer("No open findings in what was checked.", "All "+count(m.Enabled(), "machine")+" were checked with "+count(b.doc.Content.Loaded, "detection")+".", b.versionTail(), filter)
 		if m.Enabled() == 1 {
-			out = answer("No open findings in what was checked.", "The machine was checked with "+count(b.doc.Content.Loaded, "detection")+".", filter)
+			out = answer("No open findings in what was checked.", "The machine was checked with "+count(b.doc.Content.Loaded, "detection")+".", b.versionTail(), filter)
 		}
 	}
 	late := "exposed and past the due date"

@@ -40,7 +40,7 @@ func (b *builder) coverageAnswer() []Block {
 	if m.Off > 0 {
 		off = num(m.Off) + " more " + is(m.Off, "is", "are") + " switched off and not counted."
 	}
-	return answer(one, reduced, rest, off)
+	return answer(one, reduced, b.versionTail(), rest, off)
 }
 
 func (b *builder) machinesSummary() Section {
@@ -101,7 +101,7 @@ func (b *builder) byTrouble() []int {
 			return 3
 		case m.State != frozen.Checked:
 			return 0
-		case m.Access == core.AccessReduced:
+		case m.Access == core.AccessReduced || m.VersionGap != "":
 			return 1
 		}
 		return 2
@@ -193,6 +193,11 @@ func (b *builder) access() Section {
 			} else {
 				remark = cell(plain("Not read: "), mono(facts(m.Unknown, 3)))
 			}
+			if m.VersionGap != "" {
+				remark.Lines = append(remark.Lines, words(m.VersionGap).Lines...)
+			}
+		case m.VersionGap != "":
+			remark = words(m.VersionGap)
 		}
 		runs := cell(quiet("0"))
 		if c := m.Checks; c != nil && m.State == frozen.Checked {
@@ -230,22 +235,45 @@ func (b *builder) accessWorse() Section {
 }
 
 func (b *builder) platforms() Section {
-	list := b.doc.Coverage.Platforms
+	list, gaps := b.doc.Coverage.Platforms, b.doc.Coverage.VersionGaps
+	if len(list) == 0 && len(gaps) == 0 {
+		return Section{Empty: true, Blocks: []Block{say("None. The version data covers the release of every checked machine.")}}
+	}
+	name := func(os string) Cell {
+		if os == "" {
+			return cell(quiet("System not known"))
+		}
+		return words(shortOS(os))
+	}
+	s := Section{}
+	if len(gaps) > 0 {
+		t := &Table{Cols: []Col{{Head: "System", Share: .6}, {Head: "Machines", Right: true, Fit: true}, {Head: "What the version data leaves open", Share: 1}}}
+		n := min(len(gaps), 30)
+		for _, g := range gaps[:n] {
+			t.Rows = append(t.Rows, Row{Cells: []Cell{name(g.OS), number(g.Machines), words(g.Text)}})
+		}
+		s.Note, s.Blocks = "These machines were checked, and flaws can be missing there. An empty list of findings says little.", append(s.Blocks, t)
+		if len(gaps) > n {
+			s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(len(gaps)-n) + " more, in " + ListFile(b.doc.Type) + "."))})
+		}
+	}
 	if len(list) == 0 {
-		return Section{Empty: true, Blocks: []Block{say("None. The version data covers the release of every machine with an open finding.")}}
+		return s
 	}
 	t := &Table{Cols: []Col{{Head: "Release", Share: 1}, {Head: "Machines", Right: true, Fit: true}, {Head: "Findings, version unknown", Right: true, Fit: true}}}
 	for i, p := range list {
 		if i == 30 {
 			break
 		}
-		name := words(shortOS(p.OS))
-		if p.OS == "" {
-			name = cell(quiet("System not known"))
-		}
-		t.Rows = append(t.Rows, Row{Cells: []Cell{name, number(p.Machines), number(p.Findings)}})
+		t.Rows = append(t.Rows, Row{Cells: []Cell{name(p.OS), number(p.Machines), number(p.Findings)}})
 	}
-	return Section{Note: "The detections name no fixed version for these. The verdict is then Version unknown.", Blocks: []Block{t}}
+	if note := "The detections name no fixed version for these. The verdict is then Version unknown."; s.Note == "" {
+		s.Note = note
+	} else {
+		s.Blocks = append(s.Blocks, say(note))
+	}
+	s.Blocks = append(s.Blocks, t)
+	return s
 }
 
 func (b *builder) content() Section {

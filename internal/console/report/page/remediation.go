@@ -31,7 +31,17 @@ func (b *builder) planSummary() Section {
 	_, none := b.byKind(core.FixNone)
 	_, paid := b.byKind(core.FixSubscription)
 	_, unknown := b.byKind(core.FixUnknown)
+	releases, ended := b.byKind(core.FixRelease)
 	var rest []string
+	if ended > 0 {
+		on := map[int]bool{}
+		for _, u := range releases {
+			for _, m := range u.Machines {
+				on[m.Machine] = true
+			}
+		}
+		rest = append(rest, count(len(on), "machine")+" "+is(len(on), "runs", "run")+" a release that gets no fixes any more: only a newer release helps there.")
+	}
 	if none > 0 {
 		rest = append(rest, "For "+num(none)+" the vendor has no fixed version yet.")
 	}
@@ -44,7 +54,7 @@ func (b *builder) planSummary() Section {
 	if unknown > 0 {
 		rest = append(rest, "For "+num(unknown)+" it is not known, because the vendor data does not cover the release or only a banner was seen.")
 	}
-	s.Blocks = answer(count(len(list), "update")+" "+is(len(list), "closes", "close")+" "+num(closes)+" of "+count(d.Findings.Open, "open finding")+".", append(rest, b.staleTail())...)
+	s.Blocks = answer(count(len(list), "update")+" "+is(len(list), "closes", "close")+" "+num(closes)+" of "+count(d.Findings.Open, "open finding")+".", append(rest, b.staleTail(), b.versionTail())...)
 	if len(list) == 0 {
 		s.Blocks = answer("No update closes any of the "+count(d.Findings.Open, "open finding")+".", rest...)
 		return s

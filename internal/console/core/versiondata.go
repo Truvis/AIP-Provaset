@@ -87,13 +87,17 @@ func (v VersionCheck) Text() string {
 	}
 	switch {
 	case v.State == VersionNone:
-		return "The content has no version data for " + platform + ". Only single detections were checked."
+		text := "The content has no version data for " + platform + ". Only single detections were checked."
+		if v.EndOfSupport != "" {
+			text += " It has had no security fixes since " + v.EndOfSupport + "."
+		}
+		return text
 	case v.EndOfSupport != "":
 		return "There have been no security fixes for " + platform + " since " + v.EndOfSupport + ". Later flaws are often not in the feeds."
 	case v.State == VersionPartial && v.NotCheckedN > 0:
 		return Plural(v.NotCheckedN, "installed package", "installed packages") + " could not be compared with the version data."
 	case v.State == VersionPartial:
-		return "The version data does not cover everything on this machine."
+		return "The version data covers this system only in part."
 	}
 	return ""
 }

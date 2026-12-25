@@ -391,6 +391,18 @@ func (c *collector) coverage() error {
 	slices.SortFunc(v.Platforms, func(a, b frozen.Platform) int {
 		return cmp.Or(cmp.Compare(b.Findings, a.Findings), strings.Compare(a.OS, b.OS))
 	})
+	gaps := map[[2]string]int{}
+	for _, m := range c.doc.MachineList[:c.inScope] {
+		if m.State == frozen.Checked && m.VersionGap != "" {
+			gaps[[2]string{m.OS, m.VersionGap}]++
+		}
+	}
+	for gap, n := range gaps {
+		v.VersionGaps = append(v.VersionGaps, frozen.VersionGap{OS: gap[0], Machines: n, Text: gap[1]})
+	}
+	slices.SortFunc(v.VersionGaps, func(a, b frozen.VersionGap) int {
+		return cmp.Or(cmp.Compare(b.Machines, a.Machines), strings.Compare(a.OS, b.OS), strings.Compare(a.Text, b.Text))
+	})
 	for _, d := range c.content.rows {
 		if d.Reviewed {
 			v.Content.Reviewed++

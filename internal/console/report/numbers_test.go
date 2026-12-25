@@ -653,3 +653,52 @@ func TestFewCases(t *testing.T) {
 		}
 	}
 }
+
+// A machine without version data was checked, and an empty list of findings
+// says little about it. No report may read as if nothing were wrong.
+func TestMachinesWithVersionGaps(t *testing.T) {
+	b := newBench(t, estate{})
+	marks := map[string]core.VersionCheck{
+		"covered":   {State: core.VersionFull},
+		"partly":    {State: core.VersionPartial, NotCheckedN: 2},
+		"none":      {State: core.VersionNone},
+		"old":       {State: core.VersionFull, EndOfSupport: "2024-06-30"},
+		"old-none":  {State: core.VersionNone, EndOfSupport: "2024-06-30"},
+		"web-check": {},
+	}
+	b.do(t, func(tx core.Tx) error {
+		for name, v := range marks {
+			m := core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessSSH, Target: "ssh://root@" + name + ":22", Enabled: true, HostKey: core.HostKeyApproved, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: hale, CreatedAt: sampleNow.Add(-60 * day)}
+			if err := tx.InsertMachine(ctx, m); err != nil {
+				return err
+			}
+			if err := tx.MarkScanned(ctx, m.ID, core.ScanMark{At: sampleNow, OS: "Example Linux 7", Access: core.AccessState{Level: core.AccessFull}, Versions: v}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	const tail = "The version data does not cover 4 checked machines in full: for 2 there is none, 2 get no security fixes any more. Flaws can be missing there."
+	for _, typ := range []core.ReportType{core.ReportExecutive, core.ReportTechnical, core.ReportRemediation, core.ReportCoverage} {
+		r := b.make(t, core.ReportDefinition{Type: typ})
+		doc := b.document(t, r)
+		if m := doc.Machines; m.Checked != 6 || m.VersionGaps != 4 || m.NoVersionData != 2 || m.Unsupported != 2 {
+			t.Errorf("%s: %+v", typ, m)
+		}
+		if html := htmlText(b.download(t, r, core.FormatHTML)); !strings.Contains(html, squeeze(tail)) {
+			t.Errorf("the report %s does not say what the version data leaves open", typ)
+		}
+		if typ != core.ReportCoverage {
+			continue
+		}
+		if len(doc.Coverage.VersionGaps) != 4 {
+			t.Errorf("%+v", doc.Coverage.VersionGaps)
+		}
+		html := htmlText(b.download(t, r, core.FormatHTML))
+		for _, want := range []string{"What the version data leaves open", "The version data covers this system only in part.", "The content has no version data for Example Linux 7."} {
+			if !strings.Contains(html, squeeze(want)) {
+				t.Errorf("the coverage report does not have %q", want)
+			}
+		}
+	}
+}

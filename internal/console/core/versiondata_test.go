@@ -213,7 +213,7 @@ func TestVersionCheckOf(t *testing.T) {
 		{"no data", &model.TargetReport{FactsSummary: os, RowData: &model.RowData{}, Incomplete: []string{"there is no row data for debian 12"}}, VersionNone, true, "no version data for debian 12"},
 		{"an old scanner result", &model.TargetReport{FactsSummary: os}, VersionNone, true, "no version data"},
 		{"two packages", &model.TargetReport{FactsSummary: os, RowData: open, Incomplete: []string{"2 packages"}}, VersionPartial, true, "2 installed packages could not be compared"},
-		{"an old copy of the file", &model.TargetReport{FactsSummary: os, RowData: rows, Incomplete: []string{"the row data is from last week"}}, VersionPartial, true, "does not cover everything"},
+		{"an old copy of the file", &model.TargetReport{FactsSummary: os, RowData: rows, Incomplete: []string{"the row data is from last week"}}, VersionPartial, true, "only in part"},
 		{"no support", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"later flaws are not in the feeds"}}, VersionFull, true, "since 2024-06-30"},
 		{"no support and more", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"x", "later flaws are not in the feeds"}}, VersionPartial, true, "since 2024-06-30"},
 		{"a web address", &model.TargetReport{Transport: model.TransportHTTP}, VersionUnused, false, ""},

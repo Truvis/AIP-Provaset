@@ -77,9 +77,9 @@ func (b *builder) nothingOpen() string {
 	case m.Checked == 0:
 		return "No open findings are known, and no machine was checked. That says nothing about these machines." + filter
 	case m.NotChecked()+m.Off > 0:
-		return "No open findings on the " + count(m.Checked, "machine") + " that " + is(m.Checked, "was", "were") + " checked. The others were not checked." + filter
+		return "No open findings on the " + count(m.Checked, "machine") + " that " + is(m.Checked, "was", "were") + " checked. The others were not checked." + b.versionTailAfter() + filter
 	}
-	return "No open findings in what was checked." + filter
+	return "No open findings in what was checked." + b.versionTailAfter() + filter
 }
 
 // machineTable lists the machines when the report does not list findings.
