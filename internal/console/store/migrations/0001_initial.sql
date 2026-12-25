@@ -631,7 +631,8 @@ CREATE TABLE reports (
     created_at      INTEGER NOT NULL,
     finished_at     INTEGER NOT NULL DEFAULT 0,
     expires_at      INTEGER NOT NULL,
-    keep            INTEGER NOT NULL DEFAULT 0
+    keep            INTEGER NOT NULL DEFAULT 0,
+    outline_json    TEXT NOT NULL DEFAULT ''           -- core.ReportOutline of a finished report
 ) STRICT;
 CREATE INDEX reports_created ON reports(created_at, id);
 CREATE INDEX reports_expires ON reports(expires_at);

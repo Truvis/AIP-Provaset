@@ -42,6 +42,25 @@ const (
 	FormatZIP ReportFormat = "zip"
 )
 
+// ContentType is the type of a file for HTTP and mail.
+func (f ReportFormat) ContentType() string {
+	switch f {
+	case FormatHTML:
+		return "text/html; charset=utf-8"
+	case FormatPDF:
+		return "application/pdf"
+	case FormatCSV:
+		return "text/csv; charset=utf-8"
+	case FormatXLSX:
+		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	case FormatJSON:
+		return "application/json"
+	case FormatZIP:
+		return "application/zip"
+	}
+	return "application/octet-stream"
+}
+
 // ReportFormats returns the formats that a type can have, the best for
 // reading first (docs/research/reporting.md section 4.4).
 func ReportFormats(t ReportType) []ReportFormat {
@@ -112,7 +131,12 @@ type ReportDefinition struct {
 	Verdicts   []model.Verdict `json:"verdicts,omitempty"`
 	Priorities []model.Level   `json:"priorities,omitempty"`
 	KEVOnly    bool            `json:"kev_only,omitempty"`
-	Period     ReportPeriod    `json:"period,omitzero"`
+	// WithAccepted lists findings under an accepted risk too, marked as such.
+	// Without it they are only counted.
+	WithAccepted bool `json:"with_accepted,omitempty"`
+	// UpdateOrder is the order of the updates in a remediation plan.
+	UpdateOrder UpdateOrder  `json:"update_order,omitempty"`
+	Period      ReportPeriod `json:"period,omitzero"`
 	// Zone is the IANA time zone of the dates. "" means UTC.
 	Zone     string   `json:"zone,omitempty"`
 	PageSize PageSize `json:"page_size,omitempty"`
@@ -122,6 +146,15 @@ type ReportDefinition struct {
 	TemplateID string `json:"template_id,omitempty"`
 	BrandID    string `json:"brand_id,omitempty"`
 }
+
+// UpdateOrder is an order of updates.
+type UpdateOrder string
+
+const (
+	OrderUrgency UpdateOrder = "" // known exploited first, then by the number exposed
+	OrderDue     UpdateOrder = "due"
+	OrderPackage UpdateOrder = "package"
+)
 
 // Limits of a report.
 const (
@@ -158,19 +191,24 @@ type Report struct {
 	RequestedBy Actor       `json:"requested_by"`
 	Trigger     ScanTrigger `json:"trigger"`
 	State       ReportState `json:"state"`
-	Error       string      `json:"error,omitempty"`
+	// Step is the place in ReportSteps, from 1, while it is being made.
+	Step  int    `json:"step,omitempty"`
+	Error string `json:"error,omitempty"`
 	// From and To are the period that it covers. Zero for the state now.
 	From time.Time `json:"from,omitzero"`
 	To   time.Time `json:"to,omitzero"`
 	// AsOf is the moment its data was read.
 	AsOf time.Time `json:"as_of,omitzero"`
 	// DataSize and DataSHA256 describe the uncompressed document.
-	DataSize       int64        `json:"data_size"`
-	DataSHA256     string       `json:"data_sha256,omitempty"`
-	Files          []ReportFile `json:"files"`
-	ContentVersion int64        `json:"content_version"`
-	CreatedAt      time.Time    `json:"created_at"`
-	FinishedAt     time.Time    `json:"finished_at,omitzero"`
+	DataSize   int64        `json:"data_size"`
+	DataSHA256 string       `json:"data_sha256,omitempty"`
+	Files      []ReportFile `json:"files"`
+	// Outline is nil until the report is finished, and for one that was made
+	// before outlines were stored.
+	Outline        *ReportOutline `json:"outline,omitempty"`
+	ContentVersion int64          `json:"content_version"`
+	CreatedAt      time.Time      `json:"created_at"`
+	FinishedAt     time.Time      `json:"finished_at,omitzero"`
 	// ExpiresAt is when the report is removed. Keep holds it for longer, until
 	// somebody takes that back.
 	ExpiresAt time.Time `json:"expires_at"`
@@ -200,6 +238,153 @@ type ReportData struct {
 	ContentVersion int64
 	From, To, AsOf time.Time
 	Files          []RenderedFile
+	Outline        *ReportOutline
+}
+
+// ReportSteps are the steps of the work on a report.
+func ReportSteps() []string {
+	return []string{"Freeze the data", "Read findings, machines and scans", "Write HTML and PDF", "Write the lists and the SHA-256"}
+}
+
+// ReportOutline says in short what is in a report. It comes from the frozen
+// data, so the page of a report, the list of earlier ones and the preview in
+// the form have the numbers that the file has.
+type ReportOutline struct {
+	// Answer is the sentence that the report opens with, More what stands
+	// behind it.
+	Answer string `json:"answer"`
+	More   string `json:"more,omitempty"`
+	// Machines are those of the scope, Checked those that were checked at the
+	// time of the data, Removed those that were deleted in the period.
+	Machines int `json:"machines"`
+	Checked  int `json:"checked"`
+	Removed  int `json:"removed,omitempty"`
+	// Open are the open findings of the scope. LeftOut of them are not in the
+	// report, because of its verdicts, priorities or known exploited only.
+	Open           int `json:"open"`
+	LeftOut        int `json:"left_out"`
+	Accepted       int `json:"accepted"`
+	Exposed        int `json:"exposed"`
+	KnownExploited int `json:"known_exploited"`
+	NotReviewed    int `json:"not_reviewed"`
+	// Updates close Closes of the open findings.
+	Updates int `json:"updates"`
+	Closes  int `json:"closes"`
+	// Pages is the number of pages of the PDF, 0 without one.
+	Pages      int       `json:"pages,omitempty"`
+	LastScanAt time.Time `json:"last_scan_at,omitzero"`
+	ContentAt  time.Time `json:"content_at,omitzero"`
+	// Sections has every section in its order, the first and the last one of
+	// every report included.
+	Sections []ReportPart `json:"sections"`
+	// Contents are the files in an evidence pack.
+	Contents []PackedFile `json:"contents,omitempty"`
+	// Owners has the reports of a run with PerOwner, the largest first. Only a
+	// preview has it.
+	Owners []OwnerPart `json:"owners,omitempty"`
+}
+
+// ReportPart is one section of a report. Holds says how much is in it, for
+// example "16 updates on 23 machines".
+type ReportPart struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	Holds string `json:"holds,omitempty"`
+}
+
+// PackedFile is a file in an evidence pack.
+type PackedFile struct {
+	Name   string `json:"name"`
+	Holds  string `json:"holds"`
+	Rows   int    `json:"rows"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// OwnerPart is the report of one owner. "" is for machines without one.
+type OwnerPart struct {
+	Owner    string `json:"owner"`
+	Machines int    `json:"machines"`
+}
+
+// ReportCover is what the scope of a report names.
+type ReportCover string
+
+const (
+	CoversAll     ReportCover = "all"
+	CoversOwner   ReportCover = "owner"
+	CoversTag     ReportCover = "tag"
+	CoversMachine ReportCover = "machine"
+)
+
+// ReportCovers returns every value.
+func ReportCovers() []ReportCover {
+	return []ReportCover{CoversAll, CoversOwner, CoversTag, CoversMachine}
+}
+
+// ReportFilter selects reports. A zero field selects everything.
+type ReportFilter struct {
+	// Query is a part of the title, of the owner or of a tag of the scope, or
+	// of the name of a machine in it.
+	Query  string
+	Type   ReportType
+	Covers ReportCover
+	// PlanID is the plan that made it. Planned selects those of any plan, or
+	// those that a person or a program asked for.
+	PlanID  string
+	Planned *bool
+	// By is the login name of who asked for it.
+	By    string
+	Since time.Time
+	// Run selects the reports of one run with PerOwner by the moment it began:
+	// all of them have the same CreatedAt.
+	Run time.Time
+	// OnePerRun leaves one report of each run with PerOwner in the list.
+	OnePerRun bool
+}
+
+// ReportDelivery is a message about a report on its way to one destination.
+type ReportDelivery struct {
+	ReportID string `json:"report_id"`
+	Title    string `json:"title"`
+	Owner    string `json:"owner,omitempty"`
+	// DestinationName is a copy, so it is there for people who cannot open the
+	// destination.
+	DestinationID   string        `json:"destination_id"`
+	DestinationName string        `json:"destination_name"`
+	Attached        bool          `json:"attached"`
+	State           DeliveryState `json:"state"`
+	Attempts        int           `json:"attempts"`
+	// LastError is set for a message that arrived too, when the mail server
+	// refused some of the addresses.
+	LastError   string    `json:"last_error,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	DeliveredAt time.Time `json:"delivered_at,omitzero"`
+}
+
+// Problem reports whether somebody did not get the report.
+func (d ReportDelivery) Problem() bool { return d.State == DeliveryFailed || d.LastError != "" }
+
+// SentFilter selects messages about reports: those about some reports, or
+// those with a problem since a moment.
+type SentFilter struct {
+	ReportIDs []string
+	Problems  bool
+	Since     time.Time
+}
+
+// MaxSent is the most messages that Reports.Sent returns.
+const MaxSent = 500
+
+// PlanDestination is a destination as the form of a planned report offers it.
+type PlanDestination struct {
+	ID      string          `json:"id"`
+	Name    string          `json:"name"`
+	Kind    DestinationKind `json:"kind"`
+	Enabled bool            `json:"enabled"`
+	// Files is true for mail whose recipients are all in domains that an admin
+	// allowed for attachments.
+	Files bool `json:"files"`
 }
 
 // RenderedFile is a file with its contents. The store fills Size and SHA256.
@@ -234,6 +419,9 @@ type Brand struct {
 	HideProduct bool `json:"hide_product,omitempty"`
 	// Tag proposes the brand for reports about machines with the tag.
 	Tag string `json:"tag,omitempty"`
+	// Default proposes the brand when nothing else does. One brand has it:
+	// storing it with one takes it from the others.
+	Default bool `json:"default,omitempty"`
 	// LogoType is "image/png", "image/jpeg" or "" without a logo.
 	LogoType  string    `json:"logo_type,omitempty"`
 	CreatedBy Actor     `json:"created_by"`
@@ -290,9 +478,20 @@ const SettingReports = "report.settings"
 //console:service
 type Reports interface {
 	List(ctx context.Context, p Principal, page Page) (List[Report], error)
+	// Find lists the reports that a filter leaves, the newest first. Count is
+	// their number.
+	Find(ctx context.Context, p Principal, f ReportFilter, page Page) (List[Report], error)
+	Count(ctx context.Context, p Principal, f ReportFilter) (int, error)
 	Get(ctx context.Context, p Principal, id string) (Report, error)
 	// Create queues a report, or one per owner. A worker makes them.
 	Create(ctx context.Context, p Principal, def ReportDefinition) ([]Report, error)
+	// Preview says what a report would contain now, Draft writes it as HTML.
+	// Neither stores anything, and both refuse what Create refuses.
+	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportOutline, error)
+	Draft(ctx context.Context, p Principal, def ReportDefinition, w io.Writer) error
+	// Sent lists messages about reports, the newest first, at most MaxSent. It
+	// needs viewer.
+	Sent(ctx context.Context, p Principal, f SentFilter) ([]ReportDelivery, error)
 	// Download writes a finished file and returns what it is. A format that
 	// the report does not have yet is made from its data.
 	Download(ctx context.Context, p Principal, id string, format ReportFormat, w io.Writer) (ReportFile, error)
@@ -318,6 +517,9 @@ type Reports interface {
 	SavePlan(ctx context.Context, p Principal, in ReportPlan) (ReportPlan, error)
 	RunPlan(ctx context.Context, p Principal, id string) ([]Report, error)
 	DeletePlan(ctx context.Context, p Principal, id string) error
+	// Destinations lists where a planned report can be sent. An operator does
+	// not see their addresses.
+	Destinations(ctx context.Context, p Principal) ([]PlanDestination, error)
 
 	Settings(ctx context.Context, p Principal) (ReportSettings, error)
 	SaveSettings(ctx context.Context, p Principal, in ReportSettings) error
@@ -328,6 +530,10 @@ type ReportReader interface {
 	Report(ctx context.Context, id string) (Report, error)
 	// Reports lists the newest first.
 	Reports(ctx context.Context, page Page) (List[Report], error)
+	FindReports(ctx context.Context, f ReportFilter, page Page) (List[Report], error)
+	CountReports(ctx context.Context, f ReportFilter) (int, error)
+	// ReportDeliveries lists the newest first.
+	ReportDeliveries(ctx context.Context, f SentFilter) ([]ReportDelivery, error)
 	// ReportDocument returns the frozen data, ReportFile one file, both
 	// uncompressed. The store compares the digest before it returns them.
 	ReportDocument(ctx context.Context, id string) ([]byte, error)

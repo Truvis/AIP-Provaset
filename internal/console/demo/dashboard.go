@@ -445,7 +445,7 @@ func (s targets) Set(ctx context.Context, p core.Principal, rules []core.TargetR
 		x.SetDue(&f.Finding, f.machine.Machine, f.OpenedAt)
 		n += btoi(!before.Equal(f.DueAt))
 	}
-	w.record(p, "targets.set", "targets", itoa(int(x.Version)), "", map[string]string{"findings": itoa(n)})
+	w.record(p, "target_policy.set", "target_policy", itoa(int(x.Version)), "", map[string]string{"findings": itoa(n)})
 	return x, n, nil
 }
 
@@ -468,8 +468,10 @@ func (w *World) contentStatus() core.ContentStatus {
 	if w.opts.Stale {
 		out.Info.GeneratedAt, out.Info.ExpiresAt, out.Info.Stale = at(2026, 12, 15, 13, 30), at(2026, 12, 22, 13, 30), true
 		out.PulledAt = at(2026, 12, 15, 14, 5)
+		out.LastAttemptAt, out.NextPullAt = Now.Add(-28*time.Minute), Now.Add(32*time.Minute)
 		out.LastError = "Get \"https://content.fennmark.example/provaset/index.json\": dial tcp: lookup content.fennmark.example: no such host"
 	}
+	w.describeContent(&out)
 	return out
 }
 

@@ -8,7 +8,7 @@ The code comments of `internal/console/core` have the rules of every method. `go
 
 Built and tested: `internal/brand`, `internal/console` (configuration, start, run, orderly end, certificate, `init`, `check-config`, `backup`, `health`), `internal/console/store` (all tables and queries), `internal/console/core` (types, interfaces, roles, errors, and the rules that need nothing but data: finding life cycle, spans, access, exceptions, target dates, fixes, filters) and `internal/console/web` (route table, checks, rendering, static files). The scanner has the hooks of section 9.1.
 
-Of the pages these are built: the frame, the overview, findings (list, selection, one finding, closed ones, saved filters, export), fixes, exceptions, search, detections, the review workspace, the error pages, and the JSON API of all of them. They run with sample data (section 6.6). With the real services they show what those services answer.
+Of the pages these are built: the frame, the overview, findings (list, selection, one finding, closed ones, saved filters, export), fixes, exceptions, search, detections, the review workspace, reports (list, form with preview, one report, planned ones, templates, brands), the settings (users, tokens, content, due dates, notifications, audit log), the account, first start and sign-in, the error pages, and the JSON API of all of them. They run with sample data (section 6.6). With the real services they show what those services answer.
 
 Not built: every service, and the other pages. A route without a handler answers `not_implemented`. The log line "this build is not complete" names what is missing.
 
@@ -104,6 +104,20 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `DetectionRow.Origin`, `ReviewedBy`, `ApprovedBy`, `Mitigations`, `DetectionDetail.Severity`, `Summary`, `References`, `SHA256`, `Platforms`, `First`, `Changed` | `engine` | A detection with a file of its own and a flaw that only version data has are one list. `First` and `Changed` come from the content versions that were in use. Leave them nil when that is not known |
 | `Reviews.Directory`, `ReviewItem.Last`, `Conditions`, `Ready`, `ReviewDetail.Checklist` | `core` | The page asks exactly the lines of `Checklist`, and sends them back word for word as `ChecklistAnswer.Question`. A line that it has no words for is shown as it is. `Ready` is false while lint has an error or a test fails |
 | Audit actions `finding.export_updates`, `exception.export`, `content.export` | web | The exports of these lists are written by the page itself with `core.NewCSV` and `core.NewWorkbook`, page by page, and recorded with `Services.Audit.Record` |
+| `Auth.Account` | `auth` | The account of the person itself, for `/account`. It works before the first password is changed |
+| `Auth.Sessions`, `EndSession`, `Users.Sessions`, `EndSessions` | `auth` | Where somebody is signed in, with browser, address and times. `SessionInfo.ID` is not the value of the cookie |
+| `Users.Admins` | `auth` | The names in reports of the admins who can sign in, for everybody with a role. The error page tells whom to ask. It asks for them only after a refusal |
+| `Audit.Count`, `ExportJSON`, `AuditFilter.Who`, `Area`, `Query`, `Address` | `core` | `Who` tells apart entries by a token, by the console itself and by nobody who was signed in. The store has the queries. The words for each action are in `core/audit_labels.go` |
+| `Content.Versions`, `ContentStatus.Loading`, `Source`, `PullInterval`, `MaxAge`, `Keys` | `engine` | The versions that were in use with what they added, changed and took out. `Keys` are the trusted keys from the configuration |
+| `Targets.Preview` | `core` | What other rules would change, without saving them: how many findings get an earlier or later date, how many are late today, and at most `core.MaxPreviewRows` examples |
+| `Destinations.Resend`, `Notice.Destinations`, `Delivery.Answer` | `notify` | Sends a message again that was given up. `Answer` is what the other server said, cut to one line |
+| `Reports.Find`, `Count` with `ReportFilter` | `report` | The list with its filters. `OnePerRun` shows a run with one report for each owner as one line, `Run` lists the reports of a run. `Reader.FindReports` and `CountReports` do it |
+| `Reports.Preview` | `report` | A `ReportOutline` of a definition without making the report: the sentence of the answer, the sections with what they hold, pages, machines, machines that were not checked, and one part for each owner. The form asks for it after every change, so it has to be quick |
+| `Reports.Draft` | `report` | The HTML of a definition as it would look now. Nothing is stored |
+| `Reports.Sent` with `SentFilter` | `report` | What was sent to whom, by report or plan, at most `core.MaxSent`. `Reader.ReportDeliveries` does it |
+| `Reports.Destinations` | `report` | The names of the destinations that a plan can send to, for operators. They may choose one and may not read its address |
+| `Report.Step`, `Outline`, `ReportData.Outline` | `report` | The step of a report in the making, from 1 to 4 (`core.ReportSteps`). The outline is stored with the report when it is finished (column `outline_json`) |
+| `ReportDefinition.WithAccepted`, `UpdateOrder`, `Brand.Default` | `report` | Findings with an accepted risk in the lists, the order of the updates, and the brand that is taken when nothing else is chosen. Only one brand is the default |
 
 `Finding.InstalledVersion` of a finding that closes keeps the version that was exposed. The version that the closing scan read is in `After.InstalledVersion` of its last event, and the page shows both.
 
@@ -129,12 +143,15 @@ type AccessWriter interface {
 ```go
 type Audit interface {
 	List(ctx context.Context, p Principal, f AuditFilter, page Page) (List[AuditEntry], error)
+	Count(ctx context.Context, p Principal, f AuditFilter) (int, error)
 	Export(ctx context.Context, p Principal, f AuditFilter, w io.Writer) error
+	ExportJSON(ctx context.Context, p Principal, f AuditFilter, w io.Writer) error
 	Record(ctx context.Context, e AuditEntry) error
 }
 
 type AuditReader interface {
 	AuditEntries(ctx context.Context, f AuditFilter, page Page) (List[AuditEntry], error)
+	CountAudit(ctx context.Context, f AuditFilter) (int, error)
 }
 
 type AuditWriter interface {
@@ -157,6 +174,9 @@ type Auth interface {
 	LoginCode(ctx context.Context, p Principal, code string, c Client) (SignIn, error)
 	Logout(ctx context.Context, p Principal) error
 	SignOutEverywhere(ctx context.Context, p Principal) error
+	Account(ctx context.Context, p Principal) (User, error)
+	Sessions(ctx context.Context, p Principal) ([]SessionInfo, error)
+	EndSession(ctx context.Context, p Principal, id string) error
 	Session(ctx context.Context, value string, c Client, extend bool) (Principal, error)
 	Token(ctx context.Context, value string, c Client) (Principal, error)
 	Prove(ctx context.Context, p Principal, password string) (Principal, error)
@@ -206,6 +226,7 @@ type TokenWriter interface {
 type Content interface {
 	Status(ctx context.Context, p Principal) (ContentStatus, error)
 	Pull(ctx context.Context, p Principal) (ContentStatus, error)
+	Versions(ctx context.Context, p Principal, page Page) (List[ContentVersion], error)
 	Detections(ctx context.Context, p Principal, f DetectionFilter, page Page) (List[DetectionRow], error)
 	Counts(ctx context.Context, p Principal, f DetectionFilter) (DetectionCounts, error)
 	Coverage(ctx context.Context, p Principal) (Coverage, error)
@@ -481,6 +502,7 @@ type Destinations interface {
 	Save(ctx context.Context, p Principal, in DestinationInput) (Destination, error)
 	Delete(ctx context.Context, p Principal, id string) error
 	Test(ctx context.Context, p Principal, id string) (Delivery, error)
+	Resend(ctx context.Context, p Principal, deliveryID string) (Delivery, error)
 	Deliveries(ctx context.Context, p Principal, destinationID string, page Page) (List[Delivery], error)
 }
 
@@ -511,8 +533,13 @@ type DestinationWriter interface {
 ```go
 type Reports interface {
 	List(ctx context.Context, p Principal, page Page) (List[Report], error)
+	Find(ctx context.Context, p Principal, f ReportFilter, page Page) (List[Report], error)
+	Count(ctx context.Context, p Principal, f ReportFilter) (int, error)
 	Get(ctx context.Context, p Principal, id string) (Report, error)
 	Create(ctx context.Context, p Principal, def ReportDefinition) ([]Report, error)
+	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportOutline, error)
+	Draft(ctx context.Context, p Principal, def ReportDefinition, w io.Writer) error
+	Sent(ctx context.Context, p Principal, f SentFilter) ([]ReportDelivery, error)
 	Download(ctx context.Context, p Principal, id string, format ReportFormat, w io.Writer) (ReportFile, error)
 	Keep(ctx context.Context, p Principal, id string, keep bool) error
 	Delete(ctx context.Context, p Principal, id string) error
@@ -530,6 +557,7 @@ type Reports interface {
 	SavePlan(ctx context.Context, p Principal, in ReportPlan) (ReportPlan, error)
 	RunPlan(ctx context.Context, p Principal, id string) ([]Report, error)
 	DeletePlan(ctx context.Context, p Principal, id string) error
+	Destinations(ctx context.Context, p Principal) ([]PlanDestination, error)
 	Settings(ctx context.Context, p Principal) (ReportSettings, error)
 	SaveSettings(ctx context.Context, p Principal, in ReportSettings) error
 }
@@ -537,6 +565,9 @@ type Reports interface {
 type ReportReader interface {
 	Report(ctx context.Context, id string) (Report, error)
 	Reports(ctx context.Context, page Page) (List[Report], error)
+	FindReports(ctx context.Context, f ReportFilter, page Page) (List[Report], error)
+	CountReports(ctx context.Context, f ReportFilter) (int, error)
+	ReportDeliveries(ctx context.Context, f SentFilter) ([]ReportDelivery, error)
 	ReportDocument(ctx context.Context, id string) ([]byte, error)
 	ReportFile(ctx context.Context, id string, format ReportFormat) (ReportFile, []byte, error)
 	ReportTemplate(ctx context.Context, id string) (ReportTemplate, error)
@@ -704,6 +735,7 @@ type TableWriter interface {
 
 ```go
 type Targets interface {
+	Preview(ctx context.Context, p Principal, rules []TargetRule, off bool) (TargetPreview, error)
 	Current(ctx context.Context, p Principal) (TargetPolicy, error)
 	History(ctx context.Context, p Principal, page Page) (List[TargetPolicy], error)
 	Set(ctx context.Context, p Principal, rules []TargetRule, off bool) (TargetPolicy, int, error)
@@ -729,7 +761,10 @@ type Users interface {
 	Update(ctx context.Context, p Principal, id string, in UserChange) (User, error)
 	Delete(ctx context.Context, p Principal, id string) error
 	ResetPassword(ctx context.Context, p Principal, user string) (string, error)
-	ResetTOTP(ctx context.Context, p Principal, id string) error
+	ResetTOTP(ctx context.Context, p Principal, user string) error
+	Sessions(ctx context.Context, p Principal, id string) ([]SessionInfo, error)
+	Admins(ctx context.Context, p Principal) ([]string, error)
+	EndSessions(ctx context.Context, p Principal, id, sessionID string) error
 }
 
 type UserReader interface {
@@ -899,11 +934,11 @@ Template functions, all in `view.go`:
 | `not_found` | 404 | error page |
 | `method_not_allowed` | 405 | error page, with an `Allow` header |
 | `conflict` | 409 | error page |
-| `unauthenticated` | 401 | redirect to `/login?next=...` |
+| `unauthenticated` | 401 | redirect to `/login?next=...`, with `ended=1` when the browser had a session |
 | `code_required` | 401 | redirect to `/login/code` |
 | `account_incomplete` | 403 | redirect to `/account` |
-| `forbidden` | 403 | error page, and an entry in the audit log |
-| `proof_required` | 403 | redirect to `/reauth?next=...` |
+| `forbidden` | 403 | error page that names the page, the role and the admins, and an entry in the audit log |
+| `proof_required` | 403 | the page that asks for the password. A form waits there and is sent when the password is right. One with a secret or a file does not wait: redirect to `/reauth?next=...` |
 | `too_large` | 413 | error page |
 | `too_many_requests` | 429 | error page, with `Retry-After` |
 | `internal` | 500 | error page with the number of the request |
@@ -913,6 +948,8 @@ Template functions, all in `view.go`:
 The API answers `{"error": {"code": "...", "message": "...", "field": "...", "fields": [{"field": "...", "message": "..."}]}}`. `field` is always there and empty when the problem is not about one field. `fields` has every problem of an input, the first one included, and is an empty list for other errors. A wrong Host header is status 421 with code `invalid`.
 
 `next` is only followed through `SafeNext`, which accepts paths of this console.
+
+The services of a page have `Options.PageLimit` (10 seconds) to answer. Then the context ends, and the page says "This list takes too long." with status 503. Files (`/export`, `/files/`, the draft of a report) and the API have no such limit. A service must give up when its context ends.
 
 ### 6.5 Components
 
@@ -930,6 +967,9 @@ One partial for each component of `design/README.md`, in `templates/partials/`. 
 | `findings.html` | `finding-row`, `finding-group`, `finding-title`, `finding-body`, `finding-work` |
 | `chain.html` | `chain`, `chain-link`, `chain-end`, `said`, `node`. The page of a detection uses the same links |
 | `detections.html` | `detection-name` (the first cell of a detection in a list), `severity`, `decides` (how a detection decides, as a chain), `facts-read`, `fixed-in` |
+| `people.html` | `sessions` (where somebody is signed in), `leave-gate`, `roles` |
+| `settings.html` | `audit-object`, `days` (the matrix of the due dates), `policies`, `events` (who hears what), `report-files` |
+| `reports.html` | `undelivered`, `sent-mark`, `part-error`, `preview` |
 | `parts.html` | `tabs`, `steps`, `todo`, `points`, `prints` (fingerprints under each other), `work` (longer work with a bar), `strip`, `ticks-key`, `week`, `next-runs`, `weekdays`, `question`, `toc`, `order`, `swatch`, `codes` |
 
 A page redefines `{{define "above"}}` for a band across the page, such as "The detection content is 9 days old". `TestPartsAreTheDesign` renders `parts.html` and finds the same markup in the design. The partials of `parts.html` have no page yet that uses them. Change them when a page needs it, with their test.
@@ -945,7 +985,7 @@ go run ./internal/tools/consoledemo            then open http://localhost:8041/d
 /demo/open?size=41&as=j.hale&next=/findings    a new estate, signed in, and a page of it
            size  setup, none, 3, 41, 500
            as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), d.park (has to change the password)
-           stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes)
+           stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page)
 /demo/as?user=l.costa&next=/                   another person, the same estate
 /demo/edit-file?id=CVE-2024-6387&next=/review  somebody saves another version of a file in the review workspace
 /demo/end?next=/, /demo/old-proof?next=/       ends the sessions, makes the proof of identity old
@@ -976,6 +1016,8 @@ node lab/console_ui/behave.js   selection, panel, keys, check again, sessions th
 | `data-focus` | The summary of a refused form | Gets the focus |
 | `data-open`, `data-full` | A link in a list | `data-full` is the page of the finding whose parts `[data-part]` go into the panel. The link itself opens the same finding without a script |
 | `data-panel-check` | The form in the bar of the panel | Its action follows the finding in the panel |
+| `data-preview` | The form of a report | After a change the form is sent with `do=preview`. The parts with `data-preview-part` and an id are taken from the answer. A part with the focus stays |
+| `data-label-plan`, `data-label-now` | The last button of that form | Its text for the two choices of the field `when` |
 
 Requests that a page makes on its own (`data-poll`, `data-progress`, `data-refresh`) have the header `Provaset-Live: 1`. They do not extend the session and take no message out of its cookie. A page that polls should end with a sentence in the same `role="status"` element that says what came out of it, see `Working` in `pages_finding.go`.
 
@@ -1232,6 +1274,10 @@ Configuration and operation:
 - `core.FixOf` groups by the release that a row names. When one row says RHEL "9" and another one "9.4", the same update stands in the list twice.
 - A closed finding keeps the versions and the verdict and not the facts that the last scan read. The comparison "before and after" therefore has no line for a setting or a service, which the design shows.
 - The sentences of a chain ("Condition", "Mitigation") are the first sentence of the description in the detection. The short ones of the design need the fields of decision U16.
+- A report carries its styles in the page, and the Content Security Policy allows none. The console therefore gives the HTML of a report as a file and does not open it in the browser.
+- Files of a planned report go to the addresses of a destination. The design also sends them to the owner of the machines and to free addresses, and an owner has no address in the data.
+- Of the design these facts are not kept, so no page shows them: since when one-time codes are on, when a recovery code was used last, since when a key for content is trusted, since when a plan is off, how often fetching the content failed, and how long each step of a report took.
+- When the reports of an earlier run are deleted, the line of that run on the page of the plan goes with them.
 - An action has no undo. The design offers one in its messages "where that is possible". The message links to what was changed instead.
 - A certificate from files is read once, at start. A renewed one needs a restart.
 - Row bundles need the additions named in section 9.1 before their findings can be tracked.
@@ -1244,7 +1290,7 @@ Configuration and operation:
   - U6: the types have marks, steps and counts now. The engine has to fill them. The number of findings by version is not stored per machine of a scan.
   - U7: `core.ImportLine` and the preview were made before the columns were decided, and there is no choice to leave wrong lines out yet.
   - U10: whether "changed after review" can be told from the reviews in the store was not checked.
-  - U14: one-time password (48 hours), end of a message (24 hours), list query (10 seconds) and speed of discovery belong to the services that are not built.
+  - U14: one-time password (48 hours), end of a message (24 hours) and speed of discovery belong to the services that are not built.
   - U16 to U18 need the detection format and the scanner.
 - Updates that need a subscription cannot be recognised: `core.FixSubscription` exists, and no content row says it.
 - CISA KEV dates (added, due) have no place in the data yet. They need `signals.json` in the content (docs/research/reporting.md section 10.4).

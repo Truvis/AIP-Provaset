@@ -28,6 +28,7 @@ const (
 //	/demo/open?size=41&as=j.hale       a new estate, signed in as somebody. as= nobody
 //	    &stale=1 &allread=1            old detection content, every machine checked
 //	    &pace=200ms &next=/findings    time of a check, page to go to
+//	    &broken=slow, &broken=fail     the list of findings gives an error page
 //	/demo/as?user=m.okafor&next=/      another person in the same estate
 //	/demo/end                          every session ends, as after a long break
 //	/demo/old-proof                    the last proof of identity is too old
@@ -84,7 +85,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := ""
 	switch path {
 	case "/open":
-		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != ""}
+		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != "", Broken: q.Get("broken")}
 		if !slices.Contains(Sizes(), opts.Size) {
 			http.Error(w, "There is no estate of this size.", http.StatusBadRequest)
 			return

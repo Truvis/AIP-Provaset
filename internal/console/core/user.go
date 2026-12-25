@@ -79,6 +79,10 @@ func CheckDisplayName(display, login string) (string, error) {
 // UserNameKey is the form in which user names are compared.
 func UserNameKey(name string) string { return strings.ToLower(name) }
 
+// OneTimePasswordLife is how long a password that somebody else has set can
+// be used to sign in and choose a new one (decision U14).
+const OneTimePasswordLife = 48 * time.Hour
+
 // NewUser is the input for a new account.
 type NewUser struct {
 	Name        string
@@ -115,7 +119,17 @@ type Users interface {
 	// knows the name.
 	ResetPassword(ctx context.Context, p Principal, user string) (string, error)
 	// ResetTOTP switches one-time codes off for a user who lost the device.
-	ResetTOTP(ctx context.Context, p Principal, id string) error
+	// user is an id or a name.
+	ResetTOTP(ctx context.Context, p Principal, user string) error
+	// Sessions lists where a user is signed in. EndSessions ends one session
+	// by SessionInfo.ID, or all of the user when sessionID is "". It needs no
+	// proof of identity: taking a right away must be quick.
+	Sessions(ctx context.Context, p Principal, id string) ([]SessionInfo, error)
+	// Admins returns the display names of the admins who can sign in, for
+	// everybody with a role: somebody whose role is not enough is told whom to
+	// ask.
+	Admins(ctx context.Context, p Principal) ([]string, error)
+	EndSessions(ctx context.Context, p Principal, id, sessionID string) error
 }
 
 // UserReader reads accounts.

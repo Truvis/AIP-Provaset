@@ -43,6 +43,9 @@ type Options struct {
 	// Hostile puts markup and control characters into every text that comes
 	// from machines, content and people, to test the pages.
 	Hostile bool
+	// Broken is what happens to the list of findings: "slow" never gets ready,
+	// "fail" ends with an error of the server. For the error pages.
+	Broken string
 }
 
 // World is one estate with everything that belongs to it. All methods of the
@@ -51,6 +54,8 @@ type Options struct {
 type World struct {
 	mu   sync.Mutex
 	opts Options
+	// wrongTokens counts the tries to claim the console.
+	wrongTokens int
 	// later moves the clock of the sample when work has been done.
 	later time.Duration
 
@@ -70,6 +75,7 @@ type World struct {
 	reports      []core.Report
 	templates    []core.ReportTemplate
 	brands       []core.Brand
+	logos        map[string][]byte // by brand
 	plans        []core.ReportPlan
 	reporting    core.ReportSettings
 	users        []*user

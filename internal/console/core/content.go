@@ -27,7 +27,56 @@ type ContentStatus struct {
 	// Refused is true when the content is older than content.max_content_age,
 	// so that no scan starts.
 	Refused bool `json:"refused"`
+	// Loading is true for the moments after the start of the console in which
+	// the stored content is checked.
+	Loading bool `json:"loading"`
+	// Source, PullInterval and MaxAge are what the configuration says. MaxAge
+	// is zero when content of any age is used. Keys are the trusted keys.
+	Source       string        `json:"source"`
+	PullInterval time.Duration `json:"-"`
+	MaxAge       time.Duration `json:"-"`
+	Keys         []TrustedKey  `json:"keys"`
 }
+
+// TrustedKey is a key in the trust directory. Only content that one of them
+// signed is used.
+type TrustedKey struct {
+	ID string `json:"id"`
+	// Fingerprint is the SHA-256 of the 32 bytes of the key, in the form of
+	// ssh-keygen: "SHA256:" and base64.
+	Fingerprint string `json:"fingerprint"`
+}
+
+// ContentVersion is a set of content that was in use, for the question why
+// the number of findings moved.
+type ContentVersion struct {
+	Version     int64     `json:"version"`
+	ActivatedAt time.Time `json:"activated_at"`
+	GeneratedAt time.Time `json:"generated_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	KeyID       string    `json:"key_id"`
+	// Detections is how many were loaded, Skipped how many failed a check.
+	Detections int `json:"detections"`
+	Skipped    int `json:"skipped"`
+	// Compared is false for the first version, and when the one before is not
+	// known. The next fields are then empty.
+	Compared bool `json:"compared"`
+	// Added, Changed and Removed name detections, at most MaxVersionNames of
+	// each. The numbers are exact.
+	Added    []string `json:"added"`
+	Changed  []string `json:"changed"`
+	Removed  []string `json:"removed"`
+	AddedN   int      `json:"added_n"`
+	ChangedN int      `json:"changed_n"`
+	RemovedN int      `json:"removed_n"`
+	// Opened counts findings on machines that had been checked before and that
+	// only this content found, Retired those whose detection it took away.
+	Opened  int `json:"opened"`
+	Retired int `json:"retired"`
+}
+
+// MaxVersionNames bounds the names in a ContentVersion.
+const MaxVersionNames = 50
 
 // RowsStatus is the version data in the content.
 type RowsStatus struct {
@@ -216,6 +265,10 @@ type Content interface {
 	// Pull fetches and verifies the content now. An error leaves the active
 	// set in use.
 	Pull(ctx context.Context, p Principal) (ContentStatus, error)
+	// Versions lists the content that was in use, the newest first.
+	Versions(ctx context.Context, p Principal, page Page) (List[ContentVersion], error)
+	// Detections lists those with the most open findings here first, then the
+	// newest id. Counts has the numbers for the same filter.
 	Detections(ctx context.Context, p Principal, f DetectionFilter, page Page) (List[DetectionRow], error)
 	Counts(ctx context.Context, p Principal, f DetectionFilter) (DetectionCounts, error)
 	// Coverage compares the version data with the systems of the machines.

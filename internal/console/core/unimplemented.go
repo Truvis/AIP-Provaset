@@ -23,8 +23,18 @@ func (UnimplementedAudit) List(context.Context, Principal, AuditFilter, Page) (_
 	return
 }
 
+func (UnimplementedAudit) Count(context.Context, Principal, AuditFilter) (_ int, err error) {
+	err = NotImplemented("Audit.Count")
+	return
+}
+
 func (UnimplementedAudit) Export(context.Context, Principal, AuditFilter, io.Writer) (err error) {
 	err = NotImplemented("Audit.Export")
+	return
+}
+
+func (UnimplementedAudit) ExportJSON(context.Context, Principal, AuditFilter, io.Writer) (err error) {
+	err = NotImplemented("Audit.ExportJSON")
 	return
 }
 
@@ -77,6 +87,21 @@ func (UnimplementedAuth) Logout(context.Context, Principal) (err error) {
 
 func (UnimplementedAuth) SignOutEverywhere(context.Context, Principal) (err error) {
 	err = NotImplemented("Auth.SignOutEverywhere")
+	return
+}
+
+func (UnimplementedAuth) Account(context.Context, Principal) (_ User, err error) {
+	err = NotImplemented("Auth.Account")
+	return
+}
+
+func (UnimplementedAuth) Sessions(context.Context, Principal) (_ []SessionInfo, err error) {
+	err = NotImplemented("Auth.Sessions")
+	return
+}
+
+func (UnimplementedAuth) EndSession(context.Context, Principal, string) (err error) {
+	err = NotImplemented("Auth.EndSession")
 	return
 }
 
@@ -154,6 +179,11 @@ func (UnimplementedContent) Status(context.Context, Principal) (_ ContentStatus,
 
 func (UnimplementedContent) Pull(context.Context, Principal) (_ ContentStatus, err error) {
 	err = NotImplemented("Content.Pull")
+	return
+}
+
+func (UnimplementedContent) Versions(context.Context, Principal, Page) (_ List[ContentVersion], err error) {
+	err = NotImplemented("Content.Versions")
 	return
 }
 
@@ -647,6 +677,11 @@ func (UnimplementedDestinations) Test(context.Context, Principal, string) (_ Del
 	return
 }
 
+func (UnimplementedDestinations) Resend(context.Context, Principal, string) (_ Delivery, err error) {
+	err = NotImplemented("Destinations.Resend")
+	return
+}
+
 func (UnimplementedDestinations) Deliveries(context.Context, Principal, string, Page) (_ List[Delivery], err error) {
 	err = NotImplemented("Destinations.Deliveries")
 	return
@@ -674,6 +709,16 @@ func (UnimplementedReports) List(context.Context, Principal, Page) (_ List[Repor
 	return
 }
 
+func (UnimplementedReports) Find(context.Context, Principal, ReportFilter, Page) (_ List[Report], err error) {
+	err = NotImplemented("Reports.Find")
+	return
+}
+
+func (UnimplementedReports) Count(context.Context, Principal, ReportFilter) (_ int, err error) {
+	err = NotImplemented("Reports.Count")
+	return
+}
+
 func (UnimplementedReports) Get(context.Context, Principal, string) (_ Report, err error) {
 	err = NotImplemented("Reports.Get")
 	return
@@ -681,6 +726,21 @@ func (UnimplementedReports) Get(context.Context, Principal, string) (_ Report, e
 
 func (UnimplementedReports) Create(context.Context, Principal, ReportDefinition) (_ []Report, err error) {
 	err = NotImplemented("Reports.Create")
+	return
+}
+
+func (UnimplementedReports) Preview(context.Context, Principal, ReportDefinition) (_ ReportOutline, err error) {
+	err = NotImplemented("Reports.Preview")
+	return
+}
+
+func (UnimplementedReports) Draft(context.Context, Principal, ReportDefinition, io.Writer) (err error) {
+	err = NotImplemented("Reports.Draft")
+	return
+}
+
+func (UnimplementedReports) Sent(context.Context, Principal, SentFilter) (_ []ReportDelivery, err error) {
+	err = NotImplemented("Reports.Sent")
 	return
 }
 
@@ -766,6 +826,11 @@ func (UnimplementedReports) RunPlan(context.Context, Principal, string) (_ []Rep
 
 func (UnimplementedReports) DeletePlan(context.Context, Principal, string) (err error) {
 	err = NotImplemented("Reports.DeletePlan")
+	return
+}
+
+func (UnimplementedReports) Destinations(context.Context, Principal) (_ []PlanDestination, err error) {
+	err = NotImplemented("Reports.Destinations")
 	return
 }
 
@@ -898,6 +963,11 @@ type UnimplementedTargets struct{}
 
 var _ Targets = UnimplementedTargets{}
 
+func (UnimplementedTargets) Preview(context.Context, Principal, []TargetRule, bool) (_ TargetPreview, err error) {
+	err = NotImplemented("Targets.Preview")
+	return
+}
+
 func (UnimplementedTargets) Current(context.Context, Principal) (_ TargetPolicy, err error) {
 	err = NotImplemented("Targets.Current")
 	return
@@ -951,6 +1021,21 @@ func (UnimplementedUsers) ResetPassword(context.Context, Principal, string) (_ s
 
 func (UnimplementedUsers) ResetTOTP(context.Context, Principal, string) (err error) {
 	err = NotImplemented("Users.ResetTOTP")
+	return
+}
+
+func (UnimplementedUsers) Sessions(context.Context, Principal, string) (_ []SessionInfo, err error) {
+	err = NotImplemented("Users.Sessions")
+	return
+}
+
+func (UnimplementedUsers) Admins(context.Context, Principal) (_ []string, err error) {
+	err = NotImplemented("Users.Admins")
+	return
+}
+
+func (UnimplementedUsers) EndSessions(context.Context, Principal, string, string) (err error) {
+	err = NotImplemented("Users.EndSessions")
 	return
 }
 

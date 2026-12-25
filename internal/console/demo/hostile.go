@@ -73,5 +73,6 @@ func (w *World) makeHostile() {
 	for i := range w.reports {
 		w.reports[i].Definition.Title += Hostile
 	}
+	w.makeOfficeHostile()
 	w.filters = append(w.filters, core.SavedFilter{ID: ID("filter", "hostile"), Page: core.FilterFindings, Name: "f" + Hostile, Query: "kev=true", Shared: true, Dashboard: true})
 }

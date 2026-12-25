@@ -68,6 +68,12 @@ type Auth interface {
 	Logout(ctx context.Context, p Principal) error
 	// SignOutEverywhere ends every session of the user, this one included.
 	SignOutEverywhere(ctx context.Context, p Principal) error
+	// Account is the account of the user who asks, for the page of the account.
+	Account(ctx context.Context, p Principal) (User, error)
+	// Sessions lists where the user is signed in, the last active first.
+	// EndSession ends one of them by SessionInfo.ID.
+	Sessions(ctx context.Context, p Principal) ([]SessionInfo, error)
+	EndSession(ctx context.Context, p Principal, id string) error
 	// Session looks a cookie value up and enforces both time limits. With
 	// extend false the request does not count as activity.
 	Session(ctx context.Context, value string, c Client, extend bool) (Principal, error)
@@ -77,7 +83,9 @@ type Auth interface {
 	// Prove checks the password again and makes the proof of identity fresh.
 	Prove(ctx context.Context, p Principal, password string) (Principal, error)
 	// ChangePassword needs the current password, ends every session of the
-	// user and returns a new one.
+	// user and returns a new one. A user who has just signed in with a
+	// one-time password can leave current empty. A problem names the field
+	// "current" or "new".
 	ChangePassword(ctx context.Context, p Principal, current, next string, c Client) (SignIn, error)
 	// BeginTOTP makes a secret and keeps it until ConfirmTOTP gets a code
 	// that fits. ConfirmTOTP returns the ten recovery codes, once.
@@ -103,6 +111,22 @@ type Session struct {
 	CodePending bool
 	UserAgent   string
 	Address     string
+}
+
+// SessionInfo is a session as its user or an admin sees it.
+type SessionInfo struct {
+	// ID names the session on a page. It is derived from the stored hash, and
+	// neither the cookie nor the hash follows from it.
+	ID string `json:"id"`
+	// Current is true for the session that asks.
+	Current    bool      `json:"current"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	// ExpiresAt is when it ends at the latest: the absolute limit, or the end
+	// of the idle time when that comes first.
+	ExpiresAt time.Time `json:"expires_at"`
+	UserAgent string    `json:"user_agent"`
+	Address   string    `json:"address"`
 }
 
 // SessionReader reads sessions.
@@ -139,16 +163,22 @@ type APIToken struct {
 	CreatedAt  time.Time `json:"created_at"`
 	ExpiresAt  time.Time `json:"expires_at"`
 	LastUsedAt time.Time `json:"last_used_at,omitzero"`
-	RevokedAt  time.Time `json:"revoked_at,omitzero"`
+	// LastUsedFrom is the address of the client that used it last.
+	LastUsedFrom string    `json:"last_used_from,omitempty"`
+	RevokedAt    time.Time `json:"revoked_at,omitzero"`
 }
 
 // NewToken is the input for a new API token.
 type NewToken struct {
 	Name string
 	// Roles must be roles that the creator has.
-	Roles     Roles
+	Roles Roles
+	// ExpiresAt is required. The longest life of a token is MaxTokenLife.
 	ExpiresAt time.Time
 }
+
+// MaxTokenLife is the longest life of an API token: a year and a day.
+const MaxTokenLife = 366 * 24 * time.Hour
 
 // Tokens manages API tokens. All methods need admin, Create also a fresh
 // proof of identity. internal/console/auth implements it.

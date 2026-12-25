@@ -169,19 +169,19 @@ func (s destinations) Save(ctx context.Context, p core.Principal, in core.Destin
 	if err := p.Require(core.RoleAdmin); err != nil {
 		return d, err
 	}
-	var problems core.Problems
-	if d.Kind == core.DestinationWebhook {
-		if _, ok := core.SafeLink(d.Address); !ok {
-			problems.Addf("address", "A webhook has an address that starts with https://.")
-		}
-	} else if len(d.Recipients) == 0 {
-		problems.Addf("recipients", "Name at least one address.")
+	i := slices.IndexFunc(w.destinations, func(x core.Destination) bool { return x.ID == d.ID })
+	var old core.Destination
+	if d.ID != "" && i >= 0 {
+		old = w.destinations[i]
+		d.Kind = old.Kind
 	}
-	if err := problems.Err(); err != nil {
+	if err := checkDestination(&d, old, in.Secret); err != nil {
 		return d, err
 	}
-	d.HasSecret = d.HasSecret || len(in.Secret) > 0
-	d.CreatedBy, d.CreatedAt = p.Actor(), w.now()
+	d.HasSecret = old.HasSecret || len(in.Secret) > 0
+	if d.CreatedBy, d.CreatedAt = p.Actor(), w.now(); old.ID != "" {
+		d.CreatedBy, d.CreatedAt = old.CreatedBy, old.CreatedAt
+	}
 	w.record(p, "destination.save", "destination", d.ID, d.Name, nil)
 	return put(w, &w.destinations, "destination", d, func(x *core.Destination) *string { return &x.ID }, func(x core.Destination) string { return x.Name })
 }
@@ -202,9 +202,7 @@ func (s destinations) Test(ctx context.Context, p core.Principal, id string) (co
 	if err = cmp.Or(p.Require(core.RoleAdmin), err); err != nil {
 		return core.Delivery{}, err
 	}
-	d := core.Delivery{ID: core.NewID(), DestinationID: id, DestinationName: w.destinations[i].Name, Notice: core.Notice{Kind: core.NoticeDestinationTest, At: w.now(), Subject: "Test message", Lines: []string{}}, State: core.DeliveryDelivered, Attempts: 1, CreatedAt: w.now(), DeliveredAt: w.now()}
-	w.deliveries = append([]core.Delivery{d}, w.deliveries...)
-	return d, nil
+	return w.test(i), nil
 }
 
 func (s destinations) Deliveries(ctx context.Context, p core.Principal, destinationID string, pg core.Page) (core.List[core.Delivery], error) {

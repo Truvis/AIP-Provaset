@@ -37,13 +37,13 @@ func (t *tx) InsertReview(ctx context.Context, r core.Review) error {
 	return err
 }
 
-const reportColumns = "r.id, r.definition_json, r.owner, r.plan_id, r.requested_by, r.trigger, r.state, r.error, r.from_at, r.to_at, r.as_of, r.data_size, r.data_sha256, r.content_version, r.created_at, r.finished_at, r.expires_at, r.keep"
+const reportColumns = "r.id, r.definition_json, r.owner, r.plan_id, r.requested_by, r.trigger, r.state, r.error, r.from_at, r.to_at, r.as_of, r.data_size, r.data_sha256, r.content_version, r.created_at, r.finished_at, r.expires_at, r.keep, r.outline_json"
 const fileColumns = "format, name, row_count, total_rows, size, sha256, renderer, made_at"
 
 func scanReport(row scanner) (core.Report, error) {
 	r := core.Report{Files: []core.ReportFile{}}
 	return r, row.Scan(&r.ID, fromJSON{&r.Definition}, &r.Owner, orEmpty{&r.PlanID}, fromJSON{&r.RequestedBy}, &r.Trigger, &r.State, &r.Error, at{&r.From}, at{&r.To}, at{&r.AsOf},
-		&r.DataSize, &r.DataSHA256, &r.ContentVersion, at{&r.CreatedAt}, at{&r.FinishedAt}, at{&r.ExpiresAt}, &r.Keep)
+		&r.DataSize, &r.DataSHA256, &r.ContentVersion, at{&r.CreatedAt}, at{&r.FinishedAt}, at{&r.ExpiresAt}, &r.Keep, fromJSON{&r.Outline})
 }
 
 func scanFile(row scanner) (core.ReportFile, error) {
@@ -158,9 +158,13 @@ func (t *tx) FinishReport(ctx context.Context, id string, d core.ReportData, whe
 		return err
 	}
 	sum := sha256.Sum256(d.Document)
-	n, err := t.exec(ctx, `UPDATE reports SET state = 'ready', error = '', from_at = ?, to_at = ?, as_of = ?, data_size = ?, data_sha256 = ?, content_version = ?, finished_at = ?
+	var outline any = ""
+	if d.Outline != nil {
+		outline = asJSON{d.Outline}
+	}
+	n, err := t.exec(ctx, `UPDATE reports SET state = 'ready', error = '', from_at = ?, to_at = ?, as_of = ?, data_size = ?, data_sha256 = ?, content_version = ?, finished_at = ?, outline_json = ?
 		WHERE id = ? AND state = 'running'`,
-		ms(d.From), ms(d.To), ms(d.AsOf), len(d.Document), hex.EncodeToString(sum[:]), d.ContentVersion, ms(when), id)
+		ms(d.From), ms(d.To), ms(d.AsOf), len(d.Document), hex.EncodeToString(sum[:]), d.ContentVersion, ms(when), outline, id)
 	if err != nil {
 		return err
 	}
@@ -264,6 +268,7 @@ type brandSettings struct {
 	Accent      string `json:"accent,omitempty"`
 	HideProduct bool   `json:"hide_product,omitempty"`
 	Tag         string `json:"tag,omitempty"`
+	Default     bool   `json:"default,omitempty"`
 }
 
 const brandColumns = "id, name, settings_json, logo_type, created_by, created_at"
@@ -272,7 +277,7 @@ func scanBrand(row scanner) (core.Brand, error) {
 	var b core.Brand
 	var s brandSettings
 	err := row.Scan(&b.ID, &b.Name, fromJSON{&s}, &b.LogoType, fromJSON{&b.CreatedBy}, at{&b.CreatedAt})
-	b.PreparedFor, b.PreparedBy, b.Contact, b.Footer, b.Accent, b.HideProduct, b.Tag = s.PreparedFor, s.PreparedBy, s.Contact, s.Footer, s.Accent, s.HideProduct, s.Tag
+	b.PreparedFor, b.PreparedBy, b.Contact, b.Footer, b.Accent, b.HideProduct, b.Tag, b.Default = s.PreparedFor, s.PreparedBy, s.Contact, s.Footer, s.Accent, s.HideProduct, s.Tag, s.Default
 	return b, err
 }
 
@@ -302,11 +307,14 @@ func (t *tx) SaveBrand(ctx context.Context, b core.Brand, logo []byte) error {
 	} else {
 		b.LogoType = ""
 	}
-	settings := brandSettings{b.PreparedFor, b.PreparedBy, b.Contact, b.Footer, b.Accent, b.HideProduct, b.Tag}
+	settings := brandSettings{b.PreparedFor, b.PreparedBy, b.Contact, b.Footer, b.Accent, b.HideProduct, b.Tag, b.Default}
 	_, err := t.exec(ctx, "INSERT INTO brands ("+brandColumns+`, logo) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, settings_json = excluded.settings_json,
 			logo_type = CASE WHEN ?8 THEN logo_type ELSE excluded.logo_type END, logo = CASE WHEN ?8 THEN logo ELSE excluded.logo END`,
 		b.ID, b.Name, asJSON{settings}, b.LogoType, actor(b.CreatedBy), ms(b.CreatedAt), stored, logo == nil)
+	if err == nil && b.Default { // one brand has it
+		_, err = t.exec(ctx, "UPDATE brands SET settings_json = json_remove(settings_json, '$.default') WHERE id != ? AND json_extract(settings_json, '$.default')", b.ID)
+	}
 	return taken(err, "name", "There is a brand named %s already.", b.Name)
 }
 

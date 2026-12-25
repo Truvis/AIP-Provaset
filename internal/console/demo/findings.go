@@ -129,6 +129,9 @@ func (w *World) some(q core.FindingFilter, sort core.FindingSort, order core.Ord
 }
 
 func (s findings) List(ctx context.Context, p core.Principal, f core.FindingFilter, sort core.FindingSort, order core.Order, pg core.Page) (core.List[core.Finding], error) {
+	if err := s.broken(ctx); err != nil {
+		return core.List[core.Finding]{}, err
+	}
 	w, done := s.open(ctx)
 	defer done()
 	if err := p.Require(core.RoleViewer); err != nil {

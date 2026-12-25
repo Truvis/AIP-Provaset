@@ -206,33 +206,81 @@ func scanAudit(row scanner) (core.AuditEntry, error) {
 const auditColumns = "at, actor_kind, actor_id, actor_name, address, action, object_kind, object_id, object_name, outcome, details_json"
 
 func (t *tx) AuditEntries(ctx context.Context, f core.AuditFilter, page core.Page) (core.List[core.AuditEntry], error) {
-	p := paged[core.AuditEntry]{
-		columns: auditColumns, from: "audit", name: "seq", keys: []string{"seq"}, desc: true, scan: scanAudit,
+	c, err := auditConds(f)
+	if err != nil {
+		return core.List[core.AuditEntry]{}, err
+	}
+	return paged[core.AuditEntry]{
+		columns: auditColumns, from: "audit", where: c, name: "seq", keys: []string{"seq"}, desc: true, scan: scanAudit,
+	}.page(ctx, t, page)
+}
+
+func (t *tx) CountAudit(ctx context.Context, f core.AuditFilter) (n int, err error) {
+	c, err := auditConds(f)
+	if err != nil {
+		return 0, err
+	}
+	err = t.db.QueryRowContext(ctx, "SELECT count(*) FROM audit"+c.where(), c.args...).Scan(&n)
+	return n, err
+}
+
+func auditConds(f core.AuditFilter) (conds, error) {
+	var c conds
+	// "/" follows "." in ASCII, so this is every action that starts with a.
+	begins := func(a string) (string, []any) {
+		return "action >= ? AND action < ?", []any{a, strings.TrimSuffix(a, ".") + "/"}
 	}
 	switch a := string(f.Action); {
 	case a == "":
 	case strings.HasSuffix(a, "."):
-		// "/" follows "." in ASCII, so this is every action of the area.
-		p.where.add("action >= ? AND action < ?", a, strings.TrimSuffix(a, ".")+"/")
+		cond, args := begins(a)
+		c.add(cond, args...)
 	default:
-		p.where.add("action = ?", a)
+		c.add("action = ?", a)
+	}
+	if f.Area != "" {
+		var parts []string
+		var args []any
+		for _, a := range f.Area.Prefixes() {
+			cond, two := begins(a)
+			parts, args = append(parts, cond), append(args, two...)
+		}
+		if len(parts) == 0 {
+			return c, core.Invalidf("area", "The audit log has no area %q.", core.Visible(string(f.Area), 40))
+		}
+		c.add("("+strings.Join(parts, " OR ")+")", args...)
 	}
 	if f.ActorID != "" {
-		p.where.add("actor_id = ?", f.ActorID)
+		c.add("actor_id = ?", f.ActorID)
+	}
+	switch f.Who {
+	case "":
+	case core.AuditByToken, core.AuditBySystem:
+		c.add("actor_kind = ?", string(f.Who))
+	case core.AuditByNobody:
+		c.add("actor_id = ''")
+	default:
+		return c, core.Invalidf("who", "The audit log knows tokens, the console itself and nobody.")
 	}
 	if f.ObjectID != "" {
-		p.where.add("object_id = ?", f.ObjectID)
+		c.add("object_id = ?", f.ObjectID)
+	}
+	if f.Query != "" {
+		c.add(`object_name LIKE ? ESCAPE '\'`, contains(f.Query))
+	}
+	if f.Address != "" {
+		c.add("address = ?", f.Address)
 	}
 	if f.Outcome != "" {
-		p.where.add("outcome = ?", string(f.Outcome))
+		c.add("outcome = ?", string(f.Outcome))
 	}
 	if !f.From.IsZero() {
-		p.where.add("at >= ?", ms(f.From))
+		c.add("at >= ?", ms(f.From))
 	}
 	if !f.To.IsZero() {
-		p.where.add("at < ?", ms(f.To))
+		c.add("at < ?", ms(f.To))
 	}
-	return p.page(ctx, t, page)
+	return c, nil
 }
 
 func (t *tx) AddAudit(ctx context.Context, e core.AuditEntry) error {

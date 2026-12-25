@@ -189,11 +189,40 @@ func (p *TargetPolicy) SetDue(f *Finding, m Machine, start time.Time) {
 
 func days(n int) time.Duration { return time.Duration(n) * 24 * time.Hour }
 
+// TargetPreview is what a new policy would change today.
+type TargetPreview struct {
+	// Earlier and Later count open findings whose date would move, Added those
+	// that would get one, Removed those that would lose it.
+	Earlier int `json:"earlier"`
+	Later   int `json:"later"`
+	Added   int `json:"added"`
+	Removed int `json:"removed"`
+	// OverdueNow and OverdueThen are the findings past their date, those with
+	// a date that a person set included.
+	OverdueNow  int `json:"overdue_now"`
+	OverdueThen int `json:"overdue_then"`
+	// Examples are findings that would change, at most MaxPreviewRows, the
+	// earliest new date first.
+	Examples []TargetPreviewRow `json:"examples"`
+}
+
+// TargetPreviewRow is a finding with the date that it would get.
+type TargetPreviewRow struct {
+	Finding Finding   `json:"finding"`
+	DueAt   time.Time `json:"due_at,omitzero"`
+	DueRule string    `json:"due_rule,omitempty"`
+}
+
+// MaxPreviewRows bounds TargetPreview.Examples.
+const MaxPreviewRows = 20
+
 // Targets manages the target policy. Reading needs viewer, Set needs admin.
 // internal/console/core implements it.
 //
 //console:service
 type Targets interface {
+	// Preview says what Set would change, and stores nothing. It needs admin.
+	Preview(ctx context.Context, p Principal, rules []TargetRule, off bool) (TargetPreview, error)
 	// Current is the policy in force. Without one it is not found.
 	Current(ctx context.Context, p Principal) (TargetPolicy, error)
 	History(ctx context.Context, p Principal, page Page) (List[TargetPolicy], error)
