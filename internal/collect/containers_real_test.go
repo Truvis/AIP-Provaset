@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -76,22 +77,33 @@ func TestRealContainers(t *testing.T) {
 	}
 
 	host := machine("host", "--pid", "host")
-	running := func() int { return len(strings.Fields(docker("ps", "-q", "--no-trunc"))) }
-	same := false
-	for try := 0; try < 20 && !same; try++ {
-		// Others start and end containers here too. A step of a build is a container
-		// that "docker ps" does not show.
-		before, got, after := running(), last(t, host), running()
-		t.Logf("docker ps has %d and then %d with the machine itself. %s", before, after, got.Text())
-		if got.Count < 2 || got.Unknown != "" || len(got.Engines) != 1 || got.Engines[0].Name != model.EngineDocker {
-			t.Fatalf("%+v", got)
-		}
-		if same = got.Count == before-1 && before == after; !same {
+	running := func() []string { return strings.Fields(docker("ps", "-q", "--no-trunc")) }
+	self := docker("inspect", "-f", "{{.Id}}", "provaset-cont-v1-host-"+strconv.Itoa(os.Getpid()))
+	for try := 1; ; try++ { // others start and end containers here too
+		before, got := running(), last(t, host)
+		found := &finder{c: &collector{t: host, live: true}, ctx: t.Context(), by: map[string]string{}, own: map[string]bool{}}
+		found.look()
+		if after := running(); try < 20 && (!slices.Equal(before, after) || got.Count != len(found.by)) {
 			time.Sleep(time.Second)
+			continue
 		}
-	}
-	if !same {
-		t.Error("never the number of docker ps")
+		var extra []string
+		for key := range found.by {
+			if !slices.Contains(before, key) {
+				extra = append(extra, key)
+			}
+		}
+		t.Logf("docker ps has %d with the machine itself. Not in its list: %q. %s", len(before), extra, got.Text())
+		for _, id := range before {
+			if (found.by[id] == model.EngineDocker) != (id != self) {
+				t.Errorf("the container %s: %q", id, found.by[id])
+			}
+		}
+		// A step of a build is a container that "docker ps" does not show.
+		if slices.ContainsFunc(extra, func(key string) bool { return !strings.HasPrefix(key, "process ") }) || got.Count != len(before)-1+len(extra) || got.Unknown != "" {
+			t.Errorf("%+v", got)
+		}
+		break
 	}
 	if got := last(t, machine("guest")); got.Open() {
 		t.Errorf("a container that sees nothing but itself: %+v", got)

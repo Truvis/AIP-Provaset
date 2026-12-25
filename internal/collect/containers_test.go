@@ -306,14 +306,13 @@ func TestContainersCostLittle(t *testing.T) {
 }
 
 // TestContainersEndNoScan: the facts are whole when the search begins. A machine
-// that is slow then, or gone, leaves an open question and no failed scan. Only the
-// end of the scan itself ends it.
+// that is slow then leaves an open question and no failed scan.
 func TestContainersEndNoScan(t *testing.T) {
 	groups := func(argv []string) bool { return argv[0] == "head" && strings.HasSuffix(argv[len(argv)-1], "/cgroup") }
 	for name, c := range map[string]struct {
 		change func(d *device)
 		time   time.Duration // of the target
-		want   string
+		want   string        // "" for an error
 	}{
 		"slow": {func(d *device) {
 			d.takes = func(argv []string) time.Duration {
@@ -338,7 +337,15 @@ func TestContainersEndNoScan(t *testing.T) {
 				}
 				return false
 			}
-		}, 10 * time.Minute, "cannot be read"},
+		}, 10 * time.Minute, ""},
+		"no answer": {func(d *device) {
+			d.takes = func(argv []string) time.Duration {
+				if argv[0] == "ps" || argv[0] == "find" {
+					return time.Hour
+				}
+				return 0
+			}
+		}, 10 * time.Minute, "the processes cannot be listed: "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -347,6 +354,12 @@ func TestContainersEndNoScan(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), c.time)
 				defer cancel()
 				got, err := Last(ctx, d.open(t), &model.Facts{}, nil)
+				if c.want == "" {
+					if got != nil || !errors.Is(err, ErrConnectionLost) {
+						t.Errorf("%+v, %v", got, err)
+					}
+					return
+				}
 				if err != nil || got == nil || !strings.Contains(got.Unknown, c.want) || ctx.Err() != nil {
 					t.Errorf("%+v, %v, %v", got, err, ctx.Err())
 				}

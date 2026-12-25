@@ -35,8 +35,9 @@ const (
 // on the target. Both need the list of processes, which is then read once. The
 // answer is nil for a target that does not run.
 //
-// Containers that cannot be counted are not an error: the facts are whole
-// without them.
+// A machine that is too slow to list its processes is not an error: the facts are
+// whole without the containers. A connection that ends is one, as at any other
+// command.
 func Last(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) (*model.Containers, error) {
 	const caller = "collecting facts"
 	if facts == nil {
@@ -50,7 +51,7 @@ func Last(ctx context.Context, t Transport, facts *model.Facts, reqs []model.Fac
 		return nil, err
 	}
 	out := c.containers(ctx)
-	if err := ctx.Err(); err != nil {
+	if err := c.lost(ctx); err != nil && !errors.Is(err, ErrNoLongerAnswers) {
 		return nil, fmt.Errorf("%s: %w", caller, err)
 	}
 	return out, nil
