@@ -26,6 +26,10 @@ type DetectionResult struct {
 	// OriginDetection. ApprovedBy is who approved the batch of rows.
 	Origin     Origin
 	ApprovedBy string
+	// Row is the digest of what the version data says. It takes the place of the
+	// digest of a detection: a false alarm ends when the row changes, and not
+	// when the file with the row is made anew.
+	Row string
 }
 
 // MachineResult is what a scan says about one machine.
@@ -38,6 +42,9 @@ type MachineResult struct {
 	Results []DetectionResult
 	// Report is the entry of the machine in the scan report.
 	Report *model.TargetReport
+	// Feeds are the files of version data that the machine was compared with,
+	// each with its digest. A result of OriginFeed is one row of them.
+	Feeds map[string]string
 }
 
 // ContentEntry is what the life cycle needs to know of a detection.
@@ -52,7 +59,8 @@ type ContentEntry struct {
 // DetectionSet are the detections that a scan evaluated on one machine, with
 // their digests cut to DigestLength characters. Two scans are compared with
 // it: a finding of a detection that is not in the older set was found by a new
-// check and is no new flaw.
+// check and is no new flaw. Version data has one entry for each file and none
+// for its tens of thousands of CVEs.
 type DetectionSet map[string]string
 
 // DigestLength is how much of a digest a DetectionSet keeps. It only has to
@@ -67,13 +75,20 @@ func (r MachineResult) Evaluated(content func(string) (ContentEntry, bool)) Dete
 	out := DetectionSet{}
 	for _, x := range r.Results {
 		if x.Finding != nil {
-			digest := ""
+			digest, listed := "", false
 			if content != nil {
-				entry, _ := content(x.DetectionID)
+				var entry ContentEntry
+				entry, listed = content(x.DetectionID)
 				digest = ShortDigest(entry.SHA256)
+			}
+			if x.Origin == OriginFeed && !listed {
+				continue // its file stands for it
 			}
 			out[x.DetectionID] = digest
 		}
+	}
+	for file, digest := range r.Feeds {
+		out[file] = ShortDigest(digest)
 	}
 	return out
 }
@@ -142,6 +157,7 @@ type LeftException struct {
 type scanned struct {
 	ScanStamp
 	machine Machine
+	feeds   map[string]string
 	// unknown and before are the facts that could not be read now and at the
 	// last good scan.
 	unknown, before map[string]bool
@@ -161,7 +177,7 @@ func ApplyScan(m Machine, current map[string]Finding, res MachineResult, stamp S
 	if stamp.ReadAt.IsZero() {
 		stamp.ReadAt = stamp.At
 	}
-	s := scanned{ScanStamp: stamp, machine: m, unknown: map[string]bool{}, before: map[string]bool{}}
+	s := scanned{ScanStamp: stamp, machine: m, feeds: res.Feeds, unknown: map[string]bool{}, before: map[string]bool{}}
 	if res.Report != nil {
 		for _, u := range res.Report.Unknown {
 			s.unknown[u.Path] = true
@@ -221,11 +237,30 @@ func (s scanned) open(detectionID string, r DetectionResult, id string) FindingC
 	cause, reason := CauseMachine, ""
 	if s.Previous == nil {
 		reason = ReasonFirstScan
-	} else if digest, evaluated := s.Previous.Evaluated[detectionID]; !evaluated || differ(digest, ShortDigest(n.DetectionSHA256)) {
-		// Not evaluated then, or another version of the detection was.
+	} else if s.newCheck(detectionID, r.Origin) {
 		cause = CauseContent
 	}
 	return FindingChange{Finding: n, New: true, Result: r.Finding, Events: []FindingEvent{s.event(EventOpened, cause, nil, n, reason)}}
+}
+
+// newCheck reports whether the last good scan did not evaluate the detection, or
+// evaluated another version of it. For a result of version data the files count:
+// nobody knows which of their rows is new.
+func (s scanned) newCheck(detectionID string, o Origin) bool {
+	differs := func(name, digest string) bool {
+		was, evaluated := s.Previous.Evaluated[name]
+		return !evaluated || differ(was, ShortDigest(digest))
+	}
+	if o != OriginFeed {
+		entry, _ := s.entry(detectionID)
+		return differs(detectionID, entry.SHA256)
+	}
+	for file, digest := range s.feeds {
+		if differs(file, digest) {
+			return true
+		}
+	}
+	return false
 }
 
 // next applies one result to a finding that exists.
@@ -361,7 +396,7 @@ func (s scanned) resolve(c *FindingChange, f *model.Finding) (changed bool) {
 		return cur.NotChecked
 	}
 	n.LastScanID = s.ScanID
-	if e, ok := s.entry(n.DetectionID); ok {
+	if e, ok := s.entry(n.DetectionID); ok && cur.Origin != OriginFeed {
 		n.DetectionSHA256 = e.SHA256
 	}
 	before := cur.Snapshot(s.At)
@@ -425,7 +460,10 @@ func (s scanned) take(n *Finding, r DetectionResult) {
 	}
 	n.LastSeenAt, n.LastScanID = s.At, s.ScanID
 	n.NotChecked, n.NotCheckedReason = false, ""
-	if listed {
+	switch {
+	case r.Origin == OriginFeed:
+		n.DetectionSHA256 = r.Row
+	case listed:
 		n.DetectionSHA256 = entry.SHA256
 	}
 }

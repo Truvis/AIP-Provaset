@@ -51,6 +51,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		results.detection(det, finding)
 	}
 	results.finish(tr, s.started)
+	found.rows = s.data.Ask(results.rows, facts, s.index)
 }
 
 // open opens a transport and gives up when ctx ends. collect.Open has its own

@@ -583,6 +583,11 @@ func (*HostResult) Answers(id, source string) bool               // a row about 
 func (*HostResult) WithoutRow(id string) bool
 func (*HostResult) Counts() (affected, undetermined, notAffected, withoutRow int)
 func (*Data) Finding(r *HostResult, id string, except map[string]bool) *model.Finding
+func (*Data) Ask(r *HostResult, facts *model.Facts, idx *model.Index) *Asker   // for findings of an earlier scan
+func (*Asker) About(id string, packages ...string) About         // About{Finding, Withdrawn, Reason}: one of the three is set
+func (*Asker) Files() map[string]string                          // the files that were used, with their digests
+func ApprovedBy(f *model.Finding) string                         // of the batch that a finding of rows is from
+func Digest(f *model.Finding) string                             // of the row that a finding rests on
 type ID uint64                                                   // a CVE id in eight bytes
 func ParseCVE(s string) (ID, bool)
 
@@ -603,6 +608,7 @@ func Note(facts *model.Facts, name string, images int) string
 
 - `Finding` gives verdict `exposed` when an installed package is affected, and `version_unknown` with basis `undetermined` when a feed names one and has no answer. The second kind has no `affected` packages and no matched row, and the notes name the packages.
 - `except` holds the source packages a single detection decides about (`eval.Decides`). Rows for those are left out.
+- `About` is for a caller that keeps findings between scans. It says "not affected" only when the packages that the earlier finding named were compared, or are gone. `Reason` stands for everything nobody knows.
 - `Host` looks up what is installed. Its cost does not depend on the number of CVEs that are loaded. `Data` is read-only once it is built, so all targets of a scan share it.
 - `go test ./internal/rows -run xxx -bench .` measures loading and one host on invented data of the size of the real feeds. `PROVASET_BENCH_BUNDLES` and `PROVASET_BENCH_FACTS` name a content directory and a facts document to use instead.
 
@@ -670,7 +676,8 @@ type Options struct {
     Open             collect.OpenOptions  // Open.Warn is ignored, Warn is used
     ProbeInsecureTLS bool
     HTTPClient       *http.Client         // sends the probes. nil: the client of package probe
-    OnResult         func(target string, r Result)   // every loaded detection of every target that could be scanned
+    OnResult         func(target string, r Result)   // every loaded detection of every target that could be scanned, then every listed finding that only rows made
+    OnRows           func(target string, a *RowAnswers) // for questions about CVEs that OnResult did not name
     OnStep           func(target string, s Step)     // StepRead, StepCheck: for somebody who watches
     Warn             io.Writer            // one line per warning, safe for concurrent targets
     Now              func() time.Time
@@ -680,6 +687,8 @@ type Result struct {
     Finding     *model.Finding            // with any verdict, not_affected and not_applicable too. nil: not evaluated here
     Reason      string                    // why Finding is nil
 }
+
+type RowAnswers = rows.Asker
 
 func Run(ctx context.Context, set *content.Set, targets []string, opts Options) (*model.Report, error)
 func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error)

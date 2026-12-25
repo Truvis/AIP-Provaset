@@ -5904,6 +5904,10 @@ components:
           type: array
           items:
             type: string
+        incomplete:
+          type: array
+          items:
+            type: string
         detections_evaluated:
           type: integer
         detections_failed:

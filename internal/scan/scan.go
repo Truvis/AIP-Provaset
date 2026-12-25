@@ -107,6 +107,12 @@ type Options struct {
 	// that follows findings over time needs to know which detection was
 	// evaluated and what it said.
 	OnResult func(target string, r Result)
+	// OnRows, when set, is called once after OnResult for a target whose facts
+	// were compared with the version data of the content. There are tens of
+	// thousands of CVEs, so OnResult names only those that are listed. A caller
+	// that has a finding of an earlier scan asks a for each one that OnResult did
+	// not name. a is good until the caller drops it, for one goroutine at a time.
+	OnRows func(target string, a *RowAnswers)
 	// OnStep, when set, is called when a target gets to a step, from its
 	// goroutine. It is for somebody who watches, and nothing depends on it.
 	OnStep func(target string, s Step)
@@ -156,19 +162,26 @@ type Result struct {
 	Reason string
 }
 
+// RowAnswers says what became of single CVEs that a scan did not list. See
+// Options.OnRows.
+type RowAnswers = rows.Asker
+
 // answers collects the results of one target until it is known whether the
 // target could be scanned.
-type answers []Result
+type answers struct {
+	list []Result
+	rows *RowAnswers // nil when no version data was used
+}
 
 func (r *answers) add(f *model.Finding) {
 	if r != nil {
-		*r = append(*r, Result{DetectionID: f.ID, Finding: f})
+		r.list = append(r.list, Result{DetectionID: f.ID, Finding: f})
 	}
 }
 
 func (r *answers) missing(det *model.Detection, reason string) {
 	if r != nil {
-		*r = append(*r, Result{DetectionID: det.ID, Reason: reason})
+		r.list = append(r.list, Result{DetectionID: det.ID, Reason: reason})
 	}
 }
 
@@ -186,6 +199,8 @@ type scanner struct {
 	// data is the feed data of the content set. Nil when it has none, which
 	// every report then says.
 	data *rows.Data
+	// index is that of the content set. May be nil.
+	index *model.Index
 	// started is the time of the run. It decides which releases are past
 	// their support.
 	started time.Time
@@ -241,7 +256,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	}
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
-	s.data, s.started = set.Rows, started
+	s.data, s.index, s.started = set.Rows, set.Index, started
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}
@@ -307,9 +322,12 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
 	}
 	if tr.Error == "" && s.opts.OnResult != nil {
-		for _, r := range found {
+		for _, r := range found.list {
 			s.opts.OnResult(target, r)
 		}
+	}
+	if tr.Error == "" && s.opts.OnRows != nil && found.rows != nil {
+		s.opts.OnRows(target, found.rows)
 	}
 	return tr
 }

@@ -148,7 +148,7 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	} else if !errors.Is(err, core.ErrNotFound) {
 		return err
 	}
-	result := core.MachineResult{State: core.TargetCompleted, Results: out.results, Report: &out.report}
+	result := core.MachineResult{State: core.TargetCompleted, Results: slices.Concat(out.results, unlisted(current, out, r.content.entry)), Report: &out.report, Feeds: out.rows.Files()}
 	changes := core.ApplyScan(m, current, result, core.ScanStamp{
 		ScanID: s.ID, At: now, ReadAt: t.StartedAt, ContentVersion: r.content.version, Strict: out.strict,
 		Content: r.content.entry, Compare: vercmp.Compare, Previous: previous, Policy: policy,
@@ -167,6 +167,10 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	if t.EvaluatedSet, err = tx.SaveDetectionSet(ctx, result.Evaluated(r.content.entry)); err != nil {
 		return err
 	}
+	t.Incomplete = nil
+	for _, text := range out.report.Incomplete[:min(len(out.report.Incomplete), maxIncomplete)] {
+		t.Incomplete = append(t.Incomplete, core.Visible(text, maxErrorText))
+	}
 	t.Evaluated, t.Failed, t.WithoutProbe, t.Counts = out.report.DetectionsEvaluated, len(out.report.DetectionsFailed), out.report.DetectionsWithoutProbe, out.report.Counts
 	for _, x := range out.results {
 		if x.Finding != nil && core.ShownVerdict(x.Finding.Verdict, x.Origin) == core.ExposedByVersion {
@@ -181,6 +185,38 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	// ones before it not.
 	s.Strict, s.ContentStale = s.Strict || out.strict, s.ContentStale || out.stale
 	return nil
+}
+
+// maxIncomplete bounds the sentences that are kept for one machine. The report
+// of the scan has all of them.
+const maxIncomplete = 20
+
+// unlisted asks what became of open findings that the scan said nothing about. The
+// version data has tens of thousands of CVEs, so a scan names only those that the
+// machine has. A finding ends when its package was compared and is not affected,
+// or is gone. It is retired when the data does not have the CVE any more: then
+// there is no result. In every other case it stays, marked as not checked.
+func unlisted(current map[string]core.Finding, out outcome, content func(string) (core.ContentEntry, bool)) (more []core.DetectionResult) {
+	if out.rows == nil {
+		return nil
+	}
+	told := make(map[string]bool, len(out.results))
+	for _, x := range out.results {
+		told[x.DetectionID] = true
+	}
+	for id, f := range current {
+		if _, listed := content(id); told[id] || listed || f.State != core.FindingOpen {
+			continue
+		}
+		answer := out.rows.About(id, f.Package, f.Fix.Package)
+		switch {
+		case answer.Finding != nil:
+			more = append(more, core.DetectionResult{DetectionID: id, Finding: answer.Finding, Origin: core.OriginFeed})
+		case !answer.Withdrawn && (f.Origin == core.OriginFeed || id == model.PlatformEOLID):
+			more = append(more, core.DetectionResult{DetectionID: id, Reason: answer.Reason})
+		}
+	}
+	return more
 }
 
 // news counts what people are told about: findings that are exposed, or known

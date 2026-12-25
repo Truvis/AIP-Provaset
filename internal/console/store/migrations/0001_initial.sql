@@ -232,6 +232,7 @@ CREATE TABLE scan_targets (
     alert         TEXT NOT NULL DEFAULT '',            -- core.NoticeKind
     started_at    INTEGER NOT NULL DEFAULT 0,
     finished_at   INTEGER NOT NULL DEFAULT 0,
+    incomplete_json TEXT NOT NULL DEFAULT '[]',        -- what the version data did not cover, in sentences
     PRIMARY KEY (scan_id, position)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX scan_targets_machine ON scan_targets(machine_id, scan_id);

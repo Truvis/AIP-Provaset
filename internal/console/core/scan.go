@@ -133,6 +133,10 @@ type ScanTarget struct {
 	UnknownFacts int         `json:"unknown_facts"`
 	Unknown      []string    `json:"unknown,omitempty"`
 	Lost         []string    `json:"lost,omitempty"`
+	// Incomplete says in sentences what the version data did not cover on this
+	// machine, for example that there is none for its release. A machine with an
+	// entry here is never a clean one, also without a finding.
+	Incomplete []string `json:"incomplete,omitempty"`
 	// Evaluated, Failed and WithoutProbe add up to the detections loaded.
 	Evaluated    int `json:"detections_evaluated"`
 	Failed       int `json:"detections_failed"`

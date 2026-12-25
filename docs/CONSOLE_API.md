@@ -1095,7 +1095,15 @@ The engine calls `scan.Run` **once per machine** with one target. Every machine 
 
 `FetchHostKey` needs no hook: it makes a handshake with `golang.org/x/crypto/ssh` over `Dialer.DialContext`, and its host key callback keeps the key and returns an error, so that the connection ends before authentication.
 
-**Row bundles** (`docs/COVERAGE.md` section 1) are not on this branch. With them a machine has a result for tens of thousands of CVEs, and `OnResult` cannot be called for each. What the life cycle needs then: a result for every hit, a result for every CVE that has a finding on the machine already and was evaluated without a hit (the caller has to pass these ids in), and one entry in the `DetectionSet` for the bundle as a whole with the digest of the file. `ScanStamp.Content` must know the ids in bundles, or their findings are retired. `core.DetectionResult.Origin` must be `feed` for these results, with `ApprovedBy` from the batch. Without it a finding counts as one of a detection.
+**Version data** (`docs/COVERAGE.md` section 1). A machine has an answer for tens of thousands of CVEs. `OnResult` names those that are listed: the last word of detection and rows together. A result with `Finding.Kind` `rows` is stored with origin `feed`, who approved the batch, and the digest of its row (`rows.Digest`). `scan.Options.OnRows` hands out a `scan.RowAnswers`. For each open finding that `OnResult` did not name, the engine asks it (`unlisted` in `engine/store.go`) and gets one of three answers:
+
+| Answer | Effect |
+| --- | --- |
+| `Finding` with `not_affected` or `not_applicable` | `resolved`, with the row that shows the fix, or because the package is gone |
+| `Withdrawn`: no file names the CVE any more, or the index took the row back | `retired` |
+| `Reason`: the package could not be compared, the file is damaged, there is no data for the release, the feed stopped mentioning the CVE for this release | The finding stays open and is marked as not checked |
+
+The `DetectionSet` of a machine has one entry for each file of rows, with its digest, and none for the CVEs. A finding that is new after the files changed therefore counts as brought by the content. When an index lists no rows at all, the findings of origin `feed` are retired, like those of a detection that was taken out. `ScanTarget.Incomplete` says in sentences what the version data did not cover. A machine with an entry there is never a clean one, also without findings. The finding about a release without support (`PLATFORM-EOL`) has the origin `detection`, because it does not depend on a feed.
 
 ### 9.2 Formats that two packages share
 
@@ -1323,7 +1331,7 @@ Discovery:
 - `examples/console/docker-compose.yml` and `docs/CONSOLE_GUIDE.md` do not exist yet. The compose file needs `healthcheck: test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--config", "/config/console.yaml"]`: the check in the image looks at the content state of `provaset run`.
 - The session cookie has the prefix `__Host-` and is `Secure`. Whether every browser accepts it over `http://localhost` was not tested. HTTPS is the default.
 - A certificate from files is read once, at start. A renewed one needs a restart.
-- Row bundles need the additions named in section 9.1 before their findings can be tracked.
+- The pages about detections, `Content.Detections` and the search know single detections only. The CVEs that version data brings are in the findings and not in that list. No page shows `ScanTarget.Incomplete` yet: the API and the stored scan report have it.
 - The scanner result of a closed finding is kept in full, about 1 KB each. That is most of the size of a large database.
 - A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time. It is done in parts, and the person waits for all of them.
 - Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U8, U10, U12, U13, U15, U11 for reports, and U14. Open are:

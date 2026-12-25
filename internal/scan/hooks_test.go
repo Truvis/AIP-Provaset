@@ -192,3 +192,50 @@ func TestHTTPClientSendsTheProbes(t *testing.T) {
 		t.Error("a client of the caller and the lab option for the built-in one were accepted together")
 	}
 }
+
+// TestOnResultWithRows: the last word about a CVE is what the report says, and
+// the version data answers for those that the report does not list.
+func TestOnResultWithRows(t *testing.T) {
+	set := withRows(t, contentSet(t,
+		detection(t, "CVE-2099-0001", withKV("/etc/demo.conf", "space")), // not exposed by its setting, and another package has the flaw
+		detection(t, "CVE-2099-0002", func(doc map[string]any) { // only for Debian 13
+			doc["applicability"].(map[string]any)["rows"].([]any)[0].(map[string]any)["release"] = "13"
+			for _, tc := range doc["tests"].([]any) {
+				tc.(map[string]any)["facts"].(map[string]any)["os"].(map[string]any)["version_id"] = "13"
+			}
+		})), nil, map[string][]string{ // nobody says anything about Debian 12
+		"debian 12": {`{"package":"bundler","unfixed":["2099-0001"]}`, `{"package":"demo","fixed":{"0.9-1":["2099-0003"],"2.0-1":["2099-0004"]}}`}})
+	h := hostWith(debian12, [3]string{"demo", "1.0-1", ""}, [3]string{"bundler", "1.0-1", ""})
+	h.files["etc/demo.conf"] = "Mode closed\n"
+	var got []string
+	var about *RowAnswers
+	tr := scanOne(t, set, h, func(o *Options) {
+		o.OnResult = func(_ string, r Result) {
+			if r.Finding == nil {
+				got = append(got, r.DetectionID+": "+r.Reason)
+				return
+			}
+			got = append(got, fmt.Sprintf("%s: %s %s", r.DetectionID, r.Finding.Kind, r.Finding.Verdict))
+		}
+		o.OnRows = func(_ string, a *RowAnswers) { about = a }
+	})
+	want := []string{"CVE-2099-0001: rows exposed", "CVE-2099-0002: " + reasonNoStatement, "CVE-2099-0004: rows exposed"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	if len(tr.Findings) != 2 {
+		t.Errorf("the report lists %d findings", len(tr.Findings))
+	}
+	if about == nil {
+		t.Fatal("nobody can ask about the other CVEs")
+	}
+	if f := about.About("CVE-2099-0003", "demo").Finding; f == nil || f.Verdict != model.VerdictNotAffected {
+		t.Errorf("a CVE that is fixed: %+v", f)
+	}
+	// Without version data there is nothing to ask.
+	about = nil
+	scanOne(t, contentSet(t, detection(t, "CVE-2099-0001")), h, func(o *Options) { o.OnRows = func(_ string, a *RowAnswers) { about = a } })
+	if about != nil {
+		t.Error("answers without version data")
+	}
+}

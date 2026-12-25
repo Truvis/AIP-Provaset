@@ -14,6 +14,7 @@ import (
 	"provaset/internal/console/core"
 	"provaset/internal/content"
 	"provaset/internal/model"
+	"provaset/internal/rows"
 	"provaset/internal/scan"
 )
 
@@ -490,8 +491,11 @@ type outcome struct {
 	kind    core.ErrorKind
 	text    string
 	results []core.DetectionResult
-	strict  bool
-	stale   bool
+	// rows answers for the CVEs that only version data knows and that are not in
+	// results. Nil when no version data was used.
+	rows   *scan.RowAnswers
+	strict bool
+	stale  bool
 	// access is set for an access check.
 	access *core.AccessResult
 }
@@ -554,11 +558,17 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	}
 	opts.Strict, opts.OnStep = s.Strict, j.follow(opts.OnStep)
 	var results []core.DetectionResult
+	var about *scan.RowAnswers
 	var mu sync.Mutex
 	opts.OnResult = func(_ string, r scan.Result) {
 		mu.Lock()
 		defer mu.Unlock()
-		results = append(results, core.DetectionResult{DetectionID: r.DetectionID, Finding: r.Finding, Reason: r.Reason})
+		results = append(results, resultOf(r))
+	}
+	opts.OnRows = func(_ string, a *scan.RowAnswers) {
+		mu.Lock()
+		defer mu.Unlock()
+		about = a
 	}
 	rep, err := e.opts.run(ctx, set.set, []string{m.Target}, opts)
 	switch {
@@ -576,7 +586,17 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	out.results = results
+	out.results, out.rows = results, about
+	return out
+}
+
+// resultOf adds where a result comes from. A detection that a row outranked
+// counts as version data: what the finding says about settings is nothing.
+func resultOf(r scan.Result) core.DetectionResult {
+	out := core.DetectionResult{DetectionID: r.DetectionID, Finding: r.Finding, Reason: r.Reason}
+	if r.Finding != nil && r.Finding.Kind == model.FindingRows {
+		out.Origin, out.ApprovedBy, out.Row = core.OriginFeed, rows.ApprovedBy(r.Finding), rows.Digest(r.Finding)
+	}
 	return out
 }
 

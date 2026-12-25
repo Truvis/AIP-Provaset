@@ -27,13 +27,13 @@ func scanScan(row scanner) (core.Scan, error) {
 }
 
 const targetColumns = `t.scan_id, t.position, t.machine_id, t.machine_name, t.target, t.state, t.error, t.error_kind, t.access_level, t.facts_json,
-	t.unknown_facts, t.unknown_json, t.lost_json, t.evaluated, t.failed, t.without_probe, t.evaluated_set, t.counts_json, t.by_version, t.new_json, t.alert, t.started_at, t.finished_at`
+	t.unknown_facts, t.unknown_json, t.lost_json, t.evaluated, t.failed, t.without_probe, t.evaluated_set, t.counts_json, t.by_version, t.new_json, t.alert, t.started_at, t.finished_at, t.incomplete_json`
 
 func scanTarget(row scanner) (core.ScanTarget, error) {
 	var t core.ScanTarget
 	return t, row.Scan(&t.ScanID, &t.Position, orEmpty{&t.Machine.ID}, &t.Machine.Name, &t.Target, &t.State, &t.Error,
 		&t.ErrorKind, &t.Access, names{&t.Facts}, &t.UnknownFacts, names{&t.Unknown}, names{&t.Lost}, &t.Evaluated, &t.Failed, &t.WithoutProbe,
-		orEmpty{&t.EvaluatedSet}, fromJSON{&t.Counts}, &t.ByVersion, fromJSON{&t.New}, &t.Alert, at{&t.StartedAt}, at{&t.FinishedAt})
+		orEmpty{&t.EvaluatedSet}, fromJSON{&t.Counts}, &t.ByVersion, fromJSON{&t.New}, &t.Alert, at{&t.StartedAt}, at{&t.FinishedAt}, names{&t.Incomplete})
 }
 
 func (t *tx) Scan(ctx context.Context, id string) (core.Scan, error) {
@@ -128,12 +128,12 @@ func (t *tx) InsertScan(ctx context.Context, s core.Scan, targets []core.ScanTar
 
 // targetValues are the columns of a target that change while it runs.
 const targetValues = `state, mark, error, error_kind, access_level, facts_json, unknown_facts, unknown_json, lost_json, evaluated, failed, without_probe, evaluated_set,
-	counts_json, by_version, new_json, alert, started_at, finished_at`
-const targetValueCount = 19
+	counts_json, by_version, new_json, alert, started_at, finished_at, incomplete_json`
+const targetValueCount = 20
 
 func valuesOf(x core.ScanTarget) []any {
 	return []any{string(x.State), string(x.Mark()), x.Error, string(x.ErrorKind), string(x.Access), asJSON{notNil(x.Facts)}, x.UnknownFacts, asJSON{notNil(x.Unknown)}, asJSON{notNil(x.Lost)},
-		x.Evaluated, x.Failed, x.WithoutProbe, null(x.EvaluatedSet), asJSON{x.Counts}, x.ByVersion, asJSON{x.New}, string(x.Alert), ms(x.StartedAt), ms(x.FinishedAt)}
+		x.Evaluated, x.Failed, x.WithoutProbe, null(x.EvaluatedSet), asJSON{x.Counts}, x.ByVersion, asJSON{x.New}, string(x.Alert), ms(x.StartedAt), ms(x.FinishedAt), asJSON{notNil(x.Incomplete)}}
 }
 
 func (t *tx) UpdateScan(ctx context.Context, s core.Scan) error {
