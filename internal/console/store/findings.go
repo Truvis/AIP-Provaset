@@ -131,7 +131,7 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 	if !f.ClosedSince.IsZero() {
 		open, accepted, alarm = false, false, false
 	}
-	plain := len(rest.parts) == 0
+	plain := len(rest.parts) == 0 && len(narrow.ownedOpen.parts) == 0
 	undated := f
 	undated.States, undated.ClosedSince = nil, time.Time{}
 	dated := emptyFilter(undated)
@@ -162,6 +162,7 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 		}
 		p.where.join(narrow.hint)
 		p.where.join(rest)
+		p.where.join(narrow.ownedOpen)
 		out = append(out, p)
 	}
 	if resolved || retired {
@@ -176,6 +177,7 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 			p.where.add("+f.state = 'retired'")
 		}
 		p.where.join(rest)
+		p.where.join(narrow.ownedClosed)
 		out = append(out, p)
 	}
 	if len(out) == 0 { // the filter contradicts itself
@@ -216,6 +218,8 @@ type narrowing struct {
 	// hint is a condition that follows from the filter and that a partial
 	// index asks for.
 	hint conds
+	// ownedOpen and ownedClosed are the condition about the owner.
+	ownedOpen, ownedClosed conds
 }
 
 // findingConds turns everything but the states into conditions on f. empty is
@@ -263,7 +267,10 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 		}
 	}
 	if len(f.Owners) > 0 || f.NoOwner {
-		t.ownerConds(&c, f)
+		t.ownerConds(&narrow.ownedClosed, f)
+		if err := t.openOwnerConds(ctx, &narrow.ownedOpen, f); err != nil {
+			return c, narrow, false, err
+		}
 	}
 	in(&c, "f.work_state", f.Work)
 	if err := t.fixConds(&c, f); err != nil {
@@ -295,6 +302,9 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	}
 	if !f.SeenSince.IsZero() {
 		c.add(lastSeen+" >= ?", ms(f.SeenSince))
+	}
+	if f.WithoutVersion {
+		c.add("NOT ("+onlyVersion+")", ms(t.now))
 	}
 	if !f.OpenedSince.IsZero() {
 		c.add("f.opened_at >= ?", ms(f.OpenedSince))
@@ -527,6 +537,10 @@ func (t *tx) quickList(ctx context.Context, f core.FindingFilter, parts []part, 
 		where := conds{slices.Clone(p.where.parts), slices.Clone(p.where.args)}
 		where.join(c)
 		tail := " ORDER BY k" + o.direction() + ", f.seq" + o.direction()
+		if _, err := strconv.Atoi(key); err == nil {
+			// SQLite sorts all rows when one of the terms is a constant.
+			tail = " ORDER BY f.seq" + o.direction()
+		}
 		rows, err := all(ctx, t, func(row scanner) (x position, err error) { return x, row.Scan(&x.seq, &x.key) },
 			"SELECT f.seq, "+key+" AS k FROM "+from+where.where()+tail+" LIMIT ?", append(where.args, limit-len(out))...)
 		out = append(out, rows...)
@@ -745,7 +759,7 @@ func (t *tx) findingRows(ctx context.Context, f core.FindingFilter, columns, and
 	var args []any
 	for _, p := range parts {
 		index := p.index
-		if !p.closed && !p.empty && open != "" && (index == "findings_open" || index == "findings_open_machine") && aboutMachines(f) {
+		if !p.closed && !p.empty && open != "" && (index == "findings_open" || index == "findings_open_machine") && aboutPlaces(f) {
 			index = open
 		}
 		queries = append(queries, "SELECT "+columns+" FROM findings f"+indexed(index)+p.where.where()+and)
@@ -762,6 +776,12 @@ func emptyFilter(f core.FindingFilter) bool { return reflect.ValueOf(f).IsZero()
 func aboutFacets(f core.FindingFilter) bool {
 	f.States, f.Verdicts, f.Priorities, f.KEV, f.Reviewed = nil, nil, nil, nil, nil
 	return emptyFilter(f)
+}
+
+// aboutPlaces also lets the owner through.
+func aboutPlaces(f core.FindingFilter) bool {
+	f.Owners, f.NoOwner = nil, false
+	return aboutMachines(f)
 }
 
 func aboutMachines(f core.FindingFilter) bool {
@@ -1115,18 +1135,37 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 		if d.from, d.args, err = t.findingRows(ctx, f, "f.fix, f.machine, f.detection, f.fixed_version", " AND"+in, "findings_open_fix"); err != nil {
 			return err
 		}
-		v = d
 		if !quick {
 			if err := take(machines, "SELECT f.fix, count(DISTINCT f.machine) FROM "+d.from+" GROUP BY f.fix", d.args); err != nil {
 				return err
 			}
 		}
 	}
-	if err := take(detections, "SELECT f.fix, count(DISTINCT f.detection) FROM "+d.from+" GROUP BY f.fix", d.args); err != nil {
-		return err
-	}
-	if err := take(version, "SELECT DISTINCT f.fix, f.fixed_version FROM "+v.from, v.args); err != nil {
-		return err
+	if some {
+		if err := take(detections, "SELECT f.fix, count(DISTINCT f.detection) FROM "+d.from+" GROUP BY f.fix", d.args); err != nil {
+			return err
+		}
+		if err := take(version, "SELECT DISTINCT f.fix, f.fixed_version FROM "+v.from, v.args); err != nil {
+			return err
+		}
+	} else { // one look at the findings for both
+		type both struct {
+			fix        int64
+			detections int
+			versions   []string
+		}
+		list, err := all(ctx, t, func(row scanner) (b both, err error) {
+			return b, row.Scan(&b.fix, &b.detections, fromJSON{&b.versions})
+		},
+			"SELECT f.fix, count(DISTINCT f.detection), json_group_array(DISTINCT f.fixed_version) FROM "+d.from+" GROUP BY f.fix", d.args...)
+		if err != nil {
+			return err
+		}
+		for _, b := range list {
+			if g := known[b.fix]; g != nil {
+				g.Detections, versions[b.fix] = b.detections, slices.DeleteFunc(b.versions, func(v string) bool { return v == "" })
+			}
+		}
 	}
 	for seq, g := range known {
 		if g.Kind != core.FixUpdate && g.Kind != core.FixSubscription {
@@ -1458,11 +1497,45 @@ func (t *tx) FindingEvents(ctx context.Context, findingID string, page core.Page
 	return p.page(ctx, t, page)
 }
 
-func (t *tx) FindingChanges(ctx context.Context, from, to time.Time, kinds []core.EventKind, page core.Page) (core.List[core.FindingChangeRow], error) {
+func (t *tx) FindingChanges(ctx context.Context, f core.ChangeFilter, page core.Page) (core.List[core.FindingChangeRow], error) {
 	p := t.changeRows()
-	p.where.add("e.at >= ? AND e.at < ?", ms(from), ms(to))
-	in(&p.where, "e.kind", kinds)
+	p.where.add("e.at >= ? AND e.at < ?", ms(f.From), ms(f.To))
+	in(&p.where, "e.kind", f.Kinds)
+	if f.WithoutVersion {
+		p.where.add("NOT ("+onlyVersion+")", ms(t.now))
+	}
 	return p.page(ctx, t, page)
+}
+
+// onlyVersion is true for the findings that core.FindingFilter.WithoutVersion
+// leaves out.
+const onlyVersion = versionFacet + " AND " + kevOfFacet + " = 0 AND f.accepted_until <= ?"
+
+func (t *tx) VersionSums(ctx context.Context, machineID string) ([]core.VersionSum, error) {
+	return all(ctx, t, func(row scanner) (s core.VersionSum, err error) {
+		var fix string
+		var rank int
+		err = row.Scan(&s.Owner, &rank, &fix, &s.InstalledVersion, at{&s.DueAt}, &s.DueDays, at{&s.OpenedAt}, &s.ApprovedBy, &s.N)
+		s.Priority = levelOfRank(rank)
+		s.Fix, _ = core.FixFromStored(fix)
+		return s, err
+	}, `SELECT CASE WHEN g.owner = '' THEN m.owner ELSE g.owner END, g.priority_rank, fx.fix, g.installed, g.due_at, g.due_days, g.opened, g.approved_by, g.n
+		FROM (SELECT f.machine, f.owner, f.priority_rank, f.fix, min(f.installed_version) AS installed, f.due_at, f.due_days, min(f.opened_at) AS opened, f.approved_by, count(*) AS n
+			FROM findings f INDEXED BY findings_open_machine WHERE f.state = 'open' AND f.machine = (SELECT seq FROM machines WHERE id = ?) AND `+onlyVersion+`
+			GROUP BY f.owner, f.priority_rank, f.fix, f.due_at, f.due_days, f.approved_by, f.opened_at / 86400000) g
+		JOIN machines m ON m.seq = g.machine JOIN fixes fx ON fx.seq = g.fix ORDER BY fx.fix, g.priority_rank DESC, g.owner, g.due_at, g.approved_by, g.opened`, machineID, ms(t.now))
+}
+
+func (t *tx) FixedVersions(ctx context.Context) (map[string][]string, error) {
+	out := map[string][]string{}
+	rows, err := all(ctx, t, func(row scanner) (x [2]string, err error) { return x, row.Scan(&x[0], &x[1]) },
+		"SELECT DISTINCT fx.fix, v.fixed_version FROM open_fix_versions v JOIN fixes fx ON fx.seq = v.fix WHERE v.fixed_version != '' ORDER BY 1, 2")
+	for _, x := range rows {
+		if fix, ok := core.FixFromStored(x[0]); ok {
+			out[fix.Key()] = append(out[fix.Key()], x[1])
+		}
+	}
+	return out, err
 }
 
 // changeRows lists events with their findings.

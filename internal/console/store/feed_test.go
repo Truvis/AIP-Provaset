@@ -2,6 +2,7 @@ package store
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -227,5 +228,79 @@ func TestHostileVersionData(t *testing.T) {
 	f := get(t, s, func(r core.Reader) (core.Finding, error) { return r.Finding(ctx, changes[0].Finding.ID) })
 	if f.Package != "lib\uFFFD\uFFFD" || !strings.HasPrefix(f.InstalledVersion, "1.0\"\\\uFFFD\x01\uFFFD]\n[") {
 		t.Errorf("%q %q", f.Package, f.InstalledVersion)
+	}
+}
+
+// What WithoutVersion leaves out and what VersionSums adds up are the same
+// findings, for a list and for the history.
+func TestVersionSums(t *testing.T) {
+	s, _ := newStore(t)
+	m, h := addMachine(t, s, "a"), feedHost{index: 1, share: 8, level: 6}
+	invented := time.Duration(0)
+	x := addScan(t, s, now, m)
+	update(t, s, func(tx core.Tx) error {
+		_, err := feedScan(tx, x.ID, m, h, nil, "a", now, &invented)
+		return err
+	})
+	some := get(t, s, func(r core.Reader) (core.List[core.Finding], error) {
+		return r.Findings(ctx, core.FindingFilter{KEV: new(bool)}, core.SortFindingUrgency, core.Descending, core.Page{Limit: 5})
+	}).Items
+	// Two of them get an exception, and one of these has run out.
+	update(t, s, func(tx core.Tx) error {
+		for i, end := range []time.Time{now.Add(day), now.Add(-time.Minute)} {
+			e := core.Exception{ID: core.NewID(), Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeFinding, FindingID: some[i].ID, DetectionID: some[i].DetectionID, Machine: &core.MachineRef{ID: m.ID, Name: m.Name}, Reason: "x", ExpiresAt: end, CreatedBy: anna, CreatedAt: now.Add(-time.Hour)}
+			if _, err := tx.InsertException(ctx, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	open := []core.FindingState{core.FindingOpen, core.FindingAccepted, core.FindingFalseAlarm}
+	list := func(f core.FindingFilter) []core.Finding {
+		f.States = open
+		return pages(t, s, 50, func(r core.Reader, p core.Page) (core.List[core.Finding], error) {
+			return r.Findings(ctx, f, core.SortFindingUrgency, core.Descending, p)
+		})
+	}
+	all, kept := list(core.FindingFilter{}), list(core.FindingFilter{WithoutVersion: true})
+	listed := map[string]bool{}
+	for _, f := range kept {
+		listed[f.ID] = true
+	}
+	type key struct {
+		priority model.Level
+		fix      core.Fix
+	}
+	want, got := map[key]int{}, map[key]int{}
+	for _, f := range all {
+		if out := f.Shown() == core.ExposedByVersion && !f.KEV && !f.Accepted(now); out == listed[f.ID] {
+			t.Errorf("%s is listed: %v", f.DetectionID, listed[f.ID])
+		} else if out {
+			want[key{f.Priority, f.Fix}]++
+		}
+	}
+	for _, x := range get(t, s, func(r core.Reader) ([]core.VersionSum, error) { return r.VersionSums(ctx, m.ID) }) {
+		got[key{x.Priority, x.Fix}] += x.N
+		if x.ApprovedBy != "Jane Example" || !x.OpenedAt.Equal(now) || x.InstalledVersion == "" {
+			t.Errorf("%+v", x)
+		}
+	}
+	if !reflect.DeepEqual(got, want) || len(want) == 0 {
+		t.Errorf("the sums are %v, want %v", got, want)
+	}
+	if n := len(get(t, s, func(r core.Reader) ([]core.VersionSum, error) { return r.VersionSums(ctx, "nobody") })); n != 0 {
+		t.Errorf("%d sums for no machine", n)
+	}
+	events := pages(t, s, 50, func(r core.Reader, p core.Page) (core.List[core.FindingChangeRow], error) {
+		return r.FindingChanges(ctx, core.ChangeFilter{From: now, To: now.Add(time.Second), Kinds: []core.EventKind{core.EventOpened}, WithoutVersion: true}, p)
+	})
+	if len(events) != len(kept) {
+		t.Errorf("%d events, want those of %d findings", len(events), len(kept))
+	}
+	versions := get(t, s, func(r core.Reader) (map[string][]string, error) { return r.FixedVersions(ctx) })
+	for _, f := range all {
+		if f.FixedVersion != "" && !slices.Contains(versions[f.Fix.Key()], f.FixedVersion) {
+			t.Errorf("%s is missing for %s: %v", f.FixedVersion, f.Fix.Key(), versions[f.Fix.Key()])
+		}
 	}
 }

@@ -300,7 +300,14 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 		if err != nil {
 			return err
 		}
-		if doc, err = c.collect(); err != nil {
+		if doc, err = c.collect(); errors.Is(err, errTooLarge) && !in.summed {
+			in.summed = true
+			if c, err = newCollector(ctx, rd, in, now); err != nil {
+				return err
+			}
+			doc, err = c.collect()
+		}
+		if err != nil {
 			return err
 		}
 		if r.Definition.Type == core.ReportEvidence {
@@ -381,7 +388,7 @@ func (s *Service) lastOfPlan(ctx context.Context, rd core.Reader, r core.Report)
 func (c *collector) nothingSince(at time.Time) (bool, error) {
 	kinds := []core.EventKind{core.EventOpened, core.EventChanged, core.EventResolved, core.EventReopened, core.EventRetired, core.EventAccepted, core.EventAcceptanceEnded, core.EventMachineRemoved}
 	err := each(c.ctx, func(p core.Page) (core.List[core.FindingChangeRow], error) {
-		return c.r.FindingChanges(c.ctx, at, c.now.Add(time.Millisecond), kinds, p)
+		return c.r.FindingChanges(c.ctx, core.ChangeFilter{From: at, To: c.now.Add(time.Millisecond), Kinds: kinds}, p)
 	}, func(row core.FindingChangeRow) error {
 		if c.infoOf(&row.Finding) != nil && (c.passes(snapOf(row.Event.Before)) || c.passes(snapOf(&row.Event.After))) {
 			return errStop

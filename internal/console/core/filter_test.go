@@ -25,7 +25,7 @@ func TestFilterRoundTrip(t *testing.T) {
 	for _, v := range []any{f, m} {
 		r := reflect.ValueOf(v)
 		for i := range r.NumField() {
-			if name := r.Type().Field(i).Name; r.Field(i).IsZero() && name != "Removed" {
+			if name := r.Type().Field(i).Name; r.Field(i).IsZero() && name != "Removed" && name != "WithoutVersion" { // no parameters
 				t.Errorf("%s.%s is not covered by this test", r.Type().Name(), name)
 			}
 		}

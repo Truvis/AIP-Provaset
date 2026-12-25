@@ -33,7 +33,7 @@ func (b *builder) targetsAnswer() []Block {
 	if t.LateUnconfirmed > 0 {
 		unsure = num(t.LateUnconfirmed) + " of the late ones " + is(t.LateUnconfirmed, "is on a machine", "are on machines") + " that " + is(t.LateUnconfirmed, "was", "were") + " not checked, so " + is(t.LateUnconfirmed, "it", "they") + " may be fixed already."
 	}
-	return answer(one, other, met, unsure)
+	return answer(one, other, met, b.summedTail(), unsure)
 }
 
 func (b *builder) policy() Section {

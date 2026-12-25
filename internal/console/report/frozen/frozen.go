@@ -190,19 +190,23 @@ type FindingNumbers struct {
 	// leaves out.
 	LeftOut int `json:"left_out"`
 	// The numbers below are about Open.
-	ByVerdict    []VerdictNumbers `json:"by_verdict"`
-	Exposed      int              `json:"exposed"`
-	ByVersion    int              `json:"exposed_by_version"`
-	KEV          int              `json:"known_exploited"`
-	ExposedKEV   int              `json:"exposed_known_exploited"`
-	ExposedOn    int              `json:"exposed_on_machines"`
-	OpenOn       int              `json:"open_on_machines"`
-	Overdue      int              `json:"overdue"`
-	OverdueExp   int              `json:"overdue_exposed"`
-	OldChecks    int              `json:"on_machines_not_checked"`
-	NotReviewed  int              `json:"not_reviewed"`
-	FromFeed     int              `json:"from_version_data"`
-	BatchReviews []string         `json:"batch_reviews,omitempty"`
+	ByVerdict   []VerdictNumbers `json:"by_verdict"`
+	Exposed     int              `json:"exposed"`
+	ByVersion   int              `json:"exposed_by_version"`
+	KEV         int              `json:"known_exploited"`
+	ExposedKEV  int              `json:"exposed_known_exploited"`
+	ExposedOn   int              `json:"exposed_on_machines"`
+	OpenOn      int              `json:"open_on_machines"`
+	Overdue     int              `json:"overdue"`
+	OverdueExp  int              `json:"overdue_exposed"`
+	OldChecks   int              `json:"on_machines_not_checked"`
+	NotReviewed int              `json:"not_reviewed"`
+	FromFeed    int              `json:"from_version_data"`
+	// Summed are open findings that are exposed by version alone and that are
+	// too many to list. Every number about the present has them. No list of
+	// findings, and nothing about the past, has them.
+	Summed       int      `json:"only_counted,omitempty"`
+	BatchReviews []string `json:"batch_reviews,omitempty"`
 }
 
 // VerdictNumbers are the open findings of one verdict by priority, in the

@@ -396,7 +396,9 @@ type FindingReader interface {
 	EarlierFindings(ctx context.Context, machineID string) ([]EarlierFinding, error)
 	FindingsOn(ctx context.Context, machineID string, detectionIDs []string) (map[string]Finding, error)
 	FindingEvents(ctx context.Context, findingID string, page Page) (List[FindingEvent], error)
-	FindingChanges(ctx context.Context, from, to time.Time, kinds []EventKind, page Page) (List[FindingChangeRow], error)
+	FindingChanges(ctx context.Context, f ChangeFilter, page Page) (List[FindingChangeRow], error)
+	VersionSums(ctx context.Context, machineID string) ([]VersionSum, error)
+	FixedVersions(ctx context.Context) (map[string][]string, error)
 }
 
 type FindingWriter interface {

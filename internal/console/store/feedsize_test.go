@@ -273,7 +273,7 @@ func feedPages(machines []core.Machine) []webPage {
 		list("with a CVE", core.FindingFilter{States: open, Query: feedID(3, 5)}, core.SortFindingUrgency, core.Descending),
 		list("of one CVE", core.FindingFilter{DetectionID: feedID(3, 5)}, core.SortFindingUrgency, core.Descending),
 		{"one machine", one(m)},
-		{"one machine with 18,000 findings", one(big)},
+		{"the largest machine, 15,900 findings", one(big)},
 		{"detections with their findings", []query{{"open", plain(func(r core.Reader) (map[string]int, error) { return r.OpenDetections(ctx) })}}},
 		{"search box, a CVE", []query{{"search", plain(func(r core.Reader) (core.SearchResult, error) { return r.Search(ctx, "CVE-2024-1") })}}},
 		{"search box, a package", []query{{"search", plain(func(r core.Reader) (core.SearchResult, error) { return r.Search(ctx, "source-04") })}}},

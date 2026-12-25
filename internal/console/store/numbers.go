@@ -157,9 +157,11 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 	for _, c := range by {
 		columns = "f." + c + ", " + columns
 	}
+	// The unary plus: without it, SQLite looks up each of up to 144 facets for
+	// every machine and update, and reading over the rows is much faster.
 	facetIn := func(c *conds, fs []facet) {
 		if fs != nil {
-			c.add("f.facet IN " + numberList(fs))
+			c.add("+f.facet IN " + numberList(fs))
 		}
 	}
 	// counted are the rows of the table.
@@ -178,9 +180,9 @@ func (t *tx) openNumbers(ctx context.Context, f core.FindingFilter, by ...string
 	if err != nil {
 		return n, false, err
 	}
-	var someOwned bool
+	someOwned := false
 	if owners {
-		if err := t.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM findings INDEXED BY findings_open_owned WHERE state = 'open' AND owner != '')").Scan(&someOwned); err != nil {
+		if someOwned, err = t.someOwned(ctx); err != nil {
 			return n, false, err
 		}
 	}
@@ -271,6 +273,45 @@ func (t *tx) fixConds(c *conds, f core.FindingFilter) error {
 	return nil
 }
 
+// someOwned reports whether an open finding has an owner of its own.
+func (t *tx) someOwned(ctx context.Context) (some bool, err error) {
+	err = t.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM findings INDEXED BY findings_open_owned WHERE state = 'open' AND owner != '')").Scan(&some)
+	return some, err
+}
+
+// openOwnerConds is ownerConds for open findings. It never reads the owner of
+// a finding, which is in few indexes: the findings with one of their own are
+// few and have an index. The first condition is there for the indexes that
+// have the machine, and follows from the others.
+func (t *tx) openOwnerConds(ctx context.Context, c *conds, f core.FindingFilter) error {
+	some, err := t.someOwned(ctx)
+	if err != nil {
+		return err
+	}
+	const own = "FROM findings INDEXED BY findings_open_owned WHERE state = 'open' AND owner != ''"
+	var machines []string
+	var args []any
+	if len(f.Owners) > 0 {
+		machines, args = append(machines, machinesByOwner), append(args, asJSON{f.Owners})
+	}
+	if f.NoOwner {
+		machines = append(machines, "SELECT seq FROM machines WHERE owner = ''")
+	}
+	theirs := strings.Join(machines, " UNION ")
+	if !some {
+		c.add("f.machine IN ("+theirs+")", args...)
+		return nil
+	}
+	mine := own + " AND owner IN (SELECT value COLLATE NOCASE FROM json_each(?))"
+	if len(f.Owners) == 0 {
+		c.add("f.machine IN ("+theirs+") AND f.seq NOT IN (SELECT seq "+own+")", args...)
+		return nil
+	}
+	c.add("f.machine IN ("+theirs+" UNION SELECT machine "+mine+")", append(slices.Clone(args), asJSON{f.Owners})...)
+	c.add("(f.machine IN ("+theirs+") AND f.seq NOT IN (SELECT seq "+own+") OR f.seq IN (SELECT seq "+mine+"))", append(slices.Clone(args), asJSON{f.Owners})...)
+	return nil
+}
+
 // ownerConds adds the condition about the owner that counts: that of the
 // finding, or that of its machine.
 func (t *tx) ownerConds(c *conds, f core.FindingFilter) {
@@ -284,18 +325,4 @@ func (t *tx) ownerConds(c *conds, f core.FindingFilter) {
 		parts = append(parts, "f.owner = '' AND f.machine IN (SELECT seq FROM machines WHERE owner = '')")
 	}
 	c.add("("+strings.Join(parts, " OR ")+")", args...)
-}
-
-// countOpen counts the open findings of a filter with the tables, and all
-// open findings. ok is false when the tables cannot tell.
-func (t *tx) countOpen(ctx context.Context, f core.FindingFilter) (some, all int, ok bool, err error) {
-	n, ok, err := t.openNumbers(ctx, f)
-	if err != nil || !ok {
-		return 0, 0, false, err
-	}
-	if err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(f.n), 0) FROM "+n.from, n.args...).Scan(&some); err != nil {
-		return 0, 0, false, err
-	}
-	err = t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM open_by_machine").Scan(&all)
-	return some, all, true, err
 }

@@ -227,7 +227,10 @@ func (b *builder) noFix() Section {
 				}
 				what = append(what, Span{Text: vis(id, 60), Style: Mono | Quiet | Whole})
 			}
-			if more := len(m.Detections) - 3; more > 0 {
+			switch more := max(len(m.Detections), m.All) - min(len(m.Detections), 3); {
+			case more > 0 && len(m.Detections) == 0:
+				what = append(what, quiet(count(more, "flaw")))
+			case more > 0:
 				what = append(what, quiet(" and "+num(more)+" more"))
 			}
 			why := map[core.FixKind]string{core.FixNone: "The vendor has no fixed version", core.FixSubscription: "The fix needs a subscription", core.FixSetting: "A setting ends the exposure",

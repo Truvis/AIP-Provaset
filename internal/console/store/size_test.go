@@ -367,7 +367,7 @@ func webPages(machines []core.Machine) []webPage {
 		{"numbers of every state", []query{counts(core.FindingFilter{})}},
 		{"numbers of every state, one tag", []query{counts(core.FindingFilter{Tags: []string{"team-3"}})}},
 		{"changes of 30 days", []query{{"changes", paging(func(r core.Reader, p core.Page) (core.List[core.FindingChangeRow], error) {
-			return r.FindingChanges(ctx, now.Add(-30*24*time.Hour), now, nil, p)
+			return r.FindingChanges(ctx, core.ChangeFilter{From: now.Add(-30 * 24 * time.Hour), To: now}, p)
 		})}}},
 		{"closed episodes of 30 days", []query{{"episodes", paging(func(r core.Reader, p core.Page) (core.List[core.Episode], error) {
 			return r.Episodes(ctx, core.EpisodeFilter{EndedFrom: now.Add(-30 * 24 * time.Hour), EndedTo: now}, p)

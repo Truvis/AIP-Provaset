@@ -424,7 +424,20 @@ func (b *builder) findingSentence() string {
 	default:
 		out += ". None left out by a filter"
 	}
+	if n.Summed > 0 {
+		out += ". " + num(n.Summed) + " of them are exposed by version alone: they are counted and not listed one by one"
+	}
 	return out
+}
+
+// summedTail says that the past of the findings that are only counted is not
+// in the report, "" when it has all findings.
+func (b *builder) summedTail() string {
+	n := b.doc.Findings.Summed
+	if n == 0 {
+		return ""
+	}
+	return "This is without " + count(n, "finding") + " that " + is(n, "is", "are") + " exposed by version alone: there are too many findings to follow each one."
 }
 
 func (b *builder) contentSentence() []Span {

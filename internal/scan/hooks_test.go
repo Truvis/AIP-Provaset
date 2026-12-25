@@ -269,7 +269,9 @@ func TestOnResultOfRows(t *testing.T) {
 	next := hostWith("ID=debian\nVERSION_ID=\"13\"\n", [3]string{"liblib1", "3.0-1", "lib"})
 	scanOne(t, set, next, func(o *Options) {
 		o.OnResult = func(_ string, res Result) { r.all[res.DetectionID] = res }
-		o.Earlier = func(string) []Earlier { return []Earlier{earlier("CVE-2099-0011", "lib"), earlier(model.PlatformEOLID)} }
+		o.Earlier = func(string) []Earlier {
+			return []Earlier{earlier("CVE-2099-0011", "lib"), earlier(model.PlatformEOLID)}
+		}
 	})
 	if x := r.all["CVE-2099-0011"]; x.Finding != nil || x.Gone || !strings.Contains(x.Reason, "no version data for debian 13") {
 		t.Errorf("a release without data: %+v", x)

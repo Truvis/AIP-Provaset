@@ -398,6 +398,35 @@ type FindingFilter struct {
 	SeenSince   time.Time
 	OpenedSince time.Time
 	ClosedSince time.Time
+	// WithoutVersion leaves out what a report only counts: findings that are
+	// exposed by version alone, not known to be used by attackers and under no
+	// exception. VersionSums has them. It is for reports and has no parameter in
+	// an address.
+	WithoutVersion bool
+}
+
+// ChangeFilter selects events: From is inclusive, To exclusive, and no kinds
+// means all. WithoutVersion is the one of FindingFilter, by what the finding
+// is now.
+type ChangeFilter struct {
+	From, To       time.Time
+	Kinds          []EventKind
+	WithoutVersion bool
+}
+
+// VersionSum is a number of open findings of one machine that are alike:
+// exposed by version alone, not known to be used by attackers, under no
+// exception.
+type VersionSum struct {
+	Owner            string // the one that counts
+	Priority         model.Level
+	Fix              Fix
+	InstalledVersion string // one of them
+	DueAt            time.Time
+	DueDays          int
+	OpenedAt         time.Time // of the oldest. All of them opened on the same day
+	ApprovedBy       string
+	N                int
 }
 
 // FindingSort is the order of a finding list.
@@ -600,9 +629,13 @@ type FindingReader interface {
 	FindingsOn(ctx context.Context, machineID string, detectionIDs []string) (map[string]Finding, error)
 	// FindingEvents lists the history of one finding, newest first.
 	FindingEvents(ctx context.Context, findingID string, page Page) (List[FindingEvent], error)
-	// FindingChanges lists events from (inclusive) to (exclusive), oldest
-	// first. No kinds means all.
-	FindingChanges(ctx context.Context, from, to time.Time, kinds []EventKind, page Page) (List[FindingChangeRow], error)
+	// FindingChanges lists events, the oldest first.
+	FindingChanges(ctx context.Context, f ChangeFilter, page Page) (List[FindingChangeRow], error)
+	// VersionSums adds up the findings of a machine that WithoutVersion leaves
+	// out, and FixedVersions names the versions that end open findings by the
+	// key of the fix.
+	VersionSums(ctx context.Context, machineID string) ([]VersionSum, error)
+	FixedVersions(ctx context.Context) (map[string][]string, error)
 }
 
 // EarlierFinding is a finding as the scanner has to know it.
