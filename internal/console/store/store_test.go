@@ -386,7 +386,7 @@ func childCrash(path string) {
 		panic(err)
 	}
 	m := func(name string) core.Machine {
-		return core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessSSH, Target: "ssh://u@" + name + ":22", CreatedBy: anna, CreatedAt: now}
+		return core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessSSH, Target: "ssh://u@" + name + ":22", Enabled: true, CreatedBy: anna, CreatedAt: now}
 	}
 	if err := s.Update(ctx, func(tx core.Tx) error { return tx.InsertMachine(ctx, m("committed")) }); err != nil {
 		panic(err)
@@ -573,7 +573,7 @@ func TestErrorsHaveCodes(t *testing.T) {
 	if !strings.Contains(err.Error(), m.Target) || core.AsError(err).Field != "address" {
 		t.Errorf("the message must name the address: %v", err)
 	}
-	wantCode(t, s.Update(ctx, func(tx core.Tx) error { return tx.DeleteMachine(ctx, "none") }), core.CodeNotFound)
+	wantCode(t, s.Update(ctx, func(tx core.Tx) error { return tx.RemoveMachine(ctx, "none", anna, now) }), core.CodeNotFound)
 	// A statement that fails must not end the transaction: the caller may go on.
 	update(t, s, func(tx core.Tx) error {
 		if err := tx.InsertMachine(ctx, twin); err == nil {

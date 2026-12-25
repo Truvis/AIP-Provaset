@@ -117,8 +117,10 @@ type Principal struct {
 	// ID is the user id or the token id. For the system it names the part.
 	ID string
 	// Name is what the audit log and "created by" show.
-	Name  string
-	Roles Roles
+	Name string
+	// DisplayName is what reports show instead of Name.
+	DisplayName string
+	Roles       Roles
 	// UserID is the user behind a session or a token. Empty for the system.
 	UserID string
 	// SessionHash identifies the session in the store. Zero without one.
@@ -183,7 +185,9 @@ func (p Principal) RequireProof(now time.Time) error {
 }
 
 // Actor is the principal as it is written into a record.
-func (p Principal) Actor() Actor { return Actor{Kind: p.Kind, ID: p.ID, Name: p.Name} }
+func (p Principal) Actor() Actor {
+	return Actor{Kind: p.Kind, ID: p.ID, Name: p.Name, DisplayName: p.DisplayName}
+}
 
 func roleList(roles []Role) string {
 	names := make([]string, len(roles))
@@ -199,6 +203,23 @@ type Actor struct {
 	Kind PrincipalKind `json:"kind"`
 	ID   string        `json:"id"`
 	Name string        `json:"name"`
+	// DisplayName is the name for reports. "" for a token and the system.
+	DisplayName string `json:"display_name,omitempty"`
+}
+
+// Public is the name of the actor in a report. It is never a login name.
+func (a Actor) Public() string {
+	switch {
+	case a.DisplayName != "":
+		return a.DisplayName
+	case a.IsZero():
+		return ""
+	case a.Kind == KindSystem:
+		return "Console"
+	case a.Kind == KindToken:
+		return "API"
+	}
+	return "A user without a display name"
 }
 
 // IsZero reports whether nobody is named.

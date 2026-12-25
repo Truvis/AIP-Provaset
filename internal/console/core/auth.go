@@ -23,9 +23,10 @@ type SignIn struct {
 // SetupRequest is the form of the first start.
 type SetupRequest struct {
 	// Token is the one-time token from the log of the console.
-	Token    string
-	Name     string
-	Password string
+	Token       string
+	Name        string
+	DisplayName string
+	Password    string
 }
 
 // Setup claims a console that has no user yet (CONSOLE.md section 5, "First

@@ -51,6 +51,19 @@ const (
 	TargetFailed      TargetState = "failed"
 	TargetCancelled   TargetState = "cancelled"
 	TargetInterrupted TargetState = "interrupted"
+	// TargetSkipped: the window of the schedule was over before the machine
+	// was started. Nothing about it is known, as after a cancel.
+	TargetSkipped TargetState = "skipped"
+)
+
+// ScanKind says what a run does.
+type ScanKind string
+
+const (
+	// KindScan evaluates the whole content.
+	KindScan ScanKind = "scan"
+	// KindAccess only checks what can be read. It makes no finding.
+	KindAccess ScanKind = "access"
 )
 
 // Ended reports whether the state is final.
@@ -59,6 +72,7 @@ func (s TargetState) Ended() bool { return s != TargetQueued && s != TargetRunni
 // Scan is one run over one or more machines.
 type Scan struct {
 	ID          string      `json:"id"`
+	Kind        ScanKind    `json:"kind"`
 	Trigger     ScanTrigger `json:"trigger"`
 	RequestedBy Actor       `json:"requested_by"`
 	// ScheduleID is set when a schedule started the scan and still exists.
@@ -73,6 +87,10 @@ type Scan struct {
 	Counts         model.Counts `json:"counts"`
 	Machines       int          `json:"machines"`
 	MachinesFailed int          `json:"machines_failed"`
+	// StartBefore is the latest time to start another machine. Zero means no
+	// limit. MachinesSkipped is how many were left over then.
+	StartBefore     time.Time `json:"start_before,omitzero"`
+	MachinesSkipped int       `json:"machines_skipped"`
 	// Error says why the whole scan failed, for example without content.
 	Error      string    `json:"error,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -92,11 +110,25 @@ type ScanTarget struct {
 	Target  string      `json:"target"`
 	State   TargetState `json:"state"`
 	// Phase says in a few words what is being done while it runs.
-	Phase        string       `json:"phase,omitempty"`
-	Error        string       `json:"error,omitempty"`
-	UnknownFacts int          `json:"unknown_facts"`
-	Evaluated    int          `json:"detections_evaluated"`
-	NotEvaluated int          `json:"detections_not_evaluated"`
+	Phase     string    `json:"phase,omitempty"`
+	Error     string    `json:"error,omitempty"`
+	ErrorKind ErrorKind `json:"error_kind,omitempty"`
+	// Access is full, reduced or none once the machine has ended. Facts are
+	// the groups that were read, Unknown the names of facts that could not be
+	// read, and Lost those that could be read at the last good scan. Each list
+	// has at most MaxFactNames names, UnknownFacts is the full number.
+	Access       AccessLevel `json:"access,omitempty"`
+	Facts        []string    `json:"facts,omitempty"`
+	UnknownFacts int         `json:"unknown_facts"`
+	Unknown      []string    `json:"unknown,omitempty"`
+	Lost         []string    `json:"lost,omitempty"`
+	// Evaluated, Failed and WithoutProbe add up to the detections loaded.
+	Evaluated    int `json:"detections_evaluated"`
+	Failed       int `json:"detections_failed"`
+	WithoutProbe int `json:"detections_without_probe"`
+	// EvaluatedSet names the stored DetectionSet of the machine: see
+	// ScanWriter.SaveDetectionSet.
+	EvaluatedSet string       `json:"-"`
 	Counts       model.Counts `json:"counts"`
 	StartedAt    time.Time    `json:"started_at,omitzero"`
 	FinishedAt   time.Time    `json:"finished_at,omitzero"`
@@ -117,16 +149,19 @@ type ScanProgress struct {
 
 // NewScan is a request for a scan. Machines are named by id, by tag or both.
 type NewScan struct {
+	Kind       ScanKind // "" means KindScan
 	MachineIDs []string
 	Tags       []string
 	Strict     bool
 	Trigger    ScanTrigger
-	// ScheduleID is set by the scheduler only.
-	ScheduleID string
+	// ScheduleID and StartBefore are set by the scheduler only.
+	ScheduleID  string
+	StartBefore time.Time
 }
 
 // ScanFilter selects scans. A zero field selects everything.
 type ScanFilter struct {
+	Kind       ScanKind
 	State      ScanState
 	Trigger    ScanTrigger
 	MachineID  string
@@ -162,6 +197,11 @@ type ScanReader interface {
 	CountScanTargets(ctx context.Context, scanID string) (map[TargetState]int, error)
 	// ScanReport returns the stored report, uncompressed.
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
+	// LastGoodScan is what the next scan of a machine compares with. It is nil
+	// before the first good one.
+	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
+	// DetectionSet returns a set by the name in ScanTarget.EvaluatedSet.
+	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
 }
 
 // ScanWriter changes scans. The queue is the set of targets in state queued.
@@ -170,20 +210,29 @@ type ScanWriter interface {
 	// UpdateScan stores State, Strict, the content fields, Counts,
 	// MachinesFailed, Error, StartedAt and FinishedAt.
 	UpdateScan(ctx context.Context, s Scan) error
-	// ClaimScanTarget moves the oldest queued target whose machine is not in
-	// a running scan to running and returns it. ok is false when there is
-	// none. The database itself refuses a second running target of a machine.
+	// ClaimScanTarget moves the next queued target whose machine is not in a
+	// running scan to running and returns it. ok is false when there is none.
+	// A scan that a person started goes before one of a schedule, then the
+	// older one is first. A scan whose StartBefore has passed gets nothing
+	// more. The database itself refuses a second running target of a machine.
 	ClaimScanTarget(ctx context.Context, at time.Time) (t ScanTarget, ok bool, err error)
 	// UpdateScanTarget stores everything but the machine and the target.
 	UpdateScanTarget(ctx context.Context, t ScanTarget) error
 	// CancelQueuedTargets ends the targets of a scan that have not started.
 	CancelQueuedTargets(ctx context.Context, scanID string, at time.Time) (int, error)
+	// SkipLateTargets ends the waiting targets of scans whose StartBefore has
+	// passed, and returns the scans with the number of targets.
+	SkipLateTargets(ctx context.Context, now time.Time) (map[string]int, error)
+	// SaveDetectionSet stores a set and returns its name, the SHA-256 of its
+	// contents. Machines with the same platform and content have the same set,
+	// so it is stored once.
+	SaveDetectionSet(ctx context.Context, set DetectionSet) (string, error)
 	// InterruptScans marks every scan and target that is queued or running as
 	// interrupted. The engine calls it once, at start.
 	InterruptScans(ctx context.Context, at time.Time) (int, error)
 	// SaveScanReport compresses and stores the report JSON.
 	SaveScanReport(ctx context.Context, scanID string, report []byte) error
-	// DeleteScanReports removes reports of scans that ended before t. The
-	// scans stay.
+	// DeleteScanReports removes reports of scans that ended before t, and
+	// detection sets that only scans before t use. The scans stay.
 	DeleteScanReports(ctx context.Context, before time.Time) (int, error)
 }

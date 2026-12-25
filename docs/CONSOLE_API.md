@@ -73,6 +73,19 @@ To change an interface: edit the area file, run `go generate ./internal/console/
 
 <!-- interfaces: written by go generate ./internal/console/core -->
 
+`access.go`:
+
+```go
+type AccessReader interface {
+	AccessOverview(ctx context.Context) (AccessOverview, error)
+}
+
+type AccessWriter interface {
+	SetAccess(ctx context.Context, machineID string, s AccessState) error
+	AcknowledgeAccess(ctx context.Context, machineID string, at time.Time) error
+}
+```
+
 `audit.go`:
 
 ```go
@@ -190,14 +203,12 @@ type CredentialWriter interface {
 ```go
 type Dashboard interface {
 	Overview(ctx context.Context, p Principal) (Overview, error)
+	Trend(ctx context.Context, p Principal, f SpanFilter, from, to Day) ([]TrendPoint, error)
+	Search(ctx context.Context, p Principal, text string) (SearchResult, error)
 }
 
-type StatReader interface {
-	DailyStats(ctx context.Context, from, to Day) ([]DailyStat, error)
-}
-
-type StatWriter interface {
-	RecordDailyStats(ctx context.Context, day Day) error
+type SearchReader interface {
+	Search(ctx context.Context, text string) (SearchResult, error)
 }
 ```
 
@@ -253,22 +264,46 @@ type Worker interface {
 
 ```go
 type Exceptions interface {
-	List(ctx context.Context, p Principal, ended bool, page Page) (List[Exception], error)
-	Accept(ctx context.Context, p Principal, in NewException) (Exception, error)
-	Revoke(ctx context.Context, p Principal, id string) error
+	List(ctx context.Context, p Principal, f ExceptionFilter, page Page) (List[Exception], error)
+	Get(ctx context.Context, p Principal, id string) (Exception, error)
+	Covered(ctx context.Context, p Principal, id string, page Page) (List[CoveredFinding], error)
+	Create(ctx context.Context, p Principal, in NewException) (made []Exception, findings int, err error)
+	Extend(ctx context.Context, p Principal, ids []string, reason string, expires time.Time) error
+	Revoke(ctx context.Context, p Principal, ids []string) error
 	Sweep(ctx context.Context, p Principal) (int, error)
 }
 
 type ExceptionReader interface {
 	Exception(ctx context.Context, id string) (Exception, error)
-	ActiveException(ctx context.Context, findingID string) (Exception, error)
-	Exceptions(ctx context.Context, ended bool, page Page) (List[Exception], error)
-	ExpiredExceptions(ctx context.Context, now time.Time, limit int) ([]Exception, error)
+	Exceptions(ctx context.Context, f ExceptionFilter, page Page) (List[Exception], error)
+	CoveredFindings(ctx context.Context, exceptionID string, page Page) (List[CoveredFinding], error)
 }
 
 type ExceptionWriter interface {
-	InsertException(ctx context.Context, e Exception) error
+	InsertException(ctx context.Context, x Exception) (int, error)
+	ExtendException(ctx context.Context, id string, e ExceptionExtension) error
 	EndException(ctx context.Context, id string, reason EndReason, by Actor, at time.Time) error
+	EndExpiredExceptions(ctx context.Context, now time.Time, by Actor) (int, error)
+}
+```
+
+`filter.go`:
+
+```go
+type SavedFilters interface {
+	List(ctx context.Context, p Principal, page FilterPage) ([]SavedFilter, error)
+	Save(ctx context.Context, p Principal, in SavedFilter) (SavedFilter, error)
+	Delete(ctx context.Context, p Principal, id string) error
+}
+
+type SavedFilterReader interface {
+	SavedFilter(ctx context.Context, id string) (SavedFilter, error)
+	SavedFilters(ctx context.Context, userID string, page FilterPage) ([]SavedFilter, error)
+}
+
+type SavedFilterWriter interface {
+	SaveFilter(ctx context.Context, f SavedFilter) error
+	DeleteFilter(ctx context.Context, id string) error
 }
 ```
 
@@ -279,10 +314,18 @@ type Findings interface {
 	List(ctx context.Context, p Principal, f FindingFilter, sort FindingSort, order Order, page Page) (List[Finding], error)
 	ByDetection(ctx context.Context, p Principal, f FindingFilter, page Page) (List[DetectionGroup], error)
 	ByMachine(ctx context.Context, p Principal, f FindingFilter, page Page) (List[MachineGroup], error)
+	Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
+	Fix(ctx context.Context, p Principal, key string) (FixGroup, error)
 	Count(ctx context.Context, p Principal, f FindingFilter) ([]FindingCount, error)
+	Total(ctx context.Context, p Principal, f FindingFilter) (FindingTotal, error)
 	Get(ctx context.Context, p Principal, id string) (FindingDetail, error)
+	Neighbours(ctx context.Context, p Principal, id string, f FindingFilter, sort FindingSort, order Order) (Neighbours, error)
 	History(ctx context.Context, p Principal, id string, page Page) (List[FindingEvent], error)
-	Export(ctx context.Context, p Principal, f FindingFilter, format ExportFormat, w io.Writer) error
+	Owners(ctx context.Context, p Principal) ([]string, error)
+	Preview(ctx context.Context, p Principal, sel FindingSelection) (SelectionPreview, error)
+	Change(ctx context.Context, p Principal, sel FindingSelection, change WorkChange) (int, error)
+	CheckAgain(ctx context.Context, p Principal, sel FindingSelection) (Scan, error)
+	Export(ctx context.Context, p Principal, f FindingFilter, opts ExportOptions, w io.Writer) (int, error)
 }
 
 type FindingReader interface {
@@ -291,15 +334,21 @@ type FindingReader interface {
 	Findings(ctx context.Context, f FindingFilter, sort FindingSort, order Order, page Page) (List[Finding], error)
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
+	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)
+	TotalFindings(ctx context.Context, f FindingFilter, limit int) (FindingTotal, error)
+	FindingNeighbours(ctx context.Context, id string, f FindingFilter, sort FindingSort, order Order) (Neighbours, error)
+	SelectionMachines(ctx context.Context, sel FindingSelection) ([]MachineRef, error)
+	PreviewSelection(ctx context.Context, sel FindingSelection) (SelectionPreview, error)
+	Owners(ctx context.Context) ([]string, error)
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)
 	FindingEvents(ctx context.Context, findingID string, page Page) (List[FindingEvent], error)
 	FindingChanges(ctx context.Context, from, to time.Time, kinds []EventKind, page Page) (List[FindingChangeRow], error)
 }
 
 type FindingWriter interface {
-	SaveFindings(ctx context.Context, changes []FindingChange) error
-	AddFindingEvent(ctx context.Context, e FindingEvent) error
+	SaveFindings(ctx context.Context, changes []FindingChange, by Actor) error
+	ChangeWork(ctx context.Context, sel FindingSelection, change WorkChange, by Actor, at time.Time) (int, error)
 }
 ```
 
@@ -311,7 +360,7 @@ type HostKeys interface {
 	Waiting(ctx context.Context, p Principal, page Page) (List[HostKey], error)
 	Fetch(ctx context.Context, p Principal, machineID string) (HostKey, error)
 	ApproveFirst(ctx context.Context, p Principal, keyID, fingerprint string) error
-	ApproveChanged(ctx context.Context, p Principal, keyID, fingerprint string) error
+	ApproveChanged(ctx context.Context, p Principal, keyID, fingerprint string, history HistoryChoice) (machineID string, err error)
 	Reject(ctx context.Context, p Principal, keyID string) error
 	Verify(ctx context.Context, p Principal, machineID, keyType string, key []byte) error
 }
@@ -338,10 +387,14 @@ type Machines interface {
 	Create(ctx context.Context, p Principal, in NewMachine) (Machine, error)
 	Update(ctx context.Context, p Principal, id string, in MachineChange) (Machine, error)
 	Delete(ctx context.Context, p Principal, id string) error
+	ChangeMany(ctx context.Context, p Principal, sel MachineSelection, change MachineBulkChange) (int, error)
 	PreviewImport(ctx context.Context, p Principal, csv io.Reader) (ImportPreview, error)
 	Import(ctx context.Context, p Principal, csv io.Reader) (int, error)
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)
 	AccessResult(ctx context.Context, p Principal, id string) (AccessResult, error)
+	Access(ctx context.Context, p Principal) (AccessOverview, error)
+	CheckAccessMany(ctx context.Context, p Principal, sel MachineSelection) (Scan, error)
+	AcknowledgeAccess(ctx context.Context, p Principal, sel MachineSelection) (int, error)
 }
 
 type MachineReader interface {
@@ -349,6 +402,7 @@ type MachineReader interface {
 	MachineByTarget(ctx context.Context, target string) (Machine, error)
 	Machines(ctx context.Context, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
 	SelectMachines(ctx context.Context, ids, tags []string) ([]Machine, error)
+	SelectedMachines(ctx context.Context, sel MachineSelection) ([]Machine, error)
 	MachineTags(ctx context.Context) ([]TagCount, error)
 	MachineHealth(ctx context.Context) (MachineHealth, error)
 	AccessResult(ctx context.Context, machineID string) (AccessResult, error)
@@ -356,8 +410,10 @@ type MachineReader interface {
 
 type MachineWriter interface {
 	InsertMachine(ctx context.Context, m Machine) error
-	UpdateMachine(ctx context.Context, m Machine) error
-	DeleteMachine(ctx context.Context, id string) error
+	UpdateMachine(ctx context.Context, m Machine, by Actor, at time.Time) error
+	RemoveMachine(ctx context.Context, id string, by Actor, at time.Time) error
+	ReplaceMachine(ctx context.Context, oldID string, m Machine, by Actor, at time.Time) error
+	PurgeMachines(ctx context.Context, before time.Time) (int, error)
 	SetAccessResult(ctx context.Context, machineID string, r AccessResult) error
 	MarkScanned(ctx context.Context, machineID string, mark ScanMark) error
 }
@@ -403,33 +459,58 @@ type DestinationWriter interface {
 type Reports interface {
 	List(ctx context.Context, p Principal, page Page) (List[Report], error)
 	Get(ctx context.Context, p Principal, id string) (Report, error)
-	Create(ctx context.Context, p Principal, def ReportDefinition) (Report, error)
-	Download(ctx context.Context, p Principal, id string, w io.Writer) error
+	Create(ctx context.Context, p Principal, def ReportDefinition) ([]Report, error)
+	Download(ctx context.Context, p Principal, id string, format ReportFormat, w io.Writer) (ReportFile, error)
+	Keep(ctx context.Context, p Principal, id string, keep bool) error
 	Delete(ctx context.Context, p Principal, id string) error
+	Templates(ctx context.Context, p Principal, page Page) (List[ReportTemplate], error)
+	Template(ctx context.Context, p Principal, id string) (ReportTemplate, error)
+	SaveTemplate(ctx context.Context, p Principal, in ReportTemplate) (ReportTemplate, error)
+	DeleteTemplate(ctx context.Context, p Principal, id string) error
+	Brands(ctx context.Context, p Principal, page Page) (List[Brand], error)
+	Brand(ctx context.Context, p Principal, id string) (Brand, error)
+	BrandLogo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
+	SaveBrand(ctx context.Context, p Principal, in BrandInput) (Brand, error)
+	DeleteBrand(ctx context.Context, p Principal, id string) error
 	Plans(ctx context.Context, p Principal, page Page) (List[ReportPlan], error)
 	Plan(ctx context.Context, p Principal, id string) (ReportPlan, error)
 	SavePlan(ctx context.Context, p Principal, in ReportPlan) (ReportPlan, error)
-	RunPlan(ctx context.Context, p Principal, id string) (Report, error)
+	RunPlan(ctx context.Context, p Principal, id string) ([]Report, error)
 	DeletePlan(ctx context.Context, p Principal, id string) error
+	Settings(ctx context.Context, p Principal) (ReportSettings, error)
+	SaveSettings(ctx context.Context, p Principal, in ReportSettings) error
 }
 
 type ReportReader interface {
 	Report(ctx context.Context, id string) (Report, error)
 	Reports(ctx context.Context, page Page) (List[Report], error)
-	ReportFile(ctx context.Context, id string) ([]byte, error)
+	ReportDocument(ctx context.Context, id string) ([]byte, error)
+	ReportFile(ctx context.Context, id string, format ReportFormat) (ReportFile, []byte, error)
+	ReportTemplate(ctx context.Context, id string) (ReportTemplate, error)
+	ReportTemplates(ctx context.Context, page Page) (List[ReportTemplate], error)
+	Brand(ctx context.Context, id string) (Brand, error)
+	Brands(ctx context.Context, page Page) (List[Brand], error)
+	BrandLogo(ctx context.Context, id string) (data []byte, contentType string, err error)
 	ReportPlan(ctx context.Context, id string) (ReportPlan, error)
 	ReportPlans(ctx context.Context, page Page) (List[ReportPlan], error)
 	DueReportPlans(ctx context.Context, now time.Time) ([]ReportPlan, error)
+	PlansAfterSchedule(ctx context.Context, scheduleID string) ([]ReportPlan, error)
 }
 
 type ReportWriter interface {
 	InsertReport(ctx context.Context, r Report) error
 	ClaimReport(ctx context.Context) (r Report, ok bool, err error)
-	FinishReport(ctx context.Context, id string, file []byte, contentVersion int64, at time.Time) error
+	FinishReport(ctx context.Context, id string, data ReportData, at time.Time) error
+	AddReportFile(ctx context.Context, id string, f RenderedFile) error
 	FailReport(ctx context.Context, id, reason string, at time.Time) error
 	RequeueReports(ctx context.Context) (int, error)
+	KeepReport(ctx context.Context, id string, keep bool) error
 	DeleteReport(ctx context.Context, id string) error
 	DeleteExpiredReports(ctx context.Context, now time.Time) (int, error)
+	SaveReportTemplate(ctx context.Context, t ReportTemplate) error
+	DeleteReportTemplate(ctx context.Context, id string) error
+	SaveBrand(ctx context.Context, b Brand, logo []byte) error
+	DeleteBrand(ctx context.Context, id string) error
 	SaveReportPlan(ctx context.Context, p ReportPlan) error
 	SetReportPlanRun(ctx context.Context, id string, ranAt, next time.Time) error
 	DeleteReportPlan(ctx context.Context, id string) error
@@ -475,6 +556,8 @@ type ScanReader interface {
 	ScanTargets(ctx context.Context, scanID string, states []TargetState, page Page) (List[ScanTarget], error)
 	CountScanTargets(ctx context.Context, scanID string) (map[TargetState]int, error)
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
+	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
+	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
 }
 
 type ScanWriter interface {
@@ -483,6 +566,8 @@ type ScanWriter interface {
 	ClaimScanTarget(ctx context.Context, at time.Time) (t ScanTarget, ok bool, err error)
 	UpdateScanTarget(ctx context.Context, t ScanTarget) error
 	CancelQueuedTargets(ctx context.Context, scanID string, at time.Time) (int, error)
+	SkipLateTargets(ctx context.Context, now time.Time) (map[string]int, error)
+	SaveDetectionSet(ctx context.Context, set DetectionSet) (string, error)
 	InterruptScans(ctx context.Context, at time.Time) (int, error)
 	SaveScanReport(ctx context.Context, scanID string, report []byte) error
 	DeleteScanReports(ctx context.Context, before time.Time) (int, error)
@@ -529,12 +614,45 @@ type SettingWriter interface {
 }
 ```
 
+`span.go`:
+
+```go
+type SpanReader interface {
+	SpansOf(ctx context.Context, findingID string) ([]FindingSpan, error)
+	Trend(ctx context.Context, f SpanFilter, from, to Day, fresh int) ([]TrendPoint, error)
+	Episodes(ctx context.Context, f EpisodeFilter, page Page) (List[Episode], error)
+}
+
+type SpanWriter interface {
+	RebuildSpans(ctx context.Context) (int, error)
+}
+```
+
 `store.go`:
 
 ```go
 type Store interface {
 	View(ctx context.Context, f func(Reader) error) error
 	Update(ctx context.Context, f func(Tx) error) error
+}
+```
+
+`target.go`:
+
+```go
+type Targets interface {
+	Current(ctx context.Context, p Principal) (TargetPolicy, error)
+	History(ctx context.Context, p Principal, page Page) (List[TargetPolicy], error)
+	Set(ctx context.Context, p Principal, rules []TargetRule, off bool) (TargetPolicy, int, error)
+}
+
+type TargetReader interface {
+	TargetPolicy(ctx context.Context) (TargetPolicy, error)
+	TargetPolicies(ctx context.Context, page Page) (List[TargetPolicy], error)
+}
+
+type TargetWriter interface {
+	InsertTargetPolicy(ctx context.Context, p TargetPolicy) (TargetPolicy, int, error)
 }
 ```
 

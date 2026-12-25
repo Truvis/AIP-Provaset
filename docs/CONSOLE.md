@@ -36,6 +36,7 @@ Rules that are not negotiable:
 | C6 | Roles are a set per user, and `admin` does not include `reviewer` | The person who runs the system is not automatically the person who vouches for a detection |
 | C7 | No single risk score, no widget builder, no command palette, no query language, no assistant | The research found little need or poor value now. The order of work explains itself: known exploited, exposed, number of machines |
 | C8 | Trends come from `finding_spans`, never from daily counters | One source for one question. A line of findings is always drawn with the number of machines checked, so a lost login cannot look like progress |
+| C9 | A deleted machine is hidden and purged later, a rebuilt one can start a new history | Deleting must not rewrite the numbers of a past month |
 
 ## 3. Packages
 
@@ -63,11 +64,11 @@ Times are UTC. Ids are random (128 bits, URL-safe), never sequential. Tables, wi
 - `users`: name (unique, case-folded), display name (the only name that reports show), password hash, roles, disabled, one-time code secret (encrypted by the vault), recovery code hashes, last used one-time code step, created, last login.
 - `sessions`: hash of the session id, user, created, last seen, expires, user agent, address. `api_tokens`: name, hash, prefix for display, roles, created by, expires, last used, revoked.
 - `credentials`: name, kind `ssh_key`, public key, fingerprint, encrypted private key, encrypted passphrase or none, created by, last used. Deleting is refused while a machine uses it, and the message names the machines.
-- `machines`: display name, importance (`low`, `normal`, `high`), owner (free text, a team or a person), reachable from the internet (`yes`, `no`, `unknown`), `removed_at` (deleting hides a machine, ends its spans with the reason `machine_removed` and purges after the retention time), target string (the forms of SPEC section 8 that section 6 allows), credential, tags, enabled, notes, last scan, last successful scan, last error.
+- `machines`: display name, importance (`low`, `normal`, `high`), owner (free text, a team or a person), reachable from the internet (`yes`, `no`, `unknown`), `removed_at` (deleting hides a machine, ends its spans with the reason `machine_removed`, frees its address and purges after the retention time), access (level, error kind, facts read, facts not read, facts lost and since when), disabled since, target string (the forms of SPEC section 8 that section 6 allows), credential, tags, enabled, notes, last scan, last successful scan, last error.
 - `host_keys`: machine, key type, key bytes, SHA256 fingerprint, state `pending`, `trusted` or `rejected`, first seen, approved by, approved at.
-- `scans`: trigger (`manual`, `schedule`, `api`), requested by, state, content version and key id, strict, counts, timestamps, report JSON (the exact report of `internal/scan`, compressed). `scan_targets`: scan, machine, state, error, error kind (`unreachable`, `host_key`, `login`, `timeout`, `platform`, `no_facts`, `other`), access level (`full`, `reduced`, `none`), names of the facts that could not be read and of those lost since the last good scan, ids of the evaluated detections (compressed), numbers of failed detections and of detections without a probe, counts.
-- `findings`: one row per machine and detection id, unique. Current verdict, basis, severity, priority, tier, reviewed flag, KEV flag, state, first seen, last seen, last scan, resolved at, times reopened. Also ecosystem, distribution, release and package of the matched row, start of the current episode, owner (inherited from the machine unless set), due date with the rule that set it, note, ticket link (https only) and work state (`none`, `in_progress`, `reported_fixed`). A work state never closes a finding, only a scan does. `finding_events`: append-only history of every change with the scan, the content version and the cause (`machine`, `content`, `access`, `person`). `finding_spans`: finding, episode, start, end, state, verdict, priority, accepted, start scan, end scan, end reason. Written in the same transaction as the event and rebuildable from the events.
-- `exceptions`: kind (`accepted_risk`, `false_alarm`), scope (one finding, one detection on a tag, one detection on all machines), reason (required), expiry (required, at most 365 days), created by, extended by with a new reason, revoked by, sha256 of the detection at the time. A false alarm ends when the detection changes.
+- `scans`: kind (`scan`, or `access` for a repeated access check, which makes no finding), trigger (`manual`, `schedule`, `api`), requested by, latest time to start another machine, state, content version and key id, strict, counts, timestamps, report JSON (the exact report of `internal/scan`, compressed). `scan_targets`: scan, machine, state, error, error kind (`unreachable`, `host_key`, `login`, `timeout`, `platform`, `no_facts`, `other`), access level (`full`, `reduced`, `none`), names of the facts that could not be read and of those lost since the last good scan, ids and digests of the evaluated detections (`detection_sets`, stored once per set, because machines with the same platform and content have the same one), numbers of failed detections and of detections without a probe, counts.
+- `findings`: one row per machine and detection id, unique. Current verdict, basis, severity, priority, tier, reviewed flag, KEV flag, state, first seen, last seen, last scan, closed at, times reopened, digest of the detection. Also what ends it (update, setting, subscription, no fix, not known) with ecosystem, distribution, release and package of the matched row, start of the current episode, owner (inherited from the machine unless set), due date with the rule that set it, note, ticket link (https only) and work state (`none`, `in_progress`, `reported_fixed`). A work state never closes a finding, only a scan does. `finding_events`: append-only history of every change with the scan, the content version and the cause (`machine`, `content`, `access`, `person`, and `mode` when only one of two scans was strict, because that alone changes priorities). `finding_spans`: a period in which the finding was open and nothing about it changed: finding, episode with its start and cause, start, end, verdict, priority, known exploited, accepted, start scan, end scan, end reason. There is no state in it, because a closed finding has no span. Written in the same transaction as the event and rebuildable from the events.
+- `exceptions`: kind (`accepted_risk`, `false_alarm`), scope (one finding, one detection on a tag, one detection on all machines), reason (required), expiry (required, at most 365 days), created by, extended by with a new reason, revoked by, sha256 of the detection at the time, the worst verdict and priority that the person saw. `exception_findings`: which findings it covers and covered, since when, until when and why no longer.
 - `saved_filters`: name, owner or shared, page, query string, shown on the dashboard. `target_policies`: versioned rules for due dates (days per priority, known exploited, importance, reachable from the internet). Off until an admin sets one.
 - `schedules`: name, machines by id or by tag, cadence (every N hours, daily, several weekdays, monthly, with time of day and IANA time zone), latest time to start another machine, enabled, next run, last run.
 - `reviews`: detection id, sha256 of the reviewed bytes, decision, reviewer, checklist answers, comment, time.
@@ -112,9 +113,9 @@ Each has a test that fails when the control is removed.
 | Role | May |
 | --- | --- |
 | `viewer` | Read dashboard, findings, machines, scans, detections, content status. Export findings |
-| `operator` | Viewer, plus: discover machines, create and schedule reports, add and change machines, approve a first host key, start and cancel scans, manage schedules, pull content, accept risk |
+| `operator` | Viewer, plus: discover machines, create and schedule reports with their templates and brands, add, change and delete machines, repeat access checks, approve a first host key, start and cancel scans, check again, manage schedules, pull content, work on findings (owner, date, note, ticket link, work state), make, extend and end exceptions, share a filter |
 | `reviewer` | Viewer, plus: record a review and approve or reject a detection |
-| `admin` | Operator, plus: credentials, users, tokens, changed host keys, mail and webhook destinations, audit log, settings. Not `reviewer` |
+| `admin` | Operator, plus: credentials, users, tokens, changed host keys, mail and webhook destinations, target policy, mail domains for attached reports, audit log, settings. Not `reviewer` |
 
 The last enabled admin cannot be disabled, deleted or lose the role.
 
@@ -136,11 +137,11 @@ Other ways in: CSV import (`name,address,port,user,credential,tags`; a preview s
 
 ## 7. Scans
 
-- States: `queued`, `running`, `completed`, `completed_with_errors`, `failed`, `cancelled`, `interrupted` (the process ended during the scan; set at the next start, never resumed silently).
+- States: `queued`, `running`, `completed`, `completed_with_errors`, `failed`, `cancelled`, `interrupted` (the process ended during the scan; set at the next start, never resumed silently). A machine that the window of a schedule left over is `skipped`, and the scan says how many there were.
 - A machine is in at most one running scan. A second request for it waits. A bounded number of machines runs at the same time.
 - Progress per machine is visible while a scan runs, by polling a small JSON endpoint.
-- **Check again** is offered on a finding, a machine and a selection. It queues a normal scan of those machines with the full content, is never held back by the window of a schedule, and the finding page shows before and after.
-- After every scan the access of a machine is compared with its last good scan. Losing facts is shown and can notify, also when the scan "worked".
+- **Check again** is offered on a finding, a machine and a selection. It queues a normal scan of those machines with the full content, is never held back by the window of a schedule and goes before the waiting machines of one, and the finding page shows before and after.
+- After every scan the access of a machine is compared with its last good scan. Losing facts is shown and can notify, also when the scan "worked". A fact stays "lost" until it is read again or somebody says that it is meant to be unreadable.
 - Cancel works at once and leaves findings untouched. A panic or a hang on one machine never affects another or the web server.
 - A schedule that was missed while the console was down runs once after start, not once per missed time. Two runs of one schedule never overlap. Daylight saving changes neither skip nor double a daily run.
 - The content set is read once per scan, and its version is recorded. Stale content is shown on every page that shows findings.
@@ -160,9 +161,18 @@ The unit is one machine and one detection id. Version-only findings from row bun
 | Detection was in the content but not evaluated here (failed, skipped, or no probe for a web target) | Nothing changes. The finding is marked "not checked in the last scan" |
 | Detection is no longer in the content (removed or revoked) | `retired`, not resolved, and shown as such |
 
+When a finding is resolved or retired, the work state goes back to `none`. A finding that was reported as fixed and is found again by a scan that began later goes back to `in_progress`, with an entry in the history.
+
 The list of evaluated detections must come from the engine and not be guessed from counts. `internal/scan` therefore reports every evaluated detection id with its verdict to its caller through an option. The report format does not change.
 
-An accepted risk hides nothing: the finding keeps its verdict, is counted under "accepted", and returns to the open list when the exception ends or when the verdict gets worse. "Worse" means a move to `exposed` or to `potential` from any other verdict, or a higher priority.
+An exception hides nothing: the finding keeps its verdict, is counted under "accepted", and returns to the open list when the exception ends or when the verdict gets worse. "Worse" means a move to `exposed` or to `potential` from any other verdict, or a higher priority. This holds for a false alarm too. Further rules:
+
+- An exception for one finding ends when the finding is closed. If the problem comes back, somebody decides again.
+- One for a tag or for all machines goes on, also for findings that open later, but it never covers a finding that is worse than those the person saw when it was made. A finding that got worse stays out of it.
+- A false alarm ends for every machine when the detection changes.
+- One finding is under one exception at a time. When it ends, another one that fits takes over.
+
+Target dates come from the policy in force and belong to an episode. The clock starts when the finding opens, but never before the first policy was set, so nobody is overdue on the day the targets are switched on. When a finding or the policy changes, a shorter target starts at that moment and a longer one moves the date by the difference. The clock stands still while an exception covers the finding. A date that a person set is never moved.
 
 When a host key changed because a machine was rebuilt, the person who approves the new key chooses: keep the history, or start a new machine and retire the old one.
 
@@ -170,7 +180,7 @@ Web and SSH access to the same host are two machines. The console says so and do
 
 ## 9. Pages
 
-`/setup`, `/login`, `/` (dashboard), `/fixes`, `/fixes/{key}`, `/findings`, `/findings/{id}`, `/exceptions`, `/machines`, `/access`, `/machines/new`, `/machines/import`, `/machines/{id}`, `/scans`, `/scans/{id}`, `/schedules`, `/discovery`, `/reports`, `/reports/new`, `/reports/{id}`, `/credentials`, `/detections`, `/detections/{id}`, `/review`, `/review/{id}`, `/settings/users`, `/settings/tokens`, `/settings/content`, `/settings/notifications`, `/settings/audit`, `/account`.
+`/setup`, `/login`, `/` (dashboard), `/search`, `/fixes`, `/fixes/{key}`, `/findings`, `/findings/{id}`, `/exceptions`, `/exceptions/{id}`, `/machines`, `/access`, `/machines/new`, `/machines/import`, `/machines/{id}`, `/scans`, `/scans/{id}`, `/schedules`, `/discovery`, `/reports`, `/reports/new`, `/reports/{id}`, `/report-templates`, `/report-brands`, `/report-plans`, `/credentials`, `/detections`, `/detections/{id}`, `/review`, `/review/{id}`, `/settings/users`, `/settings/tokens`, `/settings/content`, `/settings/targets`, `/settings/reports`, `/settings/notifications`, `/settings/audit`, `/account`.
 
 - **Dashboard** answers, in this order: what is exposed and needs work, which machines were not checked and why, how old the detection content is. Known exploited findings come first. Zero findings on machines that were never scanned successfully is not a green state.
 - Navigation has at most eight entries: Overview, Fixes, Findings, Machines, Scans, Reports, Detections, Settings. Exceptions belong to Findings, Access and Discovery to Machines, Schedules to Scans. Review appears only when section 10 is switched on. A search box in the header finds a machine, a CVE or a package.
@@ -205,11 +215,12 @@ provaset console init --dir <dir>                  # writes a master key (0600),
 provaset console reset-password --config <file> --user <name>   # prints a one-time password; ends all sessions of the user
 provaset console rotate-master-key --config <file> --new-key-file <file>
 provaset console backup --config <file> --output <file>         # consistent copy of the database; it does not contain the master key
+provaset console health --config <file>            # asks the running console for /healthz: exit code 0 or 1, for the health check of a container
 ```
 
 The configuration file is YAML with the rules of `provaset run`: unknown keys are errors, no key holds a secret, no key switches a signature or host key check off. `examples/console.yaml` is the reference, `examples/console/docker-compose.yml` starts it.
 
-`GET /healthz` answers without a session and says only `ok` or `unavailable`.
+`GET /healthz` answers without a session and says only `ok` or `unavailable`. `console health` connects to the configured `server.listen` address on this machine and accepts only the certificate that the console has.
 
 ## 12. JSON API
 
@@ -231,7 +242,7 @@ The configuration file is YAML with the rules of `provaset run`: unknown keys ar
 
 **Discovery.** Finds machines on networks that the configuration lists in `discovery_networks`; without that list the function is off. TCP connection attempts to a short list of ports, rate-limited, at most a /20 per run, cancellable. No raw packets, no evasion, no operating system fingerprinting, no login. The result is a list to pick machines from, compared with those already known. Every run is in the audit log.
 
-**Notifications.** Events: new exposed finding, new known exploited finding, scan failed, machine not reachable, login failed, access reduced, host key changed, exception ends soon, schedule ended before all machines were done, content stale, report ready. Each can be sent at once or in one daily summary. Mail over TLS and webhooks over HTTPS, signed with HMAC-SHA256 and a timestamp. Destination addresses have their own list, `notification_networks`, checked like `allowed_networks`, so that a webhook on the internet does not open that address for scans. A failed delivery is retried with growing delays, is visible, and never blocks a scan. Messages carry names, counts and links, and no evidence values.
+**Notifications.** Events: new exposed finding, new known exploited finding, scan failed, machine not reachable, login failed, access reduced, host key changed, exception ends soon, schedule ended before all machines were done, content stale, report ready. Each can be sent at once or in one daily summary. Mail over TLS and webhooks over HTTPS, signed with HMAC-SHA256 and a timestamp. Destination addresses have their own list, `network.notification_networks`, checked like `allowed_networks`, so that a webhook on the internet does not open that address for scans. Without it notifications are off. A failed delivery is retried with growing delays, is visible, and never blocks a scan. Messages carry names, counts and links, and no evidence values.
 
 ## 14. Quality bar
 

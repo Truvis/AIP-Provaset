@@ -9,11 +9,11 @@ import (
 	"provaset/internal/console/core"
 )
 
-const userColumns = `id, name, roles, disabled, must_change, totp_secret_sealed IS NOT NULL,
+const userColumns = `id, name, display_name, roles, disabled, must_change, totp_secret_sealed IS NOT NULL,
 	json_array_length(recovery_json), created_at, password_changed_at, last_login_at`
 
 func userDest(u *core.User) []any {
-	return []any{&u.ID, &u.Name, roles{&u.Roles}, &u.Disabled, &u.MustChangePassword, &u.TOTPEnabled,
+	return []any{&u.ID, &u.Name, &u.DisplayName, roles{&u.Roles}, &u.Disabled, &u.MustChangePassword, &u.TOTPEnabled,
 		&u.RecoveryCodesLeft, at{&u.CreatedAt}, at{&u.PasswordChangedAt}, at{&u.LastLoginAt}}
 }
 
@@ -63,17 +63,17 @@ func (t *tx) InsertUser(ctx context.Context, u core.UserAuth) error {
 	if u.RecoveryHashes == nil {
 		u.RecoveryHashes = []string{}
 	}
-	_, err := t.exec(ctx, `INSERT INTO users (id, name, name_key, password_hash, roles, disabled, must_change,
+	_, err := t.exec(ctx, `INSERT INTO users (id, name, name_key, display_name, password_hash, roles, disabled, must_change,
 			totp_secret_sealed, totp_last_step, recovery_json, created_at, password_changed_at, last_login_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.ID, u.Name, core.UserNameKey(u.Name), u.PasswordHash, joinRoles(u.Roles), u.Disabled, u.MustChangePassword,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.ID, u.Name, core.UserNameKey(u.Name), u.DisplayName, u.PasswordHash, joinRoles(u.Roles), u.Disabled, u.MustChangePassword,
 		sealed(u.TOTPSecret), u.TOTPLastStep, asJSON{u.RecoveryHashes}, ms(u.CreatedAt), ms(u.PasswordChangedAt), ms(u.LastLoginAt))
 	return taken(err, "name", "There is a user named %s already.", u.Name)
 }
 
 func (t *tx) UpdateUser(ctx context.Context, u core.User) error {
-	return t.change(ctx, "user", "UPDATE users SET roles = ?, disabled = ?, must_change = ? WHERE id = ?",
-		joinRoles(u.Roles), u.Disabled, u.MustChangePassword, u.ID)
+	return t.change(ctx, "user", "UPDATE users SET display_name = ?, roles = ?, disabled = ?, must_change = ? WHERE id = ?",
+		u.DisplayName, joinRoles(u.Roles), u.Disabled, u.MustChangePassword, u.ID)
 }
 
 func (t *tx) SetPassword(ctx context.Context, id, hash string, mustChange bool, when time.Time) error {
@@ -125,6 +125,10 @@ func (t *tx) SetLastLogin(ctx context.Context, id string, when time.Time) error 
 }
 
 func (t *tx) DeleteUser(ctx context.Context, id string) error {
+	// Filters that others use stay. Nobody owns them then.
+	if _, err := t.exec(ctx, "UPDATE saved_filters SET user_id = NULL WHERE user_id = ? AND shared = 1", id); err != nil {
+		return err
+	}
 	return t.change(ctx, "user", "DELETE FROM users WHERE id = ?", id)
 }
 

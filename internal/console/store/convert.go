@@ -82,6 +82,18 @@ func (j fromJSON) Scan(src any) error {
 	return json.Unmarshal([]byte(s), j.dest)
 }
 
+// names reads a JSON list. An empty one is nil.
+type names struct{ dest *[]string }
+
+func (n names) Scan(src any) error {
+	*n.dest = nil
+	err := fromJSON{n.dest}.Scan(src)
+	if len(*n.dest) == 0 {
+		*n.dest = nil
+	}
+	return err
+}
+
 // actor stores who did something. Nobody is "".
 func actor(a core.Actor) any {
 	if a.IsZero() {

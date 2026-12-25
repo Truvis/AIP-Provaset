@@ -1,0 +1,140 @@
+package core
+
+import (
+	"encoding/base64"
+	"strings"
+	"time"
+
+	"provaset/internal/model"
+)
+
+// FixKind says what ends a finding. The groups of /fixes are kept apart by it.
+type FixKind string
+
+const (
+	// FixUpdate: a package update with a known version.
+	FixUpdate FixKind = "update"
+	// FixSubscription: the vendor has a fixed version for customers with a
+	// subscription only.
+	FixSubscription FixKind = "subscription"
+	// FixSetting: there is no fixed version, and a setting ends the exposure.
+	FixSetting FixKind = "setting"
+	// FixNone: affected, and the vendor has no fixed version.
+	FixNone FixKind = "no_fix"
+	// FixUnknown: the finding names no package of a version row. That is so
+	// for banners of web servers and for platforms without rows.
+	FixUnknown FixKind = "unknown"
+)
+
+// FixKinds returns every kind in the order a page lists them.
+func FixKinds() []FixKind {
+	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixNone, FixUnknown}
+}
+
+// Fix names what ends a finding: a package of a distribution release. Findings
+// with an equal Fix end together.
+type Fix struct {
+	Kind      FixKind         `json:"kind"`
+	Ecosystem model.Ecosystem `json:"ecosystem,omitempty"`
+	Distro    string          `json:"distro,omitempty"`
+	Release   string          `json:"release,omitempty"`
+	// Package is the package of the version row, which is the source package
+	// for most distributions.
+	Package string `json:"package,omitempty"`
+}
+
+// FixOf reads the Fix from a scanner result. setting says that the detection
+// names a setting that ends the exposure.
+//
+// No version row can say today that a fix needs a subscription. FixSubscription
+// is here for the day it can.
+func FixOf(f *model.Finding, setting bool) Fix {
+	if f == nil || f.MatchedRow == nil {
+		return Fix{Kind: FixUnknown}
+	}
+	row := f.MatchedRow
+	fix := Fix{Kind: FixNone, Ecosystem: row.Ecosystem, Distro: row.Distro, Release: row.Release, Package: row.Package}
+	switch {
+	case row.Fixed != "":
+		fix.Kind = FixUpdate
+	case setting:
+		fix.Kind = FixSetting
+	}
+	return fix
+}
+
+// Key identifies the group in a URL.
+func (f Fix) Key() string { return base64.RawURLEncoding.EncodeToString([]byte(f.join())) }
+
+// join is the group as the store keeps it. No part can hold the separator:
+// it is replaced, so that two groups never get one key by accident.
+func (f Fix) join() string {
+	parts := []string{string(f.Kind), string(f.Ecosystem), f.Distro, f.Release, f.Package}
+	for i, p := range parts {
+		parts[i] = strings.ReplaceAll(p, "|", "/")
+	}
+	return strings.Join(parts, "|")
+}
+
+// StoredFix is the text under which the store keeps a Fix, FixFromStored reads
+// it back.
+func StoredFix(f Fix) string { return f.join() }
+
+// FixFromStored is the inverse of StoredFix.
+func FixFromStored(s string) (Fix, bool) {
+	p := strings.Split(s, "|")
+	if len(p) != 5 {
+		return Fix{}, false
+	}
+	return Fix{Kind: FixKind(p[0]), Ecosystem: model.Ecosystem(p[1]), Distro: p[2], Release: p[3], Package: p[4]}, true
+}
+
+// ParseFixKey reads a key from a URL.
+func ParseFixKey(key string) (Fix, error) {
+	data, err := base64.RawURLEncoding.DecodeString(key)
+	fix, ok := FixFromStored(string(data))
+	if err != nil || !ok || len(data) > 1024 {
+		return Fix{}, NotFoundf("There is no such group of findings.")
+	}
+	return fix, nil
+}
+
+// FixGroup is one row of /fixes: the findings that one update ends.
+type FixGroup struct {
+	Key string `json:"key"`
+	Fix
+	// FixedVersion is the lowest version that ends all of them: the highest
+	// one among their fixed versions. It is "" when they cannot be compared,
+	// and Versions then lists them.
+	FixedVersion string   `json:"fixed_version,omitempty"`
+	Versions     []string `json:"versions,omitempty"`
+	Machines     int      `json:"machines"`
+	// Findings is how many the update closes, Detections how many different
+	// ones, Exposed how many of the findings are exposed.
+	Findings   int         `json:"findings"`
+	Detections int         `json:"detections"`
+	Exposed    int         `json:"exposed"`
+	KEV        bool        `json:"kev"`
+	Priority   model.Level `json:"priority"`
+	// DueAt is the earliest target date in the group.
+	DueAt time.Time `json:"due_at,omitzero"`
+}
+
+// Highest returns the version that ends every finding of a group. ok is false
+// when two of the versions cannot be compared.
+func Highest(eco model.Ecosystem, versions []string, compare model.CompareFunc) (string, bool) {
+	if len(versions) == 0 || compare == nil && len(versions) > 1 {
+		return "", false
+	}
+	best := versions[0]
+	for _, v := range versions[1:] {
+		c, err := compare(eco.Scheme(), v, best)
+		if err != nil {
+			return "", false
+		}
+		if c > 0 {
+			best = v
+		}
+	}
+	return best, true
+}

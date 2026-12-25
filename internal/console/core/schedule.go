@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"slices"
 	"time"
 	_ "time/tzdata" // the image has no zone database
 )
@@ -10,22 +11,69 @@ import (
 type CadenceKind string
 
 const (
-	CadenceHourly CadenceKind = "hourly"
-	CadenceHours  CadenceKind = "every_hours"
-	CadenceDaily  CadenceKind = "daily"
-	CadenceWeekly CadenceKind = "weekly"
+	CadenceHours     CadenceKind = "every_hours"
+	CadenceDaily     CadenceKind = "daily"
+	CadenceWeekly    CadenceKind = "weekly"
+	CadenceMonthly   CadenceKind = "monthly"
+	CadenceQuarterly CadenceKind = "quarterly" // January, April, July and October
 )
+
+// CadenceKinds returns every kind.
+func CadenceKinds() []CadenceKind {
+	return []CadenceKind{CadenceHours, CadenceDaily, CadenceWeekly, CadenceMonthly, CadenceQuarterly}
+}
+
+// LastDay is the Cadence.Day that means the last day of the month.
+const LastDay = -1
+
+// TimeOfDay is a local time, "07:30".
+type TimeOfDay struct {
+	Hour   int `json:"hour"`
+	Minute int `json:"minute"`
+}
+
+// Valid reports whether there is such a time.
+func (t TimeOfDay) Valid() bool {
+	return t.Hour >= 0 && t.Hour <= 23 && t.Minute >= 0 && t.Minute <= 59
+}
+
+// NextAfter returns the first moment after t at which the clocks in the zone
+// show the time of day. On a day without that time, because the clocks went
+// forward over it, it is the moment of the change.
+func (d TimeOfDay) NextAfter(t time.Time, zone string) (time.Time, error) {
+	loc, err := time.LoadLocation(zone)
+	if err != nil || zone == "" || zone == "Local" {
+		return time.Time{}, Invalidf("zone", "Name a time zone, for example Europe/Berlin or UTC.")
+	}
+	local := t.In(loc)
+	for day := 0; ; day++ {
+		y, m, dd := local.Date()
+		at := time.Date(y, m, dd+day, d.Hour, d.Minute, 0, 0, loc)
+		if h, min, _ := at.Clock(); h != d.Hour || min != d.Minute {
+			// time.Date used one of the two offsets around the gap. The start of
+			// the gap is where the offset changes.
+			_, at = at.Add(-3 * time.Hour).ZoneBounds()
+		}
+		if at.After(t) {
+			return at, nil
+		}
+	}
+}
 
 // Cadence says when a schedule is due. internal/console/engine computes the
 // next time from it, across changes of daylight saving time.
 type Cadence struct {
 	Kind CadenceKind `json:"kind"`
-	// Hours is for every_hours: 2 to 23.
+	// Hours is for every_hours: 1 to 23. The hours count from midnight in
+	// Zone, so that "every 6 hours" is 0, 6, 12 and 18 o'clock.
 	Hours int `json:"hours,omitempty"`
-	// Weekday is for weekly.
-	Weekday time.Weekday `json:"weekday,omitempty"`
-	// Hour and Minute are the local time of day for daily and weekly. For
-	// hourly only Minute counts.
+	// Weekdays are for weekly, at least one.
+	Weekdays []time.Weekday `json:"weekdays,omitempty"`
+	// Day is the day of the month for monthly and quarterly: 1 to 28, or
+	// LastDay.
+	Day int `json:"day,omitempty"`
+	// Hour and Minute are the local time of day. For every_hours only Minute
+	// counts.
 	Hour   int `json:"hour,omitempty"`
 	Minute int `json:"minute,omitempty"`
 	// Zone is an IANA time zone, for example "Europe/Berlin".
@@ -34,30 +82,38 @@ type Cadence struct {
 
 // Check reports the first problem of the cadence.
 func (c Cadence) Check() error {
-	switch c.Kind {
-	case CadenceHourly:
-	case CadenceHours:
-		if c.Hours < 2 || c.Hours > 23 {
-			return Invalidf("hours", "The number of hours must be from 2 to 23.")
-		}
-	case CadenceDaily, CadenceWeekly:
-		if c.Hour < 0 || c.Hour > 23 {
-			return Invalidf("time", "The hour must be from 0 to 23.")
-		}
-		if c.Kind == CadenceWeekly && (c.Weekday < time.Sunday || c.Weekday > time.Saturday) {
-			return Invalidf("weekday", "Pick a day of the week.")
-		}
-		if c.Zone == "" || c.Zone == "Local" {
-			return Invalidf("zone", "Name a time zone, for example Europe/Berlin or UTC.")
-		}
-		if _, err := time.LoadLocation(c.Zone); err != nil {
-			return Invalidf("zone", "There is no time zone %q.", Visible(c.Zone, 60))
-		}
-	default:
-		return Invalidf("cadence", "Pick hourly, every few hours, daily or weekly.")
+	if !slices.Contains(CadenceKinds(), c.Kind) {
+		return Invalidf("cadence", "Pick every few hours, daily, weekly, monthly or quarterly.")
 	}
-	if c.Minute < 0 || c.Minute > 59 {
-		return Invalidf("time", "The minute must be from 0 to 59.")
+	switch c.Kind {
+	case CadenceHours:
+		if c.Hours < 1 || c.Hours > 23 {
+			return Invalidf("hours", "The number of hours must be from 1 to 23.")
+		}
+	case CadenceWeekly:
+		seen := map[time.Weekday]bool{}
+		for _, d := range c.Weekdays {
+			if d < time.Sunday || d > time.Saturday || seen[d] {
+				return Invalidf("weekdays", "Pick days of the week, each once.")
+			}
+			seen[d] = true
+		}
+		if len(seen) == 0 {
+			return Invalidf("weekdays", "Pick at least one day of the week.")
+		}
+	case CadenceMonthly, CadenceQuarterly:
+		if c.Day != LastDay && (c.Day < 1 || c.Day > 28) {
+			return Invalidf("day", "Pick a day from 1 to 28, or the last day of the month.")
+		}
+	}
+	if !(TimeOfDay{c.Hour, c.Minute}).Valid() {
+		return Invalidf("time", "The time must be from 00:00 to 23:59.")
+	}
+	if c.Zone == "" || c.Zone == "Local" {
+		return Invalidf("zone", "Name a time zone, for example Europe/Berlin or UTC.")
+	}
+	if _, err := time.LoadLocation(c.Zone); err != nil {
+		return Invalidf("zone", "There is no time zone %q.", Visible(c.Zone, 60))
 	}
 	return nil
 }
@@ -68,13 +124,17 @@ type Schedule struct {
 	Name string `json:"name"`
 	// Machines and Tags say what is scanned. A tag means the machines that
 	// have it when the scan starts.
-	Machines  []MachineRef `json:"machines"`
-	Tags      []string     `json:"tags"`
-	Cadence   Cadence      `json:"cadence"`
-	Strict    bool         `json:"strict"`
-	Enabled   bool         `json:"enabled"`
-	NextRunAt time.Time    `json:"next_run_at,omitzero"`
-	LastRunAt time.Time    `json:"last_run_at,omitzero"`
+	Machines []MachineRef `json:"machines"`
+	Tags     []string     `json:"tags"`
+	Cadence  Cadence      `json:"cadence"`
+	// LatestStart is the time of day, in the zone of the cadence, after which
+	// a run starts no further machine. Nil means no limit. Machines that are
+	// being scanned then are finished.
+	LatestStart *TimeOfDay `json:"latest_start,omitempty"`
+	Strict      bool       `json:"strict"`
+	Enabled     bool       `json:"enabled"`
+	NextRunAt   time.Time  `json:"next_run_at,omitzero"`
+	LastRunAt   time.Time  `json:"last_run_at,omitzero"`
 	// LastScanID is the scan of the last run, when it still exists.
 	LastScanID string    `json:"last_scan_id,omitempty"`
 	CreatedBy  Actor     `json:"created_by"`
@@ -87,8 +147,10 @@ type ScheduleInput struct {
 	MachineIDs []string
 	Tags       []string
 	Cadence    Cadence
-	Strict     bool
-	Enabled    bool
+	// LatestStart is nil for no limit.
+	LatestStart *TimeOfDay
+	Strict      bool
+	Enabled     bool
 }
 
 // Schedules manages scan schedules. All methods need operator.

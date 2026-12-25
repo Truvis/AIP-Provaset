@@ -23,9 +23,13 @@ const (
 	FindingResolved FindingState = "resolved"
 	// FindingRetired: the detection left the content. This is not a fix.
 	FindingRetired FindingState = "retired"
+	// FindingRemoved: the machine was deleted. Such a finding is in no list and
+	// in no count. Reports of a past period still find it through its spans.
+	FindingRemoved FindingState = "removed"
 )
 
-// FindingStates returns every state in the order a page lists them.
+// FindingStates returns every state that a user sees, in the order a page
+// lists them.
 func FindingStates() []FindingState {
 	return []FindingState{FindingOpen, FindingAccepted, FindingResolved, FindingRetired}
 }
@@ -56,44 +60,85 @@ type Finding struct {
 	Machine     MachineRef `json:"machine"`
 	DetectionID string     `json:"detection_id"`
 	Title       string     `json:"title"`
-	// State is open, resolved or retired as stored. Status has "accepted" too.
+	// State is open, resolved, retired or removed as stored. Status has
+	// "accepted" too.
 	State FindingState `json:"-"`
 	// Status is what pages, API and reports show: State, or "accepted" while
-	// an accepted risk is in force. The store fills it for the moment of the
+	// an exception is in force. The store fills it for the moment of the
 	// query.
 	Status FindingState `json:"state"`
 	// Verdict, Basis and the fields below are those of the last scan that
 	// listed the detection. They stay when the finding is resolved.
-	Verdict          model.Verdict `json:"verdict"`
-	Basis            model.Basis   `json:"basis"`
-	Severity         model.Level   `json:"severity"`
-	Priority         model.Level   `json:"priority"`
-	Tier             model.Tier    `json:"tier"`
-	Reviewed         bool          `json:"reviewed"`
-	KEV              bool          `json:"kev"`
-	Package          string        `json:"package,omitempty"`
-	InstalledVersion string        `json:"installed_version,omitempty"`
-	FixedVersion     string        `json:"fixed_version,omitempty"`
-	FirstSeenAt      time.Time     `json:"first_seen_at"`
-	LastSeenAt       time.Time     `json:"last_seen_at"`
-	// LastScanID is the last scan that evaluated the detection here.
+	Verdict  model.Verdict `json:"verdict"`
+	Basis    model.Basis   `json:"basis"`
+	Severity model.Level   `json:"severity"`
+	Priority model.Level   `json:"priority"`
+	Tier     model.Tier    `json:"tier"`
+	Reviewed bool          `json:"reviewed"`
+	KEV      bool          `json:"kev"`
+	// Package is the installed binary package or the product. Fix has the
+	// package of the version row, which is the source package for most
+	// distributions, and says what ends the finding.
+	Package          string `json:"package,omitempty"`
+	InstalledVersion string `json:"installed_version,omitempty"`
+	FixedVersion     string `json:"fixed_version,omitempty"`
+	Fix              Fix    `json:"fix"`
+	// MissingFacts are the facts that keep the verdict open.
+	MissingFacts []string `json:"missing_facts,omitempty"`
+	// DetectionSHA256 is the digest of the detection that LastScanID
+	// evaluated. "" when the scan could not say.
+	DetectionSHA256 string `json:"detection_sha256,omitempty"`
+
+	FirstSeenAt time.Time `json:"first_seen_at"`
+	// OpenedAt is the start of the current episode, the last one when the
+	// finding is closed. An episode is the time from when a finding appears
+	// until it is resolved or retired. Ages and target dates count from here.
+	OpenedAt   time.Time `json:"opened_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	// LastScanID is the last scan that evaluated the detection here while the
+	// finding was open. For a closed one it is the scan that closed it.
 	LastScanID string `json:"last_scan_id,omitempty"`
 	// NotChecked is set when the last scan of the machine could not evaluate
 	// the detection, with the reason. The finding is then older than the scan.
 	NotChecked       bool   `json:"not_checked"`
 	NotCheckedReason string `json:"not_checked_reason,omitempty"`
-	// ResolvedAt and Resolution are set in state resolved. RetiredAt in state
-	// retired.
-	ResolvedAt time.Time  `json:"resolved_at,omitzero"`
+	// ClosedAt is set in the states resolved and retired, Resolution in state
+	// resolved.
+	ClosedAt   time.Time  `json:"closed_at,omitzero"`
 	Resolution Resolution `json:"resolution,omitempty"`
-	RetiredAt  time.Time  `json:"retired_at,omitzero"`
 	// Reopened counts how often it came back.
 	Reopened int `json:"reopened"`
-	// AcceptedUntil is the end of an accepted risk. It can be in the past.
-	AcceptedUntil time.Time `json:"accepted_until,omitzero"`
+
+	// AcceptedUntil is the end of the exception that covers the finding. It
+	// can be in the past until the end is recorded. The other fields say
+	// which exception it is and since when.
+	AcceptedUntil time.Time     `json:"accepted_until,omitzero"`
+	AcceptedSince time.Time     `json:"accepted_since,omitzero"`
+	ExceptionID   string        `json:"exception_id,omitempty"`
+	ExceptionKind ExceptionKind `json:"exception_kind,omitempty"`
+
+	// Work is what people add. No scan reads it, and it never closes a
+	// finding.
+	Work Work `json:"work"`
+	// Owner is Work.Owner, or that of the machine when nobody set one.
+	Owner string `json:"owner,omitempty"`
+	// DueRule is the name of the target that set DueAt, or DueByPerson.
+	// DueDays are the days that target gives.
+	DueAt   time.Time `json:"due_at,omitzero"`
+	DueRule string    `json:"due_rule,omitempty"`
+	DueDays int       `json:"due_days,omitempty"`
 }
 
-// Accepted reports whether an accepted risk is in force at now.
+// Episode is the number of the current episode, from 1.
+func (f Finding) Episode() int { return f.Reopened + 1 }
+
+// Overdue reports whether the target date has passed. An accepted finding has
+// no target while the exception is in force.
+func (f Finding) Overdue(now time.Time) bool {
+	return f.State == FindingOpen && !f.Accepted(now) && !f.DueAt.IsZero() && !f.DueAt.After(now)
+}
+
+// Accepted reports whether an exception is in force at now.
 func (f Finding) Accepted(now time.Time) bool {
 	return f.State == FindingOpen && f.AcceptedUntil.After(now)
 }
@@ -138,15 +183,62 @@ const (
 	EventReopened EventKind = "reopened"
 	EventRetired  EventKind = "retired"
 	EventAccepted EventKind = "accepted"
-	// EventAcceptanceEnded: an accepted risk is no longer in force. Reason
-	// has an EndReason.
+	// EventAcceptanceExtended: the exception got a later end.
+	EventAcceptanceExtended EventKind = "acceptance_extended"
+	// EventAcceptanceEnded: the exception no longer covers the finding.
+	// Reason has an EndReason.
 	EventAcceptanceEnded EventKind = "acceptance_ended"
+	// EventWork: a person changed owner, target date, note, ticket link or
+	// work state.
+	EventWork EventKind = "work"
+	// EventNotFixed: somebody reported the finding as fixed, and a later scan
+	// still found it. The work state goes back to "in progress".
+	EventNotFixed EventKind = "not_fixed"
+	// EventMachineRemoved: the machine was deleted. Not a fix.
+	EventMachineRemoved EventKind = "machine_removed"
 )
 
+// EventKinds returns every kind.
+func EventKinds() []EventKind {
+	return []EventKind{EventOpened, EventChanged, EventResolved, EventReopened, EventRetired, EventAccepted, EventAcceptanceExtended,
+		EventAcceptanceEnded, EventWork, EventNotFixed, EventMachineRemoved}
+}
+
+// Cause says why something changed, so that a new flaw, a new check and a
+// lost login do not look alike.
+type Cause string
+
+const (
+	// CauseMachine: the version or a setting of the machine is different.
+	CauseMachine Cause = "machine"
+	// CauseContent: the detection is new, changed or gone.
+	CauseContent Cause = "content"
+	// CauseAccess: a fact can no longer be read, or can be read again.
+	CauseAccess Cause = "access"
+	// CausePerson: somebody decided it, also when the end of an exception
+	// that a person set was reached.
+	CausePerson Cause = "person"
+	// CauseMode: one scan was strict and the other was not. Priorities are
+	// lowered only without strict mode.
+	CauseMode Cause = "mode"
+)
+
+// Causes returns every cause. The store keeps the position in this list, so a
+// new one goes to the end.
+func Causes() []Cause {
+	return []Cause{CauseMachine, CauseContent, CauseAccess, CausePerson, CauseMode}
+}
+
+// ReasonFirstScan is the Reason of an EventOpened that comes from the first
+// good scan of a machine. The flaw is not new, the machine is.
+const ReasonFirstScan = "first_scan"
+
 // FindingSnapshot is what the history keeps of a finding before and after a
-// change.
+// change. The spans of a finding follow from its snapshots alone.
 type FindingSnapshot struct {
 	State            FindingState  `json:"state"`
+	Episode          int           `json:"episode"`
+	Accepted         bool          `json:"accepted,omitempty"`
 	Verdict          model.Verdict `json:"verdict"`
 	Priority         model.Level   `json:"priority"`
 	KEV              bool          `json:"kev"`
@@ -154,10 +246,11 @@ type FindingSnapshot struct {
 	FixedVersion     string        `json:"fixed_version,omitempty"`
 }
 
-// Snapshot returns the parts of the finding that the history follows.
-func (f Finding) Snapshot() FindingSnapshot {
+// Snapshot returns the parts of the finding that the history follows, as they
+// are at the given moment.
+func (f Finding) Snapshot(at time.Time) FindingSnapshot {
 	return FindingSnapshot{
-		State: f.State, Verdict: f.Verdict, Priority: f.Priority, KEV: f.KEV,
+		State: f.State, Episode: f.Episode(), Accepted: f.Accepted(at), Verdict: f.Verdict, Priority: f.Priority, KEV: f.KEV,
 		InstalledVersion: f.InstalledVersion, FixedVersion: f.FixedVersion,
 	}
 }
@@ -167,13 +260,20 @@ type FindingEvent struct {
 	FindingID string    `json:"finding_id"`
 	At        time.Time `json:"at"`
 	Kind      EventKind `json:"kind"`
-	// ScanID is the scan that caused the change. Empty when a person did.
-	ScanID string `json:"scan_id,omitempty"`
-	By     Actor  `json:"by,omitzero"`
+	Cause     Cause     `json:"cause"`
+	// ScanID is the scan that caused the change, ContentVersion the content it
+	// used. Empty when a person did.
+	ScanID         string `json:"scan_id,omitempty"`
+	ContentVersion int64  `json:"content_version,omitempty"`
+	By             Actor  `json:"by,omitzero"`
 	// Before is nil for the first event of a finding.
 	Before *FindingSnapshot `json:"before,omitempty"`
 	After  FindingSnapshot  `json:"after"`
-	// Reason is a Resolution, an EndReason or the reason of an accepted risk.
+	// WorkBefore and WorkAfter are set for EventWork and EventNotFixed.
+	WorkBefore *Work `json:"work_before,omitempty"`
+	WorkAfter  *Work `json:"work_after,omitempty"`
+	// Reason is a Resolution, an EndReason, ReasonFirstScan or the reason of
+	// an exception.
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -185,7 +285,8 @@ type FindingChangeRow struct {
 }
 
 // FindingFilter selects findings. A zero field selects everything. Values of
-// one field are alternatives, fields are combined.
+// one field are alternatives, fields are combined. EncodeFindingFilter and
+// ParseFindingFilter turn it into the query of a URL and back.
 type FindingFilter struct {
 	// States holds open, accepted, resolved or retired. "open" does not
 	// include accepted findings.
@@ -199,12 +300,28 @@ type FindingFilter struct {
 	KEV         *bool
 	Reviewed    *bool
 	NotChecked  *bool
+	// Owners are compared with the owner that counts, which can be that of
+	// the machine. NoOwner selects findings without one, next to Owners.
+	Owners  []string
+	NoOwner bool
+	Work    []WorkState
+	// DueBefore selects findings with a target date before it. Overdue
+	// selects those whose date has passed.
+	DueBefore time.Time
+	Overdue   bool
+	// FixKey is the key of one group of /fixes, FixKinds a kind of group.
+	FixKey   string
+	FixKinds []FixKind
+	// Exceptions selects findings by the kind of exception that covers them.
+	Exceptions []ExceptionKind
 	// Query matches a part of the detection id, the title, the package or the
 	// machine name.
 	Query string
-	// SeenSince and OpenedSince select by last seen and first seen.
+	// SeenSince, OpenedSince and ClosedSince select by last seen, start of
+	// the episode and end of the episode.
 	SeenSince   time.Time
 	OpenedSince time.Time
+	ClosedSince time.Time
 }
 
 // FindingSort is the order of a finding list.
@@ -213,15 +330,18 @@ type FindingSort string
 const (
 	SortFindingUrgency   FindingSort = "urgency"
 	SortFindingPriority  FindingSort = "priority"
+	SortFindingDue       FindingSort = "due" // findings without a date come last
 	SortFindingFirstSeen FindingSort = "first_seen"
 	SortFindingLastSeen  FindingSort = "last_seen"
+	SortFindingClosed    FindingSort = "closed"
 	SortFindingDetection FindingSort = "detection"
 	SortFindingMachine   FindingSort = "machine"
 )
 
 // FindingSorts returns every order.
 func FindingSorts() []FindingSort {
-	return []FindingSort{SortFindingUrgency, SortFindingPriority, SortFindingFirstSeen, SortFindingLastSeen, SortFindingDetection, SortFindingMachine}
+	return []FindingSort{SortFindingUrgency, SortFindingPriority, SortFindingDue, SortFindingFirstSeen, SortFindingLastSeen,
+		SortFindingClosed, SortFindingDetection, SortFindingMachine}
 }
 
 // DetectionGroup is one detection with the findings a filter leaves of it.
@@ -232,8 +352,7 @@ type DetectionGroup struct {
 	Priority    model.Level `json:"priority"`
 	Machines    int         `json:"machines"`
 	// Verdicts counts the findings by verdict.
-	Verdicts   map[model.Verdict]int `json:"verdicts"`
-	LastSeenAt time.Time             `json:"last_seen_at"`
+	Verdicts map[model.Verdict]int `json:"verdicts"`
 }
 
 // MachineGroup is one machine with the findings a filter leaves of it.
@@ -264,8 +383,23 @@ type FindingDetail struct {
 	// Detection is the active version of the detection, nil when it left the
 	// content. The chain of checks takes its conditions and quotes from it.
 	Detection *model.Detection `json:"-"`
-	// Exception is the accepted risk in force, if any.
+	// Exception is the one in force, if any.
 	Exception *Exception `json:"exception,omitempty"`
+}
+
+// FindingTotal is a number of findings that can be too large to count while
+// a page loads.
+type FindingTotal struct {
+	N int `json:"n"`
+	// More is true when there are more than N.
+	More bool `json:"more"`
+}
+
+// Neighbours are the findings before and after one in a filtered list. "" at
+// an end of the list.
+type Neighbours struct {
+	Previous string `json:"previous,omitempty"`
+	Next     string `json:"next,omitempty"`
 }
 
 // ExportFormat is a format of the finding export.
@@ -273,10 +407,19 @@ type ExportFormat string
 
 const (
 	ExportCSV  ExportFormat = "csv"
+	ExportXLSX ExportFormat = "xlsx"
 	ExportJSON ExportFormat = "json"
 )
 
-// Findings reads the tracked findings. All methods need viewer.
+// ExportOptions say how an export is written.
+type ExportOptions struct {
+	Format ExportFormat
+	// Columns are the names of the columns, in their order. Empty means all.
+	Columns []string
+}
+
+// Findings shows the tracked findings and takes what people add to them.
+// Reading needs viewer, Change and CheckAgain need operator.
 // internal/console/core implements it.
 //
 //console:service
@@ -284,16 +427,41 @@ type Findings interface {
 	List(ctx context.Context, p Principal, f FindingFilter, sort FindingSort, order Order, page Page) (List[Finding], error)
 	ByDetection(ctx context.Context, p Principal, f FindingFilter, page Page) (List[DetectionGroup], error)
 	ByMachine(ctx context.Context, p Principal, f FindingFilter, page Page) (List[MachineGroup], error)
+	// Fixes groups the findings by the update that ends them, the most urgent
+	// one first. A filter without states means open. Fix is one group.
+	Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
+	Fix(ctx context.Context, p Principal, key string) (FixGroup, error)
 	// Count returns the number of matches in groups that add up to the total.
+	// Total is one number, and stops counting at MaxTotal.
 	Count(ctx context.Context, p Principal, f FindingFilter) ([]FindingCount, error)
+	Total(ctx context.Context, p Principal, f FindingFilter) (FindingTotal, error)
 	Get(ctx context.Context, p Principal, id string) (FindingDetail, error)
+	// Neighbours finds the previous and the next finding of the list that a
+	// detail page was opened from.
+	Neighbours(ctx context.Context, p Principal, id string, f FindingFilter, sort FindingSort, order Order) (Neighbours, error)
 	History(ctx context.Context, p Principal, id string, page Page) (List[FindingEvent], error)
-	// Export writes every match, not one page, and is recorded in the audit
-	// log. CSV cells that a spreadsheet would run as a formula are made inert.
-	Export(ctx context.Context, p Principal, f FindingFilter, format ExportFormat, w io.Writer) error
+	// Owners lists the owners of findings and machines, for the filter and for
+	// one report per owner.
+	Owners(ctx context.Context, p Principal) ([]string, error)
+	// Preview says what a selection covers, before something is done to it.
+	Preview(ctx context.Context, p Principal, sel FindingSelection) (SelectionPreview, error)
+	// Change sets owner, target date, note, ticket link or work state on
+	// every finding of the selection and returns their number.
+	Change(ctx context.Context, p Principal, sel FindingSelection, change WorkChange) (int, error)
+	// CheckAgain starts a scan of the machines of the selection, with the
+	// full content. The window of a schedule does not hold it back.
+	CheckAgain(ctx context.Context, p Principal, sel FindingSelection) (Scan, error)
+	// Export streams every match, one finding per line, and is recorded in
+	// the audit log. It returns the number of rows. CSV cells that a
+	// spreadsheet would run as a formula are made inert.
+	Export(ctx context.Context, p Principal, f FindingFilter, opts ExportOptions, w io.Writer) (int, error)
 }
 
-// FindingReader reads findings.
+// MaxTotal is where FindingTotal stops counting.
+const MaxTotal = 10_000
+
+// FindingReader reads findings. No query returns findings of a deleted
+// machine, except FindingChanges.
 type FindingReader interface {
 	Finding(ctx context.Context, id string) (Finding, error)
 	// FindingResult is the scanner's result behind the finding.
@@ -301,7 +469,16 @@ type FindingReader interface {
 	Findings(ctx context.Context, f FindingFilter, sort FindingSort, order Order, page Page) (List[Finding], error)
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
+	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)
+	// TotalFindings counts matches up to limit.
+	TotalFindings(ctx context.Context, f FindingFilter, limit int) (FindingTotal, error)
+	FindingNeighbours(ctx context.Context, id string, f FindingFilter, sort FindingSort, order Order) (Neighbours, error)
+	// SelectionMachines returns the enabled machines of a selection by name,
+	// PreviewSelection the numbers of it.
+	SelectionMachines(ctx context.Context, sel FindingSelection) ([]MachineRef, error)
+	PreviewSelection(ctx context.Context, sel FindingSelection) (SelectionPreview, error)
+	Owners(ctx context.Context) ([]string, error)
 	// FindingsOfMachine returns every finding of a machine in any state, by
 	// detection id. It is the input of ApplyScan.
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)
@@ -312,10 +489,15 @@ type FindingReader interface {
 	FindingChanges(ctx context.Context, from, to time.Time, kinds []EventKind, page Page) (List[FindingChangeRow], error)
 }
 
-// FindingWriter changes findings.
+// FindingWriter changes findings. Every event it writes also writes the
+// spans that follow from it, in the same transaction.
 type FindingWriter interface {
-	// SaveFindings stores the changes that ApplyScan returned: rows, results
-	// and events. It does not end exceptions: see EndException.
-	SaveFindings(ctx context.Context, changes []FindingChange) error
-	AddFindingEvent(ctx context.Context, e FindingEvent) error
+	// SaveFindings stores the changes that ApplyScan returned: rows, results,
+	// events and spans. A finding that leaves its exception ends that one when
+	// it covers nothing else, and a finding that opens is covered by an
+	// exception that fits it. by is the actor of these ends and starts.
+	SaveFindings(ctx context.Context, changes []FindingChange, by Actor) error
+	// ChangeWork applies a change to every finding of the selection that is
+	// open and returns their number.
+	ChangeWork(ctx context.Context, sel FindingSelection, change WorkChange, by Actor, at time.Time) (int, error)
 }

@@ -15,6 +15,8 @@ type Services struct {
 	Schedules    Schedules
 	Findings     Findings
 	Exceptions   Exceptions
+	Targets      Targets
+	SavedFilters SavedFilters
 	Content      Content
 	Reviews      Reviews
 	Reports      Reports
@@ -40,6 +42,8 @@ func NewUnimplementedServices() Services {
 		Schedules:    UnimplementedSchedules{},
 		Findings:     UnimplementedFindings{},
 		Exceptions:   UnimplementedExceptions{},
+		Targets:      UnimplementedTargets{},
+		SavedFilters: UnimplementedSavedFilters{},
 		Content:      UnimplementedContent{},
 		Reviews:      UnimplementedReviews{},
 		Reports:      UnimplementedReports{},

@@ -20,6 +20,7 @@ import (
 	"provaset/internal/console/core"
 	"provaset/internal/console/store"
 	"provaset/internal/console/web"
+	"provaset/internal/vercmp"
 )
 
 // Limits of the HTTP server. A handler that needs longer to write, for
@@ -152,7 +153,7 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 			return nil, err
 		}
 	}
-	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now}); err != nil {
+	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now, Compare: vercmp.Compare}); err != nil {
 		return nil, err
 	}
 	if c.parts, err = c.wire(); err != nil {

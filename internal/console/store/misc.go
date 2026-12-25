@@ -32,8 +32,8 @@ func (t *tx) Discoveries(ctx context.Context, page core.Page) (core.List[core.Di
 
 func (t *tx) DiscoveredHosts(ctx context.Context, discoveryID string, page core.Page) (core.List[core.DiscoveredHost], error) {
 	p := paged[core.DiscoveredHost]{
-		columns: "h.discovery_id, h.address, h.name, h.ports_json, h.machine_id, m.name, h.seen_at",
-		from:    "discovered_hosts h LEFT JOIN machines m ON m.id = h.machine_id",
+		columns: "h.discovery_id, h.address, h.name, h.ports_json, m.id, m.name, h.seen_at",
+		from:    "discovered_hosts h LEFT JOIN machines m ON m.id = h.machine_id AND m.removed_at = 0",
 		name:    "address", keys: []string{"h.address_key"},
 		scan: func(row scanner) (core.DiscoveredHost, error) {
 			var h core.DiscoveredHost
@@ -99,15 +99,19 @@ type destinationSettings struct {
 	Recipients  []string `json:"recipients,omitempty"`
 	Username    string   `json:"username,omitempty"`
 	ImplicitTLS bool     `json:"implicit_tls,omitempty"`
+
+	DailyAt core.TimeOfDay `json:"daily_at"`
+	Zone    string         `json:"zone,omitempty"`
 }
 
-const destinationColumns = "id, name, kind, settings_json, events_json, secret_sealed IS NOT NULL, enabled, created_by, created_at"
+const destinationColumns = "id, name, kind, settings_json, events_json, daily_json, secret_sealed IS NOT NULL, enabled, created_by, created_at"
 
 func scanDestination(row scanner) (core.Destination, error) {
 	var d core.Destination
 	var s destinationSettings
-	err := row.Scan(&d.ID, &d.Name, &d.Kind, fromJSON{&s}, fromJSON{&d.Events}, &d.HasSecret, &d.Enabled, fromJSON{&d.CreatedBy}, at{&d.CreatedAt})
+	err := row.Scan(&d.ID, &d.Name, &d.Kind, fromJSON{&s}, fromJSON{&d.Events}, fromJSON{&d.Daily}, &d.HasSecret, &d.Enabled, fromJSON{&d.CreatedBy}, at{&d.CreatedAt})
 	d.Address, d.From, d.Recipients, d.Username, d.ImplicitTLS = s.Address, s.From, s.Recipients, s.Username, s.ImplicitTLS
+	d.DailyAt, d.Zone = s.DailyAt, s.Zone
 	return d, err
 }
 
@@ -130,18 +134,22 @@ func (t *tx) DestinationSecret(ctx context.Context, id string) (core.Sealed, err
 
 func (t *tx) SubscribedDestinations(ctx context.Context, kind core.NoticeKind) ([]core.Destination, error) {
 	return all(ctx, t, scanDestination, "SELECT "+destinationColumns+` FROM destinations
-		WHERE enabled = 1 AND EXISTS (SELECT 1 FROM json_each(events_json) WHERE value = ?) ORDER BY name, id`, string(kind))
+		WHERE enabled = 1 AND (EXISTS (SELECT 1 FROM json_each(events_json) WHERE value = ?1) OR EXISTS (SELECT 1 FROM json_each(daily_json) WHERE value = ?1))
+		ORDER BY name, id`, string(kind))
 }
 
 func (t *tx) SaveDestination(ctx context.Context, d core.Destination, secret core.Sealed) error {
 	if d.Events == nil {
 		d.Events = []core.NoticeKind{}
 	}
-	settings := destinationSettings{d.Address, d.From, d.Recipients, d.Username, d.ImplicitTLS}
-	_, err := t.exec(ctx, `INSERT INTO destinations (id, name, kind, settings_json, events_json, secret_sealed, enabled, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind, settings_json = excluded.settings_json, events_json = excluded.events_json,
+	if d.Daily == nil {
+		d.Daily = []core.NoticeKind{}
+	}
+	settings := destinationSettings{d.Address, d.From, d.Recipients, d.Username, d.ImplicitTLS, d.DailyAt, d.Zone}
+	_, err := t.exec(ctx, `INSERT INTO destinations (id, name, kind, settings_json, events_json, daily_json, secret_sealed, enabled, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind, settings_json = excluded.settings_json, events_json = excluded.events_json, daily_json = excluded.daily_json,
 			secret_sealed = coalesce(excluded.secret_sealed, secret_sealed), enabled = excluded.enabled`,
-		d.ID, d.Name, string(d.Kind), asJSON{settings}, asJSON{d.Events}, sealed(secret), d.Enabled, actor(d.CreatedBy), ms(d.CreatedAt))
+		d.ID, d.Name, string(d.Kind), asJSON{settings}, asJSON{d.Events}, asJSON{d.Daily}, sealed(secret), d.Enabled, actor(d.CreatedBy), ms(d.CreatedAt))
 	return taken(err, "name", "There is a destination named %s already.", d.Name)
 }
 
@@ -150,11 +158,11 @@ func (t *tx) DeleteDestination(ctx context.Context, id string) error {
 }
 
 const deliveryFrom = "deliveries y JOIN destinations d ON d.id = y.destination_id"
-const deliveryColumns = "y.id, y.destination_id, d.name, y.notice_json, y.state, y.attempts, y.next_attempt_at, y.last_error, y.created_at, y.delivered_at"
+const deliveryColumns = "y.id, y.destination_id, d.name, y.notice_json, y.digest, y.state, y.attempts, y.next_attempt_at, y.last_error, y.created_at, y.delivered_at"
 
 func scanDelivery(row scanner) (core.Delivery, error) {
 	var y core.Delivery
-	return y, row.Scan(&y.ID, &y.DestinationID, &y.DestinationName, fromJSON{&y.Notice}, &y.State, &y.Attempts, at{&y.NextAttemptAt},
+	return y, row.Scan(&y.ID, &y.DestinationID, &y.DestinationName, fromJSON{&y.Notice}, &y.Digest, &y.State, &y.Attempts, at{&y.NextAttemptAt},
 		&y.LastError, at{&y.CreatedAt}, at{&y.DeliveredAt})
 }
 
@@ -170,13 +178,13 @@ func (t *tx) Deliveries(ctx context.Context, destinationID string, page core.Pag
 
 func (t *tx) DueDeliveries(ctx context.Context, now time.Time, limit int) ([]core.Delivery, error) {
 	return all(ctx, t, scanDelivery, "SELECT "+deliveryColumns+" FROM "+deliveryFrom+` WHERE y.state = 'pending' AND y.next_attempt_at <= ? AND d.enabled = 1
-		ORDER BY y.next_attempt_at, y.id LIMIT ?`, ms(now), limit)
+		ORDER BY y.destination_id, y.next_attempt_at, y.created_at, y.id LIMIT ?`, ms(now), limit)
 }
 
 func (t *tx) InsertDelivery(ctx context.Context, y core.Delivery) error {
-	_, err := t.exec(ctx, `INSERT INTO deliveries (id, destination_id, event, notice_json, state, attempts, next_attempt_at, last_error, created_at, delivered_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		y.ID, y.DestinationID, string(y.Notice.Kind), asJSON{y.Notice}, string(y.State), y.Attempts, ms(y.NextAttemptAt), y.LastError, ms(y.CreatedAt), ms(y.DeliveredAt))
+	_, err := t.exec(ctx, `INSERT INTO deliveries (id, destination_id, event, notice_json, digest, state, attempts, next_attempt_at, last_error, created_at, delivered_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		y.ID, y.DestinationID, string(y.Notice.Kind), asJSON{y.Notice}, y.Digest, string(y.State), y.Attempts, ms(y.NextAttemptAt), y.LastError, ms(y.CreatedAt), ms(y.DeliveredAt))
 	return err
 }
 

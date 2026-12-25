@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"provaset/internal/console/core"
@@ -67,14 +68,17 @@ func (t *tx) DeleteCredential(ctx context.Context, id string) error {
 
 const machineFrom = "machines m LEFT JOIN credentials c ON c.id = m.credential_id"
 const machineColumns = `m.id, m.name, m.kind, m.target, m.credential_id, c.name,
-	(SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine_id = m.id ORDER BY tag)),
-	m.enabled, m.notes, m.host_key, m.access_checked_at, m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at`
+	(SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)),
+	m.enabled, m.notes, m.importance, m.internet, m.owner, m.host_key, m.access_checked_at,
+	m.access_level, m.error_kind, m.facts_json, m.unknown_json, m.lost_json, m.access_since,
+	m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at, m.disabled_at, m.removed_at`
 
 func scanMachine(row scanner) (core.Machine, error) {
 	var m core.Machine
 	err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Target, orEmpty{&m.CredentialID}, orEmpty{&m.CredentialName},
-		fromJSON{&m.Tags}, &m.Enabled, &m.Notes, &m.HostKey, at{&m.AccessCheckedAt}, at{&m.LastScanAt}, at{&m.LastGoodScanAt},
-		&m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt})
+		fromJSON{&m.Tags}, &m.Enabled, &m.Notes, &m.Importance, &m.Internet, &m.Owner, &m.HostKey, at{&m.AccessCheckedAt},
+		&m.Access.Level, &m.Access.ErrorKind, names{&m.Access.Facts}, names{&m.Access.Unknown}, names{&m.Access.Lost}, at{&m.Access.Since},
+		at{&m.LastScanAt}, at{&m.LastGoodScanAt}, &m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt}, at{&m.DisabledAt}, at{&m.RemovedAt})
 	return m, err
 }
 
@@ -84,7 +88,7 @@ func (t *tx) Machine(ctx context.Context, id string) (core.Machine, error) {
 }
 
 func (t *tx) MachineByTarget(ctx context.Context, target string) (core.Machine, error) {
-	m, err := scanMachine(t.db.QueryRowContext(ctx, "SELECT "+machineColumns+" FROM "+machineFrom+" WHERE m.target = ?", target))
+	m, err := scanMachine(t.db.QueryRowContext(ctx, "SELECT "+machineColumns+" FROM "+machineFrom+" WHERE m.target = ? AND m.removed_at = 0", target))
 	return m, missing(err, "machine")
 }
 
@@ -98,7 +102,22 @@ func (t *tx) Machines(ctx context.Context, f core.MachineFilter, sort core.Machi
 	if keys == nil {
 		return core.List[core.Machine]{}, core.Invalidf("sort", "Machines cannot be sorted by %q.", core.Visible(string(sort), 40))
 	}
+	c, err := t.machineConds(f)
+	if err != nil {
+		return core.List[core.Machine]{}, err
+	}
+	return paged[core.Machine]{
+		columns: machineColumns, from: machineFrom, where: c, name: "m" + string(sort), keys: keys, desc: bool(order), scan: scanMachine,
+	}.page(ctx, t, page)
+}
+
+func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	var c conds
+	if f.Removed {
+		c.add("m.removed_at > 0")
+	} else {
+		c.add("m.removed_at = 0")
+	}
 	if f.Query != "" {
 		like := contains(f.Query)
 		c.add(`(m.name LIKE ? ESCAPE '\' OR m.target LIKE ? ESCAPE '\')`, like, like)
@@ -107,7 +126,7 @@ func (t *tx) Machines(ctx context.Context, f core.MachineFilter, sort core.Machi
 		c.add("m.kind = ?", string(f.Kind))
 	}
 	if f.Tag != "" {
-		c.add("m.id IN (SELECT machine_id FROM machine_tags WHERE tag = ?)", f.Tag)
+		c.add("m.seq IN (SELECT machine FROM machine_tags WHERE tag = ?)", f.Tag)
 	}
 	if f.CredentialID != "" {
 		c.add("m.credential_id = ?", f.CredentialID)
@@ -118,6 +137,19 @@ func (t *tx) Machines(ctx context.Context, f core.MachineFilter, sort core.Machi
 	if f.Enabled != nil {
 		c.add("m.enabled = ?", *f.Enabled)
 	}
+	for _, x := range []struct{ column, value string }{
+		{"m.importance", string(f.Importance)}, {"m.internet", string(f.Internet)}, {"m.owner", f.Owner}, {"m.access_level", string(f.Access)}, {"m.error_kind", string(f.ErrorKind)},
+	} {
+		if x.value != "" {
+			c.add(x.column+" = ?", x.value)
+		}
+	}
+	if f.LostFact != "" {
+		c.add("EXISTS (SELECT 1 FROM json_each(m.lost_json) WHERE value = ?)", f.LostFact)
+	}
+	if f.ReadLess {
+		c.add("m.access_level = 'reduced' AND m.lost_json != '[]'")
+	}
 	switch f.Problem {
 	case "":
 	case core.ProblemNeverScanned:
@@ -125,11 +157,26 @@ func (t *tx) Machines(ctx context.Context, f core.MachineFilter, sort core.Machi
 	case core.ProblemLastFailed:
 		c.add("m.last_error != ''")
 	default:
-		return core.List[core.Machine]{}, core.Invalidf("problem", "There is no machine filter %q.", core.Visible(string(f.Problem), 40))
+		return c, core.Invalidf("problem", "There is no machine filter %q.", core.Visible(string(f.Problem), 40))
 	}
-	return paged[core.Machine]{
-		columns: machineColumns, from: machineFrom, where: c, name: "m" + string(sort), keys: keys, desc: bool(order), scan: scanMachine,
-	}.page(ctx, t, page)
+	return c, nil
+}
+
+func (t *tx) SelectedMachines(ctx context.Context, sel core.MachineSelection) ([]core.Machine, error) {
+	if err := sel.Check(); err != nil {
+		return nil, err
+	}
+	var c conds
+	if sel.Filter != nil {
+		var err error
+		if c, err = t.machineConds(*sel.Filter); err != nil {
+			return nil, err
+		}
+	} else {
+		c.add("m.removed_at = 0")
+		c.add("m.id IN (SELECT value FROM json_each(?))", asJSON{sel.IDs})
+	}
+	return all(ctx, t, scanMachine, "SELECT "+machineColumns+" FROM "+machineFrom+c.where()+" ORDER BY m.name, m.id", c.args...)
 }
 
 func (t *tx) SelectMachines(ctx context.Context, ids, tags []string) ([]core.Machine, error) {
@@ -138,9 +185,9 @@ func (t *tx) SelectMachines(ctx context.Context, ids, tags []string) ([]core.Mac
 	}
 	// json_each keeps the number of arguments constant, whatever the number
 	// of machines.
-	return all(ctx, t, scanMachine, "SELECT "+machineColumns+" FROM "+machineFrom+` WHERE m.enabled = 1 AND (
+	return all(ctx, t, scanMachine, "SELECT "+machineColumns+" FROM "+machineFrom+` WHERE m.enabled = 1 AND m.removed_at = 0 AND (
 			m.id IN (SELECT value FROM json_each(?))
-			OR m.id IN (SELECT machine_id FROM machine_tags WHERE tag IN (SELECT value FROM json_each(?))))
+			OR m.seq IN (SELECT machine FROM machine_tags WHERE tag IN (SELECT value FROM json_each(?))))
 		ORDER BY m.name, m.id`, asJSON{notNil(ids)}, asJSON{notNil(tags)})
 }
 
@@ -153,7 +200,7 @@ func notNil(s []string) []string {
 
 func (t *tx) MachineTags(ctx context.Context) ([]core.TagCount, error) {
 	return all(ctx, t, func(row scanner) (c core.TagCount, err error) { return c, row.Scan(&c.Tag, &c.Machines) },
-		"SELECT min(tag), count(*) FROM machine_tags GROUP BY tag ORDER BY tag")
+		"SELECT min(t.tag), count(*) FROM machine_tags t JOIN machines m ON m.seq = t.machine WHERE m.removed_at = 0 GROUP BY t.tag ORDER BY t.tag")
 }
 
 func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
@@ -164,9 +211,10 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND last_good_scan_at = 0),
 			count(*) FILTER (WHERE enabled = 1 AND last_error != ''),
 			count(*) FILTER (WHERE enabled = 1 AND host_key = ?),
-			count(*) FILTER (WHERE enabled = 1 AND host_key = ?)
-		FROM machines`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
-		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged)
+			count(*) FILTER (WHERE enabled = 1 AND host_key = ?),
+			count(*) FILTER (WHERE enabled = 1 AND access_level = 'reduced' AND lost_json != '[]')
+		FROM machines WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
+		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess)
 	return h, err
 }
 
@@ -184,10 +232,17 @@ func (t *tx) InsertMachine(ctx context.Context, m core.Machine) error {
 	if m.HostKey == "" {
 		m.HostKey = core.HostKeyNone
 	}
-	_, err := t.exec(ctx, `INSERT INTO machines (id, name, kind, target, credential_id, enabled, notes, host_key, last_scan_at, last_good_scan_at, last_error, os, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		m.ID, m.Name, string(m.Kind), m.Target, null(m.CredentialID), m.Enabled, m.Notes, string(m.HostKey), ms(m.LastScanAt), ms(m.LastGoodScanAt),
-		m.LastError, m.OS, actor(m.CreatedBy), ms(m.CreatedAt))
+	if err := core.CheckMachineDetails(&m.Importance, &m.Internet, &m.Owner); err != nil {
+		return err
+	}
+	if !m.Enabled && m.DisabledAt.IsZero() {
+		m.DisabledAt = m.CreatedAt
+	}
+	_, err := t.exec(ctx, `INSERT INTO machines (id, name, kind, target, credential_id, enabled, disabled_at, notes, importance, internet, owner, host_key,
+			last_scan_at, last_good_scan_at, last_error, os, created_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.ID, m.Name, string(m.Kind), m.Target, null(m.CredentialID), m.Enabled, ms(m.DisabledAt), m.Notes, string(m.Importance), string(m.Internet), m.Owner, string(m.HostKey),
+		ms(m.LastScanAt), ms(m.LastGoodScanAt), m.LastError, m.OS, actor(m.CreatedBy), ms(m.CreatedAt))
 	if err != nil {
 		if foreign(err) {
 			return core.Invalidf("credential", "The chosen key does not exist, or no longer.")
@@ -198,43 +253,157 @@ func (t *tx) InsertMachine(ctx context.Context, m core.Machine) error {
 }
 
 func (t *tx) setTags(ctx context.Context, id string, tags []string) error {
-	if _, err := t.exec(ctx, "DELETE FROM machine_tags WHERE machine_id = ?", id); err != nil {
+	machine, err := t.number(ctx, "machines", id, "machine")
+	if err != nil {
+		return err
+	}
+	if _, err := t.exec(ctx, "DELETE FROM machine_tags WHERE machine = ?", machine); err != nil {
 		return err
 	}
 	for _, tag := range tags {
-		if _, err := t.exec(ctx, "INSERT INTO machine_tags (machine_id, tag) VALUES (?, ?) ON CONFLICT DO NOTHING", id, tag); err != nil {
+		if _, err := t.exec(ctx, "INSERT INTO machine_tags (machine, tag) VALUES (?, ?) ON CONFLICT DO NOTHING", machine, tag); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (t *tx) UpdateMachine(ctx context.Context, m core.Machine) error {
-	err := t.change(ctx, "machine", "UPDATE machines SET name = ?, credential_id = ?, notes = ?, enabled = ? WHERE id = ?",
-		m.Name, null(m.CredentialID), m.Notes, m.Enabled, m.ID)
+func (t *tx) UpdateMachine(ctx context.Context, m core.Machine, by core.Actor, when time.Time) error {
+	was, err := t.Machine(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	if err := core.CheckMachineDetails(&m.Importance, &m.Internet, &m.Owner); err != nil {
+		return err
+	}
+	err = t.change(ctx, "machine", `UPDATE machines SET name = ?, credential_id = ?, notes = ?, enabled = ?, importance = ?, internet = ?, owner = ?,
+			disabled_at = CASE WHEN ? THEN 0 WHEN disabled_at = 0 THEN ? ELSE disabled_at END WHERE id = ? AND removed_at = 0`,
+		m.Name, null(m.CredentialID), m.Notes, m.Enabled, string(m.Importance), string(m.Internet), m.Owner, m.Enabled, ms(when), m.ID)
 	if err != nil {
 		if foreign(err) {
 			return core.Invalidf("credential", "The chosen key does not exist, or no longer.")
 		}
 		return err
 	}
-	return t.setTags(ctx, m.ID, m.Tags)
+	if err := t.setTags(ctx, m.ID, m.Tags); err != nil {
+		return err
+	}
+	if !slices.Equal(was.Tags, m.Tags) {
+		if err := t.syncExceptions(ctx, m.ID, by, when); err != nil {
+			return err
+		}
+	}
+	if was.Importance != m.Importance || was.Internet != m.Internet {
+		_, err = t.applyPolicy(ctx, m.ID, when)
+	}
+	return err
 }
 
-func (t *tx) DeleteMachine(ctx context.Context, id string) error {
-	return t.change(ctx, "machine", "DELETE FROM machines WHERE id = ?", id)
+func (t *tx) RemoveMachine(ctx context.Context, id string, by core.Actor, when time.Time) error {
+	machine, err := t.liveMachine(ctx, id)
+	if err != nil {
+		return err
+	}
+	fs, err := t.openOf(ctx, "f.machine = ?", machine)
+	if err != nil {
+		return err
+	}
+	for _, f := range fs {
+		c := core.FindingChange{Finding: f}
+		if f.ExceptionID != "" {
+			c = core.LeaveException(f, core.EndMachineRemoved, by, when)
+		}
+		before := c.Finding.Snapshot(when)
+		c.Finding.State, c.Finding.ClosedAt = core.FindingRemoved, when
+		c.Events = append(c.Events, core.FindingEvent{FindingID: f.ID, At: when, Kind: core.EventMachineRemoved, Cause: core.CausePerson, By: by, Before: &before, After: c.Finding.Snapshot(when)})
+		if err := t.writeFinding(ctx, machine, c, by); err != nil {
+			return err
+		}
+	}
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		// The closed findings go out of sight too. Their spans ended before.
+		{"UPDATE findings SET state = 'removed' WHERE machine = ? AND state != 'removed'", []any{machine}},
+		{"DELETE FROM schedule_machines WHERE machine_id = ?", []any{id}},
+		{"UPDATE scan_targets SET state = 'cancelled', phase = '', error = 'The machine was deleted.', finished_at = ? WHERE machine_id = ? AND state = 'queued'", []any{ms(when), id}},
+		{"DELETE FROM host_keys WHERE machine_id = ?", []any{id}},
+		{"UPDATE machines SET removed_at = ?, enabled = 0, credential_id = NULL WHERE seq = ?", []any{ms(when), machine}},
+	} {
+		if _, err := t.exec(ctx, q.sql, q.args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *tx) ReplaceMachine(ctx context.Context, oldID string, m core.Machine, by core.Actor, when time.Time) error {
+	schedules, err := all(ctx, t, func(row scanner) (s string, err error) { return s, row.Scan(&s) }, "SELECT schedule_id FROM schedule_machines WHERE machine_id = ?", oldID)
+	if err != nil {
+		return err
+	}
+	if err := t.RemoveMachine(ctx, oldID, by, when); err != nil {
+		return err
+	}
+	if err := t.InsertMachine(ctx, m); err != nil {
+		return err
+	}
+	for _, s := range schedules {
+		if _, err := t.exec(ctx, "INSERT INTO schedule_machines (schedule_id, machine_id) VALUES (?, ?)", s, m.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *tx) PurgeMachines(ctx context.Context, before time.Time) (int, error) {
+	return t.exec(ctx, "DELETE FROM machines WHERE removed_at > 0 AND removed_at < ?", ms(before))
 }
 
 func (t *tx) SetAccessResult(ctx context.Context, machineID string, r core.AccessResult) error {
-	return t.change(ctx, "machine", "UPDATE machines SET access_json = ?, access_checked_at = ? WHERE id = ?", asJSON{r}, ms(r.CheckedAt), machineID)
+	return t.change(ctx, "machine", "UPDATE machines SET access_json = ?, access_checked_at = ? WHERE id = ? AND removed_at = 0", asJSON{r}, ms(r.CheckedAt), machineID)
+}
+
+func (t *tx) SetAccess(ctx context.Context, machineID string, s core.AccessState) error {
+	return t.change(ctx, "machine", "UPDATE machines SET access_level = ?, error_kind = ?, facts_json = ?, unknown_json = ?, lost_json = ?, access_since = ? WHERE id = ? AND removed_at = 0",
+		string(s.Level), string(s.ErrorKind), asJSON{notNil(s.Facts)}, asJSON{notNil(s.Unknown)}, asJSON{notNil(s.Lost)}, ms(s.Since), machineID)
+}
+
+func (t *tx) AcknowledgeAccess(ctx context.Context, machineID string, when time.Time) error {
+	return t.change(ctx, "machine", "UPDATE machines SET lost_json = '[]', access_since = ? WHERE id = ? AND removed_at = 0", ms(when), machineID)
+}
+
+func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
+	o := core.AccessOverview{Groups: []core.AccessGroup{}}
+	if err := t.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE access_level = 'full'), count(*) FILTER (WHERE access_level = 'reduced'),
+			count(*) FILTER (WHERE access_level = 'none'), count(*) FILTER (WHERE access_level = ''), count(*) FILTER (WHERE access_level = 'reduced' AND lost_json != '[]')
+		FROM machines WHERE enabled = 1 AND removed_at = 0`).Scan(&o.Full, &o.Reduced, &o.None, &o.Never, &o.ReadLess); err != nil {
+		return o, err
+	}
+	groups, err := all(ctx, t, func(row scanner) (g core.AccessGroup, err error) {
+		return g, row.Scan(&g.ErrorKind, &g.Fact, &g.Machines, at{&g.Since})
+	}, `SELECT * FROM (
+			SELECT error_kind AS kind, '' AS fact, count(*) AS n, max(access_since) FROM machines WHERE enabled = 1 AND removed_at = 0 AND access_level = 'none' GROUP BY error_kind
+			UNION ALL
+			SELECT '', l.value, count(*), max(access_since) FROM machines, json_each(lost_json) l WHERE enabled = 1 AND removed_at = 0 AND access_level = 'reduced' GROUP BY l.value)
+		ORDER BY kind = '', n DESC, kind, fact`)
+	o.Groups = append(o.Groups, groups...)
+	return o, err
 }
 
 func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMark) error {
+	var err error
 	if mark.Error != "" {
-		return t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?, last_error = ? WHERE id = ?", ms(mark.At), mark.Error, machineID)
+		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?, last_error = ? WHERE id = ? AND removed_at = 0", ms(mark.At), mark.Error, machineID)
+	} else {
+		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2 WHERE id = ?3 AND removed_at = 0",
+			ms(mark.At), mark.OS, machineID)
 	}
-	return t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2 WHERE id = ?3",
-		ms(mark.At), mark.OS, machineID)
+	if err != nil {
+		return err
+	}
+	return t.SetAccess(ctx, machineID, mark.Access)
 }
 
 const hostKeyFrom = "host_keys k JOIN machines m ON m.id = k.machine_id"

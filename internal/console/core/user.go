@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // MaxUserName is the longest user name.
@@ -11,9 +12,12 @@ const MaxUserName = 64
 
 // User is an account of the console as pages and API show it.
 type User struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Roles Roles  `json:"roles"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// DisplayName is the only name that reports show. The login name never
+	// leaves the console.
+	DisplayName string `json:"display_name"`
+	Roles       Roles  `json:"roles"`
 	// Disabled users cannot sign in, and their tokens do not work.
 	Disabled bool `json:"disabled"`
 	// MustChangePassword is set after somebody else set the password.
@@ -56,19 +60,37 @@ func CheckUserName(name string) error {
 	return nil
 }
 
+// MaxDisplayName is the longest display name.
+const MaxDisplayName = 100
+
+// CheckDisplayName trims a display name and checks it: one line of visible
+// characters that is not the login name, because reports show it.
+func CheckDisplayName(display, login string) (string, error) {
+	display = strings.TrimSpace(display)
+	if n := utf8.RuneCountInString(display); n == 0 || n > MaxDisplayName || Visible(display, 0) != display {
+		return "", Invalidf("display_name", "A display name has 1 to %d visible characters.", MaxDisplayName)
+	}
+	if UserNameKey(display) == UserNameKey(login) {
+		return "", Invalidf("display_name", "Reports show this name, so it must be another one than the login name.")
+	}
+	return display, nil
+}
+
 // UserNameKey is the form in which user names are compared.
 func UserNameKey(name string) string { return strings.ToLower(name) }
 
 // NewUser is the input for a new account.
 type NewUser struct {
-	Name  string
-	Roles Roles
+	Name        string
+	DisplayName string
+	Roles       Roles
 }
 
 // UserChange is an edit of an account. A nil field stays as it is.
 type UserChange struct {
-	Roles    *Roles
-	Disabled *bool
+	DisplayName *string
+	Roles       *Roles
+	Disabled    *bool
 }
 
 // Users manages accounts. All methods need admin, and the changes need a
@@ -84,8 +106,8 @@ type Users interface {
 	// Create makes an account with a one-time password, which is returned
 	// once and must be changed at the first login.
 	Create(ctx context.Context, p Principal, in NewUser) (User, string, error)
-	// Update changes roles or the disabled flag. Both end the sessions of the
-	// user.
+	// Update changes the display name, the roles or the disabled flag. The
+	// last two end the sessions of the user.
 	Update(ctx context.Context, p Principal, id string, in UserChange) (User, error)
 	Delete(ctx context.Context, p Principal, id string) error
 	// ResetPassword sets a one-time password, returns it once, and ends all
@@ -113,7 +135,7 @@ type UserReader interface {
 type UserWriter interface {
 	// InsertUser stores a new account. A taken name is a conflict.
 	InsertUser(ctx context.Context, u UserAuth) error
-	// UpdateUser stores Roles, Disabled and MustChangePassword.
+	// UpdateUser stores DisplayName, Roles, Disabled and MustChangePassword.
 	UpdateUser(ctx context.Context, u User) error
 	SetPassword(ctx context.Context, id, hash string, mustChange bool, at time.Time) error
 	// UpgradePasswordHash replaces the hash of an unchanged password.

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"time"
 
 	"provaset/internal/model"
 )
@@ -213,6 +214,16 @@ func (UnimplementedDashboard) Overview(context.Context, Principal) (_ Overview, 
 	return
 }
 
+func (UnimplementedDashboard) Trend(context.Context, Principal, SpanFilter, Day, Day) (_ []TrendPoint, err error) {
+	err = NotImplemented("Dashboard.Trend")
+	return
+}
+
+func (UnimplementedDashboard) Search(context.Context, Principal, string) (_ SearchResult, err error) {
+	err = NotImplemented("Dashboard.Search")
+	return
+}
+
 // UnimplementedDiscoveries answers every method of Discoveries with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedDiscoveries struct{}
@@ -296,23 +307,59 @@ type UnimplementedExceptions struct{}
 
 var _ Exceptions = UnimplementedExceptions{}
 
-func (UnimplementedExceptions) List(context.Context, Principal, bool, Page) (_ List[Exception], err error) {
+func (UnimplementedExceptions) List(context.Context, Principal, ExceptionFilter, Page) (_ List[Exception], err error) {
 	err = NotImplemented("Exceptions.List")
 	return
 }
 
-func (UnimplementedExceptions) Accept(context.Context, Principal, NewException) (_ Exception, err error) {
-	err = NotImplemented("Exceptions.Accept")
+func (UnimplementedExceptions) Get(context.Context, Principal, string) (_ Exception, err error) {
+	err = NotImplemented("Exceptions.Get")
 	return
 }
 
-func (UnimplementedExceptions) Revoke(context.Context, Principal, string) (err error) {
+func (UnimplementedExceptions) Covered(context.Context, Principal, string, Page) (_ List[CoveredFinding], err error) {
+	err = NotImplemented("Exceptions.Covered")
+	return
+}
+
+func (UnimplementedExceptions) Create(context.Context, Principal, NewException) (_ []Exception, _ int, err error) {
+	err = NotImplemented("Exceptions.Create")
+	return
+}
+
+func (UnimplementedExceptions) Extend(context.Context, Principal, []string, string, time.Time) (err error) {
+	err = NotImplemented("Exceptions.Extend")
+	return
+}
+
+func (UnimplementedExceptions) Revoke(context.Context, Principal, []string) (err error) {
 	err = NotImplemented("Exceptions.Revoke")
 	return
 }
 
 func (UnimplementedExceptions) Sweep(context.Context, Principal) (_ int, err error) {
 	err = NotImplemented("Exceptions.Sweep")
+	return
+}
+
+// UnimplementedSavedFilters answers every method of SavedFilters with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedSavedFilters struct{}
+
+var _ SavedFilters = UnimplementedSavedFilters{}
+
+func (UnimplementedSavedFilters) List(context.Context, Principal, FilterPage) (_ []SavedFilter, err error) {
+	err = NotImplemented("SavedFilters.List")
+	return
+}
+
+func (UnimplementedSavedFilters) Save(context.Context, Principal, SavedFilter) (_ SavedFilter, err error) {
+	err = NotImplemented("SavedFilters.Save")
+	return
+}
+
+func (UnimplementedSavedFilters) Delete(context.Context, Principal, string) (err error) {
+	err = NotImplemented("SavedFilters.Delete")
 	return
 }
 
@@ -337,8 +384,23 @@ func (UnimplementedFindings) ByMachine(context.Context, Principal, FindingFilter
 	return
 }
 
+func (UnimplementedFindings) Fixes(context.Context, Principal, FindingFilter, Page) (_ List[FixGroup], err error) {
+	err = NotImplemented("Findings.Fixes")
+	return
+}
+
+func (UnimplementedFindings) Fix(context.Context, Principal, string) (_ FixGroup, err error) {
+	err = NotImplemented("Findings.Fix")
+	return
+}
+
 func (UnimplementedFindings) Count(context.Context, Principal, FindingFilter) (_ []FindingCount, err error) {
 	err = NotImplemented("Findings.Count")
+	return
+}
+
+func (UnimplementedFindings) Total(context.Context, Principal, FindingFilter) (_ FindingTotal, err error) {
+	err = NotImplemented("Findings.Total")
 	return
 }
 
@@ -347,12 +409,37 @@ func (UnimplementedFindings) Get(context.Context, Principal, string) (_ FindingD
 	return
 }
 
+func (UnimplementedFindings) Neighbours(context.Context, Principal, string, FindingFilter, FindingSort, Order) (_ Neighbours, err error) {
+	err = NotImplemented("Findings.Neighbours")
+	return
+}
+
 func (UnimplementedFindings) History(context.Context, Principal, string, Page) (_ List[FindingEvent], err error) {
 	err = NotImplemented("Findings.History")
 	return
 }
 
-func (UnimplementedFindings) Export(context.Context, Principal, FindingFilter, ExportFormat, io.Writer) (err error) {
+func (UnimplementedFindings) Owners(context.Context, Principal) (_ []string, err error) {
+	err = NotImplemented("Findings.Owners")
+	return
+}
+
+func (UnimplementedFindings) Preview(context.Context, Principal, FindingSelection) (_ SelectionPreview, err error) {
+	err = NotImplemented("Findings.Preview")
+	return
+}
+
+func (UnimplementedFindings) Change(context.Context, Principal, FindingSelection, WorkChange) (_ int, err error) {
+	err = NotImplemented("Findings.Change")
+	return
+}
+
+func (UnimplementedFindings) CheckAgain(context.Context, Principal, FindingSelection) (_ Scan, err error) {
+	err = NotImplemented("Findings.CheckAgain")
+	return
+}
+
+func (UnimplementedFindings) Export(context.Context, Principal, FindingFilter, ExportOptions, io.Writer) (_ int, err error) {
 	err = NotImplemented("Findings.Export")
 	return
 }
@@ -383,7 +470,7 @@ func (UnimplementedHostKeys) ApproveFirst(context.Context, Principal, string, st
 	return
 }
 
-func (UnimplementedHostKeys) ApproveChanged(context.Context, Principal, string, string) (err error) {
+func (UnimplementedHostKeys) ApproveChanged(context.Context, Principal, string, string, HistoryChoice) (_ string, err error) {
 	err = NotImplemented("HostKeys.ApproveChanged")
 	return
 }
@@ -434,6 +521,11 @@ func (UnimplementedMachines) Delete(context.Context, Principal, string) (err err
 	return
 }
 
+func (UnimplementedMachines) ChangeMany(context.Context, Principal, MachineSelection, MachineBulkChange) (_ int, err error) {
+	err = NotImplemented("Machines.ChangeMany")
+	return
+}
+
 func (UnimplementedMachines) PreviewImport(context.Context, Principal, io.Reader) (_ ImportPreview, err error) {
 	err = NotImplemented("Machines.PreviewImport")
 	return
@@ -451,6 +543,21 @@ func (UnimplementedMachines) CheckAccess(context.Context, Principal, string) (_ 
 
 func (UnimplementedMachines) AccessResult(context.Context, Principal, string) (_ AccessResult, err error) {
 	err = NotImplemented("Machines.AccessResult")
+	return
+}
+
+func (UnimplementedMachines) Access(context.Context, Principal) (_ AccessOverview, err error) {
+	err = NotImplemented("Machines.Access")
+	return
+}
+
+func (UnimplementedMachines) CheckAccessMany(context.Context, Principal, MachineSelection) (_ Scan, err error) {
+	err = NotImplemented("Machines.CheckAccessMany")
+	return
+}
+
+func (UnimplementedMachines) AcknowledgeAccess(context.Context, Principal, MachineSelection) (_ int, err error) {
+	err = NotImplemented("Machines.AcknowledgeAccess")
 	return
 }
 
@@ -517,18 +624,68 @@ func (UnimplementedReports) Get(context.Context, Principal, string) (_ Report, e
 	return
 }
 
-func (UnimplementedReports) Create(context.Context, Principal, ReportDefinition) (_ Report, err error) {
+func (UnimplementedReports) Create(context.Context, Principal, ReportDefinition) (_ []Report, err error) {
 	err = NotImplemented("Reports.Create")
 	return
 }
 
-func (UnimplementedReports) Download(context.Context, Principal, string, io.Writer) (err error) {
+func (UnimplementedReports) Download(context.Context, Principal, string, ReportFormat, io.Writer) (_ ReportFile, err error) {
 	err = NotImplemented("Reports.Download")
+	return
+}
+
+func (UnimplementedReports) Keep(context.Context, Principal, string, bool) (err error) {
+	err = NotImplemented("Reports.Keep")
 	return
 }
 
 func (UnimplementedReports) Delete(context.Context, Principal, string) (err error) {
 	err = NotImplemented("Reports.Delete")
+	return
+}
+
+func (UnimplementedReports) Templates(context.Context, Principal, Page) (_ List[ReportTemplate], err error) {
+	err = NotImplemented("Reports.Templates")
+	return
+}
+
+func (UnimplementedReports) Template(context.Context, Principal, string) (_ ReportTemplate, err error) {
+	err = NotImplemented("Reports.Template")
+	return
+}
+
+func (UnimplementedReports) SaveTemplate(context.Context, Principal, ReportTemplate) (_ ReportTemplate, err error) {
+	err = NotImplemented("Reports.SaveTemplate")
+	return
+}
+
+func (UnimplementedReports) DeleteTemplate(context.Context, Principal, string) (err error) {
+	err = NotImplemented("Reports.DeleteTemplate")
+	return
+}
+
+func (UnimplementedReports) Brands(context.Context, Principal, Page) (_ List[Brand], err error) {
+	err = NotImplemented("Reports.Brands")
+	return
+}
+
+func (UnimplementedReports) Brand(context.Context, Principal, string) (_ Brand, err error) {
+	err = NotImplemented("Reports.Brand")
+	return
+}
+
+func (UnimplementedReports) BrandLogo(context.Context, Principal, string) (_ []byte, _ string, err error) {
+	err = NotImplemented("Reports.BrandLogo")
+	return
+}
+
+func (UnimplementedReports) SaveBrand(context.Context, Principal, BrandInput) (_ Brand, err error) {
+	err = NotImplemented("Reports.SaveBrand")
+	return
+}
+
+func (UnimplementedReports) DeleteBrand(context.Context, Principal, string) (err error) {
+	err = NotImplemented("Reports.DeleteBrand")
 	return
 }
 
@@ -547,13 +704,23 @@ func (UnimplementedReports) SavePlan(context.Context, Principal, ReportPlan) (_ 
 	return
 }
 
-func (UnimplementedReports) RunPlan(context.Context, Principal, string) (_ Report, err error) {
+func (UnimplementedReports) RunPlan(context.Context, Principal, string) (_ []Report, err error) {
 	err = NotImplemented("Reports.RunPlan")
 	return
 }
 
 func (UnimplementedReports) DeletePlan(context.Context, Principal, string) (err error) {
 	err = NotImplemented("Reports.DeletePlan")
+	return
+}
+
+func (UnimplementedReports) Settings(context.Context, Principal) (_ ReportSettings, err error) {
+	err = NotImplemented("Reports.Settings")
+	return
+}
+
+func (UnimplementedReports) SaveSettings(context.Context, Principal, ReportSettings) (err error) {
+	err = NotImplemented("Reports.SaveSettings")
 	return
 }
 
@@ -662,6 +829,27 @@ func (UnimplementedSchedules) Delete(context.Context, Principal, string) (err er
 
 func (UnimplementedSchedules) RunNow(context.Context, Principal, string) (_ Scan, err error) {
 	err = NotImplemented("Schedules.RunNow")
+	return
+}
+
+// UnimplementedTargets answers every method of Targets with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedTargets struct{}
+
+var _ Targets = UnimplementedTargets{}
+
+func (UnimplementedTargets) Current(context.Context, Principal) (_ TargetPolicy, err error) {
+	err = NotImplemented("Targets.Current")
+	return
+}
+
+func (UnimplementedTargets) History(context.Context, Principal, Page) (_ List[TargetPolicy], err error) {
+	err = NotImplemented("Targets.History")
+	return
+}
+
+func (UnimplementedTargets) Set(context.Context, Principal, []TargetRule, bool) (_ TargetPolicy, _ int, err error) {
+	err = NotImplemented("Targets.Set")
 	return
 }
 

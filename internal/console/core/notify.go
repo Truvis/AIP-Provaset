@@ -13,7 +13,11 @@ const (
 	NoticeNewKEV          NoticeKind = "finding.known_exploited"
 	NoticeScanFailed      NoticeKind = "scan.failed"
 	NoticeMachineUnheard  NoticeKind = "machine.unreachable"
+	NoticeLoginFailed     NoticeKind = "machine.login_failed"
+	NoticeAccessReduced   NoticeKind = "machine.access_reduced"
 	NoticeHostKeyChanged  NoticeKind = "host_key.changed"
+	NoticeExceptionEnds   NoticeKind = "exception.ends_soon"
+	NoticeScheduleCut     NoticeKind = "schedule.cut_short" // the window was over before all machines were done
 	NoticeContentStale    NoticeKind = "content.stale"
 	NoticeReportReady     NoticeKind = "report.ready"
 	NoticeDestinationTest NoticeKind = "destination.test"
@@ -21,7 +25,8 @@ const (
 
 // NoticeKinds returns the events a user can pick.
 func NoticeKinds() []NoticeKind {
-	return []NoticeKind{NoticeNewExposed, NoticeNewKEV, NoticeScanFailed, NoticeMachineUnheard, NoticeHostKeyChanged, NoticeContentStale, NoticeReportReady}
+	return []NoticeKind{NoticeNewExposed, NoticeNewKEV, NoticeScanFailed, NoticeMachineUnheard, NoticeLoginFailed, NoticeAccessReduced,
+		NoticeHostKeyChanged, NoticeExceptionEnds, NoticeScheduleCut, NoticeContentStale, NoticeReportReady}
 }
 
 // Notice is one message to the outside. It carries names, counts and links
@@ -36,8 +41,12 @@ type Notice struct {
 	// Path is the page of the console it is about, for example
 	// "/scans/abc". The sender puts public_url in front.
 	Path string `json:"path,omitempty"`
-	// ReportID attaches the finished file to a mail.
-	ReportID string `json:"report_id,omitempty"`
+	// ReportID is the report that Path links to. Attach asks for its files as
+	// an attachment. The sender attaches them only when an admin has allowed
+	// the domain of every recipient (ReportSettings), and at most
+	// MaxAttachment bytes. Otherwise the mail has the link alone.
+	ReportID string         `json:"report_id,omitempty"`
+	Attach   []ReportFormat `json:"attach,omitempty"`
 }
 
 // DestinationKind is a way to deliver a notice.
@@ -62,8 +71,12 @@ type Destination struct {
 	// ImplicitTLS starts TLS with the first byte. Otherwise STARTTLS is
 	// required. There is no way to send without TLS.
 	ImplicitTLS bool `json:"implicit_tls,omitempty"`
-	// Events are the kinds it gets.
-	Events []NoticeKind `json:"events"`
+	// Events are the kinds it gets at once, Daily those it gets in one
+	// summary a day at DailyAt in Zone. A kind is in one of the lists.
+	Events  []NoticeKind `json:"events"`
+	Daily   []NoticeKind `json:"daily"`
+	DailyAt TimeOfDay    `json:"daily_at"`
+	Zone    string       `json:"zone,omitempty"`
 	// HasSecret is true when a mail password or a webhook key is stored.
 	HasSecret bool      `json:"has_secret"`
 	Enabled   bool      `json:"enabled"`
@@ -90,16 +103,19 @@ const (
 
 // Delivery is one notice on its way to one destination.
 type Delivery struct {
-	ID              string        `json:"id"`
-	DestinationID   string        `json:"destination_id"`
-	DestinationName string        `json:"destination_name"`
-	Notice          Notice        `json:"notice"`
-	State           DeliveryState `json:"state"`
-	Attempts        int           `json:"attempts"`
-	NextAttemptAt   time.Time     `json:"next_attempt_at,omitzero"`
-	LastError       string        `json:"last_error,omitempty"`
-	CreatedAt       time.Time     `json:"created_at"`
-	DeliveredAt     time.Time     `json:"delivered_at,omitzero"`
+	ID              string `json:"id"`
+	DestinationID   string `json:"destination_id"`
+	DestinationName string `json:"destination_name"`
+	Notice          Notice `json:"notice"`
+	// Digest marks a notice that waits for the daily summary. NextAttemptAt is
+	// then the time of the summary, and all that are due go into one message.
+	Digest        bool          `json:"digest"`
+	State         DeliveryState `json:"state"`
+	Attempts      int           `json:"attempts"`
+	NextAttemptAt time.Time     `json:"next_attempt_at,omitzero"`
+	LastError     string        `json:"last_error,omitempty"`
+	CreatedAt     time.Time     `json:"created_at"`
+	DeliveredAt   time.Time     `json:"delivered_at,omitzero"`
 }
 
 // Destinations manages where notices go. All methods need admin.
@@ -134,11 +150,13 @@ type DestinationReader interface {
 	Destination(ctx context.Context, id string) (Destination, error)
 	Destinations(ctx context.Context, page Page) (List[Destination], error)
 	DestinationSecret(ctx context.Context, id string) (Sealed, error)
-	// SubscribedDestinations returns enabled destinations for a kind.
+	// SubscribedDestinations returns enabled destinations for a kind, those
+	// that want it in the daily summary too.
 	SubscribedDestinations(ctx context.Context, kind NoticeKind) ([]Destination, error)
 	// Deliveries lists the newest first. An empty id means all destinations.
 	Deliveries(ctx context.Context, destinationID string, page Page) (List[Delivery], error)
-	// DueDeliveries returns pending deliveries whose next attempt is due.
+	// DueDeliveries returns pending deliveries whose next attempt is due, those
+	// of one destination together.
 	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]Delivery, error)
 }
 

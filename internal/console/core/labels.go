@@ -33,11 +33,13 @@ func StatusLabel(s FindingState) string {
 	case FindingOpen:
 		return "Open"
 	case FindingAccepted:
-		return "Risk accepted"
+		return "Accepted"
 	case FindingResolved:
 		return "Resolved"
 	case FindingRetired:
 		return "Retired, no longer checked"
+	case FindingRemoved:
+		return "Machine deleted"
 	}
 	return "Unknown state"
 }
@@ -57,4 +59,134 @@ func ResolutionLabel(r Resolution) string {
 		return "The server no longer announces an affected version. This does not prove a fix"
 	}
 	return "The detection no longer applies"
+}
+
+// CauseLabel says for people why something changed.
+func CauseLabel(c Cause) string {
+	switch c {
+	case CauseMachine:
+		return "The machine changed"
+	case CauseContent:
+		return "The detection content changed"
+	case CauseAccess:
+		return "The access to the machine changed"
+	case CausePerson:
+		return "Somebody decided it"
+	case CauseMode:
+		return "The scan ran in another mode"
+	}
+	return "Unknown cause"
+}
+
+// WorkLabel is the name of a work state for people.
+func WorkLabel(w WorkState) string {
+	switch w {
+	case WorkNone, "":
+		return "Not started"
+	case WorkInProgress:
+		return "In progress"
+	case WorkReportedFixed:
+		return "Reported fixed, waits for a check"
+	}
+	return "Unknown work state"
+}
+
+// FixKindLabel is the heading of a group of fixes.
+func FixKindLabel(k FixKind) string {
+	switch k {
+	case FixUpdate:
+		return "Install an update"
+	case FixSetting:
+		return "Change a setting"
+	case FixSubscription:
+		return "The fix needs a subscription"
+	case FixNone:
+		return "No fix available"
+	case FixUnknown:
+		return "Package or version not known"
+	}
+	return "Unknown kind of fix"
+}
+
+// ExceptionKindLabel is the name of a kind of exception for people.
+func ExceptionKindLabel(k ExceptionKind) string {
+	switch k {
+	case ExceptionAcceptedRisk:
+		return "Accepted risk"
+	case ExceptionFalseAlarm:
+		return "False alarm"
+	}
+	return "Unknown kind of exception"
+}
+
+// EndReasonLabel says for people why an exception ended.
+func EndReasonLabel(r EndReason) string {
+	switch r {
+	case EndExpired:
+		return "It ran out"
+	case EndRevoked:
+		return "Somebody ended it"
+	case EndWorse:
+		return "The finding got worse"
+	case EndClosed:
+		return "The finding was closed"
+	case EndDetectionChanged:
+		return "The detection changed"
+	case EndOutOfScope:
+		return "The machine lost the tag"
+	case EndMachineRemoved:
+		return "The machine was deleted"
+	}
+	return "Unknown reason"
+}
+
+// SpanEndLabel says for people how an episode ended.
+func SpanEndLabel(e SpanEnd) string {
+	switch e {
+	case "":
+		return "Still open"
+	case SpanChanged:
+		return "Changed and still open"
+	case SpanRetired:
+		return "The detection is no longer in the content. This is not a fix"
+	case SpanMachineRemoved:
+		return "The machine was deleted. This is not a fix"
+	}
+	return ResolutionLabel(Resolution(e))
+}
+
+// AccessLabel is the name of an access level for people.
+func AccessLabel(l AccessLevel) string {
+	switch l {
+	case AccessFull:
+		return "Everything could be read"
+	case AccessReduced:
+		return "Some facts could not be read"
+	case AccessNone:
+		return "Could not be read"
+	case AccessUnknown:
+		return "Never read"
+	}
+	return "Unknown access"
+}
+
+// ErrorKindLabel says for people why a machine could not be read.
+func ErrorKindLabel(k ErrorKind) string {
+	switch k {
+	case ErrorUnreachable:
+		return "No connection"
+	case ErrorHostKey:
+		return "The host key is not approved"
+	case ErrorLogin:
+		return "The login was refused"
+	case ErrorTimeout:
+		return "Not finished in time"
+	case ErrorPlatform:
+		return "This system cannot be read"
+	case ErrorNoFacts:
+		return "Logged in and learned nothing"
+	case ErrorOther:
+		return "Another problem"
+	}
+	return "Unknown problem"
 }

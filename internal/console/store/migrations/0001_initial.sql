@@ -7,14 +7,23 @@
 --   *_by        an actor as JSON (also requested_by, reviewer and by_actor): {"kind", "id", "name"}. The name is a copy,
 --               so records keep it when the user is deleted. '' means nobody.
 --   *_json      JSON of a type in internal/console/core or internal/model.
---   seq         insertion order, for paging. It never leaves the store
---               except inside an opaque cursor.
 --   id          random, 130 bits. Never sequential.
+--   seq         a small number for the same row. It never leaves the store
+--               except inside an opaque cursor. Columns named finding, machine,
+--               scan, detection, package and fix hold it, those named *_id hold
+--               the id. Findings, events and spans are the big tables, and a
+--               query over half a million rows compares numbers three times as
+--               fast as text.
+--   facet       verdict, priority and two flags in one number, so that a filter
+--               and a count look at one column.
+--   end_at, end_day   a span that lasts has the last moment of the year 9999,
+--               so that "open at time t" is one comparison.
 
 CREATE TABLE users (
     id                  TEXT PRIMARY KEY,
     name                TEXT NOT NULL,
     name_key            TEXT NOT NULL UNIQUE,          -- lower case
+    display_name        TEXT NOT NULL,                 -- the only name that reports show
     password_hash       TEXT NOT NULL,
     roles               TEXT NOT NULL,                 -- sorted, separated by a comma
     disabled            INTEGER NOT NULL DEFAULT 0,
@@ -69,32 +78,47 @@ CREATE TABLE credentials (
 ) STRICT;
 
 CREATE TABLE machines (
-    id                TEXT PRIMARY KEY,
+    seq               INTEGER PRIMARY KEY,
+    id                TEXT NOT NULL UNIQUE,
     name              TEXT NOT NULL COLLATE NOCASE,
     kind              TEXT NOT NULL CHECK (kind IN ('ssh', 'web', 'rootfs')),
-    target            TEXT NOT NULL UNIQUE,           -- canonical, so the same text is the same place
+    target            TEXT NOT NULL,                  -- canonical, so the same text is the same place
     credential_id     TEXT REFERENCES credentials(id),   -- a key in use cannot be deleted
     enabled           INTEGER NOT NULL DEFAULT 1,
+    disabled_at       INTEGER NOT NULL DEFAULT 0,
     notes             TEXT NOT NULL DEFAULT '',
+    importance        TEXT NOT NULL DEFAULT 'normal' CHECK (importance IN ('low', 'normal', 'high')),
+    internet          TEXT NOT NULL DEFAULT 'unknown' CHECK (internet IN ('yes', 'no', 'unknown')),
+    owner             TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
     host_key          TEXT NOT NULL DEFAULT 'none',    -- summary of host_keys, kept by the store
-    access_checked_at INTEGER NOT NULL DEFAULT 0,
+    access_checked_at INTEGER NOT NULL DEFAULT 0,      -- the last access check, with its result
     access_json       TEXT NOT NULL DEFAULT '',
+    access_level      TEXT NOT NULL DEFAULT '' CHECK (access_level IN ('', 'full', 'reduced', 'none')),
+    error_kind        TEXT NOT NULL DEFAULT '',
+    facts_json        TEXT NOT NULL DEFAULT '[]',      -- groups of facts that the last good scan read
+    unknown_json      TEXT NOT NULL DEFAULT '[]',      -- names of facts that it could not read
+    lost_json         TEXT NOT NULL DEFAULT '[]',      -- those that could be read before
+    access_since      INTEGER NOT NULL DEFAULT 0,
     last_scan_at      INTEGER NOT NULL DEFAULT 0,
     last_good_scan_at INTEGER NOT NULL DEFAULT 0,
     last_error        TEXT NOT NULL DEFAULT '',
     os                TEXT NOT NULL DEFAULT '',
     created_by        TEXT NOT NULL,
-    created_at        INTEGER NOT NULL
+    created_at        INTEGER NOT NULL,
+    removed_at        INTEGER NOT NULL DEFAULT 0       -- not 0: hidden, and purged later
 ) STRICT;
+-- The address of a deleted machine is free again.
+CREATE UNIQUE INDEX machines_target ON machines(target) WHERE removed_at = 0;
 CREATE INDEX machines_name ON machines(name, id);
 CREATE INDEX machines_credential ON machines(credential_id);
+CREATE INDEX machines_removed ON machines(removed_at) WHERE removed_at > 0;
 
 CREATE TABLE machine_tags (
-    machine_id TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
-    tag        TEXT NOT NULL COLLATE NOCASE,
-    PRIMARY KEY (machine_id, tag)
+    machine INTEGER NOT NULL REFERENCES machines(seq) ON DELETE CASCADE,
+    tag     TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (machine, tag)
 ) STRICT, WITHOUT ROWID;
-CREATE INDEX machine_tags_tag ON machine_tags(tag, machine_id);
+CREATE INDEX machine_tags_tag ON machine_tags(tag, machine);
 
 CREATE TABLE host_keys (
     id            TEXT PRIMARY KEY,
@@ -116,6 +140,7 @@ CREATE TABLE schedules (
     name         TEXT NOT NULL UNIQUE COLLATE NOCASE,
     tags_json    TEXT NOT NULL DEFAULT '[]',
     cadence_json TEXT NOT NULL,
+    latest_json  TEXT NOT NULL DEFAULT '',             -- latest time to start another machine, '': no limit
     strict       INTEGER NOT NULL DEFAULT 0,
     enabled      INTEGER NOT NULL DEFAULT 1,
     next_run_at  INTEGER NOT NULL DEFAULT 0,
@@ -134,7 +159,9 @@ CREATE TABLE schedule_machines (
 CREATE INDEX schedule_machines_machine ON schedule_machines(machine_id);
 
 CREATE TABLE scans (
-    id              TEXT PRIMARY KEY,
+    seq             INTEGER PRIMARY KEY,
+    id              TEXT NOT NULL UNIQUE,
+    kind            TEXT NOT NULL CHECK (kind IN ('scan', 'access')),
     trigger         TEXT NOT NULL CHECK (trigger IN ('manual', 'schedule', 'api')),
     requested_by    TEXT NOT NULL,
     schedule_id     TEXT REFERENCES schedules(id) ON DELETE SET NULL,
@@ -146,6 +173,8 @@ CREATE TABLE scans (
     counts_json     TEXT NOT NULL DEFAULT '{}',
     machines        INTEGER NOT NULL,
     machines_failed INTEGER NOT NULL DEFAULT 0,
+    machines_skipped INTEGER NOT NULL DEFAULT 0,
+    start_before    INTEGER NOT NULL DEFAULT 0,        -- 0: no limit
     error           TEXT NOT NULL DEFAULT '',
     created_at      INTEGER NOT NULL,
     started_at      INTEGER NOT NULL DEFAULT 0,
@@ -155,24 +184,45 @@ CREATE INDEX scans_created ON scans(created_at, id);
 CREATE INDEX scans_active ON scans(created_at, id) WHERE state IN ('queued', 'running');
 CREATE INDEX scans_schedule ON scans(schedule_id, created_at);
 
+-- The detections that a scan evaluated on a machine, with their digests. The
+-- key is the SHA-256 of the contents: machines with the same platform and the
+-- same content share one row.
+CREATE TABLE detection_sets (
+    sha256     TEXT PRIMARY KEY,
+    detections INTEGER NOT NULL,
+    contents   BLOB NOT NULL                           -- gzip of lines "id digest"
+) STRICT;
+
 CREATE TABLE scan_targets (
     scan_id       TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
     position      INTEGER NOT NULL,
     machine_id    TEXT REFERENCES machines(id) ON DELETE SET NULL,
     machine_name  TEXT NOT NULL,
     target        TEXT NOT NULL,
-    state         TEXT NOT NULL CHECK (state IN ('queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted')),
+    kind          TEXT NOT NULL CHECK (kind IN ('scan', 'access')),   -- that of the scan
+    state         TEXT NOT NULL CHECK (state IN ('queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted', 'skipped')),
     phase         TEXT NOT NULL DEFAULT '',
     error         TEXT NOT NULL DEFAULT '',
+    error_kind    TEXT NOT NULL DEFAULT '',
+    access_level  TEXT NOT NULL DEFAULT '',
+    facts_json    TEXT NOT NULL DEFAULT '[]',
     unknown_facts INTEGER NOT NULL DEFAULT 0,
+    unknown_json  TEXT NOT NULL DEFAULT '[]',
+    lost_json     TEXT NOT NULL DEFAULT '[]',
     evaluated     INTEGER NOT NULL DEFAULT 0,
-    not_evaluated INTEGER NOT NULL DEFAULT 0,
+    failed        INTEGER NOT NULL DEFAULT 0,
+    without_probe INTEGER NOT NULL DEFAULT 0,
+    evaluated_set TEXT REFERENCES detection_sets(sha256),
     counts_json   TEXT NOT NULL DEFAULT '{}',
     started_at    INTEGER NOT NULL DEFAULT 0,
     finished_at   INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (scan_id, position)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX scan_targets_machine ON scan_targets(machine_id, scan_id);
+-- The good scans of a machine: which was the last one, and which machines
+-- were checked on a day of the past.
+CREATE INDEX scan_targets_good ON scan_targets(machine_id, finished_at) WHERE state = 'completed' AND kind = 'scan';
+CREATE INDEX scan_targets_set ON scan_targets(evaluated_set) WHERE evaluated_set IS NOT NULL;
 CREATE INDEX scan_targets_queue ON scan_targets(scan_id, position) WHERE state = 'queued';
 -- A machine is in at most one running scan. The database holds the rule.
 CREATE UNIQUE INDEX scan_targets_one_running ON scan_targets(machine_id) WHERE state = 'running';
@@ -182,12 +232,30 @@ CREATE TABLE scan_reports (
     report  BLOB NOT NULL                              -- gzip of the report JSON
 ) STRICT;
 
+-- The values that repeat in findings. Text is looked for here and not in half
+-- a million rows.
+CREATE TABLE detections (
+    seq   INTEGER PRIMARY KEY,
+    id    TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL                                -- that of the last scan
+) STRICT;
+CREATE TABLE packages (
+    seq  INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+) STRICT;
+CREATE TABLE fixes (
+    seq INTEGER PRIMARY KEY,
+    fix TEXT NOT NULL UNIQUE                           -- core.StoredFix: kind|ecosystem|distro|release|package
+) STRICT;
+
+-- One row per machine and detection. There is no "accepted" here: a finding is
+-- accepted while accepted_until is in the future.
 CREATE TABLE findings (
-    id                 TEXT PRIMARY KEY,
-    machine_id         TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
-    detection_id       TEXT NOT NULL,
-    title              TEXT NOT NULL,
-    state              TEXT NOT NULL CHECK (state IN ('open', 'resolved', 'retired')),
+    seq                INTEGER PRIMARY KEY,
+    id                 TEXT NOT NULL,
+    machine            INTEGER NOT NULL REFERENCES machines(seq) ON DELETE CASCADE,
+    detection          INTEGER NOT NULL REFERENCES detections(seq),
+    state              TEXT NOT NULL CHECK (state IN ('open', 'resolved', 'retired', 'removed')),
     verdict            TEXT NOT NULL,
     basis              TEXT NOT NULL,
     severity           TEXT NOT NULL,
@@ -197,68 +265,200 @@ CREATE TABLE findings (
     tier               TEXT NOT NULL,
     reviewed           INTEGER NOT NULL,
     kev                INTEGER NOT NULL,
-    package            TEXT NOT NULL DEFAULT '',
+    package            INTEGER NOT NULL REFERENCES packages(seq),
     installed_version  TEXT NOT NULL DEFAULT '',
     fixed_version      TEXT NOT NULL DEFAULT '',
+    fix                INTEGER NOT NULL REFERENCES fixes(seq),
+    missing_json       TEXT NOT NULL DEFAULT '',
+    detection_sha256   TEXT NOT NULL DEFAULT '',
     first_seen_at      INTEGER NOT NULL,
+    opened_at          INTEGER NOT NULL,               -- start of the current episode
     last_seen_at       INTEGER NOT NULL,
-    last_scan_id       TEXT REFERENCES scans(id) ON DELETE SET NULL,
+    last_scan          INTEGER,                        -- scans.seq. A scan is never deleted
     not_checked        INTEGER NOT NULL DEFAULT 0,
     not_checked_reason TEXT NOT NULL DEFAULT '',
-    resolved_at        INTEGER NOT NULL DEFAULT 0,
+    closed_at          INTEGER NOT NULL DEFAULT 0,
     resolution         TEXT NOT NULL DEFAULT '',
-    retired_at         INTEGER NOT NULL DEFAULT 0,
     reopened           INTEGER NOT NULL DEFAULT 0,
-    accepted_until     INTEGER NOT NULL DEFAULT 0,     -- copy of the exception in force
-    UNIQUE (machine_id, detection_id)
+    accepted_until     INTEGER NOT NULL DEFAULT 0,     -- copy of the exception that covers it
+    accepted_since     INTEGER NOT NULL DEFAULT 0,
+    exception_id       TEXT REFERENCES exceptions(id),
+    work_state         TEXT NOT NULL DEFAULT 'none' CHECK (work_state IN ('none', 'in_progress', 'reported_fixed')),
+    work_at            INTEGER NOT NULL DEFAULT 0,
+    owner              TEXT NOT NULL DEFAULT '' COLLATE NOCASE,   -- '': that of the machine
+    note               TEXT NOT NULL DEFAULT '',
+    ticket_url         TEXT NOT NULL DEFAULT '',
+    due_at             INTEGER NOT NULL DEFAULT 0,
+    due_rule           TEXT NOT NULL DEFAULT '',       -- 'person': somebody set it
+    due_days           INTEGER NOT NULL DEFAULT 0,
+    -- See facets.go. A generated column would do, but SQLite does not take an
+    -- index with one for a covering index.
+    facet              INTEGER NOT NULL,
+    CHECK (facet = 24 * CASE verdict WHEN 'exposed' THEN 4 WHEN 'potential' THEN 3 WHEN 'affected_exposure_unknown' THEN 2
+        WHEN 'affected_not_exposed' THEN 1 ELSE 0 END + 4 * priority_rank + 2 * kev + reviewed)
 ) STRICT;
--- The orders of the list. Each ends in id, which makes a cursor exact.
-CREATE INDEX findings_urgency ON findings(state, urgency, id);
-CREATE INDEX findings_priority ON findings(state, priority_rank, id);
-CREATE INDEX findings_first_seen ON findings(state, first_seen_at, id);
-CREATE INDEX findings_last_seen ON findings(state, last_seen_at, id);
-CREATE INDEX findings_state_detection ON findings(state, detection_id, id);
-CREATE INDEX findings_detection ON findings(detection_id, id);
--- Covers the counts of the dashboard and of the filter bar.
-CREATE INDEX findings_counts ON findings(state, verdict, priority, kev, reviewed, accepted_until);
-CREATE INDEX findings_scan ON findings(last_scan_id);
+CREATE UNIQUE INDEX findings_id ON findings(id);
+CREATE UNIQUE INDEX findings_machine ON findings(machine, detection);
+CREATE INDEX findings_detection ON findings(detection, state, facet, urgency);
+CREATE INDEX findings_exception ON findings(exception_id) WHERE exception_id IS NOT NULL;
+
+-- Lists. findings_open and findings_closed hold every column that a filter
+-- looks at, so that a filter which matches little reads the index and not the
+-- rows. The rows of a page are fetched at the end.
+--
+-- An open finding is wanted in many orders. There are few of them, so any
+-- order is made by sorting. The closed ones are many: each order that a list
+-- offers has an index, and these cost little, because a closed finding does
+-- not change.
+CREATE INDEX findings_open ON findings(urgency, facet, accepted_until, not_checked, machine, work_state, owner, due_at, fix, fixed_version, detection, package,
+    first_seen_at, opened_at, last_seen_at) WHERE state = 'open';
+CREATE INDEX findings_closed ON findings(closed_at, state, facet, not_checked, machine, owner, fix, detection, package, urgency, first_seen_at, opened_at, last_seen_at)
+    WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_urgency ON findings(urgency, state) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_priority ON findings(priority_rank, state) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_first_seen ON findings(first_seen_at, state) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_last_seen ON findings(last_seen_at, state) WHERE state IN ('resolved', 'retired');
+-- Groups and counts, each in the order of its groups, so that nothing is
+-- sorted.
+CREATE INDEX findings_open_facet ON findings(facet, accepted_until) WHERE state = 'open';
+CREATE INDEX findings_closed_facet ON findings(state, facet) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_open_fix ON findings(fix, fixed_version, machine, detection, urgency, facet, accepted_until, due_at) WHERE state = 'open';
+CREATE INDEX findings_open_detection ON findings(detection, urgency, facet, accepted_until, machine) WHERE state = 'open';
+CREATE INDEX findings_open_machine ON findings(machine, urgency, facet, accepted_until) WHERE state = 'open';
+CREATE INDEX findings_closed_machine ON findings(machine, state, facet, urgency) WHERE state IN ('resolved', 'retired');
 
 CREATE TABLE finding_results (
-    finding_id  TEXT PRIMARY KEY REFERENCES findings(id) ON DELETE CASCADE,
+    finding     INTEGER PRIMARY KEY REFERENCES findings(seq) ON DELETE CASCADE,
     result_json TEXT NOT NULL                          -- model.Finding, apart to keep findings narrow
 ) STRICT;
 
 CREATE TABLE finding_events (
-    seq        INTEGER PRIMARY KEY AUTOINCREMENT,
-    finding_id TEXT NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
-    at         INTEGER NOT NULL,
-    kind       TEXT NOT NULL,
-    scan_id    TEXT REFERENCES scans(id) ON DELETE SET NULL,
-    by_actor   TEXT NOT NULL DEFAULT '',
-    before_json TEXT NOT NULL DEFAULT '',
-    after_json TEXT NOT NULL,
-    reason     TEXT NOT NULL DEFAULT ''
+    seq             INTEGER PRIMARY KEY AUTOINCREMENT,
+    finding         INTEGER NOT NULL REFERENCES findings(seq) ON DELETE CASCADE,
+    at              INTEGER NOT NULL,
+    kind            TEXT NOT NULL,
+    cause           TEXT NOT NULL CHECK (cause IN ('machine', 'content', 'access', 'person', 'mode')),
+    scan            INTEGER,                           -- scans.seq
+    content_version INTEGER NOT NULL DEFAULT 0,
+    by_actor        TEXT NOT NULL DEFAULT '',
+    before_json     TEXT NOT NULL DEFAULT '',
+    after_json      TEXT NOT NULL,
+    work_json       TEXT NOT NULL DEFAULT '',          -- {"before", "after"} for work and not_fixed
+    reason          TEXT NOT NULL DEFAULT ''
 ) STRICT;
-CREATE INDEX finding_events_finding ON finding_events(finding_id, seq);
+CREATE INDEX finding_events_finding ON finding_events(finding, seq);
 CREATE INDEX finding_events_at ON finding_events(at, seq);
-CREATE INDEX finding_events_scan ON finding_events(scan_id);
+
+-- Periods in which a finding was open and nothing about it changed. They
+-- follow from the events (core.NextSpan) and can be computed again.
+CREATE TABLE finding_spans (
+    seq            INTEGER PRIMARY KEY,
+    finding        INTEGER NOT NULL REFERENCES findings(seq) ON DELETE CASCADE,
+    machine        INTEGER NOT NULL,                   -- that of the finding
+    episode        INTEGER NOT NULL,
+    episode_at     INTEGER NOT NULL,                   -- start of the episode
+    cause          TEXT NOT NULL,                      -- why the episode began
+    start_at       INTEGER NOT NULL,
+    end_at         INTEGER NOT NULL,                   -- 253402300799999: it lasts
+    verdict        TEXT NOT NULL,
+    priority_rank  INTEGER NOT NULL,
+    kev            INTEGER NOT NULL,
+    accepted       INTEGER NOT NULL,
+    start_scan     INTEGER,
+    end_scan       INTEGER,
+    end_reason     TEXT NOT NULL DEFAULT '',
+    -- What a trend counts. begins: 0 the episode went on, else 1 + 2 * cause +
+    -- 1 when the finding came back. closing: 0 it lasts or goes on, 1 fixed, 2
+    -- closed for another reason.
+    begins         INTEGER NOT NULL,
+    closing        INTEGER NOT NULL DEFAULT 0,
+    start_day      INTEGER NOT NULL CHECK (start_day = start_at / 86400000),
+    end_day        INTEGER NOT NULL CHECK (end_day = end_at / 86400000),
+    -- As in findings, with accepted in the place of reviewed.
+    facet          INTEGER NOT NULL,
+    CHECK (facet = 24 * CASE verdict WHEN 'exposed' THEN 4 WHEN 'potential' THEN 3 WHEN 'affected_exposure_unknown' THEN 2
+        WHEN 'affected_not_exposed' THEN 1 ELSE 0 END + 4 * priority_rank + 2 * kev + accepted),
+    CHECK (end_at > start_at)
+) STRICT;
+CREATE INDEX finding_spans_finding ON finding_spans(finding, start_at);
+-- A finding has at most one span that lasts.
+CREATE UNIQUE INDEX finding_spans_last ON finding_spans(finding) WHERE end_at = 253402300799999;
+-- Trends read what began and what ended in a period, and what lasts.
+CREATE INDEX finding_spans_start ON finding_spans(start_day, facet, begins, machine);
+CREATE INDEX finding_spans_end ON finding_spans(end_day, facet, closing, machine);
+CREATE INDEX finding_spans_closed ON finding_spans(end_at, seq) WHERE closing > 0;
 
 CREATE TABLE exceptions (
+    id               TEXT PRIMARY KEY,
+    kind             TEXT NOT NULL CHECK (kind IN ('accepted_risk', 'false_alarm')),
+    scope            TEXT NOT NULL CHECK (scope IN ('finding', 'tag', 'all')),
+    detection_id     TEXT NOT NULL,
+    finding          INTEGER REFERENCES findings(seq) ON DELETE CASCADE,   -- for scope finding
+    tag              TEXT NOT NULL DEFAULT '' COLLATE NOCASE,              -- for scope tag
+    reason           TEXT NOT NULL,
+    created_by       TEXT NOT NULL,
+    created_at       INTEGER NOT NULL,
+    expires_at       INTEGER NOT NULL,
+    detection_sha256 TEXT NOT NULL DEFAULT '',
+    exposed          INTEGER NOT NULL,                 -- the worst that the person saw
+    max_priority     TEXT NOT NULL,
+    ended_at         INTEGER NOT NULL DEFAULT 0,
+    ended_by         TEXT NOT NULL DEFAULT '',
+    end_reason       TEXT NOT NULL DEFAULT '',
+    CHECK (length(trim(reason)) > 0),
+    CHECK (expires_at > created_at),
+    CHECK ((finding IS NOT NULL) = (scope = 'finding')),
+    CHECK ((tag != '') = (scope = 'tag'))
+) STRICT;
+CREATE INDEX exceptions_finding ON exceptions(finding);
+CREATE INDEX exceptions_created ON exceptions(created_at, id);
+CREATE INDEX exceptions_detection ON exceptions(detection_id, created_at);
+CREATE INDEX exceptions_in_force ON exceptions(expires_at) WHERE ended_at = 0;
+CREATE UNIQUE INDEX exceptions_one_active ON exceptions(scope, detection_id, tag, coalesce(finding, 0)) WHERE ended_at = 0;
+
+-- Which findings an exception covers and covered.
+CREATE TABLE exception_findings (
+    exception_id TEXT NOT NULL REFERENCES exceptions(id) ON DELETE CASCADE,
+    finding      INTEGER NOT NULL REFERENCES findings(seq) ON DELETE CASCADE,
+    since        INTEGER NOT NULL,
+    until        INTEGER NOT NULL DEFAULT 0,           -- 0: covered now
+    end_reason   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (exception_id, finding)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX exception_findings_finding ON exception_findings(finding);
+
+CREATE TABLE exception_extensions (
+    seq          INTEGER PRIMARY KEY,
+    exception_id TEXT NOT NULL REFERENCES exceptions(id) ON DELETE CASCADE,
+    at           INTEGER NOT NULL,
+    by_actor     TEXT NOT NULL,
+    reason       TEXT NOT NULL,
+    from_at      INTEGER NOT NULL,
+    to_at        INTEGER NOT NULL
+) STRICT;
+CREATE INDEX exception_extensions_exception ON exception_extensions(exception_id, seq);
+
+-- Rules for target dates. A change is a new version. The old ones stay.
+CREATE TABLE target_policies (
+    version    INTEGER PRIMARY KEY AUTOINCREMENT,
+    off        INTEGER NOT NULL,
+    rules_json TEXT NOT NULL,
+    valid_from INTEGER NOT NULL,
+    set_by     TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE saved_filters (
     id         TEXT PRIMARY KEY,
-    finding_id TEXT NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
-    reason     TEXT NOT NULL,
+    name       TEXT NOT NULL COLLATE NOCASE,
+    page       TEXT NOT NULL CHECK (page IN ('findings', 'fixes', 'machines')),
+    query      TEXT NOT NULL,
+    user_id    TEXT REFERENCES users(id) ON DELETE CASCADE,   -- a shared one goes to nobody when the user is deleted
     created_by TEXT NOT NULL,
     created_at INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL,
-    ended_at   INTEGER NOT NULL DEFAULT 0,
-    ended_by   TEXT NOT NULL DEFAULT '',
-    end_reason TEXT NOT NULL DEFAULT '',
-    CHECK (length(trim(reason)) > 0),
-    CHECK (expires_at > created_at)
+    shared     INTEGER NOT NULL,
+    dashboard  INTEGER NOT NULL,
+    UNIQUE (user_id, page, name)
 ) STRICT;
-CREATE INDEX exceptions_finding ON exceptions(finding_id);
-CREATE INDEX exceptions_created ON exceptions(created_at, id);
-CREATE UNIQUE INDEX exceptions_one_active ON exceptions(finding_id) WHERE ended_at = 0;
 
 CREATE TABLE reviews (
     id           TEXT PRIMARY KEY,
@@ -273,51 +473,87 @@ CREATE TABLE reviews (
 CREATE INDEX reviews_at ON reviews(at, id);
 CREATE INDEX reviews_detection ON reviews(detection_id, at, id);
 
-CREATE TABLE report_schedules (
+CREATE TABLE report_templates (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    definition_json TEXT NOT NULL,
+    created_by      TEXT NOT NULL,
+    created_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE brands (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    settings_json TEXT NOT NULL,                       -- the lines of text, colour, tag
+    logo_type     TEXT NOT NULL DEFAULT '' CHECK (logo_type IN ('', 'image/png', 'image/jpeg')),
+    logo          BLOB,
+    created_by    TEXT NOT NULL,
+    created_at    INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE report_plans (
     id                TEXT PRIMARY KEY,
     name              TEXT NOT NULL UNIQUE COLLATE NOCASE,
     definition_json   TEXT NOT NULL,
-    cadence_json      TEXT NOT NULL DEFAULT '',        -- '': only run by hand
+    template_id       TEXT REFERENCES report_templates(id),   -- a template in use cannot be deleted
+    cadence_json      TEXT NOT NULL DEFAULT '',        -- '': by hand, or after a schedule
+    after_schedule_id TEXT REFERENCES schedules(id) ON DELETE SET NULL,
     destinations_json TEXT NOT NULL DEFAULT '[]',
+    attach            INTEGER NOT NULL DEFAULT 0,
+    only_changes      INTEGER NOT NULL DEFAULT 0,
     enabled           INTEGER NOT NULL DEFAULT 1,
     next_run_at       INTEGER NOT NULL DEFAULT 0,
     last_run_at       INTEGER NOT NULL DEFAULT 0,
     created_by        TEXT NOT NULL,
     created_at        INTEGER NOT NULL
 ) STRICT;
+CREATE INDEX report_plans_template ON report_plans(template_id);
+CREATE INDEX report_plans_schedule ON report_plans(after_schedule_id);
 
+-- A report is its frozen data. Every file is made from it.
 CREATE TABLE reports (
     id              TEXT PRIMARY KEY,
     definition_json TEXT NOT NULL,
-    plan_id         TEXT REFERENCES report_schedules(id) ON DELETE SET NULL,
+    owner           TEXT NOT NULL DEFAULT '',
+    plan_id         TEXT REFERENCES report_plans(id) ON DELETE SET NULL,
     requested_by    TEXT NOT NULL,
+    trigger         TEXT NOT NULL CHECK (trigger IN ('manual', 'schedule', 'api')),
     state           TEXT NOT NULL CHECK (state IN ('queued', 'running', 'ready', 'failed')),
     error           TEXT NOT NULL DEFAULT '',
-    size            INTEGER NOT NULL DEFAULT 0,
-    sha256          TEXT NOT NULL DEFAULT '',
+    from_at         INTEGER NOT NULL DEFAULT 0,
+    to_at           INTEGER NOT NULL DEFAULT 0,
+    as_of           INTEGER NOT NULL DEFAULT 0,
+    data_size       INTEGER NOT NULL DEFAULT 0,
+    data_sha256     TEXT NOT NULL DEFAULT '',
     content_version INTEGER NOT NULL DEFAULT 0,
     created_at      INTEGER NOT NULL,
     finished_at     INTEGER NOT NULL DEFAULT 0,
-    expires_at      INTEGER NOT NULL
+    expires_at      INTEGER NOT NULL,
+    keep            INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX reports_created ON reports(created_at, id);
 CREATE INDEX reports_expires ON reports(expires_at);
 CREATE INDEX reports_plan ON reports(plan_id);
 
-CREATE TABLE report_files (
+CREATE TABLE report_documents (
     report_id TEXT PRIMARY KEY REFERENCES reports(id) ON DELETE CASCADE,
-    file      BLOB NOT NULL                            -- gzip of the file
+    document  BLOB NOT NULL                            -- gzip of the JSON, apart to keep reports narrow
 ) STRICT;
 
-CREATE TABLE daily_stats (
-    day      TEXT NOT NULL,                            -- UTC, YYYY-MM-DD
-    verdict  TEXT NOT NULL,
-    priority TEXT NOT NULL,
-    open     INTEGER NOT NULL,
-    accepted INTEGER NOT NULL,
-    kev      INTEGER NOT NULL,
-    PRIMARY KEY (day, verdict, priority)
-) STRICT, WITHOUT ROWID;
+CREATE TABLE report_files (
+    report_id  TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+    format     TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    row_count  INTEGER NOT NULL,
+    total_rows INTEGER NOT NULL,
+    size       INTEGER NOT NULL,
+    sha256     TEXT NOT NULL,
+    renderer   TEXT NOT NULL,
+    made_at    INTEGER NOT NULL,
+    contents   BLOB NOT NULL,                          -- gzip of the file
+    PRIMARY KEY (report_id, format)
+) STRICT;
 
 CREATE TABLE discoveries (
     id           TEXT PRIMARY KEY,
@@ -352,7 +588,8 @@ CREATE TABLE destinations (
     name          TEXT NOT NULL UNIQUE COLLATE NOCASE,
     kind          TEXT NOT NULL CHECK (kind IN ('smtp', 'webhook')),
     settings_json TEXT NOT NULL,                       -- address, sender, recipients, user name
-    events_json   TEXT NOT NULL,
+    events_json   TEXT NOT NULL,                       -- sent at once
+    daily_json    TEXT NOT NULL,                       -- collected for the daily summary
     secret_sealed BLOB,
     enabled       INTEGER NOT NULL DEFAULT 1,
     created_by    TEXT NOT NULL,
@@ -364,6 +601,7 @@ CREATE TABLE deliveries (
     destination_id  TEXT NOT NULL REFERENCES destinations(id) ON DELETE CASCADE,
     event           TEXT NOT NULL,
     notice_json     TEXT NOT NULL,
+    digest          INTEGER NOT NULL DEFAULT 0,        -- waits for the daily summary
     state           TEXT NOT NULL CHECK (state IN ('pending', 'delivered', 'failed')),
     attempts        INTEGER NOT NULL DEFAULT 0,
     next_attempt_at INTEGER NOT NULL DEFAULT 0,
@@ -396,13 +634,15 @@ CREATE INDEX audit_at ON audit(at, seq);
 
 -- The history and the audit log only grow. The database holds the rule, so a
 -- mistake in the application cannot break it. The history of a finding goes
--- when its machine is deleted, therefore only a change is refused there.
+-- when its machine is purged, therefore only a change is refused there.
 CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit
 BEGIN SELECT RAISE(ABORT, 'the audit log cannot be changed'); END;
 CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit
 BEGIN SELECT RAISE(ABORT, 'the audit log cannot be changed'); END;
-CREATE TRIGGER finding_events_no_update BEFORE UPDATE OF finding_id, at, kind, by_actor, before_json, after_json, reason ON finding_events
+CREATE TRIGGER finding_events_no_update BEFORE UPDATE ON finding_events
 BEGIN SELECT RAISE(ABORT, 'the history of a finding cannot be changed'); END;
+CREATE TRIGGER target_policies_no_update BEFORE UPDATE ON target_policies
+BEGIN SELECT RAISE(ABORT, 'a version of the target policy cannot be changed'); END;
 CREATE TRIGGER reviews_no_update BEFORE UPDATE ON reviews
 BEGIN SELECT RAISE(ABORT, 'a review cannot be changed'); END;
 CREATE TRIGGER reviews_no_delete BEFORE DELETE ON reviews

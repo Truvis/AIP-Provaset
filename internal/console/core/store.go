@@ -28,14 +28,18 @@ type Reader interface {
 	ScanReader
 	ScheduleReader
 	FindingReader
+	SpanReader
 	ExceptionReader
+	TargetReader
+	AccessReader
+	SearchReader
+	SavedFilterReader
 	ReviewReader
 	ReportReader
 	DiscoveryReader
 	DestinationReader
 	AuditReader
 	SettingReader
-	StatReader
 }
 
 // Tx has every query and every change. Queries see the changes made before
@@ -52,13 +56,16 @@ type Tx interface {
 	ScanWriter
 	ScheduleWriter
 	FindingWriter
+	SpanWriter
 	ExceptionWriter
+	TargetWriter
+	AccessWriter
+	SavedFilterWriter
 	ReviewWriter
 	ReportWriter
 	DiscoveryWriter
 	DestinationWriter
 	AuditWriter
 	SettingWriter
-	StatWriter
 	SecretWriter
 }

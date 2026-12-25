@@ -33,6 +33,7 @@ import (
 	_ "github.com/glebarez/go-sqlite" // the driver "sqlite"
 
 	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 const (
@@ -47,14 +48,19 @@ type Options struct {
 	// Now is the clock that decides whether an accepted risk is in force. Nil
 	// means time.Now.
 	Now func() time.Time
+	// Compare compares two package versions, for the version that ends all
+	// findings of a group. Nil means that groups with several versions list
+	// them all. The console passes vercmp.Compare.
+	Compare model.CompareFunc
 }
 
 // Store is an open database. It is safe for concurrent use.
 type Store struct {
-	path  string
-	now   func() time.Time
-	read  *sql.DB
-	write *sql.DB
+	path    string
+	now     func() time.Time
+	compare model.CompareFunc
+	read    *sql.DB
+	write   *sql.DB
 }
 
 var _ core.Store = (*Store)(nil)
@@ -81,7 +87,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if err := f.Close(); err != nil {
 		return nil, fmt.Errorf("store: %w", err)
 	}
-	s := &Store{path: abs, now: opts.Now}
+	s := &Store{path: abs, now: opts.Now, compare: opts.Compare}
 	if s.write, err = sql.Open("sqlite", dsn(abs, "immediate", "synchronous(FULL)")); err != nil {
 		return nil, fmt.Errorf("store: %w", err)
 	}
@@ -130,8 +136,11 @@ func (s *Store) Ping(ctx context.Context) error {
 // tx implements core.Tx on one transaction. View hands it out as a
 // core.Reader on a connection that cannot write.
 type tx struct {
-	db  *sql.Tx
-	now time.Time
+	db      *sql.Tx
+	now     time.Time
+	compare model.CompareFunc
+	// numbers remembers seq of machines and scans by id.
+	numbers map[string]int64
 }
 
 var _ core.Tx = (*tx)(nil)
@@ -143,7 +152,7 @@ func (s *Store) View(ctx context.Context, f func(core.Reader) error) error {
 		return translate(err)
 	}
 	defer t.Rollback()
-	return translate(f(&tx{db: t, now: s.now()}))
+	return translate(f(&tx{db: t, now: s.now(), compare: s.compare}))
 }
 
 // Update runs f in a write transaction and commits when it returns nil.
@@ -153,7 +162,7 @@ func (s *Store) Update(ctx context.Context, f func(core.Tx) error) error {
 		return translate(err)
 	}
 	defer t.Rollback() // does nothing after Commit, and runs after a panic
-	if err := f(&tx{db: t, now: s.now()}); err != nil {
+	if err := f(&tx{db: t, now: s.now(), compare: s.compare}); err != nil {
 		return translate(err)
 	}
 	return translate(t.Commit())

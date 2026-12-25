@@ -3,20 +3,7 @@ package core
 import (
 	"context"
 	"time"
-
-	"provaset/internal/model"
 )
-
-// DailyStat is the number of findings at the end of a day with one verdict
-// and one priority.
-type DailyStat struct {
-	Day      Day           `json:"day"`
-	Verdict  model.Verdict `json:"verdict"`
-	Priority model.Level   `json:"priority"`
-	Open     int           `json:"open"`
-	Accepted int           `json:"accepted"`
-	KEV      int           `json:"kev"`
-}
 
 // MachineIssue is a machine without a current answer, and why.
 type MachineIssue struct {
@@ -32,37 +19,73 @@ type MachineIssue struct {
 type Overview struct {
 	// Counts are the open and accepted findings.
 	Counts []FindingCount `json:"counts"`
-	// Top are the most urgent open detections.
-	Top      []DetectionGroup `json:"top"`
-	Machines MachineHealth    `json:"machines"`
-	Issues   []MachineIssue   `json:"issues"`
-	Content  ContentStatus    `json:"content"`
-	Trend    []DailyStat      `json:"trend"`
-	Running  []Scan           `json:"running"`
+	// Fixes are the most urgent updates, Overdue the number of findings whose
+	// target date has passed.
+	Fixes    []FixGroup     `json:"fixes"`
+	Overdue  int            `json:"overdue"`
+	Machines MachineHealth  `json:"machines"`
+	Issues   []MachineIssue `json:"issues"`
+	Access   AccessOverview `json:"access"`
+	Content  ContentStatus  `json:"content"`
+	Running  []Scan         `json:"running"`
+	// Filters are the saved filters that the user put on the dashboard, with
+	// their numbers.
+	Filters []FilterCount `json:"filters"`
 	// Clean is true only when every enabled machine has a good last scan, the
 	// content is not stale and nothing is open. A page may show a green state
 	// only then.
 	Clean bool `json:"clean"`
 }
 
-// Dashboard computes the overview. It needs viewer. internal/console/core
-// implements it.
+// FreshDays is how old a good scan can be for a machine to count as checked in
+// a trend, unless the caller says otherwise. A weekly schedule with one day
+// of delay is inside.
+const FreshDays = 8
+
+// Dashboard computes the overview and the trends. It needs viewer.
+// internal/console/core implements it.
 //
 //console:service
 type Dashboard interface {
 	Overview(ctx context.Context, p Principal) (Overview, error)
+	// Trend is a line of findings together with the machines that were
+	// checked, from finding_spans (decision C8). At most 400 days.
+	Trend(ctx context.Context, p Principal, f SpanFilter, from, to Day) ([]TrendPoint, error)
+	// Search finds a machine, a detection or a package by a part of its name,
+	// for the box in the header.
+	Search(ctx context.Context, p Principal, text string) (SearchResult, error)
 }
 
-// StatReader reads the trend.
-type StatReader interface {
-	// DailyStats returns the days from and to, both included, oldest first.
-	DailyStats(ctx context.Context, from, to Day) ([]DailyStat, error)
+// MaxTrendDays is the longest trend.
+const MaxTrendDays = 400
+
+// SearchResult is what the search box finds, the best matches first, at most
+// MaxSearchHits of each kind.
+type SearchResult struct {
+	Machines   []MachineRef   `json:"machines"`
+	Detections []DetectionHit `json:"detections"`
+	Packages   []PackageHit   `json:"packages"`
+	// More is true when a kind had more matches than fit.
+	More bool `json:"more"`
 }
 
-// StatWriter writes the trend.
-type StatWriter interface {
-	// RecordDailyStats counts the findings as they are now and stores them
-	// for the day, replacing what the day had. The engine calls it after each
-	// scan.
-	RecordDailyStats(ctx context.Context, day Day) error
+// MaxSearchHits is the most matches of one kind.
+const MaxSearchHits = 10
+
+// DetectionHit is a detection that has or had a finding.
+type DetectionHit struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Open  int    `json:"open"`
+}
+
+// PackageHit is a package with open findings.
+type PackageHit struct {
+	Name string `json:"name"`
+	Open int    `json:"open"`
+}
+
+// SearchReader is the query behind Search.
+type SearchReader interface {
+	Search(ctx context.Context, text string) (SearchResult, error)
 }

@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"io"
+	"slices"
 	"time"
 
 	"provaset/internal/model"
@@ -44,12 +45,21 @@ type Machine struct {
 	Tags           []string `json:"tags"`
 	Enabled        bool     `json:"enabled"`
 	Notes          string   `json:"notes,omitempty"`
+	// Importance, Internet and Owner are what people know about the machine.
+	// Internet says whether it can be reached from the internet. Owner is a
+	// team or a person, free text, and the owner of every finding that has
+	// none of its own.
+	Importance Importance `json:"importance"`
+	Internet   Reach      `json:"internet"`
+	Owner      string     `json:"owner,omitempty"`
 	// HostKey is the state of host key approval. Always "none" for machines
 	// that are not reached over SSH.
 	HostKey HostKeyStatus `json:"host_key"`
 	// AccessCheckedAt is when the last access check ended. The result is read
 	// with Machines.AccessResult.
 	AccessCheckedAt time.Time `json:"access_checked_at,omitzero"`
+	// Access says how well the machine can be read, after the last scan.
+	Access AccessState `json:"access"`
 	// LastScanAt is the end of the last scan, LastGoodScanAt of the last one
 	// that did not fail. LastError is set when the last scan failed.
 	LastScanAt     time.Time `json:"last_scan_at,omitzero"`
@@ -59,7 +69,16 @@ type Machine struct {
 	OS        string    `json:"os,omitempty"`
 	CreatedBy Actor     `json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
+	// DisabledAt is set while the machine is not enabled.
+	DisabledAt time.Time `json:"disabled_at,omitzero"`
+	// RemovedAt is set when the machine was deleted. It is then in no list,
+	// until the retention time is over and it is purged. Reports of a past
+	// period name it.
+	RemovedAt time.Time `json:"removed_at,omitzero"`
 }
+
+// Removed reports whether the machine was deleted.
+func (m Machine) Removed() bool { return !m.RemovedAt.IsZero() }
 
 // Ref is the short form of the machine.
 func (m Machine) Ref() MachineRef { return MachineRef{ID: m.ID, Name: m.Name} }
@@ -115,6 +134,9 @@ type NewMachine struct {
 	CredentialID string
 	Tags         []string
 	Notes        string
+	Importance   Importance // "" means normal
+	Internet     Reach      // "" means unknown
+	Owner        string
 }
 
 // DefaultSSHUser is the account name that "Add a machine" suggests.
@@ -129,6 +151,25 @@ type MachineChange struct {
 	Tags         *[]string
 	Notes        *string
 	Enabled      *bool
+	Importance   *Importance
+	Internet     *Reach
+	Owner        *string
+}
+
+// MachineBulkChange is an edit of many machines. A nil field and an empty
+// list leave things as they are.
+type MachineBulkChange struct {
+	AddTags, RemoveTags []string
+	CredentialID        *string
+	Enabled             *bool
+	Importance          *Importance
+	Internet            *Reach
+	Owner               *string
+}
+
+// Empty reports whether the change does nothing.
+func (c MachineBulkChange) Empty() bool {
+	return len(c.AddTags) == 0 && len(c.RemoveTags) == 0 && c.CredentialID == nil && c.Enabled == nil && c.Importance == nil && c.Internet == nil && c.Owner == nil
 }
 
 // MachineFilter selects machines. A zero field selects everything.
@@ -140,6 +181,17 @@ type MachineFilter struct {
 	CredentialID string
 	HostKey      HostKeyStatus
 	Enabled      *bool
+	Importance   Importance
+	Internet     Reach
+	Owner        string
+	// Access, ErrorKind and LostFact select by the state of the access.
+	// ReadLess selects machines that lost at least one fact.
+	Access    AccessLevel
+	ErrorKind ErrorKind
+	LostFact  string
+	ReadLess  bool
+	// Removed selects deleted machines, and only these.
+	Removed bool
 	// Problem selects by the outcome of the last scan.
 	Problem MachineProblem
 }
@@ -208,9 +260,12 @@ type Machines interface {
 	Tags(ctx context.Context, p Principal) ([]TagCount, error)
 	Create(ctx context.Context, p Principal, in NewMachine) (Machine, error)
 	Update(ctx context.Context, p Principal, id string, in MachineChange) (Machine, error)
-	// Delete removes the machine with its findings and their history. Scans
-	// and reports keep its name.
+	// Delete hides the machine and ends its findings with the reason "machine
+	// removed". The history stays until the retention time is over. The
+	// address is free again at once.
 	Delete(ctx context.Context, p Principal, id string) error
+	// ChangeMany edits a selection and returns the number of machines.
+	ChangeMany(ctx context.Context, p Principal, sel MachineSelection, change MachineBulkChange) (int, error)
 	// PreviewImport reads a CSV file and stores nothing. Import reads it
 	// again and stores all lines, or none when one has a problem.
 	PreviewImport(ctx context.Context, p Principal, csv io.Reader) (ImportPreview, error)
@@ -219,6 +274,15 @@ type Machines interface {
 	// makes no finding. AccessResult returns the last result.
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)
 	AccessResult(ctx context.Context, p Principal, id string) (AccessResult, error)
+	// Access is the page /access: machines that cannot be read, or are read
+	// less well than before, by cause. The machines of a cause come from List.
+	Access(ctx context.Context, p Principal) (AccessOverview, error)
+	// CheckAccessMany repeats the access check for a selection, as a scan of
+	// the kind "access" that can be watched and cancelled like any other.
+	CheckAccessMany(ctx context.Context, p Principal, sel MachineSelection) (Scan, error)
+	// AcknowledgeAccess says that the lost facts of machines are meant to be
+	// unreadable. They no longer count as lost.
+	AcknowledgeAccess(ctx context.Context, p Principal, sel MachineSelection) (int, error)
 }
 
 // TagCount is a tag with the number of machines that have it.
@@ -234,29 +298,50 @@ type ScanMark struct {
 	Error string
 	// OS is ignored after a failed scan.
 	OS string
+	// Access is the state that NextAccess returned.
+	Access AccessState
 }
 
 // MachineReader reads the inventory.
 type MachineReader interface {
+	// Machine returns a deleted machine too, with RemovedAt set. The other
+	// queries do not, unless the filter asks for it.
 	Machine(ctx context.Context, id string) (Machine, error)
 	MachineByTarget(ctx context.Context, target string) (Machine, error)
 	Machines(ctx context.Context, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
 	// SelectMachines returns the enabled machines that are named or that have
 	// one of the tags, each once, by name. It is what a schedule scans.
 	SelectMachines(ctx context.Context, ids, tags []string) ([]Machine, error)
+	// SelectedMachines returns the machines of a selection by name, disabled
+	// ones too.
+	SelectedMachines(ctx context.Context, sel MachineSelection) ([]Machine, error)
 	MachineTags(ctx context.Context) ([]TagCount, error)
 	MachineHealth(ctx context.Context) (MachineHealth, error)
 	AccessResult(ctx context.Context, machineID string) (AccessResult, error)
 }
 
-// MachineWriter changes the inventory.
+// MachineWriter changes the inventory. A deleted machine is not found by any
+// of these.
 type MachineWriter interface {
 	// InsertMachine stores a machine with its tags. A taken target is a
 	// conflict.
 	InsertMachine(ctx context.Context, m Machine) error
-	// UpdateMachine stores Name, CredentialID, Tags, Notes and Enabled.
-	UpdateMachine(ctx context.Context, m Machine) error
-	DeleteMachine(ctx context.Context, id string) error
+	// UpdateMachine stores Name, CredentialID, Tags, Notes, Enabled,
+	// Importance, Internet and Owner. A change of importance, reach or tags
+	// also changes target dates and exceptions of the findings that depend on
+	// them.
+	UpdateMachine(ctx context.Context, m Machine, by Actor, at time.Time) error
+	// RemoveMachine hides a machine, ends its findings, their spans and their
+	// exceptions, takes it out of its schedules, cancels what waits in the
+	// queue and forgets which key it used.
+	RemoveMachine(ctx context.Context, id string, by Actor, at time.Time) error
+	// ReplaceMachine removes a machine and inserts another one with the same
+	// target, which takes its place in the schedules. It is for a machine
+	// that was rebuilt and starts a new history.
+	ReplaceMachine(ctx context.Context, oldID string, m Machine, by Actor, at time.Time) error
+	// PurgeMachines deletes machines that were removed before t, with their
+	// findings and the history of these. Scans and reports keep the name.
+	PurgeMachines(ctx context.Context, before time.Time) (int, error)
 	SetAccessResult(ctx context.Context, machineID string, r AccessResult) error
 	MarkScanned(ctx context.Context, machineID string, mark ScanMark) error
 }
@@ -272,4 +357,28 @@ type MachineHealth struct {
 	// HostKeyChanged those that showed another key than the approved one.
 	HostKeyPending int `json:"host_key_pending"`
 	HostKeyChanged int `json:"host_key_changed"`
+	// ReadLess counts machines that were read less well than before.
+	ReadLess int `json:"read_less"`
+}
+
+// CheckMachineDetails checks what people say about a machine and fills the
+// defaults.
+func CheckMachineDetails(importance *Importance, internet *Reach, owner *string) error {
+	if importance != nil {
+		if *importance == "" {
+			*importance = ImportanceNormal
+		}
+		if !slices.Contains(Importances(), *importance) {
+			return Invalidf("importance", "The importance is low, normal or high.")
+		}
+	}
+	if internet != nil {
+		if *internet == "" {
+			*internet = ReachUnknown
+		}
+		if !slices.Contains(Reaches(), *internet) {
+			return Invalidf("internet", "Reachable from the internet is yes, no or unknown.")
+		}
+	}
+	return checkOwner(owner)
 }

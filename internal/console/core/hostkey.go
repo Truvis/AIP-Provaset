@@ -48,6 +48,18 @@ type HostKey struct {
 	DecidedAt   time.Time    `json:"decided_at,omitzero"`
 }
 
+// HistoryChoice says what happens to the findings of a machine whose host key
+// changed.
+type HistoryChoice string
+
+const (
+	// HistoryKeep: it is the same machine. Its findings go on.
+	HistoryKeep HistoryChoice = "keep"
+	// HistoryNew: it was rebuilt. The old machine is retired and a new one
+	// starts without findings.
+	HistoryNew HistoryChoice = "new"
+)
+
 // HostKeys decides which host keys are trusted. internal/console/core
 // implements it with the Engine.
 //
@@ -66,8 +78,10 @@ type HostKeys interface {
 	// fingerprint is the one the user saw.
 	ApproveFirst(ctx context.Context, p Principal, keyID, fingerprint string) error
 	// ApproveChanged trusts a changed key and rejects the old ones. Needs
-	// admin and a fresh proof of identity.
-	ApproveChanged(ctx context.Context, p Principal, keyID, fingerprint string) error
+	// admin and a fresh proof of identity. When the machine was rebuilt, the
+	// person decides whether the history goes on. It returns the id of the
+	// machine that has the key now, which is a new one after HistoryNew.
+	ApproveChanged(ctx context.Context, p Principal, keyID, fingerprint string, history HistoryChoice) (machineID string, err error)
 	// Reject refuses a key for good. Needs operator.
 	Reject(ctx context.Context, p Principal, keyID string) error
 	// Verify is what a connection asks before it authenticates. It returns

@@ -10,12 +10,13 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 var (
 	ctx  = context.Background()
 	now  = time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
-	anna = core.Actor{Kind: core.KindUser, ID: "anna-id", Name: "anna"}
+	anna = core.Actor{Kind: core.KindUser, ID: "anna-id", Name: "anna", DisplayName: "Anna S."}
 )
 
 // clock is a time that a test moves.
@@ -31,7 +32,7 @@ func newStore(t testing.TB) (*Store, *clock) {
 
 func openAt(t testing.TB, path string, c *clock) *Store {
 	t.Helper()
-	s, err := Open(ctx, path, Options{Now: c.now})
+	s, err := Open(ctx, path, Options{Now: c.now, Compare: vercmp.Compare})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ func pages[T any](t testing.TB, s *Store, limit int, f func(r core.Reader, p cor
 func addMachine(t testing.TB, s *Store, name string, tags ...string) core.Machine {
 	t.Helper()
 	m := core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessSSH, Target: "ssh://provaset@" + name + ":22", Tags: tags,
-		Enabled: true, HostKey: core.HostKeyNone, CreatedBy: anna, CreatedAt: now}
+		Enabled: true, HostKey: core.HostKeyNone, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: anna, CreatedAt: now}
 	if m.Tags == nil {
 		m.Tags = []string{}
 	}
@@ -118,22 +119,57 @@ func addMachine(t testing.TB, s *Store, name string, tags ...string) core.Machin
 func newFinding(m core.Machine, detection string, v model.Verdict, p model.Level) core.Finding {
 	return core.Finding{ID: core.NewID(), Machine: m.Ref(), DetectionID: detection, Title: "Title of " + detection, State: core.FindingOpen, Status: core.FindingOpen,
 		Verdict: v, Basis: model.BasisConditionMet, Severity: p, Priority: p, Tier: model.TierT3, Package: "openssh-server",
-		InstalledVersion: "1.0", FixedVersion: "1.5", FirstSeenAt: now, LastSeenAt: now}
+		InstalledVersion: "1.0", FixedVersion: "1.5", FirstSeenAt: now, OpenedAt: now, LastSeenAt: now, Work: core.Work{State: core.WorkNone},
+		Fix: core.Fix{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh"}}
 }
 
 func save(t testing.TB, s *Store, fs ...core.Finding) {
 	t.Helper()
 	var changes []core.FindingChange
 	for _, f := range fs {
-		changes = append(changes, core.FindingChange{Finding: f, New: true, Result: &model.Finding{ID: f.DetectionID, Title: f.Title},
-			Events: []core.FindingEvent{{FindingID: f.ID, At: f.FirstSeenAt, Kind: core.EventOpened, After: f.Snapshot()}}})
+		changes = append(changes, history(f))
 	}
-	update(t, s, func(tx core.Tx) error { return tx.SaveFindings(ctx, changes) })
+	update(t, s, func(tx core.Tx) error { return tx.SaveFindings(ctx, changes, anna) })
+}
+
+// history makes the change that brings a finding into the store as if scans
+// had found it and closed it.
+func history(f core.Finding) core.FindingChange {
+	c := core.FindingChange{Finding: f, New: true, Result: &model.Finding{ID: f.DetectionID, Title: f.Title, Verdict: f.Verdict}}
+	open := f
+	open.State = core.FindingOpen
+	snap := open.Snapshot(f.OpenedAt)
+	snap.Accepted = false
+	c.Events = append(c.Events, core.FindingEvent{FindingID: f.ID, At: f.OpenedAt, Kind: core.EventOpened, Cause: core.CauseMachine, After: snap})
+	switch f.State {
+	case core.FindingResolved:
+		c.Events = append(c.Events, core.FindingEvent{FindingID: f.ID, At: f.ClosedAt, Kind: core.EventResolved, Cause: core.CauseMachine, Before: &snap, After: f.Snapshot(f.ClosedAt), Reason: string(f.Resolution)})
+	case core.FindingRetired:
+		c.Events = append(c.Events, core.FindingEvent{FindingID: f.ID, At: f.ClosedAt, Kind: core.EventRetired, Cause: core.CauseContent, Before: &snap, After: f.Snapshot(f.ClosedAt)})
+	}
+	return c
+}
+
+// accept covers findings with an exception of their own.
+func accept(t testing.TB, s *Store, until time.Time, fs ...core.Finding) []core.Exception {
+	t.Helper()
+	var out []core.Exception
+	update(t, s, func(tx core.Tx) error {
+		for _, f := range fs {
+			x := core.Exception{ID: core.NewID(), Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeFinding, FindingID: f.ID, Reason: "behind a firewall", CreatedBy: anna, CreatedAt: s.now(), ExpiresAt: until}
+			if n, err := tx.InsertException(ctx, x); err != nil || n != 1 {
+				t.Errorf("the exception covers %d findings: %v", n, err)
+			}
+			out = append(out, x)
+		}
+		return nil
+	})
+	return out
 }
 
 func addScan(t testing.TB, s *Store, created time.Time, machines ...core.Machine) core.Scan {
 	t.Helper()
-	scan := core.Scan{ID: core.NewID(), Trigger: core.TriggerManual, RequestedBy: anna, State: core.ScanQueued, Machines: len(machines), CreatedAt: created}
+	scan := core.Scan{ID: core.NewID(), Kind: core.KindScan, Trigger: core.TriggerManual, RequestedBy: anna, State: core.ScanQueued, Machines: len(machines), CreatedAt: created}
 	var targets []core.ScanTarget
 	for i, m := range machines {
 		targets = append(targets, core.ScanTarget{ScanID: scan.ID, Position: i, Machine: m.Ref(), Target: m.Target, State: core.TargetQueued})

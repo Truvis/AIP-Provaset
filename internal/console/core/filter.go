@@ -1,0 +1,362 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"provaset/internal/model"
+)
+
+// All filters live in the URL (CONSOLE.md section 9), so a filter can be sent
+// to somebody, saved, and used by a report. These functions are the one place
+// that knows the names. An unknown name or value is an error: a mistyped
+// filter must not show everything.
+//
+// Names of the finding filter: state, verdict, priority, machine, tag, owner,
+// work, detection, fix, fix_kind, exception, q, kev, reviewed, not_checked,
+// overdue, due_before, seen_since, opened_since, closed_since. Lists repeat
+// the name. "owner=" selects findings without an owner. Times are days or
+// RFC 3339.
+
+// EncodeFindingFilter returns the query of a filter, in a fixed order.
+func EncodeFindingFilter(f FindingFilter) url.Values {
+	q := url.Values{}
+	addAll(q, "state", f.States)
+	addAll(q, "verdict", f.Verdicts)
+	addAll(q, "priority", f.Priorities)
+	addAll(q, "machine", f.Machines)
+	addAll(q, "tag", f.Tags)
+	addAll(q, "owner", f.Owners)
+	if f.NoOwner {
+		q.Add("owner", "")
+	}
+	addAll(q, "work", f.Work)
+	addAll(q, "fix_kind", f.FixKinds)
+	addAll(q, "exception", f.Exceptions)
+	for name, v := range map[string]string{"detection": f.DetectionID, "fix": f.FixKey, "q": f.Query} {
+		if v != "" {
+			q.Set(name, v)
+		}
+	}
+	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked} {
+		if v != nil {
+			q.Set(name, strconv.FormatBool(*v))
+		}
+	}
+	if f.Overdue {
+		q.Set("overdue", "true")
+	}
+	for name, v := range map[string]time.Time{"due_before": f.DueBefore, "seen_since": f.SeenSince, "opened_since": f.OpenedSince, "closed_since": f.ClosedSince} {
+		if !v.IsZero() {
+			q.Set(name, formatFilterTime(v))
+		}
+	}
+	return q
+}
+
+// ParseFindingFilter reads a filter. Names in ignore belong to the page, for
+// example "sort" and "cursor".
+func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
+	var f FindingFilter
+	p := filterParser{q: q}
+	list(&p, "state", &f.States, FindingStates())
+	list(&p, "verdict", &f.Verdicts, listedVerdicts())
+	list(&p, "priority", &f.Priorities, model.Levels())
+	list(&p, "work", &f.Work, WorkStates())
+	list(&p, "fix_kind", &f.FixKinds, FixKinds())
+	list(&p, "exception", &f.Exceptions, ExceptionKinds())
+	list(&p, "machine", &f.Machines, nil)
+	list(&p, "tag", &f.Tags, nil)
+	list(&p, "owner", &f.Owners, nil)
+	if i := slices.Index(f.Owners, ""); i >= 0 {
+		f.NoOwner = true
+		f.Owners = slices.DeleteFunc(f.Owners, func(s string) bool { return s == "" })
+		if len(f.Owners) == 0 {
+			f.Owners = nil
+		}
+	}
+	p.text("detection", &f.DetectionID)
+	p.text("fix", &f.FixKey)
+	p.text("q", &f.Query)
+	p.flag("kev", &f.KEV)
+	p.flag("reviewed", &f.Reviewed)
+	p.flag("not_checked", &f.NotChecked)
+	var overdue *bool
+	p.flag("overdue", &overdue)
+	f.Overdue = overdue != nil && *overdue
+	p.time("due_before", &f.DueBefore)
+	p.time("seen_since", &f.SeenSince)
+	p.time("opened_since", &f.OpenedSince)
+	p.time("closed_since", &f.ClosedSince)
+	if f.FixKey != "" {
+		if _, err := ParseFixKey(f.FixKey); err != nil {
+			p.problem("fix", f.FixKey)
+		}
+	}
+	return f, p.done(ignore)
+}
+
+// EncodeMachineFilter and ParseMachineFilter do the same for machines. Names:
+// q, kind, tag, credential, host_key, enabled, problem, importance, internet,
+// owner, access, error, lost, read_less.
+func EncodeMachineFilter(f MachineFilter) url.Values {
+	q := url.Values{}
+	for name, v := range map[string]string{
+		"q": f.Query, "kind": string(f.Kind), "tag": f.Tag, "credential": f.CredentialID, "host_key": string(f.HostKey), "problem": string(f.Problem),
+		"importance": string(f.Importance), "internet": string(f.Internet), "owner": f.Owner, "access": string(f.Access), "error": string(f.ErrorKind), "lost": f.LostFact,
+	} {
+		if v != "" {
+			q.Set(name, v)
+		}
+	}
+	if f.Enabled != nil {
+		q.Set("enabled", strconv.FormatBool(*f.Enabled))
+	}
+	if f.ReadLess {
+		q.Set("read_less", "true")
+	}
+	return q
+}
+
+// ParseMachineFilter reads a machine filter.
+func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
+	var f MachineFilter
+	p := filterParser{q: q}
+	p.text("q", &f.Query)
+	p.text("tag", &f.Tag)
+	p.text("credential", &f.CredentialID)
+	p.text("owner", &f.Owner)
+	p.text("lost", &f.LostFact)
+	one(&p, "kind", &f.Kind, []AccessKind{AccessSSH, AccessWeb, AccessRootfs})
+	one(&p, "host_key", &f.HostKey, []HostKeyStatus{HostKeyNone, HostKeyWaiting, HostKeyApproved, HostKeyChanged, HostKeyRefused})
+	one(&p, "problem", &f.Problem, []MachineProblem{ProblemNeverScanned, ProblemLastFailed})
+	one(&p, "importance", &f.Importance, Importances())
+	one(&p, "internet", &f.Internet, Reaches())
+	one(&p, "access", &f.Access, []AccessLevel{AccessFull, AccessReduced, AccessNone})
+	one(&p, "error", &f.ErrorKind, ErrorKinds())
+	p.flag("enabled", &f.Enabled)
+	var less *bool
+	p.flag("read_less", &less)
+	f.ReadLess = less != nil && *less
+	return f, p.done(ignore)
+}
+
+func listedVerdicts() []model.Verdict {
+	return slices.DeleteFunc(model.Verdicts(), func(v model.Verdict) bool { return !v.Listed() })
+}
+
+func addAll[T ~string](q url.Values, name string, values []T) {
+	for _, v := range values {
+		q.Add(name, string(v))
+	}
+}
+
+// Limits of a filter in a URL.
+const (
+	maxFilterText   = 200
+	maxFilterValues = 100
+)
+
+type filterParser struct {
+	q    url.Values
+	used []string
+	err  error
+}
+
+func (p *filterParser) problem(name, value string) {
+	if p.err == nil {
+		p.err = Invalidf(name, "The filter %s has no value %q.", name, Visible(value, 60))
+	}
+}
+
+func (p *filterParser) values(name string) []string {
+	p.used = append(p.used, name)
+	v := p.q[name]
+	if len(v) > maxFilterValues {
+		p.problem(name, fmt.Sprintf("%d values", len(v)))
+		return nil
+	}
+	for _, s := range v {
+		if len(s) > maxFilterText*4 {
+			p.problem(name, s)
+			return nil
+		}
+	}
+	return v
+}
+
+// list reads a repeated value. allowed is nil for free text.
+func list[T ~string](p *filterParser, name string, dest *[]T, allowed []T) {
+	for _, s := range p.values(name) {
+		if allowed != nil && !slices.Contains(allowed, T(s)) {
+			p.problem(name, s)
+			return
+		}
+		if !slices.Contains(*dest, T(s)) {
+			*dest = append(*dest, T(s))
+		}
+	}
+}
+
+func one[T ~string](p *filterParser, name string, dest *T, allowed []T) {
+	var s string
+	p.text(name, &s)
+	if s != "" && !slices.Contains(allowed, T(s)) {
+		p.problem(name, s)
+		return
+	}
+	*dest = T(s)
+}
+
+func (p *filterParser) text(name string, dest *string) {
+	switch v := p.values(name); len(v) {
+	case 0:
+	case 1:
+		*dest = strings.TrimSpace(v[0])
+	default:
+		p.problem(name, strings.Join(v, ", "))
+	}
+}
+
+func (p *filterParser) flag(name string, dest **bool) {
+	var s string
+	p.text(name, &s)
+	switch s {
+	case "":
+	case "true", "false":
+		b := s == "true"
+		*dest = &b
+	default:
+		p.problem(name, s)
+	}
+}
+
+func (p *filterParser) time(name string, dest *time.Time) {
+	var s string
+	p.text(name, &s)
+	if s == "" {
+		return
+	}
+	for _, layout := range []string{time.DateOnly, time.RFC3339} {
+		if t, err := time.Parse(layout, s); err == nil {
+			*dest = t.UTC()
+			return
+		}
+	}
+	p.problem(name, s)
+}
+
+func formatFilterTime(t time.Time) string {
+	if t = t.UTC(); t.Equal(t.Truncate(24 * time.Hour)) {
+		return t.Format(time.DateOnly)
+	}
+	return t.Format(time.RFC3339)
+}
+
+func (p *filterParser) done(ignore []string) error {
+	if p.err != nil {
+		return p.err
+	}
+	for name := range p.q {
+		if !slices.Contains(p.used, name) && !slices.Contains(ignore, name) {
+			return Invalidf(name, "There is no filter %q.", Visible(name, 60))
+		}
+	}
+	return nil
+}
+
+// FilterPage is the list that a saved filter belongs to.
+type FilterPage string
+
+const (
+	FilterFindings FilterPage = "findings"
+	FilterFixes    FilterPage = "fixes"
+	FilterMachines FilterPage = "machines"
+)
+
+// SavedFilter is a filter with a name. It belongs to a user. A shared one is
+// offered to everybody.
+type SavedFilter struct {
+	ID   string     `json:"id"`
+	Name string     `json:"name"`
+	Page FilterPage `json:"page"`
+	// Query is the query of the URL, with the order and the columns of the
+	// list.
+	Query     string    `json:"query"`
+	UserID    string    `json:"-"`
+	CreatedBy Actor     `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	Shared    bool      `json:"shared"`
+	// Dashboard shows it as a counter on the start page.
+	Dashboard bool `json:"dashboard"`
+}
+
+// MaxSavedFilters is the most filters of one user, MaxFilterQuery the longest
+// query.
+const (
+	MaxSavedFilters = 100
+	MaxFilterQuery  = 4000
+)
+
+// PageParameters are the names in the query of a list that are no filter.
+func PageParameters() []string {
+	return []string{"sort", "order", "group", "columns", "cursor", "limit"}
+}
+
+// Check reports the first problem of the filter.
+func (s SavedFilter) Check() error {
+	if n := len([]rune(strings.TrimSpace(s.Name))); n == 0 || n > MaxMachineName || Visible(s.Name, 0) != s.Name {
+		return Invalidf("name", "A filter needs a name with at most %d visible characters.", MaxMachineName)
+	}
+	q, err := url.ParseQuery(s.Query)
+	if err != nil || len(s.Query) > MaxFilterQuery {
+		return Invalidf("query", "The filter cannot be read.")
+	}
+	switch s.Page {
+	case FilterFindings, FilterFixes:
+		_, err = ParseFindingFilter(q, PageParameters()...)
+	case FilterMachines:
+		_, err = ParseMachineFilter(q, PageParameters()...)
+	default:
+		err = Invalidf("page", "A filter belongs to findings, fixes or machines.")
+	}
+	return err
+}
+
+// FilterCount is a saved filter with the number of its matches.
+type FilterCount struct {
+	Filter SavedFilter  `json:"filter"`
+	Total  FindingTotal `json:"total"`
+}
+
+// SavedFilters manages them. It needs viewer. Sharing one needs operator, and
+// only its owner or an admin changes one. internal/console/core implements it.
+//
+//console:service
+type SavedFilters interface {
+	// List returns the user's own filters and the shared ones, by name. "" as
+	// page means every page.
+	List(ctx context.Context, p Principal, page FilterPage) ([]SavedFilter, error)
+	// Save makes a filter when in.ID is empty and changes it otherwise.
+	Save(ctx context.Context, p Principal, in SavedFilter) (SavedFilter, error)
+	Delete(ctx context.Context, p Principal, id string) error
+}
+
+// SavedFilterReader reads saved filters.
+type SavedFilterReader interface {
+	SavedFilter(ctx context.Context, id string) (SavedFilter, error)
+	SavedFilters(ctx context.Context, userID string, page FilterPage) ([]SavedFilter, error)
+}
+
+// SavedFilterWriter changes them.
+type SavedFilterWriter interface {
+	// SaveFilter inserts or replaces by id. A user has one filter of a name
+	// per page, another one is a conflict.
+	SaveFilter(ctx context.Context, f SavedFilter) error
+	DeleteFilter(ctx context.Context, id string) error
+}

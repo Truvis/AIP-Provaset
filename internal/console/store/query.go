@@ -20,6 +20,12 @@ type conds struct {
 	args  []any
 }
 
+// join adds the conditions of another list.
+func (c *conds) join(other conds) {
+	c.parts = append(c.parts, other.parts...)
+	c.args = append(c.args, other.args...)
+}
+
 func (c *conds) add(sql string, args ...any) {
 	c.parts = append(c.parts, sql)
 	c.args = append(c.args, args...)
@@ -51,6 +57,9 @@ func contains(s string) string {
 	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s) + "%"
 }
 
+// startsWith is the argument for LIKE ? ESCAPE '\' that finds s at the start.
+func startsWith(s string) string { return contains(s)[1:] }
+
 // paged describes a list that is read page by page. A page ends at the sort
 // key of its last row, and the next one starts behind it (keyset paging), so
 // the cost of a page does not grow with its number and rows that come or go
@@ -58,8 +67,10 @@ func contains(s string) string {
 type paged[T any] struct {
 	// columns and from are the query without its conditions.
 	columns, from string
-	where         conds
-	group         string // GROUP BY, optional. keys are then compared in HAVING
+	// fromArgs are the values that from needs.
+	fromArgs []any
+	where    conds
+	group    string // GROUP BY, optional. keys are then compared in HAVING
 	// name identifies the order. A cursor of another order is refused.
 	name string
 	// keys are the sort expressions. Together they are unique. All go in one
@@ -146,7 +157,7 @@ func (p paged[T]) page(ctx context.Context, t *tx, page core.Page) (core.List[T]
 		}
 	}
 	query := "SELECT " + p.columns + ", " + strings.Join(p.keys, ", ") + " FROM " + p.from + where.where()
-	args := where.args
+	args := append(append([]any(nil), p.fromArgs...), where.args...)
 	if p.group != "" {
 		query += " GROUP BY " + p.group
 		if len(having.parts) > 0 {
@@ -216,4 +227,34 @@ func (t *tx) change(ctx context.Context, what, query string, args ...any) error 
 		return core.NotFoundf("This %s does not exist, or no longer.", what)
 	}
 	return err
+}
+
+// rows collects the values of many rows of one table. The driver parses a
+// statement each time it runs, which costs more than the insert itself, so
+// rows go in together.
+type rows struct {
+	insert string // up to VALUES
+	then   string // behind the values
+	width  int
+	args   []any
+}
+
+// valuesAtOnce bounds the values of one statement. The driver looks through
+// all of them for each one, so a long statement costs more than two short
+// ones.
+const valuesAtOnce = 250
+
+func (r *rows) add(values ...any) { r.args = append(r.args, values...) }
+
+func (t *tx) insertRows(ctx context.Context, r *rows) error {
+	one := "(" + marks(r.width) + ")"
+	for args := r.args; len(args) > 0; {
+		n := min(len(args)/r.width, max(valuesAtOnce/r.width, 1))
+		if _, err := t.db.ExecContext(ctx, r.insert+" VALUES "+strings.TrimSuffix(strings.Repeat(one+", ", n), ", ")+r.then, args[:n*r.width]...); err != nil {
+			return err
+		}
+		args = args[n*r.width:]
+	}
+	r.args = nil
+	return nil
 }
