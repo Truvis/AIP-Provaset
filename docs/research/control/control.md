@@ -366,7 +366,7 @@ The first draft of this table let a device make *anything* safer. That was wrong
 
 ### 2.3 Policies that come with the product
 
-Files in the format of 2.8, read only. A customer copies one, and the copy remembers its origin. A new release brings a new version, shows the difference, and changes nothing by itself.
+Files in the format of 2.9, read only. A customer copies one, and the copy remembers its origin. A new release brings a new version, shows the difference, and changes nothing by itself.
 
 | Name | For | Holds |
 | --- | --- | --- |
@@ -421,7 +421,7 @@ Files in the format of 2.8, read only. A customer copies one, and the copy remem
 
 ### 2.7 What applies here, and why
 
-Page `/machines/{id}/rules`, tab "Settings" of a machine. The lines come from the resolver and not from a second piece of code. Output of the prototype for the example of 2.8, with the words of the console:
+Page `/machines/{id}/rules`, tab "Settings" of a machine. The lines come from the resolver and not from a second piece of code. Output of the prototype for the example of 2.9, with the words of the console:
 
 ```
 web-03   server   office   env:prod   role:jump-host                    Work order 7c1e..., version 41 of the rules
