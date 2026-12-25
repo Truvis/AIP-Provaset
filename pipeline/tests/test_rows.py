@@ -139,8 +139,8 @@ RAPID_RESET = [
     ("cve_record", "https://cveawg.mitre.org/api/cve/CVE-2023-44487",
      {"cveMetadata": {"cveId": "CVE-2023-44487", "state": "PUBLISHED"}, "containers": {"cna": {"affected": [{"product": "n/a"}]}}}),
     ("debian_tracker", "https://security-tracker.debian.org/tracker/data/json", {
-        name: {"releases": {"bookworm": {"status": "resolved", "fixed_version": fixed, "urgency": "unimportant", "repositories": {"bookworm": fixed}}}}
-        for name, fixed in {"nginx": "1.22.1-9+deb12u11", "haproxy": "2.6.12-1+deb12u1", "nghttp2": "1.52.0-1+deb12u1"}.items()}),
+        name: {"releases": {"bookworm": {"status": "resolved", "fixed_version": fixed, "urgency": "not yet assigned", "repositories": {"bookworm": fixed}}}}
+        for name, fixed in {"nginx": "1.22.1-9+deb12u11", "haproxy": "1.8.13-1", "nghttp2": "1.52.0-1+deb12u1"}.items()}),
     ("redhat", "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-44487.json", {"affected_release": [
         {"product_name": "Red Hat Enterprise Linux 9", "package": "nghttp2-0:1.43.0-5.el9_2.1"},
         {"product_name": "Red Hat Enterprise Linux 9", "package": "nginx-1:1.20.1-14.el9_2.1"},
@@ -197,3 +197,52 @@ def test_a_module_build_has_no_row_and_is_named(work, scope):
         ("rhel-9", None, "2:1.20.1-22.el9_6.2"), ("nginx-upstream", "1.5.13", "1.26.2")]
     streams = [s["item"] for s in result["skipped"] if "module stream" in s["reason"]]
     assert len(streams) == 2 and any("1.24" in s for s in streams) and any("1.26" in s for s in streams)
+
+
+def test_the_vex_document_gives_module_streams_and_minor_releases(work, scope):
+    """With Red Hat's VEX document a single detection has a row per stream. The API names the streams without a version."""
+    from conftest import FixtureFetcher
+    from feedsite import FEEDS
+
+    from provaforge import config
+
+    url = config.REDHAT_VEX_URL.format(year="2021", name="cve-2021-23017")
+    fetcher = FixtureFetcher(extra={url: {"body": (FEEDS / "redhat" / "cve-2021-23017.json").read_bytes()}})
+    result = run_stages(work, scope, "CVE-2021-23017", upto="rows", fetcher=fetcher)["rows"]
+    redhat = [(r["id"], r["release"], r.get("module"), r["status"], r["fixed"]) for r in result["rows"] if r["distro"] == "rhel"]
+    assert redhat == [
+        ("rhel-8.1-1.16", "8.1", "nginx:1.16", "fixed", "1:1.16.1-1.module+el8.1.0+11153+6c3a40a9.1"),
+        ("rhel-8.2-1.16", "8.2", "nginx:1.16", "fixed", "1:1.16.1-1.module+el8.2.0+11154+636e4c3b.1"),
+        ("rhel-8-nginx-1.14", "8", "nginx:1.14", "unfixed", None),
+        ("rhel-8-nginx-1.16", "8", "nginx:1.16", "fixed", "1:1.16.1-2.module+el8.4.0+11155+68135136.1"),
+        ("rhel-8-nginx-1.18", "8", "nginx:1.18", "fixed", "1:1.18.0-3.module+el8.4.0+11152+f736ed63.1"),
+        ("rhel-8-nginx-1.20", "8", "nginx:1.20", "fixed", "1:1.20.1-1.module+el8.5.0+13723+ab304644"),
+        ("rhel-9", "9", None, "not_affected", None),
+    ]
+    assert all(schemas.schema_errors(ROW_REF, row) == [] for row in result["rows"])
+    assert not any("module stream" in s["reason"] for s in result["skipped"])
+
+
+@pytest.mark.parametrize("body", [b"[]", b'{"document": {"tracking": {"id": "CVE-2020-0001"}}}', b"not json"])
+def test_an_unusable_vex_document_leaves_the_rows_of_the_api(work, scope, body):
+    from conftest import FixtureFetcher
+
+    from provaforge import config
+
+    url = config.REDHAT_VEX_URL.format(year="2024", name="cve-2024-6387")
+    result = run_stages(work, scope, "CVE-2024-6387", upto="rows", fetcher=FixtureFetcher(extra={url: {"body": body}}))["rows"]
+    assert [r["id"] for r in result["rows"]] == [r[0] for r in EXPECTED["CVE-2024-6387"]]
+    assert any("have no module streams" in s["reason"] for s in result["skipped"])
+
+
+def test_the_scanner_takes_a_detection_with_module_rows(work, scope, real_provaset):
+    from conftest import FixtureFetcher
+    from feedsite import FEEDS
+
+    from provaforge import config
+    from provaforge.assemble import assemble
+
+    url = config.REDHAT_VEX_URL.format(year="2021", name="cve-2021-23017")
+    run_stages(work, scope, "CVE-2021-23017", upto="rows", fetcher=FixtureFetcher(extra={url: {"body": (FEEDS / "redhat" / "cve-2021-23017.json").read_bytes()}}))
+    report = assemble(work, "CVE-2021-23017", scope=scope, rows_only=True, provaset_bin=real_provaset, require_provaset=True)
+    assert report["provaset"]["status"] == "passed", report["provaset"]

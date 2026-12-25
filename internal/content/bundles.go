@@ -1,0 +1,340 @@
+package content
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"runtime"
+	"slices"
+	"sync"
+	"time"
+
+	"provaset/internal/model"
+	"provaset/internal/rows"
+)
+
+// bundleRecord is what state.json keeps about one bundle of a stored set.
+type bundleRecord struct {
+	// Entry describes the copy that is stored. For BundleMissing nothing is
+	// stored and it is the entry of the index.
+	Entry  model.Bundle       `json:"entry"`
+	Status model.BundleStatus `json:"status"`
+	Reason string             `json:"reason,omitempty"`
+}
+
+func (r bundleRecord) info() model.BundleInfo {
+	l := rows.Loaded{Entry: r.Entry, Status: r.Status, Reason: r.Reason}
+	info := rows.New([]rows.Loaded{l}, nil).Bundles()[0]
+	info.Records = r.Entry.Records
+	return info
+}
+
+// held is a copy of a bundle that a content set of the state directory has.
+type held struct {
+	entry model.Bundle
+	// read returns the packed bytes. They are checked against entry again.
+	read func() ([]byte, error)
+}
+
+// bundleLoader reads the bundles of a verified index.
+type bundleLoader struct {
+	idx *model.Index
+	// read returns the packed bytes of one bundle from the source, never
+	// more than model.MaxBundleBytes.
+	read func(b model.Bundle) ([]byte, error)
+	// previous returns the copy the active set of the state directory holds
+	// for a path. Nil when there is no state directory.
+	previous func(path string) []held
+	// records is set when a stored set is read back. The set then holds the
+	// copies the records name, and a file that does not match its record is
+	// an error for the set: the state directory was damaged.
+	records []bundleRecord
+	// unpack is false when only the digests are to be checked.
+	unpack bool
+}
+
+// bundleResult is what a content set has in bundles.
+type bundleResult struct {
+	data    *rows.Data
+	records []bundleRecord
+	packed  map[string][]byte // by path, the copies in use
+}
+
+// checkPacked is rule 1: size and digest of the packed bytes, before
+// anything is unpacked.
+func checkPacked(b model.Bundle, packed []byte) error {
+	if int64(len(packed)) != b.Size {
+		return fmt.Errorf("size mismatch: the file is %d bytes, the index says %d", len(packed), b.Size)
+	}
+	sum := sha256.Sum256(packed)
+	if hex.EncodeToString(sum[:]) != b.SHA256 {
+		return errors.New("sha256 mismatch: the file does not match the digest in the index")
+	}
+	return nil
+}
+
+// openBundle turns packed bytes into a parsed file. An error is why the file
+// is a bad one (SPEC section 7.1, rules 1 and 2). A panic in the parser is
+// contained, so one hostile file cannot take the scanner down.
+func openBundle(b model.Bundle, packed []byte) (f *rows.File, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			f, err = nil, fmt.Errorf("the parser panicked: %v", r)
+		}
+	}()
+	if err := checkPacked(b, packed); err != nil {
+		return nil, err
+	}
+	raw, err := rows.Unpack(packed, b.RawSize)
+	if err != nil {
+		return nil, err
+	}
+	return rows.Parse(b, raw)
+}
+
+// one bundle while it is being loaded.
+type bundleWork struct {
+	want   model.Bundle
+	packed []byte // of want
+	err    error  // why want is not usable
+	use    model.Bundle
+	usable []byte
+	file   *rows.File
+}
+
+// load reads every bundle of the index. The only errors are a cancelled
+// context, a source that stopped answering and, for a stored set, a damaged
+// file. Everything else is a reason in the result.
+func (l *bundleLoader) load(ctx context.Context) (*bundleResult, error) {
+	list := make([]bundleWork, len(l.idx.Bundles))
+	// Parsing takes longer than reading, and the files do not depend on each
+	// other.
+	slots := make(chan struct{}, min(4, runtime.GOMAXPROCS(0)))
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for i, b := range l.idx.Bundles {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("stopped before the content was complete: %w", err)
+		}
+		w := &list[i]
+		w.want = b
+		w.packed, w.err = l.read(b)
+		if w.err != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return nil, fmt.Errorf("stopped before the content was complete: %w", cerr)
+			}
+			if errors.Is(w.err, errSourceDown) {
+				return nil, w.err
+			}
+			w.err = errors.New(fetchFailure(w.err, model.MaxBundleBytes))
+		}
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			l.open(w)
+		})
+	}
+	wg.Wait()
+
+	out := &bundleResult{packed: map[string][]byte{}}
+	loaded := make([]rows.Loaded, 0, len(list))
+	for _, w := range list {
+		r := bundleRecord{Entry: w.use, Status: model.BundleCurrent}
+		switch {
+		case w.file == nil:
+			r = bundleRecord{Entry: w.want, Status: model.BundleMissing}
+		case w.err != nil:
+			r.Status = model.BundleLastGood
+		}
+		if w.err != nil {
+			r.Reason = clip(w.err.Error(), maxReasonLength)
+		}
+		if w.file != nil {
+			out.packed[w.want.Path] = w.usable
+		}
+		out.records = append(out.records, r)
+		loaded = append(loaded, rows.Loaded{Entry: w.want, File: w.file, Status: r.Status, Reason: r.Reason})
+	}
+	if len(loaded) > 0 || len(l.idx.Platforms) > 0 {
+		out.data = rows.New(loaded, l.idx)
+	}
+	return out, nil
+}
+
+// open checks and parses one bundle and falls back to the last good copy.
+func (l *bundleLoader) open(w *bundleWork) {
+	var older []held
+	if l.previous != nil {
+		for _, h := range l.previous(w.want.Path) {
+			// Another feed under the same path is not an older copy of this
+			// one: the index took it out, and the clocks of two publishers
+			// say nothing about each other. A copy that claims to be newer
+			// than this index is wrong about its time. If it counted, it
+			// would keep every correct file away until that day.
+			if h.entry.Feed == w.want.Feed && !h.entry.FeedTime.After(l.idx.GeneratedAt) {
+				older = append(older, h)
+			}
+		}
+	}
+	if w.err == nil && w.want.FeedTime.After(l.idx.GeneratedAt) {
+		w.err = fmt.Errorf("feed_time %s is later than the index, which was made at %s",
+			w.want.FeedTime.UTC().Format(time.RFC3339), l.idx.GeneratedAt.UTC().Format(time.RFC3339))
+	}
+	if w.err == nil {
+		// Rule 6. The copy counts also when its file is damaged by now.
+		for _, h := range older {
+			if h.entry.FeedTime.After(w.want.FeedTime) {
+				w.err = fmt.Errorf("feed_time goes back: %s is older than %s of the copy in use",
+					w.want.FeedTime.UTC().Format(time.RFC3339), h.entry.FeedTime.UTC().Format(time.RFC3339))
+				break
+			}
+		}
+	}
+	if w.err == nil {
+		if w.file, w.err = openBundle(w.want, w.packed); w.err == nil {
+			w.use, w.usable, w.packed = w.want, w.packed, nil
+			return
+		}
+	}
+	w.packed = nil
+	for _, h := range older {
+		packed, err := h.read()
+		if err != nil {
+			continue
+		}
+		if f, err := openBundle(h.entry, packed); err == nil {
+			w.use, w.usable, w.file = h.entry, packed, f
+			return
+		}
+	}
+}
+
+// loadStored reads the bundles of a stored set back.
+func (l *bundleLoader) loadStored() (*bundleResult, error) {
+	out := &bundleResult{records: l.records, packed: map[string][]byte{}}
+	if len(l.records) != len(l.idx.Bundles) {
+		return nil, fmt.Errorf("%w: the record has %d bundles, the index %d", errIntegrity, len(l.records), len(l.idx.Bundles))
+	}
+	loaded := make([]rows.Loaded, len(l.records))
+	errs := make([]error, len(l.records))
+	slots := make(chan struct{}, min(4, runtime.GOMAXPROCS(0)))
+	var wg sync.WaitGroup
+	for i, r := range l.records {
+		want := l.idx.Bundles[i]
+		if r.Entry.Path != want.Path || r.Status == model.BundleCurrent && !sameBundle(r.Entry, want) {
+			errs[i] = fmt.Errorf("%w: the record of bundle %d does not belong to the index", errIntegrity, i)
+			continue
+		}
+		loaded[i] = rows.Loaded{Entry: want, Status: r.Status, Reason: r.Reason}
+		if r.Status == model.BundleMissing {
+			continue
+		}
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			packed, err := l.read(r.Entry)
+			if err == nil {
+				err = checkPacked(r.Entry, packed)
+			}
+			if err != nil {
+				errs[i] = fmt.Errorf("%w: %s: %s", errIntegrity, r.Entry.Path, clip(err.Error(), 300))
+				return
+			}
+			if !l.unpack {
+				return
+			}
+			f, err := openBundle(r.Entry, packed)
+			if err != nil {
+				// The bytes are the ones that were stored. An engine with
+				// stricter rules than the one that stored them ends here.
+				loaded[i].Status, loaded[i].Reason = model.BundleMissing, clip(err.Error(), maxReasonLength)
+				return
+			}
+			loaded[i].File = f
+		})
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	if l.unpack && (len(loaded) > 0 || len(l.idx.Platforms) > 0) {
+		out.data = rows.New(loaded, l.idx)
+	}
+	return out, nil
+}
+
+// sameBundle reports whether two entries name the same bytes and say the same
+// about them.
+func sameBundle(a, b model.Bundle) bool {
+	flat := func(x model.Bundle) (string, time.Time, bool, model.BatchApproval) {
+		var batch model.BatchApproval
+		if x.Batch != nil {
+			batch = *x.Batch
+		}
+		return fmt.Sprintf("%q %q %q %d %d %d %q %q %q %q %q %q", x.Path, x.Kind, x.SHA256, x.Size, x.RawSize, x.Records,
+			x.Distro, x.Release, x.Year, x.Feed, x.URL, x.Licence), x.FeedTime.UTC(), x.Complete != nil && *x.Complete, batch
+	}
+	at, af, ac, ab := flat(a)
+	bt, bf, bc, bb := flat(b)
+	return at == bt && af.Equal(bf) && ac == bc && ab == bb
+}
+
+func sameRecords(a, b []bundleRecord) bool {
+	return slices.EqualFunc(a, b, func(x, y bundleRecord) bool {
+		return x.Status == y.Status && x.Reason == y.Reason && sameBundle(x.Entry, y.Entry)
+	})
+}
+
+// previousCopies returns the copy that the active set holds for the path of a
+// bundle. That set carries every last good copy that is in use. The last known
+// good set is not looked at: a path that the active set does not have was taken
+// out by an index, perhaps because the data was wrong, and must not come back
+// from there.
+func (sd *stateDir) previousCopies(doc *stateDoc, cache *stateCache) func(path string) []held {
+	return func(path string) []held {
+		var out []held
+		for i, rec := range cache.records {
+			if cache.origins[i] != cacheActive {
+				continue
+			}
+			for _, r := range rec.Bundles {
+				if r.Entry.Path != path || r.Status == model.BundleMissing {
+					continue
+				}
+				root := cache.roots[i]
+				out = append(out, held{entry: r.Entry, read: func() ([]byte, error) {
+					return readRootFile(root, path, model.MaxBundleBytes)
+				}})
+			}
+		}
+		return out
+	}
+}
+
+// lookupBundle returns the bytes of a bundle that a stored set already has.
+func (c *stateCache) lookupBundle(b model.Bundle) ([]byte, cacheOrigin) {
+	for i, root := range c.roots {
+		data, err := readRootFile(root, b.Path, model.MaxBundleBytes)
+		if err == nil && checkPacked(b, data) == nil {
+			return data, c.origins[i]
+		}
+	}
+	return nil, cacheMiss
+}
+
+// fetchFailure words the reason for a file that could not be read.
+func fetchFailure(err error, limit int64) string {
+	switch {
+	case errors.Is(err, errTooBig):
+		return fmt.Sprintf("exceeds the size cap of %d bytes", limit)
+	case errors.Is(err, errRedirect):
+		return "fetch failed: redirect to another host refused"
+	case errors.Is(err, fs.ErrNotExist):
+		return "fetch failed: the file was not found at the source"
+	default:
+		return "fetch failed: " + err.Error()
+	}
+}

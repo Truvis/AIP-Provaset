@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/catalogue.schema.json",
+  "title": "provaset catalogue",
+  "description": "The list that the console and customers search (docs/CONTENT_LAYOUT.md section 6). provaforge builds it from the detections, it is never edited. The detached signature has the form of index.json.sig and covers the exact bytes of catalogue.json. The two files that people do edit, content/taxonomy.yaml and content/withdrawn.yaml, are described under $defs. Order, words that stand nowhere and entries that contradict each other are rules of provaforge and are not expressed here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "content_version", "generated_at", "index_sha256", "words", "entries", "taken_back", "feeds"],
+  "properties": {
+    "format": {"const": "provaset-catalogue/1"},
+    "content_version": {"description": "Of the signed index this catalogue belongs to. Null for a list of work in progress.", "type": ["integer", "null"], "minimum": 1},
+    "generated_at": {"description": "Copied from that index. The catalogue has no clock of its own, so building it twice gives the same bytes.", "oneOf": [{"type": "null"}, {"$ref": "facts.schema.json#/$defs/timestamp"}]},
+    "index_sha256": {"description": "Digest of that index. A catalogue is used only together with the index that has it.", "oneOf": [{"type": "null"}, {"$ref": "#/$defs/sha256"}]},
+    "words": {"$ref": "#/$defs/words"},
+    "entries": {"description": "In ascending order of id.", "type": "array", "maxItems": 200000, "items": {"$ref": "#/$defs/entry"}},
+    "taken_back": {"description": "Copied from content/withdrawn.yaml, so that a search for an id that is gone finds the reason.", "$ref": "#/$defs/taken_back"},
+    "feeds": {
+      "description": "What the row bundles cover, as numbers. Null when no bundles were read. The CVEs themselves are not listed here.",
+      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/feeds"}]
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "word": {"$ref": "detection.schema.json#/$defs/word"},
+    "id": {"$ref": "detection.schema.json#/$defs/id"},
+    "cve": {"type": "string", "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"},
+    "line": {
+      "description": "Text on one line, without control characters.",
+      "type": "string", "minLength": 1, "maxLength": 300,
+      "pattern": "^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$"
+    },
+    "distro": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,31}$"},
+    "platform": {"description": "Distribution and release, for example debian-12. any: found by the version that the program itself reports, on every platform.", "type": "string", "pattern": "^(any|[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31})$"},
+    "package_name": {"description": "A package name. * at the end stands for any ending.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,126}\\*?$"},
+    "package_names": {"type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/package_name"}},
+    "labels": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/word"}, "additionalProperties": {"$ref": "#/$defs/line"}},
+    "words": {
+      "description": "The closed lists.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["types", "tags", "families", "platforms", "groups", "products", "reasons"],
+      "properties": {
+        "types": {
+          "type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/word"},
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["label", "meaning"],
+            "properties": {"label": {"$ref": "#/$defs/line"}, "meaning": {"$ref": "#/$defs/line"}}
+          }
+        },
+        "tags": {
+          "type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/word"},
+          "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["label"], "properties": {"label": {"$ref": "#/$defs/line"}}}
+        },
+        "families": {"$ref": "#/$defs/labels"},
+        "platforms": {
+          "type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/distro"},
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["label", "family"],
+            "properties": {"label": {"$ref": "#/$defs/line"}, "family": {"$ref": "#/$defs/word"}}
+          }
+        },
+        "groups": {"$ref": "#/$defs/labels"},
+        "products": {
+          "type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/word"},
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["label", "group", "packages"],
+            "properties": {
+              "label": {"$ref": "#/$defs/line"},
+              "group": {"$ref": "#/$defs/word"},
+              "packages": {"$ref": "#/$defs/package_names"},
+              "except": {"$ref": "#/$defs/package_names"},
+              "subsystems": {"$ref": "#/$defs/labels"}
+            }
+          }
+        },
+        "reasons": {"$ref": "#/$defs/labels"}
+      }
+    },
+    "taxonomy_file": {
+      "description": "content/taxonomy.yaml: the closed lists and the format line.",
+      "type": "object",
+      "required": ["format"],
+      "properties": {"format": {"const": "provaset-taxonomy/1"}}
+    },
+    "withdrawn_file": {
+      "description": "content/withdrawn.yaml",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "entries"],
+      "properties": {
+        "format": {"const": "provaset-withdrawn/1"},
+        "entries": {"$ref": "#/$defs/taken_back"}
+      }
+    },
+    "taken_back": {
+      "description": "In ascending order of id and row.",
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "takes_back", "date", "reason", "note"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "takes_back": {"description": "detection: our own check only, rows from feeds still count. id: everything with this id. row: one row from a feed.", "enum": ["detection", "id", "row"]},
+          "row": {"description": "distribution/release/package, and /module:stream for a module.", "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,31}/[A-Za-z0-9][A-Za-z0-9._-]{0,31}/[A-Za-z0-9][A-Za-z0-9+._-]{0,127}(/[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63})?$"},
+          "date": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
+          "reason": {"$ref": "#/$defs/word"},
+          "note": {"$ref": "#/$defs/line"},
+          "replaced_by": {"$ref": "#/$defs/id"}
+        },
+        "if": {"properties": {"takes_back": {"const": "row"}}},
+        "then": {"required": ["row"]}
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "state", "cves", "names", "title", "summary", "type", "products", "subsystems", "tags", "platforms", "without_login", "severity", "tier", "lab_tested", "reviewed", "sha256"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "state": {"description": "released: in the signed index. proposed: in the source only. withdrawn: taken back.", "enum": ["released", "proposed", "withdrawn"]},
+        "cves": {"description": "Every CVE the entry answers for: its id and those among its aliases.", "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/cve"}},
+        "names": {"description": "Its other names, such as a nickname.", "type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "title": {"type": "string", "minLength": 1},
+        "summary": {"type": "string", "minLength": 1},
+        "type": {"description": "Null while nobody has sorted the entry.", "oneOf": [{"type": "null"}, {"$ref": "#/$defs/word"}]},
+        "products": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/word"}},
+        "subsystems": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "tags": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/word"}},
+        "platforms": {"description": "Where the entry has an answer. Read from its version rows.", "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/platform"}},
+        "without_login": {"description": "It has a probe, so it can say something about a machine nobody can log in to.", "type": "boolean"},
+        "severity": {"$ref": "detection.schema.json#/$defs/level"},
+        "cvss_v3": {"type": "number", "minimum": 0, "maximum": 10},
+        "tier": {"$ref": "detection.schema.json#/$defs/tier"},
+        "lab_tested": {"type": "boolean"},
+        "reviewed": {"description": "A person is named as reviewer.", "type": "boolean"},
+        "sha256": {"description": "Digest of the detection file.", "$ref": "#/$defs/sha256"}
+      }
+    },
+    "feeds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cves", "by_product", "in_no_product", "files"],
+      "properties": {
+        "cves": {"description": "Different CVEs with at least one row that can become a finding.", "type": "integer", "minimum": 0},
+        "by_product": {"description": "The same, for each product that has any.", "type": "object", "propertyNames": {"$ref": "#/$defs/word"}, "additionalProperties": {"type": "integer", "minimum": 1}},
+        "in_no_product": {"description": "CVEs whose packages all belong to no product of the list.", "type": "integer", "minimum": 0},
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["platform", "cves", "feed", "feed_time", "url", "licence", "sha256"],
+            "properties": {
+              "platform": {"$ref": "#/$defs/platform"},
+              "cves": {"type": "integer", "minimum": 0},
+              "feed": {"type": "string"},
+              "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+              "url": {"$ref": "detection.schema.json#/$defs/url"},
+              "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+              "sha256": {"$ref": "#/$defs/sha256"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

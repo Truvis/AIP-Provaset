@@ -21,11 +21,16 @@ KEY_ID  ?= dev-1
 # key cannot be committed by accident.
 DEV_CONTENT := dist/content
 
+# The lab signs its own copies, so that what "make content-release-dev" put into
+# DEV_CONTENT, for example bundles of real feeds, never changes its results.
+E2E_CONTENT := dist/e2e-content
+LAB_CONTENT := dist/lab-content
+
 # Directory of this Makefile, with a trailing slash. Used where a path must
 # not depend on the working directory.
 ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
-DETECTIONS := $(wildcard content/detections/*.json)
+DETECTIONS := $(sort $(wildcard content/detections/*.json content/detections/*/*/*.json))
 EXAMPLES   := $(wildcard examples/detections/*.json)
 
 # The pipeline (provaforge), run from the checkout without installing it. Its
@@ -45,6 +50,11 @@ PROVAFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" PR
 #   INDEX_OUT file that "content-release-index" writes the unsigned index to
 #   PENDING   directory with the signed index of a release that is not merged yet
 #   RELEASE_ARGS  extra options for "provaforge release", for example --expires-days 30
+#   FEEDS_DIR     directory of the downloaded bulk feeds (git-ignored, about 700 MB)
+#   BUNDLES       directory with row bundles and their change report
+#   BUNDLE_ARGS   extra options for "provaforge bundle", for example --only debian or --offline
+#   APPROVED_BY   name of the person who read BUNDLES/report.md
+#   BATCH_REPORT  sha256 of that report. With both set, content-release-dev takes the bundles
 WORK   ?= work
 SOURCE ?= ids
 IDS    ?=
@@ -55,6 +65,11 @@ UNREVOKE ?=
 INDEX_OUT ?= work/index.json
 PENDING ?=
 RELEASE_ARGS ?=
+FEEDS_DIR ?= work/feeds
+BUNDLES ?= dist/bundles
+BUNDLE_ARGS ?=
+APPROVED_BY ?=
+BATCH_REPORT ?=
 
 # Image labels. Extra "docker build" options, for example a proxy and its CA:
 #   make docker DOCKER_BUILD_ARGS="--network host --build-arg HTTPS_PROXY=$$HTTPS_PROXY --secret id=build_ca,src=/path/to/ca-bundle.crt"
@@ -63,14 +78,15 @@ REVISION ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 CREATED  ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 DOCKER_BUILD_ARGS ?=
 
-# Extra options for the lab harness and for the demo.
+# Extra options for the two runs of the lab harness and for the demo.
 E2E_ARGS  ?=
+COVERAGE_ARGS ?=
 CONSOLE_E2E_ARGS ?=
 DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
-	check-packaging pytest console-e2e dev-keys content-release-dev content-release \
-	content-release-index lock content-draft content-publish docker e2e demo clean
+	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
+	content-release-index content-bundle lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean
 
 all: vet test build
 
@@ -114,12 +130,32 @@ else
 	$(BIN) lint $(EXAMPLES)
 endif
 
+.PHONY: lint-taxonomy catalogue
+
+## lint-taxonomy: check ids, places and words of the detections against content/taxonomy.yaml
+lint-taxonomy:
+	$(PROVAFORGE) catalogue --check --content content
+
+## catalogue: build the searchable catalogue and the coverage list in dist/catalogue, signed with the development key
+# A list of work in progress. CATALOGUE_ARGS passes options through, for example
+# CATALOGUE_ARGS="--index dist/content" for the catalogue of a signed release or
+# CATALOGUE_ARGS="--bundles dist/bundles" to count what the feeds cover.
+CATALOGUE_ARGS ?=
+catalogue: dev-keys
+	$(PROVAFORGE) catalogue --content content --out dist/catalogue --key-file .dev-keys/$(KEY_ID).private.json $(CATALOGUE_ARGS)
+
 ## check-packaging: check the Dockerfile, compose files, workflows, examples and docs
 # The second command is the checker's own test: it breaks a copy of the files
 # one rule at a time and expects each break to be reported.
 check-packaging:
 	$(PYTHON) .github/scripts/check_packaging.py
 	$(PYTHON) .github/scripts/test_check_packaging.py
+
+## check-scripts: test the scripts in scripts/ with stand-ins for Docker (no Docker, no root, no network)
+# "make check-packaging" reads the same scripts for what they must never do,
+# and runs shellcheck on them when it is installed.
+check-scripts:
+	$(PYTHON) scripts/tests/test_scripts.py
 
 ## pytest: run the pipeline tests (no network, no API key)
 # Runs from the root, so that PYTHON=.venv/bin/python works.
@@ -145,7 +181,9 @@ dev-keys:
 # detections through that no person has reviewed yet and prints a warning that
 # names them. It works only with a key id that starts with "dev-" and never
 # lets a draft through. The release stage lints every detection with bin/provaset
-# first. Each run raises content_version by one.
+# first. Each run raises content_version by one. Bundles that dist/content
+# holds stay in it. To put the ones of "make content-bundle" in, read
+# dist/bundles/report.md and set APPROVED_BY="Your Name" BATCH_REPORT=<sha256>.
 content-release-dev: build dev-keys
 	@set -e; \
 	mkdir -p $(DEV_CONTENT)/detections; \
@@ -155,7 +193,9 @@ content-release-dev: build dev-keys
 		fi; \
 	done; \
 	cp content/detections/*.json $(DEV_CONTENT)/detections/; \
+	cp content/platforms.json $(DEV_CONTENT)/platforms.json; \
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
+		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)" --batch-approved-by "$(APPROVED_BY)" --batch-report "$(BATCH_REPORT)",) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
 	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
@@ -176,6 +216,15 @@ content-release: build
 		echo "content-release: PROVAFORGE_SIGNING_KEY is not set"; exit 2; fi
 	$(PROVAFORGE) release --content content --require-provaset \
 		$(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS)
+
+## content-bundle: make row bundles for all supported releases and their change report in BUNDLES (needs the network)
+# Reads the bulk feeds: about 700 MB at the first run, afterwards what changed.
+# Compares with the release in DEV_CONTENT when there is one. Signs nothing and
+# changes no content. Exit status 1 of provaforge means: the output is complete,
+# and the report has something to look at first, for example a feed that failed.
+content-bundle:
+	@mkdir -p $(DEV_CONTENT); if [ ! -f $(DEV_CONTENT)/platforms.json ]; then cp content/platforms.json $(DEV_CONTENT)/platforms.json; fi
+	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(BUNDLE_ARGS)
 
 ## content-draft: run the pipeline up to assembled detections in WORK, without publishing
 # Calls the model unless PROVAFORGE_BACKEND=replay. Exit status 1 means that some
@@ -198,12 +247,23 @@ docker:
 		--build-arg CREATED=$(CREATED) \
 		$(DOCKER_BUILD_ARGS) -t $(IMAGE) .
 
-## e2e: run the lab end-to-end harness (needs Docker and the image from "make docker")
-# Signs dist/content again first, so the lab always tests the detections as
-# they are now. E2E_ARGS passes options through, for example
+## e2e: run the lab end-to-end harness, both parts (needs Docker and the image from "make docker")
+e2e: e2e-detections e2e-coverage
+
+## e2e-detections: the sample detections on their fixtures (lab/expected.yaml)
+# Signs a copy of content/ again first, so the lab always tests the detections
+# as they are now. E2E_ARGS passes options through, for example
 # E2E_ARGS="--fixtures ssh-vuln --modes docker".
-e2e: content-release-dev
-	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(DEV_CONTENT) $(E2E_ARGS)
+e2e-detections: build dev-keys
+	$(MAKE) --no-print-directory content-release-dev DEV_CONTENT=$(E2E_CONTENT) BATCH_REPORT=
+	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(E2E_CONTENT) $(E2E_ARGS)
+
+## e2e-coverage: version rows and settings facts on their fixtures (lab/coverage.yaml)
+# The content is lab/content. COVERAGE_ARGS passes options through.
+e2e-coverage: build dev-keys
+	$(PYTHON) lab/make_content.py --key-file .dev-keys/$(KEY_ID).private.json --out $(LAB_CONTENT)
+	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(LAB_CONTENT) --modes docker,rootfs,ssh \
+		--fixtures-file lab/fixtures/coverage.yaml --expected lab/coverage.yaml --out lab/.out/coverage $(COVERAGE_ARGS)
 
 ## console-e2e: the web console with real machines, without a browser (needs Docker and the image ssh-vuln of the lab)
 # CONSOLE_E2E_ARGS="-race" builds the binary with the race detector.

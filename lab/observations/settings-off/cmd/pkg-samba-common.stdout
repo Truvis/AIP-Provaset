@@ -1,0 +1,23 @@
+Package: samba-common
+Status: install ok installed
+Priority: optional
+Section: net
+Installed-Size: 218
+Maintainer: Debian Samba Maintainers <pkg-samba-maint@lists.alioth.debian.org>
+Architecture: all
+Multi-Arch: foreign
+Source: samba
+Version: 2:4.17.12+dfsg-0+deb12u1
+Depends: ucf, debconf (>= 0.5) | debconf-2.0
+Recommends: samba-common-bin
+Conffiles:
+ /etc/dhcp/dhclient-enter-hooks.d/samba 1efd89702e41ccd9219bc1765a8a12c6
+ /etc/pam.d/samba a69b859744494a52ecf10bb604544093
+ /etc/samba/gdbcommands 898c523d1c11feeac45538a65d00c838
+Description: common files used by both the Samba server and client
+ Samba is an implementation of the SMB/CIFS protocol for Unix systems,
+ providing support for cross-platform file and printer sharing with
+ Microsoft Windows, OS X, and other Unix systems.
+ .
+ This package contains common files used by all parts of Samba.
+Homepage: https://www.samba.org

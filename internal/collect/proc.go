@@ -29,6 +29,7 @@ var psArgvs = [][]string{
 // procSnapshot is the process list of a target at one moment.
 type procSnapshot struct {
 	names map[string]bool
+	pids  map[string][]string // process ids by name
 	// complete is false when the list is known to leave processes out:
 	// process 1 is not visible, which happens when /proc is mounted with
 	// hidepid for an account that is not root. A name that is in the list
@@ -48,16 +49,7 @@ func (c *collector) collectProc(ctx context.Context, r model.FactRequest) error 
 		c.unknown(unknownPath, reasonOfflineRuntime)
 		return nil
 	}
-	if !c.procsDone {
-		c.procsDone = true
-		snap, err := c.processes(ctx)
-		if err != nil {
-			c.procsErr = why(err)
-		} else {
-			c.procs = snap
-		}
-	}
-	if c.procs == nil {
+	if c.processSnapshot(ctx) == nil {
 		c.unknown(unknownPath, "process list: "+c.procsErr)
 		return nil
 	}
@@ -164,7 +156,7 @@ var psLineRE = regexp.MustCompile(`^\s*([0-9]+)\s+(\S.*)$`)
 // tool printed something this parser does not understand, and its list
 // cannot be trusted to be complete.
 func parsePS(out []byte) (*procSnapshot, error) {
-	snap := &procSnapshot{names: map[string]bool{}}
+	snap := &procSnapshot{names: map[string]bool{}, pids: map[string][]string{}}
 	lines := 0
 	for _, line := range strings.Split(string(out), "\n") {
 		if strings.TrimSpace(line) == "" {
@@ -180,6 +172,7 @@ func parsePS(out []byte) (*procSnapshot, error) {
 			name = name[:commLen]
 		}
 		snap.names[name] = true
+		snap.pids[name] = append(snap.pids[name], m[1])
 		if m[1] == "1" {
 			snap.complete = true
 		}
@@ -196,7 +189,7 @@ func (c *collector) processesFromProc(ctx context.Context) (*procSnapshot, error
 	if err != nil {
 		return nil, err
 	}
-	snap := &procSnapshot{names: map[string]bool{}}
+	snap := &procSnapshot{names: map[string]bool{}, pids: map[string][]string{}}
 	count := 0
 	for _, e := range entries {
 		if !e.IsDir || !isDigits(e.Name) {
@@ -222,6 +215,7 @@ func (c *collector) processesFromProc(ctx context.Context) (*procSnapshot, error
 		}
 		if name != "" {
 			snap.names[name] = true
+			snap.pids[name] = append(snap.pids[name], e.Name)
 		}
 		if e.Name == "1" {
 			snap.complete = true

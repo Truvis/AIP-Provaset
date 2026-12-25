@@ -3036,6 +3036,27 @@ components:
           type: string
         display_name:
           type: string
+    AffectedPackage:
+      type: object
+      required:
+        - source
+        - package
+        - installed_version
+      properties:
+        source:
+          type: string
+        ecosystem:
+          type: string
+        module:
+          type: string
+        package:
+          type: string
+        installed_version:
+          type: string
+        fixed_version:
+          type: string
+        subscription:
+          type: string
     ApplicabilityRows:
       type: object
       required:
@@ -3045,6 +3066,55 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Row'
+    BundleInfo:
+      type: object
+      required:
+        - path
+        - kind
+        - status
+        - feed
+        - feed_time
+        - url
+        - licence
+        - records
+      properties:
+        path:
+          type: string
+        kind:
+          type: string
+        status:
+          type: string
+        reason:
+          type: string
+        distro:
+          type: string
+        release:
+          type: string
+        complete:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        year:
+          type: string
+        feed:
+          type: string
+        feed_time:
+          type: string
+          format: date-time
+        url:
+          type: string
+        licence:
+          type: string
+        approved_by:
+          type: string
+        records:
+          type: integer
+        rows:
+          type: integer
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkippedLine'
     Cadence:
       type: object
       required:
@@ -3194,6 +3264,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SkippedDetection'
+        bundles:
+          type: array
+          items:
+            $ref: '#/components/schemas/BundleInfo'
     ContentStatus:
       type: object
       required:
@@ -3465,6 +3539,10 @@ components:
           $ref: '#/components/schemas/Severity'
         kev:
           type: boolean
+        taxonomy:
+          anyOf:
+            - $ref: '#/components/schemas/Taxonomy'
+            - type: "null"
         references:
           type: array
           items:
@@ -3897,6 +3975,18 @@ components:
           type: array
           items:
             type: string
+    Exploited:
+      type: object
+      required:
+        - added
+        - ransomware
+      properties:
+        added:
+          type: string
+        due:
+          type: string
+        ransomware:
+          type: boolean
     ExtendBody:
       type: object
       required:
@@ -3927,6 +4017,10 @@ components:
           type: string
         key:
           type: string
+        keys:
+          type: array
+          items:
+            type: string
     FactValue:
       type: object
       required:
@@ -3991,6 +4085,62 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/ProductFact'
+        kernel:
+          anyOf:
+            - $ref: '#/components/schemas/KernelFact'
+            - type: "null"
+        kmod:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/KmodFact'
+        ini:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
+        directives:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
+        httpd:
+          anyOf:
+            - $ref: '#/components/schemas/HTTPDFact'
+            - type: "null"
+        xmlconf:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
+        php:
+          anyOf:
+            - $ref: '#/components/schemas/PHPFact'
+            - type: "null"
+        jsonconf:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
+        yamlconf:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                $ref: '#/components/schemas/Setting'
         unknown:
           type: array
           items:
@@ -4529,6 +4679,23 @@ components:
             $ref: '#/components/schemas/FixGroup'
         next:
           type: string
+    HTTPDFact:
+      type: object
+      properties:
+        config:
+          type: string
+        version:
+          type: string
+        modules:
+          type: array
+          items:
+            type: string
+        directives:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/Setting'
     IDsBody:
       type: object
       required:
@@ -4538,6 +4705,48 @@ components:
           type: array
           items:
             type: string
+    KernelFact:
+      type: object
+      properties:
+        release:
+          type: string
+        package:
+          type: string
+        package_version:
+          type: string
+        newer_installed:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        args:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    KmodFact:
+      type: object
+      properties:
+        loaded:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        builtin:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        available:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        blocked:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        blacklisted:
+          anyOf:
+            - type: boolean
+            - type: "null"
     Listener:
       type: object
       required:
@@ -4851,6 +5060,12 @@ components:
             type: string
         context:
           type: string
+        block:
+          type: integer
+        blocks:
+          type: array
+          items:
+            type: integer
     NginxFact:
       type: object
       properties:
@@ -4877,6 +5092,35 @@ components:
           type: string
         pretty_name:
           type: string
+    PHPFact:
+      type: object
+      required:
+        - sapis
+      properties:
+        sapis:
+          type: array
+          items:
+            $ref: '#/components/schemas/PHPSAPI'
+    PHPSAPI:
+      type: object
+      required:
+        - name
+        - settings
+      properties:
+        name:
+          type: string
+        pool:
+          type: string
+        version:
+          type: string
+        config:
+          type: string
+        settings:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/Setting'
     PackageHit:
       type: object
       required:
@@ -4901,6 +5145,8 @@ components:
         manager:
           type: string
         arch:
+          type: string
+        module:
           type: string
     Probe:
       type: object
@@ -5397,6 +5643,8 @@ components:
           type: array
           items:
             type: string
+        module:
+          type: string
         introduced:
           type: string
         fixed:
@@ -5704,6 +5952,8 @@ components:
       properties:
         id:
           type: string
+        kind:
+          type: string
         title:
           type: string
         verdict:
@@ -5740,6 +5990,12 @@ components:
           type: boolean
         reviewed:
           type: boolean
+        review:
+          type: string
+        exploited:
+          anyOf:
+            - $ref: '#/components/schemas/Exploited'
+            - type: "null"
         matched_row:
           anyOf:
             - $ref: '#/components/schemas/Row'
@@ -5750,6 +6006,10 @@ components:
           type: string
         fixed_version:
           type: string
+        affected:
+          type: array
+          items:
+            $ref: '#/components/schemas/AffectedPackage'
         evidence:
           type: array
           items:
@@ -5910,6 +6170,27 @@ components:
           anyOf:
             - type: string
             - type: "null"
+    Setting:
+      type: object
+      required:
+        - value
+      properties:
+        value:
+          type: string
+        args:
+          type: array
+          items:
+            type: string
+        context:
+          type: string
+        block:
+          type: integer
+        blocks:
+          type: array
+          items:
+            type: integer
+        redacted:
+          type: boolean
     Severity:
       type: object
       required:
@@ -5939,6 +6220,18 @@ components:
         id:
           type: string
         path:
+          type: string
+        reason:
+          type: string
+    SkippedLine:
+      type: object
+      required:
+        - line
+        - reason
+      properties:
+        line:
+          type: integer
+        name:
           type: string
         reason:
           type: string
@@ -6131,6 +6424,26 @@ components:
           $ref: '#/components/schemas/TargetPolicy'
         changed:
           type: integer
+    Taxonomy:
+      type: object
+      required:
+        - type
+        - products
+      properties:
+        type:
+          type: string
+        products:
+          type: array
+          items:
+            type: string
+        subsystems:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
     Test:
       type: object
       required:

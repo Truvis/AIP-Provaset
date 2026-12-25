@@ -1263,7 +1263,7 @@ Review workspace:
 - **The record and the file belong together.** The file is replaced inside the transaction that stores the record, as the last step. When the commit fails after that, the old bytes are put back.
 - **Only plain names of the listing** are opened, through `os.Root`. A link is followed inside the directory, and the file behind it is replaced, not the link. Links that lead out are not listed.
 - **A token cannot decide.** A review is made by a person who is signed in.
-- **An approval needs a yes to all twelve questions.** They are the lines of `docs/AUTHORING.md` section 8 without the last one. A test compares them.
+- **An approval needs a yes to all thirteen questions.** They are the lines of `docs/AUTHORING.md` section 8 without the last one. A test compares them.
 
 ### 10.3 Reports, messages and discovery
 

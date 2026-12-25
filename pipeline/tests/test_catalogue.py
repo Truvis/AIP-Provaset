@@ -9,9 +9,11 @@ from conftest import REPO_ROOT
 
 from provaforge import catalogue as cat_module
 from provaforge.catalogue import (
+    NOT_OFFERED,
     CatalogueDriftError,
     check_prompt_covers,
     clean_request,
+    draft_request_errors,
     expression_problems,
     load_catalogue,
     normalize_expr,
@@ -47,8 +49,9 @@ def test_output_schema_lists_exactly_the_catalogue_facts():
     catalogue = load_catalogue()
     schema = output_schema(catalogue)
     request = schema["$defs"]["FactRequestDraft"]
-    # Everything but the product fact, which has nothing but a version.
-    assert request["properties"]["fact"]["enum"] == [name for name in catalogue.fact_names if name != "product"]
+    # Everything but the product fact, which has nothing but a version, and the facts the prompt does not describe yet.
+    offered = [name for name in catalogue.fact_names if name != "product" and name not in NOT_OFFERED]
+    assert request["properties"]["fact"]["enum"] == offered and "kv" in offered and "ini" not in offered
     assert request["additionalProperties"] is False
     assert "title" not in json.dumps(schema)
 
@@ -67,6 +70,13 @@ def test_output_schema_lists_exactly_the_catalogue_facts():
     with pytest.raises(Exception):
         model.model_validate({"requires": [{"fact": "exec", "name": None, "path": None, "format": None, "key": None}],
                               "exposure": None, "mitigations": [], "scenarios": [], "notes": ""})
+
+
+def test_a_draft_cannot_use_a_fact_it_was_not_told_about():
+    for fact in NOT_OFFERED:
+        assert "not offered" in draft_request_errors({"fact": fact})[0]
+        problems, _ = expression_problems(f'{fact}["/etc/x"].exists(s, true)', set())
+        assert any(f"unknown identifier {fact}" in p for p in problems)
 
 
 @pytest.mark.parametrize(

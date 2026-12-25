@@ -52,10 +52,11 @@ def modes_of(fx: dict) -> list[str]:
     return [m for m in e2e.MODES if (m != "ssh" or fx["ssh"]) and (m != "http" or fx["http"])]
 
 
-def canned_report(mode: str, verdicts: dict[str, str], missing: dict[str, list[str]]) -> tuple[dict, int]:
+def canned_report(mode: str, verdicts: dict[str, str], missing: dict[str, list[str]], other: dict[str, str]) -> tuple[dict, int]:
     """A minimal scan report with the given verdicts, and the exit code that goes with it.
 
-    "none" stands for a detection that was probed without a finding.
+    "none" stands for a detection that was probed without a finding. other
+    names the findings that no detection made.
     """
     counts = {v: 0 for v in e2e.VERDICTS}
     findings = []
@@ -71,6 +72,9 @@ def canned_report(mode: str, verdicts: dict[str, str], missing: dict[str, list[s
                     "missing_facts": missing.get(det, []) if verdict == "affected_exposure_unknown" else [],
                 }
             )
+    for ident, verdict in other.items():
+        counts[verdict] += 1
+        findings.append({"id": ident, "kind": "platform", "title": "canned", "verdict": verdict, "confidence": "local", "missing_facts": []})
     report = {
         "schema_version": "1.0",
         "scanner_version": "selftest",
@@ -102,13 +106,14 @@ def concrete(node):
     return node
 
 
-def write_canned(directory: Path, fixtures: list[dict], expected: dict, overrides: dict, facts_overrides: dict, no_missing=(), silent=()):
+def write_canned(directory: Path, fixtures: list[dict], expected: dict, overrides: dict, facts_overrides: dict, no_missing=(), silent=(), no_other=()):
     """Write canned scan and facts documents for every fixture and mode.
 
     overrides maps (fixture, mode) to {detection: verdict}.
     facts_overrides maps (fixture, mode) to a function that edits the facts document.
     no_missing lists (fixture, mode) pairs whose report leaves missing_facts empty.
     silent lists fixtures whose web server the stand-in does not ask.
+    no_other lists (fixture, mode) pairs whose report lacks the findings that no detection makes.
     """
     if directory.exists():
         shutil.rmtree(directory)
@@ -124,7 +129,8 @@ def write_canned(directory: Path, fixtures: list[dict], expected: dict, override
                 verdicts = {det: e2e.expected_for_mode(v, mode)[0] for det, v in entry["verdicts"].items()}
             verdicts.update(overrides.get((fx["name"], mode), {}))
             missing = {det: v.get("missing_facts", ["proc.sshd"]) for det, v in entry["verdicts"].items()}
-            report, code = canned_report(mode, verdicts, {} if (fx["name"], mode) in no_missing else missing)
+            other = {} if mode == "http" or (fx["name"], mode) in no_other else entry["other"]
+            report, code = canned_report(mode, verdicts, {} if (fx["name"], mode) in no_missing else missing, other)
             base = directory / f"{fx['name']}.{mode}.scan.json"
             base.write_text(json.dumps(report), encoding="utf-8")
             Path(str(base) + ".exit").write_text(str(code), encoding="utf-8")
@@ -298,6 +304,8 @@ def main() -> int:
         no_missing = [("ssh-vuln", "rootfs")]
         # a report about a web server that was never asked
         silent = ["nginx-vuln-on"]
+        # a release without support that is not called one
+        no_other = [("nginx-backport", "rootfs")]
         want_bad = {
             ("ssh-fixed", "rootfs", "verdict", "CVE-2024-6387"),
             ("ssh-vuln", "ssh", "verdict", "CVE-2024-6387"),
@@ -309,8 +317,9 @@ def main() -> int:
             ("nginx-backport", "http", "counts", ""),
             ("ssh-vuln", "rootfs", "verdict", "CVE-2025-26465"),
             ("nginx-vuln-on", "http", "requests", ""),
+            ("nginx-backport", "rootfs", "other", "PLATFORM-EOL"),
         }
-        write_canned(canned, fixtures, expected, overrides, facts_overrides, no_missing, silent)
+        write_canned(canned, fixtures, expected, overrides, facts_overrides, no_missing, silent, no_other)
         build_fake_image(work, canned)
         code, results, text = run_harness(work, canned, names, ["--no-build"])
         print(text)

@@ -14,6 +14,10 @@ from typing import Any
 _VERSION_RE = re.compile(r"^[A-Za-z0-9.+:~^_-]{1,128}$")
 _PACKAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$")
 
+# In front of a package name: the statement is about the binary package with
+# this name, because the feed does not say which source it was built from.
+BINARY = "binary:"
+
 
 def valid_version(value: Any) -> bool:
     """True when value fits the detection schema's version pattern."""
@@ -22,6 +26,11 @@ def valid_version(value: Any) -> bool:
 
 def valid_package(value: Any) -> bool:
     return isinstance(value, str) and bool(_PACKAGE_RE.match(value))
+
+
+def split_kind(package: str) -> tuple[str, bool]:
+    """(name, is it a binary package?) of a package in a statement."""
+    return package.removeprefix(BINARY), package.startswith(BINARY)
 
 
 def skip(source: str, item: str, reason: str) -> dict[str, str]:

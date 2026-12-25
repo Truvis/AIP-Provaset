@@ -14,7 +14,11 @@ is not committed in <content>/keys.
 The index was built by a process that ran a lot of foreign code, so it is not
 taken at its word. Before it is signed it is compared with the content
 directory: every entry is the reviewed file, no file is missing without being
-revoked, the version goes up and no revocation disappears unless it is named.
+revoked, the version goes up, nothing is revoked and no revocation disappears
+unless it is named, no name stands twice in one object, and the index does not
+stay valid for longer than a release needs.
+An index with row bundles is not signed here with a release key at all: whether
+a batch review is enough is not decided (docs/COVERAGE.md section 1).
 
 "provaforge release" without --index-out builds and signs in one step. That is
 for development and for a release from a trusted machine.
@@ -31,6 +35,7 @@ import os
 import re
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -43,12 +48,36 @@ ENV_SIGNING_KEY = "PROVAFORGE_SIGNING_KEY"
 INDEX_FILE = "index.json"
 SIGNATURE_FILE = "index.json.sig"
 MAX_INDEX_BYTES = 5 * 1024 * 1024
+DEV_KEY_PREFIX = "dev-"
+# A scanner that gets no new index goes on with this one until it expires. An
+# index that is valid for years would keep it from noticing.
+MAX_VALID_DAYS = 90
+# How far the clock of the machine that built the index may be ahead.
+CLOCK_SKEW = timedelta(hours=1)
 DETECTION_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$")
+BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz)$")
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 class SigningError(Exception):
     """A key or an index cannot be used. The message never holds key material."""
+
+
+def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a name stands twice in one object")
+    return out
+
+
+def _parse(raw: bytes) -> Any:
+    """JSON without repeated names. Programs differ in which of two values they take, and a person sees both."""
+    return json.loads(raw, object_pairs_hook=_unique)
+
+
+def _time(text: str) -> datetime:
+    """A time without a zone cannot be compared with now. That raises an error, and the index is not signed."""
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
 class SigningKey:
@@ -179,6 +208,67 @@ def _committed_keys(content: Path) -> list[dict[str, Any]]:
     return keys
 
 
+def _bundle_problems(index: dict[str, Any], content: Path, key_id: str) -> list[str]:
+    """What is wrong with the parts of schema version 1.1: bundles, revoked rows and the platform table."""
+    problems: list[str] = []
+    bundles = index.get("bundles", [])
+    if bundles and not key_id.startswith(DEV_KEY_PREFIX):
+        problems.append(f"the index has {len(bundles)} row bundles, and those are signed with a key whose id starts with {DEV_KEY_PREFIX!r} only")
+    for entry in bundles:
+        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz"}
+        if entry["path"] != names.get(entry["kind"]) or not BUNDLE_PATH_RE.match(entry["path"]):
+            problems.append(f"bundle {entry['path']!r} has an unusable path")
+            continue
+        path = content / entry["path"]
+        raw = path.read_bytes() if path.is_file() else b""
+        if len(raw) != entry["size"] or hashlib.sha256(raw).hexdigest() != entry["sha256"]:
+            problems.append(f"bundle {entry['path']} is not the file in {content}")
+        if _time(entry["feed_time"]) > _time(index["generated_at"]):
+            problems.append(f"bundle {entry['path']} has data from {entry['feed_time']}, after the index was made")
+        if not str((entry.get("batch") or {}).get("approved_by", "")).strip() or not (entry.get("batch") or {}).get("report_sha256"):
+            problems.append(f"bundle {entry['path']} names nobody who approved the batch")
+    table = content / "platforms.json"
+    committed = json.loads(table.read_bytes())["platforms"] if table.is_file() else []
+    if index.get("platforms", []) != committed:
+        problems.append(f"the platform table is not the one in {table}")
+    return problems
+
+
+def _verified_index(directory: Path, content: Path) -> dict[str, Any] | None:
+    """The index of a directory when its signature verifies against a committed key, else None."""
+    try:
+        raw = (directory / INDEX_FILE).read_bytes()
+        document = json.loads((directory / SIGNATURE_FILE).read_bytes())
+        if any(verify_signature(raw, document, key) for key in _committed_keys(content)):
+            return _parse(raw)
+    except (OSError, ValueError, AttributeError, RecursionError):
+        pass
+    return None
+
+
+def _row_name(row: dict[str, str]) -> str:
+    return "/".join(row[key] for key in ("id", "distro", "release", "package", "module") if key in row)
+
+
+def _revocation_problems(index: dict[str, Any], known: list[dict[str, Any]], revoke: list[str], revoke_rows: list[str]) -> list[str]:
+    """Revocations nobody asked for. They would switch detections off with a valid signature."""
+    old = {name for earlier in known for name in earlier.get("revoked", [])}
+    old_rows = {_row_name(row) for earlier in known for row in earlier.get("revoked_rows", [])}
+    problems = [f"{name} is newly revoked, and --revoke does not name it" for name in index["revoked"] if name not in old and name not in revoke]
+    rows = [_row_name(row) for row in index.get("revoked_rows", [])]
+    return problems + [f"the row {row} is newly revoked, and --revoke-row does not name it" for row in rows if row not in old_rows and row not in revoke_rows]
+
+
+def _time_problems(index: dict[str, Any], now: datetime) -> list[str]:
+    made, ends = _time(index["generated_at"]), _time(index["expires_at"])
+    problems = []
+    if made > now + CLOCK_SKEW:
+        problems.append(f"generated_at {index['generated_at']} is in the future")
+    if ends > now + timedelta(days=MAX_VALID_DAYS):
+        problems.append(f"expires_at {index['expires_at']} is more than {MAX_VALID_DAYS} days away")
+    return problems
+
+
 def _problems(index: dict[str, Any], content: Path, unrevoke: list[str], accept_unverified_previous: bool) -> list[str]:
     """Why this index does not describe the content directory it is supposed to be made from."""
     problems: list[str] = []
@@ -220,26 +310,42 @@ def _problems(index: dict[str, Any], content: Path, unrevoke: list[str], accept_
             problems.append(f"content_version {index['content_version']} is not above {previous['content_version']}, the current one")
         lost = [name for name in previous["revoked"] if name not in revoked and name not in unrevoke]
         problems += [f"{name} is revoked today and not in the new index, and --unrevoke does not name it" for name in lost]
+        lost_rows = [row for row in previous.get("revoked_rows", []) if row not in index.get("revoked_rows", []) and row["id"] not in unrevoke]
+        problems += [f"the row {'/'.join(row.values())} is revoked today and not in the new index, and --unrevoke does not name {row['id']}" for row in lost_rows]
     return problems
 
 
 def sign_index(
-    index_path: Path, content: Path, key: SigningKey, *, unrevoke: list[str] | None = None, accept_unverified_previous: bool = False
+    index_path: Path, content: Path, key: SigningKey, *, revoke: list[str] | None = None, unrevoke: list[str] | None = None,
+    revoke_rows: list[str] | None = None, accept_unverified_previous: bool = False, pending: Path | None = None, now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Check a finished index against the content directory, sign it and put it and its signature there."""
+    """Check a finished index against the content directory, sign it and put it and its signature there.
+
+    revoke, unrevoke and revoke_rows name what may change in the lists of
+    revocations. pending is a directory with an index that was signed earlier
+    and is not merged yet: what it revokes was asked for then.
+    """
     content = Path(content)
     index_bytes = Path(index_path).read_bytes()
     if not index_bytes or len(index_bytes) > MAX_INDEX_BYTES:
         raise SigningError(f"{index_path}: an index has 1 to {MAX_INDEX_BYTES} bytes, this file has {len(index_bytes)}")
     try:
-        index = json.loads(index_bytes)
-        problems = _problems(index, content, unrevoke or [], accept_unverified_previous)
+        index = _parse(index_bytes)
+        problems = _problems(index, content, unrevoke or [], accept_unverified_previous) + _bundle_problems(index, content, key.key_id)
+        problems += _time_problems(index, now or datetime.now(timezone.utc))
+        current = content / INDEX_FILE
+        known = [json.loads(current.read_bytes())] if current.is_file() else []  # _problems has looked at its signature
+        if pending is not None and (waiting := _verified_index(Path(pending), content)) is not None:
+            known.append(waiting)
+        problems += _revocation_problems(index, known, revoke or [], revoke_rows or [])
         summary = {
             "content_version": int(index["content_version"]), "entries": len(index["entries"]), "revoked": list(index["revoked"]),
             "key_id": key.key_id,
         }
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
-        raise SigningError(f"{index_path} is not a content index for {content}: {type(exc).__name__}") from None
+        # Only this message is known to quote nothing of the file.
+        twice = f": {exc}" if "stands twice" in str(exc) else ""
+        raise SigningError(f"{index_path} is not a content index for {content}: {type(exc).__name__}{twice}") from None
     if problems:
         raise SigningError(f"{index_path} was not signed:\n  " + "\n  ".join(problems))
     committed = content / "keys" / f"{key.key_id}.json"
@@ -265,6 +371,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--index", type=Path, required=True, help="the unsigned index")
     parser.add_argument("--content", type=Path, default=Path("content"), help="content directory that gets index.json and index.json.sig")
+    parser.add_argument("--revoke", default="", metavar="IDS", help="ids separated by spaces that this index may newly revoke")
+    parser.add_argument("--revoke-row", default="", metavar="ROWS", help="rows of bundles, separated by spaces, that it may newly take back: CVE/distro/release/package")
+    parser.add_argument("--pending", type=Path, default=None, metavar="DIR", help="directory with a signed index that is not merged yet: what it revokes needs no name")
     parser.add_argument("--unrevoke", default="", metavar="IDS", help="ids separated by spaces that may leave the revoked list")
     parser.add_argument("--accept-unverified-previous", action="store_true", help="go on when the signature of the current index does not verify, after its key was removed")
     parser.add_argument("--key-file", type=Path, default=None, help=f"signing key JSON (default: {ENV_SIGNING_KEY})")
@@ -272,7 +381,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = sign_index(
             args.index, args.content, load_signing_key(args.key_file),
-            unrevoke=args.unrevoke.split(), accept_unverified_previous=args.accept_unverified_previous,
+            revoke=args.revoke.split(), unrevoke=args.unrevoke.split(), revoke_rows=args.revoke_row.split(),
+            accept_unverified_previous=args.accept_unverified_previous, pending=args.pending,
         )
     except (SigningError, OSError) as exc:
         print(f"provaforge.signing: error: {exc}", file=sys.stderr)

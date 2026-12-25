@@ -1,6 +1,6 @@
 # Provaset
 
-A vulnerability scanner for Linux hosts that checks more than the installed version. Each detection says which package versions are affected and, where the vendor states it, which configuration makes the flaw reachable. The scanner reports both, with the evidence it read.
+A vulnerability scanner for Linux hosts that checks more than the installed version. The feeds of the distributions say which installed packages lack which security update, for tens of thousands of CVEs. Where a vendor states a condition, a detection looks further: it says which package versions are affected and, where the vendor states it, which configuration makes the flaw reachable. The scanner reports both, with the evidence it read.
 
 Provaset is the product, `provaset` its scanner and console, `provaforge` the pipeline that drafts detections. This is a prototype: read `docs/LIMITS.md` before relying on any result.
 
@@ -9,6 +9,7 @@ Provaset is the product, `provaset` its scanner and console, `provaforge` the pi
 - **`provaset`**, a scanner written in Go. It runs as a Docker container or as a plain static binary. It pulls signed detection content, collects typed facts from targets with read-only collectors, evaluates the detections locally and writes a report.
 - **`provaforge`**, a content pipeline written in Python. It finds CVEs, gathers evidence, builds version rows from structured feeds, uses Claude to draft configuration conditions, validates the result and proposes it as a pull request. A separate release step builds and signs the content index.
 - **`content/`**, the detections: one JSON file each, a signed index and the public keys. For now it lives in this repository, and scanners read it from a GitHub raw URL or from a directory.
+- **Version rows**, made by `provaforge bundle` from the feeds of Debian, Ubuntu, Red Hat and Alpine, with titles, severities and the CISA catalogue of known exploited flaws. They cover about 60,000 CVEs with a fix. So far they are signed with development keys only: whether the review of a whole batch is enough for a release is an open decision.
 - **`lab/`**, Docker targets in vulnerable, fixed, backported and feature-off states, a harness that compares every verdict with one written down beforehand, and a demo of both loops: content signing and the pipeline.
 
 What a finding can say:
@@ -18,7 +19,7 @@ What a finding can say:
 | `exposed` | Affected version, and the vulnerable configuration is present (or the advisory states no condition) |
 | `affected_not_exposed` | Affected version, and the evidence shows the precondition is false or a mitigation is applied |
 | `affected_exposure_unknown` | Affected version, and a fact needed to decide could not be read. The finding names it |
-| `version_unknown` | The software is installed and the content cannot place its version: there is no row for this distribution and release, or an offline scan found a program whose version it cannot ask for |
+| `version_unknown` | The software is installed and the content cannot place its version: there is no row for this distribution and release, an offline scan found a program whose version it cannot ask for, or the distribution itself has not decided yet |
 | `potential` | A remote banner matches an affected version. Unconfirmed |
 | `not_affected` | The installed version is fixed. Counted, not listed |
 
@@ -26,7 +27,7 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 
 ## What this is not
 
-- **Not Nessus parity.** The content set is a few sample detections. No scanner covers every CVE, and this one covers very few.
+- **Not Nessus parity.** Version checks cover the packages of Debian 12 and 13, Ubuntu 22.04 to 26.10, RHEL 8 to 10 and Alpine 3.22 to 3.25, and nothing that did not come from their repositories. The detections with a condition are a few samples. No scanner covers every CVE.
 - **Not for Windows, macOS or network devices.** Linux only: distributions that use dpkg, rpm or apk.
 - **Not an agent that researches at your site.** No model and no research runs in the scanner. It executes signed, declarative content and nothing else.
 - **Not an exploitation tool.** Collection is read-only. Remote checks are non-destructive HTTP fingerprints. There is no exploit code and nothing evasive.
@@ -35,6 +36,8 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 Scan only systems you are authorised to scan.
 
 ## Quick start
+
+**To try the scanner on a virtual machine without being a developer**, follow `docs/VM_TESTING.md`. Its scripts in `scripts/` install what is needed, scan this machine, others over SSH, images and web servers, and explain the result in plain words. The rest of this section is for developers.
 
 You need Go 1.27, Python 3.11 or later, GNU make, and Docker for the image and the lab.
 
@@ -48,7 +51,8 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -e "./pipeline[dev]"
 make pytest           # pipeline tests, no network and no API key
 make schema-check     # JSON Schemas and their fixtures
-make check-packaging  # Dockerfile, compose files, workflows, examples, docs
+make check-packaging  # Dockerfile, compose files, scripts, workflows, examples, docs
+make check-scripts    # the scripts in scripts/, with stand-ins for Docker
 bin/provaset version
 ```
 
@@ -66,15 +70,39 @@ make content-release-dev  # copies the detections to dist/content and signs the 
 
 `content-release-dev` lints every detection, refuses drafts, and writes the index, its signature and the development public key to `dist/content`, which git ignores. `content/` itself holds no signed index until the first real release (`docs/RUNBOOK.md` section 3). No person has reviewed the samples, so the target switches the review gate off and prints a warning that names them. That works only with a key whose id starts with `dev-`. Never serve content signed this way to scanners outside your own lab.
 
+### Check the versions of all packages
+
+The samples cover seven CVEs. The version rows cover the rest of what the distributions publish. They are made from the public feeds, which takes about 700 MB of downloads at the first run and four to nine minutes:
+
+```sh
+make content-bundle                                    # writes dist/bundles, signs nothing
+less dist/bundles/report.md                            # what is in it, and what changed since the last batch
+make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT="$(sha256sum dist/bundles/report.md | cut -d' ' -f1)"
+bin/provaset scan --target local: --content dist/content --format table
+```
+
+The table shows what to install and not one line per CVE. From a Debian 12 container of June 2024:
+
+```
+  updates: 22 updates would end 154 findings
+  PRIORITY  PACKAGE      INSTALLED          UPDATE TO                 FINDINGS  KEV
+  high      openssl      3.0.11-1~deb12u2   3.0.22-1~deb12u2          48        0
+  high      gnutls28     3.7.9-2+deb12u2    3.7.9-2+deb12u7           21        0
+  ...
+  no fix published: 130 findings in 25 packages
+```
+
+`--all` and the JSON report list every CVE. A report says which release has no row data, how old the data is, what could not be compared, and when a release gets no fixes any more. `docs/RUNBOOK.md` section 3.4 says what to look at before you give your name for a batch.
+
 ### Run the lab
 
 ```sh
 make docker    # the scanner image, provaset:dev (behind a proxy: see below)
-make e2e       # about 50 seconds when the fixture images are built
+make e2e       # two to five minutes when the fixture images are built
 make demo      # about 50 seconds
 ```
 
-`make e2e` signs `dist/content`, builds the fixture containers and checks that each one is in the state it claims. It then scans each fixture up to four ways: live through a `docker:` target with the binary, as an exported root filesystem with the image, over SSH with the image where the fixture runs sshd, and over HTTP with the image where it runs nginx. It compares every verdict with `lab/expected.yaml`. `make e2e E2E_ARGS="--fixtures ssh-vuln --modes docker"` narrows a run. See `lab/README.md`.
+`make e2e` runs the harness twice, first on the sample detections and then on version rows and settings (`lab/coverage.yaml`). It signs copies of the content under `dist/`, builds the fixture containers and checks that each one is in the state it claims. It then scans each fixture up to four ways: live through a `docker:` target with the binary, as an exported root filesystem with the image, over SSH with the image where the fixture runs sshd, and over HTTP with the image where it runs nginx. It compares every verdict with one in `lab/expected.yaml` or `lab/coverage.yaml`. `make e2e E2E_ARGS="--fixtures ssh-vuln --modes docker"` narrows a run. See `lab/README.md`.
 
 `make demo` runs the two loops of the project from start to end: signed content is pulled over HTTPS and used by the service in its container, tampered content is refused, and three pipeline drafts go through a proposal, the review gate, a release and a scan. `docs/DEMO.md` shows its commands and their output.
 
@@ -216,7 +244,9 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 
 `docs/LIMITS.md` has the full list. The ones that matter most:
 
-- Coverage is the handful of detections in `content/detections/`. This is not parity with Nessus or any commercial scanner.
+- Version checks say that an update is missing and not that the flaw can be reached. Only a handful of detections in `content/detections/` look at the configuration. This is not parity with Nessus or any commercial scanner.
+- Rocky Linux, AlmaLinux, Oracle Linux, SUSE, Amazon Linux and Fedora have no row data. Neither has software from other repositories, from source or from a language package manager.
+- With version rows nearly every host has findings without a fix, so `provaset scan` exits with 1. Gate automation on the counts.
 - Linux only, with a closed catalogue of facts. A new kind of fact needs an engine release.
 - Version data from the Debian tracker carries no stated licence. Ubuntu and Alpine data are CC BY-SA 4.0. Microsoft data is not used. These terms are unresolved for a commercial product.
 - AI-authored content must be reviewed by a person before release. None of the seven samples has been.
@@ -228,11 +258,12 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 
 ```
 cmd/provaset/            command line entry point
-internal/             scanner packages: model, vercmp, eval, collect, content, probe, report, scan
-schema/               JSON Schemas for detections, the index, facts and reports
+internal/             scanner packages: model, vercmp, eval, rows, kernels, collect, content, probe, report, scan
+schema/               JSON Schemas for detections, the index, bundles, facts and reports
 content/              detections, signed index, public keys
 pipeline/             provaforge, the content pipeline (Python)
 lab/                  Docker fixtures and the end-to-end harness
+scripts/              install, scan and test targets for a person who tries the scanner
 examples/             configurations, compose files, the worked example detection
 docs/                 contract, architecture, authoring guide, security notes, runbook, limits
 .github/workflows/    ci, content-release, content-propose
@@ -248,8 +279,10 @@ Makefile              build, test, lint, release and lab targets
 | `docs/SPEC.md` | The build contract: formats, fact catalogue, verdict table, trust rules, command line |
 | `docs/ARCHITECTURE.md` | Components, data flow, trust boundaries |
 | `docs/AUTHORING.md` | How to write and review a detection, with a worked example |
+| `docs/CONTENT_LAYOUT.md` | Where detections lie, how they are sorted, and what is built from them |
 | `docs/SECURITY.md` | Threats per trust boundary, the verification order, what the prototype lacks |
 | `docs/RUNBOOK.md` | Keys, releases, rotation, revocation, verification failures |
+| `docs/VM_TESTING.md` | From an empty virtual machine to the first scan, and a test plan with expected results |
 | `docs/DEMO.md` | Both loops, start to end, with real output |
 | `docs/LIMITS.md` | What this does not do, and the open licence questions |
 | `docs/API.md` | The Go API between packages |

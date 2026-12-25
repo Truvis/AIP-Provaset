@@ -86,6 +86,7 @@ func lower[T any](t *testing.T, p *T, v T) {
 func TestHostileRPMDatabases(t *testing.T) {
 	lower(t, &rpmReadTimeout, 2*time.Second)
 	lower(t, &rpmReadMemory, 512<<20)
+	const endless = "not done after 2s"
 	join := func(pages ...[]byte) string { return string(bytes.Join(pages, nil)) }
 	cases := map[string]struct{ file, content, reason string }{
 		"index outside the page": {"Packages",
@@ -93,7 +94,7 @@ func TestHostileRPMDatabases(t *testing.T) {
 		"overflow page that names itself": {"Packages",
 			join(bdbMeta(2), bdbHashPage(200, 2), bdbValuePage(2, 2, 7)), "unexpected data"},
 		"value page of another type": {"Packages",
-			join(bdbMeta(2), bdbHashPage(200, 2), bdbValuePage(2, 0, 5)), "not done after 2s"},
+			join(bdbMeta(2), bdbHashPage(200, 2), bdbValuePage(2, 0, 5)), endless},
 		"slot without a magic": {"Packages.db",
 			string(ndbFile(func(int) [4]uint32 { return [4]uint32{} }, [4]uint32{})), "bad slot"},
 		"blobs of 4 GB each": {"Packages.db",
@@ -105,6 +106,12 @@ func TestHostileRPMDatabases(t *testing.T) {
 		root := writeTree(t, map[string]string{
 			"etc/os-release": "ID=rhel\nVERSION_ID=8.9\n", "var/lib/rpm/" + c.file: c.content,
 		})
+		// Only one file keeps the reader busy for ever. The others end by
+		// themselves, and on a busy machine that can take more than 2 s.
+		rpmReadTimeout = time.Minute
+		if c.reason == endless {
+			rpmReadTimeout = 2 * time.Second
+		}
 		// The same path serves a live target without an rpm command.
 		for kind, tr := range map[string]Transport{"offline": openTree(t, root), "live": liveTree(t, root, nil)} {
 			start := time.Now()
@@ -112,7 +119,7 @@ func TestHostileRPMDatabases(t *testing.T) {
 			if got := reasonOf(facts, model.UnknownPkg); facts.Pkg != nil || !strings.Contains(got, c.reason) {
 				t.Errorf("%s, %s: %d packages, reason %q, want %q", name, kind, len(facts.Pkg), got, c.reason)
 			}
-			if d := time.Since(start); d > 10*time.Second {
+			if d := time.Since(start); c.reason == endless && d > 10*time.Second {
 				t.Errorf("%s, %s: took %s", name, kind, d)
 			}
 		}

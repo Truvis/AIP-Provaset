@@ -7,7 +7,8 @@
 // format character. The table writer replaces every character that is not
 // printable before it reaches a terminal.
 //
-// report imports model and nothing else from provaset.
+// report imports model and vercmp and nothing else from provaset. It compares
+// versions only to name the one update that ends a group of findings.
 package report
 
 import (
@@ -36,6 +37,9 @@ const (
 	maxLoweringLen      = 500  // $defs/finding/lowering
 	maxNoteLen          = 1000 // $defs/finding/notes/items
 	maxEvidencePathLen  = 512  // $defs/fact_value/path
+	maxReviewLen        = 300  // $defs/finding/review
+	maxIncompleteLen    = 2000 // $defs/target/incomplete/items
+	maxBundleReasonLen  = 2000 // $defs/bundle/reason
 )
 
 // noReason stands in for a reason that a caller left empty. The schema
@@ -159,10 +163,42 @@ func fitted(r *model.Report) *model.Report {
 		c.Content.AgeSeconds = &zero
 	}
 
+	if r.Content.Bundles != nil {
+		c.Content.Bundles = make([]model.BundleInfo, len(r.Content.Bundles))
+		for i, b := range r.Content.Bundles {
+			b.Reason = cut(b.Reason, maxBundleReasonLen)
+			if b.Skipped != nil {
+				lines := make([]model.SkippedLine, len(b.Skipped))
+				for j, l := range b.Skipped {
+					l.Reason = cut(orNoReason(l.Reason), maxSkipReasonLen)
+					lines[j] = l
+				}
+				b.Skipped = lines
+			}
+			c.Content.Bundles[i] = b
+		}
+	}
+
 	c.Targets = make([]model.TargetReport, len(r.Targets))
 	for i, t := range r.Targets {
 		t.Error = cut(t.Error, maxTargetErrorLen)
 		t.DetectionsFailed = fitSkipped(t.DetectionsFailed)
+		if t.Incomplete != nil {
+			sentences := make([]string, len(t.Incomplete))
+			for j, s := range t.Incomplete {
+				sentences[j] = cut(orNoReason(s), maxIncompleteLen)
+			}
+			t.Incomplete = sentences
+		}
+		if t.RowData != nil {
+			rows := *t.RowData
+			rows.NotChecked = make([]model.NotChecked, len(t.RowData.NotChecked))
+			for j, n := range t.RowData.NotChecked {
+				n.Reason = cut(orNoReason(n.Reason), maxSkipReasonLen)
+				rows.NotChecked[j] = n
+			}
+			t.RowData = &rows
+		}
 
 		unknown := make([]model.UnknownFact, len(t.Unknown))
 		for j, u := range t.Unknown {
@@ -175,6 +211,7 @@ func fitted(r *model.Report) *model.Report {
 		for j, f := range t.Findings {
 			f.Title = cut(f.Title, maxTitleLen)
 			f.Lowering = cut(f.Lowering, maxLoweringLen)
+			f.Review = cut(f.Review, maxReviewLen)
 			if f.Notes != nil {
 				notes := make([]string, len(f.Notes))
 				for k, n := range f.Notes {

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,9 +23,11 @@ const (
 	setsDirName   = "sets"
 	lockFileName  = ".lock"
 	// stateFormat is the layout version of state.json. A scanner refuses a
-	// state directory written in a format it does not know.
-	stateFormat   = 1
-	maxStateBytes = 64 << 20
+	// state directory written in a format it does not know. Format 2 added
+	// the bundles of a set. A state file of format 1 is still read.
+	stateFormat    = 2
+	oldStateFormat = 1
+	maxStateBytes  = 64 << 20
 )
 
 var (
@@ -52,13 +55,20 @@ type setRecord struct {
 	Detections int `json:"detections"`
 	// Skipped lists the index entries that were not stored, with the reason.
 	Skipped []model.SkippedDetection `json:"skipped"`
+	// Bundles has one record per bundle of the index, in index order.
+	Bundles []bundleRecord `json:"bundles,omitempty"`
 }
 
 func (r *setRecord) status(now time.Time) *SetStatus {
 	if r == nil {
 		return nil
 	}
+	var bundles []model.BundleInfo
+	for _, b := range r.Bundles {
+		bundles = append(bundles, b.info())
+	}
 	return &SetStatus{
+		Bundles:        bundles,
 		ContentVersion: r.ContentVersion,
 		GeneratedAt:    r.GeneratedAt,
 		ExpiresAt:      r.ExpiresAt,
@@ -99,7 +109,7 @@ type stateDoc struct {
 }
 
 func (d *stateDoc) check() error {
-	if d.Format != stateFormat {
+	if d.Format != stateFormat && d.Format != oldStateFormat {
 		return fmt.Errorf("format %d is not the supported format %d", d.Format, stateFormat)
 	}
 	if d.LastAcceptedVersion < 0 {
@@ -223,6 +233,7 @@ const (
 type stateCache struct {
 	roots   []*os.Root
 	origins []cacheOrigin
+	records []*setRecord
 }
 
 func (sd *stateDir) cache(doc *stateDoc) *stateCache {
@@ -237,6 +248,7 @@ func (sd *stateDir) cache(doc *stateDoc) *stateCache {
 		}
 		c.roots = append(c.roots, root)
 		c.origins = append(c.origins, origin)
+		c.records = append(c.records, rec)
 	}
 	add(doc.Active, cacheActive)
 	add(doc.LastKnownGood, cacheOther)
@@ -274,6 +286,17 @@ func (sd *stateDir) indexIntact(rec *setRecord) bool {
 	return hex.EncodeToString(sum[:]) == rec.IndexSHA256
 }
 
+// bundleIntact reports whether a stored set still has the bytes of a bundle.
+func (sd *stateDir) bundleIntact(rec *setRecord, b model.Bundle) bool {
+	root, err := os.OpenRoot(filepath.Join(sd.setsPath(), rec.Dir))
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	data, err := readRootFile(root, b.Path, model.MaxBundleBytes)
+	return err == nil && checkPacked(b, data) == nil
+}
+
 func (c *stateCache) close() {
 	for _, root := range c.roots {
 		_ = root.Close()
@@ -290,7 +313,7 @@ func (c *stateCache) close() {
 // The previous active set becomes last known good, unless the new set is a
 // re-activation of the same index, in which case the older last known good
 // is kept.
-func (sd *stateDir) activate(doc *stateDoc, set *Set, indexBytes, sigBytes []byte, indexSum string, now time.Time, engine string, hooks *pullHooks) (*stateDoc, error) {
+func (sd *stateDir) activate(doc *stateDoc, set *Set, bundles *bundleResult, indexBytes, sigBytes []byte, indexSum string, now time.Time, engine string, hooks *pullHooks) (*stateDoc, error) {
 	version := set.Index.ContentVersion
 	dir, err := os.MkdirTemp(sd.setsPath(), fmt.Sprintf("v%d-*", version))
 	if err != nil {
@@ -324,7 +347,20 @@ func (sd *stateDir) activate(doc *stateDoc, set *Set, indexBytes, sigBytes []byt
 			return nil, err
 		}
 	}
-	for _, d := range []string{detDir, dir, sd.setsPath()} {
+	dirs := []string{detDir}
+	for path, packed := range bundles.packed {
+		file := filepath.Join(dir, filepath.FromSlash(path))
+		if parent := filepath.Dir(file); !slices.Contains(dirs, parent) && parent != dir {
+			if err := os.Mkdir(parent, 0o755); err != nil {
+				return nil, err
+			}
+			dirs = append(dirs, parent)
+		}
+		if err := writeFileSync(file, packed); err != nil {
+			return nil, err
+		}
+	}
+	for _, d := range append(dirs, dir, sd.setsPath()) {
 		syncDir(d)
 	}
 
@@ -339,6 +375,7 @@ func (sd *stateDir) activate(doc *stateDoc, set *Set, indexBytes, sigBytes []byt
 		KeyID:          set.KeyID,
 		Detections:     len(set.Detections),
 		Skipped:        append([]model.SkippedDetection{}, set.Skipped...),
+		Bundles:        bundles.records,
 	}
 	next := &stateDoc{
 		Format:              stateFormat,
@@ -362,7 +399,7 @@ func (sd *stateDir) activate(doc *stateDoc, set *Set, indexBytes, sigBytes []byt
 	}
 
 	// Read the staged set back. What is on disk must be what was verified.
-	stored, err := loadRecord(sd.path, rec, now, engine)
+	stored, err := loadRecord(sd.path, rec, now, engine, false)
 	if err != nil {
 		return nil, fmt.Errorf("the stored set did not read back: %w", err)
 	}
@@ -484,7 +521,10 @@ func syncDir(path string) {
 //
 // engine is the engine version the set's min_engine is compared with: a
 // stored set that needs a newer engine than the running one is not loaded.
-func loadRecord(statePath string, rec *setRecord, now time.Time, engine string) (*Set, error) {
+//
+// With unpack false the bundles are only checked against their digests and
+// Set.Rows stays nil.
+func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, unpack bool) (*Set, error) {
 	root, err := os.OpenRoot(filepath.Join(statePath, setsDirName, rec.Dir))
 	if err != nil {
 		return nil, fmt.Errorf("%w: set %s: %v", errIntegrity, rec.Dir, err)
@@ -498,7 +538,7 @@ func loadRecord(statePath string, rec *setRecord, now time.Time, engine string) 
 	if hex.EncodeToString(sum[:]) != rec.IndexSHA256 {
 		return nil, fmt.Errorf("%w: set %s: %s does not match the digest recorded at activation", errIntegrity, rec.Dir, IndexFile)
 	}
-	idx, err := parseIndex(indexBytes)
+	idx, err := parseIndex(indexBytes, engine)
 	if err != nil {
 		return nil, fmt.Errorf("set %s: %w", rec.Dir, err)
 	}
@@ -524,11 +564,20 @@ func loadRecord(statePath string, rec *setRecord, now time.Time, engine string) 
 	if err != nil {
 		return nil, fmt.Errorf("set %s: %w", rec.Dir, err)
 	}
+	bl := &bundleLoader{
+		idx: idx, records: rec.Bundles, unpack: unpack,
+		read: func(b model.Bundle) ([]byte, error) { return readRootFile(root, b.Path, model.MaxBundleBytes) },
+	}
+	bundles, err := bl.loadStored()
+	if err != nil {
+		return nil, fmt.Errorf("set %s: %w", rec.Dir, err)
+	}
 	set := &Set{
 		Index:      idx,
 		Detections: out.dets,
 		Raw:        out.raw,
 		Skipped:    out.skipped,
+		Rows:       bundles.data,
 		Source:     rec.Source,
 		KeyID:      rec.KeyID,
 		Verified:   true,
@@ -568,19 +617,19 @@ func loadActiveFor(stateDir string, now time.Time, engine string) (*Set, error) 
 	if doc.Active == nil {
 		return nil, fmt.Errorf("%w in %s", ErrNoContent, stateDir)
 	}
-	set, err := loadRecord(stateDir, doc.Active, now, engine)
+	set, err := loadRecord(stateDir, doc.Active, now, engine, true)
 	if err == nil {
 		return set, nil
 	}
 	// A pull may have replaced the active set while it was being read.
 	if again, _, rerr := readState(stateDir); rerr == nil && again.Active != nil && again.Active.Dir != doc.Active.Dir {
 		doc = again
-		if set, err = loadRecord(stateDir, doc.Active, now, engine); err == nil {
+		if set, err = loadRecord(stateDir, doc.Active, now, engine, true); err == nil {
 			return set, nil
 		}
 	}
 	if doc.LastKnownGood != nil {
-		if lkg, lerr := loadRecord(stateDir, doc.LastKnownGood, now, engine); lerr == nil {
+		if lkg, lerr := loadRecord(stateDir, doc.LastKnownGood, now, engine, true); lerr == nil {
 			lkg.LastKnownGood = true
 			return lkg, nil
 		}

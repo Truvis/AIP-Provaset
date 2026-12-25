@@ -52,6 +52,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"scan", "--target", "local:", "--content", "b", "--trust", "c", "--allow-unsigned"}, "exclude each other"},
 		{[]string{"scan", "--target", "local:", "--content", "a", "--format", "xml"}, "json or table"},
 		{[]string{"scan", "--target", "local:", "--content", "a", "--output", ""}, "needs a file name"},
+		{[]string{"scan", "--target", "local:", "--content", "a", "--all"}, "--all goes with --format table"},
 		{[]string{"scan", "--target", "gopher://x", "--content", "a"}, "invalid target"},
 		{[]string{"scan", "--target", "ssh://scan@host1", "--content", "a"}, "--known-hosts"},
 		{[]string{"run"}, "--config is required"},

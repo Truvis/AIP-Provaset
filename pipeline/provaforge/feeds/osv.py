@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .. import cvss, versions
 from . import make_row, skip, valid_package, valid_version
 
 SOURCE_NAME = "osv-ubuntu"
@@ -59,6 +60,83 @@ def _range(affected: dict[str, Any]) -> tuple[str | None, str | None] | str:
     if len(introduced) != 1 or len(fixed) > 1:
         return "range is not a single introduced/fixed pair"
     return (None if introduced[0] == "0" else introduced[0]), (fixed[0] if fixed else None)
+
+
+def statements(document: dict[str, Any], releases: tuple[str, ...]) -> tuple[dict[tuple[str, str], tuple[str, str | None]], list[tuple[str, str]]]:
+    """(release, package) -> (status, version) for a bundle, and what could not be used.
+
+    status is fixed, unfixed, fixed_subscription, range or undetermined. The
+    standard archive decides when it has a fix. A fix that only Ubuntu Pro has
+    is written as fixed_subscription: the host is affected, and only
+    subscribers get the package. A range has "<introduced> <fixed>" or
+    "<introduced> " as its version. undetermined stands for a package whose
+    entries cannot be read.
+    """
+    found: dict[tuple[str, str], dict[str, str | None]] = {}
+    ranges: dict[tuple[str, str], str] = {}
+    left_out: list[tuple[str, str]] = []
+    unreadable: set[tuple[str, str]] = set()
+    for affected in document.get("affected") or []:
+        package = affected.get("package") if isinstance(affected, dict) else None
+        if not isinstance(package, dict):
+            left_out.append(("affected entry without a package", ""))
+            continue
+        parsed = parse_ecosystem(str(package.get("ecosystem", "")))
+        if parsed is None or parsed[0] not in releases:
+            continue
+        release, variant = parsed
+        name = package.get("name")
+        item = f"{package.get('ecosystem')}: {name}"
+        if not valid_package(name):
+            left_out.append(("package name that is none", item))
+            continue
+        limits = _range(affected)
+        if isinstance(limits, str):
+            left_out.append((limits, item))
+            unreadable.add((release, name))
+            continue
+        introduced, fixed = limits
+        if any(v is not None and not versions.usable(versions.DEB, v) for v in limits):
+            left_out.append(("version that is not a Debian version", item))
+            unreadable.add((release, name))
+            continue
+        if introduced is not None:
+            if fixed is not None and versions.compare(versions.DEB, introduced, fixed) >= 0:
+                left_out.append(("range that ends before it starts", item))
+                unreadable.add((release, name))
+            elif variant == "standard" or (release, name) not in ranges:
+                ranges[(release, name)] = f"{introduced} {fixed or ''}"
+            continue
+        found.setdefault((release, name), {})[variant] = fixed
+    out: dict[tuple[str, str], tuple[str, str | None]] = {key: ("range", limits) for key, limits in ranges.items()}
+    for key, variants in found.items():
+        if variants.get("standard"):
+            out[key] = ("fixed", variants["standard"])
+        elif variants.get("pro"):
+            out[key] = ("fixed_subscription", variants["pro"])
+        else:
+            out[key] = ("unfixed", None)
+    for key in unreadable - out.keys():
+        out[key] = ("undetermined", None)
+    return out, left_out
+
+
+_PRIORITY = {"critical": "critical", "high": "high", "medium": "medium", "low": "low", "negligible": "info"}
+
+
+def summary(document: dict[str, Any]) -> dict[str, Any]:
+    """{title, severity, cvss_v3, vector, references} of a record, as far as it has them."""
+    out: dict[str, Any] = {"title": str(document.get("details") or "")[:1000], "references": references(document)}
+    for item in document.get("severity") or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") == "CVSS_V3" and "vector" not in out:
+            score = cvss.base_score(str(item.get("score", "")))
+            if score is not None:
+                out.update(cvss_v3=score, vector=item["score"])
+        elif item.get("type") == "Ubuntu" and item.get("score") in _PRIORITY:
+            out["severity"] = _PRIORITY[item["score"]]
+    return out
 
 
 def rows_from(

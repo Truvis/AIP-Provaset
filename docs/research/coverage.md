@@ -147,7 +147,7 @@ All found while measuring, each reproduced.
 | --- | --- | --- | --- |
 | 1 | **Debian kernels are never matched.** Installed image packages come from the source `linux-signed-amd64`, the tracker names `linux` | The wide profile of Debian 12 has no package with source `linux`. With the alias, "update available" rises from 552 to 5,882 CVEs | Alias table for signed kernels: `linux-signed-<arch>` and `linux-signed` to `linux`, with the version rule `6.1.195+1` to `6.1.195-1` |
 | 2 | **Debian "unimportant" becomes a finding.** `feeds/debian.py` does not read `urgency`. [Debian](https://security-team.debian.org/security_tracker.html) uses the word when the problem does not affect the binary packages or is no issue in practice | 3,942 of 24,055 open rows for Debian 12 and 13. Example: CVE-2026-123158, in KEV, concerns OpenSSH on musl. The pipeline function returns `unfixed` for Debian 12 and 13, so every Debian host with OpenSSH would show an exploited critical flaw it does not have | Map to `not_affected` with the reason, or leave out |
-| 3 | **A fixed package hides an affected one.** The first row that matches decides (SPEC section 5) | CVE-2026-111497 on Debian 12: `brotli` is fixed, the installed `nodejs` is not. Verdict today: `not_affected`. 78 CVEs of the wide Debian 12 profile, 131 on Ubuntu 22.04 and 107 on RHEL 9 touch two or more installed source packages | Evaluate all rows of the platform. Any affected package makes the CVE affected. Name every package |
+| 3 | **A fixed package hides an affected one.** The first row that matches decides (SPEC section 5) | CVE-2026-111497 on Debian 12: `brotli` is fixed, the installed `nodejs` is not. Verdict today: `not_affected`. (Correction while the bundles were built: the tracker calls the `nodejs` entry `unimportant`, so that pair is a case of defect 2. CVE-2025-27221 shows defect 3 on Debian 12: `rubygems` is fixed and `ruby3.1` is open.) 78 CVEs of the wide Debian 12 profile, 131 on Ubuntu 22.04 and 107 on RHEL 9 touch two or more installed source packages | Evaluate all rows of the platform. Any affected package makes the CVE affected. Name every package |
 | 4 | **Flood of `version_unknown`.** Ubuntu has no row for a release that is not affected, and the engine answers `version_unknown` when another distribution has one | 4,406 of 20,000 CVEs on the Ubuntu 22.04 host, so about 13,800 with the full set | `complete: true` on a bundle means: no row, no statement by this feed. Count it, do not list it |
 | 5 | **Old kernels stay installed.** The collector keeps the lowest version of an rpm package that is installed twice. Whether the machine was restarted is not seen at all | `addPkg` in `internal/collect/pkg.go`. Every RHEL host with an old kernel on disk is "affected" until that kernel is removed. A Debian host that was updated and not restarted is "fixed" | The `kernel` fact of part C |
 | 6 | **Red Hat rows are incomplete.** Module streams are dropped, and two fixed builds for one major release are dropped as a conflict. Fixed module versions also list sibling packages that do not have the flaw | RHEL 8: 2,120 CVEs exist only in module streams. CVE-2019-11043 (PHP) also lists `libzip`. In 2,701 cases (CVE, major release, package, all RHEL releases) there is more than one fixed build. `parse_package` and `rows_from` in `feeds/redhat.py` | Collect `MODULARITYLABEL`, add `module` to a row, use minor release rows, keep only the package the advisory names |
@@ -387,6 +387,46 @@ The pilot shows why this step is needed: `docs/LIMITS.md` 7.2 records that two d
 Report per release: CVEs with rows by platform and age of each feed; detections by tier; share of KEV entries for Linux server software with a T1 or T3 check; wrong "not exposed" found after release (target zero, each one becomes a fixture); share of `affected_exposure_unknown` per check on the lab hosts without root; hours from KEV entry to signed release. Publish the scope. Do not publish "covers N CVEs" without the split between feed rows and checked conditions.
 
 Model cost for the drafts of all 60 is about 9 to 21 USD at the estimate of `pipeline/README.md` (0.15 to 0.35 USD per CVE, never measured live). Fixtures, breaking and human review are the real cost, and no figure exists for them.
+
+## Part E. The rows against their publishers
+
+Done on 2026-12-25 with the bundles of that day (feeds as in A1, the Debian one from 03:46 UTC), after the scanner and the pipeline were put together. Hosts: the official images of Debian 12 and 13, Ubuntu 22.04 and 24.04, Alpine 3.22 and 3.23, RHEL 9.9 (UBI) and RHEL 8.10 (UBI with Node.js from a module), all pulled that day, plus Debian 12 images of June and September 2024 and the package lists of two servers with 512 and 543 packages from A3.
+
+### E1. Agreement (measured)
+
+| Distribution | Compared with | Findings | Not affected | Differences |
+| --- | --- | --- | --- | --- |
+| Ubuntu | Canonical's OVAL files for 22.04 and 24.04, complete | 101 of 101 on two images, 2,978 of 2,978 on the large server, same fixed versions except two | 471 of 471 on two images | Two CVEs of `docker.io-app` have a fix for subscribers and a later one for everybody. The rows name the second |
+| Ubuntu, kernel | The same, all statements for `linux`, `linux-aws` and `linux-hwe-6.8` in 22.04 | 29,417 of 29,417 fixed versions | | None |
+| Debian | `debsecan`, complete | 142 of 142 CVEs on two images, 256 of 256 on an image of June 2024, 1,335 of 1,335 on the large server | | See E2 |
+| RHEL | The Security Data API, by lot | 50 of 50 on two images | 50 of 50 | None |
+| RHEL | The same, for the 31 RHEL rows that the change report draws by lot | 31 of 31 | | For 3 the API names no version, only the advisory |
+| RHEL 8.10 | The update repository of UBI | 326 of 326 findings with a fix have an update there | | None |
+| RHEL 8.10 | The changelogs of all updates offered | 225 of the 244 CVEs that entries newer than the installed build name, kernel left out | 11 of the other 19 | See E2 |
+| Alpine | The pages of security.alpinelinux.org | 18 of 19 | 18 of 19 | For two CVEs the page shows `edge` only. The file for the release has both |
+
+### E2. Every difference and its reason
+
+- **`debsecan` says affected, the rows say fixed: 15 CVEs on five hosts.** `debsecan` knows a version as fixed only while the archive has it. The installed version is at or above the fixed one of the tracker in every case, checked with `dpkg --compare-versions`. Example: systemd 252.22-1~deb12u1 and CVE-2023-7008, fixed in 252.21-1~deb12u1.
+- **The rows say affected, `debsecan` does not: 28 CVEs on the image of June 2024, 33 on the large server.** All are CVEs for which Debian 11 is not affected. The data that Debian makes for `debsecan` leaves such a CVE out, CVE-2024-6387 among them. The page of the tracker calls the package vulnerable.
+- **`debsecan` named a CVE and the report did not.** CVE-2025-8941 in pam: Debian writes "undetermined". This was a defect of the bundles. 1,041 statements of the feeds had been dropped, 312 of Debian, 686 of Red Hat ("under investigation") and 43 of Alpine. Fixed: they are `undetermined` rows now. On the RHEL 8.10 image one CVE (CVE-2026-90802) had been counted as not affected because another package is not, while gdb is under investigation. **It is the only wrong "not affected" that the comparison found.**
+- **The changelog names a CVE and the rows do not call the package affected: 19.** For 11 the installed build has the fix already, or Red Hat calls the package not affected. One, CVE-2024-27316 in the entry of nghttp2, is the number of a flaw in httpd. Seven are fixes that the rows do not have yet: CVE-2026-146838 in glibc, CVE-2026-152923 in sqlite and five in libxml2. Red Hat published their VEX documents on 21 and 22 December. The archive is from the 20th.
+- **A second wrong "not affected" was found by reading and not by comparing:** the row for a minor release was used for a package of a later one. Fixed, see `docs/SPEC.md` section 5.
+
+The comparison shows that the scanner says what the publishers say. It does not show that the publishers are right, and it says nothing about distributions without rows.
+
+### E3. Targets (measured, load average 20 to 25 on 4 cores)
+
+| Target in `docs/COVERAGE.md` | Measured |
+| --- | --- |
+| Loading all bundles under 2 s | 1.0 to 1.2 s for 2,504,301 rows in 38 files with 30 more for titles and KEV. 1.4 s of CPU with the signature check |
+| One host under 50 ms | 0.3 to 3 ms of CPU for the images above. 49 and 60 ms for two servers with 18,675 and 16,028 findings, which is on the edge |
+| Index under its cap of 5 MB | 53 KB |
+| | All bundles: 9.2 MB packed, 48.9 MB unpacked |
+| | Memory of a scan: 196 to 231 MB. A scan of an image over `docker exec`: 2.7 to 5.5 s |
+| | `provaforge bundle`: 8 to 9 minutes with two jobs, 6 minutes of CPU, 1.2 GB in the largest process. Two runs gave the same rows, apart from the ones that E2 added |
+
+CVEs with a fixed version per release, module streams and minor releases included: Debian 12 47,150, Debian 13 51,908, Ubuntu 22.04 22,106 (1,720 only with Pro), 24.04 19,215 (1,277), 26.04 11,104 (775), 26.10 3,745, RHEL 8 10,001, RHEL 9 9,188, RHEL 10 4,274, Alpine 3.22 to 3.25 7,944, 9,028, 9,665 and 10,237. Any of these: 61,633. The numbers for Debian are lower than in A2 because entries called unimportant are not affected.
 
 ## Not done, not verified
 

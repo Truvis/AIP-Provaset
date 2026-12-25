@@ -3,6 +3,7 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ type Detection struct {
 	Summary       string            `json:"summary"`
 	Severity      Severity          `json:"severity"`
 	KEV           bool              `json:"kev"`
+	Taxonomy      *Taxonomy         `json:"taxonomy,omitempty"`
 	References    []Reference       `json:"references"`
 	Applicability ApplicabilityRows `json:"applicability"`
 	// Requires lists fact requests from the closed catalogue. os and pkg are
@@ -39,6 +41,17 @@ type Detection struct {
 // row that matches the target and whose package is installed decides.
 type ApplicabilityRows struct {
 	Rows []Row `json:"rows"`
+}
+
+// Taxonomy says where a detection stands in lists and filters. No verdict
+// depends on it. The words come from closed lists that the pipeline checks
+// before a release (docs/CONTENT_LAYOUT.md). The engine does not know the
+// lists, so a new word needs no new engine.
+type Taxonomy struct {
+	Type       string   `json:"type"`                // what the check rests on, such as "version"
+	Products   []string `json:"products"`            // at least one
+	Subsystems []string `json:"subsystems,omitzero"` // "product/part"
+	Tags       []string `json:"tags,omitzero"`
 }
 
 // Severity is the vendor severity of a detection.
@@ -86,6 +99,10 @@ type Row struct {
 	// package left over from an older release is then not mistaken for the
 	// vulnerable one.
 	Binaries []string `json:"binaries,omitempty"`
+	// Module is the module stream an rpm row holds for, as "name:stream".
+	// Such a row is compared only with packages of that stream, and a row
+	// without a module never with a module build.
+	Module string `json:"module,omitempty"`
 	// Introduced is the first affected version. Empty means "from the
 	// beginning".
 	Introduced string `json:"introduced,omitempty"`
@@ -236,7 +253,12 @@ func (d *Detection) HasExposureLogic() bool {
 func (d *Detection) FileName() string { return d.ID + ".json" }
 
 // DecodeStrict decodes exactly one JSON value from data into v. It rejects
-// unknown object fields and anything but white space after the value.
+// unknown object fields, a name that stands twice in one object, and anything
+// but white space after the value.
+//
+// Of two members with one name the last one counts for most programs. A person
+// who reads a signed index with two lists of revocations cannot tell which one
+// is in force, so neither is.
 func DecodeStrict(data []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -245,6 +267,10 @@ func DecodeStrict(data []byte, v any) error {
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return errors.New("unexpected data after the JSON value")
+	}
+	names := jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(true))
+	if _, err := names.ReadValue(); err != nil {
+		return err
 	}
 	return nil
 }

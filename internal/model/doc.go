@@ -28,18 +28,23 @@ import "errors"
 // been written yet. Test for it with errors.Is.
 var ErrNotImplemented = errors.New("not implemented")
 
-// SchemaVersion is the schema_version written into every document.
+// SchemaVersion is the schema_version of detections. An index and a report
+// have versions of their own: IndexSchema11 and ReportSchemaVersion.
 const SchemaVersion = "1.0"
 
 // EngineVersion is the scanner engine version. The content index names the
 // lowest engine version that may load it (min_engine).
-const EngineVersion = "0.1.0"
+const EngineVersion = "0.2.0"
 
 // Size caps for content files (SPEC section 7).
 const (
 	MaxIndexBytes     = 5 << 20   // 5 MB
 	MaxSignatureBytes = 16 << 10  // 16 KB, generous for a small JSON object
 	MaxDetectionBytes = 256 << 10 // 256 KB
+
+	MaxBundleBytes     = 32 << 20  // 32 MB, compressed
+	MaxBundleRawBytes  = 64 << 20  // 64 MB, unpacked
+	MaxBundlesRawBytes = 512 << 20 // 512 MB, all bundles of one index unpacked
 )
 
 // Process exit codes of the provaset CLI (SPEC section 8).
