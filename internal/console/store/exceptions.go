@@ -164,11 +164,7 @@ func (t *tx) coverOne(ctx context.Context, f core.Finding, x core.Exception, by 
 
 // saveChange writes a change of a finding whose machine is not checked.
 func (t *tx) saveChange(ctx context.Context, c core.FindingChange, by core.Actor) error {
-	machine, err := t.number(ctx, "machines", c.Finding.Machine.ID, "machine")
-	if err != nil {
-		return err
-	}
-	return t.writeFinding(ctx, machine, c, by)
+	return t.writeFinding(ctx, c, by)
 }
 
 // coverFindings puts open findings of one machine under the exceptions with a

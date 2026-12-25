@@ -155,6 +155,10 @@ type FindingChange struct {
 	Events []FindingEvent
 	// Left is set when the finding leaves its exception.
 	Left *LeftException
+	// Seen is true when the scan listed the finding. The store then writes that
+	// the last good scan of the machine saw it, so MarkScanned has to follow in
+	// the same transaction, with the same time.
+	Seen bool
 	// OnlySeen is true when the scan said the same as before: apart from
 	// LastSeenAt and LastScanID the finding is as it was. That is so for
 	// nearly all findings of nearly every scan, and the store has a quick way
@@ -269,7 +273,7 @@ func (s scanned) open(detectionID string, r DetectionResult, id string) FindingC
 		// Not evaluated then, or another version of the detection was.
 		cause = CauseContent
 	}
-	return FindingChange{Finding: n, New: true, Result: r.Finding, Events: []FindingEvent{s.event(EventOpened, cause, nil, n, reason)}}
+	return FindingChange{Finding: n, New: true, Seen: true, Result: r.Finding, Events: []FindingEvent{s.event(EventOpened, cause, nil, n, reason)}}
 }
 
 // causeOfRow says why a finding of the version data is new. The files are new
@@ -371,7 +375,7 @@ func (s scanned) seen(c *FindingChange, r DetectionResult) {
 	before := cur.Snapshot(s.At)
 	n := &c.Finding
 	s.take(n, r)
-	c.Result = f
+	c.Result, c.Seen = f, true
 	cause := s.cause(cur, n, f)
 
 	if cur.State != FindingOpen {

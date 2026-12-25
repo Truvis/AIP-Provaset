@@ -329,6 +329,7 @@ func (t *tx) RemoveMachine(ctx context.Context, id string, by core.Actor, when t
 	if err != nil {
 		return err
 	}
+	var changes []core.FindingChange
 	for _, f := range fs {
 		c := core.FindingChange{Finding: f}
 		if f.ExceptionID != "" {
@@ -337,9 +338,10 @@ func (t *tx) RemoveMachine(ctx context.Context, id string, by core.Actor, when t
 		before := c.Finding.Snapshot(when)
 		c.Finding.State, c.Finding.ClosedAt = core.FindingRemoved, when
 		c.Events = append(c.Events, core.FindingEvent{FindingID: f.ID, At: when, Kind: core.EventMachineRemoved, Cause: core.CausePerson, By: by, Before: &before, After: c.Finding.Snapshot(when)})
-		if err := t.writeFinding(ctx, machine, c, by); err != nil {
-			return err
-		}
+		changes = append(changes, c)
+	}
+	if err := t.writeAll(ctx, changes, by); err != nil {
+		return err
 	}
 	for _, q := range []struct {
 		sql  string
@@ -453,12 +455,15 @@ func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
 }
 
 func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMark) error {
-	var err error
+	scan, err := t.scanNumber(ctx, mark.ScanID)
+	if err != nil {
+		return err
+	}
 	if mark.Error != "" {
 		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?, last_error = ? WHERE id = ? AND removed_at = 0", ms(mark.At), mark.Error, machineID)
 	} else {
-		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6 WHERE id = ?3 AND removed_at = 0",
-			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions})
+		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7 WHERE id = ?3 AND removed_at = 0",
+			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions}, scan)
 	}
 	if err != nil {
 		return err
@@ -560,13 +565,13 @@ func (t *tx) sumHostKeys(ctx context.Context, machineID string) error {
 // MachinesNow reads the open findings of all machines from the index that has
 // them in the order of the machines.
 func (t *tx) MachinesNow(ctx context.Context, limit int) ([]core.MachineNow, error) {
-	from, args, err := t.findingRows(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, "f.machine, f.facet", "", "findings_open_machine")
+	open, _, err := t.openNumbers(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, byMachine)
 	if err != nil {
 		return nil, err
 	}
 	return all(ctx, t, func(row scanner) (m core.MachineNow, err error) {
 		return m, row.Scan(&m.ID, &m.Name, &m.Failed, at{&m.LastGoodScanAt}, &m.Exposed, &m.ByVersion, &m.Other, &m.Uncovered)
 	}, `SELECT m.id, m.name, m.last_error != '', m.last_good_scan_at, coalesce(n.exposed, 0), coalesce(n.version, 0), coalesce(n.found - n.exposed - n.version, 0), m.version_state IN ('partial', 'none') OR m.end_of_support != '' FROM machines m
-		LEFT JOIN (SELECT f.machine, count(*) AS found, count(*) FILTER (WHERE `+exposedFacet+`) AS exposed, count(*) FILTER (WHERE `+versionFacet+`) AS version FROM `+from+` GROUP BY f.machine) n ON n.machine = m.seq
-		WHERE m.enabled AND m.removed_at = 0 ORDER BY m.name COLLATE NOCASE, m.seq LIMIT ?`, append(args, limit)...)
+		LEFT JOIN (SELECT f.machine, sum(f.n) AS found, coalesce(sum(f.n) FILTER (WHERE `+exposedFacet+`), 0) AS exposed, coalesce(sum(f.n) FILTER (WHERE `+versionFacet+`), 0) AS version FROM `+open.from+` GROUP BY f.machine) n ON n.machine = m.seq
+		WHERE m.enabled AND m.removed_at = 0 ORDER BY m.name COLLATE NOCASE, m.seq LIMIT ?`, append(open.args, limit)...)
 }

@@ -179,6 +179,19 @@ type Finding struct {
 	DueAt   time.Time `json:"due_at,omitzero"`
 	DueRule string    `json:"due_rule,omitempty"`
 	DueDays int       `json:"due_days,omitempty"`
+
+	// Kept is for the store alone, see KeptFinding.
+	Kept KeptFinding `json:"-"`
+}
+
+// KeptFinding is how the store has a finding. FindingsOfMachine fills it and
+// SaveFindings reads it, so that thousands of findings about which a scan says
+// nothing new cost nothing.
+type KeptFinding struct {
+	Seq, Shape int64
+	// Follows is true when the row does not name the last scan itself but
+	// says "the last good scan of the machine".
+	Follows bool
 }
 
 // Episode is the number of the current episode, from 1.
@@ -606,6 +619,9 @@ type FindingWriter interface {
 	// it covers nothing else, and a finding that opens is covered by an
 	// exception that fits it. by is the actor of these ends and starts.
 	SaveFindings(ctx context.Context, changes []FindingChange, by Actor) error
+	// SweepResults deletes parts of scanner results that no finding uses any
+	// more and returns their number.
+	SweepResults(ctx context.Context) (int, error)
 	// ChangeWork applies a change to every finding of the selection that is
 	// open and returns their number.
 	ChangeWork(ctx context.Context, sel FindingSelection, change WorkChange, by Actor, at time.Time) (int, error)

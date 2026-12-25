@@ -1055,6 +1055,14 @@ func TestFindings(t *testing.T) {
 	// Two days later the first accepted risk is over. No job had to run.
 	c.t = now.Add(48 * time.Hour)
 	t.Run("two days later", check)
+	// The same lists as a database with millions of findings finds them.
+	size, rare := fewMatches, early
+	defer func() { fewMatches, early = size, rare }()
+	fewMatches, early = 1, 1<<30
+	t.Run("the quick way, two days later", check)
+	c.t = now
+	t.Run("the quick way", check)
+	c.t = now.Add(48 * time.Hour)
 	if n := len(get(t, s, func(r core.Reader) (core.List[core.Finding], error) {
 		return r.Findings(ctx, filters["accepted"].f, "", core.Ascending, core.Page{})
 	}).Items); n != 1 {
@@ -1112,15 +1120,15 @@ func TestFindingGroups(t *testing.T) {
 	})
 	same(t, "by fix", fixes, []core.FixGroup{
 		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Priority: model.LevelHigh, DueAt: z.DueAt},
-		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Priority: model.LevelLow},
 		{Key: odd1.Fix.Key(), Fix: odd1.Fix, Versions: []string{"1.0", "not a version"}, Machines: 2, Findings: 2, Detections: 1, Priority: model.LevelLow},
+		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Priority: model.LevelLow},
 	})
 	same(t, "by fix, on one page", get(t, s, func(r core.Reader) (core.List[core.FixGroup], error) {
 		return r.FindingsByFix(ctx, core.FindingFilter{}, core.Page{})
 	}).Items, fixes)
 	same(t, "one fix", get(t, s, func(r core.Reader) (core.List[core.FixGroup], error) {
 		return r.FindingsByFix(ctx, core.FindingFilter{FixKey: other.Fix.Key()}, core.Page{})
-	}).Items, fixes[1:2])
+	}).Items, fixes[2:3])
 	wantCode(t, s.View(ctx, func(r core.Reader) error {
 		_, err := r.FindingsByFix(ctx, core.FindingFilter{FixKey: "%"}, core.Page{})
 		return err

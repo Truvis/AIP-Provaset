@@ -56,7 +56,7 @@ func (t *tx) namedNumbers(ctx context.Context, query string, args ...any) (map[s
 }
 
 func (t *tx) OpenDetections(ctx context.Context) (map[string]int, error) {
-	return t.namedNumbers(ctx, "SELECT d.id, n.n FROM (SELECT detection, count(*) AS n FROM findings INDEXED BY findings_open_detection WHERE state = 'open' GROUP BY detection) n JOIN detections d ON d.seq = n.detection")
+	return t.namedNumbers(ctx, "SELECT d.id, n.n FROM (SELECT detection, sum(n) AS n FROM open_by_detection GROUP BY detection) n JOIN detections d ON d.seq = n.detection")
 }
 
 func (t *tx) OpenBySystem(ctx context.Context, detectionID string) (map[string]int, error) {
@@ -67,7 +67,7 @@ func (t *tx) OpenBySystem(ctx context.Context, detectionID string) (map[string]i
 func (t *tx) MachinesWith(ctx context.Context, f func(string) bool) (int, error) {
 	if f == nil {
 		var n int
-		return n, t.db.QueryRowContext(ctx, "SELECT count(*) FROM machines m WHERE EXISTS (SELECT 1 FROM findings f INDEXED BY findings_open_machine WHERE f.machine = m.seq AND f.state = 'open')").Scan(&n)
+		return n, t.db.QueryRowContext(ctx, "SELECT count(DISTINCT machine) FROM open_by_machine").Scan(&n)
 	}
 	// The detections are few next to the findings, and a machine is done with
 	// its first match.
@@ -108,7 +108,7 @@ func (t *tx) MachinesWith(ctx context.Context, f func(string) bool) (int, error)
 // anyOf reports whether a machine has an open finding of one of the
 // detections.
 func (t *tx) anyOf(ctx context.Context, machine int64, want map[int64]bool) (bool, error) {
-	rows, err := t.db.QueryContext(ctx, "SELECT detection FROM findings INDEXED BY findings_open_machine_detection WHERE machine = ? AND state = 'open'", machine)
+	rows, err := t.db.QueryContext(ctx, "SELECT detection FROM findings INDEXED BY findings_open_machine WHERE machine = ? AND state = 'open'", machine)
 	if err != nil {
 		return false, err
 	}

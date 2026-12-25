@@ -98,8 +98,8 @@ type run struct {
 	// meanwhile. Nil for an access check without content.
 	content *activeSet
 	running map[int]*job // by position
-	// reports are the finished entries of the report, packed, by position.
-	reports map[int][]byte
+	// report has the entries of the machines that have ended.
+	report core.ReportPacker
 }
 
 // job is one machine of a scan.
@@ -409,7 +409,7 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 	e.mu.Lock()
 	r := e.runs[s.ID]
 	if r == nil {
-		r = &run{content: set, running: map[int]*job{}, reports: map[int][]byte{}}
+		r = &run{content: set, running: map[int]*job{}}
 		e.runs[s.ID] = r
 	}
 	r.running[t.Position] = j

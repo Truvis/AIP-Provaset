@@ -102,7 +102,7 @@ func (t *tx) saveInstalled(ctx context.Context, machine int64, inv *core.Invento
 }
 
 // openFixes selects the updates of the open findings of a machine.
-const openFixes = "SELECT DISTINCT fix FROM findings WHERE machine = ? AND state = 'open'"
+const openFixes = "SELECT DISTINCT fix FROM open_by_machine_fix WHERE machine = ?"
 
 func (t *tx) InstalledPackages(ctx context.Context, fix core.Fix, machineID string) ([]string, error) {
 	var c conds

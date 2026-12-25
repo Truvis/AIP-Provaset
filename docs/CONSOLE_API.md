@@ -401,6 +401,7 @@ type FindingReader interface {
 
 type FindingWriter interface {
 	SaveFindings(ctx context.Context, changes []FindingChange, by Actor) error
+	SweepResults(ctx context.Context) (int, error)
 	ChangeWork(ctx context.Context, sel FindingSelection, change WorkChange, by Actor, at time.Time) (int, error)
 }
 ```

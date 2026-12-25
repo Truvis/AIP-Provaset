@@ -149,6 +149,11 @@ type tx struct {
 	compare model.CompareFunc
 	// numbers remembers seq of machines and scans by id.
 	numbers map[string]int64
+	// snapshots has the numbers of the snapshots that were written.
+	snapshots map[core.FindingSnapshot]int64
+	// lapsed remembers whether an exception has run out that no event has
+	// ended yet: 1 yes, -1 no, 0 not asked.
+	lapsed int
 }
 
 var _ core.Tx = (*tx)(nil)

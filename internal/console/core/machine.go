@@ -435,6 +435,8 @@ type TagCount struct {
 // ScanMark is what a finished scan leaves on the machine.
 type ScanMark struct {
 	At time.Time
+	// ScanID is the scan. Findings that it saw refer to it through the machine.
+	ScanID string
 	// Error is empty after a good scan.
 	Error string
 	// OS is ignored after a failed scan.
@@ -547,4 +549,10 @@ func CheckMachineDetails(importance *Importance, internet *Reach, owner *string)
 	}
 	p.Add(checkOwner(owner))
 	return p.Err()
+}
+
+// VersionText says in one sentence what the version data leaves open on the
+// machine, "" when nothing.
+func (m Machine) VersionText() string {
+	return VersionCheck{State: m.VersionState, EndOfSupport: m.EndOfSupport, Platform: m.OS}.Text()
 }

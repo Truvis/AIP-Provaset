@@ -28,9 +28,9 @@ import (
 // name.
 
 const findingFrom = `findings f JOIN machines m ON m.seq = f.machine JOIN detections d ON d.seq = f.detection JOIN packages pk ON pk.seq = f.package JOIN fixes fx ON fx.seq = f.fix
-	LEFT JOIN scans s ON s.seq = f.last_scan LEFT JOIN exceptions x ON x.id = f.exception_id`
+	LEFT JOIN scans s ON s.seq = CASE WHEN f.last_seen_at = 0 THEN m.last_good_scan ELSE f.last_scan END LEFT JOIN exceptions x ON x.id = f.exception_id`
 const findingColumns = `f.id, m.id, m.name, d.id, d.title, f.state, f.verdict, f.basis, f.severity, f.priority, f.tier, f.reviewed, f.kev, f.origin, f.approved_by,
-	pk.name, f.installed_version, f.fixed_version, fx.fix, f.missing_json, f.detection_sha256, f.first_seen_at, f.opened_at, f.last_seen_at, s.id,
+	pk.name, f.installed_version, f.fixed_version, fx.fix, f.missing_json, f.detection_sha256, f.first_seen_at, f.opened_at, CASE WHEN f.last_seen_at = 0 THEN m.last_good_scan_at ELSE f.last_seen_at END, s.id,
 	f.not_checked, f.not_checked_reason, f.closed_at, f.resolution, f.reopened, f.accepted_until, f.accepted_since, f.exception_id, x.kind,
 	f.work_state, f.work_at, f.owner, f.note, f.ticket_url, f.due_at, f.due_rule, f.due_days, m.owner`
 
@@ -56,19 +56,20 @@ func (t *tx) scanFinding(row scanner) (core.Finding, error) {
 	return f, err
 }
 
+// keptColumns are read behind findingColumns by scanKept, for a change that is
+// written back.
+const keptColumns = ", f.seq, f.shape, f.last_seen_at = 0"
+
+func (t *tx) scanKept(row scanner) (core.Finding, error) {
+	var k core.KeptFinding
+	f, err := t.scanFinding(followed{row, []any{&k.Seq, &k.Shape, &k.Follows}})
+	f.Kept = k
+	return f, err
+}
+
 func (t *tx) Finding(ctx context.Context, id string) (core.Finding, error) {
 	f, err := t.scanFinding(t.db.QueryRowContext(ctx, "SELECT "+findingColumns+" FROM "+findingFrom+" WHERE f.id = ? AND f.state != 'removed'", id))
 	return f, missing(err, "finding")
-}
-
-func (t *tx) FindingResult(ctx context.Context, id string) (*model.Finding, error) {
-	var f model.Finding
-	err := t.db.QueryRowContext(ctx, `SELECT r.result_json FROM findings f JOIN finding_results r ON r.finding = f.seq
-		WHERE f.id = ? AND f.state != 'removed'`, id).Scan(fromJSON{&f})
-	if err != nil {
-		return nil, missing(err, "finding")
-	}
-	return &f, nil
 }
 
 // part is a query over open or over closed findings. A filter that asks for
@@ -76,7 +77,9 @@ func (t *tx) FindingResult(ctx context.Context, id string) (*model.Finding, erro
 type part struct {
 	closed bool
 	where  conds
-	// index holds every column of the conditions.
+	// index is where to look for all matches: findings_open and
+	// findings_closed hold every column of the conditions, and the others are
+	// for a filter that leaves few findings. "" reads rows by their number.
 	index string
 	// plain is true when the conditions are about the state alone, dated when
 	// they are about the state and closed_at. A smaller index in the order of
@@ -84,6 +87,20 @@ type part struct {
 	plain, dated bool
 	// empty is true when nothing can match.
 	empty bool
+	// first replaces the query of a list by the rows that it would give:
+	// pairs of sort key and seq.
+	first []position
+}
+
+// position is the place of a finding in a list.
+type position struct{ key, seq any }
+
+// indexed is the hint behind "findings f" for an index of a part.
+func indexed(index string) string {
+	if index == "" {
+		return " NOT INDEXED"
+	}
+	return " INDEXED BY " + index
 }
 
 const (
@@ -104,11 +121,8 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 	all := len(want) == 0
 	open, accepted, alarm := all || want[core.FindingOpen], all || want[core.FindingAccepted], all || want[core.FindingFalseAlarm]
 	resolved, retired := all || want[core.FindingResolved], all || want[core.FindingRetired]
-	for _, s := range core.FindingStates() {
-		delete(want, s)
-	}
-	if len(want) > 0 {
-		return nil, core.Invalidf("state", "A finding is open, accepted, a false alarm, resolved or retired.")
+	if err := checkStates(f.States); err != nil {
+		return nil, err
 	}
 	// These fields say nothing about a closed finding.
 	if f.Overdue || !f.DueBefore.IsZero() || len(f.Exceptions) > 0 {
@@ -117,19 +131,13 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 	if !f.ClosedSince.IsZero() {
 		open, accepted, alarm = false, false, false
 	}
-	index := func(name string) string {
-		if narrow != "" {
-			return narrow
-		}
-		return name
-	}
 	plain := len(rest.parts) == 0
 	undated := f
 	undated.States, undated.ClosedSince = nil, time.Time{}
-	dated := reflect.ValueOf(undated).IsZero()
+	dated := emptyFilter(undated)
 	var out []part
 	if open || accepted || alarm {
-		p := part{index: index("findings_open"), plain: plain, empty: empty}
+		p := part{index: narrow.open, plain: plain, empty: empty}
 		p.where.add(openRows)
 		inForce := "f.accepted_until > ?"
 		if !accepted || !alarm { // one of the two kinds of exception
@@ -145,14 +153,19 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 			p.where.add("f.accepted_until <= ?", ms(t.now))
 		case !open:
 			p.where.add(inForce, ms(t.now))
+			if narrow.open == "findings_open" {
+				p.where.add("f.accepted_until > 0") // few are covered
+				p.index = "findings_open_covered"
+			}
 		default:
 			p.where.add("(f.accepted_until <= ? OR "+inForce+")", ms(t.now), ms(t.now))
 		}
+		p.where.join(narrow.hint)
 		p.where.join(rest)
 		out = append(out, p)
 	}
 	if resolved || retired {
-		p := part{index: index("findings_closed"), plain: plain, dated: dated, closed: true, empty: empty}
+		p := part{index: narrow.closed, plain: plain, dated: dated, closed: true, empty: empty}
 		p.where.add(closedRows)
 		// The unary plus: with a constant state, SQLite no longer sees that an
 		// index has the rows in the order of the groups, and sorts them.
@@ -197,10 +210,27 @@ const (
 	machinesByOwner = "SELECT seq FROM machines WHERE owner IN (SELECT value COLLATE NOCASE FROM json_each(?))"
 )
 
-// findingConds turns everything but the states into conditions on f. narrow
-// is the index of a filter that leaves few findings, open or not. empty is
+// narrowing says where the matches of a filter are found.
+type narrowing struct {
+	open, closed string
+	// hint is a condition that follows from the filter and that a partial
+	// index asks for.
+	hint conds
+}
+
+// findingConds turns everything but the states into conditions on f. empty is
 // true when nothing can match.
-func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, narrow string, empty bool, err error) {
+func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, narrow narrowing, empty bool, err error) {
+	narrow = narrowing{open: "findings_open", closed: "findings_closed"}
+	// use names an index for the open findings unless there is a better one.
+	use := func(index string, hint ...string) {
+		if narrow.open == "findings_open" {
+			narrow.open = index
+			for _, h := range hint {
+				narrow.hint.add(h)
+			}
+		}
+	}
 	if fs := facetsOf(f.Verdicts, f.Priorities, f.KEV, f.Reviewed); fs != nil {
 		c.add("f.facet IN " + numberList(fs))
 	}
@@ -208,7 +238,8 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	case 0:
 	case 1: // the page of a machine: "=" leads to its few findings
 		c.add("f.machine = (SELECT seq FROM machines WHERE id = ?)", f.Machines[0])
-		narrow = "findings_machine"
+		use("findings_open_machine")
+		narrow.closed = "findings_machine"
 	default:
 		c.add("f.machine IN ("+machinesByID+")", asJSON{f.Machines})
 	}
@@ -217,41 +248,32 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	}
 	if f.DetectionID != "" {
 		c.add("f.detection = (SELECT seq FROM detections WHERE id = ?)", f.DetectionID)
-		if narrow == "" {
-			narrow = "findings_detection"
+		use("findings_open_detection")
+		if narrow.closed == "findings_closed" {
+			narrow.closed = "findings_closed_detection"
 		}
+	}
+	if len(f.Work) > 0 && !slices.Contains(f.Work, core.WorkNone) {
+		use("findings_open_work", "f.work_state != 'none'")
 	}
 	if f.NotChecked != nil {
 		c.add("f.not_checked = ?", *f.NotChecked)
+		if *f.NotChecked {
+			use("findings_open_unchecked", "f.not_checked = 1")
+		}
 	}
 	if len(f.Owners) > 0 || f.NoOwner {
-		var parts []string
-		var args []any
-		if len(f.Owners) > 0 {
-			parts = append(parts, "f.owner IN (SELECT value COLLATE NOCASE FROM json_each(?)) AND f.owner != ''", "f.owner = '' AND f.machine IN ("+machinesByOwner+")")
-			args = append(args, asJSON{f.Owners}, asJSON{f.Owners})
-		}
-		if f.NoOwner {
-			parts = append(parts, "f.owner = '' AND f.machine IN (SELECT seq FROM machines WHERE owner = '')")
-		}
-		c.add("("+strings.Join(parts, " OR ")+")", args...)
+		t.ownerConds(&c, f)
 	}
 	in(&c, "f.work_state", f.Work)
-	if f.FixKey != "" {
-		fix, err := core.ParseFixKey(f.FixKey)
-		if err != nil {
-			return c, "", false, err
-		}
-		c.add("f.fix = (SELECT seq FROM fixes WHERE fix = ?)", core.StoredFix(fix))
+	if err := t.fixConds(&c, f); err != nil {
+		return c, narrow, false, err
 	}
-	if len(f.FixKinds) > 0 {
-		var parts []string
-		var args []any
-		for _, k := range f.FixKinds {
-			// "|" ends the kind, and "}" follows it in ASCII.
-			parts, args = append(parts, "fix >= ? AND fix < ?"), append(args, string(k)+"|", string(k)+"}")
-		}
-		c.add("f.fix IN (SELECT seq FROM fixes WHERE "+strings.Join(parts, " OR ")+")", args...)
+	if f.FixKey != "" {
+		use("findings_open_fix")
+	}
+	if len(f.Machines) > 1 || len(f.Tags) > 0 {
+		use("findings_open_machine")
 	}
 	if len(f.Exceptions) > 0 {
 		var kinds []int
@@ -261,15 +283,18 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 			}
 		}
 		c.add("f.accepted_until > ? AND "+kindOfFacet+" IN "+numberList(kinds), ms(t.now))
+		use("findings_open_covered", "f.accepted_until > 0")
 	}
 	if f.Overdue {
 		c.add("f.due_at > 0 AND f.due_at <= ? AND f.accepted_until <= ?", ms(t.now), ms(t.now))
+		use("findings_open_due")
 	}
 	if !f.DueBefore.IsZero() {
 		c.add("f.due_at > 0 AND f.due_at < ?", ms(f.DueBefore))
+		use("findings_open_due")
 	}
 	if !f.SeenSince.IsZero() {
-		c.add("f.last_seen_at >= ?", ms(f.SeenSince))
+		c.add(lastSeen+" >= ?", ms(f.SeenSince))
 	}
 	if !f.OpenedSince.IsZero() {
 		c.add("f.opened_at >= ?", ms(f.OpenedSince))
@@ -278,38 +303,65 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 		c.add("f.closed_at >= ?", ms(f.ClosedSince))
 	}
 	if f.Query != "" {
-		some, err := t.textFilter(ctx, &c, f.Query)
+		some, rows, err := t.textFilter(ctx, &c, f.Query)
 		if err != nil || !some {
 			return c, narrow, true, err
+		}
+		if len(rows.parts) > 0 && narrow.open == "findings_open" {
+			// The few that the text can mean, by their numbers.
+			narrow.open, narrow.hint = "", rows
 		}
 	}
 	return c, narrow, false, nil
 }
 
+// lastSeen is the time at which a finding was seen last. 0 stands for the last
+// good scan of its machine.
+const lastSeen = "CASE WHEN f.last_seen_at = 0 THEN (SELECT last_good_scan_at FROM machines WHERE seq = f.machine) ELSE f.last_seen_at END"
+
+// fewMatches is how many open findings a text can hit so that they are looked
+// up one by one. It is also the size from which on a list looks for a quick
+// way. A variable, so that a test can lower it.
+var fewMatches = 30_000
+
 // textFilter looks the text up in the small tables first. A text that is in
-// none of them matches nothing, and no finding is looked at.
-func (t *tx) textFilter(ctx context.Context, c *conds, text string) (some bool, err error) {
+// none of them matches nothing, and no finding is looked at. rows is a
+// condition with the numbers of the open findings that can match, when they
+// are few. It is empty otherwise.
+func (t *tx) textFilter(ctx context.Context, c *conds, text string) (some bool, rows conds, err error) {
 	like := contains(text)
-	var parts []string
-	var args []any
-	for _, x := range []struct{ column, query string }{
-		{"f.detection", `SELECT seq FROM detections WHERE id LIKE ?1 ESCAPE '\' OR title LIKE ?1 ESCAPE '\'`},
-		{"f.package", `SELECT seq FROM packages WHERE name LIKE ?1 ESCAPE '\'`},
-		{"f.machine", `SELECT seq FROM machines WHERE name LIKE ?1 ESCAPE '\'`},
+	var parts, queries []string
+	var args, lists []any
+	open := 0
+	for _, x := range []struct{ column, query, table, index string }{
+		{"detection", `SELECT seq FROM detections WHERE id LIKE ?1 ESCAPE '\' OR title LIKE ?1 ESCAPE '\'`, "open_by_detection", "findings_open_detection"},
+		{"package", `SELECT seq FROM packages WHERE name LIKE ?1 ESCAPE '\'`, "open_by_package", "findings_open_package"},
+		{"machine", `SELECT seq FROM machines WHERE name LIKE ?1 ESCAPE '\'`, "open_by_machine", "findings_open_machine"},
 	} {
 		// The numbers come back as one text, which is quicker than row by row.
 		var numbers string
 		if err := t.db.QueryRowContext(ctx, "SELECT coalesce(group_concat(seq), '') FROM ("+x.query+")", like).Scan(&numbers); err != nil {
-			return false, err
+			return false, rows, err
 		}
-		if numbers != "" {
-			parts, args = append(parts, x.column+" IN (SELECT value FROM json_each(?))"), append(args, "["+numbers+"]")
+		if numbers == "" {
+			continue
 		}
+		list := "[" + numbers + "]"
+		parts, args = append(parts, "f."+x.column+" IN (SELECT value FROM json_each(?))"), append(args, list)
+		queries, lists = append(queries, "SELECT seq FROM findings INDEXED BY "+x.index+" WHERE state = 'open' AND "+x.column+" IN (SELECT value FROM json_each(?))"), append(lists, list)
+		var n int
+		if err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM "+x.table+" WHERE "+x.column+" IN (SELECT value FROM json_each(?))", list).Scan(&n); err != nil {
+			return false, rows, err
+		}
+		open += n
 	}
 	if len(parts) > 0 {
 		c.add("("+strings.Join(parts, " OR ")+")", args...)
+		if open <= fewMatches {
+			rows.add("f.seq IN ("+strings.Join(queries, " UNION ")+")", lists...)
+		}
 	}
-	return len(parts) > 0, nil
+	return len(parts) > 0, rows, nil
 }
 
 // order is the order of a finding list.
@@ -327,7 +379,7 @@ var findingOrders = map[core.FindingSort]order{
 	core.SortFindingUrgency:   {key: "f.urgency", closed: "findings_closed_urgency"},
 	core.SortFindingPriority:  {key: "f.priority_rank", closed: "findings_closed_priority"},
 	core.SortFindingFirstSeen: {key: "f.first_seen_at", closed: "findings_closed_first_seen"},
-	core.SortFindingLastSeen:  {key: "f.last_seen_at", closed: "findings_closed_last_seen"},
+	core.SortFindingLastSeen:  {key: lastSeen, closed: "findings_closed_last_seen"},
 	core.SortFindingClosed:    {key: "f.closed_at", closed: "findings_closed"},
 	// A closed finding has no target any more. All of them come last.
 	core.SortFindingDue:       {key: "CASE WHEN f.state != 'open' OR f.due_at = 0 THEN 9007199254740991 ELSE f.due_at END"},
@@ -364,6 +416,10 @@ func (o order) direction() string {
 // priorityOfFacet is priority_rank as the wide indexes hold it.
 const priorityOfFacet = rankOfFacet
 
+// noDue is the sort key of a finding without a target date. All of them come
+// last.
+const noDue = 9007199254740991
+
 // firstOf builds the query for the numbers of the first rows of a filtered
 // order, behind the position after when that is not nil.
 func firstOf(parts []part, o order, after []any, limit int) (string, []any) {
@@ -374,8 +430,18 @@ func firstOf(parts []part, o order, after []any, limit int) (string, []any) {
 	var queries []string
 	var args []any
 	for _, p := range parts {
+		if p.first != nil {
+			var list jsonRows
+			for _, x := range p.first {
+				list.add(x.key, x.seq)
+			}
+			text := "[]"
+			_ = list.each(func(s string) error { text = s; return nil }) // a page fits into one
+			queries, args = append(queries, "SELECT value ->> 1 AS seq, value ->> 0 AS k FROM json_each(?)"), append(args, text)
+			continue
+		}
 		where := conds{slices.Clone(p.where.parts), slices.Clone(p.where.args)}
-		from, key := "findings f INDEXED BY "+p.index, o.key
+		from, key := "findings f"+indexed(p.index), o.key
 		tail := " ORDER BY k" + o.collate() + o.direction() + ", f.seq" + o.direction() + " LIMIT ?"
 		switch {
 		case p.closed && p.dated && o.closed != "":
@@ -391,16 +457,16 @@ func firstOf(parts []part, o order, after []any, limit int) (string, []any) {
 		case p.plain && o.sort == core.SortFindingDetection:
 			index := "findings_open_detection"
 			if p.closed {
-				index = "findings_detection"
+				index = "findings_closed_detection"
 			}
 			from, key = "detections d CROSS JOIN findings f INDEXED BY "+index+" ON f.detection = d.seq", "d.id"
 			tail = " ORDER BY d.id" + o.direction() + ", f.seq" + o.direction() + " LIMIT ?"
 		case p.closed && p.plain && o.sort == core.SortFindingDue:
-			from, key = "findings f NOT INDEXED", "9007199254740991"
+			from, key = "findings f NOT INDEXED", strconv.Itoa(noDue)
 			tail = " ORDER BY f.seq" + o.direction() + " LIMIT ?"
 		case p.closed && o.sort == core.SortFindingDue:
-			key = "9007199254740991"
-		case o.sort == core.SortFindingPriority && p.index != "findings_machine" && p.index != "findings_detection":
+			key = strconv.Itoa(noDue)
+		case o.sort == core.SortFindingPriority && p.index != "findings_machine" && p.index != "findings_closed_detection":
 			key = priorityOfFacet
 		}
 		if after != nil {
@@ -413,6 +479,176 @@ func firstOf(parts []part, o order, after []any, limit int) (string, []any) {
 		return queries[0], args
 	}
 	return "SELECT * FROM (" + strings.Join(queries, ") UNION ALL SELECT * FROM (") + ") ORDER BY k" + o.collate() + o.direction() + ", seq" + o.direction() + " LIMIT ?", append(args, limit)
+}
+
+// early is how many open findings there are at least for each match when a
+// list reads them in its own order: it then finds a page of 50 after some
+// thousands. When there are fewer matches, all of them are read and sorted.
+var early = 200
+
+// quickList finds the first open findings of a list in an index that has them
+// in the order of the list, one group of equal keys after the other. Without
+// it, SQLite reads all matches and sorts them, which is right for thousands
+// and not for millions. It does nothing when the matches are few.
+func (t *tx) quickList(ctx context.Context, f core.FindingFilter, parts []part, o order, after []any, limit int) error {
+	var p *part
+	for i := range parts {
+		if !parts[i].closed && !parts[i].empty {
+			p = &parts[i]
+		}
+	}
+	if p == nil {
+		return nil
+	}
+	var total int
+	if err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM open_by_machine").Scan(&total); err != nil || total < fewMatches {
+		return err
+	}
+	index := p.index
+	if index != "findings_open" {
+		var some int
+		if err := t.db.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT 1 FROM findings f"+indexed(index)+p.where.where()+" LIMIT ?)", append(slices.Clone(p.where.args), total/early+1)...).Scan(&some); err != nil || some <= total/early {
+			return err
+		}
+	}
+	// A filter for one machine or one detection has an index in the order of
+	// urgency. For all others the one of all open findings has it.
+	ordered := "findings_open"
+	if index == "findings_open_detection" || index == "findings_open_machine" && len(f.Machines) == 1 {
+		ordered = index
+	}
+	compare, sign := ">", 1
+	if o.desc {
+		compare, sign = "<", -1
+	}
+	var out []position
+	// take reads the matches with one key, or in one range of keys.
+	take := func(from, key string, c conds) error {
+		where := conds{slices.Clone(p.where.parts), slices.Clone(p.where.args)}
+		where.join(c)
+		tail := " ORDER BY k" + o.direction() + ", f.seq" + o.direction()
+		rows, err := all(ctx, t, func(row scanner) (x position, err error) { return x, row.Scan(&x.seq, &x.key) },
+			"SELECT f.seq, "+key+" AS k FROM "+from+where.where()+tail+" LIMIT ?", append(where.args, limit-len(out))...)
+		out = append(out, rows...)
+		return err
+	}
+	switch o.sort {
+	case core.SortFindingUrgency, core.SortFindingPriority:
+		// The keys that come up, from the numbers when they are there.
+		type group struct{ key, urgency int64 }
+		var groups []group
+		n, ok, err := t.openNumbers(ctx, f)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			n = numbers{from: "open_by_machine f"}
+		}
+		key := "f.urgency"
+		if o.sort == core.SortFindingPriority {
+			key = rankOfFacet
+		}
+		if groups, err = all(ctx, t, func(row scanner) (g group, err error) { return g, row.Scan(&g.key, &g.urgency) }, "SELECT DISTINCT "+key+", f.urgency FROM "+n.from, n.args...); err != nil {
+			return err
+		}
+		slices.SortFunc(groups, func(a, b group) int {
+			return sign * cmp.Or(cmp.Compare(a.key, b.key), cmp.Compare(a.urgency, b.urgency))
+		})
+		for i := 0; i < len(groups) && len(out) < limit; {
+			// Findings with one key can have several urgencies. The first ones
+			// of each are read and put in order.
+			key, before := groups[i].key, len(out)
+			var found []position
+			for ; i < len(groups) && groups[i].key == key; i++ {
+				if after != nil {
+					if c := sign * cmp.Compare(key, number(after[0])); c < 0 {
+						continue
+					}
+				}
+				var c conds
+				c.add("f.urgency = ?", groups[i].urgency)
+				if after != nil && key == number(after[0]) {
+					c.add("f.seq "+compare+" ?", after[1])
+				}
+				out = out[:before]
+				if err := take("findings f INDEXED BY "+ordered, strconv.FormatInt(key, 10), c); err != nil {
+					return err
+				}
+				found = append(found, out[before:]...)
+			}
+			slices.SortFunc(found, func(a, b position) int { return sign * cmp.Compare(number(a.seq), number(b.seq)) })
+			out = append(out[:before], found[:min(len(found), limit-before)]...)
+		}
+	case core.SortFindingFirstSeen:
+		var c conds
+		if after != nil {
+			c.add("(f.first_seen_at, f.seq) "+compare+" (?, ?)", after...)
+		}
+		if err := take("findings f INDEXED BY findings_open_first_seen", "f.first_seen_at", c); err != nil {
+			return err
+		}
+	case core.SortFindingDue:
+		// Those with a date, and those without one, which come last.
+		dated := func() error {
+			var c conds
+			c.add("f.due_at > 0")
+			if after != nil {
+				c.add("(f.due_at, f.seq) "+compare+" (?, ?)", after...)
+			}
+			return take("findings f INDEXED BY findings_open_due", "f.due_at", c)
+		}
+		undated := func() error {
+			if len(out) >= limit || after != nil && o.desc && number(after[0]) < noDue {
+				return nil
+			}
+			var c conds
+			c.add("f.due_at = 0")
+			if after != nil && number(after[0]) == noDue {
+				c.add("f.seq "+compare+" ?", after[1])
+			}
+			return take("findings f NOT INDEXED", strconv.Itoa(noDue), c)
+		}
+		order := []func() error{dated, undated}
+		if o.desc {
+			slices.Reverse(order)
+		}
+		for _, f := range order {
+			if len(out) < limit {
+				if err := f(); err != nil {
+					return err
+				}
+			}
+		}
+	case core.SortFindingMachine, core.SortFindingDetection:
+		if p.plain {
+			return nil // firstOf does it
+		}
+		from, key := "detections d CROSS JOIN findings f INDEXED BY findings_open_detection ON f.detection = d.seq", "d.id"
+		if o.sort == core.SortFindingMachine {
+			inner := "findings_open_machine"
+			if index == "findings_open_fix" {
+				inner = index
+			}
+			from, key = "machines m CROSS JOIN findings f INDEXED BY "+inner+" ON f.machine = m.seq", "m.name"
+		}
+		var c conds
+		if after != nil {
+			c.add("("+key+", f.seq) "+compare+" (?, ?)", after...)
+		}
+		if err := take(from, key, c); err != nil {
+			return err
+		}
+	default:
+		return nil
+	}
+	p.first = append([]position{}, out...)
+	return nil
+}
+
+// number reads a sort key that is a number, from the database or a cursor.
+func number(v any) int64 {
+	n, _ := v.(int64)
+	return n
 }
 
 func (t *tx) Findings(ctx context.Context, f core.FindingFilter, sort core.FindingSort, desc core.Order, page core.Page) (core.List[core.Finding], error) {
@@ -436,6 +672,9 @@ func (t *tx) Findings(ctx context.Context, f core.FindingFilter, sort core.Findi
 		}
 	}
 	size := page.Size()
+	if err := t.quickList(ctx, f, parts, o, after, size+1); err != nil {
+		return out, err
+	}
 	first, args := firstOf(parts, o, after, size+1)
 	rows, err := t.db.QueryContext(ctx, "SELECT "+findingColumns+", p.k, p.seq FROM ("+first+") p CROSS JOIN "+strings.Replace(findingFrom, "findings f JOIN", "findings f ON f.seq = p.seq JOIN", 1)+
 		" ORDER BY p.k"+o.collate()+o.direction()+", p.seq"+o.direction(), args...)
@@ -466,10 +705,6 @@ func (t *tx) FindingNeighbours(ctx context.Context, id string, f core.FindingFil
 	if err != nil {
 		return out, err
 	}
-	parts, err := t.findingParts(ctx, f)
-	if err != nil {
-		return out, err
-	}
 	at := make([]any, 2)
 	if err := t.db.QueryRowContext(ctx, "SELECT "+o.key+", f.seq FROM findings f WHERE f.id = ? AND f.state != 'removed'", id).Scan(&at[0], &at[1]); err != nil {
 		return out, missing(err, "finding")
@@ -480,8 +715,15 @@ func (t *tx) FindingNeighbours(ctx context.Context, id string, f core.FindingFil
 		order order
 		dest  *string
 	}{{o, &out.Next}, {back, &out.Previous}} {
+		parts, err := t.findingParts(ctx, f)
+		if err != nil {
+			return out, err
+		}
+		if err := t.quickList(ctx, f, parts, x.order, at, 1); err != nil {
+			return out, err
+		}
 		query, args := firstOf(parts, x.order, at, 1)
-		err := t.db.QueryRowContext(ctx, "SELECT f.id FROM ("+query+") p JOIN findings f ON f.seq = p.seq", args...).Scan(x.dest)
+		err = t.db.QueryRowContext(ctx, "SELECT f.id FROM ("+query+") p JOIN findings f ON f.seq = p.seq", args...).Scan(x.dest)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return out, err
 		}
@@ -490,9 +732,10 @@ func (t *tx) FindingNeighbours(ctx context.Context, id string, f core.FindingFil
 }
 
 // findingRows is a FROM clause with the given columns of the findings that a
-// filter leaves. and is one more condition. open names an index with the open findings in the order of
-// the groups. It is taken when it holds all columns: when the filter is about
-// states, verdicts, priorities, flags and machines only.
+// filter leaves. and is one more condition. open names an index with the open
+// findings in the order of the groups. It is taken when it holds all columns:
+// when the filter is about states, verdicts, priorities, flags and machines
+// only.
 func (t *tx) findingRows(ctx context.Context, f core.FindingFilter, columns, and, open string) (string, []any, error) {
 	parts, err := t.findingParts(ctx, f)
 	if err != nil {
@@ -502,21 +745,23 @@ func (t *tx) findingRows(ctx context.Context, f core.FindingFilter, columns, and
 	var args []any
 	for _, p := range parts {
 		index := p.index
-		if index == "findings_open" && aboutMachines(f) {
+		if !p.closed && !p.empty && open != "" && (index == "findings_open" || index == "findings_open_machine") && aboutMachines(f) {
 			index = open
 		}
-		queries = append(queries, "SELECT "+columns+" FROM findings f INDEXED BY "+index+p.where.where()+and)
+		queries = append(queries, "SELECT "+columns+" FROM findings f"+indexed(index)+p.where.where()+and)
 		args = append(args, p.where.args...)
 	}
 	return "(" + strings.Join(queries, " UNION ALL ") + ") f", args, nil
 }
+
+func emptyFilter(f core.FindingFilter) bool { return reflect.ValueOf(f).IsZero() }
 
 // aboutFacets reports whether a filter is about nothing but states, verdicts,
 // priorities and flags, aboutMachines whether also about machines. There are
 // small indexes, and tables of numbers, for these.
 func aboutFacets(f core.FindingFilter) bool {
 	f.States, f.Verdicts, f.Priorities, f.KEV, f.Reviewed = nil, nil, nil, nil, nil
-	return reflect.ValueOf(f).IsZero()
+	return emptyFilter(f)
 }
 
 func aboutMachines(f core.FindingFilter) bool {
@@ -583,7 +828,7 @@ func (t *tx) detectionPage(ctx context.Context, f core.FindingFilter, page core.
 		if p.empty {
 			continue
 		}
-		index := map[bool]string{false: "findings_open_machine_detection", true: "findings_closed_machine"}[p.closed]
+		index := map[bool]string{false: "findings_open_machine", true: "findings_closed_machine"}[p.closed]
 		numbers, err := t.countByMachine(ctx, machines, "f.detection * 1000 + f.urgency", "findings f INDEXED BY "+index, "f.machine", p.where)
 		if err != nil {
 			return out, err
@@ -655,8 +900,9 @@ func (t *tx) groupDetails(ctx context.Context, f core.FindingFilter, group, name
 }
 
 // groupRows is a FROM clause with the findings of a filter, counted as n by
-// group and the columns of by, together with column. The indexes have the
-// rows in the order of the group.
+// group and the columns of by, together with column. The numbers come from the
+// tables where that is possible. The indexes have the rows in the order of the
+// group.
 func (t *tx) groupRows(ctx context.Context, f core.FindingFilter, group, column, and, by string) (string, []any, error) {
 	parts, err := t.findingParts(ctx, f)
 	if err != nil {
@@ -665,16 +911,27 @@ func (t *tx) groupRows(ctx context.Context, f core.FindingFilter, group, column,
 	var queries []string
 	var args []any
 	for _, p := range parts {
+		if !p.closed && !p.empty {
+			n, ok, err := t.openNumbers(ctx, f, group)
+			if err != nil {
+				return "", nil, err
+			}
+			if ok {
+				queries = append(queries, "SELECT f."+group+", "+column+", sum(f.n) AS n FROM "+n.from+" WHERE 1"+and+" GROUP BY f."+group+by)
+				args = append(args, n.args...)
+				continue
+			}
+		}
 		from, n := closedNumbers(p, f, group)+" f", "sum(f.n)"
 		if from == " f" {
 			index := p.index
-			if index == "findings_open" && aboutMachines(f) {
+			if !p.closed && !p.empty && aboutMachines(f) {
 				index = "findings_open_" + group
 			}
 			if index == "findings_closed" && aboutMachines(f) {
 				index = "findings_closed_machine"
 			}
-			from, n = "findings f INDEXED BY "+index, "count(*)"
+			from, n = "findings f"+indexed(index), "count(*)"
 		}
 		queries = append(queries, "SELECT f."+group+", "+column+", "+n+" AS n FROM "+from+p.where.where()+and+" GROUP BY f."+group+by)
 		args = append(args, p.where.args...)
@@ -725,7 +982,7 @@ func (t *tx) FirstFindings(ctx context.Context, f core.FindingFilter, by core.Fi
 	}
 	var first string
 	var args []any
-	if len(parts) == 1 && parts[0].index == "findings_open" && aboutMachines(f) {
+	if len(parts) == 1 && !parts[0].closed && !parts[0].empty && aboutMachines(f) {
 		// An index has the open findings of each group in this order, so every
 		// group is read until it has enough.
 		var queries []string
@@ -754,67 +1011,159 @@ func (t *tx) FirstFindings(ctx context.Context, f core.FindingFilter, by core.Fi
 	return out, err
 }
 
-// FindingsByFix groups open findings by the update that ends them, in the
-// order known exploited and exposed, then by the number of machines.
+// FindingsByFix groups open findings by the update that ends them: known
+// exploited ones first, then by the number exposed, then by the number of
+// findings.
 func (t *tx) FindingsByFix(ctx context.Context, f core.FindingFilter, page core.Page) (core.List[core.FixGroup], error) {
 	if len(f.States) == 0 {
 		f.States = []core.FindingState{core.FindingOpen}
 	}
+	out := core.List[core.FixGroup]{Items: []core.FixGroup{}}
+	n, quick, err := t.openNumbers(ctx, f, byFix)
+	if err != nil {
+		return out, err
+	}
+	if !quick {
+		if n.from, n.args, err = t.findingRows(ctx, f, "f.fix, f.facet, f.urgency, 1 AS n", "", "findings_open_fix"); err != nil {
+			return out, err
+		}
+	}
 	// First the groups of the page in their order, then what is known about
 	// them. One query for both takes three times as long.
-	from, args, err := t.findingRows(ctx, f, "f.fix, f.machine, f.urgency", "", "findings_open_fix")
-	if err != nil {
-		return core.List[core.FixGroup]{}, err
-	}
 	groups, err := paged[int64]{
-		columns: "f.fix", from: from, fromArgs: args, group: "f.fix", name: "fix", keys: []string{"max(f.urgency)", "count(DISTINCT f.machine)", "f.fix"}, desc: true,
+		columns: "f.fix", from: n.from, fromArgs: n.args, group: "f.fix", name: "fix", desc: true,
+		keys: []string{"max(" + kevOfFacet + ")", "coalesce(sum(f.n) FILTER (WHERE " + exposedFacet + "), 0)", "sum(f.n)", "f.fix"},
 		scan: func(row scanner) (n int64, err error) { return n, row.Scan(&n) },
 	}.page(ctx, t, page)
-	out := core.List[core.FixGroup]{Items: []core.FixGroup{}, Next: groups.Next}
+	out.Next = groups.Next
 	if err != nil || len(groups.Items) == 0 {
 		return out, err
 	}
-	from, args, err = t.findingRows(ctx, f, "f.fix, f.fixed_version, f.machine, f.detection, f.facet, f.due_at", " AND f.fix IN "+numberList(groups.Items), "findings_open_fix")
+	known := map[int64]*core.FixGroup{}
+	in := " f.fix IN " + numberList(groups.Items)
+	list, err := all(ctx, t, func(row scanner) (g fixGroup, err error) {
+		var fix string
+		var rank int
+		err = row.Scan(&g.seq, &fix, &g.Findings, &g.Exposed, &g.ByVersion, &g.KEV, &rank)
+		g.Fix, _ = core.FixFromStored(fix)
+		g.Key, g.Priority = g.Fix.Key(), levelOfRank(rank)
+		return g, err
+	}, "SELECT f.fix, (SELECT fix FROM fixes WHERE seq = f.fix), sum(f.n), coalesce(sum(f.n) FILTER (WHERE "+exposedFacet+"), 0), coalesce(sum(f.n) FILTER (WHERE "+versionFacet+"), 0), max("+kevOfFacet+"), max("+rankOfFacet+") FROM "+
+		n.from+" WHERE"+in+" GROUP BY f.fix", n.args...)
 	if err != nil {
 		return out, err
 	}
-	known, err := all(ctx, t, t.scanFixGroup, `SELECT f.fix, (SELECT fix FROM fixes WHERE seq = f.fix), group_concat(DISTINCT f.fixed_version), count(DISTINCT f.machine), count(*), count(DISTINCT f.detection),
-		count(*) FILTER (WHERE `+exposedFacet+`), count(*) FILTER (WHERE `+versionFacet+`), max(`+kevOfFacet+`), max(`+rankOfFacet+`), coalesce(min(nullif(f.due_at, 0)), 0) FROM `+from+" GROUP BY f.fix", args...)
-	if err != nil {
+	for i := range list {
+		known[list[i].seq] = &list[i].FixGroup
+	}
+	if err := t.fixReach(ctx, f, in, quick, known); err != nil {
 		return out, err
 	}
-	slices.SortFunc(known, func(a, b fixGroup) int { return slices.Index(groups.Items, a.seq) - slices.Index(groups.Items, b.seq) })
-	for _, g := range known {
-		out.Items = append(out.Items, g.FixGroup)
+	for _, seq := range groups.Items {
+		out.Items = append(out.Items, *known[seq])
 	}
 	return out, nil
+}
+
+// fixReach fills what the numbers of a group do not have: how many machines
+// and different detections it is about, the version that ends all of it, and
+// the first target date.
+func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quick bool, known map[int64]*core.FixGroup) error {
+	versions := map[int64][]string{}
+	take := func(set func(g *core.FixGroup, seq int64, v any), query string, args []any) error {
+		type pair struct {
+			fix int64
+			v   any
+		}
+		list, err := all(ctx, t, func(row scanner) (p pair, err error) { return p, row.Scan(&p.fix, &p.v) }, query, args...)
+		for _, p := range list {
+			if g := known[p.fix]; g != nil {
+				set(g, p.fix, p.v)
+			}
+		}
+		return err
+	}
+	machines := func(g *core.FixGroup, _ int64, v any) { g.Machines = int(number(v)) }
+	detections := func(g *core.FixGroup, _ int64, v any) { g.Detections = int(number(v)) }
+	version := func(_ *core.FixGroup, seq int64, v any) {
+		if s, _ := v.(string); s != "" {
+			versions[seq] = append(versions[seq], s)
+		}
+	}
+	if quick {
+		n, _, err := t.openNumbers(ctx, f, byFix, byMachine)
+		if err != nil {
+			return err
+		}
+		if err := take(machines, "SELECT f.fix, count(DISTINCT f.machine) FROM "+n.from+" WHERE"+in+" GROUP BY f.fix", n.args); err != nil {
+			return err
+		}
+	}
+	d, some, err := t.openNumbers(ctx, f, byFix, byDetection)
+	if err != nil {
+		return err
+	}
+	v, _, err := t.openNumbers(ctx, f, byFix, byVersion)
+	if err != nil {
+		return err
+	}
+	if some {
+		d.from, v.from = d.from+" WHERE"+in, v.from+" WHERE"+in
+	} else {
+		// The findings of some machines: the index has them by update and
+		// machine.
+		if d.from, d.args, err = t.findingRows(ctx, f, "f.fix, f.machine, f.detection, f.fixed_version", " AND"+in, "findings_open_fix"); err != nil {
+			return err
+		}
+		v = d
+		if !quick {
+			if err := take(machines, "SELECT f.fix, count(DISTINCT f.machine) FROM "+d.from+" GROUP BY f.fix", d.args); err != nil {
+				return err
+			}
+		}
+	}
+	if err := take(detections, "SELECT f.fix, count(DISTINCT f.detection) FROM "+d.from+" GROUP BY f.fix", d.args); err != nil {
+		return err
+	}
+	if err := take(version, "SELECT DISTINCT f.fix, f.fixed_version FROM "+v.from, v.args); err != nil {
+		return err
+	}
+	for seq, g := range known {
+		if g.Kind != core.FixUpdate && g.Kind != core.FixSubscription {
+			continue
+		}
+		slices.Sort(versions[seq])
+		highest, ok := core.Highest(g.Ecosystem, versions[seq], t.compare)
+		if g.FixedVersion = highest; !ok {
+			g.Versions = versions[seq]
+		}
+	}
+	// The first date: the index has them in this order, so each group takes
+	// one look unless its first findings do not match the filter.
+	parts, err := t.findingParts(ctx, f)
+	if err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if p.closed || p.empty {
+			continue
+		}
+		var queries []string
+		var args []any
+		for seq := range known {
+			queries = append(queries, "SELECT * FROM (SELECT f.fix, f.due_at FROM findings f INDEXED BY findings_open_fix_due"+p.where.where()+" AND f.due_at > 0 AND f.fix = "+strconv.FormatInt(seq, 10)+" ORDER BY f.due_at LIMIT 1)")
+			args = append(args, p.where.args...)
+		}
+		if err := take(func(g *core.FixGroup, _ int64, v any) { g.DueAt = time.UnixMilli(number(v)).UTC() }, strings.Join(queries, " UNION ALL "), args); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type fixGroup struct {
 	core.FixGroup
 	seq int64
-}
-
-func (t *tx) scanFixGroup(row scanner) (fixGroup, error) {
-	var g fixGroup
-	var fix, versions string
-	var rank int
-	err := row.Scan(&g.seq, &fix, orEmpty{&versions}, &g.Machines, &g.Findings, &g.Detections, &g.Exposed, &g.ByVersion, &g.KEV, &rank, at{&g.DueAt})
-	g.Fix, _ = core.FixFromStored(fix)
-	g.Key, g.Priority = g.Fix.Key(), levelOfRank(rank)
-	var known []string
-	for _, v := range strings.Split(versions, ",") {
-		if v != "" {
-			known = append(known, v)
-		}
-	}
-	if g.Kind == core.FixUpdate {
-		highest, ok := core.Highest(g.Ecosystem, known, t.compare)
-		if g.FixedVersion = highest; !ok {
-			g.Versions = known
-		}
-	}
-	return g, err
 }
 
 func (t *tx) CountFindings(ctx context.Context, f core.FindingFilter) ([]core.FindingCount, error) {
@@ -852,15 +1201,24 @@ func (t *tx) CountFindings(ctx context.Context, f core.FindingFilter) ([]core.Fi
 		case closedNumbers(p, f, "") != "":
 			rows, err = all(ctx, t, scan, "SELECT f.state, f.facet, sum(f.n), 0 FROM "+closedNumbers(p, f, "")+" f"+where+" GROUP BY f.state, f.facet ORDER BY f.state, f.facet DESC", args...)
 		case p.closed:
-			rows, err = all(ctx, t, scan, "SELECT f.state, f.facet, count(*), 0 FROM findings f INDEXED BY "+index+where+" GROUP BY f.state, f.facet ORDER BY f.state, f.facet DESC", args...)
+			rows, err = all(ctx, t, scan, "SELECT f.state, f.facet, count(*), 0 FROM findings f"+indexed(index)+where+" GROUP BY f.state, f.facet ORDER BY f.state, f.facet DESC", args...)
 		default:
-			if index == "findings_open" && aboutMachines(f) {
-				index = "findings_open_machine"
-				if aboutFacets(f) {
-					index = "findings_open_facet"
-				}
+			n, ok, nerr := t.openNumbers(ctx, f)
+			if nerr != nil {
+				return nil, nerr
 			}
-			rows, err = all(ctx, t, scan, "SELECT f.state, f.facet, count(*), count(*) FILTER (WHERE f.accepted_until > ?) FROM findings f INDEXED BY "+index+where+
+			if ok {
+				rows, err = all(ctx, t, func(s scanner) (r row, err error) {
+					r.state = core.FindingOpen
+					err = s.Scan(&r.facet, &r.all)
+					if r.facet.exception() != noException {
+						r.accepted = r.all
+					}
+					return r, err
+				}, "SELECT f.facet, sum(f.n) FROM "+n.from+" GROUP BY f.facet ORDER BY f.facet DESC", n.args...)
+				break
+			}
+			rows, err = all(ctx, t, scan, "SELECT f.state, f.facet, count(*), count(*) FILTER (WHERE f.accepted_until > ?) FROM findings f"+indexed(index)+where+
 				" GROUP BY f.state, f.facet ORDER BY f.state, f.facet DESC", append([]any{ms(t.now)}, args...)...)
 		}
 		if err != nil {
@@ -892,12 +1250,17 @@ func (t *tx) TotalFindings(ctx context.Context, f core.FindingFilter, limit int)
 		if table := closedNumbers(p, f, ""); table != "" {
 			query = "SELECT coalesce(sum(f.n), 0) FROM " + table + " f" + p.where.where()
 		} else {
-			index := p.index
-			if index == "findings_open" && aboutMachines(f) {
-				index = "findings_open_machine"
-			}
-			query = "SELECT count(*) FROM (SELECT 1 FROM findings f INDEXED BY " + index + p.where.where() + " LIMIT ?)"
+			query = "SELECT count(*) FROM (SELECT 1 FROM findings f" + indexed(p.index) + p.where.where() + " LIMIT ?)"
 			args = append(args, limit+1-total)
+			if !p.closed {
+				n, ok, err := t.openNumbers(ctx, f)
+				if err != nil {
+					return core.FindingTotal{}, err
+				}
+				if ok {
+					query, args = "SELECT coalesce(sum(f.n), 0) FROM "+n.from, n.args
+				}
+			}
 		}
 		var n int
 		if err := t.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
@@ -909,7 +1272,11 @@ func (t *tx) TotalFindings(ctx context.Context, f core.FindingFilter, limit int)
 }
 
 func (t *tx) FindingsOfMachine(ctx context.Context, machineID string) (map[string]core.Finding, error) {
-	rows, err := all(ctx, t, t.scanFinding, "SELECT "+findingColumns+" FROM "+findingFrom+" WHERE m.id = ?", machineID)
+	machine, err := t.number(ctx, "machines", machineID, "machine")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := all(ctx, t, t.scanKept, "SELECT "+findingColumns+keptColumns+" FROM "+findingFrom+" WHERE f.machine = ?", machine)
 	if err != nil {
 		return nil, err
 	}
@@ -923,7 +1290,7 @@ func (t *tx) FindingsOfMachine(ctx context.Context, machineID string) (map[strin
 func (t *tx) Owners(ctx context.Context) ([]string, error) {
 	return all(ctx, t, func(row scanner) (s string, err error) { return s, row.Scan(&s) }, `
 		SELECT owner AS o FROM machines WHERE owner != '' AND removed_at = 0
-		UNION SELECT owner FROM findings INDEXED BY findings_open WHERE state = 'open' AND owner != '' ORDER BY o COLLATE NOCASE`)
+		UNION SELECT owner FROM findings INDEXED BY findings_open_owned WHERE state = 'open' AND owner != '' ORDER BY o COLLATE NOCASE`)
 }
 
 // selectionFilter is a selection as parts of a query.
@@ -948,27 +1315,54 @@ func (t *tx) PreviewSelection(ctx context.Context, sel core.FindingSelection) (c
 		return out, err
 	}
 	machines := map[int64]bool{}
+	type count struct{ machine, all, open, accepted, kev int64 }
+	add := func(list []count) {
+		for _, r := range list {
+			machines[r.machine] = true
+			out.Findings += int(r.all)
+			out.Open += int(r.open)
+			out.Accepted += int(r.accepted)
+			out.KEV += int(r.kev)
+		}
+	}
+	scan := func(row scanner) (n count, err error) {
+		return n, row.Scan(&n.machine, &n.all, &n.open, &n.accepted, &n.kev)
+	}
+	var queries []string // the detections
+	var args []any
 	for _, p := range parts {
-		rows, err := all(ctx, t, func(row scanner) (n [5]int64, err error) { return n, row.Scan(&n[0], &n[1], &n[2], &n[3], &n[4]) },
-			"SELECT f.machine, count(*), count(*) FILTER (WHERE f.state = 'open'), count(*) FILTER (WHERE f.state = 'open' AND f.accepted_until > ?), count(*) FILTER (WHERE "+kevOfFacet+" = 1) FROM findings f INDEXED BY "+
-				p.index+p.where.where()+" GROUP BY f.machine", append([]any{ms(t.now)}, p.where.args...)...)
+		if !p.closed && !p.empty && sel.Filter != nil {
+			n, ok, err := t.openNumbers(ctx, *sel.Filter, byMachine)
+			if err != nil {
+				return out, err
+			}
+			if ok {
+				list, err := all(ctx, t, scan, "SELECT f.machine, sum(f.n), sum(f.n), coalesce(sum(f.n) FILTER (WHERE "+kindOfFacet+" != 0), 0), coalesce(sum(f.n) FILTER (WHERE "+kevOfFacet+" = 1), 0) FROM "+n.from+" GROUP BY f.machine", n.args...)
+				if err != nil {
+					return out, err
+				}
+				add(list)
+				d, ok, err := t.openNumbers(ctx, *sel.Filter, byDetection)
+				if err != nil {
+					return out, err
+				}
+				if ok {
+					queries, args = append(queries, "SELECT f.detection AS d FROM "+d.from), append(args, d.args...)
+				} else {
+					queries, args = append(queries, "SELECT f.detection AS d FROM findings f"+indexed(p.index)+p.where.where()), append(args, p.where.args...)
+				}
+				continue
+			}
+		}
+		list, err := all(ctx, t, scan, "SELECT f.machine, count(*), count(*) FILTER (WHERE f.state = 'open'), count(*) FILTER (WHERE f.state = 'open' AND f.accepted_until > ?), count(*) FILTER (WHERE "+kevOfFacet+" = 1) FROM findings f"+
+			indexed(p.index)+p.where.where()+" GROUP BY f.machine", append([]any{ms(t.now)}, p.where.args...)...)
 		if err != nil {
 			return out, err
 		}
-		for _, r := range rows {
-			machines[r[0]] = true
-			out.Findings += int(r[1])
-			out.Open += int(r[2])
-			out.Accepted += int(r[3])
-			out.KEV += int(r[4])
-		}
+		add(list)
+		queries, args = append(queries, "SELECT f.detection AS d FROM findings f"+indexed(p.index)+p.where.where()), append(args, p.where.args...)
 	}
 	out.Machines = len(machines)
-	var queries []string
-	var args []any
-	for _, p := range parts {
-		queries, args = append(queries, "SELECT f.detection AS d FROM findings f INDEXED BY "+p.index+p.where.where()), append(args, p.where.args...)
-	}
 	return out, t.db.QueryRowContext(ctx, "SELECT count(DISTINCT d) FROM ("+strings.Join(queries, " UNION ALL ")+")", args...).Scan(&out.Detections)
 }
 
@@ -983,7 +1377,7 @@ func (t *tx) SelectedFindings(ctx context.Context, sel core.FindingSelection) ([
 			continue
 		}
 		ids, err := all(ctx, t, func(row scanner) (id string, err error) { return id, row.Scan(&id) },
-			"SELECT id FROM findings WHERE state = 'open' AND seq IN (SELECT f.seq FROM findings f INDEXED BY "+p.index+p.where.where()+")", p.where.args...)
+			"SELECT id FROM findings WHERE state = 'open' AND seq IN (SELECT f.seq FROM findings f"+indexed(p.index)+p.where.where()+")", p.where.args...)
 		if err != nil {
 			return nil, err
 		}
@@ -998,8 +1392,7 @@ func (t *tx) OpenByDetection(ctx context.Context, detectionIDs []string) (map[st
 		n  int
 	}
 	rows, err := all(ctx, t, func(row scanner) (c count, err error) { return c, row.Scan(&c.id, &c.n) },
-		`SELECT id, n FROM (SELECT d.id, (SELECT count(*) FROM findings f INDEXED BY findings_open_detection WHERE f.detection = d.seq AND f.state = 'open') AS n
-			FROM detections d WHERE d.id IN (SELECT value FROM json_each(?))) WHERE n > 0`, asJSON{detectionIDs})
+		`SELECT d.id, sum(n.n) FROM detections d JOIN open_by_detection n ON n.detection = d.seq WHERE d.id IN (SELECT value FROM json_each(?)) GROUP BY d.seq`, asJSON{detectionIDs})
 	out := map[string]int{}
 	for _, c := range rows {
 		out[c.id] = c.n
@@ -1015,14 +1408,24 @@ func (t *tx) SelectionMachines(ctx context.Context, sel core.FindingSelection) (
 	var queries []string
 	var args []any
 	for _, p := range parts {
-		queries = append(queries, "SELECT f.machine FROM findings f INDEXED BY "+p.index+p.where.where())
+		if !p.closed && !p.empty && sel.Filter != nil {
+			n, ok, err := t.openNumbers(ctx, *sel.Filter, byMachine)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				queries, args = append(queries, "SELECT f.machine FROM "+n.from), append(args, n.args...)
+				continue
+			}
+		}
+		queries = append(queries, "SELECT f.machine FROM findings f"+indexed(p.index)+p.where.where())
 		args = append(args, p.where.args...)
 	}
 	return all(ctx, t, scanRef, "SELECT id, name FROM machines WHERE enabled = 1 AND removed_at = 0 AND seq IN ("+strings.Join(queries, " UNION ")+") ORDER BY name, id", args...)
 }
 
-const eventColumns = "ef.id, e.at, e.kind, e.cause, es.id, e.content_version, e.by_actor, e.before_json, e.after_json, e.work_json, e.reason"
-const eventFrom = "finding_events e JOIN findings ef ON ef.seq = e.finding LEFT JOIN scans es ON es.seq = e.scan"
+const eventColumns = "ef.id, e.at, e.kind, e.cause, es.id, e.content_version, e.by_actor, eb.snapshot, ea.snapshot, e.work_json, e.reason"
+const eventFrom = "finding_events e JOIN findings ef ON ef.seq = e.finding JOIN snapshots ea ON ea.seq = e.after LEFT JOIN snapshots eb ON eb.seq = e.before LEFT JOIN scans es ON es.seq = e.scan"
 
 // workPair is work_json.
 type workPair struct {
@@ -1037,7 +1440,7 @@ type eventRow struct {
 
 func (r *eventRow) dest() []any {
 	e := r.e
-	return []any{&e.FindingID, at{&e.At}, &e.Kind, &e.Cause, orEmpty{&e.ScanID}, &e.ContentVersion, fromJSON{&e.By}, fromJSON{&e.Before}, fromJSON{&e.After}, fromJSON{&r.work}, &e.Reason}
+	return []any{&e.FindingID, at{&e.At}, &e.Kind, &e.Cause, orEmpty{&e.ScanID}, &e.ContentVersion, fromJSON{&e.By}, orNull{&e.Before}, fromJSON{&e.After}, fromJSON{&r.work}, &e.Reason}
 }
 
 func (r *eventRow) finish() { r.e.WorkBefore, r.e.WorkAfter = r.work.Before, r.work.After }

@@ -275,7 +275,7 @@ func digest(hits, open []*hit) string {
 	}
 	slices.Sort(texts)
 	sum := sha256.Sum256([]byte(strings.Join(slices.Compact(texts), "\x01")))
-	return hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:16])
 }
 
 // Digests returns the digest of the compressed bytes of every rows file in

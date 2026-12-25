@@ -62,48 +62,57 @@ func (t *tx) applyPolicy(ctx context.Context, machineID string, when time.Time) 
 	if err != nil {
 		return 0, err
 	}
+	groups, err := t.dates(ctx, policy, machineID, when)
+	if err != nil {
+		return 0, err
+	}
 	n := 0
-	err = t.eachDate(ctx, policy, machineID, when, func(seq int64, was, is core.Finding, changed bool) error {
-		if !changed {
-			return nil
+	for _, g := range groups {
+		if g.was.DueAt.Equal(g.is.DueAt) && g.was.DueRule == g.is.DueRule && g.was.DueDays == g.is.DueDays {
+			continue
 		}
-		n++
-		_, err := t.db.ExecContext(ctx, "UPDATE findings SET due_at = ?, due_rule = ?, due_days = ? WHERE seq = ?", ms(is.DueAt), is.DueRule, is.DueDays, seq)
-		return err
-	})
-	return n, err
+		n += g.n
+		where := g.where()
+		if _, err := t.exec(ctx, "UPDATE findings INDEXED BY findings_open_machine SET due_at = ?, due_rule = ?, due_days = ?"+where.where(), append([]any{ms(g.is.DueAt), g.is.DueRule, g.is.DueDays}, where.args...)...); err != nil {
+			return n, err
+		}
+	}
+	return n, nil
 }
 
-// eachDate compares the dates of the open findings with those that a policy
-// gives them. A date that a person set is left out: no policy changes it. was
-// and is have only the fields that a date depends on.
-func (t *tx) eachDate(ctx context.Context, policy *core.TargetPolicy, machineID string, when time.Time, f func(seq int64, was, is core.Finding, changed bool) error) error {
+// dated are open findings of one machine that a policy sees as the same. With
+// version data a machine has thousands of findings and a handful of these.
+type dated struct {
+	machine int64
+	rank, n int
+	was, is core.Finding
+}
+
+// where selects them.
+func (g dated) where() (c conds) {
+	c.add("state = 'open' AND machine = ? AND verdict = ? AND origin = ? AND priority_rank = ? AND kev = ? AND due_at = ? AND due_rule = ? AND due_days = ? AND accepted_until = ?",
+		g.machine, string(g.was.Verdict), string(g.was.Origin), g.rank, g.was.KEV, ms(g.was.DueAt), g.was.DueRule, g.was.DueDays, ms(g.was.AcceptedUntil))
+	return c
+}
+
+// dates compares the dates of the open findings with those that a policy gives
+// them. A date that a person set is left out: no policy changes it. was and is
+// have only the fields that a date depends on.
+func (t *tx) dates(ctx context.Context, policy *core.TargetPolicy, machineID string, when time.Time) ([]dated, error) {
 	where, args := "f.state = 'open' AND f.due_rule != ?", []any{core.DueByPerson}
 	if machineID != "" {
-		where, args = where+" AND m.id = ?", append(args, machineID)
+		where, args = where+" AND f.machine = (SELECT seq FROM machines WHERE id = ?)", append(args, machineID)
 	}
-	type row struct {
-		seq int64
-		f   core.Finding
-		m   core.Machine
-	}
-	rows, err := all(ctx, t, func(s scanner) (r row, err error) {
-		var rank int
-		err = s.Scan(&r.seq, &r.f.Verdict, &r.f.Origin, &rank, &r.f.KEV, at{&r.f.DueAt}, &r.f.DueRule, &r.f.DueDays, at{&r.f.AcceptedUntil}, &r.m.Importance, &r.m.Internet)
-		r.f.Priority, r.f.State = levelOfRank(rank), core.FindingOpen
-		return r, err
-	}, "SELECT f.seq, f.verdict, f.origin, f.priority_rank, f.kev, f.due_at, f.due_rule, f.due_days, f.accepted_until, m.importance, m.internet FROM findings f JOIN machines m ON m.seq = f.machine WHERE "+where, args...)
-	if err != nil {
-		return err
-	}
-	for _, r := range rows {
-		was := r.f
-		policy.SetDue(&r.f, r.m, when)
-		if err := f(r.seq, was, r.f, !was.DueAt.Equal(r.f.DueAt) || was.DueRule != r.f.DueRule || was.DueDays != r.f.DueDays); err != nil {
-			return err
-		}
-	}
-	return nil
+	return all(ctx, t, func(s scanner) (g dated, err error) {
+		var m core.Machine
+		f := &g.was
+		err = s.Scan(&g.machine, &f.Verdict, &f.Origin, &g.rank, &f.KEV, at{&f.DueAt}, &f.DueRule, &f.DueDays, at{&f.AcceptedUntil}, &m.Importance, &m.Internet, &g.n)
+		f.Priority, f.State = levelOfRank(g.rank), core.FindingOpen
+		g.is = g.was
+		policy.SetDue(&g.is, m, when)
+		return g, err
+	}, "SELECT g.machine, g.verdict, g.origin, g.priority_rank, g.kev, g.due_at, g.due_rule, g.due_days, g.accepted_until, m.importance, m.internet, g.n FROM (SELECT f.machine, f.verdict, f.origin, f.priority_rank, f.kev, f.due_at, f.due_rule, f.due_days, f.accepted_until, count(*) AS n FROM findings f WHERE "+where+
+		" GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9) g JOIN machines m ON m.seq = g.machine", args...)
 }
 
 func (t *tx) PreviewTargetPolicy(ctx context.Context, p core.TargetPolicy) (core.TargetPreview, error) {
@@ -113,47 +122,51 @@ func (t *tx) PreviewTargetPolicy(ctx context.Context, p core.TargetPolicy) (core
 		return out, err
 	}
 	out.OverdueNow, out.OverdueThen = overdue.N, overdue.N
-	type example struct {
-		seq int64
-		is  core.Finding
-	}
-	var examples []example
-	if err := t.eachDate(ctx, &p, "", t.now, func(seq int64, was, is core.Finding, _ bool) error {
-		if was.Overdue(t.now) {
-			out.OverdueThen--
-		}
-		if is.Overdue(t.now) {
-			out.OverdueThen++
-		}
-		switch {
-		case was.DueAt.Equal(is.DueAt):
-			return nil
-		case was.DueAt.IsZero():
-			out.Added++
-		case is.DueAt.IsZero():
-			out.Removed++
-		case is.DueAt.Before(was.DueAt):
-			out.Earlier++
-		default:
-			out.Later++
-		}
-		examples = append(examples, example{seq, is})
-		return nil
-	}); err != nil {
+	groups, err := t.dates(ctx, &p, "", t.now)
+	if err != nil {
 		return out, err
 	}
-	slices.SortStableFunc(examples, func(a, b example) int {
+	var changed []dated
+	for _, g := range groups {
+		if g.was.Overdue(t.now) {
+			out.OverdueThen -= g.n
+		}
+		if g.is.Overdue(t.now) {
+			out.OverdueThen += g.n
+		}
+		switch {
+		case g.was.DueAt.Equal(g.is.DueAt):
+			continue
+		case g.was.DueAt.IsZero():
+			out.Added += g.n
+		case g.is.DueAt.IsZero():
+			out.Removed += g.n
+		case g.is.DueAt.Before(g.was.DueAt):
+			out.Earlier += g.n
+		default:
+			out.Later += g.n
+		}
+		changed = append(changed, g)
+	}
+	slices.SortStableFunc(changed, func(a, b dated) int {
 		if a.is.DueAt.IsZero() != b.is.DueAt.IsZero() { // those that lose their date come last
 			return cmp.Compare(boolean(a.is.DueAt.IsZero()), boolean(b.is.DueAt.IsZero()))
 		}
 		return a.is.DueAt.Compare(b.is.DueAt)
 	})
-	for _, x := range examples[:min(len(examples), core.MaxPreviewRows)] {
-		f, err := t.scanFinding(t.db.QueryRowContext(ctx, "SELECT "+findingColumns+" FROM "+findingFrom+" WHERE f.seq = ?", x.seq))
+	for _, g := range changed {
+		left := core.MaxPreviewRows - len(out.Examples)
+		if left == 0 {
+			break
+		}
+		where := g.where()
+		list, err := all(ctx, t, t.scanFinding, "SELECT "+findingColumns+" FROM "+findingFrom+" WHERE f.seq IN (SELECT seq FROM findings INDEXED BY findings_open_machine"+where.where()+" ORDER BY seq LIMIT ?) ORDER BY f.seq", append(where.args, left)...)
 		if err != nil {
 			return out, err
 		}
-		out.Examples = append(out.Examples, core.TargetPreviewRow{Finding: f, DueAt: x.is.DueAt, DueRule: x.is.DueRule})
+		for _, f := range list {
+			out.Examples = append(out.Examples, core.TargetPreviewRow{Finding: f, DueAt: g.is.DueAt, DueRule: g.is.DueRule})
+		}
 	}
 	return out, nil
 }
@@ -204,14 +217,14 @@ func (t *tx) Search(ctx context.Context, text string) (core.SearchResult, error)
 		return out, err
 	}
 	detections, err := all(ctx, t, func(row scanner) (d core.DetectionHit, err error) { return d, row.Scan(&d.ID, &d.Title, &d.Open) },
-		`SELECT id, title, (SELECT count(*) FROM findings f INDEXED BY findings_open_detection WHERE f.detection = d.seq AND f.state = 'open') FROM (
+		`SELECT id, title, (SELECT coalesce(sum(n), 0) FROM open_by_detection WHERE detection = d.seq) FROM (
 			SELECT seq, id, title FROM detections WHERE id LIKE ?1 ESCAPE '\' OR title LIKE ?1 ESCAPE '\'
 			ORDER BY id LIKE ?2 ESCAPE '\' DESC, id DESC LIMIT ?3) d`, like, prefix, core.MaxSearchHits+1)
 	if err != nil {
 		return out, err
 	}
 	packages, err := all(ctx, t, func(row scanner) (p core.PackageHit, err error) { return p, row.Scan(&p.Name, &p.Open) },
-		`SELECT name, n FROM (SELECT p.name, (SELECT count(*) FROM findings f INDEXED BY findings_open_package WHERE f.package = p.seq AND f.state = 'open') AS n
+		`SELECT name, n FROM (SELECT p.name, (SELECT coalesce(sum(n), 0) FROM open_by_package WHERE package = p.seq) AS n
 			FROM packages p WHERE p.name LIKE ?1 ESCAPE '\') WHERE n > 0
 		ORDER BY name LIKE ?2 ESCAPE '\' DESC, n DESC, name LIMIT ?3`, like, prefix, core.MaxSearchHits+1)
 	if err != nil {

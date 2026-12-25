@@ -236,7 +236,7 @@ func rescan(tx core.Tx, scanID string, m core.Machine, index, round int, z size,
 	if err := tx.SaveFindings(ctx, changes, anna); err != nil {
 		return err
 	}
-	return tx.MarkScanned(ctx, m.ID, core.ScanMark{At: at, OS: "Debian GNU/Linux 12", Access: core.AccessState{Level: core.AccessFull, Facts: []string{"os"}, Since: at}})
+	return tx.MarkScanned(ctx, m.ID, core.ScanMark{At: at, ScanID: scanID, OS: "Debian GNU/Linux 12", Access: core.AccessState{Level: core.AccessFull, Facts: []string{"os"}, Since: at}})
 }
 
 // query is one question to the store. A page asks one or several.

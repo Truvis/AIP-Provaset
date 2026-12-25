@@ -1,11 +1,15 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"provaset/internal/console/core"
 )
@@ -257,4 +261,152 @@ func (t *tx) insertRows(ctx context.Context, r *rows) error {
 	}
 	r.args = nil
 	return nil
+}
+
+// jsonRows collects rows for one statement that reads them from a JSON list.
+// Hundreds of rows with forty values each go in with one argument, while rows
+// needs an argument for each value, and the driver looks through all of them
+// for each one.
+type jsonRows struct {
+	buf bytes.Buffer
+	n   int
+}
+
+// jsonAtOnce bounds the text of one statement.
+const jsonAtOnce = 1 << 20
+
+// add takes strings, numbers, booleans, asJSON and nil.
+func (r *jsonRows) add(values ...any) {
+	r.buf.WriteByte('[')
+	for i, v := range values {
+		if i > 0 {
+			r.buf.WriteByte(',')
+		}
+		switch x := v.(type) {
+		case nil:
+			r.buf.WriteString("null")
+		case string:
+			writeText(&r.buf, x)
+		case int64:
+			r.buf.Write(strconv.AppendInt(r.buf.AvailableBuffer(), x, 10))
+		case int:
+			r.buf.Write(strconv.AppendInt(r.buf.AvailableBuffer(), int64(x), 10))
+		case facet:
+			r.buf.Write(strconv.AppendInt(r.buf.AvailableBuffer(), int64(x), 10))
+		case bool:
+			if x {
+				r.buf.WriteByte('1')
+			} else {
+				r.buf.WriteByte('0')
+			}
+		case asJSON:
+			text, err := x.Value()
+			if err != nil {
+				panic(fmt.Sprintf("store: %T cannot be stored: %v", x.v, err)) // only types of this program come here
+			}
+			writeText(&r.buf, text.(string))
+		default:
+			panic(fmt.Sprintf("store: a row holds a %T", v))
+		}
+	}
+	r.buf.WriteString("]\n")
+	r.n++
+}
+
+// writeText writes a JSON string. Bytes that are no text and the zero byte,
+// at which SQLite would end the text, are replaced.
+func writeText(b *bytes.Buffer, s string) {
+	const hex = "0123456789abcdef"
+	b.WriteByte('"')
+	from := 0
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			if c >= ' ' && c != '"' && c != '\\' {
+				i++
+				continue
+			}
+			b.WriteString(s[from:i])
+			switch c {
+			case '"', '\\':
+				b.Write([]byte{'\\', c})
+			case 0:
+				b.WriteString("\uFFFD")
+			default:
+				b.Write([]byte{'\\', 'u', '0', '0', hex[c>>4], hex[c&15]})
+			}
+			i++
+			from = i
+			continue
+		}
+		if r, size := utf8.DecodeRuneInString(s[i:]); r == utf8.RuneError && size == 1 {
+			b.WriteString(s[from:i])
+			b.WriteString("\uFFFD")
+			i++
+			from = i
+		} else {
+			i += size
+		}
+	}
+	b.WriteString(s[from:])
+	b.WriteByte('"')
+}
+
+// each calls f with JSON lists of the rows, none of them much longer than
+// jsonAtOnce, and empties r.
+func (r *jsonRows) each(f func(list string) error) error {
+	text := r.buf.Bytes()
+	for len(text) > 0 {
+		end := len(text)
+		if end > jsonAtOnce {
+			end = jsonAtOnce + bytes.IndexByte(text[jsonAtOnce:], '\n') + 1
+		}
+		part := make([]byte, 0, end+1)
+		part = append(part, '[')
+		part = append(part, bytes.ReplaceAll(text[:end-1], []byte("]\n["), []byte("],["))...)
+		part = append(part, ']')
+		if err := f(string(part)); err != nil {
+			return err
+		}
+		text = text[end:]
+	}
+	r.buf.Reset()
+	r.n = 0
+	return nil
+}
+
+// columnsOf are the values of a row of a jsonRows from the first one on:
+// "v.value ->> 0, v.value ->> 1".
+func columnsOf(first, n int) string {
+	var b strings.Builder
+	for i := range n {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		fmt.Fprintf(&b, "v.value ->> %d", first+i)
+	}
+	return b.String()
+}
+
+// eachRow is a table v with the rows of a jsonRows, one binary value for each.
+// json_each itself would write the text of the row again for every column that
+// is read from it.
+const eachRow = "WITH v(value) AS MATERIALIZED (SELECT jsonb(value) FROM json_each(?)) "
+
+// insertJSON inserts the rows. into is the table with its columns, then stands
+// behind the values.
+func (t *tx) insertJSON(ctx context.Context, into string, width int, r *jsonRows, then string) error {
+	return r.each(func(list string) error {
+		// WHERE 1 keeps an ON CONFLICT from being read as a part of the join.
+		_, err := t.db.ExecContext(ctx, eachRow+"INSERT INTO "+into+" SELECT "+columnsOf(0, width)+" FROM v WHERE 1 "+then, list)
+		return err
+	})
+}
+
+// updateJSON sets columns of the rows of a table whose seq is the first value.
+func (t *tx) updateJSON(ctx context.Context, table, columns string, width int, r *jsonRows, and string) error {
+	return r.each(func(list string) error {
+		_, err := t.db.ExecContext(ctx, eachRow+"UPDATE "+table+" SET ("+columns+") = ("+columnsOf(1, width)+") FROM v WHERE "+table+".seq = v.value ->> 0"+and, list)
+		return err
+	})
 }
