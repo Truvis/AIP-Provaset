@@ -12,7 +12,7 @@ Three files are tier `T1`. That says one thing: the scanner gave the right verdi
 
 | File | Tier | What it shows |
 | --- | --- | --- |
-| `CVE-2024-6387.json` | T1 | OpenSSH sshd race. Exposure: an sshd server is enabled or running. Mitigation: `LoginGraceTime 0`, quoted from Ubuntu and Red Hat. Rows for a minor release stand before the row of the major release. |
+| `CVE-2024-6387.json` | T1 | OpenSSH sshd race. Exposure: an sshd server is enabled or running, under whatever name and from whatever unit, socket, cron line or script. Mitigation: `LoginGraceTime 0` for every server in use, quoted from Ubuntu and Red Hat. Rows for a minor release stand before the row of the major release. |
 | `CVE-2024-47176.json` | T1 | cups-browsed. Exposure: the service is enabled, active or listening on UDP 631, and the browse protocols include `cups`. Shows a value match that follows how the daemon reads its file (case, commas, a second directive). |
 | `CVE-2021-23017.json` | T1 | nginx resolver. Distribution rows first, then a product row on the version nginx reports. Exposure: a `resolver` directive. One HTTP banner probe. |
 | `CVE-2022-41741.json` | T3 | nginx mp4 module (also CVE-2022-41742). Exposure: an `mp4` directive. No product row: the fix exists on two release branches, which needs two rows, and nobody has written them yet. |
@@ -173,5 +173,5 @@ Tests and metadata
 - **Same-named third-party packages** have a product row for nginx only. The sudo project offers prebuilt packages of its own. A host that runs one gets `version_unknown` when the version or the vendor shows it, and is compared against the distribution's fixed version when neither does.
 - **The cups-browsed source package builds more than the daemon.** A host that has only its filter libraries is version-affected. Live, the condition is false there. Offline it is unknown.
 - **`CVE-2024-47176.json` reads one configuration file.** An option given on the cups-browsed command line is not seen, and where both `BrowseProtocols` and `BrowseRemoteProtocols` are set the detection reports exposed if either includes `cups`, whichever comes last in the file.
-- **`CVE-2024-6387.json` knows four unit names** (`ssh.service`, `sshd.service`, `ssh.socket`, `sshd.socket`) and the process name `sshd`. A server that is started by a unit with another name and is not running at scan time gives false on a live scan and unknown offline.
+- **`CVE-2024-6387.json` says "not exposed" only on a live scan.** Offline nobody knows which servers run. A server that is off is then `affected_exposure_unknown`, and one with `LoginGraceTime 0` in its file is `exposed`, with a note that the mitigation could not be checked. Without root the list of servers can be incomplete, with the same result.
 - **The nginx banner probe cannot see a backport.** A Debian 11 host with the fixed package answers `nginx/1.18.0` and the probe reports `potential`. That is by design: a probe may add a finding and never clears one.
