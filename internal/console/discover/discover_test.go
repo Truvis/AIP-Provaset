@@ -306,7 +306,9 @@ func TestSearch(t *testing.T) {
 
 func TestCancel(t *testing.T) {
 	b := newBench(t)
-	port, _ := listen(t, "127.77.3.1:0")
+	// The order is random, so every address has to answer: nobody knows which ones
+	// come before the stop.
+	port, _ := listen(t, "0.0.0.0:0")
 	b.faster(4)
 	b.work(t)
 	first := b.start(t, "127.77.3.0/24", port)
@@ -319,10 +321,10 @@ func TestCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := b.wait(t, first.ID, ended)
-	if d.State != core.DiscoveryCancelled || d.Done >= 254 || d.Found != 1 || d.Stop != core.StopPerson || d.FinishedAt.IsZero() {
+	if d.State != core.DiscoveryCancelled || d.Done >= 254 || d.Found == 0 || d.Stop != core.StopPerson || d.FinishedAt.IsZero() {
 		t.Errorf("%+v", d)
 	}
-	if hosts, _ := b.Hosts(ctx, operator, d.ID, core.Page{}); len(hosts.Items) != 1 {
+	if hosts, _ := b.Hosts(ctx, operator, d.ID, core.Page{}); len(hosts.Items) == 0 {
 		t.Error("what was found before the end is gone")
 	}
 	if d, _ := b.Get(ctx, operator, second.ID); d.State != core.DiscoveryCancelled || d.Done != 0 {
@@ -332,7 +334,7 @@ func TestCancel(t *testing.T) {
 		t.Errorf("cancelled twice: %v", err)
 	}
 	// The next one still runs.
-	if d := b.wait(t, b.start(t, "127.77.3.0/30", port).ID, ended); d.State != core.DiscoveryCompleted || d.Found != 1 {
+	if d := b.wait(t, b.start(t, "127.77.3.0/30", port).ID, ended); d.State != core.DiscoveryCompleted || d.Found != 2 {
 		t.Errorf("%+v", d)
 	}
 }

@@ -86,7 +86,7 @@ class Wire(threading.Thread):
 
     def sent(self, source):
         """The packets of one address: time, protocol, target, port, details."""
-        for at, f in self.frames:
+        for at, f in list(self.frames):
             kind = struct.unpack("!H", f[12:14])[0]
             if kind == 0x0806:
                 if socket.inet_ntoa(f[28:32]) == source:
@@ -227,7 +227,8 @@ def main():
         wire.start()
         time.sleep(2)
 
-        for tag, extra in [("own segment, careful", {"LAB_PROFILE": "careful"}), ("behind a router, careful", {"LAB_PROFILE": "careful", "LAB_ROUTED": "yes"}), ("own segment, normal", {"LAB_PROFILE": "normal"})]:
+        only = sys.argv[1:]  # "stop": only the last part
+        for tag, extra in [] if only else [("own segment, careful", {"LAB_PROFILE": "careful"}), ("behind a router, careful", {"LAB_PROFILE": "careful", "LAB_ROUTED": "yes"}), ("own segment, normal", {"LAB_PROFILE": "normal"})]:
             devices()  # new ones: they count what comes to them
             time.sleep(1)
             result, record = search(tmp, tag.replace(" ", "-").replace(",", ""), wire, LAB_LISTS_ONLY=QUIET, **extra)
@@ -258,19 +259,25 @@ def main():
             if "own" in tag:
                 expect(f"{tag}: the cards are known", all(h.get("card") for a, h in hosts.items() if a != SCANNER), {a: h.get("card") for a, h in hosts.items()})
 
-        # One device falls silent in the middle of a search. With so few devices
-        # it is more than a tenth of them.
+        # One device falls silent in the middle of a search. One of nine is more
+        # than a tenth, one of ten would not be.
         def kill():
-            time.sleep(18)
+            for _ in range(600):
+                time.sleep(0.2)
+                if any(p[1] == "tcp" and p[2] == DEVICES["slow"][0] for p in wire.sent(SCANNER)):
+                    break
+            time.sleep(1)
             run("docker", "kill", f"{NAME}-slow", check=False)
         devices()
+        run("docker", "rm", "-f", f"{NAME}-tls")
         killer = threading.Thread(target=kill)
+        wire.frames.clear()
         killer.start()
         result, record = search(tmp, "silent", wire, LAB_PROFILE="careful", LAB_LISTS_ONLY=QUIET)
         killer.join()
         d = result["discovery"]
         print()
-        expect("a device falls silent: the search stops by itself and says why", d["state"] == "failed" and d["stop"] == "devices_silent" and d["silent"] == 1, (d["state"], d.get("stop"), d["silent"], d["error"]))
+        expect("a device falls silent: the search stops by itself and says why", d["state"] == "failed" and d["stop"] == "devices_silent" and d["silent"] == 1, (d["state"], d.get("stop"), d["silent"], d.get("error")))
         expect("a device falls silent: it is named", [h["address"] for h in result["hosts"] if h.get("ending") == "silent"] == [DEVICES["slow"][0]])
 
         for after in (4, 16):
