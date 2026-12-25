@@ -554,6 +554,7 @@ def check_workflows() -> None:
             sign_runs = "\n".join(str(s.get("run", "")) for s in sign["steps"])
 
             cond = " ".join(str(index.get("if", "")).split())
+            check("vars.PROVAFORGE_RELEASE_ENABLED == 'true'" in cond, "content-release.yml: the repository variable switch is missing")
             check("default_branch" in cond, "content-release.yml: the job must be limited to the default branch")
             check("github-actions[bot]" in cond, "content-release.yml: the job must skip pushes made by the Actions bot")
             check(sign.get("needs") == "index" and "if" not in sign, "content-release.yml: sign must depend on index and on nothing that overrides it")

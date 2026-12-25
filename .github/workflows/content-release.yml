@@ -16,6 +16,9 @@
 #   5. A person merges that pull request. Scanners pick the release up at
 #      their next pull.
 #
+# It does nothing unless the repository variable PROVAFORGE_RELEASE_ENABLED is
+# "true". Set it after the settings in docs/RUNBOOK.md section 1 are in place.
+#
 # Started by hand it does the same. Use that to refresh the expiry when no
 # detection changed, and to revoke a detection (the "revoke" input).
 #
@@ -79,7 +82,8 @@ jobs:
   index:
     name: Check the content and build the index
     if: >-
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      vars.PROVAFORGE_RELEASE_ENABLED == 'true'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
