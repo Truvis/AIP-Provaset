@@ -424,10 +424,18 @@ func TestSavedFilters(t *testing.T) {
 // is known and nothing is open.
 func TestOverviewIsNotGreen(t *testing.T) {
 	fresh := core.ContentStatus{Active: true}
-	for name, tt := range map[string]struct {
+	type state struct {
 		change func(b *bench, m core.Machine)
 		want   bool
-	}{
+	}
+	versions := func(v core.VersionCheck, want bool) state {
+		return state{func(b *bench, m core.Machine) {
+			b.update(func(tx core.Tx) error {
+				return tx.MarkScanned(bg, m.ID, core.ScanMark{At: b.now(), Access: core.AccessState{Level: core.AccessFull}, Versions: v})
+			})
+		}, want}
+	}
+	for name, tt := range map[string]state{
 		"everything is known": {func(*bench, core.Machine) {}, true},
 		"a finding": {func(b *bench, m core.Machine) {
 			b.scanned(m, "d", benchFinding("CVE-1", model.VerdictVersionUnknown, model.LevelLow))
@@ -454,6 +462,11 @@ func TestOverviewIsNotGreen(t *testing.T) {
 				return tx.SetAccess(bg, m.ID, core.AccessState{Level: core.AccessReduced, Unknown: []string{"sshd"}, Lost: []string{"sshd"}})
 			})
 		}, false},
+		"a system without version data":        versions(core.VersionCheck{State: core.VersionNone}, false),
+		"packages that were not compared":      versions(core.VersionCheck{State: core.VersionPartial, NotCheckedN: 1}, false),
+		"a release without security fixes":     versions(core.VersionCheck{State: core.VersionFull, EndOfSupport: "2024-06-30"}, false),
+		"version data for everything":          versions(core.VersionCheck{State: core.VersionFull}, true),
+		"a web address, which has no packages": versions(core.VersionCheck{}, true),
 		"a host key that waits": {func(b *bench, m core.Machine) {
 			b.update(func(tx core.Tx) error {
 				_, _, err := tx.SeeHostKey(bg, core.HostKey{ID: core.NewID(), Machine: m.Ref(), Type: "ssh-ed25519", Key: []byte("k"), Fingerprint: "SHA256:k", State: core.HostKeyPending, FirstSeenAt: b.now(), LastSeenAt: b.now()})

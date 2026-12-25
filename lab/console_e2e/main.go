@@ -6,6 +6,12 @@
 //	go run ./lab/console_e2e
 //	go run ./lab/console_e2e -race          # the binary with the race detector
 //	go run ./lab/console_e2e -keep          # leave files and containers for a look
+//	go run ./lab/console_e2e -release dist/content -trust .dev-keys/dev-1.public.json
+//
+// With a release of "make content-release-dev" that has row bundles, the run
+// also proves the findings of version data, on a Rocky Linux and on the files of
+// a Red Hat system too. Without one it signs the detections of the repository
+// itself, and says that it leaves this part out.
 //
 // It needs the docker CLI and an image of lab/fixtures: ssh-vuln, OpenSSH with
 // CVE-2024-6387. lab/run.sh builds it. The update that repairs a machine is
@@ -97,6 +103,13 @@ type run struct {
 	secrets         []string
 	image           string
 	packages        string
+	// release is content with version data, trust the public key of it. rocky
+	// has no version data, files is a Red Hat system without a login.
+	release, trust         string
+	rockyImage, filesImage string
+	rocky, files           *machine
+	// before are the findings of version data that the update ends.
+	before []string
 }
 
 func main() {
@@ -105,10 +118,14 @@ func main() {
 	image := flag.String("image", "provaset-lab/ssh-vuln:lab", "image with the vulnerable ssh server")
 	scratch := flag.String("dir", "", "make the directory of the run in this one. Without it in the temporary directory of the system")
 	cache := flag.String("cache", filepath.Join(os.TempDir(), "provaset-console-e2e-packages"), "directory that keeps the update between runs")
+	release := flag.String("release", "", "directory with signed content that has row bundles, from make content-release-dev")
+	trust := flag.String("trust", filepath.Join(".dev-keys", "dev-1.public.json"), "public key of -release")
+	rocky := flag.String("rocky", "provaset-lab/rpm:lab", "image of a Rocky Linux with an ssh server, for -release")
+	files := flag.String("files", "provaset-lab/rhel-minor:lab", "image of a Red Hat system, for -release")
 	keep := flag.Bool("keep", false, "leave containers and files for a look")
 	flag.Parse()
 
-	r := &run{image: *image, seen: &transcript{}, packages: *cache}
+	r := &run{image: *image, seen: &transcript{}, packages: *cache, release: *release, trust: *trust, rockyImage: *rocky, filesImage: *files}
 	code := 0
 	func() {
 		defer r.clean(*keep)
@@ -135,7 +152,7 @@ func main() {
 			r.clean(*keep)
 			os.Exit(130)
 		}()
-		r.all(*binary, *scratch, *race)
+		r.steps(*binary, *scratch, *race)
 	}()
 	os.Exit(code)
 }
@@ -160,7 +177,7 @@ func (r *run) clean(keep bool) {
 	})
 }
 
-func (r *run) all(binary, scratch string, race bool) {
+func (r *run) steps(binary, scratch string, race bool) {
 	for _, s := range []struct {
 		name string
 		f    func()
@@ -172,10 +189,12 @@ func (r *run) all(binary, scratch string, race bool) {
 		{"approve their host keys after a comparison", r.hostKeys},
 		{"check the access through the API", r.access},
 		{"scan through the API and read findings, fixes and the chain of checks", r.scan},
+		{"look at what the version data found, apart from the detections", r.versionData},
 		{"repair a machine with the update and check it again: resolved", r.repair},
 		{"stop a machine: its finding stays, and the access page says why", r.stopped},
 		{"replace its host key: no login, an alert, and an admin decides", r.replaced},
 		{"accept a risk and take it back", r.exception},
+		{"add a system without version data and one from its files", r.otherSystems},
 		{"make every type of report in every format", r.reports},
 		{"let a schedule start a scan on its own", r.schedule},
 		{"check the messages that the webhook got", r.messages},
@@ -228,7 +247,20 @@ func (r *run) prepare(binary, scratch string, race bool) {
 	home := filepath.Join(r.dir, "console")
 	r.c = &console{binary: binary, dir: home, config: filepath.Join(home, "console.yaml"), env: append(os.Environ(), "GORACE=halt_on_error=0", "SSL_CERT_FILE="+filepath.Join(r.dir, "hook.pem"))}
 	r.c.must("init", "--dir", home)
-	signContent(filepath.Join("content", "detections"), filepath.Join(r.dir, "content"), filepath.Join(home, "trust"))
+	source := filepath.Join(r.dir, "content")
+	if r.release == "" {
+		signContent(filepath.Join("content", "detections"), source, filepath.Join(home, "trust"))
+	} else {
+		if source, err = filepath.Abs(r.release); err != nil {
+			stop("%v", err)
+		}
+		useRelease(source, r.trust, filepath.Join(home, "trust"))
+		for _, image := range []string{r.rockyImage, r.filesImage} {
+			if out, err := tryDocker("image", "inspect", "--format", "{{.Id}}", image); err != nil {
+				stop("the image %s is not there. lab/run.sh builds it. %s", image, out)
+			}
+		}
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -247,12 +279,18 @@ func (r *run) prepare(binary, scratch string, race bool) {
 	for _, change := range [][2]string{
 		{`(?m)^  listen: .*$`, fmt.Sprintf("  listen: 127.0.0.1:%d", r.c.port)},
 		{`(?m)^  public_url: .*$`, "  public_url: " + r.c.address()},
-		{`(?m)^  source: .*$`, "  source: " + filepath.Join(r.dir, "content")},
+		{`(?m)^  source: .*$`, "  source: " + source},
 		{`(?m)^  notification_networks: \[\]$`, "  notification_networks: [127.0.0.1/32]"},
 	} {
 		re := regexp.MustCompile(change[0])
 		check(len(re.FindAllString(config, -1)) == 1, "the configuration of init has another form: %s", change[0])
 		config = re.ReplaceAllLiteralString(config, change[1])
+	}
+	if r.release != "" {
+		root := filepath.Join(r.dir, "files")
+		r.l.files(r.filesImage, root)
+		check(strings.Contains(config, "\nmounts: []\n"), "the configuration of init has another form: mounts")
+		config = strings.Replace(config, "\nmounts: []\n", "\nmounts:\n  - name: red-hat\n    path: "+root+"\n", 1)
 	}
 	if err := os.WriteFile(r.c.config, []byte(config), 0o644); err != nil {
 		stop("%v", err)
@@ -305,7 +343,7 @@ func (r *run) keys() {
 	r.secrets = append(r.secrets, r.api.token, hookKey)
 
 	a = r.admin.form("/settings/notifications", url.Values{"kind": {"webhook"}, "name": {"Lab"}, "url": {r.hook.url}, "secret": {hookKey}, "enabled": {"1"}, "zone": {"UTC"},
-		"events": {"finding.exposed", "scan.failed", "machine.unreachable", "host_key.changed", "report.ready"}}, 303)
+		"events": {"finding.exposed", "finding.known_exploited", "scan.failed", "machine.unreachable", "host_key.changed", "report.ready"}}, 303)
 	to := a.next()
 	r.admin.form(to+"/test", nil, 303)
 	check(text(r.admin.get(to), "deliveries.0.state") == "delivered", "the test message did not arrive: %v", at(r.admin.get(to), "deliveries.0"))
@@ -332,23 +370,27 @@ func (r *run) machines() {
 
 func (r *run) hostKeys() {
 	for _, m := range []*machine{r.repaired, r.stays} {
-		at0 := "/machines/" + m.id
-		r.admin.form(at0+"/host-key/fetch", nil, 303)
-		key := at(r.admin.get(at0+"/setup"), "waiting.0")
-		check(text(key, "state") == "pending", "the host key does not wait: %v", key)
-		scan := r.api.call("POST", "/api/v1/scans", map[string]any{"machine_ids": []string{m.id}}, 201)
-		r.ended(text(scan, "id"))
-		check(m.logins() == 0, "somebody has logged in to %s before its host key was approved", m.name)
-		refused := r.admin.form("/host-keys/"+text(key, "id")+"/approve", url.Values{"fingerprint": {text(key, "fingerprint")}}, 400)
-		check(strings.Contains(string(refused.body), "compare"), "an approval without a comparison: %s", refused.body)
-
-		kind := map[string]string{"ssh-ed25519": "ed25519", "ecdsa-sha2-nistp256": "ecdsa", "ssh-rsa": "rsa"}[text(key, "type")]
-		printed := m.sh("ssh-keygen -l -f /etc/ssh/ssh_host_" + kind + "_key.pub")
-		check(strings.Contains(printed, text(key, "fingerprint")), "the machine prints %s, the console shows %s", printed, text(key, "fingerprint"))
-		r.admin.form("/host-keys/"+text(key, "id")+"/compare", url.Values{"text": {printed}}, 303)
-		r.admin.form("/host-keys/"+text(key, "id")+"/approve", url.Values{"fingerprint": {text(key, "fingerprint")}}, 303)
-		check(text(r.api.get("/api/v1"+at0), "host_key") == "approved", "the host key of %s is not approved", m.name)
+		r.approve(m)
 	}
+}
+
+func (r *run) approve(m *machine) {
+	at0 := "/machines/" + m.id
+	r.admin.form(at0+"/host-key/fetch", nil, 303)
+	key := at(r.admin.get(at0+"/setup"), "waiting.0")
+	check(text(key, "state") == "pending", "the host key does not wait: %v", key)
+	scan := r.api.call("POST", "/api/v1/scans", map[string]any{"machine_ids": []string{m.id}}, 201)
+	r.ended(text(scan, "id"))
+	check(m.logins() == 0, "somebody has logged in to %s before its host key was approved", m.name)
+	refused := r.admin.form("/host-keys/"+text(key, "id")+"/approve", url.Values{"fingerprint": {text(key, "fingerprint")}}, 400)
+	check(strings.Contains(string(refused.body), "compare"), "an approval without a comparison: %s", refused.body)
+
+	kind := map[string]string{"ssh-ed25519": "ed25519", "ecdsa-sha2-nistp256": "ecdsa", "ssh-rsa": "rsa"}[text(key, "type")]
+	printed := m.sh("ssh-keygen -l -f /etc/ssh/ssh_host_" + kind + "_key.pub")
+	check(strings.Contains(printed, text(key, "fingerprint")), "the machine prints %s, the console shows %s", printed, text(key, "fingerprint"))
+	r.admin.form("/host-keys/"+text(key, "id")+"/compare", url.Values{"text": {printed}}, 303)
+	r.admin.form("/host-keys/"+text(key, "id")+"/approve", url.Values{"fingerprint": {text(key, "fingerprint")}}, 303)
+	check(text(r.api.get("/api/v1"+at0), "host_key") == "approved", "the host key of %s is not approved", m.name)
 }
 
 // ended waits for the end of a scan and returns it.
@@ -433,6 +475,7 @@ func (r *run) repair() {
 	check(number(changes, "counts.resolved") >= 1, "what the scan changed: %v", changes)
 	history := r.api.get("/api/v1/findings/" + text(f, "id") + "/history")
 	check(len(list(history, "items")) == 2, "the history: %v", history)
+	r.versionsRepaired()
 }
 
 func (r *run) stopped() {
@@ -522,6 +565,7 @@ func (r *run) reports() {
 				check(err == nil && len(z.File) > 2, "%s as %s: %v", kind, format, err)
 			case "json":
 				check(json.Valid(a.body), "%s: the JSON is broken", kind)
+				r.versionReport(kind, a.body)
 			case "html":
 				check(!regexp.MustCompile(`(?i)<script|src=["']?http|url\(["']?http`).Match(a.body), "%s as HTML asks another server or has a script", kind)
 			}

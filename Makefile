@@ -194,6 +194,8 @@ dev-keys:
 # first. Each run raises content_version by one. Bundles that dist/content
 # holds stay in it. To put the ones of "make content-bundle" in, read
 # dist/bundles/report.md and set APPROVED_BY="Your Name" BATCH_REPORT=<sha256>.
+# The catalogue, from which the console takes product groups and tags, goes
+# next to the index. A release without one is complete too.
 content-release-dev: build dev-keys
 	@set -e; \
 	mkdir -p $(DEV_CONTENT)/detections; \
@@ -207,6 +209,9 @@ content-release-dev: build dev-keys
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
 		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)" --batch-approved-by "$(APPROVED_BY)" --batch-report "$(BATCH_REPORT)",) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
+	$(PROVAFORGE) catalogue --content content --index $(DEV_CONTENT) --out $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json \
+		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)",) \
+		|| echo "content-release-dev: there is no catalogue for this release. The console works without its groups and tags."; \
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
 	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
 
@@ -277,6 +282,8 @@ e2e-coverage: build dev-keys
 
 ## console-e2e: the web console with real machines, without a browser (needs Docker and the image ssh-vuln of the lab)
 # CONSOLE_E2E_ARGS="-race" builds the binary with the race detector.
+# CONSOLE_E2E_ARGS="-release dist/content" proves the findings of version data
+# too, with a release of "make content-release-dev" that has bundles.
 console-e2e:
 	$(GO) run ./lab/console_e2e $(CONSOLE_E2E_ARGS)
 

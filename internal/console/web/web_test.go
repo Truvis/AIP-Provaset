@@ -963,3 +963,26 @@ func TestSourcesKeepTheRules(t *testing.T) {
 		t.Errorf("read %v", seen)
 	}
 }
+
+// Every parameter that the reference names is one that the route takes.
+func TestDocumentedParameters(t *testing.T) {
+	f := newServer(t, func(o *Options) { o.override = nil })
+	id := strings.Repeat("a", 26)
+	n := 0
+	for _, r := range f.Routes() {
+		if r.Method != "GET" || !strings.HasPrefix(r.Pattern, "/api/") {
+			continue
+		}
+		path := regexp.MustCompile(`\{\w+\}`).ReplaceAllString(r.Pattern, id)
+		for _, q := range r.Doc.Query {
+			name, _, _ := strings.Cut(q, ":")
+			n++
+			if text := body(t, f.do(req{path: path + "?" + name + "=", token: "admin"})); strings.Contains(text, "has no filter") {
+				t.Errorf("%s does not take %s: %s", r.Pattern, name, text)
+			}
+		}
+	}
+	if n < 50 {
+		t.Errorf("only %d parameters were tried", n)
+	}
+}

@@ -228,7 +228,7 @@ Each step can be merged by itself, and no team has to stop.
 | 4 | the release step reads `withdrawn.yaml` and builds the catalogue. The signing job checks and signs it. The engine lets the aliases of a check outrank the rows of a feed | after 3 | `coverage` | the two cases of sections 4 and 7 as tests |
 | 5 | the move to `<year>/<ID>/`, dossiers included, and one file per check and fixture in the lab | on one day, after 2 | lab, pipeline, tests, see below | the catalogue has the same sha256 before and after |
 | 6 | `kev` leaves the checks, once the signals file is used everywhere. A missing `taxonomy` becomes an error | after 4 and 5 | authors, `assemble` | lint |
-| 7 | the console builds its search list from the catalogue and the bundles and gets filters for type, product group, product, platform and tag | after 4 | `console` | the queries of R2 stay under 300 ms |
+| 7, done on the branch `console` | the console builds its search list from the catalogue and the bundles and gets filters for type, product group, product, platform and tag | after 4 | `console` | the queries of R2 stay under 300 ms: with 74,394 entries of real feeds the slowest takes 72 ms at the 95th percentile (`TestSearchTimes` in `internal/console/engine`) |
 | 8 | the scanner remembers self-tests by digest. Checks are shipped in bundles | before 300, then before 500 checks | `coverage` | scan start under 2 s |
 
 **Step 1, the trap.** The engine refuses fields it does not know. The scanner that the branch `coverage` built today, version 0.2.0, refuses all 7 labelled checks [M]. A scanner skips such checks and says so in the report, it does not fail. No engine was given to a customer yet, so this costs nothing now. After the merge the engine needs a new version number, and `min_engine` of every release has to name it.
@@ -264,11 +264,9 @@ Each step can be merged by itself, and no team has to stop.
 | --- | --- |
 | text conflicts: none | tried against the committed state of `coverage`, `console`, `det-1a`, `det-1b`, `det-1c` and `vm-kit` on 2026-12-25 (`coverage` at ba81d08, `console` at fa67b8f), and against the open files of `coverage`. The result with `coverage` passes schema check, lint and the affected tests [M] |
 | `pipeline/provaforge/contentlist.py`, reader of bundles | a small copy, because `bundles/files.py` exists on `coverage` only. Use that one after the merge, and take the bundles from the signed index |
-| `schema/check.py`, `schema/embed.go`, `schema/schema_test.go` | they do not list `catalogue.schema.json` yet. The Python tests check it. The console needs it embedded |
 | `pipeline/provaforge/assemble.py` | should propose labels for new checks. `taxonomy.suggest` does that already for the warning |
 | `content/README.md` | its table of the seven checks is replaced by the coverage list |
 | `docs/COVERAGE.md` sections 1 and 4 | `content/rows/` is a path inside a release and not in git. Dossiers move with step 5 |
-| `docs/CONSOLE.md` section 8 | filters by label on the page "Detections" |
 
 ## 11. Deliberately not done
 
