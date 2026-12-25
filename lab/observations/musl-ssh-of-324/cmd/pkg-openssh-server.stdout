@@ -1,0 +1,29 @@
+C:Q19dPBY512GGMQMpalZ4nm4wlFT0o=
+P:openssh-server
+V:10.3_p1-r1
+A:x86_64
+S:880349
+I:1876840
+T:OpenSSH server
+U:https://www.openssh.com/portable.html
+L:SSH-OpenSSH
+o:openssh
+m:Natanael Copa <ncopa@alpinelinux.org>
+t:1788159173
+c:da03ee144d27cece40d2a293c83214592415ae91
+D:openssh-keygen=10.3_p1-r1 openssh-server-common=10.3_p1-r1 /bin/sh so:libc.musl-x86_64.so.1 so:libcrypto.so.3 so:libz.so.1
+p:cmd:sshd=10.3_p1-r1
+F:usr
+F:usr/lib
+F:usr/lib/ssh
+R:sshd-auth
+a:0:0:755
+Z:Q1SRrzHRfZrgm3HVGiJ5CPmoCc9Zk=
+R:sshd-session
+a:0:0:755
+Z:Q1KXC09NhTHzgNzoa4TqUNvDBUQbo=
+F:usr/sbin
+R:sshd
+a:0:0:755
+Z:Q1WEEulSyk+sC130yHkSDmPsJjFhU=
+

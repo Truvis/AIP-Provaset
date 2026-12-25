@@ -47,7 +47,7 @@ ARG LAB_STATE=default
 ARG LAB_START=service
 RUN --network=none --mount=type=bind,source=musl-ssh/states.sh,target=/run/lab/states.sh \
     set -eu; sh /run/lab/states.sh "$LAB_STATE"; \
-    if [ "$LAB_START" = service ]; then rc-update add sshd default; fi
+    case $LAB_START in service|stopped|public) test -e /etc/runlevels/boot/sshd || rc-update add sshd default;; esac
 
 ENV LAB_START=$LAB_START
 ENTRYPOINT ["/usr/local/sbin/lab-entrypoint"]

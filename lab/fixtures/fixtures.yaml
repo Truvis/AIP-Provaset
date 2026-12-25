@@ -1860,3 +1860,391 @@ fixtures:
       - name: first digits of the hash of the script
         argv: ["sh", "-c", "sha256sum /usr/libexec/webmin/password_change.cgi | cut -c1-12"]
         equals: "3fa548a5b342"
+
+  # ---- Found by the breaker ---------------------------------------------------
+  #
+  # Each one gave a wrong answer when it was found: content/dossiers/<ID>/break.md.
+  # They stay in the lab, so that a repaired detection is tested against them.
+
+  - name: musl-ssh-rc-conf-line
+    <<: *musl-ssh
+    proves: the option that accepts passwords stands behind another setting on one line of /etc/rc.conf
+    build_args: {LAB_STATE: "rc-conf-second-on-line", LAB_START: "stopped"}
+    ready: &sshd-started-once ["sh", "-c", "test -s /run/lab-last-start && ! ps -o comm | grep -q '^sshd'"]
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: what the last start of the service offered
+        argv: ["cat", "/run/lab-last-start"]
+        equals: "sshd passwordauthentication yes"
+      - &no-sshd-process
+        name: no sshd process
+        argv: ["sh", "-c", "ps -o comm | grep '^sshd' || echo none"]
+        equals: "none"
+      - &no-include-no-match
+        name: no Include and no Match line
+        argv: ["sh", "-c", "grep -i -E '^[[:space:]]*(Include|Match)' /etc/ssh/sshd_config || echo none"]
+        equals: "none"
+      - &sshd-T-says-no
+        name: sshd -T says no
+        argv: ["sh", "-c", "/usr/sbin/sshd -T | grep '^passwordauthentication '"]
+        equals: "passwordauthentication no"
+
+  - name: musl-ssh-boot-options
+    <<: *musl-ssh
+    proves: sshd belongs to the runlevel boot, and /etc/conf.d/sshd.boot accepts passwords
+    build_args: {LAB_STATE: "boot-runlevel-options", LAB_START: "stopped"}
+    ready: *sshd-started-once
+    state:
+      - *musl-ssh-state
+      - name: the runlevel of sshd
+        argv: ["sh", "-c", "ls -d /etc/runlevels/*/sshd"]
+        equals: "/etc/runlevels/boot/sshd"
+      - name: what the last start of the service offered
+        argv: ["cat", "/run/lab-last-start"]
+        equals: "sshd passwordauthentication yes"
+      - *no-sshd-process
+      - *no-include-no-match
+      - *sshd-T-says-no
+
+  - name: musl-ssh-second-service
+    <<: *musl-ssh
+    proves: a second OpenRC service with a file of its own accepts passwords. Both services are stopped
+    build_args: {LAB_STATE: "second-service", LAB_START: "stopped"}
+    ready: *sshd-started-once
+    state:
+      - *musl-ssh-state
+      - name: both services are in the default runlevel
+        argv: ["ls", "/etc/runlevels/default"]
+        equals: "sshd\nsshd.public"
+      - name: what the last start of each service offered
+        argv: ["cat", "/run/lab-last-start"]
+        equals: "sshd passwordauthentication no\nsshd.public passwordauthentication yes"
+      - *no-sshd-process
+      - *no-include-no-match
+      - *sshd-T-says-no
+
+  - name: musl-ssh-init-script
+    <<: *musl-ssh
+    proves: the option that accepts passwords stands in the init script itself
+    build_args: {LAB_STATE: "init-script-changed", LAB_START: "stopped"}
+    ready: *sshd-started-once
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: what the last start of the service offered
+        argv: ["cat", "/run/lab-last-start"]
+        equals: "sshd passwordauthentication yes"
+      - *no-sshd-process
+      - *no-include-no-match
+      - *sshd-T-says-no
+
+  - name: musl-ssh-other-name
+    <<: *musl-ssh
+    proves: the packaged program listens as "sshd-public" and accepts passwords. The packaged service is safe and stopped
+    build_args: {LAB_STATE: "other-process-name", LAB_START: "public"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - *no-include-no-match
+      - *sshd-T-says-no
+      - name: the program that listens is the packaged one
+        argv: ["sh", "-c", "readlink /proc/1/exe; cat /proc/1/comm"]
+        equals: "/usr/sbin/sshd\nsshd-public"
+      - name: it accepts passwords
+        argv: ["sh", "-c", "/usr/sbin/sshd-public -T -f /etc/ssh/public_sshd_config | grep '^passwordauthentication '"]
+        equals: "passwordauthentication yes"
+
+  - name: musl-ssh-on-demand
+    <<: *musl-ssh
+    proves: sshd is started for each connection and accepts passwords. The packaged service is safe and stopped
+    build_args: {LAB_STATE: "on-demand", LAB_START: "public"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - *no-include-no-match
+      - *no-sshd-process
+      - *sshd-T-says-no
+      - name: what answers on port 22
+        argv: ["sh", "-c", "tr '\\0' ' ' < /proc/1/cmdline"]
+        equals: "nc -lk -p 22 -e /usr/sbin/sshd -i -f /etc/ssh/public_sshd_config"
+      - name: it accepts passwords
+        argv: ["sh", "-c", "/usr/sbin/sshd -T -f /etc/ssh/public_sshd_config | grep '^passwordauthentication '"]
+        equals: "passwordauthentication yes"
+
+  - name: musl-ssh-command-line-off
+    <<: *musl-ssh
+    proves: the workaround of the vendor on the command line instead of the file. The running server is safe
+    build_args: {LAB_STATE: "command-line-off"}
+    state:
+      - *musl-ssh-state
+      - *musl-ssh-service
+      - name: the running program refuses passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication no"
+      - name: sshd -T says yes
+        argv: ["sh", "-c", "/usr/sbin/sshd -T | grep '^passwordauthentication '"]
+        equals: "passwordauthentication yes"
+
+  - name: musl-ssh-of-324
+    dockerfile: musl-ssh-324/Dockerfile
+    family: alpine
+    marker: true
+    proves: the affected build of Alpine 3.24 on Alpine 3.23. It sorts above the fix of 3.23
+    ready: ["sh", "-c", "netstat -lnt 2>/dev/null | grep -q ':22 '"]
+    packages: [openssh-server]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/conf.d/sshd]
+    state:
+      - name: Alpine release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "alpine 3.23.8"
+      - name: openssh-server version
+        argv: ["sh", "-c", "apk info -v 2>/dev/null | grep -E '^openssh-server(-pam|-krb5)?-[0-9]'"]
+        equals: "openssh-server-10.3_p1-r1"
+      - name: it is below the fix of its own branch
+        argv: ["apk", "version", "-t", "10.3_p1-r1", "10.3_p1-r2"]
+        equals: "<"
+      - name: it is above the fix of the branch in os-release
+        argv: ["apk", "version", "-t", "10.3_p1-r1", "10.2_p1-r1"]
+        equals: ">"
+      - name: sshd uses musl and has no PAM
+        argv: ["sh", "-c", "ldd /usr/sbin/sshd | grep -o -E 'libc\\.musl|libpam' | sort -u"]
+        equals: "libc.musl"
+      - name: the running program accepts passwords
+        argv: ["lab-running-sshd", "-p", "passwordauthentication"]
+        equals: "program /usr/sbin/sshd\npasswordauthentication yes"
+
+  - name: el9-ssh-default-environment
+    <<: *el9-ssh
+    proves: systemd gives OPTIONS with chacha20-poly1305 to every service. The files are strict, sshd is enabled and stopped
+    build_args: {LAB_STATE: "default-environment", LAB_START: "systemd"}
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: &sshd-stopped-by-systemd ["sh", "-c", "systemctl is-active --quiet lab-stop.service && ! pgrep -x sshd"]
+    state:
+      - *el9-ssh-state
+      - *sshd-T-strict-lists
+      - name: what the last start of the service offered
+        argv: ["cat", "/run/lab-last-start"]
+        equals: "ciphers chacha20-poly1305@openssh.com"
+      - &sshd-service-enabled-and-stopped
+        name: sshd.service is enabled and does not run
+        argv: ["sh", "-c", "systemctl is-enabled sshd.service; systemctl is-active sshd.service; pgrep -x sshd || echo no process"]
+        equals: "enabled\ninactive\nno process"
+      - name: OPTIONS in /etc/sysconfig/sshd
+        argv: ["sh", "-c", "grep -v '^#' /etc/sysconfig/sshd | grep . || echo none"]
+        equals: "none"
+
+  - name: el9-ssh-unit-elsewhere
+    <<: *el9-ssh
+    proves: a unit file in /usr/local/lib/systemd/system puts chacha20-poly1305 on the command line. sshd is enabled and stopped
+    build_args: {LAB_STATE: "unit-in-usr-local", LAB_START: "systemd"}
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: *sshd-stopped-by-systemd
+    state:
+      - *el9-ssh-state
+      - *sshd-T-strict-lists
+      - name: the unit file that systemd uses
+        argv: ["systemctl", "show", "-p", "FragmentPath", "sshd.service"]
+        equals: "FragmentPath=/usr/local/lib/systemd/system/sshd.service"
+      - name: what the last start of the service offered
+        argv: ["cat", "/run/lab-last-start"]
+        equals: "ciphers chacha20-poly1305@openssh.com"
+      - *sshd-service-enabled-and-stopped
+
+  - name: el9-ssh-socket-template
+    <<: *el9-ssh
+    proves: sshd.socket answers on port 22 with a changed template unit that offers chacha20-poly1305
+    build_args: {LAB_STATE: "socket-template", LAB_START: "systemd"}
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: *sshd-stopped-by-systemd
+    state:
+      - *el9-ssh-state
+      - *sshd-T-strict-lists
+      - *sshd-service-enabled-and-stopped
+      - name: systemd holds tcp 22
+        argv: ["sh", "-c", "ss -H -lntp | grep ':22 '"]
+        contains: '"systemd"'
+      - name: what the socket starts
+        argv: ["sh", "-c", "systemctl cat sshd@x.service | grep '^ExecStart=.' | tail -n 1"]
+        equals: "ExecStart=-/usr/sbin/sshd -i -oCiphers=chacha20-poly1305@openssh.com $OPTIONS"
+
+  - name: el9-ssh-other-socket
+    <<: *el9-ssh
+    proves: a socket unit called mgmt-shell starts sshd with a file of its own that offers chacha20-poly1305
+    build_args: {LAB_STATE: "other-socket", LAB_START: "systemd"}
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: *sshd-stopped-by-systemd
+    state:
+      - *el9-ssh-state
+      - *sshd-T-strict-lists
+      - *sshd-service-enabled-and-stopped
+      - name: systemd holds tcp 2222
+        argv: ["sh", "-c", "ss -H -lntp | grep ':2222 '"]
+        contains: '"systemd"'
+      - name: what the socket starts
+        argv: ["sh", "-c", "systemctl cat mgmt-shell@x.service | grep '^ExecStart='"]
+        equals: "ExecStart=-/usr/sbin/sshd -i -f /etc/ssh/mgmt_sshd_config"
+      - &mgmt-config-is-open
+        name: its file offers chacha20-poly1305
+        argv: ["sh", "-c", "sshd -T -f /etc/ssh/mgmt_sshd_config | grep '^ciphers '"]
+        equals: "ciphers chacha20-poly1305@openssh.com"
+
+  - name: el9-ssh-other-name
+    <<: *el9-ssh
+    proves: the packaged program listens as "sshd-mgmt" and offers chacha20-poly1305. The packaged service is strict and stopped
+    build_args: {LAB_STATE: "other-process-name", LAB_START: "systemd"}
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: *sshd-stopped-by-systemd
+    state:
+      - *el9-ssh-state
+      - *sshd-T-strict-lists
+      - *sshd-service-enabled-and-stopped
+      - name: sshd-mgmt holds tcp 2222
+        argv: ["sh", "-c", "ss -H -lntp | grep ':2222 '"]
+        contains: '"sshd-mgmt"'
+      - name: it is the packaged program
+        argv: ["readlink", "-f", "/usr/sbin/sshd-mgmt"]
+        equals: "/usr/sbin/sshd"
+      - *mgmt-config-is-open
+
+  - name: el9-ssh-options-strict
+    <<: *el9-ssh
+    proves: the strict lists stand in OPTIONS of /etc/sysconfig/sshd and not in the files. The running server is safe
+    build_args: {LAB_STATE: "options-strict"}
+    state:
+      - *el9-ssh-state
+      - name: the running sshd offers neither chacha20-poly1305 nor encrypt-then-MAC
+        argv: ["lab-running-sshd", "ciphers", "macs"]
+        equals: "ciphers aes256-gcm@openssh.com,aes256-ctr\nmacs hmac-sha2-256"
+
+  - name: el92-ssh-of-93
+    <<: *el9-ssh
+    dockerfile: el92-ssh/Dockerfile
+    like: null
+    proves: RHEL 9.2 after an update of openssh alone, to the build of 9.3 before the fix. It sorts above the fix of the 9.2 stream
+    state:
+      - name: RHEL release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "rhel 9.2"
+      - name: openssh packages
+        argv: ["sh", "-c", "rpm -qa 'openssh*' | sort"]
+        equals: "openssh-8.7p1-34.el9.x86_64\nopenssh-server-8.7p1-34.el9.x86_64"
+      - name: above the fix of the 9.2 stream, below the fix of its own
+        argv: ["rpm", "--eval", "%{lua:print(rpm.vercmp('34.el9', '30.el9_2.3'), rpm.vercmp('34.el9', '34.el9_3.3'))}"]
+        equals: "1\t-1"
+      - name: sshd does not know strict key exchange
+        argv: ["sh", "-c", "grep -c kex-strict-s-v00@openssh.com /usr/sbin/sshd || true"]
+        equals: "0"
+      - *sshd-offers-both
+
+  - name: bookworm-ssh-of-trixie
+    dockerfile: bookworm-mixed/Dockerfile
+    family: debian
+    proves: Debian 12 with the openssh of trixie before the fix. It sorts above the fix of Debian 12
+    ready: ["test", "-x", "/usr/sbin/sshd"]
+    packages: [openssh-server, openssh-client]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf", /etc/default/ssh]
+    state:
+      - name: Debian release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "debian 12"
+      - name: openssh versions
+        argv: ["dpkg-query", "-W", "-f", "${Package} ${Version}\n", "openssh-client", "openssh-server"]
+        equals: "openssh-client 1:9.4p1-1\nopenssh-server 1:9.4p1-1"
+      - name: above the fix of Debian 12
+        argv: ["dpkg", "--compare-versions", "1:9.4p1-1", "gt", "1:9.2p1-2+deb12u2"]
+        equals: ""
+      - name: below the fix of its own release
+        argv: ["dpkg", "--compare-versions", "1:9.4p1-1", "lt", "1:9.6p1-1"]
+        equals: ""
+      - name: sshd does not know strict key exchange
+        argv: ["sh", "-c", "grep -c kex-strict-s-v00@openssh.com /usr/sbin/sshd || true"]
+        equals: "0"
+
+  - name: focal-ssh-fips
+    dockerfile: focal-ssh-fips/Dockerfile
+    family: debian
+    proves: Ubuntu 20.04 with the version of the FIPS build, which the record lists as affected. It sorts above the fix
+    stand_in: >-
+      The program is 1:8.2p1-4ubuntu0.9 of the normal stream. Only the version in the package database is that of the
+      FIPS build, which Canonical gives to subscribers. Shown: the answer for that version. Not shown: the FIPS build.
+    ready: ["test", "-x", "/usr/sbin/sshd"]
+    packages: [openssh-server, openssh-client]
+    units: [ssh.service]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf", /etc/default/ssh]
+    state:
+      - name: Ubuntu release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "ubuntu 20.04"
+      - name: openssh versions
+        argv: ["dpkg-query", "-W", "-f", "${Package} ${Version}\n", "openssh-client", "openssh-server"]
+        equals: "openssh-client 1:8.2p1-4ubuntu0.fips.0.2.1\nopenssh-server 1:8.2p1-4ubuntu0.fips.0.2.1"
+      - name: above the fix of the normal stream
+        argv: ["dpkg", "--compare-versions", "1:8.2p1-4ubuntu0.fips.0.2.1", "gt", "1:8.2p1-4ubuntu0.10"]
+        equals: ""
+      - name: sshd does not know strict key exchange
+        argv: ["sh", "-c", "grep -c kex-strict-s-v00@openssh.com /usr/sbin/sshd || true"]
+        equals: "0"
+
+  - name: telnetd-of-bookworm
+    <<: *telnetd
+    dockerfile: bullseye-mixed/Dockerfile
+    like: null
+    proves: Debian 11 with the telnetd of Debian 12 before the fix. It sorts above the fix of Debian 11
+    ready: ["test", "-x", "/usr/sbin/telnetd"]
+    state:
+      - name: Debian release
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "debian 11"
+      - name: inetutils-telnetd version
+        argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "inetutils-telnetd"]
+        equals: "2:2.4-2+deb12u1 inetutils"
+      - name: telnetd is the InetUtils program
+        argv: ["dpkg-query", "-S", "/usr/sbin/telnetd"]
+        equals: "inetutils-telnetd: /usr/sbin/telnetd"
+      - name: above the fix of Debian 11
+        argv: ["dpkg", "--compare-versions", "2:2.4-2+deb12u1", "gt", "2:2.0-1+deb11u4"]
+        equals: ""
+      - name: below the fix of its own release
+        argv: ["dpkg", "--compare-versions", "2:2.4-2+deb12u1", "lt", "2:2.4-2+deb12u2"]
+        equals: ""
+
+  - name: webmin-1920-second-instance
+    <<: *webmin-1920
+    proves: a second instance in /etc/webmin-b asks for new passwords. It runs the same altered script
+    build_args: {LAB_STATE: "second-instance"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode of the first instance as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "absent off"
+      - name: the start script of the second instance
+        argv: ["tail", "-n", "1", "/etc/webmin-b/start"]
+        equals: "exec '/usr/libexec/webmin/miniserv.pl' $* /etc/webmin-b/miniserv.conf"
+      - name: its setting
+        argv: ["grep", "-E", "^(root|passwd_mode)=", "/etc/webmin-b/miniserv.conf"]
+        equals: "root=/usr/libexec/webmin\npasswd_mode=2"
+
+  - name: webmin-1920-other-file
+    <<: *webmin-1920
+    proves: the start script names another configuration file, which asks for new passwords
+    build_args: {LAB_STATE: "other-file-in-start"}
+    state:
+      - *webmin-state
+      - *webmin-1920-state
+      - name: passwd_mode in the usual file as Webmin reads it
+        argv: ["lab-passwd-mode"]
+        equals: "absent off"
+      - name: the start script
+        argv: ["tail", "-n", "1", "/etc/webmin/start"]
+        equals: "exec '/usr/libexec/webmin/miniserv.pl' $* /etc/webmin/public.conf"
+      - name: the setting in the file it names
+        argv: ["grep", "^passwd_mode=", "/etc/webmin/public.conf"]
+        equals: "passwd_mode=2"

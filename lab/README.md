@@ -54,6 +54,20 @@ Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` sa
 - **Webmin without a package entry** is the rpm with its entry taken out of the database, not an installation from the tar archive.
 - **Webmin on Rocky Linux** is the package without its installation script, which refuses that system.
 
+#### Found by the breaker
+
+20 more fixtures for the same four CVEs. Each one is a machine for which a detection gave a wrong answer when it was attacked (`break.md` in its dossier). **With the detections of commit 63f5c55 all 20 fail, on purpose**, and they stay for the repaired ones.
+
+| Fixtures | State |
+| --- | --- |
+| `musl-ssh-rc-conf-line`, `-boot-options`, `-second-service`, `-init-script` | The main file refuses passwords, and the next start of an enabled service accepts them. The entry point starts each service once, writes what it offers to `/run/lab-last-start` and stops it |
+| `musl-ssh-other-name`, `musl-ssh-on-demand` | A second sshd is open now, without a process called sshd |
+| `musl-ssh-command-line-off`, `el9-ssh-options-strict` | The workaround stands on the command line. The server is safe, and "exposed" is wrong |
+| `el9-ssh-default-environment`, `-unit-elsewhere`, `-socket-template`, `-other-socket`, `-other-name` | The files of RHEL 9 are strict, and systemd starts an sshd that is not (with systemd) |
+| `musl-ssh-of-324`, `el92-ssh-of-93`, `bookworm-ssh-of-trixie`, `telnetd-of-bookworm` | An affected build of a newer release on an older one. It sorts above the fix of the older one |
+| `focal-ssh-fips` | The version of the FIPS build of Ubuntu 20.04. **Stand-in**: the program is the build of the normal stream |
+| `webmin-1920-second-instance`, `webmin-1920-other-file` | Another configuration file than the usual one asks for new passwords |
+
 States of the dossiers that have no fixture: the daemon that was not restarted after an update and the machine without any password hash (CVE-2026-123158, both known limits that no scan can see), the server of `netkit-telnet` on Ubuntu 22.04 and Ubuntu 26.04 (CVE-2026-24061), the second line with the same key, the loopback address and the custom login program (CVE-2026-24061, no difference for a version-only answer), and quotes around `2` in `passwd_mode` (CVE-2019-15107, every affected answer is accepted).
 
 Webmin is never started, neither in the build nor in a container: the packages 1.882 to 1.921 hold a script that somebody altered. Nothing opens a telnet or a password session. The states are proven with `sshd -T`, the command line of the running daemon (`lab-running-sshd`), the listening ports, the hash of the script and Webmin's own reader of `miniserv.conf` (`lab-passwd-mode`).
@@ -74,7 +88,7 @@ No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not b
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker`, `user` and `rootfs` cover all 94 fixtures, `ssh` six that run sshd (three Debian 12 with the first detections, one each on Alpine, Debian 12 and RHEL 9), `http` the four that run nginx.
+`docker`, `user` and `rootfs` cover all 114 fixtures, `ssh` six that run sshd (three Debian 12 with the first detections, one each on Alpine, Debian 12 and RHEL 9), `http` the four that run nginx.
 
 For each scan the harness checks:
 
@@ -132,7 +146,7 @@ Measured on 25 December 2026 on 4 CPUs, base images present and builds cached, w
 
 The `docker:` scans take most of the time of a full run: each file and command is one `docker exec`.
 
-A run of all 94 fixtures has not been measured. The dry run of the 80 new ones, with all builds, took 20 minutes in five parts with `--jobs 2` on a machine that was busy with other work. Expect a full run to take several times as long as before, and use `--fixtures` while you work on one part. The new fixtures need an estimated 2 to 3 GB for images and build cache, judged by the free disk space during the builds and not measured on its own. Of the exported file systems only the ones in use lie on disk, one per job.
+A run of all 114 fixtures in one go has not been measured. The dry run of the 80 new ones, with all builds, took 20 minutes in five parts with `--jobs 2` on a machine that was busy with other work. Expect a full run to take several times as long as before, and use `--fixtures` while you work on one part. The new fixtures need an estimated 2 to 3 GB for images and build cache, judged by the free disk space during the builds and not measured on its own. Of the exported file systems only the ones in use lie on disk, one per job.
 
 ## Expected verdicts
 
@@ -153,9 +167,9 @@ To add a detection: add its id, a verdict in the blocks under `shared` for the f
 - **`docker:` is a lab transport.** The `ssh` mode is the one that resembles use on real hosts, and only six fixtures have it. The `user` mode is `docker exec` with another user id, not a login.
 - **Same-named packages.** The nginx.org package is called `nginx`, like Debian's source package. The content tells them apart through `nginx-common`. See `docs/LIMITS.md`.
 - **One architecture.** The fixtures were built and checked on amd64 only.
-- **Old packages must stay available.** Builds fetch from snapshot.debian.org, dl.rockylinux.org, vault.centos.org, registry.access.redhat.com, download.webmin.com, the Alpine installation media and the Alpine v3.19 and v3.21 repositories. All but the last keep old versions. Alpine keeps only the last build of a package, which no longer changes for these two releases.
+- **Old packages must stay available.** Builds fetch from snapshot.debian.org, snapshot.ubuntu.com, dl.rockylinux.org, vault.centos.org, registry.access.redhat.com, download.webmin.com, the Alpine installation media and the Alpine v3.19 and v3.21 repositories. All but the last keep old versions. Alpine keeps only the last build of a package, which no longer changes for these two releases.
 
-The fixtures are vulnerable on purpose. Do not publish their ports or push the images. `cups-vuln-systemd`, `el9-ssh-unit-dropin` and `telnetd-socket` run systemd in a privileged container, so prefer a disposable machine for the lab. The last two have the units masked that would change kernel settings of the host.
+The fixtures are vulnerable on purpose. Do not publish their ports or push the images. `cups-vuln-systemd`, `el9-ssh-unit-dropin`, `telnetd-socket` and the five `el9-ssh-*` fixtures of the breaker with systemd run it in a privileged container, so prefer a disposable machine for the lab. All but the first have the units masked that would change kernel settings of the host.
 
 ## In this sandbox
 

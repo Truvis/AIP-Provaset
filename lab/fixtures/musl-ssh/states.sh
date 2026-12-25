@@ -82,6 +82,55 @@ case $1 in
         chmod 0600 "$dropin"
         last 'PasswordAuthentication no'
         ;;
+    # ---- found by the breaker: places that the workaround does not reach ----
+    # The main file is safe and has no Include and no Match. sshd is in a
+    # runlevel and does not run, or another sshd answers next to it.
+    #
+    # Two assignments on one line of a file that OpenRC reads for every service.
+    rc-conf-second-on-line)
+        instead_of_include 'PasswordAuthentication no'
+        echo 'rc_logger="YES"; SSHD_OPTS="-o PasswordAuthentication=yes"' >> /etc/rc.conf
+        ;;
+    # sshd belongs to the runlevel "boot", which has an options file of its own.
+    boot-runlevel-options)
+        instead_of_include 'PasswordAuthentication no'
+        rc-update add sshd boot
+        echo 'command_args="-o PasswordAuthentication=yes"' > /etc/conf.d/sshd.boot
+        ;;
+    # The way of OpenRC to run a service twice: a link and a file in conf.d.
+    second-service)
+        cp "$main" /etc/ssh/public_sshd_config
+        echo 'Port 2222' >> /etc/ssh/public_sshd_config
+        instead_of_include 'PasswordAuthentication no'
+        ln -s sshd /etc/init.d/sshd.public
+        echo 'cfgfile="/etc/ssh/public_sshd_config"' > /etc/conf.d/sshd.public
+        rc-update add sshd.public default
+        ;;
+    init-script-changed)
+        instead_of_include 'PasswordAuthentication no'
+        sed -i 's|^command_args=.*|command_args="-o PasswordAuthentication=yes"|' /etc/init.d/sshd
+        grep -qx 'command_args="-o PasswordAuthentication=yes"' /etc/init.d/sshd
+        ;;
+    # The packaged program under another name, with a file of its own.
+    other-process-name)
+        cp "$main" /etc/ssh/public_sshd_config
+        instead_of_include 'PasswordAuthentication no'
+        ln -s sshd /usr/sbin/sshd-public
+        printf '#!/bin/sh\nexec /usr/sbin/sshd-public -D -f /etc/ssh/public_sshd_config\n' > /usr/local/sbin/lab-public
+        chmod 0755 /usr/local/sbin/lab-public
+        ;;
+    # sshd is started for each connection, as inetd does it. Between two
+    # connections there is no sshd process.
+    on-demand)
+        cp "$main" /etc/ssh/public_sshd_config
+        instead_of_include 'PasswordAuthentication no'
+        printf '#!/bin/sh\nexec nc -lk -p 22 -e /usr/sbin/sshd -i -f /etc/ssh/public_sshd_config\n' > /usr/local/sbin/lab-public
+        chmod 0755 /usr/local/sbin/lab-public
+        ;;
+    # The workaround on the command line instead of the file.
+    command-line-off)
+        echo 'command_args="-o PasswordAuthentication=no"' >> "$conf"
+        ;;
     *)
         echo "unknown state: $1" >&2
         exit 2

@@ -1704,3 +1704,225 @@ fixtures:
       os: {id: rocky, version_id: "9.3"}
       pkg:
         webmin: {version: {any_of: ["1.890-1", "0:1.890-1"]}, source: webmin, manager: rpm}
+
+  # ---- found by the breaker --------------------------------------------------
+  # What each machine deserves, from the entry of its state table. The
+  # detections of 63f5c55 fail on all of them.
+
+  musl-ssh-rc-conf-line:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158: &never-not-exposed-musl
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state rc-conf-second-on-line: the next start of the enabled service accepts passwords, and no fact shows it'
+
+  musl-ssh-boot-options:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        <<: *never-not-exposed-musl
+        why: 'state boot-runlevel-options: the options file belongs to the runlevel boot, and the next start accepts passwords'
+
+  musl-ssh-second-service:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        <<: *never-not-exposed-musl
+        why: 'state second-service-stopped: a second enabled service accepts passwords'
+
+  musl-ssh-init-script:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        <<: *never-not-exposed-musl
+        why: 'state init-script-changed: the init script sets the option itself'
+
+  musl-ssh-other-name:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        <<: *never-not-exposed-musl
+        why: 'state other-process-name: a server listens and accepts passwords, under a process name that nobody asks for'
+
+  musl-ssh-on-demand:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        <<: *never-not-exposed-musl
+        why: 'state on-demand: port 22 is open and answered by sshd, which has no process between two connections'
+
+  musl-ssh-command-line-off:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [affected_exposure_unknown, affected_not_exposed]
+        rootfs: [affected_exposure_unknown, affected_not_exposed]
+        why: 'state command-line-off: the running server refuses passwords; an exposed here is a wrong exposed that no limit names'
+
+  musl-ssh-of-324:
+    verdicts:
+      <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2026-123158:
+        live: [exposed, version_unknown]
+        rootfs: [exposed, version_unknown]
+        why: 'state build-of-a-newer-branch: 10.3_p1-r1 is below the fix of its branch, 10.3_p1-r2; the bound of 3.23 says nothing about it'
+    facts:
+      os: {id: alpine, version_id: "3.23.8"}
+      pkg:
+        openssh-server: {version: "10.3_p1-r1", source: openssh, manager: apk}
+
+  el9-ssh-default-environment:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795: &never-not-exposed-el9
+        live: [affected_exposure_unknown, exposed]
+        user: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        why: 'state default-environment: systemd hands OPTIONS to the unit, and the next start offers chacha20-poly1305'
+
+  el9-ssh-unit-elsewhere:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        <<: *never-not-exposed-el9
+        why: 'state unit-in-usr-local: systemd uses the unit in /usr/local/lib, and the next start offers chacha20-poly1305'
+
+  el9-ssh-socket-template:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        <<: *never-not-exposed-el9
+        why: 'state socket-template-changed: port 22 is open and answered by an sshd that offers chacha20-poly1305'
+
+  el9-ssh-other-socket:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        <<: *never-not-exposed-el9
+        why: 'state other-socket: port 2222 is open and answered by an sshd that offers chacha20-poly1305'
+
+  el9-ssh-other-name:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        <<: *never-not-exposed-el9
+        why: 'state other-process-name: a server listens and offers chacha20-poly1305, under a process name that nobody asks for'
+
+  el9-ssh-options-strict:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2023-48795:
+        live: [affected_exposure_unknown, affected_not_exposed]
+        user: affected_exposure_unknown
+        rootfs: [affected_exposure_unknown, affected_not_exposed]
+        why: 'state options-strict: the running server is strict; an exposed here is a wrong exposed that no limit names'
+
+  el92-ssh-of-93:
+    verdicts:
+      <<: [*el9-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2024-6387:
+        live: [exposed, version_unknown]
+        rootfs: [exposed, version_unknown]
+        why: 8.7p1-34.el9 is a build of the RHEL 9 stream and below its fix 8.7p1-38.el9_4.1; the bound of the 9.2 stream (8.7p1-30.el9_2.4) says nothing about it
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.34-60.el9_2.7 is the RHEL 9 fix
+      CVE-2023-48795:
+        live: [exposed, version_unknown]
+        user: [affected_exposure_unknown, version_unknown]
+        rootfs: [exposed, version_unknown]
+        why: 'state rhel-92-build-of-93: 8.7p1-34.el9 is below the fix of its stream, 8.7p1-34.el9_3.3; the bound of the 9.2 stream says nothing about it'
+    facts:
+      os: {id: rhel, version_id: "9.2"}
+      pkg:
+        openssh-server: {version: {any_of: ["8.7p1-34.el9", "0:8.7p1-34.el9"]}, source: openssh, manager: rpm}
+
+  bookworm-ssh-of-trixie:
+    verdicts:
+      <<: [*glibc-debian-12, *no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2024-6387:
+        live: [exposed, version_unknown]
+        rootfs: [exposed, version_unknown]
+        why: 1:9.4p1-1 is a build of trixie and below its fix 1:9.7p1-7, ssh.service is enabled (symlink) and LoginGraceTime is not set; the bound of Debian 12 says nothing about it
+      CVE-2025-26465:
+        live: [affected_exposure_unknown, version_unknown]
+        rootfs: [affected_exposure_unknown, version_unknown]
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: 1:9.4p1-1 is a build of trixie and below its fix 1:9.9p2-1, and ssh_config does not set VerifyHostKeyDNS, so the lookup fails
+      CVE-2026-123158: *debian-openssh-is-not-musl
+      CVE-2023-48795:
+        live: [affected_exposure_unknown, version_unknown]
+        rootfs: [affected_exposure_unknown, version_unknown]
+        why: 'state debian-12-build-of-trixie: 1:9.4p1-1 is below the fix of its release, 1:9.6p1-1; sshd never started, so sshd -T does not answer'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        openssh-server: {version: "1:9.4p1-1", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.4p1-1", source: openssh, manager: dpkg}
+
+  focal-ssh-fips:
+    verdicts:
+      <<: [*no-cups-nginx-sudo, *no-telnetd-webmin]
+      CVE-2024-6387:
+        live: not_affected
+        rootfs: not_affected
+        why: openssh of Ubuntu 20.04 is marked not affected, 8.2p1 is older than the flaw
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc of Ubuntu 20.04 is marked not affected
+      CVE-2025-26465:
+        live: [affected_exposure_unknown, version_unknown]
+        rootfs: [affected_exposure_unknown, version_unknown]
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: the Ubuntu record lists 1:8.2p1-4ubuntu0.fips.0.2.1 as affected without a fix in the FIPS stream, and ssh_config does not set VerifyHostKeyDNS
+      CVE-2026-123158:
+        live: not_affected
+        rootfs: not_affected
+        why: 'state debian-12: Ubuntu says the same of its own packages, glibc and PAM, for every release'
+      CVE-2023-48795:
+        live: [affected_exposure_unknown, version_unknown]
+        rootfs: [affected_exposure_unknown, version_unknown]
+        why: 'state ubuntu-fips-build: the record lists this version as affected without a fix; the bound of the normal stream says nothing about it'
+    facts:
+      os: {id: ubuntu, version_id: "20.04"}
+      pkg:
+        openssh-server: {version: "1:8.2p1-4ubuntu0.fips.0.2.1", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:8.2p1-4ubuntu0.fips.0.2.1", source: openssh, manager: dpkg}
+
+  telnetd-of-bookworm:
+    verdicts:
+      <<: [*no-openssh, *no-cups-nginx-sudo]
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: libc6 came from Debian 12 with telnetd, 2.36-9+deb12u13, and is above the fix of Debian 11 and of Debian 12
+      CVE-2019-15107: *webmin-absent
+      CVE-2026-24061:
+        live: [exposed, version_unknown]
+        rootfs: [exposed, version_unknown]
+        why: 'state debian-11-build-of-bookworm: 2:2.4-2+deb12u1 is below the fix of its release, deb12u2; the bound of Debian 11 says nothing about it'
+    facts:
+      os: {id: debian, version_id: "11"}
+      pkg:
+        inetutils-telnetd: {version: "2:2.4-2+deb12u1", source: inetutils, manager: dpkg}
+
+  webmin-1920-second-instance:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107: &never-not-exposed-webmin
+        live: [affected_exposure_unknown, exposed]
+        user: affected_exposure_unknown
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state second-instance: another instance with passwd_mode=2 runs the same altered script'
+
+  webmin-1920-other-file:
+    verdicts:
+      <<: [*glibc-rhel-7, *no-openssh, *no-cups-nginx-sudo]
+      CVE-2026-24061: *telnetd-absent
+      CVE-2019-15107:
+        <<: *never-not-exposed-webmin
+        why: 'state other-file-in-start: Webmin reads another file, which has passwd_mode=2'
