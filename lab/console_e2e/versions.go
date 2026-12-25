@@ -39,7 +39,8 @@ func (r *run) versionData() {
 	if r.skipped() {
 		return
 	}
-	status := at(r.admin.get("/settings/content"), "status")
+	r.admin.page("/settings/content", "Version data", "Batch review by")
+	status := r.admin.get("/api/v1/content")
 	check(number(status, "rows.platforms") > 10 && text(status, "rows.approved_by") != "" && at(status, "catalogue") == true, "the version data on the page of the content: %v", at(status, "rows"))
 	for _, f := range list(status, "feeds") {
 		check(text(f, "url") != "" && text(f, "licence") != "" && text(f, "newest") != "" && number(f, "unapproved") == 0, "a feed without its source, licence or approval: %v", f)
@@ -109,9 +110,7 @@ func (r *run) otherSystems() {
 	r.rocky = r.l.host("app-01", r.rockyImage, 12, "sh", "-c", "ssh-keygen -A && exec /usr/sbin/sshd -D -e")
 	made := r.api.call("POST", "/api/v1/machines", map[string]any{"kind": "ssh", "name": r.rocky.name, "address": r.rocky.address, "credential_id": r.key, "tags": []string{"systems"}}, 201)
 	r.rocky.id = text(made, "id")
-	for _, c := range list(r.admin.get("/machines/"+r.rocky.id+"/setup"), "setup.systems.0.commands")[:2] {
-		r.rocky.sh(text(c, "text"))
-	}
+	r.install(r.rocky)
 	r.approve(r.rocky)
 	made = r.api.call("POST", "/api/v1/machines", map[string]any{"kind": "rootfs", "name": "image-01", "mount": "red-hat", "tags": []string{"systems"}}, 201)
 	r.files = &machine{name: "image-01", id: text(made, "id")}
@@ -122,8 +121,8 @@ func (r *run) otherSystems() {
 	m := r.api.get("/api/v1/machines/" + r.rocky.id)
 	check(text(m, "version_state") == "none" && text(m, "last_error") == "", "%s: %v", r.rocky.name, m)
 	check(number(r.api.get("/api/v1/findings/counts?state=open&verdict="+byVersion+"&machine="+r.rocky.id), "total") == 0, "findings by version without version data")
-	overview := r.admin.get("/")
-	check(at(overview, "clean") == false && number(overview, "machines.no_version_data") == 1, "the overview does not count %s: %v", r.rocky.name, at(overview, "machines"))
+	r.admin.page("/", "Not covered by the version data in full: 1 machine without version data for the system")
+	r.admin.page("/machines/"+r.rocky.id, "The content has no version data for")
 	listed := r.all("/api/v1/machines?versions=none")
 	check(len(listed) == 1 && text(listed[0], "id") == r.rocky.id, "the list of machines without version data: %v", listed)
 	covered := r.api.get("/api/v1/detections/coverage")

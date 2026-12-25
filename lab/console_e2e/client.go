@@ -5,17 +5,17 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
-)
 
-// pageData is the media type that asks a page for its data
-// (docs/CONSOLE_API.md section 12.1).
-const pageData = "application/vnd.provaset.page+json"
+	"provaset/internal/tools/webform"
+)
 
 // client is a browser with a session, or a program with a token.
 type client struct {
@@ -51,14 +51,16 @@ func newClient(base string, roots *tls.Config, seen *transcript) *client {
 }
 
 type answer struct {
+	c      *client
+	path   string
 	status int
 	header http.Header
 	body   []byte
-	data   any
-	notice string
+	text   string // what a person reads on a page
+	data   any    // of the API
 }
 
-func (c *client) try(method, path, contentType string, body io.Reader) (answer, error) {
+func (c *client) try(method, path, contentType string, body io.Reader, from string) (answer, error) {
 	req, err := http.NewRequest(method, c.base+path, body)
 	if err != nil {
 		return answer{}, err
@@ -66,7 +68,11 @@ func (c *client) try(method, path, contentType string, body io.Reader) (answer, 
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	req.Header.Set("Accept", pageData)
+	req.Header.Set("Accept", "text/html,application/json")
+	if from != "" { // what a browser says about the page with the form
+		req.Header.Set("Origin", c.base)
+		req.Header.Set("Referer", c.base+from)
+	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
@@ -78,7 +84,7 @@ func (c *client) try(method, path, contentType string, body io.Reader) (answer, 
 		return answer{}, err
 	}
 	defer resp.Body.Close()
-	a := answer{status: resp.StatusCode, header: resp.Header}
+	a := answer{c: c, path: path, status: resp.StatusCode, header: resp.Header}
 	if a.body, err = io.ReadAll(resp.Body); err != nil {
 		return a, err
 	}
@@ -90,31 +96,30 @@ func (c *client) try(method, path, contentType string, body io.Reader) (answer, 
 		}
 	}
 	c.seen.add(method+" "+path, a.body)
-	if strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") {
+	switch kind := resp.Header.Get("Content-Type"); {
+	case strings.HasPrefix(kind, "application/json"):
 		var v map[string]any
 		if json.Unmarshal(a.body, &v) == nil {
 			a.data = v
-			if _, page := v["page"].(string); page {
-				a.data = v["data"]
-				a.notice, _ = v["notice"].(string)
-			}
 		}
+	case strings.HasPrefix(kind, "text/html"):
+		a.text = webform.Text(string(a.body))
 	}
 	return a, nil
 }
 
 func (c *client) do(method, path, contentType string, body io.Reader) answer {
-	a, err := c.try(method, path, contentType, body)
+	a, err := c.try(method, path, contentType, body, "")
 	if err != nil {
 		stop("%s %s: %v", method, path, err)
 	}
 	return a
 }
 
-// get reads a page or an address of the API that has to work.
+// get reads an address of the API that has to work.
 func (c *client) get(path string) any {
 	a := c.do("GET", path, "", nil)
-	if a.status != 200 {
+	if a.status != 200 || a.data == nil {
 		stop("GET %s: status %d: %.400s", path, a.status, a.body)
 	}
 	return a.data
@@ -133,15 +138,84 @@ func (c *client) call(method, path string, body any, want int) any {
 	return a.data
 }
 
-// form sends a form of a page and returns where the browser goes next.
-func (c *client) form(path string, fields url.Values, want int) answer {
-	a := c.do("POST", path, "application/x-www-form-urlencoded", strings.NewReader(fields.Encode()))
-	if a.status != want {
-		stop("POST %s: status %d and not %d: %.400s", path, a.status, want, a.body)
+// page opens a page that has to work and to say something.
+func (c *client) page(path string, words ...string) answer {
+	a := c.do("GET", path, "", nil)
+	if a.status != 200 || a.text == "" {
+		stop("GET %s: status %d to %q: %s", path, a.status, a.next(), a.main())
+	}
+	return a.has(words...)
+}
+
+func (a answer) has(words ...string) answer {
+	for _, w := range words {
+		if !strings.Contains(a.text, w) {
+			stop("%s does not say %q: %s", a.path, w, a.main())
+		}
 	}
 	return a
 }
 
+// main is the text in the middle of the page, for messages.
+func (a answer) main() string {
+	_, main, _ := strings.Cut(string(a.body), "<main")
+	text := webform.Text("<main" + main)
+	return text[:min(len(text), 900)]
+}
+
+// find returns the first group of a pattern in the source of a page.
+func (a answer) find(pattern string) string {
+	m := regexp.MustCompile(pattern).FindSubmatch(a.body)
+	if m == nil {
+		stop("%s has no %s: %s", a.path, pattern, a.main())
+	}
+	return html.UnescapeString(string(m[1]))
+}
+
+// read does the same in the text that a person sees.
+func (a answer) read(pattern string) string {
+	m := regexp.MustCompile(pattern).FindStringSubmatch(a.text)
+	if m == nil {
+		stop("%s does not show %s: %s", a.path, pattern, a.main())
+	}
+	return m[1]
+}
+
+// submit fills a form of the page and sends it as a browser does, with all
+// that stands in it already. A field that the form does not have is an error.
+func (a answer) submit(action string, fill url.Values, want int) answer {
+	var problem error
+	for _, f := range webform.Parse(string(a.body)) {
+		if !f.Sends(action) {
+			continue
+		}
+		if problem = f.Fill(fill); problem != nil {
+			continue
+		}
+		f.Press(action)
+		out, err := a.c.try("POST", action, "application/x-www-form-urlencoded", strings.NewReader(f.Values.Encode()), a.path)
+		if err != nil {
+			stop("POST %s: %v", action, err)
+		}
+		if out.status != want {
+			stop("POST %s: status %d and not %d: %s", action, out.status, want, out.main())
+		}
+		return out
+	}
+	stop("%s has no form for %s with these fields: %v. %s", a.path, action, problem, a.main())
+	return answer{}
+}
+
+// raw sends a form that no page offers, to see that it is refused.
+func (c *client) raw(path string, fields url.Values) answer {
+	a, err := c.try("POST", path, "application/x-www-form-urlencoded", strings.NewReader(fields.Encode()), "/")
+	if err != nil {
+		stop("POST %s: %v", path, err)
+	}
+	return a
+}
+
+// next is where the browser goes after a form.
 func (a answer) next() string { return a.header.Get("Location") }
 
 // at reads a value by a path such as "items.0.id".

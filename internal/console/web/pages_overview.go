@@ -67,10 +67,13 @@ type overviewFix struct {
 type namedMachine struct {
 	Host   Host
 	System string
-	Shown  string // the verdict, "" for a machine that was not checked
+	Shown  string // the verdict, "" without an open finding
 	Found  string
-	Step   string // "Step 3 of 5"
-	Next   Segment
+	// Unchecked is true for a machine without a current answer, Uncovered for
+	// one with nothing open that the version data does not cover in full.
+	Unchecked, Uncovered bool
+	Step                 string // "Step 3 of 5"
+	Next                 Segment
 }
 
 type issueRow struct {
@@ -361,10 +364,13 @@ func named(who core.Principal, now time.Time, o core.Overview, marks []core.Mach
 	}
 	var out []namedMachine
 	for _, m := range marks {
-		x := namedMachine{Host: newHost(m.Machine.Name, "/machines/"+m.Machine.ID)}
+		x := namedMachine{Host: newHost(m.Machine.Name, "/machines/"+m.Machine.ID), Unchecked: !m.Checked, Uncovered: m.Uncovered}
 		findings := "/findings?machine=" + m.Machine.ID
 		if issue, ok := issues[m.Machine.ID]; ok {
 			x.System, x.Found = core.Visible(issue.OS, 60), whatHappened(now, issue)
+			if len(m.Packages)+m.ByVersion > 0 {
+				x.Found += " " + sentence(strings.TrimPrefix(saysOf(m), "not checked, ")) + "."
+			}
 			x.Next = nextFor(who, issue)
 			if n := map[core.SetupStep]int{core.StepCredential: 2, core.StepHostKey: 3, core.StepCheck: 4, core.StepScan: 5}[issue.Step]; n > 0 {
 				x.Step = fmt.Sprintf("Step %d of 5", n)
