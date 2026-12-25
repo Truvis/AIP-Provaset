@@ -1,0 +1,30 @@
+# Browser tests of the console pages
+
+They open the pages of a running console that shows sample data (`internal/tools/consoledemo`), so no machine, key or database is needed. Both scripts build and start it themselves, on a free port of 127.0.0.1. Tests with the real binary and the lab containers are another set.
+
+```
+node lab/console_ui/run.js                              every page, 1440, 1024 and 390 px, light and dark
+    --pages findings,overview-*                         only these
+    --widths 1440 --themes light                        only this window
+    --shots DIR                                         keep a picture of each view
+    --diff                                              print where a page differs from its page of the design
+    --form                                              compare tags and classes, not the words
+    --js off                                            without JavaScript
+    --no-axe                                            without axe-core
+    --jobs 2                                            tabs at the same time, 3 without it
+node lab/console_ui/behave.js [name ...]                what the pages do: forms, panel, keys, sessions, no JavaScript
+```
+
+Both end with status 1 when something is wrong and 2 when they could not run.
+
+| File | What |
+| --- | --- |
+| `pages.js` | Every page and state that is opened, with its page of the design. **Add yours here** |
+| `checks.js` | What is checked on each: width, cut text, contrast, size of targets, ids, banned words, links that change something, the mark for sample data, errors in the console (a violation of the Content Security Policy is one), requests to other hosts, axe-core |
+| `compare.js` | Turns the `main` of two pages into outlines and compares them. It counts how much of the design is there, in any order. `--diff` prints the lines in their order |
+| `behave.js` | One function per behaviour |
+| `browser.js` | Starts the console, serves `design/`, opens a page of the sample |
+
+A page may have less of the design than 90 percent. Then its line in `pages.js` has the lower number in `least` and the reason in `why`.
+
+What has to be there: Node 22, Playwright with its Chromium (`require("playwright")` or `NODE_PATH`), and axe-core 4. axe-core is not part of the repository (MPL-2.0): `PROVASET_AXE` names a copy of `axe.min.js`. `PROVASET_DESIGN` names another directory with the pages of the design, for example the one with all sample machines.

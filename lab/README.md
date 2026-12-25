@@ -11,6 +11,7 @@ Docker containers in known states, and a harness that scans them and compares ev
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
 | `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
 | `test_e2e.py` | Unit tests of the harness logic and consistency checks of the files above. No Docker needed |
+| `console_ui/` | Browser tests of the console pages with sample data. No Docker needed. It has a README of its own |
 | `demo.sh`, `demo_tools.py` | `make demo`: the signed content loop and the pipeline loop from start to end, with every refusal. `docs/DEMO.md` shows a run |
 
 The harness scans containers it starts itself, on a Docker network with no route in or out. It never scans anything else.

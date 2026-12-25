@@ -69,7 +69,8 @@ DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging pytest dev-keys content-release-dev content-release \
-	content-release-index lock content-draft content-publish docker e2e demo clean
+	content-release-index lock content-draft content-publish docker e2e demo clean \
+	console-demo console-ui-test
 
 all: vet test build
 
@@ -92,6 +93,15 @@ vet: fmt-check
 fmt-check:
 	@out="$$(gofmt -l cmd internal schema)"; \
 	if [ -n "$$out" ]; then echo "gofmt needed on:"; echo "$$out"; exit 1; fi
+
+## console-demo: run the console with sample data on http://localhost:8041/demo
+console-demo:
+	$(GO) run ./internal/tools/consoledemo
+
+## console-ui-test: open every console page in a browser (needs Playwright and PROVASET_AXE, see lab/console_ui/README.md)
+console-ui-test:
+	node lab/console_ui/run.js
+	node lab/console_ui/behave.js
 
 ## schema-check: check the JSON Schemas and their fixtures with Python jsonschema
 schema-check:
