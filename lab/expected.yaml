@@ -1,6 +1,6 @@
 # Expected results of the lab, read by lab/e2e.py.
 #
-# For every fixture in lab/fixtures/fixtures.yaml and every sample detection:
+# For every fixture in lab/fixtures/fixtures.yaml and every detection:
 #   live    the verdict when facts are collected from the running container as
 #           root (docker: target, and ssh:// for the fixtures that run sshd)
 #   user    the same as an account without root. Left out where it is the same
@@ -23,16 +23,25 @@
 #
 # live, user and rootfs may also be a list: the first entry is what the contract
 # leads to and the others are accepted and marked "alt". Use a list only where
-# the contract itself leaves the outcome open, and say so in "why". The four
-# detections with a dossier have such cases: states.yaml of the dossier lists
-# every answer that is right for a state ("any_of"), because it was written
-# before the condition. What no list ever holds is an answer that states.yaml
-# names under "never".
+# the contract itself leaves the outcome open, and say so in "why". Detections
+# with a dossier have such cases: states.yaml of the dossier lists every answer
+# that is right for a state, because it was written before the condition. In the
+# web and proxy group the first entry is the answer that the state table wants,
+# and the others are those it tolerates. No list holds an answer that
+# states.yaml names under "never".
+#
+# "limits" says what a detection cannot do. The verdicts below stay what the
+# state deserves, and the harness counts the answer of the limit apart from
+# those that are right ("PASS (limit)"). Only an answer that hides less can be a
+# limit: exposed or unknown in place of "not exposed", and exposed in place of
+# unknown. A wrong "not exposed" or "not affected" always fails. Every limit
+# also stands in the summary of its detection and in docs/LIMITS.md.
 #
 # "facts" holds values that must appear in the output of "provaset facts" in
 # every mode that collects facts. Only os and pkg are listed, because they are
 # collected without a request and so do not depend on what the detections ask
-# for. {any_of: [...]} accepts any of the listed values.
+# for. {any_of: [...]} accepts any of the listed values. A fixture with "like"
+# in fixtures.yaml has the packages of another one and no facts here.
 #
 # These verdicts were derived by hand from three sources: the rows and
 # conditions in content/detections, the raw command output and files in
@@ -40,14 +49,13 @@
 # was copied from a scanner's output. Keep it that way: when a scan disagrees
 # with this file, find out which of the two is wrong before changing either.
 #
-# The verdicts of CVE-2026-123158, CVE-2023-48795, CVE-2026-24061 and
-# CVE-2019-15107 were derived from content/dossiers/<ID>/states.yaml before
-# their detections were read, and "why" names the state. When a detection has
-# no row for the platform of a fixture, the scan says version_unknown and the
-# check fails: then a person decides whether the row or the fixture is wrong.
-#
-# "like" in fixtures.yaml: such a fixture has the packages of another one, so
-# it has no "facts" here.
+# The verdicts of the twelve detections with a dossier were derived from
+# content/dossiers/<ID>/states.yaml before the detections were read, and "why"
+# names the state. When a detection has no row for the platform of a fixture,
+# the scan says version_unknown and the check fails: then a person decides
+# whether the row or the fixture is wrong. "Known gap" in "why" marks a state
+# whose expected answer is not the truth, because no fact shows it.
+# lab/README.md lists them.
 #
 # "shared" holds verdicts that many fixtures have in common. The fixtures take
 # them over with "<<". A new detection goes into the blocks where it does not
@@ -78,18 +86,52 @@
 #                   VerifyHostKeyDNS in /etc/ssh/ssh_config. Where the option is
 #                   not set the lookup fails, and per-user settings cannot be
 #                   seen, so the answer is unknown and not "off".
-#   CVE-2026-123158 Rows for Alpine 3.16 to 3.25 (3.21 fixed 9.9_p2-r1, 3.23
-#                   fixed 10.2_p1-r1), narrowed to the three server packages.
-#                   RHEL is marked not affected. Debian is not affected, and
-#                   whether the content says so in a row is open.
-#   CVE-2023-48795  Rows for openssh, server and client: Debian 12 fixed
-#                   1:9.2p1-2+deb12u2, RHEL 9 fixed 8.7p1-34.el9_3.3, RHEL 8.8
-#                   fixed 8.0p1-19.el8_8.2, Alpine fixed 9.6_p1-r0.
+#   CVE-2026-123158 Version only. Rows for Alpine 3.16 to 3.25 (3.21 fixed
+#                   9.9_p2-r1, 3.23 fixed 10.2_p1-r1), narrowed to the three
+#                   server packages. RHEL, Debian and Ubuntu are marked not
+#                   affected.
+#   CVE-2023-48795  Version only. Rows for openssh, server and client: Debian 12
+#                   fixed 1:9.2p1-2+deb12u2, RHEL 9 fixed 8.7p1-34.el9_3.3, RHEL
+#                   8.8 fixed 8.0p1-19.el8_8.2, Alpine fixed 9.6_p1-r0.
 #   CVE-2026-24061  Version only. Debian 12 fixed 2:2.4-2+deb12u2, narrowed to
 #                   inetutils-telnetd. So the answer is exposed for every
 #                   machine with an affected build, also where nothing starts
 #                   telnetd. That is a known limit, not a mistake of the lab.
-#   CVE-2019-15107  webmin from 1.882 up to 1.930, on RHEL 7 and Debian 12.
+#   CVE-2019-15107  Version only. webmin from 1.882 up to 1.930, on RHEL 7 and
+#                   Debian 12.
+#   CVE-2026-42945, CVE-2026-9256
+#                   Rows on nginx-common for Debian 12 and later and Ubuntu, on
+#                   nginx-core for RHEL 9.2 and later, on nginx for Alpine 3.22
+#                   and later, and the product ranges of nginx.org: 0.6.27 up to
+#                   1.30.1, and 0.1.17 up to 1.30.2 with 1.31.0 up to 1.31.1.
+#   CVE-2019-11043  Version only. Rows on the FPM packages of Ubuntu 14.04 to
+#                   18.04, Debian 8 to 10 (Debian's own advisories), RHEL 6 and
+#                   7 and Alpine 3.7 to 3.11.
+#   CVE-2025-62168  Version only. Rows on squid and squid-openssl for Debian 12
+#                   and later, Ubuntu, RHEL 7, 9 and 10 and Alpine 3.23 and
+#                   later. Every row has to name its binary
+#                   packages. A Squid built from the source package squid3 has
+#                   rows of its own.
+#   CVE-2020-1472   Samba as a domain controller without an enforced secure
+#                   channel. Ubuntu 18.04 fixed 2:4.7.6+dfsg~ubuntu-0ubuntu2.20,
+#                   20.04 fixed 2:4.11.6+dfsg-0ubuntu1.5, no row for 24.04.
+#                   RHEL 7 fixed 0:4.10.16-9.el7_9, no row for RHEL 9. Debian
+#                   12 and 13 fixed 2:4.13.2+dfsg-2, Alpine fixed 4.12.7-r0.
+#                   The default is auto below 4.8 and yes from 4.8 on.
+#   CVE-2025-10230  Samba AD domain controller with wins support and wins hook.
+#                   Debian 12 fixed 2:4.17.12+dfsg-0+deb12u3, 13 fixed
+#                   2:4.22.6+dfsg-0+deb13u1. Ubuntu 18.04, 20.04 and 24.04 have
+#                   fixes that no fixture has. RHEL is marked not affected.
+#                   Alpine 3.22 fixed 4.21.9-r0, no row for 3.21.
+#   CVE-2024-48990  Version only. Debian 12 fixed 3.6-4+deb12u2, Ubuntu 22.04
+#                   fixed 3.5-5ubuntu2.2.
+#   CVE-2025-4598   Version only, and only the package with the helper counts:
+#                   systemd-coredump on Debian (12 fixed 252.38-1~deb12u1),
+#                   systemd on RHEL 7 and 8 (no fix), systemd or systemd-udev on
+#                   RHEL 9 (fixed 0:252-55.el9_7.7).
+#   Most detections have a second row per release for builds that were made for
+#   another one (lab/tools/other_builds.py). They sort above the fix of the
+#   release and are compared with a later version.
 #
 # Offline product facts. Nothing can run on a rootfs target, so the product
 # collector looks for the product's binary in its known places. No binary: the
@@ -136,6 +178,20 @@ detections:
   - CVE-2025-10230
   - CVE-2024-48990
   - CVE-2025-4598
+
+limits:
+  # Version-only: every affected build is exposed, whatever the setting is.
+  - detections: [CVE-2026-123158, CVE-2023-48795, CVE-2019-15107]
+    answer: exposed
+    why: >-
+      Lowered to version-only in the gate step. No fact shows that an affected
+      machine is safe, see break.md and gate.md of the dossier.
+  # A condition that says exposed or unknown.
+  - detections: [CVE-2026-42945, CVE-2026-9256, CVE-2020-1472, CVE-2025-10230]
+    answer: affected_exposure_unknown
+    why: >-
+      No fact shows that a file that looks safe is the one that the program has
+      read, so the condition never says "not exposed" while the program is there.
 
 shared:
 
@@ -452,6 +508,12 @@ shared:
     CVE-2026-9256: {live: [affected_not_exposed, affected_exposure_unknown], rootfs: affected_exposure_unknown, why: "state packaged-default: nginx-common 1.18.0-6.1 is below the fixes in Debian's own announcements, and there is no rewrite. No feed has a row for Debian 11, and without one the answer is version_unknown"}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
     CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
+
+  # Two programs on one machine. Offline the version of the second is unknown.
+  two-nginx-programs-23017: &two-nginx-programs-23017
+    live: not_affected
+    rootfs: [not_affected, version_unknown]
+    why: nginx-common 1.22.1-9 is above the Debian 12 fix 1.18.0-6.1, and the other program reports a version above 1.20.1; offline nobody can ask it, and docs/SPEC.md section 5 makes that version_unknown
 
   # ---- counterexamples of the break step ----------------------------------------
 
@@ -2898,6 +2960,22 @@ fixtures:
         rootfs: affected_exposure_unknown
         why: "state packaged-default: The packaged files have no rewrite in effect. Red Hat calls the condition non-default. All files are readable for everybody. Offline the start options are not known"
 
+  nginx-both-program-removed:
+    verdicts:
+      <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      CVE-2026-42945:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state program-removed: nginx-common holds no program, and no other nginx is there. Offline nobody knows whether an nginx from another place runs"
+      CVE-2026-9256:
+        live: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
+        why: "state program-removed: nginx-common holds no program, and no other nginx is there. Offline nobody knows whether an nginx from another place runs"
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        nginx-common: {version: "1.22.1-9+deb12u6", source: nginx, manager: dpkg}
+
   nginx-both-in-relative-include:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
@@ -2964,11 +3042,11 @@ fixtures:
       CVE-2026-42945:
         live: affected_exposure_unknown
         rootfs: affected_exposure_unknown
-        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5. Known gap: Not reachable with the present facts. To be fixed in the collector or accepted by name"
+        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5."
       CVE-2026-9256:
         live: affected_exposure_unknown
         rootfs: affected_exposure_unknown
-        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5. Known gap: Not reachable with the present facts. To be fixed in the collector or accepted by name"
+        why: "state include-by-g-option: nginx accepts this and reads the block (nginx -T on 1.22.1). The collector ignores -g. Today the fact has no rewrite and nothing is unknown, so a detection cannot give this answer. Collector defect, see research.md section 5."
 
   nginx-both-two-instances:
     verdicts:
@@ -2986,13 +3064,13 @@ fixtures:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
       CVE-2026-42945:
-        live: [affected_not_exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
-        why: "state changed-after-start: The process keeps the configuration it read at the start. The fact reads files. Nothing shows the loaded configuration. Known gap: Wrong until the next reload. Limit of the fact, to be accepted by name for every nginx detection"
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state changed-after-start: The process keeps the configuration it read at the start. The fact reads files. Nothing shows the loaded configuration."
       CVE-2026-9256:
-        live: [affected_not_exposed, affected_exposure_unknown]
-        rootfs: affected_exposure_unknown
-        why: "state changed-after-start: The process keeps the configuration it read at the start. The fact reads files. Nothing shows the loaded configuration. Known gap: Wrong until the next reload. Limit of the fact, to be accepted by name for every nginx detection"
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: "state changed-after-start: The process keeps the configuration it read at the start. The fact reads files. Nothing shows the loaded configuration."
 
   nginx-both-main-file-unreadable:
     verdicts:
@@ -3487,7 +3565,7 @@ fixtures:
       CVE-2019-11043:
         live: exposed
         rootfs: exposed
-        why: "state software-collection: Red Hat fixed it in rh-php72-php-0:7.2.24-1.el7. Needs a row that provaforge does not make today, and does not mention. Known gap: No finding at all with the generated rows (evaluated)"
+        why: "state software-collection: Red Hat fixed it in rh-php72-php-0:7.2.24-1.el7. Needs a row that provaforge does not make today, and does not mention."
     facts:
       os: {id: rhel, version_id: "7.6"}
       pkg:
@@ -3515,7 +3593,7 @@ fixtures:
       CVE-2019-11043:
         live: [version_unknown, exposed]
         rootfs: [version_unknown, exposed]
-        why: "state second-php-from-another-repository: PHP: 7.3.x below 7.3.11 is affected. No row names this package on this release. Known gap: No finding at all with the generated rows (evaluated). With a Debian 10 row on php7.3-fpm it becomes version_unknown. The version string follows the naming of the repository"
+        why: "state second-php-from-another-repository: PHP: 7.3.x below 7.3.11 is affected. No row names this package on this release."
     facts:
       os: {id: ubuntu, version_id: "18.04"}
       pkg:
@@ -3810,11 +3888,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state empty-g-option: nginx takes the empty argument and reads the file of -c. The process title shows two blanks where the empty argument stands. A reader that splits at blanks takes -c for the argument of -g and falls back to the default file. Known gap: Fails on 2026-12-25, see break.md. The collector splits the title at blanks."
+        why: "state empty-g-option: nginx takes the empty argument and reads the file of -c. The process title shows two blanks where the empty argument stands. A reader that splits at blanks takes -c for the argument of -g and falls back to the default file."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state empty-g-option: nginx takes the empty argument and reads the file of -c. The process title shows two blanks where the empty argument stands. A reader that splits at blanks takes -c for the argument of -g and falls back to the default file. Known gap: Fails on 2026-12-25, see break.md. The collector splits the title at blanks."
+        why: "state empty-g-option: nginx takes the empty argument and reads the file of -c. The process title shows two blanks where the empty argument stands. A reader that splits at blanks takes -c for the argument of -g and falls back to the default file."
 
   nginx-both-blank-in-config-path:
     verdicts:
@@ -3822,11 +3900,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state blank-in-config-path: nginx reads the file of -c. The title does not show where an argument ends. A file that is named and not found has to make the fact unknown. Known gap: Fails on 2026-12-25, see break.md. The collector looks for /srv/web/my, does not find it and takes the default file."
+        why: "state blank-in-config-path: nginx reads the file of -c. The title does not show where an argument ends. A file that is named and not found has to make the fact unknown."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state blank-in-config-path: nginx reads the file of -c. The title does not show where an argument ends. A file that is named and not found has to make the fact unknown. Known gap: Fails on 2026-12-25, see break.md. The collector looks for /srv/web/my, does not find it and takes the default file."
+        why: "state blank-in-config-path: nginx reads the file of -c. The title does not show where an argument ends. A file that is named and not found has to make the fact unknown."
 
   nginx-both-letter-outside-ascii-in-config-path:
     verdicts:
@@ -3834,11 +3912,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state letter-outside-ascii-in-config-path: nginx reads the file of -c. ps prints a question mark for each byte outside ASCII. A file that is named and not found has to make the fact unknown. Known gap: Fails on 2026-12-25, see break.md. The collector does not find the path that ps prints and takes the default file."
+        why: "state letter-outside-ascii-in-config-path: nginx reads the file of -c. ps prints a question mark for each byte outside ASCII. A file that is named and not found has to make the fact unknown."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state letter-outside-ascii-in-config-path: nginx reads the file of -c. ps prints a question mark for each byte outside ASCII. A file that is named and not found has to make the fact unknown. Known gap: Fails on 2026-12-25, see break.md. The collector does not find the path that ps prints and takes the default file."
+        why: "state letter-outside-ascii-in-config-path: nginx reads the file of -c. ps prints a question mark for each byte outside ASCII. A file that is named and not found has to make the fact unknown."
 
   nginx-both-config-file-removed-after-start:
     verdicts:
@@ -3846,11 +3924,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state config-file-removed-after-start: The process keeps the configuration it read at the start. The title names the file, and it is not there. That has to make the fact unknown. Known gap: Fails on 2026-12-25, see break.md. The collector leaves out a file that is not there and takes the default file."
+        why: "state config-file-removed-after-start: The process keeps the configuration it read at the start. The title names the file, and it is not there. That has to make the fact unknown."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state config-file-removed-after-start: The process keeps the configuration it read at the start. The title names the file, and it is not there. That has to make the fact unknown. Known gap: Fails on 2026-12-25, see break.md. The collector leaves out a file that is not there and takes the default file."
+        why: "state config-file-removed-after-start: The process keeps the configuration it read at the start. The title names the file, and it is not there. That has to make the fact unknown."
 
   nginx-both-process-title-cut:
     verdicts:
@@ -3858,11 +3936,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state process-title-cut: nginx reads the file of -c. The title is cut and looks like a start without options. Known gap: Fails on 2026-12-25, see break.md. The collector takes the title for the whole command line."
+        why: "state process-title-cut: nginx reads the file of -c. The title is cut and looks like a start without options."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state process-title-cut: nginx reads the file of -c. The title is cut and looks like a start without options. Known gap: Fails on 2026-12-25, see break.md. The collector takes the title for the whole command line."
+        why: "state process-title-cut: nginx reads the file of -c. The title is cut and looks like a start without options."
 
   nginx-both-nginx-in-chroot:
     verdicts:
@@ -3870,11 +3948,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state nginx-in-chroot: The process reads the file inside the chroot. The path of the default file is the same inside and outside. /proc shows the root directory of the process to root only. Known gap: Fails on 2026-12-25, see break.md. The collector reads the file outside."
+        why: "state nginx-in-chroot: The process reads the file inside the chroot. The path of the default file is the same inside and outside. /proc shows the root directory of the process to root only."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state nginx-in-chroot: The process reads the file inside the chroot. The path of the default file is the same inside and outside. /proc shows the root directory of the process to root only. Known gap: Fails on 2026-12-25, see break.md. The collector reads the file outside."
+        why: "state nginx-in-chroot: The process reads the file inside the chroot. The path of the default file is the same inside and outside. /proc shows the root directory of the process to root only."
 
   nginx-both-include-with-backslash:
     verdicts:
@@ -3882,11 +3960,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
-        why: "state include-with-backslash: glob(3) removes the backslash, and nginx reads the files. A path component without a wildcard can still have a backslash. Known gap: Fails on 2026-12-25, see break.md. The collector looks for a directory with a backslash in its name, finds none and takes the pattern for one without a match."
+        why: "state include-with-backslash: glob(3) removes the backslash, and nginx reads the files. A path component without a wildcard can still have a backslash."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
-        why: "state include-with-backslash: glob(3) removes the backslash, and nginx reads the files. A path component without a wildcard can still have a backslash. Known gap: Fails on 2026-12-25, see break.md. The collector looks for a directory with a backslash in its name, finds none and takes the pattern for one without a match."
+        why: "state include-with-backslash: glob(3) removes the backslash, and nginx reads the files. A path component without a wildcard can still have a backslash."
 
   nginx-both-dollar-brace-in-pattern:
     verdicts:
@@ -3894,11 +3972,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
-        why: "state dollar-brace-in-pattern: For nginx a brace behind a dollar sign is a letter like any other, and the word ends at the next blank. The word does not run to the closing brace. Known gap: Fails on 2026-12-25, see break.md. The collector reads everything up to the next closing brace as one word, and the rules are inside it."
+        why: "state dollar-brace-in-pattern: For nginx a brace behind a dollar sign is a letter like any other, and the word ends at the next blank. The word does not run to the closing brace."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
-        why: "state dollar-brace-in-pattern: For nginx a brace behind a dollar sign is a letter like any other, and the word ends at the next blank. The word does not run to the closing brace. Known gap: Fails on 2026-12-25, see break.md. The collector reads everything up to the next closing brace as one word, and the rules are inside it."
+        why: "state dollar-brace-in-pattern: For nginx a brace behind a dollar sign is a letter like any other, and the word ends at the next blank. The word does not run to the closing brace."
 
   nginx-both-renamed-copy-without-master:
     verdicts:
@@ -3906,11 +3984,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state renamed-copy-without-master: One of the two is exposed. The second process has no title of nginx and another name. Known gap: Fails on 2026-12-25, see break.md. The collector does not see the second process."
+        why: "state renamed-copy-without-master: One of the two is exposed. The second process has no title of nginx and another name."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state renamed-copy-without-master: One of the two is exposed. The second process has no title of nginx and another name. Known gap: Fails on 2026-12-25, see break.md. The collector does not see the second process."
+        why: "state renamed-copy-without-master: One of the two is exposed. The second process has no title of nginx and another name."
 
   nginx-both-proc-hidden-from-account:
     verdicts:
@@ -3919,24 +3997,25 @@ fixtures:
         live: [exposed, affected_exposure_unknown]
         user: affected_exposure_unknown
         rootfs: affected_exposure_unknown
-        why: "state proc-hidden-from-account: nginx reads the file of -c. The account sees that nginx runs, because it sees the workers, and it does not see the master process with its options. Known gap: Fails on 2026-12-25, see break.md. The collector finds no master process and takes the default file, and the condition only asks whether nginx runs."
+        why: "state proc-hidden-from-account: nginx reads the file of -c. The account sees that nginx runs, because it sees the workers, and it does not see the master process with its options."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         user: affected_exposure_unknown
         rootfs: affected_exposure_unknown
-        why: "state proc-hidden-from-account: nginx reads the file of -c. The account sees that nginx runs, because it sees the workers, and it does not see the master process with its options. Known gap: Fails on 2026-12-25, see break.md. The collector finds no master process and takes the default file, and the condition only asks whether nginx runs."
+        why: "state proc-hidden-from-account: nginx reads the file of -c. The account sees that nginx runs, because it sees the workers, and it does not see the master process with its options."
 
   nginx-two-builds-source-runs:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      CVE-2021-23017: *two-nginx-programs-23017
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state other-build-runs: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The title shows the path of the program. Its default file is not the one of the first nginx in PATH. Known gap: Fails on 2026-12-25, see break.md. The collector takes the default file of the first nginx in PATH for every process without options. The same happens when both run, also under systemd with an active nginx.service."
+        why: "state other-build-runs: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The title shows the path of the program. Its default file is not the one of the first nginx in PATH."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state other-build-runs: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The title shows the path of the program. Its default file is not the one of the first nginx in PATH. Known gap: Fails on 2026-12-25, see break.md. The collector takes the default file of the first nginx in PATH for every process without options. The same happens when both run, also under systemd with an active nginx.service."
+        why: "state other-build-runs: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The title shows the path of the program. Its default file is not the one of the first nginx in PATH."
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -3945,14 +4024,15 @@ fixtures:
   nginx-two-builds-source-runs-package-fixed:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      CVE-2021-23017: *two-nginx-programs-23017
       CVE-2026-42945:
         live: [exposed, version_unknown, affected_exposure_unknown]
         rootfs: [version_unknown, affected_exposure_unknown]
-        why: "state other-build-runs-package-fixed: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The row of the fixed package says nothing about another program. Known gap: Fails on 2026-12-25, see break.md. The product row is not read when a package row covers a package of nginx. The author of the detection lists this gap, and it needs the engine."
+        why: "state other-build-runs-package-fixed: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The row of the fixed package says nothing about another program."
       CVE-2026-9256:
         live: [exposed, version_unknown, affected_exposure_unknown]
         rootfs: [version_unknown, affected_exposure_unknown]
-        why: "state other-build-runs-package-fixed: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The row of the fixed package says nothing about another program. Known gap: Fails on 2026-12-25, see break.md. The product row is not read when a package row covers a package of nginx. The author of the detection lists this gap, and it needs the engine."
+        why: "state other-build-runs-package-fixed: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The row of the fixed package says nothing about another program."
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -3961,14 +4041,15 @@ fixtures:
   nginx-two-builds-other-first-in-path:
     verdicts:
       <<: [*deb12-nginx, *none-of-the-four, *none-of-samba-needrestart-coredump]
+      CVE-2021-23017: *two-nginx-programs-23017
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
-        why: "state other-binary-first-in-path: The process reads /etc/nginx/nginx.conf. The default file belongs to the program that runs. Known gap: Fails on 2026-12-25, see break.md. The collector asks the first nginx in PATH for its default file and reads that one."
+        why: "state other-binary-first-in-path: The process reads /etc/nginx/nginx.conf. The default file belongs to the program that runs."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
-        why: "state other-binary-first-in-path: The process reads /etc/nginx/nginx.conf. The default file belongs to the program that runs. Known gap: Fails on 2026-12-25, see break.md. The collector asks the first nginx in PATH for its default file and reads that one."
+        why: "state other-binary-first-in-path: The process reads /etc/nginx/nginx.conf. The default file belongs to the program that runs."
 
   nginx-org-two-builds:
     verdicts:
@@ -3976,11 +4057,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, version_unknown, affected_exposure_unknown]
         rootfs: [version_unknown, affected_exposure_unknown]
-        why: "state nginx-org-other-binary-first-in-path: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The product fact is the version of the first nginx in PATH, not of the one that runs or that the package brought. Known gap: Fails on 2026-12-25, see break.md. The version of the other program decides for the package."
+        why: "state nginx-org-other-binary-first-in-path: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The product fact is the version of the first nginx in PATH, not of the one that runs or that the package brought."
       CVE-2026-9256:
         live: [exposed, version_unknown, affected_exposure_unknown]
         rootfs: [version_unknown, affected_exposure_unknown]
-        why: "state nginx-org-other-binary-first-in-path: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The product fact is the version of the first nginx in PATH, not of the one that runs or that the package brought. Known gap: Fails on 2026-12-25, see break.md. The version of the other program decides for the package."
+        why: "state nginx-org-other-binary-first-in-path: nginx.org lists 1.28.3 as vulnerable, and it runs with the rules. The product fact is the version of the first nginx in PATH, not of the one that runs or that the package brought."
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -3992,11 +4073,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown, version_unknown]
         rootfs: [exposed, affected_exposure_unknown, version_unknown]
-        why: "state interim-ubuntu-build: The build is the one of Ubuntu 18.10, which ended in 2019 without a fix. Ubuntu fixed the same upstream version for 18.04 later. 1.14.0-0ubuntu2 sorts above the fix 1.14.0-0ubuntu1.11+esm2 and below the lower end 1.14.0-0+ of the second row. Known gap: Fails on 2026-12-25, see break.md. The two rows of the release leave a space between them. 1.10.3-0ubuntu0.16.10.1, 1.10.3-0ubuntu1 and 1.10.3-0ubuntu2 on Ubuntu 16.04 are in it too."
+        why: "state interim-ubuntu-build: The build is the one of Ubuntu 18.10, which ended in 2019 without a fix. Ubuntu fixed the same upstream version for 18.04 later. 1.14.0-0ubuntu2 sorts above the fix 1.14.0-0ubuntu1.11+esm2 and below the lower end 1.14.0-0+ of the second row."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown, version_unknown]
         rootfs: [exposed, affected_exposure_unknown, version_unknown]
-        why: "state interim-ubuntu-build: The build is the one of Ubuntu 18.10, which ended in 2019 without a fix. Ubuntu fixed the same upstream version for 18.04 later. 1.14.0-0ubuntu2 sorts above the fix 1.14.0-0ubuntu1.11+esm2 and below the lower end 1.14.0-0+ of the second row. Known gap: Fails on 2026-12-25, see break.md. The two rows of the release leave a space between them. 1.10.3-0ubuntu0.16.10.1, 1.10.3-0ubuntu1 and 1.10.3-0ubuntu2 on Ubuntu 16.04 are in it too."
+        why: "state interim-ubuntu-build: The build is the one of Ubuntu 18.10, which ended in 2019 without a fix. Ubuntu fixed the same upstream version for 18.04 later. 1.14.0-0ubuntu2 sorts above the fix 1.14.0-0ubuntu1.11+esm2 and below the lower end 1.14.0-0+ of the second row."
     facts:
       os: {id: ubuntu, version_id: "18.04"}
       pkg:
@@ -4008,11 +4089,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state g-option-second-http-block: nginx before 1.9.3 takes both blocks, and both listen. The condition takes an http block in the parsed file for proof that -g brings none. That holds from nginx 1.9.3 on. Known gap: Fails on 2026-12-25, see break.md. The author of the detection lists this gap."
+        why: "state g-option-second-http-block: nginx before 1.9.3 takes both blocks, and both listen. The condition takes an http block in the parsed file for proof that -g brings none. That holds from nginx 1.9.3 on."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state g-option-second-http-block: nginx before 1.9.3 takes both blocks, and both listen. The condition takes an http block in the parsed file for proof that -g brings none. That holds from nginx 1.9.3 on. Known gap: Fails on 2026-12-25, see break.md. The author of the detection lists this gap."
+        why: "state g-option-second-http-block: nginx before 1.9.3 takes both blocks, and both listen. The condition takes an http block in the parsed file for proof that -g brings none. That holds from nginx 1.9.3 on."
     facts:
       os: {id: ubuntu, version_id: "14.04"}
       pkg:
@@ -4024,11 +4105,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown, version_unknown]
         rootfs: [exposed, affected_exposure_unknown, version_unknown]
-        why: "state rebuild-with-epoch: The program is the affected one of 1.22.1-9+deb12u6. Only the version of the package has an epoch in front. Every version with a higher epoch sorts above every bound. Known gap: Fails on 2026-12-25, see break.md. The author of the detection lists this gap, and it needs the engine."
+        why: "state rebuild-with-epoch: The program is the affected one of 1.22.1-9+deb12u6. Only the version of the package has an epoch in front. Every version with a higher epoch sorts above every bound."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown, version_unknown]
         rootfs: [exposed, affected_exposure_unknown, version_unknown]
-        why: "state rebuild-with-epoch: The program is the affected one of 1.22.1-9+deb12u6. Only the version of the package has an epoch in front. Every version with a higher epoch sorts above every bound. Known gap: Fails on 2026-12-25, see break.md. The author of the detection lists this gap, and it needs the engine."
+        why: "state rebuild-with-epoch: The program is the affected one of 1.22.1-9+deb12u6. Only the version of the package has an epoch in front. Every version with a higher epoch sorts above every bound."
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -4044,11 +4125,11 @@ fixtures:
       CVE-2026-42945:
         live: [version_unknown, not_affected]
         rootfs: [version_unknown, not_affected]
-        why: "state module-stream-fixed-rhel9: The change log of the build names both CVEs as fixed. Rows do not model streams, and the upstream version says nothing about a fix that was carried back. Known gap: Fails on 2026-12-25, see break.md. The product row calls the build affected on RHEL 9 and 10, because a row for the release names another package of nginx. On RHEL 8 the answer is version_unknown."
+        why: "state module-stream-fixed-rhel9: The change log of the build names both CVEs as fixed. Rows do not model streams, and the upstream version says nothing about a fix that was carried back."
       CVE-2026-9256:
         live: [version_unknown, not_affected]
         rootfs: [version_unknown, not_affected]
-        why: "state module-stream-fixed-rhel9: The change log of the build names both CVEs as fixed. Rows do not model streams, and the upstream version says nothing about a fix that was carried back. Known gap: Fails on 2026-12-25, see break.md. The product row calls the build affected on RHEL 9 and 10, because a row for the release names another package of nginx. On RHEL 8 the answer is version_unknown."
+        why: "state module-stream-fixed-rhel9: The change log of the build names both CVEs as fixed. Rows do not model streams, and the upstream version says nothing about a fix that was carried back."
     facts:
       os: {id: rhel, version_id: "9.8"}
       pkg:
@@ -4064,11 +4145,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state unit-with-private-tmp: The process reads the file in its own /tmp. The title names a file that is not there. That has to make the fact unknown. Known gap: Fails on 2026-12-25, see break.md. The collector leaves out a file that is not there and takes the default file."
+        why: "state unit-with-private-tmp: The process reads the file in its own /tmp. The title names a file that is not there. That has to make the fact unknown."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state unit-with-private-tmp: The process reads the file in its own /tmp. The title names a file that is not there. That has to make the fact unknown. Known gap: Fails on 2026-12-25, see break.md. The collector leaves out a file that is not there and takes the default file."
+        why: "state unit-with-private-tmp: The process reads the file in its own /tmp. The title names a file that is not there. That has to make the fact unknown."
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -4084,11 +4165,11 @@ fixtures:
       CVE-2026-42945:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state unit-with-bind-path: The process reads the file that the drop-in put there. The path is the same and the file is not. /proc shows the view of the process to root only. Known gap: Fails on 2026-12-25, see break.md. The collector reads the file that everybody else sees."
+        why: "state unit-with-bind-path: The process reads the file that the drop-in put there. The path is the same and the file is not. /proc shows the view of the process to root only."
       CVE-2026-9256:
         live: [exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        why: "state unit-with-bind-path: The process reads the file that the drop-in put there. The path is the same and the file is not. /proc shows the view of the process to root only. Known gap: Fails on 2026-12-25, see break.md. The collector reads the file that everybody else sees."
+        why: "state unit-with-bind-path: The process reads the file that the drop-in put there. The path is the same and the file is not. /proc shows the view of the process to root only."
 
   squid-deb11-kept-from-deb9:
     verdicts:
@@ -4096,7 +4177,7 @@ fixtures:
       CVE-2025-62168:
         live: [exposed, version_unknown]
         rootfs: [exposed, version_unknown]
-        why: "state kept-package-of-source-squid3: The project lists Squid 3.x up to 3.5.28 as vulnerable. The rows for Debian 11 to 13 and Ubuntu 20.04 to 25.10 name the source squid. A package built from squid3 meets only the second row, whose lower end says that older versions are not affected. Known gap: Fails on 2026-12-25, see break.md. The second row answers not_affected below its lower end."
+        why: "state kept-package-of-source-squid3: The project lists Squid 3.x up to 3.5.28 as vulnerable. The rows for Debian 11 to 13 and Ubuntu 20.04 to 25.10 name the source squid. A package built from squid3 meets only the second row, whose lower end says that older versions are not affected."
     facts:
       os: {id: debian, version_id: "11"}
       pkg:
@@ -4112,7 +4193,7 @@ fixtures:
       CVE-2025-62168:
         live: [exposed, version_unknown]
         rootfs: [exposed, version_unknown]
-        why: "state interim-ubuntu-build: The project lists Squid 3.x up to 3.5.28 as vulnerable. The build is the one of Ubuntu 16.10, which ended in 2017. 3.5.12-1ubuntu8.1 sorts above the fix 3.5.12-1ubuntu7.16+esm5 and below the lower end 3.5.12-1+ of the second row. Known gap: Fails on 2026-12-25, see break.md. The two rows of the release leave a space between them. 4.10-1ubuntu2 on Ubuntu 20.04 is in the same space of its release."
+        why: "state interim-ubuntu-build: The project lists Squid 3.x up to 3.5.28 as vulnerable. The build is the one of Ubuntu 16.10, which ended in 2017. 3.5.12-1ubuntu8.1 sorts above the fix 3.5.12-1ubuntu7.16+esm5 and below the lower end 3.5.12-1+ of the second row."
     facts:
       os: {id: ubuntu, version_id: "16.04"}
       pkg:
@@ -4128,7 +4209,7 @@ fixtures:
       CVE-2025-62168:
         live: [version_unknown, exposed]
         rootfs: [version_unknown, exposed]
-        why: "state package-named-squid3: The project lists Squid 3.x up to 3.5.28 as vulnerable. The proxy is in the package squid3 on Ubuntu 14.04 and Debian 8. No row covers the release, so the answer is version_unknown as for every other release without a row. Known gap: Fails on 2026-12-25, see break.md. No row names the package squid3, and the machine gets no finding at all."
+        why: "state package-named-squid3: The project lists Squid 3.x up to 3.5.28 as vulnerable. The proxy is in the package squid3 on Ubuntu 14.04 and Debian 8. No row covers the release, so the answer is version_unknown as for every other release without a row."
     facts:
       os: {id: debian, version_id: "8"}
       pkg:
@@ -4140,7 +4221,7 @@ fixtures:
       CVE-2019-11043:
         live: [version_unknown, exposed]
         rootfs: [version_unknown, exposed]
-        why: "state php56-of-another-repository: Debian fixed the flaw in its own 5.6.40 (DLA-1970-1), so the branch is affected. packages.sury.org and the PPA ondrej/php ship 5.6 for later releases. A package of FPM is installed, and no row covers it. Known gap: Fails on 2026-12-25, see break.md. No row names the package php5.6-fpm, and the machine gets no finding at all. The author of the detection lists package names without a row as a gap."
+        why: "state php56-of-another-repository: Debian fixed the flaw in its own 5.6.40 (DLA-1970-1), so the branch is affected. packages.sury.org and the PPA ondrej/php ship 5.6 for later releases. A package of FPM is installed, and no row covers it."
     facts:
       os: {id: debian, version_id: "10"}
       pkg:
@@ -5061,6 +5142,15 @@ fixtures:
       pkg:
         samba: {version: "2:4.22.4+dfsg-1~deb13u1", source: samba}
 
+  samba-d13-file-server:
+    verdicts:
+      <<: [*samba-debian-13, *none-of-the-four, *no-web-or-proxy]
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: 'state d13-file-server: the program that runs the WINS server is in samba-ad-dc, which is not installed, and the file says standalone server; the most common host on this release'
+
   samba-d13-fixed:
     verdicts:
       <<: [*samba-debian-13, *none-of-the-four, *no-web-or-proxy]
@@ -5094,6 +5184,7 @@ fixtures:
   samba-r9-own:
     verdicts:
       <<: [*samba-rhel-9, *none-of-the-four, *no-web-or-proxy]
+      CVE-2025-4598: *coredump-el9-image
       CVE-2020-1472: *no-row-rhel-9
       CVE-2025-10230:
         live: not_affected
@@ -5657,9 +5748,9 @@ fixtures:
         rootfs: version_unknown
         why: 'state debian-11: needrestart 3.5-4+deb11u3 is affected (DLA-3957-1), and the feed dropped the release'
       CVE-2025-4598:
-        live: version_unknown
-        rootfs: version_unknown
-        why: 'state ubuntu-1804: systemd-coredump is installed and there is no row for this release'
+        live: exposed
+        rootfs: exposed
+        why: 'state debian-11: 247.3-7+deb11u6 is below 247.3-7+deb11u7, the fix that the Debian tracker names for bullseye (DLA-4259-1)'
     facts:
       os: {id: debian, version_id: "11"}
       pkg:

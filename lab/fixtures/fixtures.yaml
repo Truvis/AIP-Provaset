@@ -3468,6 +3468,25 @@ fixtures:
       - *state-no-rules
       - *state-nginx-runs
 
+  - name: nginx-both-program-removed
+    <<: *nginx-deb12-u6
+    like: null
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [nginx-common]
+    build_args:
+      LAB_PLACE: "removed"
+    proves: the program is gone and nginx-common with the rules is left, as after "apt remove nginx"
+    state:
+      - name: nginx-common version
+        argv: ["dpkg-query", "-W", "-f", "${Version} ${db:Status-Status}", "nginx-common"]
+        equals: "1.22.1-9+deb12u6 installed"
+      - name: no nginx program and no package that ships one
+        argv: ["sh", "-c", "ls /usr/sbin/nginx /usr/local/nginx/sbin/nginx 2>/dev/null; dpkg-query -W -f '${Package} ${db:Status-Status}\\n' 'nginx*' 2>/dev/null | grep ' installed$'; ps -e -o args= | grep '^nginx' || echo no process"]
+        equals: "nginx-common installed\nno process"
+      - name: the rules are still in the file
+        argv: ["sh", "-c", "grep -cE '^[[:space:]]*rewrite ' /etc/nginx/conf.d/lab.conf"]
+        equals: "2"
+
   - name: nginx-both-in-relative-include
     <<: *nginx-deb12-u6
     build_args:
@@ -6930,6 +6949,21 @@ fixtures:
       - name: what Samba makes of the file
         argv: ["lab-samba-effective"]
         equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: no daemon of the domain controller
+        argv: ["sh", "-c", "ls /usr/sbin/samba 2>/dev/null || echo none"]
+        equals: "none"
+
+  - name: samba-d13-file-server
+    <<: *samba-d13
+    proves: a file server as packaged, without the package that holds the daemon of the domain controller
+    build_args: {MORE_PACKAGES: "", LAB_STATE: "file-server-default"}
+    like: samba-d13-without-ad-dc-package
+    marker: false
+    state:
+      - *samba-d13-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_STANDALONE\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
       - name: no daemon of the domain controller
         argv: ["sh", "-c", "ls /usr/sbin/samba 2>/dev/null || echo none"]
         equals: "none"

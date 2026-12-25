@@ -21,6 +21,8 @@
 #   clean-0600     a conf.d file without rules that only root can read
 #   old-process    rules in conf.d, nginx runs from the binary of an older package
 #   prefix         rules in the nginx.conf of a source build
+#   removed        rules in conf.d, then the package with the program is removed
+#                  as "apt remove nginx" does it. nginx-common stays
 #
 # Counterexamples of the break step (content/dossiers/<ID>/break.md). In each
 # the default file is clean and the running nginx has the rules:
@@ -121,6 +123,12 @@ case $place in
         echo 'server { listen 8080; include snippets/rules.conf; }' > "$conf/conf.d/site.conf"
         cp "$marker" "$conf/conf.d/marker.conf"
         start "$packaged_start"
+        ;;
+    removed)
+        without_packaged_site
+        server_block > "$conf/conf.d/lab.conf"
+        cp "$marker" "$conf/conf.d/marker.conf"
+        dpkg --remove nginx > /dev/null
         ;;
     commented)
         server_block | sed 's/^/# /' > "$conf/conf.d/lab.conf"

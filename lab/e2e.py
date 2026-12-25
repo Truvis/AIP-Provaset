@@ -98,7 +98,11 @@ LABEL_FIXTURE = "provaset.lab.fixture"
 # CPUs busy; more only makes each one slower.
 MAX_DEFAULT_JOBS = 4
 
-PASS, ALT, FAIL, ERROR, SKIP = "pass", "alt", "fail", "error", "skip"
+PASS, ALT, LIMIT, FAIL, ERROR, SKIP = "pass", "alt", "limit", "fail", "error", "skip"
+# What a known limit may replace, and the answers it may give instead: always
+# the one that hides less.
+LIMIT_FOR = {"affected_not_exposed", "affected_exposure_unknown"}
+LIMIT_ANSWERS = ("exposed", "affected_exposure_unknown")
 
 
 class LabError(Exception):
@@ -370,7 +374,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
     extra = [n for n in fixtures if n not in fixture_names]
     if missing or extra:
         raise LabError(f"{path}: fixtures do not match fixtures.yaml (missing: {missing}, unknown: {extra})")
-    out = {"detections": list(detections), "fixtures": {}}
+    out = {"detections": list(detections), "fixtures": {}, "limits": load_limits(doc.get("limits"), path, detections)}
     for name in fixture_names:
         entry = fixtures[name]
         if not isinstance(entry, dict) or not isinstance(entry.get("verdicts"), dict):
@@ -411,6 +415,31 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
         if not isinstance(facts, dict):
             raise LabError(f"{path}: {name}: 'facts' must be a mapping")
         out["fixtures"][name] = {"verdicts": verdicts, "facts": facts}
+    return out
+
+
+def load_limits(node, path: Path, detections: list[str]) -> dict[str, dict]:
+    """The known limits of expected.yaml, by detection.
+
+    A limit says that a detection cannot give the expected verdict and which
+    answer it gives instead. The expected verdict stays as it is: it is what
+    the state deserves. Only an answer that hides less can stand here, so a
+    wrong "not exposed" or "not affected" always fails.
+    """
+    out: dict[str, dict] = {}
+    for i, entry in enumerate(node or []):
+        where = f"{path}: limits[{i}]"
+        if not isinstance(entry, dict) or set(entry) != {"detections", "answer", "why"}:
+            raise LabError(f"{where}: needs detections, answer and why")
+        if entry["answer"] not in LIMIT_ANSWERS:
+            raise LabError(f"{where}: answer must be one of {', '.join(LIMIT_ANSWERS)}")
+        if not isinstance(entry["why"], str) or not entry["why"].strip():
+            raise LabError(f"{where}: 'why' must say why the detection cannot do better")
+        for det in entry["detections"] or []:
+            if det not in detections or det in out:
+                raise LabError(f"{where}: {det} is not in 'detections' or has two limits")
+            instead = LIMIT_FOR - {entry["answer"]}
+            out[det] = {"answer": entry["answer"], "instead_of": instead, "why": " ".join(entry["why"].split())}
     return out
 
 
@@ -503,7 +532,18 @@ def missing_facts_problem(finding: dict, wanted: dict) -> str:
     return f"missing_facts {got} does not name {absent}" if absent else ""
 
 
-def compare_report(report, detections: list[str], expected: dict[str, list[str]], missing: dict[str, dict] | None = None) -> list[dict]:
+def within_limit(got: str, expected: list[str], limit: dict | None) -> bool:
+    """Whether a verdict that is not expected is the known limit of the detection."""
+    return bool(limit) and got == limit["answer"] and bool(set(expected) & limit["instead_of"])
+
+
+def compare_report(
+    report,
+    detections: list[str],
+    expected: dict[str, list[str]],
+    missing: dict[str, dict] | None = None,
+    limits: dict[str, dict] | None = None,
+) -> list[dict]:
     """Compare one scan report (one target) with the expected verdicts.
 
     Returns check records without fixture and mode. A verdict that the report
@@ -512,6 +552,9 @@ def compare_report(report, detections: list[str], expected: dict[str, list[str]]
     with the expected unlisted verdicts. An affected_exposure_unknown finding
     must name the facts it lacks, and the ones `missing` asks for: a mapping
     from detection to {"all_of": [...]} or {"any_of": [...]}.
+
+    limits holds the known limits of detections (load_limits). A verdict that
+    is one is counted apart from those that are right.
     """
     records: list[dict] = []
 
@@ -549,6 +592,8 @@ def compare_report(report, detections: list[str], expected: dict[str, list[str]]
                 rec("verdict", PASS, exp_text, got, "", det)
             elif got in exp:
                 rec("verdict", ALT, exp_text, got, "accepted alternative, see expected.yaml", det)
+            elif within_limit(got, exp, (limits or {}).get(det)):
+                rec("verdict", FAIL if lacks else LIMIT, exp_text, got, lacks or "known limit: " + limits[det]["why"], det)
             else:
                 rec("verdict", FAIL, exp_text, got, "", det)
             continue
@@ -1604,7 +1649,7 @@ class Lab:
         else:
             view = view_of(mode, self.args.ssh_user)
             missing = {det: v["missing_facts"].get(view, {}) for det, v in entry["verdicts"].items() if "missing_facts" in v}
-            recs = compare_report(report, detections, expected, missing)
+            recs = compare_report(report, detections, expected, missing, self.expected["limits"])
         # Exit code 1 if and only if an exposed or potential finding is listed.
         actionable = any(
             isinstance(f, dict) and f.get("verdict") in ("exposed", "potential")
@@ -1909,7 +1954,7 @@ def print_table(records: list[dict], out=sys.stdout) -> None:
     rows = []
     for r in records:
         check = r["kind"] if not r["detection"] else (r["detection"] if r["kind"] == "verdict" else f"{r['kind']}: {r['detection']}")
-        result = {PASS: "PASS", ALT: "PASS (alt)", FAIL: "FAIL", ERROR: "ERROR", SKIP: "SKIP"}[r["status"]]
+        result = {PASS: "PASS", ALT: "PASS (alt)", LIMIT: "PASS (limit)", FAIL: "FAIL", ERROR: "ERROR", SKIP: "SKIP"}[r["status"]]
         rows.append([r["fixture"], check, r["mode"] or "-", first_lines(str(r["expected"]), 44), first_lines(str(r["got"]), 44), result])
     widths = [max(len(h), *(len(row[i]) for row in rows)) if rows else len(h) for i, h in enumerate(headers)]
     line = "  ".join(h.ljust(widths[i]) for i, h in enumerate(headers))
@@ -1922,7 +1967,7 @@ def print_table(records: list[dict], out=sys.stdout) -> None:
 
 
 def summarise(records: list[dict]) -> dict:
-    summary = {s: 0 for s in (PASS, ALT, FAIL, ERROR, SKIP)}
+    summary = {s: 0 for s in (PASS, ALT, LIMIT, FAIL, ERROR, SKIP)}
     for r in records:
         summary[r["status"]] += 1
     summary["total"] = len(records)
@@ -2083,7 +2128,7 @@ def main(argv=None) -> int:
     print()
     print(
         f"{'dry run: ' if args.dry_run else ''}{summary['total']} checks: {summary[PASS]} passed, "
-        f"{summary[ALT]} passed on an accepted alternative, {summary[FAIL]} failed, "
+        f"{summary[ALT]} passed on an accepted alternative, {summary[LIMIT]} on a known limit, {summary[FAIL]} failed, "
         f"{summary[ERROR]} errors, {summary[SKIP]} skipped. "
         f"Time {lab.timings['total']} s. Results: {results_path}"
     )

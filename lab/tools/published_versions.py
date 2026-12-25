@@ -3,101 +3,150 @@
 
 Takes all versions that Debian and Ubuntu ever published of a source package
 (snapshot.debian.org and the Launchpad API), puts each one on each release that
-the detection has a row for, and prints those that get "not affected" without a
-reason that this script knows. It knows two: the version is at or above the fix
-of the release it was published for, or its upstream version is at or above the
-one that the project calls fixed. What remains is for a person to judge.
+the detection has a row for, asks the scanner, and prints
+
+  - every version that gets "not affected" and lacks the fix, as far as this
+    script can tell. It knows that a version has the fix when it is at or above
+    the fix of the release it was made for, at or above the version from which
+    every later build has it, or named in the table with the reason;
+  - every version that a release published for itself with the fix and that is
+    called affected all the same.
+
+Both lists have to be empty. A fixed build of another release that is called
+affected is only counted: that is the known limit of the second rows
+(lab/tools/other_builds.py).
 
     make build
-    lab/tools/published_versions.py CVE-2025-62168 7.2 squid squid squid3
-    lab/tools/published_versions.py CVE-2026-42945 1.30.1 nginx-common nginx
+    lab/tools/published_versions.py                      # all in the table
+    lab/tools/published_versions.py CVE-2025-62168
 
-usage: published_versions.py <CVE> <fixed upstream version> <binary package> <source package>...
+usage: published_versions.py [--cache DIR] [--jobs N] [CVE...]
 
 Reads two public servers and nothing else. Exit status: 0 nothing to look at,
-1 at least one version to look at, 2 usage.
+1 at least one version to look at, 2 usage or a broken scanner.
 """
 
 from __future__ import annotations
 
+import argparse
 import concurrent.futures
 import json
+import re
 import subprocess
 import sys
 import tempfile
-import time
-import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-SERIES = {"trusty": "14.04", "xenial": "16.04", "bionic": "18.04", "focal": "20.04", "jammy": "22.04", "noble": "24.04", "questing": "25.10", "resolute": "26.04"}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from other_builds import ROOT, Lists, below  # noqa: E402
+
+# Per detection: the source packages, the packages of the machine, the version
+# from which on every build has the fix, the first affected version, and the
+# versions that are fine for another reason.
+TABLE = {
+    "CVE-2023-48795": {"sources": ["openssh"], "packages": ["openssh-server", "openssh-client"], "fixed": "1:9.6p1-1"},
+    "CVE-2024-6387": {"sources": ["openssh"], "packages": ["openssh-server", "openssh-client"], "fixed": "1:9.7p1-7", "since": "1:8.5p1"},
+    "CVE-2025-26465": {"sources": ["openssh"], "packages": ["openssh-server", "openssh-client"], "fixed": "1:9.9p2-1"},
+    "CVE-2026-24061": {"sources": ["inetutils"], "packages": ["inetutils-telnetd"], "fixed": "2:2.7-2"},
+    "CVE-2024-48990": {"sources": ["needrestart"], "packages": ["needrestart"], "fixed": "3.7-3.1"},
+    # The project does not list Squid 2. The change log of 6.13-1ubuntu5 names the CVE.
+    "CVE-2025-62168": {"sources": ["squid", "squid3"], "packages": ["squid", "squid-common"], "fixed": "7.2", "since": "3.0", "fine": ["6.13-1ubuntu5"]},
+    "CVE-2026-42945": {"sources": ["nginx"], "packages": ["nginx", "nginx-common"], "fixed": "1.30.0-3"},
+    "CVE-2026-9256": {"sources": ["nginx"], "packages": ["nginx", "nginx-common"], "fixed": "1.30.1-3"},
+    # Ubuntu fixed this one while 21.10 was made, on another line than Debian.
+    "CVE-2021-23017": {"sources": ["nginx"], "packages": ["nginx", "nginx-common"], "fixed": "1.18.0-6.1",
+                       "fine": ["1.18.0-6ubuntu9", "1.18.0-6ubuntu10", "1.18.0-6ubuntu11.1"]},
+    "CVE-2022-41741": {"sources": ["nginx"], "packages": ["nginx", "nginx-common"], "fixed": "1.22.1-1", "since": "1.1.3"},
+    "CVE-2020-1472": {"sources": ["samba"], "packages": ["samba", "samba-libs"], "fixed": "2:4.13.2+dfsg-2"},
+    "CVE-2025-10230": {"sources": ["samba"], "packages": ["samba", "samba-ad-dc", "samba-libs"], "fixed": "2:4.23.2+dfsg-1"},
+    # Ubuntu calls 16.04 and 18.04 not affected. The change log of the backport
+    # 254.26 names the CVE.
+    "CVE-2025-4598": {"sources": ["systemd"], "packages": ["systemd", "systemd-coredump"], "fixed": "257.6-1", "ubuntu_since": "245.4-4ubuntu3",
+                      "fine": ["254.26-1~bpo12+1"]},
+}
 
 
-def fetch(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=60) as r:
-        time.sleep(0.5)
-        return json.load(r)
+def affected(cfg: dict, fixes: dict, clean: set, distro: str, homes: set[str], version: str) -> bool | None:
+    """Whether a build lacks the fix. None when the release it was made for has no row."""
+    base = re.sub(r"~bpo[0-9]+.*$", "", version)
+    since = cfg.get("ubuntu_since") if distro == "ubuntu" and "ubuntu_since" in cfg else cfg.get("since")
+    if version in cfg.get("fine", []) or since and below(base, since) or not below(base, cfg["fixed"]):
+        return False
+    if any((distro, home) in clean for home in homes):
+        return False
+    if any((distro, home) in fixes and not below(base, fixes[distro, home]) for home in homes):
+        return False
+    return None if distro == "debian" and homes - {""} and not any((distro, home) in fixes for home in homes) else True
 
 
-def published(source: str) -> list[tuple[str, str, str]]:
-    """(distribution, release or series, version). Debian's release is read from the version."""
-    out = []
-    for r in fetch(f"https://snapshot.debian.org/mr/package/{source}/")["result"]:
-        v = r["version"]
-        out.append(("debian", v.split("+deb")[1].split("u")[0] if "+deb" in v else "", v))
-    url = f"https://api.launchpad.net/1.0/ubuntu/+archive/primary?ws.op=getPublishedSources&source_name={source}&exact_match=true&ws.size=300"
-    while url:
-        page = fetch(url)
-        for e in page["entries"]:
-            series = e["distro_series_link"].rsplit("/", 1)[1]
-            out.append(("ubuntu", SERIES.get(series, series), e["source_package_version"]))
-        url = page.get("next_collection_link")
-    return sorted(set(out))
-
-
-def main(argv: list[str]) -> int:
-    if len(argv) < 4:
-        print(__doc__.split("\n\n")[3], file=sys.stderr)
-        return 2
-    cve, upstream, binary, sources = argv[0], argv[1], argv[2], argv[3:]
+def check(cve: str, lists: Lists, jobs: int) -> int:
+    cfg = TABLE[cve]
     path = ROOT / "content" / "detections" / f"{cve}.json"
     rows = [r for r in json.loads(path.read_text())["applicability"]["rows"] if r["ecosystem"] == "deb"]
-    fixes = {(r["distro"], r["release"]): r["fixed"] for r in rows if r["package_kind"] == "source" and binary in r.get("binaries", [binary])}
+    own = [r for r in rows if r["id"] == f"{r['distro']}-{r['release']}"]
+    fixes = {(r["distro"], r["release"]): r["fixed"] for r in own if r["status"] == "fixed"}
+    clean = {(r["distro"], r["release"]) for r in own if r["status"] == "not_affected"}
     todo = []
-    for source in sources:
-        for distro, home, version in published(source):
-            for (row_distro, release), _ in fixes.items():
-                if row_distro == distro:
-                    todo.append((release, source, home, distro, version))
+    for source in cfg["sources"]:
+        for distro, published in (("debian", lists.debian(source)), ("ubuntu", lists.ubuntu(source))):
+            homes: dict[str, set[str]] = {}
+            for home, version in published:
+                homes.setdefault(version, set()).add(home)
+            releases = sorted({r["release"] for r in rows if r["distro"] == distro})
+            todo += [(distro, release, source, version, homes[version]) for version in homes for release in releases]
 
-    def answer(item):
-        release, source, _, distro, version = item
+    def answer(item) -> str:
+        distro, release, source, version, _ = item
         facts = {"os": {"id": distro, "version_id": release, "family": "debian"}, "product": {}, "unknown": [],
-                 "pkg": {binary: {"version": version, "source": source, "manager": "dpkg", "arch": "amd64"}}}
+                 "pkg": {p: {"version": version, "source": source, "manager": "dpkg", "arch": "amd64"} for p in cfg["packages"]}}
         with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
             json.dump(facts, f)
             f.flush()
-            p = subprocess.run([ROOT / "bin" / "provaset", "eval", "--detection", path, "--facts", f.name], capture_output=True, text=True)
-        return item, json.loads(p.stdout)["verdict"]
+            p = subprocess.run([ROOT / "bin" / "provaset", "eval", "--detection", path, "--facts", f.name], capture_output=True, text=True, check=False)
+        if p.returncode not in (0, 1):
+            raise RuntimeError(p.stderr.strip()[:300])
+        return json.loads(p.stdout)["verdict"]
 
-    def at_least(version: str, bound: str) -> bool:
-        return subprocess.run(["dpkg", "--compare-versions", version, "ge", bound]).returncode == 0
+    missed: dict[tuple, list[str]] = {}
+    refused: dict[tuple, list[str]] = {}
+    elsewhere = 0
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        for (distro, release, source, version, homes), verdict in zip(todo, pool.map(answer, todo)):
+            lacks = affected(cfg, fixes, clean, distro, homes, version)
+            if lacks and verdict in ("not_affected", "not_applicable"):
+                missed.setdefault((distro, version, source), []).append(release)
+            elif lacks is False and verdict not in ("not_affected", "version_unknown"):
+                if release in homes and not below(version, fixes.get((distro, release), version)):
+                    refused.setdefault((distro, version, source), []).append(release)
+                else:
+                    elsewhere += 1
+    for title, found in (("lacks the fix and is called clean", missed), ("has the fix of its release and is called affected", refused)):
+        for (distro, version, source), releases in found.items():
+            print(f"  {title}: {distro} {', '.join(releases)}: {version} (source {source})")
+    print(f"{cve}: {len(todo)} pairs of version and release, {len(missed)} versions wrongly clean, {len(refused)} wrongly affected on "
+          f"their own release, {elsewhere} pairs with a build that is fixed for another release or older than the flaw and counts as affected")
+    return len(missed) + len(refused)
 
-    def has_fix(item) -> bool:
-        _, _, home, distro, version = item
-        fix = fixes.get((distro, home))
-        return at_least(version, upstream) or bool(fix) and at_least(version, fix)
 
-    found: dict[tuple[str, str, str], list[str]] = {}
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        for item, verdict in pool.map(answer, todo):
-            if verdict == "not_affected" and not has_fix(item):
-                found.setdefault((item[3], item[1], item[4]), []).append(item[0])
-    for (distro, source, version), releases in found.items():
-        print(f"{distro} {', '.join(releases)}: {binary} {version} (source {source})")
-    print(f"{len(todo)} pairs of version and release, {sum(map(len, found.values()))} to look at")
-    return 1 if found else 0
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Compare the rows with every version that Debian and Ubuntu published.")
+    parser.add_argument("--cache", type=Path, help="directory that keeps the lists between two runs")
+    parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("cve", nargs="*")
+    args = parser.parse_args()
+    unknown = [c for c in args.cve if c not in TABLE]
+    if unknown:
+        parser.error(f"no entry in the table for {', '.join(unknown)}")
+    if args.cache:
+        args.cache.mkdir(parents=True, exist_ok=True)
+    lists = Lists(args.cache)
+    try:
+        found = [check(cve, lists, args.jobs) for cve in args.cve or TABLE]
+    except (OSError, RuntimeError, ValueError) as err:
+        print(f"published_versions: {err}", file=sys.stderr)
+        return 2
+    return 1 if any(found) else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

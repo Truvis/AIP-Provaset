@@ -92,6 +92,36 @@ class CompareReportTest(unittest.TestCase):
         self.assertEqual(statuses(recs)[0], ("verdict", "CVE-A", "alt"))
         self.assertEqual(statuses(recs, "counts"), [("counts", "", "pass")])
 
+    def test_a_known_limit_counts_apart(self):
+        limits = {"CVE-A": {"answer": "affected_exposure_unknown", "instead_of": {"affected_not_exposed"}, "why": "no fact shows it"}}
+        exp = {"CVE-A": ["affected_not_exposed"], "CVE-B": ["not_applicable"], "CVE-C": ["not_applicable"]}
+
+        def result(verdict, expected=None, **finding):
+            rep = report([("CVE-A", verdict)], {verdict: 1, "not_applicable": 2})
+            rep["targets"][0]["findings"][0].update(finding)
+            return e2e.compare_report(rep, DETS, {**exp, **(expected or {})}, limits=limits)[0]["status"]
+
+        self.assertEqual(result("affected_exposure_unknown", missing_facts=["nginx"]), "limit")
+        self.assertEqual(result("affected_not_exposed"), "pass")
+        # An unknown still has to name what it lacks.
+        self.assertEqual(result("affected_exposure_unknown"), "fail")
+        # Another answer than that of the limit, and a state it does not cover.
+        self.assertEqual(result("exposed"), "fail")
+        self.assertEqual(result("affected_exposure_unknown", {"CVE-A": ["exposed"]}, missing_facts=["nginx"]), "fail")
+        self.assertEqual(result("affected_exposure_unknown", {"CVE-A": ["not_affected"]}, missing_facts=["nginx"]), "fail")
+
+    def test_a_limit_never_hides_anything(self):
+        path = Path("expected.yaml")
+        good = {"detections": ["CVE-A"], "answer": "exposed", "why": "version only"}
+        self.assertEqual(e2e.load_limits([good], path, DETS)["CVE-A"]["instead_of"], {"affected_not_exposed", "affected_exposure_unknown"})
+        self.assertEqual(e2e.load_limits(None, path, DETS), {})
+        for bad in (
+            {**good, "answer": "affected_not_exposed"}, {**good, "answer": "not_affected"}, {**good, "answer": "version_unknown"},
+            {**good, "why": " "}, {**good, "detections": ["CVE-X"]}, {**good, "detections": ["CVE-A", "CVE-A"]}, {"detections": ["CVE-A"]},
+        ):
+            with self.assertRaises(e2e.LabError, msg=bad):
+                e2e.load_limits([bad], path, DETS)
+
     def test_counts_swap_is_caught(self):
         # Expected one not_affected and two not_applicable; the report says three not_applicable.
         exp = {"CVE-A": ["not_affected"], "CVE-B": ["not_applicable"], "CVE-C": ["not_applicable"]}
@@ -718,7 +748,8 @@ class ConfigFilesTest(unittest.TestCase):
                     continue  # no detection yet, or a gap that may be a missing row
                 want = answer(self.content[det]["applicability"]["rows"], distro, release, packages, nginx)
                 accepted = {live if live in ("not_applicable", "version_unknown") else "a verdict" for live in v["live"]}
-                self.assertIn(want, accepted, (name, det))
+                with self.subTest(fixture=name, detection=det):
+                    self.assertIn(want, accepted)
 
     def test_unknown_exposure_names_its_facts(self):
         # Where the verdicts come from a dossier, the contract does not always
@@ -741,6 +772,7 @@ class ConfigFilesTest(unittest.TestCase):
         never         what rejects a detection in this state
         truth         what is so on the machine
         offline_only  the state is the rootfs view of another fixture
+        gap           the expected answer is not the truth, and no fact shows it
 
         A dossier of a version-only detection can hold the answers of a
         condition that does not exist yet. It then has "version_only_answer":
@@ -749,7 +781,7 @@ class ConfigFilesTest(unittest.TestCase):
         doc = e2e.yaml.safe_load((LAB.parent / "content" / "dossiers" / det / "states.yaml").read_text())
         out = {}
         for state in doc["states"]:
-            entry = {"never": set(state.get("never", [])), "offline_only": state.get("covers") == "offline", "configuration": state["configuration"]}
+            entry = {"never": set(state.get("never", [])), "offline_only": state.get("covers") == "offline", "gap": "known_gap" in state, "configuration": state["configuration"]}
             if "scanner" in state:
                 scanner = state["scanner"]
                 entry["exact"] = True
@@ -800,6 +832,9 @@ class ConfigFilesTest(unittest.TestCase):
                 for view, answers in state["answers"].items():
                     where = (name, det, named.group(1), view)
                     self.assertFalse(set(v[view]) & state["never"], where)
+                self.assertEqual("Known gap: " in v["why"], state["gap"] if state["exact"] else False, (name, det))
+                for view, answers in state["answers"].items():
+                    where = (name, det, named.group(1), view)
                     if answers is None:
                         continue
                     if state["exact"]:
@@ -811,6 +846,23 @@ class ConfigFilesTest(unittest.TestCase):
                 # The offline states are the rootfs view of another fixture.
                 self.assertEqual({i for i, state in states.items() if not state["offline_only"]} - seen, set(), det)
             self.assertGreater(len(seen), 9, det)
+
+    def test_limits_fit_the_detections_and_the_state_tables(self):
+        # Version-only means exposed for every affected build. A detection with
+        # a condition says unknown where it cannot say "not exposed". Neither
+        # may stand where the state table calls the answer wrong.
+        limits = self.expected["limits"]
+        self.assertTrue(limits)
+        for det, limit in limits.items():
+            self.assertEqual(limit["answer"] == "exposed", self.content[det]["validation"]["tier"] == "T2", det)
+            self.assertEqual(limit["answer"] == "exposed", self.content[det]["exposure"] is None, det)
+            states = self.states(det)
+            for name, entry in self.expected["fixtures"].items():
+                v = entry["verdicts"][det]
+                named = re.match(r"^states? ([0-9A-Za-z.-]*[0-9A-Za-z])", v["why"])
+                for view in e2e.VIEWS:
+                    if limit["answer"] not in v[view] and e2e.within_limit(limit["answer"], v[view], limit):
+                        self.assertNotIn(limit["answer"], states[named.group(1)]["never"], (name, det, view))
 
     def test_configurations_are_those_of_the_state_table(self):
         # The rules files are the text of the state table, word for word.
