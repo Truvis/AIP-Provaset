@@ -151,7 +151,7 @@ func (s *Server) choose(w http.ResponseWriter, world *World) {
 	chooser.Execute(w, map[string]any{
 		"Notice": Notice, "Here": world != nil && len(world.users) > 0, "Password": Password, "Code": Code, "Token": SetupToken,
 		"Sizes":  []choice{{"41", "41 machines, the usual one"}, {"500", "500 machines with version data"}, {"3", "3 machines on the first day"}, {"none", "no machine yet"}},
-		"People": []choice{{"j.hale", "operator"}, {"m.okafor", "admin"}, {"r.lindqvist", "reviewer"}, {"l.costa", "viewer"}},
+		"People": []choice{{"j.hale", "operator"}, {"m.okafor", "admin"}, {"r.lindqvist", "reviewer"}, {"l.costa", "viewer"}, {"t.nakamura", "contributor"}, {"audit-2026", "auditor"}},
 	})
 }
 

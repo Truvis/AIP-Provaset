@@ -980,7 +980,7 @@ type Start interface {
 }
 
 type StartReader interface {
-	OnTime(ctx context.Context, f FindingFilter, closedSince time.Time) ([]OnTimeCell, error)
+	OnTime(ctx context.Context, f FindingFilter, closedSince time.Time) (all, exposed []OnTimeCell, err error)
 	FailedIn(ctx context.Context, scanID string) (machines, detections int, err error)
 	Population(ctx context.Context, from, to time.Time) (Population, error)
 	ScanMonths(ctx context.Context, from time.Time) ([]CoverageMonth, error)
@@ -1080,6 +1080,7 @@ type Tasks interface {
 type TaskReader interface {
 	Task(ctx context.Context, id string) (Task, error)
 	OpenTasks(ctx context.Context, machineID string) ([]Task, error)
+	TasksOfFixes(ctx context.Context, keys []string) ([]Task, error)
 	EndedTasks(ctx context.Context, since time.Time, limit int) ([]Task, error)
 	TaskMachines(ctx context.Context, id string) ([]TaskMachine, error)
 	TaskEvents(ctx context.Context, id string, page Page) (List[TaskEvent], error)
@@ -1385,7 +1386,7 @@ Small pieces that are plain markup and take no data (`.head`, `.sec`, `.confirm`
 go run ./internal/tools/consoledemo            then open http://localhost:8041/demo
 /demo/open?size=41&as=j.hale&next=/findings    a new estate, signed in, and a page of it
            size  setup, none, 3, 41, 500
-           as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), d.park (has to change the password)
+           as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), t.nakamura (contributor, team Payments), audit-2026 (auditor), d.park (has to change the password)
            stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page),
            many=1 (with size=500: about 50,000 findings, for the speed of the pages)
 /demo/as?user=l.costa&next=/                   another person, the same estate
@@ -1393,7 +1394,7 @@ go run ./internal/tools/consoledemo            then open http://localhost:8041/d
 /demo/end?next=/, /demo/old-proof?next=/       ends the sessions, makes the proof of identity old
 ```
 
-Every browser gets an estate of its own. The command listens on 127.0.0.1 and has no option for another address. Every page carries a band that says that its data is invented (`Options.Sample`). `cmd/provaset` does not link the package, and `TestNotInTheProduct` holds that, so no configuration can switch it on. The password is in `demo.Password`, the code in `demo.Code`. A stand-in does what the comment of the interface says, but it is no reference: where it and the real service differ, the real one counts. It writes no PDF. With 500 machines the content has 62,484 flaws of version data. Most of them are entries without a meaning, so that the list has the length of a real one.
+Every browser gets an estate of its own. The command listens on 127.0.0.1 and has no option for another address. Every page carries a band that says that its data is invented (`Options.Sample`). `cmd/provaset` does not link the package, and `TestNotInTheProduct` holds that, so no configuration can switch it on. The password is in `demo.Password`, the code in `demo.Code`. A stand-in does what the comment of the interface says, but it is no reference: where it and the real service differ, the real one counts. It writes no PDF. For teams, tasks, comments, questions, activity, groups, start pages, appearance, wall screens and own reports there is no stand-in: the services of `core` run on a store in memory (`demo/desk.go`, `desk_read.go`), and `desk_sample.go` makes their sample with the same services. With 500 machines the content has 62,484 flaws of version data. Most of them are entries without a meaning, so that the list has the length of a real one.
 
 Go tests use the same world without a browser. `visit(t, demo.Options{Size: demo.Large}, "j.hale")` in `pages_test.go` gives a visitor with `get`, `post` (follows the redirect) and `json`. `answer.has(t, 200, "text")` reads the page as a person does. `checkPage` finds inline code, addresses without a route, links and forms that the role of the person may not use, characters that nobody can see (outside of fields), ids that stand twice, and is run on all of `samplePages()` in seven estates, two of them with hostile text in every name and value.
 
@@ -1958,11 +1959,11 @@ For the ones who build the pages of `docs/CONSOLE_NEXT.md`. The comments in `int
 
 Fill in the handler, and move the line into the file of your area. `TestEveryRouteIsBuilt` fails while a line with a handler stays in `comingRoutes`. `TestEveryRoute` in `internal/console` then asks for a call of the route with real services. A path that the design needs and the list lacks is a new line with its role. `testdata/routes.txt` shows the change to the reviewer.
 
-A form of a page and the body of the API are read by different code and end in the same method. Field names of errors are those of the API, also in forms: `assignee`, `due_at`, `state`, `reason`, `members`, `owners`.
+A form of a page and the body of the API are read by different code and end in the same method of a service. Field names of errors are those of the API, also in forms: `assignee`, `due_at`, `state`, `reason`, `members`, `owners`.
 
 ### 12.2 Roles
 
-`contributor` and `auditor` are new (`core.RoleContributor`, `core.RoleAuditor`). An operator includes contributor. `Principal.Require` knows it, and a page asks `.Principal.Can(role)` as before.
+`contributor` and `auditor` are new (`core.RoleContributor`, `core.RoleAuditor`). An operator includes contributor. `Principal.Require` and `Roles.Has` know it, so a page asks for a role as before.
 
 | Who | May |
 | --- | --- |
@@ -1983,7 +1984,7 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 - **Accepted and gone** are computed. A task of which every open machine is under an exception shows `accepted`. When the exception ends, it is open again.
 - **A machine whose last scan failed counts as left**, and in `Unreached`. A failed scan never moves a task.
 - **Machines do not join by themselves.** `TaskDetail.More` lists those that need the same update and are in no open task, for "Add 3 machines".
-- `Tasks.Board` has the four columns (`core.TaskColumns`) with their first 50 tasks and `Total`. Above it stand `Open`, `Late` and the others of `TaskBoard`.
+- `Tasks.Board` has the four columns (`core.TaskColumns`) with their first 50 tasks and `Total`. `TaskBoard.Counts` are the numbers above it: open, late, mine, of my team, of nobody. They ignore the filter.
 - `Tasks.Plan` is the sentence before the button: how many tasks, which are left out, and why. `Split: "owner"` makes one for each owner.
 - `Tasks.OfFindings` gives the task of each finding of a list, with one query.
 - `Tasks.Calendar` writes an iCalendar file: a day for each date, or one window with a start and minutes for "the maintenance of Sunday".
@@ -2006,10 +2007,10 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 - **A group whose machines were not checked is there although it is empty.** For owner, unit, tag, machine and system the machines come from the inventory and not from the findings.
 - `Group.Query` is the filter of the page with this group, ready for a link and for a selection: "Make a task" on a group sends it as `filter`.
 - The order is urgency: used by attackers and exposed, exposed, by version, then the number.
-- `Open` nil opens all groups when there are at most 10. At most 25 groups of the second level come in one, `MoreSubs` says how many are missing.
+- `Open` nil opens all groups when there are at most 10. About 60 groups of the second level come on one page: 25 in a group that is open alone, 6 in each of ten. `MoreSubs` says how many are missing, and "Show all" is the address with that one group in `open`.
 - "Attacks" knows `exploited` and `not_looked` until the records about attacks are there (section 12.9). It never says "no attacks".
 
-`Groups.Board` has the worst state of each enabled machine: `core.BoardStates` in the order of their weight. `not_checked` is a state of its own and stands before all others: what was found earlier is no answer for today. `not_exposed` means that a setting keeps a flaw off. `Uncovered` marks a machine whose version data has gaps. Above 1,500 machines `Machines` is empty and the page draws bars from the numbers.
+`Groups.Board` has the worst state of each enabled machine: `core.BoardStates` in the order of their weight. A machine that was not checked is `not_checked`, whatever was found on it before: that is no answer for today. `not_exposed` means that a setting keeps a flaw off. `Uncovered` marks a machine whose version data has gaps. Above 1,500 machines `Machines` is empty and the page draws bars from the numbers.
 
 ### 12.6 Start pages
 
@@ -2030,7 +2031,7 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 
 - `Title` and `Detail` are plain text with names of machines and people in them. Escape them like everything else.
 - `Problem` marks what somebody should look at. "Mine" is what the person did, what is about something watched, or on a machine of the own teams.
-- Sign-ins are for admins and auditors, searches for machines for operators. For others the kinds are not offered (`ActivityPage.Kinds`), and a filter by them is `forbidden`.
+- Sign-ins are for admins and auditors, searches for machines for operators. `ActivityPage.Kinds` has the number of each kind for the buttons above the list, so a kind that the person may not see is not in it.
 - The kind of a scan (`ssh`, `web`, `offline`, `access`) is that of its first machine.
 - `NewsBlock.Since` is the end of the last visit: a visit ends after 30 minutes without a page. Live requests do not count.
 
@@ -2054,10 +2055,10 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 
 - `Walls.Create` needs an admin with a fresh proof and returns the key once. The screen opens `/wall/open?key=...`, gets the cookie `__Host-wall` and goes to `/wall`. The page `/wall` calls `Server.WallScreenOf(r)`, and its script reads `/wall/data`, which answers 401 in JSON when the key is over. The key opens nothing else and is no role. It is in no log and in the database only as a hash.
 - Without `Settings.Names` a screen has groups and numbers, and no name of a machine, a person or a package. Anybody can walk past it.
-- `OwnReports.For` gives the links of a flaw, its products and the tags of a machine. `Open` stand on the page. `Folded` are about a technique or a tag, or are old: put them behind "More". Each has the reason (`Linked.Because`).
+- `OwnReports.For` gives the links of a flaw, its products and the tags of a machine. `Open` are for the flaw or the product and stand on the page. `Folded` are for a tag: put them behind "More" with their number. `Linked.Why` is the reason, and `Old` says that the day for a review has passed.
 - `Handling` is the label of the Traffic Light Protocol. TLP:RED is refused, because a scanner cannot keep a text to named readers. A report asks `LinkedReports.UpTo(highest)` and prints how many it has left out, never their names.
 - Put `rel="noreferrer"` on a link. The console never opens an address itself.
-- The records about attacks are the work of another team. `core.AttackOf` and `AttackFlaw` are the places where they come in: the names of the answers are those of `docs/research/intel.md`.
+- The records about attacks are the work of another team. `core.AttackOf` and `AttacksBlock` are the places where they come in: the names of the answers are those of `docs/research/intel.md`.
 
 ### 12.10 Decisions where the contract is silent
 

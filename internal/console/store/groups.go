@@ -151,14 +151,18 @@ func (t *tx) sources(ctx context.Context, f core.FindingFilter, by, then core.Gr
 	if err != nil || !some {
 		return main, nil, err
 	}
-	// Four questions then make the numbers. With few findings one look at all of
-	// them is faster.
-	var open int
-	if err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM open_by_machine").Scan(&open); err != nil || open < fewFindings {
-		if err == nil {
-			main, err = t.raw(ctx, f)
+	// Four questions then make the numbers. With few findings the table by machine
+	// and update is as long as the list of the findings, and one look at all of
+	// these is faster.
+	if slices.Contains(columns, byFix) {
+		var open int
+		if err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM open_by_machine").Scan(&open); err != nil {
+			return main, nil, err
 		}
-		return main, nil, err
+		if open < fewFindings {
+			main, err = t.raw(ctx, f)
+			return main, nil, err
+		}
 	}
 	parts, err := t.findingParts(ctx, f)
 	if err != nil {
