@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"provaset/internal/console/core"
@@ -327,7 +329,7 @@ func (t *tx) RemoveMachine(ctx context.Context, id string, by core.Actor, when t
 		// The closed findings go out of sight too. Their spans ended before.
 		{"UPDATE findings SET state = 'removed' WHERE machine = ? AND state != 'removed'", []any{machine}},
 		{"DELETE FROM schedule_machines WHERE machine_id = ?", []any{id}},
-		{"UPDATE scan_targets SET state = 'cancelled', phase = '', error = 'The machine was deleted.', finished_at = ? WHERE machine_id = ? AND state = 'queued'", []any{ms(when), id}},
+		{"UPDATE scan_targets SET state = 'cancelled', mark = 'n', error = 'The machine was deleted.', finished_at = ? WHERE machine_id = ? AND state = 'queued'", []any{ms(when), id}},
 		{"DELETE FROM host_keys WHERE machine_id = ?", []any{id}},
 		{"UPDATE machines SET removed_at = ?, enabled = 0, credential_id = NULL WHERE seq = ?", []any{ms(when), machine}},
 	} {
@@ -375,7 +377,7 @@ func (t *tx) AcknowledgeAccess(ctx context.Context, machineID string, when time.
 }
 
 func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
-	o := core.AccessOverview{Groups: []core.AccessGroup{}}
+	o := core.AccessOverview{Groups: []core.AccessGroup{}, Unreadable: []core.AccessGroup{}}
 	if err := t.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE access_level = 'full'), count(*) FILTER (WHERE access_level = 'reduced'),
 			count(*) FILTER (WHERE access_level = 'none'), count(*) FILTER (WHERE access_level = ''), count(*) FILTER (WHERE access_level = 'reduced' AND lost_json != '[]')
 		FROM machines WHERE enabled = 1 AND removed_at = 0`).Scan(&o.Full, &o.Reduced, &o.None, &o.Never, &o.ReadLess); err != nil {
@@ -388,8 +390,47 @@ func (t *tx) AccessOverview(ctx context.Context) (core.AccessOverview, error) {
 			UNION ALL
 			SELECT '', l.value, count(*), max(access_since) FROM machines, json_each(lost_json) l WHERE enabled = 1 AND removed_at = 0 AND access_level = 'reduced' GROUP BY l.value)
 		ORDER BY kind = '', n DESC, kind, fact`)
+	if err != nil {
+		return o, err
+	}
 	o.Groups = append(o.Groups, groups...)
-	return o, err
+	// Hundreds of machines with dozens of names each are counted here: SQLite
+	// takes several times as long to take the lists apart.
+	type lists struct {
+		unknown, lost []string
+		since         time.Time
+	}
+	rows, err := all(ctx, t, func(row scanner) (l lists, err error) {
+		return l, row.Scan(names{&l.unknown}, names{&l.lost}, at{&l.since})
+	},
+		"SELECT unknown_json, lost_json, access_since FROM machines WHERE enabled = 1 AND removed_at = 0 AND access_level = 'reduced'")
+	if err != nil {
+		return o, err
+	}
+	never := map[string]*core.AccessGroup{}
+	for _, l := range rows {
+		for _, fact := range l.unknown {
+			if slices.Contains(l.lost, fact) {
+				continue
+			}
+			g := never[fact]
+			if g == nil {
+				g = &core.AccessGroup{Fact: fact}
+				never[fact] = g
+			}
+			if g.Machines++; l.since.After(g.Since) {
+				g.Since = l.since
+			}
+		}
+	}
+	for _, g := range never {
+		o.Unreadable = append(o.Unreadable, *g)
+	}
+	slices.SortFunc(o.Unreadable, func(a, b core.AccessGroup) int {
+		return cmp.Or(cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Fact, b.Fact))
+	})
+	o.Unreadable = o.Unreadable[:min(len(o.Unreadable), core.MaxUnreadable)]
+	return o, nil
 }
 
 func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMark) error {

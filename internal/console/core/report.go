@@ -42,6 +42,25 @@ const (
 	FormatZIP ReportFormat = "zip"
 )
 
+// ContentType is the type of a file for HTTP and mail.
+func (f ReportFormat) ContentType() string {
+	switch f {
+	case FormatHTML:
+		return "text/html; charset=utf-8"
+	case FormatPDF:
+		return "application/pdf"
+	case FormatCSV:
+		return "text/csv; charset=utf-8"
+	case FormatXLSX:
+		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	case FormatJSON:
+		return "application/json"
+	case FormatZIP:
+		return "application/zip"
+	}
+	return "application/octet-stream"
+}
+
 // ReportFormats returns the formats that a type can have, the best for
 // reading first (docs/research/reporting.md section 4.4).
 func ReportFormats(t ReportType) []ReportFormat {

@@ -194,3 +194,60 @@ func ErrorKindLabel(k ErrorKind) string {
 	}
 	return "Unknown problem"
 }
+
+// ScanPhaseLabel says for people what is being done on a machine.
+func ScanPhaseLabel(p ScanPhase) string {
+	switch p {
+	case PhaseConnect:
+		return "Connecting"
+	case PhaseRead:
+		return "Reading packages and settings"
+	case PhaseCheck:
+		return "Checking against the content"
+	case PhaseStore:
+		return "Storing the result"
+	}
+	return "Waiting"
+}
+
+// ScanStateLabel is the name of a state of a scan for people.
+func ScanStateLabel(s ScanState) string {
+	switch s {
+	case ScanQueued:
+		return "Waiting"
+	case ScanRunning:
+		return "Running"
+	case ScanCompleted:
+		return "Completed"
+	case ScanCompletedWithErrors:
+		return "Completed, not every machine was checked"
+	case ScanFailed:
+		return "Failed"
+	case ScanCancelled:
+		return "Cancelled"
+	case ScanInterrupted:
+		return "Interrupted"
+	}
+	return "Unknown state"
+}
+
+// TargetStateLabel is the name of a state of one machine in a scan.
+func TargetStateLabel(s TargetState) string {
+	switch s {
+	case TargetQueued:
+		return "Waiting"
+	case TargetRunning:
+		return "Running"
+	case TargetCompleted:
+		return "Checked"
+	case TargetFailed:
+		return "Not checked"
+	case TargetCancelled:
+		return "Cancelled"
+	case TargetInterrupted:
+		return "Interrupted"
+	case TargetSkipped:
+		return "Left over"
+	}
+	return "Unknown state"
+}

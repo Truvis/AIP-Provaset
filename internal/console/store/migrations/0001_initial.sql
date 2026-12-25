@@ -60,6 +60,7 @@ CREATE TABLE api_tokens (
     created_at   INTEGER NOT NULL,
     expires_at   INTEGER NOT NULL,
     last_used_at INTEGER NOT NULL DEFAULT 0,
+    last_used_from TEXT NOT NULL DEFAULT '',           -- address of the client
     revoked_at   INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX api_tokens_user ON api_tokens(user_id);
@@ -141,6 +142,7 @@ CREATE INDEX host_keys_pending ON host_keys(first_seen_at, id) WHERE state = 'pe
 CREATE TABLE schedules (
     id           TEXT PRIMARY KEY,
     name         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    all_machines INTEGER NOT NULL DEFAULT 0,
     tags_json    TEXT NOT NULL DEFAULT '[]',
     cadence_json TEXT NOT NULL,
     latest_json  TEXT NOT NULL DEFAULT '',             -- latest time to start another machine, '': no limit
@@ -149,6 +151,8 @@ CREATE TABLE schedules (
     next_run_at  INTEGER NOT NULL DEFAULT 0,
     last_run_at  INTEGER NOT NULL DEFAULT 0,
     last_scan_id TEXT REFERENCES scans(id) ON DELETE SET NULL,
+    skipped_at   INTEGER NOT NULL DEFAULT 0,           -- the last run that was due and did not start
+    skip_reason  TEXT NOT NULL DEFAULT '',
     created_by   TEXT NOT NULL,
     created_at   INTEGER NOT NULL
 ) STRICT;
@@ -174,6 +178,9 @@ CREATE TABLE scans (
     content_key_id  TEXT NOT NULL DEFAULT '',
     content_stale   INTEGER NOT NULL DEFAULT 0,
     counts_json     TEXT NOT NULL DEFAULT '{}',
+    by_version      INTEGER NOT NULL DEFAULT 0,        -- of the exposed ones
+    new_exposed     INTEGER NOT NULL DEFAULT 0,
+    new_kev         INTEGER NOT NULL DEFAULT 0,
     machines        INTEGER NOT NULL,
     machines_failed INTEGER NOT NULL DEFAULT 0,
     machines_skipped INTEGER NOT NULL DEFAULT 0,
@@ -181,9 +188,12 @@ CREATE TABLE scans (
     error           TEXT NOT NULL DEFAULT '',
     created_at      INTEGER NOT NULL,
     started_at      INTEGER NOT NULL DEFAULT 0,
-    finished_at     INTEGER NOT NULL DEFAULT 0
+    finished_at     INTEGER NOT NULL DEFAULT 0,
+    ended_by        TEXT NOT NULL DEFAULT '',          -- who cancelled it
+    closed          INTEGER NOT NULL DEFAULT 0         -- 1 once the engine has done what follows after the last machine
 ) STRICT;
 CREATE INDEX scans_created ON scans(created_at, id);
+CREATE INDEX scans_not_closed ON scans(created_at, id) WHERE closed = 0;
 CREATE INDEX scans_active ON scans(created_at, id) WHERE state IN ('queued', 'running');
 CREATE INDEX scans_schedule ON scans(schedule_id, created_at);
 
@@ -204,7 +214,7 @@ CREATE TABLE scan_targets (
     target        TEXT NOT NULL,
     kind          TEXT NOT NULL CHECK (kind IN ('scan', 'access')),   -- that of the scan
     state         TEXT NOT NULL CHECK (state IN ('queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted', 'skipped')),
-    phase         TEXT NOT NULL DEFAULT '',
+    mark          TEXT NOT NULL DEFAULT 'w',         -- core.Mark
     error         TEXT NOT NULL DEFAULT '',
     error_kind    TEXT NOT NULL DEFAULT '',
     access_level  TEXT NOT NULL DEFAULT '',
@@ -217,6 +227,9 @@ CREATE TABLE scan_targets (
     without_probe INTEGER NOT NULL DEFAULT 0,
     evaluated_set TEXT REFERENCES detection_sets(sha256),
     counts_json   TEXT NOT NULL DEFAULT '{}',
+    by_version    INTEGER NOT NULL DEFAULT 0,
+    new_json      TEXT NOT NULL DEFAULT '{}',          -- core.NewFindings, for the notice at the end of the scan
+    alert         TEXT NOT NULL DEFAULT '',            -- core.NoticeKind
     started_at    INTEGER NOT NULL DEFAULT 0,
     finished_at   INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (scan_id, position)
@@ -562,7 +575,8 @@ CREATE TABLE saved_filters (
 CREATE TABLE reviews (
     id           TEXT PRIMARY KEY,
     detection_id TEXT NOT NULL,
-    sha256       TEXT NOT NULL,
+    sha256       TEXT NOT NULL,                        -- of the file that was read
+    written      TEXT NOT NULL DEFAULT '',             -- of the file with the name in it
     decision     TEXT NOT NULL CHECK (decision IN ('approved', 'rejected')),
     reviewer     TEXT NOT NULL,
     answers_json TEXT NOT NULL,
@@ -571,6 +585,26 @@ CREATE TABLE reviews (
 ) STRICT;
 CREATE INDEX reviews_at ON reviews(at, id);
 CREATE INDEX reviews_detection ON reviews(detection_id, at, id);
+
+-- The content that was in use, to explain why a number of findings moved.
+CREATE TABLE content_versions (
+    version      INTEGER PRIMARY KEY,
+    activated_at INTEGER NOT NULL,
+    generated_at INTEGER NOT NULL,
+    expires_at   INTEGER NOT NULL,
+    key_id       TEXT NOT NULL,
+    detections   INTEGER NOT NULL,
+    skipped      INTEGER NOT NULL,
+    compared     INTEGER NOT NULL,
+    added_json   TEXT NOT NULL,
+    changed_json TEXT NOT NULL,
+    removed_json TEXT NOT NULL,
+    added        INTEGER NOT NULL,
+    changed      INTEGER NOT NULL,
+    removed      INTEGER NOT NULL,
+    opened       INTEGER NOT NULL DEFAULT 0,
+    retired      INTEGER NOT NULL DEFAULT 0
+) STRICT;
 
 CREATE TABLE report_templates (
     id              TEXT PRIMARY KEY,

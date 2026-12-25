@@ -927,6 +927,41 @@ func (t *tx) PreviewSelection(ctx context.Context, sel core.FindingSelection) (c
 	return out, t.db.QueryRowContext(ctx, "SELECT count(DISTINCT d) FROM ("+strings.Join(queries, " UNION ALL ")+")", args...).Scan(&out.Detections)
 }
 
+func (t *tx) SelectedFindings(ctx context.Context, sel core.FindingSelection) ([]string, error) {
+	parts, err := t.selectionParts(ctx, sel)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range parts {
+		if p.closed {
+			continue
+		}
+		ids, err := all(ctx, t, func(row scanner) (id string, err error) { return id, row.Scan(&id) },
+			"SELECT id FROM findings WHERE state = 'open' AND seq IN (SELECT f.seq FROM findings f INDEXED BY "+p.index+p.where.where()+")", p.where.args...)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ids...)
+	}
+	return out, nil
+}
+
+func (t *tx) OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error) {
+	type count struct {
+		id string
+		n  int
+	}
+	rows, err := all(ctx, t, func(row scanner) (c count, err error) { return c, row.Scan(&c.id, &c.n) },
+		`SELECT id, n FROM (SELECT d.id, (SELECT count(*) FROM findings f INDEXED BY findings_open_detection WHERE f.detection = d.seq AND f.state = 'open') AS n
+			FROM detections d WHERE d.id IN (SELECT value FROM json_each(?))) WHERE n > 0`, asJSON{detectionIDs})
+	out := map[string]int{}
+	for _, c := range rows {
+		out[c.id] = c.n
+	}
+	return out, err
+}
+
 func (t *tx) SelectionMachines(ctx context.Context, sel core.FindingSelection) ([]core.MachineRef, error) {
 	parts, err := t.selectionParts(ctx, sel)
 	if err != nil {
@@ -976,7 +1011,15 @@ func (t *tx) FindingEvents(ctx context.Context, findingID string, page core.Page
 }
 
 func (t *tx) FindingChanges(ctx context.Context, from, to time.Time, kinds []core.EventKind, page core.Page) (core.List[core.FindingChangeRow], error) {
-	p := paged[core.FindingChangeRow]{
+	p := t.changeRows()
+	p.where.add("e.at >= ? AND e.at < ?", ms(from), ms(to))
+	in(&p.where, "e.kind", kinds)
+	return p.page(ctx, t, page)
+}
+
+// changeRows lists events with their findings.
+func (t *tx) changeRows() paged[core.FindingChangeRow] {
+	return paged[core.FindingChangeRow]{
 		columns: eventColumns + ", " + findingColumns,
 		from:    eventFrom + " JOIN " + strings.Replace(findingFrom, "findings f JOIN", "findings f ON f.seq = e.finding JOIN", 1),
 		name:    "at", keys: []string{"e.at", "e.seq"},
@@ -989,9 +1032,37 @@ func (t *tx) FindingChanges(ctx context.Context, from, to time.Time, kinds []cor
 			return c, err
 		},
 	}
-	p.where.add("e.at >= ? AND e.at < ?", ms(from), ms(to))
+}
+
+func (t *tx) ScanChanges(ctx context.Context, scanID string, kinds []core.EventKind, page core.Page) (core.ScanChanges, error) {
+	out := core.ScanChanges{Counts: map[core.EventKind]int{}}
+	var number, from, to int64
+	if err := t.db.QueryRowContext(ctx, "SELECT seq, started_at, finished_at FROM scans WHERE id = ?", scanID).Scan(&number, &from, &to); err != nil {
+		return out, missing(err, "scan")
+	}
+	if to == 0 {
+		to = forever
+	}
+	// The events have an index by time and none by scan. A scan is a short time.
+	var c conds
+	c.add("e.at >= ? AND e.at <= ? AND e.scan = ?", from, to, number)
+	type count struct {
+		kind core.EventKind
+		n    int
+	}
+	rows, err := all(ctx, t, func(row scanner) (x count, err error) { return x, row.Scan(&x.kind, &x.n) },
+		"SELECT e.kind, count(*) FROM finding_events e JOIN findings f ON f.seq = e.finding"+c.where()+" GROUP BY e.kind", c.args...)
+	if err != nil {
+		return out, err
+	}
+	for _, x := range rows {
+		out.Counts[x.kind] = x.n
+	}
+	p := t.changeRows()
+	p.where = c
 	in(&p.where, "e.kind", kinds)
-	return p.page(ctx, t, page)
+	out.List, err = p.page(ctx, t, page)
+	return out, err
 }
 
 // prefixed reads some columns before those that the wrapped function reads.

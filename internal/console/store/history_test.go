@@ -965,7 +965,8 @@ func TestAccessOverview(t *testing.T) {
 	}
 	same(t, "overview", overview(), core.AccessOverview{Full: 1, Reduced: 3, None: 3, Never: 1, ReadLess: 2, Groups: []core.AccessGroup{
 		{ErrorKind: core.ErrorLogin, Machines: 2, Since: now.Add(time.Hour)}, {ErrorKind: core.ErrorUnreachable, Machines: 1, Since: now},
-		{Fact: "sshd", Machines: 2, Since: now}, {Fact: "listeners", Machines: 1, Since: now}}})
+		{Fact: "sshd", Machines: 2, Since: now}, {Fact: "listeners", Machines: 1, Since: now}},
+		Unreadable: []core.AccessGroup{{Fact: "listeners", Machines: 1, Since: now}}})
 	names := func(f core.MachineFilter) string {
 		f.Enabled = new(true)
 		var out []string

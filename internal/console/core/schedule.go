@@ -48,23 +48,40 @@ func (d TimeOfDay) NextAfter(t time.Time, zone string) (time.Time, error) {
 	if err != nil || zone == "" || zone == "Local" {
 		return time.Time{}, Invalidf("zone", "Name a time zone, for example Europe/Berlin or UTC.")
 	}
-	local := t.In(loc)
-	for day := 0; ; day++ {
-		y, m, dd := local.Date()
-		at := time.Date(y, m, dd+day, d.Hour, d.Minute, 0, 0, loc)
-		if h, min, _ := at.Clock(); h != d.Hour || min != d.Minute {
-			// time.Date used one of the two offsets around the gap. The start of
-			// the gap is where the offset changes.
-			_, at = at.Add(-3 * time.Hour).ZoneBounds()
-		}
-		if at.After(t) {
+	y, m, day := t.In(loc).Date()
+	for ; ; day++ {
+		if at := d.on(time.Date(y, m, day, 0, 0, 0, 0, time.UTC), loc); at.After(t) {
 			return at, nil
 		}
 	}
 }
 
-// Cadence says when a schedule is due. internal/console/engine computes the
-// next time from it, across changes of daylight saving time.
+// on returns the moment at which the clocks in the zone show the time of day
+// on a date, the first one when there are two. On a day without that time it
+// is the moment at which the clocks went forward.
+func (d TimeOfDay) on(date time.Time, loc *time.Location) time.Time {
+	y, m, day := date.Date()
+	at := time.Date(y, m, day, d.Hour, d.Minute, 0, 0, loc)
+	if h, min, _ := at.Clock(); h != d.Hour || min != d.Minute {
+		// time.Date used one of the two offsets around the gap. The start of
+		// the gap is where the offset changes.
+		_, at = at.Add(-3 * time.Hour).ZoneBounds()
+		return at
+	}
+	// time.Date does not promise which of two equal times it returns. The
+	// clocks go back by at most a few hours.
+	if start, _ := at.ZoneBounds(); !start.IsZero() && at.Sub(start) < 3*time.Hour {
+		_, now := at.Zone()
+		_, before := start.Add(-time.Second).Zone()
+		if first := at.Add(-time.Duration(before-now) * time.Second); before > now && first.Before(start) {
+			return first
+		}
+	}
+	return at
+}
+
+// Cadence says when a schedule is due. Next computes the times from it, across
+// changes of daylight saving time.
 type Cadence struct {
 	Kind CadenceKind `json:"kind"`
 	// Hours is for every_hours: 1 to 23. The hours count from midnight in
@@ -134,12 +151,26 @@ func (c Cadence) Check() error {
 	return p.Err()
 }
 
+// Actions of schedules, of the content and of the retention in the audit log.
+// internal/console/engine writes them.
+const (
+	ActionScheduleCreate Action = "schedule.create"
+	ActionScheduleUpdate Action = "schedule.update"
+	ActionScheduleDelete Action = "schedule.delete"
+	// ActionScheduleSkip: a run was due and did not start.
+	ActionScheduleSkip Action = "schedule.skip"
+	ActionContentPull  Action = "content.pull"
+	ActionPurge        Action = "console.purge"
+)
+
 // Schedule starts scans again and again.
 type Schedule struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// All means every machine, also those that are added later. Otherwise
 	// Machines and Tags say what is scanned. A tag means the machines that
 	// have it when the scan starts.
+	All      bool         `json:"all"`
 	Machines []MachineRef `json:"machines"`
 	Tags     []string     `json:"tags"`
 	Cadence  Cadence      `json:"cadence"`
@@ -152,14 +183,20 @@ type Schedule struct {
 	NextRunAt   time.Time  `json:"next_run_at,omitzero"`
 	LastRunAt   time.Time  `json:"last_run_at,omitzero"`
 	// LastScanID is the scan of the last run, when it still exists.
-	LastScanID string    `json:"last_scan_id,omitempty"`
+	LastScanID string `json:"last_scan_id,omitempty"`
+	// SkippedAt is set when the last run that was due did not start, and
+	// SkipReason says why. A run that starts clears both.
+	SkippedAt  time.Time `json:"skipped_at,omitzero"`
+	SkipReason string    `json:"skip_reason,omitempty"`
 	CreatedBy  Actor     `json:"created_by"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 
 // ScheduleInput is the form of a schedule, new or edited.
 type ScheduleInput struct {
-	Name       string
+	Name string
+	// All leaves no room for MachineIDs and Tags.
+	All        bool
 	MachineIDs []string
 	Tags       []string
 	Cadence    Cadence
@@ -201,8 +238,9 @@ type ScheduleWriter interface {
 	// name is a conflict, an unknown machine is not found.
 	InsertSchedule(ctx context.Context, s Schedule) error
 	UpdateSchedule(ctx context.Context, s Schedule) error
-	// SetScheduleRun records a run. scanID may be empty when the run was
-	// skipped.
+	// SetScheduleRun records a run, SkipScheduleRun one that was due and did
+	// not start.
 	SetScheduleRun(ctx context.Context, id string, ranAt, next time.Time, scanID string) error
+	SkipScheduleRun(ctx context.Context, id string, at, next time.Time, reason string) error
 	DeleteSchedule(ctx context.Context, id string) error
 }

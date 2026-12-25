@@ -98,6 +98,35 @@ func ReadOf(tr *model.TargetReport, kind ErrorKind) AccessRead {
 	return r
 }
 
+// Read is what an access check says about the access, in the terms of a scan.
+func (r AccessResult) Read() AccessRead {
+	if r.Error != "" {
+		kind := r.ErrorKind
+		if kind == "" {
+			kind = ErrorOther
+		}
+		return AccessRead{ErrorKind: kind}
+	}
+	var out AccessRead
+	if r.FactsSummary != nil {
+		out.Facts = slices.Clone(r.FactsSummary.Facts)
+	}
+	out.Unknown = slices.Clone(r.Needed)
+	slices.Sort(out.Unknown)
+	out.Unknown = slices.Compact(out.Unknown)
+	return out
+}
+
+// RecordAccess stores the result of an access check and what it changes in the
+// access of the machine. A single check and one of many machines both use it.
+func RecordAccess(ctx context.Context, tx Tx, m Machine, r AccessResult) (AccessState, AccessChange, error) {
+	state, change := NextAccess(m.Access, r.Read(), r.CheckedAt)
+	if err := tx.SetAccessResult(ctx, m.ID, r); err != nil {
+		return state, change, err
+	}
+	return state, change, tx.SetAccess(ctx, m.ID, state)
+}
+
 // AccessChange is the difference that a scan made.
 type AccessChange struct {
 	// Lost are facts that could be read at the last good scan and not now.
@@ -202,7 +231,14 @@ type AccessOverview struct {
 	// ReadLess counts machines that got in and lost at least one fact.
 	ReadLess int           `json:"read_less"`
 	Groups   []AccessGroup `json:"groups"`
+	// Unreadable are facts that could not be read by the last scan and were
+	// not read before either, those of the most machines first, at most
+	// MaxUnreadable. That is no fault, and still a gap.
+	Unreadable []AccessGroup `json:"unreadable"`
 }
+
+// MaxUnreadable bounds AccessOverview.Unreadable.
+const MaxUnreadable = 50
 
 // AccessReader reads the state of the access to all machines. The machines of
 // a group come from Machines with the filter fields Access, ErrorKind and

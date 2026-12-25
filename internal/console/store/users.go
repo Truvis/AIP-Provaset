@@ -177,12 +177,12 @@ func (t *tx) DeleteOldSessions(ctx context.Context, now, idleSince time.Time) (i
 }
 
 const tokenFrom = "api_tokens t JOIN users u ON u.id = t.user_id"
-const tokenColumns = "t.id, t.name, t.prefix, t.roles, t.user_id, u.name, t.created_at, t.expires_at, t.last_used_at, t.revoked_at"
+const tokenColumns = "t.id, t.name, t.prefix, t.roles, t.user_id, u.name, t.created_at, t.expires_at, t.last_used_at, t.last_used_from, t.revoked_at"
 
 func scanToken(row scanner) (core.APIToken, error) {
 	var k core.APIToken
 	return k, row.Scan(&k.ID, &k.Name, &k.Prefix, roles{&k.Roles}, &k.UserID, &k.UserName, at{&k.CreatedAt}, at{&k.ExpiresAt},
-		at{&k.LastUsedAt}, at{&k.RevokedAt})
+		at{&k.LastUsedAt}, &k.LastUsedFrom, at{&k.RevokedAt})
 }
 
 func (t *tx) APIToken(ctx context.Context, id string) (core.APIToken, error) {
@@ -202,14 +202,14 @@ func (t *tx) APITokens(ctx context.Context, page core.Page) (core.List[core.APIT
 }
 
 func (t *tx) InsertAPIToken(ctx context.Context, k core.APIToken, hash [32]byte) error {
-	_, err := t.exec(ctx, `INSERT INTO api_tokens (id, name, hash, prefix, roles, user_id, created_at, expires_at, last_used_at, revoked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		k.ID, k.Name, hash[:], k.Prefix, joinRoles(k.Roles), k.UserID, ms(k.CreatedAt), ms(k.ExpiresAt), ms(k.LastUsedAt), ms(k.RevokedAt))
+	_, err := t.exec(ctx, `INSERT INTO api_tokens (id, name, hash, prefix, roles, user_id, created_at, expires_at, last_used_at, last_used_from, revoked_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		k.ID, k.Name, hash[:], k.Prefix, joinRoles(k.Roles), k.UserID, ms(k.CreatedAt), ms(k.ExpiresAt), ms(k.LastUsedAt), k.LastUsedFrom, ms(k.RevokedAt))
 	return err
 }
 
-func (t *tx) TouchAPIToken(ctx context.Context, id string, when time.Time) error {
-	return t.change(ctx, "token", "UPDATE api_tokens SET last_used_at = max(last_used_at, ?) WHERE id = ?", ms(when), id)
+func (t *tx) TouchAPIToken(ctx context.Context, id string, when time.Time, from string) error {
+	return t.change(ctx, "token", "UPDATE api_tokens SET last_used_at = max(last_used_at, ?), last_used_from = ? WHERE id = ?", ms(when), from, id)
 }
 
 func (t *tx) RevokeAPIToken(ctx context.Context, id string, when time.Time) error {

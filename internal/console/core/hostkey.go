@@ -57,9 +57,28 @@ type HostKey struct {
 // person got in another way than over the network. An operator can make it, so
 // that the admin who approves a changed key sees it.
 type KeyComparison struct {
-	Match bool      `json:"match"`
-	By    Actor     `json:"by"`
-	At    time.Time `json:"at"`
+	Match bool `json:"match"`
+	// Fingerprint is the one that the person pasted.
+	Fingerprint string    `json:"fingerprint,omitempty"`
+	By          Actor     `json:"by"`
+	At          time.Time `json:"at"`
+}
+
+// SeenKey names a host key together with the fingerprint that the page
+// showed. When both do not belong together, nothing is approved.
+type SeenKey struct {
+	ID          string
+	Fingerprint string
+}
+
+// FirstApproval approves the first keys of one or many machines. For each key
+// one of three things must hold: a stored comparison says that it is the right
+// one, the person says that they compared it (ByHand), or they give a reason
+// why no comparison is needed, which goes into the audit log.
+type FirstApproval struct {
+	Keys   []SeenKey
+	ByHand bool
+	Reason string
 }
 
 // ChangedKey is the approval of a changed host key.
@@ -97,19 +116,24 @@ type HostKeys interface {
 	// Fetch asks the machine for its host key without logging in and stores
 	// it as pending. Needs operator.
 	Fetch(ctx context.Context, p Principal, machineID string) (HostKey, error)
-	// ApproveFirst trusts the first key of a machine. Needs operator. It is a
-	// conflict when the machine has a trusted key: that is a changed key.
-	// fingerprint is the one the user saw.
-	ApproveFirst(ctx context.Context, p Principal, keyID, fingerprint string) error
+	// ApproveFirst trusts the first keys of machines, all of them or none, and
+	// returns their number. Needs operator. It is a conflict when a machine has
+	// a trusted key, because that is a changed key, and when a comparison says
+	// that a key is not the right one. Other keys that wait for the same
+	// machine are rejected.
+	ApproveFirst(ctx context.Context, p Principal, in FirstApproval) (int, error)
 	// ApproveChanged trusts a changed key and rejects the old ones. Needs
 	// admin and a fresh proof of identity. When the machine was rebuilt, the
 	// person decides whether the history goes on. It returns the id of the
-	// machine that has the key now, which is a new one after HistoryNew.
+	// machine that has the key now, which is a new one after HistoryNew. It is
+	// also the way back for a key that was rejected by mistake.
 	ApproveChanged(ctx context.Context, p Principal, keyID string, in ChangedKey) (machineID string, err error)
 	// Compare compares waiting keys with text that a person pasted: one
-	// fingerprint, or lines as ssh-keygen -l and ssh-keyscan print them. It
-	// stores the result with each key and returns those it could compare.
-	// keyID limits it to one key, "" means all that wait. Needs operator.
+	// fingerprint, or lines as ssh-keygen -l and ssh-keyscan print them, or the
+	// .pub files themselves. It stores the result with each key and returns
+	// those it could compare. keyID limits it to one key, "" means all that
+	// wait. Needs operator. A line that names another machine never makes a
+	// match, because that other machine could be the one that answers here.
 	Compare(ctx context.Context, p Principal, keyID, text string) ([]HostKey, error)
 	// Reject refuses a key for good. Needs operator.
 	Reject(ctx context.Context, p Principal, keyID string) error

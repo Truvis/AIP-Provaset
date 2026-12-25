@@ -474,8 +474,13 @@ const (
 // ExportOptions say how an export is written.
 type ExportOptions struct {
 	Format ExportFormat
-	// Columns are the names of the columns, in their order. Empty means all.
+	// Columns are the names of the columns, in their order. Empty means all:
+	// see ExportColumns.
 	Columns []string
+	// Begin is called once with the number of rows, before the first byte is
+	// written. A handler can still set headers there, for example a file name
+	// with the number in it: a CSV file has no place that could state it.
+	Begin func(rows int)
 }
 
 // Findings shows the tracked findings and takes what people add to them.
@@ -538,6 +543,12 @@ type FindingReader interface {
 	// PreviewSelection the numbers of it.
 	SelectionMachines(ctx context.Context, sel FindingSelection) ([]MachineRef, error)
 	PreviewSelection(ctx context.Context, sel FindingSelection) (SelectionPreview, error)
+	// SelectedFindings returns the ids of the open findings of a selection. A
+	// large change is done in parts with them.
+	SelectedFindings(ctx context.Context, sel FindingSelection) ([]string, error)
+	// OpenByDetection counts the open findings of detections, those under an
+	// exception included. A detection without one is not in the map.
+	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
 	// FindingsOfMachine returns every finding of a machine in any state, by
 	// detection id. It is the input of ApplyScan.

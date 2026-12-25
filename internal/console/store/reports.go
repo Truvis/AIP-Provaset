@@ -11,11 +11,11 @@ import (
 	"provaset/internal/console/core"
 )
 
-const reviewColumns = "id, detection_id, sha256, decision, reviewer, answers_json, comment, at"
+const reviewColumns = "id, detection_id, sha256, written, decision, reviewer, answers_json, comment, at"
 
 func scanReview(row scanner) (core.Review, error) {
 	var r core.Review
-	return r, row.Scan(&r.ID, &r.DetectionID, &r.SHA256, &r.Decision, fromJSON{&r.Reviewer}, fromJSON{&r.Answers}, &r.Comment, at{&r.At})
+	return r, row.Scan(&r.ID, &r.DetectionID, &r.SHA256, &r.Written, &r.Decision, fromJSON{&r.Reviewer}, fromJSON{&r.Answers}, &r.Comment, at{&r.At})
 }
 
 func (t *tx) Reviews(ctx context.Context, detectionID string, page core.Page) (core.List[core.Review], error) {
@@ -28,12 +28,22 @@ func (t *tx) Reviews(ctx context.Context, detectionID string, page core.Page) (c
 	return p.page(ctx, t, page)
 }
 
+func (t *tx) ApprovedFiles(ctx context.Context) (map[string][]string, error) {
+	rows, err := all(ctx, t, func(row scanner) (r [2]string, err error) { return r, row.Scan(&r[0], &r[1]) },
+		"SELECT DISTINCT detection_id, written FROM reviews WHERE decision = 'approved'")
+	out := map[string][]string{}
+	for _, r := range rows {
+		out[r[0]] = append(out[r[0]], r[1])
+	}
+	return out, err
+}
+
 func (t *tx) InsertReview(ctx context.Context, r core.Review) error {
 	if r.Answers == nil {
 		r.Answers = []core.ChecklistAnswer{}
 	}
-	_, err := t.exec(ctx, "INSERT INTO reviews ("+reviewColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		r.ID, r.DetectionID, r.SHA256, string(r.Decision), actor(r.Reviewer), asJSON{r.Answers}, r.Comment, ms(r.At))
+	_, err := t.exec(ctx, "INSERT INTO reviews ("+reviewColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		r.ID, r.DetectionID, r.SHA256, r.Written, string(r.Decision), actor(r.Reviewer), asJSON{r.Answers}, r.Comment, ms(r.At))
 	return err
 }
 

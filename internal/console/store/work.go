@@ -1,7 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"provaset/internal/console/core"
@@ -60,6 +62,22 @@ func (t *tx) applyPolicy(ctx context.Context, machineID string, when time.Time) 
 	if err != nil {
 		return 0, err
 	}
+	n := 0
+	err = t.eachDate(ctx, policy, machineID, when, func(seq int64, was, is core.Finding, changed bool) error {
+		if !changed {
+			return nil
+		}
+		n++
+		_, err := t.db.ExecContext(ctx, "UPDATE findings SET due_at = ?, due_rule = ?, due_days = ? WHERE seq = ?", ms(is.DueAt), is.DueRule, is.DueDays, seq)
+		return err
+	})
+	return n, err
+}
+
+// eachDate compares the dates of the open findings with those that a policy
+// gives them. A date that a person set is left out: no policy changes it. was
+// and is have only the fields that a date depends on.
+func (t *tx) eachDate(ctx context.Context, policy *core.TargetPolicy, machineID string, when time.Time, f func(seq int64, was, is core.Finding, changed bool) error) error {
 	where, args := "f.state = 'open' AND f.due_rule != ?", []any{core.DueByPerson}
 	if machineID != "" {
 		where, args = where+" AND m.id = ?", append(args, machineID)
@@ -71,26 +89,80 @@ func (t *tx) applyPolicy(ctx context.Context, machineID string, when time.Time) 
 	}
 	rows, err := all(ctx, t, func(s scanner) (r row, err error) {
 		var rank int
-		err = s.Scan(&r.seq, &r.f.Verdict, &r.f.Origin, &rank, &r.f.KEV, at{&r.f.DueAt}, &r.f.DueRule, &r.f.DueDays, &r.m.Importance, &r.m.Internet)
-		r.f.Priority = levelOfRank(rank)
+		err = s.Scan(&r.seq, &r.f.Verdict, &r.f.Origin, &rank, &r.f.KEV, at{&r.f.DueAt}, &r.f.DueRule, &r.f.DueDays, at{&r.f.AcceptedUntil}, &r.m.Importance, &r.m.Internet)
+		r.f.Priority, r.f.State = levelOfRank(rank), core.FindingOpen
 		return r, err
-	}, "SELECT f.seq, f.verdict, f.origin, f.priority_rank, f.kev, f.due_at, f.due_rule, f.due_days, m.importance, m.internet FROM findings f JOIN machines m ON m.seq = f.machine WHERE "+where, args...)
+	}, "SELECT f.seq, f.verdict, f.origin, f.priority_rank, f.kev, f.due_at, f.due_rule, f.due_days, f.accepted_until, m.importance, m.internet FROM findings f JOIN machines m ON m.seq = f.machine WHERE "+where, args...)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	n := 0
 	for _, r := range rows {
 		was := r.f
 		policy.SetDue(&r.f, r.m, when)
-		if was.DueAt.Equal(r.f.DueAt) && was.DueRule == r.f.DueRule && was.DueDays == r.f.DueDays {
-			continue
-		}
-		n++
-		if _, err := t.db.ExecContext(ctx, "UPDATE findings SET due_at = ?, due_rule = ?, due_days = ? WHERE seq = ?", ms(r.f.DueAt), r.f.DueRule, r.f.DueDays, r.seq); err != nil {
-			return n, err
+		if err := f(r.seq, was, r.f, !was.DueAt.Equal(r.f.DueAt) || was.DueRule != r.f.DueRule || was.DueDays != r.f.DueDays); err != nil {
+			return err
 		}
 	}
-	return n, nil
+	return nil
+}
+
+func (t *tx) PreviewTargetPolicy(ctx context.Context, p core.TargetPolicy) (core.TargetPreview, error) {
+	out := core.TargetPreview{Examples: []core.TargetPreviewRow{}}
+	overdue, err := t.TotalFindings(ctx, core.FindingFilter{Overdue: true}, 1<<30)
+	if err != nil {
+		return out, err
+	}
+	out.OverdueNow, out.OverdueThen = overdue.N, overdue.N
+	type example struct {
+		seq int64
+		is  core.Finding
+	}
+	var examples []example
+	if err := t.eachDate(ctx, &p, "", t.now, func(seq int64, was, is core.Finding, _ bool) error {
+		if was.Overdue(t.now) {
+			out.OverdueThen--
+		}
+		if is.Overdue(t.now) {
+			out.OverdueThen++
+		}
+		switch {
+		case was.DueAt.Equal(is.DueAt):
+			return nil
+		case was.DueAt.IsZero():
+			out.Added++
+		case is.DueAt.IsZero():
+			out.Removed++
+		case is.DueAt.Before(was.DueAt):
+			out.Earlier++
+		default:
+			out.Later++
+		}
+		examples = append(examples, example{seq, is})
+		return nil
+	}); err != nil {
+		return out, err
+	}
+	slices.SortStableFunc(examples, func(a, b example) int {
+		if a.is.DueAt.IsZero() != b.is.DueAt.IsZero() { // those that lose their date come last
+			return cmp.Compare(boolean(a.is.DueAt.IsZero()), boolean(b.is.DueAt.IsZero()))
+		}
+		return a.is.DueAt.Compare(b.is.DueAt)
+	})
+	for _, x := range examples[:min(len(examples), core.MaxPreviewRows)] {
+		f, err := t.scanFinding(t.db.QueryRowContext(ctx, "SELECT "+findingColumns+" FROM "+findingFrom+" WHERE f.seq = ?", x.seq))
+		if err != nil {
+			return out, err
+		}
+		out.Examples = append(out.Examples, core.TargetPreviewRow{Finding: f, DueAt: x.is.DueAt, DueRule: x.is.DueRule})
+	}
+	return out, nil
+}
+
+func boolean(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 const filterColumns = "id, name, page, query, user_id, created_by, created_at, shared, dashboard"

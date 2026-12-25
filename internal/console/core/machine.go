@@ -218,10 +218,32 @@ const (
 // ImportLine is one line of a CSV import in the preview.
 type ImportLine struct {
 	// Line is the line number in the file, from 1.
-	Line    int
-	Input   NewMachine
-	Target  string
-	Problem string // empty when the line can be imported
+	Line int
+	// Input is what the line says, with what was filled in where it says
+	// nothing.
+	Input  NewMachine
+	Target string
+	// CredentialName is the name of the key as the line has it, or of the one
+	// that was filled in.
+	CredentialName string
+	// Problems is empty when the line can be imported. Field is the name of
+	// the column.
+	Problems []FieldError
+}
+
+// ImportOptions are the choices next to the file.
+type ImportOptions struct {
+	// CredentialID is the key for lines that name none, "" for no key.
+	CredentialID string
+	// Tag is added to the tags of every line. "" adds none.
+	Tag string
+	// SkipBad leaves lines with a problem out and stores the rest. Without it
+	// one bad line stops the import. Preview ignores it and Expect.
+	SkipBad bool
+	// Expect is ImportPreview.Good as the person saw it. When something has
+	// changed since and the number is another one, nothing is stored. 0 does
+	// not check.
+	Expect int
 }
 
 // ImportPreview is what an import would do.
@@ -229,19 +251,29 @@ type ImportPreview struct {
 	Lines []ImportLine
 	Good  int
 	Bad   int
+	// Ignored are the columns that Provaset does not know.
+	Ignored []string
 }
 
 // MaxImportMachines is the most lines of one import.
 const MaxImportMachines = 10_000
 
 // AccessResult is the outcome of an access check: what the console could read
-// from the machine and what follows from what it could not read.
+// from the machine and what follows from what it could not read. RecordAccess
+// stores it together with the state of the access.
 type AccessResult struct {
 	CheckedAt time.Time `json:"checked_at"`
 	// Error is set when the machine could not be reached or logged in to.
-	Error        string              `json:"error,omitempty"`
+	Error string `json:"error,omitempty"`
+	// ErrorKind is its cause, for the help that the page gives.
+	ErrorKind    ErrorKind           `json:"error_kind,omitempty"`
 	FactsSummary *model.FactsSummary `json:"facts_summary,omitempty"`
-	Unknown      []model.UnknownFact `json:"unknown"`
+	// Unknown is everything that could not be read. An access check asks for
+	// every fact that the content knows, a scan only for those that matter on
+	// the machine. Needed are the names of those that a scan would ask for
+	// too: these count when RecordAccess compares with the last scan.
+	Unknown []model.UnknownFact `json:"unknown"`
+	Needed  []string            `json:"needed"`
 	// Affected lists the detections that cannot give a full answer because
 	// of an unknown fact.
 	Affected []string `json:"affected"`
@@ -260,16 +292,26 @@ type Machines interface {
 	Tags(ctx context.Context, p Principal) ([]TagCount, error)
 	Create(ctx context.Context, p Principal, in NewMachine) (Machine, error)
 	Update(ctx context.Context, p Principal, id string, in MachineChange) (Machine, error)
-	// Delete hides the machine and ends its findings with the reason "machine
+	// Mounts lists the names of the offline mounts of the configuration, for
+	// NewMachine.Mount. Needs operator.
+	Mounts(ctx context.Context, p Principal) ([]string, error)
+	// Delete hides machines and ends their findings with the reason "machine
 	// removed". The history stays until the retention time is over. The
-	// address is free again at once.
-	Delete(ctx context.Context, p Principal, id string) error
-	// ChangeMany edits a selection and returns the number of machines.
+	// addresses are free again at once. reason goes into the audit log. The
+	// machines are deleted one after the other: after an error the number says
+	// how many are gone.
+	Delete(ctx context.Context, p Principal, sel MachineSelection, reason string) (int, error)
+	// ChangeMany edits a selection and returns the number of machines that are
+	// different now. A key is given to the SSH machines of the selection only.
+	// Many machines are changed in parts: after an error the number says how
+	// many are done.
 	ChangeMany(ctx context.Context, p Principal, sel MachineSelection, change MachineBulkChange) (int, error)
-	// PreviewImport reads a CSV file and stores nothing. Import reads it
-	// again and stores all lines, or none when one has a problem.
-	PreviewImport(ctx context.Context, p Principal, csv io.Reader) (ImportPreview, error)
-	Import(ctx context.Context, p Principal, csv io.Reader) (int, error)
+	// PreviewImport reads a CSV file and stores nothing. Import reads it again
+	// and stores the machines in one transaction, or none when a line has a
+	// problem and opts does not leave such lines out. The host keys are then
+	// fetched in the background.
+	PreviewImport(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (ImportPreview, error)
+	Import(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (int, error)
 	// CheckAccess connects once with the normal read-only collectors. It
 	// makes no finding. AccessResult returns the last result.
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)

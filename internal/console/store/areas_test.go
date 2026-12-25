@@ -154,9 +154,9 @@ func TestSessionsAndTokens(t *testing.T) {
 	}
 	same(t, "token", byHash(), k)
 	update(t, s, func(tx core.Tx) error {
-		return errors.Join(tx.TouchAPIToken(ctx, k.ID, now.Add(time.Minute)), tx.RevokeAPIToken(ctx, k.ID, now.Add(2*time.Minute)), tx.RevokeAPIToken(ctx, k.ID, now.Add(time.Hour)))
+		return errors.Join(tx.TouchAPIToken(ctx, k.ID, now.Add(time.Minute), "192.0.2.7"), tx.RevokeAPIToken(ctx, k.ID, now.Add(2*time.Minute)), tx.RevokeAPIToken(ctx, k.ID, now.Add(time.Hour)))
 	})
-	k.LastUsedAt, k.RevokedAt = now.Add(time.Minute), now.Add(2*time.Minute)
+	k.LastUsedAt, k.LastUsedFrom, k.RevokedAt = now.Add(time.Minute), "192.0.2.7", now.Add(2*time.Minute)
 	same(t, "revoked token", byHash(), k)
 	if list := pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.APIToken], error) { return r.APITokens(ctx, p) }); len(list) != 1 {
 		t.Errorf("%d tokens", len(list))
@@ -416,6 +416,7 @@ func TestScans(t *testing.T) {
 	}
 	one.State, one.FinishedAt, one.Counts, one.Evaluated, one.UnknownFacts = core.TargetCompleted, now.Add(2*time.Minute), model.Counts{Exposed: 1}, 7, 2
 	one.Failed, one.WithoutProbe, one.Access, one.Facts, one.Unknown, one.Lost = 1, 2, core.AccessReduced, []string{"os"}, []string{"listeners", "sshd"}, []string{"sshd"}
+	one.ByVersion, one.New, one.Alert = 1, core.NewFindings{Exposed: 1, KEV: 1, ExposedIn: []string{"CVE-1"}}, core.NoticeAccessReduced
 	set := core.DetectionSet{"CVE-1": "0123456789abcdef", "CVE-2": ""}
 	update(t, s, func(tx core.Tx) (err error) {
 		if one.EvaluatedSet, err = tx.SaveDetectionSet(ctx, set); err != nil {
@@ -445,6 +446,7 @@ func TestScans(t *testing.T) {
 		map[core.TargetState]int{core.TargetCompleted: 1, core.TargetRunning: 1})
 
 	first.State, first.Strict, first.ContentVersion, first.ContentKeyID, first.ContentStale = core.ScanCompletedWithErrors, true, 42, "key-1", true
+	first.ByVersion, first.NewExposed, first.NewKEV, first.EndedBy = 1, 2, 3, anna
 	first.Counts, first.MachinesFailed, first.StartedAt, first.FinishedAt = model.Counts{Exposed: 3}, 1, now, now.Add(time.Hour)
 	report := bytes.Repeat([]byte(`{"a":1}`), 1000)
 	update(t, s, func(tx core.Tx) error {
@@ -539,12 +541,126 @@ func TestScans(t *testing.T) {
 	wantCode(t, s.Update(ctx, func(tx core.Tx) error { return tx.SaveScanReport(ctx, "none", report) }), core.CodeNotFound)
 }
 
+// TestScanMarks: one letter for each machine, in the order of the scan, also
+// after a cancel, a window that is over, and a crash.
+func TestScanMarks(t *testing.T) {
+	s, _ := newStore(t)
+	var ms []core.Machine
+	for i := range 9 {
+		ms = append(ms, addMachine(t, s, fmt.Sprintf("m%d", i)))
+	}
+	scan := addScan(t, s, now, ms...)
+	marks := func(id string) string {
+		return get(t, s, func(r core.Reader) (string, error) { return r.ScanMarks(ctx, id) })
+	}
+	want := func(id, letters string) {
+		t.Helper()
+		if got := marks(id); got != letters {
+			t.Errorf("the marks are %q, want %q", got, letters)
+		}
+	}
+	want(scan.ID, "wwwwwwwww")
+	want("no such scan", "")
+	done := func(position int, state core.TargetState, byVersion int, c model.Counts) {
+		update(t, s, func(tx core.Tx) error {
+			return tx.UpdateScanTarget(ctx, core.ScanTarget{ScanID: scan.ID, Position: position, State: state, ByVersion: byVersion, Counts: c})
+		})
+	}
+	done(0, core.TargetCompleted, 1, model.Counts{Exposed: 2, NotAffected: 5})
+	done(1, core.TargetCompleted, 2, model.Counts{Exposed: 2, VersionUnknown: 1})
+	done(2, core.TargetCompleted, 0, model.Counts{AffectedNotExposed: 1})
+	done(3, core.TargetCompleted, 0, model.Counts{NotAffected: 3, NotApplicable: 4})
+	done(4, core.TargetFailed, 0, model.Counts{})
+	done(5, core.TargetRunning, 0, model.Counts{})
+	want(scan.ID, "xvuknrwww")
+	update(t, s, func(tx core.Tx) error { return tx.RemoveMachine(ctx, ms[8].ID, anna, now) })
+	want(scan.ID, "xvuknrwwn")
+	rows := pages(t, s, 20, func(r core.Reader, p core.Page) (core.List[core.ScanTarget], error) {
+		return r.ScanTargets(ctx, scan.ID, nil, p)
+	})
+	for i, x := range rows {
+		if got := marks(scan.ID)[i]; core.Mark(got) != x.Mark() {
+			t.Errorf("machine %d has the mark %c and says %c", i, got, x.Mark())
+		}
+	}
+
+	// A person cancels, and the console dies before the machine that runs has
+	// ended. The machine must not stay in that scan for ever.
+	scan.State, scan.FinishedAt = core.ScanCancelled, now
+	update(t, s, func(tx core.Tx) error {
+		if _, err := tx.CancelQueuedTargets(ctx, scan.ID, now); err != nil {
+			return err
+		}
+		return tx.UpdateScan(ctx, scan)
+	})
+	want(scan.ID, "xvuknrnnn")
+	update(t, s, func(tx core.Tx) error { _, err := tx.InterruptScans(ctx, now); return err })
+	want(scan.ID, "xvuknnnnn")
+	if n := get(t, s, func(r core.Reader) (map[core.TargetState]int, error) { return r.CountScanTargets(ctx, scan.ID) }); n[core.TargetRunning] != 0 || n[core.TargetInterrupted] != 0 || n[core.TargetCancelled] != 4 {
+		t.Errorf("after the restart: %v", n)
+	}
+	if got := get(t, s, func(r core.Reader) (core.Scan, error) { return r.Scan(ctx, scan.ID) }); got.State != core.ScanCancelled {
+		t.Errorf("a cancelled scan became %s", got.State)
+	}
+	again := addScan(t, s, now, ms[5])
+	update(t, s, func(tx core.Tx) error {
+		x, ok, err := tx.ClaimScanTarget(ctx, now)
+		if !ok || x.ScanID != again.ID {
+			t.Errorf("the machine cannot be scanned any more: %+v %v", x, ok)
+		}
+		return err
+	})
+	want(again.ID, "r")
+	update(t, s, func(tx core.Tx) error { _, err := tx.InterruptScans(ctx, now); return err })
+	want(again.ID, "n")
+
+	late := core.Scan{ID: core.NewID(), Kind: core.KindScan, Trigger: core.TriggerSchedule, RequestedBy: anna, State: core.ScanQueued, CreatedAt: now, StartBefore: now.Add(time.Minute)}
+	update(t, s, func(tx core.Tx) error {
+		return tx.InsertScan(ctx, late, []core.ScanTarget{{Machine: ms[0].Ref(), Target: ms[0].Target, State: core.TargetQueued}})
+	})
+	update(t, s, func(tx core.Tx) error { _, err := tx.SkipLateTargets(ctx, now.Add(time.Hour)); return err })
+	want(late.ID, "n")
+}
+
+// TestScansToClose: a scan is offered once all of its machines have ended,
+// whatever ended them, and until somebody has closed it.
+func TestScansToClose(t *testing.T) {
+	s, _ := newStore(t)
+	a, b := addMachine(t, s, "a"), addMachine(t, s, "b")
+	one, two := addScan(t, s, now, a, b), addScan(t, s, now.Add(time.Second), a)
+	offered := func() []string {
+		out := []string{}
+		for _, x := range get(t, s, func(r core.Reader) ([]core.Scan, error) { return r.ScansToClose(ctx, 10) }) {
+			out = append(out, x.ID)
+		}
+		return out
+	}
+	set := func(id string, position int, state core.TargetState) {
+		update(t, s, func(tx core.Tx) error {
+			return tx.UpdateScanTarget(ctx, core.ScanTarget{ScanID: id, Position: position, State: state})
+		})
+	}
+	same(t, "nothing has ended", offered(), []string{})
+	set(one.ID, 0, core.TargetRunning)
+	set(one.ID, 1, core.TargetCompleted)
+	same(t, "one machine still runs", offered(), []string{})
+	set(one.ID, 0, core.TargetFailed)
+	update(t, s, func(tx core.Tx) error { _, err := tx.CancelQueuedTargets(ctx, two.ID, now); return err })
+	same(t, "both have ended", offered(), []string{one.ID, two.ID})
+	if n := len(get(t, s, func(r core.Reader) ([]core.Scan, error) { return r.ScansToClose(ctx, 1) })); n != 1 {
+		t.Errorf("the limit of 1 gives %d", n)
+	}
+	update(t, s, func(tx core.Tx) error { return tx.CloseScan(ctx, one.ID) })
+	same(t, "the first is closed", offered(), []string{two.ID})
+	wantCode(t, s.Update(ctx, func(tx core.Tx) error { return tx.CloseScan(ctx, "none") }), core.CodeNotFound)
+}
+
 func TestSchedules(t *testing.T) {
 	s, _ := newStore(t)
 	a, b := addMachine(t, s, "a"), addMachine(t, s, "b")
 	x := core.Schedule{ID: core.NewID(), Name: "Nightly", Machines: []core.MachineRef{a.Ref(), b.Ref()}, Tags: []string{"prod"},
 		Cadence: core.Cadence{Kind: core.CadenceDaily, Hour: 2, Minute: 30, Zone: "Europe/Berlin"}, LatestStart: &core.TimeOfDay{Hour: 5},
-		Strict: true, Enabled: true, NextRunAt: now, CreatedBy: anna, CreatedAt: now}
+		Strict: true, Enabled: true, NextRunAt: now, CreatedBy: anna, CreatedAt: now, All: true}
 	update(t, s, func(tx core.Tx) error { return tx.InsertSchedule(ctx, x) })
 	read := func() core.Schedule {
 		return get(t, s, func(r core.Reader) (core.Schedule, error) { return r.Schedule(ctx, x.ID) })
@@ -572,6 +688,18 @@ func TestSchedules(t *testing.T) {
 	})
 	if got := read(); busy() || got.LastScanID != scan.ID || !got.LastRunAt.Equal(now.Add(time.Hour)) {
 		t.Errorf("after the run: %+v", got)
+	}
+	update(t, s, func(tx core.Tx) error {
+		return tx.SkipScheduleRun(ctx, x.ID, now.Add(2*time.Hour), now.Add(30*time.Hour), "busy")
+	})
+	if got := read(); got.SkipReason != "busy" || !got.SkippedAt.Equal(now.Add(2*time.Hour)) || !got.LastRunAt.Equal(now.Add(time.Hour)) || !got.NextRunAt.Equal(now.Add(30*time.Hour)) {
+		t.Errorf("after a run that was left out: %+v", got)
+	}
+	update(t, s, func(tx core.Tx) error {
+		return tx.SetScheduleRun(ctx, x.ID, now.Add(3*time.Hour), now.Add(30*time.Hour), "")
+	})
+	if got := read(); got.SkipReason != "" || !got.SkippedAt.IsZero() {
+		t.Errorf("after the next run: %+v", got)
 	}
 	x.Name, x.Machines, x.Tags, x.Enabled, x.LatestStart = "Weekly", []core.MachineRef{b.Ref()}, []string{}, false, nil
 	update(t, s, func(tx core.Tx) error { return tx.UpdateSchedule(ctx, x) })
@@ -914,6 +1042,9 @@ func TestFindings(t *testing.T) {
 					continue
 				}
 				same(t, name+": preview", get(t, s, func(r core.Reader) (core.SelectionPreview, error) { return r.PreviewSelection(ctx, sel) }), preview)
+				if got := get(t, s, func(r core.Reader) ([]string, error) { return r.SelectedFindings(ctx, sel) }); len(got) != preview.Open {
+					t.Errorf("%s: %d open findings are selected, want %d", name, len(got), preview.Open)
+				}
 				if got := get(t, s, func(r core.Reader) ([]core.MachineRef, error) { return r.SelectionMachines(ctx, sel) }); len(got) != len(touched) {
 					t.Errorf("%s: machines of the selection: %+v", name, got)
 				}
@@ -995,6 +1126,10 @@ func TestFindingGroups(t *testing.T) {
 		return err
 	}), core.CodeNotFound)
 
+	same(t, "open by detection", get(t, s, func(r core.Reader) (map[string]int, error) {
+		return r.OpenByDetection(ctx, []string{"CVE-1", "CVE-3", "CVE-5", "CVE-6"})
+	}), map[string]int{"CVE-1": 2, "CVE-3": 1})
+
 	same(t, "search", get(t, s, func(r core.Reader) (core.SearchResult, error) { return r.Search(ctx, "cve-") }), core.SearchResult{
 		Machines: []core.MachineRef{}, Packages: []core.PackageHit{}, Detections: []core.DetectionHit{
 			{ID: "CVE-5", Title: "Title of CVE-5"}, {ID: "CVE-4", Title: "Title of CVE-4", Open: 2}, {ID: "CVE-3", Title: "Title of CVE-3", Open: 1},
@@ -1010,11 +1145,12 @@ func TestFindingGroups(t *testing.T) {
 
 func TestReviewsAndReports(t *testing.T) {
 	s, _ := newStore(t)
-	r1 := core.Review{ID: "r1", DetectionID: "CVE-1", SHA256: "aa", Decision: core.ReviewApproved, Reviewer: anna, Answers: []core.ChecklistAnswer{{Question: "q", Yes: true}}, At: now}
+	r1 := core.Review{ID: "r1", DetectionID: "CVE-1", SHA256: "aa", Written: "bb", Decision: core.ReviewApproved, Reviewer: anna, Answers: []core.ChecklistAnswer{{Question: "q", Yes: true}}, At: now}
 	r2 := r1
-	r2.ID, r2.DetectionID, r2.Decision, r2.Comment, r2.At = "r2", "CVE-2", core.ReviewRejected, "wrong setting", now.Add(time.Hour)
+	r2.ID, r2.DetectionID, r2.Decision, r2.Comment, r2.At, r2.Written = "r2", "CVE-2", core.ReviewRejected, "wrong setting", now.Add(time.Hour), ""
 	update(t, s, func(tx core.Tx) error { return errors.Join(tx.InsertReview(ctx, r1), tx.InsertReview(ctx, r2)) })
 	same(t, "reviews", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.Review], error) { return r.Reviews(ctx, "", p) }), []core.Review{r2, r1})
+	same(t, "approved files", get(t, s, func(r core.Reader) (map[string][]string, error) { return r.ApprovedFiles(ctx) }), map[string][]string{"CVE-1": {"bb"}})
 	same(t, "reviews of one", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.Review], error) { return r.Reviews(ctx, "CVE-1", p) }), []core.Review{r1})
 
 	def := core.ReportDefinition{Type: core.ReportExecutive, Formats: []core.ReportFormat{core.FormatPDF, core.FormatJSON}, Title: "t", Scope: core.Scope{Tags: []string{"prod"}},
@@ -1226,6 +1362,7 @@ func TestDestinations(t *testing.T) {
 		return get(t, s, func(r core.Reader) ([]core.Delivery, error) { return r.DueDeliveries(ctx, at, 10) })
 	}
 	same(t, "due", due(now), []core.Delivery{y})
+	same(t, "one", get(t, s, func(r core.Reader) (core.Delivery, error) { return r.Delivery(ctx, "y") }), y)
 	z := y
 	z.ID, z.Digest, z.NextAttemptAt = "z", true, now.Add(time.Hour)
 	update(t, s, func(tx core.Tx) error { return tx.InsertDelivery(ctx, z) })
@@ -1251,6 +1388,36 @@ func TestDestinations(t *testing.T) {
 	}
 }
 
+// A destination with many waiting messages does not hide those of another.
+func TestDueDeliveriesOfEachDestination(t *testing.T) {
+	s, _ := newStore(t)
+	update(t, s, func(tx core.Tx) error {
+		for _, id := range []string{"a", "b", "c"} {
+			d := core.Destination{ID: id, Name: id, Kind: core.DestinationWebhook, Address: "https://example.com", Enabled: id != "c", CreatedBy: anna, CreatedAt: now}
+			if err := tx.SaveDestination(ctx, d, core.Sealed("k")); err != nil {
+				return err
+			}
+			for i := range 5 {
+				if id == "b" && i > 0 {
+					break
+				}
+				at := now.Add(time.Duration(-i) * time.Minute)
+				if err := tx.InsertDelivery(ctx, core.Delivery{ID: id + string(rune('0'+i)), DestinationID: id, State: core.DeliveryPending, NextAttemptAt: now, CreatedAt: at}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	var ids []string
+	for _, x := range get(t, s, func(r core.Reader) ([]core.Delivery, error) { return r.DueDeliveries(ctx, now, 2) }) {
+		ids = append(ids, x.ID)
+	}
+	if want := []string{"a4", "a3", "b0"}; !slices.Equal(ids, want) {
+		t.Errorf("due are %v, want %v", ids, want)
+	}
+}
+
 func TestAudit(t *testing.T) {
 	s, _ := newStore(t)
 	p := core.Principal{Kind: core.KindUser, ID: "anna-id", Name: "anna", Address: "192.0.2.7"}
@@ -1269,17 +1436,27 @@ func TestAudit(t *testing.T) {
 		f    core.AuditFilter
 		want int
 	}{
-		"area":    {core.AuditFilter{Action: "auth."}, 1},
-		"action":  {core.AuditFilter{Action: "machine.create"}, 1},
-		"actor":   {core.AuditFilter{ActorID: "anna-id"}, 2},
-		"object":  {core.AuditFilter{ObjectID: "m1"}, 1},
-		"outcome": {core.AuditFilter{Outcome: core.OutcomeFailed}, 1},
-		"time":    {core.AuditFilter{From: now.Add(time.Hour), To: now.Add(2 * time.Hour)}, 1},
+		"area":                          {core.AuditFilter{Action: "auth."}, 1},
+		"action":                        {core.AuditFilter{Action: "machine.create"}, 1},
+		"actor":                         {core.AuditFilter{ActorID: "anna-id"}, 2},
+		"object":                        {core.AuditFilter{ObjectID: "m1"}, 1},
+		"outcome":                       {core.AuditFilter{Outcome: core.OutcomeFailed}, 1},
+		"time":                          {core.AuditFilter{From: now.Add(time.Hour), To: now.Add(2 * time.Hour)}, 1},
+		"group":                         {core.AuditFilter{Area: core.AuditMachines}, 1},
+		"sign-in":                       {core.AuditFilter{Area: core.AuditSignIn}, 1},
+		"address":                       {core.AuditFilter{Address: "192.0.2.7"}, 1},
+		"name":                          {core.AuditFilter{Query: "WEB-"}, 1},
+		"a sign that stands for itself": {core.AuditFilter{Query: "web_01"}, 0},
+		"two":                           {core.AuditFilter{Area: core.AuditMachines, Outcome: core.OutcomeFailed}, 0},
 	} {
 		if got := len(list(tc.f)); got != tc.want {
 			t.Errorf("%s: %d entries, want %d", name, got, tc.want)
 		}
+		if got := get(t, s, func(r core.Reader) (int, error) { return r.CountAudit(ctx, tc.f) }); got != tc.want {
+			t.Errorf("%s: %d entries are counted, want %d", name, got, tc.want)
+		}
 	}
+	wantCode(t, s.View(ctx, func(r core.Reader) error { _, err := r.CountAudit(ctx, core.AuditFilter{Area: "x"}); return err }), core.CodeInvalid)
 	// Nobody changes the log, not even with SQL.
 	locked := func() {
 		t.Helper()
@@ -1321,6 +1498,21 @@ func TestHistoryCannotBeChanged(t *testing.T) {
 			t.Errorf("%s: %v", q, err)
 		}
 	}
+}
+
+func TestContentVersions(t *testing.T) {
+	s, _ := newStore(t)
+	one := core.ContentVersion{Version: 41, ActivatedAt: now, GeneratedAt: now.Add(-time.Hour), ExpiresAt: now.Add(day), KeyID: "key-1", Detections: 7, Skipped: 1, Added: []string{}, Changed: []string{}, Removed: []string{}}
+	two := one
+	two.Version, two.Compared, two.Added, two.Changed, two.Removed, two.AddedN, two.ChangedN, two.RemovedN = 42, true, []string{"CVE-1"}, []string{"CVE-2"}, []string{"CVE-3"}, 1, 2, 3
+	update(t, s, func(tx core.Tx) error {
+		return errors.Join(tx.AddContentVersion(ctx, one), tx.AddContentVersion(ctx, two), tx.CountContentEffect(ctx, 42, 5, 1), tx.CountContentEffect(ctx, 42, 1, 0),
+			tx.CountContentEffect(ctx, 7, 1, 1), tx.AddContentVersion(ctx, core.ContentVersion{Version: 42}))
+	})
+	two.Opened, two.Retired = 6, 1
+	same(t, "versions", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.ContentVersion], error) {
+		return r.ContentVersions(ctx, p)
+	}), []core.ContentVersion{two, one})
 }
 
 func TestSettings(t *testing.T) {

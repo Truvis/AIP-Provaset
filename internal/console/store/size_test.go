@@ -295,6 +295,9 @@ func webPages(machines []core.Machine) []webPage {
 			{"overdue", plain(func(r core.Reader) (core.FindingTotal, error) {
 				return r.TotalFindings(ctx, core.FindingFilter{Overdue: true}, core.MaxTotal)
 			})},
+			{"exposed machines", plain(func(r core.Reader) (core.SelectionPreview, error) {
+				return r.PreviewSelection(ctx, core.FindingSelection{Filter: &core.FindingFilter{States: open, Verdicts: []model.Verdict{model.VerdictExposed}}})
+			})},
 			{"health", plain(func(r core.Reader) (core.MachineHealth, error) { return r.MachineHealth(ctx) })},
 			{"access", plain(func(r core.Reader) (core.AccessOverview, error) { return r.AccessOverview(ctx) })}}},
 		{"trend of 90 days", []query{trend(core.SpanFilter{Verdicts: []model.Verdict{model.VerdictExposed}}, 89)}},
@@ -364,6 +367,24 @@ func webPages(machines []core.Machine) []webPage {
 		{"access", []query{{"access", plain(func(r core.Reader) (core.AccessOverview, error) { return r.AccessOverview(ctx) })}}},
 		{"scans", []query{{"scans", paging(func(r core.Reader, p core.Page) (core.List[core.Scan], error) {
 			return r.Scans(ctx, core.ScanFilter{}, p)
+		})}}},
+		{"a scan, its progress and what it changed", []query{{"changes", func(r core.Reader, p core.Page) (string, error) {
+			last, err := r.Scans(ctx, core.ScanFilter{}, core.Page{Limit: 1})
+			if err != nil || len(last.Items) == 0 {
+				return "", err
+			}
+			if _, err := r.ScanMarks(ctx, last.Items[0].ID); err != nil {
+				return "", err
+			}
+			c, err := r.ScanChanges(ctx, last.Items[0].ID, nil, p)
+			return c.List.Next, err
+		}}}},
+		{"detections, with their findings", []query{{"open", plain(func(r core.Reader) (map[string]int, error) {
+			var ids []string
+			for i := range 3000 {
+				ids = append(ids, detectionID(i))
+			}
+			return r.OpenByDetection(ctx, ids)
 		})}}},
 		{"scans of one machine", []query{{"scans", paging(func(r core.Reader, p core.Page) (core.List[core.Scan], error) {
 			return r.Scans(ctx, core.ScanFilter{MachineID: m.ID}, p)

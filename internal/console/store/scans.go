@@ -16,24 +16,24 @@ import (
 )
 
 const scanColumns = `s.id, s.kind, s.trigger, s.requested_by, s.schedule_id, s.state, s.strict, s.content_version, s.content_key_id, s.content_stale,
-	s.counts_json, s.machines, s.machines_failed, s.machines_skipped, s.start_before, s.error, s.created_at, s.started_at, s.finished_at,
+	s.counts_json, s.by_version, s.new_exposed, s.new_kev, s.machines, s.machines_failed, s.machines_skipped, s.start_before, s.error, s.created_at, s.started_at, s.finished_at, s.ended_by,
 	EXISTS (SELECT 1 FROM scan_reports r WHERE r.scan_id = s.id)`
 
 func scanScan(row scanner) (core.Scan, error) {
 	var s core.Scan
 	return s, row.Scan(&s.ID, &s.Kind, &s.Trigger, fromJSON{&s.RequestedBy}, orEmpty{&s.ScheduleID}, &s.State, &s.Strict, &s.ContentVersion,
-		&s.ContentKeyID, &s.ContentStale, fromJSON{&s.Counts}, &s.Machines, &s.MachinesFailed, &s.MachinesSkipped, at{&s.StartBefore}, &s.Error, at{&s.CreatedAt},
-		at{&s.StartedAt}, at{&s.FinishedAt}, &s.HasReport)
+		&s.ContentKeyID, &s.ContentStale, fromJSON{&s.Counts}, &s.ByVersion, &s.NewExposed, &s.NewKEV, &s.Machines, &s.MachinesFailed, &s.MachinesSkipped, at{&s.StartBefore}, &s.Error, at{&s.CreatedAt},
+		at{&s.StartedAt}, at{&s.FinishedAt}, fromJSON{&s.EndedBy}, &s.HasReport)
 }
 
-const targetColumns = `t.scan_id, t.position, t.machine_id, t.machine_name, t.target, t.state, t.phase, t.error, t.error_kind, t.access_level, t.facts_json,
-	t.unknown_facts, t.unknown_json, t.lost_json, t.evaluated, t.failed, t.without_probe, t.evaluated_set, t.counts_json, t.started_at, t.finished_at`
+const targetColumns = `t.scan_id, t.position, t.machine_id, t.machine_name, t.target, t.state, t.error, t.error_kind, t.access_level, t.facts_json,
+	t.unknown_facts, t.unknown_json, t.lost_json, t.evaluated, t.failed, t.without_probe, t.evaluated_set, t.counts_json, t.by_version, t.new_json, t.alert, t.started_at, t.finished_at`
 
 func scanTarget(row scanner) (core.ScanTarget, error) {
 	var t core.ScanTarget
-	return t, row.Scan(&t.ScanID, &t.Position, orEmpty{&t.Machine.ID}, &t.Machine.Name, &t.Target, &t.State, &t.Phase, &t.Error,
+	return t, row.Scan(&t.ScanID, &t.Position, orEmpty{&t.Machine.ID}, &t.Machine.Name, &t.Target, &t.State, &t.Error,
 		&t.ErrorKind, &t.Access, names{&t.Facts}, &t.UnknownFacts, names{&t.Unknown}, names{&t.Lost}, &t.Evaluated, &t.Failed, &t.WithoutProbe,
-		orEmpty{&t.EvaluatedSet}, fromJSON{&t.Counts}, at{&t.StartedAt}, at{&t.FinishedAt})
+		orEmpty{&t.EvaluatedSet}, fromJSON{&t.Counts}, &t.ByVersion, fromJSON{&t.New}, &t.Alert, at{&t.StartedAt}, at{&t.FinishedAt})
 }
 
 func (t *tx) Scan(ctx context.Context, id string) (core.Scan, error) {
@@ -86,16 +86,22 @@ func (t *tx) CountScanTargets(ctx context.Context, scanID string) (map[core.Targ
 	return out, err
 }
 
+func (t *tx) ScansToClose(ctx context.Context, limit int) ([]core.Scan, error) {
+	return all(ctx, t, scanScan, "SELECT "+scanColumns+` FROM scans s WHERE s.closed = 0
+		AND NOT EXISTS (SELECT 1 FROM scan_targets t WHERE t.scan_id = s.id AND t.state IN ('queued', 'running')) ORDER BY s.created_at, s.id LIMIT ?`, limit)
+}
+
+func (t *tx) CloseScan(ctx context.Context, scanID string) error {
+	return t.change(ctx, "scan", "UPDATE scans SET closed = 1 WHERE id = ?", scanID)
+}
+
 func (t *tx) ScanReport(ctx context.Context, scanID string) ([]byte, error) {
 	var packed []byte
 	err := t.db.QueryRowContext(ctx, "SELECT report FROM scan_reports WHERE scan_id = ?", scanID).Scan(&packed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, core.NotFoundf("This scan has no report. It did not finish, or the report is past its retention time.")
 	}
-	if err != nil {
-		return nil, err
-	}
-	return unpack(packed)
+	return packed, err
 }
 
 func (t *tx) InsertScan(ctx context.Context, s core.Scan, targets []core.ScanTarget) error {
@@ -103,10 +109,10 @@ func (t *tx) InsertScan(ctx context.Context, s core.Scan, targets []core.ScanTar
 		s.Kind = core.KindScan
 	}
 	if _, err := t.exec(ctx, `INSERT INTO scans (id, kind, trigger, requested_by, schedule_id, state, strict, content_version, content_key_id, content_stale,
-			counts_json, machines, machines_failed, machines_skipped, start_before, error, created_at, started_at, finished_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			counts_json, by_version, new_exposed, new_kev, machines, machines_failed, machines_skipped, start_before, error, created_at, started_at, finished_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.ID, string(s.Kind), string(s.Trigger), actor(s.RequestedBy), null(s.ScheduleID), string(s.State), s.Strict, s.ContentVersion, s.ContentKeyID, s.ContentStale,
-		asJSON{s.Counts}, len(targets), s.MachinesFailed, s.MachinesSkipped, ms(s.StartBefore), s.Error, ms(s.CreatedAt), ms(s.StartedAt), ms(s.FinishedAt)); err != nil {
+		asJSON{s.Counts}, s.ByVersion, s.NewExposed, s.NewKEV, len(targets), s.MachinesFailed, s.MachinesSkipped, ms(s.StartBefore), s.Error, ms(s.CreatedAt), ms(s.StartedAt), ms(s.FinishedAt)); err != nil {
 		return err
 	}
 	into := rows{insert: "INSERT INTO scan_targets (scan_id, position, machine_id, machine_name, target, kind, " + targetValues + ")", width: 6 + targetValueCount}
@@ -121,20 +127,20 @@ func (t *tx) InsertScan(ctx context.Context, s core.Scan, targets []core.ScanTar
 }
 
 // targetValues are the columns of a target that change while it runs.
-const targetValues = `state, phase, error, error_kind, access_level, facts_json, unknown_facts, unknown_json, lost_json, evaluated, failed, without_probe, evaluated_set,
-	counts_json, started_at, finished_at`
-const targetValueCount = 16
+const targetValues = `state, mark, error, error_kind, access_level, facts_json, unknown_facts, unknown_json, lost_json, evaluated, failed, without_probe, evaluated_set,
+	counts_json, by_version, new_json, alert, started_at, finished_at`
+const targetValueCount = 19
 
 func valuesOf(x core.ScanTarget) []any {
-	return []any{string(x.State), x.Phase, x.Error, string(x.ErrorKind), string(x.Access), asJSON{notNil(x.Facts)}, x.UnknownFacts, asJSON{notNil(x.Unknown)}, asJSON{notNil(x.Lost)},
-		x.Evaluated, x.Failed, x.WithoutProbe, null(x.EvaluatedSet), asJSON{x.Counts}, ms(x.StartedAt), ms(x.FinishedAt)}
+	return []any{string(x.State), string(x.Mark()), x.Error, string(x.ErrorKind), string(x.Access), asJSON{notNil(x.Facts)}, x.UnknownFacts, asJSON{notNil(x.Unknown)}, asJSON{notNil(x.Lost)},
+		x.Evaluated, x.Failed, x.WithoutProbe, null(x.EvaluatedSet), asJSON{x.Counts}, x.ByVersion, asJSON{x.New}, string(x.Alert), ms(x.StartedAt), ms(x.FinishedAt)}
 }
 
 func (t *tx) UpdateScan(ctx context.Context, s core.Scan) error {
 	return t.change(ctx, "scan", `UPDATE scans SET state = ?, strict = ?, content_version = ?, content_key_id = ?, content_stale = ?, counts_json = ?,
-			machines_failed = ?, machines_skipped = ?, error = ?, started_at = ?, finished_at = ? WHERE id = ?`,
+			by_version = ?, new_exposed = ?, new_kev = ?, machines_failed = ?, machines_skipped = ?, error = ?, started_at = ?, finished_at = ?, ended_by = ? WHERE id = ?`,
 		string(s.State), s.Strict, s.ContentVersion, s.ContentKeyID, s.ContentStale, asJSON{s.Counts},
-		s.MachinesFailed, s.MachinesSkipped, s.Error, ms(s.StartedAt), ms(s.FinishedAt), s.ID)
+		s.ByVersion, s.NewExposed, s.NewKEV, s.MachinesFailed, s.MachinesSkipped, s.Error, ms(s.StartedAt), ms(s.FinishedAt), actor(s.EndedBy), s.ID)
 }
 
 func (t *tx) ClaimScanTarget(ctx context.Context, when time.Time) (core.ScanTarget, bool, error) {
@@ -159,7 +165,7 @@ func (t *tx) UpdateScanTarget(ctx context.Context, x core.ScanTarget) error {
 }
 
 func (t *tx) CancelQueuedTargets(ctx context.Context, scanID string, when time.Time) (int, error) {
-	return t.exec(ctx, "UPDATE scan_targets SET state = 'cancelled', phase = '', finished_at = ? WHERE scan_id = ? AND state = 'queued'", ms(when), scanID)
+	return t.exec(ctx, "UPDATE scan_targets SET state = 'cancelled', mark = 'n', finished_at = ? WHERE scan_id = ? AND state = 'queued'", ms(when), scanID)
 }
 
 func (t *tx) SkipLateTargets(ctx context.Context, now time.Time) (map[string]int, error) {
@@ -175,7 +181,7 @@ func (t *tx) SkipLateTargets(ctx context.Context, now time.Time) (map[string]int
 	out := map[string]int{}
 	for _, l := range rows {
 		out[l.scan] = l.n
-		if _, err := t.exec(ctx, "UPDATE scan_targets SET state = 'skipped', phase = '', error = 'The window of the schedule was over before this machine was started.', finished_at = ? WHERE scan_id = ? AND state = 'queued'",
+		if _, err := t.exec(ctx, "UPDATE scan_targets SET state = 'skipped', mark = 'n', error = 'The window of the schedule was over before this machine was started.', finished_at = ? WHERE scan_id = ? AND state = 'queued'",
 			ms(now), l.scan); err != nil {
 			return nil, err
 		}
@@ -244,20 +250,29 @@ func (t *tx) LastGoodScan(ctx context.Context, machineID string) (*core.GoodScan
 	return &g, nil
 }
 
+func (t *tx) ScanMarks(ctx context.Context, scanID string) (string, error) {
+	// One letter for each row, in the order of the primary key.
+	var marks string
+	err := t.db.QueryRowContext(ctx, "SELECT coalesce(group_concat(mark, ''), '') FROM (SELECT mark FROM scan_targets WHERE scan_id = ? ORDER BY position)", scanID).Scan(&marks)
+	return marks, err
+}
+
 func (t *tx) InterruptScans(ctx context.Context, when time.Time) (int, error) {
-	if _, err := t.exec(ctx, `UPDATE scan_targets SET state = 'interrupted', phase = '', finished_at = ?
+	// What still ran in a scan that somebody cancelled was cancelled too. Left
+	// alone, it would keep its machine out of every later scan.
+	if _, err := t.exec(ctx, `UPDATE scan_targets SET state = 'cancelled', mark = 'n', finished_at = ?
+		WHERE state IN ('queued', 'running') AND scan_id IN (SELECT id FROM scans WHERE state NOT IN ('queued', 'running'))`, ms(when)); err != nil {
+		return 0, err
+	}
+	if _, err := t.exec(ctx, `UPDATE scan_targets SET state = 'interrupted', mark = 'n', finished_at = ?
 		WHERE state IN ('queued', 'running') AND scan_id IN (SELECT id FROM scans WHERE state IN ('queued', 'running'))`, ms(when)); err != nil {
 		return 0, err
 	}
 	return t.exec(ctx, "UPDATE scans SET state = 'interrupted', finished_at = ? WHERE state IN ('queued', 'running')", ms(when))
 }
 
-func (t *tx) SaveScanReport(ctx context.Context, scanID string, report []byte) error {
-	packed, err := pack(report)
-	if err != nil {
-		return err
-	}
-	_, err = t.exec(ctx, "INSERT INTO scan_reports (scan_id, report) VALUES (?, ?) ON CONFLICT (scan_id) DO UPDATE SET report = excluded.report", scanID, packed)
+func (t *tx) SaveScanReport(ctx context.Context, scanID string, packed []byte) error {
+	_, err := t.exec(ctx, "INSERT INTO scan_reports (scan_id, report) VALUES (?, ?) ON CONFLICT (scan_id) DO UPDATE SET report = excluded.report", scanID, packed)
 	if foreign(err) {
 		return core.NotFoundf("This scan does not exist, or no longer.")
 	}
@@ -283,12 +298,12 @@ func (t *tx) DeleteScanReports(ctx context.Context, before time.Time) (int, erro
 const scheduleColumns = `s.id, s.name,
 	(SELECT json_group_array(json_object('id', id, 'name', name)) FROM (SELECT m.id, m.name FROM schedule_machines x JOIN machines m ON m.id = x.machine_id
 		WHERE x.schedule_id = s.id ORDER BY m.name, m.id)),
-	s.tags_json, s.cadence_json, s.latest_json, s.strict, s.enabled, s.next_run_at, s.last_run_at, s.last_scan_id, s.created_by, s.created_at`
+	s.all_machines, s.tags_json, s.cadence_json, s.latest_json, s.strict, s.enabled, s.next_run_at, s.last_run_at, s.last_scan_id, s.skipped_at, s.skip_reason, s.created_by, s.created_at`
 
 func scanSchedule(row scanner) (core.Schedule, error) {
 	var s core.Schedule
-	return s, row.Scan(&s.ID, &s.Name, fromJSON{&s.Machines}, fromJSON{&s.Tags}, fromJSON{&s.Cadence}, fromJSON{&s.LatestStart}, &s.Strict, &s.Enabled,
-		at{&s.NextRunAt}, at{&s.LastRunAt}, orEmpty{&s.LastScanID}, fromJSON{&s.CreatedBy}, at{&s.CreatedAt})
+	return s, row.Scan(&s.ID, &s.Name, fromJSON{&s.Machines}, &s.All, fromJSON{&s.Tags}, fromJSON{&s.Cadence}, fromJSON{&s.LatestStart}, &s.Strict, &s.Enabled,
+		at{&s.NextRunAt}, at{&s.LastRunAt}, orEmpty{&s.LastScanID}, at{&s.SkippedAt}, &s.SkipReason, fromJSON{&s.CreatedBy}, at{&s.CreatedAt})
 }
 
 func (t *tx) Schedule(ctx context.Context, id string) (core.Schedule, error) {
@@ -312,17 +327,17 @@ func (t *tx) ScheduleBusy(ctx context.Context, id string) (busy bool, err error)
 }
 
 func (t *tx) InsertSchedule(ctx context.Context, s core.Schedule) error {
-	if _, err := t.exec(ctx, `INSERT INTO schedules (id, name, tags_json, cadence_json, latest_json, strict, enabled, next_run_at, last_run_at, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.ID, s.Name, asJSON{notNil(s.Tags)}, asJSON{s.Cadence}, latest(s), s.Strict, s.Enabled, ms(s.NextRunAt), ms(s.LastRunAt), actor(s.CreatedBy), ms(s.CreatedAt)); err != nil {
+	if _, err := t.exec(ctx, `INSERT INTO schedules (id, name, all_machines, tags_json, cadence_json, latest_json, strict, enabled, next_run_at, last_run_at, created_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.ID, s.Name, s.All, asJSON{notNil(s.Tags)}, asJSON{s.Cadence}, latest(s), s.Strict, s.Enabled, ms(s.NextRunAt), ms(s.LastRunAt), actor(s.CreatedBy), ms(s.CreatedAt)); err != nil {
 		return taken(err, "name", "There is a schedule named %s already.", s.Name)
 	}
 	return t.setScheduleMachines(ctx, s)
 }
 
 func (t *tx) UpdateSchedule(ctx context.Context, s core.Schedule) error {
-	if err := t.change(ctx, "schedule", "UPDATE schedules SET name = ?, tags_json = ?, cadence_json = ?, latest_json = ?, strict = ?, enabled = ?, next_run_at = ? WHERE id = ?",
-		s.Name, asJSON{notNil(s.Tags)}, asJSON{s.Cadence}, latest(s), s.Strict, s.Enabled, ms(s.NextRunAt), s.ID); err != nil {
+	if err := t.change(ctx, "schedule", "UPDATE schedules SET name = ?, all_machines = ?, tags_json = ?, cadence_json = ?, latest_json = ?, strict = ?, enabled = ?, next_run_at = ? WHERE id = ?",
+		s.Name, s.All, asJSON{notNil(s.Tags)}, asJSON{s.Cadence}, latest(s), s.Strict, s.Enabled, ms(s.NextRunAt), s.ID); err != nil {
 		return taken(err, "name", "There is a schedule named %s already.", s.Name)
 	}
 	if _, err := t.exec(ctx, "DELETE FROM schedule_machines WHERE schedule_id = ?", s.ID); err != nil {
@@ -352,8 +367,12 @@ func (t *tx) setScheduleMachines(ctx context.Context, s core.Schedule) error {
 }
 
 func (t *tx) SetScheduleRun(ctx context.Context, id string, ranAt, next time.Time, scanID string) error {
-	return t.change(ctx, "schedule", "UPDATE schedules SET last_run_at = ?, next_run_at = ?, last_scan_id = coalesce(?, last_scan_id) WHERE id = ?",
+	return t.change(ctx, "schedule", "UPDATE schedules SET last_run_at = ?, next_run_at = ?, last_scan_id = coalesce(?, last_scan_id), skipped_at = 0, skip_reason = '' WHERE id = ?",
 		ms(ranAt), ms(next), null(scanID), id)
+}
+
+func (t *tx) SkipScheduleRun(ctx context.Context, id string, when, next time.Time, reason string) error {
+	return t.change(ctx, "schedule", "UPDATE schedules SET skipped_at = ?, next_run_at = ?, skip_reason = ? WHERE id = ?", ms(when), ms(next), reason, id)
 }
 
 func (t *tx) DeleteSchedule(ctx context.Context, id string) error {

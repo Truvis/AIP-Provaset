@@ -23,6 +23,11 @@ func (UnimplementedAudit) List(context.Context, Principal, AuditFilter, Page) (_
 	return
 }
 
+func (UnimplementedAudit) Count(context.Context, Principal, AuditFilter) (_ int, err error) {
+	err = NotImplemented("Audit.Count")
+	return
+}
+
 func (UnimplementedAudit) Export(context.Context, Principal, AuditFilter, io.Writer) (err error) {
 	err = NotImplemented("Audit.Export")
 	return
@@ -77,6 +82,16 @@ func (UnimplementedAuth) Logout(context.Context, Principal) (err error) {
 
 func (UnimplementedAuth) SignOutEverywhere(context.Context, Principal) (err error) {
 	err = NotImplemented("Auth.SignOutEverywhere")
+	return
+}
+
+func (UnimplementedAuth) Sessions(context.Context, Principal) (_ []SessionInfo, err error) {
+	err = NotImplemented("Auth.Sessions")
+	return
+}
+
+func (UnimplementedAuth) EndSession(context.Context, Principal, string) (err error) {
+	err = NotImplemented("Auth.EndSession")
 	return
 }
 
@@ -157,8 +172,18 @@ func (UnimplementedContent) Pull(context.Context, Principal) (_ ContentStatus, e
 	return
 }
 
+func (UnimplementedContent) Versions(context.Context, Principal, Page) (_ List[ContentVersion], err error) {
+	err = NotImplemented("Content.Versions")
+	return
+}
+
 func (UnimplementedContent) Detections(context.Context, Principal, DetectionFilter, Page) (_ List[DetectionRow], err error) {
 	err = NotImplemented("Content.Detections")
+	return
+}
+
+func (UnimplementedContent) Counts(context.Context, Principal, DetectionFilter) (_ DetectionCounts, err error) {
+	err = NotImplemented("Content.Counts")
 	return
 }
 
@@ -269,6 +294,11 @@ var _ Engine = UnimplementedEngine{}
 func (UnimplementedEngine) Wake() {}
 
 func (UnimplementedEngine) CancelScan(string) {}
+
+func (UnimplementedEngine) Phases(context.Context, string) (_ map[int]ScanPhase, err error) {
+	err = NotImplemented("Engine.Phases")
+	return
+}
 
 func (UnimplementedEngine) FetchHostKey(context.Context, Machine) (_ HostKey, err error) {
 	err = NotImplemented("Engine.FetchHostKey")
@@ -465,7 +495,7 @@ func (UnimplementedHostKeys) Fetch(context.Context, Principal, string) (_ HostKe
 	return
 }
 
-func (UnimplementedHostKeys) ApproveFirst(context.Context, Principal, string, string) (err error) {
+func (UnimplementedHostKeys) ApproveFirst(context.Context, Principal, FirstApproval) (_ int, err error) {
 	err = NotImplemented("HostKeys.ApproveFirst")
 	return
 }
@@ -521,7 +551,12 @@ func (UnimplementedMachines) Update(context.Context, Principal, string, MachineC
 	return
 }
 
-func (UnimplementedMachines) Delete(context.Context, Principal, string) (err error) {
+func (UnimplementedMachines) Mounts(context.Context, Principal) (_ []string, err error) {
+	err = NotImplemented("Machines.Mounts")
+	return
+}
+
+func (UnimplementedMachines) Delete(context.Context, Principal, MachineSelection, string) (_ int, err error) {
 	err = NotImplemented("Machines.Delete")
 	return
 }
@@ -531,12 +566,12 @@ func (UnimplementedMachines) ChangeMany(context.Context, Principal, MachineSelec
 	return
 }
 
-func (UnimplementedMachines) PreviewImport(context.Context, Principal, io.Reader) (_ ImportPreview, err error) {
+func (UnimplementedMachines) PreviewImport(context.Context, Principal, io.Reader, ImportOptions) (_ ImportPreview, err error) {
 	err = NotImplemented("Machines.PreviewImport")
 	return
 }
 
-func (UnimplementedMachines) Import(context.Context, Principal, io.Reader) (_ int, err error) {
+func (UnimplementedMachines) Import(context.Context, Principal, io.Reader, ImportOptions) (_ int, err error) {
 	err = NotImplemented("Machines.Import")
 	return
 }
@@ -594,6 +629,11 @@ func (UnimplementedDestinations) Delete(context.Context, Principal, string) (err
 
 func (UnimplementedDestinations) Test(context.Context, Principal, string) (_ Delivery, err error) {
 	err = NotImplemented("Destinations.Test")
+	return
+}
+
+func (UnimplementedDestinations) Resend(context.Context, Principal, string) (_ Delivery, err error) {
+	err = NotImplemented("Destinations.Resend")
 	return
 }
 
@@ -786,7 +826,12 @@ func (UnimplementedScans) Progress(context.Context, Principal, string) (_ ScanPr
 	return
 }
 
-func (UnimplementedScans) Report(context.Context, Principal, string) (_ []byte, err error) {
+func (UnimplementedScans) Changes(context.Context, Principal, string, []EventKind, Page) (_ ScanChanges, err error) {
+	err = NotImplemented("Scans.Changes")
+	return
+}
+
+func (UnimplementedScans) Report(context.Context, Principal, string, io.Writer) (err error) {
 	err = NotImplemented("Scans.Report")
 	return
 }
@@ -843,6 +888,11 @@ type UnimplementedTargets struct{}
 
 var _ Targets = UnimplementedTargets{}
 
+func (UnimplementedTargets) Preview(context.Context, Principal, []TargetRule, bool) (_ TargetPreview, err error) {
+	err = NotImplemented("Targets.Preview")
+	return
+}
+
 func (UnimplementedTargets) Current(context.Context, Principal) (_ TargetPolicy, err error) {
 	err = NotImplemented("Targets.Current")
 	return
@@ -896,6 +946,16 @@ func (UnimplementedUsers) ResetPassword(context.Context, Principal, string) (_ s
 
 func (UnimplementedUsers) ResetTOTP(context.Context, Principal, string) (err error) {
 	err = NotImplemented("Users.ResetTOTP")
+	return
+}
+
+func (UnimplementedUsers) Sessions(context.Context, Principal, string) (_ []SessionInfo, err error) {
+	err = NotImplemented("Users.Sessions")
+	return
+}
+
+func (UnimplementedUsers) EndSessions(context.Context, Principal, string, string) (err error) {
+	err = NotImplemented("Users.EndSessions")
 	return
 }
 

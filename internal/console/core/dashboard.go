@@ -19,6 +19,9 @@ type MachineIssue struct {
 type Overview struct {
 	// Counts are the open findings and those under an exception.
 	Counts []FindingCount `json:"counts"`
+	// ExposedMachines is on how many machines something is exposed, not
+	// counting what is exposed by version alone.
+	ExposedMachines int `json:"exposed_machines"`
 	// Fixes are the most urgent updates, Overdue the number of findings whose
 	// target date has passed.
 	Fixes    []FixGroup     `json:"fixes"`

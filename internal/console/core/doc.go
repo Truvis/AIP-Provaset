@@ -10,8 +10,9 @@
 //
 // Three rules keep the seams clean:
 //
-//   - This package imports internal/model and the standard library, nothing
-//     else. Everything may import it.
+//   - This package imports internal/model, the standard library and
+//     golang.org/x/crypto/ssh for the format of keys, nothing else. Everything
+//     may import it.
 //   - Every service method takes the acting principal and checks what it may
 //     do with Principal.Require and Principal.RequireProof, even when the
 //     router has checked already (CONSOLE.md C3).
