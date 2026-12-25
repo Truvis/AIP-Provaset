@@ -46,6 +46,11 @@ services:
     tmpfs:
       - /tmp
 
+    # An upper bound, not what a scan needs. The scanner keeps itself near 1 GB
+    # (GOMEMLIMIT in the image) and reads rpm databases in a second process of
+    # at most 1 GB. Without a limit a hostile target could starve the host.
+    mem_limit: 2560m
+
     # Opt-in, to read files that only root can read. uid 0 with every
     # capability dropped can still read root-owned files on the read-only
     # mount, and group 65532 keeps /data writable. Understand the trade

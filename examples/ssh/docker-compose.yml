@@ -16,6 +16,11 @@
 #
 #   docker compose -f examples/ssh/docker-compose.yml up -d
 #
+# Before the first release, try it with content signed for your own lab
+# ("make content-release-dev"): set content.source to /content in
+# examples/ssh/vscan.yaml and export
+#   VSCAN_CONTENT_DIR="$PWD/dist/content" VSCAN_TRUST_DIR="$PWD/dist/content/keys"
+#
 # The secrets directory holds a private key. Keep it out of version control
 # and out of any image.
 
@@ -35,6 +40,11 @@ services:
     tmpfs:
       - /tmp
 
+    # An upper bound, not what a scan needs. The scanner keeps itself near 1 GB
+    # (GOMEMLIMIT in the image) and reads rpm databases in a second process of
+    # at most 1 GB. Without a limit a hostile target could starve the host.
+    mem_limit: 2560m
+
     environment:
       # Names only. The values come from the caller's environment.
       - VSCAN_CONTENT_TOKEN
@@ -51,6 +61,14 @@ services:
       - type: bind
         source: ${VSCAN_TRUST_DIR:-../../content/keys}
         target: /trust
+        read_only: true
+        bind:
+          create_host_path: false
+      # A content directory for content.source: /content. With an https://
+      # source it is not read.
+      - type: bind
+        source: ${VSCAN_CONTENT_DIR:-../../content}
+        target: /content
         read_only: true
         bind:
           create_host_path: false

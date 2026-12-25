@@ -69,7 +69,7 @@ make content-release-dev  # copies the detections to dist/content and signs the 
 ### Run the lab
 
 ```sh
-make docker    # the scanner image, vscan:dev
+make docker    # the scanner image, vscan:dev (behind a proxy: see below)
 make e2e       # about 50 seconds when the fixture images are built
 make demo      # about 50 seconds
 ```
@@ -77,6 +77,14 @@ make demo      # about 50 seconds
 `make e2e` signs `dist/content`, builds the fixture containers and checks that each one is in the state it claims. It then scans each fixture up to four ways: live through a `docker:` target with the binary, as an exported root filesystem with the image, over SSH with the image where the fixture runs sshd, and over HTTP with the image where it runs nginx. It compares every verdict with `lab/expected.yaml`. `make e2e E2E_ARGS="--fixtures ssh-vuln --modes docker"` narrows a run. See `lab/README.md`.
 
 `make demo` runs the two loops of the project from start to end: signed content is pulled over HTTPS and used by the service in its container, tampered content is refused, and three pipeline drafts go through a proposal, the review gate, a release and a scan. `docs/DEMO.md` shows its commands and their output.
+
+Behind a proxy that inspects TLS, the image build needs the proxy and its CA certificate, because it downloads Go modules:
+
+```sh
+make docker DOCKER_BUILD_ARGS="--network host --build-arg HTTPS_PROXY=$HTTPS_PROXY --secret id=build_ca,src=/path/to/ca-bundle.crt"
+```
+
+The CA is mounted for the build only and is not part of the image. The harness passes the proxy of your environment to the fixture builds itself (`lab/README.md`).
 
 Both need Docker and the Python environment above, and scan nothing but containers and files they make themselves.
 
@@ -123,7 +131,8 @@ bin/vscan content pull \
   --trust /etc/vscan/trust --state /var/lib/vscan/state
 bin/vscan content status --state /var/lib/vscan/state
 
-bin/vscan scan --target local: --state /var/lib/vscan/state --format json --output report.json
+mkdir -p reports          # git-ignored: a report describes a real host
+bin/vscan scan --target local: --state /var/lib/vscan/state --format json --output reports/report.json
 ```
 
 Trust the release key only. A development key (`dev-1.json`) signs lab content and must not be installed on a scanner that pulls from anywhere else. `docs/RUNBOOK.md` section 2 covers key handling. For a private repository, put a token in the `VSCAN_CONTENT_TOKEN` environment variable. It is sent to the source host only.
@@ -138,6 +147,15 @@ cp examples/vscan.yaml /etc/vscan/vscan.yaml      # edit content.source and targ
 VSCAN_CONFIG=/etc/vscan/vscan.yaml VSCAN_TRUST_DIR=/etc/vscan/trust docker compose up -d
 docker compose logs -f scanner
 docker compose cp scanner:/data/reports ./reports
+```
+
+Before the first release, try the service with the content you signed above. The compose file mounts it at `/content`:
+
+```sh
+sed 's#^  source: .*#  source: /content#' examples/vscan.yaml > dist/vscan.yaml   # then edit targets
+export VSCAN_CONFIG="$PWD/dist/vscan.yaml"
+export VSCAN_CONTENT_DIR="$PWD/dist/content" VSCAN_TRUST_DIR="$PWD/dist/content/keys"
+docker compose up -d
 ```
 
 `vscan run` pulls content on an interval with jitter, scans the configured targets on a schedule and writes one report per round. The configuration keys are listed in `examples/README.md`.
@@ -177,7 +195,7 @@ A scan whose only findings are `affected_exposure_unknown` or `version_unknown` 
 
 1. **Propose.** The pipeline writes `content/detections/<id>.json` on a new branch and opens a pull request. Version rows come from distribution and vendor feeds. Only the exposure condition, the mitigations and the test scenarios are drafted by a model, and every one of them carries a verbatim quote from the source.
 2. **Review.** A person checks the proposal against `docs/AUTHORING.md` section 8, adds their name to `provenance.reviewed_by` and merges it.
-3. **Release.** `.github/workflows/content-release.yml` lints the content, rebuilds `content/index.json`, signs it and opens a second pull request with the index and its signature. A person merges it.
+3. **Release.** `.github/workflows/content-release.yml` lints the content and rebuilds `content/index.json` in a job without secrets, signs it in a job that holds the key and little else, and opens a second pull request with the index and its signature. A person merges it.
 4. **Pull.** Each scanner fetches the index and the signature from the raw URL, verifies them against its own copy of the public key and activates the new set.
 5. **Scan.** The scanner collects facts, evaluates every loaded detection and writes the report. Nothing about a target is sent anywhere.
 

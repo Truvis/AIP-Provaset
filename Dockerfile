@@ -82,6 +82,10 @@ WORKDIR /data
 
 USER 65532:65532
 
+# A soft limit for the Go heap: the scanner collects garbage harder near it
+# instead of growing. The compose files set the hard limit for the container.
+ENV GOMEMLIMIT=1GiB
+
 # Healthy means: the state directory is readable and holds an active,
 # verified content set. A one-shot command such as "scan" exits before the
 # first check. If the configuration uses another state directory, override

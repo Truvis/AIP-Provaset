@@ -59,6 +59,8 @@ For each scan the harness checks:
 
 ## Run it
 
+Behind a proxy that inspects TLS, `make docker` needs `DOCKER_BUILD_ARGS`: the root `README.md` has the command under "Run the lab".
+
 Needs Docker with BuildKit and a Python 3.11 or later with the pipeline installed (`pip install -e "./pipeline[dev]"`). `e2e.py` alone needs PyYAML only.
 
 ```
@@ -79,7 +81,7 @@ Exit code 0 means every check passed, 1 that at least one did not, 2 that the ha
 Useful options:
 
 - `--jobs N`: fixtures handled at the same time. The default is the number of CPUs, at most 4. Each phase (build, start, export, scan and so on) runs over the fixtures in parallel. The checks of one fixture run one after the other. The table, `results.json` and the log are always in the order of `fixtures.yaml`; only the measured times differ between runs.
-- `--keep`: leave containers, network and exports in place for a look around. `--purge` removes the containers and networks later, also those of a run that was killed.
+- `--keep`: leave containers, network and exports in place for a look around. `--purge` removes the containers and networks of every lab run on the machine later, also those of a run that was killed or of somebody else.
 - `--scan-arg ARG`: an extra argument for `vscan scan`.
 - `--observe`: record `observations/` again after a fixture changed. Process ids and the ports of Docker's DNS change every time.
 

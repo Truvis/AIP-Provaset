@@ -9,6 +9,8 @@ lab/.out/
 
 # Reports copied out of a container. They describe real hosts.
 /reports/
+/report*.json
+/report*.txt
 
 # Python
 __pycache__/

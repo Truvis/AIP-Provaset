@@ -4,8 +4,10 @@
 
 ```sh
 make docker
-make demo                      # DEMO_ARGS=--keep leaves everything in place for a look around
+make demo
 ```
+
+`make demo DEMO_ARGS=--keep` leaves the containers, the network, the volume and the work directory in place for a look around, and ends with the exact commands that remove them. Use those. `lab/e2e.py --purge` removes the containers of every lab run on the machine, also those of somebody else, and leaves the volume and the work directory.
 
 The text blocks below are the real output of a run on 25 December 2026, in order. They were shortened where a line says `...`. The script itself shortens long output and says how many lines it left out. In the output, `vscan` is `bin/vscan`, `vforge` is the command line of `pipeline/`, `$WORK` is a temporary directory and `<lab>` is the prefix of the containers that belong to the run. A line that starts with `#` explains the next command, and `[ok]` marks a check that passed. The script stops with exit code 1 at the first result that is not the expected one.
 
@@ -40,7 +42,7 @@ vforge: WARNING: release: --allow-unreviewed is set, the review gate is OFF. Thi
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 {
   "content_version": 1,
-... (16 more lines)
+... (17 more lines)
   [ok] two releases, content versions: 1 2
 ```
 
@@ -326,9 +328,9 @@ $ vforge release --content $WORK/reviewer/content --key-file $WORK/keys/dev-demo
   "expires_at": "2027-01-08T01:38:33Z",
   "entries": 3,
   "revoked": [],
+  "unrevoked": [],
   "unreviewed": [],
-  "key_id": "dev-demo",
-... (2 more lines)
+... (3 more lines)
 
 $ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/pipeline/content --trust $WORK/trust --state $WORK/state-pipeline
 content version 1 is active
@@ -364,9 +366,9 @@ CVE-2024-6387   ssh-vuln-lgt0     affected_not_exposed        affected_not_expos
 CVE-2024-6387   ssh-vuln-off      affected_not_exposed        affected_not_exposed
 CVE-2024-6387   rpm               version_unknown             version_unknown
 8 the same, 5 different, 26 pairs not shown because neither applies
-  CVE-2021-23017 on nginx-vuln-on: The Debian feed was captured after Debian 10 and 11 left it, so the pipeline has no row for them. The pipeline writes no product rows, so nothing else can decide a build from nginx.org.
-  CVE-2021-23017 on nginx-vuln-off: The Debian feed was captured after Debian 10 and 11 left it, so the pipeline has no row for them. The pipeline writes no product rows, so nothing else can decide a build from nginx.org.
-  CVE-2021-23017 on nginx-fixed-on: The Debian feed was captured after Debian 10 and 11 left it, so the pipeline has no row for them. The pipeline writes no product rows, so nothing else can decide a build from nginx.org.
+  CVE-2021-23017 on nginx-vuln-on: The Debian feed was captured after Debian 10 and 11 left it, so the pipeline has no row for them. The CVE record names the product in free text, so the pipeline has no product row and nothing else can decide a build from nginx.org.
+  CVE-2021-23017 on nginx-vuln-off: The Debian feed was captured after Debian 10 and 11 left it, so the pipeline has no row for them. The CVE record names the product in free text, so the pipeline has no product row and nothing else can decide a build from nginx.org.
+  CVE-2021-23017 on nginx-fixed-on: The Debian feed was captured after Debian 10 and 11 left it, so the pipeline has no row for them. The CVE record names the product in free text, so the pipeline has no product row and nothing else can decide a build from nginx.org.
   CVE-2021-23017 on nginx-backport: The Debian feed was captured after Debian 10 and 11 left it, so the pipeline has no row for them.
   CVE-2021-23017 on alpine: The scope of the recorded run asks for Alpine 3.20 to 3.22 and the fixture is 3.19.
 
@@ -442,7 +444,7 @@ $ vscan eval --detection $WORK/www/pipeline/content/detections/CVE-2021-23017.js
 
 What the differences mean:
 
-- **CVE-2021-23017: no firm verdict on any of the five fixtures.** The pipeline had no row for Debian 10, Debian 11 or Alpine 3.19 and writes no product rows. It says `version_unknown`, which is honest and not useful.
+- **CVE-2021-23017: no firm verdict on any of the five fixtures.** The pipeline had no row for Debian 10, Debian 11 or Alpine 3.19, and no product row, because the CVE record names the product in free text ("nginx web server, nginx plus"). It says `version_unknown`, which is honest and not useful.
 - **CVE-2021-23017 on a package from nginx.org: a wrong verdict.** The drafted row on the source package `nginx` takes nginx.org's build for Debian's and calls it fixed. This is the known limit in `docs/LIMITS.md` section 7.1.
 - **CVE-2024-6387 and CVE-2024-47176: the same verdict on every fixture, with conditions that are not the same.** The fixtures do not cover what separates them. These cases were checked by hand with `vscan eval`, on Debian 12 with the affected package:
 
@@ -456,4 +458,4 @@ What the differences mean:
 
 The first, second, third and fifth hide an exposed host. They pass lint, their embedded tests and every lab fixture. Finding such mistakes is what the review is for, and why the release step wants a person's name.
 
-The run ended with `demo: passed, 29 checks in 49 s`.
+The run ended with `demo: passed, 29 checks in 44 s`.

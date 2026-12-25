@@ -17,6 +17,8 @@ bin/vscan content pull --source dist/content --trust dist/content/keys --state "
 
 The commands below use that copy. After a release, leave the two `VSCAN_*_DIR` variables out and mount `content` in place of `dist/content`.
 
+Every compose file mounts a content directory at `/content` (`VSCAN_CONTENT_DIR`, default `content/`) and the trusted keys at `/trust` (`VSCAN_TRUST_DIR`, default `content/keys/`). The directory is read only when `content.source` is `/content`. Every compose file also sets a memory limit of 2560 MB. A scan needs far less: it is there for a target that sends hostile data.
+
 ## Configuration reference
 
 `vscan run --config <file>` reads one YAML file. `vscan.yaml` in this directory is the commented reference. In short:
@@ -94,11 +96,14 @@ sudo chown -R 65532:65532 examples/ssh/secrets
 sudo chmod 0400 examples/ssh/secrets/id_ed25519
 ```
 
-Edit `examples/ssh/vscan.yaml` (content source and targets), then:
+Edit `examples/ssh/vscan.yaml` (content source and targets). For content that you signed yourself, set `source: /content` and name the directories:
 
 ```sh
+export VSCAN_CONTENT_DIR="$PWD/dist/content" VSCAN_TRUST_DIR="$PWD/dist/content/keys"
 docker compose -f examples/ssh/docker-compose.yml up -d
 ```
+
+After the first release, use the raw URL of your repository as the source and leave the variables out.
 
 Things to know:
 
@@ -123,6 +128,8 @@ The compose file in the repository root is the same service without target-speci
 ```sh
 VSCAN_CONFIG=/etc/vscan/vscan.yaml VSCAN_TRUST_DIR=/etc/vscan/trust docker compose up -d
 ```
+
+To use content that you signed yourself, set `content.source: /content` in your configuration and export `VSCAN_CONTENT_DIR` and `VSCAN_TRUST_DIR` as above.
 
 For a private content repository, export `VSCAN_CONTENT_TOKEN` in the shell that runs `docker compose`. The compose file passes the variable by name and never stores its value.
 

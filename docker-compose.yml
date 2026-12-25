@@ -11,8 +11,15 @@
 #   VSCAN_IMAGE          image to run, default vscan:dev
 #   VSCAN_CONFIG         configuration file, default ./examples/vscan.yaml
 #   VSCAN_TRUST_DIR      directory of trusted public keys, default ./content/keys
+#   VSCAN_CONTENT_DIR    content directory, mounted at /content, default ./content.
+#                        Used only when content.source is /content
 #   VSCAN_CONTENT_TOKEN  bearer token for a private content source. Passed
 #                        through from the environment, never written here.
+#
+# Before the first release, try it with content signed for your own lab
+# ("make content-release-dev"): set content.source to /content in the
+# configuration file and export
+#   VSCAN_CONTENT_DIR="$PWD/dist/content" VSCAN_TRUST_DIR="$PWD/dist/content/keys"
 #
 # The examples in examples/host-rootfs and examples/ssh show the extra mounts
 # a rootfs: target and an ssh:// target need.
@@ -36,6 +43,11 @@ services:
     tmpfs:
       - /tmp
 
+    # An upper bound, not what a scan needs. The scanner keeps itself near 1 GB
+    # (GOMEMLIMIT in the image) and reads rpm databases in a second process of
+    # at most 1 GB. Without a limit a hostile target could starve the host.
+    mem_limit: 2560m
+
     environment:
       # Listed by name only: the value comes from the caller's environment
       # and stays unset in the container when it is unset there.
@@ -54,6 +66,14 @@ services:
       - type: bind
         source: ${VSCAN_TRUST_DIR:-./content/keys}
         target: /trust
+        read_only: true
+        bind:
+          create_host_path: false
+      # A content directory, read-only, for content.source: /content. With an
+      # https:// source it is not read.
+      - type: bind
+        source: ${VSCAN_CONTENT_DIR:-./content}
+        target: /content
         read_only: true
         bind:
           create_host_path: false

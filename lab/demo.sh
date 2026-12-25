@@ -19,7 +19,8 @@
 # script stops at the first result that is not the expected one. It works in a
 # temporary directory with keys made for the run, scans only containers and
 # files it makes itself, and removes all of it at the end. --keep leaves the
-# work directory, the containers and the volume in place.
+# work directory, the containers and the volume in place and prints the
+# commands that remove them.
 set -euo pipefail
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -68,7 +69,14 @@ cleanup() {
   trap - EXIT INT TERM
   [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true
   if [ "$KEEP" = 1 ]; then
-    echo "demo: --keep: work directory $WORK, volume $VOLUME, containers of lab run ${RUN_ID:-none}"
+    echo "demo: --keep: nothing was removed. When you are done with it, remove what this run left:"
+    echo "  docker rm -f $SERVICE"
+    if [ -n "$RUN_ID" ]; then
+      echo "  docker ps -aq --filter label=vscan.lab.run=$RUN_ID | xargs -r docker rm -f -v"
+      echo "  docker network rm vscan-lab-$RUN_ID"
+    fi
+    echo "  docker volume rm $VOLUME"
+    echo "  $PYTHON lab/demo_tools.py remove $WORK"
     exit "$code"
   fi
   if [ -n "${LAB_JOB:-}" ]; then

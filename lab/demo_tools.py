@@ -29,7 +29,6 @@ Nothing here opens a connection to anything but this machine.
 from __future__ import annotations
 
 import argparse
-import base64
 import functools
 import http.server
 import json
@@ -105,7 +104,7 @@ def resign(args) -> int:
     index["expires_at"] = rfc3339(now - timedelta(days=args.expired_days))
     data = pretty_json(index)
     key = release.load_signing_key(Path(args.key_file))
-    signature = {"key_id": key.key_id, "algorithm": release.ALGORITHM, "signature": base64.b64encode(key.sign(data)).decode("ascii")}
+    signature = release.signature_document(key, data)
     (content / release.INDEX_FILE).write_bytes(data)
     (content / release.SIGNATURE_FILE).write_bytes(pretty_json(signature))
     print(f"content version {index['content_version']}, generated {index['generated_at']}, expired {index['expires_at']}, signed by {key.key_id}")
@@ -152,7 +151,7 @@ def review(args) -> int:
 # difference that is not here, or one that went away, fails the demo: the
 # reason has to be understood and written down before this list changes.
 NO_ROW = "The Debian feed was captured after Debian 10 and 11 left it, so the pipeline has no row for them. "
-NO_PRODUCT = "The pipeline writes no product rows, so nothing else can decide a build from nginx.org."
+NO_PRODUCT = "The CVE record names the product in free text, so the pipeline has no product row and nothing else can decide a build from nginx.org."
 KNOWN_DIFFERENCES = {
     ("CVE-2021-23017", "nginx-vuln-on"): ("exposed", "version_unknown", NO_ROW + NO_PRODUCT),
     ("CVE-2021-23017", "nginx-vuln-off"): ("affected_not_exposed", "version_unknown", NO_ROW + NO_PRODUCT),
