@@ -10,6 +10,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -31,6 +32,18 @@ const (
 	maxURLBytes   = 2048
 	maxLicence    = 200
 	formatVersion = "1.0"
+	// rowsVersion is the format of a rows file that tells which versions a
+	// release has published. Files of formatVersion stay valid.
+	rowsVersion = "1.1"
+	// maxPublished is the most versions of one package. A kernel of Ubuntu has
+	// some 200 after four years.
+	maxPublished = 5000
+)
+
+// What the member published of a rows file says about the lists of its lines.
+const (
+	publishedAll    = "all"    // every version from the first in the list on
+	publishedLatest = "latest" // those that are in the archive now
 )
 
 // SkippedLine is one line of a bundle that is not used.
@@ -55,6 +68,7 @@ type File struct {
 	ecosystem    model.Ecosystem
 	packageKind  model.PackageKind
 	subscription string
+	published    string                    // publishedAll, publishedLatest or ""
 	packages     map[string][]*packageLine // by lineKey, the line without a module first
 	meta         map[ID]Meta
 	kev          map[ID]KEV
@@ -69,8 +83,15 @@ type packageLine struct {
 	// lines are about source packages. A feed may name only the binary
 	// packages that have a flaw and never say what they were built from.
 	binary bool
-	groups []group
-	all    []ID // every id of the line, sorted and without duplicates
+	// published are the versions that the release has published, as far as the
+	// feed names them. See package origin.
+	published []string
+	groups    []group
+	all       []ID // every id of the line, sorted and without duplicates
+
+	// byID is made when somebody asks for a single CVE (groupsOf).
+	once sync.Once
+	byID map[ID][]*group
 }
 
 type groupKind uint8
@@ -187,6 +208,7 @@ type header struct {
 	URL           string            `json:"url"`
 	Licence       string            `json:"licence"`
 	Subscription  *string           `json:"subscription"`
+	Published     *string           `json:"published"`
 }
 
 var strict = json.JoinOptions(json.RejectUnknownMembers(true), jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false))
@@ -200,8 +222,8 @@ func (f *File) parseHeader(line []byte) error {
 		return err
 	}
 	if f.Entry.Kind == model.BundleMeta {
-		if h.Distro+h.Release+string(h.Ecosystem)+string(h.PackageKind) != "" || h.Subscription != nil {
-			return errors.New("a meta file has no distro, release, ecosystem, package_kind or subscription")
+		if h.Distro+h.Release+string(h.Ecosystem)+string(h.PackageKind) != "" || h.Subscription != nil || h.Published != nil {
+			return errors.New("a meta file has no distro, release, ecosystem, package_kind, subscription or published")
 		}
 		return nil
 	}
@@ -217,6 +239,12 @@ func (f *File) parseHeader(line []byte) error {
 		}
 		f.subscription = *h.Subscription
 	}
+	if h.Published != nil {
+		if h.SchemaVersion != rowsVersion || *h.Published != publishedAll && *h.Published != publishedLatest {
+			return fmt.Errorf("published is all or latest, in a file of version %s", rowsVersion)
+		}
+		f.published = *h.Published
+	}
 	f.ecosystem, f.packageKind = h.Ecosystem, h.PackageKind
 	return nil
 }
@@ -226,9 +254,13 @@ func (f *File) parseHeader(line []byte) error {
 // here.
 func (f *File) checkHeader(h header) error {
 	e := f.Entry
+	version := formatVersion
+	if e.Kind == model.BundleRows && h.SchemaVersion == rowsVersion {
+		version = rowsVersion
+	}
 	for _, c := range []struct{ name, got, want string }{
 		{"kind", string(h.Kind), string(e.Kind)},
-		{"schema_version", h.SchemaVersion, formatVersion},
+		{"schema_version", h.SchemaVersion, version},
 		{"distro", h.Distro, e.Distro},
 		{"release", h.Release, e.Release},
 		{"year", h.Year, e.Year},
@@ -275,6 +307,9 @@ func (f *File) parseRows(data []byte) error {
 			pl, err = p.parse(line)
 			if err == nil && pl.binary && f.packageKind != model.PackageSource {
 				err = errors.New("package_kind stands in the header, and the line repeats it")
+			}
+			if err == nil && f.published == "" && pl.published != nil {
+				err = errors.New("published needs published in the header")
 			}
 			if err == nil && f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }) {
 				err = errors.New("fixed_subscription needs a subscription in the header")
@@ -425,6 +460,8 @@ func (p *lineParser) object(out *packageLine) error {
 			return p.list(out, group{kind: groupUndetermined})
 		case "ranges":
 			return p.ranges(out)
+		case "published":
+			return p.versions(&out.published)
 		default:
 			return fmt.Errorf("unknown key %q", clip(key, 60))
 		}
@@ -509,6 +546,31 @@ func (p *lineParser) byVersion(out *packageLine, kind groupKind) error {
 	})
 	if err == nil && len(out.groups) == n {
 		err = errors.New("an empty object where fixed versions are expected")
+	}
+	return err
+}
+
+// versions reads a list of versions in ascending byte order. It must not be
+// empty.
+func (p *lineParser) versions(out *[]string) error {
+	err := p.items(func() error {
+		v, err := p.str()
+		if err != nil {
+			return err
+		}
+		if err := p.version(v); err != nil {
+			return err
+		}
+		if n := len(*out); n > 0 && (*out)[n-1] >= v {
+			return fmt.Errorf("%s stands after %s: versions are in ascending order and are not repeated", clip(v, 60), clip((*out)[n-1], 60))
+		} else if n >= maxPublished {
+			return fmt.Errorf("more than %d versions", maxPublished)
+		}
+		*out = append(*out, v)
+		return nil
+	})
+	if err == nil && len(*out) == 0 {
+		err = errors.New("an empty list of versions")
 	}
 	return err
 }
@@ -765,8 +827,8 @@ func (f *File) parseSignals(raw []byte) error {
 	if err := f.checkHeader(doc.header); err != nil {
 		return err
 	}
-	if string(doc.Ecosystem)+string(doc.PackageKind) != "" || doc.Subscription != nil {
-		return errors.New("signals have no ecosystem, package_kind or subscription")
+	if string(doc.Ecosystem)+string(doc.PackageKind) != "" || doc.Subscription != nil || doc.Published != nil {
+		return errors.New("signals have no ecosystem, package_kind, subscription or published")
 	}
 	if len(doc.KEV) != f.Entry.Records {
 		return fmt.Errorf("the file has %d kev entries, the index says %d", len(doc.KEV), f.Entry.Records)
