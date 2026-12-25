@@ -7,6 +7,12 @@ const { DROPPED, sleep } = require("./lab.js");
 
 const SIZES = { wide: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 
+/* The pictures that --shots keeps, in the order of the work. Every other one
+   stays in views/ of the lab. */
+const PICTURES = ["one-time-code", "add-a-machine-commands", "host-key-compared", "access-check", "scan-running", "overview", "finding-exposed", "fix", "finding-resolved", "findings", "findings-panel", "fixes",
+  "machines", "finding-machine-off", "access-machine-off", "host-key-changed", "import-preview", "host-keys-compared", "scan-result", "search-cve", "report-form", "report-html", "overview-dark", "phone-overview"];
+const kept = (dir, name) => path.join(dir, `${String(PICTURES.indexOf(name) + 1).padStart(2, "0")}-${name}.png`);
+
 /* What a page must never have, beside the rules of lab/console_ui/checks.js:
    a place where a value is missing, and words that come from an empty value. */
 function holes() {
@@ -118,9 +124,10 @@ class Person {
   /* A picture to keep, with two pixels for one. */
   async shot(name, options = {}) {
     await this.view(name);
-    if (!this.web.lab.options.shots) return;
-    fs.mkdirSync(this.web.lab.options.shots, { recursive: true });
-    await this.tab.screenshot({ path: path.join(this.web.lab.options.shots, name + ".png"), fullPage: !!options.full, scale: "device" });
+    const dir = this.web.lab.options.shots;
+    if (!dir || !PICTURES.includes(name)) return;
+    fs.mkdirSync(dir, { recursive: true });
+    await this.tab.screenshot({ path: kept(dir, name), fullPage: !!options.full, scale: "device" });
   }
 
   /* The text of a block with a Copy button, by way of the clipboard. */
@@ -167,4 +174,4 @@ function totp(uri, at = Date.now()) {
   return String((h.readUInt32BE(o) & 0x7fffffff) % 10 ** Number(q.get("digits") || 6)).padStart(Number(q.get("digits") || 6), "0");
 }
 
-module.exports = { Web, SIZES, readCode, totp };
+module.exports = { Web, SIZES, readCode, totp, kept };
