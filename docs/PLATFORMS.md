@@ -510,7 +510,28 @@ What stages 7 to 13 open up: 7,608 CVEs of Windows (W 1.1), 2,120 of the first n
 - No page of Microsoft was found that names the last day of Azure Linux 3. The table of releases has no entry for it.
 - The greeting: a server that calls itself a Cisco device, a Windows machine or one of some twenty others ends the scan before the login (`internal/collect/greeting.go`). FortiOS says random letters and is not recognised by them.
 
-The comparison with the package managers is `lab/families/compare.py`, its result `docs/research/platforms/linux-compare.md`.
+- The rows of 29 releases take 104 MB unpacked. Loading them needs about 440 MB of memory, on top of the 190 MB for the 12 releases before (LIMITS 7.5). The console should load only the platforms that it has met before these rows go to customers.
+
+**Our list against the package manager of the machine, 2026-12-25** (`lab/families/compare.py`, official images, each before and after all updates). After the updates the package manager offered nothing, and the scanner had no flaw left that an update repairs, except for old kernels that stay on the disk.
+
+| Image | Offered | Also ours | Not ours | Why not |
+| --- | --- | --- | --- | --- |
+| AlmaLinux 8.6, 9.2, 9 of November, 10.0 | 363, 455, 89, 335 | all | 0 | |
+| AlmaLinux 9.2 with old modules, servers and a kernel, scanned as a disk | 800 | all | 0 | |
+| Rocky Linux 8.6, 9.2, 10 | 445, 439, 76 | all | 0 | |
+| openSUSE Leap 15.6, 16.0 | 131, 281 | all | 0 | |
+| openSUSE Leap 16.0 with old servers and a kernel, scanned as a disk | 6,389 | 6,386 | 3 | Writing mistakes of SUSE: two of the numbers belong to other programs and one does not exist |
+| Tumbleweed of 1 December (change logs) | 32 | all | 0 | |
+| SLES 12 SP5, 16.0, 16.1 (change logs) | 13, 265, 222 | all | 0 | |
+| SLES 15 SP6 (change logs) | 77 | all | 0 | |
+| SLES 15 SP7 (change logs) | 325 | 318 | 7 | The update goes from OpenSSL 3.2.3 to 3.5.0 and repairs what only later versions than 3.2.3 had, by the CVE records of OpenSSL. SUSE says "not affected", and so do we |
+| Azure Linux 3 of July 2024 (change logs) | 257 | 253 | 4 | One is "version unknown". CVE-2024-20696 in libarchive is missing in Microsoft's data. One is about later versions, one has no CVE record |
+| Azure Linux 2 of March 2024 (change logs) | 61 | 55 | 6 | Five are missing in Microsoft's data, one is a writing mistake |
+| Amazon Linux 2023 of August 2024, 2 | 366, 1 | all | 0 | |
+| Oracle Linux 8.6, 9, 10 | 450, 7, 4 | all | 0 | |
+| Fedora 44, 45 | 57, 53 | all | 0 | |
+
+"Change logs": the images of SLES, Tumbleweed and Azure Linux have no advisories in their repositories. There a CVE counts that the change log of a package names after the update and did not name before. **What is missing in Microsoft's data gives no answer at all here, and no "not affected".** Not compared: SL Micro, SLE Micro, SLED, SLES for SAP and Leap 16.1, whose data is in the same form, and any running kernel, which needs a machine.
 
 ### 5.2 Second block
 

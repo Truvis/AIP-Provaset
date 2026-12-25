@@ -197,6 +197,10 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 | Ubuntu | `osv/osv-all.tar.xz`, 76 MB, 16 GB unpacked | stream, one record at a time |
 | Red Hat | `csaf_vex_<day>.tar.zst`, 493 MB, 28 GB unpacked, named by `archive_latest.txt` and checked against its `.sha256` | stream, one document at a time |
 | Alpine secdb | `main.json` and `community.json` per release | JSON, whole |
+| AlmaLinux | `errata.full.json` per release, 24 to 50 MB | JSON, whole |
+| Rocky Linux | `updateinfo.xml.gz` of 8 to 12 repositories per release, named by `repomd.xml` and checked against its sha256 | stream |
+| Azure Linux | `Azure Linux/all.zip` of OSV, 22 MB | one record at a time |
+| SUSE and openSUSE | nine OVAL files that end with `-affected`, 6 to 30 MB, up to 1.2 GB unpacked | stream. The file of SLES 15 takes about two minutes and 800 MB of memory |
 | CISA KEV | `known_exploited_vulnerabilities.json` | JSON, whole |
 
 Sizes are of December 2026. What the readers decide, and where that needed care:
@@ -205,6 +209,10 @@ Sizes are of December 2026. What the readers decide, and where that needed care:
 - **Ubuntu.** The standard archive decides. A fix that only Ubuntu Pro has is `fixed_subscription`. FIPS, Realtime and other special streams are not read.
 - **Red Hat.** The major release has the highest fixed build of the main line. A minor release gets a file of its own with the rows that differ. Module streams have their own lines. An advisory for a module lists all its packages, and those that were built long before the fix and that the title does not name are left out. A package that is called fixed and affected at once stays affected in the major release. `under_investigation` is written as undetermined unless the package is called affected or fixed as well.
 - **Alpine.** A CVE under two versions takes the higher one. A CVE under a version that is none, such as `1.2.31-0`, is written as undetermined.
+
+- **AlmaLinux and Rocky Linux.** Every package of an advisory gets every CVE of it, and the highest version stands, as in `dnf`. The epoch of a source is that of its packages when they agree. `mod_ssl` and `httpd` do not, and then the rows are about the packages. A module build whose stream nobody names is left out and counted.
+- **Azure Linux.** A flaw is open when its last affected version is the newest one that any record names for the package. Otherwise it is undetermined.
+- **SUSE.** Products, modules, updates for subscribers, contradictions and kernels: see the text at the top of `provaforge/bundles/suse.py`.
 
 So is an entry of any other feed that cannot be read: a host must not look clean because a publisher mistyped a version. Everything of this kind, and all that was left out, is counted in `report.md`, with examples.
 

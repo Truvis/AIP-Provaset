@@ -494,6 +494,20 @@ class ShowBatch(unittest.TestCase):
         self.assertNotIn("NOT READ", text)
         self.assertNotIn("NOT-READ", text)
 
+    def test_every_system_of_the_pipeline_has_a_line(self) -> None:
+        """A system that the pattern does not match would be missing in what a person reads before saying yes."""
+        sys.path.insert(0, str(REPO / "pipeline"))
+        from provaforge import config
+        names = {"redhat": "rhel"}
+        files = [f"{names.get(d, d)}-{r}" for d, releases in config.BUNDLE_RELEASES.items() for r in releases] + ["debian-sid", "alpine-edge"]
+        text = " ".join(show_batch.render({}, self.report(*(f"| `rows/{f}.jsonl.gz` | 0 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |" for f in files))).split())
+        self.assertEqual(text.count("7 statements about a flaw"), len(files))
+        for want in ("openSUSE Leap 16.0:", "openSUSE Tumbleweed:", "SUSE Linux Enterprise Server for SAP 15.7:", "Rocky Linux 9:", "Azure Linux 2:"):
+            self.assertIn(want, text)
+        self.assertLessEqual({names.get(d, d) for d in config.BUNDLE_RELEASES}, set(show_batch.NAMES))
+        held = show_batch.render({"stops": ["rows/sles_sap-15.7.jsonl.gz: is new"]}, self.report("| `rows/debian-12.jsonl.gz` | 1 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |"))
+        self.assertIn("HELD-BACK rows/sles_sap-15.7.jsonl.gz", held.splitlines())
+
     def test_a_list_that_failed_and_a_closed_gate(self) -> None:
         summary = {"feeds": {"alpine 3.25": "kept: alpine: the server answered 503\x1b[2J"}, "stops": ["rows/debian-12.jsonl.gz: 30% of the rows went away", "x;rm -rf /: bad"]}
         lines = show_batch.render(summary, self.report("| `rows/debian-12.jsonl.gz` | 100 | 70 | 0 | 30 | 0 | 0 | 0 | 0 | 0 |")).splitlines()

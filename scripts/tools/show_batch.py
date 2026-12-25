@@ -20,10 +20,19 @@ import sys
 import textwrap
 
 WIDTH = 96
-NAMES = {"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "Red Hat Enterprise Linux", "alpine": "Alpine Linux"}
-FEEDS = {"debian": "Debian", "ubuntu": "Ubuntu", "redhat": "Red Hat", "alpine": "Alpine", "kev": "CISA, flaws that are known to be exploited", "titles": "titles of the flaws"}
+NAMES = {
+    "debian": "Debian", "ubuntu": "Ubuntu", "rhel": "Red Hat Enterprise Linux", "alpine": "Alpine Linux", "almalinux": "AlmaLinux", "rocky": "Rocky Linux",
+    "azurelinux": "Azure Linux", "mariner": "Azure Linux", "sles": "SUSE Linux Enterprise Server", "sles_sap": "SUSE Linux Enterprise Server for SAP",
+    "sled": "SUSE Linux Enterprise Desktop", "sl-micro": "SUSE Linux Micro", "sle-micro": "SUSE Linux Enterprise Micro", "opensuse-leap": "openSUSE Leap",
+    "opensuse-tumbleweed": "openSUSE Tumbleweed",
+}
+FEEDS = {
+    "debian": "Debian", "ubuntu": "Ubuntu", "redhat": "Red Hat", "alpine": "Alpine", "almalinux": "AlmaLinux", "rocky": "Rocky Linux", "azurelinux": "Azure Linux",
+    "suse": "SUSE", "kev": "CISA, flaws that are known to be exploited", "titles": "titles of the flaws",
+}
 COLUMNS = ("before", "now", "added", "removed", "lowered", "raised", "got_fix", "reopened", "decided")
-ROW = re.compile(r"^\| `rows/([a-z]+)-([0-9.]+)\.jsonl\.gz` \| " + r" \| ".join([r"([0-9]+)"] * len(COLUMNS)) + r" \|$")
+# The release is what stands behind the last hyphen: opensuse-leap-16.0, opensuse-tumbleweed-all, debian-sid.
+ROW = re.compile(r"^\| `rows/([a-z][a-z0-9_-]*)-([a-z0-9.]+)\.jsonl\.gz` \| " + r" \| ".join([r"([0-9]+)"] * len(COLUMNS)) + r" \|$")
 
 
 def clean(value: object, limit: int = 400) -> str:
@@ -44,9 +53,10 @@ def table(report: str) -> dict[str, dict[str, int]]:
             distro, release, *numbers = found.groups()
             if distro == "rhel":
                 release = release.split(".")[0]
-            total = out.setdefault(f"{NAMES.get(distro, distro)} {release}", dict.fromkeys(COLUMNS, 0))
-            for name, number in zip(COLUMNS, numbers):
-                total[name] += int(number)
+            name = f"{NAMES.get(distro, distro)} {release}".removesuffix(" all")
+            total = out.setdefault(name, dict.fromkeys(COLUMNS, 0))
+            for column, number in zip(COLUMNS, numbers):
+                total[column] += int(number)
     return out
 
 
@@ -88,7 +98,7 @@ def render(summary: dict, report: str) -> str:
         # The groups that --accept-move takes. Only names of files get through.
         for stop in stops:
             group = str(stop).split(":", 1)[0]
-            if re.fullmatch(r"[a-z0-9./-]{1,80}", group):
+            if re.fullmatch(r"[a-z0-9._/-]{1,80}", group):
                 out.append(f"HELD-BACK {group}")
     return "\n".join(out) + "\n"
 
