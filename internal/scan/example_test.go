@@ -84,6 +84,9 @@ func exampleSet(t *testing.T, edit func(dir string, idx *model.Index)) *content.
 	if err := set.Revalidate(Validate); err != nil {
 		t.Fatal(err)
 	}
+	// Loading compares the expiry with today. The example has a fixed date, and
+	// Run compares it again with the time that the test gives.
+	set.Stale = false
 	return set
 }
 
