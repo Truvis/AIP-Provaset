@@ -1100,8 +1100,8 @@ situations:
     does: later
     how: "Starts again from zero. Facts from before and after are never put together"
     says: "It restarted during the check"
-    today: "no"
-    note: "net-07"
+    today: "part"
+    note: "Fails and nothing of it counts, as net-07. Nobody is told that it was a restart"
     stage: "2"
     fault: restarts
     test: {at: V, open: "2"}
@@ -1176,7 +1176,7 @@ situations:
     says: "The file system at /usr/local does not answer"
     you_can: "Look at the server of the mount"
     today: "part"
-    note: "15 s for each command"
+    note: "15 s for each command, and two in a row end the scan (internal/collect/lost.go). The path is asked for again, and nobody is told that it is a mount"
     stage: "2"
     fault: hung-path
     test: {at: V, how: "NFS stopped", open: "2"}
@@ -1187,10 +1187,11 @@ situations:
     does: slower
     how: "Rest grows by itself"
     says: "Slow today: 9 times its usual time"
-    today: "no"
+    today: "part"
+    note: "The rest is 7/3 of the time of the last command, 1 s at most (internal/collect/rest.go). The usual time of a machine is not known"
     stage: "2"
     fault: slow-disk
-    test: {at: C, how: "throttle", open: "2"}
+    test: {at: U, name: [internal/collect.TestRestFollowsWork], open: "2"}
     from: "care S14"
   - id: sys-15
     name: "Audit log writes a line for each start"
@@ -1730,9 +1731,9 @@ situations:
     how: "A small question ends after 15 s, a package list after 10 min"
     says: "Timed out"
     today: "yes"
-    note: "A limit by progress (net-09) needs a hard end as well: 10 minutes for the package list"
+    note: "By progress for a package list, with a hard end after 10 minutes"
     fault: byte-per-second
-    test: {at: U, name: [internal/probe.TestRunSlowBody]}
+    test: {at: U, name: [internal/probe.TestRunSlowBody, internal/collect.TestLongAnswers]}
     from: "care H2"
   - id: odd-03
     name: "Control signs, text from right to left, HTML"

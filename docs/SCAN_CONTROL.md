@@ -57,8 +57,8 @@ Marks: **[M]** measured for this file, **[E]** measured earlier in this reposito
 | Checks as rows, sketch | 500,000: 20 MB on disk, 56 MB memory, 0.2 s for a server with 512 packages | E |
 | Database, 5,000 devices | About 23 GB as stored today. 47 MB in a sketch that stores findings by installed build, without history | X, E |
 | One scan over SSH, Debian 12, 14 checks with a condition | 1 login, 55 commands, 0.27 s on the device, 0.05 MB received, 0.2 MB sent | E |
-| The same with 304 and 1,005 processes | 370 commands and 1.9 s. About 1,070 and 5.1 s | E, X |
-| Connection cut, or device silent, in the middle | Exit code 0, no error, "checked". A silent device holds its place for 12.5 minutes | E |
+| The same with 304 and 1,005 processes | 370 commands and 1.9 s. About 1,070 and 5.1 s. **Repaired (10.7):** 14 commands in the place of 300 | E, X, M |
+| Connection cut, or device silent, in the middle | Exit code 0, no error, "checked". A silent device holds its place for 12.5 minutes. **Repaired (10.1):** an error, and 35 s | E, M |
 | Newer OpenSSH (9.9) after 21 host key fetches in a row | Refuses us for at least 16 s, also with the right key | E |
 | Answer "what applies here and why" for 10,000 devices and 313 rules | 1 to 1.3 s. A preview is two of them | E |
 
@@ -435,7 +435,7 @@ The dialer is the one gate. No function opens a connection to a device without i
 
 ### 6.1 The table
 
-`docs/situations.yaml` has 266 situations: 91 built, 59 in part, 97 open, 18 for platforms that are not built, 1 that nobody can notice. `docs/situations_test.go` fails when a row has no answer, no text for a person (or the reason why there is none), no test and no open mark, names a test that does not exist, or a stage that this file does not have.
+`docs/situations.yaml` has 266 situations: 91 built, 61 in part, 95 open, 18 for platforms that are not built, 1 that nobody can notice. `docs/situations_test.go` fails when a row has no answer, no text for a person (or the reason why there is none), no test and no open mark, names a test that does not exist, or a stage that this file does not have.
 
 | Area | Ids | Examples |
 | --- | --- | --- |
