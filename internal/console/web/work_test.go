@@ -3,6 +3,7 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -539,4 +540,31 @@ func TestWorkAPI(t *testing.T) {
 			t.Errorf("%s as a viewer: %d", path, a.Status)
 		}
 	}
+}
+
+// vendorFindings answers like a vendor whose fixes cost money. No version row
+// says so today, so the sample has none.
+type vendorFindings struct{ core.Findings }
+
+func (f vendorFindings) WithoutUpdate(context.Context, core.Principal, core.FindingFilter) (core.WithoutUpdate, error) {
+	return core.WithoutUpdate{Findings: 6, Groups: []core.UnfixedPart{
+		{Package: "expat", System: "Ubuntu 20.04", Why: core.UnfixedSubscription, Machines: 3, Findings: 4},
+		{Package: "xz-utils", System: "Debian 12", Why: core.UnfixedNoFix, Machines: 1, Findings: 1},
+		{Package: "cups" + demo.Hostile, System: "Debian 12", Why: core.UnfixedSetting, Machines: 1, Findings: 1}}}, nil
+}
+
+func (f vendorFindings) Fix(context.Context, core.Principal, string) (core.FixGroup, error) {
+	return core.FixGroup{Fix: core.Fix{Kind: core.FixSubscription, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "20.04", Package: "expat"}, FixedVersion: "2.2.9-1ubuntu0.8+esm1", Findings: 4, Machines: 3}, nil
+}
+
+func TestFixNeedsSubscription(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	services := v.s.opts.Services
+	v.s.opts.Services.Findings = vendorFindings{services.Findings}
+	a := v.get("/fixes")
+	a.has(t, 200, "The fix needs a subscription 4 findings. The vendor has a fixed version for customers with a subscription", "expat on Ubuntu 20.04", "No fixed version known 2 findings that no update closes today", "xz-utils on Debian 12")
+	v.checkPage(a)
+	one := v.get("/fixes/" + core.Fix{Kind: core.FixSubscription, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "20.04", Package: "expat"}.Key())
+	one.has(t, 200, "The fix of expat on Ubuntu 20.04 needs a subscription").hasNot(t, "apt-get")
+	v.checkPage(one)
 }

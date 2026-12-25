@@ -8,7 +8,7 @@ The code comments of `internal/console/core` have the rules of every method. `go
 
 Built and tested: `internal/brand`, `internal/console` (configuration, start, run, orderly end, certificate, `init`, `check-config`, `backup`, `health`), `internal/console/store` (all tables and queries), `internal/console/core` (types, interfaces, roles, errors, and the rules that need nothing but data: finding life cycle, spans, access, exceptions, target dates, fixes, filters) and `internal/console/web` (route table, checks, rendering, static files). The scanner has the hooks of section 9.1.
 
-Of the pages these are built: the frame, the overview, findings (list, selection, one finding, exceptions from findings, saved filters, export), the error pages, and the JSON API of findings, exceptions and the trend. They run with sample data (section 6.6). With the real services they show what those services answer.
+Of the pages these are built: the frame, the overview, findings (list, selection, one finding, closed ones, saved filters, export), fixes, exceptions, search, detections, the review workspace, the error pages, and the JSON API of all of them. They run with sample data (section 6.6). With the real services they show what those services answer.
 
 Not built: every service, and the other pages. A route without a handler answers `not_implemented`. The log line "this build is not complete" names what is missing.
 
