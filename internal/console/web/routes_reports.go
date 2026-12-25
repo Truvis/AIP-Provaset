@@ -14,31 +14,32 @@ func (s *Server) reportRoutes() []Route {
 		{Method: post, Pattern: "/reports", Access: operator},
 		{Method: get, Pattern: "/reports/{id}", Access: viewer},
 		{Method: get, Pattern: "/reports/{id}/files/{format}", Access: viewer},
-		{Method: post, Pattern: "/reports/{id}/keep", Access: operator},
-		{Method: post, Pattern: "/reports/{id}/delete", Access: operator},
+		// Keep or delete, by the field "action". An address below /reports/{id}
+		// would be ambiguous with /reports/plans/{id}.
+		{Method: post, Pattern: "/reports/{id}", Access: operator},
 
 		// Saved definitions.
-		{Method: get, Pattern: "/report-templates", Access: operator},
-		{Method: post, Pattern: "/report-templates", Access: operator},
-		{Method: get, Pattern: "/report-templates/{id}", Access: operator},
-		{Method: post, Pattern: "/report-templates/{id}", Access: operator},
-		{Method: post, Pattern: "/report-templates/{id}/delete", Access: operator},
+		{Method: get, Pattern: "/reports/templates", Access: operator},
+		{Method: post, Pattern: "/reports/templates", Access: operator},
+		{Method: get, Pattern: "/reports/templates/{id}", Access: operator},
+		{Method: post, Pattern: "/reports/templates/{id}", Access: operator},
+		{Method: post, Pattern: "/reports/templates/{id}/delete", Access: operator},
 
 		// How a report looks.
-		{Method: get, Pattern: "/report-brands", Access: operator},
-		{Method: post, Pattern: "/report-brands", Access: operator, MaxBody: LogoMaxBody},
-		{Method: get, Pattern: "/report-brands/{id}", Access: operator},
-		{Method: get, Pattern: "/report-brands/{id}/logo", Access: operator},
-		{Method: post, Pattern: "/report-brands/{id}", Access: operator, MaxBody: LogoMaxBody},
-		{Method: post, Pattern: "/report-brands/{id}/delete", Access: operator},
+		{Method: get, Pattern: "/reports/brands", Access: operator},
+		{Method: post, Pattern: "/reports/brands", Access: operator, MaxBody: LogoMaxBody},
+		{Method: get, Pattern: "/reports/brands/{id}", Access: operator},
+		{Method: get, Pattern: "/reports/brands/logo/{id}", Access: operator},
+		{Method: post, Pattern: "/reports/brands/{id}", Access: operator, MaxBody: LogoMaxBody},
+		{Method: post, Pattern: "/reports/brands/{id}/delete", Access: operator},
 
 		// Reports at a time, after a schedule, or by hand from a saved
 		// definition.
-		{Method: get, Pattern: "/report-plans", Access: operator},
-		{Method: post, Pattern: "/report-plans", Access: operator},
-		{Method: get, Pattern: "/report-plans/{id}", Access: operator},
-		{Method: post, Pattern: "/report-plans/{id}", Access: operator},
-		{Method: post, Pattern: "/report-plans/{id}/run", Access: operator},
-		{Method: post, Pattern: "/report-plans/{id}/delete", Access: operator},
+		{Method: get, Pattern: "/reports/plans", Access: operator},
+		{Method: post, Pattern: "/reports/plans", Access: operator},
+		{Method: get, Pattern: "/reports/plans/{id}", Access: operator},
+		{Method: post, Pattern: "/reports/plans/{id}", Access: operator},
+		{Method: post, Pattern: "/reports/plans/{id}/run", Access: operator},
+		{Method: post, Pattern: "/reports/plans/{id}/delete", Access: operator},
 	}
 }

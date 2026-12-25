@@ -304,8 +304,8 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Only admin: credentials, users, tokens, changed host keys, mail and
 		// webhook destinations, the audit log, settings.
-		adminOnly := changes && begins(page, "/credentials") || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/audit", "/settings/reports") ||
-			changes && begins(page, "/settings/targets", "/targets") || page == "/host-keys/{id}/approve-changed"
+		adminOnly := changes && begins(page, "/credentials") || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/audit", "/settings/reports", "/settings/due-dates") ||
+			changes && begins(page, "/targets") || page == "/host-keys/{id}/approve-changed"
 		if adminOnly != (access == "admin") {
 			t.Errorf("%s needs %s", r.name(), access)
 		}
@@ -314,7 +314,7 @@ func TestRolesOfSection5(t *testing.T) {
 		}
 		// Discovery, schedules and the list of keys are for operators, also
 		// for reading.
-		if begins(page, "/discovery", "/schedules", "/credentials", "/report-templates", "/report-brands", "/report-plans") && access == "viewer" {
+		if begins(page, "/discovery", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans") && access == "viewer" {
 			t.Errorf("%s is open to viewers", r.name())
 		}
 		// Fresh proof of identity.
@@ -645,7 +645,7 @@ func TestRedirectsAndErrors(t *testing.T) {
 	}
 	resp := f.do(req{path: "/api/v1/findings"})
 	if text := body(t, resp); resp.StatusCode != 401 || resp.Header.Get("WWW-Authenticate") != "Bearer" || resp.Header.Get("Content-Type") != "application/json" ||
-		text != `{"error":{"code":"unauthenticated","message":"Sign in first.","field":""}}`+"\n" {
+		text != `{"error":{"code":"unauthenticated","message":"Sign in first.","field":"","fields":[]}}`+"\n" {
 		t.Errorf("API without a session: %d %s", resp.StatusCode, text)
 	}
 	if text := body(t, f.do(req{path: "/api/v1/nothing"})); !strings.HasPrefix(text, `{"error":{"code":"not_found"`) {

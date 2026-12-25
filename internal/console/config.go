@@ -129,7 +129,10 @@ type RetentionConfig struct {
 	// ScanReports is how long the report of a scan is kept, and how long a
 	// deleted machine stays in the reports about the past before it is purged.
 	ScanReports time.Duration
-	Reports     time.Duration
+	// Reports is how long a finished report is kept that nobody marked to
+	// keep, Audit how long an entry of the audit log.
+	Reports time.Duration
+	Audit   time.Duration
 }
 
 // DatabaseFile is the path of the database.
@@ -207,6 +210,7 @@ type file struct {
 	Retention struct {
 		ScanReportDays int `yaml:"scan_report_days"`
 		ReportDays     int `yaml:"report_days"`
+		AuditDays      int `yaml:"audit_days"`
 	} `yaml:"retention"`
 	Review struct {
 		Dir string `yaml:"dir"`
@@ -237,7 +241,8 @@ func ParseConfig(data []byte) (*Config, error) {
 	f.Auth.IdleLimit = duration(30 * time.Minute)
 	f.Auth.AbsoluteLimit = duration(8 * time.Hour)
 	f.Retention.ScanReportDays = 400
-	f.Retention.ReportDays = 90
+	f.Retention.ReportDays = 400
+	f.Retention.AuditDays = 400
 
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -299,6 +304,7 @@ func (c *checker) config(f *file) *Config {
 		Retention: RetentionConfig{
 			ScanReports: c.days("retention.scan_report_days", f.Retention.ScanReportDays),
 			Reports:     c.days("retention.report_days", f.Retention.ReportDays),
+			Audit:       c.days("retention.audit_days", f.Retention.AuditDays),
 		},
 		ReviewDir: c.path("review.dir", f.Review.Dir, false),
 	}

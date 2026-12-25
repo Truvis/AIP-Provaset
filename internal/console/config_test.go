@@ -36,7 +36,7 @@ func TestExampleIsTheReference(t *testing.T) {
 	// Every key of the file format is in the example.
 	for _, key := range []string{"listen", "public_url", "aliases", "cert_file", "key_file", "behind_proxy", "trusted_proxies", "data_dir", "master_key_file", "source", "trust_dir",
 		"state_dir", "pull_interval", "pull_jitter", "max_content_age", "strict", "machines_at_once", "machine_timeout", "allowed_networks", "denied_networks", "notification_networks", "discovery_networks",
-		"mounts", "idle_limit", "absolute_limit", "require_totp", "scan_report_days", "report_days", "dir"} {
+		"mounts", "idle_limit", "absolute_limit", "require_totp", "scan_report_days", "report_days", "audit_days", "dir"} {
 		if !strings.Contains(string(Example), "\n"+key+":") && !strings.Contains(string(Example), " "+key+":") {
 			t.Errorf("the example does not show %s", key)
 		}
@@ -65,7 +65,7 @@ func TestDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Scan != (ScanConfig{MachinesAtOnce: 4, MachineTimeout: 15 * time.Minute}) || c.Auth != (AuthConfig{IdleLimit: 30 * time.Minute, AbsoluteLimit: 8 * time.Hour}) ||
-		c.Retention != (RetentionConfig{ScanReports: 400 * 24 * time.Hour, Reports: 90 * 24 * time.Hour}) {
+		c.Retention != (RetentionConfig{ScanReports: 400 * 24 * time.Hour, Reports: 400 * 24 * time.Hour, Audit: 400 * 24 * time.Hour}) {
 		t.Errorf("%+v %+v %+v", c.Scan, c.Auth, c.Retention)
 	}
 }

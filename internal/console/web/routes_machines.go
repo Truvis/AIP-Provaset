@@ -26,6 +26,10 @@ func (s *Server) machineRoutes() []Route {
 		// two routes, because they need different roles.
 		{Method: get, Pattern: "/host-keys", Access: viewer},
 		{Method: post, Pattern: "/host-keys/approve", Access: operator}, // several first keys at once
+		// A pasted fingerprint or list is compared with one key, or with all
+		// that wait.
+		{Method: post, Pattern: "/host-keys/compare", Access: operator},
+		{Method: post, Pattern: "/host-keys/{id}/compare", Access: operator},
 		{Method: post, Pattern: "/machines/{id}/host-key/fetch", Access: operator},
 		{Method: post, Pattern: "/host-keys/{id}/approve", Access: operator},
 		{Method: post, Pattern: "/host-keys/{id}/approve-changed", Access: admin, Proof: true},

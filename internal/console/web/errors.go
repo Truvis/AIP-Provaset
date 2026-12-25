@@ -72,7 +72,7 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 		if status == http.StatusUnauthorized {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 		}
-		if err := WriteJSON(w, status, ErrorBody{ErrorInfo{e.Code, e.Message, e.Field}}); err != nil {
+		if err := WriteJSON(w, status, ErrorBody{ErrorInfo{e.Code, e.Message, e.Field, e.FieldErrors()}}); err != nil {
 			s.log.Error("an error could not be sent", "request", r.ID, "error", err)
 		}
 		return
@@ -153,11 +153,14 @@ type ErrorBody struct {
 }
 
 // ErrorInfo is the content of ErrorBody. Field is "" when the problem is not
-// about one field.
+// about one field. Fields has every problem of an input, the first one
+// included, and is empty for other errors.
 type ErrorInfo struct {
 	Code    core.Code `json:"code"`
 	Message string    `json:"message"`
 	Field   string    `json:"field"`
+
+	Fields []core.FieldError `json:"fields"`
 }
 
 // WriteJSON sends v. It encodes before it writes, so a value that cannot be

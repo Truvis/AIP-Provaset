@@ -132,8 +132,11 @@ retention:
   # and purged with its history after this time.
   scan_report_days: 400
 
-  # Days that a report file made on the reports page is kept.
-  report_days: 90
+  # Days that a finished report is kept, unless somebody marks it to be kept.
+  report_days: 400
+
+  # Days that an entry of the audit log is kept.
+  audit_days: 400
 
 review:
   # A directory of detection files, for example content/detections in a git

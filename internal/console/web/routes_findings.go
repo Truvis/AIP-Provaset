@@ -14,7 +14,9 @@ func (s *Server) findingRoutes() []Route {
 		{Method: get, Pattern: "/fixes/{key}", Access: viewer},
 
 		{Method: get, Pattern: "/findings", Access: viewer},
+		{Method: get, Pattern: "/findings/closed", Access: viewer},
 		{Method: get, Pattern: "/findings/export", Access: viewer},
+		{Method: get, Pattern: "/findings/save-filter", Access: viewer}, // the form for POST /filters
 		{Method: post, Pattern: "/findings/selection", Access: operator},
 		{Method: post, Pattern: "/findings/change", Access: operator}, // owner, target date, note, ticket link, work state
 		{Method: post, Pattern: "/findings/check", Access: operator},  // check again: a scan of their machines
