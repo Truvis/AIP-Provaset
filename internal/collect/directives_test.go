@@ -298,6 +298,15 @@ func TestSquidNames(t *testing.T) {
 	}
 	wantUnknown(t, facts("if 1 = 1\nudp_port 3130\nendif\n", "icp_port"), "directives./etc/squid/squid.conf#icp_port", "conditional block")
 	wantUnknown(t, facts("redirector_bypass yes\n", "url_rewrite_bypass"), "directives./etc/squid/squid.conf#url_rewrite_bypass", "as a switch")
+	// A list is complete or unknown. Of a switch the last line counts, so it
+	// has to be among those that were read.
+	port := func(n int) string { return strings.Repeat("http_port 3128\n", n) }
+	if got := facts(port(maxSettingPlaces), "http_port").Directives["/etc/squid/squid.conf"]["http_port"]; len(got) != maxSettingPlaces {
+		t.Errorf("%d places", len(got))
+	}
+	wantUnknown(t, facts(port(maxSettingPlaces+1), "http_port"), "directives./etc/squid/squid.conf#http_port", "more than 2000 places")
+	wantUnknown(t, facts(strings.Repeat("url_rewrite_bypass off\n", maxSettingPlaces+1)+"url_rewrite_bypass on\n", "url_rewrite_bypass"),
+		"directives./etc/squid/squid.conf#url_rewrite_bypass", "more than 2000 places")
 }
 
 // A second Redis has a configuration of its own.

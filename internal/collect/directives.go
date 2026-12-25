@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"provaset/internal/model"
 )
@@ -677,7 +678,7 @@ func readSquid(ctx context.Context, c *collector, path string, keys []string) (*
 	for _, key := range keys {
 		name := squidName(key) // Squid knows its directives in lower case only
 		places := p.seen[name]
-		if squidSwitches[name] && len(places) > 1 {
+		if squidSwitches[name] && len(places) > 1 && len(places) <= maxSettingPlaces {
 			places = places[len(places)-1:]
 		}
 		switch {
@@ -719,8 +720,10 @@ func (p *squidParser) file(ctx context.Context, file string, depth int) error {
 		if line == "" || line[0] == '#' {
 			continue
 		}
-		words := squidWords(line)
-		name := words[0]
+		name := line
+		if i := strings.IndexFunc(line, unicode.IsSpace); i > 0 {
+			name = line[:i]
+		}
 		switch name {
 		case "if":
 			p.depth++
@@ -736,7 +739,7 @@ func (p *squidParser) file(ctx context.Context, file string, depth int) error {
 			if p.depth > 0 {
 				return fmt.Errorf("%s includes a file inside a conditional block: %w", file, errConfSyntax)
 			}
-			for _, pattern := range words[1:] {
+			for _, pattern := range squidWords(line)[1:] {
 				if !strings.HasPrefix(pattern, "/") || strings.Contains(pattern, "${") {
 					return fmt.Errorf("%s includes a file by a relative name or a macro: %w", file, errConfSyntax)
 				}
@@ -761,7 +764,10 @@ func (p *squidParser) file(ctx context.Context, file string, depth int) error {
 		if p.depth > 0 || strings.Contains(line, "${") {
 			p.doubtful[name] = true
 		}
-		args := redactSquid(name, words[1:])
+		if len(p.seen[name]) > maxSettingPlaces {
+			continue // more places than are returned
+		}
+		args := redactSquid(name, squidWords(line)[1:])
 		p.seen[name] = addPlace(p.seen[name], model.Setting{Value: strings.Join(args, " "), Args: args})
 	}
 	return nil

@@ -2,6 +2,7 @@ package collect
 
 import (
 	"encoding/json"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -186,5 +187,35 @@ func TestScrubKeepsTheRest(t *testing.T) {
 	got := scrub("auth_param", model.Setting{Args: []string{"program", "/x", "-w", "secret", "-h", "ldap"}})
 	if strings.Join(got.Args, " ") != "program /x -w <redacted> -h ldap" {
 		t.Errorf("args %q", got.Args)
+	}
+}
+
+// The quick look in front of the slow expression never keeps a secret from it.
+func TestMayHoldPair(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	parts := []string{"pass", "PASSWD", "Password", "passphrase", "pwd", "se", "cret", "token", "Credentials", "api", "key", "_", "-", ".", "=", "=", "=", "x", "1", " ", "\n", ",", "\"", "'", "\u017f", "\u212a", "ey", "pa", "\xff", "aaaaaaaaaaaaaaaaaaaa"}
+	matched, refused := 0, 0
+	for range 200000 {
+		var b strings.Builder
+		for range 1 + r.IntN(9) {
+			b.WriteString(parts[r.IntN(len(parts))])
+		}
+		s := b.String()
+		switch match, may := secretPairRE.MatchString(s), mayHoldPair(s); {
+		case match && !may:
+			t.Fatalf("%q", s)
+		case match:
+			matched++
+		case !may:
+			refused++
+		}
+	}
+	if matched < 10000 || refused < 10000 {
+		t.Errorf("the test does not ask enough: %d matched, %d refused", matched, refused)
+	}
+	for _, end := range secretEndings {
+		if !mayHoldPair("a b_"+end+"=x") || !mayHoldPair(strings.ToUpper(end)+"=x") || mayHoldPair(end+"x=y") || mayHoldPair(end) {
+			t.Errorf("%s", end)
+		}
 	}
 }

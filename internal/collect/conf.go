@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -284,8 +285,37 @@ func scrub(key string, p model.Setting) model.Setting {
 	return p
 }
 
+// secretEndings are the ends of the names that secretPairRE knows.
+var secretEndings = []string{"pass", "passwd", "password", "passphrase", "pwd", "secret", "token", "credential", "credentials", "key"}
+
+// mayHoldPair reports whether secretPairRE can match: the end of such a name
+// stands in front of a "=". The expression is slow, and the values of one
+// setting can have megabytes.
+func mayHoldPair(s string) bool {
+	for from := 0; ; {
+		i := strings.IndexByte(s[from:], '=')
+		if i < 0 {
+			return false
+		}
+		i += from
+		from = i + 1
+		// Longer than the longest ending. Letters outside ASCII can count as
+		// "s" or "k", so the expression decides about them.
+		before := s[max(0, i-16):i]
+		if strings.IndexFunc(before, func(r rune) bool { return r >= utf8.RuneSelf }) >= 0 ||
+			slices.ContainsFunc(secretEndings, func(end string) bool {
+				return len(before) >= len(end) && strings.EqualFold(before[len(before)-len(end):], end)
+			}) {
+			return true
+		}
+	}
+}
+
 // scrubPairs removes the value of every name=value that names a secret.
 func scrubPairs(s string) string {
+	if !mayHoldPair(s) {
+		return s
+	}
 	return secretPairRE.ReplaceAllStringFunc(s, func(m string) string {
 		name, value, _ := strings.Cut(m, "=")
 		if placeholdersRE.MatchString(value) {
