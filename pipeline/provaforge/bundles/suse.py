@@ -34,11 +34,12 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, Iterable
+from typing import Any, Iterable
 
 from .. import config, versions
 from ..feeds import BINARY, suse_oval
 from ..feeds.suse_oval import AFFECTED, NOT_AFFECTED as UNTOUCHED, OvalError
+from .rebuilds import Capped
 from .model import FIXED, NOT_AFFECTED, SUBSCRIPTION, UNFIXED, FeedData, FeedError, ReleaseRows, Statement, short_id
 
 # About a quarter of the definitions that the smallest file had in December 2026.
@@ -139,20 +140,6 @@ def _write(rows: ReleaseRows, cve: str, names: dict[str, dict[str, dict[str, set
 # --- reading ----------------------------------------------------------------------------
 
 
-class _Capped:
-    """Unpacks a bz2 file and stops at a limit."""
-
-    def __init__(self, handle: BinaryIO, limit: int) -> None:
-        self._handle, self._left = handle, limit
-
-    def read(self, size: int) -> bytes:
-        data = self._handle.read(size)
-        self._left -= len(data)
-        if self._left < 0:
-            raise FeedError("unpacks to more than the cap")
-        return data
-
-
 _SEVERITY = {"critical": "critical", "important": "high", "moderate": "medium", "low": "low"}
 
 
@@ -161,7 +148,7 @@ def read_suse(path: Path, hosts: Iterable[tuple[str, str]], *, least: int | None
     label = Path(path).name
     try:
         with bz2.open(path) as handle:
-            document = suse_oval.read(_Capped(handle, config.MAX_SUSE_OVAL_UNPACKED_BYTES))  # type: ignore[arg-type]
+            document = suse_oval.read(Capped(handle, config.MAX_SUSE_OVAL_UNPACKED_BYTES))  # type: ignore[arg-type]
     except (OSError, EOFError, OvalError, FeedError) as exc:
         raise FeedError(f"suse: {label} is no readable OVAL file: {exc}") from None
     targets = [(Host.of(distro, release), ReleaseRows(distro, release)) for distro, release in hosts]

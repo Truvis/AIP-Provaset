@@ -18,7 +18,7 @@ import time
 from dataclasses import asdict, dataclass
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 import httpx
 
@@ -157,17 +157,17 @@ class Downloads:
         except UnicodeDecodeError:
             raise FeedError(f"{url} is not text") from None
 
-    def drop_older(self, current: Stored, same_series: str) -> list[str]:
+    def drop_older(self, current: Stored, same_series: str, *, keep: Iterable[Stored] = ()) -> list[str]:
         """Delete the downloads that current replaces, and return their names.
 
         For a file whose name changes with every edition: without this each
         one would stay on disk. same_series is a pattern for the end of the
         URL. Only files that this class made are looked at, by the form of
-        their name.
+        their name. keep are other files of the series that are current too.
         """
         name = re.compile(rf"[0-9a-f]{{12}}-[A-Za-z0-9_-]*{same_series}(?:\.sha256)?(?:\.part)?(?:\.json)?")
-        tail = current.file.partition("-")[2]
-        gone = sorted(p.name for p in self.directory.iterdir() if p.is_file() and name.fullmatch(p.name) and tail not in p.name)
+        tails = {stored.file.partition("-")[2] for stored in (current, *keep)}
+        gone = sorted(p.name for p in self.directory.iterdir() if p.is_file() and name.fullmatch(p.name) and not any(tail in p.name for tail in tails))
         for old in gone:
             (self.directory / old).unlink()
         return gone

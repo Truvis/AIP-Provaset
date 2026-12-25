@@ -11,22 +11,24 @@ do. Several advisories can name one CVE for one package. The highest version
 stands, as it does for the package manager.
 
     AlmaLinux    errata.full.json per release: every package with its source and its module stream
-    Rocky Linux  OSV records. The older ones name source packages, the newer ones binary packages.
-                 The module stream is in the purl of a few and in the title of the others
+    Rocky Linux  updateinfo.xml of its repositories, with the same (feeds/updateinfo.py). An old advisory names
+                 the newest build of its packages, so an old host gets findings that an earlier update has
+                 repaired. dnf says the same, and the next update ends them
     Azure Linux  OSV records, one per CVE and package. They also name open flaws
 """
 
 from __future__ import annotations
 
+import gzip
 import re
-import urllib.parse
 import zipfile
+import zlib
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, BinaryIO, Iterable, Iterator
 
 from .. import config, versions
-from ..feeds import BINARY, valid_package
+from ..feeds import BINARY, updateinfo, valid_package
 from ..util import parse_json
 from .model import FIXED, RANGE, UNDETERMINED, UNFIXED, FeedData, FeedError, Notes, ReleaseRows, Statement, short_id
 
@@ -34,7 +36,7 @@ ALMALINUX, ROCKY, AZURELINUX = "almalinux", "rocky", "azurelinux"
 
 # About a quarter of what the feeds held in December 2026.
 LEAST_ALMALINUX = {"8": 700, "9": 550, "10": 200}
-LEAST_ROCKY = 1_300
+LEAST_ROCKY = {"8": 1_000, "9": 1_000, "10": 500}
 LEAST_AZURELINUX = 6_000
 
 _MODULE_BUILD = re.compile(r"\.module[+_]el")
@@ -71,7 +73,7 @@ def _title(meta: dict[str, dict[str, Any]], cve: str, text: object, vector: tupl
 _SOURCE_RPM = re.compile(r"(.+)-([^-]+-[^-]+)\.src\.rpm", re.ASCII | re.DOTALL)
 
 
-def _alma_stream(advisory: dict[str, Any]) -> str:
+def _stream(advisory: dict[str, Any]) -> str:
     """The module stream of an advisory, for the packages that do not name theirs. "" when it is not clear."""
     named = {f"{m.get('name')}:{m.get('stream')}" for m in advisory.get("modules") or [] if isinstance(m, dict)}
     title = _TITLE_STREAM.match(str(advisory.get("title", "")))
@@ -80,7 +82,7 @@ def _alma_stream(advisory: dict[str, Any]) -> str:
     return title.group(1) if title and not named else ""
 
 
-def _alma_sources(packages: list[Any], stream: str) -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], str], list[tuple[str, str]]]:
+def _sources(packages: list[Any], stream: str) -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], str], list[tuple[str, str]]]:
     """((source, module) -> fixed version, (binary, module) -> fixed version, what cannot be used).
 
     The name of a source rpm has no epoch. It is that of the binary packages
@@ -126,6 +128,22 @@ def _alma_sources(packages: list[Any], stream: str) -> tuple[dict[tuple[str, str
     return sources, binaries, unusable
 
 
+def _take(data: FeedData, rows: ReleaseRows, identifier: str, cves: list[str], packages: list[Any], stream: str, title: object) -> None:
+    """Write the statements of one advisory."""
+    sources, binaries, unusable = _sources(packages, stream)
+    for reason, item in unusable:
+        data.unusable.add(reason, f"{identifier} {item}")
+    release = re.compile(rf"[._+]el{re.escape(rows.release)}(?![0-9])")
+    for (package, module), version in [*sources.items(), *binaries.items()]:
+        if not release.search(version) and re.search(r"[._+]el[0-9]", version):
+            data.unusable.add("build of another release", f"{identifier} {package} {version}")
+            continue
+        for cve in cves:
+            _add_fixed(rows, package, module, cve, version)
+    for cve in cves:
+        _title(data.meta, cve, title)
+
+
 def read_almalinux(path: Path, release: str, *, least: int | None = None) -> FeedData:
     """The errata of one major release."""
     try:
@@ -153,18 +171,7 @@ def read_almalinux(path: Path, release: str, *, least: int | None = None) -> Fee
         if not cves:
             data.notes.add("advisory without a CVE", identifier)
             continue
-        sources, binaries, unusable = _alma_sources(packages, _alma_stream(advisory))
-        for reason, item in unusable:
-            data.unusable.add(reason, f"{identifier} {item}")
-        tags = re.compile(rf"[._+]el{re.escape(release)}(?![0-9])")
-        for (package, module), version in [*sources.items(), *binaries.items()]:
-            if not tags.search(version) and re.search(r"[._+]el[0-9]", version):
-                data.unusable.add("build of another release", f"{identifier} {package} {version}")
-                continue
-            for cve in cves:
-                _add_fixed(rows, package, module, cve, version)
-        for cve in cves:
-            _title(data.meta, cve, advisory.get("title"))
+        _take(data, rows, identifier, cves, packages, _stream(advisory), advisory.get("title"))
     data.check(f"almalinux {release}", LEAST_ALMALINUX.get(release, 1) if least is None else least)
     return data
 
@@ -224,82 +231,42 @@ def _events(affected: dict[str, Any]) -> tuple[str, str, str] | str:
 # --- Rocky Linux -----------------------------------------------------------------------
 
 
-def _rocky_module(package: dict[str, Any], version: str, record: dict[str, Any]) -> str | None:
-    """The module stream of a build, "" for an ordinary one and None when nobody tells."""
-    if not _MODULE_BUILD.search(version):
-        return ""
-    query = urllib.parse.parse_qs(str(package.get("purl", "")).partition("?")[2])
-    named = (query.get("rpmmod") or [""])[0]
-    if named and _STREAM.fullmatch(named):
-        return named
-    title = _TITLE_STREAM.match(str(record.get("summary", "")))
-    return title.group(1) if title else None
+def read_rocky(paths: Iterable[Path], release: str, *, least: int | None = None) -> FeedData:
+    """The advisories of one major release, from the lists of its repositories.
 
-
-def read_rocky(path: Path, releases: Iterable[str], *, least: int | None = None) -> FeedData:
-    """All records of Rocky Linux.
-
-    A record with debug packages lists every binary package. Any other names
-    source packages, or those binary ones that have the name of their source, or
-    a few of both. A name alone does not tell. It then gets a line as a source
-    package and one as a binary package, and the scanner asks the binary one first.
+    One advisory stands in several lists, each with the packages of that repository.
     """
-    data = FeedData(rows=[ReleaseRows(ROCKY, release) for release in releases])
-    by_release = {rows.release: rows for rows in data.rows}
-    streams: dict[tuple[str, str], set[str]] = defaultdict(set)  # (release, name) -> streams
-    without: list[tuple[str, str, list[str], str]] = []
-    for record in _records(path, data.unusable):
-        data.entries += 1
-        if not record:
-            continue
-        identifier = record["id"]
-        if record.get("withdrawn"):
-            data.notes.add("withdrawn", identifier)
-            continue
-        if not identifier.startswith("RLSA-"):
-            data.notes.add("advisory for the packages of a special interest group", identifier)
-            continue
-        cves = _cves(record)
-        if not cves:
-            data.notes.add("advisory without a CVE", identifier)
-            continue
-        entries = []
-        for affected in record["affected"]:
-            package = affected.get("package") if isinstance(affected, dict) else None
-            name = package.get("name") if isinstance(package, dict) else None
-            limits = _events(affected) if isinstance(affected, dict) else "no entry"
-            if not valid_package(name) or isinstance(limits, str) or not limits[1] or limits[0]:
-                data.unusable.add(limits if isinstance(limits, str) else "entry without a name or a fixed version", f"{identifier} {name}")
-                continue
-            assert isinstance(package, dict) and isinstance(name, str)
-            entries.append((name, str(package.get("ecosystem", "")).removeprefix("Rocky Linux:"), limits[1], package))
-        binary = any(name.endswith(_DEBUG) for name, *_ in entries)
-        for name, release, version, package in entries:
-            rows = by_release.get(release)
-            if rows is None or name.endswith(_DEBUG):
-                continue
-            module = _rocky_module(package, version, record)
-            if module is None:
-                without.append((release, name, cves, identifier))
-                continue
-            if module:
-                streams[(release, name)].add(module)
-            for cve in cves:
-                _add_fixed(rows, BINARY + name, module, cve, version)
-                if not binary:
-                    _add_fixed(rows, name, module, cve, version)
-        for cve in cves:
-            _title(data.meta, cve, record.get("summary"))
-    for release, name, cves, identifier in without:
-        # A module build whose stream nobody names. A host with any stream of the package is told that nobody knows.
-        known = streams.get((release, name), set())
-        data.notes.add("module build without a stream, written as undetermined for every stream of the package", f"{identifier} {name}")
-        for module in sorted(known):
-            for cve in cves:
-                if by_release[release].packages.get((BINARY + name, module), {}).get(cve) is None:
-                    by_release[release].add(BINARY + name, cve, (UNDETERMINED, ""), module)
-    data.check("rocky", LEAST_ROCKY if least is None else least)
+    rows = ReleaseRows(ROCKY, release)
+    data = FeedData(rows=[rows])
+    for path in paths:
+        try:
+            with gzip.open(path) as handle:
+                for advisory in updateinfo.read(Capped(handle, config.MAX_UPDATEINFO_UNPACKED_BYTES)):  # type: ignore[arg-type]
+                    data.entries += 1
+                    identifier = advisory["id"]
+                    cves = sorted({short for c in advisory["cves"] if (short := short_id(c))})
+                    if not cves:
+                        data.notes.add("advisory without a CVE", identifier)
+                        continue
+                    _take(data, rows, identifier, cves, advisory["packages"], _stream(advisory), advisory["title"])
+        except (OSError, EOFError, zlib.error, updateinfo.UpdateinfoError) as exc:
+            raise FeedError(f"rocky {release}: {Path(path).name} is no readable list of advisories: {exc}") from None
+    data.check(f"rocky {release}", LEAST_ROCKY.get(release, 1) if least is None else least)
     return data
+
+
+class Capped:
+    """Stops a stream that unpacks to more than the cap."""
+
+    def __init__(self, handle: BinaryIO, limit: int) -> None:
+        self._handle, self._left = handle, limit
+
+    def read(self, size: int) -> bytes:
+        data = self._handle.read(size)
+        self._left -= len(data)
+        if self._left < 0:
+            raise FeedError("unpacks to more than the cap")
+        return data
 
 
 # --- Azure Linux -----------------------------------------------------------------------

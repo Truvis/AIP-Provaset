@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import config, platforms, schemas, versions
-from ..feeds import alpine, debian, redhat_vex, suse_oval
+from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import files, meta, readers, rebuilds, report, suse
 from .download import Downloads, Stored
@@ -50,7 +50,7 @@ HEADERS: dict[str, dict[str, str]] = {
     REDHAT: {"feed": redhat_vex.SOURCE_NAME, "url": "https://access.redhat.com/security/cve/{id}", "licence": redhat_vex.LICENCE, "ecosystem": versions.RPM},
     ALPINE: {"feed": alpine.SOURCE_NAME, "url": "https://security.alpinelinux.org/vuln/{id}", "licence": "CC-BY-SA-4.0, attribution: Alpine Linux", "ecosystem": versions.APK},
     ALMALINUX: {"feed": "almalinux-errata", "url": "https://osv.dev/list?ecosystem=AlmaLinux&q={id}", "licence": "MIT, attribution: AlmaLinux OS", "ecosystem": versions.RPM},
-    ROCKY: {"feed": "rocky-osv", "url": "https://osv.dev/list?ecosystem=Rocky%20Linux&q={id}", "licence": "BSD (as osv.dev states it), attribution: Rocky Enterprise Software Foundation", "ecosystem": versions.RPM},
+    ROCKY: {"feed": updateinfo.SOURCE_NAME, "url": "https://apollo.build.resf.org/api/v3/advisories/?cve={id}", "licence": updateinfo.LICENCE, "ecosystem": versions.RPM},
     AZURELINUX: {"feed": "azurelinux-osv", "url": "https://osv.dev/list?ecosystem=Azure%20Linux&q={id}", "licence": "MIT, attribution: Microsoft Corporation", "ecosystem": versions.RPM},
     SUSE: {"feed": suse_oval.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": suse_oval.LICENCE, "ecosystem": versions.RPM},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
@@ -300,12 +300,25 @@ class Builder:
             self._rows_feed(ALMALINUX, read, release)
 
     def rocky(self) -> None:
-        def read(state: FeedState) -> FeedData:
-            stored = self._get(state, config.ROCKY_OSV_URL, config.MAX_OSV_ARCHIVE_BYTES)
-            return rebuilds.read_rocky(self.downloads.path(stored), self.releases[ROCKY])
+        current: list[Stored] = []
+        for release in self.releases.get(ROCKY, ()):
+            def read(state: FeedState, release: str = release) -> FeedData:
+                paths = []
+                for repo in config.ROCKY_REPOS[release]:
+                    base = config.ROCKY_REPO_URL.format(repo=repo)
+                    try:
+                        where, digest = updateinfo.location(self.downloads.text(base + "repodata/repomd.xml"))
+                    except updateinfo.UpdateinfoError as exc:
+                        raise FeedError(f"rocky {release}: {base}: {exc}") from None
+                    stored = self._get(state, base + where, config.MAX_UPDATEINFO_BYTES, digest)
+                    current.append(stored)
+                    paths.append(self.downloads.path(stored))
+                return rebuilds.read_rocky(paths, release)
 
-        if self.releases.get(ROCKY):
-            self._rows_feed(ROCKY, read)
+            self._rows_feed(ROCKY, read, release)
+        # Every edition has a name of its own. When a release could not be read, its last edition stays.
+        if current and not any(state.name == ROCKY and state.status != "new" for state in self.states):
+            self.downloads.drop_older(current[0], r"[0-9a-f]+-updateinfo\.xml\.gz", keep=current)
 
     def azurelinux(self) -> None:
         hosts = [(distro, release) for distro in DISTROS[AZURELINUX] for release in self.releases.get(distro, ())]

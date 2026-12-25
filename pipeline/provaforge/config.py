@@ -56,7 +56,15 @@ REDHAT_VEX_URL = REDHAT_VEX_BASE_URL + "{year}/{name}.json"
 # The errata of one release of AlmaLinux with the source and the module of every package. The OSV records of
 # AlmaLinux (MIT) are made from this file and leave both out.
 ALMALINUX_ERRATA_URL = "https://errata.almalinux.org/{release}/errata.full.json"
-ROCKY_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Rocky%20Linux/all.zip"
+ROCKY_REPO_URL = "https://dl.rockylinux.org/pub/rocky/{repo}/os/"
+# The repositories that have advisories. The two architectures differ in a few packages, such as kernel-64k.
+ROCKY_REPOS = {
+    "8": ("8/BaseOS/x86_64", "8/AppStream/x86_64", "8/PowerTools/x86_64", "8/HighAvailability/x86_64", "8/ResilientStorage/x86_64", "8/NFV/x86_64", "8/RT/x86_64",
+          "8/BaseOS/aarch64", "8/AppStream/aarch64", "8/PowerTools/aarch64"),
+    "9": ("9/BaseOS/x86_64", "9/AppStream/x86_64", "9/CRB/x86_64", "9/HighAvailability/x86_64", "9/ResilientStorage/x86_64", "9/NFV/x86_64", "9/RT/x86_64",
+          "9/SAP/x86_64", "9/SAPHANA/x86_64", "9/BaseOS/aarch64", "9/AppStream/aarch64", "9/CRB/aarch64"),
+    "10": ("10/BaseOS/x86_64", "10/AppStream/x86_64", "10/CRB/x86_64", "10/NFV/x86_64", "10/RT/x86_64", "10/BaseOS/aarch64", "10/AppStream/aarch64", "10/CRB/aarch64"),
+}
 AZURELINUX_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Azure%20Linux/all.zip"
 SUSE_OVAL_URL = "https://ftp.suse.com/pub/projects/security/oval/{file}-affected.xml.bz2"
 # Which file has which releases. SLES for SAP and SLED stand in the file of the server.
@@ -130,6 +138,9 @@ MAX_REDHAT_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_REDHAT_UNPACKED_BYTES = 128 * 1024 * 1024 * 1024
 # The errata of one release of AlmaLinux, about 50 MB in December 2026.
 MAX_ALMALINUX_ERRATA_BYTES = 256 * 1024 * 1024
+# The advisories of one repository, about 3 MB packed and 30 MB unpacked.
+MAX_UPDATEINFO_BYTES = 64 * 1024 * 1024
+MAX_UPDATEINFO_UNPACKED_BYTES = 1024 * 1024 * 1024
 MAX_OSV_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_OSV_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024
 # The OVAL files of SUSE: 30 MB packed and 1.2 GB unpacked for SLES 15.
@@ -174,6 +185,7 @@ FEED_HOSTS = (
     "security-metadata.canonical.com",
     "security.access.redhat.com",
     "errata.almalinux.org",
+    "dl.rockylinux.org",
     "osv-vulnerabilities.storage.googleapis.com",
     "ftp.suse.com",
 )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import bz2
+import gzip
 import io
 import json
 import zipfile
@@ -13,7 +14,7 @@ import pytest
 from provaforge import config
 from provaforge.bundles import files, rebuilds, suse
 from provaforge.bundles.model import FeedError
-from provaforge.feeds import suse_oval
+from provaforge.feeds import suse_oval, updateinfo
 
 B = "binary:"
 
@@ -118,67 +119,76 @@ def archive(tmp_path, *records):
     return path
 
 
-def fixed(name, version, release="9", purl=""):
-    return (f"Rocky Linux:{release}", name, purl, [{"fixed": version}])
+UPDATE = """<update from="x" status="final" type="{kind}" version="2"><id>{id}</id><title>{title}</title><issued date="2023-11-11 23:00:24"/>
+<description>Text &amp; more. CVE-2099-9999</description><references>{refs}</references><pkglist><collection short="x"><name>x</name>{module}{packages}</collection></pkglist></update>"""
 
 
-def rocky(tmp_path, *records, releases=("9",)):
-    return rebuilds.read_rocky(archive(tmp_path, *records), releases, least=0)
+def update(identifier, cves, packages, module="", title="Important: x security update", kind="security"):
+    refs = "".join(f'<reference href="https://example.com" id="{c}" type="cve" title="{c}"/>' for c in cves) + '<reference href="x" id="CC-BY-4.0" type="other" title="License: CC-BY-4.0"/>'
+    if module:
+        name, _, stream = module.partition(":")
+        module = f'<module name="{name}" stream="{stream}" version="1" context="9" arch="x86_64"/>'
+    listed = "".join(f'<package name="{p["name"]}" arch="{p["arch"]}" epoch="{p["epoch"]}" version="{p["version"]}" release="{p["release"]}" src="{p["src"]}"><filename>x.rpm</filename></package>' for p in packages)
+    return UPDATE.format(id=identifier, title=title, refs=refs, module=module, packages=listed, kind=kind)
 
 
-def test_rocky_a_name_alone_can_be_a_source_or_a_binary_package(tmp_path):
-    data = rocky(tmp_path, osv("RLSA-1", ["CVE-2024-1111"], [fixed("openssh", "0:8.7p1-38.el9_4.4"), fixed("vim", "0:8.0-1.el8", "8")]), releases=("8", "9"))
-    for name in ("openssh", B + "openssh"):
-        assert said(data, "rocky", "9", name) == {"2024-1111": ("fixed", "8.7p1-38.el9_4.4")}
-    assert said(data, "rocky", "8", "openssh") == {}
+def rocky(tmp_path, *lists):
+    paths = []
+    for n, updates in enumerate(lists):
+        paths.append(tmp_path / f"{n}.xml.gz")
+        paths[-1].write_bytes(gzip.compress(("<?xml version='1.0' encoding='UTF-8'?><updates>" + "".join(updates) + "</updates>").encode()))
+    return rebuilds.read_rocky(paths, "9", least=0)
 
 
-def test_rocky_a_list_with_debug_packages_is_about_binary_ones(tmp_path):
-    data = rocky(tmp_path, osv("RLSA-1", ["CVE-2024-1111"], [fixed("curl", "0:7.76.1-44.el9_9.1"), fixed("libcurl", "0:7.76.1-44.el9_9.1"), fixed("curl-debugsource", "0:7.76.1-44.el9_9.1")]))
-    assert {k[0] for k in data.rows[0].packages} == {B + "curl", B + "libcurl"}
+def test_rocky_joins_the_lists_of_its_repositories(tmp_path):
+    base = update("RLSA-1", ["CVE-2024-1111"], [package("curl", "7.76.1", "43.el9", "curl-7.76.1-43.el9")])
+    app = update("RLSA-1", ["CVE-2024-1111"], [package("curl", "7.76.1", "44.el9_9.1", "curl-7.76.1-44.el9_9.1"), package("vim-common", "8.2", "1.el9", "vim-8.2-1.el9", epoch="2")])
+    fix = update("RLBA-2", ["CVE-2024-2222"], [package("glibc", "2.34", "283.el9_8", "glibc-2.34-283.el9_8")], kind="bugfix")
+    data = rocky(tmp_path, [base, fix], [app, update("RLBA-3", [], [])])
+    assert said(data, "rocky", "9", "curl") == {"2024-1111": ("fixed", "7.76.1-44.el9_9.1")}
+    assert said(data, "rocky", "9", "vim") == {"2024-1111": ("fixed", "2:8.2-1.el9")}
+    assert said(data, "rocky", "9", "glibc") == {"2024-2222": ("fixed", "2.34-283.el9_8")}  # dnf counts a bug fix that names a CVE
+    assert reasons(data.notes) == {"advisory without a CVE": 1} and data.meta["2024-1111"]["severity"] == "high"
 
 
 def test_rocky_module_streams(tmp_path):
-    build = "1:18.12.1-1.module+el9.1.0+1+aaaaaaaa"
-    purl = osv("RLSA-1", ["CVE-2024-1111"], [fixed("nodejs", build, purl="pkg:rpm/rocky-linux/nodejs?distro=rocky-linux-9&epoch=1&rpmmod=nodejs:18")])
-    title = osv("RLSA-2", ["CVE-2024-2222"], [fixed("nodejs", build)], summary="Important: nodejs:20 security update")
-    nobody = osv("RLSA-3", ["CVE-2024-3333"], [fixed("nodejs", build)])
-    plain = osv("RLSA-4", ["CVE-2024-4444"], [fixed("pam", "1.5.1-22.el9_5")], summary="Important: pam:1.5.1 security update")
-    data = rocky(tmp_path, nobody, purl, title, plain)
-    assert said(data, "rocky", "9", "nodejs", "nodejs:18") == {"2024-1111": ("fixed", build)}
-    assert said(data, "rocky", "9", B + "nodejs", "nodejs:20") == {"2024-2222": ("fixed", build), "2024-3333": ("undetermined", "")}
-    assert said(data, "rocky", "9", B + "nodejs", "nodejs:18")["2024-3333"] == ("undetermined", "")
+    build = "1.module+el9.1.0+1+aaaaaaaa"
+    node = [package("nodejs", "18.12.1", build, f"nodejs-18.12.1-{build}", epoch="1")]
+    data = rocky(tmp_path, [
+        update("RLSA-1", ["CVE-2024-1111"], node, module="nodejs:18"),
+        update("RLSA-2", ["CVE-2024-2222"], node, title="Important: nodejs:20 security update"),
+        update("RLSA-3", ["CVE-2024-3333"], node),
+        update("RLSA-4", ["CVE-2024-4444"], [package("pam", "1.5.1", "22.el9_5", "pam-1.5.1-22.el9_5")], title="Important: pam:1.5.1 security update"),
+    ])
+    assert said(data, "rocky", "9", "nodejs", "nodejs:18") == {"2024-1111": ("fixed", f"1:18.12.1-{build}")}
+    assert said(data, "rocky", "9", "nodejs", "nodejs:20") == {"2024-2222": ("fixed", f"1:18.12.1-{build}")}
     assert said(data, "rocky", "9", "pam") == {"2024-4444": ("fixed", "1.5.1-22.el9_5")}
+    assert reasons(data.unusable) == {"module build without a stream": 1}
 
 
-def test_rocky_leaves_out_what_is_not_about_its_packages(tmp_path):
-    sig = osv("RXSA-1", ["CVE-2024-1111"], [fixed("kernel", "0:5.14.0-1.el9.cloud.0.1")])
-    gone = osv("RLSA-2", ["CVE-2024-2222"], [fixed("vim", "9.1-1.el9")], withdrawn="2024-01-01T00:00:00Z")
-    good = osv("RLSA-4", ["CVE-2024-4444"], [fixed("vim", "9.1-1.el9")])
-    data = rocky(tmp_path, sig, gone, osv("RLSA-3", [], [fixed("vim", "9.1-1.el9")]), good)
-    assert said(data, "rocky", "9", "kernel") == {} and set(said(data, "rocky", "9", "vim")) == {"2024-4444"}
-    assert len(data.notes) == 3
-
-
-@pytest.mark.parametrize("events, reason", [
-    ([{"fixed": "1-1"}, {"fixed": "2-1"}], "range that is not one introduced and one end"),
-    ([{"limit": "1-1"}], "range that is not one introduced and one end"),
-    ([{"fixed": "1 1"}], "version that is no rpm version"),
+@pytest.mark.parametrize("raw, message", [
+    (b"no gzip", "Not a gzipped file"),
+    (gzip.compress(b"<updates><update>"), "not well-formed"),
+    (gzip.compress(b"<html></html>"), "no list of advisories"),
+    (gzip.compress(b'<!DOCTYPE a [<!ENTITY x "y">]><updates>&x;</updates>'), "document type"),
+    (gzip.compress(b"<updates>" + b" " * 5000)[:-9], "no readable list"),
 ])
-def test_osv_ranges_that_cannot_be_used(tmp_path, events, reason):
-    good = [osv(f"RLSA-{n}", ["CVE-2024-1111"], [fixed("vim", "9.1-1.el9")]) for n in range(3)]
-    data = rocky(tmp_path, *good, osv("RLSA-9", ["CVE-2024-2222"], [("Rocky Linux:9", "bash", "", events)]))
-    assert reasons(data.unusable) == {reason: 1} and said(data, "rocky", "9", "bash") == {}
+def test_rocky_lists_that_are_none(tmp_path, raw, message):
+    (tmp_path / "x").write_bytes(raw)
+    with pytest.raises(FeedError, match=message):
+        rebuilds.read_rocky([tmp_path / "x"], "9", least=0)
 
 
-def test_an_archive_that_is_none(tmp_path, monkeypatch):
-    (tmp_path / "x").write_bytes(b"PK\x03\x04 cut off")
-    with pytest.raises(FeedError, match="no readable zip"):
-        rebuilds.read_rocky(tmp_path / "x", ("9",), least=0)
-    path = archive(tmp_path, osv("RLSA-1", ["CVE-2024-1111"], [fixed("vim", "9.1-1.el9")]))
-    monkeypatch.setattr(config, "MAX_OSV_UNPACKED_BYTES", 10)
-    with pytest.raises(FeedError, match="more than the cap"):
-        rebuilds.read_rocky(path, ("9",), least=0)
+def test_the_address_in_a_table_of_contents():
+    digest = "ab" * 32
+    text = f'''<repomd><data type="primary"><checksum type="sha256">{"cd" * 32}</checksum><location href="repodata/p.xml.gz"/></data>
+  <data type="updateinfo">
+    <checksum type="sha256">{digest}</checksum><open-checksum type="sha256">{"ef" * 32}</open-checksum>
+    <location href="repodata/{digest}-updateinfo.xml.gz"/></data></repomd>'''
+    assert updateinfo.location(text) == (f"repodata/{digest}-updateinfo.xml.gz", digest)
+    for bad in ("", text.replace("repodata/", "../../"), text.replace("updateinfo\"", "other\"")):
+        with pytest.raises(updateinfo.UpdateinfoError):
+            updateinfo.location(bad)
 
 
 def azure(tmp_path, *entries):
@@ -427,3 +437,36 @@ def test_every_release_of_the_configuration_has_a_file_and_a_title():
     assert listed == {(distro, release) for distro in distros for release in config.BUNDLE_RELEASES[distro]}
     assert suse.Host.of("sles", "15.7").base == "suse linux enterprise server 15 sp7" and suse.Host.of("sles", "16.0").base == "suse linux enterprise server 16.0"
     assert suse.Host.of("opensuse-tumbleweed", "all").base == "opensuse tumbleweed"
+
+
+@pytest.mark.parametrize("events, reason", [
+    ([{"introduced": "0"}, {"fixed": "1-1"}, {"fixed": "2-1"}], "range that is not one introduced and one end"),
+    ([{"introduced": "0"}, {"limit": "1-1"}], "range that is not one introduced and one end"),
+    ([{"introduced": "0"}, {"fixed": "1 1"}], "version that is no rpm version"),
+])
+def test_osv_ranges_that_cannot_be_used_leave_the_answer_open(tmp_path, events, reason):
+    data = azure(tmp_path, ("CVE-2024-1111", "vim", [{"fixed": "9.1-1"}]), ("CVE-2024-2222", "bash", events))
+    assert reasons(data.unusable) == {reason: 1} and said(data, "azurelinux", "3", "bash") == {"2024-2222": ("undetermined", "")}
+
+
+def test_an_archive_that_is_none(tmp_path, monkeypatch):
+    (tmp_path / "x").write_bytes(b"PK\x03\x04 cut off")
+    with pytest.raises(FeedError, match="no readable zip"):
+        rebuilds.read_azurelinux(tmp_path / "x", [("azurelinux", "3")], least=0)
+    path = archive(tmp_path, osv("AZL-1", ["CVE-2024-1111"], [("Azure Linux:3", "vim", "", [{"fixed": "9.1-1"}])]))
+    monkeypatch.setattr(config, "MAX_OSV_UNPACKED_BYTES", 10)
+    with pytest.raises(FeedError, match="more than the cap"):
+        rebuilds.read_azurelinux(path, [("azurelinux", "3")], least=0)
+
+
+def test_older_editions_go_and_those_of_other_repositories_stay(tmp_path):
+    from provaforge.bundles.download import Downloads, Stored
+
+    downloads = Downloads(tmp_path)
+    names = [Downloads.file_name(f"https://dl.example/{repo}/repodata/{digest * 32}-updateinfo.xml.gz") for repo, digest in (("a", "aa"), ("b", "bb"), ("a", "cc"))]
+    for name in names:
+        (tmp_path / name).write_bytes(b"x")
+        (tmp_path / f"{name}.json").write_text("{}")
+    now = [Stored(url="x", file=name, size=1, sha256="", etag="", last_modified="", fetched_at="") for name in names[:2]]
+    assert downloads.drop_older(now[0], r"[0-9a-f]+-updateinfo\.xml\.gz", keep=now) == sorted([names[2], f"{names[2]}.json"])
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*names[:2], *(f"{n}.json" for n in names[:2])])
