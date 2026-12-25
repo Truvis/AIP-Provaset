@@ -67,6 +67,15 @@ Set-StrictMode -Version 2.0
 $region = [regex]::Match([IO.File]::ReadAllText("$windows/Read-ProvasetFacts.ps1"), '(?s)# region PROVASET READER.*?# endregion PROVASET READER').Value
 [IO.File]::WriteAllText("$Out/region.ps1", $region)
 . "$Out/region.ps1"
+# The functions that the fakes replace: those that can run on Linux do, and the registry says that it is not here.
+[IO.File]::WriteAllText("$Out/lines.txt", "one`r`ntwo`r`n")
+Check (@(Get-PvsLines -Path "$Out/lines.txt").Count -eq 2) 'lines of a file are read'
+Test-PvsOpen -Path "$Out/lines.txt"
+Check ((Read-PvsFile -Path "$Out/none.txt" -What 'open').state -eq 'missing' -and (Read-PvsFile -Path "$Out/no/such.txt" -What 'open').state -eq 'missing') 'a file and a folder that are not there are missing'
+Check ((Get-PvsFileVersion -Path "$PSHOME/System.Management.Automation.dll") -match '^7\.[0-9]+\.[0-9]+\.[0-9]+$') 'the version of a file is read'
+foreach ($place in 'system', 'programs', 'data') { [void](Get-PvsPlace $place) }
+$a = Read-PvsValue -Path 'SOFTWARE\X' -Name 'Y' -Form 'number'
+Check ($a.state -eq 'failed' -and $a.why -eq 'PlatformNotSupportedException') 'a system without a registry is no system without settings'
 . "$here/fakes.ps1"
 $wrong = 0
 foreach ($id in $PvsValues.Keys) {
