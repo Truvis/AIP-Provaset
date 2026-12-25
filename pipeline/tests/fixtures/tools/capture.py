@@ -112,7 +112,7 @@ def trim_json(url: str, document):
         document.pop("acknowledgement", None)
         cleaned = []
         for block in document.get("references", []):
-            lines = [l for l in block.splitlines() if not host_is_denied(urlsplit(l.strip()).hostname or "")]
+            lines = [line for line in block.splitlines() if not host_is_denied(urlsplit(line.strip()).hostname or "")]
             cleaned.append("\n".join(lines))
         document["references"] = cleaned
         return document

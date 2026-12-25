@@ -53,28 +53,28 @@ $ vscan content pull --source $WORK/www/content --trust $WORK/trust --state $WOR
 content version 2 is active
   source      $WORK/www/content
   signed by   dev-demo
-  generated   2026-12-25T01:31:43Z
-  expires     2027-01-08T01:31:43Z
+  generated   2026-12-25T01:38:14Z
+  expires     2027-01-08T01:38:14Z
   detections  7 loaded, 0 skipped
 
 # Plain http is refused by design, and so is a certificate from an unknown CA.
 
-$ vscan content pull --source http://127.0.0.1:44429/content --trust $WORK/trust --state $WORK/state
+$ vscan content pull --source http://127.0.0.1:46479/content --trust $WORK/trust --state $WORK/state
 vscan content: content source: plain http is not accepted, use an https URL, a file URL or a directory
 exit code 2
 
-$ vscan content pull --source https://127.0.0.1:44429/content --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:44429/content: cannot fetch index.json: index.json: Get "https://127.0.0.1:44429/content/index.json": tls: failed to verify certificate: x509: certificate signed by unknown authority: the source is not answering
+$ vscan content pull --source https://127.0.0.1:46479/content --trust $WORK/trust --state $WORK/state
+vscan content: content pull from https://127.0.0.1:46479/content: cannot fetch index.json: index.json: Get "https://127.0.0.1:46479/content/index.json": tls: failed to verify certificate: x509: certificate signed by unknown authority: the source is not answering
 exit code 2
 
 # With the CA of this run it works.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/content --trust $WORK/trust --state $WORK/state
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/content --trust $WORK/trust --state $WORK/state
 content version 2 is active
-  source      https://127.0.0.1:44429/content
+  source      https://127.0.0.1:46479/content
   signed by   dev-demo
-  generated   2026-12-25T01:31:43Z
-  expires     2027-01-08T01:31:43Z
+  generated   2026-12-25T01:38:14Z
+  expires     2027-01-08T01:38:14Z
   detections  7 loaded, 0 skipped
 ```
 
@@ -95,17 +95,17 @@ exit code 2
 
 # The service: pull over HTTPS, scan the mounted file system, write a report.
 
-$ docker run -d --name demo-service --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp --health-interval 1s --health-start-period 0s -e SSL_CERT_FILE=/ca/ca.pem -v $WORK/ca:/ca:ro -v $WORK/vscan.yaml:/config/vscan.yaml:ro -v $WORK/trust:/trust:ro -v $WORK/rootfs:/host:ro -v demo-data:/data vscan:dev
+$ docker run -d --name demo-service --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp --health-interval 1s -e SSL_CERT_FILE=/ca/ca.pem -v $WORK/ca:/ca:ro -v $WORK/vscan.yaml:/config/vscan.yaml:ro -v $WORK/trust:/trust:ro -v $WORK/rootfs:/host:ro -v demo-data:/data vscan:dev
   [ok] health of the container: healthy
   [ok] exit code after docker stop: 0
 
 $ docker logs demo-service
-2026-12-25T01:31:48Z vscan 0.1.0 started: 1 target(s), content from https://127.0.0.1:44429/content
-2026-12-25T01:31:48Z content version 2 is active, signed by dev-demo, expires 2027-01-08T01:31:43Z: 7 detection(s) loaded, 0 skipped
-2026-12-25T01:31:48Z scan round finished: 1 target(s), 0 not scanned, 1 exposed, 0 potential, 1 exposure unknown, 0 version unknown. Report /data/reports/report-20261225T013148Z.json
-2026-12-25T01:31:53Z stopped
+2026-12-25T01:38:18Z vscan 0.1.0 started: 1 target(s), content from https://127.0.0.1:46479/content
+2026-12-25T01:38:18Z content version 2 is active, signed by dev-demo, expires 2027-01-08T01:38:14Z: 7 detection(s) loaded, 0 skipped
+2026-12-25T01:38:18Z scan round finished: 1 target(s), 0 not scanned, 1 exposed, 0 potential, 1 exposure unknown, 0 version unknown. Report /data/reports/report-20261225T013818Z.json
+2026-12-25T01:38:23Z stopped
 
-$ python3 lab/demo_tools.py verdicts $WORK/reports/report-20261225T013148Z.json
+$ python3 lab/demo_tools.py verdicts $WORK/reports/report-20261225T013818Z.json
 rootfs:/host CVE-2024-6387 exposed high
 rootfs:/host CVE-2025-26465 affected_exposure_unknown medium
   [ok] report: verified, stale, content version: true false 2
@@ -115,11 +115,11 @@ rootfs:/host CVE-2025-26465 affected_exposure_unknown medium
 $ docker run --rm --network <lab> --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp -v demo-data:/data:ro -v $WORK/rootfs:/host:ro vscan:dev scan --target rootfs:/host http://nginx-vuln-on --state /data/state --format table
 vscan scan report
   scanner    0.1.0
-  generated  2026-12-25T01:31:54Z
+  generated  2026-12-25T01:38:24Z
   mode       normal
-  content    version 2, age 11s, generated 2026-12-25T01:31:43Z, expires 2027-01-08T01:31:43Z
+  content    version 2, age 10s, generated 2026-12-25T01:38:14Z, expires 2027-01-08T01:38:14Z
   trust      signature verified, key dev-demo
-  source     https://127.0.0.1:44429/content
+  source     https://127.0.0.1:46479/content
   loaded     7 detections, 0 skipped
 ...
 WARNING: 3 of 3 findings come from detections that no person has reviewed. They say NO in the REVIEWED column.
@@ -166,36 +166,36 @@ rootfs:$WORK/rootfs CVE-2025-26465 affected_exposure_unknown medium
 $ python3 lab/demo_tools.py flip $WORK/www/bad-index/index.json "content_version": 2 "content_version": 9
 index.json, byte 50: "content_version": 2 became "content_version": 9
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/bad-index --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:44429/bad-index: index signature does not verify: key id "dev-demo"
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/bad-index --trust $WORK/trust --state $WORK/state
+vscan content: content pull from https://127.0.0.1:46479/bad-index: index signature does not verify: key id "dev-demo"
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # Signed by a key the scanner does not trust. The index is valid otherwise.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/other-key --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:44429/other-key: index is signed with a key that is not trusted: key id "dev-other"
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/other-key --trust $WORK/trust --state $WORK/state
+vscan content: content pull from https://127.0.0.1:46479/other-key: index is signed with a key that is not trusted: key id "dev-other"
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # The same, with the trusted key id written into the signature.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/other-key --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:44429/other-key: index signature does not verify: key id "dev-demo"
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/other-key --trust $WORK/trust --state $WORK/state
+vscan content: content pull from https://127.0.0.1:46479/other-key: index signature does not verify: key id "dev-demo"
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # No signature.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/no-signature --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:44429/no-signature: index signature is missing: index.json.sig was not found
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/no-signature --trust $WORK/trust --state $WORK/state
+vscan content: content pull from https://127.0.0.1:46479/no-signature: index signature is missing: index.json.sig was not found
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # An older release, correctly signed.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/older --trust $WORK/trust --state $WORK/state
-vscan content: content pull from https://127.0.0.1:44429/older: content version is lower than the last accepted version: offered 1, last accepted 2
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/older --trust $WORK/trust --state $WORK/state
+vscan content: content pull from https://127.0.0.1:46479/older: content version is lower than the last accepted version: offered 1, last accepted 2
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
@@ -204,12 +204,12 @@ exit code 3
 $ python3 lab/demo_tools.py flip $WORK/www/bad-detection/detections/CVE-2024-6387.json "fixed": "1:9.2p1-2+deb12u3" "fixed": "1:9.2p1-2+deb12u2"
 CVE-2024-6387.json, byte 2001: "fixed": "1:9.2p1-2+deb12u3" became "fixed": "1:9.2p1-2+deb12u2"
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/bad-detection --trust $WORK/trust --state $WORK/state-new
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/bad-detection --trust $WORK/trust --state $WORK/state-new
 content version 2 is active
-  source      https://127.0.0.1:44429/bad-detection
+  source      https://127.0.0.1:46479/bad-detection
   signed by   dev-demo
-  generated   2026-12-25T01:31:43Z
-  expires     2027-01-08T01:31:43Z
+  generated   2026-12-25T01:38:14Z
+  expires     2027-01-08T01:38:14Z
   detections  6 loaded, 1 skipped
     skipped CVE-2024-6387: sha256 mismatch: the file does not match the digest in the index
 
@@ -219,35 +219,35 @@ warning: 1 detection(s) were skipped when the content was loaded. The report say
 
 # A scanner that already holds that detection does not need the damaged copy.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/bad-detection --trust $WORK/trust --state $WORK/state
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/bad-detection --trust $WORK/trust --state $WORK/state
 content version 2 is active
-  source      https://127.0.0.1:44429/bad-detection
+  source      https://127.0.0.1:46479/bad-detection
   signed by   dev-demo
-  generated   2026-12-25T01:31:43Z
-  expires     2027-01-08T01:31:43Z
+  generated   2026-12-25T01:38:14Z
+  expires     2027-01-08T01:38:14Z
   detections  7 loaded, 0 skipped
   [ok] version 2 is still active and gives the same findings
 
 # An expired index, with a maximum age. Correctly signed, newer version number.
 
 $ python3 lab/demo_tools.py resign $WORK/www/expired $WORK/keys/dev-demo.private.json --age-days 30 --expired-days 16
-content version 3, generated 2026-11-25T01:31:57Z, expired 2026-12-09T01:31:57Z, signed by dev-demo
+content version 3, generated 2026-11-25T01:38:28Z, expired 2026-12-09T01:38:28Z, signed by dev-demo
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/expired --trust $WORK/trust --state $WORK/state --max-content-age 240h
-vscan content: content pull from https://127.0.0.1:44429/expired: content is expired: content version 3 expired at 2026-12-09T01:31:57Z and was generated 720h0m1s ago, the limit is 240h0m0s
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/expired --trust $WORK/trust --state $WORK/state --max-content-age 240h
+vscan content: content pull from https://127.0.0.1:46479/expired: content is expired: content version 3 expired at 2026-12-09T01:38:28Z and was generated 720h0m0s ago, the limit is 240h0m0s
 exit code 3
   [ok] version 2 is still active and gives the same findings
 
 # The same index without a maximum age is used, and every report says that it is stale.
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/expired --trust $WORK/trust --state $WORK/state-stale
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/expired --trust $WORK/trust --state $WORK/state-stale
 content version 3 is active
-  source      https://127.0.0.1:44429/expired
+  source      https://127.0.0.1:46479/expired
   signed by   dev-demo
-  generated   2026-11-25T01:31:57Z
-  expires     2026-12-09T01:31:57Z
+  generated   2026-11-25T01:38:28Z
+  expires     2026-12-09T01:38:28Z
   detections  7 loaded, 0 skipped
-warning: the content expired on 2026-12-09T01:31:57Z. Scans run in strict mode until newer content is pulled.
+warning: the content expired on 2026-12-09T01:38:28Z. Scans run in strict mode until newer content is pulled.
 
 $ vscan scan --target rootfs:$WORK/rootfs --state $WORK/state-stale --output $WORK/stale.json
 warning: the content is past its expiry. Strict mode was forced.
@@ -255,7 +255,7 @@ exit code 1
   [ok] report: stale, strict: true true
 
 $ vscan scan --target rootfs:$WORK/rootfs --state $WORK/state-stale --max-content-age 240h
-vscan scan: content is expired: content version 3 expired at 2026-12-09T01:31:57Z and was generated 720h0m1s ago, the limit is 240h0m0s
+vscan scan: content is expired: content version 3 expired at 2026-12-09T01:38:28Z and was generated 720h0m1s ago, the limit is 240h0m0s
 exit code 3
 ```
 
@@ -286,11 +286,11 @@ $ vforge publish --work $WORK/work --repo $WORK/operator --id CVE-2024-6387 --no
 
 $ git -C $WORK/origin.git for-each-ref --format %(refname:short) refs/heads
 main
-proposals/CVE-2021-23017-20261225T013200Z
-proposals/CVE-2024-47176-20261225T013200Z
-proposals/CVE-2024-6387-20261225T013200Z
+proposals/CVE-2021-23017-20261225T013831Z
+proposals/CVE-2024-47176-20261225T013831Z
+proposals/CVE-2024-6387-20261225T013831Z
   [ok] three proposal branches
-  [ok] the default branch is where it was: ddea1b957d99670cb6da4d1798360c3ca2e11f1a
+  [ok] the default branch is where it was: ed825210efece28f2809d347c7867d1d95004c50
   [ok] files the proposal changes: content/detections/CVE-2021-23017.json
   [ok] files the proposal changes: content/detections/CVE-2024-47176.json
   [ok] files the proposal changes: content/detections/CVE-2024-6387.json
@@ -322,20 +322,20 @@ $ python3 lab/demo_tools.py review $WORK/reviewer/content/detections/CVE-2024-63
 $ vforge release --content $WORK/reviewer/content --key-file $WORK/keys/dev-demo.private.json --require-vscan
 {
   "content_version": 1,
-  "generated_at": "2026-12-25T01:32:02Z",
-  "expires_at": "2027-01-08T01:32:02Z",
+  "generated_at": "2026-12-25T01:38:33Z",
+  "expires_at": "2027-01-08T01:38:33Z",
   "entries": 3,
   "revoked": [],
   "unreviewed": [],
   "key_id": "dev-demo",
 ... (2 more lines)
 
-$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:44429/pipeline/content --trust $WORK/trust --state $WORK/state-pipeline
+$ SSL_CERT_FILE=$WORK/ca/ca.pem vscan content pull --source https://127.0.0.1:46479/pipeline/content --trust $WORK/trust --state $WORK/state-pipeline
 content version 1 is active
-  source      https://127.0.0.1:44429/pipeline/content
+  source      https://127.0.0.1:46479/pipeline/content
   signed by   dev-demo
-  generated   2026-12-25T01:32:02Z
-  expires     2027-01-08T01:32:02Z
+  generated   2026-12-25T01:38:33Z
+  expires     2027-01-08T01:38:33Z
   detections  3 loaded, 0 skipped
 ```
 
@@ -348,7 +348,7 @@ Both sets are pulled content, and both scan the same 13 running fixtures. The ve
   [ok] exit code of the scan with the samples: 1
   [ok] reviewed, sample and pipeline finding: false true
 
-$ python3 lab/demo_tools.py compare --bin bin/vscan --samples $WORK/content --pipeline $WORK/www/pipeline/content --sample-report $WORK/samples.json --pipeline-report $WORK/pipeline.json --run-id 0131392391
+$ python3 lab/demo_tools.py compare --bin bin/vscan --samples $WORK/content --pipeline $WORK/www/pipeline/content --sample-report $WORK/samples.json --pipeline-report $WORK/pipeline.json --run-id 0138104696
 CVE             FIXTURE           SAMPLE                      PIPELINE
 CVE-2021-23017  nginx-vuln-on     exposed                     version_unknown             differs
 CVE-2021-23017  nginx-vuln-off    affected_not_exposed        version_unknown             differs
@@ -456,4 +456,4 @@ What the differences mean:
 
 The first, second, third and fifth hide an exposed host. They pass lint, their embedded tests and every lab fixture. Finding such mistakes is what the review is for, and why the release step wants a person's name.
 
-The run ended with `demo: passed, 29 checks in 46 s`.
+The run ended with `demo: passed, 29 checks in 49 s`.

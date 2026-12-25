@@ -7,6 +7,9 @@ work/
 dist/
 lab/.out/
 
+# Reports copied out of a container. They describe real hosts.
+/reports/
+
 # Python
 __pycache__/
 .pytest_cache/

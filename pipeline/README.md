@@ -200,12 +200,15 @@ Without `--key-file` the key is read from `VFORGE_SIGNING_KEY`. Each release rai
 
 ### Development content
 
-To try unreviewed detections in your own lab:
+To try unreviewed detections in your own lab, sign a copy. `make content-release-dev` does this:
 
 ```sh
+mkdir -p dist/content && cp -R content/detections dist/content/
 vforge keygen --out .dev-keys --key-id dev-lab
-vforge release --key-file .dev-keys/dev-lab.private.json --allow-unreviewed --vscan-bin bin/vscan
+vforge release --content dist/content --key-file .dev-keys/dev-lab.private.json --allow-unreviewed --vscan-bin bin/vscan
 ```
+
+`dist/` is ignored by git, so an index signed with a throwaway key cannot be committed by accident.
 
 `--allow-unreviewed` prints a warning in a box that names every unreviewed detection. It works only with a key whose id starts with `dev-`, and it does not let a `draft` through. The scanner marks the findings of such detections as unreviewed. Never add a `dev-` key to the trust directory of a scanner outside your lab.
 

@@ -233,7 +233,7 @@ say "Before the first pull there is no content, and the health check says so."
 t 2 2 docker run --rm "${HARDENED[@]}" -v "$VOLUME:/data" "$IMAGE" content status --state /data/state
 
 say "The service: pull over HTTPS, scan the mounted file system, write a report."
-t 0 0 docker run -d --name "$SERVICE" --network host "${HARDENED[@]}" --health-interval 1s --health-start-period 0s \
+t 0 0 docker run -d --name "$SERVICE" --network host "${HARDENED[@]}" --health-interval 1s \
   -e SSL_CERT_FILE=/ca/ca.pem -v "$WORK/ca:/ca:ro" -v "$WORK/vscan.yaml:/config/vscan.yaml:ro" -v "$WORK/trust:/trust:ro" \
   -v "$WORK/rootfs:/host:ro" -v "$VOLUME:/data" "$IMAGE"
 for _ in $(seq 150); do
