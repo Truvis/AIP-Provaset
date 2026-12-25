@@ -128,9 +128,9 @@ func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) err
 			if err != nil {
 				c.unknown(model.UnknownProductOthers(r.Name), why(err))
 			}
-			if reason, idle := c.otherBuild(ctx, probe.program, argv[0], asked); reason != "" && !(idle && err != nil) {
+			if reason, idle := c.otherBuild(ctx, probe.program, argv[0], asked); reason != "" {
 				c.unknown(unknownPath, reason)
-				if idle {
+				if idle && err == nil {
 					c.unknown(model.UnknownProductOthers(r.Name), reason)
 				}
 				return nil

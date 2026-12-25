@@ -573,7 +573,7 @@ func TestFactsAndASecondServer(t *testing.T) {
 		{name: "changed after the start (B12)", procs: []fakeProc{nginx(10, "/usr/sbin/nginx", "nginx")}, unknown: "nginx", reason: "was changed after",
 			change: func(root string) { touch(t, root+"/etc/nginx/nginx.conf", fakeBoot+100) }},
 		{name: "another build runs (B4, B14)", files: map[string]string{"/usr/local/nginx/sbin/nginx": programBytes("nginx of its own"), "/usr/local/nginx/conf/nginx.conf": "events {}\n"},
-			procs: []fakeProc{nginx(10, "/usr/local/nginx/sbin/nginx", "/usr/local/nginx/sbin/nginx")}, unknown: "nginx.modules nginx.version product.nginx", reason: "more than one build"},
+			procs: []fakeProc{nginx(10, "/usr/local/nginx/sbin/nginx", "/usr/local/nginx/sbin/nginx")}, unknown: "nginx.modules nginx.version product.nginx product.nginx.others", reason: "more than one build"},
 		{name: "directives of -g (B11)", procs: []fakeProc{nginx(10, "/usr/sbin/nginx", "nginx", "-g", "include /srv/more.conf;")}, files: map[string]string{"/srv/more.conf": "env X;\n"},
 			unknown: "nginx", reason: "option -g"},
 		{name: "an sshd with another name", files: map[string]string{"/usr/sbin/remote": "-> sshd"},

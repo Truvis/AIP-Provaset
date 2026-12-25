@@ -9,7 +9,8 @@ import (
 )
 
 // More than one program of a product can be on a target: a hand-built nginx
-// next to the package of the distribution. Every one is asked.
+// next to the package of the distribution. Every one is asked, and when one gives
+// no version, that of the product is not known either.
 func TestOtherProgramsOfAProduct(t *testing.T) {
 	const osRelease = "ID=debian\nVERSION_ID=\"12\"\n"
 	says := func(version string) fakeCmd { return fakeCmd{stderr: "nginx version: nginx/" + version + "\n"} }
@@ -38,11 +39,11 @@ func TestOtherProgramsOfAProduct(t *testing.T) {
 		{"the second program does not run",
 			map[string]string{"usr/sbin/nginx": "ELF", "usr/local/sbin/nginx": "ELF"},
 			map[string]fakeCmd{"nginx -v": says("1.30.9"), "/usr/local/sbin/nginx -v": says("1.30.9"), "/usr/sbin/nginx -v": {err: errors.New("exec format error")}},
-			model.ProductFact{Version: "1.30.9"}, "/usr/sbin/nginx -v: exec format error"},
+			model.ProductFact{}, "/usr/sbin/nginx -v: exec format error"},
 		{"the second program prints something else",
 			map[string]string{"usr/sbin/nginx": "ELF", "usr/local/sbin/nginx": "ELF"},
 			map[string]fakeCmd{"nginx -v": says("1.30.9"), "/usr/local/sbin/nginx -v": says("1.30.9"), "/usr/sbin/nginx -v": {stdout: "hello"}},
-			model.ProductFact{Version: "1.30.9"}, "printed no version"},
+			model.ProductFact{}, "printed no version"},
 		{"a compatible product next to it has its own numbers",
 			map[string]string{"usr/sbin/nginx": "ELF", "usr/local/sbin/nginx": "ELF"},
 			map[string]fakeCmd{"nginx -v": says("1.30.9"), "/usr/local/sbin/nginx -v": says("1.30.9"), "/usr/sbin/nginx -v": {stderr: "nginx version: openresty/1.21.4.1\n"}},
