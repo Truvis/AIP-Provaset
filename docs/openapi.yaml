@@ -3738,6 +3738,52 @@ components:
           type: string
         display_name:
           type: string
+    AdvisedPackage:
+      type: object
+      required:
+        - name
+        - fixed
+      properties:
+        name:
+          type: string
+        module:
+          type: string
+        fixed:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    AdvisoriesFact:
+      type: object
+      required:
+        - repos
+        - packages
+      properties:
+        repos:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdvisoryRepo'
+        missing:
+          type: array
+          items:
+            type: string
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdvisedPackage'
+        pinned:
+          type: string
+    AdvisoryRepo:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+        time:
+          type: string
+          format: date-time
     AffectedPackage:
       type: object
       required:
@@ -5287,6 +5333,10 @@ components:
         secureboot:
           anyOf:
             - $ref: '#/components/schemas/SecureBootFact'
+            - type: "null"
+        advisories:
+          anyOf:
+            - $ref: '#/components/schemas/AdvisoriesFact'
             - type: "null"
         not_applicable:
           type: array
