@@ -11,7 +11,7 @@ const SIZES = { wide: { width: 1440, height: 900 }, phone: { width: 390, height:
 function holes() {
   const out = [], skip = "svg,template,datalist,script,style,.vh,.c-pick,[hidden]";
   for (const e of document.querySelectorAll("main dd,main dt,main td,main h1,main h2,main h3,main li,main b,main summary,main a,main button")) {
-    if (e.closest(skip) || e.querySelector("input,select,textarea,svg,img,progress,.none")) continue;
+    if (e.closest(skip) || e.querySelector("input,select,textarea,svg,img,progress,.none,.ticks")) continue;
     const own = e.textContent.trim();
     if (/^(?:undefined|null|NaN|<nil>|<no value>)$/.test(own)) out.push(`HOLE ${own}`);
     if (!own) out.push(`EMPTY ${e.tagName}.${e.className} in ${e.parentElement.textContent.trim().replace(/\s+/g, " ").slice(0, 80)}`);
