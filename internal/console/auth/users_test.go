@@ -330,3 +330,26 @@ func TestNew(t *testing.T) {
 		t.Errorf("%s, then %s", before, after)
 	}
 }
+
+// TestAdmins: everybody with a role may read whom to ask, and gets the names
+// that reports show and never a login name.
+func TestAdmins(t *testing.T) {
+	w := newWorld(t)
+	admin := w.admin().Principal
+	u, _, err := w.Users.Create(ctx, admin, core.NewUser{Name: "k.novak", DisplayName: "K. Novak", Roles: core.Roles{core.RoleAdmin}})
+	check(t, err)
+	_, _, err = w.Users.Create(ctx, admin, core.NewUser{Name: "d.park", DisplayName: "D. Park", Roles: core.Roles{core.RoleOperator}})
+	check(t, err)
+	names, err := w.Users.Admins(ctx, core.Principal{Kind: core.KindUser, UserID: "x", Roles: core.Roles{core.RoleReviewer}})
+	if check(t, err); len(names) != 2 || !strings.Contains(strings.Join(names, ";"), "K. Novak") || strings.Contains(strings.Join(names, ";"), "novak") {
+		t.Errorf("%q", names)
+	}
+	off := true
+	_, err = w.Users.Update(ctx, admin, u.ID, core.UserChange{Disabled: &off})
+	check(t, err)
+	if names, _ = w.Users.Admins(ctx, admin); len(names) != 1 {
+		t.Errorf("an account that is switched off: %q", names)
+	}
+	_, err = w.Users.Admins(ctx, core.Principal{})
+	wantCode(t, err, core.CodeUnauthenticated)
+}

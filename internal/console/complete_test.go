@@ -14,10 +14,7 @@ import (
 // yet. Section 3.2 of docs/CONSOLE_API.md says what each one has to do. The
 // list only gets shorter: a method that is there has to leave it.
 var missing = []string{
-	"Users.Admins", "Machines.Count", "Machines.Export", "Machines.Limits", "Machines.Neighbours", "Machines.NextScans",
-	"Scans.Count", "Scans.Export", "Scans.Neighbours", "Scans.OfMachine", "Findings.Gone", "Findings.Selected", "Findings.WithoutUpdate",
-	"Exceptions.Total", "SavedFilters.Counts", "Content.Coverage", "Reviews.Directory", "Reports.Count", "Reports.Draft", "Reports.Find",
-	"Reports.Preview", "Reports.Sent", "Audit.ExportJSON", "Dashboard.Movement",
+	"Content.Coverage",
 }
 
 // A service embeds the Unimplemented type of its interface, so that a method

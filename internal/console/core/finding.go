@@ -642,6 +642,9 @@ type FindingReader interface {
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
+	// CountFixes returns how many groups FindingsByFix has in all, and in how
+	// many of them something is exposed by version.
+	CountFixes(ctx context.Context, f FindingFilter) (groups, byVersion int, err error)
 	// FindingsWithoutUpdate returns the groups of WithoutUpdate and the number
 	// of all their findings. It has at most limit groups.
 	FindingsWithoutUpdate(ctx context.Context, f FindingFilter, limit int) ([]UnfixedPart, int, error)
@@ -656,6 +659,9 @@ type FindingReader interface {
 	// PreviewSelection the numbers of it.
 	SelectionMachines(ctx context.Context, sel FindingSelection) ([]MachineRef, error)
 	PreviewSelection(ctx context.Context, sel FindingSelection) (SelectionPreview, error)
+	// FindingsOfSelection lists the findings of a selection, the most urgent
+	// first.
+	FindingsOfSelection(ctx context.Context, sel FindingSelection, page Page) (List[Finding], error)
 	// SelectedFindings returns the ids of the open findings of a selection. A
 	// large change is done in parts with them.
 	SelectedFindings(ctx context.Context, sel FindingSelection) ([]string, error)

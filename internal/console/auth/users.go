@@ -33,6 +33,32 @@ func (s *Users) List(ctx context.Context, p core.Principal, page core.Page) (out
 	return out, err
 }
 
+// Admins may be read by everybody with a role: somebody whose role is not
+// enough is told whom to ask. It returns display names only.
+func (s *Users) Admins(ctx context.Context, p core.Principal) ([]string, error) {
+	if err := p.Require(core.RoleViewer); err != nil {
+		return nil, err
+	}
+	out := []string{}
+	err := s.Store.View(ctx, func(r core.Reader) error {
+		for page := (core.Page{Limit: core.MaxPageSize}); ; {
+			list, err := r.Users(ctx, page)
+			if err != nil {
+				return err
+			}
+			for _, u := range list.Items {
+				if !u.Disabled && u.Roles.Has(core.RoleAdmin) {
+					out = append(out, u.DisplayName)
+				}
+			}
+			if page.Cursor = list.Next; page.Cursor == "" {
+				return nil
+			}
+		}
+	})
+	return out, err
+}
+
 func (s *Users) Get(ctx context.Context, p core.Principal, id string) (out core.User, err error) {
 	if err := s.allow(p, false); err != nil {
 		return out, err

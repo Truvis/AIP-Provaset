@@ -142,3 +142,99 @@ type Movement struct {
 	End   int            `json:"end"`
 	Lines []MovementLine `json:"lines"`
 }
+
+// ExposedMove is an event that took a finding into the number of exposed ones,
+// or out of it.
+type ExposedMove struct {
+	FindingID string
+	Event     FindingEvent
+	// In is true when the finding counts since then.
+	In      bool
+	Machine MachineRef
+	Package string
+	// AcceptedUntil is the end of the exception that covers the finding now.
+	AcceptedUntil time.Time
+}
+
+// kind names the reason.
+func (m ExposedMove) kind() MovementKind {
+	switch e := m.Event; {
+	case e.Kind == EventReopened:
+		return MoveBack
+	case e.Kind == EventAcceptanceEnded:
+		return MoveUncovered
+	case e.Kind == EventAccepted:
+		return MoveAccepted
+	case e.Kind == EventResolved && (Resolution(e.Reason) == ResolvedFixedVersion || Resolution(e.Reason) == ResolvedBelowIntroduced):
+		return MoveFixed
+	case m.In && e.Cause == CauseContent:
+		return MoveContent
+	case m.In && e.Kind == EventOpened && e.Cause == CauseMachine:
+		return MoveNew
+	}
+	return MoveOther
+}
+
+// NewMovement explains the difference between two numbers. moves are all that
+// happened in between, the oldest first. A finding that went in and out again
+// moves nothing, and of one that did more the last event counts.
+func NewMovement(from, to Day, start, end int, moves []ExposedMove) Movement {
+	out := Movement{From: from, To: to, Start: start, End: end, Lines: []MovementLine{}}
+	first, last := map[string]bool{}, map[string]ExposedMove{}
+	var order []string
+	for _, m := range moves {
+		if _, seen := last[m.FindingID]; !seen {
+			first[m.FindingID] = m.In
+			order = append(order, m.FindingID)
+		}
+		last[m.FindingID] = m
+	}
+	lines, machines := map[MovementKind]*MovementLine{}, map[MovementKind]map[string]bool{}
+	line := func(k MovementKind) *MovementLine {
+		if lines[k] == nil {
+			lines[k], machines[k] = &MovementLine{Kind: k}, map[string]bool{}
+		}
+		return lines[k]
+	}
+	line(MoveContent) // "nothing by a new detection" is an answer
+	sum := start
+	for _, id := range order {
+		m := last[id]
+		if m.In != first[id] {
+			continue
+		}
+		k, n := m.kind(), 1
+		if !m.In {
+			n = -1
+		}
+		l := line(k)
+		l.N += n
+		sum += n
+		if m.Package != "" && !slices.Contains(l.Packages, m.Package) {
+			l.Packages = append(l.Packages, m.Package)
+		}
+		if !machines[k][m.Machine.ID] {
+			machines[k][m.Machine.ID] = true
+			if l.MachineCount++; len(l.Machines) < 3 {
+				l.Machines = append(l.Machines, m.Machine)
+			}
+		}
+		if k == MoveAccepted && (l.Until.IsZero() || m.AcceptedUntil.Before(l.Until)) {
+			l.Until = m.AcceptedUntil
+		}
+		if k == MoveContent {
+			l.ContentVersion = max(l.ContentVersion, m.Event.ContentVersion)
+		}
+	}
+	// The lines always add up. What is left would be a fault, and it is shown.
+	if d := end - sum; d != 0 {
+		line(MoveOther).N += d
+	}
+	for _, k := range MovementKinds() {
+		if l := lines[k]; l != nil && (l.N != 0 || k == MoveContent) {
+			slices.Sort(l.Packages)
+			out.Lines = append(out.Lines, *l)
+		}
+	}
+	return out
+}

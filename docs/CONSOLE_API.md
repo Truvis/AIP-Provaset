@@ -454,6 +454,7 @@ type FindingReader interface {
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
+	CountFixes(ctx context.Context, f FindingFilter) (groups, byVersion int, err error)
 	FindingsWithoutUpdate(ctx context.Context, f FindingFilter, limit int) ([]UnfixedPart, int, error)
 	FirstFindings(ctx context.Context, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)
@@ -461,6 +462,7 @@ type FindingReader interface {
 	FindingNeighbours(ctx context.Context, id string, f FindingFilter, sort FindingSort, order Order) (Neighbours, error)
 	SelectionMachines(ctx context.Context, sel FindingSelection) ([]MachineRef, error)
 	PreviewSelection(ctx context.Context, sel FindingSelection) (SelectionPreview, error)
+	FindingsOfSelection(ctx context.Context, sel FindingSelection, page Page) (List[Finding], error)
 	SelectedFindings(ctx context.Context, sel FindingSelection) ([]string, error)
 	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
@@ -536,6 +538,8 @@ type MachineReader interface {
 	Machine(ctx context.Context, id string) (Machine, error)
 	MachineByTarget(ctx context.Context, target string) (Machine, error)
 	Machines(ctx context.Context, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
+	CountMachines(ctx context.Context, f MachineFilter, by MachineGrouping) ([]MachineCount, error)
+	MachineNeighbours(ctx context.Context, id string, f MachineFilter, sort MachineSort, order Order) (Neighbours, error)
 	SelectMachines(ctx context.Context, ids, tags []string) ([]Machine, error)
 	SelectedMachines(ctx context.Context, sel MachineSelection) ([]Machine, error)
 	MachineTags(ctx context.Context) ([]TagCount, error)
@@ -707,6 +711,10 @@ type Scans interface {
 type ScanReader interface {
 	Scan(ctx context.Context, id string) (Scan, error)
 	Scans(ctx context.Context, f ScanFilter, page Page) (List[Scan], error)
+	CountScans(ctx context.Context, f ScanFilter) (int, error)
+	ScanNeighbours(ctx context.Context, id string, f ScanFilter) (Neighbours, error)
+	TargetsOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]ScanTarget, error)
+	ChangesOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]FindingChangeRow, error)
 	ScanTargets(ctx context.Context, scanID string, states []TargetState, page Page) (List[ScanTarget], error)
 	CountScanTargets(ctx context.Context, scanID string) (map[TargetState]int, error)
 	ScanMarks(ctx context.Context, scanID string) (string, error)
@@ -779,6 +787,8 @@ type SettingWriter interface {
 type SpanReader interface {
 	SpansOf(ctx context.Context, findingID string) ([]FindingSpan, error)
 	Trend(ctx context.Context, f SpanFilter, from, to Day, fresh int) ([]TrendPoint, error)
+	ExposedMoves(ctx context.Context, after, until time.Time) ([]ExposedMove, error)
+	GoneFindings(ctx context.Context, since time.Time, limit int) ([]GoneFinding, error)
 	Episodes(ctx context.Context, f EpisodeFilter, page Page) (List[Episode], error)
 }
 

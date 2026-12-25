@@ -105,11 +105,13 @@ var actionLabels = map[Action]string{
 	ActionMachineImport:        "Imported machines",
 	ActionMachineUpdate:        "Changed a machine",
 	ActionMachineDelete:        "Removed a machine",
+	ActionMachineExport:        "Exported machines",
 	ActionMachineCheck:         "Checked the access",
 	ActionMachineAcknowledge:   "Accepted that values are not read",
 
 	ActionScanStart:            "Started a scan",
 	ActionScanCancel:           "Cancelled a scan",
+	ActionScanExport:           "Exported scans",
 	ActionScheduleCreate:       "Added a schedule",
 	ActionScheduleUpdate:       "Changed a schedule",
 	ActionScheduleDelete:       "Deleted a schedule",

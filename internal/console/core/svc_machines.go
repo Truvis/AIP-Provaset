@@ -25,6 +25,8 @@ type MachineOptions struct {
 	Network Addresses
 	// Mounts are the offline mounts of the configuration.
 	Mounts []MachineMount
+	// Limits is what the configuration says about the way to the machines.
+	Limits MachineLimits
 	// Imported is called after an import, so that somebody fetches the host
 	// keys. It is HostKeyWorker.Wake. It may be nil.
 	Imported func()

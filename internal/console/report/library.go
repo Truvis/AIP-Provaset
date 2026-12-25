@@ -269,13 +269,18 @@ func (s *Service) Destinations(ctx context.Context, p core.Principal) ([]core.De
 	}
 	out := []core.DestinationRef{}
 	err := s.store.View(ctx, func(r core.Reader) error {
+		settings, err := readSettings(ctx, r)
+		if err != nil {
+			return err
+		}
 		for page := (core.Page{Limit: core.MaxPageSize}); ; {
 			list, err := r.Destinations(ctx, page)
 			if err != nil {
 				return err
 			}
 			for _, d := range list.Items {
-				out = append(out, core.DestinationRef{ID: d.ID, Name: d.Name, Kind: d.Kind, Enabled: d.Enabled})
+				out = append(out, core.DestinationRef{ID: d.ID, Name: d.Name, Kind: d.Kind, Enabled: d.Enabled,
+					Files: d.Kind == core.DestinationSMTP && !slices.ContainsFunc(d.Recipients, func(to string) bool { return !settings.AllowsAttachment(to) })})
 			}
 			if page.Cursor = list.Next; page.Cursor == "" {
 				return nil

@@ -2,6 +2,8 @@ package console
 
 import (
 	"context"
+	"net"
+	"net/netip"
 	"reflect"
 	"strings"
 
@@ -120,6 +122,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	}
 	p.services.Machines = core.NewMachineService(core.MachineOptions{
 		Store: c.store, Engine: p.engine, Network: dialer, Mounts: mounts, Imported: fetcher.Wake, Now: c.opts.Now,
+		Limits: core.MachineLimits{Networks: prefixes(c.cfg.Network.Allowed), Sources: ownAddresses(), AtOnce: c.cfg.Scan.MachinesAtOnce},
 	})
 	p.services.Scans = core.NewScanService(c.store, p.engine, c.opts.Now)
 	p.services.Findings = core.NewFindingService(c.store, p.engine, set, c.opts.Now)
@@ -148,6 +151,31 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.workers = append(p.workers, search.Worker())
 
 	return p, nil
+}
+
+func prefixes(list []netip.Prefix) []string {
+	out := make([]string, len(list))
+	for i, n := range list {
+		out[i] = n.String()
+	}
+	return out
+}
+
+// ownAddresses are the addresses of this machine that a connection can come
+// from, for the person who opens a firewall. In a container they are those of
+// the container, and what is in front of it may use others.
+func ownAddresses() []string {
+	out := []string{}
+	list, err := net.InterfaceAddrs()
+	if err != nil {
+		return out // the page then says nothing about it
+	}
+	for _, a := range list {
+		if n, ok := a.(*net.IPNet); ok && n.IP.IsGlobalUnicast() {
+			out = append(out, n.IP.String())
+		}
+	}
+	return out
 }
 
 // notBuilt names the parts that still have their Unimplemented type.

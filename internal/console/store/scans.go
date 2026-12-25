@@ -42,6 +42,33 @@ func (t *tx) Scan(ctx context.Context, id string) (core.Scan, error) {
 }
 
 func (t *tx) Scans(ctx context.Context, f core.ScanFilter, page core.Page) (core.List[core.Scan], error) {
+	return scanList(f).page(ctx, t, page)
+}
+
+func (t *tx) CountScans(ctx context.Context, f core.ScanFilter) (n int, err error) {
+	c := scanList(f).where
+	return n, t.db.QueryRowContext(ctx, "SELECT count(*) FROM scans s"+c.where(), c.args...).Scan(&n)
+}
+
+func (t *tx) ScanNeighbours(ctx context.Context, id string, f core.ScanFilter) (core.Neighbours, error) {
+	return scanList(f).neighbours(ctx, t, "s.id", id)
+}
+
+// TargetsOfMachine reads the rows of one machine in some scans.
+func (t *tx) TargetsOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]core.ScanTarget, error) {
+	return all(ctx, t, scanTarget, "SELECT "+targetColumns+" FROM scan_targets t WHERE t.machine_id = ? AND t.scan_id IN (SELECT value FROM json_each(?))", machineID, asJSON{notNil(scanIDs)})
+}
+
+// ChangesOfMachine reads what some scans changed on one machine, the oldest
+// first. The findings of a machine have an index, and events one by finding.
+func (t *tx) ChangesOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]core.FindingChangeRow, error) {
+	p := t.changeRows()
+	return all(ctx, t, p.scan, "SELECT "+p.columns+" FROM "+p.from+` WHERE f.machine = (SELECT seq FROM machines WHERE id = ?)
+		AND e.scan IN (SELECT seq FROM scans WHERE id IN (SELECT value FROM json_each(?))) ORDER BY e.at, e.seq`, machineID, asJSON{notNil(scanIDs)})
+}
+
+// scanList is the list of scans with a filter, the newest first.
+func scanList(f core.ScanFilter) paged[core.Scan] {
 	var c conds
 	if f.Kind != "" {
 		c.add("s.kind = ?", string(f.Kind))
@@ -68,7 +95,7 @@ func (t *tx) Scans(ctx context.Context, f core.ScanFilter, page core.Page) (core
 	}
 	return paged[core.Scan]{
 		columns: scanColumns, from: "scans s", where: c, name: "created", keys: []string{"s.created_at", "s.id"}, desc: true, scan: scanScan,
-	}.page(ctx, t, page)
+	}
 }
 
 func (t *tx) ScanTargets(ctx context.Context, scanID string, states []core.TargetState, page core.Page) (core.List[core.ScanTarget], error) {

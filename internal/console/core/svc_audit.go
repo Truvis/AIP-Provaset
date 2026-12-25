@@ -40,23 +40,7 @@ func (s *AuditService) Count(ctx context.Context, p Principal, f AuditFilter) (i
 // reads page by page and not in one transaction: the log only grows at its
 // end, and a slow reader holds nothing up.
 func (s *AuditService) Export(ctx context.Context, p Principal, f AuditFilter, w io.Writer) error {
-	if err := p.Require(RoleAdmin); err != nil {
-		return err
-	}
-	now := s.now()
-	if f.To.IsZero() || f.To.After(now) {
-		f.To = now
-	}
-	err := s.store.Update(ctx, func(tx Tx) error {
-		n, err := tx.CountAudit(ctx, f)
-		if err != nil {
-			return err
-		}
-		e := p.Entry(now, ActionAuditExport, Object{})
-		e.Details = f.details()
-		e.Details["entries"] = Plural(n, "entry", "entries")
-		return tx.AddAudit(ctx, e)
-	})
+	f, err := s.beginExport(ctx, p, f, "csv")
 	if err != nil {
 		return err
 	}
@@ -85,10 +69,31 @@ func (s *AuditService) Export(ctx context.Context, p Principal, f AuditFilter, w
 	}
 }
 
+// beginExport records an export and ends its filter now.
+func (s *AuditService) beginExport(ctx context.Context, p Principal, f AuditFilter, format string) (AuditFilter, error) {
+	if err := p.Require(RoleAdmin); err != nil {
+		return f, err
+	}
+	now := s.now()
+	if f.To.IsZero() || f.To.After(now) {
+		f.To = now
+	}
+	return f, s.store.Update(ctx, func(tx Tx) error {
+		n, err := tx.CountAudit(ctx, f)
+		if err != nil {
+			return err
+		}
+		e := p.Entry(now, ActionAuditExport, Object{})
+		e.Details = f.details()
+		e.Details["entries"], e.Details["format"] = Plural(n, "entry", "entries"), format
+		return tx.AddAudit(ctx, e)
+	})
+}
+
 // details describes a filter in the audit log.
 func (f AuditFilter) details() map[string]string {
 	out := map[string]string{}
-	for name, v := range map[string]string{"action": string(f.Action), "actor": f.ActorID, "object_id": f.ObjectID, "area": string(f.Area), "object": f.Query, "address": f.Address, "outcome": string(f.Outcome)} {
+	for name, v := range map[string]string{"action": string(f.Action), "actor": f.ActorID, "object_id": f.ObjectID, "area": string(f.Area), "object": f.Query, "address": f.Address, "who": string(f.Who), "outcome": string(f.Outcome)} {
 		if v != "" {
 			out["filter_"+name] = Visible(v, 100)
 		}

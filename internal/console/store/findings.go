@@ -491,12 +491,24 @@ func firstOf(parts []part, o order, after []any, limit int) (string, []any) {
 }
 
 func (t *tx) Findings(ctx context.Context, f core.FindingFilter, sort core.FindingSort, desc core.Order, page core.Page) (core.List[core.Finding], error) {
+	parts, err := t.findingParts(ctx, f)
+	if err != nil {
+		return core.List[core.Finding]{Items: []core.Finding{}}, err
+	}
+	return t.findingList(ctx, parts, sort, desc, page)
+}
+
+func (t *tx) FindingsOfSelection(ctx context.Context, sel core.FindingSelection, page core.Page) (core.List[core.Finding], error) {
+	parts, err := t.selectionParts(ctx, sel)
+	if err != nil {
+		return core.List[core.Finding]{Items: []core.Finding{}}, err
+	}
+	return t.findingList(ctx, parts, core.SortFindingUrgency, core.Descending, page)
+}
+
+func (t *tx) findingList(ctx context.Context, parts []part, sort core.FindingSort, desc core.Order, page core.Page) (core.List[core.Finding], error) {
 	out := core.List[core.Finding]{Items: []core.Finding{}}
 	o, err := findingOrder(sort, desc)
-	if err != nil {
-		return out, err
-	}
-	parts, err := t.findingParts(ctx, f)
 	if err != nil {
 		return out, err
 	}
@@ -935,6 +947,14 @@ func (t *tx) FirstFindings(ctx context.Context, f core.FindingFilter, by core.Fi
 		out[id] = append(out[id], x)
 	}
 	return out, err
+}
+
+func (t *tx) CountFixes(ctx context.Context, f core.FindingFilter) (groups, byVersion int, err error) {
+	from, args, err := t.findingRows(ctx, f, "f.fix, f.facet", "", "findings_open")
+	if err != nil {
+		return 0, 0, err
+	}
+	return groups, byVersion, t.db.QueryRowContext(ctx, "SELECT count(*), count(*) FILTER (WHERE version > 0) FROM (SELECT f.fix, count(*) FILTER (WHERE "+versionFacet+") AS version FROM "+from+" GROUP BY f.fix)", args...).Scan(&groups, &byVersion)
 }
 
 // FindingsByFix groups open findings by the update that ends them: known

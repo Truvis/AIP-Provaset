@@ -97,6 +97,56 @@ func (t *tx) MachineByTarget(ctx context.Context, target string) (core.Machine, 
 }
 
 func (t *tx) Machines(ctx context.Context, f core.MachineFilter, sort core.MachineSort, order core.Order, page core.Page) (core.List[core.Machine], error) {
+	list, err := t.machineList(f, sort, order)
+	if err != nil {
+		return core.List[core.Machine]{}, err
+	}
+	return list.page(ctx, t, page)
+}
+
+func (t *tx) MachineNeighbours(ctx context.Context, id string, f core.MachineFilter, sort core.MachineSort, order core.Order) (core.Neighbours, error) {
+	list, err := t.machineList(f, sort, order)
+	if err != nil {
+		return core.Neighbours{}, err
+	}
+	return list.neighbours(ctx, t, "m.id", id)
+}
+
+// CountMachines counts with one query. A machine that is switched off counts
+// as not checked.
+func (t *tx) CountMachines(ctx context.Context, f core.MachineFilter, by core.MachineGrouping) ([]core.MachineCount, error) {
+	from, key := "machines m", ""
+	switch by {
+	case core.GroupNothing:
+		key = "''"
+	case core.GroupOwner:
+		key = "m.owner"
+	case core.GroupOS:
+		key = "m.os"
+	case core.GroupTrouble:
+		key = troubleOf
+	case core.GroupTag:
+		from, key = "machines m LEFT JOIN machine_tags g ON g.machine = m.seq", "coalesce(g.tag, '')"
+	default:
+		return nil, core.Invalidf("group", "Machines cannot be grouped by %q.", core.Visible(string(by), 40))
+	}
+	c, err := t.machineConds(f)
+	if err != nil {
+		return nil, err
+	}
+	out, err := all(ctx, t, func(row scanner) (n core.MachineCount, err error) {
+		return n, row.Scan(&n.Key, &n.Machines, &n.NotChecked, &n.Exposed)
+	}, `SELECT k, count(*), count(*) FILTER (WHERE bad), count(*) FILTER (WHERE exposed) FROM (SELECT `+key+` AS k, m.enabled = 0 OR `+troubleOf+` != '' AS bad,
+			EXISTS (SELECT 1 FROM findings f WHERE f.machine = m.seq AND f.state = 'open' AND f.accepted_until <= ? AND `+exposedFacet+`) AS exposed FROM `+from+c.where()+`)
+		GROUP BY k COLLATE NOCASE ORDER BY k = '', k COLLATE NOCASE`, append([]any{t.now.UnixMilli()}, c.args...)...)
+	if by == core.GroupNothing && len(out) == 0 && err == nil {
+		out = append(out, core.MachineCount{})
+	}
+	return out, err
+}
+
+// machineList is the list of machines with a filter in an order.
+func (t *tx) machineList(f core.MachineFilter, sort core.MachineSort, order core.Order) (paged[core.Machine], error) {
 	keys := map[core.MachineSort][]string{
 		"":                       {"m.name", "m.id"},
 		core.SortMachineName:     {"m.name", "m.id"},
@@ -110,15 +160,10 @@ func (t *tx) Machines(ctx context.Context, f core.MachineFilter, sort core.Machi
 		keys = []string{"coalesce((SELECT max(f.urgency) FROM findings f WHERE f.machine = m.seq AND f.state = 'open' AND f.accepted_until <= " + strconv.FormatInt(t.now.UnixMilli(), 10) + "), -1)", "m.name", "m.id"}
 	}
 	if keys == nil {
-		return core.List[core.Machine]{}, core.Invalidf("sort", "Machines cannot be sorted by %q.", core.Visible(string(sort), 40))
+		return paged[core.Machine]{}, core.Invalidf("sort", "Machines cannot be sorted by %q.", core.Visible(string(sort), 40))
 	}
 	c, err := t.machineConds(f)
-	if err != nil {
-		return core.List[core.Machine]{}, err
-	}
-	return paged[core.Machine]{
-		columns: machineColumns, from: machineFrom, where: c, name: "m" + string(sort), keys: keys, desc: bool(order), scan: scanMachine,
-	}.page(ctx, t, page)
+	return paged[core.Machine]{columns: machineColumns, from: machineFrom, where: c, name: "m" + string(sort), keys: keys, desc: bool(order), scan: scanMachine}, err
 }
 
 func (t *tx) machineConds(f core.MachineFilter) (conds, error) {

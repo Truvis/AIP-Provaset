@@ -131,6 +131,11 @@ func TestRolesOfEveryMethod(t *testing.T) {
 			_, err := s.Download(ctx, p, id, core.FormatPDF, &bytes.Buffer{})
 			return err
 		}},
+		"Find":      {core.RoleViewer, func(p core.Principal) error { _, err := s.Find(ctx, p, core.ReportFilter{}, core.Page{}); return err }},
+		"Count":     {core.RoleViewer, func(p core.Principal) error { _, err := s.Count(ctx, p, core.ReportFilter{}); return err }},
+		"Sent":      {core.RoleViewer, func(p core.Principal) error { _, err := s.Sent(ctx, p, core.SentFilter{}); return err }},
+		"Preview":   {core.RoleOperator, func(p core.Principal) error { _, err := s.Preview(ctx, p, def); return err }},
+		"Draft":     {core.RoleOperator, func(p core.Principal) error { return s.Draft(ctx, p, def, &bytes.Buffer{}) }},
 		"Create":    {core.RoleOperator, func(p core.Principal) error { _, err := s.Create(ctx, p, def); return err }},
 		"Keep":      {core.RoleOperator, func(p core.Principal) error { return s.Keep(ctx, p, id, true) }},
 		"Delete":    {core.RoleOperator, func(p core.Principal) error { return s.Delete(ctx, p, id) }},

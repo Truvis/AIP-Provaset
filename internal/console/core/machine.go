@@ -430,6 +430,10 @@ type MachineReader interface {
 	Machine(ctx context.Context, id string) (Machine, error)
 	MachineByTarget(ctx context.Context, target string) (Machine, error)
 	Machines(ctx context.Context, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
+	// CountMachines counts as Machines.Count, MachineNeighbours finds the
+	// machines beside one in the list that Machines makes.
+	CountMachines(ctx context.Context, f MachineFilter, by MachineGrouping) ([]MachineCount, error)
+	MachineNeighbours(ctx context.Context, id string, f MachineFilter, sort MachineSort, order Order) (Neighbours, error)
 	// SelectMachines returns the enabled machines that are named or that have
 	// one of the tags, each once, by name. It is what a schedule scans.
 	SelectMachines(ctx context.Context, ids, tags []string) ([]Machine, error)

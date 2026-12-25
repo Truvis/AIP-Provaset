@@ -72,8 +72,8 @@ func (s *DashboardService) Estate(ctx context.Context, p Principal) ([]MachineMa
 
 // Sizes of the lists on the overview. Each one links to the full list.
 const (
-	overviewFixes  = 8
-	overviewIssues = 10
+	overviewFixes = 8
+	overviewScans = 10
 )
 
 func (s *DashboardService) Overview(ctx context.Context, p Principal) (Overview, error) {
@@ -96,11 +96,15 @@ func (s *DashboardService) Overview(ctx context.Context, p Principal) (Overview,
 			return o, err
 		}
 		o.ExposedMachines = exposed.Machines
-		fixes, err := r.FindingsByFix(ctx, openOnly(FindingFilter{}), Page{Limit: overviewFixes})
+		updates := openOnly(FindingFilter{FixKinds: []FixKind{FixUpdate}})
+		fixes, err := r.FindingsByFix(ctx, updates, Page{Limit: overviewFixes})
 		if err != nil {
 			return o, err
 		}
 		o.Fixes = fixes.Items
+		if o.Updates, o.UpdatesByVersion, err = r.CountFixes(ctx, updates); err != nil {
+			return o, err
+		}
 		overdue, err := r.TotalFindings(ctx, FindingFilter{Overdue: true}, MaxTotal)
 		if err != nil {
 			return o, err
@@ -112,11 +116,24 @@ func (s *DashboardService) Overview(ctx context.Context, p Principal) (Overview,
 		if o.Access, err = r.AccessOverview(ctx); err != nil {
 			return o, err
 		}
-		if o.Issues, err = issues(ctx, r); err != nil {
+		all, err := issues(ctx, r)
+		if err != nil {
 			return o, err
 		}
+		// GroupIssues sorts them too. Many are shown by their cause alone.
+		if o.IssueGroups = GroupIssues(all); len(all) <= MaxIssues {
+			o.Issues = all
+		}
+		yes := true
+		less, err := r.Machines(ctx, MachineFilter{Enabled: &yes, ReadLess: true}, SortMachineName, Ascending, Page{Limit: MaxIssues})
+		if err != nil {
+			return o, err
+		}
+		for _, m := range less.Items {
+			o.ReadLess = append(o.ReadLess, m.Ref())
+		}
 		for _, state := range []ScanState{ScanRunning, ScanQueued} {
-			list, err := r.Scans(ctx, ScanFilter{State: state}, Page{Limit: overviewIssues})
+			list, err := r.Scans(ctx, ScanFilter{State: state}, Page{Limit: overviewScans})
 			if err != nil {
 				return o, err
 			}
@@ -130,92 +147,93 @@ func (s *DashboardService) Overview(ctx context.Context, p Principal) (Overview,
 	})
 }
 
-// issues lists machines without a current answer: those whose last scan
-// failed first, then those that were never scanned.
+// issues lists the enabled machines without a current answer, with the reason
+// and the next step of each.
 func issues(ctx context.Context, r Reader) ([]MachineIssue, error) {
 	out := []MachineIssue{}
-	yes := true
-	seen := map[string]bool{}
-	for _, problem := range []MachineProblem{ProblemLastFailed, ProblemNeverScanned} {
-		list, err := r.Machines(ctx, MachineFilter{Enabled: &yes, Problem: problem}, SortMachineName, Ascending, Page{Limit: overviewIssues})
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range list.Items {
-			if seen[m.ID] || len(out) == overviewIssues {
-				continue
+	enabled, checked := true, false
+	machines, err := r.SelectedMachines(ctx, MachineSelection{Filter: &MachineFilter{Enabled: &enabled, Checked: &checked}})
+	if err != nil || len(machines) == 0 {
+		return out, err
+	}
+	waiting := map[string]time.Time{}
+	if slices.ContainsFunc(machines, func(m Machine) bool { return m.HostKey == HostKeyWaiting || m.HostKey == HostKeyChanged }) {
+		for page := (Page{Limit: MaxPageSize}); ; {
+			keys, err := r.WaitingHostKeys(ctx, page)
+			if err != nil {
+				return out, err
 			}
-			seen[m.ID] = true
-			out = append(out, MachineIssue{Machine: m.Ref(), Reason: issueReason(m), LastGoodScanAt: m.LastGoodScanAt})
+			for _, k := range keys.Items {
+				if first, ok := waiting[k.Machine.ID]; !ok || k.FirstSeenAt.Before(first) {
+					waiting[k.Machine.ID] = k.FirstSeenAt
+				}
+			}
+			if page.Cursor = keys.Next; page.Cursor == "" {
+				break
+			}
+		}
+	}
+	for _, m := range machines {
+		if x, ok := m.Issue(waiting[m.ID]); ok {
+			out = append(out, x)
 		}
 	}
 	return out, nil
 }
 
-// issueReason says in one sentence why a machine has no current answer.
-func issueReason(m Machine) string {
-	switch {
-	case m.HostKey == HostKeyChanged:
-		return "It shows another host key than the approved one"
-	case m.LastError != "" && m.Access.ErrorKind != "":
-		return ErrorKindLabel(m.Access.ErrorKind)
-	case m.LastError != "":
-		return "The last scan failed"
-	case m.Kind == AccessSSH && m.CredentialID == "":
-		return "No key was chosen yet"
-	case m.Kind == AccessSSH && m.HostKey != HostKeyApproved:
-		return "The host key is not approved yet"
-	}
-	return "It was not scanned yet"
-}
-
-// filterCounts counts the matches of the filters that the user put on the
-// overview.
+// filterCounts counts the matches of the standard filters and of those that the
+// user put on the overview.
 func filterCounts(ctx context.Context, r Reader, p Principal) ([]FilterCount, error) {
 	out := []FilterCount{}
-	if p.UserID == "" {
-		return out, nil
-	}
-	filters, err := r.SavedFilters(ctx, p.UserID, "")
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range filters {
-		// A shared filter stands on the overview of its owner, and of nobody
-		// else who did not ask for it.
-		if !f.Dashboard || f.UserID != p.UserID {
-			continue
-		}
-		c := FilterCount{Filter: f}
-		q, err := url.ParseQuery(f.Query)
+	filters := StandardFilters(FilterFindings)
+	if p.UserID != "" {
+		own, err := r.SavedFilters(ctx, p.UserID, "")
 		if err != nil {
 			return nil, err
 		}
-		if f.Page == FilterMachines {
-			mf, err := ParseMachineFilter(q, PageParameters()...)
-			if err != nil {
-				return nil, err
-			}
-			machines, err := r.SelectedMachines(ctx, MachineSelection{Filter: &mf})
-			if err != nil {
-				return nil, err
-			}
-			c.Total.N = len(machines)
-		} else {
-			ff, err := ParseFindingFilter(q, PageParameters()...)
-			if err != nil {
-				return nil, err
-			}
-			if f.Page == FilterFixes {
-				ff = openOnly(ff)
-			}
-			if c.Total, err = r.TotalFindings(ctx, ff, MaxTotal); err != nil {
-				return nil, err
-			}
+		// A shared filter stands on the overview of its owner, and of nobody
+		// else who did not ask for it.
+		filters = append(filters, slices.DeleteFunc(own, func(f SavedFilter) bool { return f.UserID != p.UserID })...)
+	}
+	for _, f := range filters {
+		if !f.Dashboard {
+			continue
 		}
-		out = append(out, c)
+		n, err := countFilter(ctx, r, f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, FilterCount{Filter: f, Total: n})
 	}
 	return out, nil
+}
+
+// countFilter counts what a filter matches now. One of the fixes counts the
+// open findings that match, as the page of the fixes does.
+func countFilter(ctx context.Context, r Reader, f SavedFilter) (FindingTotal, error) {
+	q, err := url.ParseQuery(f.Query)
+	if err != nil {
+		return FindingTotal{}, err
+	}
+	if f.Page == FilterMachines {
+		mf, err := ParseMachineFilter(q, PageParameters()...)
+		if err != nil {
+			return FindingTotal{}, err
+		}
+		n, err := r.CountMachines(ctx, mf, GroupNothing)
+		if err != nil {
+			return FindingTotal{}, err
+		}
+		return FindingTotal{N: n[0].Machines}, nil
+	}
+	ff, err := ParseFindingFilter(q, PageParameters()...)
+	if err != nil {
+		return FindingTotal{}, err
+	}
+	if f.Page == FilterFixes {
+		ff = openOnly(ff)
+	}
+	return r.TotalFindings(ctx, ff, MaxTotal)
 }
 
 // clean decides whether a page may show the green state. Everything that is
@@ -270,6 +288,22 @@ func (s *DashboardService) Trend(ctx context.Context, p Principal, f SpanFilter,
 		return nil, err
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) ([]TrendPoint, error) { return r.Trend(ctx, f, from, to, FreshDays) })
+}
+
+// Movement explains the line of the exposed findings between the ends of two
+// days.
+func (s *DashboardService) Movement(ctx context.Context, p Principal, from, to Day) (Movement, error) {
+	line, err := s.Trend(ctx, p, SpanFilter{Verdicts: []model.Verdict{model.VerdictExposed}}, from, to)
+	if err != nil {
+		return Movement{}, err
+	}
+	moves, err := query(ctx, s.store, func(ctx context.Context, r Reader) ([]ExposedMove, error) {
+		return r.ExposedMoves(ctx, EndOfDay(from.Time()).Add(time.Second-time.Millisecond), EndOfDay(to.Time()).Add(time.Second-time.Millisecond))
+	})
+	if err != nil {
+		return Movement{}, err
+	}
+	return NewMovement(from, to, line[0].Total(), line[len(line)-1].Total(), moves), nil
 }
 
 // maxSearchText is the longest text for the search box.

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"provaset/internal/console/core"
@@ -188,6 +189,29 @@ func (p paged[T]) page(ctx context.Context, t *tx, page core.Page) (core.List[T]
 		last = append(last[:0:0], row.keys...)
 	}
 	return out, rows.Err()
+}
+
+// neighbours finds the rows before and after one, by the column with the id.
+// It reads the ids of the whole list, so it is for lists of thousands of rows.
+func (p paged[T]) neighbours(ctx context.Context, t *tx, column, id string) (core.Neighbours, error) {
+	direction := " ASC"
+	if p.desc {
+		direction = " DESC"
+	}
+	ids, err := all(ctx, t, func(row scanner) (id string, err error) { return id, row.Scan(&id) },
+		"SELECT "+column+" FROM "+p.from+p.where.where()+" ORDER BY "+strings.Join(p.keys, direction+", ")+direction, append(append([]any(nil), p.fromArgs...), p.where.args...)...)
+	out := core.Neighbours{Total: core.FindingTotal{N: len(ids)}}
+	i := slices.Index(ids, id)
+	if err != nil || i < 0 {
+		return out, err
+	}
+	if out.Position = i + 1; i > 0 {
+		out.Previous = ids[i-1]
+	}
+	if i+1 < len(ids) {
+		out.Next = ids[i+1]
+	}
+	return out, nil
 }
 
 // all reads every row of a query without paging. It is for lists that have a

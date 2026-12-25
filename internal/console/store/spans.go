@@ -316,3 +316,37 @@ func (t *tx) Episodes(ctx context.Context, f core.EpisodeFilter, page core.Page)
 	out, err := p.page(ctx, t, page)
 	return out, err
 }
+
+// exposedAs says in SQL whether a snapshot of a finding counts as exposed: it
+// is open, under no exception, and not exposed by version alone.
+func exposedAs(column string) string {
+	return "CASE WHEN " + column + " = '' THEN 0 ELSE " + column + "->>'$.state' = 'open' AND coalesce(" + column + "->>'$.accepted', 0) = 0 AND " + column + "->>'$.verdict' = 'exposed' AND coalesce(" + column + "->>'$.origin', '') != 'feed' END"
+}
+
+// ExposedMoves reads the events of a period that took a finding into the
+// number of exposed ones or out of it. Most events do neither, so the database
+// looks and not this program.
+func (t *tx) ExposedMoves(ctx context.Context, after, until time.Time) ([]core.ExposedMove, error) {
+	return all(ctx, t, func(row scanner) (m core.ExposedMove, err error) {
+		var fix string
+		err = row.Scan(&m.FindingID, at{&m.Event.At}, &m.Event.Kind, &m.Event.Cause, &m.Event.ContentVersion, &m.Event.Reason, &m.In, &m.Machine.ID, &m.Machine.Name, &m.Package, &fix, at{&m.AcceptedUntil})
+		m.Event.FindingID = m.FindingID
+		if x, ok := core.FixFromStored(fix); ok && x.Package != "" {
+			m.Package = x.Package
+		}
+		return m, err
+	}, `SELECT f.id, e.at, e.kind, e.cause, e.content_version, e.reason, `+exposedAs("e.after_json")+`, m.id, m.name, p.name, x.fix, f.accepted_until
+		FROM finding_events e JOIN findings f ON f.seq = e.finding JOIN machines m ON m.seq = f.machine JOIN packages p ON p.seq = f.package JOIN fixes x ON x.seq = f.fix
+		WHERE e.at > ? AND e.at <= ? AND e.kind NOT IN ('work', 'not_fixed', 'acceptance_extended') AND `+exposedAs("e.before_json")+` != `+exposedAs("e.after_json")+`
+		ORDER BY e.at, e.seq`, ms(after), ms(until))
+}
+
+// GoneFindings reads the last period of findings that ended without a fix.
+func (t *tx) GoneFindings(ctx context.Context, since time.Time, limit int) ([]core.GoneFinding, error) {
+	return all(ctx, t, func(row scanner) (g core.GoneFinding, err error) {
+		g.Finding, err = t.scanFinding(prefixed{row, []any{at{&g.At}, &g.Why}})
+		return g, err
+	}, "SELECT sp.end_at, sp.end_reason, "+findingColumns+" FROM finding_spans sp INDEXED BY finding_spans_closed JOIN "+strings.Replace(findingFrom, "findings f JOIN", "findings f ON f.seq = sp.finding JOIN", 1)+`
+		WHERE sp.closing > 0 AND sp.end_at >= ? AND sp.end_reason IN (?, ?, ?) AND f.state != 'open' AND sp.episode = (SELECT max(episode) FROM finding_spans WHERE finding = sp.finding)
+		ORDER BY sp.end_at DESC, sp.seq DESC LIMIT ?`, ms(since), string(core.ResolvedPackageGone), string(core.SpanRetired), string(core.SpanMachineRemoved), limit)
+}

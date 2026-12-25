@@ -255,10 +255,6 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 			err = fmt.Errorf("making a report: %v\n%s", x, debug.Stack())
 		}
 	}()
-	in := input{report: r, compare: s.compare, maxFindings: s.maxFindings}
-	if in.content, err = s.readContent(ctx); err != nil {
-		return out, nil, err
-	}
 	now := s.time()
 	// An exception that ran out must not cover anything in the report.
 	if err = s.store.Update(ctx, func(tx core.Tx) error {
@@ -267,14 +263,76 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 	}); err != nil {
 		return out, nil, err
 	}
+	data, err := s.freeze(ctx, r, now)
+	if err != nil {
+		return out, nil, err
+	}
+	doc, files, plan, quiet := data.doc, data.files, data.plan, data.quiet
 
-	var doc *frozen.Document
-	var files []*packFile
-	var plan core.ReportPlan
-	quiet := false
+	if files != nil {
+		packed, err := pack(ctx, doc, files, func(w io.Writer) error {
+			p, err := page.Build(doc, core.MaxReportRows)
+			if err != nil {
+				return err
+			}
+			_, err = pdfout.Write(ctx, w, p, pdfout.Options{Letter: doc.PageSize == core.PageLetter, At: doc.AsOf})
+			return err
+		})
+		if err != nil {
+			return out, nil, err
+		}
+		n := doc.Evidence.Findings
+		out.Files = []core.RenderedFile{{ReportFile: core.ReportFile{Format: core.FormatZIP, Name: fileName(doc, core.FormatZIP), Rows: n, TotalRows: n, Renderer: doc.Program, MadeAt: now}, Contents: packed}}
+	}
+	if out.Document, err = marshal(doc); err != nil {
+		return out, nil, err
+	}
+	pages := 0
+	for _, f := range r.Definition.Formats {
+		if f == core.FormatZIP {
+			continue
+		}
+		file, err := s.render(ctx, doc, out.Document, f)
+		if err != nil {
+			return out, nil, err
+		}
+		if out.Files = append(out.Files, file.RenderedFile); file.pages > 0 {
+			pages = file.pages
+		}
+	}
+	if out.Outline, err = outlineOf(doc); err != nil {
+		return out, nil, err
+	}
+	out.Outline.Pages = pages
+	out.ContentVersion, out.AsOf = doc.Content.Version, doc.AsOf
+	if doc.Period != nil {
+		out.From, out.To = doc.Period.From, doc.Period.To
+	}
+	if quiet {
+		return out, nil, nil
+	}
+	return out, readyNotice(r, doc, plan), nil
+}
+
+// frozenData is what freeze reads.
+type frozenData struct {
+	doc   *frozen.Document
+	files []*packFile // of an evidence pack
+	plan  core.ReportPlan
+	// quiet is true when the plan wants a report of changes only and there are
+	// none.
+	quiet bool
+}
+
+// freeze reads the data of a report from one snapshot.
+func (s *Service) freeze(ctx context.Context, r core.Report, now time.Time) (out frozenData, err error) {
+	in := input{report: r, compare: s.compare, maxFindings: s.maxFindings}
+	if in.content, err = s.readContent(ctx); err != nil {
+		return out, err
+	}
 	err = s.store.View(ctx, func(rd core.Reader) error {
-		plan = s.planOf(ctx, rd, r)
-		in.plan = plan.Name
+		out.plan = s.planOf(ctx, rd, r)
+		in.plan = out.plan.Name
 		if id := r.Definition.BrandID; id != "" {
 			b, err := rd.Brand(ctx, id)
 			if err != nil && core.AsError(err).Code != core.CodeNotFound {
@@ -300,59 +358,20 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 		if err != nil {
 			return err
 		}
-		if doc, err = c.collect(); err != nil {
+		if out.doc, err = c.collect(); err != nil {
 			return err
 		}
 		if r.Definition.Type == core.ReportEvidence {
-			if files, err = c.evidence(); err != nil {
+			if out.files, err = c.evidence(); err != nil {
 				return err
 			}
 		}
-		if plan.OnlyChanges && !before.IsZero() {
-			quiet, err = c.nothingSince(before)
+		if out.plan.OnlyChanges && !before.IsZero() {
+			out.quiet, err = c.nothingSince(before)
 		}
 		return err
 	})
-	if err != nil {
-		return out, nil, err
-	}
-
-	if files != nil {
-		data, err := pack(ctx, doc, files, func(w io.Writer) error {
-			p, err := page.Build(doc, core.MaxReportRows)
-			if err != nil {
-				return err
-			}
-			_, err = pdfout.Write(ctx, w, p, pdfout.Options{Letter: doc.PageSize == core.PageLetter, At: doc.AsOf})
-			return err
-		})
-		if err != nil {
-			return out, nil, err
-		}
-		n := doc.Evidence.Findings
-		out.Files = []core.RenderedFile{{ReportFile: core.ReportFile{Format: core.FormatZIP, Name: fileName(doc, core.FormatZIP), Rows: n, TotalRows: n, Renderer: doc.Program, MadeAt: now}, Contents: data}}
-	}
-	if out.Document, err = marshal(doc); err != nil {
-		return out, nil, err
-	}
-	for _, f := range r.Definition.Formats {
-		if f == core.FormatZIP {
-			continue
-		}
-		file, err := s.render(ctx, doc, out.Document, f)
-		if err != nil {
-			return out, nil, err
-		}
-		out.Files = append(out.Files, file)
-	}
-	out.ContentVersion, out.AsOf = doc.Content.Version, doc.AsOf
-	if doc.Period != nil {
-		out.From, out.To = doc.Period.From, doc.Period.To
-	}
-	if quiet {
-		return out, nil, nil
-	}
-	return out, readyNotice(r, doc, plan), nil
+	return out, err
 }
 
 // lastOfPlan is the end of the period of the last finished report of the same

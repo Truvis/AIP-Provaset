@@ -539,10 +539,13 @@ func TestOverview(t *testing.T) {
 	}
 	var issues []string
 	for _, i := range o.Issues {
-		issues = append(issues, i.Machine.Name+": "+i.Reason)
+		issues = append(issues, i.Machine.Name+": "+string(i.Trouble))
 	}
-	if want := []string{"db-01: The login was refused", "new-01: No key was chosen yet"}; !slices.Equal(issues, want) {
+	if want := []string{"db-01: login", "new-01: not_set_up"}; !slices.Equal(issues, want) {
 		t.Errorf("issues: %q", issues)
+	}
+	if o.Updates != 1 || o.UpdatesByVersion != 0 || len(o.IssueGroups) != 2 || o.IssueGroups[0].N != 1 || len(o.ReadLess) != 0 {
+		t.Errorf("updates and causes: %+v", o)
 	}
 	if o.Issues[0].LastGoodScanAt.IsZero() || !o.Issues[1].LastGoodScanAt.IsZero() || fresh.ID != o.Issues[1].Machine.ID {
 		t.Errorf("issues: %+v", o.Issues)
@@ -551,7 +554,7 @@ func TestOverview(t *testing.T) {
 	for _, f := range o.Filters {
 		numbers = append(numbers, fmt.Sprint(f.Filter.Name, " ", f.Total.N))
 	}
-	if want := []string{"Broken 1", "Fixes 2", "Web 2"}; !slices.Equal(numbers, want) {
+	if want := []string{"known exploited 1", "past the due date 2", "without an owner 2", "reported fixed 0", "Broken 1", "Fixes 2", "Web 2"}; !slices.Equal(numbers, want) {
 		t.Errorf("filters: %q", numbers)
 	}
 

@@ -396,6 +396,14 @@ type ScanReader interface {
 	Scan(ctx context.Context, id string) (Scan, error)
 	// Scans lists the newest first.
 	Scans(ctx context.Context, f ScanFilter, page Page) (List[Scan], error)
+	// CountScans is the length of that list, ScanNeighbours are the scans beside
+	// one in it.
+	CountScans(ctx context.Context, f ScanFilter) (int, error)
+	ScanNeighbours(ctx context.Context, id string, f ScanFilter) (Neighbours, error)
+	// TargetsOfMachine returns what some scans say about one machine, and
+	// ChangesOfMachine what they changed on its findings, the oldest first.
+	TargetsOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]ScanTarget, error)
+	ChangesOfMachine(ctx context.Context, machineID string, scanIDs []string) ([]FindingChangeRow, error)
 	// ScanTargets lists the machines of a scan in scan order. No states means
 	// all.
 	ScanTargets(ctx context.Context, scanID string, states []TargetState, page Page) (List[ScanTarget], error)

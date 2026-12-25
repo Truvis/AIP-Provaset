@@ -262,6 +262,12 @@ type SpanReader interface {
 	Trend(ctx context.Context, f SpanFilter, from, to Day, fresh int) ([]TrendPoint, error)
 	// Episodes lists episodes, the one that ended last first and the open ones
 	// before them.
+	// ExposedMoves lists the events after one moment and up to another that
+	// changed the number of exposed findings, the oldest first.
+	ExposedMoves(ctx context.Context, after, until time.Time) ([]ExposedMove, error)
+	// GoneFindings lists findings that ended since then without a fix, the
+	// newest first.
+	GoneFindings(ctx context.Context, since time.Time, limit int) ([]GoneFinding, error)
 	Episodes(ctx context.Context, f EpisodeFilter, page Page) (List[Episode], error)
 }
 

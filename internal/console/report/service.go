@@ -335,7 +335,7 @@ func (s *Service) file(ctx context.Context, r core.Report, format core.ReportFor
 	if err != nil {
 		return f, nil, err
 	}
-	err = s.store.Update(ctx, func(tx core.Tx) error { return tx.AddReportFile(ctx, r.ID, made) })
+	err = s.store.Update(ctx, func(tx core.Tx) error { return tx.AddReportFile(ctx, r.ID, made.RenderedFile) })
 	if err != nil && core.AsError(err).Code != core.CodeConflict {
 		return f, nil, err
 	}
@@ -343,9 +343,16 @@ func (s *Service) file(ctx context.Context, r core.Report, format core.ReportFor
 	return read()
 }
 
+// renderedFile is a file, and for a PDF its number of pages.
+type renderedFile struct {
+	core.RenderedFile
+	pages int
+}
+
 // render makes one file from a document. raw is the document as it is stored.
-func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, format core.ReportFormat) (core.RenderedFile, error) {
-	out := core.RenderedFile{ReportFile: core.ReportFile{Format: format, Name: fileName(doc, format), Renderer: brand.Full(), MadeAt: s.time()}}
+func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, format core.ReportFormat) (renderedFile, error) {
+	out := renderedFile{}
+	out.RenderedFile = core.RenderedFile{ReportFile: core.ReportFile{Format: format, Name: fileName(doc, format), Renderer: brand.Full(), MadeAt: s.time()}}
 	var b bytes.Buffer
 	switch format {
 	case core.FormatJSON:
@@ -379,7 +386,7 @@ func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, 
 		if format == core.FormatHTML {
 			err = htmlout.Write(&b, p)
 		} else {
-			_, err = pdfout.Write(ctx, &b, p, pdfout.Options{Letter: doc.PageSize == core.PageLetter, At: doc.AsOf})
+			out.pages, err = pdfout.Write(ctx, &b, p, pdfout.Options{Letter: doc.PageSize == core.PageLetter, At: doc.AsOf})
 		}
 		if err != nil {
 			return out, err

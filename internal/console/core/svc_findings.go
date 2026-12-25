@@ -175,6 +175,7 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 	}
 	if err == nil {
 		d.Chain = ChainOf(d.Result, d.Detection, system)
+		d.Running, err = s.running(ctx, d.Finding.Machine.ID)
 	}
 	return d, err
 }
