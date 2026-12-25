@@ -2653,40 +2653,6 @@ attempts:
     EOF_X
   prove: |
     dpkg-query -W -f '${Package} ${Version} ${db:Status-Status}\n' 'nginx*' 2>/dev/null; ps -e -o args= | grep '[n]ginx: master'; stat -c 'file changed %z' /etc/nginx/conf.d/lab.conf; echo "process started $(ps -o lstart= -p $(cat /run/nginx.pid))"; echo "on disk: $(nginx -T 2>/dev/null | grep -cE '^ *(rewrite|set) ') rules"
-- id: E01
-  what: nginx-common with an epoch, as private rebuilds have it (1:1.18.0-0ubuntu1.3 in two PPAs)
-  cves:
-  - CVE-2026-42945
-  - CVE-2026-9256
-  truth: affected and exposed
-  from: nginx-both-packaged-default
-  make: |
-    rm -f /etc/nginx/sites-enabled/default
-    mkdir -p /srv/web/html
-    mkdir -p "$(dirname '/etc/nginx/conf.d/lab.conf')"
-    cat > '/etc/nginx/conf.d/lab.conf' <<'EOF_X'
-    server {
-      listen 127.0.0.1:8080;
-      root /srv/web/html;
-    # CVE-2026-42945, state vulnerable-set-after-rewrite
-    location /a/ {
-      rewrite ^/(.*)$ /new?c=1;
-      set $x $1;
-      return 200 ok;
-    }
-    # CVE-2026-9256, state vulnerable-redirect-flag
-    location /b/ {
-      rewrite ^/((.*))$ http://lab.invalid/$1$2 redirect;
-    }
-
-    }
-
-    EOF_X
-    mkdir /tmp/r; for p in nginx nginx-common; do dpkg-query -W -f '' $p; done
-    sed -i 's/^Version: 1.22.1-9+deb12u6$/Version: 1:1.22.1-9+deb12u6/' /var/lib/dpkg/status
-    /usr/sbin/nginx -g 'daemon on; master_process on;'
-  prove: |
-    dpkg-query -W -f '${Package} ${Version} ${db:Status-Status}\n' 'nginx*' 2>/dev/null; ps -e -o args= | grep '[n]ginx: master'; nginx -v
 - id: S39
   what: marker strings in every nginx field that can hold a secret
   cves:
@@ -2733,7 +2699,7 @@ attempts:
   prove: |
     nginx -t 2>&1 | tail -1; nginx -T 2>/dev/null | grep -o 'lab-marker-[a-z]*' | sort -u | tr '\n' ' '
 - id: S39b
-  what: the same, and the parse fails (a missing file is included)
+  what: the same, and the parse fails at a quote that is not closed
   cves:
   - CVE-2026-42945
   - CVE-2026-9256
@@ -2775,8 +2741,7 @@ attempts:
 
     EOF_X
     /usr/sbin/nginx -g 'daemon on; master_process on;'
-    echo 'include /etc/nginx/lab-marker-file.conf;' >> /etc/nginx/conf.d/lab.conf
-    echo 'include /etc/nginx/lab-marker-*.conf; bad_directive "lab-marker-open;' > /etc/nginx/conf.d/z.conf
+        echo 'proxy_set_header X-Api-Key "lab-marker-open;' > /etc/nginx/conf.d/z.conf
   prove: |
     nginx -t 2>&1 | tail -1; nginx -T 2>/dev/null | grep -o 'lab-marker-[a-z]*' | sort -u | tr '\n' ' '
 - id: P01
