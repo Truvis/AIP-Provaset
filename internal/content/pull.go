@@ -120,6 +120,14 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		return nil, fmt.Errorf("content pull from %s: %w: offered %d, last accepted %d",
 			src, ErrRollback, idx.ContentVersion, doc.LastAcceptedVersion)
 	}
+	sum := sha256.Sum256(indexBytes)
+	indexSum := hex.EncodeToString(sum[:])
+	if accepted := doc.acceptedIndex(); idx.ContentVersion == doc.LastAcceptedVersion && accepted != "" && accepted != indexSum {
+		// Two signed indexes with one version have no order. The other one
+		// may be older and lack a revocation.
+		return nil, fmt.Errorf("content pull from %s: %w: this index and the one accepted before both have version %d and are not the same",
+			src, ErrRollback, idx.ContentVersion)
+	}
 	if err := checkEngine(idx, engine); err != nil {
 		return nil, fmt.Errorf("content pull from %s: %w", src, err)
 	}
@@ -181,8 +189,6 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 	// Rule 5: activate. Nothing to do when this exact set is already active
 	// with the same outcome and every loaded file came out of the active
 	// set intact. A damaged active set is therefore rewritten by a pull.
-	sum := sha256.Sum256(indexBytes)
-	indexSum := hex.EncodeToString(sum[:])
 	if doc.Active != nil && doc.Active.IndexSHA256 == indexSum && sameOutcome(doc.Active, set) {
 		intact := sd.indexIntact(doc.Active)
 		for _, det := range set.Detections {

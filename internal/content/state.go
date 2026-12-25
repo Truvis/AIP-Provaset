@@ -89,9 +89,13 @@ func (r *setRecord) check(floor int64) error {
 type stateDoc struct {
 	Format int `json:"format"`
 	// LastAcceptedVersion is the rollback floor. It never goes down.
-	LastAcceptedVersion int64      `json:"last_accepted_version"`
-	Active              *setRecord `json:"active,omitempty"`
-	LastKnownGood       *setRecord `json:"last_known_good,omitempty"`
+	LastAcceptedVersion int64 `json:"last_accepted_version"`
+	// LastAcceptedIndex is the digest of the index with that version. A
+	// different index that claims the same version is a rollback too. A
+	// state file written before this field existed does not have it.
+	LastAcceptedIndex string     `json:"last_accepted_index,omitempty"`
+	Active            *setRecord `json:"active,omitempty"`
+	LastKnownGood     *setRecord `json:"last_known_good,omitempty"`
 }
 
 func (d *stateDoc) check() error {
@@ -100,6 +104,9 @@ func (d *stateDoc) check() error {
 	}
 	if d.LastAcceptedVersion < 0 {
 		return errors.New("last_accepted_version is negative")
+	}
+	if d.LastAcceptedIndex != "" && !sha256Pattern.MatchString(d.LastAcceptedIndex) {
+		return errors.New("last_accepted_index is not a digest")
 	}
 	if d.Active == nil && d.LastKnownGood != nil {
 		return errors.New("last_known_good is set without an active set")
@@ -113,6 +120,16 @@ func (d *stateDoc) check() error {
 		}
 	}
 	return nil
+}
+
+// acceptedIndex returns the digest of the index that set the rollback floor,
+// or "" when it is not known. For a state file without the field it is the
+// active set's, when that has the version of the floor.
+func (d *stateDoc) acceptedIndex() string {
+	if d.LastAcceptedIndex == "" && d.Active != nil && d.Active.ContentVersion == d.LastAcceptedVersion {
+		return d.Active.IndexSHA256
+	}
+	return d.LastAcceptedIndex
 }
 
 // readState reads state.json. A missing file is an empty state and exists is
@@ -326,6 +343,7 @@ func (sd *stateDir) activate(doc *stateDoc, set *Set, indexBytes, sigBytes []byt
 	next := &stateDoc{
 		Format:              stateFormat,
 		LastAcceptedVersion: max(doc.LastAcceptedVersion, version),
+		LastAcceptedIndex:   indexSum,
 		Active:              rec,
 	}
 	switch {

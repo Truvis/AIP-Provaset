@@ -13,6 +13,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -317,6 +318,53 @@ func TestNegativeRollbackToLowerContentVersion(t *testing.T) {
 	if st.LastAcceptedVersion != 6 || st.Active.ContentVersion != 6 || st.LastKnownGood == nil || st.LastKnownGood.ContentVersion != 5 {
 		t.Errorf("state: floor %d, active %+v, last known good %+v", st.LastAcceptedVersion, st.Active, st.LastKnownGood)
 	}
+}
+
+// Two correctly signed indexes with one version have no order. The second one
+// may be the older one, and may lack a revocation the first one carries.
+func TestNegativeOtherIndexWithTheSameVersion(t *testing.T) {
+	f := newFixture(t)
+	dets := threeDetections(t)
+	var ids []string
+	for id := range dets {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	f.publish(1, dets)
+	f.mustPull()
+	revoking := func(idx *model.Index) { idx.Revoked = ids[:1] }
+	f.publish(2, dets, revoking)
+	if set := f.mustPull(); len(set.Detections) != len(ids)-1 {
+		t.Fatalf("%d detections, want one revoked", len(set.Detections))
+	}
+
+	f.publish(2, dets) // signed by the trusted key, same version, no revocation
+	if err := f.rejectedPull(ErrRollback); !strings.Contains(err.Error(), "both have version 2") {
+		t.Errorf("error %v", err)
+	}
+	if st, err := status(f.state, f.now); err != nil || st.Active.Detections != len(ids)-1 {
+		t.Errorf("the revocation was undone: %+v, %v", st, err)
+	}
+	// The accepted index itself is still fine.
+	f.publish(2, dets, revoking)
+	f.mustPull()
+
+	// A state file from before the digest was recorded takes it from the
+	// active set.
+	path := filepath.Join(f.state, stateFileName)
+	var doc map[string]any
+	if err := json.Unmarshal(mustRead(t, path), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc["last_accepted_index"] == nil {
+		t.Fatal("the state file does not record the accepted index")
+	}
+	delete(doc, "last_accepted_index")
+	writeJSON(t, path, doc)
+	f.publish(2, dets)
+	f.rejectedPull(ErrRollback)
+	f.publish(3, dets)
+	f.mustPull()
 }
 
 // expire makes an index that was generated 20 days and expired 6 days before
