@@ -25,7 +25,6 @@ from datetime import date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Callable
-from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree
 
 import httpx
@@ -73,6 +72,62 @@ class Read:
     how: str
 
 
+class Robots:
+    """robots.txt after RFC 9309: the longest rule that fits decides, and a tie allows.
+
+    The parser of the standard library takes the first rule that fits. With "Allow: /"
+    on top, as on this site, it would allow everything below.
+    """
+
+    def __init__(self, text: str) -> None:
+        name = config.USER_AGENT.partition("/")[0].lower()
+        groups: dict[str, list[tuple[str, str]]] = {}
+        agents: list[str] = []
+        in_rules = False
+        for line in text.splitlines():
+            field, colon, value = line.partition("#")[0].partition(":")
+            field, value = field.strip().lower(), value.strip()
+            if not colon:
+                continue
+            if field == "user-agent":
+                if in_rules:
+                    agents, in_rules = [], False
+                agents.append(value.lower())
+                groups.setdefault(value.lower(), [])
+            else:
+                in_rules = True
+                for agent in agents:
+                    groups[agent].append((field, value))
+        rules = groups.get(name, groups.get("*", []))
+        self._rules = [(field == "allow", value) for field, value in rules if field in ("allow", "disallow") and value]
+        delays = [float(value) for field, value in rules if field == "crawl-delay" and re.fullmatch(r"[0-9]{1,6}(\.[0-9]{1,3})?", value, re.ASCII)]
+        self.pause = max(delays, default=0.0)
+
+    def allows(self, url: str) -> bool:
+        path = "/" + url.split("/", 3)[3]
+        best = (-1, True)
+        for allowed, rule in self._rules:
+            if self._fits(rule, path):
+                best = max(best, (len(rule), allowed))
+        return best[1]
+
+    @staticmethod
+    def _fits(rule: str, path: str) -> bool:
+        """"*" stands for any text, "$" at the end for the end of the path."""
+        first, *others = rule.removesuffix("$").split("*")
+        if not path.startswith(first):
+            return False
+        at, last = len(first), others.pop() if others and rule.endswith("$") else None
+        for part in others:
+            found = path.find(part, at)
+            if found < 0:
+                return False
+            at = found + len(part)
+        if last is not None:
+            return path.endswith(last) and len(path) - len(last) >= at
+        return not rule.endswith("$") or at == len(path)
+
+
 class Site:
     def __init__(
         self,
@@ -91,7 +146,7 @@ class Site:
         self._offline, self._refresh = offline, refresh
         self._pause, self._sleep, self.clock = max(pause, 0.0), sleep, clock
         self._policy = config.HostPolicy(advisory_rules=(), feed_hosts=(config.TTI_HOST,))
-        self._robots: RobotFileParser | None = None
+        self._robots: Robots | None = None
         self._entries = self._load()
         self._failures = 0
         self._stopped = ""
@@ -143,7 +198,7 @@ class Site:
         check_url(url, self._policy, PURPOSE_FEED)
         if url not in {config.TTI_URL + name for name in PAGES} and report_of(url, "md") is None:
             raise FetchError("url", f"{url} is no page that this stage reads")
-        if self._robots is not None and not self._robots.can_fetch(config.USER_AGENT, url):
+        if self._robots is not None and not self._robots.allows(url):
             raise FetchError("robots", f"robots.txt of the site does not allow {url}")
 
     def _ask(self, url: str, max_bytes: int) -> tuple[dict[str, Any], bool]:
@@ -206,19 +261,16 @@ class Site:
 
     def open(self) -> None:
         """Read robots.txt. A site without one allows everything."""
-        robots = RobotFileParser()
         try:
-            robots.parse(self._ask(config.TTI_URL + ROBOTS, config.MAX_TTI_PAGE_BYTES)[0]["text"].splitlines())
+            text = self._ask(config.TTI_URL + ROBOTS, config.MAX_TTI_PAGE_BYTES)[0]["text"]
         except FetchError as exc:
             if exc.kind != "gone":
                 raise PipelineError(f"{config.TTI_URL}{ROBOTS} cannot be read, so nothing else was asked for: {exc}") from None
-            robots.parse([])
+            text = ""
         except SiteStopped as exc:
             raise PipelineError(f"{exc}, so nothing was read") from None
-        self._robots = robots
-        delay = robots.crawl_delay(config.USER_AGENT)
-        if delay:
-            self._pause = min(max(self._pause, float(delay)), LONGEST_PAUSE_SECONDS)
+        self._robots = Robots(text)
+        self._pause = min(max(self._pause, self._robots.pause), LONGEST_PAUSE_SECONDS)
 
     def feed(self) -> tuple[str, set[str]]:
         """(when the site was built last, the addresses of the report pages in the feed)."""
@@ -239,7 +291,7 @@ class Site:
     def reports(self) -> tuple[list[Listed], list[str]]:
         """(the reports of the index in order of their id, what in the index cannot be used)."""
         changed: dict[str, date | None] = {}
-        for entry in _xml(self._page(SITE_MAP), SITE_MAP).iter("{*}url"):
+        for entry in _xml(self._page(SITE_MAP), SITE_MAP).iterfind("{*}url"):
             page = (entry.findtext("{*}loc") or "").strip()
             try:
                 changed[page] = date.fromisoformat((entry.findtext("{*}lastmod") or "").strip()[:10])

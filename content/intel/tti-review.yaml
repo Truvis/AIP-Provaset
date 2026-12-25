@@ -8,7 +8,7 @@
 #
 #   - report: TT-20990101-1
 #     cve: CVE-2099-0001
-#     statement: <64 characters from the change report>
+#     statement: "<64 characters from the change report>"
 #     confirmed_by: Jane Example
 #     confirmed_on: 2099-01-02
 #     note: One sentence, optional.

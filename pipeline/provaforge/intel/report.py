@@ -99,7 +99,7 @@ def make(state: dict[str, Any]) -> bytes:
                 out += ["Addresses given as proof: " + ", ".join(f"<{p}>" for p in item["proofs"]) + (". One more is from a publisher that Provaset does not name." if item["not_cited"] else "."), ""]
             if item["also"]:
                 out += [f"This CVE is linked already through {', '.join(item['also'])}.", ""]
-            out += ["```yaml", f"  - report: {item['report']}", f"    cve: {item['cve']}", f"    statement: {item['statement']}", "    confirmed_by: ", "    confirmed_on: ", "```", ""]
+            out += ["```yaml", f"  - report: {item['report']}", f"    cve: {item['cve']}", f"    statement: \"{item['statement']}\"", "    confirmed_by: ", "    confirmed_on: ", "```", ""]
     if refused:
         out += ["## Refused by a person", ""]
         out += [f"- {item['cve']}, {item['report']}: {_text(item['why'])}" for item in refused]
