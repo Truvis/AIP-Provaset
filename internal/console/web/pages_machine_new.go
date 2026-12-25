@@ -255,7 +255,13 @@ func (s *Server) machineCreate(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	SeeOther(w, r, wizardHref(m.ID, ""))
+	// The commands have to run on this machine too, also when its key is known
+	// from one like it.
+	step := ""
+	if m.Kind == core.AccessSSH {
+		step = stepKey
+	}
+	SeeOther(w, r, wizardHref(m.ID, step))
 	return nil
 }
 
@@ -337,6 +343,9 @@ func (s *Server) wizard(w http.ResponseWriter, r *Request, status int, id, want 
 	if want == stepKey { // a key can be chosen again at any time
 		step = stepKey
 	}
+	if want == stepScan && reached == stepDone { // there is one first scan: its page leads to the result
+		step = stepDone
+	}
 	if m.Kind != core.AccessSSH && (step == stepKey || step == stepIdentity) {
 		step = stepAccess
 	}
@@ -414,7 +423,13 @@ func (s *Server) stepKey(r *Request, form *Form, m core.Machine) (*keyStep, erro
 	}
 	x := &keyStep{Admin: r.Principal.Roles.Has(core.RoleAdmin), NoKeys: len(keys) == 0}
 	form.Name("kname", "name", "the name of the key")
-	form.Set("name", core.Visible(shortName(m.Name), core.MaxMachineName))
+	// One key is enough for all machines, so the first one is not named after
+	// the first machine.
+	name := core.Visible(shortName(m.Name), core.MaxMachineName)
+	if x.NoKeys {
+		name = "fleet"
+	}
+	form.Set("name", name)
 	x.Name = form.Field(Field{ID: "kname", Name: "name", Label: "Name of the key", MaxLength: core.MaxMachineName, Hint: "Asks for your password again when you gave it more than 10 minutes ago."})
 	i := slices.IndexFunc(keys, func(k core.Credential) bool { return k.ID == m.CredentialID })
 	if x.Why = "Chosen for this machine."; i < 0 && len(keys) > 0 {

@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+// The console in a real browser, with the real image and real machines, the
+// way a person works with it. README.md says what is needed.
+//
+//   node lab/console_browser/run.js [options] [step ...]
+//     --image NAME     the image of the console, provaset:dev without it
+//     --bundles DIR    version data of real lists, from "make content-bundle"
+//     --shots DIR      keep the pictures of the main pages, two pixels for one
+//     --binary FILE    a program built here in the place of the one in the image,
+//                      to try a change without a new image
+//     --work DIR       where the files of the lab lie
+//     --keep           leave the lab there. The next run goes on with it
+//     --remove         remove a lab that was kept, and do nothing else
+//   Without a step all of them run, in their order. A step that needs an
+//   earlier one works in a lab that was kept.
+//
+// Exit code 0: everything as expected. 1: something is wrong. 2: it could not run.
+"use strict";
+const fs = require("fs"), os = require("os"), path = require("path");
+const { Lab } = require("./lab.js");
+const { Web } = require("./web.js");
+const { playwright } = require("../console_ui/browser.js");
+const steps = Object.assign({}, ...["begin", "machine", "life", "many", "work", "reports", "settings", "ways"].map((f) => fs.existsSync(path.join(__dirname, `steps_${f}.js`)) ? require(`./steps_${f}.js`) : {}));
+
+function options(args) {
+  const o = { image: "provaset:dev", work: path.join(os.tmpdir(), "provaset-cbr"), python: process.env.PYTHON || "python3", bundles: "", shots: "", later: "CVE-2022-41741", steps: [] };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--keep" || a === "--remove") o[a.slice(2)] = true;
+    else if (/^--(image|bundles|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
+    else if (steps[a]) o.steps.push(a);
+    else { console.error(`unknown: ${a}\nsteps: ${Object.keys(steps).join(" ")}`); process.exit(2); }
+  }
+  o.work = path.resolve(o.work);
+  return o;
+}
+
+/* What was seen: pages, checks and problems. A problem that is on many pages
+   is one line. */
+class Seen {
+  constructor() { this.pages = new Set(); this.checks = 0; this.failed = 0; this.found = new Map(); }
+  page(url) { this.pages.add(url); }
+  problem(text, where) {
+    // One kind on one page is one problem, however many rows have it.
+    const kind = `${text.split(" ").slice(0, 2).join(" ")} at ${where.replace(/[a-z2-7]{26}/g, "ID").split("?")[0]}`, known = this.found.get(kind);
+    if (known) known.push(text); else { this.found.set(kind, [text]); console.log(`  PROBLEM ${text}\n          at ${where}`); }
+  }
+  ok(good, what, more) {
+    this.checks++;
+    if (!good) { this.failed++; console.log(`  FAILED ${what}${more === undefined ? "" : ": " + (typeof more === "string" ? more : JSON.stringify(more)).slice(0, 700)}`); }
+    return good;
+  }
+}
+
+async function main() {
+  const o = options(process.argv.slice(2)), lab = new Lab(o), seen = new Seen();
+  if (o.remove) { lab.remove(); return 0; }
+  const file = lab.file("state.json"), begun = fs.existsSync(file);
+  if (!begun) try { lab.prepare(); } catch (e) { lab.remove(); throw e; }
+  const state = begun ? JSON.parse(fs.readFileSync(file)) : {};
+  const { chromium } = playwright();
+  let browser, stopped = false;
+  try {
+    await lab.listen();
+    if (!begun) { await lab.start().catch((e) => { throw new Error(`${e.message}\n${lab.log().slice(-1500)}`); }); fs.writeFileSync(file, "{}"); }
+    // The browser trusts this one certificate and no other, as after a person
+    // has compared its fingerprint. The step "start" shows the warning first.
+    const flags = (spki) => ["--no-proxy-server", ...(spki ? [`--ignore-certificate-errors-spki-list=${spki}`] : [])];
+    const open = (spki) => chromium.launch({ args: flags(spki) });
+    browser = await open(state.spki);
+    const web = new Web(browser, lab, seen);
+    const save = async () => { await web.save(); fs.writeFileSync(file, JSON.stringify(state, null, 1)); };
+    const trust = async (spki) => { state.spki = spki; await browser.close(); browser = web.browser = await open(spki); web.people = {}; };
+    for (const name of o.steps.length ? o.steps : Object.keys(steps)) {
+      const begin = Date.now();
+      console.log(`- ${name}`);
+      try {
+        await steps[name]({ lab, web, state, seen, trust, ok: (...a) => seen.ok(...a), person: (n, more) => web.person(n, more) });
+      } catch (e) {
+        seen.failed++; stopped = true;
+        console.log(`  STOPPED ${e.stack.split("\n").slice(0, 12).join("\n    ")}`);
+        for (const p of Object.values(web.people)) await p.view(`stopped-${p.name}`).then((f) => console.log(`    ${p.where()}: ${f}`)).catch(() => {});
+      }
+      await save();
+      console.log(`  ${Math.round((Date.now() - begin) / 1000)} s`);
+      if (stopped) break;
+    }
+    console.log(`${seen.checks} checks, ${seen.failed} failed. ${seen.pages.size} different pages, ${seen.found.size} problems on them.`);
+    return seen.failed || seen.found.size ? 1 : 0;
+  } finally {
+    await browser?.close();
+    if (o.keep && fs.existsSync(file)) { lab.stop(); console.log(`The lab stays: ${o.work}. Take it away with --remove.`); } else lab.remove();
+  }
+}
+
+main().then((code) => { process.exitCode = code; }, (e) => { console.error(e.stack); process.exitCode = 2; });

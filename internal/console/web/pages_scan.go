@@ -68,6 +68,10 @@ type scanPage struct {
 	Late     bool // the machines were left over at the end of the window
 	Other    *otherScan
 	Rows     []scanVersion
+	// MoreRows says that the table has the most urgent findings only.
+	// OfMachine is the machine, for the list with all of them.
+	MoreRows  bool
+	OfMachine string
 
 	// Again is how many machines had no answer, for the button that scans
 	// them.
@@ -153,6 +157,7 @@ type scanVersion struct {
 	Before, Now string
 	Fixed       Versions
 	Gone        bool
+	weight      int // the urgency that it has, or had before it ended
 }
 
 type otherScan struct {
@@ -742,7 +747,9 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 			page.Lead = "Failed, the machine was not checked."
 		}
 		if x.Error != "" {
-			page.Text = core.Visible(sentence(x.Error), 400)
+			if page.Text = core.Visible(sentence(x.Error), 400); total == 1 && len(failed) == 1 {
+				page.Text = "" // the reason of the one machine stands below
+			}
 			if stay := "Nothing was changed, and every finding stayed as it was."; x.ContentStale {
 				page.More = append(page.More, sentenceWith{Text: "Old content misses new flaws, so the scan did not start. " + stay})
 			} else {
@@ -795,19 +802,31 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 			page.Text = "Nothing changed."
 		default:
 			var words []string
-			if n := changes.Counts[core.EventResolved]; n > 0 {
-				words = append(words, plural(n, "1 finding is closed", "%s findings are closed"))
-			}
-			if n := changes.Counts[core.EventOpened]; n > 0 {
-				words = append(words, plural(n, "1 is new", "%s are new"))
-			}
-			if n := changes.Counts[core.EventReopened]; n > 0 {
-				words = append(words, plural(n, "1 came back", "%s came back"))
-			}
-			if n := changes.Counts[core.EventChanged]; n > 0 {
-				words = append(words, plural(n, "1 changed its verdict or its version", "%s changed their verdict or their version"))
+			for _, w := range []struct {
+				kind      core.EventKind
+				one, many string
+			}{
+				{core.EventResolved, "is closed", "are closed"}, {core.EventOpened, "is new", "are new"}, {core.EventReopened, "came back", "came back"},
+				{core.EventChanged, "changed its verdict or its version", "changed their verdict or their version"},
+			} {
+				n := changes.Counts[w.kind]
+				if n == 0 {
+					continue
+				}
+				// The first number says of what.
+				one, many := "1 ", "%s "
+				if len(words) == 0 {
+					one, many = "1 finding ", "%s findings "
+				}
+				words = append(words, plural(n, one+w.one, many+w.many))
 			}
 			page.Text = sentence(joinWords(words)) + "."
+			if total == 1 && len(done) == 1 {
+				t := done[0]
+				if exposed, open := t.Counts.Exposed-t.ByVersion, t.Counts.Exposed+otherOpen(t); open > 1 && exposed > 0 {
+					page.Text += " " + num(exposed) + " of its " + num(open) + " open findings " + plural(exposed, "is", "are") + " exposed."
+				}
+			}
 		}
 		if page.Late {
 			at := ""
@@ -1055,21 +1074,50 @@ func (s *Server) scanAbout(ctx context.Context, r *Request, page *scanPage, sche
 	return nil
 }
 
+const (
+	// comparedRows is how many findings the table shows, and versionChanges how
+	// many changes of the scan are looked through for the most urgent ones.
+	comparedRows   = 50
+	versionChanges = 5000
+)
+
 // scanVersions is the table with the versions before and now, for a scan of one
-// machine.
+// machine: what the scan changed and then what stayed, the most urgent first.
 func (s *Server) scanVersions(ctx context.Context, r *Request, page *scanPage, t core.ScanTarget) error {
-	changes, err := s.opts.Services.Scans.Changes(ctx, r.Principal, page.ID, []core.EventKind{core.EventResolved, core.EventOpened, core.EventReopened, core.EventChanged}, core.Page{Limit: 100})
-	if err != nil {
-		return err
-	}
-	seen := map[string]bool{}
-	for _, c := range changes.List.Items {
-		row := scanVersion{Finding: c.Finding, Href: "/findings/" + c.Finding.ID, Now: c.Event.After.InstalledVersion, Fixed: newVersions(c.Event.After.InstalledVersion, cmp.Or(c.Event.After.FixedVersion, c.Finding.FixedVersion)), Gone: c.Event.Kind == core.EventResolved}
-		if c.Event.Before != nil {
-			row.Before = c.Event.Before.InstalledVersion
+	seen, whole := map[string]bool{}, true
+	var rows []scanVersion
+	for at := (core.Page{Limit: core.MaxPageSize}); ; {
+		changes, err := s.opts.Services.Scans.Changes(ctx, r.Principal, page.ID, []core.EventKind{core.EventResolved, core.EventOpened, core.EventReopened, core.EventChanged}, at)
+		if err != nil {
+			return err
 		}
-		seen[c.Finding.DetectionID+" "+c.Finding.Package] = true
-		page.Rows = append(page.Rows, row)
+		for _, c := range changes.List.Items {
+			row := scanVersion{Finding: c.Finding, Href: "/findings/" + c.Finding.ID, Now: c.Event.After.InstalledVersion, Fixed: newVersions(c.Event.After.InstalledVersion, cmp.Or(c.Event.After.FixedVersion, c.Finding.FixedVersion)), Gone: c.Event.Kind == core.EventResolved}
+			verdict := c.Event.After.Verdict
+			if c.Event.Before != nil {
+				row.Before = c.Event.Before.InstalledVersion
+				if row.Gone { // it weighs what it weighed before it ended
+					verdict = c.Event.Before.Verdict
+				}
+			}
+			row.weight = core.Urgency(core.ShownVerdict(verdict, c.Finding.Origin), c.Finding.Priority, c.Finding.KEV)
+			seen[c.Finding.DetectionID+" "+c.Finding.Package] = true
+			rows = append(rows, row)
+		}
+		if at.Cursor = changes.List.Next; at.Cursor == "" {
+			break
+		}
+		if len(rows) >= versionChanges {
+			whole = false
+			break
+		}
+	}
+	heavy := func(a, b scanVersion) int { return b.weight - a.weight }
+	slices.SortStableFunc(rows, heavy)
+	page.Rows, page.MoreRows = rows[:min(comparedRows, len(rows))], len(rows) > comparedRows
+	page.OfMachine = t.Machine.ID
+	if !whole { // nobody can say here what stayed the same
+		return nil
 	}
 	// What did not change is in the report of the scan. The report of one
 	// machine is small. A larger one than this is left out.
@@ -1077,7 +1125,7 @@ func (s *Server) scanVersions(ctx context.Context, r *Request, page *scanPage, t
 		return nil
 	}
 	out := &limited{left: 8 << 20}
-	err = s.opts.Services.Scans.Report(ctx, r.Principal, page.ID, out)
+	err := s.opts.Services.Scans.Report(ctx, r.Principal, page.ID, out)
 	if errors.Is(err, errTooMuch) || errors.Is(err, core.ErrNotFound) {
 		return nil
 	}
@@ -1107,17 +1155,15 @@ func (s *Server) scanVersions(ctx context.Context, r *Request, page *scanPage, t
 			}
 			f, there := known[key]
 			f.DetectionID, f.Title, f.Verdict, f.InstalledVersion, f.FixedVersion, f.Package = x.ID, x.Title, x.Verdict, x.InstalledVersion, x.FixedVersion, x.Package
-			row := scanVersion{Finding: f, Before: x.InstalledVersion, Now: x.InstalledVersion, Fixed: newVersions(x.InstalledVersion, x.FixedVersion)}
+			row := scanVersion{Finding: f, Before: x.InstalledVersion, Now: x.InstalledVersion, Fixed: newVersions(x.InstalledVersion, x.FixedVersion), weight: core.Urgency(f.Shown(), f.Priority, f.KEV)}
 			if there {
 				row.Href = "/findings/" + f.ID
 			}
 			same = append(same, row)
 		}
 	}
-	slices.SortStableFunc(same, func(a, b scanVersion) int {
-		return core.Urgency(b.Shown(), b.Priority, b.KEV) - core.Urgency(a.Shown(), a.Priority, a.KEV)
-	})
-	page.Rows = append(page.Rows, same[:min(50, len(same))]...)
+	slices.SortStableFunc(same, heavy)
+	page.Rows, page.MoreRows = append(page.Rows, same[:min(comparedRows, len(same))]...), page.MoreRows || len(same) > comparedRows
 	return nil
 }
 

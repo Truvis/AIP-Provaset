@@ -270,7 +270,11 @@ const MaxWithoutUpdate = 200
 
 // UnfixedPart are findings of one package on one system that no update ends.
 type UnfixedPart struct {
+	// Package is the source package, as in the list of the updates, and Key the
+	// group of findings that it is. Key is "" where only the installed package
+	// is known.
 	Package string     `json:"package"`
+	Key     string     `json:"key,omitempty"`
 	System  string     `json:"system"`
 	Why     WhyUnfixed `json:"why"`
 	// Machine is set when all of them are on one machine.
@@ -403,9 +407,11 @@ type Gone struct {
 // MaxGone is the most findings of Gone.
 const MaxGone = 200
 
-// GoneFinding is one of them.
+// GoneFinding is one of them. The findings that left with one machine are one
+// entry: N says how many there were, and Finding is the most urgent one.
 type GoneFinding struct {
 	Finding Finding   `json:"finding"`
+	N       int       `json:"n"`
 	At      time.Time `json:"at"`
 	// Why is SpanMachineRemoved, SpanRetired or a Resolution such as
 	// "package_gone".

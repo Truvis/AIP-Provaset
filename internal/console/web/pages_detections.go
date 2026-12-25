@@ -316,7 +316,10 @@ func (s *Server) noDetection(ctx context.Context, r *Request, f core.DetectionFi
 	if err != nil {
 		return err
 	}
-	when := "Content " + num(status.Info.ContentVersion) + " is from " + status.Info.GeneratedAt.UTC().Format("2 January, 15:04") + " UTC."
+	when := "There is no content on this console yet."
+	if status.Info.ContentVersion > 0 {
+		when = "Content " + num(status.Info.ContentVersion) + " is from " + status.Info.GeneratedAt.UTC().Format("2 January, 15:04") + " UTC."
+	}
 	if !status.NextPullAt.IsZero() {
 		when += " The next look for new content is " + moment(r.Now, status.NextPullAt) + " UTC."
 	}
@@ -512,16 +515,18 @@ type detectionPage struct {
 	Update   *Segment
 	Answer   *Segment // the detection that answers for it
 	CVSS     string
-	Vector   []string
-	Trust    []Pair
-	Content  []Pair
-	Rows     []findingRow
-	Checked  string
-	Released []platformRow
-	Several  bool // more than one package has rows
-	Fixes    string
-	Blind    []string
-	Rowed    int
+	// CVSSVersion is the version of the standard that the score is of.
+	CVSSVersion string
+	Vector      []string
+	Trust       []Pair
+	Content     []Pair
+	Rows        []findingRow
+	Checked     string
+	Released    []platformRow
+	Several     bool // more than one package has rows
+	Fixes       string
+	Blind       []string
+	Rowed       int
 }
 
 func (*detectionPage) Place() string { return "/detections" }
@@ -627,6 +632,9 @@ func (s *Server) detectionHits(ctx context.Context, r *Request, page *detectionP
 		}
 	}
 	of := " of your " + count(state.Machines, "machine", "machines") + "."
+	if state.Machines == 1 {
+		of = " of 1 machine."
+	}
 	switch exposed, versions := n[model.VerdictExposed], n[core.ExposedByVersion]; {
 	case page.ByFeed && versions > 0:
 		page.Shown, page.Lead = string(core.ExposedByVersion), "Exposed by version on "+num(versions)+of
@@ -720,7 +728,7 @@ func (p *detectionPage) platforms() {
 // facts is the side column.
 func (p *detectionPage) facts(d core.DetectionDetail) {
 	if d.Severity.CVSSv3 != nil {
-		p.CVSS, p.Vector = cvssOf(d.Severity)
+		p.CVSS, p.CVSSVersion, p.Vector = cvssOf(d.Severity)
 	}
 	if p.ByFeed {
 		review := Pair{Name: "Review", Text: "By no person yet"}
@@ -751,9 +759,14 @@ func (p *detectionPage) facts(d core.DetectionDetail) {
 	}
 }
 
-// cvssOf is the score and the vector in pieces between which it may break.
-func cvssOf(s model.Severity) (score string, vector []string) {
-	v := strings.TrimPrefix(core.Visible(s.Vector, 200), "CVSS:3.1/")
+// cvssOf is the score, the version of the standard, and the vector in pieces
+// between which it may break. Older flaws have a vector of version 3.0.
+func cvssOf(s model.Severity) (score, version string, vector []string) {
+	v := core.Visible(s.Vector, 200)
+	version = "3"
+	if name, rest, ok := strings.Cut(v, "/"); ok && strings.HasPrefix(name, "CVSS:") {
+		version, v = strings.TrimPrefix(name, "CVSS:"), rest
+	}
 	for v != "" {
 		i := strings.IndexByte(v, '/') + 1
 		if i == 0 {
@@ -761,7 +774,7 @@ func cvssOf(s model.Severity) (score string, vector []string) {
 		}
 		vector, v = append(vector, v[:i]), v[i:]
 	}
-	return oneDecimal(*s.CVSSv3), vector
+	return oneDecimal(*s.CVSSv3), version, vector
 }
 
 // studiedLinks are the checks of a detection with a file of its own.

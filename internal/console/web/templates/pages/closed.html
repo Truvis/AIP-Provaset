@@ -7,6 +7,6 @@
 {{- else if .OnlyGone}}<div class="result"><p>{{.Findings}} <span>{{.What}}</span></p><div></div></div>{{end}}
 {{- with .Empty}}{{template "empty" .}}{{end}}
 {{- if .Gone}}<section class="sec"><header><h2>Gone without a fix</h2><p>In the last 90 days. Reports list these apart and never count them as fixed.</p></header><div class="sec-body"><table class="tbl stack"><thead><tr><th scope="col">Machine</th><th scope="col">Finding</th><th scope="col">Why</th><th scope="col">Since</th></tr></thead><tbody>
-{{- range .Gone}}<tr><td class="name"><b>{{visible .Finding.Machine.Name 200}}</b></td><td data-l="Finding">{{if eq .Why "machine_removed"}}<span class="mono">{{visible .Finding.DetectionID 60}}</span>{{else}}<a class="mono" href="/findings/{{.Finding.ID}}">{{visible .Finding.DetectionID 60}}</a>{{end}}</td><td data-l="Why">{{gone .Why}}</td><td data-l="Since">{{day $.Now .At}}</td></tr>
+{{- range .Gone}}<tr><td class="name"><b>{{visible .Finding.Machine.Name 200}}</b></td><td data-l="Finding">{{if eq .Why "machine_removed"}}<span class="mono">{{visible .Finding.DetectionID 60}}</span>{{if gt .N 1}} and {{num (add .N -1)}} more{{end}}{{else}}<a class="mono" href="/findings/{{.Finding.ID}}">{{visible .Finding.DetectionID 60}}</a>{{end}}</td><td data-l="Why">{{gone .Why}}</td><td data-l="Since">{{day $.Now .At}}</td></tr>
 {{- end}}</tbody></table>{{if .GoneMore}}<p class="quiet">These are the newest. A report of changes has all of them.</p>{{end}}</div></section>{{end}}
 {{end}}{{end}}

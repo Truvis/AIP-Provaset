@@ -797,7 +797,7 @@ func (m metaLine) check(year string) (Meta, error) {
 			return out, fmt.Errorf("reference kind %q is not known", clip(r.Kind, 40))
 		}
 	}
-	out = Meta{Title: *m.Title, References: m.References, Severity: model.Severity{Label: model.LevelUnknown, CVSSv3: m.CVSSv3}}
+	out = Meta{Title: onePrefix(*m.Title), References: m.References, Severity: model.Severity{Label: model.LevelUnknown, CVSSv3: m.CVSSv3}}
 	if m.Severity != nil {
 		out.Severity.Label = *m.Severity
 	}
@@ -805,6 +805,17 @@ func (m metaLine) check(year string) (Meta, error) {
 		out.Severity.Vector = *m.Vector
 	}
 	return out, nil
+}
+
+// onePrefix takes a name out of a title that starts with it twice. Red Hat
+// writes the package and then a title that names it again: "openssl: OpenSSL:
+// Denial of service".
+func onePrefix(title string) string {
+	first, rest, _ := strings.Cut(title, ": ")
+	if second, _, ok := strings.Cut(rest, ": "); ok && strings.EqualFold(first, second) {
+		return rest
+	}
+	return title
 }
 
 var referenceKinds = []string{

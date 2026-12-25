@@ -524,6 +524,23 @@ func (s findings) Owners(ctx context.Context, p core.Principal) ([]string, error
 	return slices.SortedFunc(maps.Keys(names), fold), nil
 }
 
+func (s findings) UpdateSystems(ctx context.Context, p core.Principal) ([]core.Fix, error) {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleViewer); err != nil {
+		return nil, err
+	}
+	out := []core.Fix{}
+	for _, f := range w.findings {
+		x := core.Fix{Ecosystem: f.Fix.Ecosystem, Distro: f.Fix.Distro, Release: f.Fix.Release}
+		if f.State == core.FindingOpen && f.Fix.Kind == core.FixUpdate && !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	slices.SortFunc(out, func(a, b core.Fix) int { return strings.Compare(a.Platform(), b.Platform()) })
+	return out, nil
+}
+
 // selected returns the findings of a selection, the most urgent first.
 func (w *World) selected(sel core.FindingSelection) ([]*finding, error) {
 	if err := sel.Check(); err != nil {

@@ -312,10 +312,12 @@ func TestFindingsBesideTheUpdates(t *testing.T) {
 	// not in it, and neither is what still is open.
 	l.wait(time.Hour)
 	l.scanned(a, "d", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh))
+	l.scanned(b, "d", benchFinding("CVE-4", model.VerdictExposed, model.LevelLow), benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh), benchFinding("CVE-5", model.VerdictExposed, model.LevelMedium))
+	l.wait(time.Hour)
 	_, err = l.machines.Delete(bg, operator, core.MachineSelection{IDs: []string{b.ID}}, "")
 	no(t, err)
 	gone, err := l.findings.Gone(bg, viewer, benchStart)
-	if err != nil || len(gone.Items) != 1 || gone.Items[0].Why != core.SpanMachineRemoved || gone.Items[0].Finding.Machine.Name != "b" || !gone.Items[0].At.Equal(l.now()) || gone.More {
+	if err != nil || len(gone.Items) != 1 || gone.Items[0].Why != core.SpanMachineRemoved || gone.Items[0].Finding.Machine.Name != "b" || gone.Items[0].N != 3 || gone.Items[0].Finding.DetectionID != "CVE-1" || !gone.Items[0].At.Equal(l.now()) || gone.More {
 		t.Errorf("%+v, %v", gone, err)
 	}
 	if gone, err = l.findings.Gone(bg, viewer, l.now().Add(time.Second)); err != nil || len(gone.Items) != 0 {

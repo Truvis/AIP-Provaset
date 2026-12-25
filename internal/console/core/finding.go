@@ -370,6 +370,25 @@ type FindingEvent struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// Exposed reports whether the finding counted as exposed: open, under no
+// exception, and not exposed by version alone.
+func (s FindingSnapshot) Exposed() bool {
+	return s.State == FindingOpen && !s.Accepted && s.Origin != OriginFeed && s.Verdict == model.VerdictExposed
+}
+
+// ExposedMove says what an event did to the number of exposed findings: 1, -1,
+// or 0 for nothing.
+func (e FindingEvent) ExposedMove() int {
+	was := e.Before != nil && e.Before.Exposed()
+	switch is := e.After.Exposed(); {
+	case is && !was:
+		return 1
+	case was && !is:
+		return -1
+	}
+	return 0
+}
+
 // FindingChangeRow is an event with the finding it belongs to, for the
 // report of changes.
 type FindingChangeRow struct {
@@ -664,6 +683,10 @@ type Findings interface {
 	// Owners lists the owners of findings and machines, for the filter and for
 	// one report per owner.
 	Owners(ctx context.Context, p Principal) ([]string, error)
+	// UpdateSystems lists the systems for which an update ends an open finding,
+	// for the filter. Only the ecosystem, the distribution and the release of
+	// each Fix are set.
+	UpdateSystems(ctx context.Context, p Principal) ([]Fix, error)
 	// Preview says what a selection covers, before something is done to it.
 	// Selected lists its findings, the most urgent first.
 	Preview(ctx context.Context, p Principal, sel FindingSelection) (SelectionPreview, error)
@@ -719,6 +742,7 @@ type FindingReader interface {
 	// exception included. A detection without one is not in the map.
 	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
+	UpdateSystems(ctx context.Context) ([]Fix, error)
 	// FindingsOfMachine returns every finding of a machine in any state, by
 	// detection id. It is the input of ApplyScan.
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)

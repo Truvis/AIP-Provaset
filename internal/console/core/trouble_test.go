@@ -30,6 +30,10 @@ func TestTrouble(t *testing.T) {
 		{"no key yet", with(func(m *Machine) { m.CredentialID, m.LastGoodScanAt = "", time.Time{} }), TroubleNotSetUp, good.CreatedAt},
 		{"key not tried", with(func(m *Machine) { m.AccessCheckedAt, m.LastGoodScanAt = time.Time{}, time.Time{} }), TroubleNotSetUp, good.CreatedAt},
 		{"host key waits", with(func(m *Machine) { m.HostKey, m.LastGoodScanAt = HostKeyWaiting, time.Time{} }), TroubleKeyWaits, later},
+		{"no answer, so no host key", with(func(m *Machine) {
+			m.HostKey, m.LastGoodScanAt, m.LastError, m.Access = HostKeyNone, time.Time{}, "connect: no route to host", AccessState{Level: AccessNone, ErrorKind: ErrorUnreachable, Since: t1}
+		}), TroubleNoAnswer, t1},
+		{"host key not fetched yet", with(func(m *Machine) { m.HostKey, m.LastGoodScanAt = HostKeyNone, time.Time{} }), TroubleKeyWaits, later},
 		{"never scanned", with(func(m *Machine) { m.LastGoodScanAt = time.Time{} }), TroubleNeverScanned, good.CreatedAt},
 		{"refused before the first scan", with(func(m *Machine) {
 			m.LastGoodScanAt, m.Access = time.Time{}, AccessState{Level: AccessNone, ErrorKind: ErrorLogin, Since: t1}

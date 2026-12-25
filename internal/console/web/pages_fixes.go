@@ -270,6 +270,12 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 			row.On = core.Visible(u.Machine.Name, 200)
 		}
 		one := with(base, "q", u.Package, "group", byNothing)
+		if u.Key != "" {
+			one = with(base, "fix", u.Key, "group", byNothing)
+		}
+		if row.Package == "" {
+			row.Package = "Web server"
+		}
 		switch u.Why {
 		case core.UnfixedBuild:
 			one = with(one, "fix_kind", string(core.FixBuild))
@@ -322,14 +328,14 @@ func (s *Server) fixFilters(ctx context.Context, r *Request, q findingQuery) (Fi
 	if err != nil {
 		return FilterForm{}, err
 	}
-	every, err := findings.Fixes(ctx, p, ofUpdates(core.FindingFilter{States: q.filter.States}), core.Page{Limit: core.MaxPageSize})
+	every, err := findings.UpdateSystems(ctx, p)
 	if err != nil {
 		return FilterForm{}, err
 	}
 	var systems []Option
-	for _, g := range every.Items {
-		if v := g.Platform(); v != "" && !slices.ContainsFunc(systems, func(o Option) bool { return o.Value == v }) {
-			systems = append(systems, Option{Value: v, Text: core.FixSystem(g.Fix)})
+	for _, x := range every {
+		if v := x.Platform(); v != "" && !slices.ContainsFunc(systems, func(o Option) bool { return o.Value == v }) {
+			systems = append(systems, Option{Value: v, Text: core.FixSystem(x)})
 		}
 	}
 	slices.SortFunc(systems, func(a, b Option) int { return strings.Compare(a.Text, b.Text) })

@@ -148,6 +148,8 @@ func columnsOf(group string, panel bool) (names, low []string) {
 		return []string{"verdict", "priority", "fixed", "owner", "due"}, nil
 	case group == byNothing:
 		return []string{"machine", "verdict", "priority", "exploited", "owner", "due"}, []string{"owner"}
+	case group == byUpdate:
+		return []string{"machine", "verdict", "priority", "fixed", "owner", "due"}, []string{"owner"}
 	}
 	return []string{"verdict", "priority", "installed", "fixed", "owner", "due"}, []string{"installed"}
 }
@@ -308,7 +310,7 @@ func (v *findingView) build(ctx context.Context) error {
 	standard := names
 	if len(q.columns) > 0 && !v.panel {
 		names = nil
-		if q.group == byNothing {
+		if q.group == byNothing || q.group == byUpdate {
 			names = []string{"machine"}
 		}
 		for _, c := range columnOrder {
@@ -321,9 +323,9 @@ func (v *findingView) build(ctx context.Context) error {
 	if page.Operator {
 		page.Head = append(page.Head, Column{Class: "c-pick", Pick: true})
 	}
-	first := Column{Text: "Machine"}
-	if q.group == byMachine || q.group == byNothing {
-		first.Text = "Finding"
+	first := Column{Text: "Finding"}
+	if q.group == byDetection { // the head of the group names the flaw
+		first.Text = "Machine"
 	}
 	page.Head = append(page.Head, first)
 	sorts := map[string]core.FindingSort{"machine": core.SortFindingMachine, "verdict": core.SortFindingUrgency, "exploited": core.SortFindingUrgency, "priority": core.SortFindingPriority, "due": core.SortFindingDue, "first_seen": core.SortFindingFirstSeen, "checked": core.SortFindingLastSeen}
@@ -484,7 +486,7 @@ func (v *findingView) openGroups(ctx context.Context) error {
 				g.UncheckedSince = f.UncheckedSince
 				f.UncheckedSince = time.Time{} // the head of the group says it
 			}
-			g.Rows = append(g.Rows, v.row(f, v.q.group != byMachine))
+			g.Rows = append(g.Rows, v.row(f, v.q.group == byDetection))
 		}
 	}
 	v.page.Groups = groups
@@ -644,7 +646,7 @@ func (v *findingView) closedGroups(ctx context.Context) error {
 			return err
 		}
 		for _, x := range rows.Items {
-			row := v.row(x, v.q.group != byMachine)
+			row := v.row(x, v.q.group == byDetection)
 			g.Rows = append(g.Rows, row)
 		}
 		g.More = max(0, g.N-len(rows.Items))
@@ -994,16 +996,16 @@ func texts[T any](list []T, name func(T) string) []string {
 // nothingScanned is the empty state of a console in which no machine was ever
 // checked. nil means that one was.
 func (s *Server) nothingScanned(ctx context.Context, r *Request) (*Empty, error) {
-	marks, err := s.opts.Services.Dashboard.Estate(ctx, r.Principal)
+	machines, err := s.opts.Services.Machines.Health(ctx, r.Principal)
 	if err != nil {
 		return nil, err
 	}
-	if slices.ContainsFunc(marks, func(m core.MachineMark) bool { return !m.LastGoodScanAt.IsZero() }) {
+	if machines.Enabled > machines.NeverScanned {
 		return nil, nil
 	}
 	operator := r.Principal.Roles.Has(core.RoleOperator)
 	out := &Empty{Head: "Findings appear after the first scan."}
-	if len(marks) == 0 {
+	if machines.Enabled == 0 {
 		out.Text = "There is no machine in the list yet. Nothing is scanned before a person has added it and approved its host key."
 		if operator {
 			out.Actions = []Button{{Href: "/machines/new", Text: "Add a machine", Main: true, Icon: "plus"}}
@@ -1027,7 +1029,7 @@ func (s *Server) nothingScanned(ctx context.Context, r *Request) (*Empty, error)
 			needs = append(needs, plural(x.N, "one could not be read", "%s could not be read"))
 		}
 	}
-	out.Text = plural(len(marks), "1 machine waits for a step from you", "%s machines wait for a step from you")
+	out.Text = plural(machines.Enabled, "1 machine waits for a step from you", "%s machines wait for a step from you")
 	if len(needs) > 0 {
 		out.Text += ": " + strings.Join(needs, ", ")
 	}

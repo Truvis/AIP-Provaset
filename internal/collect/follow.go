@@ -156,6 +156,10 @@ func (d *discovery) unread(p place, script string, err error) {
 // program.
 var managerRE = regexp.MustCompile(`\b(?:systemctl|service|invoke-rc\.d|rc-service|initctl|update-rc\.d|chkconfig|deb-systemd-helper|deb-systemd-invoke)\b[^\n;&|]*`)
 
+// namedRE matches what stands behind the name server and not behind the word of
+// the language: 'named', named -c.
+var namedRE = regexp.MustCompile(`^(["']|\s+-)`)
+
 // named reports whether a text has the name of the program anywhere as a word of
 // its own. It is asked about a text that nobody can follow. What it finds is a
 // doubt and no instance.
@@ -174,7 +178,7 @@ func (s *server) named(text string, files *programFiles) bool {
 				break
 			}
 			from, to := at+i, at+i+len(word)
-			if (from == 0 || !inWord(text[from-1])) && (to == len(text) || !inWord(text[to])) {
+			if (from == 0 || !inWord(text[from-1])) && (to == len(text) || !inWord(text[to])) && (word != "named" || namedRE.MatchString(text[to:])) {
 				return true
 			}
 			at = to
