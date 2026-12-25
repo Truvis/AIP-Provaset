@@ -1,0 +1,7 @@
+source: https://docs.docker.com/reference/cli/dockerd/ (--cgroup-parent): the group of the engine can have any name, the number stays
+kind: written
+want: 2 containers run here (1 Docker, 1 engine not known), and their software was not checked
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+820 810 nginx | 820 1 | 0::/shop/{a}
+920 910 nginx | 920 1 | 0::/shop.slice/docker-{b}.scope

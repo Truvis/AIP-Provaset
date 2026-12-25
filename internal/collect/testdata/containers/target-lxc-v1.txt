@@ -1,0 +1,7 @@
+source: https://linuxcontainers.org/lxc/manpages/man5/lxc.system.conf.5.html lxc.cgroup.pattern. The target is a container of LXC that runs one of Docker
+kind: written
+want: 1 container runs here (Docker), and its software was not checked
+self: 60 | v1(/lxc/web/user.slice/user-0.slice/session-1.scope)
+1 0 systemd | 1 | v1(/lxc/web/init.scope)
+40 1 sshd | 40 | v1(/lxc/web/system.slice/ssh.service)
+70 65 redis-server | 70 1 | v1(/lxc/web/system.slice/docker-{b}.scope)

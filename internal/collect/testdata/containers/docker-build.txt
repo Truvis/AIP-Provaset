@@ -1,0 +1,8 @@
+source: https://docs.docker.com/build/buildkit/ a step of a build runs in a container of its own. Its group has a name of 25 characters below "docker/buildkit"
+kind: recorded on 2026-12-25 with Docker 29.10.2 on cgroup v1: groups and numbers of a step that sleeps. The other processes are written
+want: 1 container runs here (Docker), and its software was not checked
+self: 9000 | v1(/)
+1 0 init | 1 | v1(/)
+710 1 dockerd | 710 | v1(/)
+820 710 sh | 820 1 | v1(/docker/buildkit/k49a6ajy2e4ph7pzxv2og6zbt)
+821 820 sleep | 821 7 | v1(/docker/buildkit/k49a6ajy2e4ph7pzxv2og6zbt)

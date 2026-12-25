@@ -1,0 +1,7 @@
+source: https://docs.docker.com/engine/containers/runmetrics/
+kind: recorded on 2026-12-25 with Docker 29.10.2 on cgroup v1, seen from inside of the container: the name of its group is in every process. The names of the processes are written
+want:
+self: 60 | v1(/docker/{a})
+1 0 init | 1 | v1(/docker/{a})
+40 1 sshd | 40 | v1(/docker/{a})
+50 1 nginx | 50 | v1(/docker/{a})

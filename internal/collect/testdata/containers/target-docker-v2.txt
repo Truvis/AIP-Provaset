@@ -1,0 +1,7 @@
+source: https://man7.org/linux/man-pages/man7/cgroup_namespaces.7.html the name of a group is relative to that of the reader, https://docs.docker.com/reference/cli/docker/container/run/ (--cgroupns, private on version 2)
+kind: written. The target is a container of Docker with systemd inside
+want:
+self: 60 | 0::/system.slice/ssh.service
+1 0 systemd | 1 | 0::/init.scope
+40 1 sshd | 40 | 0::/system.slice/ssh.service
+50 1 nginx | 50 | 0::/system.slice/nginx.service

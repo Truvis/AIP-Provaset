@@ -1,0 +1,9 @@
+source: https://docs.docker.com/engine/containers/runmetrics/ "/sys/fs/cgroup/docker/<longid>/ on cgroup v2, cgroupfs driver"
+kind: written
+want: 2 containers run here (Docker), and their software was not checked
+self: 9000 | 0::/user.slice
+1 0 init | 1 | 0::/
+710 1 dockerd | 710 | 0::/docker.service
+820 800 nginx | 820 1 | 0::/docker/{a}
+920 900 systemd | 920 1 | 0::/docker/{b}/init.scope
+930 920 sshd | 930 40 | 0::/docker/{b}/system.slice/ssh.service

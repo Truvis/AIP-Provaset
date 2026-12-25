@@ -1,0 +1,12 @@
+source: https://github.com/systemd/systemd/blob/main/units/systemd-nspawn@.service.in (Slice=machine.slice, DelegateSubgroup=supervisor), https://github.com/systemd/systemd/blob/main/src/nspawn/nspawn-cgroup.c "payload" and "supervisor", https://github.com/systemd/systemd/blob/main/src/machine/machine.c "machine-", escaped, ".scope", https://www.freedesktop.org/software/systemd/man/latest/systemd-nspawn.html (--keep-unit, --slice), https://libvirt.org/cgroups.html "machine-qemu\x2d1\x2dvm1.scope"
+kind: written. "win" is a virtual machine of systemd-vmspawn, vm1 one of libvirt
+want: 3 containers run here (systemd-nspawn), and their software was not checked
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+810 1 systemd-nspawn | 810 | 0::/machine.slice/systemd-nspawn@web.service/supervisor
+820 810 systemd | 820 1 | 0::/machine.slice/systemd-nspawn@web.service/payload/init.scope
+830 820 nginx | 830 33 | 0::/machine.slice/systemd-nspawn@web.service/payload/system.slice/nginx.service
+920 910 systemd | 920 1 | 0::/machine.slice/machine-db.scope/payload/init.scope
+960 950 bash | 960 1 | 0::/machine.slice/shell.scope/payload
+970 1 qemu-system-x86 | 970 | 0::/machine.slice/machine-qemu\x2d1\x2dvm1.scope/libvirt/emulator
+980 1 qemu-system-x86 | 980 | 0::/machine.slice/machine-win.scope

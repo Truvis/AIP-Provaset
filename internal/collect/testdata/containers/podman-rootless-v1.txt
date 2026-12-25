@@ -1,0 +1,9 @@
+source: https://github.com/containers/podman/blob/main/pkg/domain/infra/abi/system_linux.go "podman-%d.scope". Without version 2 an ordinary account may make no groups, so a container stays in the scope of the command that started it
+kind: written
+want: 2 containers run here (Podman), and their software was not checked
+self: 9000 | v1(/user.slice/user-1000.slice/session-5.scope)
+1 0 systemd | 1 | v1(/init.scope)
+810 400 conmon | 810 | v1(/user.slice/user-1000.slice/user@1000.service/user.slice/podman-4711.scope)
+820 810 nginx | 820 1 | v1(/user.slice/user-1000.slice/user@1000.service/user.slice/podman-4711.scope)
+821 820 nginx | 821 2 | v1(/user.slice/user-1000.slice/user@1000.service/user.slice/podman-4711.scope)
+920 910 redis-server | 920 1 | v1(/user.slice/user-1000.slice/user@1000.service/user.slice/podman-4999.scope)
