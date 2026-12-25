@@ -299,7 +299,7 @@ CREATE TABLE findings (
 ) STRICT;
 CREATE UNIQUE INDEX findings_id ON findings(id);
 CREATE UNIQUE INDEX findings_machine ON findings(machine, detection);
-CREATE INDEX findings_detection ON findings(detection, state, facet, urgency);
+CREATE INDEX findings_detection ON findings(detection, state);
 CREATE INDEX findings_exception ON findings(exception_id) WHERE exception_id IS NOT NULL;
 
 -- Lists. findings_open and findings_closed hold every column that a filter
@@ -321,11 +321,66 @@ CREATE INDEX findings_closed_last_seen ON findings(last_seen_at, state) WHERE st
 -- Groups and counts, each in the order of its groups, so that nothing is
 -- sorted.
 CREATE INDEX findings_open_facet ON findings(facet, accepted_until) WHERE state = 'open';
-CREATE INDEX findings_closed_facet ON findings(state, facet) WHERE state IN ('resolved', 'retired');
-CREATE INDEX findings_open_fix ON findings(fix, fixed_version, machine, detection, urgency, facet, accepted_until, due_at) WHERE state = 'open';
+CREATE INDEX findings_open_fix ON findings(fix, machine, detection, fixed_version, urgency, facet, accepted_until, due_at) WHERE state = 'open';
 CREATE INDEX findings_open_detection ON findings(detection, urgency, facet, accepted_until, machine) WHERE state = 'open';
 CREATE INDEX findings_open_machine ON findings(machine, urgency, facet, accepted_until) WHERE state = 'open';
-CREATE INDEX findings_closed_machine ON findings(machine, state, facet, urgency) WHERE state IN ('resolved', 'retired');
+CREATE INDEX findings_closed_machine ON findings(machine, detection, state, facet, urgency) WHERE state IN ('resolved', 'retired');
+
+-- How many closed findings there are: in all, by machine and by detection.
+-- Counting half a million rows for every page that shows a number takes too
+-- long. The triggers below are the only ones that write these tables.
+CREATE TABLE closed_in_all (
+    state TEXT NOT NULL,
+    facet INTEGER NOT NULL,
+    n     INTEGER NOT NULL,
+    PRIMARY KEY (state, facet)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE closed_by_machine (
+    machine INTEGER NOT NULL,
+    state   TEXT NOT NULL,
+    facet   INTEGER NOT NULL,
+    urgency INTEGER NOT NULL,                          -- follows from facet
+    n       INTEGER NOT NULL,
+    PRIMARY KEY (machine, state, facet)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE closed_by_detection (
+    detection INTEGER NOT NULL,
+    state     TEXT NOT NULL,
+    facet     INTEGER NOT NULL,
+    urgency   INTEGER NOT NULL,
+    n         INTEGER NOT NULL,
+    PRIMARY KEY (detection, state, facet)
+) STRICT, WITHOUT ROWID;
+CREATE TRIGGER findings_closed_in AFTER INSERT ON findings WHEN NEW.state IN ('resolved', 'retired')
+BEGIN
+    INSERT INTO closed_in_all VALUES (NEW.state, NEW.facet, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO closed_by_machine VALUES (NEW.machine, NEW.state, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO closed_by_detection VALUES (NEW.detection, NEW.state, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+END;
+CREATE TRIGGER findings_closed_to AFTER UPDATE ON findings WHEN NEW.state IN ('resolved', 'retired') AND (OLD.state != NEW.state OR OLD.facet != NEW.facet)
+BEGIN
+    INSERT INTO closed_in_all VALUES (NEW.state, NEW.facet, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO closed_by_machine VALUES (NEW.machine, NEW.state, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO closed_by_detection VALUES (NEW.detection, NEW.state, NEW.facet, NEW.urgency, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+END;
+CREATE TRIGGER findings_closed_from AFTER UPDATE ON findings WHEN OLD.state IN ('resolved', 'retired') AND (OLD.state != NEW.state OR OLD.facet != NEW.facet)
+BEGIN
+    UPDATE closed_in_all SET n = n - 1 WHERE state = OLD.state AND facet = OLD.facet;
+    DELETE FROM closed_in_all WHERE state = OLD.state AND facet = OLD.facet AND n = 0;
+    UPDATE closed_by_machine SET n = n - 1 WHERE machine = OLD.machine AND state = OLD.state AND facet = OLD.facet;
+    DELETE FROM closed_by_machine WHERE machine = OLD.machine AND state = OLD.state AND facet = OLD.facet AND n = 0;
+    UPDATE closed_by_detection SET n = n - 1 WHERE detection = OLD.detection AND state = OLD.state AND facet = OLD.facet;
+    DELETE FROM closed_by_detection WHERE detection = OLD.detection AND state = OLD.state AND facet = OLD.facet AND n = 0;
+END;
+CREATE TRIGGER findings_closed_out AFTER DELETE ON findings WHEN OLD.state IN ('resolved', 'retired')
+BEGIN
+    UPDATE closed_in_all SET n = n - 1 WHERE state = OLD.state AND facet = OLD.facet;
+    DELETE FROM closed_in_all WHERE state = OLD.state AND facet = OLD.facet AND n = 0;
+    UPDATE closed_by_machine SET n = n - 1 WHERE machine = OLD.machine AND state = OLD.state AND facet = OLD.facet;
+    DELETE FROM closed_by_machine WHERE machine = OLD.machine AND state = OLD.state AND facet = OLD.facet AND n = 0;
+    UPDATE closed_by_detection SET n = n - 1 WHERE detection = OLD.detection AND state = OLD.state AND facet = OLD.facet;
+    DELETE FROM closed_by_detection WHERE detection = OLD.detection AND state = OLD.state AND facet = OLD.facet AND n = 0;
+END;
 
 CREATE TABLE finding_results (
     finding     INTEGER PRIMARY KEY REFERENCES findings(seq) ON DELETE CASCADE,
@@ -383,10 +438,45 @@ CREATE TABLE finding_spans (
 CREATE INDEX finding_spans_finding ON finding_spans(finding, start_at);
 -- A finding has at most one span that lasts.
 CREATE UNIQUE INDEX finding_spans_last ON finding_spans(finding) WHERE end_at = 253402300799999;
--- Trends read what began and what ended in a period, and what lasts.
-CREATE INDEX finding_spans_start ON finding_spans(start_day, facet, begins, machine);
-CREATE INDEX finding_spans_end ON finding_spans(end_day, facet, closing, machine);
+-- The trend of some machines reads what began and what ended in a period, and
+-- what lasts.
+CREATE INDEX finding_spans_start ON finding_spans(machine, start_day, facet, begins);
+CREATE INDEX finding_spans_end ON finding_spans(machine, end_day, facet, closing);
 CREATE INDEX finding_spans_closed ON finding_spans(end_at, seq) WHERE closing > 0;
+
+-- The same for all machines: how many spans began (side 0) and ended (side 1)
+-- on a day. What lasts ends on the last day of the year 9999. The triggers
+-- below are the only ones that write this table.
+CREATE TABLE span_days (
+    side  INTEGER NOT NULL,
+    facet INTEGER NOT NULL,
+    day   INTEGER NOT NULL,
+    what  INTEGER NOT NULL,                            -- begins or closing
+    n     INTEGER NOT NULL,
+    PRIMARY KEY (side, facet, day, what)
+) STRICT, WITHOUT ROWID;
+CREATE TRIGGER finding_spans_in AFTER INSERT ON finding_spans
+BEGIN
+    INSERT INTO span_days VALUES (0, NEW.facet, NEW.start_day, NEW.begins, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO span_days VALUES (1, NEW.facet, NEW.end_day, NEW.closing, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+END;
+CREATE TRIGGER finding_spans_out AFTER DELETE ON finding_spans
+BEGIN
+    UPDATE span_days SET n = n - 1 WHERE side = 0 AND facet = OLD.facet AND day = OLD.start_day AND what = OLD.begins;
+    DELETE FROM span_days WHERE side = 0 AND facet = OLD.facet AND day = OLD.start_day AND what = OLD.begins AND n = 0;
+    UPDATE span_days SET n = n - 1 WHERE side = 1 AND facet = OLD.facet AND day = OLD.end_day AND what = OLD.closing;
+    DELETE FROM span_days WHERE side = 1 AND facet = OLD.facet AND day = OLD.end_day AND what = OLD.closing AND n = 0;
+END;
+CREATE TRIGGER finding_spans_change AFTER UPDATE ON finding_spans WHEN OLD.start_day != NEW.start_day OR OLD.end_day != NEW.end_day OR OLD.facet != NEW.facet
+    OR OLD.begins != NEW.begins OR OLD.closing != NEW.closing
+BEGIN
+    INSERT INTO span_days VALUES (0, NEW.facet, NEW.start_day, NEW.begins, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    INSERT INTO span_days VALUES (1, NEW.facet, NEW.end_day, NEW.closing, 1) ON CONFLICT DO UPDATE SET n = n + 1;
+    UPDATE span_days SET n = n - 1 WHERE side = 0 AND facet = OLD.facet AND day = OLD.start_day AND what = OLD.begins;
+    DELETE FROM span_days WHERE side = 0 AND facet = OLD.facet AND day = OLD.start_day AND what = OLD.begins AND n = 0;
+    UPDATE span_days SET n = n - 1 WHERE side = 1 AND facet = OLD.facet AND day = OLD.end_day AND what = OLD.closing;
+    DELETE FROM span_days WHERE side = 1 AND facet = OLD.facet AND day = OLD.end_day AND what = OLD.closing AND n = 0;
+END;
 
 CREATE TABLE exceptions (
     id               TEXT PRIMARY KEY,

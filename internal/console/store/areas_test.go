@@ -923,6 +923,9 @@ func TestFindingGroups(t *testing.T) {
 		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Priority: model.LevelLow},
 		{Key: odd1.Fix.Key(), Fix: odd1.Fix, Versions: []string{"1.0", "not a version"}, Machines: 2, Findings: 2, Detections: 1, Priority: model.LevelLow},
 	})
+	same(t, "by fix, on one page", get(t, s, func(r core.Reader) (core.List[core.FixGroup], error) {
+		return r.FindingsByFix(ctx, core.FindingFilter{}, core.Page{})
+	}).Items, fixes)
 	same(t, "one fix", get(t, s, func(r core.Reader) (core.List[core.FixGroup], error) {
 		return r.FindingsByFix(ctx, core.FindingFilter{FixKey: other.Fix.Key()}, core.Page{})
 	}).Items, fixes[1:2])

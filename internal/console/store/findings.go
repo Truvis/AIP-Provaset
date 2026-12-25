@@ -183,7 +183,7 @@ const (
 // true when nothing can match.
 func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, narrow string, empty bool, err error) {
 	if fs := facetsOf(f.Verdicts, f.Priorities, f.KEV, f.Reviewed); fs != nil {
-		c.add("f.facet IN " + facetList(fs))
+		c.add("f.facet IN " + numberList(fs))
 	}
 	switch len(f.Machines) {
 	case 0:
@@ -359,12 +359,20 @@ func firstOf(parts []part, o order, after []any, limit int) (string, []any) {
 		switch {
 		case p.closed && p.plain && o.closed != "":
 			from = "findings f INDEXED BY " + o.closed
-		case p.closed && p.plain && o.sort == core.SortFindingMachine:
+		case p.plain && o.sort == core.SortFindingMachine:
 			// One machine after the other, in the order of their names.
-			from, key = "machines m CROSS JOIN findings f INDEXED BY findings_machine ON f.machine = m.seq", "m.name"
+			index := "findings_open_machine"
+			if p.closed {
+				index = "findings_machine"
+			}
+			from, key = "machines m CROSS JOIN findings f INDEXED BY "+index+" ON f.machine = m.seq", "m.name"
 			tail = " ORDER BY m.name" + o.direction() + ", f.seq" + o.direction() + " LIMIT ?"
-		case p.closed && p.plain && o.sort == core.SortFindingDetection:
-			from, key = "detections d CROSS JOIN findings f INDEXED BY findings_detection ON f.detection = d.seq", "d.id"
+		case p.plain && o.sort == core.SortFindingDetection:
+			index := "findings_open_detection"
+			if p.closed {
+				index = "findings_detection"
+			}
+			from, key = "detections d CROSS JOIN findings f INDEXED BY "+index+" ON f.detection = d.seq", "d.id"
 			tail = " ORDER BY d.id" + o.direction() + ", f.seq" + o.direction() + " LIMIT ?"
 		case p.closed && p.plain && o.sort == core.SortFindingDue:
 			from, key = "findings f NOT INDEXED", "9007199254740991"
@@ -461,27 +469,22 @@ func (t *tx) FindingNeighbours(ctx context.Context, id string, f core.FindingFil
 }
 
 // findingRows is a FROM clause with the given columns of the findings that a
-// filter leaves. open and closed name indexes with the findings in the order
-// of the groups. They are taken when they hold all columns: when the filter
-// is about states, verdicts, priorities, flags and machines only.
-func (t *tx) findingRows(ctx context.Context, f core.FindingFilter, columns, group, open, closed string) (string, []any, error) {
+// filter leaves. and is one more condition. open names an index with the open findings in the order of
+// the groups. It is taken when it holds all columns: when the filter is about
+// states, verdicts, priorities, flags and machines only.
+func (t *tx) findingRows(ctx context.Context, f core.FindingFilter, columns, and, open string) (string, []any, error) {
 	parts, err := t.findingParts(ctx, f)
 	if err != nil {
 		return "", nil, err
 	}
-	small := aboutMachines(f)
 	var queries []string
 	var args []any
 	for _, p := range parts {
 		index := p.index
-		switch {
-		case !small || p.empty:
-		case index == "findings_open":
+		if index == "findings_open" && aboutMachines(f) {
 			index = open
-		case index == "findings_closed" && closed != "":
-			index = closed
 		}
-		queries = append(queries, "SELECT "+columns+" FROM findings f INDEXED BY "+index+p.where.where()+group)
+		queries = append(queries, "SELECT "+columns+" FROM findings f INDEXED BY "+index+p.where.where()+and)
 		args = append(args, p.where.args...)
 	}
 	return "(" + strings.Join(queries, " UNION ALL ") + ") f", args, nil
@@ -489,7 +492,7 @@ func (t *tx) findingRows(ctx context.Context, f core.FindingFilter, columns, gro
 
 // aboutFacets reports whether a filter is about nothing but states, verdicts,
 // priorities and flags, aboutMachines whether also about machines. There are
-// small indexes for the groups and numbers of these.
+// small indexes, and tables of numbers, for these.
 func aboutFacets(f core.FindingFilter) bool {
 	f.States, f.Verdicts, f.Priorities, f.KEV, f.Reviewed = nil, nil, nil, nil, nil
 	return reflect.ValueOf(f).IsZero()
@@ -500,16 +503,56 @@ func aboutMachines(f core.FindingFilter) bool {
 	return aboutFacets(f)
 }
 
+// closedNumbers is the table with the numbers of closed findings that can
+// answer a filter, "" when there is none. Its columns have the names of those
+// in findings, so the conditions of a part hold for it too. group is
+// "machine", "detection" or "" for a sum.
+func closedNumbers(p part, f core.FindingFilter, group string) string {
+	switch {
+	case !p.closed:
+		return ""
+	case group == "" && aboutFacets(f):
+		return "closed_in_all"
+	case group == "detection" && aboutFacets(f):
+		return "closed_by_detection"
+	case group != "detection" && aboutMachines(f):
+		return "closed_by_machine"
+	}
+	return ""
+}
+
 // verdictGroups are the findings of a filter, counted by the group (the
 // detection or the machine), facet and urgency. Counting in two steps takes
 // half the time: the first step has one plain count, and the indexes have the
 // rows in its order.
-func (t *tx) verdictGroups(ctx context.Context, f core.FindingFilter, group, open, closed string) (string, []any, error) {
-	return t.findingRows(ctx, f, "f."+group+", f.facet, f.urgency, count(*) AS n", " GROUP BY f."+group+", f.state, f.facet, f.urgency", open, closed)
+func (t *tx) verdictGroups(ctx context.Context, f core.FindingFilter, group string) (string, []any, error) {
+	parts, err := t.findingParts(ctx, f)
+	if err != nil {
+		return "", nil, err
+	}
+	columns := "SELECT f." + group + ", f.facet, f.urgency, "
+	var queries []string
+	var args []any
+	for _, p := range parts {
+		if table := closedNumbers(p, f, group); table != "" {
+			queries = append(queries, columns+"f.n FROM "+table+" f"+p.where.where())
+		} else {
+			index := p.index
+			if index == "findings_open" && aboutMachines(f) {
+				index = "findings_open_" + group
+			}
+			if index == "findings_closed" && aboutMachines(f) {
+				index = "findings_closed_machine"
+			}
+			queries = append(queries, columns+"count(*) AS n FROM findings f INDEXED BY "+index+p.where.where()+" GROUP BY f."+group+", f.facet, f.urgency")
+		}
+		args = append(args, p.where.args...)
+	}
+	return "(" + strings.Join(queries, " UNION ALL ") + ") f", args, nil
 }
 
 func (t *tx) FindingsByDetection(ctx context.Context, f core.FindingFilter, page core.Page) (core.List[core.DetectionGroup], error) {
-	from, args, err := t.verdictGroups(ctx, f, "detection", "findings_open_detection", "findings_detection")
+	from, args, err := t.verdictGroups(ctx, f, "detection")
 	if err != nil {
 		return core.List[core.DetectionGroup]{}, err
 	}
@@ -528,7 +571,7 @@ func (t *tx) FindingsByDetection(ctx context.Context, f core.FindingFilter, page
 }
 
 func (t *tx) FindingsByMachine(ctx context.Context, f core.FindingFilter, page core.Page) (core.List[core.MachineGroup], error) {
-	from, args, err := t.verdictGroups(ctx, f, "machine", "findings_open_machine", "findings_closed_machine")
+	from, args, err := t.verdictGroups(ctx, f, "machine")
 	if err != nil {
 		return core.List[core.MachineGroup]{}, err
 	}
@@ -552,36 +595,61 @@ func (t *tx) FindingsByFix(ctx context.Context, f core.FindingFilter, page core.
 	if len(f.States) == 0 {
 		f.States = []core.FindingState{core.FindingOpen}
 	}
-	from, args, err := t.findingRows(ctx, f, "f.fix, f.fixed_version, f.machine, f.detection, f.facet, f.urgency, f.due_at", "", "findings_open_fix", "")
+	// First the groups of the page in their order, then what is known about
+	// them. One query for both takes three times as long.
+	from, args, err := t.findingRows(ctx, f, "f.fix, f.machine, f.urgency", "", "findings_open_fix")
 	if err != nil {
 		return core.List[core.FixGroup]{}, err
 	}
-	return paged[core.FixGroup]{
-		columns: `(SELECT fix FROM fixes WHERE seq = f.fix), group_concat(DISTINCT f.fixed_version), count(DISTINCT f.machine), count(*), count(DISTINCT f.detection),
-			count(*) FILTER (WHERE f.facet >= 96), max(f.facet / 2 % 2), max(f.facet / 4 % 6), coalesce(min(nullif(f.due_at, 0)), 0)`,
-		from: from, fromArgs: args, group: "f.fix", name: "fix", keys: []string{"max(f.urgency)", "count(DISTINCT f.machine)", "f.fix"}, desc: true,
-		scan: func(row scanner) (core.FixGroup, error) {
-			var g core.FixGroup
-			var fix, versions string
-			var rank int
-			err := row.Scan(&fix, orEmpty{&versions}, &g.Machines, &g.Findings, &g.Detections, &g.Exposed, &g.KEV, &rank, at{&g.DueAt})
-			g.Fix, _ = core.FixFromStored(fix)
-			g.Key, g.Priority = g.Fix.Key(), levelOfRank(rank)
-			var known []string
-			for _, v := range strings.Split(versions, ",") {
-				if v != "" {
-					known = append(known, v)
-				}
-			}
-			if g.Kind == core.FixUpdate {
-				highest, ok := core.Highest(g.Ecosystem, known, t.compare)
-				if g.FixedVersion = highest; !ok {
-					g.Versions = known
-				}
-			}
-			return g, err
-		},
+	groups, err := paged[int64]{
+		columns: "f.fix", from: from, fromArgs: args, group: "f.fix", name: "fix", keys: []string{"max(f.urgency)", "count(DISTINCT f.machine)", "f.fix"}, desc: true,
+		scan: func(row scanner) (n int64, err error) { return n, row.Scan(&n) },
 	}.page(ctx, t, page)
+	out := core.List[core.FixGroup]{Items: []core.FixGroup{}, Next: groups.Next}
+	if err != nil || len(groups.Items) == 0 {
+		return out, err
+	}
+	from, args, err = t.findingRows(ctx, f, "f.fix, f.fixed_version, f.machine, f.detection, f.facet, f.due_at", " AND f.fix IN "+numberList(groups.Items), "findings_open_fix")
+	if err != nil {
+		return out, err
+	}
+	known, err := all(ctx, t, t.scanFixGroup, `SELECT f.fix, (SELECT fix FROM fixes WHERE seq = f.fix), group_concat(DISTINCT f.fixed_version), count(DISTINCT f.machine), count(*), count(DISTINCT f.detection),
+		count(*) FILTER (WHERE f.facet >= 96), max(f.facet / 2 % 2), max(f.facet / 4 % 6), coalesce(min(nullif(f.due_at, 0)), 0) FROM `+from+" GROUP BY f.fix", args...)
+	if err != nil {
+		return out, err
+	}
+	slices.SortFunc(known, func(a, b fixGroup) int { return slices.Index(groups.Items, a.seq) - slices.Index(groups.Items, b.seq) })
+	for _, g := range known {
+		out.Items = append(out.Items, g.FixGroup)
+	}
+	return out, nil
+}
+
+type fixGroup struct {
+	core.FixGroup
+	seq int64
+}
+
+func (t *tx) scanFixGroup(row scanner) (fixGroup, error) {
+	var g fixGroup
+	var fix, versions string
+	var rank int
+	err := row.Scan(&g.seq, &fix, orEmpty{&versions}, &g.Machines, &g.Findings, &g.Detections, &g.Exposed, &g.KEV, &rank, at{&g.DueAt})
+	g.Fix, _ = core.FixFromStored(fix)
+	g.Key, g.Priority = g.Fix.Key(), levelOfRank(rank)
+	var known []string
+	for _, v := range strings.Split(versions, ",") {
+		if v != "" {
+			known = append(known, v)
+		}
+	}
+	if g.Kind == core.FixUpdate {
+		highest, ok := core.Highest(g.Ecosystem, known, t.compare)
+		if g.FixedVersion = highest; !ok {
+			g.Versions = known
+		}
+	}
+	return g, err
 }
 
 func (t *tx) CountFindings(ctx context.Context, f core.FindingFilter) ([]core.FindingCount, error) {
@@ -607,15 +675,9 @@ func (t *tx) CountFindings(ctx context.Context, f core.FindingFilter) ([]core.Fi
 		switch index := p.index; {
 		case p.empty:
 			continue
-		case p.closed && aboutFacets(f):
-			// One count for each state and facet takes half the time of a
-			// group over all rows.
-			rows, err = all(ctx, t, scan, `SELECT s.value, x.value, (SELECT count(*) FROM findings f INDEXED BY findings_closed_facet `+where+` AND f.state = s.value AND f.facet = x.value), 0
-				FROM json_each('["resolved", "retired"]') s CROSS JOIN json_each(?) x ORDER BY s.value, x.value DESC`, append(args, asJSON{allFacets()})...)
+		case closedNumbers(p, f, "") != "":
+			rows, err = all(ctx, t, scan, "SELECT f.state, f.facet, sum(f.n), 0 FROM "+closedNumbers(p, f, "")+" f"+where+" GROUP BY f.state, f.facet ORDER BY f.state, f.facet DESC", args...)
 		case p.closed:
-			if index == "findings_closed" && aboutMachines(f) {
-				index = "findings_closed_machine"
-			}
 			rows, err = all(ctx, t, scan, "SELECT f.state, f.facet, count(*), 0 FROM findings f INDEXED BY "+index+where+" GROUP BY f.state, f.facet ORDER BY f.state, f.facet DESC", args...)
 		default:
 			if index == "findings_open" && aboutMachines(f) {
@@ -639,13 +701,33 @@ func (t *tx) CountFindings(ctx context.Context, f core.FindingFilter) ([]core.Fi
 }
 
 func (t *tx) TotalFindings(ctx context.Context, f core.FindingFilter, limit int) (core.FindingTotal, error) {
-	from, args, err := t.findingRows(ctx, f, "1", "", "findings_open_machine", "findings_closed_machine")
+	parts, err := t.findingParts(ctx, f)
 	if err != nil {
 		return core.FindingTotal{}, err
 	}
-	var n int
-	err = t.db.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT 1 FROM "+from+" LIMIT ?)", append(args, limit+1)...).Scan(&n)
-	return core.FindingTotal{N: min(n, limit), More: n > limit}, err
+	total := 0
+	for _, p := range parts {
+		if p.empty || total > limit {
+			continue
+		}
+		query, args := "", slices.Clone(p.where.args)
+		if table := closedNumbers(p, f, ""); table != "" {
+			query = "SELECT coalesce(sum(f.n), 0) FROM " + table + " f" + p.where.where()
+		} else {
+			index := p.index
+			if index == "findings_open" && aboutMachines(f) {
+				index = "findings_open_machine"
+			}
+			query = "SELECT count(*) FROM (SELECT 1 FROM findings f INDEXED BY " + index + p.where.where() + " LIMIT ?)"
+			args = append(args, limit+1-total)
+		}
+		var n int
+		if err := t.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+			return core.FindingTotal{}, err
+		}
+		total += n
+	}
+	return core.FindingTotal{N: min(total, limit), More: total > limit}, nil
 }
 
 func (t *tx) FindingsOfMachine(ctx context.Context, machineID string) (map[string]core.Finding, error) {

@@ -67,11 +67,11 @@ func allFacets() []facet {
 	return out
 }
 
-// facetList is the text of facets in SQL. An empty list matches nothing.
-func facetList(fs []facet) string {
-	text := make([]string, len(fs))
-	for i, f := range fs {
-		text[i] = strconv.Itoa(int(f))
+// numberList is a list of numbers in SQL. An empty list matches nothing.
+func numberList[T ~int | ~int64](list []T) string {
+	text := make([]string, len(list))
+	for i, n := range list {
+		text[i] = strconv.FormatInt(int64(n), 10)
 	}
 	return "(" + strings.Join(text, ", ") + ")"
 }

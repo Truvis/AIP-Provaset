@@ -38,16 +38,6 @@ func scopeConds(c *conds, column string, s core.Scope) {
 	c.add(column+" IN ("+strings.Join(parts, " UNION ")+")", args...)
 }
 
-// spanConds is a filter as conditions on p.
-func spanConds(f core.SpanFilter) conds {
-	var c conds
-	if fs := facetsOf(f.Verdicts, f.Priorities, f.KEV, nil); fs != nil {
-		c.add("p.facet IN " + facetList(fs))
-	}
-	scopeConds(&c, "p.machine", f.Scope)
-	return c
-}
-
 // dayNumber counts days since 1970, as start_day and end_day do.
 func dayNumber(d core.Day) int64 { return dayOf(d.Time().UnixMilli()) }
 
@@ -59,9 +49,9 @@ func dayOfNumber(n int64) core.Day { return core.DayOf(time.Unix(n*86400, 0)) }
 const lastDay = forever / 86400000
 
 // Trend counts what lasts now and goes back day by day: it takes away what
-// began on a day and adds what ended on it. So it reads the open spans and
-// those of the period, and not the whole history. Each of the two indexes is
-// in the order of the groups, so nothing is sorted.
+// began on a day and adds what ended on it. So it reads what is open and the
+// period, and not the whole history. The numbers of all machines are in
+// span_days, those of some machines are counted from their spans.
 func (t *tx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, fresh int) ([]core.TrendPoint, error) {
 	first, last := dayNumber(from), dayNumber(to)
 	if from.Time().IsZero() || to.Time().IsZero() || last < first || last-first >= core.MaxTrendDays {
@@ -77,38 +67,37 @@ func (t *tx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, fr
 		what  int // begins or closing
 		n     int
 	}
-	c := spanConds(f)
-	// Both indexes begin with the day and the facet. A filter for facets finds
-	// its rows directly on each day when the days are listed. Without one, a
-	// range of days is quicker.
-	some := facetsOf(f.Verdicts, f.Priorities, f.KEV, nil) != nil
-	read := func(day, what, index string, first, last int64) ([]group, error) {
-		where := conds{}
-		with, from, args := "", "finding_spans p INDEXED BY "+index, []any(nil)
-		if some {
-			with, from, args = "WITH RECURSIVE days(day) AS (SELECT ? UNION ALL SELECT day + 1 FROM days WHERE day < ?) ", "days d CROSS JOIN "+from, []any{first, max(first, last)}
-			where.add("p." + day + " = d.day")
+	read := func(side int, first, last int64) ([]group, error) {
+		var c conds
+		// A verdict is a filter here and not a group: facet % 24 is the rest.
+		from, day, what, n := "span_days p", "day", "what", "sum(p.n)"
+		fs := facetsOf(f.Verdicts, f.Priorities, f.KEV, nil)
+		if f.Scope.All() {
+			c.add("p.side = ?", side)
+			if fs == nil { // the facet comes before the day in the key
+				fs = allFacets()
+			}
 		} else {
-			where.add("p."+day+" BETWEEN ? AND ?", first, max(first, last))
+			day, what, n = []string{"start_day", "end_day"}[side], []string{"begins", "closing"}[side], "count(*)"
+			from = "finding_spans p INDEXED BY finding_spans_" + []string{"start", "end"}[side]
+			scopeConds(&c, "p.machine", f.Scope)
 		}
-		where.join(c)
+		c.add("p."+day+" BETWEEN ? AND ?", first, last)
+		if fs != nil {
+			c.add("p.facet IN " + numberList(fs))
+		}
 		return all(ctx, t, func(row scanner) (g group, err error) { return g, row.Scan(&g.day, &g.facet, &g.what, &g.n) },
-			with+"SELECT p."+day+", p.facet, p."+what+", count(*) FROM "+from+where.where()+" GROUP BY p."+day+", p.facet, p."+what, append(args, where.args...)...)
+			"SELECT p."+day+", p.facet % 24, p."+what+", "+n+" FROM "+from+c.where()+" GROUP BY 1, 2, 3", c.args...)
 	}
-	var lastBegin, lastEnd int64
-	if err := t.db.QueryRowContext(ctx, `SELECT coalesce((SELECT max(start_day) FROM finding_spans INDEXED BY finding_spans_start), 0),
-		coalesce((SELECT max(end_day) FROM finding_spans INDEXED BY finding_spans_end WHERE end_day < ?), 0)`, int64(lastDay)).Scan(&lastBegin, &lastEnd); err != nil {
-		return nil, err
-	}
-	lasting, err := read("end_day", "closing", "finding_spans_end", lastDay, lastDay)
+	lasting, err := read(1, lastDay, lastDay)
 	if err != nil {
 		return nil, err
 	}
-	began, err := read("start_day", "begins", "finding_spans_start", first, lastBegin)
+	began, err := read(0, first, lastDay)
 	if err != nil {
 		return nil, err
 	}
-	ended, err := read("end_day", "closing", "finding_spans_end", first, lastEnd)
+	ended, err := read(1, first, lastDay-1)
 	if err != nil {
 		return nil, err
 	}
@@ -266,7 +255,10 @@ func (t *tx) Episodes(ctx context.Context, f core.EpisodeFilter, page core.Page)
 		p.from = "finding_spans p" + joined
 		p.where.add("(p.closing > 0 OR p.end_at = 253402300799999)")
 	}
-	p.where.join(spanConds(f.SpanFilter))
+	if fs := facetsOf(f.Verdicts, f.Priorities, f.KEV, nil); fs != nil {
+		p.where.add("p.facet IN " + numberList(fs))
+	}
+	scopeConds(&p.where, "p.machine", f.Scope)
 	out, err := p.page(ctx, t, page)
 	return out, err
 }

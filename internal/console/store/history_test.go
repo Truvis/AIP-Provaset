@@ -1086,3 +1086,32 @@ func TestFacets(t *testing.T) {
 		}
 	}
 }
+
+// TestNumbersFollowEveryChange changes and deletes rows in ways that the life
+// cycle does not. newStore compares the numbers at the end.
+func TestNumbersFollowEveryChange(t *testing.T) {
+	s, _ := newStore(t)
+	m := addMachine(t, s, "a")
+	var fs []core.Finding
+	for i := range 6 {
+		f := newFinding(m, fmt.Sprint("CVE-", i%6), model.VerdictExposed, model.LevelHigh)
+		if i > 1 {
+			f.State, f.ClosedAt, f.Resolution = core.FindingResolved, now.Add(day), core.ResolvedPackageGone
+		}
+		fs = append(fs, f)
+	}
+	save(t, s, fs...)
+	for _, q := range []string{
+		"UPDATE findings SET reviewed = 1, facet = facet + 1 WHERE seq IN (3, 4)",
+		"UPDATE findings SET state = 'retired' WHERE seq = 4",
+		"UPDATE findings SET state = 'open' WHERE seq = 5",
+		"UPDATE finding_spans SET kev = 1, facet = facet + 2 WHERE finding < 5",
+		"UPDATE finding_spans SET start_at = start_at - 86400000, start_day = start_day - 1",
+		"DELETE FROM findings WHERE seq IN (1, 3)",
+	} {
+		if _, err := s.write.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		checkNumbers(t, s)
+	}
+}

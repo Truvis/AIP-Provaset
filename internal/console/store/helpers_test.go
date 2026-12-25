@@ -27,7 +27,27 @@ func (c *clock) now() time.Time { return c.t }
 func newStore(t testing.TB) (*Store, *clock) {
 	t.Helper()
 	c := &clock{now}
-	return openAt(t, filepath.Join(t.TempDir(), "console.db"), c), c
+	s := openAt(t, filepath.Join(t.TempDir(), "console.db"), c)
+	t.Cleanup(func() { checkNumbers(t, s) })
+	return s, c
+}
+
+// checkNumbers compares the tables that triggers keep with a count of the
+// rows. It runs at the end of every test that has a store of its own.
+func checkNumbers(t testing.TB, s *Store) {
+	t.Helper()
+	for table, q := range map[string]string{
+		"closed_by_machine":   "SELECT machine, state, facet, urgency, count(*) FROM findings WHERE state IN ('resolved', 'retired') GROUP BY 1, 2, 3, 4",
+		"closed_by_detection": "SELECT detection, state, facet, urgency, count(*) FROM findings WHERE state IN ('resolved', 'retired') GROUP BY 1, 2, 3, 4",
+		"closed_in_all":       "SELECT state, facet, count(*) FROM findings WHERE state IN ('resolved', 'retired') GROUP BY 1, 2",
+		"span_days": `SELECT 0, facet, start_day, begins, count(*) FROM finding_spans GROUP BY 1, 2, 3, 4
+			UNION ALL SELECT 1, facet, end_day, closing, count(*) FROM finding_spans GROUP BY 1, 2, 3, 4`,
+	} {
+		var wrong int
+		if err := s.read.QueryRow("SELECT (SELECT count(*) FROM (SELECT * FROM " + table + " EXCEPT SELECT * FROM (" + q + "))) + (SELECT count(*) FROM (SELECT * FROM (" + q + ") EXCEPT SELECT * FROM " + table + "))").Scan(&wrong); err != nil || wrong > 0 {
+			t.Errorf("%s: %d numbers are wrong, %v", table, wrong, err)
+		}
+	}
 }
 
 func openAt(t testing.TB, path string, c *clock) *Store {

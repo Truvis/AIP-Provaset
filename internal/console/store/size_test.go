@@ -330,6 +330,9 @@ func webPages(machines []core.Machine) []webPage {
 		{"resolved findings grouped by detection", []query{{"groups", paging(func(r core.Reader, p core.Page) (core.List[core.DetectionGroup], error) {
 			return r.FindingsByDetection(ctx, core.FindingFilter{States: resolved}, p)
 		})}}},
+		{"resolved findings of one tag grouped by detection", []query{{"groups", paging(func(r core.Reader, p core.Page) (core.List[core.DetectionGroup], error) {
+			return r.FindingsByDetection(ctx, core.FindingFilter{States: resolved, Tags: []string{"team-3"}}, p)
+		})}}},
 		{"findings of every state grouped by machine", []query{{"groups", paging(func(r core.Reader, p core.Page) (core.List[core.MachineGroup], error) {
 			return r.FindingsByMachine(ctx, core.FindingFilter{}, p)
 		})}}},
@@ -414,41 +417,49 @@ func TestPageTimes(t *testing.T) {
 	t.Logf("database of %d MB, load of the machine %s", fi.Size()>>20, loadAverage())
 	list := webPages(machines)
 
-	alone := measure(t, s, list, 1, 5*len(list), nil)
-	var writes []time.Duration
-	others := otherCores()
-	busy := measure(t, s, list, people, 12*len(list), func(stop <-chan struct{}) {
-		scan := addScan(t, s, now, machines...)
-		for round := 0; ; round++ {
-			for i, m := range machines {
-				select {
-				case <-stop:
-					return
-				default:
+	alone := measure(t, s, list, 1, 5, 0, nil)
+	t.Logf("%-52s %10s %10s", "alone, in ms", "50%", "95%")
+	for i, p := range list {
+		t.Logf("%-52s %10.1f %10.1f", p.name, at50(alone[i]), at95(alone[i]))
+	}
+	// Ten people, once without a pause and once with a second to look at each
+	// page, while a scan writes one machine after the other.
+	round := 0
+	for _, pause := range []time.Duration{0, time.Second} {
+		var writes []time.Duration
+		others := otherCores()
+		busy := measure(t, s, list, people, 40, pause, func(stop <-chan struct{}) {
+			scan := addScan(t, s, now, machines...)
+			for ; ; round++ {
+				for i, m := range machines { // in the order in which fill made them, or close to it
+					select {
+					case <-stop:
+						return
+					default:
+					}
+					begin := time.Now()
+					if err := s.Update(ctx, func(tx core.Tx) error {
+						return rescan(tx, scan.ID, m, i, round, fullSize, now.Add(time.Duration(round)*time.Hour))
+					}); err != nil {
+						t.Errorf("the scan could not write: %v", err)
+						return
+					}
+					writes = append(writes, time.Since(begin))
 				}
-				begin := time.Now()
-				index := i // the machines come in the order in which fill made them, or close to it
-				if err := s.Update(ctx, func(tx core.Tx) error {
-					return rescan(tx, scan.ID, m, index, round, fullSize, now.Add(time.Duration(round)*time.Hour))
-				}); err != nil {
-					t.Errorf("the scan could not write: %v", err)
-					return
-				}
-				writes = append(writes, time.Since(begin))
+			}
+		})
+		slices.Sort(writes)
+		t.Logf("%d people with a pause of %s; the scan wrote %d machines, each in %.0f ms (50%%) and %.0f ms (95%%); other programs used %.1f of %d cores",
+			people, pause, len(writes), at50(writes), at95(writes), others(), runtime.NumCPU())
+		t.Logf("%-52s %10s %10s", "in ms", "50%", "95%")
+		for i, p := range list {
+			t.Logf("%-52s %10.1f %10.1f", p.name, at50(busy[i]), at95(busy[i]))
+			if at95(busy[i]) > float64(bar.Milliseconds()) {
+				t.Errorf("%s takes longer than %s", p.name, bar)
 			}
 		}
-	})
-	slices.Sort(writes)
-	t.Logf("meanwhile the scan wrote %d machines, each in %.0f ms (50%%) and %.0f ms (95%%)", len(writes), at50(writes), at95(writes))
-	t.Logf("other programs used %.1f of %d cores", others(), runtime.NumCPU())
-	t.Logf("%-52s %10s %10s %10s %10s", "ms", "alone 50%", "alone 95%", "busy 50%", "busy 95%")
-	for i, p := range list {
-		a, b := alone[i], busy[i]
-		t.Logf("%-52s %10.1f %10.1f %10.1f %10.1f", p.name, at50(a), at95(a), at50(b), at95(b))
-		if at95(b) > float64(bar.Milliseconds()) {
-			t.Errorf("%s takes longer than %s", p.name, bar)
-		}
 	}
+	checkNumbers(t, s)
 }
 
 func loadAverage() string {
@@ -492,9 +503,9 @@ func otherCores() func() float64 {
 func at50(d []time.Duration) float64 { return float64(d[len(d)/2].Microseconds()) / 1000 }
 func at95(d []time.Duration) float64 { return float64(d[(len(d)*95+99)/100-1].Microseconds()) / 1000 }
 
-// measure lets n people open the pages one after the other, each in another
-// order, until they opened total pages in all. writer runs meanwhile.
-func measure(t *testing.T, s *Store, list []webPage, n, total int, writer func(stop <-chan struct{})) [][]time.Duration {
+// measure lets n people open the pages one after the other, in another order
+// in each round, and look at each page for a while. writer runs meanwhile.
+func measure(t *testing.T, s *Store, list []webPage, n, rounds int, pause time.Duration, writer func(stop <-chan struct{})) [][]time.Duration {
 	t.Helper()
 	stop := make(chan struct{})
 	var writing sync.WaitGroup
@@ -507,7 +518,7 @@ func measure(t *testing.T, s *Store, list []webPage, n, total int, writer func(s
 	next := make(chan int)
 	go func() {
 		rnd := rand.New(rand.NewPCG(3, 4))
-		for range total / len(list) {
+		for range rounds {
 			for _, i := range rnd.Perm(len(list)) {
 				next <- i
 			}
@@ -533,6 +544,7 @@ func measure(t *testing.T, s *Store, list []webPage, n, total int, writer func(s
 				mu.Lock()
 				times[i] = append(times[i], took)
 				mu.Unlock()
+				time.Sleep(pause)
 			}
 		})
 	}
