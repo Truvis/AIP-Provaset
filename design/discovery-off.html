@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Discovery | Provaset</title>
+<link rel="icon" href="icons/v-exposed.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<script src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="app">
+<header class="side"><div class="side-in">
+<a class="wordmark" href="overview-3.html">Provaset</a>
+<nav class="nav" aria-label="Main"><ul><li><a href="overview-3.html">Overview</a></li><li><a href="fixes-3.html">Fixes</a></li><li><a href="findings-3.html">Findings</a></li><li class="open"><a href="machines-3.html">Machines</a><ul><li><a href="machines-3.html">All machines</a></li><li><a href="access.html">Access<span class="n attend">2</span></a></li><li><a href="discovery.html" aria-current="page">Discovery</a></li></ul></li><li><a href="scans.html">Scans</a></li><li><a href="reports.html">Reports</a></li><li><a href="detections.html">Detections</a></li><li><a href="settings-users.html">Settings</a></li></ul></nav>
+</div></header>
+<div class="top" role="region" aria-label="State, search and account">
+<ul class="reading" aria-label="State of the data"><li><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>First scan today, 07:31 UTC</li><li class="attend"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h3M10.5 8h3M7 4.5L9 11.5"/></svg><a href="overview-3.html#not-checked">2 of 3 machines not checked</a></li><li class="opt-out"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2h6l3 3v9h-9zM9.5 2v3h3"/></svg><a href="settings-content.html">Detection content 42, 18 hours old</a></li></ul>
+<form class="find" role="search" action="search.html"><label class="vh" for="find">Find a machine, a CVE or a package</label><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><input id="find" name="q" type="search" placeholder="Machine, CVE, package" autocomplete="off"><kbd aria-hidden="true">/</kbd></form>
+<div class="bar-end actions">
+<button class="btn btn-icon js-only" type="button" data-theme-next aria-label="Switch between light and dark"><svg class="i t-l" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.8A5.75 5.75 0 0 1 6.2 2.8a5.75 5.75 0 1 0 7 7z"/></svg><svg class="i t-d" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.75v1M8 13.25v1M1.75 8h1M13.25 8h1M3.6 3.6l.7.7M11.7 11.7l.7.7M3.6 12.4l.7-.7M11.7 4.3l.7-.7"/></svg></button>
+<details class="menu acct"><summary class="tool">j.hale<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary><div class="pop"><p class="quiet">Signed in as j.hale, operator</p><fieldset class="choice js-only"><legend>Appearance</legend><label class="check"><input type="radio" name="theme" value="system" data-theme-pick> As the system</label><label class="check"><input type="radio" name="theme" value="light" data-theme-pick> Light</label><label class="check"><input type="radio" name="theme" value="dark" data-theme-pick> Dark</label></fieldset><label class="check js-only"><input type="checkbox" data-keys> Single keys: / [ ]</label><p class="links"><a href="account.html">Account</a><a href="login-signed-out.html">Sign out</a></p></div></details>
+<details class="menu only-small"><summary class="tool"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>Menu</summary><div class="pop"><form role="search" action="search.html"><label class="vh" for="find2">Find a machine, a CVE or a package</label><input id="find2" name="q" type="search" placeholder="Machine, CVE, package" autocomplete="off"></form><nav class="nav" aria-label="Main, small window"><ul><li><a href="overview-3.html">Overview</a></li><li><a href="fixes-3.html">Fixes</a></li><li><a href="findings-3.html">Findings</a></li><li class="open"><a href="machines-3.html">Machines</a><ul><li><a href="machines-3.html">All machines</a></li><li><a href="access.html">Access<span class="n attend">2</span></a></li><li><a href="discovery.html" aria-current="page">Discovery</a></li></ul></li><li><a href="scans.html">Scans</a></li><li><a href="reports.html">Reports</a></li><li><a href="detections.html">Detections</a></li><li><a href="settings-users.html">Settings</a></li></ul></nav><p class="links"><a href="account.html">Account</a><a href="login-signed-out.html">Sign out</a></p></div></details>
+</div></div>
+<main id="main" class="page">
+<div class="head tight"><div><h1>Discovery is switched off.</h1><p class="lede">The configuration names no network that may be searched. That is the default.</p></div><div class="actions"><a class="btn btn-main" href="machine-new.html"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add a machine by hand</a></div></div><section class="sec"><header><h2>Switch it on</h2><p>It is not a setting of this page, so that nobody can search a network by mistake.</p></header><div class="sec-body"><p class="lead-in">The person who runs the server adds the networks to the configuration and restarts the console:</p><div class="cmd"><pre tabindex="0"><code>network:
+  discovery_networks:
+    <span class="nowrap">-</span> 10.20.0.0/16
+    <span class="nowrap">-</span> 192.168.8.0/24</code></pre><button class="btn btn-s js-only" type="button" data-copy><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3"/></svg><span>Copy</span></button></div><p class="lead-in quiet">Each one has to lie inside of allowed_networks. The command <code>provaset console check-config</code> tests the file before the restart.</p></div></section>
+</main>
+</div>
+</body>
+</html>

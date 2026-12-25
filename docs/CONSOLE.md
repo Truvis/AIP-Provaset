@@ -4,6 +4,8 @@ The web console of Provaset. This file is the contract every console component i
 
 Research behind it: `docs/research/users.md` (what users of scanners value) and `docs/research/reporting.md`. Where this file names a section of the reporting research as binding, that section is part of the contract.
 
+**Read `docs/CONSOLE_UI.md` as well.** It holds the approved look (`design/`) and later decisions, and it wins where the two disagree.
+
 Names: the product is **Provaset**, the binary, the Go module and the image are `provaset`. Text that a user reads takes the product name from `internal/brand`.
 
 ## 1. What it is
@@ -194,7 +196,7 @@ Web and SSH access to the same host are two machines. The console says so and do
 - **Review**: section 10.
 - Verdicts have fixed names in the UI: Exposed; Affected, exposure unknown; Affected, not exposed; Version unknown; Potential (banner only). Colour is never the only sign.
 
-Design: an instrument, not a marketing page. Dense tables, calm neutral surfaces, one accent colour, severity and verdict told apart by form as well as colour, monospace for evidence. Light and dark by system setting with a manual switch. System fonts. Usable from 360 px width and by keyboard alone. WCAG 2.2 AA contrast, visible focus, labelled controls, correct table headers, live regions for progress. Every list has a useful empty state that names the next step. Every error says what happened and what to do.
+Design: an instrument, not a marketing page. Dense tables, calm neutral surfaces, one accent colour, severity and verdict told apart by form as well as colour, monospace for evidence. Light and dark by system setting with a manual switch. Fonts: see `docs/CONSOLE_UI.md`. Usable from 360 px width and by keyboard alone. WCAG 2.2 AA contrast, visible focus, labelled controls, correct table headers, live regions for progress. Every list has a useful empty state that names the next step. Every error says what happened and what to do.
 
 ## 10. Review workspace
 
