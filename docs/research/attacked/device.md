@@ -4,6 +4,12 @@ Date: 2026-12-25 (UTC). Research only. No device was asked anything and no code 
 
 **Marks.** [V] page opened by me today, address given. [S] only seen as text of a search result, page not opened or it refused us. [M] measured today on the records. [N x] from `docs/research/platforms/network.md`, section x. [A] assumed, a real device has to prove it.
 
+> **Corrected later the same evening** (`docs/ATTACKED_FIRST.md` section 2). The numbers below are those of the first count.
+> - 12 of these flaws are programs on Linux or Windows and now stand only in `server.json`: FreePBX, ScadaBR, InduSoft, VTScada, MiVoice Connect, Yealink, BioTime. `device.json` has 495 lines.
+> - **Dangerous, and new:** seven records here, written by HackerOne, have a range that ends where it begins, with "unaffected" for every other version: CVE-2023-46805, 2024-21887 and 2024-21893 (Connect Secure, "9.1R18 up to 9.1R18"), 2023-35081 and 2023-35082 (EPMM), 2023-38035 (Sentry), 2024-39717 (Versa). Read as written they call every older version good. NVD names 44 affected versions of Connect Secure for the first one. Rule: such a range is one listed version, and everything below it is unknown.
+> - SNMPv3 gives the version of FortiOS too: `fgSysVersion` [V https://raw.githubusercontent.com/netdisco/snmp-info/HEAD/lib/SNMP/Info/Layer3/Fortinet.pm]. And the version in `sysDescr` of IOS, IOS XE, IOS XR and ASA is no longer only assumed: [V https://raw.githubusercontent.com/netdisco/snmp-info/HEAD/lib/SNMP/Info/CiscoStats.pm] reads it there.
+> - The key `step` in `device.json` names the step of `docs/ATTACKED_FIRST.md` that opens the flaw.
+
 ## 1. Result in short
 
 1. **507 flaws of the list belong here**, 105 of them with ransomware, 123 added to CISA's list in 2026. They belong to 142 products. 53 products with three or more flaws hold 393.

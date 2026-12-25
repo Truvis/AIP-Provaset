@@ -2,6 +2,13 @@
 
 Research of 2026-12-25 (UTC). It prepares 518 flaws of CISA's list that no check of Provaset covers yet. One line for each flaw stands in `server.json` beside this file. No code was changed, nothing was built, no container was started.
 
+> **Corrected later the same evening** (`docs/ATTACKED_FIRST.md` section 2). The numbers below are those of the first count.
+> - 51 of these flaws are appliances and now stand only in `device.json`: MiCollab, Accellion FTA, BeyondTrust, Aria, Workspace ONE Access, LoadMaster, Unraid and single ones. `server.json` has 467 lines. FreePBX, ScadaBR, InduSoft, VTScada, MiVoice Connect, Yealink and BioTime stand only here.
+> - "CVE List alone" counts the version **fields**. With the sentence of the same record it is more: Zimbra 9 of 19 and not 2, GoAnywhere 2 of 2.
+> - PaperCut: the record of CVE-2023-2533 has a range that cannot be true, so the CVE List is enough for 2 of 5 and not for 3.
+> - Two records read as written call older versions good: CVE-2024-40711 (Veeam, "12.1.2 up to 12.1.2") and CVE-2024-29824 (Ivanti EPM). NVD has the right bound for both.
+> - The key `step` in `server.json` names the step of `docs/ATTACKED_FIRST.md` that opens the flaw.
+
 Marks: [V] the page at the address was opened on that day. [M] measured on that day. [S] seen only as text of a search result, or the page refused us. [N] from the earlier research notes in this repository. [A] assumed: a test has to prove it before code relies on it. [record] stands in the CVE record or, where named, in the GitHub advisory. A star behind a number means that CISA knows of ransomware groups that use the flaw.
 
 ## 1. Result in short
@@ -57,7 +64,7 @@ Hours are those of an agent at work: rows, place of the version, tests, lab wher
 | `ivanti-epm` | 5 | 0 | 4 / 1 / 0 | Windows | facts only | 1.5 |
 | `jenkins` | 5 | 0 | 0 / 2 / 3 | now 3, new fact 2 | green | 1 |
 | `n-able-n-central` | 5 | 0 | 4 / 1 / 0 | device | green | 1.5 |
-| `papercut` | 5 | 2 | 3 / 0 / 2 | new fact | green | 1 |
+| `papercut` | 5 | 2 | 2 / 0 / 3 | new fact | green | 1 |
 | `plex` | 5 | 0 | 5 / 0 / 0 | now 4, Windows 1 | green | 0.5 |
 | `redhat-jboss` | 5 | 3 | 0 / 1 / 4 | new fact | green | 1.5 |
 | `solarwinds-whd` | 5 | 1 | 0 / 5 / 0 | new fact | green | 1.5 |
@@ -382,7 +389,7 @@ A rule for the row maker follows [D]: a bound that equals a version which anothe
 
 - **Inside:** Admin page, About, Version info [V https://www.papercut.com/kb/Main/how-to-check-version-numbers/]. As a file: the start lines of `server/logs/server.log` [V same page]. A version file for the server itself was not found. On Windows the entry in the list of programs [A].
 - **Outside:** Login page names the version in some releases [A]. The health interface needs a key [S].
-- **What is repaired (green):** CVE List is enough for 3 of 5. The two of 2023 name only the build on which the finder tried it, NVD has their ranges. Best source per flaw: `cve-list:fixed` 3, `nvd:fixed` 2.
+- **What is repaired (green):** CVE List is enough for 2 of 5, the two of 2026. The two of 2023 with ransomware name only the build on which the finder tried it, and the third has a broken range. NVD has the ranges of all three. Best source per flaw: `nvd:fixed` 3, `cve-list:fixed` 2.
 - **Setting:** Version decides.
 - **Lab:** Trial of 40 days for Windows, Linux and macOS [A].
 - **Traps:** Three emergency patches came before the repaired versions 24.1.10, 25.0.13 and 26.0.5 [V https://www.papercut.com/kb/Main/security-bulletin-27-aug-2026-urgent-security-advisory/]. The record was moved up to these, NVD still says 24.1.9, 25.0.12 and 26.0.4. The range for CVE-2023-2533 is broken ("22.0.10 below 2.1.1").

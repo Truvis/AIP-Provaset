@@ -4,6 +4,11 @@ Written 2026-12-25. Input: the 1,585 flaws of `uncovered-2026-12-25.json`. This 
 
 Marks: [V] page or file opened today at the address given. [M] measured today on the CVE records, on the prepared rows or on a page. [R] read in the earlier papers of this repository, W = `platforms/windows.md`, O = `platforms/others.md`, T = `sources:docs/research/sources/things.md`, F = `sources:.../flaws.md`. [S] seen only as text of a search result. [A] assumed, a test has to show it. "sug" is `https://api.msrc.microsoft.com/sug/v2.0/en-US/vulnerability/<CVE>`, read for research and not copied into data. **Nothing here has run on Windows or on a Mac.**
 
+> **Corrected later the same evening** (`docs/ATTACKED_FIRST.md` section 2). The numbers below are those of the first count.
+> - CVE-2025-22224 and CVE-2025-22226 now stand only in `device.json`, for ESXi. `client.json` has 623 lines. Workstation is still affected and belongs to the step `win-5`.
+> - Six more macOS records have a field that must not be used: CVE-2021-1782, 2021-30657, 2021-30860, 2021-30869, 2021-31010, 2022-32917. Beside the right version it holds one of iOS ("below 14.4", "below 15.7") or a year ("below 2021"). With the 14 of section 6 these are 20 of 44.
+> - The key `step` in `client.json` names the step of `docs/ATTACKED_FIRST.md` that opens the flaw.
+
 ## 0. Result
 
 | When | Flaws | With ransomware | What it is |
