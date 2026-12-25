@@ -2079,21 +2079,21 @@ PROVASET_FILL=/path/to/pages.db go test ./internal/console/store -run TestFillFo
 PROVASET_PAGE_TIMING_ONLY=work PROVASET_PAGE_TIMING=/path/to/pages.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
 ```
 
-The first command makes a file of 210 MB with 50,000 open and 30,000 closed findings, 120 scans and 20,000 entries in the audit log. The second one adds 7 teams, 168 tasks and 200 comments and measures the answers of the API, 20 times each. Results of 25 December 2026, one user, **with a load of 20 to 30 from other programs on the 4 cores**, so the time on the clock says little. Processor time in milliseconds:
+The first command makes a file of 210 MB with 50,000 open and 30,000 closed findings, 120 scans and 20,000 entries in the audit log. The second one adds 7 teams, 168 tasks and 200 comments and measures the answers of the API, 20 times each. Results of 25 December 2026, one user, **with a load of about 20 from other programs on the 4 cores**, so the time on the clock says little: it was one and a half to three times as long. Processor time in milliseconds:
 
 | Answer | Processor | Answer | Processor |
 | --- | --- | --- | --- |
-| "For me", its count | 55, 1 | Groups by machine, system, attacks | 98, 114, 117 |
-| Tasks, board of tasks, one task | 34, 36, 4 | Groups by product, fix, unit, owner | 151, 137, 161, 180 |
-| Findings of a task | 127 | Groups by due date, tag, detection | 187, 308, 340 |
-| Board of the machines | 34 | Groups by scan | 600 |
-| Activity of 14 days | 127 | Product then fix, owner then fix | 123, 405 |
-| Activity of 92 days with a tag | 441 | Due date then owner, attacks then detection | 361, 441 |
-| Views with pins, teams | 1, 7 | Owner then fix, one package searched | 17 |
-| Start: my work | 327 | Start: security, management | 609, 450 |
-| Start: audit | 530 | Start: programme | 635 |
+| "For me", its count | 32, 3 | Groups by machine, system, attacks | 63, 94, 75 |
+| Board of tasks, one task | 32, 4 | Groups by product, fix, unit, owner | 111, 113, 132, 139 |
+| Findings of a task | 86 | Groups by due date, tag, detection | 202, 198, 261 |
+| Board of the machines | 20 | Groups by scan, scan then machine | 382, 373 |
+| Activity of 14 days | 91 | Product then fix, owner then fix | 114, 297 |
+| Activity of 92 days with a tag | 304 | Due date then owner, attacks then detection | 284, 299 |
+| Views with pins, teams | 1, 4 | Owner then fix, one package searched | 15 |
+| Start: my work, management | 304, 341 | Start: audit | 372 |
+| Start: security | 500 | Start: programme | 533 |
 
-**The limit of 300 ms (N16) is not proven for the start pages, for groups by scan and for two of the pairs.** The same run with a load of 15 gave 210 (my work), 340 (audit), 410 (management and security) and 560 (programme) with 736 tasks. The overview of the first version needs 690 to 860 on the same file and machine. Measure again on a machine that does nothing else before the release. What a start page does is about 15 looks at all open findings or their numbers. The dearest blocks are "why the number moved" (110 to 190, its query is that of the first version), the figures, the trend and the updates.
+**The limit of 300 ms (N16) does not hold for the start pages and for groups by scan here, and the test fails because of them.** Whether it holds on a machine that does nothing else was not measured. Measure it before the release. The overview of the first version needed 690 to 860 on a file of this kind on the same day, so these pages are not slower than the one they replace. What a start page does is about 15 looks at all open findings or their numbers. The dearest blocks are "why the number moved" (110 to 190, its query is that of the first version), the figures, the trend and the updates.
 
 What was done for it, and has to stay:
 
