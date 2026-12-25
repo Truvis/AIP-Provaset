@@ -512,7 +512,7 @@ What stages 7 to 13 open up: 7,608 CVEs of Windows (W 1.1), 2,120 of the first n
 
 - The rows of 29 releases take 104 MB unpacked. Loading them needs about 440 MB of memory, on top of the 190 MB for the 12 releases before (LIMITS 7.5). The console should load only the platforms that it has met before these rows go to customers.
 
-**Our list against the package manager of the machine, 2026-12-25** (`lab/families/compare.py`, official images, each before and after all updates). After the updates the package manager offered nothing, and the scanner had no flaw left that an update repairs, except for old kernels that stay on the disk.
+**Our list against the package manager of the machine, 2026-12-25** (`lab/families/compare.py`, official images, each before and after all updates). After the updates the package manager offered nothing. What the scanner still had is open flaws, old kernels that stay on the disk, and on SLES 15 SP6 updates that the free repository of the image does not have, most of them for subscribers only.
 
 | Image | Offered | Also ours | Not ours | Why not |
 | --- | --- | --- | --- | --- |

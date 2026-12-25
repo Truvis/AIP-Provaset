@@ -438,8 +438,13 @@ func Highest(eco model.Ecosystem, versions []string, compare model.CompareFunc) 
 // FixSystem names the system of a fix for people: "Debian 12". It is "" for a
 // product that no distribution ships.
 func FixSystem(f Fix) string {
-	names := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "alpine": "Alpine", "centos": "CentOS", "ol": "Oracle Linux", "amzn": "Amazon Linux"}
+	names := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "alpine": "Alpine", "centos": "CentOS", "ol": "Oracle Linux", "amzn": "Amazon Linux",
+		"fedora": "Fedora", "sles": "SLES", "sles_sap": "SLES for SAP", "sled": "SLED", "sl-micro": "SL Micro", "sle-micro": "SLE Micro", "opensuse-leap": "openSUSE Leap", "opensuse-tumbleweed": "openSUSE Tumbleweed",
+		"azurelinux": "Azure Linux", "mariner": "Azure Linux"}
 	name, ok := names[f.Distro]
+	if f.Release == model.ReleaseAll {
+		return name
+	}
 	if !ok {
 		name = Visible(f.Distro, 40)
 	}
@@ -466,7 +471,14 @@ func UpdateCommand(eco model.Ecosystem, distro, release string, packages []strin
 	case model.EcosystemDeb:
 		return "sudo apt-get update && sudo apt-get install --only-upgrade " + names
 	case model.EcosystemRPM:
-		if major == "7" {
+		switch {
+		case distro == "sl-micro" || distro == "sle-micro":
+			return "sudo transactional-update pkg update " + names
+		case distro == "sles" || distro == "sles_sap" || distro == "sled" || strings.HasPrefix(distro, "opensuse"):
+			return "sudo zypper update " + names
+		case distro == "azurelinux" || distro == "mariner":
+			return "sudo tdnf update " + names
+		case major == "7" || distro == "amzn" && major == "2":
 			return "sudo yum update " + names
 		}
 		return "sudo dnf upgrade " + names
