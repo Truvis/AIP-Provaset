@@ -190,4 +190,7 @@ Twelve detections were attacked by somebody who had not written them. `docs/rese
 - **A build that its own release did fix, installed on another release, can be reported as affected.** The FIPS builds of OpenSSH for Ubuntu are an example.
 - An Ubuntu desktop with an old `samba-libs` and no server is listed as affected by CVE-2020-1472 and not exposed.
 - The empty package `squid3` that an upgrade leaves behind gives `version_unknown` for CVE-2025-62168.
+- **A configuration file that was changed within two seconds after the start of a server counts as read** (`changedSlack` in `internal/collect/instances.go`), because clocks and file times are not exact. A server that started with an unsafe file which was made safe in that time, without a reload, is reported as "not exposed" and is exposed until its restart. Attempt S37 in `lab/tools/attempts.yaml` shows it.
+- **An nginx in a directory that the scanner does not know, without a package, gives no finding**, also while it runs (attempt S14f, a source build in `/opt/nginx`, see 7.4). A missing finding is not a "not affected".
+- The evidence of a finding says where a directive of nginx stands and not what it says, because `if`, `set` and `rewrite` can hold a token. `provaset facts`, which is no report, prints the words.
 - Webmin, Squid, PHP and telnetd outside the package manager give no finding at all.
