@@ -25,6 +25,10 @@ const (
 	// FixRelease: the distribution publishes no fixes for the release any
 	// more. Only another release ends the finding.
 	FixRelease FixKind = "release"
+	// FixBuild: the installed build cannot be compared with the data of the
+	// release. Somebody else built it, or it is from another release or another
+	// module stream. The note of the finding says which.
+	FixBuild FixKind = "other_build"
 	// FixUnknown: nobody can say yet. That is so for banners of web servers,
 	// for platforms without rows, and for flaws about which a feed has no
 	// answer. Only the last kind names a package.
@@ -33,7 +37,7 @@ const (
 
 // FixKinds returns every kind in the order a page lists them.
 func FixKinds() []FixKind {
-	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRelease, FixNone, FixUnknown}
+	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRelease, FixNone, FixBuild, FixUnknown}
 }
 
 // Fix names what ends a finding: a package of a distribution release. Findings
@@ -92,6 +96,8 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 		}
 		if f.Kind == model.FindingPlatform {
 			fix.Kind = FixRelease
+		} else if otherBuild(f) {
+			fix.Kind = FixBuild
 		}
 		return fix, pkg, installed, fixed
 	}
@@ -123,6 +129,19 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 		fix.Kind = FixSetting
 	}
 	return fix, pkg, installed, fixed
+}
+
+// otherBuild reports whether a version cannot be judged because of the build
+// that is installed, and not because the data says nothing about the release or
+// about the flaw. The scanner has no word for it, only sentences, and these two
+// are the ones for missing data. A test holds them against the scanner.
+func otherBuild(f *model.Finding) bool {
+	if f.Verdict != model.VerdictVersionUnknown || len(f.Notes) == 0 {
+		return false
+	}
+	note := f.Notes[0]
+	return !strings.Contains(note, " is installed and no row covers ") && !strings.Contains(note, ", and no row covers that package on ") &&
+		!(strings.HasPrefix(note, "the feed names ") && strings.Contains(note, " has no answer about "))
 }
 
 // Key identifies the group in a URL.
@@ -231,6 +250,12 @@ type WhyUnfixed string
 const (
 	// UnfixedNoData: no row of version data covers the release.
 	UnfixedNoData WhyUnfixed = "no_vendor_data"
+	// UnfixedBuild: the installed build cannot be compared with the data.
+	UnfixedBuild WhyUnfixed = "other_build"
+	// UnfixedUndecided: the vendor names the flaw and has no answer yet.
+	UnfixedUndecided WhyUnfixed = "undecided"
+	// UnfixedRelease: the release gets no fixes any more.
+	UnfixedRelease WhyUnfixed = "release"
 	// UnfixedBanner: only the banner of a web server was read.
 	UnfixedBanner WhyUnfixed = "banner_only"
 	// UnfixedNoFix: the vendor has no fixed version.
@@ -256,8 +281,34 @@ func WhyUnfixedOf(f Finding) (why WhyUnfixed, ok bool) {
 		return UnfixedSetting, true
 	case f.Fix.Kind == FixSubscription:
 		return UnfixedSubscription, true
+	case f.Fix.Kind == FixRelease:
+		return UnfixedRelease, true
+	case f.Fix.Kind == FixBuild:
+		return UnfixedBuild, true
+	case f.Fix.Package != "": // only a feed that has no answer names one
+		return UnfixedUndecided, true
 	}
 	return UnfixedNoData, true
+}
+
+// WhyNoVersion says in two or three words why a finding has no fixed version,
+// for the cell of a table where the version would stand.
+func WhyNoVersion(f Finding) string {
+	switch why, _ := WhyUnfixedOf(f); why {
+	case UnfixedBanner:
+		return "Only a banner"
+	case UnfixedNoFix, UnfixedSetting:
+		return "No fix yet"
+	case UnfixedSubscription:
+		return "Needs a subscription"
+	case UnfixedRelease:
+		return "No fixes any more"
+	case UnfixedBuild:
+		return "Cannot be compared"
+	case UnfixedUndecided:
+		return "Not decided yet"
+	}
+	return "No vendor data"
 }
 
 // SettingFix is a setting that ends an exposure.

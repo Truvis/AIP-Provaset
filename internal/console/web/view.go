@@ -93,8 +93,17 @@ func (s *Server) functions() template.FuncMap {
 		"platform":    platformName,
 		"scope":       core.ExceptionScopeLabel,
 		"whyunfixed":  core.WhyUnfixedLabel,
-		"gone":        core.GoneLabel,
-		"command":     newCommand,
+		"noversion": func(f any) string {
+			switch f := f.(type) {
+			case core.Finding:
+				return core.WhyNoVersion(f)
+			case *core.Finding:
+				return core.WhyNoVersion(*f)
+			}
+			panic(fmt.Sprintf("noversion of a %T", f))
+		},
+		"gone":    core.GoneLabel,
+		"command": newCommand,
 	}
 }
 

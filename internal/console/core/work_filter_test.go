@@ -56,6 +56,9 @@ func TestWhyUnfixed(t *testing.T) {
 		{Finding{Fix: Fix{Kind: FixUpdate}}, ""},
 		{Finding{Fix: Fix{Kind: FixUnknown}, Verdict: model.VerdictVersionUnknown}, UnfixedNoData},
 		{Finding{Fix: Fix{Kind: FixUnknown}, Verdict: model.VerdictPotential}, UnfixedBanner},
+		{Finding{Fix: Fix{Kind: FixUnknown, Package: "openssl"}, Verdict: model.VerdictVersionUnknown}, UnfixedUndecided},
+		{Finding{Fix: Fix{Kind: FixBuild}, Verdict: model.VerdictVersionUnknown}, UnfixedBuild},
+		{Finding{Fix: Fix{Kind: FixRelease}, Verdict: model.VerdictExposed}, UnfixedRelease},
 		{Finding{Fix: Fix{Kind: FixNone}, Verdict: model.VerdictExposed}, UnfixedNoFix},
 		{Finding{Fix: Fix{Kind: FixSetting}, Verdict: model.VerdictExposed}, UnfixedSetting},
 		{Finding{Fix: Fix{Kind: FixSubscription}, Verdict: model.VerdictExposed}, UnfixedSubscription},
@@ -66,6 +69,10 @@ func TestWhyUnfixed(t *testing.T) {
 		}
 		if ok && WhyUnfixedLabel(why) == WhyUnfixedLabel("x") {
 			t.Errorf("%q has no name", why)
+		}
+		// "No vendor data" is one reason and not the word for all of them.
+		if ok && (WhyNoVersion(tc.f) == "No vendor data") != (why == UnfixedNoData) {
+			t.Errorf("%q is called %q", why, WhyNoVersion(tc.f))
 		}
 	}
 }

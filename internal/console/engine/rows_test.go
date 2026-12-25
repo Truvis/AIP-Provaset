@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,6 +36,68 @@ func versionData(t *testing.T, version int64, digest string, lines ...string) *c
 	set.Index.Bundles = []model.Bundle{e}
 	set.Rows = rows.New([]rows.Loaded{loaded}, set.Index)
 	return set
+}
+
+// TestWhyNoUpdateEndsIt holds the words of the scanner against the reasons that
+// lists and reports give (core.FixBuild, core.FixUnknown). A new sentence in
+// the scanner that this package takes for another build is seen here.
+func TestWhyNoUpdateEndsIt(t *testing.T) {
+	b := newBench(t)
+	root := t.TempDir()
+	report := func(set *content.Set, system string, pkgs ...string) *model.TargetReport {
+		t.Helper()
+		var status strings.Builder
+		for _, p := range pkgs {
+			name, version, _ := strings.Cut(p, " ")
+			name, source, _ := strings.Cut(name, "/")
+			fmt.Fprintf(&status, "Package: %s\nStatus: install ok installed\nArchitecture: amd64\nSource: %s\nVersion: %s\n\n", name, cmp.Or(source, name), version)
+		}
+		no(t, os.MkdirAll(filepath.Join(root, "etc"), 0o755))
+		no(t, os.MkdirAll(filepath.Join(root, "var/lib/dpkg"), 0o755))
+		no(t, os.WriteFile(filepath.Join(root, "etc/os-release"), []byte(system), 0o644))
+		no(t, os.WriteFile(filepath.Join(root, "var/lib/dpkg/status"), []byte(status.String()), 0o644))
+		r, err := scan.Run(bg, set, []string{"rootfs:" + root}, scan.Options{Now: b.time})
+		no(t, err)
+		if len(r.Targets) != 1 || r.Targets[0].Error != "" {
+			t.Fatalf("%+v", r.Targets)
+		}
+		return &r.Targets[0]
+	}
+	const debian12 = "ID=debian\nVERSION_ID=\"12\"\n"
+	raw, err := os.ReadFile("../../../content/detections/CVE-2024-6387.json")
+	no(t, err)
+	det, issues := scan.Validate(raw)
+	if model.HasErrors(issues) {
+		t.Fatal(issues)
+	}
+	one := contentSet(1)
+	one.Detections = []*model.Detection{det}
+	feed := versionData(t, 1, "a", `{"package":"curl","undetermined":["2099-0002"]}`, `{"package":"vim","fixed":{"9-2":["2099-0001"]}}`)
+	for name, tt := range map[string]struct {
+		set    *content.Set
+		system string
+		pkg    string
+		want   core.FixKind
+		why    core.WhyUnfixed
+	}{
+		"a release without data":        {one, "ID=debian\nVERSION_ID=\"7\"\n", "openssh-server/openssh 1:9.2p1-1", core.FixUnknown, core.UnfixedNoData},
+		"a build of somebody else":      {one, debian12, "openssh-server/openssh 1:9.7p1-2+example1", core.FixBuild, core.UnfixedBuild},
+		"a feed, and another builder":   {feed, debian12, "vim 9-3+example1", core.FixBuild, core.UnfixedBuild},
+		"a feed that has no answer yet": {feed, debian12, "curl 7-1", core.FixUnknown, core.UnfixedUndecided},
+		"an update":                     {feed, debian12, "vim 9-1", core.FixUpdate, ""},
+	} {
+		r := report(tt.set, tt.system, tt.pkg)
+		if len(r.Findings) != 1 {
+			t.Errorf("%s: %d findings", name, len(r.Findings))
+			continue
+		}
+		f := &r.Findings[0]
+		fix := core.FixOf(f, false)
+		why, _ := core.WhyUnfixedOf(core.Finding{Fix: fix, Verdict: f.Verdict})
+		if fix.Kind != tt.want || why != tt.why {
+			t.Errorf("%s: %s, %q, for %s %q", name, fix.Kind, why, f.Verdict, f.Notes)
+		}
+	}
 }
 
 // TestLifeCycleOfVersionData follows findings that only version data knows, with

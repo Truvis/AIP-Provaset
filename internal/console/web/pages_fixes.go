@@ -271,7 +271,11 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 		}
 		one := with(base, "q", u.Package, "group", byNothing)
 		switch u.Why {
-		case core.UnfixedNoData:
+		case core.UnfixedBuild:
+			one = with(one, "fix_kind", string(core.FixBuild))
+		case core.UnfixedRelease:
+			one = with(one, "fix_kind", string(core.FixRelease))
+		case core.UnfixedNoData, core.UnfixedUndecided:
 			one = with(one, "fix_kind", string(core.FixUnknown), "verdict", string(model.VerdictVersionUnknown))
 		case core.UnfixedBanner:
 			one = with(one, "verdict", string(model.VerdictPotential))

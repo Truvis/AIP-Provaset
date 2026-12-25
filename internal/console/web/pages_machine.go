@@ -468,7 +468,11 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 		if !x.Closes || x.Name == "" {
 			x.Href, x.Version, x.Name = "", "", core.FixKindLabel(g.Kind)
 			x.Note = core.Visible(g.Fix.Package, 80)
-			if g.Kind == core.FixUnknown || g.Kind == "" {
+			if g.Kind == core.FixBuild {
+				x.Name, x.Note = "No fixed version known", "another build than the vendor data is for"
+			} else if g.Kind == core.FixUnknown && x.Note != "" {
+				x.Name = "The vendor has not decided yet"
+			} else if g.Kind == core.FixUnknown || g.Kind == "" {
 				x.Name, x.Note = "No fixed version known", "no vendor data for this release"
 				if m.Kind == core.AccessWeb {
 					x.Note = "only the banner was read"
