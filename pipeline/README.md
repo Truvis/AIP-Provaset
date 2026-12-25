@@ -327,3 +327,9 @@ The suite opens no connection and needs no credential: a test that tries to conn
 The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds`, which `tests/fixtures/tools/cut_feeds.py` cuts from downloaded files. `tests/feedsite.py` serves them like a web site. `tests/test_versions.py` holds the version order of the pipeline against the scanner's, on the scanner's own table and on thousands of made-up pairs.
 
 `tests/test_vectors.py` checks the signature code against the vectors of the Go scanner in both directions.
+
+## Rows from the CVE List (work only)
+
+`python -m provaforge.cvelist rows ARCHIVE DIRECTORY --feed-time TIME` reads one archive of the whole CVE List and writes rows files for 16 releases of Windows and nine network and virtualisation systems, with a summary that names everything it could not read. `python -m provaforge.cvelist gate OLD NEW` says why new files must not replace older ones without a person.
+
+This is not a part of `provaforge bundle`. The owner has not decided whether data about Windows may be used (`docs/PLATFORMS.md` 1.4, question 1), so the command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.

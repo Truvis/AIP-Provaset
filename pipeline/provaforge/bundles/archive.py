@@ -9,10 +9,12 @@ reads into memory before it says that there is a member at all.
 
 from __future__ import annotations
 
+import gzip
 import io
 import lzma
 import multiprocessing
 import tarfile
+import zlib
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -95,13 +97,15 @@ class _Member(tarfile.TarInfo):
 
 
 def members(path: Path, max_unpacked: int, *, wanted: Callable[[str], bool]) -> Iterator[tuple[str, bytes]]:
-    """(name, content) of the regular files of a .tar.xz or .tar.zst whose name is wanted."""
+    """(name, content) of the regular files of a .tar.xz, .tar.gz or .tar.zst whose name is wanted."""
     path = Path(path)
     count = 0
     try:
         with open(path, "rb") as handle:
             if path.name.endswith(".xz"):
                 stream: Any = io.BufferedReader(_XzReader(handle), _CHUNK)
+            elif path.name.endswith(".gz"):
+                stream = gzip.GzipFile(fileobj=handle, mode="rb")
             else:
                 stream = zstandard.ZstdDecompressor(max_window_size=_ZSTD_WINDOW).stream_reader(handle, read_size=_CHUNK)
             with tarfile.open(fileobj=_Counted(stream, max_unpacked, path.name), mode="r|", bufsize=_CHUNK, tarinfo=_Member) as tar:
@@ -115,7 +119,7 @@ def members(path: Path, max_unpacked: int, *, wanted: Callable[[str], bool]) -> 
                         raise FeedError(f"{path.name}: {member.name[:100]} has {member.size} bytes")
                     source = tar.extractfile(member)
                     yield member.name, source.read() if source else b""
-    except (tarfile.TarError, lzma.LZMAError, zstandard.ZstdError, EOFError, OSError) as exc:
+    except (tarfile.TarError, lzma.LZMAError, zlib.error, zstandard.ZstdError, EOFError, OSError) as exc:
         raise FeedError(f"{path.name} is damaged or cut off: {type(exc).__name__}: {exc}") from exc
     except (MemoryError, RecursionError) as exc:
         raise FeedError(f"{path.name} cannot be read with the memory of this machine: {type(exc).__name__}") from exc
