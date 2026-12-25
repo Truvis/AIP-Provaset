@@ -152,6 +152,24 @@ func TestStartPlacesThatWereMissed(t *testing.T) {
 	runInstCases(t, debianHost, cases)
 }
 
+// A name anywhere in a text is a doubt, a part of another word is none.
+func TestNamedInATextNobodyFollows(t *testing.T) {
+	files := &programFiles{paths: map[string]bool{"/usr/sbin/nginx": true}}
+	for _, c := range []struct {
+		program, text string
+		want          bool
+	}{
+		{"nginx", "subprocess.run(['nginx', '-c', x])", true}, {"nginx", "exec('/usr/sbin/nginx')", true}, {"nginx", "BIN=$(ls | grep nginx)", true}, {"nginx", "nginx", true},
+		{"nginx", "import nginx_status", false}, {"nginx", "/etc/nginx/x", false}, {"nginx", "nginx.service", false}, {"nginx", "$nginx", false}, {"nginx", "php-nginx nginx-common mynginx", false},
+		{"nginx", "os.system('systemctl reload nginx')", false}, {"nginx", "service nginx restart; nginx -t", true}, {"nginx", "", false},
+		{"named", "a file named x", false}, {"named", "Popen(['named', '-c'])", true}, {"named", "$X named -c /etc/x", true}, {"named", "unnamed 'x'", false},
+	} {
+		if got := servers[c.program].named(c.text, files); got != c.want {
+			t.Errorf("%s in %q: %v", c.program, c.text, got)
+		}
+	}
+}
+
 // inetd works with what its files said when it read them.
 func TestInetdThatWasNotTold(t *testing.T) {
 	const services = "telnet 23/tcp\nftp 21/tcp\ntime 37/tcp timserver\n"
