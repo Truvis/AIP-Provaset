@@ -6269,6 +6269,10 @@ components:
       properties:
         version:
           type: string
+        others:
+          type: array
+          items:
+            type: string
     ProgressCounts:
       type: object
       required:
