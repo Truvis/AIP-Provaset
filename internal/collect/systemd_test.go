@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -17,6 +18,7 @@ type systemdOracle struct {
 	Version     int
 	Environment string
 	Show        string
+	Common      map[string]string // files that every unit gets something from
 	Cases       []struct {
 		Unit, Program string
 		Files         map[string]string
@@ -40,6 +42,7 @@ func TestSystemdOracle(t *testing.T) {
 			var oracle systemdOracle
 			readOracle(t, name, &oracle)
 			tree := map[string]string{"/usr/lib/systemd/systemd": "x", "/lib": "-> usr/lib", "/run/systemd/system/": ""}
+			maps.Copy(tree, oracle.Common)
 			for _, c := range oracle.Cases {
 				for p, text := range c.Files {
 					tree[p] = text
@@ -66,7 +69,7 @@ func TestSystemdOracle(t *testing.T) {
 				var got []sdCommand
 				unsure := false
 				for _, cmd := range s.commands(u) {
-					if cmd.why != "" || cmd.envWhy != "" {
+					if cmd.why != "" || cmd.envWhy != "" || u.doubt != "" {
 						unsure = true
 					}
 					got = append(got, cmd)
@@ -95,7 +98,7 @@ func TestSystemdOracle(t *testing.T) {
 					if len(args) != len(run.Args) || len(args) > 0 && !reflect.DeepEqual(args, run.Args) {
 						t.Errorf("case %d: the arguments %q, systemd gives %q\n%s%v", n, args, run.Args, text, want.Files)
 					}
-					for _, name := range []string{"A", "B", "SP", "Q", "GLOBAL", "Z"} {
+					for _, name := range []string{"A", "B", "SP", "Q", "GLOBAL", "Z", "PREFIX", "TYPE"} {
 						a, set := got[i].env[name]
 						b, wants := run.Env[name]
 						if a != b || set != wants {
@@ -108,5 +111,36 @@ func TestSystemdOracle(t *testing.T) {
 				t.Errorf("%d compared, %d unknown", compared, unknown)
 			}
 		})
+	}
+}
+
+// Red Hat has changes in "service.d" for every service in a systemd that is
+// older than the version with it. The version alone does not tell.
+func TestChangesForEveryService(t *testing.T) {
+	files := map[string]string{
+		"/usr/lib/systemd/systemd": "x", "/lib": "-> usr/lib", "/run/systemd/system/": "", "/usr/lib/systemd/system/x.service": "[Service]\nExecStart=/bin/x $A\n",
+		"/etc/systemd/system/service.d/t.conf": "[Service]\nEnvironment=A=1\n",
+	}
+	for _, c := range []struct {
+		version, show string
+		known         bool
+	}{
+		{"252", "", true},
+		{"239", "", false},
+		{"239", "Id=other.service\nDropInPaths=/etc/systemd/system/service.d/t.conf\n", true},
+		{"239", "Id=other.service\nDropInPaths=/etc/systemd/system/other.service.d/t.conf\n", false},
+		{"", "", false},
+	} {
+		cmds := booted("", c.show)
+		cmds["systemctl --no-pager show --property=UnitPath,Version"] = fakeCmd{stdout: "Version=" + c.version + "\nUnitPath=/etc/systemd/system /usr/lib/systemd/system\n"}
+		col := &collector{t: liveTree(t, writeTree(t, files), cmds), live: true, facts: &model.Facts{}}
+		s, err := col.loadSystemd(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		u := s.units["x.service"]
+		if known := u.doubt == ""; known != c.known || s.commands(u)[0].env["A"] != "1" {
+			t.Errorf("version %q with %q: %q", c.version, c.show, u.doubt)
+		}
 	}
 }

@@ -246,6 +246,11 @@ func (d *discovery) systemdPlaces() error {
 func (d *discovery) unitPlaces(u *sdUnit, base place) []place {
 	commands := d.sd.commands(u)
 	differs := d.sd.compare(u, commands)
+	if differs == "" && u.doubt != "" {
+		for i := range commands {
+			commands[i].why = u.doubt
+		}
+	}
 	dir := strings.TrimPrefix(u.last("Service", "WorkingDirectory"), "-")
 	if dir == "" {
 		dir = "/"

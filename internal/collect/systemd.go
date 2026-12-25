@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -28,7 +29,8 @@ var systemdPath = []string{
 	"/run/systemd/generator.late",
 }
 
-// Versions of systemd that added a place for drop-ins.
+// Versions of systemd that added a place for drop-ins. A distribution can have
+// it in an older one: 239 of Red Hat Enterprise Linux 8 reads "service.d".
 const (
 	systemdPrefixDropins = 239 // "a-.service.d" for a-b.service
 	systemdTypeDropins   = 244 // "service.d" for every service
@@ -43,6 +45,9 @@ type sdUnit struct {
 	dropins  []string
 	set      map[string][]string // "Service.ExecStart" -> values, after resets
 	why      string              // why it is not known in full
+	// doubt is set when a file may add to the unit or not, depending on what
+	// this build of systemd reads.
+	doubt string
 }
 
 func (u *sdUnit) values(section, key string) []string { return u.set[section+"."+key] }
@@ -526,18 +531,24 @@ func (s *systemd) changes(u *sdUnit) error {
 	for _, name := range u.names {
 		for _, dir := range s.path {
 			for _, sub := range s.dropinDirs(name) {
+				before := len(found)
 				if err := add(dir, sub); err != nil {
 					return err
+				}
+				if len(found) > before && s.version < systemdPrefixDropins && strings.HasSuffix(sub, "-"+suffix+".d") && !s.hasRead(sub) {
+					u.doubt = "whether this systemd reads the changes in " + sub + " is not known"
 				}
 			}
 		}
 	}
-	if s.version == 0 || s.version >= systemdTypeDropins {
-		for _, dir := range s.path {
-			if err := add(dir, suffix[1:]+".d"); err != nil {
-				return err
-			}
+	own := maps.Clone(found)
+	for _, dir := range s.path {
+		if err := add(dir, suffix[1:]+".d"); err != nil {
+			return err
 		}
+	}
+	if len(found) > len(own) && s.version < systemdTypeDropins && !s.hasRead(suffix[1:]+".d") {
+		u.doubt = "whether this systemd reads the changes in " + suffix[1:] + ".d is not known"
 	}
 	for _, name := range sortedKeys(found) {
 		text, err := s.c.unitText(s.ctx, found[name])
@@ -560,9 +571,6 @@ func (s *systemd) dropinDirs(unit string) []string {
 	suffix := unitSuffix(unit)
 	out := []string{unit + ".d"}
 	prefixes := func(name string) {
-		if s.version != 0 && s.version < systemdPrefixDropins {
-			return
-		}
 		name = strings.TrimSuffix(name, suffix)
 		if at := strings.IndexByte(name, '@'); at >= 0 {
 			name = name[:at]
@@ -1102,33 +1110,52 @@ func (s *systemd) environment(u *sdUnit) (map[string]string, []string, string) {
 	return env, files, envWhy
 }
 
+// envRules are what differs between the versions of systemd when they read an
+// environment file.
+type envRules struct {
+	// continued: a backslash at the end of a comment makes the next line a part
+	// of it. Until 253.
+	continued bool
+	// everyEscape: between quotes of both kinds a backslash is dropped and the
+	// next character stays, and with a line end both are dropped. 239 does so
+	// and 252 does not. Newer ones follow the shell: a backslash between single
+	// quotes is a plain character, and between double ones it stays except in
+	// front of a character that needs it.
+	everyEscape bool
+}
+
+// hasRead reports whether the running systemd has read a change from a
+// directory of this name for any unit.
+func (s *systemd) hasRead(sub string) bool {
+	for _, u := range s.loaded {
+		for _, file := range strings.Fields(u.dropins) {
+			if path.Base(path.Dir(file)) == sub {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // parseEnvironment reads an environment file the way systemd does. sure is
 // false when the result depends on the version of systemd, 0 for one that is
 // not known.
 func parseEnvironment(text string, version int) (vars map[string]string, sure bool) {
-	old, tricky := readEnvironment(text, true)
-	if !tricky || version != 0 && version < systemdNoComment {
-		return old, true
-	}
-	vars, _ = readEnvironment(text, false)
-	if version >= systemdNoComment {
-		return vars, true
-	}
-	if len(vars) != len(old) {
-		return vars, false
-	}
-	for k, v := range vars {
-		if w, ok := old[k]; !ok || w != v {
-			return vars, false
+	for _, rules := range []envRules{{true, true}, {true, false}, {false, false}} {
+		if version != 0 && (rules.everyEscape && version >= 252 || !rules.everyEscape && version <= 239 || rules.continued != (version < systemdNoComment)) {
+			continue
 		}
+		more := readEnvironment(text, rules)
+		if vars != nil && !maps.Equal(vars, more) {
+			return more, false
+		}
+		vars = more
 	}
 	return vars, true
 }
 
-// readEnvironment is the state machine of load_env_file. continued says
-// whether a backslash at the end of a comment makes the next line a part of
-// it. tricky reports that there is such a comment.
-func readEnvironment(text string, continued bool) (vars map[string]string, tricky bool) {
+// readEnvironment is the state machine of load_env_file.
+func readEnvironment(text string, rules envRules) (vars map[string]string) {
 	vars = map[string]string{}
 	const blank = " \t"
 	var key, value []byte
@@ -1154,6 +1181,7 @@ func readEnvironment(text string, continued bool) (vars map[string]string, trick
 		single
 		double
 		doubleEscape
+		singleEscape
 		comment
 		commentEscape
 	)
@@ -1216,9 +1244,17 @@ func readEnvironment(text string, continued bool) (vars map[string]string, trick
 				keep = len(value)
 			}
 		case single:
-			if ch == '\'' {
+			switch {
+			case ch == '\'':
 				state, keep = preValue, len(value)
-			} else {
+			case ch == '\\' && rules.everyEscape:
+				state = singleEscape
+			default:
+				value = append(value, ch)
+			}
+		case singleEscape:
+			state = single
+			if !newline {
 				value = append(value, ch)
 			}
 		case double:
@@ -1233,7 +1269,7 @@ func readEnvironment(text string, continued bool) (vars map[string]string, trick
 		case doubleEscape:
 			state = double
 			switch {
-			case strings.IndexByte("\"\\`$", ch) >= 0:
+			case strings.IndexByte("\"\\`$", ch) >= 0 || rules.everyEscape && !newline:
 				value = append(value, ch)
 			case !newline:
 				value = append(value, '\\', ch)
@@ -1246,19 +1282,16 @@ func readEnvironment(text string, continued bool) (vars map[string]string, trick
 			}
 		case commentEscape:
 			state = comment
-			if newline {
-				tricky = true
-				if !continued {
-					state = preKey
-				}
+			if newline && !rules.continued {
+				state = preKey
 			}
 		}
 	}
 	switch state {
-	case preValue, inValue, valueEscape, single, double, doubleEscape:
+	case preValue, inValue, valueEscape, single, singleEscape, double, doubleEscape:
 		push(state == inValue)
 	}
-	return vars, tricky
+	return vars
 }
 
 // ownFiles returns why a service may see other files than everybody else, ""
