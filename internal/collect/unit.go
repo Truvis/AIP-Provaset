@@ -26,6 +26,60 @@ const (
 	openrcRunning   = "/run/openrc/softlevel"
 )
 
+// unitFiles remembers directory listings, link targets and resolved paths for
+// the length of one collection. Every unit is looked up in the same
+// directories, and on a remote target each listing costs two commands. "Does
+// not exist" is an answer and is kept too. Any other failure is not: the read
+// is tried again for the next unit.
+type unitFiles struct {
+	dirs    map[string]answer[[]DirEntry]
+	links   map[string]answer[string]
+	real    map[string]answer[string]
+	systemd bool // a systemd unit directory was found
+}
+
+type answer[T any] struct {
+	value T
+	err   error // nil, or an error that isNotExist accepts
+}
+
+// remembered returns the answer kept for key, or reads it.
+func remembered[T any](kept *map[string]answer[T], key string, read func() (T, error)) (T, error) {
+	if a, ok := (*kept)[key]; ok {
+		return a.value, a.err
+	}
+	v, err := read()
+	if err == nil || isNotExist(err) {
+		if *kept == nil {
+			*kept = map[string]answer[T]{}
+		}
+		(*kept)[key] = answer[T]{v, err}
+	}
+	return v, err
+}
+
+func (c *collector) unitDir(ctx context.Context, dir string) ([]DirEntry, error) {
+	return remembered(&c.units.dirs, dir, func() ([]DirEntry, error) { return c.t.ReadDir(ctx, dir) })
+}
+
+func (c *collector) unitLink(ctx context.Context, p string) (string, error) {
+	return remembered(&c.units.links, p, func() (string, error) { return c.t.ReadLink(ctx, p) })
+}
+
+func (c *collector) unitRealDir(ctx context.Context, dir string) (string, error) {
+	return remembered(&c.units.real, dir, func() (string, error) { return resolveVia(ctx, c.t, dir) })
+}
+
+// hasSystemdDirs reports whether the target has a systemd unit directory.
+func (c *collector) hasSystemdDirs(ctx context.Context) (bool, error) {
+	if c.units.systemd {
+		return true, nil
+	}
+	have, err := c.anyExists(ctx, systemdUnitDirs...)
+	c.units.systemd = have
+	return have, err
+}
+
 // collectUnit fills facts.Unit[name]. enabled and active are decided
 // separately, and each one that cannot be decided is listed as unknown.
 //
@@ -47,7 +101,7 @@ func (c *collector) collectUnit(ctx context.Context, r model.FactRequest) error 
 	name := r.Name
 	var fact model.UnitFact
 
-	hasSystemd, err := c.anyExists(ctx, systemdUnitDirs...)
+	hasSystemd, err := c.hasSystemdDirs(ctx)
 	hasOpenRC := false
 	if !hasSystemd && err == nil {
 		hasOpenRC, err = c.anyExists(ctx, openrcRunlevels)
@@ -189,14 +243,14 @@ func (c *collector) enabledFromFiles(ctx context.Context, name string) (enabled 
 		return false, ""
 	}
 	// 2 and 3. links under /etc/systemd/system
-	entries, err := c.t.ReadDir(ctx, systemdEtcDir)
+	entries, err := c.unitDir(ctx, systemdEtcDir)
 	if err != nil && !isNotExist(err) {
 		return false, reasonAt(systemdEtcDir, err)
 	}
 	for _, e := range entries {
 		switch {
 		case e.IsDir && (strings.HasSuffix(e.Name, ".wants") || strings.HasSuffix(e.Name, ".requires")):
-			sub, err := c.t.ReadDir(ctx, systemdEtcDir+"/"+e.Name)
+			sub, err := c.unitDir(ctx, systemdEtcDir+"/"+e.Name)
 			if err != nil {
 				if isNotExist(err) {
 					continue
@@ -209,7 +263,7 @@ func (c *collector) enabledFromFiles(ctx context.Context, name string) (enabled 
 				}
 			}
 		case e.IsSymlink:
-			target, err := c.t.ReadLink(ctx, systemdEtcDir+"/"+e.Name)
+			target, err := c.unitLink(ctx, systemdEtcDir+"/"+e.Name)
 			if err != nil || target == "/dev/null" {
 				continue
 			}
@@ -267,7 +321,7 @@ func (c *collector) vendorWants(ctx context.Context, name string) (string, error
 	seen := map[string]bool{}
 	for _, dir := range systemdUnitDirs[1:] {
 		// /lib is a link to /usr/lib on merged systems: list it once.
-		real, err := resolveVia(ctx, c.t, dir)
+		real, err := c.unitRealDir(ctx, dir)
 		if err != nil {
 			if isNotExist(err) {
 				continue
@@ -278,7 +332,7 @@ func (c *collector) vendorWants(ctx context.Context, name string) (string, error
 			continue
 		}
 		seen[real] = true
-		entries, err := c.t.ReadDir(ctx, dir)
+		entries, err := c.unitDir(ctx, dir)
 		if err != nil {
 			if isNotExist(err) {
 				continue
@@ -289,7 +343,7 @@ func (c *collector) vendorWants(ctx context.Context, name string) (string, error
 			if !e.IsDir || !(strings.HasSuffix(e.Name, ".wants") || strings.HasSuffix(e.Name, ".requires")) {
 				continue
 			}
-			sub, err := c.t.ReadDir(ctx, dir+"/"+e.Name)
+			sub, err := c.unitDir(ctx, dir+"/"+e.Name)
 			if err != nil {
 				if isNotExist(err) {
 					continue

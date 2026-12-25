@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -705,5 +706,87 @@ func TestUnitWantedByVendorDirectory(t *testing.T) {
 	wantUnknown(t, facts, "unit.dep.service.enabled", "starts as a dependency")
 	if got := boolText(facts.Unit["plain.service"].Enabled); got != "false" {
 		t.Errorf("plain.service enabled = %s", got)
+	}
+}
+
+// countingTransport counts directory listings. The first listing of a path in
+// failOnce fails.
+type countingTransport struct {
+	Transport
+	lists    map[string]int
+	failOnce map[string]error
+}
+
+func (c *countingTransport) ReadDir(ctx context.Context, p string) ([]DirEntry, error) {
+	c.lists[p]++
+	if err := c.failOnce[p]; err != nil && c.lists[p] == 1 {
+		return nil, err
+	}
+	return c.Transport.ReadDir(ctx, p)
+}
+
+// Every unit is looked up in the same directories. One collection lists each
+// of them once, and gives what a collection per unit gives.
+func TestUnitDirectoriesAreListedOnce(t *testing.T) {
+	unit := "[Service]\nExecStart=/usr/sbin/x\n[Install]\nWantedBy=multi-user.target\n"
+	root := writeTree(t, map[string]string{
+		"etc/os-release":                                          "ID=debian\n",
+		"lib":                                                     "-> usr/lib",
+		"usr/lib/systemd/system/on.service":                       unit,
+		"usr/lib/systemd/system/off.service":                      unit,
+		"usr/lib/systemd/system/dep.service":                      unit,
+		"usr/lib/systemd/system/aliased.service":                  unit,
+		"usr/lib/systemd/system/sysinit.target.wants/dep.service": "-> ../dep.service",
+		"etc/systemd/system/multi-user.target.wants/on.service":   "-> /lib/systemd/system/on.service",
+		"etc/systemd/system/other.service":                        "-> /lib/systemd/system/aliased.service",
+	})
+	names := []string{"on.service", "off.service", "dep.service", "aliased.service", "none.service"}
+	var reqs []model.FactRequest
+	for _, n := range names {
+		reqs = append(reqs, unitReq(n))
+	}
+	counting := &countingTransport{Transport: openTree(t, root), lists: map[string]int{}}
+	together, err := Collect(context.Background(), counting, reqs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for dir, n := range counting.lists {
+		if strings.Contains(dir, "systemd") && n > 1 {
+			t.Errorf("%s was listed %d times", dir, n)
+		}
+	}
+	if counting.lists[systemdEtcDir] != 1 {
+		t.Errorf("%s was listed %d times, want 1", systemdEtcDir, counting.lists[systemdEtcDir])
+	}
+	want := map[string]string{"on.service": "true", "off.service": "false", "dep.service": "unknown", "aliased.service": "true", "none.service": "false"}
+	for i, n := range names {
+		alone := collectOK(t, openTree(t, root), reqs[i])
+		a, b := boolText(together.Unit[n].Enabled), boolText(alone.Unit[n].Enabled)
+		if a != b || a != want[n] {
+			t.Errorf("%s enabled: %s together, %s alone, want %s", n, a, b, want[n])
+		}
+	}
+}
+
+// A listing that failed is not remembered: the unit that asked is unknown and
+// the next one gets a new try.
+func TestFailedUnitListingIsTriedAgain(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"etc/os-release": "ID=debian\n",
+		"etc/systemd/system/multi-user.target.wants/on.service": "-> /usr/lib/systemd/system/on.service",
+	})
+	broken := &countingTransport{
+		Transport: openTree(t, root), lists: map[string]int{},
+		failOnce: map[string]error{systemdEtcDir: fs.ErrPermission},
+	}
+	facts, err := Collect(context.Background(), broken, []model.FactRequest{unitReq("first.service"), unitReq("on.service")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := boolText(facts.Unit["first.service"].Enabled); got != "unknown" {
+		t.Errorf("first.service enabled = %s, want unknown", got)
+	}
+	if got := boolText(facts.Unit["on.service"].Enabled); got != "true" {
+		t.Errorf("on.service enabled = %s, want true", got)
 	}
 }

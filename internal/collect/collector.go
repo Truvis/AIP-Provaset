@@ -57,6 +57,10 @@ type collector struct {
 	procs     *procSnapshot
 	procsErr  string
 	procsDone bool
+
+	// units remembers what the unit collector read from the systemd
+	// directories, which are the same for every unit.
+	units unitFiles
 }
 
 // Collect gathers os and pkg, which are always collected, and every
