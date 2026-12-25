@@ -35,7 +35,7 @@ Research of 2026-12-25 (UTC). Everything here was read or measured on that day u
 
 **Colours.** *green*: commercial use and passing on are allowed, the duty is named. *facts only*: no permission to pass the collection on, and the gain is not worth a letter. Read, compare, link. *ask first*: terms are missing, unclear or too narrow, and the data is worth a letter. Nothing from it goes into the product before a written yes. *no*: the terms or our clean room rule forbid it.
 
-**Manners.** robots.txt was read for every host, 2 seconds between two requests to a host, a neutral agent name, no login, no key. Where a site refused, that was the end.
+**Manners.** Pages and feeds: robots.txt was read first, 2 seconds between two requests to a host, a neutral agent name, no login, no key. Where a site refused, that was the end. Exceptions: raw files at GitHub came at 0.3 seconds, and the CVE List, the OSV zips and about 20 git repositories were fetched whole, once or twice, without a look at robots.txt.
 
 ## 3. What to take first
 
