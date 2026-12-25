@@ -25,6 +25,15 @@ type Page struct {
 	// Rows is how many rows of the lists are shown, TotalRows how many there
 	// are.
 	Rows, TotalRows int
+	// Outline are the sections as they were asked for. Sections has those that
+	// found nothing in one.
+	Outline []Outlined
+}
+
+// Outlined is a section with the number of its rows.
+type Outlined struct {
+	Key, Name   string
+	Rows, Total int
 }
 
 // Brand is the head of the first page.

@@ -328,6 +328,42 @@ func (d ReportDefinition) NeedsPeriod() bool {
 	return slices.ContainsFunc(d.Items, func(x ReportItem) bool { return reportParts[x.Section].Period })
 }
 
+// AsCustom turns the definition of one of the nine types into that of a custom
+// report with the same sections, so that somebody can go on from it. A section
+// that belongs to its type alone is left out.
+func (d ReportDefinition) AsCustom() ReportDefinition {
+	if d.Type == ReportCustom {
+		return d
+	}
+	names := d.Sections
+	if len(names) == 0 {
+		for _, s := range reportSections[d.Type] {
+			names = append(names, s.Name)
+		}
+	}
+	out := d
+	out.Type, out.Sections, out.Columns, out.Items = ReportCustom, nil, nil, nil
+	for _, name := range names {
+		part, ok := reportParts[string(d.Type)+"."+name]
+		if !ok {
+			continue
+		}
+		x := ReportItem{Section: part.Key}
+		for _, c := range d.Columns {
+			if slices.Contains(part.Columns, c) {
+				x.Columns = append(x.Columns, c)
+			}
+		}
+		out.Items = append(out.Items, x)
+	}
+	allowed := ReportFormatsOf(out)
+	out.Formats = slices.DeleteFunc(slices.Clone(d.Formats), func(f ReportFormat) bool { return !slices.Contains(allowed, f) })
+	if len(out.Formats) == 0 {
+		out.Formats = []ReportFormat{FormatPDF}
+	}
+	return out
+}
+
 // checkCustom reports every problem of the parts of a custom report. The fields
 // are named by the place of the part: "items.2.columns".
 func (d ReportDefinition) checkCustom(p *Problems) {

@@ -2859,6 +2859,127 @@ type ReportPage struct {
 }
 ```
 
+#### `report-builder`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /reports/builder` | operator | `reportBuilder` |  |
+| `POST /reports/builder` | operator | `buildReport` | `ReportBuilderForm` |
+
+Examples: `report-builder.error.json`, `report-builder.json`, `report-builder.preview.json`
+
+```go
+// ReportBuilderPage puts a custom report together. ?starter= begins with one of
+// the starting points, ?template= changes a saved one, ?report= goes on from a
+// report that was made, also from one of the nine types, and ?basket=1 takes
+// what is in the basket.
+type ReportBuilderPage struct {
+	Form  ReportBuilderForm `json:"form"`
+	Parts []ReportPartView  `json:"parts"`
+	// Catalogue are the sections that can be added.
+	Catalogue []core.ReportPart    `json:"catalogue"`
+	Starters  []core.ReportStarter `json:"starters"`
+	Choices   ReportChoices        `json:"choices"`
+	// Formats are those that the report can have with its present parts.
+	Formats []core.ReportFormat `json:"formats"`
+	Basket  core.ReportBasket   `json:"basket"`
+	// Picked names what Form picks, as the basket does.
+	Picked int `json:"picked"`
+	// Template is the one that "save" changes, nil without one.
+	Template *core.ReportTemplate `json:"template"`
+	// Preview is there after the button "preview".
+	Preview  *core.ReportPreview `json:"preview"`
+	Problems Problems            `json:"problems"`
+}
+
+// ReportBuilderForm is a custom report. Everything but its parts is in
+// ReportDefinitionForm, whose Type is always "custom". The type, sections and
+// columns there are not used.
+//
+// The lists that begin with "part" have one entry for each part, in the same
+// order: the page sends every field of every part, empty or not. PartSort is a
+// column, with "-" in front for the highest first. PartRows is a number or
+// nothing. PartCharts is "on" or "off". PartColumns are the ticked columns of
+// all parts: the place of the part, counted from 0, a space and the name of the
+// column, "2 due_at".
+//
+// Do says what the button does. "preview" shows the page with the size of the
+// report, "create" makes it, "save" stores it in the template TemplateID and
+// "save_new" in a new one with the name Name. "add" puts the section Add at the
+// end, "up 2", "down 2" and "remove 2" move a part or take it away, and "update"
+// shows the page again with what belongs to the parts as they are now. Every
+// page works without a script because of these.
+type ReportBuilderForm struct {
+	Name string `form:"name" json:"name"`
+	Do   string `form:"do" json:"do"`
+	Add  string `form:"add" json:"add"`
+	ReportDefinitionForm
+	CoverNote string `form:"cover_note" json:"cover_note"`
+	// LogoID is a stored picture, Logo a new one, NoLogo takes it away.
+	LogoID string  `form:"logo_id" json:"logo_id"`
+	Logo   *Upload `form:"logo" json:"logo,omitempty"`
+	NoLogo bool    `form:"no_logo" json:"no_logo"`
+
+	Parts       []string `form:"part" also:"items" json:"part"`
+	PartHeading []string `form:"part_heading" json:"part_heading"`
+	PartText    []string `form:"part_text" json:"part_text"`
+	PartColumns []string `form:"part_columns" json:"part_columns"`
+	PartSort    []string `form:"part_sort" json:"part_sort"`
+	PartGroup   []string `form:"part_group" json:"part_group"`
+	PartRows    []int    `form:"part_rows" json:"part_rows"`
+	PartDetail  []string `form:"part_detail" json:"part_detail"`
+	PartCharts  []string `form:"part_charts" json:"part_charts"`
+
+	// What was picked one by one. FromBasket takes the basket in its place.
+	PickFindings   []string `form:"pick_findings" also:"picks.findings" json:"pick_findings"`
+	PickMachines   []string `form:"pick_machines" also:"picks.machines" json:"pick_machines"`
+	PickDetections []string `form:"pick_detections" also:"picks.detections" json:"pick_detections"`
+	PickUpdates    []string `form:"pick_updates" also:"picks.updates" json:"pick_updates"`
+	FromBasket     bool     `form:"from_basket" also:"picks" json:"from_basket"`
+}
+
+// ReportPartView is one part of the form as the page draws it.
+type ReportPartView struct {
+	// Index is the place of the part, which the buttons "up 2" and the columns
+	// "2 due_at" name. First and Last have no button for one of the two ways.
+	Index int  `json:"index"`
+	First bool `json:"first"`
+	Last  bool `json:"last"`
+	// Text is true for an own text. Part then has nothing but its key.
+	Text bool            `json:"text"`
+	Part core.ReportPart `json:"part"`
+	Item core.ReportItem `json:"item"`
+	// Columns are those that can be chosen, with their labels and whether they
+	// are.
+	Columns []ColumnChoice `json:"columns"`
+	// Problems are those of this part, by the short names heading, text,
+	// columns, sort, group, rows, detail and section.
+	Problems map[string]string `json:"problems"`
+}
+
+// ColumnChoice is a column that a part can show.
+type ColumnChoice struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	On    bool   `json:"on"`
+}
+```
+
+#### `report-basket`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /reports/basket` | operator | `reportBasket` |  |
+
+Examples: `report-basket.json`
+
+```go
+// ReportBasketPage is what the user has collected for a report.
+type ReportBasketPage struct {
+	Basket core.ReportBasket `json:"basket"`
+}
+```
+
 #### `report-templates`
 
 | Route | Who | Handler | Form |
@@ -2987,7 +3108,8 @@ type ReportPlansPage struct {
 Examples: `report-plan.error.json`, `report-plan.json`
 
 ```go
-// ReportPlanPage makes or changes a plan. Plan is nil for a new one.
+// ReportPlanPage makes or changes a plan. Plan is nil for a new one, which
+// ?template= begins with a saved definition.
 type ReportPlanPage struct {
 	Plan         *core.ReportPlan      `json:"plan"`
 	Form         PlanForm              `json:"form"`
@@ -3488,6 +3610,9 @@ The answer to a form is a redirect, to `next` when the form names a page. A prob
 | `POST /reports/change` | operator | `changeReports` | `ids`, `do`, `next` |
 | `GET /reports/{id}/files/{format}` | viewer | `reportFile` | a file |
 | `POST /reports/{id}` | operator | `changeReport` | `do` |
+| `POST /reports/basket` | operator | `changeBasket` | `ids`, `all`, `filter`, `next`, `do` |
+| `GET /reports/logos/{id}` | operator | `reportLogo` | a file |
+| `POST /reports/templates/{id}/copy` | operator | `copyTemplate` | `name` |
 | `POST /reports/templates/{id}/delete` | operator | `deleteOne` | none |
 | `GET /reports/brands/logo/{id}` | operator | `brandLogo` | a file |
 | `POST /reports/brands/{id}/delete` | operator | `deleteOne` | none |

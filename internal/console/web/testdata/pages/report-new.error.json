@@ -7,20 +7,20 @@
      "access": {
       "error_kind": "unreachable",
       "level": "none",
-      "since": "2026-12-25T13:40:15.552Z"
+      "since": "2026-12-25T18:37:09.299Z"
      },
-     "created_at": "2026-12-25T13:40:15.55Z",
+     "created_at": "2026-12-25T18:37:09.294Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "4isjcem2tlnn7qqy5vbaazykv7",
+      "id": "xidtxxxj2jbn3aabriv4kypkkx",
       "kind": "user",
       "name": "anna"
      },
-     "credential_id": "hojy25htkdn44zo7cexrtjomwt",
+     "credential_id": "sm3xvmeriak4yqelvh3bfn6mqr",
      "credential_name": "fleet",
      "enabled": true,
      "host_key": "none",
-     "id": "xskcyoibjn2kc5hfrysczcc5kc",
+     "id": "m3czurl6jpirjvqnbadxxz4nmw",
      "importance": "normal",
      "internet": "unknown",
      "kind": "ssh",
@@ -34,25 +34,25 @@
      "access": {
       "error_kind": "host_key",
       "level": "none",
-      "since": "2026-12-25T13:40:15.032Z"
+      "since": "2026-12-25T18:37:08.728Z"
      },
-     "created_at": "2026-12-25T13:40:15.022Z",
+     "created_at": "2026-12-25T18:37:08.706Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "4isjcem2tlnn7qqy5vbaazykv7",
+      "id": "xidtxxxj2jbn3aabriv4kypkkx",
       "kind": "user",
       "name": "anna"
      },
-     "credential_id": "hojy25htkdn44zo7cexrtjomwt",
+     "credential_id": "sm3xvmeriak4yqelvh3bfn6mqr",
      "credential_name": "fleet",
      "enabled": true,
      "host_key": "approved",
-     "id": "67ifaucswcnke2hcojo22bvgs4",
+     "id": "ww5xya44wx373dzcdoh5fevkap",
      "importance": "high",
      "internet": "no",
      "kind": "ssh",
      "last_error": "The machine shows another host key than the approved one. It may have been reinstalled, or somebody is in between.",
-     "last_scan_at": "2026-12-25T13:40:15.032Z",
+     "last_scan_at": "2026-12-25T18:37:08.728Z",
      "name": "db-replica-03",
      "owner": "Data",
      "tags": [
@@ -71,7 +71,7 @@
        "sshd"
       ],
       "level": "reduced",
-      "since": "2026-12-25T13:40:14.277Z",
+      "since": "2026-12-25T18:37:07.676Z",
       "unknown": [
        "proc.sshd",
        "unit.ssh.service.active",
@@ -80,21 +80,21 @@
        "unit.sshd.socket.active"
       ]
      },
-     "created_at": "2026-12-25T13:40:14.237Z",
+     "created_at": "2026-12-25T18:37:07.628Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "4isjcem2tlnn7qqy5vbaazykv7",
+      "id": "xidtxxxj2jbn3aabriv4kypkkx",
       "kind": "user",
       "name": "anna"
      },
      "enabled": true,
      "host_key": "none",
-     "id": "z4maw2ez25rblbahnmkogqplwi",
+     "id": "6bydgcvg4sgpq6hmnfln4pvhko",
      "importance": "normal",
      "internet": "yes",
      "kind": "rootfs",
-     "last_good_scan_at": "2026-12-25T13:40:15.16Z",
-     "last_scan_at": "2026-12-25T13:40:15.16Z",
+     "last_good_scan_at": "2026-12-25T18:37:08.855Z",
+     "last_scan_at": "2026-12-25T18:37:08.855Z",
      "name": "edge-01",
      "os": "Alpine Linux v3.19",
      "owner": "Platform",
@@ -114,27 +114,27 @@
        "kv"
       ],
       "level": "reduced",
-      "since": "2026-12-25T13:40:14.266Z",
+      "since": "2026-12-25T18:37:07.694Z",
       "unknown": [
        "listeners",
        "unit.cups-browsed.service.active"
       ]
      },
-     "created_at": "2026-12-25T13:40:14.229Z",
+     "created_at": "2026-12-25T18:37:07.624Z",
      "created_by": {
       "display_name": "Anna Example",
-      "id": "4isjcem2tlnn7qqy5vbaazykv7",
+      "id": "xidtxxxj2jbn3aabriv4kypkkx",
       "kind": "user",
       "name": "anna"
      },
      "enabled": true,
      "host_key": "none",
-     "id": "xp44tw3cwppetphhhhcc7b3vnv",
+     "id": "hupwhe5wggmlj7d7ud7t4ljbwc",
      "importance": "high",
      "internet": "yes",
      "kind": "rootfs",
-     "last_good_scan_at": "2026-12-25T13:40:15.162Z",
-     "last_scan_at": "2026-12-25T13:40:15.162Z",
+     "last_good_scan_at": "2026-12-25T18:37:08.85Z",
+     "last_scan_at": "2026-12-25T18:37:08.85Z",
      "name": "web-01",
      "notes": "in the first rack",
      "os": "Debian GNU/Linux 12 (bookworm)",
@@ -182,10 +182,13 @@
    "templates": [],
    "types": [
     {
-     "columns": null,
+     "columns": [],
      "formats": [
       "pdf",
       "html",
+      "docx",
+      "pptx",
+      "md",
       "json"
      ],
      "label": "Executive summary",
@@ -273,8 +276,10 @@
      "formats": [
       "pdf",
       "html",
+      "docx",
       "xlsx",
       "csv",
+      "md",
       "json"
      ],
      "label": "Technical detail",
@@ -331,8 +336,10 @@
      "formats": [
       "pdf",
       "html",
+      "docx",
       "xlsx",
       "csv",
+      "md",
       "json"
      ],
      "label": "Remediation plan",
@@ -394,8 +401,11 @@
      "formats": [
       "pdf",
       "html",
+      "docx",
+      "pptx",
       "xlsx",
       "csv",
+      "md",
       "json"
      ],
      "label": "Changes",
@@ -488,8 +498,10 @@
      "formats": [
       "pdf",
       "html",
+      "docx",
       "xlsx",
       "csv",
+      "md",
       "json"
      ],
      "label": "Closed findings",
@@ -550,8 +562,11 @@
      "formats": [
       "pdf",
       "html",
+      "docx",
+      "pptx",
       "xlsx",
       "csv",
+      "md",
       "json"
      ],
      "label": "Targets",
@@ -621,8 +636,10 @@
      "formats": [
       "pdf",
       "html",
+      "docx",
       "xlsx",
       "csv",
+      "md",
       "json"
      ],
      "label": "Accepted risks",
@@ -689,8 +706,10 @@
      "formats": [
       "pdf",
       "html",
+      "docx",
       "xlsx",
       "csv",
+      "md",
       "json"
      ],
      "label": "Coverage",
@@ -735,9 +754,11 @@
      "type": "coverage"
     },
     {
-     "columns": null,
+     "columns": [],
      "formats": [
-      "zip"
+      "zip",
+      "docx",
+      "md"
      ],
      "label": "Evidence pack",
      "period": {

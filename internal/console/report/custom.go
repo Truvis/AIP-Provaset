@@ -421,7 +421,7 @@ func previewOf(ctx context.Context, c *collector, out *core.ReportPreview) error
 	out.Exact, out.Rows, out.TotalRows = true, full.Rows, full.TotalRows
 	m, f := c.doc.Machines, c.doc.Findings
 	out.Machines, out.MachinesChecked, out.Findings, out.LeftOut, out.NotPicked = m.InScope, m.Checked, f.Open, f.LeftOut, f.NotPicked
-	for _, s := range full.Sections {
+	for _, s := range full.Outline {
 		out.Sections = append(out.Sections, core.ReportPreviewSection{Key: s.Key, Title: s.Name, Rows: s.Rows, Total: s.Total, Known: true})
 	}
 	if out.Pages, err = pagesOf(ctx, c, full); err != nil {

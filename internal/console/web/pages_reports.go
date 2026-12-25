@@ -188,10 +188,7 @@ type ReportTypeChoice struct {
 }
 
 func (s *Server) reportChoices(r *Request) (c ReportChoices, err error) {
-	c.Types = []ReportTypeChoice{}
-	for _, t := range core.ReportTypes() {
-		c.Types = append(c.Types, ReportTypeChoice{Type: t, Label: core.ReportTypeLabel(t), Sections: core.ReportSections(t), Columns: core.ReportColumns(t), Formats: core.ReportFormats(t), Period: core.DefaultPeriod(t)})
-	}
+	c.Types = reportTypeChoices()
 	all := core.Page{Limit: core.MaxPageSize}
 	templates, err := s.opts.Services.Reports.Templates(r.Context(), r.Principal, all)
 	if err != nil {
@@ -253,6 +250,10 @@ func (s *Server) reportNew(w http.ResponseWriter, r *Request) error {
 		if err != nil {
 			return err
 		}
+		if t.Definition.Type == core.ReportCustom {
+			SeeOther(w, r, "/reports/builder?template="+t.ID)
+			return nil
+		}
 		d = t.Definition
 		d.TemplateID = t.ID
 	}
@@ -304,7 +305,15 @@ func (s *Server) report(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	data := ReportPage{Report: rep, Formats: core.ReportFormats(rep.Definition.Type), Sections: core.ReportSections(rep.Definition.Type)}
+	data := ReportPage{Report: rep, Formats: core.ReportFormatsOf(rep.Definition), Sections: core.ReportSections(rep.Definition.Type)}
+	for _, x := range rep.Definition.Items {
+		part, _ := core.ReportPartOf(x.Section)
+		title := x.Heading
+		if title == "" {
+			title = part.Title
+		}
+		data.Sections = append(data.Sections, core.ReportSection{Name: x.Section, Title: title})
+	}
 	if len(rep.Definition.Sections) > 0 {
 		data.Sections = slices.DeleteFunc(data.Sections, func(x core.ReportSection) bool { return !slices.Contains(rep.Definition.Sections, x.Name) })
 	}
@@ -434,6 +443,10 @@ func (s *Server) reportTemplate(w http.ResponseWriter, r *Request) error {
 	data, err := s.templateData(r, id, nil, Problems{})
 	if err != nil {
 		return err
+	}
+	if data.Template.Definition.Type == core.ReportCustom {
+		SeeOther(w, r, "/reports/builder?template="+id)
+		return nil
 	}
 	return s.Render(w, r, http.StatusOK, "report-template", core.Visible(data.Template.Name, 100), data)
 }
@@ -673,7 +686,8 @@ func (f PlanForm) plan(id string) (core.ReportPlan, error) {
 	return p, problems.Err()
 }
 
-// ReportPlanPage makes or changes a plan. Plan is nil for a new one.
+// ReportPlanPage makes or changes a plan. Plan is nil for a new one, which
+// ?template= begins with a saved definition.
 type ReportPlanPage struct {
 	Plan         *core.ReportPlan      `json:"plan"`
 	Form         PlanForm              `json:"form"`
@@ -729,9 +743,20 @@ func (s *Server) planData(r *Request, id string, f *PlanForm, p Problems) (data 
 }
 
 func (s *Server) planNew(w http.ResponseWriter, r *Request) error {
+	q := queryOf(r, nil)
+	if err := only(q, "template"); err != nil {
+		return err
+	}
 	data, err := s.planData(r, "", nil, Problems{})
 	if err != nil {
 		return err
+	}
+	if id := q.Get("template"); id != "" {
+		t, err := s.opts.Services.Reports.Template(r.Context(), r.Principal, id)
+		if err != nil {
+			return err
+		}
+		data.Form.UseTemplate, data.Form.TemplateID, data.Form.Name = true, t.ID, t.Name
 	}
 	return s.Render(w, r, http.StatusOK, "report-plan", "New plan", data)
 }
@@ -756,7 +781,14 @@ func (s *Server) savePlan(w http.ResponseWriter, r *Request) error {
 	var f PlanForm
 	if err = readForm(r, &f); err == nil {
 		var plan core.ReportPlan
-		if plan, err = f.plan(id); err == nil {
+		plan, err = f.plan(id)
+		if err == nil && id != "" && plan.TemplateID == "" {
+			var old core.ReportPlan
+			if old, err = s.opts.Services.Reports.Plan(r.Context(), r.Principal, id); err == nil {
+				keepParts(&plan.Definition, old.Definition)
+			}
+		}
+		if err == nil {
 			_, err = s.opts.Services.Reports.SavePlan(r.Context(), r.Principal, plan)
 		}
 	}

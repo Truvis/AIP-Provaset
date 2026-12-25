@@ -1,0 +1,81 @@
+{
+ "data": {
+  "basket": {
+   "items": [
+    {
+     "added_at": "2026-12-25T18:37:09.785Z",
+     "detail": "Closed. OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "kind": "finding",
+     "label": "CVE-2024-6387 on web-01",
+     "ref": "3lh7imlghnw4qqhu7ytirxxlsn"
+    },
+    {
+     "added_at": "2026-12-25T18:37:09.788Z",
+     "detail": "cups-browsed binds UDP 631 on all addresses and trusts packets from any source",
+     "kind": "finding",
+     "label": "CVE-2024-47176 on web-01",
+     "ref": "flu5zul3adbu5un5pkib3iosf3"
+    },
+    {
+     "added_at": "2026-12-25T18:37:09.788Z",
+     "detail": "Another example in openssl",
+     "kind": "finding",
+     "label": "CVE-2099-0002 on web-01",
+     "ref": "kza2fefahf6ro3zmzvs4qhsjxs"
+    },
+    {
+     "added_at": "2026-12-25T18:37:09.788Z",
+     "detail": "CVE-2099-0005",
+     "kind": "finding",
+     "label": "CVE-2099-0005 on web-01",
+     "ref": "bgbq4swfg7otodtt7pk36jwlfk"
+    },
+    {
+     "added_at": "2026-12-25T18:37:09.788Z",
+     "detail": "CVE-2099-0004",
+     "kind": "finding",
+     "label": "CVE-2099-0004 on web-01",
+     "ref": "7hobkf6avoirhbibxf36yn7xkg"
+    },
+    {
+     "added_at": "2026-12-25T18:37:09.788Z",
+     "detail": "OpenSSH sshd signal handler race condition may allow remote code execution as root",
+     "kind": "finding",
+     "label": "CVE-2024-6387 on edge-01",
+     "ref": "7ihih5g7qlpqnvbhkgf7u2r4ub"
+    },
+    {
+     "added_at": "2026-12-25T18:37:09.788Z",
+     "detail": "OpenSSH client accepts a forged host key when VerifyHostKeyDNS is enabled",
+     "kind": "finding",
+     "label": "CVE-2025-26465 on edge-01",
+     "ref": "uut55gxe3ym7jegeykjmqwnau2"
+    },
+    {
+     "added_at": "2026-12-25T18:37:09.79Z",
+     "detail": "Debian GNU/Linux 12 (bookworm)",
+     "kind": "machine",
+     "label": "web-01",
+     "ref": "hupwhe5wggmlj7d7ud7t4ljbwc"
+    }
+   ],
+   "picks": {
+    "findings": [
+     "3lh7imlghnw4qqhu7ytirxxlsn",
+     "flu5zul3adbu5un5pkib3iosf3",
+     "kza2fefahf6ro3zmzvs4qhsjxs",
+     "bgbq4swfg7otodtt7pk36jwlfk",
+     "7hobkf6avoirhbibxf36yn7xkg",
+     "7ihih5g7qlpqnvbhkgf7u2r4ub",
+     "uut55gxe3ym7jegeykjmqwnau2"
+    ],
+    "machines": [
+     "hupwhe5wggmlj7d7ud7t4ljbwc"
+    ]
+   }
+  }
+ },
+ "notice": "The plan is saved.",
+ "page": "report-basket",
+ "title": "Report basket"
+}

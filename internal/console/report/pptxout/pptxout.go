@@ -33,6 +33,9 @@ type Options struct {
 	At time.Time
 	// List names the file with the whole lists, "" when the report has none.
 	List string
+	// Every is set for a report whose sections somebody chose: none of them is
+	// left out because another one says the same.
+	Every bool
 }
 
 // A slide of 16 to 9 in points. One point is 12,700 of the units of the file.
@@ -113,14 +116,13 @@ func (d *deck) section(s page.Section) error {
 		d.quiet()
 		d.closing(s)
 		return nil
-	case leftOut[s.Key]:
+	case leftOut[s.Key] && !d.opts.Every:
 		d.absent = append(d.absent, s.Name)
 		return nil
 	}
 	if len(s.Blocks) > 0 {
 		if a, ok := s.Blocks[0].(page.Answer); ok {
-			d.statement(s, a)
-			return nil
+			return d.statement(s, a)
 		}
 	}
 	return d.plain(s)
@@ -181,7 +183,7 @@ func (d *deck) opening(s page.Section) {
 }
 
 // statement is a slide that says one thing: the sentence is its title.
-func (d *deck) statement(s page.Section, a page.Answer) {
+func (d *deck) statement(s page.Section, a page.Answer) error {
 	c := d.slide("statementLayout")
 	size := 36.0
 	for linesOf(a.Text, size, content, true) > 2 && size > 22 {
@@ -209,9 +211,21 @@ func (d *deck) statement(s page.Section, a page.Answer) {
 				c.box("What it counts", at+16, y+68, wide-32, 46, style{size: 14, colour: ink2}, text(f.Label))
 			}
 			y += 122
+		case *page.Table:
+			if x.Data != nil && len(x.Data.Names) > 0 && y < 380 {
+				c.bars(x.Data, s, edge, y+4, content, 486-y-4)
+				y = 486
+			}
+		case *page.Chart:
+			if y < 380 {
+				y += c.chart(x, edge, y+4, content, 486-y-4)
+			}
+		}
+		if y > 470 {
+			break
 		}
 	}
-	c.end()
+	return c.end()
 }
 
 // plain is a slide with the name of a section, its remark, and a chart, a table

@@ -396,7 +396,7 @@ func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, 
 		case core.FormatDOCX:
 			err = docxout.Write(ctx, &b, p, docxout.Options{Letter: letter, At: doc.AsOf})
 		case core.FormatPPTX:
-			out.Rows, err = pptxout.Write(ctx, &b, p, pptxout.Options{At: doc.AsOf, List: page.ListFile(doc.Type)})
+			out.Rows, err = pptxout.Write(ctx, &b, p, pptxout.Options{At: doc.AsOf, List: page.ListFile(doc.Type), Every: doc.Type == core.ReportCustom})
 		default:
 			err = mdout.Write(&b, p)
 		}

@@ -2224,7 +2224,7 @@ paths:
   /api/v1/reports/{id}/files/{format}:
     get:
       operationId: getReportsIdFilesFormat
-      summary: 'A file of a report: html, pdf, csv, xlsx, json or zip. One that is not there yet is made from the frozen data'
+      summary: 'A file of a report: html, pdf, docx, pptx, csv, xlsx, md, json or zip. One that is not there yet is made from the frozen data'
       tags:
         - reports
       x-role: viewer
@@ -2255,6 +2255,188 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-catalogue:
+    get:
+      operationId: getReportCatalogue
+      summary: 'What a report can have: types, sections of a custom report, columns, starting points and limits'
+      tags:
+        - report-catalogue
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportCatalogue'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/reports/preview:
+    post:
+      operationId: postReportsPreview
+      summary: How many pages and rows a report will have. Nothing is stored
+      tags:
+        - reports
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportDefinition'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPreview'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-basket:
+    get:
+      operationId: getReportBasket
+      summary: What the signed-in user has picked for a report. A token has no basket
+      tags:
+        - report-basket
+      x-role: operator
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportBasket'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postReportBasket
+      summary: Pick findings, machines, CVEs or updates for a report
+      tags:
+        - report-basket
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BasketBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteReportBasket
+      summary: Take entries out of the basket, or all of them without a parameter
+      tags:
+        - report-basket
+      x-role: operator
+      parameters:
+        - name: kind
+          in: query
+          description: finding, machine, detection or update
+          schema:
+            type: string
+        - name: id
+          in: query
+          description: an entry of that kind. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-logos:
+    post:
+      operationId: postReportLogos
+      summary: Store a logo for one report. Its id goes into logo_id
+      tags:
+        - report-logos
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportLogo'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
         "429":
           $ref: '#/components/responses/TooMany'
   /api/v1/report-templates:
@@ -2295,6 +2477,169 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postReportTemplates
+      summary: Save a definition as a template
+      tags:
+        - report-templates
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemplateBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-templates/{id}:
+    get:
+      operationId: getReportTemplatesId
+      summary: One report template
+      tags:
+        - report-templates
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchReportTemplatesId
+      summary: Change the name or the definition of a template
+      tags:
+        - report-templates
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemplateBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteReportTemplatesId
+      summary: Delete a template that no plan uses
+      tags:
+        - report-templates
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-templates/{id}/copy:
+    post:
+      operationId: postReportTemplatesIdCopy
+      summary: Copy a template
+      tags:
+        - report-templates
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
   /api/v1/report-plans:
     get:
       operationId: getReportPlans
@@ -2331,6 +2676,131 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postReportPlans
+      summary: 'Plan a report: at a time, after a scan schedule, or by hand'
+      tags:
+        - report-plans
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPlan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-plans/{id}:
+    get:
+      operationId: getReportPlansId
+      summary: One planned report
+      tags:
+        - report-plans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPlan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchReportPlansId
+      summary: Change a planned report
+      tags:
+        - report-plans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPlan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteReportPlansId
+      summary: Delete a planned report. The reports that it made stay
+      tags:
+        - report-plans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
         "429":
           $ref: '#/components/responses/TooMany'
   /api/v1/report-plans/{id}/run:
@@ -3174,6 +3644,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Row'
+    BasketBody:
+      type: object
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - finding
+            - machine
+            - detection
+            - update
+        ids:
+          type: array
+          items:
+            type: string
+        filter:
+          anyOf:
+            - type: string
+            - type: "null"
+    BasketItem:
+      type: object
+      required:
+        - kind
+        - ref
+        - label
+        - added_at
+      properties:
+        kind:
+          type: string
+          enum:
+            - finding
+            - machine
+            - detection
+            - update
+        ref:
+          type: string
+        label:
+          type: string
+        detail:
+          type: string
+        gone:
+          type: boolean
+        added_at:
+          type: string
+          format: date-time
     BundleInfo:
       type: object
       required:
@@ -3319,6 +3835,19 @@ components:
       properties:
         changed:
           type: integer
+    ColumnChoice:
+      type: object
+      required:
+        - name
+        - label
+        - "on"
+      properties:
+        name:
+          type: string
+        label:
+          type: string
+        "on":
+          type: boolean
     Condition:
       type: object
       required:
@@ -3524,6 +4053,11 @@ components:
           items:
             $ref: '#/components/schemas/ContentVersion'
         next:
+          type: string
+    CopyBody:
+      type: object
+      properties:
+        name:
           type: string
     Counts:
       type: object
@@ -5148,6 +5682,14 @@ components:
           type: integer
         process:
           type: string
+    LogoBody:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: string
+          contentEncoding: base64
     Machine:
       type: object
       required:
@@ -5552,6 +6094,49 @@ components:
           type: string
         module:
           type: string
+    PlanBody:
+      type: object
+      properties:
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+        definition:
+          anyOf:
+            - $ref: '#/components/schemas/ReportDefinition'
+            - type: "null"
+        template_id:
+          anyOf:
+            - type: string
+            - type: "null"
+        cadence:
+          anyOf:
+            - $ref: '#/components/schemas/Cadence'
+            - type: "null"
+        after_schedule_id:
+          anyOf:
+            - type: string
+            - type: "null"
+        by_hand:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        destinations:
+          type: array
+          items:
+            type: string
+        attach:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        only_changes:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
     PlatformCoverage:
       type: object
       required:
@@ -5821,6 +6406,18 @@ components:
           format: date-time
         keep:
           type: boolean
+    ReportBasket:
+      type: object
+      required:
+        - items
+        - picks
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BasketItem'
+        picks:
+          $ref: '#/components/schemas/ReportPicks'
     ReportBody:
       type: object
       required:
@@ -5830,6 +6427,33 @@ components:
           anyOf:
             - type: boolean
             - type: "null"
+    ReportCatalogue:
+      type: object
+      required:
+        - types
+        - parts
+        - columns
+        - starters
+        - limits
+      properties:
+        types:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportTypeChoice'
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportPart'
+        columns:
+          type: array
+          items:
+            $ref: '#/components/schemas/ColumnChoice'
+        starters:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportStarter'
+        limits:
+          $ref: '#/components/schemas/ReportLimits'
     ReportDefinition:
       type: object
       required:
@@ -5849,6 +6473,7 @@ components:
             - accepted
             - coverage
             - evidence
+            - custom
         formats:
           type: array
           items:
@@ -5917,6 +6542,16 @@ components:
           type: string
         brand_id:
           type: string
+        cover_note:
+          type: string
+        logo_id:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportItem'
+        picks:
+          $ref: '#/components/schemas/ReportPicks'
     ReportFile:
       type: object
       required:
@@ -5956,6 +6591,74 @@ components:
         made_at:
           type: string
           format: date-time
+    ReportItem:
+      type: object
+      required:
+        - section
+      properties:
+        section:
+          type: string
+        heading:
+          type: string
+        text:
+          type: string
+        columns:
+          type: array
+          items:
+            type: string
+        sort:
+          type: string
+        descending:
+          type: boolean
+        group:
+          type: string
+          enum:
+            - machine
+            - owner
+            - product
+            - exploitation
+            - scan
+        rows:
+          type: integer
+        detail:
+          type: string
+          enum:
+            - ""
+            - summary
+            - full
+        no_charts:
+          type: boolean
+    ReportLimits:
+      type: object
+      required:
+        - parts
+        - text_length
+        - heading_length
+        - cover_length
+        - picks_of_a_kind
+        - rows_on_pages
+        - rows_in_full
+        - columns_on_a_page
+        - days
+      properties:
+        parts:
+          type: integer
+        text_length:
+          type: integer
+        heading_length:
+          type: integer
+        cover_length:
+          type: integer
+        picks_of_a_kind:
+          type: integer
+        rows_on_pages:
+          type: integer
+        rows_in_full:
+          type: integer
+        columns_on_a_page:
+          type: integer
+        days:
+          type: integer
     ReportList:
       type: object
       required:
@@ -5967,6 +6670,95 @@ components:
             $ref: '#/components/schemas/Report'
         next:
           type: string
+    ReportLogo:
+      type: object
+      required:
+        - id
+        - type
+        - size
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        size:
+          type: integer
+        created_by:
+          $ref: '#/components/schemas/Actor'
+        created_at:
+          type: string
+          format: date-time
+    ReportPart:
+      type: object
+      required:
+        - key
+        - type
+        - name
+        - title
+        - about
+        - columns
+        - usual_columns
+        - groups
+        - details
+        - charts
+        - period
+        - findings
+      properties:
+        key:
+          type: string
+        type:
+          type: string
+          enum:
+            - executive
+            - technical
+            - remediation
+            - changes
+            - closed
+            - targets
+            - accepted
+            - coverage
+            - evidence
+            - custom
+        name:
+          type: string
+        title:
+          type: string
+        about:
+          type: string
+        columns:
+          type: array
+          items:
+            type: string
+        usual_columns:
+          type: array
+          items:
+            type: string
+        groups:
+          type: array
+          items:
+            type: string
+            enum:
+              - machine
+              - owner
+              - product
+              - exploitation
+              - scan
+        details:
+          type: array
+          items:
+            type: string
+            enum:
+              - ""
+              - summary
+              - full
+        charts:
+          type: boolean
+        period:
+          type: boolean
+        findings:
+          type: boolean
     ReportPeriod:
       type: object
       properties:
@@ -5984,6 +6776,25 @@ components:
           type: string
         to_scan:
           type: string
+    ReportPicks:
+      type: object
+      properties:
+        findings:
+          type: array
+          items:
+            type: string
+        machines:
+          type: array
+          items:
+            type: string
+        detections:
+          type: array
+          items:
+            type: string
+        updates:
+          type: array
+          items:
+            type: string
     ReportPlan:
       type: object
       required:
@@ -6042,6 +6853,114 @@ components:
             $ref: '#/components/schemas/ReportPlan'
         next:
           type: string
+    ReportPreview:
+      type: object
+      required:
+        - exact
+        - pages
+        - rows
+        - total_rows
+        - reports
+        - machines
+        - machines_checked
+        - findings
+        - left_out
+        - not_picked
+        - sections
+        - formats
+        - remarks
+        - as_of
+      properties:
+        exact:
+          type: boolean
+        pages:
+          type: integer
+        rows:
+          type: integer
+        total_rows:
+          type: integer
+        reports:
+          type: integer
+        machines:
+          type: integer
+        machines_checked:
+          type: integer
+        findings:
+          type: integer
+        left_out:
+          type: integer
+        not_picked:
+          type: integer
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportPreviewSection'
+        formats:
+          type: array
+          items:
+            type: string
+            enum:
+              - html
+              - pdf
+              - docx
+              - pptx
+              - csv
+              - xlsx
+              - md
+              - json
+              - zip
+        remarks:
+          type: array
+          items:
+            type: string
+        as_of:
+          type: string
+          format: date-time
+    ReportPreviewSection:
+      type: object
+      required:
+        - key
+        - title
+        - rows
+        - total
+        - known
+      properties:
+        key:
+          type: string
+        title:
+          type: string
+        rows:
+          type: integer
+        total:
+          type: integer
+        known:
+          type: boolean
+    ReportSection:
+      type: object
+      required:
+        - name
+        - title
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+    ReportStarter:
+      type: object
+      required:
+        - name
+        - label
+        - for
+        - definition
+      properties:
+        name:
+          type: string
+        label:
+          type: string
+        for:
+          type: string
+        definition:
+          $ref: '#/components/schemas/ReportDefinition'
     ReportTemplate:
       type: object
       required:
@@ -6077,6 +6996,55 @@ components:
             $ref: '#/components/schemas/ReportTemplate'
         next:
           type: string
+    ReportTypeChoice:
+      type: object
+      required:
+        - type
+        - label
+        - sections
+        - columns
+        - formats
+        - period
+      properties:
+        type:
+          type: string
+          enum:
+            - executive
+            - technical
+            - remediation
+            - changes
+            - closed
+            - targets
+            - accepted
+            - coverage
+            - evidence
+            - custom
+        label:
+          type: string
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportSection'
+        columns:
+          type: array
+          items:
+            type: string
+        formats:
+          type: array
+          items:
+            type: string
+            enum:
+              - html
+              - pdf
+              - docx
+              - pptx
+              - csv
+              - xlsx
+              - md
+              - json
+              - zip
+        period:
+          $ref: '#/components/schemas/ReportPeriod'
     ReportsMade:
       type: object
       required:
@@ -6942,6 +7910,17 @@ components:
           type: array
           items:
             type: string
+    TemplateBody:
+      type: object
+      properties:
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+        definition:
+          anyOf:
+            - $ref: '#/components/schemas/ReportDefinition'
+            - type: "null"
     Test:
       type: object
       required:

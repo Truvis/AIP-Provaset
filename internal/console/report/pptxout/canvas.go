@@ -273,6 +273,8 @@ type cell struct {
 	lines []page.Line
 	right bool
 	sum   bool
+	// all is the name of a group: it has the whole width.
+	all bool
 }
 
 // table writes a table. head is nil for one without. It returns the height.
@@ -288,9 +290,12 @@ func (c *canvas) table(name string, x, y float64, widths []float64, head []cell,
 	heightOf := func(r []cell, bold bool) float64 {
 		most := 1
 		for i, x := range r {
-			n := 0
+			n, wide := 0, widths[i]
+			if x.all {
+				wide = total
+			}
 			for _, l := range x.lines {
-				n += linesOf(signed(l.Spans), size, widths[i]-10, bold)
+				n += linesOf(signed(l.Spans), size, wide-10, bold)
 			}
 			most = max(most, n)
 		}
@@ -301,8 +306,16 @@ func (c *canvas) table(name string, x, y float64, widths []float64, head []cell,
 		h := heightOf(r, isHead)
 		height += h
 		fmt.Fprintf(&b, `<a:tr h="%d">`, int(h*emu))
+		spanned := false
 		for i, x := range r {
-			b.WriteString(`<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>`)
+			merge := ""
+			switch {
+			case x.all && len(r) > 1:
+				merge, spanned = fmt.Sprintf(` gridSpan="%d"`, len(r)), true
+			case spanned:
+				merge = ` hMerge="1"`
+			}
+			b.WriteString(`<a:tc` + merge + `><a:txBody><a:bodyPr/><a:lstStyle/>`)
 			s := style{size: size, right: x.right, bold: x.sum}
 			if isHead {
 				s.bold, s.colour = true, ink2
@@ -469,7 +482,7 @@ func (c *canvas) list(t *page.Table, x, y, w, room float64, s page.Section) floa
 		var row []cell
 		lines := 1
 		for k, i := range cols {
-			x := cell{right: t.Cols[i].Right, sum: r.Kind != page.Plain}
+			x := cell{right: t.Cols[i].Right, sum: r.Kind != page.Plain, all: r.Kind == page.Group && k == 0}
 			if i < len(r.Cells) && (r.Kind != page.Group || k == 0) {
 				x.lines = r.Cells[i].Lines
 				if q := r.Cells[i].Square; q != "" {
@@ -477,8 +490,12 @@ func (c *canvas) list(t *page.Table, x, y, w, room float64, s page.Section) floa
 				}
 			}
 			n := 0
+			wide := widths[k]
+			if x.all {
+				wide = w
+			}
 			for _, l := range x.lines {
-				n += linesOf(signed(l.Spans), size, widths[k]-10, false)
+				n += linesOf(signed(l.Spans), size, wide-10, false)
 			}
 			lines = max(lines, n)
 			row = append(row, x)

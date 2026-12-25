@@ -917,6 +917,137 @@ func changedHostKey(t *testing.T, c *client, target *fakeSSH, machine string) {
 	c.post("/host-keys/"+text(c.want("/host-keys"), "changed.0.id")+"/reject", nil, 303, "/host-keys")
 }
 
+// customReport collects a basket in the lists, puts a report together without a
+// script, looks at its size, makes it, saves it, copies it and plans it.
+func customReport(t *testing.T, c *client, machine, technical string, ready func(id string)) {
+	t.Helper()
+	finding := text(c.want("/findings"), "findings.items.0.id")
+	if finding == "" {
+		finding = text(c.want("/api/v1/findings?limit=1"), "items.0.id")
+	}
+	c.post("/reports/basket", url.Values{"do": {"add finding"}, "ids": {finding}}, 303, "/reports/basket")
+	c.post("/reports/basket", url.Values{"do": {"add finding"}, "all": {"1"}, "filter": {"state=open"}, "next": {"/findings"}}, 303, "/findings")
+	c.post("/reports/basket", url.Values{"do": {"add machine"}, "ids": {machine}}, 303, "/reports/basket")
+	c.post("/reports/basket", url.Values{"do": {"add detection"}, "ids": {"CVE-2024-6387"}}, 303, "/reports/basket")
+	c.post("/reports/basket", url.Values{"do": {"add"}, "ids": {machine}}, 400, "")
+	if n := len(at(c.want("/reports/basket"), "basket.items").([]any)); n < 3 {
+		t.Errorf("%d entries in the basket", n)
+	}
+	c.want("/api/v1/report-basket")
+	c.call("POST", "/api/v1/report-basket", map[string]any{"kind": "machine", "filter": "tag=nowhere"}, 200)
+	c.call("POST", "/api/v1/report-basket", map[string]any{"kind": "update", "ids": []string{"x"}}, 400)
+	if a := c.send("DELETE", "/api/v1/report-basket?kind=detection&id=CVE-2024-6387", "", nil); a.status != 200 {
+		t.Errorf("taking an entry out: %d %s", a.status, a.body)
+	}
+	c.want("/api/v1/report-catalogue")
+
+	// The page works with forms alone: one more section, one place up.
+	c.want("/reports/builder")
+	c.want("/reports/builder?starter=engineer&basket=1")
+	c.want("/reports/builder?report=" + technical)
+	page := c.want("/reports/builder?starter=it_team")
+	form := url.Values{"report_zone": {"UTC"}, "page_size": {"letter"}, "covers": {"all"}, "title": {"Only what we chose"}, "cover_note": {"For Monday"}, "formats": {"pdf", "docx", "pptx", "md", "xlsx"}, "from_basket": {"1"}, "period": {"last_days"}, "days": {"30"}}
+	for _, x := range []string{"part", "part_heading", "part_text", "part_sort", "part_group", "part_rows", "part_detail", "part_charts"} {
+		for _, v := range at(page, "form."+x).([]any) {
+			form.Add(x, fmt.Sprint(v))
+		}
+	}
+	for _, v := range at(page, "form.part_columns").([]any) {
+		form.Add("part_columns", v.(string))
+	}
+	with := func(name string, values ...string) url.Values {
+		out := url.Values{}
+		for k, v := range form {
+			out[k] = v
+		}
+		out[name] = values
+		return out
+	}
+	parts := len(form["part"])
+	add := with("do", "add")
+	add.Set("add", "text")
+	a := c.post("/reports/builder", add, 200, "")
+	if n := len(at(a.data, "parts").([]any)); n != parts+1 || at(a.data, fmt.Sprintf("parts.%d.text", parts)) != true {
+		t.Errorf("after adding a text: %d parts", n)
+	}
+	a = c.post("/reports/builder", with("do", "down 0"), 200, "")
+	if text(a.data, "form.part.1") != form["part"][0] || !strings.HasPrefix(text(a.data, "form.part_columns.0"), "0 ") {
+		t.Errorf("after moving a part: %v %v", at(a.data, "form.part"), at(a.data, "form.part_columns"))
+	}
+	c.post("/reports/builder", with("do", "remove 0"), 200, "")
+	c.post("/reports/builder", with("do", "remove 99"), 400, "")
+	c.post("/reports/builder", with("part_heading", "one"), 400, "")
+	bad := with("part_rows", "7", "-1", "7", "7", "0", "0", "0", "0")
+	bad["part_sort"][2] = "nope"
+	bad["title"], bad["do"] = []string{""}, []string{"create"}
+	a = c.post("/reports/builder", bad, 400, "")
+	if text(a.data, "parts.2.problems.sort") == "" || text(a.data, "parts.1.problems.rows") == "" || text(a.data, "problems.fields.title") == "" {
+		t.Errorf("not every problem of the form is there: %v", at(a.data, "problems"))
+	}
+	c.example("report-builder", "report-builder.error")
+	bad["part_sort"][2] = ""
+	a = c.post("/reports/builder", with("do", "preview"), 200, "")
+	if at(a.data, "preview.exact") != true || at(a.data, "preview.pages") == 0.0 || len(at(a.data, "preview.sections").([]any)) != parts+2 {
+		t.Errorf("the preview: %v", at(a.data, "preview"))
+	}
+	c.example("report-builder", "report-builder.preview")
+	a = c.post("/reports/builder", with("do", "create"), 303, "/reports/[a-z2-7]{26}")
+	id := strings.TrimPrefix(a.header.Get("Location"), "/reports/")
+	ready(id)
+	c.want("/reports/" + id)
+	for format, begins := range map[string]string{"docx": "PK", "pptx": "PK", "md": "# Only what we chose"} {
+		if a := c.send("GET", "/reports/"+id+"/files/"+format, "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), begins) {
+			t.Errorf("%s: %d %.60q", format, a.status, a.body)
+		}
+	}
+	named := with("do", "save")
+	named.Set("name", "For Monday")
+	c.post("/reports/builder", named, 303, "/reports/templates")
+	template := text(c.want("/reports/templates"), "templates.0.id")
+	c.want("/reports/builder?template=" + template)
+	for _, path := range []string{"/reports/templates/", "/reports/new?template="} { // the page of the nine types leads to the other one
+		if a := c.get(path + template); a.status != 303 {
+			t.Errorf("%s%s: %d", path, template, a.status)
+		}
+	}
+	c.post("/reports/templates/"+template+"/copy", url.Values{"name": {""}}, 303, "/reports/builder\\?template=[a-z2-7]{26}")
+	c.want("/reports/plans/new?template=" + template)
+
+	// The same through the API.
+	definition := map[string]any{"type": "custom", "title": "By a program", "formats": []string{"md"}, "items": []any{map[string]any{"section": "technical.findings", "group": "owner", "detail": "summary"}, map[string]any{"section": "text", "text": "Hello"}}}
+	c.call("POST", "/api/v1/reports/preview", definition, 200)
+	c.call("POST", "/api/v1/reports/preview", map[string]any{"type": "custom"}, 400)
+	ready(text(c.call("POST", "/api/v1/reports", definition, 201), "reports.0.id"))
+	made := text(c.call("POST", "/api/v1/report-templates", map[string]any{"name": "Nightly", "definition": definition}, 201), "id")
+	c.want("/api/v1/report-templates/" + made)
+	c.call("PATCH", "/api/v1/report-templates/"+made, map[string]any{"name": "Every night"}, 200)
+	copied := text(c.call("POST", "/api/v1/report-templates/"+made+"/copy", map[string]any{}, 201), "id")
+	plan := text(c.call("POST", "/api/v1/report-plans", map[string]any{"name": "By a program", "template_id": made, "by_hand": true}, 201), "id")
+	c.want("/api/v1/report-plans/" + plan)
+	c.call("PATCH", "/api/v1/report-plans/"+plan, map[string]any{"definition": definition}, 200)
+	// The page of a plan does not know the parts, and does not lose them.
+	c.post("/reports/plans/"+plan, url.Values{"name": {"By a program"}, "when": {"hand"}, "type": {"custom"}, "title": {"Another title"}, "formats": {"md"}}, 303, "/reports/plans")
+	if n := len(at(c.want("/api/v1/report-plans/"+plan), "definition.items").([]any)); n != 2 {
+		t.Errorf("the plan has %d parts after its page was saved", n)
+	}
+	var logo bytes.Buffer
+	if err := png.Encode(&logo, image.NewGray(image.Rect(0, 0, 60, 20))); err != nil {
+		t.Fatal(err)
+	}
+	picture := text(c.call("POST", "/api/v1/report-logos", map[string]any{"data": logo.Bytes()}, 201), "id")
+	if a := c.send("GET", "/reports/logos/"+picture, "", nil); a.status != 200 || a.header.Get("Content-Type") != "image/png" {
+		t.Errorf("the logo of a report: %d %v", a.status, a.header)
+	}
+	c.call("POST", "/api/v1/report-logos", map[string]any{"data": []byte("GIF89a")}, 400)
+	for _, path := range []string{"/api/v1/report-plans/" + plan, "/api/v1/report-templates/" + made, "/api/v1/report-templates/" + copied} {
+		if a := c.send("DELETE", path, "", nil); a.status != 204 {
+			t.Errorf("deleting %s: %d %s", path, a.status, a.body)
+		}
+	}
+	c.want("/reports/basket")
+	c.post("/reports/basket", url.Values{"do": {"clear"}}, 303, "/reports/basket")
+}
+
 // reportsAndMessages makes reports in every format, plans one, and sends
 // messages to a server whose certificate nobody knows.
 func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
@@ -1028,6 +1159,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 		c.post("/reports/plans/"+text(p, "id")+"/delete", nil, 303, "/reports/plans")
 	}
 	c.post("/reports/templates/"+template+"/delete", nil, 303, "/reports/templates")
+	customReport(t, c, machine, id, ready)
 	c.want("/settings/reports")
 	c.post("/settings/reports", url.Values{"attachment_domains": {"not a domain"}}, 400, "")
 	c.example("settings-reports", "settings-reports.error")

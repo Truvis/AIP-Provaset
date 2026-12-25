@@ -76,7 +76,11 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 		}
 		p.Sections = append(p.Sections, b.counted(name)...)
 	}
-	p.Sections = append(together(p.Sections), b.limits())
+	last := b.limits()
+	for _, s := range append(slices.Clone(p.Sections), last) {
+		p.Outline = append(p.Outline, Outlined{s.Key, s.Name, s.Rows, s.Total})
+	}
+	p.Sections = append(together(p.Sections), last)
 	p.Rows, p.TotalRows = b.rows, b.total
 	return p, nil
 }
