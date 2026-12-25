@@ -4,7 +4,7 @@
 # usage: samba-state.sh <state>
 #
 # <state> is an id of content/dossiers/CVE-2020-1472/states.yaml (they start
-# with u18, u20 or r7) or of content/dossiers/CVE-2025-10230/states.yaml (the
+# with u14, u18, u20 or r7) or of content/dossiers/CVE-2025-10230/states.yaml (the
 # others). A state that lists several spellings has a suffix per spelling.
 #
 # Only configuration files, unit links and one registry database are written.
@@ -86,6 +86,44 @@ smbd_says() {
         | sort -u > /usr/local/share/lab/smbd-start.txt
     rm -rf /run/samba/* /var/log/samba/* 2> /dev/null || true
 }
+
+# smbd 4.1.6 starts with a file that has a value it does not know. What it
+# says while it starts is kept, as in smbd_says.
+smbd_starts() {
+    mkdir -p /usr/local/share/lab /var/run/samba
+    (timeout -s KILL 5 smbd -F -S -d1 < /dev/null 2>&1 || true) \
+        | sed -n -E 's/^ *(WARNING: Ignoring invalid value .*|smbd version .* started\.)$/\1/p' \
+        | sort -u > /usr/local/share/lab/smbd-start.txt
+    rm -rf /var/run/samba/* /var/log/samba/* 2> /dev/null || true
+}
+
+# A second file for the daemon. The first one stays as it is, and safe.
+other_file() {
+    {
+        cat "$conf"
+        printf '\n[global]\n'
+        sed 's/^/\t/'
+    } > "$dir/other.conf"
+}
+
+# Puts SMB_CONF_PATH into the environment of a unit, by a drop-in in the given
+# directory. systemd reads far more directories for a unit than the one of its
+# name below /etc.
+dropin() {
+    mkdir -p "$1"
+    printf '[Service]\nEnvironment=SMB_CONF_PATH=%s\n' "$dir/other.conf" > "$1/site.conf"
+}
+
+# The same for every unit of the machine.
+manager_environment() {
+    mkdir -p /etc/systemd/system.conf.d
+    printf '[Manager]\nDefaultEnvironment=SMB_CONF_PATH=%s\n' "$dir/other.conf" > /etc/systemd/system.conf.d/site.conf
+}
+
+# A no-break space (U+00A0), as text from a web page or a mail has it. It is
+# not white space for Samba, so the name behind it is a parameter that does
+# not exist, and the line has no effect.
+nbsp=$(printf '\302\240')
 
 in_share() { printf '\n[data]\n\tpath = /srv/data\n\t%s\n' "$1" >> "$conf"; }
 
@@ -208,6 +246,63 @@ case $state in
         export SMB_CONF_PATH="$dir/other.conf"
         smbd_says ;;
 
+    # ---- CVE-2020-1472: found while breaking (break.md) --------------------------
+    u18-no-break-space) printf '%s\n' "${nbsp}server schannel = yes" | ad_dc ;;
+    u20-no-break-space-after-no)
+        printf '%s\n' 'server schannel = no' 'log level = 1' "${nbsp}server schannel = yes" | ad_dc ;;
+    u20-no-break-space-role)
+        printf '%s\n' 'server schannel = no' "${nbsp}server role = standalone server" | ad_dc ;;
+    u18-comment-while-running)
+        # The safe line comes with a comment while smbd runs. smbd ignores the
+        # value and goes on. Its answers are kept, and it is stopped again.
+        echo 'server role = classic primary domain controller' | write
+        mkdir -p /usr/local/share/lab /run/samba
+        smbd -D < /dev/null > /dev/null 2>&1
+        sleep 2
+        sed -i 's/^\[global\]$/[global]\n\tserver schannel = yes # CVE-2020-1472/' "$conf"
+        {
+            smbcontrol smbd reload-config
+            sleep 1
+            smbcontrol smbd ping
+            echo "log.smbd: $(grep -c "Ignoring invalid value 'yes # CVE-2020-1472'" /var/log/samba/log.smbd)"
+        } 2>&1 | sed 's/ from pid [0-9]*//' > /usr/local/share/lab/smbd-reload.txt
+        kill "$(cat /run/samba/smbd.pid)"
+        sleep 1
+        rm -rf /run/samba/* /var/log/samba/* 2> /dev/null || true ;;
+    u18-section-in-quotes)
+        ad_dc < /dev/null
+        printf '\n["global"]\n\tserver schannel = yes\n' >> "$conf" ;;
+    u20-dropin-for-a-prefix)
+        ad_dc < /dev/null
+        echo 'server schannel = no' | other_file
+        dropin "$units/samba-.service.d" ;;
+    u20-dropin-below-usr)
+        # A classic domain controller, so that smbd shows which file it reads.
+        echo 'server role = classic primary domain controller' | write
+        echo 'server schannel = no' | other_file
+        dropin /usr/local/lib/systemd/system/smbd.service.d
+        export SMB_CONF_PATH="$dir/other.conf"
+        smbd_says ;;
+    u20-manager-environment)
+        ad_dc < /dev/null
+        echo 'server schannel = no' | other_file
+        manager_environment ;;
+    u20-config-on-another-file-system | config-on-another-file-system)
+        # What an image of the root file system has when the file lies on
+        # another one. In a container the same happens with a volume.
+        rm "$conf"
+        ln -s /srv/samba/smb.conf "$conf" ;;
+    u14-value-ignored-comment)
+        printf '%s\n' 'server role = classic primary domain controller' 'server schannel = yes # CVE-2020-1472' | write
+        smbd_starts ;;
+    u14-value-ignored-quotes)
+        printf '%s\n' 'server role = classic primary domain controller' 'server schannel = "yes"' | write
+        smbd_starts ;;
+    u14-upstart-override)
+        # Upstart then starts smbd with the other file.
+        echo 'server role = classic primary domain controller' | other_file
+        printf 'exec smbd -F -s %s\n' "$dir/other.conf" > /etc/init/smbd.override ;;
+
     # ---- CVE-2020-1472: less sight ---------------------------------------------
     u20-unreadable)
         echo 'server schannel = no' | ad_dc
@@ -290,6 +385,27 @@ case $state in
         sed -i 's/^\[sysvol\]$/[sysvol]\n\twins support = no/' "$conf" ;;
     dc-continuation)
         { wins_hook; printf '%s\n' 'wins support = yes' 'comment = x \' 'wins support = no'; } | ad_dc ;;
+
+    # ---- CVE-2025-10230: found while breaking (break.md) ---------------------------
+    dc-no-break-space)
+        { echo 'wins support = yes'; wins_hook; printf '%s\n' "${nbsp}wins support = no"; } | ad_dc ;;
+    dc-no-break-space-role)
+        { echo 'wins support = yes'; wins_hook; printf '%s\n' "${nbsp}server role = standalone server"; } | ad_dc ;;
+    dc-section-in-quotes)
+        { echo 'wins support = yes'; wins_hook; } | ad_dc
+        printf '\n["global"]\n\twins support = no\n' >> "$conf" ;;
+    dropin-for-a-prefix)
+        ad_dc < /dev/null
+        { echo 'wins support = yes'; wins_hook; } | other_file
+        dropin "$units/samba-ad-.service.d" ;;
+    dropin-below-usr)
+        ad_dc < /dev/null
+        { echo 'wins support = yes'; wins_hook; } | other_file
+        dropin /usr/local/lib/systemd/system/samba-ad-dc.service.d ;;
+    manager-environment)
+        ad_dc < /dev/null
+        { echo 'wins support = yes'; wins_hook; } | other_file
+        manager_environment ;;
 
     # ---- CVE-2025-10230: less sight ------------------------------------------------
     unreadable)

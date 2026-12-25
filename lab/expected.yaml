@@ -180,6 +180,12 @@ shared:
       rootfs: not_affected
       why: 'glibc of the base image is above the fix of this Debian release (11: 2.31-13+deb11u7, 12: 2.36-9+deb12u3, 13: 2.37-12)'
 
+  glibc-ubuntu-14: &glibc-ubuntu-14
+    CVE-2023-4911:
+      live: not_applicable
+      rootfs: not_applicable
+      why: libc6 of Ubuntu 14.04 is built from the source package eglibc, which no row names
+
   glibc-ubuntu-18: &glibc-ubuntu-18
     CVE-2023-4911:
       live: version_unknown
@@ -228,6 +234,12 @@ shared:
       rootfs: exposed
       why: glibc 2.34-40.el9_1.1 is below the RHEL 9 fix 2.34-60.el9_2.7, and the detection has no exposure condition
 
+  glibc-el10: &glibc-el10
+    CVE-2023-4911:
+      live: version_unknown
+      rootfs: version_unknown
+      why: glibc is installed and the detection has no row for RHEL 10
+
   glibc-alpine: &glibc-alpine
     CVE-2023-4911:
       live: not_applicable
@@ -235,6 +247,13 @@ shared:
       why: Alpine uses musl; no package built from glibc is installed
 
   # ---- what the fixtures of one image have in common ------------------------------
+
+  samba-ubuntu-14: &samba-ubuntu-14
+    <<: [*none-of-the-seven, *glibc-ubuntu-14, *no-needrestart, *no-coredump-helper]
+    CVE-2021-3156:
+      live: version_unknown
+      rootfs: version_unknown
+      why: the base image has sudo, and the detection has no row for Ubuntu 14.04
 
   samba-ubuntu-18: &samba-ubuntu-18
     <<: [*none-of-the-seven, *glibc-ubuntu-18, *no-needrestart, *no-coredump-helper]
@@ -278,6 +297,9 @@ shared:
 
   coredump-rhel-9: &coredump-rhel-9
     <<: [*none-of-the-seven, *glibc-el9, *no-samba, *no-needrestart]
+
+  coredump-rhel-10: &coredump-rhel-10
+    <<: [*none-of-the-seven, *glibc-el10, *no-samba, *no-needrestart]
 
   coredump-rhel-97: &coredump-rhel-97
     <<: [*none-of-the-seven, *glibc-el9, *no-samba, *no-needrestart]
@@ -2169,6 +2191,211 @@ fixtures:
       os: {id: rhel, version_id: "9.1"}
       pkg:
         systemd: {version: {any_of: ["250-12.el9_1.3", "0:250-12.el9_1.3"]}, source: systemd}
+
+  # ---- found while breaking the detections: content/dossiers/<ID>/break.md --------
+
+  samba-u14-value-ignored-comment:
+    verdicts:
+      <<: *samba-ubuntu-14
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u14-value-ignored: the value is "yes # CVE-2020-1472", smbd ignores it and auto applies'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+    facts:
+      os: {id: ubuntu, version_id: "14.04"}
+      pkg:
+        samba: {version: "2:4.1.6+dfsg-1ubuntu2", source: samba}
+
+  samba-u14-value-ignored-quotes:
+    verdicts:
+      <<: *samba-ubuntu-14
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u14-value-ignored: the value has two quote characters, smbd ignores it and auto applies'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u14-upstart-override:
+    verdicts:
+      <<: *samba-ubuntu-14
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u14-upstart-override: upstart starts smbd with another file, and the scanner can see that the override exists'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u18-no-break-space:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u18-no-break-space: the safe line is an unknown parameter for Samba, so auto applies'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u18-section-in-quotes:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u18-section-in-quotes: the safe line stands in a share, so auto applies'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-no-break-space-after-no:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-no-break-space-after-no: the last line that Samba knows says no'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-no-break-space-role:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-no-break-space-role: the only role that Samba knows is the domain controller'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-dropin-for-a-prefix:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-dropin-for-a-prefix: systemd reads the directory samba-.service.d for samba-ad-dc.service'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-dropin-below-usr:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-dropin-below-usr: systemd reads drop-ins below /usr/local/lib as well'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-manager-environment:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-manager-environment: the service manager names another file to every service'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-d12-no-break-space:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dc-no-break-space: wins support stays on, because Samba does not know the last line'
+
+  samba-d12-no-break-space-role:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dc-no-break-space-role: the only role that Samba knows is the domain controller'
+
+  samba-d12-section-in-quotes:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dc-section-in-quotes: the line that says no stands in a share'
+
+  samba-d12-dropin-for-a-prefix:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dropin-for-a-prefix: systemd reads the directory samba-ad-.service.d for samba-ad-dc.service'
+
+  samba-d12-dropin-below-usr:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state dropin-below-usr: systemd reads drop-ins below /usr/local/lib as well'
+
+  samba-d12-manager-environment:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state manager-environment: the service manager names another file to every service'
+
+  samba-u18-comment-while-running:
+    verdicts:
+      <<: *samba-ubuntu-18
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u18-comment-while-running: the value is "yes # CVE-2020-1472", and the running smbd ignores it'
+      CVE-2025-10230: *no-wins-hook-or-unknown
+
+  samba-u20-config-on-another-file-system:
+    verdicts:
+      <<: *samba-ubuntu-20
+      CVE-2020-1472:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state u20-config-on-another-file-system: the link leads out of the image, and nobody has read the file'
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state config-on-another-file-system: the same file, which nobody has read'
+
+  samba-d12-config-on-another-file-system:
+    verdicts:
+      <<: *samba-debian-12
+      CVE-2020-1472: *above-the-debian-fix
+      CVE-2025-10230:
+        live: [affected_exposure_unknown, exposed]
+        rootfs: [affected_exposure_unknown, exposed]
+        why: 'state config-on-another-file-system: the link leads out of the image, and nobody has read the file'
+
+  needrestart-from-testing:
+    verdicts:
+      <<: *needrestart-debian-12
+      CVE-2024-48990:
+        live: exposed
+        rootfs: exposed
+        why: 'state d12-from-testing: 3.7-3 is below 3.7-3.1, the first fixed build of testing, and sorts above the fix of Debian 12'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        needrestart: {version: "3.7-3", source: needrestart}
+
+  coredump-r10-hyperscale:
+    verdicts:
+      <<: *coredump-rhel-10
+      CVE-2025-4598:
+        live: exposed
+        rootfs: exposed
+        why: 'state r10-hyperscale: systemd 257.5 of the CentOS Hyperscale SIG has no fix and sorts above 0:257-23.el10'
+    facts:
+      os: {id: rhel, version_id: "10.1"}
+      pkg:
+        systemd: {version: {any_of: ["257.5-1.4.hs+fb.el10", "0:257.5-1.4.hs+fb.el10"]}, source: systemd}
+        systemd-udev: {version: {any_of: ["257.5-1.4.hs+fb.el10", "0:257.5-1.4.hs+fb.el10"]}, source: systemd}
 
   # ---- all four on a release without rows --------------------------------------
 

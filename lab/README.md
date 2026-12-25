@@ -36,7 +36,7 @@ The harness scans containers it starts itself, on a Docker network with no route
 
 ### Samba, needrestart and systemd-coredump
 
-126 fixtures for four CVEs, made from 17 Dockerfiles. Each fixture is one row of `content/dossiers/<ID>/states.yaml`, and `why` in `expected.yaml` names the row. `proves` in `fixtures.yaml` says in one line what each one is for. The verdicts were written from the state tables, by somebody who had not seen the detections, and no scanner was run to find them.
+147 fixtures for four CVEs, made from 19 Dockerfiles. 126 came first, and what this section says about them does not hold for the 21 of the next one. Each fixture is one row of `content/dossiers/<ID>/states.yaml`, and `why` in `expected.yaml` names the row. `proves` in `fixtures.yaml` says in one line what each one is for. The verdicts were written from the state tables, by somebody who had not seen the detections, and no scanner was run to find them.
 
 | Fixtures | Software | States |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ The harness scans containers it starts itself, on a Docker network with no route
 | `coredump-*` (13) | Debian 12, systemd 252.36, the fix 252.38 and two backports. RHEL 8, 9.1, 9.6 and the fix on 9.7 | CVE-2025-4598, version only: which package holds the helper on which release, and files that set the mitigation or take it back |
 | `services-debian-11` | Debian 11 with affected builds of all three | No row for any of the four. The answer is `version_unknown` |
 
-Every state is proven with the software's own tools: `testparm` and `samba-tool testparm` (`lab-samba-effective` prints role, `server schannel`, `wins support` and `wins hook`), Perl reading the files of needrestart the way needrestart does (`lab-interpscan`), and `systemd-sysctl --cat-config` (`lab-next-boot`). `testparm` does not follow `config file` and `SMB_CONF_PATH`. For the two fixtures with those, `smbd` was started once during the build, without a network, and the lines in which it names the settings it read are kept in the image.
+Every state is proven with the software's own tools: `testparm` and `samba-tool testparm` (`lab-samba-effective` prints role, `server schannel`, `wins support` and `wins hook`), Perl reading the files of needrestart the way needrestart does (`lab-interpscan`), and `systemd-sysctl --cat-config` (`lab-next-boot`). `testparm` does not follow `config file` and `SMB_CONF_PATH`. For the two fixtures with those, `smbd` was started once during the build, without a network, and the lines in which it names the settings it read are kept in the image. Four of the counterexamples below do the same.
 
 No Samba daemon runs in any fixture, and no domain is provisioned. The hook that some files name is a script that does nothing. needrestart is never run.
 
@@ -64,9 +64,27 @@ States of the dossiers that have no fixture:
 | --- | --- |
 | `u20-started-by-hand` (CVE-2020-1472), `started-by-hand` (CVE-2025-10230) | A second Samba with a file of its own. The facts are those of a safe server, so no detection can be right on both. A person has to accept it by name |
 | `r7-gluster-build` (CVE-2020-1472), `ppa-ubuntu` (CVE-2025-10230) | Packages from elsewhere that sort above the fix and do not have it. The answer today is `not_affected`, which is **wrong**, and no row with a source is known that repairs it |
+| `u20-replaced-unit-not-enabled` (CVE-2020-1472) | It needs a running systemd. `break.md` has the run |
 | `u18-first-update`, `u18-value-with-comment`, `u20-no-in-a-share` (CVE-2020-1472), `classic-pdc-wins-hook`, `dc-invalid-boolean` (CVE-2025-10230) | Every answer about an affected build is accepted, so a fixture would show nothing |
 | States of CVE-2025-4598 that differ in live kernel values | They need a virtual machine. A version-only detection gives the same answer for all of them |
 | `set-to-1`, `off-in-conf-d-wrong-name`, `quoted-key`, `other-config-file`, `hooks-removed`, `ubuntu-2604` (CVE-2024-48990), `ubuntu-1804`, `fixed-old-pattern`, `spelled-*`, `persisted-in-other-file` (CVE-2025-4598) | The version-only answer is that of a fixture that is there |
+
+### Counterexamples
+
+21 fixtures came out of the attempt to break the four detections. Each one is a state in which a detection gave a wrong "not exposed" or "not affected" on 25 December 2026. `content/dossiers/<ID>/break.md` has the proof and every attempt that found nothing. **They fail until the detections are repaired, and `make e2e` fails with them.** Their verdicts say what the state is and not what the scanner says.
+
+| Fixtures | State | CVE |
+| --- | --- | --- |
+| `samba-*-no-break-space*` (5) | A no-break space (U+00A0) in front of a safe line, as pasted from a web page. Samba does not know the parameter, the scanner believes the line | CVE-2020-1472, CVE-2025-10230 |
+| `samba-*-section-in-quotes` (2) | The safe line stands in a share called `"global"`, with the quote characters | both |
+| `samba-*-dropin-for-a-prefix`, `-dropin-below-usr`, `-manager-environment` (6) | systemd gives the daemon another file, from a place the condition does not look at | both |
+| `samba-*-config-on-another-file-system` (2) | The image does not hold the file that Samba reads | both |
+| `samba-u18-comment-while-running` | A comment behind the safe value. The running smbd ignores the line | CVE-2020-1472 |
+| `samba-u14-*` (3) | Ubuntu 14.04: smbd 4.1.6 starts with a value it does not know, and upstart starts it with another file | CVE-2020-1472 |
+| `needrestart-from-testing` | The affected 3.7-3 of Debian testing on Debian 12 | CVE-2024-48990 |
+| `coredump-r10-hyperscale` | The affected systemd 257.5 of the CentOS Hyperscale SIG on RHEL 10.1 | CVE-2025-4598 |
+
+`lab/tools/samba_attacks.py` writes 71 configurations into a Samba fixture, one after the other, and compares Samba's own reading with the scan.
 
 ### Tier T1
 
@@ -84,7 +102,7 @@ No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not b
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker`, `user` and `rootfs` cover all 140 fixtures, `ssh` the three that run sshd, `http` the four that run nginx.
+`docker`, `user` and `rootfs` cover all 161 fixtures, `ssh` the three that run sshd, `http` the four that run nginx.
 
 For each scan the harness checks:
 
@@ -163,7 +181,7 @@ To add a detection: add its id, a verdict in the blocks under `shared` for the f
 - **`docker:` is a lab transport.** The `ssh` mode is the one that resembles use on real hosts, and only three fixtures have it. RPM and Alpine systems are not scanned over SSH.
 - **Same-named packages.** The nginx.org package is called `nginx`, like Debian's source package. The content tells them apart through `nginx-common`. See `docs/LIMITS.md`.
 - **One architecture.** The fixtures were built and checked on amd64 only.
-- **Old packages must stay available.** Builds fetch from snapshot.debian.org, snapshot.ubuntu.com, the release pockets of archive.ubuntu.com, launchpad.net, vault.centos.org, dl.rockylinux.org, samba.tranquil.it, registry.access.redhat.com and the Alpine repositories. All but the last keep old versions. Alpine keeps only the last build of a package. That no longer changes for v3.19. For v3.21 and v3.22 it can: then `samba-alpine-321` and `samba-alpine-322` do not build until their version is raised.
+- **Old packages must stay available.** Builds fetch from snapshot.debian.org, snapshot.ubuntu.com, the release pockets of archive.ubuntu.com, launchpad.net, vault.centos.org, dl.rockylinux.org, samba.tranquil.it, mirror.stream.centos.org, registry.access.redhat.com and the Alpine repositories. All but the last keep old versions. Alpine keeps only the last build of a package. That no longer changes for v3.19. For v3.21 and v3.22 it can: then `samba-alpine-321` and `samba-alpine-322` do not build until their version is raised.
 - **Disk.** Fixtures that share an image cost a few KB each. A set of packages of its own costs 150 to 450 MB. The fixtures for Samba, needrestart and systemd-coredump have 36 such sets, about 9 GB with the build cache (added up from single images, not measured in one run). On a small disk run them in groups with `--fixtures` and remove the images in between.
 
 The fixtures are vulnerable on purpose. Do not publish their ports or push the images. `cups-vuln-systemd` runs privileged, so prefer a disposable machine for the lab.

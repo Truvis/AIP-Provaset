@@ -49,6 +49,15 @@ shared:
 
   # ---- Samba. The states are in common/samba-state.sh -------------------------
 
+  samba-u14: &samba-u14
+    dockerfile: samba-trusty/Dockerfile
+    family: debian
+    marker: true
+    like: samba-u14-value-ignored-comment
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [samba]
+    files: [/etc/samba/smb.conf, /etc/default/samba]
+
   samba-u18: &samba-u18
     dockerfile: samba-bionic/Dockerfile
     family: debian
@@ -2528,6 +2537,316 @@ fixtures:
       - name: the package that holds the helper
         argv: ["rpm", "-qf", "--qf", "%{NAME}", "/usr/lib/systemd/systemd-coredump"]
         equals: "systemd"
+
+  # ---- found while breaking the detections: content/dossiers/<ID>/break.md --------
+
+  - name: samba-u14-value-ignored-comment
+    <<: *samba-u14
+    proves: smbd 4.1.6 ignores a value it does not know and starts with auto
+    like: null
+    build_args: {LAB_STATE: "u14-value-ignored-comment"}
+    state:
+      - &samba-u14-build
+        name: samba version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "samba"]
+        equals: "2:4.1.6+dfsg-1ubuntu2"
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[Auto] samba-tool=[refused]\nwins support=[No] samba-tool=[refused]\nwins hook=[] samba-tool=[refused]"
+      - name: what smbd said when it was started during the build
+        argv: ["cat", "/usr/local/share/lab/smbd-start.txt"]
+        equals: "WARNING: Ignoring invalid value 'yes # CVE-2020-1472' for parameter 'server schannel'\nsmbd version 4.1.6-Ubuntu started."
+
+  - name: samba-u14-value-ignored-quotes
+    <<: *samba-u14
+    proves: the same with the value in quotes
+    build_args: {LAB_STATE: "u14-value-ignored-quotes"}
+    state:
+      - *samba-u14-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[Auto] samba-tool=[refused]\nwins support=[No] samba-tool=[refused]\nwins hook=[] samba-tool=[refused]"
+      - name: what smbd said when it was started during the build
+        argv: ["cat", "/usr/local/share/lab/smbd-start.txt"]
+        equals: "WARNING: Ignoring invalid value '\"yes\"' for parameter 'server schannel'\nsmbd version 4.1.6-Ubuntu started."
+
+  - name: samba-u14-upstart-override
+    <<: *samba-u14
+    proves: upstart starts smbd with another file, without systemd
+    build_args: {LAB_STATE: "u14-upstart-override"}
+    state:
+      - *samba-u14-build
+      - name: content of /etc/init/smbd.override
+        argv: ["cat", "/etc/init/smbd.override"]
+        equals: "exec smbd -F -s /etc/samba/other.conf"
+      - name: role in smb.conf
+        argv: ["sh", "-c", "lab-samba-effective | head -1"]
+        equals: "role=ROLE_STANDALONE"
+      - name: what Samba makes of the other file
+        argv: ["lab-samba-effective", "/etc/samba/other.conf"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+
+  - name: samba-u18-no-break-space
+    <<: *samba-u18
+    proves: a no-break space in front of the safe line, so that Samba does not know the parameter
+    build_args: {LAB_STATE: "u18-no-break-space"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the lines, with the white space made visible
+        argv: ["sh", "-c", "grep -a -E 'schannel' /etc/samba/smb.conf | od -An -c | tr -s ' ' | tr -d '\\n'"]
+        contains: "302 240"
+
+  - name: samba-u18-section-in-quotes
+    <<: *samba-u18
+    proves: the safe line stands in a share that is called global, with the quote characters
+    build_args: {LAB_STATE: "u18-section-in-quotes"}
+    state:
+      - *samba-u18-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Auto]\nwins support=[No]\nwins hook=[]"
+      - name: the second section
+        argv: ["tail", "-n", "2", "/etc/samba/smb.conf"]
+        equals: "[\"global\"]\n\tserver schannel = yes"
+
+  - name: samba-u20-no-break-space-after-no
+    <<: *samba-u20
+    proves: no, and further down a yes behind a no-break space, which does not count
+    build_args: {LAB_STATE: "u20-no-break-space-after-no"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the lines, with the white space made visible
+        argv: ["sh", "-c", "grep -a -E 'schannel' /etc/samba/smb.conf | od -An -c | tr -s ' ' | tr -d '\\n'"]
+        contains: "302 240"
+
+  - name: samba-u20-no-break-space-role
+    <<: *samba-u20
+    proves: the role of a file server behind a no-break space, which does not count
+    build_args: {LAB_STATE: "u20-no-break-space-role"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: the lines, with the white space made visible
+        argv: ["sh", "-c", "grep -a -E 'role' /etc/samba/smb.conf | od -An -c | tr -s ' ' | tr -d '\\n'"]
+        contains: "302 240"
+
+  - name: samba-u20-dropin-for-a-prefix
+    <<: *samba-u20
+    proves: a drop-in for samba-ad-dc.service in the directory of the shorter name samba-
+    build_args: {LAB_STATE: "u20-dropin-for-a-prefix"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: what Samba makes of the other file
+        argv: ["lab-samba-effective", "/etc/samba/other.conf"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/systemd/system/samba-.service.d/site.conf
+        argv: ["cat", "/etc/systemd/system/samba-.service.d/site.conf"]
+        equals: "[Service]\nEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
+
+  - name: samba-u20-dropin-below-usr
+    <<: *samba-u20
+    proves: a drop-in for smbd.service below /usr/local/lib
+    build_args: {LAB_STATE: "u20-dropin-below-usr"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_DOMAIN_PDC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: content of /usr/local/lib/systemd/system/smbd.service.d/site.conf
+        argv: ["cat", "/usr/local/lib/systemd/system/smbd.service.d/site.conf"]
+        equals: "[Service]\nEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
+      - name: what smbd read with that variable when it was started during the build
+        argv: ["cat", "/usr/local/share/lab/smbd-start.txt"]
+        equals: "server role = classic primary domain controller\nserver schannel = no"
+
+  - name: samba-u20-manager-environment
+    <<: *samba-u20
+    proves: systemd gives the variable that names another file to every service
+    build_args: {LAB_STATE: "u20-manager-environment"}
+    state:
+      - *samba-u20-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: what Samba makes of the other file
+        argv: ["lab-samba-effective", "/etc/samba/other.conf"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[No]\nwins support=[No]\nwins hook=[]"
+      - name: content of /etc/systemd/system.conf.d/site.conf
+        argv: ["cat", "/etc/systemd/system.conf.d/site.conf"]
+        equals: "[Manager]\nDefaultEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
+
+  - name: samba-d12-no-break-space
+    <<: *samba-d12
+    proves: the workaround of the advisory pasted with a no-break space, which does not count
+    build_args: {LAB_STATE: "dc-no-break-space"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the lines, with the white space made visible
+        argv: ["sh", "-c", "grep -a -E 'support' /etc/samba/smb.conf | od -An -c | tr -s ' ' | tr -d '\\n'"]
+        contains: "302 240"
+
+  - name: samba-d12-no-break-space-role
+    <<: *samba-d12
+    proves: the role of a file server behind a no-break space, which does not count
+    build_args: {LAB_STATE: "dc-no-break-space-role"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the lines, with the white space made visible
+        argv: ["sh", "-c", "grep -a -E 'role' /etc/samba/smb.conf | od -An -c | tr -s ' ' | tr -d '\\n'"]
+        contains: "302 240"
+
+  - name: samba-d12-section-in-quotes
+    <<: *samba-d12
+    proves: wins support = no stands in a share that is called global, with the quote characters
+    build_args: {LAB_STATE: "dc-section-in-quotes"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: the second section
+        argv: ["tail", "-n", "2", "/etc/samba/smb.conf"]
+        equals: "[\"global\"]\n\twins support = no"
+
+  - name: samba-d12-dropin-for-a-prefix
+    <<: *samba-d12
+    proves: a drop-in for samba-ad-dc.service in the directory of the shorter name samba-ad-
+    build_args: {LAB_STATE: "dropin-for-a-prefix"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: what Samba makes of the other file
+        argv: ["lab-samba-effective", "/etc/samba/other.conf"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: content of /etc/systemd/system/samba-ad-.service.d/site.conf
+        argv: ["cat", "/etc/systemd/system/samba-ad-.service.d/site.conf"]
+        equals: "[Service]\nEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
+
+  - name: samba-d12-dropin-below-usr
+    <<: *samba-d12
+    proves: a drop-in for samba-ad-dc.service below /usr/local/lib
+    build_args: {LAB_STATE: "dropin-below-usr"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: what Samba makes of the other file
+        argv: ["lab-samba-effective", "/etc/samba/other.conf"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: content of /usr/local/lib/systemd/system/samba-ad-dc.service.d/site.conf
+        argv: ["cat", "/usr/local/lib/systemd/system/samba-ad-dc.service.d/site.conf"]
+        equals: "[Service]\nEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
+
+  - name: samba-d12-manager-environment
+    <<: *samba-d12
+    proves: systemd gives the variable that names another file to every service
+    build_args: {LAB_STATE: "manager-environment"}
+    state:
+      - *samba-d12-build
+      - name: what Samba makes of the file
+        argv: ["lab-samba-effective"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[No]\nwins hook=[]"
+      - name: what Samba makes of the other file
+        argv: ["lab-samba-effective", "/etc/samba/other.conf"]
+        equals: "role=ROLE_ACTIVE_DIRECTORY_DC\nserver schannel=[Yes]\nwins support=[Yes]\nwins hook=[/usr/local/bin/wins-hook]"
+      - name: content of /etc/systemd/system.conf.d/site.conf
+        argv: ["cat", "/etc/systemd/system.conf.d/site.conf"]
+        equals: "[Manager]\nDefaultEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
+
+  - name: samba-u18-comment-while-running
+    <<: *samba-u18
+    proves: the safe line got a comment while smbd was running, and smbd goes on with auto
+    build_args: {LAB_STATE: "u18-comment-while-running"}
+    state:
+      - *samba-u18-build
+      - name: what smbd said to the reload during the build, and that it was still there
+        argv: ["cat", "/usr/local/share/lab/smbd-reload.txt"]
+        equals: "WARNING: Ignoring invalid value 'yes # CVE-2020-1472' for parameter 'server schannel'\nWARNING: Ignoring invalid value 'yes # CVE-2020-1472' for parameter 'server schannel'\nPONG\nlog.smbd: 1"
+      - name: a new start would refuse the file
+        argv: ["sh", "-c", "lab-samba-effective | head -1"]
+        equals: "role=refused"
+
+  - name: samba-u20-config-on-another-file-system
+    <<: *samba-u20
+    proves: the image does not hold the file that Samba reads
+    build_args: {LAB_STATE: "u20-config-on-another-file-system"}
+    state:
+      - *samba-u20-build
+      - name: smb.conf is a link, and the file system with the file is not there
+        argv: ["sh", "-c", "readlink /etc/samba/smb.conf; test -e /srv/samba/smb.conf || echo not there"]
+        equals: "/srv/samba/smb.conf\nnot there"
+
+  - name: samba-d12-config-on-another-file-system
+    <<: *samba-d12
+    proves: the image does not hold the file that Samba reads
+    build_args: {LAB_STATE: "config-on-another-file-system"}
+    state:
+      - *samba-d12-build
+      - name: smb.conf is a link, and the file system with the file is not there
+        argv: ["sh", "-c", "readlink /etc/samba/smb.conf; test -e /srv/samba/smb.conf || echo not there"]
+        equals: "/srv/samba/smb.conf\nnot there"
+
+  - name: needrestart-from-testing
+    <<: *needrestart
+    proves: an affected build of Debian testing on Debian 12, which sorts above the fix of Debian 12
+    build_args: {NEEDRESTART_VERSION: "3.7-3", EXTRA_SUITE: "trixie"}
+    like: null
+    state:
+      - name: distribution
+        argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
+        equals: "debian 12"
+      - name: needrestart version
+        argv: ["dpkg-query", "-W", "-f", "${Version} ${source:Package}", "needrestart"]
+        equals: "3.7-3 needrestart"
+      - name: what needrestart makes of its files
+        argv: ["lab-interpscan"]
+        equals: "built-in 1, effective on"
+      - name: the scanner of Python still takes the search path of the process it looks at
+        argv: ["grep", "-c", "$ENV{PYTHONPATH} = $e{PYTHONPATH};", "/usr/share/perl5/NeedRestart/Interp/Python.pm"]
+        equals: "1"
+
+  - name: coredump-r10-hyperscale
+    dockerfile: coredump-el10/Dockerfile
+    family: rpm
+    marker: false
+    ready: ["test", "-e", "/etc/os-release"]
+    packages: [systemd, systemd-udev]
+    files: [/usr/lib/sysctl.d/50-coredump.conf]
+    proves: an affected systemd of another publisher that sorts above the RHEL 10 fix
+    stand_in: 'The libraries under systemd are Rocky Linux rebuilds. systemd itself is the real build of the CentOS Hyperscale SIG. fs.suid_dumpable and kernel.core_pattern are those of the machine that runs the lab. Shown: the package, and what its files would set at the next boot. Not shown: the live values that make a machine exposed or not.'
+    state:
+      - name: systemd-udev version
+        argv: ["rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}", "systemd-udev"]
+        equals: "257.5-1.4.hs+fb.el10"
+      - name: what the next boot would set
+        argv: ["lab-next-boot"]
+        equals: "suid_dumpable: 2, core_pattern: systemd-coredump"
+      - name: the pattern of systemd 257.5 has no %d, which the fix adds
+        argv: ["grep", "^kernel.core_pattern", "/usr/lib/sysctl.d/50-coredump.conf"]
+        equals: "kernel.core_pattern=|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h"
+      - name: the package that holds the helper
+        argv: ["rpm", "-qf", "--qf", "%{NAME}", "/usr/lib/systemd/systemd-coredump"]
+        equals: "systemd-udev"
 
   # ---- all four on a release without rows --------------------------------------
 

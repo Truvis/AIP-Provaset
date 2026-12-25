@@ -19,6 +19,11 @@
 #                the Rocky Linux base image)
 #   TISSAMBA-9   DE4B317D2B02C922A639D02E4B26AE89FAEB9F9D (Tranquil IT, a
 #                publisher of Samba packages that are not Red Hat's)
+#   Rocky-10     FC226859C0860BF0DDB95B085B106C736FEDFC85
+#   HyperScale   9B04530E0ED6ABC4B2C358DD2A01FA2AEB3DAC40 (the Hyperscale SIG of
+#                CentOS, https://www.centos.org/keys/)
+#
+# LAB_EXCLUDE names packages that must not come from these repositories.
 #
 # CA and proxy are handled as in dnf-vault.sh. The temporary repository file
 # is removed before the layer is done. With LAB_TRIM=1 documentation and
@@ -45,6 +50,9 @@ while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
         echo 'enabled=1'
         echo 'gpgcheck=1'
         echo "gpgkey=file://$here/keys/$key"
+        if [ -n "${LAB_EXCLUDE:-}" ]; then
+            echo "excludepkgs=$LAB_EXCLUDE"
+        fi
         if [ -s "$ca" ]; then
             echo "sslcacert=$ca"
         fi
