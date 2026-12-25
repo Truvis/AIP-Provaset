@@ -36,8 +36,10 @@ The harness scans containers it starts itself, on a Docker network with no route
 | `cups-vuln-systemd` | `cups-vuln` with systemd as PID 1 (privileged) | `systemctl is-enabled` and `is-active` give the unit facts |
 | `nginx-vuln-on` | Official nginx 1.20.0 image with a `resolver` directive | CVE-2021-23017 is found through the product version and the parsed configuration, and as `potential` from the banner |
 | `nginx-vuln-off` | The same without the directive, and one that is commented out right after another directive | A comment is not a directive. The banner still gives `potential`, because a remote probe cannot see the configuration |
+| `nginx-vuln-second-conf` | `nginx-vuln-off` plus a second nginx, started with `-g '' -c /etc/nginx/edge.conf`, whose file has a `resolver` directive | Counterexample: the default file is harmless and the machine is not |
+| `nginx-own-unit` | Debian 11, nginx-extras 1.18.0-6, default configuration, and an enabled unit that starts a second nginx with a `resolver` and an `mp4` directive | Counterexample. The fixture where CVE-2022-41741 is `exposed`. Offline the answer is unknown |
 | `nginx-fixed-on` | Official nginx 1.20.1 image with the directive | A fixed version is not reported, live or from the banner. Offline the version is unknown and is not reported as fixed |
-| `nginx-backport` | Debian 11, nginx 1.18.0-6.1 with the directive | The package row decides before the upstream version. The banner says 1.18.0, so the probe reports `potential`: this is the known false positive of banners. It is also the fixture where CVE-2023-4911 is `exposed` and CVE-2022-41741 is affected with the feature unused |
+| `nginx-backport` | Debian 11, nginx 1.18.0-6.1 with the directive | The package row decides before the upstream version. The banner says 1.18.0, so the probe reports `potential`: this is the known false positive of banners. It is also the fixture where CVE-2023-4911 is `exposed` and CVE-2022-41741 is affected with the feature unused. Offline the second answer is unknown |
 | `alpine` | Alpine 3.19.1 with nginx 1.24.0-r16, no service running | The apk database, and a system without glibc |
 | `rpm` | Rocky Linux 9.3 with openssh-server 8.7p1-34.el9_3.3, sshd not running | The sqlite rpm database, and `version_unknown` for a distribution the content has no rows for |
 
@@ -74,7 +76,7 @@ The rows are real ones, picked by hand from the feeds of December 2026. The dete
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker` and `rootfs` cover all 18 fixtures, `ssh` the three that run sshd, `http` the four that run nginx. The second part uses the first three modes.
+`docker` and `rootfs` cover all 20 fixtures, `ssh` the three that run sshd, `http` the four that run nginx. The second part uses the first three modes.
 
 For each scan the harness checks:
 

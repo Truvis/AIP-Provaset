@@ -129,7 +129,7 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 ### 7.3 What the sample detections were not tested on
 
 - CVE-2021-3156 (sudo): no fixture has sudo. It is only checked for not being reported.
-- CVE-2022-41741 (nginx mp4): no fixture where it is exposed.
+- CVE-2022-41741 (nginx mp4): exposed on one Debian 11 fixture, fixed on none.
 - CVE-2023-4911 (glibc): version only, vulnerable on one Debian 11 fixture and fixed on the Debian 12 ones.
 - CVE-2025-26465 (OpenSSH client): no fixture where it is exposed and none with the fixed package. The condition is a per-user setting, so the usual answer is `affected_exposure_unknown`.
 - Red Hat Enterprise Linux and Ubuntu rows: tested with embedded tests only. The one rpm fixture is Rocky Linux, which has no rows and gives `version_unknown`.
@@ -143,7 +143,7 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 - **A fixed package next to one without a row is `version_unknown`.** Rows of another distribution name packages too. A Debian host that has such a package, and no Debian row for it, stays open although every Debian row says fixed.
 - **Offline, a program that no package row covers has no version.** The file of an nginx.org or hand-built nginx is seen, its version command cannot run, and the answer is `version_unknown`. A program outside the places in `docs/SPEC.md` section 4 is not seen at all, live or offline.
 - **A process of an ordinary account can hide an answer, not change it.** Any account can start a process called `apache2` with a configuration of its own. The facts of the real server are then unknown, and a finding says `affected_exposure_unknown` until the process is gone. Before, such a file could take the place of the real one.
-- **A daemon started with another configuration file.** For nginx the scanner looks at the running process and follows `-c` and `-p`. It cannot do that when the account does not see the process (a `/proc` mounted with `hidepid`), when nginx is stopped, or offline: it then reads the default file. For sshd it never does: `sshd -T` and the parser read `/etc/ssh/sshd_config`, also when sshd runs with `-f`.
+- **A daemon started with another configuration file.** The facts `sshd` and `nginx` describe one server. On a live target they are unknown when a running process uses another file or options of its own. A server that is only set up to start, for example from a socket unit, does not change them, and offline they always show the default file. A condition that says "not exposed" from them alone is wrong there. The fact `instances` knows these cases, and the samples for CVE-2024-6387, CVE-2021-23017 and CVE-2022-41741 ask it.
 - **Unset options are unknown.** A detection that looks up a key the configuration file does not set answers `affected_exposure_unknown` unless its author wrote down the default.
 - **An http target is checked by few detections.** Only detections with a probe say anything about it, which is one of the seven samples. The report gives the number of the others and not their names.
 - **A banner cannot show a backport.** A Debian 11 host with the fixed nginx answers `nginx/1.18.0` and is reported as `potential`.
