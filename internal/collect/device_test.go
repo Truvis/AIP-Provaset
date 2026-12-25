@@ -32,6 +32,8 @@ import (
 type device struct {
 	files map[string]string // by absolute path
 	links map[string]string
+	// plain is an account that is not told which program a process runs.
+	plain bool
 
 	// cutAt ends the connection and stallAt the answers after so many bytes of
 	// the device. rate is the speed of its line in bytes a second.
@@ -180,6 +182,11 @@ func (d *device) tool(argv []string) (stdout, stderr string, code int) {
 		}
 		for _, p := range paths(i + 2) {
 			real, ok := d.real(p, follow)
+			if d.plain && follow && strings.HasPrefix(p, "/proc/") && strings.HasSuffix(p, "/exe") {
+				fmt.Fprintf(&errs, "stat: cannot statx '%s': Permission denied\n", p)
+				code = 1
+				continue
+			}
 			if !ok {
 				missing(p)
 				continue
@@ -230,7 +237,12 @@ func (d *device) tool(argv []string) (stdout, stderr string, code int) {
 		format := argv[slices.Index(argv, "-c")+1]
 		if argv[2] == "/proc" && slices.Contains(argv, "exe") {
 			for p := range d.links {
-				if strings.HasPrefix(p, "/proc/") && strings.HasSuffix(p, "/exe") {
+				switch {
+				case !strings.HasPrefix(p, "/proc/") || !strings.HasSuffix(p, "/exe"):
+				case d.plain:
+					out.WriteString(strings.NewReplacer("%n", p, "%N", "'"+p+"'").Replace(format) + "\n")
+					code = 1
+				default:
 					out.WriteString(d.describe(format, p, p) + "\n")
 				}
 			}

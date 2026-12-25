@@ -1338,11 +1338,10 @@ situations:
     does: goes_on
     how: "cgroup and status of 25 processes in one command, mountinfo only for the servers that were found"
     silent: "nothing is lost"
-    today: "no"
-    note: "one command each [M]"
-    stage: "V1"
+    today: "yes"
+    note: "300 processes: 14 commands instead of 300"
     fault: many-processes
-    test: {at: C, how: "1,000 `sleep`", open: "V1"}
+    test: {at: U, name: [internal/collect.TestFilesOfManyProcesses, internal/collect.TestFilesOfThreads]}
     from: "care Z3"
   - id: size-04
     name: "Directory with 100,000 entries"
