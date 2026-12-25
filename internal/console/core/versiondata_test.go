@@ -105,7 +105,7 @@ func TestLifeCycleOfVersionData(t *testing.T) {
 	}
 	step("and exposed", scan(own(exposed), "friday", inventory("1.6"), det), "changed machine", FindingOpen, exposed)
 	step("from the detection to the feed", scan(feed(exposed, "1.6", "1.7", "d3"), "friday", inventory("1.6")), "changed content", FindingOpen, ExposedByVersion)
-	step("the row is gone", scan(DetectionResult{DetectionID: det, Reason: "no longer named", Gone: true}, "saturday", inventory("1.6")), "retired content", FindingRetired, ExposedByVersion)
+	step("the row is gone", scan(DetectionResult{DetectionID: det, Reason: "no longer named", Gone: true}, "saturday", inventory("1.6")), "retired content no longer named", FindingRetired, ExposedByVersion)
 	step("still gone", scan(DetectionResult{DetectionID: det, Reason: "no longer named", Gone: true}, "saturday", inventory("1.6")), "nothing", FindingRetired, ExposedByVersion)
 	step("the package was removed", scan(NewDetectionResult(det, &model.Finding{ID: det, Kind: model.FindingRows, Verdict: model.VerdictNotApplicable, Basis: model.BasisVersion}, "", false), "saturday", &Inventory{}),
 		"resolved machine package_gone", FindingResolved, ExposedByVersion)

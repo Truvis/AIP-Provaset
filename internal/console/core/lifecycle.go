@@ -226,14 +226,14 @@ func ApplyScan(m Machine, current map[string]Finding, res MachineResult, stamp S
 			if _, listed := s.entry(id); listed || stamp.Content == nil || cur.Origin == OriginFeed {
 				r = DetectionResult{DetectionID: id, Reason: "the scan did not evaluate this detection"}
 			} else {
-				if change, changed := s.retire(cur); changed {
+				if change, changed := s.retire(cur, ""); changed {
 					out = append(out, change)
 				}
 				continue
 			}
 		}
 		if r.Finding == nil && r.Gone {
-			if change, changed := s.retire(cur); changed {
+			if change, changed := s.retire(cur, r.Reason); changed {
 				out = append(out, change)
 			}
 			continue
@@ -463,8 +463,9 @@ func (s scanned) resolve(c *FindingChange, r DetectionResult) (changed bool) {
 
 // retire applies the absence of the detection from the content. A finding
 // that was resolved stays resolved: the fix does not become undone because
-// the detection is gone.
-func (s scanned) retire(cur Finding) (FindingChange, bool) {
+// the detection is gone. why is what the scanner says about it, and "" when the
+// detection has just left the content.
+func (s scanned) retire(cur Finding, why string) (FindingChange, bool) {
 	c := FindingChange{Finding: cur}
 	settled := s.settle(&c)
 	if cur.State != FindingOpen {
@@ -474,7 +475,7 @@ func (s scanned) retire(cur Finding) (FindingChange, bool) {
 	n := &c.Finding
 	n.State, n.ClosedAt, n.LastScanID = FindingRetired, s.At, s.ScanID
 	n.NotChecked, n.NotCheckedReason = false, ""
-	c.Events = append(c.Events, s.event(EventRetired, CauseContent, &before, *n, ""))
+	c.Events = append(c.Events, s.event(EventRetired, CauseContent, &before, *n, why))
 	s.close(&c)
 	return c, true
 }

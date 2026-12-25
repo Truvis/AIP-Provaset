@@ -216,6 +216,22 @@ func TestVersionData(t *testing.T) {
 		t.Errorf("and without it: %+v, %q", f, b.history(f))
 	}
 
+	// Another detection answers for the flaw under an alias.
+	alias := feedSet(t, 6, map[string][]string{"debian 12": {openssl, `{"package":"vim","unfixed":["2099-0007"]}`}, "meta": meta})
+	alias.Detections = append(alias.Detections, &model.Detection{ID: "CVE-2099-0008", Title: "Two flaws in Vim", Severity: model.Severity{Label: model.LevelHigh}, Aliases: []string{"CVE-2099-0007"},
+		Applicability: model.ApplicabilityRows{Rows: []model.Row{{ID: "debian-12", Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "vim", PackageKind: model.PackageSource, Status: model.StatusUnfixed}}}})
+	alias.Index.Entries = append(alias.Index.Entries, model.IndexEntry{ID: "CVE-2099-0008", SHA256: strings.Repeat("c", 64)})
+	b.pull(alias)
+	b.scan(m)
+	if f, by := b.findings(m)["CVE-2099-0007"], b.findings(m)["CVE-2099-0008"]; f.Status != core.FindingRetired || by.Status != core.FindingOpen || by.Shown() != model.VerdictExposed || !strings.HasSuffix(b.history(f), "retired by content (the detection CVE-2099-0008 answers for this CVE)") {
+		t.Errorf("with a detection that has it as an alias: %+v, %q, and %+v", f, b.history(f), by)
+	}
+	b.pull(feedSet(t, 7, map[string][]string{"debian 12": {openssl, `{"package":"vim","unfixed":["2099-0007"]}`}, "meta": meta}))
+	b.scan(m)
+	if f := b.findings(m)["CVE-2099-0007"]; f.Status != core.FindingOpen || f.Reopened != 1 {
+		t.Errorf("and without it: %+v", f)
+	}
+
 	// The feed names a flaw for another package only: a row can get lost on the
 	// way, so the finding stays. Then no feed has the flaw any more. And then a
 	// line cannot be read.
@@ -230,7 +246,7 @@ func TestVersionData(t *testing.T) {
 		if i == 1 {
 			zlib = `{"package":"zlib","unfixed":["2099-0004","2099-0006"]}`
 		}
-		b.pull(feedSet(t, int64(6+i), map[string][]string{"debian 12": {less, step.vim, zlib}, "meta": meta}))
+		b.pull(feedSet(t, int64(8+i), map[string][]string{"debian 12": {less, step.vim, zlib}, "meta": meta}))
 		b.scan(m)
 		b.says(m, step.name,
 			"0001 resolved exposed_by_version update fixed_version",
@@ -239,7 +255,8 @@ func TestVersionData(t *testing.T) {
 			"0004 "+step.lost,
 			"0005 open version_unknown unknown",
 			"0006 resolved exposed_by_version no_fix package_gone",
-			"0007 open exposed_by_version no_fix"+step.bad)
+			"0007 open exposed_by_version no_fix"+step.bad,
+			"0008 retired exposed no_fix"+step.bad)
 	}
 	machine = b.read(m)
 	if machine.VersionState != core.VersionPartial || machine.Versions.NotCheckedN != 1 || machine.Versions.NotChecked[0].Package != "vim" {

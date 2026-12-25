@@ -534,6 +534,11 @@ func (s *Server) aside(ctx context.Context, r *Request, page *findingPage) error
 	return nil
 }
 
+// whyRetired is the reason of the scanner as a sentence without its end.
+func whyRetired(reason string) string {
+	return sentence(core.Visible(strings.TrimSuffix(reason, "."), 400))
+}
+
 // closedFinding fills the page of a finding that is resolved or retired: what
 // was read before and after, and what else was closed.
 func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPage, events []core.FindingEvent) error {
@@ -570,6 +575,9 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 		closed, {Name: "Open for", Text: count(open, "day", "days"), Sub: "since " + longDay(f.OpenedAt)}, was, owner, ticketOf(f.Work.TicketURL), again}
 	if f.Status == core.FindingRetired {
 		page.Answer = "The detection is no longer in the content, so nobody checks this any more. This is not a fix: the flaw can still be here."
+		if last != nil && last.Reason != "" {
+			page.Answer = whyRetired(last.Reason) + ". This is not a fix: the flaw can still be here."
+		}
 		return nil
 	}
 	page.Answer = map[bool]string{true: "A scan read the fixed version " + moment(now, f.ClosedAt) + " UTC. Nothing else on this machine keeps the flaw alive.",
@@ -682,7 +690,7 @@ func describe(now time.Time, f core.Finding, e core.FindingEvent) (what, detail 
 			detail = core.Visible(e.Before.InstalledVersion, 120) + " became " + core.Visible(e.After.InstalledVersion, 120)
 		}
 	case core.EventRetired:
-		what, detail = "Retired", "The detection left the content. This is not a fix"
+		what, detail = "Retired", cmp.Or(whyRetired(e.Reason), "The detection left the content")+". This is not a fix"
 	case core.EventChanged:
 		what = "Changed"
 		if b := e.Before; b != nil {
