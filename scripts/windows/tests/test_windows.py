@@ -61,6 +61,43 @@ def test_the_guide_and_the_scripts_agree() -> None:
     assert policies and set(policies) == {"RemoteSigned"}
 
 
+def numbered(text: str) -> list[int]:
+    return [int(n) for n in re.findall(r"^(\d+)\. ", text, re.M)]
+
+
+def test_the_pages_for_a_rented_server_and_for_the_own_pc() -> None:
+    recorder = (HERE.parent / "Record-Provaset.ps1").read_text(encoding="ascii")
+    main, rented, own = (GUIDE.with_name(name).read_text(encoding="ascii") for name in ("WINDOWS_TESTING.md", "WINDOWS_RENTED.md", "WINDOWS_OWN_PC.md"))
+    steps = set(re.findall(r"'([^']+)'", re.search(r"ValidateSet\((.*?)\)\]", recorder).group(1)))
+    assert "(WINDOWS_RENTED.md)" in main and "(WINDOWS_OWN_PC.md)" in main
+    for page in rented, own:
+        assert set(re.findall(r"-Test (W[\w-]+)", page)) <= steps
+        assert set(re.findall(r"-ExecutionPolicy (\w+)", page)) == {"RemoteSigned"}
+        assert "Unblock-File C:\\ProvasetTest\\Record-Provaset.ps1" in page
+        for target, _, part in re.findall(r"\]\((WINDOWS_\w+\.md)(#([^)]*))?\)", page):
+            heads = [re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-") for h in re.findall(r"^#+ (.*)$", GUIDE.with_name(target).read_text(encoding="ascii"), re.M)]
+            assert not part or part in heads, f"{target}#{part}"
+
+    # Rented: the lines of the round in the virtual machine word for word, and the last step deletes.
+    run = rented.split("\n## 1.")[1].split("\n## ")[0]
+    assert numbered(run) == list(range(1, 13))
+    lines = lambda text: [line.strip() for line in text.splitlines() if re.match(r"\s*(powershell\.exe|runas) ", line)]
+    assert lines(run) == lines(main.partition("\n---\n")[0]) and len(lines(run)) == 6
+    last = run[run.index("\n12. ") :]
+    assert all(word in last for word in ("Terminate", "Volumes", "Snapshots", "Elastic IPs", "Billing"))
+    assert '"My IP"' in run and "0.0.0.0/0" in run
+
+    # The own PC: at most eight steps, two runs of the one step made for it, no second user and no other step.
+    run = own.split("\n## 1.")[1].split("\n## ")[0]
+    assert numbered(run) == list(range(1, len(numbered(run)) + 1)) and len(numbered(run)) <= 8
+    assert re.findall(r"-Test (\S+)", own) == ["W1-own-pc", "W1-own-pc"]
+    assert not re.search(r"net user|runas", own)
+    kept = re.search(r"^\$PvsPrivate = (.*)$", recorder, re.M).group(1).count("'") // 2
+    assert f"Read and not kept: {kept}" in own and "NotKept" in own and "Read and not kept:" in recorder
+    commands = re.search(r"^\$reading = (.*)$", (HERE / "run.ps1").read_text(encoding="ascii"), re.M).group(1).count("'") // 2
+    assert f"uses {commands} commands" in own
+
+
 @pytest.mark.skipif(not available(), reason=f"needs Docker and the image {IMAGE}")
 def test_the_scripts_on_invented_machines(tmp_path: Path) -> None:
     name = "provaset-wrc-pwsh-" + uuid.uuid4().hex[:8]

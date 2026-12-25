@@ -549,7 +549,7 @@ Rules of `docs/VM_TESTING.md` section 1 hold: two network adapters (NAT and host
 | 1 | Debian 12.5 and Rocky Linux 9 (targets A and B, you have the guide already) | VM_TESTING 1.2 | no | 1, 6 |
 | 2 | openSUSE Leap 16.0 and AlmaLinux 8 | free download | no | 1 |
 | 3 | Ubuntu 24.04 with a web server and Redis without a password, and one free address | free | no | 3 to 6 |
-| 4 | **Windows Server 2022**, evaluation: 180 days, must reach the internet in the first 10 days [V https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2022]. Then Server 2025 and Windows 11 Enterprise (90 days) | Microsoft Evaluation Center | see page | 8, 9 |
+| 4 | **Your own Windows PC**, then **Windows Server 2022** rented by the hour, then Server 2025 the same way. No evaluation copy, see below | `docs/WINDOWS_OWN_PC.md`, `docs/WINDOWS_RENTED.md` | Amazon, for the rented one | 8, 9 |
 | 5 | Proxmox VE | free ISO | no [A] | 11 |
 | 6 | OPNsense, 2 GB memory [A] | free image | no [A] | 11 |
 | 7 | FortiGate-VM, permanent trial: 1 processor, 2 GB, one per account (N 8) | Fortinet | yes | 12 |
@@ -561,7 +561,7 @@ Rules of `docs/VM_TESTING.md` section 1 hold: two network adapters (NAT and host
 | 13 | One printer, one camera, one switch, one storage box, one server with iDRAC or iLO, for an hour each | lent | | 5, 14, 31 |
 | 14 | Test accounts at AWS, Azure, Google with one small machine each. A Mac or rented Mac time | | yes | 28, 29, 34 |
 
-**May the free and trial images be used to develop a product for sale?** For Windows Server 2022 the published terms tend to say no: versions for a limited use not "for commercial, non-profit, or revenue-generating activities" (section 3.l, source and ways with clearer rights: `docs/WINDOWS_TESTING.md` part 5). It is a reading and no legal advice. The owner decides before the machine is made. Nobody has read the terms of the other makers. The letters of 4.3 ask. Until the answers you can look at these images, and recordings from them stay out of the product.
+**May the free and trial images be used to develop a product for sale?** For Windows Server 2022 the published terms tend to say no: versions for a limited use not "for commercial, non-profit, or revenue-generating activities" (section 3.l, source and ways with clearer rights: `docs/WINDOWS_TESTING.md` part 5). It is a reading and no legal advice. So the Windows round uses a rented server, whose terms do not exclude a business use (`docs/WINDOWS_RENTED.md` part 3), and your own PC. Nobody has read the terms of the other makers. The letters of 4.3 ask. Until the answers you can look at these images, and recordings from them stay out of the product.
 
 **First large test**, results written down before the run: VMs 1 to 3 in one network with one free address. Expected: all machines found with the right kind, nothing on the free address, the exact OpenSSH package of Debian named from outside, the same findings with a login and more, Redis reported as "seen", and no change on any machine.
 
@@ -573,7 +573,7 @@ Rules of `docs/VM_TESTING.md` section 1 hold: two network adapters (NAT and host
 | System | What you run | Exists |
 | --- | --- | --- |
 | Linux | On the scanner machine: `scripts/scan-ssh.sh --facts ADDRESS`, then `scripts/collect-results.sh --note "what you did"`. It packs one file, leaves keys out, searches the rest for secrets and asks before it writes | yes |
-| Windows | On the Windows machine: `scripts/windows/Record-Provaset.ps1`, as `docs/WINDOWS_TESTING.md` says. It writes one readable file, `provaset-facts-<test>-<account>.json` | yes, never run on Windows. The commands below ask the most important things by hand |
+| Windows | On the Windows machine: `scripts/windows/Record-Provaset.ps1`, as `docs/WINDOWS_TESTING.md` says. On a private PC only with `-Test W1-own-pc`, which leaves out what tells about the person (`docs/WINDOWS_OWN_PC.md`). It writes one readable file, `provaset-facts-<test>-<account>.json` | yes, never run on Windows. The commands below ask the most important things by hand |
 | Network system | On the scanner machine: `scripts/record-device.sh PLATFORM ADDRESS`. It uses the same closed table as the scanner | stage 10 |
 
 How the two new recorders work, and what the tests check:

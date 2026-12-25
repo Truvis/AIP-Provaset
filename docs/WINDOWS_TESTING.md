@@ -1,6 +1,13 @@
 # Trying Provaset on a Windows test machine
 
-This page is for the owner of the project. No knowledge of programming is needed. **Do only part 1.** Everything behind it is there to look things up.
+This page is for the owner of the project. No knowledge of programming is needed.
+
+**Do these two, in this order.**
+
+1. [Your own Windows PC](WINDOWS_OWN_PC.md): 20 minutes, free, two files. It answers W1 for Windows 11 or 10 and shows mistakes in the script early.
+2. [A rented Windows server](WINDOWS_RENTED.md): W1 and W5 for Windows Server 2022, about half a day with the waiting, 2 to 3 dollars, six files.
+
+Part 1 below is the same round in a virtual machine on your own computer. **Do it only if you have a licence for Windows Server**, and then you need no rented server. Everything behind part 1 is there to look things up.
 
 Provaset can read a list of facts about a Windows machine and compare it with data about flaws. Nobody has tried that on a real Windows yet. Two questions decide the most: does it read the right answers (test W1), and when does Windows change its build number during an update (test W5)? One round answers both. You get six small text files and send them.
 
@@ -8,19 +15,19 @@ Provaset can read a list of facts about a Windows machine and compare it with da
 
 Your own work is about one hour. With the waiting it takes about half a day (our estimate). After step 5 you send the first two files and wait for our answer, so you can go on another day.
 
-**Decide this first.** Microsoft's published terms for Windows Server 2022 say that an evaluation copy may not be used "for commercial, non-profit, or revenue-generating activities". Testing a product that will be sold is probably one. Part 5 has the source and the ways with clearer rights. It is your decision, and we have no legal advice for it.
+**Not with the free evaluation copy.** Its terms exclude "commercial, non-profit, or revenue-generating activities", and testing a product that will be sold is probably one. Part 5 has the source.
 
 **You need**
 
 - a computer with Windows or Linux, or a Mac with an Intel processor. A Mac with an Apple processor (M1 and later) cannot do it. 8 GB of memory or more, 100 GB of free disk.
 - [VirtualBox](https://www.virtualbox.org/wiki/Downloads), the "platform package" only. Leave the "Extension Pack" out: its free licence is for personal and educational use.
-- [Windows Server 2022, evaluation](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2022): the ISO file, 64-bit, English, 5 GB. Microsoft asks you to register.
+- the ISO file of Windows Server 2022, 64-bit, English, from a place that gives you a licence for tests, for example a Visual Studio subscription. It must be older than the last monthly update.
 - the script `Record-Provaset.ps1`, alone in a new folder with the name `provaset` on your computer.
 
-**Three rules.** Run the script only on the machine that you make here. Never choose the network "bridged". Never sign in with your own accounts on that machine.
+**Three rules.** Run these lines only on the machine that you make here. Your own PC has its own page. Never choose the network "bridged". Never sign in with your own accounts on that machine.
 
 1. **Make the machine** (10 minutes). VirtualBox, "New". Name `provaset-test`, choose the ISO file, and **remove the tick at "Install OS Using Unattended Installation"** (older versions: set the tick at "Skip Unattended Installation"). 4096 MB of memory, 2 processors, 60 GB of disk. Leave all the rest as it is.
-2. **Install Windows** (30 minutes, mostly waiting). Start the machine. Choose "Windows Server 2022 **Standard** Evaluation (**Desktop Experience**)", then "Custom", then the empty disk. Save the licence text or take a picture of it. Invent a password that you use nowhere else. To sign in, use the menu Input, Keyboard, "Insert Ctrl+Alt+Delete".
+2. **Install Windows** (30 minutes, mostly waiting). Start the machine. Choose "Windows Server 2022 **Standard** (**Desktop Experience**)", then "Custom", then the empty disk. Save the licence text or take a picture of it. Invent a password that you use nowhere else. To sign in, use the menu Input, Keyboard, "Insert Ctrl+Alt+Delete".
 3. **Connect the folder** (10 minutes). Menu Devices, "Insert Guest Additions CD Image". In the machine open the CD, start `VBoxWindowsAdditions`, click through it and restart. Then menu Devices, Shared Folders: add your folder `provaset` and tick "Make Machine-permanent". Menu Devices, Shared Clipboard: "Bidirectional". Now you can paste the lines below.
 4. **Bring the script and make a second user** (5 minutes). Right-click Start, "Windows PowerShell (Admin)". Paste these lines **one by one**, the next one when the one before is finished. The last one asks twice for a new password: 8 to 14 characters with a capital letter, a small letter and a digit, and without the word `provaset`. You see nothing while you type.
 
@@ -139,12 +146,13 @@ One clean update is thin proof. People report machines where the number stayed t
 
 | Way | What Microsoft or the seller writes |
 | --- | --- |
-| Evaluation copy | [Terms for Windows Server 2022](https://www.microsoft.com/content/dam/microsoft/usetm/documents/windows-server/2022-datacenter-and-standard/retail-packaged/UseTerms_Retail_WindowsServer2022_DatacenterAndStandard_English.pdf), section 3.l: versions for a limited use not "for commercial, non-profit, or revenue-generating activities", and for evaluation not "in a live operating environment" or after the end. The text that the installer shows is the one that counts, and we have not seen it |
+| Evaluation copy. **We do not use it** | [Terms for Windows Server 2022](https://www.microsoft.com/content/dam/microsoft/usetm/documents/windows-server/2022-datacenter-and-standard/retail-packaged/UseTerms_Retail_WindowsServer2022_DatacenterAndStandard_English.pdf), section 3.l: versions for a limited use not "for commercial, non-profit, or revenue-generating activities", and for evaluation not "in a live operating environment" or after the end. The text that the installer shows is the one that counts, and we have not seen it |
 | Visual Studio subscription | "allow use of Windows for design, development, testing, and demonstration of the user's applications" ([licensing guidance](https://www.microsoft.com/licensing/guidance/Visual-Studio)). It costs money. Part 1 stays the same, with the ISO file from the subscription |
-| Rented Windows server | The price contains the licence, [for example at Amazon](https://aws.amazon.com/windows/faq/). We have not read those terms. Choose an old image, or there is no update to install |
+| Rented Windows server. **Our way** | The price contains the licence, and the terms that you accept do not exclude a business use. The sentences, the prices and the comparison of four sellers are in [WINDOWS_RENTED.md](WINDOWS_RENTED.md#3-why-amazon-ec2) |
+| Your own Windows PC. **Our way for W1** | The terms of a PC that you bought do not exclude it: [WINDOWS_OWN_PC.md](WINDOWS_OWN_PC.md#2-what-we-looked-at-before-we-allowed-this) |
 | Ask first | The letter to Microsoft in `docs/PLATFORMS.md` section 4.3 has the question as number 5 |
 
-This is what we read, and no legal advice. Until Microsoft answers, recordings from an evaluation copy are used to answer W1 and W5, and stay out of the product and its test data.
+This is what we read, and no legal advice. Recordings from a private PC answer W1 and stay out of the product and its test data.
 
 ## 6. The second round: W2, W3, W4
 
@@ -213,8 +221,7 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 
 ## 7. Other systems, clean up, and for developers
 
-- **Windows Server 2025**: the same round with [its ISO file](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2025). **Windows 11**: later. Its [evaluation copy](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-11-enterprise) runs for 90 days and demands a Microsoft account. Never use your own for it.
-- An evaluation copy of Windows Server runs for 180 days and must reach the internet once in the first 10 days.
+- **Windows Server 2025**: the same round on a [rented server](WINDOWS_RENTED.md), with an image whose name begins with `Windows_Server-2025-English-Full-Base`. **Windows 11**: W1 on [your own PC](WINDOWS_OWN_PC.md). W5 for it has no way yet.
 - **Clean up** when we have said that the files are good: delete the machine with all its files, and the folder `provaset`.
 - **For developers.** Nothing contacts the machine:
 

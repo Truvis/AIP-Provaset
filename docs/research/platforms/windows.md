@@ -375,5 +375,5 @@ Agent days, rough estimates without a measured basis.
 | Does the CVE list route lift the ban on Windows content in `docs/LIMITS.md` section 3? | Owner, best with counsel |
 | Written question to Microsoft: may a commercial product use KB, hotpatch build and update type from CVRF or CSAF? | Owner. The contact in the CSAF metadata is the Microsoft Security Response Center |
 | Certificate to sign scripts and agent | Owner. Without it the script runs only where the policy allows it |
-| Do the evaluation licences cover testing a product for sale? The published terms tend to say no (section 9) | Owner decides before the first round. Ways with clearer rights: `docs/WINDOWS_TESTING.md` part 5 |
+| Do the evaluation licences cover testing a product for sale? The published terms tend to say no (section 9) | Not used. The round runs on a rented server (`docs/WINDOWS_RENTED.md`), and W1 for a client on a private PC (`docs/WINDOWS_OWN_PC.md`) |
 | May the setup create a task that runs as SYSTEM, or is a standard account with fewer facts preferred? | Owner |
