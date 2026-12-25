@@ -100,6 +100,18 @@ func TestCommandsShowEverything(t *testing.T) {
 	}
 }
 
+func TestAChainIsShort(t *testing.T) {
+	for text, want := range map[string]string{
+		"An sshd server is set to start (ssh.service, sshd.service, ssh.socket or sshd.socket is enabled) or an sshd process is running. False when it is not.": "An sshd server is set to start or an sshd process is running.",
+		"LoginGraceTime is 0 in the effective sshd configuration, so sshd never drops a connection for not authenticating in time. The vendors say more.":       "LoginGraceTime is 0 in the effective sshd configuration.",
+		"The parsed nginx configuration (includes followed) contains a resolver directive.":                                                                     "The parsed nginx configuration (includes followed) contains a resolver directive.",
+	} {
+		if got := shortly(text); got != want {
+			t.Errorf("%q", got)
+		}
+	}
+}
+
 func TestTitlesKeepTheDotsOfACut(t *testing.T) {
 	for text, want := range map[string]string{"A flaw.": "A flaw", "the old ones and any...": "the old ones and any...", "No stop": "No stop"} {
 		if got := title(text, 0); got != want {

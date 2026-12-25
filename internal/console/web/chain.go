@@ -230,6 +230,24 @@ func firstSentence(s string) string {
 	return core.Visible(s, 240)
 }
 
+// shortly is the first sentence for the narrow column of a chain. The verdict
+// at its end has to be in view on a screen of 1440 by 900, so a long sentence
+// goes without what it says in brackets and without a clause that explains it.
+// The page of the detection has all of it.
+func shortly(s string) string {
+	const enough = 100
+	s = firstSentence(s)
+	if len(s) > enough {
+		s = inBrackets.ReplaceAllString(s, "")
+	}
+	if i := strings.Index(s, ", so "); len(s) > enough && i > 20 {
+		s = s[:i] + "."
+	}
+	return s
+}
+
+var inBrackets = regexp.MustCompile(` \([^()]*\)`)
+
 func said(c *model.Condition) *Said {
 	if len(c.Evidence) == 0 {
 		return nil
@@ -405,7 +423,7 @@ func newChain(in chainInput) []ChainLink {
 		c.State, c.Text, c.Unread, c.Says = "None needed.", "The version decides alone.", "Nothing else had to be read.", "The vendor names no setting that would prevent it."
 	case f.Verdict == model.VerdictAffectedExposureUnknown:
 		gap = true
-		c.State, c.Text, c.Class, c.Node, c.Remedy, c.Quote = "Not known.", "It asks: "+firstSentence(exposure.Description), "gap-here", "gap", remedy, said(exposure)
+		c.State, c.Text, c.Class, c.Node, c.Remedy, c.Quote = "Not known.", "It asks: "+shortly(exposure.Description), "gap-here", "gap", remedy, said(exposure)
 		// The value that is missing has a row of its own.
 		condition = slices.DeleteFunc(condition, func(e model.FactValue) bool {
 			return slices.ContainsFunc(r.MissingFacts, func(m string) bool { return e.Path == m || strings.HasPrefix(e.Path, m+".") })
@@ -413,10 +431,10 @@ func newChain(in chainInput) []ChainLink {
 		c.Reads, c.Also = readings(condition, missing, eco)
 	case f.Verdict == model.VerdictAffectedNotExposed && f.Basis != model.BasisMitigationApplied:
 		stop = true
-		c.State, c.Text, c.Class, c.Node, c.Quote = "Not met.", "It asks: "+firstSentence(exposure.Description), "stop-here", "stop", said(exposure)
+		c.State, c.Text, c.Class, c.Node, c.Quote = "Not met.", "It asks: "+shortly(exposure.Description), "stop-here", "stop", said(exposure)
 		c.Reads, c.Also = readings(condition, nil, eco)
 	default:
-		c.State, c.Text, c.Quote = "Met.", firstSentence(exposure.Description), said(exposure)
+		c.State, c.Text, c.Quote = "Met.", shortly(exposure.Description), said(exposure)
 		c.Reads, c.Also = readings(condition, nil, eco)
 	}
 	links = append(links, c)
@@ -443,7 +461,7 @@ func newChain(in chainInput) []ChainLink {
 		m.Reads, m.Also = readings(prevents, nil, eco)
 		switch {
 		case f.Basis == model.BasisMitigationApplied:
-			m.State, m.Text, m.Class, m.Node = "In place.", firstSentence(x.Description), "stop-here", "stop"
+			m.State, m.Text, m.Class, m.Node = "In place.", shortly(x.Description), "stop-here", "stop"
 			after = "after-stop"
 		case len(r.MitigationsApplied) > 0:
 			m.State, m.Text = "In place.", "The documented setting of the vendor is there."
@@ -457,7 +475,7 @@ func newChain(in chainInput) []ChainLink {
 				}
 			}
 		default:
-			m.State, m.Text = "Not in place.", "This would prevent it: "+firstSentence(x.Description)
+			m.State, m.Text = "Not in place.", "This would prevent it: "+shortly(x.Description)
 		}
 		if len(m.Reads) == 0 {
 			m.Unread = "Not read, see above."

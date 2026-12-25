@@ -568,7 +568,8 @@ func (s *Server) trend(ctx context.Context, r *Request, page *overviewPage) erro
 	for _, p := range points {
 		highest, missed = max(highest, p.Total()), max(missed, p.Machines-p.Checked)
 	}
-	top, low := scaleFor(highest), scaleFor(missed)
+	// The words of an event stand above the line, so it does not go to the top.
+	top, low := scaleFor(highest+highest*3/20), scaleFor(missed)
 	n := len(points)
 	x := func(i int) float64 { return float64(i) / float64(n-1) * 100 }
 	y := func(v, scale int) float64 { return 100 - float64(v)/float64(scale)*100 }
