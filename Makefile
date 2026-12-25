@@ -207,8 +207,10 @@ content-release-dev: build dev-keys
 	done; \
 	cp content/detections/*.json $(DEV_CONTENT)/detections/; \
 	cp content/platforms.json $(DEV_CONTENT)/platforms.json; \
-	mkdir -p $(DEV_CONTENT)/intel; cp content/intel/tti-review.yaml $(DEV_CONTENT)/intel/; \
-	if [ -f content/intel/tti.json ]; then cp content/intel/tti.json $(DEV_CONTENT)/intel/; else rm -f $(DEV_CONTENT)/intel/tti.json; fi; \
+	if [ -f $(DEV_CONTENT)/intel/tti.json ] && [ ! -f content/intel/tti.json ]; then \
+		echo "content-release-dev: $(DEV_CONTENT)/intel/tti.json is no longer in content/intel. Run 'make clean' first."; exit 2; \
+	fi; \
+	mkdir -p $(DEV_CONTENT)/intel; cp content/intel/* $(DEV_CONTENT)/intel/; \
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
 		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)" --batch-approved-by "$(APPROVED_BY)" --batch-report "$(BATCH_REPORT)",) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \

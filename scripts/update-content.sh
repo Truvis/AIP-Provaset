@@ -103,6 +103,11 @@ done
 mkdir -p "$TEMP_DIR/content/keys"
 cp -- "$DATA_DIR/signing/$key_name.public.json" "$TEMP_DIR/content/keys/$key_name.json"
 cp -- "$PROJECT_DIR"/content/detections/*.json "$TEMP_DIR/content/detections/"
+# Links to published threat reports that prove the exploitation of a CVE.
+if [ -d "$PROJECT_DIR/content/intel" ]; then
+    mkdir -p "$TEMP_DIR/content/intel"
+    cp -- "$PROJECT_DIR"/content/intel/* "$TEMP_DIR/content/intel/"
+fi
 give_to_scanner "$TEMP_DIR"
 if ! contained --network none --user "$user" \
     --mount "type=bind,source=$TEMP_DIR/content,target=/content" \
@@ -127,6 +132,12 @@ cp -- "$TEMP_DIR"/content/detections/*.json "$DATA_DIR/content/detections/"
 for file in "$DATA_DIR"/content/detections/*.json; do
     [ -e "$TEMP_DIR/content/detections/${file##*/}" ] || rm -f -- "$file"
 done
+if [ -f "$TEMP_DIR/content/intel/tti.json" ]; then
+    mkdir -p "$DATA_DIR/content/intel"
+    cp -- "$TEMP_DIR/content/intel/tti.json" "$DATA_DIR/content/intel/"
+else
+    rm -f -- "$DATA_DIR/content/intel/tti.json"
+fi
 cp -- "$TEMP_DIR/content/keys/$key_name.json" "$DATA_DIR/content/keys/"
 cp -- "$TEMP_DIR/content/index.json" "$DATA_DIR/content/"
 cp -- "$TEMP_DIR/content/index.json.sig" "$DATA_DIR/content/"

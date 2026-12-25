@@ -1,0 +1,203 @@
+# Read the threat reports of tti.truv.is and propose the links that changed as a
+# pull request (docs/INTEL.md).
+#
+# It is off by default: it does nothing unless the repository variable
+# PROVAFORGE_INTEL_ENABLED is "true". Then it runs once a day, and by hand.
+# It calls no model, needs no secret and never signs. A person reviews and
+# merges the pull request, and content-release signs the result.
+#
+# The work is split so that no job holds more than it needs:
+#   read     reads one site with a read-only repository token.
+#   propose  pushes the branch content-intel/next and opens a pull request. It
+#            opens no connection to the site. It takes over one file and checks
+#            it again before anything is pushed.
+#
+# Text of the reports crosses no job boundary but in the change report, which is
+# an artifact for the reviewer. The pull request holds ids, dates and addresses
+# in a fixed form only.
+#
+# A pull request is opened when a link came, went or changed, and when the file
+# in use is older than a week, so that somebody sees what waits for a decision.
+#
+# Pull requests opened with the workflow token do not start other workflows.
+# Run "ci" by hand on the branch, or close and reopen the pull request.
+name: content-intel
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: content-intel
+  cancel-in-progress: false
+
+env:
+  INTEL_BRANCH: content-intel/next
+
+jobs:
+  read:
+    name: Read the reports
+    if: >-
+      vars.PROVAFORGE_INTEL_ENABLED == 'true'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      propose: ${{ steps.decide.outputs.propose }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: "3.12"
+      # The pipeline runs from the checkout. Only its packages are installed.
+      - name: Install the pinned packages
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
+      # The head lines of the reports read so far, so that only what changed is
+      # asked for. Without it every report is read, one a second.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: work/intel/cache.json
+          key: intel-${{ github.run_id }}
+          restore-keys: intel-
+
+      # Exit status 1 means: the links are written, and the change report has
+      # something to look at first. 2 means that nothing was written.
+      - name: Read the reports and write the links
+        env:
+          PYTHONPATH: pipeline
+        run: |
+          mkdir -p work/intel
+          status=0
+          python -m provaforge.cli intel --content content --work work/intel > work/intel/summary.json || status=$?
+          case "$status" in
+            0) ;;
+            1) echo "::warning::the change report has something to look at first" ;;
+            *) echo "::error::the reports could not be read, and nothing was changed"; exit 1 ;;
+          esac
+
+      # Numbers and ids only. The lines of the reports are in the change report.
+      - name: Decide whether to propose
+        id: decide
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re, subprocess
+          from datetime import datetime, timedelta, timezone
+
+          summary = json.loads(pathlib.Path("work/intel/summary.json").read_text())
+          changes = {key: int(summary["changes"][key]) for key in ("new", "changed", "taken_out")}
+          before = subprocess.run(["git", "show", "HEAD:content/intel/tti.json"], capture_output=True)
+          old = True
+          if before.returncode == 0:
+              made = datetime.fromisoformat(json.loads(before.stdout)["feed_time"].replace("Z", "+00:00"))
+              old = datetime.now(timezone.utc) - made > timedelta(days=7)
+          waiting = [w for w in summary["waiting"] if re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,12} TT-[0-9]{8}-[0-9]{1,6}", w)]
+          propose = old or any(changes.values())
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"propose={'true' if propose else 'false'}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(f"{len(summary['linked'])} CVEs linked. New {changes['new']}, changed {changes['changed']}, taken out {changes['taken_out']}.\n\n")
+              out.write(f"{len(waiting)} mentions wait for a person:\n\n" + "".join(f"- {w}\n" for w in waiting))
+              out.write("\nThe change report in the artifact has the line to judge for each.\n")
+          PY
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: intel
+          path: |
+            content/intel/tti.json
+            work/intel/report.md
+            work/intel/summary.json
+          if-no-files-found: error
+          retention-days: 30
+
+  propose:
+    name: Open a pull request
+    needs: read
+    if: needs.read.outputs.propose == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write        # push the branch
+      pull-requests: write   # open the pull request
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          # The token stays in the checkout because the last step pushes.
+          persist-credentials: true
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned packages
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: intel
+          path: ${{ runner.temp }}/intel
+
+      # The file crossed a job boundary. It is compared with the decisions of
+      # people in this checkout and checked like in a release: form, order,
+      # addresses on the one site, https.
+      - name: Take the file over and check it
+        run: |
+          cp "$RUNNER_TEMP/intel/content/intel/tti.json" content/intel/tti.json
+          make lint-intel
+          changed="$(git status --porcelain | grep -v -E '^.. content/intel/tti\.json$' || true)"
+          if [ -n "$changed" ]; then
+            echo "::error::something else than content/intel/tti.json changed"
+            printf '%s\n' "$changed"
+            exit 1
+          fi
+
+      # Every value that is written has passed the check above or a pattern here.
+      - name: Write the text of the pull request
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re
+
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          links = json.loads(pathlib.Path("content/intel/tti.json").read_text())["links"]
+          summary = json.loads((temp / "intel/work/intel/summary.json").read_text())
+          waiting = [w for w in summary["waiting"] if re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,12} TT-[0-9]{8}-[0-9]{1,6}", w)]
+          run = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          out = ["Links from CVEs to the threat reports of TRUV.IS that prove their exploitation. This changes content/intel/tti.json only.", ""]
+          out += [f"The change report with what is new, what went and why is an artifact of [this run]({run}). Read it first.", ""]
+          out += ["| CVE | Report | Activity | Last reported | As of | Made by |", "| --- | --- | --- | --- | --- | --- |"]
+          out += [f"| {l['id']} | [{l['report']}]({l['url']}) | {l['activity']} | {l.get('last_reported', 'not dated')} | {l['as_of']} | {l['made_by']} |" for l in links]
+          out += ["", f"{len(waiting)} mentions wait for a person. They are not linked. To decide, edit content/intel/tti-review.yaml in a pull request of your own:", ""]
+          out += [f"- {w}" for w in waiting]
+          (temp / "pr-body.md").write_text("\n".join(out)[:60000] + "\n")
+          PY
+
+      - name: Push the branch and open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain -- content/intel/tti.json)" ]; then
+            echo "The links are unchanged. Nothing to propose."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$INTEL_BRANCH"
+          git add content/intel/tti.json
+          git commit -m "content: refresh the links to threat reports"
+          git push --force origin "$INTEL_BRANCH"
+          open="$(gh pr list --head "$INTEL_BRANCH" --base "$DEFAULT_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$open" ]; then
+            gh pr create --base "$DEFAULT_BRANCH" --head "$INTEL_BRANCH" \
+              --title "content: refresh the links to threat reports" \
+              --body-file "$RUNNER_TEMP/pr-body.md"
+          else
+            gh pr edit "$open" --body-file "$RUNNER_TEMP/pr-body.md"
+          fi
