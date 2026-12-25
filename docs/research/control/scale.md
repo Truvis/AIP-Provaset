@@ -6,7 +6,7 @@ Marks: **[M]** measured for this file, **[R]** read in the code of this branch, 
 
 ## 0. The answer
 
-1. **We have 100,000s in sight already, as version checks.** 74,342 flaws are checked today by comparing versions, with 2.6 million rows, and one device costs 2 to 540 ms [M, E]. Four times as many rows is no problem.
+1. **We have 100,000s in sight already, as version checks.** 74,342 flaws are checked today by comparing versions, with 2.6 million rows, and one device costs 2 to 540 ms [M, E]. Four times as many rows would need 4.6 s and 460 MB at each start [X], and can be split in the same way as the checks.
 2. **What does not scale is the other kind, a check with a condition**, because each is a file of its own that is loaded, kept, compiled and asked for every device. At 100,000 it would need 9 to 15 GB of memory and 53 s of processor time **for each device**, nearly all of it to find out that the software is not there [M, X].
 3. **The remedy is known and was tried.** A check becomes a row with parameters, and an index by software name decides first. In a sketch 500,000 such rows take 20 MB on disk, open in 0.3 ms, and a server with 512 packages needs 0.2 s and 56 MB of memory [M].
 4. **The database of the console is the second wall**, and it stands closer: about 23 GB for 5,000 devices [X]. The reason is that every flaw is stored for every device. 25,060 flaws of one server come from only 118 installed builds [M]. Stored by build, the same 27.4 million findings took 47 MB in a sketch [M]. SQLite is then enough for 5,000 devices.
@@ -23,12 +23,12 @@ Sample unless another one is named: `CVE-2024-6387`, 37 KB, 15 rows, 14 tests, o
 | --- | --- | --- |
 | Digest, schema, decoding | 0.03, 4.0, 0.9 ms | mean of 14 real checks of 50 KB [M] |
 | All checks of the loader (`eval.Lint`), tests included | 9.1 ms, of that 3.3 ms for the tests | the same 14, 7 to 64 tests each [M] |
-| Compile its expressions | 0.12 ms, up to 0.8 ms | [M] |
+| Compile its expressions | up to 0.8 ms. The sample with its program 0.24 ms | 5 of the 14 have one [M] |
 | First pull | 16 to 17 ms | the console runs the tests **twice**: `Validate` has them, and `SelfTest` is set as well [R `engine/content.go`, `cmd/provaset/content.go`] |
 | Start with `--content` | 10.5 ms, 0.31 MB at the peak | [M], fits SCAN_CONTROL |
 | **Start with `--state`** | **0.6 ms**, 0.13 MB at the peak | the open question of SCAN_CONTROL: 17 times faster [M] |
 | Memory while it is loaded | 80 KB, plus 10 KB for the compiled expression | the 14 real ones: 98 KB decoded and 50 KB raw. **Without tests and origin 13 KB** [M] |
-| Each device, software **not** there, 512 packages | 0.37 ms, in the console 0.53 ms | four to eight times "does it apply", each time through all packages for each row [R `installedFor`, `eval.Need`, `Decides`, `scan.Unread`, `scan.AskedOf`] |
+| Each device, software **not** there, 512 packages | 0.37 ms, in the console 0.53 ms | the question "does it apply" is asked four times in a scan and two to five times more in the console, and each time every row walks through all packages [R `installedFor`, `eval.Need`, `Decides`, `scan.Unread`, `scan.AskedOf`] |
 | The same, 88 packages | 0.09 and 0.12 ms | [M] |
 | Each device, software there and fixed | 1.1 ms | [M] |
 
@@ -44,7 +44,7 @@ Sample unless another one is named: `CVE-2024-6387`, 37 KB, 15 rows, 14 tests, o
 | Memory while loaded | 118 MB. Ubuntu has 2.0 of the 2.6 million rows and 26 MB of it |
 | One device | 88 packages 2 ms, 289 packages 10 ms, 543 packages (Ubuntu 22.04, never updated) 65 ms, 512 packages (old Debian 12) **380 and 540 ms** in two runs |
 
-The last number is new. `docs/LIMITS.md` 7.5 says 60 ms at most. 77% of it goes into the question which release a build comes from, asked again for each group of flaws, with patterns [M, profile of `rows.host.decidePart`]. The answer is the same for every device with that build.
+The last number is new. `docs/LIMITS.md` 7.5 says 60 ms at most. 59% of it goes into the question which release a build comes from, asked again for each flaw, with regular expressions [M, profile: `origin.World.Judge` below `rows.host.decidePart`]. The answer is the same for every device with that build.
 
 | Device | Findings by version | Installed builds behind them | Report | Stored report |
 | --- | --- | --- | --- | --- |
@@ -97,7 +97,7 @@ Projection of the code of today [X from section 1]. Memory: sample file, and mea
 | --- | --- | --- | --- | --- |
 | Signed index | 0.17 MB | 1.7 MB | **refused**: cap 5 MB = 26,000 to 31,700 entries | refused |
 | First pull, and again after each update of the program | 17 s | 3 min | 28 min | 2.4 h |
-| Requests at the first pull | 1,000 | 10,000 | 100,000 | 500,000 |
+| Requests at the first pull, one for each file | 1,000 | 10,000 | 100,000 | 500,000 |
 | Pull with one change | 5 s | 50 s | 8 min, 100,000 forced writes | 42 min |
 | Disk, two sets | 0.1 GB | 1 GB | 10 GB | 50 GB |
 | Start | 0.6 s | 6 s | 60 s | 5 min |
@@ -116,13 +116,13 @@ Projection of the code of today [X from section 1]. Memory: sample file, and mea
 | Database | 2.2 GB [E] | **23 GB** |
 | Writer, one scan a day | 3 to 9 min | 0.4 to 1.5 h, first scan 2 h |
 | Updates of one tag | 0.15 s alone, 0.6 s in company [E] | 1.5 s alone |
-| Stored scan reports, 400 days | about 7 GB | **about 60 GB**. Each one is a single value in SQLite, whose limit is "1 billion" bytes [C https://sqlite.org/limits.html] |
+| Stored scan reports, 400 days, 4 to 7 bytes for each finding | 5 to 8 GB | **45 to 75 GB**. Each scan is one value of 0.1 to 0.2 GB, and SQLite takes "1 billion" bytes at most [C https://sqlite.org/limits.html] |
 
 **Why, in the code, and what it depends on after the change**
 
 | # | Grows with | Place [R] | Grows with, after section 3 |
 | --- | --- | --- | --- |
-| 1 | Entries in the signed index | `model.MaxIndexBytes`, `parseIndex` | Number of files, at most 2,048 |
+| 1 | Entries in the signed index | `model.MaxIndexBytes`, `parseIndex` | Number of files, about 1,500 |
 | 2 | Files of a set, whatever changed | `stateDir.activate`, `prune` | What changed |
 | 3 | All checks in memory, with tests and raw bytes | `content.Set.Detections`, `Raw` | Index of blocks |
 | 4 | Checks times devices times packages | `scan.collect`, `host`, `eval.Need` | Checks for software that is there |
@@ -135,14 +135,14 @@ Projection of the code of today [X from section 1]. Memory: sample file, and mea
 | 11 | Search list, walked from front to end: 74,394 entries 72 ms [E] | `Content.matches` | An index file |
 | 12 | Access check asks for every fact of every check | `scan.Facts`, `Content.Asking` (found by `control.md` 0.2 as well) | What this device needs |
 
-**Silent limits.** Nobody is told when they are reached:
+**Limits in the code.** The first two are reached in silence:
 
 | Limit | Where | What happens |
 | --- | --- | --- |
 | 250,400 digests in `checks.json` (16 MB) | `openChecks` against `save` | The file is written larger than it may be read. From then on **every start checks everything again** |
 | 65,535 different products, tags or groups | `places[uint16]` in `engine/detections.go` | The number wraps, and an entry shows the label of another one |
-| 512 MB unpacked rows | `MaxBundlesRawBytes` | Reached at about 25 million rows |
-| 64 MB catalogue | `MaxCatalogueBytes` | Reached at 38,000 checks [E] |
+| 512 MB unpacked rows | `MaxBundlesRawBytes` | The whole index is refused, at about 25 million rows |
+| 64 MB catalogue | `MaxCatalogueBytes` | The catalogue is refused, at about 38,000 checks [E] |
 
 ## 3. Decisions
 
@@ -152,12 +152,12 @@ Projection of the code of today [X from section 1]. Memory: sample file, and mea
 | G2 | A check is a row | `id`, keys, shape, parameters, tier, lot, digest of its proof. No text, no test, no version that a feed has (3.1) |
 | G3 | A shape is code | A few dozen to 200 shapes, each one expression, compiled once. **Parameters are typed values and never a part of an expression** |
 | G4 | Four kinds of files | Logic, texts, proof, version rows. A scanner takes logic and rows. The console takes texts too. Proof is fetched for one check when somebody looks at it |
-| G5 | Small signed root | The root names at most 2,048 files by digest and stays under 1 MB. Checks are spread over 1,024 files by the hash of their key, so no product can make one file large |
-| G6 | Changes only | Each file may have patches from the last 14 versions. The result must have the digest that the root names. If not, or without the old file: the whole file (3.3) |
+| G5 | Small signed root | The root names about 1,500 files by digest and stays under 1 MB: 1,024 with logic, 256 with texts, the rest rows and titles. A check goes into the file that the hash of its id names, so no product can make one file large. Proof is not in the root: the row of the check has its digest |
+| G6 | Changes only | A patch has the name `<digest of the old file>.<digest of the new one>`, so the root needs no list of them. The result must have the digest that the root names. No patch, no old file or another result: the whole file (3.3) |
 | G7 | Files under their digest | The state directory keeps each file once, under its SHA-256. A set is a list of names. The last good set costs only what differs, and activation writes only what is new |
-| G8 | Blocks on disk, no memory map | The scanner writes a local pack once and reads blocks of 64 KB with ordinary reads, each with its digest. An error in mapped memory is a signal that "results in a program crash" [C https://sqlite.org/mmap.html], and Go's "default response is to crash the program" [C https://pkg.go.dev/runtime/debug#SetPanicOnFault]. Ordinary reads were fast enough (1.4) |
+| G8 | Blocks on disk, no memory map | The scanner writes a local pack once, sorted by software name, and reads blocks of 64 KB with ordinary reads, each with its digest. **Version rows go the same way** at stage 2. An error in mapped memory is a signal that "results in a program crash" [C https://sqlite.org/mmap.html], and Go's "default response is to crash the program" [C https://pkg.go.dev/runtime/debug#SetPanicOnFault]. Ordinary reads were fast enough (1.4) |
 | G9 | Index first | Names on the device, programs found on it, the kernel, **and all earlier findings** choose the candidates. Nothing else is opened (3.2) |
-| G10 | Judge a build once | The answer of the rows for (release, package, module, version) is kept for the content version and used for every device |
+| G10 | Judge a build once | The answer of the rows for a build is kept for the content version and used for every device. The key holds **all** that the comparison reads: release, source package, module, version, vendor, and the binary packages with theirs. A kernel is not shared, because which one runs belongs to the device |
 | G11 | Prove where it is made | All tests run at the release, for each program version, and the result is signed. A scanner does not repeat them (3.4) |
 | G12 | Compute again | Facts are kept. A new content version is answered from them, without a connection (3.5) |
 | G13 | Store changes | Version findings by build with "since" and "until". Rows of their own only for checks with a condition, and for findings that a person has touched (3.6) |
@@ -193,7 +193,7 @@ for each candidate   : version (build cache) -> not affected: done
 
 | Danger | Rule | Guard |
 | --- | --- | --- |
-| A wrong key hides a check, and nobody sees it | Keys are derived. 50 checks that were **not** chosen are evaluated in full at each scan, taken at random. One that applies is a fault of the product and is shown as such | L1, L2 |
+| A wrong key hides a check, and nobody sees it | Keys are derived. 50 checks that were **not** chosen are evaluated in full at each scan, taken at random. One that applies is a fault of the product and is shown as such. With 100,000 checks and 5,000 scans a day each check is drawn 2.5 times a day | L1, L2 |
 | The package was removed, so its old finding is not asked | Earlier findings are candidates | L3 |
 | The package list could not be read | No candidates is never "nothing found". The device is "not checked" | L4 |
 | A program that no package manager knows | The scanner looks for **all** programs of its closed list, whether a check asks or not. The number of commands follows the list and not the checks | L5 |
@@ -205,7 +205,7 @@ for each candidate   : version (build cache) -> not affected: done
 | --- | --- | --- |
 | Whole files, as today | 8.8 MB a day | [E `content-layout-own.md` 4.5] |
 | Feed time in the root and not in the file, so that equal data is an equal file | 7.1 MB, Debian alone 1.2 MB | [E] |
-| Patch for each file | **54 KB, largest day 437 KB** | [E] |
+| A binary patch for each file | **54 KB, largest day 437 KB** | [E] |
 | 1,000 changed checks as changed rows | about 0.1 MB | [X] |
 | First start at 100,000 checks and 10 million rows, without texts | about 42 MB | [X] |
 
@@ -246,7 +246,7 @@ This gives up one thing: a scanner no longer notices by itself that a signed che
 
 | Table | Content | Rows at 5,000 devices |
 | --- | --- | --- |
-| `builds` | release, package, module, version | 30,000 to 300,000 |
+| `builds` | the key of G10 | 30,000 to 300,000 |
 | `machine_builds` | device, build, since scan, until scan | 1 million, plus a line for each update |
 | `build_flaws` | build, flaw, fixed version, since content, until content | 0.8 to 8 million |
 | `findings` as today | Checks with a condition, probes, policies. And each version finding with an owner, note, date, exception or work state of its own | some 100,000 |
@@ -272,48 +272,48 @@ Now: SQL stays in `internal/console/store`, and the tests of `core.Store` are wr
 
 ## 4. Stages, targets, guards
 
-Only the first stage exists. Each later one starts when its first column is half full.
+Only stage 0 exists. The work for a stage starts when the one before is half full.
 
 | | **0: now** | **1** | **2** | **3** |
 | --- | --- | --- | --- | --- |
 | Checks with a condition | 1,000 | 10,000 | 100,000 | 500,000 |
 | Rows | 2.6 million | 5 million | 10 million | 10 million |
 | Devices, one scan a day | 500 | 1,000 | 5,000 | 5,000 |
-| Needs | nothing new | G5, G7, G9, G10, G15 | G2, G3, G4, G6, G8, G11, G12, G13 | the same |
-| Signed root | 5 MB cap | 1 MB | 1 MB | 1 MB |
-| First pull | 30 s | 1 min | 2 min | 5 min |
+| Needs | nothing new | G7, G9, G10, G12 (steps 1 to 5 of section 8) | G2 to G6, G8, G11, G13, G15 | the same |
+| Signed root | 0.2 MB | 2 MB, as today | 1 MB | 1 MB |
+| First pull | 30 s | 3 min | 2 min | 5 min |
 | Daily pull, 1,000 changed checks | 10 s | 10 s | 10 s | 20 s |
 | Daily transfer | 10 MB | 8 MB | 1 MB | 1 MB |
 | Until the first device is asked | 3 s | 2 s | 1 s | 1 s |
-| Memory of the scanner, one device at a time | 300 MB | 300 MB | 300 MB | 400 MB |
+| Memory of the scanner, one device at a time | 400 MB | 400 MB | 300 MB | 400 MB |
 | Device, none of the software there | 0.5 s | 50 ms | 50 ms | 50 ms |
 | Server with 512 packages, checks | 0.6 s | 0.1 s | 0.3 s | 0.8 s |
-| the same, version rows, build known / new | none / 0.55 s | 20 ms / 0.3 s | 20 ms / 0.3 s | 20 ms / 0.3 s |
+| the same, version rows: builds seen before / new | 0.55 s / 0.55 s | 0.1 s / 0.4 s | 20 ms / 0.4 s | 20 ms / 0.4 s |
 | New content answered for all devices | next scan | 5 min | 10 min | 10 min |
-| Write of a device without a change | 0.3 s | 20 ms | 20 ms | 20 ms |
-| Database, without history | 2.5 GB | 1 GB | 1 GB | 1 GB |
-| Pages, 95th percentile | 300 ms | 300 ms | 300 ms | 300 ms |
+| Write of a device without a change | 0.3 s | 0.3 s | 20 ms | 20 ms |
+| Database, without history | 2.5 GB | 5 GB | 1 GB | 1 GB |
+| Pages, 95th percentile | 300 ms, but for those that `CONSOLE_API.md` 7.2 names | the same | 300 ms | 300 ms |
 
 **Guards.** Time differs from machine to machine, so most tests count work: blocks opened, rows decoded, statements, files written, commands. Counting gives the same number on a busy machine.
 
 | # | Test | Red when |
 | --- | --- | --- |
-| T1 | A device is scanned with 1,000 and with 100,000 made checks that do not fit | More blocks or evaluations with more checks, or 5% more memory allocated |
+| T1 | A device is scanned with 1,000 and with 100,000 invented checks that do not fit | More blocks or evaluations with more checks, or 5% more memory allocated |
 | T2 | The same with checks that do fit | Decoded rows are not the number of fitting names |
-| T3 | 500,000 checks in a container with 512 MB (stage 3, at each release) | The process ends, or a target of the table is missed by half |
+| T3 | 500,000 checks in a container with 512 MB (stage 3, at each release) | The process ends, or needs half as much again as the table allows |
 | T4 | One name with 50,000 checks, version fixed | A condition is evaluated |
 | T5 | Commands on a recorded device with 100 and with 100,000 checks for the same programs | The number differs |
 | T6 | Pull where one check changed | More than 3 content files written, or a file fetched that did not change |
 | T7 | Patch chain over 14 versions against whole files, a damaged patch, a missing old file | Bytes differ, or the pull fails where the whole file was there |
 | T8 | Pull ended at each step | Another set than the old or the new one is active |
 | T9 | Memory after 50 content versions in one process | More than after 3 |
-| T10 | Two devices with the same builds | The rows judge a build twice |
+| T10 | Two devices with the same builds, and pairs that differ in one part of the key only | The rows judge a build twice, or the answer of one device is given to the other |
 | T11 | Life cycle of CONSOLE.md 8, every line, on both ways to store, compared | One answer differs. This runs for as long as both exist |
 | T12 | 5,000 invented devices, 27 million findings: pages and size | Over 300 ms processor time, or over the size of the table |
 | T13 | A scan of a device with 100,000 closed findings | It reads them |
 | T14 | Each cap of section 2 at one more than allowed | No error, or no text for a person |
 | L1 | Every check on its own states and a sample of recorded devices: chosen by the index, and evaluated without it | One answer differs |
-| L2 | A check with a key taken out | The canary of 3.2 stays silent in 200 scans |
+| L2 | A check with a key taken out, among 1,000 | The random draw of 3.2 stays silent in 200 scans |
 | L3, L4, L5 | Package removed. List unreadable. Program without a package | Finding stays open without a reason. "Clean". Program not found |
 | L6 | New content computed from stored facts, and a real scan right after | The answers differ, or one says "fixed" without a look |
 
@@ -347,9 +347,9 @@ Only the first stage exists. Each later one starts when its first column is half
 | Share with a condition on the device | 20.2% of 400 exploited ones, labels made by models | [E] |
 | So with a condition | about 88,000 in all, 25,000 a year, 150 a day | [X] |
 | Of these readable with facts that serve many products | 41.6%, so 36,000. The others need a reader for one product (34.2%), a view from outside (13.9%), or cannot be seen (7.9%) | [E, X] |
-| Largest counter of another vendor | 597,175 checks for 180,678 flaws. It counts one check for each platform | [E `appendix-B`] |
+| Largest counter of another vendor | 597,175 checks for 180,678 flaws | [E `appendix-B`] |
 
-Counted that way we have 2.6 million. Counted by flaw we have 74,342. **The number to show is the second one**, with the number of conditions beside it.
+Such counters can not be compared: we have 2.6 million statements (flaw, package, release) about 74,342 flaws. **The number to show is that of the flaws**, with the number of conditions beside it.
 
 ### 6.2 What it costs today and later
 
@@ -372,9 +372,9 @@ Assumed: 3 minutes for the one page of F15. **Nobody has measured it, and the pl
 | Way | 100,000 checks | 500,000 checks |
 | --- | --- | --- |
 | Every check | 5,000 h = 3.1 person years | 25,000 h = 16 |
-| By lots | about 1,000 h | about 4,200 h |
+| By lots | about 1,000 h = 0.6 | about 4,200 h = 2.6 |
 
-A lot: checks of one shape, one program family and one version of the rules, at most 5,000.
+A lot: checks of one shape, one program family and one version of the rules, at most 5,000. In the second line: a tenth is read one by one, 40 shapes take 2 h each, 300 and 600 programs half an hour each [A]. A person year has 1,600 h, as in P1.
 
 | Rule | Reason |
 | --- | --- |
@@ -405,7 +405,7 @@ Guards: the benchmark of F10 with the time and the lab machines of each check in
 | --- | --- |
 | Measured, "500 and 4,000 detections" | All copies had one expression, so compiling was not in it: plus 0.24 ms and 10 KB each at the first device. The cost **for each device** was not in it either: 0.37 to 0.53 ms for each check that does not fit. At 5,000 devices that is the larger part |
 | Measured, "how much `--state` saves" | 0.6 ms and 0.13 MB in the place of 10 ms and 0.31 MB. Not enough: memory and the cost for each device stay |
-| S1 | "By platform, package and product" misses two groups: earlier findings, and checks without a name (3.2). Platform is no part of the index: a build can come from another release |
+| S1 | "By platform, package and product" misses two groups: earlier findings, and checks without a name (3.2). The release is no part of the index: a build can come from another one |
 | S2 | "Run when a set is activated, once" is still 28 minutes at 100,000, on every scanner, after every update of the program. Run them at the release (3.4) |
 | S3 | True for a scan of today, wrong for the access check (`control.md` 0.2), and "whatever the number of checks" holds only when the list of programs and settings is closed. A new check may ask for a new setting |
 
@@ -415,9 +415,9 @@ Small, middle and large compare the steps with each other.
 
 | # | Step | Size | Gives | Needs |
 | --- | --- | --- | --- | --- |
-| 1 | Index by name in memory, in front of `Need`, `Evaluate`, `Decides`, `Unread` and `AskedOf`, with L1 to L4 and T1 | S | A device without the software costs 20 to 100 times less. No change of any format | nothing |
-| 2 | Judge a build once (G10, T10), caches with an owner (T9) | S | 540 ms becomes 20 ms for the second device with these builds | nothing |
-| 3 | Decode checks without tests and origin, do not keep raw bytes | S | 148 KB become 13 KB for each check | nothing |
+| 1 | Index by name in memory, in front of `Need`, `Evaluate`, `Decides`, `Unread` and `AskedOf`, with L1 to L4 and T1 | S | The cost of a device no longer follows the number of checks. No change of any format | nothing |
+| 2 | Judge a build once (G10, T10), caches with an owner (T9) | S | Three quarters of the 0.4 to 0.5 s fall away for the next device with these builds | nothing |
+| 3 | Keep the index of step 1 on disk. Read a check when it is chosen, with its digest, and keep it without tests, quotes and raw bytes | M | Start and memory follow what is needed: 13 KB in the place of 153 KB, and only for chosen checks | 1 |
 | 4 | Files under their digest, activation of the difference (G7, T6, T8) | M | Pull follows the change | nothing |
 | 5 | Facts under their digest (N8), then G12 with L6 | M | New flaws answered without a scan | `console-next` |
 | 6 | Shapes with parameters, check rows, blocks (G2, G3, G5, G8, T2 to T5) | L | 100,000 and more | forge F4, **before** forge writes many checks |
@@ -426,19 +426,19 @@ Small, middle and large compare the steps with each other.
 | 9 | Patches (G6, T7) | M | Transfer | 4 |
 | 10 | Search file (G15) | M | Pages above 200,000 entries | nothing |
 
-Steps 1 to 4 carry stage 1 without a new content format.
+Steps 1 to 5 carry stage 1 without a new content format.
 
 ## 9. For version 1
 
 | # | What | Why now |
 | --- | --- | --- |
 | V1 | Take `SelfTest` out of the two callers of `content.Pull`, or do not run it when `Validate` did | The tests run twice at each first pull. One line each |
-| V2 | `docs/LIMITS.md` 7.5: one device can take 0.4 to 0.5 s with version rows, not 60 ms | The number is wrong since builds are judged by their release |
-| V3 | `docs/CONSOLE_GUIDE.md`: 25 GB of disk do not carry 500 devices with one scan a day for 400 days. 2.2 GB database, about 7 GB scan reports, and the same again for a backup. Say 40 GB, or keep scan reports for 90 days | A full disk stops the console |
+| V2 | `docs/LIMITS.md` 7.5 and `docs/COVERAGE.md` 1, point 9: one device can take 0.4 to 0.5 s with version rows, not 60 ms (1.2) | The numbers are wrong since builds are judged by their release |
+| V3 | `docs/CONSOLE_GUIDE.md` asks for 25 GB of disk and names no number of devices. 500 devices with one scan a day come to 7 to 10 GB after 400 days (2.2 GB findings, 5 to 8 GB scan reports), and every backup on the same disk is as large. Say it, or keep scan reports for 90 days | When the disk is full, nothing new is stored |
 | V4 | Forge writes `s` and `p` (F4) from its first check on, also while the scanner still gets the present file | 1,000 checks without parameters would have to be made again |
 | V5 | Count flaws and not files wherever the console names the size of the content | The owner sees 74,342 and not 19 |
 
-Everything else can wait: up to 1,000 checks and 500 devices the present code holds the targets of stage 0.
+Everything else can wait: with up to 1,000 checks and 500 devices the present code holds the targets of stage 0 [X].
 
 ## 10. Open
 
