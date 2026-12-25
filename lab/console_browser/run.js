@@ -6,6 +6,8 @@
 //     --image NAME     the image of the console, provaset:dev without it
 //     --bundles DIR    version data of real lists, from "make content-bundle"
 //     --shots DIR      keep the pictures of the main pages, two pixels for one
+//     --binary FILE    a program built here in the place of the one in the image,
+//                      to try a change without a new image
 //     --work DIR       where the files of the lab lie
 //     --keep           leave the lab there. The next run goes on with it
 //     --remove         remove a lab that was kept, and do nothing else
@@ -25,7 +27,7 @@ function options(args) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--keep" || a === "--remove") o[a.slice(2)] = true;
-    else if (/^--(image|bundles|shots|work)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
+    else if (/^--(image|bundles|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
     else if (steps[a]) o.steps.push(a);
     else { console.error(`unknown: ${a}\nsteps: ${Object.keys(steps).join(" ")}`); process.exit(2); }
   }
@@ -39,8 +41,9 @@ class Seen {
   constructor() { this.pages = new Set(); this.checks = 0; this.failed = 0; this.found = new Map(); }
   page(url) { this.pages.add(url); }
   problem(text, where) {
-    const known = this.found.get(text);
-    if (known) known.add(where); else { this.found.set(text, new Set([where])); console.log(`  PROBLEM ${text}\n          at ${where}`); }
+    // One kind on one page is one problem, however many rows have it.
+    const kind = `${text.split(" ").slice(0, 2).join(" ")} at ${where.replace(/[a-z2-7]{26}/g, "ID").split("?")[0]}`, known = this.found.get(kind);
+    if (known) known.push(text); else { this.found.set(kind, [text]); console.log(`  PROBLEM ${text}\n          at ${where}`); }
   }
   ok(good, what, more) {
     this.checks++;

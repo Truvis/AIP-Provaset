@@ -46,10 +46,17 @@
     }));
   }
 
+  /* A part of the page that came later gets what the page had from the start. */
+  function adopt(old, now) {
+    const part = document.adoptNode(now);
+    copy(part); fold(part); select(part);
+    old.replaceWith(part);
+  }
+
   /* A group that the server sent open folds here. One that it sent closed is a
      link, and the server answers with the group open. */
-  function fold() {
-    $$("button.fold").forEach((b) => {
+  function fold(scope) {
+    $$("button.fold", scope).forEach((b) => {
       b.hidden = false;
       b.addEventListener("click", () => {
         const open = b.getAttribute("aria-expanded") === "true";
@@ -67,8 +74,8 @@
 
   /* Selection. A box stands for one item, or for data-n items when it is a
      closed group. data-machines lists the machines, so that they are counted once. */
-  function select() {
-    $$("[data-select]").forEach((form) => {
+  function select(scope) {
+    $$("[data-select]", scope).forEach((form) => {
       const bar = form.querySelector(".bulk");
       if (!bar) return;
       const out = bar.querySelector("[data-count]");
@@ -232,7 +239,7 @@
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       $$("[data-refresh]", box).forEach((old) => {
         const now = doc.getElementById(old.id);
-        if (now && !old.contains(document.activeElement)) old.replaceWith(document.adoptNode(now));
+        if (now && !old.contains(document.activeElement)) adopt(old, now);
       });
     };
     const draw = (p) => {
@@ -299,7 +306,7 @@
           if (doc) parts().forEach((old) => {
             const now = doc.getElementById(old.id);
             if (!now || now.isEqualNode(old) || old.contains(document.activeElement)) return;
-            if (!old.matches("[role=status]")) { old.replaceWith(document.adoptNode(now)); return; }
+            if (!old.matches("[role=status]")) { adopt(old, now); return; }
             if (!now.hasAttribute("data-poll")) old.removeAttribute("data-poll");
             old.replaceChildren(...[...now.childNodes].map((n) => document.adoptNode(n)));
           });
@@ -405,5 +412,5 @@
     document.addEventListener("click", (ev) => { $$("details.menu[open]").forEach((d) => { if (!d.contains(ev.target)) d.open = false; }); });
   }
 
-  document.addEventListener("DOMContentLoaded", () => { theme(); copy(document); fold(); filters(); select(); trend(); panel(); progress(); poll(); compose(); answers(); keep(); refused(); keys(); });
+  document.addEventListener("DOMContentLoaded", () => { theme(); copy(document); fold(document); filters(); select(document); trend(); panel(); progress(); poll(); compose(); answers(); keep(); refused(); keys(); });
 })();

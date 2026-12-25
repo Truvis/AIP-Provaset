@@ -1,9 +1,10 @@
 // The first day: the first start, one-time codes, a user of each role, and
 // where messages go.
 "use strict";
+const { execFileSync } = require("child_process");
 const crypto = require("crypto"), fs = require("fs"), tls = require("tls");
 const { readCode, totp } = require("./web.js");
-const { MAIL, CHAT, MAIL_PORT, HOOK_PORT, until, sleep } = require("./lab.js");
+const { NAME, MAIL, CHAT, MAIL_PORT, HOOK_PORT, until, sleep } = require("./lab.js");
 
 const PASSWORD = { "m.okafor": "copper lantern quietly 41", "j.hale": "a kettle on the north shore", "r.lindqvist": "seven grey herons at noon", "l.costa": "paper boats in the harbour" };
 const HOOK_KEY = "shared-secret-of-the-chat-1";
@@ -55,7 +56,9 @@ const steps = {
     ok(p.answer.headers()["content-security-policy"]?.includes("default-src 'none'"), "the policy of the page is there", p.answer.headers()["content-security-policy"]);
     await p.view("setup");
     // The command that the page shows, typed on the server.
-    state.setupCommand = await p.copied(p.tab.locator("main .cmd").first());
+    const command = await p.copied(p.tab.locator("main .cmd").first());
+    const shown = execFileSync("sh", ["-c", command.replace("provaset-console", `${NAME}-console`)], { encoding: "utf8" });
+    ok(shown.includes(lab.token()), "the command of the page shows the token", [command, shown]);
     const who = { name: "m.okafor", pw: PASSWORD["m.okafor"], pw2: PASSWORD["m.okafor"] };
     await p.fill({ token: "guessed", ...who, pw2: "another one entirely" });
     await p.press("Create the admin");

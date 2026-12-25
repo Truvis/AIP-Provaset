@@ -747,7 +747,9 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 			page.Lead = "Failed, the machine was not checked."
 		}
 		if x.Error != "" {
-			page.Text = core.Visible(sentence(x.Error), 400)
+			if page.Text = core.Visible(sentence(x.Error), 400); total == 1 && len(failed) == 1 {
+				page.Text = "" // the reason of the one machine stands below
+			}
 			if stay := "Nothing was changed, and every finding stayed as it was."; x.ContentStale {
 				page.More = append(page.More, sentenceWith{Text: "Old content misses new flaws, so the scan did not start. " + stay})
 			} else {

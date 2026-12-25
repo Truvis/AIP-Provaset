@@ -26,6 +26,9 @@ func TestNamedMachines(t *testing.T) {
 		mark("both", func(m *core.MachineMark) {
 			m.Packages, m.ByVersion = []core.PackageMark{x, {Package: "pam", Verdict: model.VerdictVersionUnknown}, {Package: "xz-utils", Verdict: model.VerdictVersionUnknown}}, 347
 		}),
+		mark("versions", func(m *core.MachineMark) {
+			m.Packages, m.ByVersion = []core.PackageMark{{Package: "pam", Verdict: model.VerdictVersionUnknown}}, 290
+		}),
 		mark("part", func(m *core.MachineMark) { m.Uncovered = true }),
 		mark("off", func(m *core.MachineMark) { m.Checked, m.Packages = false, []core.PackageMark{x} }),
 		mark("quiet", func(m *core.MachineMark) { m.Checked = false }),
@@ -44,13 +47,14 @@ func TestNamedMachines(t *testing.T) {
 		unchecked, uncovered bool
 		shown, found         string
 	}{
-		"clean":   {false, false, "", "Every check ran, and nothing is open."},
-		"exposed": {false, false, "exposed", "Found in openssh."},
-		"both":    {false, false, "exposed", "Found in openssh. Version unknown: pam and xz-utils. 347 findings by version."},
-		"part":    {false, true, "", "Nothing is open in what could be compared."},
-		"off":     {true, false, "", "No answer on port 22. From 24 December 2026: openssh exposed."},
-		"quiet":   {true, false, "", "No answer on port 22."},
-		"new":     {true, false, "", "host key"},
+		"clean":    {false, false, "", "Every check ran, and nothing is open."},
+		"exposed":  {false, false, "exposed", "Found in openssh."},
+		"both":     {false, false, "exposed", "Found in openssh. Version unknown: pam and xz-utils. 347 findings by version."},
+		"versions": {false, false, "exposed_by_version", "290 findings by version. Version unknown: pam."},
+		"part":     {false, true, "", "Nothing is open in what could be compared."},
+		"off":      {true, false, "", "No answer on port 22. From 24 December 2026: openssh exposed."},
+		"quiet":    {true, false, "", "No answer on port 22."},
+		"new":      {true, false, "", "host key"},
 	} {
 		if m := got[name]; m.Unchecked != want.unchecked || m.Uncovered != want.uncovered || m.Shown != want.shown || !strings.Contains(m.Found, want.found) {
 			t.Errorf("%s: %+v", name, m)

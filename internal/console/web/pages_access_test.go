@@ -521,6 +521,7 @@ func TestAddMachineToTheEnd(t *testing.T) {
 	v.get("/machines/new?machine="+id+"&step=scan").has(t, 200, "db-replica-03 is in the list and checked.")
 	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "db-replica-03 is in the list and checked.", "Add one like it", "Nightly scan takes it from now on"))
 	v.get("/machines/new?like="+id).has(t, 200, "How is it reached?").hasNot(t, "10.30.0.13")
+	v.post("/machines", url.Values{"how": {"ssh"}, "addr": {"10.30.0.14"}, "mname": {"db-replica-04"}, "like": {id}}).has(t, 200, "step 2 of 5", "Run this on db-replica-04", "sudo useradd")
 
 	v, id = add(demo.Refusing)
 	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "step 4 of 5", "The machine refused the key.", "Nothing was read.", "It puts the public key", "journalctl", "Use another key").has(t, 200, "authorized_keys"))
