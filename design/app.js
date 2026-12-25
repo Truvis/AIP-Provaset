@@ -67,5 +67,7 @@
     if (ev.key === "[" || ev.key === "]") { const a = $(`a[rel="${ev.key === "[" ? "prev" : "next"}"]`); if (a) a.click(); }
   });
   addEventListener("click", (ev) => $$("details.menu[open]").forEach((d) => { if (!d.contains(ev.target)) d.open = false; }));
-  addEventListener("DOMContentLoaded", () => { $$(".seg [aria-current]").forEach((a) => { const b = a.parentElement; if (b.scrollWidth > b.clientWidth) b.scrollLeft = a.offsetLeft - b.offsetLeft - 40; }); looks(); tips(); copy(); select(); drawer(); parts(); });
+  /* On a wide window the filters always show. Where the style sheet cannot do that, the script opens them. */
+  const filters = () => { if (!CSS.supports("selector(::details-content)") && innerWidth > 1240) $$("details.filterbox").forEach((d) => { d.open = true; }); };
+  addEventListener("DOMContentLoaded", () => { $$(".seg [aria-current]").forEach((a) => { const b = a.parentElement; if (b.scrollWidth > b.clientWidth) b.scrollLeft = a.offsetLeft - b.offsetLeft - 40; }); filters(); looks(); tips(); copy(); select(); drawer(); parts(); });
 })();

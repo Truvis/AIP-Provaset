@@ -83,13 +83,13 @@ def rows(items, cls=""):
     return f'<ul class="l{" " + cls if cls else ""}">' + "".join(f'<li>{f"<span class={Q}ic {tone}{Q}>{ic(icon)}</span>" if icon else ""}<div><span class="t">{t}</span>{f"<small>{s}</small>" if s else ""}</div>{f"<span class={Q}e{Q}>{x}</span>" if x else ""}</li>' for icon, tone, t, s, x in items) + "</ul>"
 def kv(items, cls=""): return f'<dl class="kv{" " + cls if cls else ""}">' + "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in items if b) + "</dl>"
 def table(head, body, cls="", caption="", foot=""):
-    """head: (name, class). A cell is text or (text, class). In a narrow window each row becomes an entry with its labels."""
+    """head: (name, class). A cell is text or (text, class). In a narrow window each row becomes an entry with its labels, but for a table of small numbers ("keep")."""
     th = "".join(f'<th scope="col"{f" class={Q}{c}{Q}" if c else ""}>{n}</th>' for n, c in head)
     def cell(x, i):
         t, c = x if isinstance(x, tuple) else (x, head[i][1]); lab = re.sub("<[^>]+>", "", head[i][0])
         return (f'<th scope="row" class="n{" " + c if c else ""}">{t}</th>' if i == 0 else f'<td{f" class={Q}{c}{Q}" if c else ""} data-l="{e(lab)}">{t}</td>')
     tr = "".join(f'<tr>{"".join(cell(x, i) for i, x in enumerate(r))}</tr>' for r in body)
-    return f'<table class="stack{" " + cls if cls else ""}">{f"<caption class={Q}sr{Q}>{caption}</caption>" if caption else ""}<thead><tr>{th}</tr></thead><tbody>{tr}</tbody>{foot}</table>'
+    return f'<table class="{cls if "keep" in cls else ("stack " + cls).strip()}">{f"<caption class={Q}sr{Q}>{caption}</caption>" if caption else ""}<thead><tr>{th}</tr></thead><tbody>{tr}</tbody>{foot}</table>'
 def flash(t, stop=False, end=""): return f'<div class="flash{" stop" if stop else ""}" role="{"alert" if stop else "status"}">{ic("alert" if stop else "check")}<p>{t}</p>{end}</div>'
 def note(t, icon="no-read", cls=""): return f'<p class="note{" " + cls if cls else ""}">{ic(icon)}<span>{t}</span></p>'
 def seg(items, label, small=False):
@@ -146,7 +146,7 @@ def bridge(steps, top, cls="h-m", name=""):
         o += f'<rect class="{"tot" if total else "up" if v > 0 else "down"}" x="{i * s + s * .2:.2f}%" y="{Y(a):.2f}%" width="{s * .6:.2f}%" height="{max(Y(b) - Y(a), 1):.2f}%" rx="2" data-tip="{e(t)}|{lab}"/><text class="val" x="{i * s + s / 2:.2f}%" y="{Y(a):.2f}%" dy="-6" text-anchor="middle">{lab}</text>'
         if i < n - 1: o += f'<rect class="join" x="{i * s + s * .8:.2f}%" y="{Y(cur):.2f}%" width="{s * .4:.2f}%" height="1"/>'
     return frame_(o, top, [e(t) for t, _, _ in steps], cls, 2, True, name)
-def as_table(head, body, text="The numbers"): return f'<details class="more"><summary>{text}</summary><div class="scroll" tabindex="0" role="region" aria-label="{e(text)}">{table(head, body, "tight")}</div></details>'
+def as_table(head, body, text="The numbers"): return f'<details class="more"><summary>{text}</summary><div class="scroll" tabindex="0" role="region" aria-label="{e(text)}">{table(head, body, "keep tight")}</div></details>'
 
 # ---------- frame ----------
 NAV = [("start", "Start", ""), ("findings", "Findings", "findings.html"), ("fixes", "Fixes", "fixes.html"), ("machines", "Machines", "machines.html"), ("scans", "Scans", "scans.html"), ("work", "Work", "board.html"), ("activity", "Activity", "activity.html"), ("reports", "Reports", "reports.html"), ("detections", "Detections", "detections.html")]

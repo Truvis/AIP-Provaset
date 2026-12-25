@@ -48,21 +48,21 @@ def apart(a, b):
 
 # ---------- meaning: the same in every theme ----------
 # Red is for what is proven open to attack and for flaws that attackers use, and for nothing else.
-# "By version" has no red. It is slate, because nobody has looked whether the flaw can be reached.
+# "By version" has no red. It is a grey with a little violet, because nobody has looked whether the flaw can be reached.
 MEAN = {  # name: (light, dark, on the board)
  "exposed": (oklch(.504, .195, 28), oklch(.715, .175, 27), oklch(.715, .175, 27)),
- "byver":   (oklch(.555, .035, 262), oklch(.62, .034, 262), oklch(.665, .032, 255)),
+ "byver":   (oklch(.54, .042, 315), oklch(.60, .042, 315), oklch(.63, .042, 315)),
  "unk":     (oklch(.615, .13, 80), oklch(.85, .155, 90), oklch(.85, .155, 90)),
  "stop":    (oklch(.595, .155, 250), oklch(.70, .13, 245), oklch(.735, .125, 243)),
  "done":    (oklch(.465, .10, 162), oklch(.80, .12, 172), oklch(.85, .11, 172)),
  "none":    (oklch(.58, .012, 230), oklch(.60, .012, 230), oklch(.68, .012, 230)),
 }
 STRONG = {  # high contrast
- "exposed": ("#a30000", "#ff7a6a"), "byver": (oklch(.52, .04, 262), oklch(.70, .035, 262)), "unk": ("#8f6500", "#ffd84a"),
+ "exposed": ("#a30000", "#ff7a6a"), "byver": (oklch(.50, .06, 315), oklch(.64, .05, 315)), "unk": ("#8f6500", "#ffd84a"),
  "stop": ("#2a7ad6", "#74bdff"), "done": ("#006043", "#7af0cf"), "none": ("#4c5356", "#a9b0b3"),
 }
-TONE = {"exposed": (.19, 28), "byver": (.035, 262), "unk": (.11, 82), "stop": (.12, 250), "done": (.10, 165)}   # words in the colour of a meaning
-QUIET = {"exposed": (28, .028), "byver": (262, .012), "unk": (85, .045), "stop": (250, .025), "done": (165, .03)}  # surfaces in the colour of a meaning
+TONE = {"exposed": (.19, 28), "byver": (.04, 315), "unk": (.11, 82), "stop": (.12, 250), "done": (.10, 165)}   # words in the colour of a meaning
+QUIET = {"exposed": (28, .028), "byver": (315, .012), "unk": (85, .045), "stop": (250, .025), "done": (165, .03)}  # surfaces in the colour of a meaning
 
 # ---------- themes: what may change ----------
 THEMES = [  # key, name, one line, paper (hue, chroma), rail light, rail dark (l, c, h), accent (chroma, hue)
@@ -111,7 +111,7 @@ def words():
     on = [[s[i][k] for s in ALL.values() for k in ("paper", "panel", "band", "wash")] for i in (0, 1)]
     wash = {n: (oklch(.95, c, h), oklch(.285, c * (.85 if n == "unk" else 1.25), h)) for n, (h, c) in QUIET.items()}
     return {n: (solve(4.9, on[0] + [wash[n][0]], c, h, False), solve(5.2, on[1] + [wash[n][1]], c * .85, h, True)) for n, (c, h) in TONE.items()}, wash
-STRONGT = {"exposed": ("#a30000", "#ff9a8c"), "byver": ("#1c2433", "#dfe5f0"), "unk": ("#5e4300", "#ffd84a"), "stop": ("#1a4690", "#9fd0ff"), "done": ("#00513a", "#7af0cf")}
+STRONGT = {"exposed": ("#a30000", "#ff9a8c"), "byver": ("#2b2030", "#ebe1f0"), "unk": ("#5e4300", "#ffd84a"), "stop": ("#1a4690", "#9fd0ff"), "done": ("#00513a", "#7af0cf")}
 
 def css():
     ld = lambda a, b: a if a == b else f"light-dark({a}, {b})"
@@ -128,7 +128,7 @@ def css():
     return "\n".join(o) + "\n"
 
 def check(verbose=True):
-    """The limits. Text 4.5, the first two inks 7, marks and edges of controls 3, any two marks 8 apart for every kind of sight."""
+    """The limits. Text 4.5, the first two inks 7, marks and edges of controls 3, any two marks 8 apart for every kind of sight and 15 for full sight."""
     T, W = words(); bad, low = [], {}
     def need(where, what, a, b, want, group):
         c = ratio(a, b); low[group] = min(low.get(group, (99, "")), (round(c, 2), f"{where} {what}"))
@@ -151,18 +151,20 @@ def check(verbose=True):
                 m = (STRONG if hc else MEAN)[n]
                 for b in on: need(w, n + " mark", m[i], b, 3, "marks")
                 need(w, n + " mark on the board", m[1] if hc else m[2], s["field"], 3, "marks on the board")
-    near = {}
+    near, plain = {}, {}
     for title, src, i in (("light", MEAN, 0), ("dark", MEAN, 1), ("board", MEAN, 2), ("contrast light", STRONG, 0), ("contrast dark", STRONG, 1)):
         for a, b in itertools.combinations(list(MEAN)[:5], 2):   # "nothing open" is told apart by its form, a small dot
             d, sight = apart(src[a][i], src[b][i]); near[title] = min(near.get(title, (99,)), (round(d, 1), a, b, sight))
             if d < 8: bad.append(f"{title}: {a} and {b} are {d:.1f} apart ({sight}), need 8")
+            full = 100 * math.dist(lab(rgb(src[a][i])), lab(rgb(src[b][i]))); plain[title] = min(plain.get(title, (99,)), (round(full, 1), a, b))
+            if full < 15: bad.append(f"{title}: {a} and {b} are {full:.1f} apart in full sight, need 15")
     for k, pair in sets.items():   # what can be pressed must not look like a finding
         for i, s in enumerate(pair):
             d, sight = apart(s["accent"], MEAN["exposed"][i])
             if d < 8: bad.append(f"{k} {('light', 'dark')[i]}: accent and exposed are {d:.1f} apart ({sight}), need 8")
     if verbose:
         for g, v in low.items(): print(f"  {g:20} lowest {v[0]:5}  {v[1]}")
-        for g, v in near.items(): print(f"  marks, {g:14} nearest pair {v[0]} apart: {v[1]} and {v[2]} ({v[3]})")
+        for g, v in near.items(): print(f"  marks, {g:14} nearest pair {v[0]} apart: {v[1]} and {v[2]} ({v[3]}), in full sight {plain[g][0]}: {plain[g][1]} and {plain[g][2]}")
     return bad
 if __name__ == "__main__":
     if "--org" in sys.argv:
