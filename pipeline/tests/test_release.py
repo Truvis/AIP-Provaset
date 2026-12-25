@@ -257,6 +257,14 @@ def test_the_scanner_lints_every_detection_before_signing(content, tmp_path, cap
     assert "SKIPPED" in capsys.readouterr().err
 
 
+def test_a_scanner_in_the_current_directory_is_found(content, tmp_path, monkeypatch):
+    """--provaset-bin ./provaset: without its "./" the name would be looked up in PATH."""
+    monkeypatch.delenv("PROVASET_BIN")
+    fake_provaset(tmp_path / "here")
+    monkeypatch.chdir(tmp_path / "here")
+    assert release(content, key=PROD, provaset_bin="./provaset", require_provaset=True)["entries"] == 2
+
+
 def test_the_real_engine_passes_what_the_pipeline_built(content, real_provaset):
     assert release(content, key=PROD, provaset_bin=real_provaset, require_provaset=True)["entries"] == 2
 
@@ -412,7 +420,9 @@ def test_an_index_is_built_in_one_place_and_signed_in_another(content, tmp_path)
     assert tree(content) == before and summary["key_id"] is None and summary["content_version"] == 2
 
     env = {"PROVAFORGE_SIGNING_KEY": json.dumps(PROD.private_document())}
-    code, out, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, env=env)
+    code, _, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, env=env)
+    assert code == 2 and f"{CVES[0]} is newly revoked, and --revoke does not name it" in err and tree(content) == before
+    code, out, err = _python("-m", "provaforge.signing", "--index", unsigned, "--content", content, "--revoke", f" {CVES[0]} ", env=env)
     assert code == 0, err
     assert json.loads(out) == {"content_version": 2, "entries": 1, "revoked": [CVES[0]], "key_id": "release-2026"}
     after = tree(content)
@@ -449,6 +459,11 @@ def test_the_signing_step_refuses_a_key_that_is_not_committed(content, tmp_path)
     (lambda i: i.update(revoked=[]), "is revoked today and not in the new index"),
     (lambda i: i["revoked"].append(i["entries"][0]["id"]), "is listed and revoked"),
     (lambda i: i.pop("entries"), "not a content index"),
+    (lambda i: (i["entries"].clear(), i["revoked"].extend(CVES)), "is newly revoked, and --revoke does not name it"),
+    (lambda i: i.update(revoked_rows=[{"id": "CVE-2024-6387", "distro": "debian", "release": "12", "package": "openssh"}]), "openssh is newly revoked"),
+    (lambda i: i.update(expires_at="2099-01-05T00:00:00Z"), "is more than 90 days away"),
+    (lambda i: i.update(generated_at="2099-01-05T00:00:00Z"), "is in the future"),
+    (lambda i: i.update(expires_at="2026-12-31T00:00:00"), "not a content index"),
 ])
 def test_the_signer_does_not_take_the_index_at_its_word(content, tmp_path, change, message):
     """The index comes from a job that runs foreign code. What it could change without being noticed must not be signed."""
@@ -484,6 +499,40 @@ def test_the_signer_keeps_the_review_gate_and_the_revoked_list(content, tmp_path
         sign_index(unsigned, content, PROD)
 
 
+def test_the_signer_refuses_names_that_stand_twice(content, tmp_path):
+    """The scanner may take the first value and Python the last one, and only one of them was checked."""
+    release(content, key=PROD)
+    unsigned = tmp_path / "unsigned.json"
+    release(content, key=None, index_out=unsigned)
+    good, before = unsigned.read_bytes(), tree(content)
+    for old, new in ((b'"entries": [', b'"entries": [], "entries": ['), (b'"tier": ', b'"tier": "T4", "tier": ')):
+        unsigned.write_bytes(good.replace(old, new, 1))
+        with pytest.raises(SigningError, match="a name stands twice"):
+            sign_index(unsigned, content, PROD)
+    assert tree(content) == before
+
+
+def test_the_signer_takes_what_a_pending_release_revokes(content, tmp_path):
+    """The person named the id when that release was made. Whoever can write to the branch cannot add one without the key."""
+    release(content, key=PROD)
+    main = tree(content)
+    release(content, key=PROD, revoke=[CVES[0]])
+    pending, unsigned = tmp_path / "pending", tmp_path / "unsigned.json"
+    pending.mkdir()
+    for name in ("index.json", "index.json.sig"):
+        (pending / name).write_bytes((content / name).read_bytes())
+        (content / name).write_bytes(main[name])
+    release(content, key=None, index_out=unsigned, pending=pending)
+    with pytest.raises(SigningError, match="is newly revoked"):
+        sign_index(unsigned, content, PROD)
+    signature = (pending / "index.json.sig").read_bytes()
+    (pending / "index.json.sig").write_bytes(main["index.json.sig"])
+    with pytest.raises(SigningError, match="is newly revoked"):
+        sign_index(unsigned, content, PROD, pending=pending)
+    (pending / "index.json.sig").write_bytes(signature)
+    assert sign_index(unsigned, content, PROD, pending=pending)["revoked"] == [CVES[0]]
+
+
 def test_the_signer_checks_the_current_index_too(content, tmp_path):
     release(content, key=PROD)
     unsigned = tmp_path / "unsigned.json"
@@ -495,12 +544,37 @@ def test_the_signer_checks_the_current_index_too(content, tmp_path):
 
 
 def test_the_signing_step_loads_nothing_but_cryptography():
-    """The process that holds the release key must not run httpx, jsonschema or an SDK."""
-    code = "import sys, provaforge.signing; print(sorted({m.partition('.')[0] for m, v in sys.modules.items() if 'site-packages' in (getattr(v, '__file__', None) or '')}))"
+    """The process that holds the release key must not run httpx, jsonschema or an SDK.
+
+    Counted is what the import adds. Python itself loads whatever the .pth
+    files of an environment name before the first line runs: the finder of an
+    editable install, and _distutils_hack where setuptools is installed, as in
+    a virtual environment of Python 3.11. The release workflow has neither,
+    because it installs the cryptography package and what that needs.
+    """
+    code = (
+        "import sys; before = set(sys.modules); import provaforge.signing; "
+        "print(sorted({m.partition('.')[0] for m in set(sys.modules) - before if 'site-packages' in (getattr(sys.modules[m], '__file__', None) or '')}))"
+    )
     status, out, err = _python("-c", code)
     assert status == 0, err
-    # The editable install of provaforge itself puts a finder on the path.
-    assert {name for name in json.loads(out.replace("'", '"')) if not name.startswith("__editable__")} <= {"cryptography", "cffi", "_cffi_backend"}
+    loaded = set(json.loads(out.replace("'", '"')))
+    assert "cryptography" in loaded and loaded <= {"cryptography", "cffi", "_cffi_backend"}
+
+
+def test_the_signing_step_needs_only_what_its_requirements_name(tmp_path):
+    """The same question asked the other way: signing works when nothing else can be imported."""
+    code = (
+        "import sys, importlib.abc\n"
+        "class Refuse(importlib.abc.MetaPathFinder):\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.partition('.')[0] in ('httpx', 'jsonschema', 'referencing', 'yaml', 'pydantic', 'anthropic', 'zstandard'):\n"
+        "            raise ImportError('not in requirements-signing.lock: ' + name)\n"
+        "sys.meta_path.insert(0, Refuse())\n"
+        "import provaforge.signing\n"
+    )
+    status, _, err = _python("-c", code)
+    assert status == 0, err
 
 
 def test_an_unsigned_index_keeps_the_review_gate(content, tmp_path):

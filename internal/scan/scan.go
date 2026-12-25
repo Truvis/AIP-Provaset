@@ -1,6 +1,7 @@
 // Package scan orchestrates a scan: plan the fact requests for the loaded
-// detections, collect facts from each target, evaluate every detection, run
-// probes against http and https targets and assemble the report.
+// detections, collect facts from each target, evaluate every detection, compare
+// the installed packages with the version rows of the content, run probes
+// against http and https targets and assemble the report.
 //
 // It is the only package that imports the other internal packages. The
 // others stay independent of each other and get what they need injected:
@@ -17,6 +18,11 @@
 //     detection id order, whatever finished first.
 //   - A target about which nothing could be learned is a failed target, not
 //     a clean one.
+//   - One CVE gives one result per target. A single detection decides about
+//     the packages it has rows for, the feed data about all others, and the
+//     more urgent answer counts (rows.go).
+//   - What the version checks do not cover on a target is said on that
+//     target.
 package scan
 
 import (
@@ -34,6 +40,7 @@ import (
 	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/probe"
+	"provaset/internal/rows"
 )
 
 // Defaults for Options.
@@ -84,6 +91,10 @@ type Options struct {
 	ProbeInsecureTLS bool
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
+	// Started is called when the work on a target begins, from several
+	// goroutines. A service writes the target to its log: if a target ever
+	// takes the process down, the log names those that were being scanned.
+	Started func(target string)
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 
@@ -99,6 +110,12 @@ type scanner struct {
 	opts Options
 	dets []*model.Detection
 	eval eval.Options
+	// data is the feed data of the content set. Nil when it has none, which
+	// every report then says.
+	data *rows.Data
+	// started is the time of the run. It decides which releases are past
+	// their support.
+	started time.Time
 }
 
 func newScanner(dets []*model.Detection, opts Options) *scanner {
@@ -151,6 +168,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	}
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
+	s.data, s.started = set.Rows, started
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}
@@ -201,6 +219,9 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 			s.warnf("internal error while scanning %s: %v\n%s", target, r, debug.Stack())
 		}
 	}()
+	if s.opts.Started != nil {
+		s.opts.Started(target)
+	}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
 	if tr.Transport == model.TransportHTTP {

@@ -1,0 +1,23 @@
+total 7128
+-rw-r--r-- 1 root root  421888 Oct 26  2022 Basenames
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Conflictname
+-rw-r--r-- 1 root root  172032 Oct 26  2022 Dirnames
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Enhancename
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Filetriggername
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Group
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Installtid
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Name
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Obsoletename
+-rw-r--r-- 1 root root 4784128 Oct 26  2022 Packages
+-rw-r--r-- 1 root root   61440 Oct 26  2022 Providename
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Recommendname
+-rw-r--r-- 1 root root   40960 Oct 26  2022 Requirename
+-rw-r--r-- 1 root root   16384 Oct 26  2022 Sha1header
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Sigmd5
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Suggestname
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Supplementname
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Transfiletriggername
+-rw-r--r-- 1 root root    8192 Oct 26  2022 Triggername
+-rw-r--r-- 1 root root  286720 Dec 25 05:49 __db.001
+-rw-r--r-- 1 root root   90112 Dec 25 05:49 __db.002
+-rw-r--r-- 1 root root 1318912 Dec 25 05:49 __db.003

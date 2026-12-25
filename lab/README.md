@@ -7,6 +7,8 @@ Docker containers in known states, and a harness that scans them and compares ev
 | `fixtures/fixtures.yaml` | What to build, how to run it, and read-only assertions on the state each container must be in |
 | `fixtures/<name>/Dockerfile` | One fixture. Base images are pinned by digest, packages by exact version |
 | `expected.yaml` | The verdict of every detection on every fixture, live and offline, with one line of reasoning each |
+| `coverage.yaml`, `fixtures/coverage.yaml` | The second part: version rows from bundles and the facts that return settings, on 11 fixtures |
+| `content/`, `make_content.py` | The content of the second part, readable, and the script that packs and signs it: a few real rows per release and one invented detection per fact |
 | `observations/` | Raw command output and configuration files from each fixture, recorded without the scanner. Parsers and expectations are written against these |
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
 | `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
@@ -38,6 +40,26 @@ Three detections have fixtures for the vulnerable, the fixed and the feature-off
 
 No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not being reported.
 
+### The second part: rows and settings
+
+`make e2e-coverage` runs it alone. Six fixtures are the ones above, with other content. Five are new:
+
+| Fixture | State | What it proves |
+| --- | --- | --- |
+| `ssh-vuln`, `ssh-fixed` | as above | Rows find what an update would end. A detection for the same CVE and package wins over the row, a CVE that Debian has not decided about is `version_unknown`, and an entry that Debian calls unimportant is no finding |
+| `nginx-backport` | as above, Debian 11 | One CVE in two packages is one finding that names both. A known exploited CVE is marked. The release has no support any more and says so |
+| `nginx-vuln-on`, `rpm` | as above, Debian 10 and Rocky Linux 9.3 | A release without row data is called that, also when RHEL has rows for the same packages |
+| `alpine` | as above | Rows for apk packages |
+| `rhel-module` | Red Hat's image of RHEL 8.10 with Node.js 18 | A row for a module stream holds for that stream. Those for `nodejs:20` and for packages outside of modules do not |
+| `rhel-minor` | Red Hat's image of RHEL 8.6 | The fixed version of the minor release goes before the one of the major release |
+| `kernel` | Debian 12 with a kernel package that does not run | `linux-signed-amd64` is matched to the rows of `linux`. `install tipc /bin/false` blocks a module, `blacklist dccp` does not |
+| `settings-on` | Debian 12 with Apache, nginx, PHP-FPM, Redis, Postfix, Samba's configuration, Tomcat in `/opt`, and the files of Docker and MongoDB | Nine detections, one per fact, find a risky setting |
+| `settings-off` | The same installation, other settings | The same detections say `affected_not_exposed`. The risky lines are still there as comments, in a branch that does not hold, or replaced in another file |
+
+Every field of `settings-on` and `settings-off` that holds a secret has the marker `PROVASET-LAB-MARKER` in it. The harness looks for it in the report, the table, the facts and the messages of every scan. This has found one real leak so far (a password inside a Postfix table).
+
+The rows are real ones, picked by hand from the feeds of December 2026. The detections are invented, describe no flaw and are never released.
+
 ## Modes
 
 | Mode | How the scanner runs | Target |
@@ -47,7 +69,7 @@ No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not b
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker` and `rootfs` cover all 14 fixtures, `ssh` the three that run sshd, `http` the four that run nginx.
+`docker` and `rootfs` cover all 14 fixtures, `ssh` the three that run sshd, `http` the four that run nginx. The second part uses the first three modes.
 
 For each scan the harness checks:
 
@@ -65,7 +87,8 @@ Needs Docker with BuildKit and a Python 3.11 or later with the pipeline installe
 
 ```
 make docker                 # the scanner image, provaset:dev
-make e2e                    # builds bin/provaset, signs dist/content, runs the harness
+make e2e                    # builds bin/provaset, signs dist/e2e-content and dist/lab-content, runs both parts
+make e2e-detections         # the first part, make e2e-coverage the second
 make demo                   # the two loops
 
 lab/e2e.py --dry-run        # everything that needs no scanner
@@ -76,7 +99,9 @@ python3 lab/selftest.py     # the harness against the stand-in; --all for every 
 
 Exit code 0 means every check passed, 1 that at least one did not, 2 that the harness could not run or was stopped. `lab/.out/` (git-ignored) gets `results.json`, the build logs and the scanner's output for every scan.
 
-`e2e.py` reads the signed content from `dist/content`, a git-ignored copy that `make content-release-dev` makes and `make e2e` renews. `--content` names another signed directory.
+`e2e.py` reads the signed content from the directory that `--content` names. `make e2e` signs one for each part before it starts, so bundles that you signed into `dist/content` do not change the results. On its own the script uses `dist/content`.
+
+The exported file systems need about 150 MB per fixture under `lab/.out` until the run ends. On a full disk use `--fixtures` to run a few at a time.
 
 Useful options:
 
@@ -93,7 +118,9 @@ Measured on 25 December 2026 on 4 CPUs, base images present and builds cached.
 
 | Run | Time |
 | --- | --- |
-| `make e2e`, 14 fixtures, all modes, 460 checks | 49 to 52 s |
+| `make e2e-detections`, 14 fixtures, all modes, 460 checks (470 since the finding about the release is judged) | 49 to 52 s |
+| The same on a machine with other work, load average 20 to 30, 3 jobs | 135 to 283 s |
+| `make e2e-coverage`, 11 fixtures, 655 checks, load average 20 to 30, 3 jobs | 135 s, and 727 s at a load of 40 |
 | `make demo` | 51 s |
 | `e2e.py --dry-run`, 14 fixtures, 134 checks | 24 s |
 | `selftest.py`, 7 fixtures, three harness runs | 43 s |
@@ -112,7 +139,7 @@ To add a detection: add its id and a verdict for every fixture. To add a fixture
 
 ## Limits
 
-- **Containers share the host's kernel.** A kernel vulnerability, a kernel module or a sysctl default cannot be reproduced here. That needs virtual machines.
+- **Containers share the host's kernel.** A kernel vulnerability, a loaded module or a sysctl default cannot be reproduced here. That needs virtual machines. The `kernel` fixture shows what is on disk, and the live answers of the kernel facts are those of the machine that runs the lab: `coverage.yaml` expects one without `initcall_blacklist` in its boot arguments.
 - **Appliances and Windows are not covered.** Network devices, hypervisors and vendor appliances do not run as containers, and neither does anything on Windows in this lab.
 - **A fixture is a minimal install.** Most have no init system, few packages and one service. The lab shows that a detection is right on these states. It says nothing about accuracy on real hosts, and it is not a measurement of false positives.
 - **`exposed` means the precondition holds.** Nothing is exploited, so the lab does not show that a fixture can be attacked.

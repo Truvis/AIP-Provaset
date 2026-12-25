@@ -1,0 +1,25 @@
+Name        : glibc
+Version     : 2.28
+Release     : 189.5.el8_6
+Architecture: x86_64
+Install Date: Wed Oct 26 11:12:41 2022
+Group       : Unspecified
+Size        : 6760624
+License     : LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
+Signature   : RSA/SHA256, Thu Jun  9 10:56:25 2022, Key ID 199e2f91fd431d51
+Source RPM  : glibc-2.28-189.5.el8_6.src.rpm
+Build Date  : Wed Jun  8 19:40:26 2022
+Build Host  : x86-vm-07.build.eng.bos.redhat.com
+Relocations : (not relocatable)
+Packager    : Red Hat, Inc. <http://bugzilla.redhat.com/bugzilla>
+Vendor      : Red Hat, Inc.
+URL         : http://www.gnu.org/software/glibc/
+Summary     : The GNU libc libraries
+Description :
+The glibc package contains standard libraries which are used by
+multiple programs on the system. In order to save disk space and
+memory, as well as to make upgrading easier, common system code is
+kept in one place and shared between programs. This particular package
+contains the most important sets of shared libraries: the standard C
+library and the standard math library. Without these two libraries, a
+Linux system will not function.

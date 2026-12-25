@@ -34,7 +34,7 @@ COPY_FILES = [
 COPY_TREES = ["docs", "examples", "schema", "scripts", ".github"]
 STUB_FILES = {
     "cmd/provaset/main.go": "package main\n",
-    "internal/model/doc.go": 'package model\n\nconst EngineVersion = "0.1.0"\n',
+    "internal/model/doc.go": 'package model\n\nconst EngineVersion = "0.2.0"\n',
 }
 
 
@@ -251,6 +251,13 @@ CASES = [
     ("release sign job builds something",
      lambda r: edit(r, RELEASE, "          python -m provaforge.signing --index", "          make build\n          python -m provaforge.signing --index"),
      "may run Python and provaforge.signing only"),
+    ("release signer revokes what the index job says",
+     lambda r: edit(r, RELEASE, "          IN_REVOKE: ${{ inputs.revoke }}\n          IN_UNREVOKE: ${{ inputs.unrevoke }}\n          ACCEPT",
+                    "          IN_REVOKE: ${{ needs.index.outputs.ids }}\n          IN_UNREVOKE: ${{ inputs.unrevoke }}\n          ACCEPT"),
+     "the ids to revoke and to restore from the inputs"),
+    ("release signer without the names",
+     lambda r: edit(r, RELEASE, '--revoke "$IN_REVOKE" ', ""),
+     "the ids to revoke and to restore from the inputs"),
     ("release installs without hashes",
      lambda r: edit(r, RELEASE, "pip install --require-hashes --only-binary", "pip install --only-binary"),
      "from a lock file with hashes"),
@@ -317,7 +324,7 @@ CASES = [
      lambda r: edit(r, "Makefile", "test:\n\t$(GO) test ./...\n", "test:\n\trm -rf work\n\t$(GO) test ./...\n"),
      "target test must not delete anything"),
     ("makefile target removed",
-     lambda r: edit(r, "Makefile", "\ne2e: content-release-dev\n", "\nend2end: content-release-dev\n"),
+     lambda r: edit(r, "Makefile", "\ne2e: e2e-detections e2e-coverage\n", "\nend2end: e2e-detections e2e-coverage\n"),
      "target e2e is missing"),
     ("makefile syntax error",
      lambda r: append(r, "Makefile", "\nifeq (\n"),

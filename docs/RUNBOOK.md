@@ -146,6 +146,53 @@ On a trusted machine without GitHub Actions, `make content-release` does all of 
 
 Every index has an `expires_at`, 14 days after it was built unless the release was given another value. When it passes and no newer index was published, scanners keep working, mark the content stale in every report and switch to strict mode. Release again before the expiry even when no detection changed: start `content-release` by hand. A calendar reminder a few days before `expires_at` is enough for a prototype.
 
+Bundles age with the content. A release every 14 days with bundles of the same day keeps both fresh.
+
+### 3.4 Row bundles, with a development key
+
+`make content-bundle` makes version rows for all supported releases from the feeds of the distributions (`docs/SPEC.md` section 7.1). It needs the network: about 700 MB at the first run, kept in `work/feeds`, and afterwards only what changed. Red Hat's archive has its day in the name, and the older one is deleted when a newer one is complete. A run takes four to nine minutes with two jobs, depending on what else the machine does, 1.2 GB of memory and about 0.5 GB more for each job. It signs nothing.
+
+```sh
+make content-bundle                    # writes dist/bundles
+less dist/bundles/report.md            # read it, then:
+sha256sum dist/bundles/report.md
+make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT=<the sha256>
+```
+
+**What to look at in the report**, before you give your name:
+
+1. *Gate.* "STOPPED" means that more than 10% of a release changed, or that more than 1% of a group changed in a way that hides findings: fixes in old versions, lower severities, entries that left the KEV data. Find out why. A real reason is, for example, a mass update of kernel CVEs. When it is right, run `make content-bundle BUNDLE_ARGS="--accept-move rows/debian-12"`. The report then says that the move was accepted, so read it again.
+2. *Feeds.* "old bundles kept" means that a feed was not read. The reason stands next to it. The batch can be released, and hosts of that platform get older data.
+3. *Every removed row* and *Every lowered row.* Each one can take a finding away or make it weaker: a package that was affected and is undetermined now counts as lowered. *Decided* in the table of releases is the way back and needs no look: the feed had no answer before and has one now. Open the source page of some of them, and of every one that concerns software you know to be exposed.
+4. *Got a fix*, *Fixes in an older version* and *Packages with their first fix.* A fixed version that is too low ends the finding on every host, as if the row were gone. The number in the column *Got a fix* should fit the time since the last batch: some hundred for a release in a week. Open the source page of every fix in an older version, and of some of the first fixes. A version that looks like nothing the package ever had is a reason to stop.
+5. *Titles and severities* and *Known exploited CVEs.* Red Hat lowers a severity now and then, and an entry hardly ever leaves the KEV data. Look up every one that left it.
+6. *Rows drawn by lot.* Open all of them and compare. One that is wrong means that the reader of that feed is wrong: stop, and do not sign.
+7. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
+
+**A check that is not our own.** `debsecan --suite bookworm --status <copy of /var/lib/dpkg/status>` lists the CVEs of a Debian host from Debian's data, and the OVAL files at `security-metadata.canonical.com/oval/` hold Canonical's answers for Ubuntu. Compare one host now and then, above all after a reader changed. `docs/research/coverage.md` part E has the known differences and their reasons.
+
+The name goes into the index and into the reports of every scanner. The digest makes sure that exactly the files you read about are signed. After any change to them the release stage refuses, and the report has to be made and read again. A report compares with one release: after another release was signed in between, make a new one.
+
+**A release key does not sign bundles.** `provaforge release` and `provaforge.signing` refuse it, until the product owner has decided whether the review of a batch is enough (`docs/COVERAGE.md` section 1). So bundles are for your own lab.
+
+| Situation | What happens | What to do |
+| --- | --- | --- |
+| A feed answers with an error, is cut off or has another structure | Its bundles in use stay, a warning in a box names the reason, exit status 1 | Run again later. When the structure changed, the reader in `pipeline/provaforge/bundles/readers.py` or in `provaforge/feeds` has to follow |
+| A feed says that it is from the future | The same. The download is thrown away, so the next run reads it again | Look at the clock of this machine, then run again later |
+| A batch with a wrong `feed_time` was released | Scanners refuse a bundle whose time is later than its index. One that is only too late by hours or days goes in, and the correct file after it counts as older and is refused | Release once more after that time has passed, or take the bundle out with `--drop-bundle`, release, and put it back with the next batch. A scanner that pulled the index without the path takes the next file whatever its time is |
+| A feed shrank by more than 10% | The same | Look at the page of the feed. When it is right: `--accept-move` |
+| A download breaks off | It is resumed at the byte where it stopped, also by the next run | Nothing |
+| Red Hat's archive has another sha256 than its publisher states | The file is thrown away and RHEL keeps its old bundles | Run again. When it happens twice, the publisher is replacing the file or somebody is in between |
+| RHEL lacks a fix of the last days | Red Hat makes its archive about once a week, and rows are as old as `feed_time` of the file | Wait for the next archive. `https://security.access.redhat.com/data/csaf/v2/vex/changes.csv` shows when a document changed |
+| One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
+| One CVE is wrong everywhere | | `REVOKE="<ID>"`, as for a detection (section 5) |
+| One feed has to go, for example for its licence | | `RELEASE_ARGS="--drop-bundle rows/debian-12.jsonl.gz --drop-bundle rows/debian-13.jsonl.gz"`. For good, take the releases out of `BUNDLE_RELEASES`. The titles need `--meta-from redhat` |
+| Only the KEV data should be new | | `make content-bundle BUNDLE_ARGS="--only kev"` |
+
+### 3.5 End of support of a release
+
+`content/platforms.json` is maintained by hand from the pages of the distributions (`content/README.md`). Look at those pages twice a year, after the Alpine and Ubuntu releases in spring and autumn, and when `provaforge bundle` warns about the table. Change it by pull request and give the address of the page. The next release takes it over, with any key.
+
 ## 4. Rotating a key
 
 ### 4.1 Planned rotation
@@ -177,6 +224,7 @@ Revoke when a released detection is wrong in a way that hides risk or cannot be 
 
 1. Start `content-release` by hand on the default branch and put the id in the `revoke` input (several ids are separated by spaces). Locally the same is `make content-release-dev REVOKE="<ID>"`.
 2. The release stage adds the id to `revoked` in the index and leaves its entry out of `entries`, whether or not the file is still in `content/detections/`.
+   The job that signs gets the names from the same input. It refuses an index that revokes anything else, so code that runs in the job before it cannot switch a detection off.
 3. In the release pull request, check that the id is in `revoked` and no longer in `entries`. State the reason in the pull request. Merge.
 4. Scanners drop the detection at their next pull: at most one pull interval plus jitter later. To force it on one scanner, run `provaset content pull` there.
 5. Remove `content/detections/<ID>.json` in an ordinary pull request afterwards, so the repository does not keep a file that is never released.
@@ -256,7 +304,7 @@ Set `PROVAFORGE_PROPOSE_ENABLED` back to anything else when you are done, so the
 | Keep reports from growing without bound | The scanner never deletes a report. Rotate or archive `/data/reports` yourself |
 | Back up | The state directory (`state.json` and `sets/`). Losing it loses the rollback floor, and the scanner starts from zero at the next pull. Never edit files in it |
 | Upgrade the scanner | Build or pull the new image and restart with the same volumes. Content that needs a newer engine is refused until then, with a clear message |
-| Offline site | Copy a released content directory (`index.json`, `index.json.sig`, `detections/`) to the site and use its path as `content.source`. Set `scan.strict: true` |
+| Offline site | Copy a released content directory (`index.json`, `index.json.sig`, `detections/`, and with bundles `rows/`, `meta/` and `signals.json.gz`) to the site and use its path as `content.source`. Set `scan.strict: true` |
 
 What to look at in every report before trusting it:
 

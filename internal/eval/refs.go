@@ -50,7 +50,8 @@ func (r factRef) path() string {
 // path, a key), so that every use must name its parameter as a literal.
 func keyedFact(fact string) bool {
 	switch fact {
-	case model.FactUnit, model.FactKV, model.FactFile, model.FactSysctl, model.FactProc, model.FactProduct:
+	case model.FactUnit, model.FactKV, model.FactFile, model.FactSysctl, model.FactProc, model.FactProduct,
+		model.FactKmod, model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
 		return true
 	}
 	return false
@@ -62,7 +63,7 @@ func (r factRef) requestID() string {
 	switch r.fact {
 	case model.FactOS, model.FactPkg:
 		return ""
-	case model.FactListeners, model.FactSSHD, model.FactNginx:
+	case model.FactListeners, model.FactSSHD, model.FactNginx, model.FactKernel, model.FactHTTPD, model.FactPHP:
 		return r.fact
 	}
 	if len(r.quals) == 0 {
@@ -108,18 +109,23 @@ func (r factRef) canonical() []string {
 		return []string{model.UnknownProc(key)}
 	case model.FactProduct:
 		return []string{model.UnknownProduct(key)}
+	case model.FactKernel, model.FactKmod, model.FactIni, model.FactDirectives, model.FactHTTPD, model.FactXMLConf,
+		model.FactJSONConf, model.FactYAMLConf:
+		return r.canonicalSettings(key, field)
 	}
-	// os, pkg, listeners and sshd have one path for the whole fact.
+	// php and os, pkg, listeners and sshd have one path for the whole fact.
 	return []string{r.fact}
 }
 
 // runtimeOnly reports whether the reference reads state that only a running
-// system has: unit[].active, listeners or proc (SPEC section 5, lint
-// warning).
+// system has: unit[].active, listeners, proc, kernel or kmod[].loaded (SPEC
+// section 5, lint warning).
 func (r factRef) runtimeOnly() bool {
 	switch r.fact {
-	case model.FactListeners, model.FactProc:
+	case model.FactListeners, model.FactProc, model.FactKernel:
 		return true
+	case model.FactKmod:
+		return len(r.quals) >= 2 && r.quals[1] == model.KmodLoaded
 	case model.FactUnit:
 		return len(r.quals) >= 2 && r.quals[1] == "active"
 	}
@@ -151,6 +157,9 @@ type analysis struct {
 	refs    []factRef
 	helpers []helperCall
 	nesting int // deepest nesting of comprehensions
+	// secretReads are the keys of setting() and setting_on() calls that name
+	// a secret, whose value no collector returns.
+	secretReads []string
 }
 
 // analyse walks a checked expression and collects its fact references. It
@@ -183,7 +192,10 @@ func (w *walker) walk(e celast.Expr, depth int) {
 	}
 	switch e.Kind() {
 	case celast.IdentKind, celast.SelectKind:
-		if w.chain(e, "", depth) {
+		if e.Kind() == celast.SelectKind && w.refuseHas(e) {
+			return
+		}
+		if w.chain(e, "", depth) || w.settingsRead(e, depth) {
 			return
 		}
 		if e.Kind() == celast.SelectKind {
@@ -194,10 +206,13 @@ func (w *walker) walk(e celast.Expr, depth int) {
 		args := call.Args()
 		switch call.FunctionName() {
 		case operators.Index:
-			if w.chain(e, "", depth) {
+			if w.chain(e, "", depth) || w.settingsRead(e, depth) {
 				return
 			}
 		case operators.In:
+			if len(args) == 2 && w.settingsMember(args[0], args[1], depth) {
+				return
+			}
 			// "key" in <map fact>: a reference to that key.
 			if len(args) == 2 && args[0].Kind() == celast.LiteralKind {
 				if key, ok := args[0].AsLiteral().(types.String); ok && w.ast.GetType(args[1].ID()).Kind() == types.MapKind {
@@ -224,6 +239,8 @@ func (w *walker) walk(e celast.Expr, depth int) {
 				}
 			}
 			w.out.helpers = append(w.out.helpers, h)
+		case fnSetting, fnSettingOn:
+			w.checkSettingCall(call.FunctionName(), args)
 		case overloads.Matches:
 			// The size of the compiled pattern, not of its text, decides
 			// how long a match takes.
@@ -325,6 +342,10 @@ func (w *walker) chain(e celast.Expr, memberKey string, depth int) bool {
 				}
 				w.fail(model.IssueRequiresMissing,
 					"%s %s: index it with a literal so that the use can be matched to a requires entry", name, what)
+				return true
+			}
+			if err := ref.checkSettingsKey(); err != nil {
+				w.fail(model.IssueRequiresMissing, "%s", err)
 				return true
 			}
 			w.out.refs = append(w.out.refs, ref)

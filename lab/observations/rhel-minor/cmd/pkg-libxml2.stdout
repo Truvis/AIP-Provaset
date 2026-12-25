@@ -1,0 +1,27 @@
+Name        : libxml2
+Version     : 2.9.7
+Release     : 13.el8_6.1
+Architecture: x86_64
+Install Date: Wed Oct 26 11:12:42 2022
+Group       : Unspecified
+Size        : 1753082
+License     : MIT
+Signature   : RSA/SHA256, Tue May 24 10:05:38 2022, Key ID 199e2f91fd431d51
+Source RPM  : libxml2-2.9.7-13.el8_6.1.src.rpm
+Build Date  : Thu May 12 12:34:14 2022
+Build Host  : x86-vm-15.build.eng.bos.redhat.com
+Relocations : (not relocatable)
+Packager    : Red Hat, Inc. <http://bugzilla.redhat.com/bugzilla>
+Vendor      : Red Hat, Inc.
+URL         : http://xmlsoft.org/
+Summary     : Library providing XML and HTML support
+Description :
+This library allows to manipulate XML files. It includes support
+to read, modify and write XML and HTML files. There is DTDs support
+this includes parsing and validation even with complex DtDs, either
+at parse time or later once the document has been modified. The output
+can be a simple SAX stream or and in-memory DOM like representations.
+In this case one can use the built-in XPath and XPointer implementation
+to select sub nodes or ranges. A flexible Input/Output mechanism is
+available, with existing HTTP and FTP modules and combined to an
+URI library.

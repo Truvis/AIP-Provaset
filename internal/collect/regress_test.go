@@ -272,10 +272,15 @@ func TestNginxRunningConfiguration(t *testing.T) {
 			files[name] = content
 		}
 		tr := liveTree(t, writeTree(t, files), map[string]fakeCmd{"nginx -V": {stderr: build}})
+		tr.overlay["/proc/1/status"], tr.overlay["/proc/7/status"], tr.overlay["/proc/7/comm"] = statusOf(0), statusOf(0), "nginx\n"
 		facts := collectOK(t, tr, model.FactRequest{Fact: model.FactNginx})
 		if facts.Nginx == nil || !hasDirective(facts.Nginx.Directives, "resolver") {
 			t.Errorf("nginx %+v, unknown %v", facts.Nginx, facts.Unknown)
 		}
+		// The same process of an ordinary account, next to a default file.
+		tr.overlay["/proc/7/status"] = statusOf(1000)
+		facts = collectOK(t, tr, model.FactRequest{Fact: model.FactNginx})
+		wantUnknown(t, facts, model.UnknownNginx, "not started by the account that runs the services")
 	})
 }
 

@@ -1,0 +1,30 @@
+Package: php8.2-fpm
+Status: install ok installed
+Priority: optional
+Section: php
+Installed-Size: 5601
+Maintainer: Debian PHP Maintainers <team+pkg-php@tracker.debian.org>
+Architecture: amd64
+Source: php8.2
+Version: 8.2.18-1~deb12u1
+Provides: php-fpm, php-json, php8.2-json, phpapi-20220829
+Depends: libmagic1, media-types | mime-support, php8.2-cli, php8.2-common (= 8.2.18-1~deb12u1), php8.2-opcache, procps, systemd | systemd-tmpfiles, tzdata, ucf, libacl1 (>= 2.2.23), libapparmor1 (>= 2.7.0~beta1+bzr1772), libargon2-1 (>= 0~20171227), libc6 (>= 2.35), libpcre2-8-0 (>= 10.32), libsodium23 (>= 1.0.18), libssl3 (>= 3.0.0), libsystemd0, libxml2 (>= 2.8.0), zlib1g (>= 1:1.1.4)
+Suggests: php-pear
+Conffiles:
+ /etc/apache2/conf-available/php8.2-fpm.conf 6e10de4fd642d6d8430f37fa89d7383a
+ /etc/init.d/php8.2-fpm d395dbfb617756f530a543ddbd995f67
+ /etc/logrotate.d/php8.2-fpm 5df6034d1e5bfb64cd4a964af70c7049
+ /etc/php/8.2/fpm/php-fpm.conf 6007c38e8ea0aeeac894c6b3700ff3da
+ /etc/php/8.2/fpm/pool.d/www.conf 255920f8afb451176981232efb14eb57
+Description: server-side, HTML-embedded scripting language (FPM-CGI binary)
+ This package provides the Fast Process Manager interpreter that runs
+ as a daemon and receives Fast/CGI requests.  Note that MOST Apache users
+ probably want the libapache2-mod-php8.2 package.
+ .
+ The following extensions are built in: Core date filter hash json libxml
+ openssl pcre random Reflection session sodium SPL standard zlib.
+ .
+ PHP (recursive acronym for PHP: Hypertext Preprocessor) is a widely-used
+ open source general-purpose scripting language that is especially suited
+ for web development and can be embedded into HTML.
+Homepage: http://www.php.net/

@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -104,6 +105,11 @@ func (f *fakeTransport) resolvePath(ctx context.Context, p string) (string, erro
 		return p, nil
 	}
 	return f.rootfsTransport.resolvePath(ctx, p)
+}
+
+// statusOf is a /proc/<pid>/status of a process of one user.
+func statusOf(uid int) string {
+	return fmt.Sprintf("Name:\tx\nState:\tS (sleeping)\nUid:\t%d\t%d\t%d\t%d\nGid:\t0\t0\t0\t0\n", uid, uid, uid, uid)
 }
 
 // ran reports whether a command line starting with prefix was run.
@@ -272,7 +278,7 @@ func checkAccounted(t *testing.T, facts *model.Facts, reqs []model.FactRequest) 
 			}
 		case model.FactKV:
 			_, ok := facts.KV[r.Path]
-			if conflicts[r.Path] && ok {
+			if conflicts[r.ID()] && ok {
 				t.Errorf("kv[%s] has a value despite a format conflict", r.Path)
 			}
 			exactlyOne(model.UnknownKV(r.Path), ok)
@@ -303,6 +309,48 @@ func checkAccounted(t *testing.T, facts *model.Facts, reqs []model.FactRequest) 
 			}
 			if !unknown && facts.Product == nil {
 				t.Errorf("product[%s] is neither collected nor listed as unknown", r.Name)
+			}
+		case model.FactKernel:
+			exactlyOne(model.UnknownKernel, facts.Kernel != nil)
+			if k := facts.Kernel; k != nil {
+				exactlyOne(model.UnknownKernelPackage, k.Package != "")
+				exactlyOne(model.UnknownKernelVersion, k.PackageVersion != "")
+				exactlyOne(model.UnknownKernelNewer, k.NewerInstalled != nil)
+				exactlyOne(model.UnknownKernelArgs, k.Args != nil)
+			}
+		case model.FactKmod:
+			for _, field := range model.KmodFields() {
+				exactlyOne(model.UnknownKmod(r.Name, field), facts.Kmod[r.Name].Field(field) != nil)
+			}
+		case model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
+			settings, ok := facts.ConfByFact(r.Fact)[r.Path]
+			exactlyOne(model.UnknownConf(r.Fact, r.Path), ok)
+			for _, key := range r.Keys.List() {
+				_, has := settings[key]
+				if ok && !conflicts[r.ID()] {
+					exactlyOne(model.UnknownConfKey(r.Fact, r.Path, key), has)
+				}
+			}
+		case model.FactHTTPD:
+			exactlyOne(model.UnknownHTTPD, facts.HTTPD != nil)
+			if h := facts.HTTPD; h != nil {
+				exactlyOne(model.UnknownHTTPDVersion, h.Version != "")
+				exactlyOne(model.UnknownHTTPDModules, h.Modules != nil)
+				for _, key := range r.Keys.List() {
+					_, has := h.Directives[key]
+					exactlyOne(model.UnknownHTTPDDirective(key), has)
+				}
+			}
+		case model.FactPHP:
+			exactlyOne(model.UnknownPHP, facts.PHP != nil)
+			if facts.PHP != nil {
+				for _, s := range facts.PHP.SAPIs {
+					for _, key := range r.Keys.List() {
+						if _, has := s.Settings[key]; !has {
+							t.Errorf("php: %s has no entry for %s", s.Name, key)
+						}
+					}
+				}
 			}
 		}
 	}

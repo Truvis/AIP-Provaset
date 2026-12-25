@@ -66,8 +66,8 @@ A new dependency needs a row here, with the licence read from the module's own L
 
 ## Python
 
-The pipeline records its own dependencies in `pipeline/pyproject.toml`. `schema/check.py` is a development tool only. It uses `jsonschema` 4.26.0 and `referencing` 0.37.0, both MIT according to their installed package metadata.
+The pipeline records its own dependencies in `pipeline/pyproject.toml`. `zstandard` 0.26.0 (BSD-3-Clause, read from its LICENSE file) unpacks Red Hat's archive of VEX documents. `schema/check.py` is a development tool only. It uses `jsonschema` 4.26.0 and `referencing` 0.37.0, both MIT according to their installed package metadata.
 
 ## Data sources
 
-Licences and terms of the vulnerability data feeds are not software licences and are not covered here. Each applicability row records its feed and a licence note in `source`.
+Licences and terms of the vulnerability data feeds are not software licences and are not covered here. Each applicability row records its feed and a licence note in `source`, and each bundle file in its header. `content/README.md` lists the terms per bundle.

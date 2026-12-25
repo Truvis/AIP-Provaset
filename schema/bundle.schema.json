@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/bundle.schema.json",
+  "title": "provaset bundle lines",
+  "description": "The JSON objects inside the bundle files of the content index (SPEC section 7.1): the header line and the package lines of rows/<distro>-<release>.jsonl.gz, the header line and the CVE lines of meta/<year>.jsonl.gz, and signals.json.gz. Order of lines and lists, repeated ids and version syntax per package manager are rules of the engine and are not expressed here.",
+  "anyOf": [{"$ref": "#/$defs/rows_header"}, {"$ref": "#/$defs/rows_line"}, {"$ref": "#/$defs/meta_header"}, {"$ref": "#/$defs/meta_line"}, {"$ref": "#/$defs/signals"}],
+  "$defs": {
+    "cve": {"description": "A CVE id without the prefix CVE-.", "type": "string", "pattern": "^[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"},
+    "cves": {"description": "In ascending byte order.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/cve"}},
+    "package": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$"},
+    "by_version": {
+      "description": "Fixed version to CVE ids.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "detection.schema.json#/$defs/version"},
+      "additionalProperties": {"$ref": "#/$defs/cves"}
+    },
+    "rows_header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "distro", "release", "ecosystem", "package_kind", "feed", "feed_time", "url", "licence"],
+      "properties": {
+        "kind": {"const": "rows"},
+        "schema_version": {"const": "1.0"},
+        "distro": {"$ref": "index.schema.json#/$defs/distro"},
+        "release": {"$ref": "index.schema.json#/$defs/release"},
+        "ecosystem": {"enum": ["deb", "rpm", "apk"]},
+        "package_kind": {"enum": ["source", "binary"]},
+        "feed": {"$ref": "index.schema.json#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"$ref": "detection.schema.json#/$defs/url"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "subscription": {"description": "The paid service that fixed_subscription refers to.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,62}[A-Za-z0-9)]$"}
+      }
+    },
+    "rows_line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package"],
+      "anyOf": [{"required": ["fixed"]}, {"required": ["fixed_subscription"]}, {"required": ["unfixed"]}, {"required": ["not_affected"]}, {"required": ["undetermined"]}, {"required": ["ranges"]}],
+      "properties": {
+        "package": {"$ref": "#/$defs/package"},
+        "module": {"$ref": "index.schema.json#/$defs/module"},
+        "package_kind": {"description": "Only in a file about source packages: the line is about the binary package with this name, because the feed does not say what it was built from.", "const": "binary"},
+        "fixed": {"$ref": "#/$defs/by_version"},
+        "fixed_subscription": {"$ref": "#/$defs/by_version"},
+        "unfixed": {"$ref": "#/$defs/cves"},
+        "not_affected": {"$ref": "#/$defs/cves"},
+        "undetermined": {"description": "The feed names the package and gives no answer: it has not decided yet, or its fixed version cannot be read.", "$ref": "#/$defs/cves"},
+        "ranges": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["introduced", "ids"],
+            "properties": {"introduced": {"$ref": "detection.schema.json#/$defs/version"}, "fixed": {"$ref": "detection.schema.json#/$defs/version"}, "ids": {"$ref": "#/$defs/cves"}}
+          }
+        }
+      }
+    },
+    "meta_header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "year", "feed", "feed_time", "url", "licence"],
+      "properties": {
+        "kind": {"const": "meta"},
+        "schema_version": {"const": "1.0"},
+        "year": {"type": "string", "pattern": "^[0-9]{4}$"},
+        "feed": {"$ref": "index.schema.json#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"$ref": "detection.schema.json#/$defs/url"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200}
+      }
+    },
+    "meta_line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "title": {
+          "description": "One line without control or format characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]+$"
+        },
+        "severity": {"$ref": "detection.schema.json#/$defs/level"},
+        "cvss_v3": {"type": "number", "minimum": 0, "maximum": 10},
+        "vector": {"type": "string", "maxLength": 256, "pattern": "^CVSS:[0-9]+\\.[0-9]+/[A-Za-z0-9:./-]+$"},
+        "references": {"type": "array", "maxItems": 8, "items": {"$ref": "detection.schema.json#/$defs/reference"}}
+      }
+    },
+    "signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "feed", "feed_time", "url", "licence", "kev"],
+      "properties": {
+        "kind": {"const": "signals"},
+        "schema_version": {"const": "1.0"},
+        "feed": {"$ref": "index.schema.json#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"$ref": "detection.schema.json#/$defs/url"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "kev": {"description": "In ascending order of id.", "type": "array", "minItems": 1, "maxItems": 100000, "items": {"$ref": "#/$defs/kev"}}
+      }
+    },
+    "kev": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "added", "ransomware"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "added": {"description": "Day the CVE was added to the catalogue.", "$ref": "index.schema.json#/$defs/date"},
+        "due": {"description": "Day by which United States federal agencies have to act.", "$ref": "index.schema.json#/$defs/date"},
+        "ransomware": {"description": "Known use in ransomware campaigns.", "type": "boolean"}
+      }
+    }
+  }
+}

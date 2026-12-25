@@ -1,0 +1,191 @@
+{
+  "schema_version": "1.0",
+  "id": "PROVASET-LAB-YAMLCONF",
+  "aliases": [],
+  "title": "MongoDB accepts zlib from clients",
+  "summary": "Reads mongod.conf with the fact yamlconf. Made for the lab: it describes no real flaw and is never released.",
+  "severity": {
+    "label": "medium"
+  },
+  "kev": false,
+  "references": [
+    {
+      "url": "https://example.com/provaset-lab",
+      "kind": "other"
+    }
+  ],
+  "applicability": {
+    "rows": [
+      {
+        "id": "debian-12",
+        "ecosystem": "deb",
+        "distro": "debian",
+        "release": "12",
+        "package": "samba",
+        "package_kind": "source",
+        "introduced": null,
+        "fixed": "2:99-1",
+        "status": "fixed",
+        "source": {
+          "name": "provaset-lab",
+          "url": "https://example.com/provaset-lab",
+          "licence": "none, invented for the lab"
+        }
+      }
+    ]
+  },
+  "requires": [
+    {
+      "fact": "yamlconf",
+      "path": "/etc/mongod.conf",
+      "format": "mongod",
+      "keys": [
+        "net.compression.compressors",
+        "net.tls.certificateKeyFilePassword"
+      ]
+    }
+  ],
+  "exposure": {
+    "expr": "setting(yamlconf[\"/etc/mongod.conf\"][\"net.compression.compressors\"], \"snappy,zstd,zlib\").contains(\"zlib\")",
+    "description": "MongoDB accepts zlib from clients",
+    "origin": "model",
+    "evidence": [
+      {
+        "quote": "Invented for the lab of Provaset. It describes no real flaw.",
+        "url": "https://example.com/provaset-lab"
+      }
+    ]
+  },
+  "mitigations": [],
+  "probes": [],
+  "validation": {
+    "tier": "T3",
+    "may_lower": false,
+    "fixtures": [],
+    "approved_by": []
+  },
+  "provenance": {
+    "authored_by": "human",
+    "pipeline_version": null,
+    "model": null,
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://example.com/provaset-lab",
+        "sha256": null,
+        "fetched_at": null
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "the risky setting",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "yamlconf": {
+          "/etc/mongod.conf": {
+            "net.compression.compressors": []
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "exposed",
+        "basis": "condition_met"
+      }
+    },
+    {
+      "name": "a fixed version",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "2:99-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "yamlconf": {
+          "/etc/mongod.conf": {
+            "net.compression.compressors": []
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "not_affected",
+        "basis": "version"
+      }
+    },
+    {
+      "name": "the safe setting",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        },
+        "yamlconf": {
+          "/etc/mongod.conf": {
+            "net.compression.compressors": [
+              {
+                "value": "snappy"
+              }
+            ]
+          }
+        }
+      },
+      "unknown": [],
+      "expect": {
+        "verdict": "affected_not_exposed",
+        "basis": "precondition_false"
+      }
+    },
+    {
+      "name": "the setting could not be read",
+      "facts": {
+        "os": {
+          "id": "debian",
+          "version_id": "12",
+          "family": "debian"
+        },
+        "pkg": {
+          "samba": {
+            "version": "1.0-1",
+            "manager": "dpkg",
+            "arch": "amd64"
+          }
+        }
+      },
+      "unknown": [
+        "yamlconf./etc/mongod.conf"
+      ],
+      "expect": {
+        "verdict": "affected_exposure_unknown",
+        "basis": "exposure_unknown"
+      }
+    }
+  ]
+}

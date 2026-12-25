@@ -112,7 +112,7 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 	}
 
 	// Rule 2: parse, schema-validate, rollback, engine.
-	idx, err := parseIndex(indexBytes)
+	idx, err := parseIndex(indexBytes, engine)
 	if err != nil {
 		return nil, fmt.Errorf("content pull from %s: %w", src, err)
 	}
@@ -144,33 +144,51 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 	// index, so an unchanged detection does not depend on the network.
 	cache := sd.cache(doc)
 	defer cache.close()
-	fromActive := map[string]bool{}
-	unavailable := 0 // fetches in a row that the source did not answer
+	fromActive := map[string]bool{} // by path
+	unavailable := 0                // fetches in a row that the source did not answer
+	fetch := func(path string, limit int64) ([]byte, error) {
+		data, err := src.fetch(ctx, path, limit)
+		if !errors.Is(err, errUnavailable) {
+			// The file arrived, or the source answered that it
+			// cannot have it. Either way the source is there.
+			unavailable = 0
+			return data, err
+		}
+		unavailable++
+		if unavailable >= maxUnavailableStreak {
+			return nil, fmt.Errorf("%w: %d files in a row could not be fetched, the last one: %s",
+				errSourceDown, unavailable, clip(err.Error(), 300))
+		}
+		return nil, err
+	}
 	ld := &entryLoader{
 		idx:      idx,
 		validate: opts.Validate,
 		selfTest: opts.SelfTest,
 		read: func(e model.IndexEntry) ([]byte, error) {
 			if data, origin := cache.lookup(e); origin != cacheMiss {
-				fromActive[e.ID] = origin == cacheActive
+				fromActive[e.Path] = origin == cacheActive
 				return data, nil
 			}
-			data, err := src.fetch(ctx, e.Path, model.MaxDetectionBytes)
-			if !errors.Is(err, errUnavailable) {
-				// The file arrived, or the source answered that it
-				// cannot have it. Either way the source is there.
-				unavailable = 0
-				return data, err
-			}
-			unavailable++
-			if unavailable >= maxUnavailableStreak {
-				return nil, fmt.Errorf("%w: %d files in a row could not be fetched, the last one: %s",
-					errSourceDown, unavailable, clip(err.Error(), 300))
-			}
-			return nil, err
+			return fetch(e.Path, model.MaxDetectionBytes)
 		},
 	}
 	out, err := ld.load(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("content pull from %s: %w", src, err)
+	}
+	bl := &bundleLoader{
+		idx:      idx,
+		previous: sd.previousCopies(doc, cache),
+		read: func(b model.Bundle) ([]byte, error) {
+			if data, origin := cache.lookupBundle(b); origin != cacheMiss {
+				fromActive[b.Path] = origin == cacheActive
+				return data, nil
+			}
+			return fetch(b.Path, model.MaxBundleBytes)
+		},
+	}
+	bundles, err := bl.load(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("content pull from %s: %w", src, err)
 	}
@@ -179,6 +197,7 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		Detections: out.dets,
 		Raw:        out.raw,
 		Skipped:    out.skipped,
+		Rows:       bundles.data,
 		Source:     src.String(),
 		KeyID:      keyID,
 		Verified:   true,
@@ -189,19 +208,21 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 	// Rule 5: activate. Nothing to do when this exact set is already active
 	// with the same outcome and every loaded file came out of the active
 	// set intact. A damaged active set is therefore rewritten by a pull.
-	if doc.Active != nil && doc.Active.IndexSHA256 == indexSum && sameOutcome(doc.Active, set) {
+	if doc.Active != nil && doc.Active.IndexSHA256 == indexSum && sameOutcome(doc.Active, set) && sameRecords(doc.Active.Bundles, bundles.records) {
 		intact := sd.indexIntact(doc.Active)
 		for _, det := range set.Detections {
-			if !fromActive[det.ID] {
-				intact = false
-				break
-			}
+			intact = intact && fromActive[model.EntryPath(det.ID)]
+		}
+		for _, r := range bundles.records {
+			// A last good copy came out of a stored set too, but maybe not
+			// out of the active one.
+			intact = intact && (r.Status == model.BundleMissing || fromActive[r.Entry.Path] || r.Status == model.BundleLastGood && sd.bundleIntact(doc.Active, r.Entry))
 		}
 		if intact {
 			return set, nil
 		}
 	}
-	if _, err := sd.activate(doc, set, indexBytes, sigBytes, indexSum, now, engine, opts.hooks); err != nil {
+	if _, err := sd.activate(doc, set, bundles, indexBytes, sigBytes, indexSum, now, engine, opts.hooks); err != nil {
 		actErr := fmt.Errorf("content pull from %s: %w: %v", src, ErrActivation, err)
 		if doc.Active == nil {
 			return nil, actErr
@@ -342,18 +363,7 @@ func (l *entryLoader) load(ctx context.Context) (*loadResult, error) {
 }
 
 // readFailure words the skip reason for an entry that could not be read.
-func readFailure(err error) string {
-	switch {
-	case errors.Is(err, errTooBig):
-		return fmt.Sprintf("exceeds the size cap of %d bytes", model.MaxDetectionBytes)
-	case errors.Is(err, errRedirect):
-		return "fetch failed: redirect to another host refused"
-	case errors.Is(err, fs.ErrNotExist):
-		return "fetch failed: the file was not found at the source"
-	default:
-		return "fetch failed: " + err.Error()
-	}
-}
+func readFailure(err error) string { return fetchFailure(err, model.MaxDetectionBytes) }
 
 // checkDetection validates bytes whose size and digest are already checked.
 // It returns the detection, or a reason why it must not be loaded.

@@ -167,7 +167,7 @@ func TestServiceSchedule(t *testing.T) {
 			t.Errorf("%s does not validate: %v", name, err)
 		}
 	}
-	c.wantLog(t, "2026-12-24T01:00:00Z provaset 0.1.0 started", "content version 7 is active, signed by test-1", "scan round finished: 1 target(s), 0 not scanned")
+	c.wantLog(t, "2026-12-24T01:00:00Z provaset "+model.EngineVersion+" started", "content version 7 is active, signed by test-1", "scan round finished: 1 target(s), 0 not scanned")
 }
 
 func TestServiceIntervalCountsFromTheEndOfARound(t *testing.T) {
@@ -405,6 +405,11 @@ targets:
 			}
 			waitFor("content version 3 is active, signed by test-1")
 			waitFor("scan round finished: 2 target(s), 1 not scanned, 1 exposed")
+			// Named before they are read, so that the log of a process that
+			// died says what it was working on.
+			if started, _, _ := strings.Cut(log.String(), "scan round finished"); strings.Count(started, " scanning rootfs:") != 2 {
+				t.Errorf("the log does not name the targets of the round:\n%s", log.String())
+			}
 			write(t, filepath.Join(c.dir, "index.json"), []byte("{}"))
 			waitFor("content pull failed, version 3 stays in use")
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ..rpmversion import highest
+from .. import versions
 from . import make_row, skip, valid_package, valid_version
 
 SOURCE_NAME = "redhat-security-data"
@@ -77,8 +77,8 @@ def rows_from(cve_id: str, document: dict[str, Any], source_url: str) -> tuple[l
         if not valid_package(name) or not valid_version(evr):
             skipped.append(skip(SOURCE_NAME, f"{product}: {raw}", "name or version does not fit the row schema"))
             continue
-        versions = fixes.setdefault((release, name), {})
-        versions[evr] = versions.get(evr, False) or mainline
+        builds = fixes.setdefault((release, name), {})
+        builds[evr] = builds.get(evr, False) or mainline
 
     def common(release: str, package: str) -> dict[str, Any]:
         return dict(
@@ -94,14 +94,13 @@ def rows_from(cve_id: str, document: dict[str, Any], source_url: str) -> tuple[l
         )
 
     decided: set[tuple[str, str]] = set()
-    for (release, package), versions in fixes.items():
-        mainline_versions = [v for v, is_main in versions.items() if is_main]
-        candidates = mainline_versions or list(versions)
+    for (release, package), builds in fixes.items():
+        candidates = [v for v, is_main in builds.items() if is_main] or list(builds)
         # Two fixed builds for one release and package, for example one per
         # minor release. The higher one never calls an unfixed host fixed. It
         # does report a host that stays on the older minor release and has
         # the lower build, so the choice is written down for the reviewer.
-        fixed = highest(sorted(candidates))
+        fixed = versions.highest(versions.RPM, sorted(candidates))
         if len(candidates) > 1:
             others = ", ".join(sorted(c for c in candidates if c != fixed))
             skipped.append(

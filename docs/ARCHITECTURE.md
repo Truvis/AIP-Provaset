@@ -57,11 +57,13 @@ Each stage is a subcommand and a pure function over files in a work directory, s
 
 1. `discover` lists candidates from the CVE List delta log, the CISA KEV feed or explicit ids, and filters them by a scope file: the products and packages the scanner can collect facts for.
 2. `research` builds an evidence bundle per CVE: the CVE record, distribution tracker entries, vendor data and the text of referenced advisories from an allowlist of hosts. Each item is stored with its URL, fetch time and sha256. Text is data. It is never executed and links in it are never followed.
-3. `rows` turns structured feeds into applicability rows: Debian security tracker, Red Hat Security Data API, Alpine secdb, and OSV for Ubuntu. Each row carries its source and a licence note. No model is involved.
+3. `rows` turns structured feeds into applicability rows: Debian security tracker, Red Hat VEX documents and Security Data API, Alpine secdb, and OSV for Ubuntu. Each row carries its source and a licence note. No model is involved.
 4. `extract` asks Claude to draft `exposure`, `mitigations`, `requires` and test scenarios as structured output limited to the fact catalogue. The call has no tools. It runs twice, and disagreement between the runs is recorded and blocks automatic assembly. Every evidence quote must appear verbatim in the evidence bundle.
 5. `assemble` writes the detection with tier `T3`, or `T2` when there is no exposure logic, fills `provenance`, then runs schema validation, `provaset lint` and `provaset test`.
 6. `publish` writes `content/detections/<id>.json` on a new branch, commits, pushes and opens a pull request. It never writes to the default branch and never signs.
 7. `release` rebuilds `index.json`, increments `content_version`, sets the expiry, refuses `draft` items and detections that no person has reviewed, and signs with an Ed25519 key. In CI it runs on the default branch, after a person has reviewed and merged, and the signature is made in a job of its own that holds the key and little else.
+
+CVEs for which only the version counts take another way. `bundle` reads the bulk files of all feeds at once and writes the rows of every supported release, titles and the KEV data, without a model and without a file per CVE. It compares the result with the release in use and writes a change report. A person approves the batch on that report, `release` checks that the files are the ones of the report, and the index names the person and the digest. Until the product owner has decided whether this review is enough, only development keys sign such an index.
 
 Model calls go through one interface with three backends: `anthropic` (the official SDK), `replay` (recorded responses, used by the tests) and `record`. The test suite needs no API key and no network.
 
@@ -73,12 +75,14 @@ A content base holds:
 index.json            signed list of entries: id, path, sha256, size, tier
 index.json.sig        detached Ed25519 signature over the exact bytes of index.json
 detections/<id>.json  one detection per file
+rows/<distro>-<release>.jsonl.gz, meta/<year>.jsonl.gz, signals.json.gz
+                      bundles of feed data, listed in the index like the detections
 keys/                 public keys (for the repository's own checks, not for trust)
 ```
 
 The scanner reads a base from an `https://` URL, a `file://` URL or a directory. It applies six rules in a fixed order: signature before parsing, schema and rollback and engine version, expiry, hash before parsing each detection, self-test and atomic activation, and recording what was loaded. `docs/SECURITY.md` section 3 has the full table.
 
-The state directory holds the active set, the previous set (last known good) and the last accepted `content_version`. A failed pull changes nothing in it.
+The state directory holds the active set, the previous set (last known good) and the last accepted `content_version`. A failed pull changes nothing in it. A single bundle that cannot be used does not fail a pull: the last good copy of that file moves on into the new set, and reports say so.
 
 Trust comes from the trust directory on the scanner, which the operator fills once with the release public key. `keys/` inside a content base lets `provaset scan --content <dir>` check that a directory is consistent. It is not a trust decision, because those keys arrive with the content they would vouch for.
 
@@ -87,8 +91,9 @@ Trust comes from the trust directory on the scanner, which the operator fills on
 1. **Plan.** `os` and `pkg` are always collected, and they come first. Then the scanner asks for the products that version rows still need, and last for the `requires` of the detections whose rows say "affected". Facts that no verdict depends on are not read.
 2. **Collect.** One transport per target kind (`local:`, `rootfs:`, `ssh://`, `docker:`). Collectors run fixed commands as an argv, or read files, and produce one typed facts document. A fact that could not be collected goes into `unknown` with a reason. A truncated or partly readable source is unknown, never empty.
 3. **Evaluate.** For each detection: find the rows that match the target's distribution, release and installed packages, and compare each package with its row by the comparator of that ecosystem. One affected package is enough, and a package without a row keeps the answer open. A product row decides only when no distribution package does. Then evaluate `exposure` and `mitigations`, which are CEL expressions over the facts, in three-valued logic. The verdict table in section 3 turns the three inputs into one verdict.
-4. **Probe.** For `http://` and `https://` targets only: send the declared request, match one response header, compare the captured version. A match adds a `potential` finding.
-5. **Report.** Findings, counts by verdict, unknown facts, content version and age, the strict flag and what was loaded, evaluated and skipped. JSON output validates against `schema/report.schema.json`. The report holds a summary of the facts, not the facts document.
+4. **Compare versions.** The bundles of the content hold what the distributions publish: which versions of which packages have which CVE. The scanner looks up the packages of the host and nothing else, so the time does not depend on how many CVEs are loaded. A detection decides about the packages it has rows for, the bundles about all others, and one CVE gives one finding. What could not be compared, and a release without data, is said on that target.
+5. **Probe.** For `http://` and `https://` targets only: send the declared request, match one response header, compare the captured version. A match adds a `potential` finding.
+6. **Report.** Findings, counts by verdict, unknown facts, content version and age, the strict flag and what was loaded, evaluated and skipped. JSON output validates against `schema/report.schema.json`. The report holds a summary of the facts, not the facts document.
 
 ## 3. Verdicts
 

@@ -42,8 +42,15 @@ PARAM_FIELD = {
     "file": "path",
     "sysctl": "key",
 }
+KV_FORMATS = ("space", "equals")
 # Facts with no parameter.
 PLAIN_FACTS = ("listeners", "sshd", "nginx")
+# Facts of the scanner that a model draft is not offered: the prompt does not
+# describe them, so a draft that uses one is refused. Detections that need them
+# are written the way docs/COVERAGE.md section 4 describes, and the scanner's
+# lint checks them. To offer one, describe it in CATALOGUE_PROMPT, move it to a
+# table above, teach expression_problems its fields and raise PROMPT_VERSION.
+NOT_OFFERED = ("kernel", "kmod", "ini", "directives", "httpd", "xmlconf", "php", "jsonconf", "yamlconf")
 # Variables that are always collected and need no request.
 ALWAYS_VARIABLES = ("os", "pkg")
 # Helper functions of the scanner's CEL environment and the fact each one reads.
@@ -110,7 +117,8 @@ def _load(schema_dir: str) -> Catalogue:
     try:
         request = document["$defs"]["fact_request"]["properties"]
         fact_names = tuple(request["fact"]["enum"])
-        kv_formats = tuple(request["format"]["enum"])
+        # The schema has one list for the formats of every fact that reads a file.
+        kv_formats = tuple(name for name in KV_FORMATS if name in request["format"]["enum"])
         products = tuple(document["$defs"]["product_name"]["enum"])
     except (KeyError, TypeError) as exc:
         raise PipelineError(f"{path} does not have the expected fact_request definition: {exc}") from exc
@@ -133,12 +141,14 @@ def check_known_facts(catalogue: Catalogue) -> None:
     """Fail when the schema lists a fact this module and the prompt do not know.
 
     A new fact needs a line in the prompt's catalogue text and an entry in the
-    tables above. Until then the pipeline refuses to run, because a model
+    tables above, or a place in NOT_OFFERED. Until then the pipeline refuses to run, because a model
     that is not told about a fact cannot use it correctly and a check that
     does not know a fact cannot verify its use.
     """
-    known = set(PARAM_FIELD) | set(PLAIN_FACTS)
+    known = set(PARAM_FIELD) | set(PLAIN_FACTS) | set(NOT_OFFERED)
     listed = set(catalogue.fact_names)
+    if set(catalogue.kv_formats) != set(KV_FORMATS):
+        raise CatalogueDriftError(f"schema/facts.schema.json has the formats {sorted(catalogue.kv_formats)} for kv, provaforge/catalogue.py has {sorted(KV_FORMATS)}")
     if listed != known:
         extra = sorted(listed - known)
         missing = sorted(known - listed)
@@ -171,6 +181,8 @@ def clean_request(request: dict[str, Any]) -> dict[str, Any]:
 def draft_request_errors(request: dict[str, Any]) -> list[str]:
     """Why a request that the scanner would accept may not appear in a draft."""
     fact = request.get("fact")
+    if fact in NOT_OFFERED:
+        return [f"the fact {fact} is not offered to drafts yet"]
     if fact in FORBIDDEN_FACTS:
         return [f"{fact} carries a version, and version logic comes from feeds"]
     if fact in ("kv", "file") and _RELEASE_FILE_RE.match(str(request.get("path", ""))):
@@ -427,8 +439,8 @@ What an offline image can and cannot tell
 
 
 def draft_facts(catalogue: Catalogue) -> tuple[str, ...]:
-    """The fact names a draft may request: the catalogue without the facts that only carry a version."""
-    return tuple(name for name in catalogue.fact_names if name not in FORBIDDEN_FACTS)
+    """The fact names a draft may request: the catalogue without the facts that only carry a version and those it does not know."""
+    return tuple(name for name in catalogue.fact_names if name not in FORBIDDEN_FACTS + NOT_OFFERED)
 
 
 def check_prompt_covers(catalogue: Catalogue) -> None:

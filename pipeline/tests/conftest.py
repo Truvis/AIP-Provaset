@@ -154,8 +154,29 @@ def seed_http_cache(cache_dir: Path) -> int:
     return count
 
 
+def _build_engine_tool(directory: Path) -> str:
+    go = shutil.which("go")
+    if go is None:
+        pytest.skip("needs a scanner: set PROVAFORGE_TEST_PROVASET_BIN, or install Go")
+    binary = directory / "enginecheck"
+    built = subprocess.run(
+        [go, "build", "-o", str(binary), "./pipeline/tests/testdata/enginecheck"],
+        cwd=REPO_ROOT, env={**os.environ, "GOPROXY": "off", "CGO_ENABLED": "0"}, capture_output=True, text=True, check=False,
+    )
+    if built.returncode != 0 and "GOPROXY=off" in built.stderr:
+        pytest.skip("needs a scanner: set PROVAFORGE_TEST_PROVASET_BIN, or run go mod download")
+    assert built.returncode == 0, built.stderr
+    return str(binary)
+
+
 @pytest.fixture(scope="session")
-def real_provaset(tmp_path_factory) -> str:
+def engine_tool(tmp_path_factory) -> str:
+    """The program in testdata/enginecheck, built from this checkout: the engine packages behind a small command line."""
+    return _build_engine_tool(tmp_path_factory.mktemp("engine-tool"))
+
+
+@pytest.fixture(scope="session")
+def real_provaset(request) -> str:
     """A program that runs the scanner's own lint and embedded tests.
 
     PROVAFORGE_TEST_PROVASET_BIN or PROVASET_BIN names a provaset binary. Without one the
@@ -166,18 +187,7 @@ def real_provaset(tmp_path_factory) -> str:
         path = Path(_SCANNER_FROM_ENV).resolve()
         assert os.access(path, os.X_OK), f"{path} is not an executable file"
         return str(path)
-    go = shutil.which("go")
-    if go is None:
-        pytest.skip("needs a scanner: set PROVAFORGE_TEST_PROVASET_BIN, or install Go")
-    binary = tmp_path_factory.mktemp("engine") / "enginecheck"
-    built = subprocess.run(
-        [go, "build", "-o", str(binary), "./pipeline/tests/testdata/enginecheck"],
-        cwd=REPO_ROOT, env={**os.environ, "GOPROXY": "off", "CGO_ENABLED": "0"}, capture_output=True, text=True, check=False,
-    )
-    if built.returncode != 0 and "GOPROXY=off" in built.stderr:
-        pytest.skip("needs a scanner: set PROVAFORGE_TEST_PROVASET_BIN, or run go mod download")
-    assert built.returncode == 0, built.stderr
-    return str(binary)
+    return request.getfixturevalue("engine_tool")
 
 
 def git(directory: Path, *args: str) -> str:

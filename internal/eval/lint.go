@@ -28,10 +28,10 @@ import (
 //	                    CostLimit, or whose comprehensions nest deeper than
 //	                    MaxComprehensionNesting
 //	requires_catalogue  a requires entry outside the catalogue or the path
-//	                    allowlist, or two kv requests for one path with
+//	                    allowlist, or two requests for one path with
 //	                    different formats
 //	requires_missing    an expression reads a fact with no matching requires
-//	                    entry, or reads a keyed fact without a literal key;
+//	                    entry, or a setting that the entry does not list, or reads a keyed fact without a literal key;
 //	                    a product row without the matching product request
 //	tests_missing       no test expects exposed, or not_affected, or (with
 //	                    exposure or mitigations) affected_not_exposed and
@@ -41,6 +41,9 @@ import (
 //	evidence_missing    an exposure or mitigation without an evidence quote
 //	                    that has a URL
 //	duplicate_id        two rows or two mitigations share an id
+//	kv_unfit            a kv request for a file that has sections or
+//	                    repeatable keys, or is not made of lines with keys,
+//	                    while another fact reads it as its program does
 //	row_bounds          introduced or fixed does not parse as a version of
 //	                    the row's ecosystem, or introduced is not below fixed
 //	row_release         an Ubuntu or Alpine row whose release is not the
@@ -50,14 +53,15 @@ import (
 //
 //	row_unreachable     an earlier row for the same package covers every
 //	                    release of this row, or the row's fixed version is a
-//	                    module build, which the engine never compares
+//	                    module build and the row has no module
 //	redacted_value      an expression reads the value of a kv key that names a
 //	                    secret. Collectors replace the value unless it is a
 //	                    plain setting, and a comparison is then false whatever
 //	                    the file says
 //	runtime_only        the exposure expression reads only runtime facts
-//	                    (unit[].active, listeners, proc), so it is always
-//	                    unknown on an offline target
+//	                    (unit[].active, listeners, proc, kernel,
+//	                    kmod[].loaded), so it is always unknown on an offline
+//	                    target
 //
 // The rules that the schema also enforces are reported under their own code
 // as well, so a caller that looks for one code finds it.
@@ -128,7 +132,8 @@ func lintDetection(det *model.Detection) []Issue {
 
 	// The requires list against the catalogue.
 	requested := map[string]bool{}
-	kvFormat := map[string]string{}
+	keys := map[string]model.KeyList{} // by request ID, for facts with keys
+	formats := map[string]string{}     // by request ID
 	for i, req := range det.Requires {
 		path := fmt.Sprintf("/requires/%d", i)
 		if err := req.Validate(); err != nil {
@@ -136,12 +141,18 @@ func lintDetection(det *model.Detection) []Issue {
 			continue
 		}
 		requested[req.ID()] = true
-		if req.Fact == model.FactKV {
-			if format, seen := kvFormat[req.Path]; seen && format != req.Format {
+		keys[req.ID()] = keys[req.ID()].Merge(req.Keys)
+		if req.Format != "" {
+			if format, seen := formats[req.ID()]; seen && format != req.Format {
 				errorf(model.IssueRequiresCatalogue, path,
-					"kv %s is requested with formats %q and %q: one path has one format", req.Path, format, req.Format)
+					"%s %s is requested with formats %q and %q: one path has one format", req.Fact, req.Path, format, req.Format)
 			}
-			kvFormat[req.Path] = req.Format
+			formats[req.ID()] = req.Format
+		}
+		if req.Fact == model.FactKV {
+			if why := kvUnfit(req.Path); why != "" {
+				errorf(model.IssueKVUnfit, path, "kv cannot read %s correctly: %s", req.Path, why)
+			}
 		}
 	}
 
@@ -187,6 +198,21 @@ func lintDetection(det *model.Detection) []Issue {
 					describeRequest(id), requestJSON(id))
 			}
 		}
+		seenKey := map[string]bool{}
+		for _, r := range c.refs {
+			key, id := r.settingKey(), r.requestID()
+			if key != "" && requested[id] && !keys[id].Has(key) && !seenKey[id+key] {
+				seenKey[id+key] = true
+				errorf(model.IssueRequiresMissing, path, "the expression reads %q of %s and its requires entry does not list that key",
+					key, describeRequest(id))
+			}
+		}
+		for _, key := range c.secretReads {
+			issues = append(issues, Issue{
+				Severity: model.SeverityWarning, Code: model.IssueRedactedValue, Path: path,
+				Message: fmt.Sprintf("%q names a secret, whose value is never collected: the condition is unknown whenever the key is set. Test only whether it is set, with \"in\"", key),
+			})
+		}
 		for _, r := range c.refs {
 			if r.fact == model.FactKV && len(r.quals) >= 2 && !r.membership && model.SecretKey(r.quals[1]) {
 				issues = append(issues, Issue{
@@ -203,7 +229,7 @@ func lintDetection(det *model.Detection) []Issue {
 		if c := checkExpr("/exposure/expr", det.Exposure.Expr); c != nil && runtimeOnly(c.refs) {
 			issues = append(issues, Issue{
 				Severity: model.SeverityWarning, Code: model.IssueRuntimeOnly, Path: "/exposure/expr",
-				Message: "the exposure expression reads only runtime facts (unit[].active, listeners, proc): " +
+				Message: "the exposure expression reads only runtime facts (unit[].active, listeners, proc, kernel, kmod[].loaded): " +
 					"it is always unknown on an offline target. Add a persisted fact such as unit[].enabled or a configuration key",
 			})
 		}
@@ -282,9 +308,9 @@ func lintRows(rows []model.Row) []Issue {
 			add(model.SeverityError, model.IssueRowRelease, i, "release",
 				"row %q: %s rows need the exact release, such as 24.04 or 3.19, not %q", row.ID, row.Distro, row.Release)
 		}
-		if row.Ecosystem == model.EcosystemRPM && moduleBuildRE.MatchString(row.Fixed) {
+		if row.Ecosystem == model.EcosystemRPM && row.Module == "" && moduleBuildRE.MatchString(row.Fixed) {
 			add(model.SeverityWarning, model.IssueRowUnreachable, i, "fixed",
-				"row %q: the fixed version is a module build. Module builds are never compared, so the row decides nothing", row.ID)
+				"row %q: the fixed version is a module build. A row without a module is never compared with one, so the row decides nothing", row.ID)
 		}
 		if row.Ecosystem == model.EcosystemProduct {
 			continue // several product rows are several ranges
@@ -305,7 +331,7 @@ func lintRows(rows []model.Row) []Issue {
 // is for.
 func hides(earlier, later *model.Row) bool {
 	if earlier.Ecosystem != later.Ecosystem || earlier.PackageKind != later.PackageKind ||
-		earlier.Package != later.Package || earlier.Distro != later.Distro ||
+		earlier.Package != later.Package || earlier.Module != later.Module || earlier.Distro != later.Distro ||
 		!model.ReleaseMatches(earlier.Release, later.Release) {
 		return false
 	}
@@ -361,8 +387,12 @@ func describeRequest(id string) string {
 func requestJSON(id string) string {
 	fact, param, _ := strings.Cut(id, ":")
 	switch fact {
-	case model.FactUnit, model.FactProc, model.FactProduct:
+	case model.FactUnit, model.FactProc, model.FactProduct, model.FactKmod:
 		return fmt.Sprintf(`{"fact":%q,"name":%q}`, fact, param)
+	case model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
+		return fmt.Sprintf(`{"fact":%q,"path":%q,"format":one of %v,"keys":[...]}`, fact, param, model.FormatsOf(fact))
+	case model.FactHTTPD, model.FactPHP:
+		return fmt.Sprintf(`{"fact":%q,"keys":[...]}`, fact)
 	case model.FactKV:
 		return fmt.Sprintf(`{"fact":"kv","path":%q,"format":"space" or "equals"}`, param)
 	case model.FactFile:
@@ -371,4 +401,43 @@ func requestJSON(id string) string {
 		return fmt.Sprintf(`{"fact":"sysctl","key":%q}`, param)
 	}
 	return fmt.Sprintf(`{"fact":%q}`, fact)
+}
+
+// kvUnfitFiles are the configuration files that kv must not be used for, with
+// the fact that reads them. kv keeps one value per key and knows a section
+// only as a part of a longer key, so it loses the first of two LoadModule
+// lines and every value on a continuation line.
+var kvUnfitFiles = []struct {
+	path *regexp.Regexp
+	why  string
+}{
+	{regexp.MustCompile(`/(smb|smb4)[^/]*\.conf$|^/etc/samba/`), "it has sections and includes, use the ini fact with format samba"},
+	{regexp.MustCompile(`/my[^/]*\.cnf$|\.cnf$|^/etc/(mysql|my\.cnf\.d)/`), "it has sections and includes, and no fact reads this file yet"},
+	{regexp.MustCompile(`/grafana[^/]*\.ini$`), "it has sections, use the ini fact with format grafana"},
+	{regexp.MustCompile(`/airflow\.cfg$`), "it has sections, use the ini fact with format airflow"},
+	{regexp.MustCompile(`/php[^/]*\.ini(-[a-z]+)?$|^(/usr/local)?/etc/php[^/]*/|/php-fpm\.conf$`), "other files add to it, use the php fact"},
+	{regexp.MustCompile(`/(redis|valkey|sentinel)[^/]*\.conf$`), "keys repeat and it can include files, use the directives fact with format redis"},
+	{regexp.MustCompile(`/postfix/(main|master)\.cf$`), "values continue on the next line, use the directives fact with format postfix for main.cf"},
+	{regexp.MustCompile(`/squid[^/]*\.conf$|/squid/`), "keys repeat and it can include files, use the directives fact with format squid"},
+	{regexp.MustCompile(`/proftpd[^/]*\.conf$|/proftpd/`), "it has blocks and repeated keys, and no fact reads this file yet"},
+	{regexp.MustCompile(`^/etc/(apache2|httpd)/`), "it has blocks and repeated directives, use the httpd fact"},
+	{regexp.MustCompile(`/nginx/`), "it has blocks and repeated directives, use the nginx fact"},
+	{regexp.MustCompile(`^/etc/ssh/sshd_config`), "the first value wins and it has blocks, use the sshd fact"},
+	{regexp.MustCompile(`/mongod[^/]*\.conf$`), "it is a YAML file, use the yamlconf fact"},
+	{regexp.MustCompile(`/daemon\.json$`), "it is a JSON file, use the jsonconf fact"},
+	{regexp.MustCompile(`\.xml$`), "it is an XML file, use the xmlconf fact"},
+	{regexp.MustCompile(`\.(json|ya?ml|toml)$`), "it is not a file of lines with keys"},
+	{regexp.MustCompile(`/(dnsmasq|haproxy|chrony|ntp|rsyslog|syslog-ng|named|sudo|memcached|stunnel|openvpn|krb5|slapd|exim4?|zabbix_[a-z]+)[^/]*\.(conf|cfg)[^/]*$|/(dnsmasq|haproxy|chrony|rsyslog|openvpn|named|sudoers|stunnel|exim4)(\.conf)?(\.d)?/|^/etc/sudoers$|/exim4?\.conf`),
+		"keys repeat in it, and no fact reads this file yet"},
+	{regexp.MustCompile(`\.(service|socket|timer|mount|path|slice|target)(\.d/.*)?$`), "keys repeat in a unit file and other files add to it, use the unit fact"},
+}
+
+// kvUnfit says why kv cannot read a file, or returns "".
+func kvUnfit(path string) string {
+	for _, f := range kvUnfitFiles {
+		if f.path.MatchString(path) {
+			return f.why
+		}
+	}
+	return ""
 }

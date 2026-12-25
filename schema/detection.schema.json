@@ -142,7 +142,7 @@
     "basis": {
       "enum": [
         "version", "no_row_for_platform", "unconditional", "condition_met", "precondition_false",
-        "mitigation_applied", "exposure_unknown", "not_installed", "remote_banner"
+        "mitigation_applied", "exposure_unknown", "not_installed", "remote_banner", "platform_eol", "undetermined"
       ]
     },
     "version": {
@@ -184,6 +184,7 @@
         "package": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$"},
         "package_kind": {"enum": ["binary", "source", null]},
         "binaries": {"description": "Only for source rows: the binary packages that carry the flaw. Absent or null means every binary package built from the source.", "type": ["array", "null"], "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$"}},
+        "module": {"description": "Only for rpm rows: the module stream the row holds for, name:stream. Absent or null for packages that are no module build.", "oneOf": [{"type": "null"}, {"$ref": "index.schema.json#/$defs/module"}]},
         "introduced": {"description": "First affected version, or null.", "$ref": "#/$defs/nullable_version"},
         "fixed": {"description": "First fixed version, or null.", "$ref": "#/$defs/nullable_version"},
         "status": {"enum": ["fixed", "unfixed", "not_affected"]},
@@ -222,6 +223,10 @@
         {
           "if": {"required": ["package_kind"], "properties": {"package_kind": {"const": "binary"}}},
           "then": {"properties": {"binaries": {"type": "null"}}}
+        },
+        {
+          "if": {"not": {"required": ["ecosystem"], "properties": {"ecosystem": {"const": "rpm"}}}},
+          "then": {"properties": {"module": {"type": "null"}}}
         },
         {
           "if": {"required": ["status"], "properties": {"status": {"const": "fixed"}}},

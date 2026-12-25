@@ -68,9 +68,14 @@ const (
 	fnNginxHas  = "@nginx_has"
 	fnVercmp    = "vercmp"
 
+	fnSetting   = "setting"
+	fnSettingOn = "setting_on"
+
 	overloadListening = "provaset_listening"
 	overloadNginxHas  = "provaset_nginx_has"
 	overloadVercmp    = "provaset_vercmp"
+	overloadSetting   = "provaset_setting"
+	overloadSettingOn = "provaset_setting_on"
 )
 
 // The struct types of the fact catalogue (SPEC section 4). Values of these
@@ -87,7 +92,17 @@ const (
 	typeFile      = "provaset.File"
 	typeProcess   = "provaset.Process"
 	typeProduct   = "provaset.Product"
+	typeKernel    = "provaset.Kernel"
+	typeModule    = "provaset.Module"
+	typeSetting   = "provaset.Setting"
+	typeHTTPD     = "provaset.HTTPD"
+	typePHP       = "provaset.PHP"
+	typeSAPI      = "provaset.SAPI"
 )
+
+// settingsType is the type of a group of settings: from key to the places
+// that set it.
+var settingsType = cel.MapType(cel.StringType, cel.ListType(cel.ObjectType(typeSetting)))
 
 type fieldDef struct {
 	name string
@@ -111,14 +126,38 @@ var structDefs = map[string][]fieldDef{
 	},
 	typeDirective: {
 		{"name", cel.StringType}, {"args", cel.ListType(cel.StringType)}, {"context", cel.StringType},
+		{"block", cel.IntType}, {"blocks", cel.ListType(cel.IntType)},
 	},
 	typeNginx: {
 		{"version", cel.StringType}, {"modules", cel.ListType(cel.StringType)},
 		{"directives", cel.ListType(cel.ObjectType(typeDirective))},
+		// The same directives by name. A condition that compares two kinds
+		// of directives goes over two short lists that way, not twice over
+		// the whole configuration, which the cost limit does not allow.
+		{"named", cel.MapType(cel.StringType, cel.ListType(cel.ObjectType(typeDirective)))},
 	},
 	typeFile:    {{"exists", cel.BoolType}, {"mode", cel.StringType}, {"size", cel.IntType}},
 	typeProcess: {{"running", cel.BoolType}},
 	typeProduct: {{"version", cel.StringType}},
+	typeKernel: {
+		{"release", cel.StringType}, {"package", cel.StringType}, {"package_version", cel.StringType},
+		{"newer_installed", cel.BoolType}, {"args", cel.MapType(cel.StringType, cel.ListType(cel.StringType))},
+	},
+	typeModule: {
+		{model.KmodLoaded, cel.BoolType}, {model.KmodBuiltin, cel.BoolType}, {model.KmodAvailable, cel.BoolType},
+		{model.KmodBlocked, cel.BoolType}, {model.KmodBlacklisted, cel.BoolType},
+	},
+	typeSetting: {
+		{"value", cel.StringType}, {"args", cel.ListType(cel.StringType)}, {"context", cel.StringType},
+		{"block", cel.IntType}, {"blocks", cel.ListType(cel.IntType)},
+	},
+	typeHTTPD: {
+		{"version", cel.StringType}, {"modules", cel.ListType(cel.StringType)}, {"directives", settingsType},
+	},
+	typePHP: {{"sapis", cel.ListType(cel.ObjectType(typeSAPI))}},
+	typeSAPI: {
+		{"name", cel.StringType}, {"pool", cel.StringType}, {"version", cel.StringType}, {"settings", settingsType},
+	},
 }
 
 // factVariables declares the CEL variable of every fact in the catalogue.
@@ -134,6 +173,16 @@ var factVariables = map[string]*cel.Type{
 	model.FactSysctl:    cel.MapType(cel.StringType, cel.StringType),
 	model.FactProc:      cel.MapType(cel.StringType, cel.ObjectType(typeProcess)),
 	model.FactProduct:   cel.MapType(cel.StringType, cel.ObjectType(typeProduct)),
+
+	model.FactKernel:     cel.ObjectType(typeKernel),
+	model.FactKmod:       cel.MapType(cel.StringType, cel.ObjectType(typeModule)),
+	model.FactIni:        cel.MapType(cel.StringType, settingsType),
+	model.FactDirectives: cel.MapType(cel.StringType, settingsType),
+	model.FactHTTPD:      cel.ObjectType(typeHTTPD),
+	model.FactXMLConf:    cel.MapType(cel.StringType, settingsType),
+	model.FactPHP:        cel.ObjectType(typePHP),
+	model.FactJSONConf:   cel.MapType(cel.StringType, settingsType),
+	model.FactYAMLConf:   cel.MapType(cel.StringType, settingsType),
 }
 
 // isFactVariable reports whether name is one of the fact variables.
@@ -226,7 +275,7 @@ var (
 )
 
 // environment returns the one CEL environment every expression is compiled
-// in. It holds the fact variables, the standard CEL library and the three
+// in. It holds the fact variables, the standard CEL library and the
 // helpers, and nothing else: no extension library, no function that reads a
 // file, the network, the clock or the process environment.
 func environment() (*cel.Env, error) {
@@ -244,6 +293,7 @@ func environment() (*cel.Env, error) {
 			cel.Macros(
 				cel.GlobalMacro("listening", 2, expandListening),
 				cel.GlobalMacro("nginx_has", 1, expandNginxHas),
+				cel.GlobalMacro("kmod_usable", 1, expandKmodUsable),
 			),
 			// The helper functions take the fact lists the macros pass
 			// them. The checker has verified the argument types, and the
@@ -255,6 +305,12 @@ func environment() (*cel.Env, error) {
 			cel.Function(fnNginxHas, decls.DisableTypeGuards(true), cel.Overload(overloadNginxHas,
 				[]*cel.Type{cel.ListType(cel.ObjectType(typeDirective)), cel.StringType},
 				cel.BoolType, cel.BinaryBinding(nginxHasImpl))),
+			cel.Function(fnSetting, decls.DisableTypeGuards(true), cel.Overload(overloadSetting,
+				[]*cel.Type{cel.ListType(cel.ObjectType(typeSetting)), cel.StringType},
+				cel.StringType, cel.BinaryBinding(settingImpl))),
+			cel.Function(fnSettingOn, decls.DisableTypeGuards(true), cel.Overload(overloadSettingOn,
+				[]*cel.Type{cel.ListType(cel.ObjectType(typeSetting)), cel.BoolType},
+				cel.BoolType, cel.BinaryBinding(settingOnImpl))),
 			// vercmp is declared here and bound per program, because the
 			// comparator is an option of each evaluation.
 			cel.Function(fnVercmp, cel.Overload(overloadVercmp,
@@ -393,7 +449,9 @@ type compiled struct {
 	ast     *cel.Ast
 	refs    []factRef
 	helpers []helperCall
-	maxCost uint64
+	// secretReads are the keys of analysis.secretReads.
+	secretReads []string
+	maxCost     uint64
 
 	programOnce sync.Once
 	program     cel.Program // bound to vercmp.Compare
@@ -442,7 +500,7 @@ func compileUncached(source string) (*compiled, *exprError) {
 	if aerr != nil {
 		return nil, aerr
 	}
-	c.refs, c.helpers = analysis.refs, analysis.helpers
+	c.refs, c.helpers, c.secretReads = analysis.refs, analysis.helpers, analysis.secretReads
 	if analysis.nesting > MaxComprehensionNesting {
 		return nil, exprErrorf(model.IssueCELCost,
 			"comprehension macros are nested %d deep, the limit is %d", analysis.nesting, MaxComprehensionNesting)
@@ -535,6 +593,47 @@ var factSizes = map[string]uint64{
 	"kv.@values.@values":                  256,
 	"kv.@values.@values.@items":           1024,
 	"nginx.directives.@items.args.@items": 1024,
+	"nginx.directives.@items.blocks":      16,
+	"nginx.named":                         512,
+	"nginx.named.@values":                 maxSettings,
+	"nginx.named.@values.@items.args":     64,
+	"nginx.named.@values.@items.blocks":   16,
+	"kernel.args":                         64,
+	"kernel.args.@values":                 64,
+	"kmod":                                64,
+	"httpd.modules":                       256,
+	"php.sapis":                           32,
+}
+
+// maxSettings is the number of places one key is expected to be set in, for
+// the static cost estimate.
+const maxSettings = 256
+
+// settingsSize bounds the parts of a group of settings, wherever the group
+// stands: ini[path], httpd.directives, php.sapis[i].settings. rest is what
+// follows the group in the path of the CEL estimator.
+func settingsSize(path []string) (uint64, bool) {
+	skip, ok := map[string]int{
+		model.FactIni: 2, model.FactDirectives: 2, model.FactXMLConf: 2, model.FactJSONConf: 2,
+		model.FactYAMLConf: 2, model.FactHTTPD: 2, model.FactPHP: 4,
+	}[path[0]]
+	if !ok || len(path) < skip || path[0] == model.FactHTTPD && path[1] != "directives" ||
+		path[0] == model.FactPHP && path[3] != "settings" {
+		return 0, false
+	}
+	switch rest := strings.Join(path[skip:], "."); rest {
+	case "":
+		return model.MaxKeys, true
+	case "@values":
+		return maxSettings, true
+	case "@values.@items.args":
+		return 64, true
+	case "@values.@items.blocks":
+		return 16, true
+	case "@values.@items.value", "@values.@items.args.@items":
+		return 512, true
+	}
+	return defaultStringSize, true
 }
 
 // Default bounds for paths not listed in factSizes.
@@ -556,6 +655,9 @@ func (staticEstimator) EstimateSize(element checker.AstNode) *checker.SizeEstima
 	if max, ok := factSizes[strings.Join(path, ".")]; ok {
 		return &checker.SizeEstimate{Min: 0, Max: max}
 	}
+	if max, ok := settingsSize(path); ok {
+		return &checker.SizeEstimate{Min: 0, Max: max}
+	}
 	switch element.Type().Kind() {
 	case types.StringKind, types.BytesKind:
 		return &checker.SizeEstimate{Min: 0, Max: defaultStringSize}
@@ -575,6 +677,13 @@ func (staticEstimator) EstimateCallCost(function, overloadID string, target *che
 	case overloadNginxHas:
 		// One name comparison per directive.
 		return &checker.CallEstimate{CostEstimate: checker.CostEstimate{Min: 1, Max: 2 * factSizes["nginx.directives"]}}
+	case overloadSetting, overloadSettingOn:
+		// One look at each place that sets the key. The size is that of the
+		// text setting() returns.
+		return &checker.CallEstimate{
+			CostEstimate: checker.CostEstimate{Min: 1, Max: 2 * maxSettings},
+			ResultSize:   &checker.SizeEstimate{Min: 0, Max: 1024},
+		}
 	case overloadVercmp:
 		// Linear in the two versions, which are at most 256 bytes each.
 		return &checker.CallEstimate{CostEstimate: checker.CostEstimate{Min: 1, Max: 64}}
@@ -633,7 +742,7 @@ type runtimeEstimator struct{}
 func (runtimeEstimator) CallCost(function, overloadID string, args []ref.Val, result ref.Val) *uint64 {
 	var cost uint64
 	switch overloadID {
-	case overloadListening, overloadNginxHas:
+	case overloadListening, overloadNginxHas, overloadSetting, overloadSettingOn:
 		cost = 1
 		if len(args) > 0 {
 			if sizer, ok := args[0].(traits.Sizer); ok {

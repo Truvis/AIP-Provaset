@@ -646,7 +646,8 @@ def check_workflows() -> None:
         on = triggers(doc)
         check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
         push = on.get("push") or {}
-        check(push.get("paths") == ["content/detections/**"], f"content-release.yml: push must be limited to content/detections/**, found {push.get('paths')}")
+        check(push.get("paths") == ["content/detections/**", "content/platforms.json"],
+              f"content-release.yml: push must be limited to content/detections/** and content/platforms.json, found {push.get('paths')}")
         check(push.get("branches") == ["main"], f"content-release.yml: push must be limited to the default branch, found {push.get('branches')}")
         check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
         jobs = doc.get("jobs") or {}
@@ -676,6 +677,12 @@ def check_workflows() -> None:
             check(len(installs) == 1 and installs[0].endswith("pipeline/requirements-signing.lock"),
                   "content-release.yml: the sign job may install pipeline/requirements-signing.lock only")
             check("python -m provaforge.signing" in sign_runs, "content-release.yml: the sign job must sign with provaforge.signing")
+            # What may be revoked comes from the person who started the run, never from the index job.
+            signing = next((s for s in sign["steps"] if "python -m provaforge.signing" in str(s.get("run", ""))), {})
+            named = signing.get("env") or {}
+            check(named.get("IN_REVOKE") == "${{ inputs.revoke }}" and named.get("IN_UNREVOKE") == "${{ inputs.unrevoke }}"
+                  and '--revoke "$IN_REVOKE"' in sign_runs and '--unrevoke "$IN_UNREVOKE"' in sign_runs and "needs." not in json.dumps(signing),
+                  "content-release.yml: the signer must get the ids to revoke and to restore from the inputs of the run")
 
             order = [str(s.get("run", "")) for s in index["steps"]]
             lint = next((n for n, r in enumerate(order) if "make lint-content" in r), None)
@@ -716,8 +723,8 @@ def check_workflows() -> None:
 
 MAKE_TARGETS = [
     "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
-    "dev-keys", "content-release-dev", "docker", "e2e", "demo", "clean",
-    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "lock", "content-draft", "content-publish", "help",
+    "dev-keys", "content-release-dev", "docker", "e2e", "e2e-detections", "e2e-coverage", "demo", "clean",
+    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "lock", "content-draft", "content-publish", "help",
 ]
 
 

@@ -36,12 +36,18 @@
 // activating whatever happened to arrive before an outage would replace a
 // complete set with a partial one.
 //
+// Bundles (SPEC section 7.1) go through the same rules with one addition. A
+// bundle that cannot be used does not leave a hole where a good copy was: the
+// last good copy of that path stays in use and is marked with the reason. Like
+// a detection it never stops the pull. Reading and checking the lines is done
+// by package rows.
+//
 // Sources are a directory path, a file:// URL or an https:// base URL (for
 // example a GitHub raw URL ending in /content). Plain http is refused. An
 // optional bearer token is read from the PROVASET_CONTENT_TOKEN environment
 // variable and sent only to the source host. A redirect to another host is
-// refused. Size caps: model.MaxIndexBytes, model.MaxSignatureBytes and
-// model.MaxDetectionBytes.
+// refused. Size caps: model.MaxIndexBytes, model.MaxSignatureBytes,
+// model.MaxDetectionBytes and model.MaxBundleBytes.
 //
 // State directory layout (written only by Pull):
 //
@@ -50,6 +56,8 @@
 //	    index.json                the exact signed bytes
 //	    index.json.sig            the signature that verified
 //	    detections/<id>.json      the usable detections, exact bytes
+//	    rows/, meta/, signals.json.gz
+//	                              the bundles in use, exact bytes
 //	.lock                         advisory lock held for the length of a pull
 //
 // A new set is written to a fresh directory, read back and checked, and only
@@ -58,7 +66,7 @@
 // the scanner's trust boundary: LoadActive checks stored files against the
 // stored index and does not consult the trust directory again.
 //
-// content imports model and schema and nothing else from provaset. The
+// content imports model, schema and rows and nothing else from provaset. The
 // detection validator and the test runner are injected so that it does not
 // import eval.
 package content
@@ -71,6 +79,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/rows"
 )
 
 // TokenEnv names the environment variable that holds an optional bearer
@@ -210,6 +219,10 @@ type Set struct {
 	Raw map[string][]byte
 	// Skipped lists detections that were not loaded, with the reason.
 	Skipped []model.SkippedDetection
+	// Rows is the feed data of the bundles (SPEC section 7.1), with what
+	// could not be used of it. Nil when the index lists none. The methods
+	// of a nil Data say that there is no row data.
+	Rows *rows.Data
 	// Source is where the set came from. It never contains the token.
 	Source string
 	// KeyID is the key that signed the index. Empty when unsigned.
@@ -225,6 +238,10 @@ type Set struct {
 	LastKnownGood bool
 }
 
+// Empty reports whether the set has nothing to check a target with: no
+// detection and no version rows.
+func (s *Set) Empty() bool { return len(s.Detections) == 0 && !s.Rows.HasRows() }
+
 // Info renders the set as the content block of a report. now is the report
 // time, used for the content age.
 func (s *Set) Info(now time.Time) model.ContentInfo {
@@ -235,6 +252,7 @@ func (s *Set) Info(now time.Time) model.ContentInfo {
 		KeyID:             s.KeyID,
 		DetectionsLoaded:  len(s.Detections),
 		DetectionsSkipped: append([]model.SkippedDetection{}, s.Skipped...),
+		Bundles:           s.Rows.Bundles(),
 	}
 	if s.Index != nil {
 		info.ContentVersion = s.Index.ContentVersion
@@ -334,7 +352,10 @@ type SetStatus struct {
 	KeyID          string                   `json:"key_id"`
 	Detections     int                      `json:"detections"`
 	Skipped        []model.SkippedDetection `json:"skipped"`
-	Stale          bool                     `json:"stale"`
+	// Bundles describes the stored bundles. Records counts the lines the
+	// index gives, also those a scan has to skip.
+	Bundles []model.BundleInfo `json:"bundles,omitempty"`
+	Stale   bool               `json:"stale"`
 }
 
 // State is what "provaset content status" prints.

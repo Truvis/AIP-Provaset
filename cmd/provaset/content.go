@@ -20,7 +20,9 @@ pull fetches index.json and its signature, verifies them against the public
 keys in the trust directory, checks every detection and makes the new set the
 active one. When anything about the index cannot be trusted it exits 3, and
 the set that was active stays active. A detection that fails a check is
-skipped and listed.
+skipped and listed. A bundle with version rows that fails a check is not used:
+the last good copy of it stays, and every report on a host of that release says
+so.
 
   --source <url-or-path>       https:// base URL, file:// URL or directory that holds index.json
   --trust <dir>                directory of trusted public keys, one JSON file per key
@@ -96,6 +98,34 @@ func describeSet(w io.Writer, set *content.Set) {
 	for _, s := range set.Skipped {
 		fmt.Fprintf(w, "    skipped %s: %s\n", oneLine(s.ID), oneLine(s.Reason))
 	}
+	bundles := set.Rows.Bundles()
+	if len(bundles) == 0 {
+		return
+	}
+	rows, bad := 0, 0
+	for _, b := range bundles {
+		rows += b.Rows
+		if b.Status != model.BundleCurrent {
+			bad++
+		}
+	}
+	fmt.Fprintf(w, "  bundles     %d files with %d version rows, %d file(s) not as the index lists them\n", len(bundles), rows, bad)
+	for _, b := range bundles {
+		if b.Status != model.BundleCurrent {
+			fmt.Fprintf(w, "    %s: %s\n", oneLine(b.Path), oneLine(bundleTrouble(b)))
+		}
+		for _, l := range b.Skipped {
+			fmt.Fprintf(w, "    skipped %s line %d %s: %s\n", oneLine(b.Path), l.Line, oneLine(l.Name), oneLine(l.Reason))
+		}
+	}
+}
+
+// bundleTrouble says what is in use instead of the bundle the index lists.
+func bundleTrouble(b model.BundleInfo) string {
+	if b.Status == model.BundleLastGood {
+		return fmt.Sprintf("the copy from %s stays in use, the newer file was refused: %s", b.FeedTime.UTC().Format(time.RFC3339), b.Reason)
+	}
+	return "there is no usable copy: " + b.Reason
 }
 
 func (a *app) contentStatus(args []string) (int, error) {
