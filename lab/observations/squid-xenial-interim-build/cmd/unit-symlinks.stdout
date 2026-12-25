@@ -1,0 +1,6 @@
+/etc/systemd/system/getty.target.wants/getty@tty1.service -> /lib/systemd/system/getty@.service
+/etc/systemd/system/multi-user.target.wants/remote-fs.target -> /lib/systemd/system/remote-fs.target
+/etc/systemd/system/sysinit.target.wants/systemd-timesyncd.service -> /lib/systemd/system/systemd-timesyncd.service
+/etc/systemd/system/timers.target.wants/apt-daily-upgrade.timer -> /lib/systemd/system/apt-daily-upgrade.timer
+/etc/systemd/system/timers.target.wants/apt-daily.timer -> /lib/systemd/system/apt-daily.timer
+/etc/systemd/system/timers.target.wants/motd-news.timer -> /lib/systemd/system/motd-news.timer

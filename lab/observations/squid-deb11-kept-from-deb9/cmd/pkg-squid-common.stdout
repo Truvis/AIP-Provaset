@@ -1,0 +1,22 @@
+Package: squid-common
+Status: hold ok installed
+Priority: optional
+Section: web
+Installed-Size: 393
+Maintainer: Luigi Gangitano <luigi@debian.org>
+Architecture: all
+Source: squid3
+Version: 3.5.23-5+deb9u7
+Replaces: squid3-common
+Provides: squid3-common
+Depends: squid-langpack (>= 20110214-1)
+Conflicts: squid3-common
+Description: Full featured Web Proxy cache (HTTP proxy) - common files
+ Squid is a high-performance proxy caching server for web clients, supporting
+ FTP, gopher, ICY and HTTP data objects.
+ .
+ Squid version 3 is a major rewrite of Squid in C++ and introduces a number of
+ new features including ICAP and ESI support.
+ .
+ This package contains common files (MIB and icons)
+Homepage: http://www.squid-cache.org

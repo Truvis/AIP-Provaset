@@ -22,6 +22,27 @@
 #   old-process    rules in conf.d, nginx runs from the binary of an older package
 #   prefix         rules in the nginx.conf of a source build
 #
+# Counterexamples of the break step (content/dossiers/<ID>/break.md). In each
+# the default file is clean and the running nginx has the rules:
+#   g-empty        -g with an empty argument stands before -c
+#   c-blank        the path behind -c has a blank
+#   c-not-ascii    the path behind -c has a letter outside ASCII
+#   c-removed      the file behind -c is gone after the start
+#   short-title    nginx starts with an empty environment, which cuts its title
+#   chroot         nginx runs in a chroot with a configuration of its own
+#   include-escaped  the include that brings the rules has a backslash in it
+#   dollar-brace   a "${" in a pattern stands before the rules
+#   renamed-copy   a second nginx runs from a copy of the program named "web",
+#                  without a master process
+#   hidepid        /proc is mounted with hidepid=2 and the workers have the
+#                  account that the lab scans with (needs a privileged container)
+#   private-tmp    a drop-in gives the unit its own /tmp with the file of -c
+#   bind-path      a drop-in puts another file over nginx.conf for the unit only
+#   g-second-http  -g "include ...;" brings a second http block (nginx 1.4.6)
+#   other-build    the source build in /usr/local/nginx runs, the package not
+#   path-first     the package runs with the rules, a clean source build that
+#                  does not run stands before it in PATH
+#
 # Environment: LAB_CONF_DIR is the directory of the main file (default
 # /etc/nginx). LAB_START is the command that the unit of the package runs, the
 # default is that of Debian's package.
@@ -173,6 +194,104 @@ case $place in
     prefix)
         main_file logs/nginx.pid > "$conf/nginx.conf"
         start "$packaged_start"
+        ;;
+    g-empty)
+        main_file > "$other"
+        start 'EXTRA=' "/usr/sbin/nginx -g \"\$EXTRA\" -c $other"
+        ;;
+    c-blank)
+        mkdir -p "/srv/web/my site"
+        main_file > "/srv/web/my site/nginx.conf"
+        start "/usr/sbin/nginx -c '/srv/web/my site/nginx.conf'"
+        ;;
+    c-not-ascii)
+        dir=$(printf '/srv/web/b\303\274ro')
+        mkdir -p "$dir"
+        main_file > "$dir/nginx.conf"
+        start "/usr/sbin/nginx -c $dir/nginx.conf"
+        ;;
+    c-removed)
+        main_file > "$other"
+        start "/usr/sbin/nginx -c $other" "mv $other $lab/removed.conf"
+        ;;
+    short-title)
+        main_file > "$other"
+        start "env -i /usr/sbin/nginx -c $other"
+        ;;
+    chroot)
+        jail=/srv/jail
+        mkdir -p "$jail/usr/sbin" "$jail/run" "$jail/var/log/nginx" "$jail/var/lib/nginx" \
+            "$jail/usr/share/nginx" "$jail/srv/web/html" "$jail/etc" "$jail/dev"
+        cp -p /usr/sbin/nginx "$jail/usr/sbin/"
+        cp -r "$conf" /etc/passwd /etc/group /etc/nsswitch.conf "$jail/etc/"
+        for l in $(ldd /usr/sbin/nginx | grep -oE '/[^ ]+'); do
+            mkdir -p "$jail$(dirname "$l")"
+            cp -L "$l" "$jail$l"
+        done
+        : > "$jail/dev/null"
+        rm -f "$jail/etc/nginx/sites-enabled/default" "$jail/etc/nginx/modules-enabled/"*
+        server_block > "$jail/etc/nginx/conf.d/lab.conf"
+        cp "$marker" "$jail/etc/nginx/conf.d/marker.conf"
+        start "chroot $jail /usr/sbin/nginx"
+        ;;
+    include-escaped)
+        without_packaged_site
+        server_block > "$conf/conf.d/lab.conf"
+        cp "$marker" "$conf/conf.d/marker.conf"
+        sed -i 's#include /etc/nginx/conf.d/\*.conf;#include /etc/nginx/conf\\.d/*.conf;#' "$conf/nginx.conf"
+        start "$packaged_start"
+        ;;
+    dollar-brace)
+        without_packaged_site
+        {
+            echo 'server {'
+            echo '    listen 127.0.0.1:8080;'
+            echo '    location ~ ^/z${y {'
+            grep -E '^ *(rewrite|set) ' "$rules"
+            echo '    }'
+            echo '    location /c/ { return 204; }'
+            echo '}'
+        } > "$conf/conf.d/lab.conf"
+        cp "$marker" "$conf/conf.d/marker.conf"
+        start "$packaged_start"
+        ;;
+    renamed-copy)
+        { echo 'master_process off;'; echo 'daemon off;'; main_file /run/web.pid; } > "$other"
+        cp /usr/sbin/nginx /usr/local/bin/web
+        start "$packaged_start" "/usr/local/bin/web -c $other > /dev/null 2>&1 &"
+        ;;
+    hidepid)
+        { echo 'user nobody nogroup;'; main_file; } > "$other"
+        start "/usr/sbin/nginx -c $other" "mount -o remount,hidepid=2 /proc"
+        ;;
+    private-tmp)
+        main_file > /srv/web/template.conf
+        mkdir -p /etc/systemd/system/nginx.service.d
+        printf '%s\n' '[Service]' 'PrivateTmp=yes' 'ExecStartPre=' \
+            'ExecStartPre=/bin/cp /srv/web/template.conf /tmp/nginx.conf' \
+            'ExecStart=' 'ExecStart=/usr/sbin/nginx -c /tmp/nginx.conf' \
+            > /etc/systemd/system/nginx.service.d/override.conf
+        ;;
+    bind-path)
+        main_file > "$other"
+        mkdir -p /etc/systemd/system/nginx.service.d
+        printf '%s\n' '[Service]' "BindReadOnlyPaths=$other:$conf/nginx.conf" \
+            > /etc/systemd/system/nginx.service.d/override.conf
+        ;;
+    g-second-http)
+        { echo "http {"; server_block; cat "$marker"; echo "}"; } > /srv/web/http.conf
+        start "/usr/sbin/nginx -g 'include /srv/web/http.conf;'"
+        ;;
+    other-build)
+        main_file /run/other.pid > /usr/local/nginx/conf/nginx.conf
+        start /usr/local/nginx/sbin/nginx
+        ;;
+    path-first)
+        without_packaged_site
+        server_block > "$conf/conf.d/lab.conf"
+        cp "$marker" "$conf/conf.d/marker.conf"
+        ln -s /usr/local/nginx/sbin/nginx /usr/local/sbin/nginx
+        start /usr/sbin/nginx
         ;;
     *)
         echo "nginx-state.sh: unknown place $place" >&2

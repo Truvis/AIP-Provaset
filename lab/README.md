@@ -8,6 +8,7 @@ Docker containers in known states, and a harness that scans them and compares ev
 | `fixtures/<name>/Dockerfile` | One fixture, or one software with many states: then a script in `fixtures/common/` makes each state. Base images are pinned by digest, packages by exact version, single files by checksum |
 | `fixtures/nginx-rules/`, `fixtures/squid-rules/` | The configurations of the web and proxy group, word for word those of the state tables in `content/dossiers` |
 | `expected.yaml` | The verdict of every detection on every fixture, as root, without root and offline, with one line of reasoning each |
+| `tools/` | `attempts.py` and `attempts.yaml`: the attempts of the break step on the web and proxy detections. `published_versions.py`: every published version against the rows. `mutate.py`: the mutation check |
 | `observations/` | Raw command output and configuration files from each fixture, recorded without the scanner. Parsers and expectations are written against these |
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
 | `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
@@ -66,6 +67,23 @@ Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` sa
 - **The wanted answer cannot be given today, says the state table.** `nginx-both-include-by-g-option` needs a collector that notices `-g "include ...;"`. `php-el7-software-collection` and `php-bionic-sury` need rows that the pipeline does not make. These checks fail until somebody closes the gap or accepts it by name.
 - **The expected answer is not the truth, and no fact shows it.** A file changed after the start (`nginx-both-changed-after-start`, `squid-changed-after-start`), a process older than its package (`nginx-both-fixed-package-old-process`), a program that no package and no product fact knows (`php-usr-local`, `squid-usr-local`). These checks pass and record the limit.
 
+### Counterexamples
+
+24 fixtures from 11 new Dockerfiles and that of `nginx-deb12`, which the break step added on 25 December 2026. Each one got a wrong answer that day. `expected.yaml` has the right one, so **`make e2e` fails on them** until the scanner or the content is repaired, or a person accepts the gap by name. `content/dossiers/<ID>/break.md` has the cause of each.
+
+| Fixtures | State | Wrong answer |
+| --- | --- | --- |
+| `nginx-both-empty-g-option`, `-blank-in-config-path`, `-letter-outside-ascii-in-config-path`, `-config-file-removed-after-start`, `-process-title-cut` | nginx runs with `-c` and a file that has the rules, and the process list does not lead to that file | not exposed |
+| `nginx-both-nginx-in-chroot`, `nginx-systemd-*` | nginx sees another file system than the scan | not exposed |
+| `nginx-both-include-with-backslash`, `-dollar-brace-in-pattern` | Legal text that the parser reads in another way than nginx | not exposed |
+| `nginx-both-renamed-copy-without-master`, `-proc-hidden-from-account` | The process that has the rules cannot be recognised | not exposed |
+| `nginx-two-builds-*`, `nginx-org-two-builds` | Two builds of nginx on one machine | not exposed, not affected |
+| `nginx-trusty-second-http-block` | nginx 1.4.6 with a second `http` block from `-g` | not exposed |
+| `nginx-bionic-interim-build`, `nginx-epoch-rebuild` | Versions that sort above a fix they do not have | not affected |
+| `nginx-el9-module-fixed` | A fixed module build | exposed |
+| `squid-deb11-kept-from-deb9`, `squid-xenial-interim-build` | An old Squid that the second row of a release calls clean | not affected |
+| `squid-deb8-package-named-squid3`, `php-deb10-sury-5-6` | A package name that no row has | no finding |
+
 ### Tier T1
 
 Three detections have fixtures for the vulnerable, the fixed and the feature-off state and are tier `T1`: CVE-2024-6387, CVE-2024-47176 and CVE-2021-23017. `test_e2e.py` checks that the fixtures a `T1` detection names are those three states.
@@ -82,7 +100,7 @@ No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not b
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker`, `user` and `rootfs` cover all 131 fixtures, `ssh` the three that run sshd, `http` four that run nginx.
+`docker`, `user` and `rootfs` cover all 155 fixtures, `ssh` the three that run sshd, `http` four that run nginx.
 
 For each scan the harness checks:
 
@@ -159,7 +177,7 @@ To add a detection: add its id, a verdict in the blocks under `shared` for the f
 - **`docker:` is a lab transport.** The `ssh` mode is the one that resembles use on real hosts, and only three fixtures have it. RPM and Alpine systems are not scanned over SSH.
 - **Same-named packages.** The nginx.org package is called `nginx`, like Debian's source package. The content tells them apart through `nginx-common`. See `docs/LIMITS.md`.
 - **One architecture.** The fixtures were built and checked on amd64 only.
-- **Old packages must stay available.** Builds fetch from snapshot.debian.org, dl.rockylinux.org, vault.centos.org, nginx.org, registry.access.redhat.com and the Alpine v3.19 and v3.22 repositories. All but the last keep old versions. Alpine keeps only the last build of a package. That no longer changes for v3.19, and it can for v3.22: then `squid-alpine` stops building.
+- **Old packages must stay available.** Builds fetch from snapshot.debian.org, launchpad.net, dl.rockylinux.org, vault.centos.org, nginx.org, registry.access.redhat.com and the Alpine v3.19 and v3.22 repositories. All but the last keep old versions. Alpine keeps only the last build of a package. That no longer changes for v3.19, and it can for v3.22: then `squid-alpine` stops building.
 
 The fixtures are vulnerable on purpose. Do not publish their ports or push the images. `cups-vuln-systemd` runs privileged, so prefer a disposable machine for the lab.
 
