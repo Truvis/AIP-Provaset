@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strconv"
@@ -23,11 +24,16 @@ func (t *tx) dueSpan() string {
 	return "CASE WHEN f.due_at = 0 THEN 'none' WHEN f.due_at <= " + when(0) + " THEN 'late' WHEN f.due_at <= " + when(7) + " THEN 'week' WHEN f.due_at <= " + when(30) + " THEN 'month' ELSE 'later' END"
 }
 
-// level is one level of the groups in SQL: the key, what has to be joined for
-// it, and where the name of the innermost key is.
+// level is one level of the groups in SQL. The rows are grouped by key, which is
+// a number where there is one: SQLite compares numbers much faster than texts.
+// shown is the key that a page has, and name what stands behind it. Both are
+// read once for each group, from the table in outer.
 type level struct {
-	key, name string
-	joins     []string
+	key   string
+	joins []string
+	shown string // "" when it is key
+	name  string // "" for none
+	outer string // the join, with # for the column that has key
 }
 
 const joinMachines = "JOIN machines m ON m.seq = f.machine"
@@ -45,43 +51,67 @@ func (t *tx) level(by core.GroupBy, ownedFindings bool) level {
 	case core.ByTag:
 		return level{key: "coalesce(g.tag, '') COLLATE NOCASE", joins: []string{"LEFT JOIN machine_tags g ON g.machine = f.machine"}}
 	case core.ByMachine:
-		return level{key: "m.id", name: "m.name", joins: []string{joinMachines}}
+		return level{key: "f.machine", shown: "lm.id", name: "lm.name", outer: "JOIN machines lm ON lm.seq = #"}
 	case core.BySystem:
 		return level{key: "m.os", joins: []string{joinMachines}}
 	case core.ByProduct:
-		return level{key: packageOfFix, joins: []string{"JOIN fixes x ON x.seq = f.fix"}}
+		// LIMIT keeps the name of a package from being computed for every row.
+		return level{key: "xp.package", joins: []string{"JOIN (SELECT x.seq, " + packageOfFix + " AS package FROM fixes x LIMIT -1) xp ON xp.seq = f.fix"}}
 	case core.ByFix:
-		return level{key: "x.fix", joins: []string{"JOIN fixes x ON x.seq = f.fix"}}
+		return level{key: "f.fix", shown: "lx.fix", outer: "JOIN fixes lx ON lx.seq = #"}
 	case core.ByAttacks:
 		return level{key: "CASE " + kevOfFacet + " WHEN 1 THEN '" + string(core.AttackUsed) + "' ELSE '" + string(core.AttackNotKnown) + "' END"}
 	case core.ByDue:
 		return level{key: t.dueSpan()}
 	case core.ByScan:
-		return level{key: "coalesce(s.id, '')", joins: []string{"LEFT JOIN finding_spans p ON p.finding = f.seq AND p.start_at = f.opened_at LEFT JOIN scans s ON s.seq = p.start_scan"}}
+		return level{key: "p.start_scan", shown: "coalesce(ls.id, '')", joins: []string{"LEFT JOIN finding_spans p ON p.finding = f.seq AND p.start_at = f.opened_at"}, outer: "LEFT JOIN scans ls ON ls.seq = #"}
 	case core.ByDetection:
-		return level{key: "d.id", name: "d.title", joins: []string{"JOIN detections d ON d.seq = f.detection"}}
+		return level{key: "f.detection", shown: "ld.id", name: "ld.title", outer: "JOIN detections ld ON ld.seq = #"}
 	}
 	return level{key: "''"}
+}
+
+// show wraps a query with the columns k and s into one that has their shown
+// keys first. columns come after them, from the alias q. When named is set, the
+// name of the innermost level is the third one.
+func show(a, b level, inner, columns string, named bool) string {
+	place := func(l level, column string) (string, string) {
+		if l.shown == "" {
+			return "q." + column, ""
+		}
+		return l.shown, " " + strings.Replace(l.outer, "#", "q."+column, 1)
+	}
+	first, join := place(a, "k")
+	second, more := place(b, "s")
+	if named {
+		name := cmp.Or(b.name, a.name, "''")
+		if b.key != "''" { // that of the first level is not asked for
+			name = cmp.Or(b.name, "''")
+		}
+		columns = name + ", " + columns
+	}
+	return "SELECT " + first + ", " + second + ", " + columns + " FROM (" + inner + ") q" + join + more
 }
 
 // source is a FROM clause with the alias f that a level can use.
 type source struct {
 	from string
 	args []any
-	// owned is true when f has the owner of a finding.
-	owned bool
+	// owned is true when f has the owner of a finding, whole when it has every
+	// finding with all columns that a level needs.
+	owned, whole bool
 }
 
 // rawColumns are the columns of findings that every level can use. An
 // exception that ran out does not count, whether its end was recorded or not.
 func (t *tx) rawColumns() string {
 	now := strconv.FormatInt(ms(t.now), 10)
-	return "f.seq, f.machine, f.fix, f.detection, f.owner, f.due_at, f.opened_at, CASE WHEN f.accepted_until > 0 AND f.accepted_until <= " + now + " THEN f.facet - f.facet % 3 ELSE f.facet END AS facet, 1 AS n"
+	return "f.seq, f.machine, f.fix, f.detection, f.owner, f.due_at, f.opened_at, CASE WHEN f.accepted_until > 0 AND f.accepted_until <= " + now + " THEN f.facet - f.facet % 3 ELSE f.facet END AS facet, 1 AS n, f.due_at > 0 AND f.due_at <= " + now + " AND f.accepted_until <= " + now + " AS late"
 }
 
 func (t *tx) raw(ctx context.Context, f core.FindingFilter) (source, error) {
 	from, args, err := t.findingRows(ctx, f, t.rawColumns(), "", "")
-	return source{from, args, true}, err
+	return source{from, args, true, true}, err
 }
 
 // sources are where the numbers of a filter come from. The second one, when
@@ -121,6 +151,15 @@ func (t *tx) sources(ctx context.Context, f core.FindingFilter, by, then core.Gr
 	if err != nil || !some {
 		return main, nil, err
 	}
+	// Four questions then make the numbers. With few findings one look at all of
+	// them is faster.
+	var open int
+	if err := t.db.QueryRowContext(ctx, "SELECT coalesce(sum(n), 0) FROM open_by_machine").Scan(&open); err != nil || open < fewFindings {
+		if err == nil {
+			main, err = t.raw(ctx, f)
+		}
+		return main, nil, err
+	}
 	parts, err := t.findingParts(ctx, f)
 	if err != nil {
 		return main, nil, err
@@ -132,6 +171,10 @@ func (t *tx) sources(ctx context.Context, f core.FindingFilter, by, then core.Gr
 	}
 	return main, owned, nil
 }
+
+// fewFindings is how many open findings are read faster than their numbers are
+// corrected.
+var fewFindings = 100_000
 
 func joinsOf(levels ...level) string {
 	var out []string
@@ -159,7 +202,7 @@ func (t *tx) GroupCells(ctx context.Context, f core.FindingFilter, by, then core
 		key, sub string
 		facet    facet
 	}
-	numbers := map[cell]int{}
+	numbers := map[cell][3]int{} // findings, how many of them are late, and the highest priority
 	var order []cell
 	// One of the spellings of an owner, a unit or a tag stands for all.
 	spelled := map[string]string{}
@@ -170,33 +213,42 @@ func (t *tx) GroupCells(ctx context.Context, f core.FindingFilter, by, then core
 		}
 		return k
 	}
-	add := func(c cell, n int) {
+	add := func(c cell, n, late, rank int) {
 		c.key, c.sub = fold(by, c.key), fold(then, c.sub)
 		if _, known := numbers[c]; !known {
 			order = append(order, c)
 		}
-		numbers[c] += n
+		numbers[c] = [3]int{numbers[c][0] + n, numbers[c][1] + late, max(numbers[c][2], rank)}
 	}
+	// Of a facet the groups need the verdict, the attacks and the exception.
+	seen := "f.facet / 72 * 72 + f.facet / 6 % 2 * 6 + f.facet % 3"
 	count := func(s source, owned bool, sign int) error {
 		a, b := t.level(by, owned), t.level(then, owned)
-		rows, err := t.db.QueryContext(ctx, "SELECT "+a.key+" AS k, "+b.key+" AS s, f.facet, sum(f.n) FROM "+s.from+joinsOf(a, b)+" GROUP BY 1, 2, 3", s.args...)
+		late := "0"
+		if s.whole {
+			late = "sum(f.late)"
+		}
+		rows, err := t.db.QueryContext(ctx, show(a, b, "SELECT "+a.key+" AS k, "+b.key+" AS s, "+seen+" AS facet, sum(f.n) AS n, "+late+" AS late, max("+rankOfFacet+") AS rank FROM "+s.from+joinsOf(a, b)+" GROUP BY 1, 2, 3", "q.facet, q.n, q.late, q.rank", false), s.args...)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var c cell
-			var n int
-			if err := rows.Scan(&c.key, &c.sub, &c.facet, &n); err != nil {
+			var n, late, rank int
+			if err := rows.Scan(&c.key, &c.sub, &c.facet, &n, &late, &rank); err != nil {
 				return err
 			}
-			add(c, sign*n)
+			add(c, sign*n, late, rank)
 		}
 		return rows.Err()
 	}
 	main, owned, err := t.sources(ctx, f, by, then)
 	if err != nil {
 		return nil, err
+	}
+	if owned != nil { // what is taken away must not leave its priority behind
+		seen = "f.facet - f.facet / 3 % 2 * 3"
 	}
 	if err := count(main, main.owned, 1); err != nil {
 		return nil, err
@@ -211,13 +263,13 @@ func (t *tx) GroupCells(ctx context.Context, f core.FindingFilter, by, then core
 	}
 	out := make([]core.GroupCell, 0, len(order))
 	for _, c := range order {
-		if n := numbers[c]; n > 0 {
-			out = append(out, core.GroupCell{Key: fixKeyOf(by, spelled[c.key]), Sub: fixKeyOf(then, spelled[c.sub]), Verdict: c.facet.shown(), Priority: c.facet.priority(), KEV: c.facet.kev(),
-				Exception: []core.ExceptionKind{"", core.ExceptionAcceptedRisk, core.ExceptionFalseAlarm}[c.facet.exception()], N: n})
+		if n := numbers[c]; n[0] > 0 {
+			out = append(out, core.GroupCell{Key: fixKeyOf(by, spelled[c.key]), Sub: fixKeyOf(then, spelled[c.sub]), Verdict: c.facet.shown(), Priority: levelOfRank(n[2]), KEV: c.facet.kev(),
+				Exception: []core.ExceptionKind{"", core.ExceptionAcceptedRisk, core.ExceptionFalseAlarm}[c.facet.exception()], N: n[0], Late: n[1]})
 		}
 	}
-	if len(f.States) > 0 && !slices.Contains(f.States, core.FindingOpen) {
-		return out, nil // what an exception covers is not late
+	if main.whole || len(f.States) > 0 && !slices.Contains(f.States, core.FindingOpen) {
+		return out, nil // counted already. What an exception covers is not late
 	}
 	late := f
 	late.Overdue = true
@@ -227,7 +279,7 @@ func (t *tx) GroupCells(ctx context.Context, f core.FindingFilter, by, then core
 	}
 	a, b := t.level(by, true), t.level(then, true)
 	list, err := all(ctx, t, func(row scanner) (c core.GroupCell, err error) { return c, row.Scan(&c.Key, &c.Sub, &c.Late) },
-		"SELECT "+a.key+" AS k, "+b.key+" AS s, count(*) FROM "+s.from+joinsOf(a, b)+" GROUP BY 1, 2", s.args...)
+		show(a, b, "SELECT "+a.key+" AS k, "+b.key+" AS s, count(*) AS n FROM "+s.from+joinsOf(a, b)+" GROUP BY 1, 2", "q.n", false), s.args...)
 	for _, c := range list {
 		c.Key, c.Sub = fixKeyOf(by, c.Key), fixKeyOf(then, c.Sub)
 		out = append(out, c)
@@ -265,13 +317,11 @@ func (t *tx) GroupSizes(ctx context.Context, f core.FindingFilter, by, then core
 	}
 	scope := t.machineScope(f)
 	if then == core.ByNothing && (by == core.ByOwner || by == core.ByUnit || by == core.ByTag || by == core.ByMachine || by == core.BySystem) {
-		l := t.level(by, false)
-		name := "''"
-		if l.name != "" {
-			name = "max(" + l.name + ")"
+		l, one := t.level(by, false), t.level(then, false)
+		ofMachine := func(text string) string {
+			return strings.ReplaceAll(strings.ReplaceAll(text, joinMachines, ""), "f.machine", "m.seq")
 		}
-		joins := strings.ReplaceAll(strings.ReplaceAll(joinsOf(l), joinMachines, ""), "f.machine", "m.seq")
-		return all(ctx, t, scan, "SELECT "+l.key+", '', "+name+", count(*), count(*) FILTER (WHERE "+notChecked+") FROM machines m"+joins+scope.where()+" GROUP BY 1", scope.args...)
+		return all(ctx, t, scan, show(l, one, "SELECT "+ofMachine(l.key)+" AS k, '' AS s, count(*) AS machines, count(*) FILTER (WHERE "+notChecked+") AS bad FROM machines m"+ofMachine(joinsOf(l))+scope.where()+" GROUP BY 1", "q.machines, q.bad", true), scope.args...)
 	}
 	main, owned, err := t.sources(ctx, f, by, then)
 	if err != nil {
@@ -301,14 +351,8 @@ func (t *tx) GroupSizes(ctx context.Context, f core.FindingFilter, by, then core
 		}
 		a, b = t.level(by, main.owned), t.level(then, main.owned)
 	}
-	name := "''"
-	if l := b; then != core.ByNothing && l.name != "" {
-		name = "max(" + l.name + ")"
-	} else if then == core.ByNothing && a.name != "" {
-		name = "max(" + a.name + ")"
-	}
-	return all(ctx, t, scan, "SELECT k, s, max(name), count(*), sum(bad) FROM (SELECT "+a.key+" AS k, "+b.key+" AS s, "+name+" AS name, f.machine, max("+strings.ReplaceAll(notChecked, "m.", "mm.")+") AS bad FROM "+
-		main.from+joinsOf(a, b)+" JOIN machines mm ON mm.seq = f.machine GROUP BY 1, 2, f.machine) GROUP BY 1, 2", main.args...)
+	return all(ctx, t, scan, show(a, b, "SELECT k, s, count(*) AS machines, count(*) FILTER (WHERE machine IN (SELECT m.seq FROM machines m WHERE "+notChecked+")) AS bad FROM (SELECT DISTINCT "+a.key+" AS k, "+b.key+" AS s, f.machine AS machine FROM "+
+		main.from+joinsOf(a, b)+") GROUP BY 1, 2", "q.machines, q.bad", true), main.args...)
 }
 
 // withFindings are the machines with a finding of a filter.

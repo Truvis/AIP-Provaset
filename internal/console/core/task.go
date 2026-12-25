@@ -668,6 +668,8 @@ type TaskReader interface {
 	// OpenTasks are those that have not ended. With a machine it returns those
 	// that the machine is in.
 	OpenTasks(ctx context.Context, machineID string) ([]Task, error)
+	// TasksOfFixes are the open tasks for some updates, by the keys of these.
+	TasksOfFixes(ctx context.Context, keys []string) ([]Task, error)
 	// EndedTasks are those that ended since then, the last one first.
 	EndedTasks(ctx context.Context, since time.Time, limit int) ([]Task, error)
 	TaskMachines(ctx context.Context, id string) ([]TaskMachine, error)

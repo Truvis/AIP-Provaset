@@ -57,8 +57,10 @@ type run struct {
 
 	machines []BoardMachine
 	asked    bool
+	blocks   []BlockID // those of the page
+	cells    map[GroupBy][]GroupCell
 	numbers  *GroupNumbers
-	trends   map[int][]TrendPoint
+	line     []TrendPoint
 }
 
 func (s *StartService) Page(ctx context.Context, p Principal, q StartQuery) (StartPage, error) {
@@ -99,7 +101,7 @@ func (s *StartService) Page(ctx context.Context, p Principal, q StartQuery) (Sta
 	if out.State, err = s.board.State(ctx, p); err != nil {
 		return out, err
 	}
-	r := &run{s: s, p: p, now: s.now(), base: FindingFilter{States: []FindingState{FindingOpen}}, trends: map[int][]TrendPoint{}}
+	r := &run{s: s, p: p, now: s.now(), base: FindingFilter{States: []FindingState{FindingOpen}}}
 	if r.status, err = s.content.Status(ctx, p); err != nil {
 		return out, err
 	}
@@ -111,7 +113,7 @@ func (s *StartService) Page(ctx context.Context, p Principal, q StartQuery) (Sta
 		if err := r.scope(ctx, rd, &q, &out); err != nil {
 			return out, err
 		}
-		r.q = q
+		r.q, r.blocks = q, blocks
 		for _, id := range blocks {
 			b, err := r.block(ctx, rd, id)
 			if err != nil {
@@ -242,10 +244,16 @@ func (r *run) totals(ctx context.Context, rd Reader) (GroupNumbers, error) {
 	if r.numbers != nil {
 		return *r.numbers, nil
 	}
-	cells, err := rd.GroupCells(ctx, r.base, ByAttacks, ByNothing)
+	// The groups of the page add up to the same, when nothing is in two of them.
+	by := ByAttacks
+	if slices.Contains(r.blocks, BlockGroups) && (r.q.Group == ByOwner || r.q.Group == BySystem) {
+		by = r.q.Group
+	}
+	cells, err := rd.GroupCells(ctx, r.base, by, ByNothing)
 	if err != nil {
 		return GroupNumbers{}, err
 	}
+	r.cells = map[GroupBy][]GroupCell{by: cells}
 	r.numbers = &GroupNumbers{Verdicts: map[model.Verdict]int{}}
 	for _, c := range cells {
 		r.numbers.add(c)
@@ -253,14 +261,34 @@ func (r *run) totals(ctx context.Context, rd Reader) (GroupNumbers, error) {
 	return *r.numbers, nil
 }
 
-func (r *run) trend(ctx context.Context, rd Reader, days int) ([]TrendPoint, error) {
-	if have := r.trends[days]; have != nil {
-		return have, nil
+// counted is a reader that has the numbers of the groups already.
+type counted struct {
+	Reader
+	cells map[GroupBy][]GroupCell
+}
+
+func (c counted) GroupCells(ctx context.Context, f FindingFilter, by, then GroupBy) ([]GroupCell, error) {
+	if known := c.cells[by]; known != nil && then == ByNothing {
+		return known, nil
 	}
-	today := DayOf(r.now)
-	list, err := rd.Trend(ctx, r.spans(), DayOf(today.Time().AddDate(0, 0, 1-days)), today, FreshDays)
-	r.trends[days] = list
-	return list, err
+	return c.Reader.GroupCells(ctx, f, by, then)
+}
+
+func (r *run) trend(ctx context.Context, rd Reader, days int) ([]TrendPoint, error) {
+	// The longest line that the page needs is asked for once.
+	if r.line == nil {
+		longest := startDays
+		if r.q.View == StartManagement {
+			longest = longTrendDays
+		}
+		today := DayOf(r.now)
+		list, err := rd.Trend(ctx, r.spans(), DayOf(today.Time().AddDate(0, 0, 1-longest)), today, FreshDays)
+		if err != nil {
+			return nil, err
+		}
+		r.line = list
+	}
+	return r.line[max(0, len(r.line)-days):], nil
 }
 
 func (r *run) block(ctx context.Context, rd Reader, id BlockID) (b Block, err error) {
@@ -586,7 +614,11 @@ func (r *run) install(ctx context.Context, rd Reader) (*InstallBlock, error) {
 	if _, out.NoUpdate, err = rd.FindingsWithoutUpdate(ctx, r.base, 1); err != nil {
 		return nil, err
 	}
-	open, err := rd.OpenTasks(ctx, "")
+	keys := make([]string, len(list.Items))
+	for i, g := range list.Items {
+		keys[i] = g.Key
+	}
+	open, err := rd.TasksOfFixes(ctx, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -690,22 +722,16 @@ func (r *run) movement(ctx context.Context, rd Reader) (*Movement, error) {
 }
 
 func (r *run) groups(ctx context.Context, rd Reader) (*GroupsBlock, error) {
-	g, err := groupFindings(ctx, rd, GroupQuery{Filter: r.base, By: r.q.Group, Open: []string{}}, Page{Limit: startGroups})
+	g, err := groupFindings(ctx, counted{rd, r.cells}, GroupQuery{Filter: r.base, By: r.q.Group, Open: []string{}}, Page{Limit: MaxPageSize})
 	if err != nil {
 		return nil, err
 	}
-	out := &GroupsBlock{By: r.q.Group, Groups: g.Items, Total: g.Total}
 	if r.q.View == StartProgramme {
 		// Late work first, and not the raw number: a team with more machines
 		// would always lose.
-		whole, err := groupFindings(ctx, rd, GroupQuery{Filter: r.base, By: r.q.Group, Open: []string{}}, Page{Limit: MaxPageSize})
-		if err != nil {
-			return nil, err
-		}
-		slices.SortStableFunc(whole.Items, func(a, b Group) int { return b.Late - a.Late })
-		out.Groups = whole.Items[:min(len(whole.Items), startGroups)]
+		slices.SortStableFunc(g.Items, func(a, b Group) int { return b.Late - a.Late })
 	}
-	return out, nil
+	return &GroupsBlock{By: r.q.Group, Groups: g.Items[:min(len(g.Items), startGroups)], Total: g.Total}, nil
 }
 
 func (r *run) onTime(ctx context.Context, rd Reader) (*OnTimeBlock, error) {
@@ -716,9 +742,11 @@ func (r *run) onTime(ctx context.Context, rd Reader) (*OnTimeBlock, error) {
 		return nil, err
 	}
 	out.Off, out.Policy = err != nil || policy.Off, policy.Version
-	if out.Cells, err = rd.OnTime(ctx, r.base, since.Time()); err != nil {
+	cells, exposed, err := rd.OnTime(ctx, r.base, since.Time())
+	if err != nil {
 		return nil, err
 	}
+	out.Cells = append(out.Cells, cells...)
 	add := func(sum *OnTimeCell, c OnTimeCell) {
 		sum.Open, sum.Late, sum.MonthLate, sum.Met, sum.Missed = sum.Open+c.Open, sum.Late+c.Late, sum.MonthLate+c.MonthLate, sum.Met+c.Met, sum.Missed+c.Missed
 	}
@@ -728,13 +756,10 @@ func (r *run) onTime(ctx context.Context, rd Reader) (*OnTimeBlock, error) {
 	if n := out.Sum.Met + out.Sum.Missed; n > 0 {
 		out.Share = 100 * out.Sum.Met / n
 	}
-	exposed := r.base
-	exposed.Verdicts = []model.Verdict{model.VerdictExposed}
-	cells, err := rd.OnTime(ctx, exposed, since.Time())
-	for _, c := range cells {
+	for _, c := range exposed {
 		add(&out.Exposed, c)
 	}
-	return out, err
+	return out, nil
 }
 
 func (r *run) decisions(ctx context.Context, rd Reader) (*DecisionsBlock, error) {

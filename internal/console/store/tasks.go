@@ -182,6 +182,18 @@ func (t *tx) OpenTasks(ctx context.Context, machineID string) ([]core.Task, erro
 	return t.tasks(ctx, "t.ended_at = 0 AND t.seq IN (SELECT task FROM task_machines WHERE machine = (SELECT seq FROM machines WHERE id = ?))", " ORDER BY t.seq", machineID)
 }
 
+func (t *tx) TasksOfFixes(ctx context.Context, keys []string) ([]core.Task, error) {
+	stored := make([]string, len(keys))
+	for i, key := range keys {
+		fix, err := core.ParseFixKey(key)
+		if err != nil {
+			return nil, err
+		}
+		stored[i] = core.StoredFix(fix)
+	}
+	return t.tasks(ctx, "t.ended_at = 0 AND t.kind = 'update' AND t.fix IN (SELECT seq FROM fixes WHERE fix IN (SELECT value FROM json_each(?)))", " ORDER BY t.seq", asJSON{stored})
+}
+
 func (t *tx) EndedTasks(ctx context.Context, since time.Time, limit int) ([]core.Task, error) {
 	return t.tasks(ctx, "t.ended_at > 0 AND t.ended_at >= ?", " ORDER BY t.ended_at DESC, t.seq DESC LIMIT ?", ms(since), limit)
 }

@@ -270,7 +270,14 @@ func (t *tx) fixConds(c *conds, f core.FindingFilter) error {
 			// "|" ends the kind, and "}" follows it in ASCII.
 			parts, args = append(parts, "fix >= ? AND fix < ?"), append(args, string(k)+"|", string(k)+"}")
 		}
-		c.add("f.fix IN (SELECT seq FROM fixes WHERE "+strings.Join(parts, " OR ")+")", args...)
+		// Nearly every update is of the kind FixUpdate. For the findings of some
+		// machines SQLite would look up each of these updates on each machine. The
+		// unary plus makes it read the rows of the machines instead.
+		column := "f.fix"
+		if ofMachines := len(f.Machines)+len(f.Tags)+len(f.WithTags)+len(f.Units)+len(f.Systems)+len(f.Owners)+len(f.Importances) > 0 || f.NoOwner; ofMachines && slices.Contains(f.FixKinds, core.FixUpdate) {
+			column = "+f.fix"
+		}
+		c.add(column+" IN (SELECT seq FROM fixes WHERE "+strings.Join(parts, " OR ")+")", args...)
 	}
 	if len(f.Fixes) > 0 {
 		stored := make([]string, len(f.Fixes))

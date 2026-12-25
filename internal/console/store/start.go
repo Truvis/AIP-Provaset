@@ -7,61 +7,66 @@ import (
 	"provaset/internal/console/core"
 )
 
-func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince time.Time) ([]core.OnTimeCell, error) {
+func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince time.Time) (every, exposed []core.OnTimeCell, err error) {
 	type key struct {
 		importance core.Importance
 		rank       int
 	}
-	cells := map[key]*core.OnTimeCell{}
-	var order []key
-	at := func(k key) *core.OnTimeCell {
-		if cells[k] == nil {
-			cells[k] = &core.OnTimeCell{Importance: k.importance, Priority: levelOfRank(k.rank)}
-			order = append(order, k)
-		}
-		return cells[k]
-	}
 	type row struct {
 		key
-		n [3]int
+		exposed bool
+		n       [3]int
 	}
-	read := func(query string, args []any) ([]row, error) {
-		return all(ctx, t, func(s scanner) (r row, err error) {
-			return r, s.Scan(&r.importance, &r.rank, &r.n[0], &r.n[1], &r.n[2])
-		}, query, args...)
+	// read adds rows to the cells of all findings and to those of the exposed
+	// ones, in the order in which they come.
+	cells := [2]map[key]*core.OnTimeCell{{}, {}}
+	order := [2][]key{}
+	read := func(set func(c *core.OnTimeCell, n [3]int), numbers, from string, args []any) error {
+		list, err := all(ctx, t, func(s scanner) (r row, err error) {
+			return r, s.Scan(&r.importance, &r.rank, &r.exposed, &r.n[0], &r.n[1], &r.n[2])
+		}, "SELECT m.importance, "+rankOfFacet+", "+exposedFacet+", "+numbers+" FROM "+from+" JOIN machines m ON m.seq = f.machine GROUP BY 1, 2, 3 ORDER BY 2 DESC, 1", args...)
+		for _, r := range list {
+			for i, takes := range []bool{true, r.exposed} {
+				if !takes {
+					continue
+				}
+				c := cells[i][r.key]
+				if c == nil {
+					c = &core.OnTimeCell{Importance: r.importance, Priority: levelOfRank(r.rank)}
+					cells[i][r.key], order[i] = c, append(order[i], r.key)
+				}
+				set(c, r.n)
+			}
+		}
+		return err
 	}
 	open := f
 	open.States = []core.FindingState{core.FindingOpen}
 	from, args, err := t.findingRows(ctx, open, "f.machine, f.facet, f.due_at", " AND f.due_at > 0", "")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	now := []any{ms(t.now), ms(t.now.AddDate(0, 0, -30))}
-	list, err := read("SELECT m.importance, "+rankOfFacet+", count(*), count(*) FILTER (WHERE f.due_at <= ?), count(*) FILTER (WHERE f.due_at <= ?) FROM "+from+" JOIN machines m ON m.seq = f.machine GROUP BY 1, 2 ORDER BY 2 DESC, 1", append(now, args...))
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range list {
-		c := at(r.key)
-		c.Open, c.Late, c.MonthLate = r.n[0], r.n[1], r.n[2]
+	if err := read(func(c *core.OnTimeCell, n [3]int) {
+		c.Open, c.Late, c.MonthLate = c.Open+n[0], c.Late+n[1], c.MonthLate+n[2]
+	}, "count(*), count(*) FILTER (WHERE f.due_at <= ?), count(*) FILTER (WHERE f.due_at <= ?)", from, append([]any{ms(t.now), ms(t.now.AddDate(0, 0, -30))}, args...)); err != nil {
+		return nil, nil, err
 	}
 	closed := f
 	closed.States, closed.ClosedSince = []core.FindingState{core.FindingResolved}, closedSince
 	if from, args, err = t.findingRows(ctx, closed, "f.machine, f.facet, f.due_at, f.closed_at", " AND f.due_at > 0", ""); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if list, err = read("SELECT m.importance, "+rankOfFacet+", count(*) FILTER (WHERE f.closed_at <= f.due_at), count(*) FILTER (WHERE f.closed_at > f.due_at), 0 FROM "+from+" JOIN machines m ON m.seq = f.machine GROUP BY 1, 2 ORDER BY 2 DESC, 1", args); err != nil {
-		return nil, err
+	if err := read(func(c *core.OnTimeCell, n [3]int) { c.Met, c.Missed = c.Met+n[0], c.Missed+n[1] },
+		"count(*) FILTER (WHERE f.closed_at <= f.due_at), count(*) FILTER (WHERE f.closed_at > f.due_at), 0", from, args); err != nil {
+		return nil, nil, err
 	}
-	for _, r := range list {
-		c := at(r.key)
-		c.Met, c.Missed = r.n[0], r.n[1]
+	out := [2][]core.OnTimeCell{{}, {}}
+	for i := range order {
+		for _, k := range order[i] {
+			out[i] = append(out[i], *cells[i][k])
+		}
 	}
-	out := make([]core.OnTimeCell, len(order))
-	for i, k := range order {
-		out[i] = *cells[k]
-	}
-	return out, nil
+	return out[0], out[1], nil
 }
 
 func (t *tx) FailedIn(ctx context.Context, scanID string) (machines, detections int, err error) {

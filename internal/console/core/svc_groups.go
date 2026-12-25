@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"provaset/internal/model"
 )
@@ -43,15 +42,25 @@ func (s *GroupService) Findings(ctx context.Context, p Principal, q GroupQuery, 
 
 func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out GroupedFindings, err error) {
 	out.By, out.Then, out.Items, out.All.Verdicts = q.By, q.Then, []Group{}, map[model.Verdict]int{}
-	cells, err := r.GroupCells(ctx, q.Filter, q.By, ByNothing)
+	// Without a choice all groups are open or none. Where there are few of them,
+	// one question answers for both levels.
+	both := q.Open == nil && slices.Contains([]GroupBy{ByOwner, ByUnit, BySystem, ByAttacks, ByDue}, q.By) && !slices.Contains([]GroupBy{ByNothing, ByTag, ByUnit}, q.Then)
+	first := ByNothing
+	if both {
+		first = q.Then
+	}
+	cells, err := r.GroupCells(ctx, q.Filter, q.By, first)
 	if err != nil {
 		return out, err
 	}
-	sizes, err := r.GroupSizes(ctx, q.Filter, q.By, ByNothing)
-	if err != nil {
-		return out, err
+	outer, inner := func(s GroupSize) string { return s.Key }, func(s GroupSize) string { return s.Sub }
+	var sizes []GroupSize
+	if q.By.ofMachine() { // these are quick, and bring the machines without a finding
+		if sizes, err = r.GroupSizes(ctx, q.Filter, q.By, ByNothing); err != nil {
+			return out, err
+		}
 	}
-	groups := groupsOf(q.By, q.Filter, cells, sizes, func(c GroupCell) string { return c.Key }, func(s GroupSize) string { return s.Key })
+	groups := groupsOf(q.By, q.Filter, cells, sizes, func(c GroupCell) string { return c.Key }, outer)
 	out.Total = len(groups)
 	if q.By != ByTag && q.By != ByUnit { // nothing is in two of these groups
 		for _, c := range cells {
@@ -78,6 +87,13 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 		return out, err
 	}
 	out.List = list
+	address(q.By, out.Items, q.Filter, "")
+	if !q.By.ofMachine() && len(out.Items) > 0 {
+		if sizes, err = r.GroupSizes(ctx, only(q.Filter, q.By, out.Items), q.By, ByNothing); err != nil {
+			return out, err
+		}
+		addSizes(q.By, out.Items, sizes, outer)
+	}
 	if err := nameGroups(ctx, r, q.By, out.Items); err != nil {
 		return out, err
 	}
@@ -100,13 +116,16 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 			}
 		}
 	} else {
-		inside := q.Filter.within(q.By, open...)
-		if cells, err = r.GroupCells(ctx, inside, q.By, q.Then); err != nil {
-			return out, err
+		inside := q.Filter
+		if len(open) < out.Total {
+			inside = q.Filter.within(q.By, open...)
 		}
-		if sizes, err = r.GroupSizes(ctx, inside, q.By, q.Then); err != nil {
-			return out, err
+		if !both {
+			if cells, err = r.GroupCells(ctx, inside, q.By, q.Then); err != nil {
+				return out, err
+			}
 		}
+		most := max(minSubGroups, min(MaxSubGroups, maxLeaves/len(open)))
 		var named []Group // all of the second level, for one question about names
 		var owner []int
 		for i := range out.Items {
@@ -115,15 +134,26 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 				continue
 			}
 			mine := func(k string) bool { return FoldKey(q.By, k) == FoldKey(q.By, g.Key) }
-			subs := groupsOf(q.Then, g.filter, slices.DeleteFunc(slices.Clone(cells), func(c GroupCell) bool { return !mine(c.Key) }), slices.DeleteFunc(slices.Clone(sizes), func(s GroupSize) bool { return !mine(s.Key) }),
-				func(c GroupCell) string { return c.Sub }, func(s GroupSize) string { return s.Sub })
-			if len(subs) > MaxSubGroups {
-				g.MoreSubs, subs = len(subs)-MaxSubGroups, subs[:MaxSubGroups]
+			subs := groupsOf(q.Then, g.filter, slices.DeleteFunc(slices.Clone(cells), func(c GroupCell) bool { return !mine(c.Key) }), nil, func(c GroupCell) string { return c.Sub }, inner)
+			if len(subs) > most {
+				g.MoreSubs, subs = len(subs)-most, subs[:most]
 			}
+			address(q.Then, subs, g.filter, g.Query)
 			for k := range subs {
-				subs[k].Query = strings.Trim(g.Query+"&"+subs[k].Query, "&")
 				named, owner = append(named, subs[k]), append(owner, i)
 			}
+		}
+		if sizes, err = r.GroupSizes(ctx, only(inside, q.Then, named), q.By, q.Then); err != nil {
+			return out, err
+		}
+		for from := 0; from < len(named); {
+			to := from + 1
+			for to < len(named) && owner[to] == owner[from] {
+				to++
+			}
+			key := FoldKey(q.By, out.Items[owner[from]].Key)
+			addSizes(q.Then, named[from:to], slices.DeleteFunc(slices.Clone(sizes), func(s GroupSize) bool { return FoldKey(q.By, s.Key) != key }), inner)
+			from = to
 		}
 		if err := nameGroups(ctx, r, q.Then, named); err != nil {
 			return out, err
@@ -155,6 +185,19 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 		}
 	}
 	return out, nil
+}
+
+// only limits a filter to some groups of a level, where the store can then look
+// at fewer findings.
+func only(f FindingFilter, by GroupBy, groups []Group) FindingFilter {
+	if !slices.Contains([]GroupBy{ByProduct, ByFix, ByDetection, ByMachine}, by) {
+		return f
+	}
+	keys := make([]string, len(groups))
+	for i, g := range groups {
+		keys[i] = g.Key
+	}
+	return f.within(by, keys...)
 }
 
 // nameGroups finds what a page shows for the key of a group.

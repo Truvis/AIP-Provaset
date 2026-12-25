@@ -142,7 +142,8 @@ type Group struct {
 	Scan    *Scan       `json:"scan,omitempty"`
 	Title   string      `json:"title,omitempty"`
 	// Open is true when the group shows what is in it: the groups of the second
-	// level, at most MaxSubGroups, or without one the first findings.
+	// level, fewer when more groups are open and at most MaxSubGroups. Without a
+	// second level it has the first findings.
 	Open     bool      `json:"open"`
 	Groups   []Group   `json:"groups,omitempty"`
 	MoreSubs int       `json:"more_groups,omitempty"`
@@ -169,8 +170,12 @@ const (
 	OpenGroups   = 10
 	MaxSubGroups = 25
 	MaxFirst     = 10
-	// maxOpened bounds the groups that are open at once.
-	maxOpened = 50
+	// maxOpened bounds the groups that are open at once, and maxLeaves what is in
+	// all of them together: with ten open groups each has its first 6. One that
+	// is open alone has up to MaxSubGroups.
+	maxOpened    = 50
+	maxLeaves    = 60
+	minSubGroups = 5
 )
 
 // GroupedFindings is one page of groups.
@@ -348,7 +353,7 @@ func groupsOf(by GroupBy, base FindingFilter, cells []GroupCell, sizes []GroupSi
 		if !ok {
 			i = len(out)
 			place[FoldKey(by, k)] = i
-			out = append(out, Group{Key: k, Name: k, Query: groupQuery(by, k), filter: base.within(by, k)})
+			out = append(out, Group{Key: k, Name: k})
 		}
 		return &out[i]
 	}
@@ -357,20 +362,12 @@ func groupsOf(by GroupBy, base FindingFilter, cells []GroupCell, sizes []GroupSi
 			at(k).add(c)
 		}
 	}
-	for _, s := range sizes {
-		k := sizeKey(s)
-		if skip(k) {
-			continue
-		}
-		if _, known := place[FoldKey(by, k)]; !known && s.NotChecked == 0 {
-			continue // checked, and nothing is open
-		}
-		g := at(k)
-		g.Machines, g.NotChecked = g.Machines+s.Machines, g.NotChecked+s.NotChecked
-		if s.Name != "" {
-			g.Name = s.Name
+	for _, s := range sizes { // a machine that was not checked, in a group without a finding
+		if k := sizeKey(s); !skip(k) && s.NotChecked > 0 {
+			at(k)
 		}
 	}
+	addSizes(by, out, sizes, sizeKey)
 	fixed := func(g Group) int { // the order of what has one
 		switch by {
 		case ByDue:
@@ -381,8 +378,10 @@ func groupsOf(by GroupBy, base FindingFilter, cells []GroupCell, sizes []GroupSi
 		return 0
 	}
 	slices.SortStableFunc(out, func(a, b Group) int {
-		return cmp.Or(fixed(a)-fixed(b), b.urgency-a.urgency, b.Used-a.Used, b.Exposed-a.Exposed, b.Late-a.Late, b.Findings-a.Findings, b.NotChecked-a.NotChecked,
-			cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.Key, b.Key))
+		if d := cmp.Or(fixed(a)-fixed(b), b.urgency-a.urgency, b.Used-a.Used, b.Exposed-a.Exposed, b.Late-a.Late, b.Findings-a.Findings, b.NotChecked-a.NotChecked); d != 0 {
+			return d
+		}
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.Key, b.Key))
 	})
 	for i := range out {
 		if out[i].Verdicts == nil {
@@ -390,6 +389,32 @@ func groupsOf(by GroupBy, base FindingFilter, cells []GroupCell, sizes []GroupSi
 		}
 	}
 	return out
+}
+
+// address gives groups of one level the filter that shows them. outer is that of
+// the group around them. It is for the groups of a page: there can be thousands.
+func address(by GroupBy, groups []Group, outer FindingFilter, query string) {
+	for i := range groups {
+		g := &groups[i]
+		g.filter, g.Query = outer.within(by, g.Key), strings.Trim(query+"&"+groupQuery(by, g.Key), "&")
+	}
+}
+
+// addSizes writes the machines and the names into groups.
+func addSizes(by GroupBy, groups []Group, sizes []GroupSize, key func(GroupSize) string) {
+	place := map[string]int{}
+	for i, g := range groups {
+		place[FoldKey(by, g.Key)] = i
+	}
+	for _, s := range sizes {
+		if i, known := place[FoldKey(by, key(s))]; known {
+			g := &groups[i]
+			g.Machines, g.NotChecked = g.Machines+s.Machines, g.NotChecked+s.NotChecked
+			if s.Name != "" {
+				g.Name = s.Name
+			}
+		}
+	}
 }
 
 // Board is the picture of all machines (CONSOLE_NEXT.md N5). One mark is one

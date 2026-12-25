@@ -476,6 +476,11 @@ func (t *deskTx) OpenTasks(ctx context.Context, machineID string) ([]core.Task, 
 	return slices.DeleteFunc(list, func(x core.Task) bool { return !x.EndedAt.IsZero() }), nil
 }
 
+func (t *deskTx) TasksOfFixes(ctx context.Context, keys []string) ([]core.Task, error) {
+	list, err := t.OpenTasks(ctx, "")
+	return slices.DeleteFunc(list, func(x core.Task) bool { return x.Kind != core.TaskUpdate || !slices.Contains(keys, x.FixKey) }), err
+}
+
 func (t *deskTx) EndedTasks(ctx context.Context, since time.Time, limit int) ([]core.Task, error) {
 	w, done := t.open(ctx)
 	defer done()

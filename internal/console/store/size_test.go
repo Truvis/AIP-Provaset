@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -434,7 +435,26 @@ func TestFillForPages(t *testing.T) {
 	if path == "" {
 		t.Skip("set PROVASET_FILL to the file that should be made")
 	}
-	fill(t, openAt(t, path, &clock{now}), size{manyMachines, openOnEach, 60, 120})
+	s := openAt(t, path, &clock{now})
+	fill(t, s, size{manyMachines, openOnEach, 60, 120})
+	// What fill writes has no scan behind it, and the time line would take it for
+	// the work of people. The history cannot be changed, so its guard goes away
+	// for a moment.
+	var guard, name string
+	if err := s.write.QueryRow("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'finding_events' AND sql LIKE '%BEFORE UPDATE%'").Scan(&name, &guard); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"DROP TRIGGER " + name,
+		"CREATE TEMP TABLE days AS SELECT seq, finished_at AS ended FROM scans", "CREATE INDEX temp.days_ended ON days(ended)",
+		"UPDATE finding_events SET scan = (SELECT seq FROM days WHERE ended <= finding_events.at ORDER BY ended DESC LIMIT 1) WHERE kind IN ('opened', 'resolved', 'retired')",
+		"UPDATE finding_spans SET start_scan = (SELECT seq FROM days WHERE ended <= finding_spans.start_at ORDER BY ended DESC LIMIT 1)",
+		guard, "PRAGMA wal_checkpoint(TRUNCATE)",
+	} {
+		if _, err := s.write.Exec(q); err != nil {
+			t.Fatalf("%.60s: %v", q, err)
+		}
+	}
 }
 
 // TestPageTimes is the speed test of CONSOLE.md section 14. It is off by
@@ -678,5 +698,57 @@ func BenchmarkPages(b *testing.B) {
 				})
 			}
 		})
+	}
+}
+
+// TestGroupsAnswerTheSame: the numbers of a group come from the tables that are
+// corrected, or from a look at every finding. Both must say the same for every
+// pair of levels.
+func TestGroupsAnswerTheSame(t *testing.T) {
+	s := openAt(t, filepath.Join(t.TempDir(), "console.db"), &clock{now})
+	fill(t, s, size{12, 40, 20, 30})
+	defer func(n int) { fewFindings = n }(fewFindings)
+	yes := true
+	for i, f := range []core.FindingFilter{{}, {}, {Tags: []string{"prod"}}, {Owners: []string{"DB TEAM", "owner 3"}}, {NoOwner: true}, {KEV: &yes}} {
+		if f.States = []core.FindingState{core.FindingOpen}; i > 0 { // groups have open findings only
+			f.States = append(f.States, core.FindingAccepted, core.FindingFalseAlarm)
+		}
+		for _, by := range append([]core.GroupBy{core.ByNothing}, core.GroupBys()...) {
+			for _, then := range append([]core.GroupBy{core.ByNothing}, core.GroupBys()...) {
+				if by == then && by != core.ByNothing || by == core.ByNothing && then != by {
+					continue
+				}
+				var got [2]map[core.GroupCell]int
+				var sizes [2][]core.GroupSize
+				for i, few := range []int{0, 1 << 30} {
+					fewFindings, got[i] = few, map[core.GroupCell]int{}
+					for _, c := range get(t, s, func(r core.Reader) ([]core.GroupCell, error) { return r.GroupCells(ctx, f, by, then) }) {
+						n, late := c.N, c.Late
+						if c.N, c.Late, c.Priority = 0, 0, ""; n > 0 {
+							got[i][c] += n
+						}
+						if late > 0 {
+							got[i][core.GroupCell{Key: c.Key, Sub: c.Sub, Verdict: "late"}] += late
+						}
+					}
+					sizes[i] = get(t, s, func(r core.Reader) ([]core.GroupSize, error) { return r.GroupSizes(ctx, f, by, then) })
+				}
+				if len(got[0]) == 0 && f.KEV == nil && !f.NoOwner {
+					t.Errorf("tags %v, owners %v, by %s and %s: no numbers", f.Tags, f.Owners, by, then)
+				}
+				if !maps.Equal(got[0], got[1]) {
+					differ := []core.GroupCell{}
+					for c := range got[1] {
+						if got[0][c] != got[1][c] {
+							differ = append(differ, c)
+						}
+					}
+					t.Errorf("tags %v, owners %v, by %s and %s: the tables and the findings have %d and %d cells, and %d differ: %+v", f.Tags, f.Owners, by, then, len(got[0]), len(got[1]), len(differ), differ[:min(1, len(differ))])
+				}
+				if !slices.Equal(sizes[0], sizes[1]) {
+					t.Errorf("tags %v, owners %v, by %s and %s: %d and %d sizes", f.Tags, f.Owners, by, then, len(sizes[0]), len(sizes[1]))
+				}
+			}
+		}
 	}
 }

@@ -338,7 +338,15 @@ func (t *deskTx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.A
 
 // ---------- the start pages ----------
 
-func (t *deskTx) OnTime(ctx context.Context, q core.FindingFilter, since time.Time) ([]core.OnTimeCell, error) {
+func (t *deskTx) OnTime(ctx context.Context, q core.FindingFilter, since time.Time) (all, exposed []core.OnTimeCell, err error) {
+	if all, err = t.onTime(ctx, q, since); err == nil {
+		q.Verdicts = []model.Verdict{model.VerdictExposed}
+		exposed, err = t.onTime(ctx, q, since)
+	}
+	return all, exposed, err
+}
+
+func (t *deskTx) onTime(ctx context.Context, q core.FindingFilter, since time.Time) ([]core.OnTimeCell, error) {
 	w, done := t.open(ctx)
 	defer done()
 	type key struct {

@@ -515,8 +515,8 @@ type Start interface {
 // StartReader has the queries that only the start pages need.
 type StartReader interface {
 	// OnTime counts the findings with a date by importance and priority, and
-	// those closed since then.
-	OnTime(ctx context.Context, f FindingFilter, closedSince time.Time) ([]OnTimeCell, error)
+	// those closed since then: all of them, and the exposed ones among them.
+	OnTime(ctx context.Context, f FindingFilter, closedSince time.Time) (all, exposed []OnTimeCell, err error)
 	// FailedIn counts the machines of a scan on which a detection failed.
 	FailedIn(ctx context.Context, scanID string) (machines, detections int, err error)
 	// Population counts machines, ScanMonths scans by month.
