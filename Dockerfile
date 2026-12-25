@@ -88,7 +88,8 @@ ENV GOMEMLIMIT=1GiB
 
 # Healthy means: the state directory is readable and holds an active,
 # verified content set. A one-shot command such as "scan" exits before the
-# first check. If the configuration uses another state directory, override
+# first check. If the configuration uses another state directory, or the
+# container runs the web console ("console health --config <file>"), override
 # this check in the compose file.
 HEALTHCHECK --interval=5m --timeout=20s --start-period=2m --retries=3 \
     CMD ["/usr/local/bin/provaset", "content", "status", "--state", "/data/state"]
