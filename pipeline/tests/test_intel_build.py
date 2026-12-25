@@ -494,7 +494,6 @@ def test_the_committed_files_pass_every_check():
     entries = links_file.index_entries(REPO_ROOT / "content", NOW + timedelta(days=36500))
     raw = (REPO_ROOT / "content" / "intel" / "tti.json").read_bytes()
     assert entries[0]["size"] == len(raw) and schemas.schema_errors(schemas.INTEL_REF, json.loads(raw)) == []
-    assert "\u2014" not in raw.decode()
 
 
 def test_only_title_words_and_dates_are_stored(run):

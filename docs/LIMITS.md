@@ -43,6 +43,7 @@ Version rows are generated from structured feeds. The licence terms of some of t
 | Microsoft security data | Not used yet | Reuse terms unresolved | No Windows content exists. Do not add any until the terms are settled |
 | Red Hat Security Data | RHEL family rows | Listed as clear to use with attribution in the study | Attribution is carried per row |
 | CVE List, CISA KEV | Discovery and the `kev` flag | Listed as clear to use in the study | |
+| TRUV.IS Threat Tracking Intel | Links from CVEs to reports | Belongs to the owner of this product, who decided about the links on 2026-12-25. Its public terms ask to cite and link and not to reproduce, and reserve text and data mining | Stored are the title, the words about the activity, dates and addresses. No text, no detection query. No model reads the reports |
 | Vendor advisory text | Evidence quotes | Mostly all rights reserved | Detections store short verbatim quotes and a link. Keep a quote to the sentence that states the condition. Get counsel's view on quoting before commercial release |
 
 Also excluded on purpose: no content, output or site text from Tenable, Qualys, Rapid7 or Greenbone is used anywhere, and no code is copied from Nmap, OpenVAS, Wazuh or Nuclei. Third-party code licences are listed in `docs/THIRD_PARTY.md`.
@@ -165,3 +166,15 @@ A version row names a package, and the package database does not say which repos
 - **Red Hat's archive is not made every day.** The newest one on 2026-12-25 was from 2026-12-20. Changes after its date are not in the rows: on that day seven CVEs with a fix in glibc, libxml2 and sqlite of RHEL 8 were missing. A fix can so be up to about ten days old before a scanner knows it. Red Hat lists the changed documents in `changes.csv`, about 300 to 600 a day, and `provaforge bundle` does not read them yet. The header of each file and every report give the date.
 - **A RHEL host with packages of two minor releases.** The row of the minor release in `/etc/os-release` decides, except for a package whose release names a later one (`el9_5` on a 9.4 host): the row of the major release decides about that. A package from the start of a later minor release carries only `el9`. Nothing tells it apart, and it is compared with the fix for 9.4, which can be lower than the one it needs.
 - **"Undetermined" is an answer.** Debian and Red Hat list CVEs they have not decided about. They are reported as `version_unknown` and do not change the exit code. Ubuntu and Alpine publish no such list, so an open question there is invisible.
+
+### 7.6 What links to threat reports cannot tell
+
+- **A link says that somebody uses the flaw somewhere.** It says nothing about the machine with the finding, and it changes no verdict and no priority.
+- **No link is no statement.** The reports follow attacks that begin without a flaw in a product, by the rule of their site. Most exploited CVEs are not in them. The CISA catalogue stays the main source.
+- **The rule reads three lines and not the report.** It takes the author at his word. One `Activity` line speaks for every CVE of the `CVEs` line: of the four CVEs of TT-20261021-129, the text of the report describes the use of each, and the rule did not check that. A report that lists a CVE there and was wrong makes a wrong link, until somebody refuses it.
+- **Most of the linked CVEs are about software that Provaset does not check.** Of the 12 of 2026-12-25, four are in packages of the distributions: two in PHP, one in the Linux kernel, one in Brotli. The others are about Plex, ScreenConnect, .NET Framework, a gateway of Check Point and a Windows driver. They are in the content and do no harm. `coverage.md` lists them as work to do.
+- **A CVE that was used in a later step can be missing.** A `CVEs` line that begins with "none" is never linked, also when it goes on with a flaw that the attackers used after they were in. Four reports of 2026-12-25 have such a line, two of the CVEs in them concern Linux (CVE-2021-4034 and CVE-2026-31431).
+- **A link is as fresh as the content.** The report can have been corrected since. The page behind the link has the current state, and `as_of` and `read_at` say how old ours is.
+- **A proof can be gone or can be an http address.** Nobody opens them again. One report of 2026-12-25 has no other proof than an http address.
+- **An index with links needs engine 0.3.0.** An older scanner keeps its last content.
+- **The console does not show the links yet**, does not order its list by them and has no switch for them. The JSON report, the table and the catalogue do. Links to reports of an organisation's own do not exist.

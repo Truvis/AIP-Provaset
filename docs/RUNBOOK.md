@@ -13,10 +13,11 @@ The review gate is made of repository settings, not code. Apply them before the 
 | Protect the default branch: require a pull request and at least one approving review from someone other than the author. No direct pushes, no force pushes | Branch protection rule or ruleset | Without it, anything that can push can change content that will be signed |
 | Require the `ci` checks to pass before merge | Same rule | Lint and embedded tests are the deterministic part of the gate |
 | Require review from code owners for `content/` and `.github/` | A `CODEOWNERS` file and the rule above | A workflow change can read a secret. A content change can remove a finding |
-| Allow GitHub Actions to create pull requests | Settings, Actions, General, Workflow permissions | `content-release` and `content-propose` open pull requests with the workflow token |
+| Allow GitHub Actions to create pull requests | Settings, Actions, General, Workflow permissions | `content-release`, `content-propose` and `content-intel` open pull requests with the workflow token |
 | Keep the default workflow token read-only | Same page | Each workflow asks for the write scopes it needs and no more |
 | Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add required reviewers. Store `PROVAFORGE_SIGNING_KEY` in it, **never as a secret of the repository** | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run |
 | Set the variable `PROVAFORGE_RELEASE_ENABLED` to `true` after every setting above is in place, and not before | Settings, Variables | `content-release` does nothing without it. A new repository has no protected branch, no reviewed detection and no key, so a release could only fail |
+| Set the variable `PROVAFORGE_INTEL_ENABLED` to `true` when you want the links to threat reports refreshed every day | Settings, Variables | `content-intel` does nothing without it. It needs no secret and calls no model |
 | Leave the variable `PROVAFORGE_PROPOSE_ENABLED` unset until you want model drafting | Settings, Variables | `content-propose` does nothing without it |
 
 Pull requests opened by a workflow with the workflow token do not start other workflows. To get `ci` results on a release or proposal pull request, start `ci` by hand on its branch (Actions, ci, Run workflow, choose the branch), or close and reopen the pull request.
@@ -105,7 +106,7 @@ make docker
 make e2e
 ```
 
-`content-release-dev` copies the detections to `dist/content` (git-ignored) and runs the pipeline's release stage on the copy with the development key. `content/` is not touched, so an index signed with a throwaway key cannot be committed by accident. The stage lints every detection with `bin/provaset`, refuses drafts, writes `index.json` with the next `content_version` and a 14 day expiry, its signature, and the public key under `keys/`. When any detection fails a check it writes nothing.
+`content-release-dev` copies the detections and the links to threat reports to `dist/content` (git-ignored) and runs the pipeline's release stage on the copy with the development key. `content/` is not touched, so an index signed with a throwaway key cannot be committed by accident. The stage lints every detection with `bin/provaset`, refuses drafts, writes `index.json` with the next `content_version` and a 14 day expiry, its signature, and the public key under `keys/`. When any detection fails a check it writes nothing.
 
 The target passes `--allow-unreviewed`, which switches the review gate off for a key whose id starts with `dev-` and prints a warning that names every detection no person has reviewed. Reports mark their findings. Content signed this way is for your own lab only.
 
@@ -117,7 +118,7 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 
 1. Finish section 1, with the variable `PROVAFORGE_RELEASE_ENABLED` as its last step, and section 2.2. The public key must be merged as `content/keys/<key id>.json` before the first signing run. The run stops when the key in the secret has no reviewed public key in the repository.
 2. Every detection in `content/detections/` must name its reviewer in `provenance.reviewed_by`. The release stage refuses the whole release when one does not. The seven samples name nobody today, so the first real release needs their review first.
-3. Start the release: merge a change under `content/detections/`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
+3. Start the release: merge a change under `content/detections/` or of `content/intel/tti.json`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
 4. If the environment has required reviewers, approve the run.
 5. The run has three jobs. `index` lints every detection and builds the index, without any secret. `sign` compares it with the reviewed files and signs it, and is the job that waits for the approval. `publish` checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
 6. Review that pull request: the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).
@@ -192,6 +193,35 @@ The name goes into the index and into the reports of every scanner. The digest m
 ### 3.5 End of support of a release
 
 `content/platforms.json` is maintained by hand from the pages of the distributions (`content/README.md`). Look at those pages twice a year, after the Alpine and Ubuntu releases in spring and autumn, and when `provaforge bundle` warns about the table. Change it by pull request and give the address of the page. The next release takes it over, with any key.
+
+### 3.6 Links to threat reports
+
+`content/intel/tti.json` links CVEs to the reports of TRUV.IS that prove their exploitation (`docs/INTEL.md`). It is made by a program and reviewed by a person. Never edit it: the release refuses a file that `provaforge intel` did not write.
+
+```sh
+make content-intel                     # reads the site, writes the file and work/intel/report.md
+less work/intel/report.md
+make lint-intel                        # checks the file and the decisions, no network
+```
+
+The first run asks for every report, one a second, about six minutes for 351 of them. Later runs ask for what changed. With the variable of section 1, the workflow `content-intel` does the same once a day and opens a pull request when a link came, went or changed, and at least once a week. The change report is an artifact of its run.
+
+**What to look at**, before you merge a change of `tti.json`:
+
+1. *Look at this first.* Reports that could not be read, decisions without effect, a run that stopped early.
+2. *Taken out.* The reason stands beside each. A report that was corrected is a good reason. Many at once are not: look at the site.
+3. *New links.* Open the page of each and compare the words about the activity. The rule reads the head of the report only.
+4. *Waits for a person.* See below. Nothing here is urgent: a CVE that waits is found and shown like any other, without the link.
+
+**Deciding about what waits.** The report quotes the line. When it says that the CVE was used in a real attack, copy the entry below it into `confirmed` in `content/intel/tti-review.yaml` and add your name and the day. When it does not, for example because an attempt failed, add it to `refused` with a reason, so that nobody has to read it again. Then run `make content-intel` once more: it writes the links. Your name is shipped with a link you confirm. When the report says something else later, the link goes out and waits for you again.
+
+**Taking a link out at once.** Add it to `refused`, run `make content-intel INTEL_ARGS=--offline`, merge both files and release. A link that the rule made is refused in the same way.
+
+**Going without them.** Remove `content/intel/tti.json` and release: scanners drop the links at their next pull. On one scanner, `scan.threat_reports: false` or `--no-threat-reports` leaves them out.
+
+An index with links has schema version 1.2 and asks for engine 0.3.0. A scanner that is older keeps its last content and says that it is too old. So update the scanners first.
+
+When a run says that the site was built earlier than the links in use, or that many reports are missing, the site was being rebuilt or restored. Run it again later. `--accept-missing` is for the day on which reports were really taken down.
 
 ## 4. Rotating a key
 
@@ -304,7 +334,7 @@ Set `PROVAFORGE_PROPOSE_ENABLED` back to anything else when you are done, so the
 | Keep reports from growing without bound | The scanner never deletes a report. Rotate or archive `/data/reports` yourself |
 | Back up | The state directory (`state.json` and `sets/`). Losing it loses the rollback floor, and the scanner starts from zero at the next pull. Never edit files in it |
 | Upgrade the scanner | Build or pull the new image and restart with the same volumes. Content that needs a newer engine is refused until then, with a clear message |
-| Offline site | Copy a released content directory (`index.json`, `index.json.sig`, `detections/`, and with bundles `rows/`, `meta/` and `signals.json.gz`) to the site and use its path as `content.source`. Set `scan.strict: true` |
+| Offline site | Copy a released content directory (`index.json`, `index.json.sig`, `detections/`, `intel/`, and with bundles `rows/`, `meta/` and `signals.json.gz`) to the site and use its path as `content.source`. Set `scan.strict: true` |
 
 What to look at in every report before trusting it:
 

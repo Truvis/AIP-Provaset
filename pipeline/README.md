@@ -36,7 +36,7 @@ Each stage is a subcommand. It reads the files of the stage before it and writes
 | `publish` | Commits the detection on a new branch, pushes it and opens a pull request | `<id>/publish.json` | git remote | no |
 | `release` | Rebuilds and signs `content/index.json`. Not part of `run` | files in `content/` | no | no |
 
-One more command stands on its own: `bundle` makes version rows for every supported release and every CVE at once ("Row bundles" below).
+Two more commands stand on their own: `bundle` makes version rows for every supported release and every CVE at once ("Row bundles" below), and `intel` links CVEs to the threat reports that prove their exploitation ("Links to threat reports" below).
 
 `provaforge run` does everything from `discover` to `publish` for a batch and writes `run.json`. With `--dry-run` it stops after `assemble`. `provaforge keygen` makes a development key pair. `provaforge <stage> --help` lists the options.
 
@@ -218,6 +218,24 @@ provaforge release --content dist/content --key-file .dev-keys/dev-lab.private.j
 ```
 
 Only a key whose id starts with `dev-` signs an index with bundles. That is a rule in the code until the product owner has decided about the batch review.
+
+## Links to threat reports
+
+`provaforge intel` reads the reports of https://tti.truv.is and writes `content/intel/tti.json`: which report proves that a CVE is exploited. `docs/INTEL.md` has the rule and its reasons, `docs/SPEC.md` section 7.3 the file.
+
+```sh
+make content-intel                          # read the site, write the links and work/intel/report.md
+make content-intel INTEL_ARGS=--offline     # from the cache, for example after a decision
+make lint-intel                             # check what is committed, no network
+```
+
+- `intel/rule.py` reads three lines of the head of a report and answers proven, waits or never. In doubt it waits. No model is involved.
+- `content/intel/tti-review.yaml` holds what people confirmed or refused. The change report has the entry to copy.
+- The reader asks for `robots.txt`, sends one request a second, asks again only for what changed, and keeps head lines and no reports in `work/intel/cache.json`.
+- The same state of the site gives the same bytes. A link that did not change keeps its `read_at`.
+- Exit status 0: written. 1: written, and the change report has something to look at first. 2: nothing was written.
+
+`release` takes the file into the index with any key, after it has checked it again. A release without the file has no links.
 
 ## The review gate
 

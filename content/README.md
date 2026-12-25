@@ -91,6 +91,10 @@ What a person does is approve a batch. `docs/RUNBOOK.md` section 3.4 has the ste
 
 Each file holds one feed and names its terms, so a feed is taken out by taking its files out of the index (`provaforge release --drop-bundle`). The titles are the exception: they draw on two feeds. `provaforge bundle --meta-from redhat` makes them without Debian.
 
+## Links to threat reports
+
+`intel/tti.json` links CVEs to the reports of TRUV.IS Threat Tracking Intel that prove their exploitation. `provaforge intel` writes it, and nobody edits it. `intel/tti-review.yaml` is the file for people: confirm or refuse a link there, with your name. `docs/RUNBOOK.md` section 3.6 has the steps and `docs/INTEL.md` the rule. The terms of the site ask to cite and link and not to reproduce, so nothing of a report is stored but its title, the words about its activity, dates and addresses.
+
 ## The platform table
 
 `platforms.json` has one line per release: `distro` and `release` as in `/etc/os-release`, `end_of_support` and the page of the publisher that says so. Every date was read on that page on 2026-12-25. Releases that ended long ago are listed as well, as far back as a release has an `/etc/os-release`: a host that still runs one hears that its support has ended, and not only that there are no rows for it.

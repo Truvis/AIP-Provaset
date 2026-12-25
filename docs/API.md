@@ -38,12 +38,12 @@ Every package below is written and tested on its own. Status of the whole, on 25
 
 ```go
 const BaseURL = "https://provaset.example/schema/"
-const DetectionID, IndexID, FactsID, ReportID, BundleID        // schema $ids
+const DetectionID, IndexID, FactsID, ReportID, BundleID, IntelID   // schema $ids
 const SignatureRef, PublicKeyRef, PrivateKeyRef                // IndexID + "#/$defs/..."
 const FactRequestRef, ProbeRef, FindingRef
 const RowsHeaderRef, RowsLineRef, MetaHeaderRef, MetaLineRef, SignalsRef   // BundleID + "#/$defs/..."
 
-var Detection, Index, Facts, Report, Bundle []byte              // embedded schema files
+var Detection, Index, Facts, Report, Bundle, Intel []byte       // embedded schema files
 func All() map[string][]byte                                    // by $id
 
 func Validate(ref string, doc []byte) error                     // nil, *schema.Error, or a parse/compile error
@@ -97,12 +97,14 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 
 ```go
 const SchemaVersion = "1.0"              // of detections
-const IndexSchema10, IndexSchema11 = "1.0", "1.1"
+const IndexSchema10, IndexSchema11, IndexSchema12 = "1.0", "1.1", "1.2"
 const ReportSchemaVersion = "1.1"
-const EngineVersion = "0.2.0"
+const EngineVersion = "0.3.0"
 const IndexMinEngine11 = "0.2.0"         // lowest min_engine of an index of version 1.1
+const IndexMinEngine12 = "0.3.0"         // the same for version 1.2
 const MaxIndexBytes, MaxSignatureBytes, MaxDetectionBytes      // 5 MB, 16 KB, 256 KB
 const MaxBundleBytes, MaxBundleRawBytes, MaxBundlesRawBytes    // 32 MB packed, 64 MB unpacked, 512 MB all together
+const MaxIntelBytes                                            // 4 MB, links to threat reports
 const ExitOK, ExitFindings, ExitError, ExitContent = 0, 1, 2, 3
 var   ErrNotImplemented
 
@@ -292,7 +294,7 @@ type Index struct {
     MinEngine string; Entries []IndexEntry; Revoked []string
     Bundles []Bundle; RevokedRows []RevokedRow; Platforms []PlatformSupport   // schema version 1.1
 }
-type BundleKind string                                           // BundleRows, BundleMeta, BundleSignals
+type BundleKind string                                           // BundleRows, BundleMeta, BundleSignals, BundleIntel (schema version 1.2)
 type Bundle struct {
     Path string; Kind BundleKind; SHA256 string; Size, RawSize int64; Records int
     Distro, Release string; Complete *bool; Year string
@@ -328,6 +330,7 @@ type Finding struct {
     Severity Severity; Priority Level; Lowering string; Tier Tier; KEV, Reviewed bool
     Review string                    // feed data: who approved the batch, or that nobody did
     Exploited *Exploited             // the entry in the CISA catalogue
+    ThreatReports []ThreatReport     // published reports that prove the exploitation. They do not set KEV
     MatchedRow *Row; Package, InstalledVersion, FixedVersion string
     Affected []AffectedPackage       // every affected package, to group findings by update
     NoStatement bool                 // not in the JSON: version_unknown only because no row is for the release
@@ -339,6 +342,16 @@ type FindingKind string              // FindingDetection, FindingRows, FindingPl
 const PlatformEOLID = "PLATFORM-EOL"
 type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string }
 type Exploited struct { Added, Due string; Ransomware bool }
+type ThreatReport struct {
+    Publisher, Report, Title, URL string
+    Activity string                  // ActivityExploited or ActivityObserved
+    LastReported, AsOf string        // LastReported is a day, a month or ""
+    Proofs []string
+    LinkedBy string                  // LinkedByRule or LinkedByPerson
+    ConfirmedBy, ConfirmedOn string; ReadAt time.Time
+}
+func (ThreatReport) Statement() string   // "Exploited in the wild, last reported 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129"
+func (*Finding) KnownExploited() bool    // anybody says so. For the order of work
 type FactValue struct { Path string; Value any }
 type Counts struct { Exposed, Potential, AffectedExposureUnknown, AffectedNotExposed, VersionUnknown, NotAffected, NotApplicable int }
 type SkippedDetection struct { ID, Path, Reason string }
@@ -562,7 +575,9 @@ func (*Data) HasRows() bool
 func (*Data) Covers(os *model.OSFact) bool                       // there are rows for the release
 func (*Data) Complete(os *model.OSFact) bool                     // and its feed was read in full
 func (*Data) KEV(id string) (KEV, bool)
-func (*Data) Mark(f *model.Finding)                              // writes the KEV entry into a finding
+func (*Data) ThreatReports(id string) []model.ThreatReport
+func (*Data) WithoutThreatReports() *Data                        // the same data, for who does not want them
+func (*Data) Mark(f *model.Finding)                              // writes the KEV entry and the threat reports into a finding
 func (*Data) Support(os *model.OSFact) (model.PlatformSupport, bool)
 func Ended(p model.PlatformSupport, now time.Time) bool
 func (*Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding   // nil while supported
@@ -635,7 +650,7 @@ type FixClass string                                  // FixUpdate, FixSubscript
 type Update struct {
     Class FixClass; Source, Module, Package, InstalledVersion string
     FixedVersion, Subscription string                 // FixedVersion ends every finding of the group
-    Priority model.Level; Exploited int; Findings []*model.Finding
+    Priority model.Level; Exploited, KEV int; Findings []*model.Finding   // Exploited: whoever says so
 }
 func (*Update) Fixed(f *model.Finding) string         // the version that fixes one of them
 func Updates(findings []model.Finding) []*Update      // findings of one target, grouped by what ends them
@@ -656,6 +671,7 @@ type Options struct {
     Started          func(target string)  // called when the work on a target begins, from several goroutines
     Open             collect.OpenOptions  // Open.Warn is ignored, Warn is used
     ProbeInsecureTLS bool
+    NoThreatReports  bool                 // leave the links to threat reports out
     Warn             io.Writer            // one line per warning, safe for concurrent targets
     Now              func() time.Time
 }
