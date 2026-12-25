@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "vsftpd",
+  "name": "vsftpd",
+  "maker": "Chris Evans",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "vsftpd",
+      "service": "ftp",
+      "match": {
+        "line": "^220 \\(vsFTPd (?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)\\)$"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "recordings": [
+        "vsftpd-alpine-3.21"
+      ]
+    }
+  ]
+}

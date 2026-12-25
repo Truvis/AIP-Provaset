@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "id": "mariadb",
+  "name": "MariaDB",
+  "maker": "MariaDB Foundation",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "mariadb-debian-deb",
+      "service": "mysql",
+      "match": {
+        "version": "^(5\\.5\\.5-)?(?P<version>1[0-9]\\.[0-9]+\\.[0-9]+)-MariaDB-(?P<revision>0\\+deb(?P<release>[0-9]{1,2})u[0-9]+)$"
+      },
+      "program": {
+        "version": "${version}",
+        "package": "mariadb",
+        "package_version": "${version}-${revision}"
+      },
+      "device": {
+        "kind": "server",
+        "maker": "Debian",
+        "product": "Debian",
+        "version": "${release}",
+        "grade": "derived"
+      },
+      "recordings": [
+        "mariadb-debian-12"
+      ]
+    },
+    {
+      "id": "mariadb-ubuntu",
+      "service": "mysql",
+      "match": {
+        "version": "^(5\\.5\\.5-)?(?P<version>1[0-9]\\.[0-9]+\\.[0-9]+)-MariaDB-(?P<revision>0ubuntu0\\.(?P<release>[0-9]{2}\\.[0-9]{2})\\.[0-9]+)$"
+      },
+      "program": {
+        "version": "${version}",
+        "package": "mariadb",
+        "package_version": "${version}-${revision}"
+      },
+      "device": {
+        "kind": "server",
+        "maker": "Canonical",
+        "product": "Ubuntu",
+        "version": "${release}",
+        "grade": "derived"
+      },
+      "recordings": [
+        "mariadb-ubuntu-24.04"
+      ]
+    },
+    {
+      "id": "mariadb",
+      "service": "mysql",
+      "match": {
+        "version": "^(5\\.5\\.5-)?(?P<version>1[0-9]\\.[0-9]+\\.[0-9]+)-MariaDB$"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "recordings": [
+        "mariadb-alpine-3.21"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "mariadb-debian-12",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "debian@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6",
+    "package": "mariadb-server-core 1:10.11.19-0+deb12u1",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Debian",
+    "product": "Debian",
+    "version": "12",
+    "programs": [
+      {
+        "port": 3306,
+        "product": "MariaDB",
+        "version": "10.11.19",
+        "package_version": "1:10.11.19-0+deb12u1"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 3306,
+      "bytes": "ZAAAAAo1LjUuNS0xMC4xMS4xOS1NYXJpYURCLTArZGViMTJ1MQAEAAAAUTx1XU9TNEsA/vctAgD/gRUAAAAAAAAdAAAAWmNhPlBZTVZHQ1hwAG15c3FsX25hdGl2ZV9wYXNzd29yZAA="
+    }
+  ]
+}

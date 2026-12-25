@@ -61,6 +61,8 @@ type Content struct {
 	changed func()
 
 	open openCounts
+	// devices are the rules of the active set for recognising devices.
+	devices atomic.Pointer[deviceRules]
 
 	mu   sync.Mutex
 	last pullRecord
@@ -320,6 +322,7 @@ func (c *Content) load(ctx context.Context) {
 	case err == nil:
 		a := c.use(set, c.activatedAt(), c.catalogueOf(set, func() (*content.Catalogue, error) { return c.opts.stored(set) }))
 		c.log.Info("content from an earlier pull is in use", "version", a.version, "detections", len(a.rows))
+		c.useDeviceRules(ctx, a, false)
 		if err := c.record(ctx, nil, a, core.System("content")); err != nil && ctx.Err() == nil {
 			c.log.Error("the content version could not be recorded", "error", err)
 		}
@@ -378,6 +381,7 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 			after = before
 		}
 	}
+	c.useDeviceRules(ctx, after, true)
 	return c.finish(ctx, p, pullRecord{At: c.now()}, before, after)
 }
 

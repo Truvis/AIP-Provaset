@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "id": "lighttpd",
+  "name": "lighttpd",
+  "maker": "lighttpd project",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "lighttpd",
+      "service": "http",
+      "match": {
+        "server": "^lighttpd/(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "recordings": [
+        "lighttpd-alpine-3.21",
+        "lighttpd-debian-12"
+      ]
+    }
+  ]
+}

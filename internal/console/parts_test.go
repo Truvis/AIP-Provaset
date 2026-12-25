@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/discover"
 )
 
 // The parts of a running console work together: a report of an empty console
@@ -18,7 +19,7 @@ func TestReportsDiscoveryAndMessages(t *testing.T) {
 	_, cfg := environment(t)
 	here := netip.MustParsePrefix("127.91.0.0/24")
 	cfg.Network.Allowed = append(cfg.Network.Allowed, here)
-	cfg.Network.Discovery = []netip.Prefix{here}
+	cfg.Network.Discovery = discover.Careful(here)
 	cfg.Network.Notification = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
 	r := run(t, cfg, nil)
 	if missing := r.parts.notBuilt(); len(missing) > 0 {

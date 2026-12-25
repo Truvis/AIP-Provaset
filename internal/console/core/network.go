@@ -18,6 +18,9 @@ import (
 type NetworkPolicy struct {
 	// Allowed and Denied are the lists of the configuration. Denied wins.
 	Allowed, Denied []netip.Prefix
+	// ListsOnly are networks to which nothing is ever sent: factories,
+	// buildings, hospitals (docs/PLATFORMS.md section 3.7). It wins like Denied.
+	ListsOnly []netip.Prefix
 	// Setting is the name of the list of allowed networks in the
 	// configuration, for messages. "" means "network.allowed_networks".
 	Setting string
@@ -99,6 +102,11 @@ func (p NetworkPolicy) check(addr netip.Addr) error {
 	for _, d := range p.Denied {
 		if d.Contains(addr) {
 			return refuse("network.denied_networks has " + d.String() + ".")
+		}
+	}
+	for _, l := range p.ListsOnly {
+		if l.Contains(addr) {
+			return refuse("network.discovery_networks marks " + l.String() + " as \"lists only\", and nothing is ever sent there.")
 		}
 	}
 	for _, s := range specialRanges {

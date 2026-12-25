@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +17,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/store"
+	"provaset/internal/outside/sweep"
 )
 
 var (
@@ -45,11 +48,22 @@ func newBench(t testing.TB, denied ...string) *bench {
 	for _, d := range denied {
 		policy.Denied = append(policy.Denied, netip.MustParsePrefix(d))
 	}
-	s := New(Options{Store: db, Dialer: core.NewDialer(policy), Networks: []netip.Prefix{testNet, netip.MustParsePrefix("fd00:1::/64"), netip.MustParsePrefix("10.9.8.0/30")}})
-	s.rate, s.timeout = 2000, time.Second
+	s := New(Options{Store: db, Dialer: core.NewDialer(policy), Networks: Careful(testNet, netip.MustParsePrefix("fd00:1::/64"), netip.MustParsePrefix("10.9.8.0/30"))})
+	// This machine answers every ping to 127.0.0.0/8, so the tests go without.
+	s.ping = func() (sweep.Pinger, error) { return nil, os.ErrPermission }
+	s.segments = func() []netip.Prefix { return nil }
+	s.faster(100)
 	s.reverse = func(context.Context, netip.Addr) string { return "" }
 	s.forward = func(context.Context, string) []netip.Addr { return nil }
 	return &bench{s, db}
+}
+
+// faster divides every pause of a search.
+func (s *Service) faster(n int) {
+	s.run = func(ctx context.Context, plan sweep.Plan, o sweep.Options) (sweep.Result, error) {
+		o.Faster = n
+		return sweep.Run(ctx, plan, o)
+	}
 }
 
 func (b *bench) update(t testing.TB, f func(tx core.Tx) error) {
@@ -146,12 +160,14 @@ func (b *bench) start(t testing.TB, network string, ports ...int) core.Discovery
 func TestRolesOfEveryMethod(t *testing.T) {
 	b := newBench(t)
 	for name, do := range map[string]func(p core.Principal) error{
-		"Networks": func(p core.Principal) error { _, err := b.Networks(ctx, p); return err },
-		"List":     func(p core.Principal) error { _, err := b.List(ctx, p, core.Page{}); return err },
-		"Get":      func(p core.Principal) error { _, err := b.Get(ctx, p, core.NewID()); return err },
-		"Hosts":    func(p core.Principal) error { _, err := b.Hosts(ctx, p, core.NewID(), core.Page{}); return err },
-		"Start":    func(p core.Principal) error { _, err := b.Start(ctx, p, core.NewDiscovery{}); return err },
-		"Cancel":   func(p core.Principal) error { return b.Cancel(ctx, p, core.NewID()) },
+		"Networks":      func(p core.Principal) error { _, err := b.Networks(ctx, p); return err },
+		"List":          func(p core.Principal) error { _, err := b.List(ctx, p, core.Page{}); return err },
+		"Get":           func(p core.Principal) error { _, err := b.Get(ctx, p, core.NewID()); return err },
+		"Hosts":         func(p core.Principal) error { _, err := b.Hosts(ctx, p, core.NewID(), core.Page{}); return err },
+		"Start":         func(p core.Principal) error { _, err := b.Start(ctx, p, core.NewDiscovery{}); return err },
+		"Cancel":        func(p core.Principal) error { return b.Cancel(ctx, p, core.NewID()) },
+		"Record":        func(p core.Principal) error { return b.Record(ctx, p, core.NewID(), io.Discard) },
+		"NamedNetworks": func(p core.Principal) error { _, err := b.NamedNetworks(ctx, p); return err },
 	} {
 		for _, role := range core.AllRoles() {
 			p := as(role)
@@ -177,8 +193,8 @@ func TestOnlyNamedNetworks(t *testing.T) {
 		"::ffff:127.77.0.0/120": "as IPv4",
 		"::ffff:127.77.0.1":     "as IPv4",
 		"fe80::1%eth0":          "Write a network",
-		"fd00:1::/64":           "too large",
-		"fd00:1::/115":          "at most a /116",
+		"fd00:1::/64":           "Networks of IPv6 are not searched",
+		"fd00:1::/120":          "Networks of IPv6 are not searched",
 		"fd00:2::/120":          "is not inside",
 		"127.77.9.0/28":         "forbids every address",
 	} {
@@ -200,7 +216,7 @@ func TestOnlyNamedNetworks(t *testing.T) {
 		}
 	}
 	d, err := b.Start(ctx, operator, core.NewDiscovery{Network: "127.77.1.77/24"})
-	if err != nil || d.Network != "127.77.1.0/24" || !slices.Equal(d.Ports, []int{22, 2222}) || d.State != core.DiscoveryQueued {
+	if err != nil || d.Network != "127.77.1.0/24" || len(d.Ports) != 0 || d.State != core.DiscoveryQueued || d.Profile != core.CareCareful || d.Seconds == 0 {
 		t.Errorf("%+v, %v", d, err)
 	}
 }
@@ -270,8 +286,8 @@ func TestSearch(t *testing.T) {
 	if forbidden() != 0 {
 		t.Error("the search connected to a forbidden address")
 	}
-	if first() != 1 {
-		t.Errorf("%d connections to one port", first())
+	if n := first(); n > 2 { // one to find it, one to see that it is still there
+		t.Errorf("%d connections to one port", n)
 	}
 	var log []string
 	if err := b.store.View(ctx, func(r core.Reader) error {
@@ -288,55 +304,14 @@ func TestSearch(t *testing.T) {
 	}
 }
 
-// Never more tries in a second than the rate says, and an estimate that is
-// true.
-func TestTheRateHolds(t *testing.T) {
-	b := newBench(t)
-	port, seen := listen(t, "127.77.2.1:0")
-	b.rate = 50
-	var mu sync.Mutex
-	var at []time.Time
-	b.dialer = watched{b.dialer, func() { mu.Lock(); at = append(at, time.Now()); mu.Unlock() }}
-	b.work(t)
-	started := time.Now()
-	d := b.wait(t, b.start(t, "127.77.2.0/26", port).ID, ended)
-	if took := time.Since(started); took < 1100*time.Millisecond || took > 4*time.Second {
-		t.Errorf("62 tries at 50 a second took %v", took)
-	}
-	if d.Done != 62 || d.Found != 1 || seen() != 1 || len(at) != 62 {
-		t.Errorf("%+v, %d tries", d, len(at))
-	}
-	for i := 25; i < len(at); i++ {
-		if at[i].Sub(at[i-25]) < 400*time.Millisecond {
-			t.Fatalf("25 tries in %v", at[i].Sub(at[i-25]))
-		}
-	}
-	if got := core.DiscoveryTime(254, 2); got != 25400*time.Millisecond {
-		t.Errorf("a /24 with two ports takes %v", got)
-	}
-	if fresh := New(Options{}); fresh.rate != 20 {
-		t.Errorf("the rate is %d", fresh.rate)
-	}
-}
-
-type watched struct {
-	core.Dialer
-	seen func()
-}
-
-func (w watched) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	w.seen()
-	return w.Dialer.DialContext(ctx, network, address)
-}
-
 func TestCancel(t *testing.T) {
 	b := newBench(t)
 	port, _ := listen(t, "127.77.3.1:0")
-	b.rate = 100
+	b.faster(4)
 	b.work(t)
 	first := b.start(t, "127.77.3.0/24", port)
 	second := b.start(t, "127.77.4.0/24", port)
-	b.wait(t, first.ID, func(d core.Discovery) bool { return d.State == core.DiscoveryRunning && d.Done > 0 })
+	b.wait(t, first.ID, func(d core.Discovery) bool { return d.State == core.DiscoveryRunning && d.Contacts > 100 })
 	if err := b.Cancel(ctx, operator, second.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +319,7 @@ func TestCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := b.wait(t, first.ID, ended)
-	if d.State != core.DiscoveryCancelled || d.Done == 0 || d.Done >= 254 || d.Found != 1 || d.FinishedAt.IsZero() {
+	if d.State != core.DiscoveryCancelled || d.Done >= 254 || d.Found != 1 || d.Stop != core.StopPerson || d.FinishedAt.IsZero() {
 		t.Errorf("%+v", d)
 	}
 	if hosts, _ := b.Hosts(ctx, operator, d.ID, core.Page{}); len(hosts.Items) != 1 {
@@ -364,7 +339,7 @@ func TestCancel(t *testing.T) {
 
 func TestTheConsoleEnds(t *testing.T) {
 	b := newBench(t)
-	b.rate = 100
+	b.faster(4)
 	stop := b.work(t)
 	run := b.start(t, "127.77.5.0/24", 9)
 	waiting := b.start(t, "127.77.6.0/24", 9)

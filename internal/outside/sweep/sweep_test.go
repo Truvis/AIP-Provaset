@@ -169,7 +169,7 @@ func sweepOf(t *testing.T, ctx context.Context, w *world, plan Plan, change func
 	out := outcome{hosts: map[string]Host{}}
 	last := map[int]Contact{}
 	settled := 0
-	o := Options{Dialer: w, Ping: &pings{w: w, replies: make(chan netip.Addr)}, Timeout: 50 * time.Millisecond, quick: 20,
+	o := Options{Dialer: w, Ping: &pings{w: w, replies: make(chan netip.Addr)}, Timeout: 50 * time.Millisecond, Faster: 20,
 		Found:    func(h Host) { out.hosts[h.Address.String()] = h },
 		Journal:  func(c Contact) { last[c.N] = c },
 		Progress: func(n int, _ Step) { settled = n },
@@ -316,7 +316,7 @@ func TestOnlyAServerGetsTheLongList(t *testing.T) {
 func TestThePauseOfADevice(t *testing.T) {
 	// Real time, one device that must not get two connections in a second.
 	w := &world{devices: map[netip.Addr]*device{addr("10.0.0.1"): {mute: true, pause: HostPause - 20*time.Millisecond, forbid: 1, open: map[int]string{80: ""}}}}
-	out := sweepOf(t, t.Context(), w, Plan{Addresses: network("10.0.0.1/32"), Profile: Careful, Ports: []int{22, 80, 443}}, func(o *Options) { o.quick, o.Ping = 0, nil })
+	out := sweepOf(t, t.Context(), w, Plan{Addresses: network("10.0.0.1/32"), Profile: Careful, Ports: []int{22, 80, 443}}, func(o *Options) { o.Faster, o.Ping = 0, nil })
 	if d := w.devices[addr("10.0.0.1")]; out.err != nil || len(d.faults) > 0 || len(out.hosts) != 1 {
 		t.Error(out.err, d.faults, out.hosts)
 	}
@@ -324,7 +324,7 @@ func TestThePauseOfADevice(t *testing.T) {
 
 func TestTheRateHoldsWithoutABurst(t *testing.T) {
 	w := &world{}
-	out := sweepOf(t, t.Context(), w, Plan{Addresses: network("10.0.0.0/27"), Profile: Careful}, func(o *Options) { o.quick = 0; o.Ping = nil; o.Timeout = 10 * time.Millisecond })
+	out := sweepOf(t, t.Context(), w, Plan{Addresses: network("10.0.0.0/27"), Profile: Careful}, func(o *Options) { o.Faster = 0; o.Ping = nil; o.Timeout = 10 * time.Millisecond })
 	if len(w.contacts) != 32*len(lifePorts) || out.err != nil {
 		t.Fatal(len(w.contacts), out.err)
 	}

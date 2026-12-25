@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "id": "proftpd",
+  "name": "ProFTPD",
+  "maker": "ProFTPD project",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "proftpd",
+      "service": "ftp",
+      "match": {
+        "line": "^220 ProFTPD Server \\("
+      },
+      "program": {},
+      "recordings": [
+        "proftpd-alpine-3.21"
+      ]
+    }
+  ]
+}

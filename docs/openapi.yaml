@@ -3276,6 +3276,99 @@ paths:
           $ref: '#/components/responses/Conflict'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/discovery-networks:
+    get:
+      operationId: getDiscoveryNetworks
+      summary: The networks of the configuration with their names, their profiles of care and their hours
+      tags:
+        - discovery-networks
+      x-role: operator
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchNetworkList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/discoveries:
+    get:
+      operationId: getDiscoveries
+      summary: List searches for devices, the last one first
+      tags:
+        - discoveries
+      x-role: operator
+      parameters:
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoveryList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postDiscoveries
+      summary: Search a network. Without ports the profile of the network decides, which is the better choice
+      tags:
+        - discoveries
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDiscovery'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Discovery'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
   /api/v1/discoveries/{id}:
     get:
       operationId: getDiscoveriesId
@@ -3296,6 +3389,112 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Discovery'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/discoveries/{id}/cancel:
+    post:
+      operationId: postDiscoveriesIdCancel
+      summary: Stop a search. Every connection of it ends within seconds, and what was found stays
+      tags:
+        - discoveries
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Discovery'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/discoveries/{id}/hosts:
+    get:
+      operationId: getDiscoveriesIdHosts
+      summary: The devices that a search has found, by address, with what they say about themselves
+      tags:
+        - discoveries
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoveredHostList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/discoveries/{id}/record:
+    get:
+      operationId: getDiscoveriesIdRecord
+      summary: Everything that a search has sent, one line of JSON for each ping, connection and question
+      tags:
+        - discoveries
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+                contentMediaType: application/x-ndjson
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -4414,6 +4613,134 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DetectionWord'
+    DeviceAnswer:
+      type: object
+      required:
+        - port
+        - service
+        - fields
+      properties:
+        port:
+          type: integer
+        service:
+          type: string
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+    DeviceProgram:
+      type: object
+      required:
+        - port
+        - service
+        - product
+        - rule
+      properties:
+        port:
+          type: integer
+        service:
+          type: string
+        product:
+          type: string
+        maker:
+          type: string
+        version:
+          type: string
+        package:
+          type: string
+        package_version:
+          type: string
+        rule:
+          type: string
+    DeviceValue:
+      type: object
+      required:
+        - text
+        - grade
+        - source
+      properties:
+        text:
+          type: string
+        grade:
+          type: string
+        source:
+          type: string
+        rule:
+          type: string
+    DiscoveredHost:
+      type: object
+      required:
+        - discovery_id
+        - address
+        - open_ports
+        - seen_at
+        - known
+        - kind
+        - maker
+        - product
+        - version
+        - programs
+        - answers
+        - signs
+      properties:
+        discovery_id:
+          type: string
+        address:
+          type: string
+        name:
+          type: string
+        open_ports:
+          type: array
+          items:
+            type: integer
+        machine:
+          anyOf:
+            - $ref: '#/components/schemas/MachineRef'
+            - type: "null"
+        seen_at:
+          type: string
+          format: date-time
+        known:
+          type: boolean
+        kind:
+          $ref: '#/components/schemas/DeviceValue'
+        maker:
+          $ref: '#/components/schemas/DeviceValue'
+        product:
+          $ref: '#/components/schemas/DeviceValue'
+        version:
+          $ref: '#/components/schemas/DeviceValue'
+        disagree:
+          type: string
+        programs:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceProgram'
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceAnswer'
+        signs:
+          type: array
+          items:
+            type: string
+        card:
+          type: string
+        card_note:
+          type: string
+        ending:
+          type: string
+    DiscoveredHostList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscoveredHost'
+        next:
+          type: string
     Discovery:
       type: object
       required:
@@ -4427,6 +4754,16 @@ components:
         - found
         - new
         - created_at
+        - name
+        - contacts
+        - silent
+        - untried
+        - left_out
+        - recognised
+        - ping
+        - own_segment
+        - rules
+        - seconds
       properties:
         id:
           type: string
@@ -4466,6 +4803,46 @@ components:
         finished_at:
           type: string
           format: date-time
+        name:
+          type: string
+        profile:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        step:
+          type: string
+        stop:
+          type: string
+        contacts:
+          type: integer
+        silent:
+          type: integer
+        untried:
+          type: integer
+        left_out:
+          type: integer
+        recognised:
+          type: integer
+        ping:
+          type: boolean
+        own_segment:
+          type: boolean
+        rules:
+          type: integer
+        seconds:
+          type: integer
+    DiscoveryList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Discovery'
+        next:
+          type: string
     ErrorBody:
       type: object
       required:
@@ -4891,6 +5268,30 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/Instance'
+        winupdate:
+          anyOf:
+            - $ref: '#/components/schemas/WinUpdateFact'
+            - type: "null"
+        winreg:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/WinRegFact'
+        winsvc:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/WinSvcFact'
+        winrole:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/WinRoleFact'
+        secureboot:
+          anyOf:
+            - $ref: '#/components/schemas/SecureBootFact'
+            - type: "null"
+        not_applicable:
+          type: array
+          items:
+            type: string
         unknown:
           type: array
           items:
@@ -5904,6 +6305,19 @@ components:
           type: string
         side_effect:
           type: string
+    NewDiscovery:
+      type: object
+      required:
+        - network
+      properties:
+        network:
+          type: string
+        name:
+          type: string
+        ports:
+          type: array
+          items:
+            type: integer
     NewFindings:
       type: object
       required:
@@ -6021,6 +6435,14 @@ components:
         family:
           type: string
         pretty_name:
+          type: string
+        build:
+          type: string
+        installation:
+          type: string
+        edition:
+          type: string
+        arch:
           type: string
     OldProgram:
       type: object
@@ -7345,6 +7767,50 @@ components:
           type: array
           items:
             type: string
+    SearchNetwork:
+      type: object
+      required:
+        - name
+        - network
+        - profile
+        - open
+        - addresses
+        - too_large
+        - own_segment
+        - seconds
+      properties:
+        name:
+          type: string
+        network:
+          type: string
+        profile:
+          type: string
+        hours:
+          type: string
+        open:
+          type: boolean
+        opens_at:
+          type: string
+          format: date-time
+        addresses:
+          type: integer
+        too_large:
+          type: boolean
+        own_segment:
+          type: boolean
+        seconds:
+          type: integer
+    SearchNetworkList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchNetwork'
+        next:
+          type: string
     SearchResult:
       type: object
       required:
@@ -7367,6 +7833,17 @@ components:
             $ref: '#/components/schemas/PackageHit'
         more:
           type: boolean
+    SecureBootFact:
+      type: object
+      properties:
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        ca2011_revoked:
+          anyOf:
+            - type: boolean
+            - type: "null"
     SelectionBody:
       type: object
       properties:
@@ -7863,6 +8340,58 @@ components:
             type: string
         end_of_support:
           type: string
+    WinKB:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+        installed:
+          type: string
+    WinRegFact:
+      type: object
+      required:
+        - exists
+      properties:
+        exists:
+          type: boolean
+        value:
+          type: string
+    WinRoleFact:
+      type: object
+      required:
+        - installed
+      properties:
+        installed:
+          type: boolean
+    WinSvcFact:
+      type: object
+      required:
+        - exists
+      properties:
+        exists:
+          type: boolean
+        start:
+          type: string
+        running:
+          anyOf:
+            - type: boolean
+            - type: "null"
+    WinUpdateFact:
+      type: object
+      properties:
+        kb:
+          type: array
+          items:
+            $ref: '#/components/schemas/WinKB'
+        restart_due:
+          anyOf:
+            - type: boolean
+            - type: "null"
+        last_boot:
+          type: string
+          format: date-time
     Work:
       type: object
       required:

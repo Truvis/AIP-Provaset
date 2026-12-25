@@ -60,9 +60,10 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.vault = secrets
 
 	// 2. core: both Dialers. They have the same rules and different networks.
-	dialer := core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Allowed, Denied: c.cfg.Network.Denied})
+	quiet := discover.ListsOnly(c.cfg.Network.Discovery) // nothing of the console ever connects there
+	dialer := core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Allowed, Denied: c.cfg.Network.Denied, ListsOnly: quiet})
 	p.dialer = dialer
-	p.noticeDialer = core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Notification, Denied: c.cfg.Network.Denied, Setting: "network.notification_networks"})
+	p.noticeDialer = core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Notification, Denied: c.cfg.Network.Denied, ListsOnly: quiet, Setting: "network.notification_networks"})
 
 	// 3. notify: Notifier, Destinations and the worker that sends, from the
 	// store, the vault and noticeDialer. The worker is the first in the list, so
@@ -144,9 +145,9 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.services.Reports = reports
 	p.workers = append(p.workers, reports.Worker())
 
-	// 9. discover: Discoveries and its worker, from the store, the dialer and
-	// cfg.Network.Discovery.
-	search := discover.New(discover.Options{Store: c.store, Dialer: p.dialer, Networks: c.cfg.Network.Discovery, Now: c.opts.Now, Log: c.log})
+	// 9. discover: Discoveries and its worker, from the store, the dialer,
+	// cfg.Network.Discovery and the recognition rules of the content.
+	search := discover.New(discover.Options{Store: c.store, Dialer: p.dialer, Networks: c.cfg.Network.Discovery, Rules: set.DeviceRules, Keep: c.cfg.Retention.Audit, Now: c.opts.Now, Log: c.log})
 	p.services.Discoveries = search
 	p.workers = append(p.workers, search.Worker())
 

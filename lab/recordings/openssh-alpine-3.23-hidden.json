@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "openssh-alpine-3.23-hidden",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+    "package": "openssh-server 10.2_p1-r2",
+    "setting": "version switched off"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.23",
+    "programs": [
+      {
+        "port": 22,
+        "product": "OpenSSH",
+        "version": "10.2_p1",
+        "package_version": "10.2_p1-r2"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 22,
+      "bytes": "U1NILTIuMC1PcGVuU1NIXzEwLjINCg=="
+    }
+  ]
+}

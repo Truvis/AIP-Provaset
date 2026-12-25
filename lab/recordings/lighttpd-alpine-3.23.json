@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "lighttpd-alpine-3.23",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+    "package": "lighttpd 1.4.85-r0",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.23",
+    "programs": [
+      {
+        "port": 8081,
+        "product": "lighttpd",
+        "version": "1.4.85",
+        "package_version": "1.4.85-r0"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 8081,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWwNCkNvbnRlbnQtTGVuZ3RoOiAxNTgNCkNvbm5lY3Rpb246IGNsb3NlDQpEYXRlOiBGcmksIDI1IERlYyAyMDI2IDIwOjMxOjM5IEdNVA0KU2VydmVyOiBsaWdodHRwZC8xLjQuODUNCg0KPCFET0NUWVBFIGh0bWw+CjxodG1sIGxhbmc9ImVuIj4KIDxoZWFkPgogIDxtZXRhIGNoYXJzZXQ9IlVURi04IiAvPgogIDx0aXRsZT40MDMgRm9yYmlkZGVuPC90aXRsZT4KIDwvaGVhZD4KIDxib2R5PgogIDxoMT40MDMgRm9yYmlkZGVuPC9oMT4KIDwvYm9keT4KPC9odG1sPgo="
+    }
+  ]
+}

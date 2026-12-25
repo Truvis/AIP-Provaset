@@ -334,17 +334,20 @@ type SearchReader interface {
 ```go
 type Discoveries interface {
 	Networks(ctx context.Context, p Principal) ([]string, error)
+	NamedNetworks(ctx context.Context, p Principal) ([]SearchNetwork, error)
 	List(ctx context.Context, p Principal, page Page) (List[Discovery], error)
 	Get(ctx context.Context, p Principal, id string) (Discovery, error)
 	Hosts(ctx context.Context, p Principal, id string, page Page) (List[DiscoveredHost], error)
 	Start(ctx context.Context, p Principal, in NewDiscovery) (Discovery, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	Record(ctx context.Context, p Principal, id string, w io.Writer) error
 }
 
 type DiscoveryReader interface {
 	Discovery(ctx context.Context, id string) (Discovery, error)
 	Discoveries(ctx context.Context, page Page) (List[Discovery], error)
 	DiscoveredHosts(ctx context.Context, discoveryID string, page Page) (List[DiscoveredHost], error)
+	DiscoveryRecord(ctx context.Context, discoveryID string, part int) (DiscoveryRecord, error)
 }
 
 type DiscoveryWriter interface {
@@ -352,6 +355,8 @@ type DiscoveryWriter interface {
 	UpdateDiscovery(ctx context.Context, d Discovery) error
 	AddDiscoveredHosts(ctx context.Context, hosts []DiscoveredHost) error
 	InterruptDiscoveries(ctx context.Context, at time.Time) (int, error)
+	AddDiscoveryRecord(ctx context.Context, r DiscoveryRecord) error
+	DeleteDiscoveryRecords(ctx context.Context, before time.Time) (int, error)
 }
 ```
 

@@ -310,7 +310,7 @@ func (r *run) question(ctx context.Context, h *host, list []portQuestion) (Endin
 // server tries the long list on a machine that was recognised as a server or a
 // computer, two connections at a time, and asks every web server on it.
 func (r *run) server(ctx context.Context, h *host) (Ending, bool) {
-	own := newPace(ServerPause / time.Duration(max(1, r.quick)))
+	own := newPace(ServerPause / time.Duration(max(1, r.Faster)))
 	places := make(chan struct{}, ServerAtOnce)
 	var work sync.WaitGroup
 	var end Ending

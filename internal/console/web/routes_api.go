@@ -139,7 +139,7 @@ func (s *Server) apiRoutes() []Route {
 		findings   = core.List[core.Finding]
 		exceptions = core.List[core.Exception]
 	)
-	return []Route{
+	return append([]Route{
 		{Method: get, Pattern: "/api/v1/search", Access: viewer, Handler: s.answer(s.apiSearch),
 			Doc: Doc{Summary: "Find machines, detections and packages", Query: []string{"q: a name, an address, a CVE or a package"}, Answer: core.SearchResult{}}},
 		{Method: get, Pattern: "/api/v1/trend", Access: viewer, Handler: s.answer(s.apiTrend),
@@ -243,7 +243,5 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/content", Access: viewer, Handler: s.answer(s.apiContent), Doc: Doc{Summary: "The state of the detection content", Answer: core.ContentStatus{}}},
 		{Method: get, Pattern: "/api/v1/content/versions", Access: viewer, Handler: s.answer(s.apiContentVersions), Doc: Doc{Summary: "The versions that were in use, the last one first", Query: pageParameters, Answer: core.List[core.ContentVersion]{}}},
 		{Method: post, Pattern: "/api/v1/content/pull", Access: operator, Handler: s.answer(s.apiPullContent), Doc: Doc{Summary: "Fetch and verify the content now. An error leaves the active content in use", Answer: core.ContentStatus{}}},
-
-		{Method: get, Pattern: "/api/v1/discoveries/{id}", Access: operator, Live: true, Handler: s.answer(s.apiDiscovery), Doc: Doc{Summary: "The progress of a search for machines", Answer: core.Discovery{}}},
-	}
+	}, s.discoveryAPI()...)
 }

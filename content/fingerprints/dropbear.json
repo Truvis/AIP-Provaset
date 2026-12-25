@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "id": "dropbear",
+  "name": "Dropbear",
+  "maker": "Matt Johnston",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "dropbear",
+      "service": "ssh",
+      "match": {
+        "line": "^SSH-2\\.0-dropbear_(?P<version>[0-9]{4}\\.[0-9]+)$"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "recordings": [
+        "dropbear-alpine-3.21",
+        "dropbear-debian-12"
+      ]
+    }
+  ]
+}

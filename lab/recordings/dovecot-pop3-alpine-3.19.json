@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "dovecot-pop3-alpine-3.19",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:c5b1261d6d3e43071626931fc004f70149baeba2c8ec672bd4f27761f8e1ad6b",
+    "package": "dovecot 2.3.21-r17",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.19",
+    "programs": [
+      {
+        "port": 110,
+        "product": "Dovecot",
+        "version": "2.3.21",
+        "package_version": "2.3.21-r17"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 110,
+      "bytes": "K09LIERvdmVjb3QgcmVhZHkuDQo="
+    }
+  ]
+}

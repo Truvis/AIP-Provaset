@@ -88,8 +88,10 @@ type Options struct {
 	Judge func(Host) Kind
 	// Timeout is how long a connection may take to open. 0 means two seconds.
 	Timeout time.Duration
-	// Tests make time shorter. 0 means the limits of the contract.
-	quick int
+	// Faster divides every pause, for tests against a network that exists in
+	// memory. 0 means the limits of the contract, and nothing else is ever used
+	// outside of tests.
+	Faster int
 }
 
 // Step says what a run does at the moment.
@@ -259,7 +261,7 @@ func Run(ctx context.Context, plan Plan, o Options) (Result, error) {
 	}
 	// No segment gets all contacts at once.
 	rand.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
-	r.pace = newPace(time.Second / time.Duration(plan.rate(allLocal)*max(1, o.quick)))
+	r.pace = newPace(time.Second / time.Duration(plan.rate(allLocal)*max(1, o.Faster)))
 
 	var listening sync.WaitGroup
 	if o.Ping != nil {
@@ -321,6 +323,31 @@ func (h *host) sign(s Sign) {
 
 // find asks every address whether somebody is there.
 func (r *run) find(ctx context.Context, order []*host) {
+	if slices.ContainsFunc(order, func(h *host) bool { return h.local }) {
+		// The kernel soon forgets that nobody has an address. Who looks often
+		// saves every free address a second try.
+		stop := make(chan struct{})
+		var watching sync.WaitGroup
+		watching.Go(func() {
+			tick := time.NewTicker(time.Second / time.Duration(max(1, r.Faster)))
+			defer tick.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-tick.C:
+					r.neighbours()
+				}
+			}
+		})
+		defer watching.Wait()
+		defer close(stop)
+	}
+	open := func(h *host) bool { // nothing is known about it by now
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return !h.alive && !h.free && !h.untried
+	}
 	silent := func() []*host {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -330,7 +357,7 @@ func (r *run) find(ctx context.Context, order []*host) {
 		for range 2 { // one repeat
 			sent := false
 			for _, h := range silent() {
-				if h.Address.Is4() {
+				if h.Address.Is4() && open(h) {
 					if r.pingOne(ctx, h) != nil && ctx.Err() != nil {
 						return
 					}
@@ -358,7 +385,13 @@ func (r *run) find(ctx context.Context, order []*host) {
 		var work sync.WaitGroup
 		for _, h := range silent() {
 			work.Go(func() {
-				if r.touch(ctx, h, port); i == len(ports)-1 && ctx.Err() == nil {
+				if r.hold(ctx, h) != nil || r.pace.wait(ctx) != nil {
+					return
+				}
+				if open(h) {
+					r.open(ctx, h, port)
+				}
+				if i == len(ports)-1 && ctx.Err() == nil {
 					r.settle(h, false)
 				}
 			})
@@ -420,7 +453,7 @@ func (r *run) settle(h *host, looked bool) {
 }
 
 func (r *run) rest(ctx context.Context, d time.Duration) error {
-	return sleep(ctx, d/time.Duration(max(1, r.quick)))
+	return sleep(ctx, d/time.Duration(max(1, r.Faster)))
 }
 
 // write puts a contact into the journal and returns the function that adds the
@@ -518,7 +551,7 @@ func (r *run) hold(ctx context.Context, h *host) error {
 	r.mu.Lock()
 	since := time.Since(h.last)
 	r.mu.Unlock()
-	return sleep(ctx, HostPause/time.Duration(max(1, r.quick))-since)
+	return sleep(ctx, HostPause/time.Duration(max(1, r.Faster))-since)
 }
 
 // connect opens one connection and writes it down. The caller has waited for
