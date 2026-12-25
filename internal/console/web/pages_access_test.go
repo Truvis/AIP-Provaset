@@ -513,6 +513,9 @@ func TestAddMachineToTheEnd(t *testing.T) {
 	v.get("/machines/new?machine="+id).has(t, 200, "step 5 of 5", "Start the first scan", "Nightly scan", "sources read")
 	v.post("/machines/"+id+"/check", url.Values{"from": {"new"}})
 	time.Sleep(20 * time.Millisecond)
+	// The page that waited for the scan asks with the address of its step.
+	v.send("GET", "/machines/new?machine="+id+"&step=scan", nil, map[string]string{"Provaset-Live": "1"}).has(t, 200, "The first scan is done.", "Show the result").hasNot(t, "could not read")
+	v.get("/machines/new?machine="+id+"&step=scan").has(t, 200, "db-replica-03 is in the list and checked.")
 	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "db-replica-03 is in the list and checked.", "Add one like it", "Nightly scan takes it from now on"))
 	v.get("/machines/new?like="+id).has(t, 200, "How is it reached?").hasNot(t, "10.30.0.13")
 
