@@ -207,3 +207,23 @@ func TestLongTextsStayOnTheSlides(t *testing.T) {
 		t.Errorf("%d slides for one text", n)
 	}
 }
+
+// A text without a place to break must not make the HTML report wider than its
+// window: a long version is not kept on one line, and a heading can break.
+func TestLongWordsBreakInHTML(t *testing.T) {
+	b := hostileBench(t)
+	r := b.make(t, core.ReportDefinition{Type: core.ReportCustom, Formats: []core.ReportFormat{core.FormatHTML}, Items: []core.ReportItem{{Section: "technical.findings", Detail: core.DetailFull}}})
+	html := string(b.download(t, r, core.FormatHTML))
+	whole := regexp.MustCompile(`class="[^"]*\bwhole\b[^"]*"[^>]*>(?:<bdi>)?([^<]*)<`).FindAllStringSubmatch(html, -1)
+	if len(whole) == 0 {
+		t.Fatal("nothing is kept on one line")
+	}
+	for _, m := range whole {
+		if n := len([]rune(m[1])); n > 60 { // with the letters of an escape
+			t.Errorf("%d letters are kept on one line: %s", n, m[1])
+		}
+	}
+	if !strings.Contains(html, "h3, h4, p, dd, li, .host, .mono{overflow-wrap:anywhere") && !strings.Contains(html, "h3, h4, p, dd, li, .host, .mono { overflow-wrap: anywhere; }") {
+		t.Error("the heading of a finding does not break")
+	}
+}

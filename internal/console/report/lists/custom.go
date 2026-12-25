@@ -270,10 +270,19 @@ func sheetName(title string, used map[string]bool) string {
 		}
 		return r
 	}, core.Visible(title, 0)))
-	r := []rune(name)
-	name = strings.TrimSpace(string(r[:min(len(r), 22)]))
-	if name == "" {
+	const most = 22 // of 31, because a number can follow twice
+	if r := []rune(name); len(r) > most {
+		name = string(r[:most])
+		if i := strings.LastIndexByte(name, ' '); i > most/2 && r[most] != ' ' {
+			name = name[:i] // no half word
+		}
+		name = strings.TrimSpace(name)
+	}
+	switch strings.ToLower(name) {
+	case "":
 		name = "List"
+	case "history": // Excel keeps this name for itself and calls the file broken
+		name = "History list"
 	}
 	out := name
 	for n := 2; used[strings.ToLower(out)]; n++ {

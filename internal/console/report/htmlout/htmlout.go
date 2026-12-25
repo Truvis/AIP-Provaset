@@ -14,6 +14,7 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"provaset/internal/console/report/fonts"
 	"provaset/internal/console/report/page"
@@ -112,14 +113,22 @@ func breaks(s page.Span) []string {
 	return append(out, s.Text[start:])
 }
 
-func classes(s page.Style) string {
+// mostWhole is the longest text that is kept on one line. A version that is
+// longer would push the page out of the window.
+const mostWhole = 30
+
+func classes(x page.Span) string {
 	var out []string
-	for _, x := range []struct {
+	s := x.Style
+	if utf8.RuneCountInString(x.Text) > mostWhole {
+		s &^= page.Whole
+	}
+	for _, c := range []struct {
 		style page.Style
 		class string
 	}{{page.Mono, "mono"}, {page.Quiet, "quiet"}, {page.Attend, "attend"}, {page.Act, "act"}, {page.Whole, "whole"}} {
-		if s.Has(x.style) {
-			out = append(out, x.class)
+		if s.Has(c.style) {
+			out = append(out, c.class)
 		}
 	}
 	return strings.Join(out, " ")

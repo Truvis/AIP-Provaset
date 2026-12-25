@@ -10,7 +10,7 @@ body { margin: 0; background: #fff; color: var(--ink); font: 400 1rem/1.45 var(-
 h1, h2, h3, p, ul, ol, dl, dd, figure, table, blockquote { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 b, strong, h1, h2, h3 { font-weight: 600; }
-h1, h2, h3, p, dd, li, .host, .mono { overflow-wrap: anywhere; }
+h1, h2, h3, h4, p, dd, li, .host, .mono { overflow-wrap: anywhere; }
 td, th { overflow-wrap: break-word; }
 a { color: inherit; text-decoration: underline; text-decoration-color: var(--control); text-underline-offset: .18em; }
 .i { width: 1.05em; height: 1.05em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; vertical-align: -.16em; }
@@ -24,7 +24,7 @@ a { color: inherit; text-decoration: underline; text-decoration-color: var(--con
 /* ---------- masthead: the brand of the sender, then what this is ---------- */
 .mast { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-bottom: .8rem; border-bottom: .22rem solid var(--brand); }
 .mast .who { display: flex; align-items: center; gap: .7rem; font-weight: 600; font-size: 1.12rem; }
-.mast img { height: 1.9rem; width: auto; display: block; }
+.mast img { height: 1.9rem; width: auto; max-width: 13rem; object-fit: contain; object-position: left; display: block; } .mast p, .mast bdi { min-width: 0; }
 .mast .by { text-align: right; font-size: .88rem; line-height: 1.35; color: var(--ink-2); }
 .ttl { padding: 1.3rem 0 1.2rem; }
 .ttl h1 { font-size: 2.1rem; line-height: 1.12; letter-spacing: -.022em; text-wrap: balance; }

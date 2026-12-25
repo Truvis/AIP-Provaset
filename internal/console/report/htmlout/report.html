@@ -37,7 +37,7 @@
 {{- else if eq $k "finding"}}{{template "finding" .}}
 {{- end}}{{end}}
 
-{{define "spans"}}{{range spans .}}{{$c := classes .Style}}
+{{define "spans"}}{{range spans .}}{{$c := classes .Span}}
 {{- if .Mark}}<span class="{{if eq .Mark "flag"}}kev{{else}}v v-{{.Mark}}{{end}}"><svg class="i" viewBox="0 0 16 16" aria-hidden="true">{{template "shapes" (marks .Mark)}}</svg><span>{{end}}
 {{- if .Link}}<a href="{{.Link}}" rel="noreferrer noopener">{{end}}
 {{- if .Style.Has 1}}<b{{with $c}} class="{{.}}"{{end}}>{{template "parts" .Parts}}</b>{{else if $c}}<span class="{{$c}}">{{template "parts" .Parts}}</span>{{else}}{{template "parts" .Parts}}{{end}}
