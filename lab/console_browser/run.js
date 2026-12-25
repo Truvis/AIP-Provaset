@@ -28,6 +28,7 @@ function options(args) {
     const a = args[i];
     if (a === "--keep" || a === "--remove") o[a.slice(2)] = true;
     else if (/^--(image|bundles|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
+    else if (a === "--help") { console.log(fs.readFileSync(__filename, "utf8").split("\n").filter((l) => l.startsWith("//")).map((l) => l.slice(3)).join("\n")); process.exit(0); }
     else if (steps[a]) o.steps.push(a);
     else { console.error(`unknown: ${a}\nsteps: ${Object.keys(steps).join(" ")}`); process.exit(2); }
   }
@@ -65,7 +66,7 @@ async function main() {
     if (!begun) { await lab.start().catch((e) => { throw new Error(`${e.message}\n${lab.log().slice(-1500)}`); }); fs.writeFileSync(file, "{}"); }
     // The browser trusts this one certificate and no other, as after a person
     // has compared its fingerprint. The step "start" shows the warning first.
-    const flags = (spki) => ["--no-proxy-server", ...(spki ? [`--ignore-certificate-errors-spki-list=${spki}`] : [])];
+    const flags = (spki) => ["--no-proxy-server", "--disable-auto-reload", ...(spki ? [`--ignore-certificate-errors-spki-list=${spki}`] : [])];
     const open = (spki) => chromium.launch({ args: flags(spki) });
     browser = await open(state.spki);
     const web = new Web(browser, lab, seen);
