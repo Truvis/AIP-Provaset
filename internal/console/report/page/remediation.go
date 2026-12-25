@@ -25,6 +25,9 @@ func (b *builder) planSummary() Section {
 	if d.Findings.Open == 0 {
 		s.Note = ""
 		s.Blocks = answer("There is nothing to install.", b.nothingOpen())
+		if b.nobodyLooked() {
+			s.Blocks = answer("No machine was checked, so there is no plan.", "Nobody knows what has to be installed on "+count(d.Machines.Enabled(), "machine")+".")
+		}
 		return s
 	}
 	_, settings := b.byKind(core.FixSetting)
@@ -209,6 +212,9 @@ func (b *builder) settings() Section {
 func (b *builder) noFix() Section {
 	list, _ := b.byKind(core.FixRelease, core.FixNone, core.FixSubscription, core.FixUnknown, core.FixSetting)
 	if len(list) == 0 {
+		if b.doc.Findings.Open == 0 {
+			return Section{Blocks: []Block{say("None. No finding is open.")}}
+		}
 		return Section{Blocks: []Block{say("None. There is an update for every open finding.")}}
 	}
 	s := Section{Note: "Ask the vendor, change a setting, or accept the risk with a reason and an end."}

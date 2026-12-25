@@ -200,10 +200,21 @@ func stepName(kind string) string {
 	return "Cannot be compared"
 }
 
+// noSum stands where a sum would be of zeros that nobody counted.
+const noSum = "No machine was checked, so there is nothing to add up."
+
+func (b *builder) nothingToAdd() bool {
+	f := b.doc.Flow
+	return b.nobodyLooked() && f.Start.All+f.End.All == 0
+}
+
 func (b *builder) flowTable() []Block {
 	f := b.doc.Flow
 	if f == nil {
 		return []Block{say("There is no history of the period.")}
+	}
+	if b.nothingToAdd() {
+		return []Block{say(noSum)}
 	}
 	exposedOnly := len(b.doc.Scope.Verdicts) == 0 || slices.Contains(b.doc.Scope.Verdicts, "exposed")
 	pick := func(p frozen.Pair) int {

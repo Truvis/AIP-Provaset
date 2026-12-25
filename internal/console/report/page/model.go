@@ -80,6 +80,9 @@ type Section struct {
 	// Empty marks a section that has one sentence, which says that there is
 	// nothing to list.
 	Empty bool
+	// Doubt is why such a sentence can be wrong: machines were not checked. The
+	// sentence has it behind it, and the remark when several stand together.
+	Doubt string
 	// Brief is a table of the first rows for a section whose blocks need pages. A
 	// slide shows it in their place.
 	Brief *Table

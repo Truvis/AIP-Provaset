@@ -20,6 +20,9 @@ func (b *builder) changesAnswer() []Block {
 	if d.Machines.InScope == 0 && f.Start.All+f.End.All == 0 {
 		return answer("No machine is in the scope of this report.", "So nothing can be compared.")
 	}
+	if b.nobodyLooked() && f.Start.All+f.End.All == 0 {
+		return answer("No machine was checked, so nothing can be compared.", "Nobody knows what is exposed on "+count(d.Machines.Enabled(), "machine")+", now or at the start.")
+	}
 	diff := f.End.Exposed - f.Start.Exposed
 	now := count(f.End.Exposed, "finding") + " " + is(f.End.Exposed, "is", "are") + " exposed"
 	if b.ended() {
@@ -125,6 +128,9 @@ func (b *builder) comparability() Section {
 
 func (b *builder) ledger() Section {
 	f := b.doc.Flow
+	if b.nothingToAdd() {
+		return Section{Blocks: []Block{say(noSum)}}
+	}
 	most := 1
 	for _, s := range f.Steps {
 		most = max(most, abs(s.All), abs(s.Exposed))
@@ -172,7 +178,7 @@ func (b *builder) changeList(name string) Section {
 	}
 	none := map[string]string{
 		"new_on_machine": "None.", "new_by_content": "None. No finding comes from a detection that was new in the period.", "reopened": "None.", "resolved": "None.", "worse_better": "None.",
-		"accepted_changes": "None.", "retired": "None. No finding left the list without a fix.", "not_comparable": "None. Every machine with open findings was checked at the end of the period.",
+		"accepted_changes": "None.", "retired": "None. No finding left the list without a fix.", "not_comparable": "None. No finding is open on a machine that was not checked at the end of the period.",
 	}[name]
 	if len(list) == 0 {
 		return Section{Empty: true, Blocks: []Block{say(none)}}
@@ -330,7 +336,11 @@ func (b *builder) closedAnswer() []Block {
 	one := count(len(rows), "finding") + " " + is(len(rows), "was", "were") + " closed"
 	switch {
 	case len(rows) == 0:
-		return answer("No finding was closed with a fix in the period.", b.halfSentence(), b.summedTail())
+		unseen := ""
+		if b.nobodyLooked() {
+			unseen = "No machine was checked, so nobody knows whether one was fixed."
+		}
+		return answer("No finding was closed with a fix in the period.", unseen, b.halfSentence(), b.summedTail())
 	case exposed == len(rows):
 		one += ", " + is(exposed, "and it had been exposed.", "and all of them had been exposed.")
 	case exposed > 0:
@@ -489,6 +499,9 @@ func (b *builder) closedList() Section {
 func (b *builder) closedNotFixed() Section {
 	rows := b.closedRows(false)
 	if len(rows) == 0 {
+		if len(b.closedRows(true)) == 0 {
+			return Section{Empty: true, Blocks: []Block{say("None. No finding left the list in the period.")}}
+		}
 		return Section{Empty: true, Blocks: []Block{say("None. Every finding that left the list did so because a scan read a fixed version.")}}
 	}
 	n := b.take(len(rows))

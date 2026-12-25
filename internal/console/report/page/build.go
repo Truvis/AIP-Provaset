@@ -62,8 +62,12 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	if intro := strings.TrimSpace(doc.Intro); intro != "" {
 		p.Sections = append(p.Sections, b.intro(intro))
 	}
-	for i := range doc.Items {
-		p.Sections = append(p.Sections, b.item(doc.Items[i])...)
+	for i, x := range doc.Items {
+		list := b.item(doc.Items[i])
+		if part, ok := core.CustomPartOf(x.Section); ok {
+			b.unseen(part.Type, part.Name, list)
+		}
+		p.Sections = append(p.Sections, list...)
 	}
 	for i := 0; i < len(doc.Sections); i++ {
 		name := doc.Sections[i]
@@ -77,7 +81,9 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 		if name == "machines" && i+1 < len(doc.Sections) && doc.Sections[i+1] == "findings" {
 			continue // the findings bring their machines
 		}
-		p.Sections = append(p.Sections, b.counted(name)...)
+		list := b.counted(name)
+		b.unseen(doc.Type, name, list)
+		p.Sections = append(p.Sections, list...)
 	}
 	last := b.limits()
 	for _, s := range append(slices.Clone(p.Sections), last) {
@@ -86,6 +92,51 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	p.Sections = append(together(p.Sections), last)
 	p.Rows, p.TotalRows = b.rows, b.total
 	return p, nil
+}
+
+// nobodyLooked reports whether the report is about machines of which none was
+// checked.
+func (b *builder) nobodyLooked() bool {
+	m := b.doc.Machines
+	return m.InScope > 0 && m.Checked == 0
+}
+
+// restOnScans are the sections about findings, which are empty for a machine
+// that nobody checked as they are for one without a flaw.
+var restOnScans = map[core.ReportType][]string{
+	core.ReportExecutive:   {"first_actions"},
+	core.ReportRemediation: {"updates", "config_changes", "no_fix"},
+	core.ReportChanges:     {"new_on_machine", "new_by_content", "reopened", "resolved", "worse_better", "accepted_changes", "retired", "not_comparable", "unchanged"},
+	core.ReportClosed:      {"closed_summary", "closed_list", "closed_not_fixed", "reopened_later"},
+	core.ReportTargets:     {"overdue", "due_soon", "aging"},
+	core.ReportCoverage:    {"access_worse", "platforms"},
+}
+
+// unseen says behind "None." that machines were not checked. Without it a list
+// that nobody could fill looks like good news.
+func (b *builder) unseen(kind core.ReportType, name string, list []Section) {
+	n := b.doc.Machines.NotChecked()
+	if len(list) == 0 || n == 0 || !slices.Contains(restOnScans[kind], name) || kind == core.ReportCoverage && !b.nobodyLooked() {
+		return
+	}
+	s := &list[0]
+	i := slices.IndexFunc(s.Blocks, func(x Block) bool { p, ok := x.(Para); return !ok || p.Look != Small })
+	if i < 0 {
+		return
+	}
+	p, ok := s.Blocks[i].(Para)
+	if !ok || slices.ContainsFunc(s.Blocks, func(x Block) bool {
+		p, ok := x.(Para)
+		return !ok || p.Look != Small && strings.Contains(strings.ToLower(PlainText(p.Spans)), "no machine was checked")
+	}) {
+		return
+	}
+	s.Doubt = count(n, "machine") + " " + is(n, "was", "were") + " not checked."
+	if b.nobodyLooked() {
+		s.Doubt = "No machine was checked, so nobody knows."
+	}
+	s.Blocks = slices.Clone(s.Blocks)
+	s.Blocks[i] = Para{Look: p.Look, Spans: append(slices.Clone(p.Spans), attend(" "+s.Doubt))}
 }
 
 // together puts sections that have nothing to show into one, when several
@@ -103,7 +154,15 @@ func together(list []Section) []Section {
 		}
 		s := Section{Key: list[i].Key, Name: "Nothing to list", Note: "The report looked for these and found none.", Empty: true}
 		for _, x := range list[i:n] {
-			s.Blocks = append(s.Blocks, Para{Spans: append(text(strong(x.Lead())), x.Blocks[0].(Para).Spans...)})
+			spans := x.Blocks[0].(Para).Spans
+			if x.Doubt != "" { // once for all of them is enough
+				if s.Doubt == "" {
+					s.Doubt = x.Doubt
+					s.Note += " " + x.Doubt
+				}
+				spans = spans[:len(spans)-1]
+			}
+			s.Blocks = append(s.Blocks, Para{Spans: append(text(strong(x.Lead())), spans...)})
 		}
 		out = append(out, s)
 		i = n - 1

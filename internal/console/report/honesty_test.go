@@ -313,3 +313,47 @@ func TestLongSenderInTheHeadOfAPage(t *testing.T) {
 		t.Errorf("without a sender: %q", s)
 	}
 }
+
+// "None." is good news only when somebody looked. Every section about findings
+// says that nobody did, and with some machines missing, how many.
+func TestNoneIsNoGoodNewsWithoutAScan(t *testing.T) {
+	never := neverChecked(t)
+	for _, doc := range wholeDocuments(t, never) {
+		for _, x := range doc.Items {
+			part, _ := core.CustomPartOf(x.Section)
+			if part.Type == core.ReportAccepted || slices.Contains([]string{"technical.definitions", "technical.machines", "remediation.check_again", "targets.policy", "targets.matrix", "targets.answer", "targets.paused", "executive.targets_short", "coverage.content", "coverage.not_in_inventory", "executive.by_group", "executive.not_checked_short", "coverage.machines_summary", "coverage.scan_calendar", "coverage.access", "coverage.answer", "evidence.scans", "changes.comparability"}, x.Section) {
+				continue // they are about something else, or name the machines
+			}
+			p := buildItem(t, doc, core.ReportItem{Section: x.Section})
+			var words []string
+			for _, bl := range p.Sections[1].Blocks {
+				switch v := bl.(type) {
+				case page.Para:
+					words = append(words, page.PlainText(v.Spans))
+				case page.Answer:
+					words = append(words, v.Text)
+				}
+			}
+			s := strings.ToLower(strings.Join(words, " "))
+			if !strings.Contains(s, "no machine was checked") && !strings.Contains(s, "none of these machines was checked") {
+				t.Errorf("%s of machines that nobody checked: %q", x.Section, s)
+			}
+			if strings.Contains(s, "as many as") || strings.Contains(s, "for every open finding") {
+				t.Errorf("%s finds good news where nobody looked: %q", x.Section, s)
+			}
+		}
+	}
+	// Several of them say it once.
+	b := newBench(t, estate{machines: 60, days: 60, feed: 4})
+	def := custom(core.ReportItem{Section: "targets.overdue"}, core.ReportItem{Section: "targets.due_soon"}, core.ReportItem{Section: "changes.reopened"})
+	def.Scope.Tags, def.KEVOnly, def.Priorities = nil, true, []model.Level{model.LevelLow}
+	def.Verdicts = []model.Verdict{model.VerdictPotential}
+	p, err := page.Build(b.document(t, b.make(t, def)), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Join(texts(p), "\n")
+	if n := strings.Count(s, "6 machines were not checked."); n < 1 || n > 3 {
+		t.Errorf("%d sentences say that 6 machines were not checked: %s", n, s)
+	}
+}

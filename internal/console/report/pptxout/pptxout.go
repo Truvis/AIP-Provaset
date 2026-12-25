@@ -71,6 +71,8 @@ type deck struct {
 	// partly are the sections of which a slide shows a part without saying so
 	// itself.
 	partly []string
+	// doubts are why some of nothing can be wrong.
+	doubts []string
 }
 
 type logo struct {
@@ -347,6 +349,9 @@ func (d *deck) plain(s page.Section) error {
 				d.nothing = append(d.nothing, paragraph{spans: x.Spans, after: 9})
 			}
 		}
+		if s.Doubt != "" && !slices.Contains(d.doubts, s.Doubt) {
+			d.doubts = append(d.doubts, s.Doubt)
+		}
 		return nil
 	}
 	c := d.slide("contentLayout")
@@ -365,7 +370,11 @@ func (d *deck) plain(s page.Section) error {
 
 // quiet puts the sections that found nothing to list on one slide.
 func (d *deck) quiet() {
-	d.flow("Nothing to list", "The report looked for these. Each sentence says what it found.", d.nothing, 15)
+	note := "The report looked for these. Each sentence says what it found."
+	if len(d.doubts) > 0 {
+		note += " " + strings.Join(d.doubts, " ")
+	}
+	d.flow("Nothing to list", note, d.nothing, 15)
 }
 
 // titleSize is 0 for a title that fits as the layout has it.
