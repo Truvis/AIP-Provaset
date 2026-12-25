@@ -20,12 +20,12 @@ type discoveries struct {
 
 func (w *World) addDiscoveries() {
 	hale, okafor := w.person("j.hale"), w.person("m.okafor")
-	run := func(network string, ports []int, by core.Actor, started time.Time, total, reached, found int, state core.DiscoveryState) string {
-		d := core.Discovery{ID: ID("discovery", network+started.Format(time.DateOnly)), Network: network, Ports: ports, State: state, RequestedBy: by, Total: total, Done: reached, Found: found, CreatedAt: started, StartedAt: started, FinishedAt: started.Add(26 * time.Second)}
+	run := func(network string, ports []int, by core.Actor, started time.Time, total, reached, found, fresh int, state core.DiscoveryState) string {
+		d := core.Discovery{ID: ID("discovery", network+started.Format(time.DateOnly)), Network: network, Ports: ports, State: state, RequestedBy: by, Total: total, Done: reached, Found: found, New: fresh, CreatedAt: started, StartedAt: started, FinishedAt: started.Add(26 * time.Second)}
 		w.discoveries = append(w.discoveries, d)
 		return d.ID
 	}
-	id := run("10.20.1.0/24", []int{22, 2222}, hale, at(2026, 12, 25, 7, 31), 254, 254, 7, core.DiscoveryCompleted)
+	id := run("10.20.1.0/24", []int{22, 2222}, hale, at(2026, 12, 25, 7, 31), 254, 254, 7, 3, core.DiscoveryCompleted)
 	seen := at(2026, 12, 25, 7, 31)
 	for _, name := range []string{"web-01", "web-02", "web-03", "web-04"} {
 		m := w.byName(name)
@@ -34,9 +34,14 @@ func (w *World) addDiscoveries() {
 	}
 	w.hosts[id] = append(w.hosts[id], core.DiscoveredHost{DiscoveryID: id, Address: "10.20.1.40", Name: "web-canary-01.example.internal", OpenPorts: []int{22}, SeenAt: seen},
 		core.DiscoveredHost{DiscoveryID: id, Address: "10.20.1.77", OpenPorts: []int{22}, SeenAt: seen}, core.DiscoveredHost{DiscoveryID: id, Address: "10.20.1.130", Name: "jenkins-old.example.internal", OpenPorts: []int{2222}, SeenAt: seen})
-	run("10.20.2.0/24", []int{22, 2222}, hale, at(2026, 12, 11, 9, 14), 254, 254, 2, core.DiscoveryCompleted)
-	run("192.168.8.0/24", []int{22}, okafor, at(2026, 12, 2, 15, 40), 254, 254, 9, core.DiscoveryCompleted)
-	run("10.20.0.0/20", []int{22, 80, 443}, okafor, at(2026, 12, 2, 15, 31), 4094, 1204, 31, core.DiscoveryCancelled)
+	old := run("10.20.2.0/24", []int{22, 2222}, hale, at(2026, 12, 11, 9, 14), 254, 254, 2, 0, core.DiscoveryCompleted)
+	for _, name := range []string{"media-01", "media-02"} {
+		m := w.byName(name)
+		r := m.Ref()
+		w.hosts[old] = append(w.hosts[old], core.DiscoveredHost{DiscoveryID: old, Address: m.address, Name: name + ".example.internal", OpenPorts: []int{22}, Machine: &r, SeenAt: at(2026, 12, 11, 9, 14)})
+	}
+	run("192.168.8.0/24", []int{22}, okafor, at(2026, 12, 2, 15, 40), 254, 254, 9, 4, core.DiscoveryCompleted)
+	run("10.20.0.0/20", []int{22, 80, 443}, okafor, at(2026, 12, 2, 15, 31), 4094, 1204, 31, 0, core.DiscoveryCancelled)
 }
 
 func (s discoveries) Networks(ctx context.Context, p core.Principal) ([]string, error) {
@@ -68,9 +73,31 @@ func (w *World) goOnSearching() {
 		if d.State != core.DiscoveryRunning {
 			continue
 		}
-		if d.Done = min(d.Total, d.Done+max(1, d.Total/4)); d.Done == d.Total {
-			d.State, d.FinishedAt, d.Found = core.DiscoveryCompleted, d.StartedAt.Add(26*time.Second), 1
-			w.hosts[d.ID] = []core.DiscoveredHost{{DiscoveryID: d.ID, Address: strings.TrimSuffix(d.Network[:strings.LastIndex(d.Network, ".")+1], " ") + "40", OpenPorts: d.Ports[:1], SeenAt: w.now()}}
+		d.Done = min(d.Total, d.Done+max(1, d.Total/4))
+		// Three addresses answer, and one of them is known.
+		prefix := d.Network[:strings.LastIndex(d.Network, ".")+1]
+		var found []core.DiscoveredHost
+		for i, last := range []string{"40", "77", "11"} {
+			if d.Done >= d.Total*(i+1)/4 {
+				h := core.DiscoveredHost{DiscoveryID: d.ID, Address: prefix + last, OpenPorts: d.Ports[:1], SeenAt: w.now()}
+				if i == 0 {
+					h.Name = "web-canary-01.example.internal"
+				}
+				for _, m := range w.machines {
+					if m.address == h.Address {
+						r := m.Ref()
+						h.Machine = &r
+					}
+				}
+				found = append(found, h)
+			}
+		}
+		w.hosts[d.ID], d.Found, d.New = found, len(found), 0
+		for _, h := range found {
+			d.New += btoi(h.Machine == nil)
+		}
+		if d.Done == d.Total {
+			d.State, d.FinishedAt = core.DiscoveryCompleted, d.StartedAt.Add(26*time.Second)
 		}
 	}
 }

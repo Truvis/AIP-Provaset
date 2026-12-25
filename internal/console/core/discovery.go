@@ -24,6 +24,32 @@ func (s DiscoveryState) Ended() bool { return s != DiscoveryQueued && s != Disco
 // is 4096 addresses. An IPv6 network must not have more addresses either.
 const MaxDiscoveryAddresses = 4096
 
+// MaxDiscoveryPorts is how many ports one run tries on each address.
+const MaxDiscoveryPorts = 10
+
+// DiscoveryRate is how many connections a run tries in one second. Texts about
+// its duration are computed from it with DiscoveryTime.
+const DiscoveryRate = 20
+
+// DiscoveryTime is how long a run over so many addresses and ports takes,
+// without the last answers.
+func DiscoveryTime(addresses, ports int) time.Duration {
+	return time.Duration(addresses) * time.Duration(ports) * time.Second / DiscoveryRate
+}
+
+// DiscoveryPort is a port that the page offers.
+type DiscoveryPort struct {
+	Port    int    `json:"port"`
+	Name    string `json:"name"`
+	Default bool   `json:"default"`
+}
+
+// DiscoveryPorts returns the ports that the page offers. Those with Default
+// are tried when a request names none.
+func DiscoveryPorts() []DiscoveryPort {
+	return []DiscoveryPort{{22, "SSH", true}, {2222, "SSH, often used", true}, {80, "HTTP", false}, {443, "HTTPS", false}, {8080, "HTTP, often used", false}, {8443, "HTTPS, often used", false}}
+}
+
 // Discovery is one run over one network.
 type Discovery struct {
 	ID          string         `json:"id"`
@@ -32,10 +58,13 @@ type Discovery struct {
 	State       DiscoveryState `json:"state"`
 	Error       string         `json:"error,omitempty"`
 	RequestedBy Actor          `json:"requested_by"`
-	// Total and Done count addresses. Found counts the ones that answered.
-	Total      int       `json:"total"`
-	Done       int       `json:"done"`
-	Found      int       `json:"found"`
+	// Total and Done count addresses. Found counts the ones that accepted a
+	// connection. An address that denied_networks excludes is not in Total.
+	Total int `json:"total"`
+	Done  int `json:"done"`
+	Found int `json:"found"`
+	// New is how many of them were not in the inventory at that time.
+	New        int       `json:"new"`
 	CreatedAt  time.Time `json:"created_at"`
 	StartedAt  time.Time `json:"started_at,omitzero"`
 	FinishedAt time.Time `json:"finished_at,omitzero"`

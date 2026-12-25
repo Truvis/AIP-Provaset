@@ -356,11 +356,11 @@ func named(now time.Time, o core.Overview, marks []core.MachineMark) []namedMach
 		}
 		x.Found, x.Next = foundIn(m), Segment{Text: "See the findings", Href: findings}
 		switch m.Kind() {
-		case core.MarkExposed:
+		case core.MachineExposed:
 			x.Shown = string(model.VerdictExposed)
-		case core.MarkByVersion:
+		case core.MachineByVersion:
 			x.Shown = string(core.ExposedByVersion)
-		case core.MarkOther:
+		case core.MachineOther:
 			x.Shown = string(m.Packages[0].Verdict)
 		default:
 			x.Shown, x.Next = "", Segment{Text: "Open the machine", Href: "/machines/" + m.Machine.ID}
@@ -394,7 +394,7 @@ func estate(marks []core.MachineMark) []estateGroup {
 		groups[m.Kind()] = append(groups[m.Kind()], m)
 	}
 	before := 0
-	for _, m := range groups[core.MarkNotChecked] {
+	for _, m := range groups[core.MachineNotChecked] {
 		if m.HasExposed() {
 			before++
 		}
@@ -408,8 +408,8 @@ func estate(marks []core.MachineMark) []estateGroup {
 		kind       core.MarkKind
 		text, href string
 	}{
-		{core.MarkExposed, "with an exposed finding", "/findings?group=machine&verdict=exposed"}, {core.MarkOther, "with other open findings", "/findings?group=machine"},
-		{core.MarkNothing, "checked, nothing open", "/machines"}, {core.MarkNotChecked, notChecked, "/access"},
+		{core.MachineExposed, "with an exposed finding", "/findings?group=machine&verdict=exposed"}, {core.MachineOther, "with other open findings", "/findings?group=machine"},
+		{core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
 	} {
 		list := groups[g.kind]
 		if len(list) == 0 {
@@ -427,7 +427,7 @@ func estate(marks []core.MachineMark) []estateGroup {
 		slices.SortStableFunc(list, func(a, b core.MachineMark) int {
 			return cmp.Or(exposed(b)-exposed(a), len(b.Packages)-len(a.Packages), cmp.Compare(a.Machine.Name, b.Machine.Name))
 		})
-		x := estateGroup{N: len(list), Text: g.text, Href: g.href, Thin: g.kind == core.MarkNothing}
+		x := estateGroup{N: len(list), Text: g.text, Href: g.href, Thin: g.kind == core.MachineNothing}
 		for _, m := range list {
 			e := estateMachine{Name: core.Visible(m.Machine.Name, 200), Href: "/machines/" + m.Machine.ID, Say: saysOf(m), Unchecked: !m.Checked}
 			for _, p := range m.Packages {
@@ -466,7 +466,7 @@ func newFleet(marks []core.MachineMark, by string) *fleet {
 		return len(groups[b]) - len(groups[a])
 	})
 	order := core.MarkKinds()
-	class := map[core.MarkKind]string{core.MarkExposed: "x", core.MarkByVersion: "xv", core.MarkOther: "u", core.MarkNothing: "ok", core.MarkNotChecked: "n"}
+	class := map[core.MarkKind]string{core.MachineExposed: "x", core.MachineByVersion: "xv", core.MachineOther: "u", core.MachineNothing: "ok", core.MachineNotChecked: "n"}
 	for _, name := range names {
 		list := groups[name]
 		slices.SortStableFunc(list, func(a, b core.MachineMark) int {
@@ -488,7 +488,7 @@ func newFleet(marks []core.MachineMark, by string) *fleet {
 			}
 			row.Ticks = append(row.Ticks, Tick{Class: class[k], Title: core.Visible(m.Machine.Name, 100) + ": " + saysOf(m)})
 		}
-		row.Exposed, row.ByVersion, row.Rest, row.No = n[core.MarkExposed], n[core.MarkByVersion], n[core.MarkOther]+n[core.MarkNothing], n[core.MarkNotChecked]
+		row.Exposed, row.ByVersion, row.Rest, row.No = n[core.MachineExposed], n[core.MachineByVersion], n[core.MachineOther]+n[core.MachineNothing], n[core.MachineNotChecked]
 		f.Rows = append(f.Rows, row)
 	}
 	return f

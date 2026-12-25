@@ -124,19 +124,19 @@ func (m Machine) NextStep() SetupStep {
 // For a web address: URL. For an offline mount: Mount, the name of a rootfs
 // entry of the configuration.
 type NewMachine struct {
-	Name         string
-	Kind         AccessKind
-	Address      string
-	Port         int    // 0 means 22
-	User         string // "" means DefaultSSHUser
-	URL          string
-	Mount        string
-	CredentialID string
-	Tags         []string
-	Notes        string
-	Importance   Importance // "" means normal
-	Internet     Reach      // "" means unknown
-	Owner        string
+	Name         string     `json:"name,omitempty"`
+	Kind         AccessKind `json:"kind,omitempty"`
+	Address      string     `json:"address,omitempty"`
+	Port         int        `json:"port,omitempty"` // 0 means 22
+	User         string     `json:"user,omitempty"` // "" means DefaultSSHUser
+	URL          string     `json:"url,omitempty"`
+	Mount        string     `json:"mount,omitempty"`
+	CredentialID string     `json:"credential_id,omitempty"`
+	Tags         []string   `json:"tags,omitempty"`
+	Notes        string     `json:"notes,omitempty"`
+	Importance   Importance `json:"importance,omitempty"` // "" means normal
+	Internet     Reach      `json:"internet,omitempty"`   // "" means unknown
+	Owner        string     `json:"owner,omitempty"`
 }
 
 // DefaultSSHUser is the account name that "Add a machine" suggests.
@@ -146,14 +146,14 @@ const DefaultSSHUser = "provaset"
 // machine does not change: another address is another machine with another
 // host key.
 type MachineChange struct {
-	Name         *string
-	CredentialID *string
-	Tags         *[]string
-	Notes        *string
-	Enabled      *bool
-	Importance   *Importance
-	Internet     *Reach
-	Owner        *string
+	Name         *string     `json:"name,omitempty"`
+	CredentialID *string     `json:"credential_id,omitempty"`
+	Tags         *[]string   `json:"tags,omitempty"`
+	Notes        *string     `json:"notes,omitempty"`
+	Enabled      *bool       `json:"enabled,omitempty"`
+	Importance   *Importance `json:"importance,omitempty"`
+	Internet     *Reach      `json:"internet,omitempty"`
+	Owner        *string     `json:"owner,omitempty"`
 }
 
 // MachineBulkChange is an edit of many machines. A nil field and an empty
@@ -174,7 +174,7 @@ func (c MachineBulkChange) Empty() bool {
 
 // MachineFilter selects machines. A zero field selects everything.
 type MachineFilter struct {
-	// Query matches a part of the name or the target.
+	// Query matches a part of the name, the target or the note.
 	Query        string
 	Kind         AccessKind
 	Tag          string
@@ -194,6 +194,36 @@ type MachineFilter struct {
 	Removed bool
 	// Problem selects by the outcome of the last scan.
 	Problem MachineProblem
+	// Trouble selects by why there is no current answer: see TroubleOf. Checked
+	// selects enabled machines with a good last scan, or enabled ones without.
+	Trouble Trouble
+	Checked *bool
+	// NoOwner, NoTag and NoOS select machines about which this is not known.
+	NoOwner, NoTag, NoOS bool
+	// OS is the whole name of a system, as in Machine.OS.
+	OS string
+	// AddedWithin is a number of days.
+	AddedWithin int
+	// Findings selects by the worst open finding that no exception covers.
+	Findings MachineFindings
+}
+
+// MachineFindings is the worst that is open on a machine.
+type MachineFindings string
+
+const (
+	FindingsExposed   MachineFindings = "exposed"
+	FindingsByVersion MachineFindings = "by_version"
+	// FindingsOther: something is open, and nothing is exposed.
+	FindingsOther MachineFindings = "other"
+	// FindingsNone: the machine was read, and nothing is open. A machine that
+	// was never read is not in it.
+	FindingsNone MachineFindings = "none"
+)
+
+// MachineFindingsKinds returns every kind, the most urgent first.
+func MachineFindingsKinds() []MachineFindings {
+	return []MachineFindings{FindingsExposed, FindingsByVersion, FindingsOther, FindingsNone}
 }
 
 // MachineProblem says why a machine has no current answer.
@@ -213,40 +243,84 @@ const (
 	SortMachineName     MachineSort = "name"
 	SortMachineLastScan MachineSort = "last_scan"
 	SortMachineCreated  MachineSort = "created"
+	// SortMachineFindings begins, descending, with the worst open finding, and
+	// SortMachineAccess, ascending, with machines that could not be read.
+	SortMachineFindings MachineSort = "findings"
+	SortMachineAccess   MachineSort = "access"
 )
+
+// MachineSorts returns every order.
+func MachineSorts() []MachineSort {
+	return []MachineSort{SortMachineName, SortMachineLastScan, SortMachineCreated, SortMachineFindings, SortMachineAccess}
+}
 
 // ImportLine is one line of a CSV import in the preview.
 type ImportLine struct {
 	// Line is the line number in the file, from 1.
-	Line    int
-	Input   NewMachine
-	Target  string
-	Problem string // empty when the line can be imported
+	Line int `json:"line"`
+	// Input is what the line says, with what was filled in where it says
+	// nothing.
+	Input  NewMachine `json:"input"`
+	Target string     `json:"target"`
+	// CredentialName is the name of the key as the line has it, or of the one
+	// that was filled in.
+	CredentialName string `json:"credential"`
+	// Problems is empty when the line can be imported. Field is the name of
+	// the column.
+	Problems []FieldError `json:"problems"`
+}
+
+// ImportOptions are the choices next to the file.
+type ImportOptions struct {
+	// CredentialID is the key for lines that name none, "" for no key.
+	CredentialID string
+	// Tag is added to the tags of every line. "" adds none.
+	Tag string
+	// SkipBad leaves lines with a problem out and stores the rest. Without it
+	// one bad line stops the import. Preview ignores it and Expect.
+	SkipBad bool
+	// Expect is ImportPreview.Good as the person saw it. When something has
+	// changed since and the number is another one, nothing is stored. 0 does
+	// not check.
+	Expect int
 }
 
 // ImportPreview is what an import would do.
 type ImportPreview struct {
-	Lines []ImportLine
-	Good  int
-	Bad   int
+	Lines []ImportLine `json:"lines"`
+	Good  int          `json:"good"`
+	Bad   int          `json:"bad"`
+	// Ignored are the columns that Provaset does not know.
+	Ignored []string `json:"ignored"`
 }
 
 // MaxImportMachines is the most lines of one import.
 const MaxImportMachines = 10_000
 
 // AccessResult is the outcome of an access check: what the console could read
-// from the machine and what follows from what it could not read.
+// from the machine and what follows from what it could not read. RecordAccess
+// stores it together with the state of the access.
 type AccessResult struct {
 	CheckedAt time.Time `json:"checked_at"`
 	// Error is set when the machine could not be reached or logged in to.
-	Error        string              `json:"error,omitempty"`
+	Error string `json:"error,omitempty"`
+	// ErrorKind is its cause, for the help that the page gives.
+	ErrorKind    ErrorKind           `json:"error_kind,omitempty"`
 	FactsSummary *model.FactsSummary `json:"facts_summary,omitempty"`
-	Unknown      []model.UnknownFact `json:"unknown"`
+	// Unknown is everything that could not be read. An access check asks for
+	// every fact that the content knows, a scan only for those that matter on
+	// the machine. Needed are the names of those that a scan would ask for
+	// too: these count when RecordAccess compares with the last scan.
+	Unknown []model.UnknownFact `json:"unknown"`
+	Needed  []string            `json:"needed"`
 	// Affected lists the detections that cannot give a full answer because
 	// of an unknown fact.
 	Affected []string `json:"affected"`
 	// ContentVersion is the content the check planned its facts with.
 	ContentVersion int64 `json:"content_version"`
+	// Sources are the lines of the table on the page /machines/{id}/access:
+	// what was read and what was not, with a short result of each.
+	Sources []AccessSource `json:"sources"`
 }
 
 // Machines is the inventory. Reading needs viewer, everything else operator.
@@ -256,20 +330,48 @@ type AccessResult struct {
 type Machines interface {
 	List(ctx context.Context, p Principal, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
 	Get(ctx context.Context, p Principal, id string) (Machine, error)
+	// Count counts the machines of a filter, in groups that are sorted by name.
+	// With GroupNothing there is one group, also when nothing matches. A
+	// machine with two tags is in two groups of GroupTag.
+	Count(ctx context.Context, p Principal, f MachineFilter, by MachineGrouping) ([]MachineCount, error)
+	// Neighbours are the machines before and after one in the list that has
+	// this filter and this order, and its place there.
+	Neighbours(ctx context.Context, p Principal, id string, f MachineFilter, sort MachineSort, order Order) (Neighbours, error)
+	// Export writes the machines that match, one on each line, and returns
+	// their number. There is no limit.
+	Export(ctx context.Context, p Principal, f MachineFilter, opts ExportOptions, w io.Writer) (int, error)
+	// NextScans lists the schedules that take the machine, the next run first.
+	// A viewer may know it too.
+	NextScans(ctx context.Context, p Principal, id string) ([]PlannedScan, error)
+	// Limits says what the configuration sets for the way to the machines.
+	Limits(ctx context.Context, p Principal) (MachineLimits, error)
 	// Tags lists every tag with the number of its machines.
 	Tags(ctx context.Context, p Principal) ([]TagCount, error)
 	Create(ctx context.Context, p Principal, in NewMachine) (Machine, error)
 	Update(ctx context.Context, p Principal, id string, in MachineChange) (Machine, error)
-	// Delete hides the machine and ends its findings with the reason "machine
+	// Mounts lists the names of the offline mounts of the configuration, for
+	// NewMachine.Mount. Needs operator.
+	Mounts(ctx context.Context, p Principal) ([]string, error)
+	// Delete hides machines and ends their findings with the reason "machine
 	// removed". The history stays until the retention time is over. The
-	// address is free again at once.
-	Delete(ctx context.Context, p Principal, id string) error
-	// ChangeMany edits a selection and returns the number of machines.
+	// addresses are free again at once. reason goes into the audit log. The
+	// machines are deleted one after the other: after an error the number says
+	// how many are gone.
+	Delete(ctx context.Context, p Principal, sel MachineSelection, reason string) (int, error)
+	// ChangeMany edits a selection and returns the number of machines that are
+	// different now. A key is given to the SSH machines of the selection only.
+	// Many machines are changed in parts: after an error the number says how
+	// many are done.
 	ChangeMany(ctx context.Context, p Principal, sel MachineSelection, change MachineBulkChange) (int, error)
-	// PreviewImport reads a CSV file and stores nothing. Import reads it
-	// again and stores all lines, or none when one has a problem.
-	PreviewImport(ctx context.Context, p Principal, csv io.Reader) (ImportPreview, error)
-	Import(ctx context.Context, p Principal, csv io.Reader) (int, error)
+	// PreviewImport reads a CSV file and stores nothing. Import reads it again
+	// and stores the machines in one transaction, or none when a line has a
+	// problem and opts does not leave such lines out. The host keys are then
+	// fetched in the background.
+	PreviewImport(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (ImportPreview, error)
+	Import(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (int, error)
+	// CreateMany adds machines that are reached over SSH, all of them or none,
+	// for example those that a discovery found.
+	CreateMany(ctx context.Context, p Principal, in []NewMachine) (int, error)
 	// CheckAccess connects once with the normal read-only collectors. It
 	// makes no finding. AccessResult returns the last result.
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)

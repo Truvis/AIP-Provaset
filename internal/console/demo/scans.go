@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -35,7 +36,7 @@ func (w *World) newScan(id string, created time.Time, trigger core.ScanTrigger, 
 	ms = slices.Clone(ms)
 	slices.SortFunc(ms, func(a, b *machine) int { return fold(a.Name, b.Name) })
 	for i, m := range ms {
-		x.targets = append(x.targets, core.ScanTarget{ScanID: id, Position: i, Machine: m.Ref(), Target: m.Target, State: core.TargetQueued})
+		x.targets = append(x.targets, core.ScanTarget{ScanID: id, Position: i, Machine: m.Ref(), Target: m.Target, State: core.TargetQueued, OS: m.OS})
 	}
 	return x
 }
@@ -44,6 +45,14 @@ func (w *World) newScan(id string, created time.Time, trigger core.ScanTrigger, 
 func (w *World) startScan(p core.Principal, kind core.ScanKind, trigger core.ScanTrigger, schedule string, strict bool, ms []*machine) core.Scan {
 	x := w.newScan(core.NewID(), w.now(), trigger, p.Actor(), ms)
 	x.Kind, x.ScheduleID, x.Strict = kind, schedule, strict || w.stale()
+	if len(ms) > 0 {
+		x.Scope = core.ScanScope{All: len(ms) > 1 && len(ms) == len(w.machines), Machine: x.targets[0].Machine.Name}
+	}
+	if kind == core.KindAccess {
+		for i := range x.targets {
+			x.targets[i].Before = w.machineAt[x.targets[i].Machine.ID].Before()
+		}
+	}
 	x.State, x.StartedAt, x.started = core.ScanRunning, w.now().Add(time.Minute), time.Now()
 	w.scans = append([]*scan{x}, w.scans...)
 	w.record(p, "scan.start", "scan", x.ID, itoa(len(ms))+" machines", nil)
@@ -70,8 +79,7 @@ func (w *World) goOn() {
 			case since < 0:
 			case since < w.opts.Pace:
 				t.State, t.StartedAt = core.TargetRunning, x.StartedAt.Add(time.Duration(i/atOnce)*30*time.Second)
-				t.Step = 1 + int(4*since/w.opts.Pace)
-				t.Phase = core.ScanSteps()[t.Step-1]
+				t.Phase = core.ScanPhase(1 + int(4*since/w.opts.Pace))
 			default:
 				left--
 				w.finishTarget(x, t)
@@ -85,18 +93,35 @@ func (w *World) goOn() {
 
 func (w *World) finishTarget(x *scan, t *core.ScanTarget) {
 	t.StartedAt = x.StartedAt.Add(time.Duration(t.Position/atOnce) * 30 * time.Second)
-	t.Step, t.Phase, t.FinishedAt = 0, "", t.StartedAt.Add(38*time.Second)
+	t.Phase, t.FinishedAt = core.PhaseNone, t.StartedAt.Add(38*time.Second+time.Duration(t.Position*7%40)*time.Second)
 	m := w.machineAt[t.Machine.ID]
 	if m == nil {
 		t.State, t.Error, t.ErrorKind = core.TargetFailed, "the machine was deleted", core.ErrorOther
 		return
 	}
 	at := t.FinishedAt
-	if core.TroubleOf(m.Machine) != core.TroubleNone && !(m.HostKey == core.HostKeyApproved && m.LastError == "") {
+	if x.Kind == core.KindAccess && t.Position < 2 && m.HostKey == core.HostKeyApproved && (m.raw != "" || len(m.Access.Lost) > 0) && m.address != Refusing {
+		// Somebody has repaired the first two in the meantime.
+		m.raw, m.LastError, m.unknown = "", "", nil
+		m.Access = core.AccessState{Level: core.AccessFull, Facts: m.Access.Facts, Since: at}
+	}
+	ready := m.Kind != core.AccessSSH || m.HostKey == core.HostKeyApproved
+	if ready && m.Kind == core.AccessSSH && !w.logIn(m) {
+		t.State, t.Access, t.ErrorKind, t.Error = core.TargetFailed, core.AccessNone, m.Access.ErrorKind, m.raw
+		if m.AccessCheckedAt = at; x.Kind == core.KindScan {
+			m.LastScanAt, m.LastError = at, m.raw
+		}
+		return
+	}
+	repaired := ready && m.Access.ErrorKind == core.ErrorHostKey // an admin has decided about the key
+	if core.TroubleOf(m.Machine) != core.TroubleNone && !(ready && m.LastError == "") && !repaired {
 		t.State, t.Access, t.ErrorKind = core.TargetFailed, core.AccessNone, cmp.Or(m.Access.ErrorKind, core.ErrorHostKey)
 		t.Error = cmp.Or(m.raw, "the host key is not approved")
 		m.LastScanAt = at
 		return
+	}
+	if m.LastError, m.raw = "", ""; m.Access.Level != core.AccessFull && m.Access.Level != core.AccessReduced {
+		m.Access.Level, m.Access.ErrorKind, m.Access.Since = core.AccessFull, "", at
 	}
 	t.State, t.Access, t.Facts, t.Unknown, t.UnknownFacts, t.Lost = core.TargetCompleted, m.Access.Level, m.Access.Facts, m.Access.Unknown, len(m.Access.Unknown), m.Access.Lost
 	t.Evaluated = len(load().ids)
@@ -115,6 +140,7 @@ func (w *World) finishTarget(x *scan, t *core.ScanTarget) {
 		// finding as fixed. A scan of a real machine reads the version.
 		if f.Work.State == core.WorkReportedFixed && f.FixedVersion != "" {
 			w.close(f, core.ResolvedFixedVersion, newer(f.FixedVersion), at, x.ID)
+			t.Closed++
 			continue
 		}
 		f.LastSeenAt, f.LastScanID = at, x.ID
@@ -132,9 +158,11 @@ func newer(fixed string) string {
 
 func (w *World) tallyTarget(t *core.ScanTarget, m *machine) {
 	t.Counts = model.Counts{}
+	t.ByVersion, t.OS = 0, m.OS
 	for _, f := range w.findings {
 		if f.machine == m && f.State == core.FindingOpen {
 			t.Counts.Add(f.Verdict)
+			t.ByVersion += btoi(f.Shown() == core.ExposedByVersion)
 		}
 	}
 }
@@ -145,6 +173,8 @@ func (w *World) finishScan(x *scan) {
 	for _, t := range x.targets {
 		x.MachinesFailed += btoi(t.State == core.TargetFailed)
 		x.Counts.Merge(t.Counts)
+		x.ByVersion += t.ByVersion
+		x.Closed += t.Closed
 		if t.FinishedAt.After(x.FinishedAt) {
 			x.FinishedAt = t.FinishedAt
 		}
@@ -171,7 +201,7 @@ func (w *World) running(m *machine) *core.RunningCheck {
 		}
 		for _, t := range x.targets {
 			if t.Machine.ID == m.ID && !t.State.Ended() {
-				return &core.RunningCheck{ScanID: x.ID, Step: t.Step, StartedAt: x.StartedAt}
+				return &core.RunningCheck{ScanID: x.ID, Step: int(t.Phase), StartedAt: x.StartedAt}
 			}
 		}
 	}
@@ -179,6 +209,8 @@ func (w *World) running(m *machine) *core.RunningCheck {
 }
 
 // pastScan is a scan that has ended. good were read and failed were not.
+// What was open on a machine then is taken from today, except what the history
+// of its findings says about this scan.
 func (w *World) pastScan(name string, started time.Time, took time.Duration, trigger core.ScanTrigger, by core.Actor, good, failed []*machine) *scan {
 	x := w.newScan(ID("scan", name), started, trigger, by, slices.Concat(good, failed))
 	x.StartedAt, x.FinishedAt, x.HasReport = started, started.Add(took), true
@@ -194,6 +226,7 @@ func (w *World) pastScan(name string, started time.Time, took time.Duration, tri
 		t.Evaluated = len(load().ids)
 		w.tallyTarget(t, m)
 		x.Counts.Merge(t.Counts)
+		x.ByVersion += t.ByVersion
 	}
 	x.MachinesFailed, x.State = len(failed), core.ScanCompleted
 	if len(failed) > 0 {
@@ -230,21 +263,24 @@ func (w *World) addScans() {
 	schedule := func(x *scan, name string) *scan { x.ScheduleID = ID("schedule", name); return x }
 	long := []*machine{w.byName(LongName)}
 	web, webBad := tagged("web", "edge")
+	onlyWeb, _ := tagged("web")
+	everything := core.ScanScope{All: true}
+	scope := func(x *scan, s core.ScanScope) *scan { x.Scope = s; return x }
 	office, officeBad := tagged("office")
 	w.scans = append(w.scans,
-		schedule(w.pastScan("nightly 25", at(2026, 12, 25, 5, 0), 12*time.Minute, core.TriggerSchedule, scheduler, good, bad), "Nightly scan"),
-		w.pastScan("check 24", at(2026, 12, 24, 16, 20), 54*time.Second, core.TriggerManual, okafor, long, nil))
+		scope(schedule(w.pastScan("nightly 25", at(2026, 12, 25, 5, 0), 12*time.Minute, core.TriggerSchedule, scheduler, good, bad), "Nightly scan"), everything),
+		scope(w.pastScan("check 24", at(2026, 12, 24, 16, 20), 54*time.Second, core.TriggerManual, okafor, long, nil), core.ScanScope{Machine: LongName}))
 	stopped := w.pastScan("stopped 24", at(2026, 12, 24, 13, 50), 4*time.Minute, core.TriggerManual, hale, good, bad)
-	stopped.State, stopped.HasReport, stopped.MachinesFailed = core.ScanCancelled, false, 0
+	stopped.State, stopped.HasReport, stopped.MachinesFailed, stopped.Scope, stopped.EndedBy = core.ScanCancelled, false, 0, everything, okafor
 	for i := range stopped.targets {
 		if t := &stopped.targets[i]; i >= 12 {
 			*t = core.ScanTarget{ScanID: t.ScanID, Position: t.Position, Machine: t.Machine, Target: t.Target, State: core.TargetCancelled}
 		}
 	}
-	w.scans = append(w.scans, stopped, schedule(w.pastScan("web 24", at(2026, 12, 24, 11, 0), 5*time.Minute, core.TriggerSchedule, scheduler, web, webBad), "Web and edge, weekdays"),
-		schedule(w.pastScan("nightly 24", at(2026, 12, 24, 5, 0), 11*time.Minute, core.TriggerSchedule, scheduler, good, bad), "Nightly scan"))
+	w.scans = append(w.scans, stopped, scope(schedule(w.pastScan("web 24", at(2026, 12, 24, 11, 0), 5*time.Minute, core.TriggerSchedule, scheduler, web, webBad), "Web and edge, weekdays"), core.ScanScope{Tags: []string{"web", "edge"}}),
+		scope(schedule(w.pastScan("nightly 24", at(2026, 12, 24, 5, 0), 11*time.Minute, core.TriggerSchedule, scheduler, good, bad), "Nightly scan"), everything))
 	cut := schedule(w.pastScan("office 23", at(2026, 12, 23, 18, 0), 2*time.Hour, core.TriggerSchedule, scheduler, office, officeBad), "Offices, in the evening")
-	cut.StartBefore = at(2026, 12, 23, 20, 0)
+	cut.StartBefore, cut.Scope = at(2026, 12, 23, 20, 0), core.ScanScope{Tags: []string{"office"}}
 	for i := range cut.targets {
 		if t := &cut.targets[i]; i >= 3 {
 			*t = core.ScanTarget{ScanID: t.ScanID, Position: t.Position, Machine: t.Machine, Target: t.Target, State: core.TargetSkipped}
@@ -253,13 +289,14 @@ func (w *World) addScans() {
 	}
 	cut.State, cut.MachinesFailed = core.ScanCompletedWithErrors, 0
 	broken := w.pastScan("nightly 20", at(2026, 12, 20, 5, 0), 5*time.Minute, core.TriggerSchedule, scheduler, good, nil)
-	broken.State, broken.HasReport = core.ScanInterrupted, false
+	broken.State, broken.HasReport, broken.Scope = core.ScanInterrupted, false, everything
 	for i := range broken.targets {
 		if t := &broken.targets[i]; i >= 17 {
 			*t = core.ScanTarget{ScanID: t.ScanID, Position: t.Position, Machine: t.Machine, Target: t.Target, State: core.TargetInterrupted}
 		}
 	}
-	old := w.pastScan("deploy 16", at(2026, 12, 16, 9, 30), 0, core.TriggerAPI, deploy, web, nil)
+	old := w.pastScan("deploy 16", at(2026, 12, 16, 9, 30), 0, core.TriggerAPI, deploy, onlyWeb, nil)
+	old.Scope = core.ScanScope{Tags: []string{"web"}}
 	old.State, old.HasReport, old.Counts, old.ContentVersion, old.ContentStale = core.ScanFailed, false, model.Counts{}, 40, true
 	old.Error = "The detection content is older than content.max_content_age allows. Nothing was scanned."
 	for i := range old.targets {
@@ -267,6 +304,10 @@ func (w *World) addScans() {
 		*t = core.ScanTarget{ScanID: t.ScanID, Position: t.Position, Machine: t.Machine, Target: t.Target, State: core.TargetCancelled}
 	}
 	w.scans = append(w.scans, cut)
+	legacy, _ := tagged("legacy")
+	build, _ := tagged("build")
+	w.scans = append(w.scans, scope(schedule(w.pastScan("legacy 1", at(2026, 12, 1, 22, 0), 4*time.Minute, core.TriggerSchedule, scheduler, legacy, nil), "Legacy, once a month"), core.ScanScope{Tags: []string{"legacy"}}),
+		scope(schedule(w.pastScan("build 12", at(2026, 12, 12, 8, 0), 6*time.Minute, core.TriggerSchedule, scheduler, build, nil), "Build machines, every 8 hours"), core.ScanScope{Tags: []string{"build"}}))
 	for d := 23; d > 1; d-- {
 		if d == 20 {
 			w.scans = append(w.scans, schedule(broken, "Nightly scan"))
@@ -276,8 +317,9 @@ func (w *World) addScans() {
 			w.scans = append(w.scans, old)
 		}
 		name := "of " + at(2026, 12, d, 0, 0).Format(time.DateOnly)
-		w.scans = append(w.scans, schedule(w.pastScan(name, at(2026, 12, d, 5, 0), 11*time.Minute, core.TriggerSchedule, scheduler, good, nil), "Nightly scan"))
+		w.scans = append(w.scans, scope(schedule(w.pastScan(name, at(2026, 12, d, 5, 0), 11*time.Minute, core.TriggerSchedule, scheduler, good, nil), "Nightly scan"), everything))
 	}
+	w.countChanges()
 	slices.SortStableFunc(w.scans, func(a, b *scan) int { return b.CreatedAt.Compare(a.CreatedAt) })
 }
 
@@ -289,20 +331,31 @@ func (w *World) scan(id string) (*scan, error) {
 	return w.scans[i], nil
 }
 
+func (w *World) matchScan(x *scan, f core.ScanFilter) bool {
+	on := f.MachineID == "" && f.Query == "" || slices.ContainsFunc(x.targets, func(t core.ScanTarget) bool {
+		return (f.MachineID == "" || t.Machine.ID == f.MachineID) && (f.Query == "" || contains(t.Machine.Name, f.Query) || contains(t.Target, f.Query))
+	})
+	return on && (f.Kind == "" || f.Kind == x.Kind) && (f.State == "" || f.State == x.State) && (len(f.States) == 0 || slices.Contains(f.States, x.State)) &&
+		(f.Trigger == "" || f.Trigger == x.Trigger) && (f.ScheduleID == "" || f.ScheduleID == x.ScheduleID) && !x.CreatedAt.Before(f.Since)
+}
+
+func (w *World) scansOf(f core.ScanFilter) []core.Scan {
+	var out []core.Scan
+	for _, x := range w.scans {
+		if w.matchScan(x, f) {
+			out = append(out, x.Scan)
+		}
+	}
+	return out
+}
+
 func (s scans) List(ctx context.Context, p core.Principal, f core.ScanFilter, pg core.Page) (core.List[core.Scan], error) {
 	w, done := s.open(ctx)
 	defer done()
 	if err := p.Require(core.RoleViewer); err != nil {
 		return core.List[core.Scan]{}, err
 	}
-	var out []core.Scan
-	for _, x := range w.scans {
-		on := f.MachineID == "" || slices.ContainsFunc(x.targets, func(t core.ScanTarget) bool { return t.Machine.ID == f.MachineID })
-		if on && (f.Kind == "" || f.Kind == x.Kind) && (f.State == "" || f.State == x.State) && (f.Trigger == "" || f.Trigger == x.Trigger) && (f.ScheduleID == "" || f.ScheduleID == x.ScheduleID) {
-			out = append(out, x.Scan)
-		}
-	}
-	return page("scans", out, pg)
+	return page("scans", w.scansOf(f), pg)
 }
 
 func (s scans) Get(ctx context.Context, p core.Principal, id string) (core.Scan, error) {
@@ -338,63 +391,59 @@ func (s scans) Progress(ctx context.Context, p core.Principal, id string) (core.
 	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
 		return core.ScanProgress{}, err
 	}
-	out := core.ScanProgress{ID: x.ID, State: x.State, Total: len(x.targets), FinishedAt: x.FinishedAt, Targets: []core.ScanTarget{}, Counts: map[string]int{}}
-	names := core.ProgressCounts()
-	for _, n := range names {
-		out.Counts[n] = 0
-	}
 	var marks []byte
+	var running []core.ScanTarget
 	for _, t := range x.targets {
-		mark := core.ProgressWaiting
-		switch {
-		case t.State == core.TargetRunning:
-			mark = core.ProgressRunning
-			out.Targets = append(out.Targets, t)
-		case t.State == core.TargetCompleted:
-			mark = w.markOf(t.Machine.ID)
-			out.Done++
-		case t.State.Ended():
-			mark = core.ProgressFailed
-			out.Done++
-			out.Failed++
+		mark := t.Mark()
+		switch t.State {
+		case core.TargetRunning:
+			running = append(running, t)
+		case core.TargetCompleted:
+			if x.Kind == core.KindScan {
+				mark = w.markOf(t.Machine.ID)
+			}
 		}
 		marks = append(marks, byte(mark))
-		out.Counts[names[mark]]++
 	}
-	out.Marks = string(marks)
+	out := core.NewProgress(x.Scan, string(marks), running, w.now())
+	for i := range out.Targets {
+		// The clock of the sample stands. The time of a check goes on.
+		t := running[i]
+		out.Targets[i].Since = max(0, int((time.Since(x.started)-time.Duration(t.Position/atOnce)*w.opts.Pace)/time.Second))
+	}
 	return out, nil
 }
 
 // markOf is the mark of a machine that was read.
-func (w *World) markOf(id string) core.ProgressMark {
-	mark := core.ProgressNothing
+func (w *World) markOf(id string) core.Mark {
+	mark := core.MarkNone
 	for _, f := range w.findings {
 		if f.Machine.ID != id || f.State != core.FindingOpen || f.Accepted(w.now()) {
 			continue
 		}
 		switch f.Shown() {
 		case model.VerdictExposed:
-			return core.ProgressExposed
+			return core.MarkExposed
 		case core.ExposedByVersion:
-			mark = core.ProgressByVersion
+			mark = core.MarkByVersion
 		default:
-			if mark == core.ProgressNothing {
-				mark = core.ProgressOther
+			if mark == core.MarkNone {
+				mark = core.MarkOther
 			}
 		}
 	}
 	return mark
 }
 
-func (s scans) Report(ctx context.Context, p core.Principal, id string) ([]byte, error) {
+func (s scans) Report(ctx context.Context, p core.Principal, id string, out io.Writer) error {
 	w, done := s.open(ctx)
 	defer done()
 	x, err := w.scan(id)
 	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
-		return nil, err
+		return err
 	}
 	if !x.HasReport {
-		return nil, core.NotFoundf("This scan has no report, or no longer.")
+		return core.NotFoundf("This scan has no report, or no longer.")
 	}
 	r := model.Report{ScannerVersion: brand.Version, GeneratedAt: x.FinishedAt, Strict: x.Strict, Content: w.contentStatus().Info}
 	for _, t := range x.targets {
@@ -410,14 +459,16 @@ func (s scans) Report(ctx context.Context, p core.Principal, id string) ([]byte,
 	}
 	r.Normalize()
 	r.Tally()
-	return json.MarshalIndent(r, "", "  ")
+	e := json.NewEncoder(out)
+	e.SetIndent("", "  ")
+	return e.Encode(r)
 }
 
 // chosen returns the enabled machines with these ids or tags.
-func (w *World) chosen(ids, tags []string) []*machine {
+func (w *World) chosen(all bool, ids, tags []string) []*machine {
 	var out []*machine
 	for _, m := range w.machines {
-		if m.Enabled && (slices.Contains(ids, m.ID) || slices.ContainsFunc(tags, func(t string) bool { return hasTag(m, t) })) {
+		if m.Enabled && (all || slices.Contains(ids, m.ID) || slices.ContainsFunc(tags, func(t string) bool { return hasTag(m, t) })) {
 			out = append(out, m)
 		}
 	}
@@ -430,11 +481,35 @@ func (s scans) Start(ctx context.Context, p core.Principal, in core.NewScan) (co
 	if err := p.Require(core.RoleOperator); err != nil {
 		return core.Scan{}, err
 	}
-	ms := w.chosen(in.MachineIDs, in.Tags)
-	if len(ms) == 0 {
-		return core.Scan{}, core.Invalidf("machines", "Choose at least one machine that is switched on.")
+	ids := in.MachineIDs
+	if in.NotCheckedBy != "" {
+		x, err := w.scan(in.NotCheckedBy)
+		if err != nil {
+			return core.Scan{}, err
+		}
+		for _, t := range x.targets {
+			if t.State.Ended() && t.State != core.TargetCompleted {
+				ids = append(ids, t.Machine.ID)
+			}
+		}
 	}
-	return w.startScan(p, cmp.Or(in.Kind, core.KindScan), cmp.Or(in.Trigger, core.TriggerManual), in.ScheduleID, in.Strict, ms), nil
+	switch {
+	case in.All && len(in.MachineIDs)+len(in.Tags) > 0:
+		return core.Scan{}, core.Invalidf("machine_ids", "Name machines and tags, or choose all machines, not both.")
+	case !in.All && in.NotCheckedBy == "" && len(ids)+len(in.Tags) == 0:
+		return core.Scan{}, core.Invalidf("machine_ids", "Name at least one machine or one tag.")
+	}
+	ms := w.chosen(in.All, ids, in.Tags)
+	if len(ms) == 0 {
+		return core.Scan{}, core.Conflictf("There is no machine to scan. No machine that is switched on was named or has one of the tags.")
+	}
+	out := w.startScan(p, cmp.Or(in.Kind, core.KindScan), cmp.Or(in.Trigger, core.TriggerManual), in.ScheduleID, in.Strict, ms)
+	out.Scope = core.ScanScope{All: in.All, Tags: in.Tags}
+	if !in.All && len(in.Tags) == 0 {
+		out.Scope.Machine = ms[0].Name
+	}
+	w.scans[0].Scope = out.Scope
+	return out, nil
 }
 
 func (s scans) Cancel(ctx context.Context, p core.Principal, id string) error {
@@ -447,7 +522,7 @@ func (s scans) Cancel(ctx context.Context, p core.Principal, id string) error {
 	if x.State.Ended() {
 		return core.Conflictf("This scan has ended already.")
 	}
-	x.State, x.FinishedAt = core.ScanCancelled, x.StartedAt.Add(time.Minute)
+	x.State, x.FinishedAt, x.EndedBy = core.ScanCancelled, x.StartedAt.Add(time.Minute), p.Actor()
 	for i := range x.targets {
 		if !x.targets[i].State.Ended() {
 			x.targets[i].State = core.TargetCancelled
@@ -473,20 +548,18 @@ func (w *World) addSchedules() {
 		}
 		return x
 	}
-	var every []string
-	for _, t := range w.tags() {
-		every = append(every, t.Tag)
-	}
 	clock := func(h, m int) *core.TimeOfDay { return &core.TimeOfDay{Hour: h, Minute: m} }
 	const berlin = "Europe/Berlin"
 	w.schedules = []core.Schedule{
-		all("Nightly scan", every, core.Cadence{Kind: core.CadenceDaily, Hour: 6, Zone: berlin}, clock(6, 30), at(2026, 12, 26, 5, 0), at(2026, 12, 25, 5, 0), "nightly 25"),
+		all("Nightly scan", []string{}, core.Cadence{Kind: core.CadenceDaily, Hour: 6, Zone: berlin}, clock(6, 30), at(2026, 12, 26, 5, 0), at(2026, 12, 25, 5, 0), "nightly 25"),
 		all("Web and edge, weekdays", []string{"edge", "web"}, core.Cadence{Kind: core.CadenceWeekly, Weekdays: []time.Weekday{1, 2, 3, 4, 5}, Hour: 12, Zone: berlin}, nil, at(2026, 12, 25, 11, 0), at(2026, 12, 24, 11, 0), "web 24"),
 		all("Offices, in the evening", []string{"office"}, core.Cadence{Kind: core.CadenceWeekly, Weekdays: []time.Weekday{1, 3, 5}, Hour: 18, Zone: "Europe/Lisbon"}, clock(20, 0), at(2026, 12, 25, 18, 0), at(2026, 12, 23, 18, 0), "office 23"),
-		all("Legacy, once a month", []string{"legacy"}, core.Cadence{Kind: core.CadenceMonthly, Day: 1, Hour: 23, Zone: berlin}, clock(2, 0), at(2027, 1, 1, 22, 0), at(2026, 12, 1, 22, 0), ""),
-		all("Build machines, every 8 hours", []string{"build"}, core.Cadence{Kind: core.CadenceHours, Hours: 8, Zone: "UTC"}, nil, time.Time{}, at(2026, 12, 12, 8, 0), ""),
+		all("Legacy, once a month", []string{"legacy"}, core.Cadence{Kind: core.CadenceMonthly, Day: 1, Hour: 23, Zone: berlin}, clock(2, 0), at(2027, 1, 1, 22, 0), at(2026, 12, 1, 22, 0), "legacy 1"),
+		all("Build machines, every 8 hours", []string{"build"}, core.Cadence{Kind: core.CadenceHours, Hours: 8, Zone: "UTC"}, nil, time.Time{}, at(2026, 12, 12, 8, 0), "build 12"),
 	}
-	w.schedules[4].Enabled = false
+	w.schedules[0].All = true
+	w.schedules[0].ChangedBy, w.schedules[0].ChangedAt = okafor, at(2026, 12, 14, 9, 12)
+	w.schedules[4].Enabled, w.schedules[4].ChangedBy, w.schedules[4].ChangedAt = false, okafor, at(2026, 12, 12, 9, 30)
 }
 
 func (s schedules) List(ctx context.Context, p core.Principal, pg core.Page) (core.List[core.Schedule], error) {
@@ -517,22 +590,24 @@ func (w *World) put(x *core.Schedule, in core.ScheduleInput) error {
 	if slices.ContainsFunc(w.schedules, func(s core.Schedule) bool { return s.ID != x.ID && fold(s.Name, in.Name) == 0 }) {
 		p.Addf("name", "Another schedule has this name.")
 	}
-	if len(in.MachineIDs) == 0 && len(in.Tags) == 0 {
-		p.Addf("machines", "Choose machines or a tag.")
+	switch named := len(in.MachineIDs)+len(in.Tags) > 0; {
+	case in.All && named:
+		p.Addf("machine_ids", "Name machines and tags, or choose all machines, not both.")
+	case !in.All && !named:
+		p.Addf("machine_ids", "Choose all machines, a tag or at least one machine.")
 	}
 	p.Add(in.Cadence.Check())
 	if err := p.Err(); err != nil {
 		return err
 	}
-	x.Name, x.Tags, x.Cadence, x.LatestStart, x.Strict, x.Enabled = strings.TrimSpace(in.Name), append([]string{}, in.Tags...), in.Cadence, in.LatestStart, in.Strict, in.Enabled
+	x.Name, x.All, x.Tags, x.Cadence, x.LatestStart, x.Strict, x.Enabled = strings.TrimSpace(in.Name), in.All, append([]string{}, in.Tags...), in.Cadence, in.LatestStart, in.Strict, in.Enabled
 	x.Machines = []core.MachineRef{}
-	for _, m := range w.chosen(in.MachineIDs, nil) {
+	for _, m := range w.chosen(false, in.MachineIDs, nil) {
 		x.Machines = append(x.Machines, m.Ref())
 	}
 	x.NextRunAt = time.Time{}
 	if in.Enabled {
-		// Near enough for a sample: the engine knows every kind of cadence.
-		x.NextRunAt, _ = core.TimeOfDay{Hour: in.Cadence.Hour, Minute: in.Cadence.Minute}.NextAfter(w.now(), in.Cadence.Zone)
+		x.NextRunAt, _ = in.Cadence.Next(w.now())
 	}
 	return nil
 }
@@ -559,6 +634,7 @@ func (s schedules) Update(ctx context.Context, p core.Principal, id string, in c
 	if err := w.put(&w.schedules[i], in); err != nil {
 		return core.Schedule{}, err
 	}
+	w.schedules[i].ChangedBy, w.schedules[i].ChangedAt = p.Actor(), w.now()
 	w.record(p, "schedule.change", "schedule", id, in.Name, nil)
 	return w.schedules[i], nil
 }
@@ -587,7 +663,9 @@ func (s schedules) RunNow(ctx context.Context, p core.Principal, id string) (cor
 	for _, m := range x.Machines {
 		ids = append(ids, m.ID)
 	}
-	out := w.startScan(p, core.KindScan, core.TriggerManual, id, x.Strict, w.chosen(ids, x.Tags))
+	out := w.startScan(p, core.KindScan, core.TriggerManual, id, x.Strict, w.chosen(x.All, ids, x.Tags))
+	out.Scope = core.ScanScope{All: x.All, Tags: x.Tags}
+	w.scans[0].Scope = out.Scope
 	x.LastRunAt, x.LastScanID = w.now(), out.ID
 	return out, nil
 }

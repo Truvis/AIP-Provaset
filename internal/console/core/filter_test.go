@@ -22,11 +22,15 @@ func TestFilterRoundTrip(t *testing.T) {
 		Platforms: []string{"debian 12", "rhel 9.4"}, Resolutions: []Resolution{ResolvedPackageGone}, DueMet: new(bool),
 	}
 	m := MachineFilter{Query: "web", Kind: AccessSSH, Tag: "prod", CredentialID: "c", HostKey: HostKeyChanged, Enabled: new(bool), Problem: ProblemLastFailed,
-		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true}
+		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true,
+		Trouble: TroubleLogin, Checked: &yes, OS: "Debian 12", AddedWithin: 7, Findings: FindingsByVersion}
+	// The name of an owner and "nobody" are one parameter, so they are two
+	// filters.
+	none := MachineFilter{NoOwner: true, NoTag: true, NoOS: true}
 	for _, v := range []any{f, m} {
 		r := reflect.ValueOf(v)
 		for i := range r.NumField() {
-			if name := r.Type().Field(i).Name; r.Field(i).IsZero() && name != "Removed" {
+			if name := r.Type().Field(i).Name; r.Field(i).IsZero() && name != "Removed" && (r.Type() != reflect.TypeOf(none) || reflect.ValueOf(none).Field(i).IsZero()) {
 				t.Errorf("%s.%s is not covered by this test", r.Type().Name(), name)
 			}
 		}
@@ -39,9 +43,11 @@ func TestFilterRoundTrip(t *testing.T) {
 	if got, err := ParseFindingFilter(q); err != nil || !reflect.DeepEqual(got, f) {
 		t.Errorf("%v\ngot  %+v\nwant %+v", err, got, f)
 	}
-	q, _ = url.ParseQuery(EncodeMachineFilter(m).Encode())
-	if got, err := ParseMachineFilter(q); err != nil || !reflect.DeepEqual(got, m) {
-		t.Errorf("%v\ngot  %+v\nwant %+v", err, got, m)
+	for _, m := range []MachineFilter{m, none} {
+		q, _ = url.ParseQuery(EncodeMachineFilter(m).Encode())
+		if got, err := ParseMachineFilter(q); err != nil || !reflect.DeepEqual(got, m) {
+			t.Errorf("%v\ngot  %+v\nwant %+v", err, got, m)
+		}
 	}
 	if got, err := ParseFindingFilter(url.Values{}); err != nil || !reflect.DeepEqual(got, FindingFilter{}) || len(EncodeFindingFilter(FindingFilter{})) != 0 {
 		t.Errorf("an empty filter: %+v %v", got, err)

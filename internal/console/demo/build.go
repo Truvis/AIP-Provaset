@@ -81,6 +81,7 @@ func (w *World) build() {
 		}
 	}
 	slices.SortStableFunc(w.machines, func(a, b *machine) int { return fold(a.Name, b.Name) })
+	w.addWaitingKeys()
 	w.audit = slices.SortedStableFunc(slices.Values(w.audit), func(a, b core.AuditEntry) int { return b.At.Compare(a.At) })
 }
 
@@ -120,7 +121,10 @@ func (w *World) addMachine(s sampleMachine) *machine {
 	if s.Internet {
 		m.Internet = core.ReachYes
 	}
-	m.CreatedBy, m.CreatedAt = w.person("m.okafor"), begin.Add(time.Duration(len(w.machines))*time.Minute)
+	m.CreatedBy, m.CreatedAt = w.person("j.hale"), at(2026, 6, 11, 9, 0).Add(time.Duration(len(w.machines))*time.Minute)
+	if s.Name == LongName {
+		m.Notes = "Runs in the payments cluster. Restart only between 20:00 and 22:00."
+	}
 	m.HostKey = core.HostKeyNone
 	if m.Kind == core.AccessSSH {
 		m.HostKey = core.HostKeyApproved
@@ -315,7 +319,6 @@ func (w *World) buildSmall(s *sample) {
 		g.events[0].At, g.events[0].Reason = firstScan, core.ReasonFirstScan
 	}
 	w.scans = append(w.scans, w.pastScan("first", firstScan.Add(-time.Minute), time.Minute, core.TriggerManual, w.person("j.hale"), []*machine{m}, nil))
-	w.addWaitingKeys()
 }
 
 func (w *World) buildLarge(s *sample) {

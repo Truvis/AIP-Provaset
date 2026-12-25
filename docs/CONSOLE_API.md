@@ -8,9 +8,9 @@ The code comments of `internal/console/core` have the rules of every method. `go
 
 Built and tested: `internal/brand`, `internal/console` (configuration, start, run, orderly end, certificate, `init`, `check-config`, `backup`, `health`), `internal/console/store` (all tables and queries), `internal/console/core` (types, interfaces, roles, errors, and the rules that need nothing but data: finding life cycle, spans, access, exceptions, target dates, fixes, filters) and `internal/console/web` (route table, checks, rendering, static files). The scanner has the hooks of section 9.1.
 
-Of the pages these are built: the frame, the overview, findings (list, selection, one finding, closed ones, saved filters, export), fixes, exceptions, search, detections, the review workspace, reports (list, form with preview, one report, planned ones, templates, brands), the settings (users, tokens, content, due dates, notifications, audit log), the account, first start and sign-in, the error pages, and the JSON API of all of them. They run with sample data (section 6.6). With the real services they show what those services answer.
+Of the pages these are built: the frame, the overview, findings (list, selection, one finding, closed ones, saved filters, export), fixes, exceptions, search, detections, the review workspace, machines (list, one machine with its parts, "Add a machine", import), access and host keys, SSH keys, discovery, scans, schedules, reports (list, form with preview, one report, planned ones, templates, brands), the settings (users, tokens, content, due dates, notifications, audit log), the account, first start and sign-in, the error pages, and the JSON API of all of them. They run with sample data (section 6.6). With the real services they show what those services answer.
 
-Not built: every service, and the other pages. A route without a handler answers `not_implemented`. The log line "this build is not complete" names what is missing.
+Not built: every service. A route without a handler answers `not_implemented`. The log line "this build is not complete" names what is missing.
 
 ## 2. Packages
 
@@ -91,7 +91,24 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `SavedFilters.Counts` | `core` | The saved and the standard filters (`core.StandardFilters`) with their numbers |
 | `Findings.Change` with `WorkChange.AddNote` | `core` | Adds a line to the note of each finding and keeps what is there |
 | `Exceptions.Create` with `Fault`, `TicketURL` | `core` | What was wrong with a false alarm, and a link. Stored in the first migration |
-| `ScanProgress.Marks`, `Counts`, `ScanTarget.Step` | `engine` | One letter per machine in the order of the scan, numbers by result (`core.ProgressMark`, `core.ProgressCounts`) |
+| `ScanProgress.Marks`, `Counts`, `ScanTarget.Phase` | `engine` | One letter per machine in the order of the scan, numbers by result (`core.Mark`, `core.NewProgress`) |
+| `Machines.Count` | `core` | The machines of a filter in groups by owner, tag, system or cause, each with how many are exposed and not checked. One query, no list. `core.GroupTrouble` has the key `core.TroubleOf` |
+| `Machines.Neighbours`, `Scans.Neighbours` | `core` | The place in the list with the same filter and order, for the arrows of a page |
+| `Machines.Export`, `Scans.Export` | `core` | The list as CSV, JSON or XLSX, row by row and without a limit. They record it in the audit log |
+| `Machines.NextScans` | `core` | The schedules that take a machine and why: all machines, or which tag. A viewer may know it, although the list of schedules needs operator |
+| `Machines.Limits` | `core` | From the configuration: the networks that the console may reach, the addresses it connects from, and how many machines it scans at the same time |
+| `Machines.Mounts`, `CreateMany`, `Delete` with a reason, `PreviewImport`, `Import` with options | `core` | As on the branch of the services |
+| `MachineFilter`: `Trouble`, `Checked`, `NoOwner`, `NoTag`, `NoOS`, `OS`, `AddedWithin`, `Findings`; `SortMachineFindings`, `SortMachineAccess` | store | Filled. `Query` also looks into the note |
+| `AccessResult.Sources` | `core`, `engine` | One line for each source that the collectors ask: read or not, the result in a few words, and which detections need it. A scan that has read a machine stores an access result too, so that the page of a machine is never behind its last scan |
+| `AccessGroup.Detections`, `Systems` | `core` | What it costs that a source cannot be read, and on which systems |
+| `HostKey.Address`, `Changed` | store | Filled. `HostKeys.Waiting` lists changed keys first |
+| `HostKeys.ApproveFirst`, `ApproveChanged`, `Compare`, `Get` | `core` | As on the branch of the services. A key that a comparison has found to be another one must never be approved as a first key |
+| `Scan.Scope`, `Opened`, `Closed`, `EndedBy`, `ByVersion`; `ScanTarget.OS`, `Opened`, `Closed`, `Before` | `engine` | `Scope` is what somebody asked for (`core.ScopeOf`) and gives a scan its name. `Before` is `Machine.Before()` when a check of the access of many machines is asked for. The columns are not in the store yet |
+| `Scans.Count`, `OfMachine`, `Changes`, `ScanFilter.States`, `Since`, `Query` | `core` | `OfMachine` has the first `core.MaxMachineChanges` changes of each scan |
+| `Scans.Report` | `core` | Writes into an `io.Writer`, because the report of a large scan has more than 100 MB. The page of a scan of one machine reads it too, for the versions before and now |
+| `NewScan.All`, `NotCheckedBy` | `engine` | "Scan the 6 again": the machines that a scan left without an answer |
+| `Discovery.New` | `discover` | How many of the addresses were not in the inventory on that day. The column is not in the store yet |
+| `Schedule.ChangedBy`, `ChangedAt` | `core` | The last change by a person. The store keeps them |
 | `ContentStatus.Reviewed`, `Rows` | `engine` | How many detections a person has reviewed. Version data with the person who approved the batch, nil without version data |
 | `TrendPoint.ContentVersion` | `core` | The version of the content in use at the end of the day, for the line "Content 41: a new detection found 2" |
 | `Findings.WithoutUpdate` | `core` | What no update ends, for the page of fixes: groups with the reason (`core.WhyUnfixedOf`, from `Reader.FindingsWithoutUpdate`) and the settings that end an exposure until the update is there. Setting, file and side effect of a mitigation need decision U16. Until then `Setting` is empty and the page shows `Description` |
@@ -429,9 +446,10 @@ type FindingWriter interface {
 ```go
 type HostKeys interface {
 	List(ctx context.Context, p Principal, machineID string) ([]HostKey, error)
+	Get(ctx context.Context, p Principal, keyID string) (HostKey, error)
 	Waiting(ctx context.Context, p Principal, page Page) (List[HostKey], error)
 	Fetch(ctx context.Context, p Principal, machineID string) (HostKey, error)
-	ApproveFirst(ctx context.Context, p Principal, keyID, fingerprint string) error
+	ApproveFirst(ctx context.Context, p Principal, in FirstApproval) (int, error)
 	ApproveChanged(ctx context.Context, p Principal, keyID string, in ChangedKey) (machineID string, err error)
 	Compare(ctx context.Context, p Principal, keyID, text string) ([]HostKey, error)
 	Reject(ctx context.Context, p Principal, keyID string) error
@@ -457,13 +475,20 @@ type HostKeyWriter interface {
 type Machines interface {
 	List(ctx context.Context, p Principal, f MachineFilter, sort MachineSort, order Order, page Page) (List[Machine], error)
 	Get(ctx context.Context, p Principal, id string) (Machine, error)
+	Count(ctx context.Context, p Principal, f MachineFilter, by MachineGrouping) ([]MachineCount, error)
+	Neighbours(ctx context.Context, p Principal, id string, f MachineFilter, sort MachineSort, order Order) (Neighbours, error)
+	Export(ctx context.Context, p Principal, f MachineFilter, opts ExportOptions, w io.Writer) (int, error)
+	NextScans(ctx context.Context, p Principal, id string) ([]PlannedScan, error)
+	Limits(ctx context.Context, p Principal) (MachineLimits, error)
 	Tags(ctx context.Context, p Principal) ([]TagCount, error)
 	Create(ctx context.Context, p Principal, in NewMachine) (Machine, error)
 	Update(ctx context.Context, p Principal, id string, in MachineChange) (Machine, error)
-	Delete(ctx context.Context, p Principal, id string) error
+	Mounts(ctx context.Context, p Principal) ([]string, error)
+	Delete(ctx context.Context, p Principal, sel MachineSelection, reason string) (int, error)
 	ChangeMany(ctx context.Context, p Principal, sel MachineSelection, change MachineBulkChange) (int, error)
-	PreviewImport(ctx context.Context, p Principal, csv io.Reader) (ImportPreview, error)
-	Import(ctx context.Context, p Principal, csv io.Reader) (int, error)
+	PreviewImport(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (ImportPreview, error)
+	Import(ctx context.Context, p Principal, csv io.Reader, opts ImportOptions) (int, error)
+	CreateMany(ctx context.Context, p Principal, in []NewMachine) (int, error)
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)
 	AccessResult(ctx context.Context, p Principal, id string) (AccessResult, error)
 	Access(ctx context.Context, p Principal) (AccessOverview, error)
@@ -628,9 +653,14 @@ type ReviewWriter interface {
 type Scans interface {
 	List(ctx context.Context, p Principal, f ScanFilter, page Page) (List[Scan], error)
 	Get(ctx context.Context, p Principal, id string) (Scan, error)
+	Count(ctx context.Context, p Principal, f ScanFilter) (int, error)
+	Neighbours(ctx context.Context, p Principal, id string, f ScanFilter) (Neighbours, error)
+	OfMachine(ctx context.Context, p Principal, machineID string, page Page) (List[MachineScan], error)
+	Export(ctx context.Context, p Principal, f ScanFilter, opts ExportOptions, w io.Writer) (int, error)
 	Targets(ctx context.Context, p Principal, id string, states []TargetState, page Page) (List[ScanTarget], error)
 	Progress(ctx context.Context, p Principal, id string) (ScanProgress, error)
-	Report(ctx context.Context, p Principal, id string) ([]byte, error)
+	Changes(ctx context.Context, p Principal, id string, kinds []EventKind, page Page) (ScanChanges, error)
+	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
 }
@@ -682,6 +712,7 @@ type ScheduleWriter interface {
 	InsertSchedule(ctx context.Context, s Schedule) error
 	UpdateSchedule(ctx context.Context, s Schedule) error
 	SetScheduleRun(ctx context.Context, id string, ranAt, next time.Time, scanID string) error
+	SkipScheduleRun(ctx context.Context, id string, at, next time.Time, reason string) error
 	DeleteSchedule(ctx context.Context, id string) error
 }
 ```
@@ -1283,12 +1314,16 @@ Configuration and operation:
 - Row bundles need the additions named in section 9.1 before their findings can be tracked.
 - The scanner result of a closed finding is kept in full, about 1 KB each. That is most of the size of a large database.
 - The page of an exception says that a message goes out 14 days before the end (`endsSoonDays` in `pages_exceptions.go`), as the design does. The service that sends the notice has to use the same number.
+- The design names the networks of a discovery ("Web", "Build") and explains more than one way out below a line of an import that has a problem. The configuration has no names for networks, and the page shows the words of the service.
+- The page of a scan that was cancelled or interrupted says that a later scan looked at all machines. It does not say which of them that scan could not read, as the design does.
+- A scan of one machine shows the versions before and now from its stored report. After `scan_report_days` the table has only what changed.
+- "Every few hours" counts from midnight in the time zone (`core.Cadence`). The design lets the first run of a day begin at the time that was typed, so the hint says what is done.
+- A report is about what is open now. The design offers "Make a report from this scan", the page says "Make a report".
 - No service says on which machines a package is installed. The search answers with the machines that have open findings of it.
 - "Look at the findings" of a group without version data leads to all findings of the package without an update, because a finding without a row cannot be filtered by its system.
 - A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time in one transaction, and other writers wait. The service should do a large selection in parts or say how long it takes.
 - Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U5, U8, U12, U13, U15, and from U14 the retention times. Open are:
-  - U6: the types have marks, steps and counts now. The engine has to fill them. The number of findings by version is not stored per machine of a scan.
-  - U7: `core.ImportLine` and the preview were made before the columns were decided, and there is no choice to leave wrong lines out yet.
+  - U6: the pages and the live address are built. The engine has to fill the marks, the steps and the counts.
   - U10: whether "changed after review" can be told from the reviews in the store was not checked.
   - U14: one-time password (48 hours), end of a message (24 hours) and speed of discovery belong to the services that are not built.
   - U16 to U18 need the detection format and the scanner.

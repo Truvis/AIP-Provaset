@@ -183,21 +183,30 @@ type Schedule struct {
 	NextRunAt   time.Time  `json:"next_run_at,omitzero"`
 	LastRunAt   time.Time  `json:"last_run_at,omitzero"`
 	// LastScanID is the scan of the last run, when it still exists.
-	LastScanID string    `json:"last_scan_id,omitempty"`
+	LastScanID string `json:"last_scan_id,omitempty"`
+	// SkippedAt is set when the last run that was due did not start, and
+	// SkipReason says why. A run that starts clears both.
+	SkippedAt  time.Time `json:"skipped_at,omitzero"`
+	SkipReason string    `json:"skip_reason,omitempty"`
 	CreatedBy  Actor     `json:"created_by"`
 	CreatedAt  time.Time `json:"created_at"`
+	// ChangedBy and ChangedAt are about the last change by a person.
+	ChangedBy Actor     `json:"changed_by,omitzero"`
+	ChangedAt time.Time `json:"changed_at,omitzero"`
 }
 
 // ScheduleInput is the form of a schedule, new or edited.
 type ScheduleInput struct {
-	Name       string
-	MachineIDs []string
-	Tags       []string
-	Cadence    Cadence
+	Name string `json:"name,omitempty"`
+	// All leaves no room for MachineIDs and Tags.
+	All        bool     `json:"all,omitempty"`
+	MachineIDs []string `json:"machine_ids,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
+	Cadence    Cadence  `json:"cadence,omitempty"`
 	// LatestStart is nil for no limit.
-	LatestStart *TimeOfDay
-	Strict      bool
-	Enabled     bool
+	LatestStart *TimeOfDay `json:"latest_start,omitempty"`
+	Strict      bool       `json:"strict,omitempty"`
+	Enabled     bool       `json:"enabled,omitempty"`
 }
 
 // Schedules manages scan schedules. All methods need operator.
@@ -232,8 +241,9 @@ type ScheduleWriter interface {
 	// name is a conflict, an unknown machine is not found.
 	InsertSchedule(ctx context.Context, s Schedule) error
 	UpdateSchedule(ctx context.Context, s Schedule) error
-	// SetScheduleRun records a run. scanID may be empty when the run was
-	// skipped.
+	// SetScheduleRun records a run, SkipScheduleRun one that was due and did
+	// not start.
 	SetScheduleRun(ctx context.Context, id string, ranAt, next time.Time, scanID string) error
+	SkipScheduleRun(ctx context.Context, id string, at, next time.Time, reason string) error
 	DeleteSchedule(ctx context.Context, id string) error
 }

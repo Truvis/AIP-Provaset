@@ -141,6 +141,7 @@ CREATE INDEX host_keys_pending ON host_keys(first_seen_at, id) WHERE state = 'pe
 CREATE TABLE schedules (
     id           TEXT PRIMARY KEY,
     name         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    all_machines INTEGER NOT NULL DEFAULT 0,
     tags_json    TEXT NOT NULL DEFAULT '[]',
     cadence_json TEXT NOT NULL,
     latest_json  TEXT NOT NULL DEFAULT '',             -- latest time to start another machine, '': no limit
@@ -149,8 +150,12 @@ CREATE TABLE schedules (
     next_run_at  INTEGER NOT NULL DEFAULT 0,
     last_run_at  INTEGER NOT NULL DEFAULT 0,
     last_scan_id TEXT REFERENCES scans(id) ON DELETE SET NULL,
+    skipped_at   INTEGER NOT NULL DEFAULT 0,           -- the last run that was due and did not start
+    skip_reason  TEXT NOT NULL DEFAULT '',
     created_by   TEXT NOT NULL,
-    created_at   INTEGER NOT NULL
+    created_at   INTEGER NOT NULL,
+    changed_by   TEXT NOT NULL DEFAULT '',             -- the last change by a person
+    changed_at   INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX schedules_scan ON schedules(last_scan_id);
 

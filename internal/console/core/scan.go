@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"provaset/internal/model"
@@ -75,18 +76,30 @@ type Scan struct {
 	Kind        ScanKind    `json:"kind"`
 	Trigger     ScanTrigger `json:"trigger"`
 	RequestedBy Actor       `json:"requested_by"`
+	// Scope is what somebody asked for. It names the scan in a list.
+	Scope ScanScope `json:"scope"`
 	// ScheduleID is set when a schedule started the scan and still exists.
 	ScheduleID string    `json:"schedule_id,omitempty"`
 	State      ScanState `json:"state"`
 	// Strict is the mode the scan ran in, also when stale content forced it.
 	Strict bool `json:"strict"`
 	// The content the scan used. Zero until it has started.
-	ContentVersion int64        `json:"content_version"`
-	ContentKeyID   string       `json:"content_key_id,omitempty"`
-	ContentStale   bool         `json:"content_stale"`
-	Counts         model.Counts `json:"counts"`
-	Machines       int          `json:"machines"`
-	MachinesFailed int          `json:"machines_failed"`
+	ContentVersion int64  `json:"content_version"`
+	ContentKeyID   string `json:"content_key_id,omitempty"`
+	ContentStale   bool   `json:"content_stale"`
+	// Counts are those of the scan report. Exposed includes what is exposed by
+	// version alone, and ByVersion says how many of them that are.
+	Counts    model.Counts `json:"counts"`
+	ByVersion int          `json:"exposed_by_version"`
+	// NewExposed and NewKEV add up what the machines have in ScanTarget.New.
+	NewExposed int `json:"new_exposed"`
+	NewKEV     int `json:"new_known_exploited"`
+	// Opened counts the findings that the scan opened or opened again, with
+	// whatever verdict, Closed those that it closed.
+	Opened         int `json:"opened"`
+	Closed         int `json:"closed"`
+	Machines       int `json:"machines"`
+	MachinesFailed int `json:"machines_failed"`
 	// StartBefore is the latest time to start another machine. Zero means no
 	// limit. MachinesSkipped is how many were left over then.
 	StartBefore     time.Time `json:"start_before,omitzero"`
@@ -96,6 +109,8 @@ type Scan struct {
 	CreatedAt  time.Time `json:"created_at"`
 	StartedAt  time.Time `json:"started_at,omitzero"`
 	FinishedAt time.Time `json:"finished_at,omitzero"`
+	// EndedBy is who cancelled the scan.
+	EndedBy Actor `json:"ended_by,omitzero"`
 	// HasReport is false before the end and after the report was removed.
 	HasReport bool `json:"has_report"`
 }
@@ -109,11 +124,9 @@ type ScanTarget struct {
 	Machine MachineRef  `json:"machine"`
 	Target  string      `json:"target"`
 	State   TargetState `json:"state"`
-	// Phase says in a few words what is being done while it runs.
-	Phase string `json:"phase,omitempty"`
-	// Step is the number of the current step, from 1: see ScanSteps. 0 when
-	// the machine has not started.
-	Step      int       `json:"step,omitempty"`
+	// Phase is what is being done while it runs. The engine knows it, the
+	// store does not keep it. Scans fills it in.
+	Phase     ScanPhase `json:"phase,omitempty"`
 	Error     string    `json:"error,omitempty"`
 	ErrorKind ErrorKind `json:"error_kind,omitempty"`
 	// Access is full, reduced or none once the machine has ended. Facts are
@@ -131,63 +144,189 @@ type ScanTarget struct {
 	WithoutProbe int `json:"detections_without_probe"`
 	// EvaluatedSet names the stored DetectionSet of the machine: see
 	// ScanWriter.SaveDetectionSet.
-	EvaluatedSet string       `json:"-"`
-	Counts       model.Counts `json:"counts"`
-	StartedAt    time.Time    `json:"started_at,omitzero"`
-	FinishedAt   time.Time    `json:"finished_at,omitzero"`
+	EvaluatedSet string `json:"-"`
+	// Counts and ByVersion are as in Scan.
+	Counts    model.Counts `json:"counts"`
+	ByVersion int          `json:"exposed_by_version"`
+	New       NewFindings  `json:"new"`
+	// Opened and Closed are as in Scan, OS as in Machine.
+	Opened int    `json:"opened"`
+	Closed int    `json:"closed"`
+	OS     string `json:"os,omitempty"`
+	// Before is how the machine could be read when an access check of many
+	// machines was asked for. It is nil in a scan.
+	Before *AccessBefore `json:"before,omitempty"`
+	// Alert is the notice that the change of the access is worth, "" when the
+	// machine is read as before.
+	Alert      NoticeKind `json:"-"`
+	StartedAt  time.Time  `json:"started_at,omitzero"`
+	FinishedAt time.Time  `json:"finished_at,omitzero"`
 }
 
-// ScanProgress is what the polling endpoint answers.
-type ScanProgress struct {
-	ID         string    `json:"id"`
-	State      ScanState `json:"state"`
-	Done       int       `json:"done"`
-	Total      int       `json:"total"`
-	Failed     int       `json:"failed"`
-	FinishedAt time.Time `json:"finished_at,omitzero"`
-	// Targets has the machines that are running now and the ones that ended
-	// last, at most MaxPageSize of them.
-	Targets []ScanTarget `json:"targets"`
-	// Marks has one letter per machine in scan order (decision U6): see
-	// ProgressMark. Counts counts them by the names in ProgressCounts.
-	Marks  string         `json:"marks"`
-	Counts map[string]int `json:"counts"`
+// NewFindings is what a scan found on a machine that was not there or not
+// exposed before, without what an exception covers. It is kept until the
+// whole scan has ended: people get one notice for a scan and not one for each
+// machine. A stop of the console in between loses none.
+type NewFindings struct {
+	// Exposed counts exposed findings. One that is exposed by version alone
+	// counts only when it is known to be exploited (decision U1). KEV counts
+	// findings that are known to be exploited and not ruled out. A finding can
+	// be in both.
+	Exposed int `json:"exposed"`
+	KEV     int `json:"known_exploited"`
+	// ExposedIn and KEVIn name their detections, at most MaxNewDetections.
+	ExposedIn []string `json:"exposed_in,omitempty"`
+	KEVIn     []string `json:"known_exploited_in,omitempty"`
 }
 
-// ScanSteps are the steps of one machine in a scan.
-func ScanSteps() []string {
-	return []string{"Connecting", "Reading packages and settings", "Checking against the content", "Storing the result"}
-}
+// MaxNewDetections bounds the names in NewFindings.
+const MaxNewDetections = 10
 
-// ProgressMark is the letter of one machine in ScanProgress.Marks.
-type ProgressMark byte
+// ScanPhase is the step of one machine in a scan.
+type ScanPhase int
 
 const (
-	ProgressExposed   ProgressMark = 'x'
-	ProgressByVersion ProgressMark = 'v'
-	ProgressOther     ProgressMark = 'u' // other open findings
-	ProgressNothing   ProgressMark = 'k'
-	ProgressFailed    ProgressMark = 'n' // not checked
-	ProgressRunning   ProgressMark = 'r'
-	ProgressWaiting   ProgressMark = 'w'
+	PhaseNone ScanPhase = iota
+	// PhaseConnect opens the connection, checks the host key and logs in.
+	PhaseConnect
+	// PhaseRead collects the facts.
+	PhaseRead
+	// PhaseCheck evaluates the content.
+	PhaseCheck
+	// PhaseStore applies the result to the findings.
+	PhaseStore
 )
 
-// ProgressCounts names the letters in ScanProgress.Counts.
-func ProgressCounts() map[ProgressMark]string {
-	return map[ProgressMark]string{ProgressExposed: "exposed", ProgressByVersion: "byversion", ProgressOther: "other", ProgressNothing: "none",
-		ProgressFailed: "failed", ProgressRunning: "running", ProgressWaiting: "waiting"}
+// Mark is one machine of a scan as one letter, for a strip of hundreds.
+type Mark byte
+
+const (
+	MarkExposed    Mark = 'x' // something is exposed
+	MarkByVersion  Mark = 'v' // exposed by version, and nothing else is
+	MarkOther      Mark = 'u' // other findings
+	MarkNone       Mark = 'k' // nothing was found
+	MarkNotChecked Mark = 'n' // failed, cancelled, interrupted or left over
+	MarkRunning    Mark = 'r'
+	MarkWaiting    Mark = 'w'
+)
+
+// Mark is the letter of the machine. The worst finding decides. A machine that
+// was not read never has the letter of one without findings.
+func (t ScanTarget) Mark() Mark {
+	switch t.State {
+	case TargetQueued:
+		return MarkWaiting
+	case TargetRunning:
+		return MarkRunning
+	case TargetCompleted:
+	default:
+		return MarkNotChecked
+	}
+	switch c := t.Counts; {
+	case c.Exposed > t.ByVersion:
+		return MarkExposed
+	case t.ByVersion > 0:
+		return MarkByVersion
+	case c.Potential+c.AffectedExposureUnknown+c.AffectedNotExposed+c.VersionUnknown > 0:
+		return MarkOther
+	}
+	return MarkNone
 }
 
-// NewScan is a request for a scan. Machines are named by id, by tag or both.
+// ScanProgress is what the polling endpoint answers (decision U6). The names
+// of its JSON are those of design/data/scan-running-500.json.
+type ScanProgress struct {
+	ID    string    `json:"id"`
+	State ScanState `json:"state"`
+	// Done counts the machines that have ended, Failed those among them that
+	// were not checked, for whatever reason.
+	Done       int            `json:"done"`
+	Total      int            `json:"total"`
+	Failed     int            `json:"failed"`
+	FinishedAt time.Time      `json:"finished_at,omitzero"`
+	Counts     ProgressCounts `json:"counts"`
+	// Marks has one letter for each machine, in the order of the scan.
+	Marks string `json:"marks"`
+	// Targets are the machines that are running now.
+	Targets []TargetProgress `json:"targets"`
+}
+
+// ProgressCounts counts the machines by their mark. MarkNotChecked is
+// ScanProgress.Failed.
+type ProgressCounts struct {
+	Exposed   int `json:"exposed"`
+	ByVersion int `json:"byversion"`
+	Other     int `json:"other"`
+	None      int `json:"none"`
+	Running   int `json:"running"`
+	Waiting   int `json:"waiting"`
+}
+
+// TargetProgress is a machine that is being scanned.
+type TargetProgress struct {
+	ID    string      `json:"id"`
+	Name  string      `json:"name"`
+	State TargetState `json:"state"`
+	// Step is the ScanPhase as a number from 1 to 4, Phase the words for it.
+	Step  ScanPhase `json:"step"`
+	Phase string    `json:"phase"`
+	// Since is how many seconds ago the machine was started.
+	Since int `json:"since"`
+}
+
+// NewProgress makes the answer for a scan from its marks and the targets that
+// run.
+func NewProgress(s Scan, marks string, running []ScanTarget, now time.Time) ScanProgress {
+	p := ScanProgress{ID: s.ID, State: s.State, Total: len(marks), FinishedAt: s.FinishedAt, Marks: marks, Targets: []TargetProgress{}}
+	for i := range len(marks) {
+		switch Mark(marks[i]) {
+		case MarkExposed:
+			p.Counts.Exposed++
+		case MarkByVersion:
+			p.Counts.ByVersion++
+		case MarkOther:
+			p.Counts.Other++
+		case MarkNone:
+			p.Counts.None++
+		case MarkRunning:
+			p.Counts.Running++
+		case MarkWaiting:
+			p.Counts.Waiting++
+		default:
+			p.Failed++
+		}
+	}
+	p.Done = p.Total - p.Counts.Running - p.Counts.Waiting
+	for _, t := range running {
+		phase := max(t.Phase, PhaseConnect)
+		p.Targets = append(p.Targets, TargetProgress{ID: t.Machine.ID, Name: t.Machine.Name, State: t.State, Step: phase, Phase: ScanPhaseLabel(phase),
+			Since: max(0, int(now.Sub(t.StartedAt)/time.Second))})
+	}
+	return p
+}
+
+// NewScan is a request for a scan. Machines are named by id, by tag or both,
+// or all of them are meant.
 type NewScan struct {
 	Kind       ScanKind // "" means KindScan
+	All        bool
 	MachineIDs []string
-	Tags       []string
-	Strict     bool
-	Trigger    ScanTrigger
+	// NotCheckedBy is the id of a scan. It means the machines that this scan
+	// left without an answer: failed, cancelled, interrupted or left over.
+	NotCheckedBy string
+	Tags         []string
+	Strict       bool
+	Trigger      ScanTrigger
 	// ScheduleID and StartBefore are set by the scheduler only.
 	ScheduleID  string
 	StartBefore time.Time
+}
+
+// ScanChanges is what a scan changed in the findings.
+type ScanChanges struct {
+	// Counts has every kind that happened, whatever kinds were asked for.
+	Counts map[EventKind]int      `json:"counts"`
+	List   List[FindingChangeRow] `json:"list"`
 }
 
 // ScanFilter selects scans. A zero field selects everything.
@@ -197,6 +336,12 @@ type ScanFilter struct {
 	Trigger    ScanTrigger
 	MachineID  string
 	ScheduleID string
+	// States selects scans in one of several states, Since those that were
+	// asked for at that time or later, and Query those with a machine whose
+	// name or address has the text in it.
+	States []ScanState
+	Since  time.Time
+	Query  string
 }
 
 // Scans starts and shows scans. Reading needs viewer, Start and Cancel need
@@ -207,11 +352,27 @@ type ScanFilter struct {
 type Scans interface {
 	List(ctx context.Context, p Principal, f ScanFilter, page Page) (List[Scan], error)
 	Get(ctx context.Context, p Principal, id string) (Scan, error)
+	// Count is the number of scans that List would return in all. Neighbours
+	// are the newer and the older scan in that list, and the place in it.
+	Count(ctx context.Context, p Principal, f ScanFilter) (int, error)
+	Neighbours(ctx context.Context, p Principal, id string, f ScanFilter) (Neighbours, error)
+	// OfMachine lists the scans of a machine, the newest first, with what each
+	// one read and changed there. Access checks are not in it.
+	OfMachine(ctx context.Context, p Principal, machineID string, page Page) (List[MachineScan], error)
+	// Export writes the scans that match, one on each line, and returns their
+	// number. There is no limit.
+	Export(ctx context.Context, p Principal, f ScanFilter, opts ExportOptions, w io.Writer) (int, error)
 	// Targets lists the machines of a scan in scan order. No states means all.
 	Targets(ctx context.Context, p Principal, id string, states []TargetState, page Page) (List[ScanTarget], error)
 	Progress(ctx context.Context, p Principal, id string) (ScanProgress, error)
-	// Report returns the exact report of internal/scan as JSON.
-	Report(ctx context.Context, p Principal, id string) ([]byte, error)
+	// Changes says what the scan changed: the numbers of findings by the kind
+	// of the change, and the changes themselves, the oldest first. No kinds
+	// means all.
+	Changes(ctx context.Context, p Principal, id string, kinds []EventKind, page Page) (ScanChanges, error)
+	// Report writes the report of internal/scan as JSON. That of a large scan
+	// has more than 100 MB, so it is never in memory as a whole. An error
+	// before the first byte is one for people.
+	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
 }

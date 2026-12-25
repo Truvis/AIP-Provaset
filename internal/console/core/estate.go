@@ -57,31 +57,31 @@ type PackageMark struct {
 type MarkKind string
 
 const (
-	MarkExposed    MarkKind = "exposed"
-	MarkByVersion  MarkKind = "by_version" // exposed by version alone
-	MarkOther      MarkKind = "other"
-	MarkNothing    MarkKind = "nothing" // checked, and nothing is open
-	MarkNotChecked MarkKind = "not_checked"
+	MachineExposed    MarkKind = "exposed"
+	MachineByVersion  MarkKind = "by_version" // exposed by version alone
+	MachineOther      MarkKind = "other"
+	MachineNothing    MarkKind = "nothing" // checked, and nothing is open
+	MachineNotChecked MarkKind = "not_checked"
 )
 
 // MarkKinds returns every kind, the most urgent first.
 func MarkKinds() []MarkKind {
-	return []MarkKind{MarkExposed, MarkByVersion, MarkOther, MarkNothing, MarkNotChecked}
+	return []MarkKind{MachineExposed, MachineByVersion, MachineOther, MachineNothing, MachineNotChecked}
 }
 
 // Kind is the mark of the machine.
 func (m MachineMark) Kind() MarkKind {
 	switch {
 	case !m.Checked:
-		return MarkNotChecked
+		return MachineNotChecked
 	case m.HasExposed():
-		return MarkExposed
+		return MachineExposed
 	case m.ByVersion > 0:
-		return MarkByVersion
+		return MachineByVersion
 	case len(m.Packages) > 0:
-		return MarkOther
+		return MachineOther
 	}
-	return MarkNothing
+	return MachineNothing
 }
 
 // HasExposed reports whether an exposed finding is open, also one of an older

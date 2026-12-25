@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"slices"
+	"strconv"
 	"time"
 
 	"provaset/internal/console/core"
@@ -98,7 +99,13 @@ func (t *tx) Machines(ctx context.Context, f core.MachineFilter, sort core.Machi
 		core.SortMachineName:     {"m.name", "m.id"},
 		core.SortMachineLastScan: {"m.last_scan_at", "m.id"},
 		core.SortMachineCreated:  {"m.created_at", "m.id"},
+		core.SortMachineAccess:   {accessRank, "m.name", "m.id"},
 	}[sort]
+	if sort == core.SortMachineFindings {
+		// The time is part of the query, because it is a sort key. It is a
+		// number that this program made.
+		keys = []string{"coalesce((SELECT max(f.urgency) FROM findings f WHERE f.machine = m.seq AND f.state = 'open' AND f.accepted_until <= " + strconv.FormatInt(t.now.UnixMilli(), 10) + "), -1)", "m.name", "m.id"}
+	}
 	if keys == nil {
 		return core.List[core.Machine]{}, core.Invalidf("sort", "Machines cannot be sorted by %q.", core.Visible(string(sort), 40))
 	}
@@ -120,7 +127,7 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	}
 	if f.Query != "" {
 		like := contains(f.Query)
-		c.add(`(m.name LIKE ? ESCAPE '\' OR m.target LIKE ? ESCAPE '\')`, like, like)
+		c.add(`(m.name LIKE ? ESCAPE '\' OR m.target LIKE ? ESCAPE '\' OR m.notes LIKE ? ESCAPE '\')`, like, like, like)
 	}
 	if f.Kind != "" {
 		c.add("m.kind = ?", string(f.Kind))
@@ -139,6 +146,7 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	}
 	for _, x := range []struct{ column, value string }{
 		{"m.importance", string(f.Importance)}, {"m.internet", string(f.Internet)}, {"m.owner", f.Owner}, {"m.access_level", string(f.Access)}, {"m.error_kind", string(f.ErrorKind)},
+		{troubleOf, string(f.Trouble)}, {"m.os", f.OS},
 	} {
 		if x.value != "" {
 			c.add(x.column+" = ?", x.value)
@@ -149,6 +157,36 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	}
 	if f.ReadLess {
 		c.add("m.access_level = 'reduced' AND m.lost_json != '[]'")
+	}
+	if f.Checked != nil {
+		c.add("m.enabled = 1 AND ("+troubleOf+" = '') = ?", *f.Checked)
+	}
+	if f.NoOwner {
+		c.add("m.owner = ''")
+	}
+	if f.NoTag {
+		c.add("m.seq NOT IN (SELECT machine FROM machine_tags)")
+	}
+	if f.NoOS {
+		c.add("m.os = ''")
+	}
+	if f.AddedWithin > 0 {
+		c.add("m.created_at >= ?", ms(t.now.AddDate(0, 0, -f.AddedWithin)))
+	}
+	open := "EXISTS (SELECT 1 FROM findings f WHERE f.machine = m.seq AND f.state = 'open' AND f.accepted_until <= ?"
+	now := t.now.UnixMilli()
+	switch f.Findings {
+	case "":
+	case core.FindingsExposed:
+		c.add(open+" AND "+exposedFacet+")", now)
+	case core.FindingsByVersion:
+		c.add(open+" AND "+versionFacet+") AND NOT "+open+" AND "+exposedFacet+")", now, now)
+	case core.FindingsOther:
+		c.add(open+") AND NOT "+open+" AND f.facet >= 288)", now, now)
+	case core.FindingsNone:
+		c.add("m.last_good_scan_at > 0 AND NOT "+open+")", now)
+	default:
+		return c, core.Invalidf("findings", "There is no machine filter %q.", core.Visible(string(f.Findings), 40))
 	}
 	switch f.Problem {
 	case "":
@@ -161,6 +199,22 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	}
 	return c, nil
 }
+
+// troubleOf is core.TroubleOf in SQL. TestTroubleInTheStore compares the two.
+const troubleOf = `CASE
+	WHEN m.host_key = 'changed' THEN 'host_key_changed'
+	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.credential_id IS NULL THEN 'not_set_up'
+	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.host_key != 'approved' THEN 'host_key_waits'
+	WHEN m.last_good_scan_at = 0 AND m.access_checked_at = 0 THEN 'not_set_up'
+	WHEN m.last_good_scan_at = 0 AND m.last_error = '' THEN 'never_scanned'
+	WHEN m.last_error = '' THEN ''
+	WHEN m.error_kind = 'host_key' THEN 'host_key_waits'
+	WHEN m.error_kind = 'unreachable' THEN CASE WHEN instr(m.last_error, 'refused') > 0 THEN 'refused' ELSE 'no_answer' END
+	WHEN m.error_kind IN ('login', 'timeout', 'platform', 'no_facts') THEN m.error_kind
+	ELSE 'other' END`
+
+// accessRank sorts machines by how well they are read, the worst first.
+const accessRank = `CASE WHEN m.access_level = 'none' THEN 0 WHEN m.last_good_scan_at = 0 THEN 1 WHEN m.lost_json != '[]' THEN 2 WHEN m.access_level = 'reduced' THEN 3 ELSE 4 END`
 
 func (t *tx) SelectedMachines(ctx context.Context, sel core.MachineSelection) ([]core.Machine, error) {
 	if err := sel.Check(); err != nil {
@@ -407,13 +461,15 @@ func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMa
 }
 
 const hostKeyFrom = "host_keys k JOIN machines m ON m.id = k.machine_id"
-const hostKeyColumns = "k.id, m.id, m.name, k.type, k.key, k.fingerprint, k.state, k.first_seen_at, k.last_seen_at, k.decided_by, k.decided_at, k.reason, k.compared_json"
+const hostKeyColumns = "k.id, m.id, m.name, k.type, k.key, k.fingerprint, k.state, k.first_seen_at, k.last_seen_at, k.decided_by, k.decided_at, k.reason, k.compared_json, m.target, m.host_key = 'changed' AND k.state = 'pending'"
 
 func scanHostKey(row scanner) (core.HostKey, error) {
 	var k core.HostKey
 	var compared core.KeyComparison
+	var m core.Machine
 	err := row.Scan(&k.ID, &k.Machine.ID, &k.Machine.Name, &k.Type, &k.Key, &k.Fingerprint, &k.State,
-		at{&k.FirstSeenAt}, at{&k.LastSeenAt}, fromJSON{&k.DecidedBy}, at{&k.DecidedAt}, &k.Reason, fromJSON{&compared})
+		at{&k.FirstSeenAt}, at{&k.LastSeenAt}, fromJSON{&k.DecidedBy}, at{&k.DecidedAt}, &k.Reason, fromJSON{&compared}, &m.Target, &k.Changed)
+	k.Address = m.Address()
 	if !compared.At.IsZero() {
 		k.Compared = &compared
 	}
@@ -431,7 +487,7 @@ func (t *tx) HostKeysOf(ctx context.Context, machineID string) ([]core.HostKey, 
 
 func (t *tx) WaitingHostKeys(ctx context.Context, page core.Page) (core.List[core.HostKey], error) {
 	p := paged[core.HostKey]{
-		columns: hostKeyColumns, from: hostKeyFrom, name: "seen", keys: []string{"k.first_seen_at", "k.id"}, scan: scanHostKey,
+		columns: hostKeyColumns, from: hostKeyFrom, name: "seen", keys: []string{"m.host_key != 'changed'", "k.first_seen_at", "k.id"}, scan: scanHostKey,
 	}
 	p.where.add("k.state = 'pending'")
 	return p.page(ctx, t, page)

@@ -20,8 +20,9 @@ import (
 // Names of the finding filter: state, verdict, priority, machine, tag, owner,
 // work, detection, fix, fix_kind, exception, q, kev, reviewed, not_checked,
 // overdue, due_before, seen_since, opened_since, closed_since, origin,
-// internet, checked, no_due, and in days due_within, opened_within,
-// opened_before, closed_within. Lists repeat the name. "owner=" selects findings without an owner. Times are days or
+// internet, checked, no_due, platform, resolution, due_met, and in days
+// due_within, opened_within, opened_before, closed_within. Lists repeat the
+// name. "owner=" selects findings without an owner. Times are days or
 // RFC 3339.
 
 // EncodeFindingFilter returns the query of a filter, in a fixed order.
@@ -126,22 +127,34 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 
 // EncodeMachineFilter and ParseMachineFilter do the same for machines. Names:
 // q, kind, tag, credential, host_key, enabled, problem, importance, internet,
-// owner, access, error, lost, read_less.
+// owner, access, error, lost, read_less, trouble, checked, os, findings and in
+// days added_within. "owner=", "tag=" and "os=" select machines without one.
 func EncodeMachineFilter(f MachineFilter) url.Values {
 	q := url.Values{}
 	for name, v := range map[string]string{
 		"q": f.Query, "kind": string(f.Kind), "tag": f.Tag, "credential": f.CredentialID, "host_key": string(f.HostKey), "problem": string(f.Problem),
 		"importance": string(f.Importance), "internet": string(f.Internet), "owner": f.Owner, "access": string(f.Access), "error": string(f.ErrorKind), "lost": f.LostFact,
+		"trouble": string(f.Trouble), "os": f.OS, "findings": string(f.Findings),
 	} {
 		if v != "" {
 			q.Set(name, v)
 		}
 	}
-	if f.Enabled != nil {
-		q.Set("enabled", strconv.FormatBool(*f.Enabled))
+	for name, on := range map[string]bool{"owner": f.NoOwner, "tag": f.NoTag, "os": f.NoOS} {
+		if on {
+			q.Set(name, "")
+		}
+	}
+	for name, v := range map[string]*bool{"enabled": f.Enabled, "checked": f.Checked} {
+		if v != nil {
+			q.Set(name, strconv.FormatBool(*v))
+		}
 	}
 	if f.ReadLess {
 		q.Set("read_less", "true")
+	}
+	if f.AddedWithin != 0 {
+		q.Set("added_within", strconv.Itoa(f.AddedWithin))
 	}
 	return q
 }
@@ -155,6 +168,11 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 	p.text("credential", &f.CredentialID)
 	p.text("owner", &f.Owner)
 	p.text("lost", &f.LostFact)
+	p.text("os", &f.OS)
+	// A name with an empty value asks for machines without one.
+	for name, on := range map[string]*bool{"owner": &f.NoOwner, "tag": &f.NoTag, "os": &f.NoOS} {
+		*on = len(q[name]) == 1 && strings.TrimSpace(q.Get(name)) == ""
+	}
 	one(&p, "kind", &f.Kind, []AccessKind{AccessSSH, AccessWeb, AccessRootfs})
 	one(&p, "host_key", &f.HostKey, []HostKeyStatus{HostKeyNone, HostKeyWaiting, HostKeyApproved, HostKeyChanged, HostKeyRefused})
 	one(&p, "problem", &f.Problem, []MachineProblem{ProblemNeverScanned, ProblemLastFailed})
@@ -162,10 +180,48 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 	one(&p, "internet", &f.Internet, Reaches())
 	one(&p, "access", &f.Access, []AccessLevel{AccessFull, AccessReduced, AccessNone})
 	one(&p, "error", &f.ErrorKind, ErrorKinds())
+	one(&p, "trouble", &f.Trouble, Troubles())
+	one(&p, "findings", &f.Findings, MachineFindingsKinds())
 	p.flag("enabled", &f.Enabled)
+	p.flag("checked", &f.Checked)
+	p.days("added_within", &f.AddedWithin)
 	var less *bool
 	p.flag("read_less", &less)
 	f.ReadLess = less != nil && *less
+	return f, p.done(ignore)
+}
+
+// EncodeScanFilter and ParseScanFilter do the same for scans. Names: kind,
+// state (repeated), trigger, machine, schedule, q and since.
+func EncodeScanFilter(f ScanFilter) url.Values {
+	q := url.Values{}
+	states := f.States
+	if f.State != "" {
+		states = append([]ScanState{f.State}, states...)
+	}
+	addAll(q, "state", states)
+	for name, v := range map[string]string{"kind": string(f.Kind), "trigger": string(f.Trigger), "machine": f.MachineID, "schedule": f.ScheduleID, "q": f.Query} {
+		if v != "" {
+			q.Set(name, v)
+		}
+	}
+	if !f.Since.IsZero() {
+		q.Set("since", formatFilterTime(f.Since))
+	}
+	return q
+}
+
+// ParseScanFilter reads a filter of scans.
+func ParseScanFilter(q url.Values, ignore ...string) (ScanFilter, error) {
+	var f ScanFilter
+	p := filterParser{q: q}
+	list(&p, "state", &f.States, ScanStates())
+	one(&p, "kind", &f.Kind, []ScanKind{KindScan, KindAccess})
+	one(&p, "trigger", &f.Trigger, []ScanTrigger{TriggerManual, TriggerSchedule, TriggerAPI})
+	p.text("machine", &f.MachineID)
+	p.text("schedule", &f.ScheduleID)
+	p.text("q", &f.Query)
+	p.time("since", &f.Since)
 	return f, p.done(ignore)
 }
 
@@ -424,7 +480,16 @@ func PageParameters() []string {
 // StandardFilters are the filters of a page that every user has, without an
 // id. A list shows them before the saved ones.
 func StandardFilters(page FilterPage) []SavedFilter {
-	if page != FilterFindings {
+	switch page {
+	case FilterFindings:
+	case FilterMachines:
+		return []SavedFilter{
+			{Name: "exposed", Page: page, Query: "findings=exposed"},
+			{Name: "not checked", Page: page, Query: "checked=false"},
+			{Name: "read less well", Page: page, Query: "read_less=true"},
+			{Name: "without an owner", Page: page, Query: "owner="},
+		}
+	default:
 		return nil
 	}
 	return []SavedFilter{

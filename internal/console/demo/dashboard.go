@@ -332,6 +332,12 @@ func (w *World) filterCounts(p core.Principal, pg core.FilterPage, dashboard boo
 				c.Total, _ = w.total(x)
 			}
 		}
+		if f.Page == core.FilterMachines {
+			if x, err := core.ParseMachineFilter(q, core.PageParameters()...); err == nil {
+				list, _ := w.sorted(x, "", core.Ascending)
+				c.Total.N = len(list)
+			}
+		}
 		out = append(out, c)
 	}
 	return out

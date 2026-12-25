@@ -260,6 +260,21 @@ func NextStepLabel(t Trouble) string {
 	return "Look at the error"
 }
 
+// ScanPhaseLabel says for people what is being done on a machine.
+func ScanPhaseLabel(p ScanPhase) string {
+	switch p {
+	case PhaseConnect:
+		return "Connecting"
+	case PhaseRead:
+		return "Reading packages and settings"
+	case PhaseCheck:
+		return "Checking against the content"
+	case PhaseStore:
+		return "Storing the result"
+	}
+	return "Waiting"
+}
+
 // ScanStateLabel is the name of the state of a scan. A scan with errors is
 // better named by their number, "6 not checked".
 func ScanStateLabel(s ScanState) string {

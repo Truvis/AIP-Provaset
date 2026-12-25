@@ -535,6 +535,11 @@ func (UnimplementedHostKeys) List(context.Context, Principal, string) (_ []HostK
 	return
 }
 
+func (UnimplementedHostKeys) Get(context.Context, Principal, string) (_ HostKey, err error) {
+	err = NotImplemented("HostKeys.Get")
+	return
+}
+
 func (UnimplementedHostKeys) Waiting(context.Context, Principal, Page) (_ List[HostKey], err error) {
 	err = NotImplemented("HostKeys.Waiting")
 	return
@@ -545,7 +550,7 @@ func (UnimplementedHostKeys) Fetch(context.Context, Principal, string) (_ HostKe
 	return
 }
 
-func (UnimplementedHostKeys) ApproveFirst(context.Context, Principal, string, string) (err error) {
+func (UnimplementedHostKeys) ApproveFirst(context.Context, Principal, FirstApproval) (_ int, err error) {
 	err = NotImplemented("HostKeys.ApproveFirst")
 	return
 }
@@ -586,6 +591,31 @@ func (UnimplementedMachines) Get(context.Context, Principal, string) (_ Machine,
 	return
 }
 
+func (UnimplementedMachines) Count(context.Context, Principal, MachineFilter, MachineGrouping) (_ []MachineCount, err error) {
+	err = NotImplemented("Machines.Count")
+	return
+}
+
+func (UnimplementedMachines) Neighbours(context.Context, Principal, string, MachineFilter, MachineSort, Order) (_ Neighbours, err error) {
+	err = NotImplemented("Machines.Neighbours")
+	return
+}
+
+func (UnimplementedMachines) Export(context.Context, Principal, MachineFilter, ExportOptions, io.Writer) (_ int, err error) {
+	err = NotImplemented("Machines.Export")
+	return
+}
+
+func (UnimplementedMachines) NextScans(context.Context, Principal, string) (_ []PlannedScan, err error) {
+	err = NotImplemented("Machines.NextScans")
+	return
+}
+
+func (UnimplementedMachines) Limits(context.Context, Principal) (_ MachineLimits, err error) {
+	err = NotImplemented("Machines.Limits")
+	return
+}
+
 func (UnimplementedMachines) Tags(context.Context, Principal) (_ []TagCount, err error) {
 	err = NotImplemented("Machines.Tags")
 	return
@@ -601,7 +631,12 @@ func (UnimplementedMachines) Update(context.Context, Principal, string, MachineC
 	return
 }
 
-func (UnimplementedMachines) Delete(context.Context, Principal, string) (err error) {
+func (UnimplementedMachines) Mounts(context.Context, Principal) (_ []string, err error) {
+	err = NotImplemented("Machines.Mounts")
+	return
+}
+
+func (UnimplementedMachines) Delete(context.Context, Principal, MachineSelection, string) (_ int, err error) {
 	err = NotImplemented("Machines.Delete")
 	return
 }
@@ -611,13 +646,18 @@ func (UnimplementedMachines) ChangeMany(context.Context, Principal, MachineSelec
 	return
 }
 
-func (UnimplementedMachines) PreviewImport(context.Context, Principal, io.Reader) (_ ImportPreview, err error) {
+func (UnimplementedMachines) PreviewImport(context.Context, Principal, io.Reader, ImportOptions) (_ ImportPreview, err error) {
 	err = NotImplemented("Machines.PreviewImport")
 	return
 }
 
-func (UnimplementedMachines) Import(context.Context, Principal, io.Reader) (_ int, err error) {
+func (UnimplementedMachines) Import(context.Context, Principal, io.Reader, ImportOptions) (_ int, err error) {
 	err = NotImplemented("Machines.Import")
+	return
+}
+
+func (UnimplementedMachines) CreateMany(context.Context, Principal, []NewMachine) (_ int, err error) {
+	err = NotImplemented("Machines.CreateMany")
 	return
 }
 
@@ -896,6 +936,26 @@ func (UnimplementedScans) Get(context.Context, Principal, string) (_ Scan, err e
 	return
 }
 
+func (UnimplementedScans) Count(context.Context, Principal, ScanFilter) (_ int, err error) {
+	err = NotImplemented("Scans.Count")
+	return
+}
+
+func (UnimplementedScans) Neighbours(context.Context, Principal, string, ScanFilter) (_ Neighbours, err error) {
+	err = NotImplemented("Scans.Neighbours")
+	return
+}
+
+func (UnimplementedScans) OfMachine(context.Context, Principal, string, Page) (_ List[MachineScan], err error) {
+	err = NotImplemented("Scans.OfMachine")
+	return
+}
+
+func (UnimplementedScans) Export(context.Context, Principal, ScanFilter, ExportOptions, io.Writer) (_ int, err error) {
+	err = NotImplemented("Scans.Export")
+	return
+}
+
 func (UnimplementedScans) Targets(context.Context, Principal, string, []TargetState, Page) (_ List[ScanTarget], err error) {
 	err = NotImplemented("Scans.Targets")
 	return
@@ -906,7 +966,12 @@ func (UnimplementedScans) Progress(context.Context, Principal, string) (_ ScanPr
 	return
 }
 
-func (UnimplementedScans) Report(context.Context, Principal, string) (_ []byte, err error) {
+func (UnimplementedScans) Changes(context.Context, Principal, string, []EventKind, Page) (_ ScanChanges, err error) {
+	err = NotImplemented("Scans.Changes")
+	return
+}
+
+func (UnimplementedScans) Report(context.Context, Principal, string, io.Writer) (err error) {
 	err = NotImplemented("Scans.Report")
 	return
 }
