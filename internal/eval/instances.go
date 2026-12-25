@@ -387,6 +387,10 @@ func (s *session) instanceEvidence(r factRef, add func(path string, value any)) 
 				value = "<redacted>"
 			case r.membership:
 				value = "set"
+			case reader == model.FactNginx:
+				// The words of "if", "set" and "rewrite" are free text and can hold a
+				// token that no name gives away. The fact nginx shows no words either.
+				value = "present, its words are not shown"
 			}
 			if p.Context != "" {
 				value += " [" + shownContext(reader, key, p.Context) + "]"

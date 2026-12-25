@@ -1,6 +1,7 @@
 package eval
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -241,6 +242,38 @@ func TestInstanceFinding(t *testing.T) {
 	if finding = mustEvaluate(t, det, facts, Options{}); finding.Verdict != model.VerdictAffectedExposureUnknown ||
 		len(finding.MissingFacts) != 1 || finding.MissingFacts[0] != "instances.sshd.complete" {
 		t.Errorf("verdict %s, missing %v", finding.Verdict, finding.MissingFacts)
+	}
+}
+
+// The words of a directive of nginx can hold a token that no name gives away.
+// The evidence says where the directive stands and never what it says.
+func TestInstanceEvidenceOfNginxHasNoWords(t *testing.T) {
+	yes := model.Bool(true)
+	keys := []string{"if", "set", "rewrite"}
+	det := newDetection(func(d *model.Detection) {
+		d.Requires = []model.FactRequest{{Fact: model.FactInstances, Name: "nginx", Keys: model.Keys(keys...)}}
+		d.Exposure = condition(`any_instance("nginx", i, i.settings["set"].exists(s, s.value.contains("$1")) || i.settings["if"].exists(s, s.value.contains("$1")) || i.settings["rewrite"].exists(s, s.value.contains("?")))`)
+	})
+	i := model.Instance{Start: model.StartProcess, Name: "nginx", Running: yes, Settings: model.Settings{
+		"if":      {{Value: `($arg_token = lab-marker-if)`, Context: "http/server/location"}},
+		"set":     {{Value: "$x lab-marker-set", Context: "http/server/location"}},
+		"rewrite": {{Value: "^/(.*)$ /new?key=lab-marker-query", Context: "http/server/location"}},
+	}}
+	finding := mustEvaluate(t, det, newFacts(func(f *model.Facts) { f.Instances = map[string][]model.Instance{"nginx": {i}} }), Options{})
+	if finding.Verdict != model.VerdictExposed {
+		t.Fatalf("verdict %s, missing %v", finding.Verdict, finding.MissingFacts)
+	}
+	text := fmt.Sprint(finding.Evidence)
+	if strings.Contains(text, "lab-marker") {
+		t.Errorf("the evidence shows the words of a directive: %s", text)
+	}
+	for _, key := range keys {
+		if !strings.Contains(text, "instances.nginx."+key) {
+			t.Errorf("the evidence does not name %s: %s", key, text)
+		}
+	}
+	if !strings.Contains(text, "[http/server/location]") {
+		t.Errorf("the evidence does not say where: %s", text)
 	}
 }
 
