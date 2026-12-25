@@ -203,7 +203,9 @@ func TestEveryRoute(t *testing.T) {
 	// What is not checked is never shown as good.
 	c.page("/", "3 of 5 machines are checked", "2 exposed findings", "db-replica-03 Not checked", "mail-01 Not checked", "edge-01 Affected, exposure unknown")
 	c.page("/machines/"+mounts["debian12"], fmt.Sprintf("Exposed. 2 of %d open findings are exposed, 3 more are exposed by version alone.", onWeb))
-	c.page("/machines/"+mounts["alpine319"], "Affected, exposure unknown")
+	c.page("/machines/"+mounts["alpine319"], "Affected, exposure unknown", "The content has no version data for alpine 3.19")
+	c.page("/machines", "Affected, exposure unknown No version data")
+	c.page("/machines?versions=none", "edge-01").hasNot("web-01")
 	c.page("/machines/"+sshID, "Never checked.", "did not accept the key", "An empty list says nothing about it")
 
 	// A mistyped filter never shows everything.

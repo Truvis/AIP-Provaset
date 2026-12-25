@@ -175,6 +175,28 @@ func TestAChainHasTheShortTexts(t *testing.T) {
 	}
 }
 
+// A list says that the version data does not cover a machine, whether something
+// is open on it or not. A machine that nobody has read says so in another way.
+func TestAMachineWithoutVersionData(t *testing.T) {
+	read := demo.Now.AddDate(0, 0, -1)
+	for name, tt := range map[string]struct {
+		m    core.Machine
+		open map[model.Verdict]int
+		want string
+	}{
+		"covered":                 {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull}, nil, ""},
+		"no data, nothing open":   {core.Machine{LastGoodScanAt: read, VersionState: core.VersionNone}, nil, "No version data"},
+		"no data, something open": {core.Machine{LastGoodScanAt: read, VersionState: core.VersionNone}, map[model.Verdict]int{model.VerdictExposed: 1}, "No version data"},
+		"in part":                 {core.Machine{LastGoodScanAt: read, VersionState: core.VersionPartial}, nil, "Compared in part"},
+		"an old release":          {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, EndOfSupport: "2024-06-30"}, nil, "Release without support"},
+		"never read":              {core.Machine{VersionState: core.VersionNone}, nil, ""},
+	} {
+		if got := newMachineRow(demo.Now, tt.m, core.MachineGroup{Verdicts: tt.open, Findings: len(tt.open)}).Gap; got != tt.want {
+			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+	}
+}
+
 func TestTitlesKeepTheDotsOfACut(t *testing.T) {
 	for text, want := range map[string]string{"A flaw.": "A flaw", "the old ones and any...": "the old ones and any...", "No stop": "No stop"} {
 		if got := title(text, 0); got != want {

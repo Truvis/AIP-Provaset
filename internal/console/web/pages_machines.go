@@ -98,7 +98,7 @@ type machineRow struct {
 	Host     Host
 	System   string
 	Worst    string // the verdict of its worst open finding, "" without one
-	Gap      string // why "nothing open" would say too much
+	Gap      string // how far the version data covers it, when that is not in full
 	Open     int
 	OpenHref string
 	Exposed  int
@@ -352,14 +352,14 @@ func (v *machineView) rows(ctx context.Context, list []core.Machine) ([]machineR
 func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRow {
 	row := machineRow{Machine: m, Now: now, Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), State: accessMark(m), LastGood: newLastGood(now, m), Open: g.Findings,
 		OpenHref: "/findings?machine=" + m.ID, Exposed: g.Verdicts[model.VerdictExposed]}
-	if row.Worst = string(worstOf(g)); row.Worst == "" && g.Findings == 0 && !m.LastGoodScanAt.IsZero() {
+	if row.Worst = string(worstOf(g)); !m.LastGoodScanAt.IsZero() {
 		row.Gap = gapOf(m)
 	}
 	return row
 }
 
-// gapOf says in a few words why an empty list of findings says little about a
-// machine, "" when the version data covers it in full.
+// gapOf says in a few words that a list of findings is not complete, and that an
+// empty one says little. "" when the version data covers the machine in full.
 func gapOf(m core.Machine) string {
 	switch {
 	case m.VersionState == core.VersionNone:

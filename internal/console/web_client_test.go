@@ -215,6 +215,16 @@ func (a answer) has(words ...string) answer {
 	return a
 }
 
+func (a answer) hasNot(words ...string) answer {
+	a.c.t.Helper()
+	for _, w := range words {
+		if strings.Contains(a.main(), w) {
+			a.c.t.Errorf("%s says %q: %s", a.path, w, a.main())
+		}
+	}
+	return a
+}
+
 // find returns the first group of a pattern in the source of the page.
 func (a answer) find(pattern string) string {
 	a.c.t.Helper()
