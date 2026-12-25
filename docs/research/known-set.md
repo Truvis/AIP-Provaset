@@ -79,6 +79,7 @@ A row that says "never affected" speaks for every build that has no mark of anot
 - **Mutations.** The three survivors of CVE-2024-47176 are in its mitigation, which by its own description never changes a verdict.
 - **Published versions.** 16 detections, 57,220 pairs. No version that lacks the fix is called clean. Two versions are called affected although they have the fix of their own release, and no feed says so: samba 2:4.19.5+dfsg-4ubuntu10 and systemd 255.4-1ubuntu9, both of Ubuntu 24.04. 2,882 pairs are "version unknown". 8,952 pairs are a build with the fix of another release, or older than the flaw, and count as affected: that is the price of the second rows. The tool knows which build has the fix from a table in `lab/tools/published_versions.py`, written by hand from the trackers and change logs. A mistake there hides a mistake in a row.
 - **Embedded tests**: 828, all pass. `lint`: 19 of 19
+- `go vet` and `go test` for `cmd`, `internal` and `lab` pass, and so do the tests of the pipeline, `lab/test_e2e.py` and `lab/selftest.py`
 - **T1** are the three samples that have been T1 before. The gate gives no tier: a person does, and `reviewed_by` is empty.
 
 ## The lab
@@ -132,5 +133,4 @@ The six are two attempts with two detections each. S30 changes a unit in a conta
 - The new rows for `cups-browsed` and `libc6` rest on embedded tests and published versions. No fixture has such a machine, and a `libc6` of another architecture on Debian 10 or Ubuntu 20.04 has no second row.
 - **The machine was too busy.** 23 of the 38 lab groups were started at a load above 12, which the task had ruled out, because the script wrote the load down and did not wait. The groups that ran again waited.
 - Conditions for CVE-2026-123158, CVE-2023-48795, CVE-2019-15107 and CVE-2026-24061 were not brought back, although `instances` may now be able to carry them. They stay too loud.
-- **One Go test fails, `TestEveryRoute` in `internal/console`**, and it fails in the same way on plain `console-final` (84de94d): it looks for "14 are new" where the page now says "14 findings are new". That team is still changing these pages. Everything else in `go test ./...` passes, and `go vet` finds nothing.
 - Nothing ran on a real host or in a virtual machine, and nothing on another architecture than amd64.
