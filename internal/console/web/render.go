@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"embed"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
@@ -75,6 +76,9 @@ func (s *Server) functions() template.FuncMap {
 		// link is the URL when it may become a link, else "":
 		// {{with link .URL}}<a href="{{.}}" rel="noreferrer">{{end}}.
 		"link": func(url string) string { link, _ := core.SafeLink(url); return link },
+		// picture is a PNG file for the src of an image:
+		// <img src="data:image/png;base64,{{picture .Data.Picture}}">.
+		"picture": func(png []byte) string { return base64.StdEncoding.EncodeToString(png) },
 		// datetime and machinetime are for people and for <time datetime>.
 		"datetime":    func(t time.Time) string { return formatTime(t, "2006-01-02 15:04 UTC") },
 		"machinetime": func(t time.Time) string { return formatTime(t, time.RFC3339) },

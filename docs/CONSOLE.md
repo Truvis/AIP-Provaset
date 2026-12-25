@@ -56,7 +56,7 @@ internal/console/discover/    discovery of machines on allowed networks
 internal/console/notify/      mail and webhook delivery
 internal/console/web/        router, pages, JSON API, templates/, static/
 cmd/provaset/console.go         the subcommands of section 11
-lab/console_e2e/             browser tests against the real binary and lab containers
+lab/console_e2e/             the real binary against lab containers, over HTTPS. Tests with a browser follow with the pages
 ```
 
 ## 4. Data
@@ -229,7 +229,7 @@ The configuration file is YAML with the rules of `provaset run`: unknown keys ar
 
 ## 12. JSON API
 
-`/api/v1/...` with bearer tokens or a session: machines, scans (start, status, report), findings (list, detail, history, owner, note, due date), fixes, exceptions, check again, reports, schedules, detections, content status. Changes to many items take up to 1,000 ids in one call. Lists are paged with an opaque cursor. Errors are `{"error": {"code", "message", "field"}}`. `docs/openapi.yaml` describes it, and a test compares the file with the route table. Credentials can be listed (name, fingerprint) and not read.
+`/api/v1/...` with bearer tokens or a session: machines, scans (start, status, report), findings (list, detail, history, owner, note, due date), fixes, exceptions, check again, reports, schedules, detections, content status. Changes to many items take up to 1,000 ids in one call. Lists are paged with an opaque cursor. Errors are `{"error": {"code", "message", "field"}}`. `docs/openapi.yaml` describes it. It is made from the route table and the Go types, and a test compares them. Credentials can be listed (name, fingerprint) and not read. A host key is approved by a person in the console and never through the API, and users, tokens, destinations and the audit log are not part of it.
 
 ## 13. Reports, discovery and notifications
 

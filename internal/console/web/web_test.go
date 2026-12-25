@@ -884,7 +884,7 @@ func TestTemplateFunctions(t *testing.T) {
 	templates, err := f.loadTemplates(fstest.MapFS{
 		"templates/base.html": &fstest.MapFile{Data: []byte(`{{template "content" .}}`)},
 		"templates/pages/error.html": &fstest.MapFile{Data: []byte(`{{define "content"}}[{{visible .Data.Text 12}}] [{{with link .Data.Bad}}<a href="{{.}}">{{end}}] ` +
-			`[{{with link .Data.Good}}<a href="{{.}}">{{end}}] [{{verdict .Data.Verdict}}] [{{datetime .Now}}] [{{machinetime .Data.Zero}}] [{{if .Can "admin"}}admin{{end}}]{{end}}`)},
+			`[{{with link .Data.Good}}<a href="{{.}}">{{end}}] [{{verdict .Data.Verdict}}] [{{datetime .Now}}] [{{machinetime .Data.Zero}}] [{{if .Can "admin"}}admin{{end}}] <img src="data:image/png;base64,{{picture .Data.PNG}}">{{end}}`)},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -895,10 +895,10 @@ func TestTemplateFunctions(t *testing.T) {
 	r := &Request{Request: httptest.NewRequest("GET", "/", nil), Now: now, Principal: core.Principal{Kind: core.KindUser, Roles: core.Roles{core.RoleAdmin}}}
 	w := httptest.NewRecorder()
 	if err := f.Render(w, r, 200, "error", "t", map[string]any{"Text": "<b>\u202ex</b> and more", "Bad": "javascript:alert(1)", "Good": "https://example.com/?a=1&b=2",
-		"Verdict": model.VerdictExposed, "Zero": time.Time{}}); err != nil {
+		"Verdict": model.VerdictExposed, "Zero": time.Time{}, "PNG": []byte{0xfb, 0xff, 0xfe, 1}}); err != nil {
 		t.Fatal(err)
 	}
-	want := `[&lt;b&gt;[U&#43;202E]x&lt;/b&gt; an [...]] [] [<a href="https://example.com/?a=1&amp;b=2">] [Exposed] [2026-12-25 10:00 UTC] [never] [admin]`
+	want := `[&lt;b&gt;[U&#43;202E]x&lt;/b&gt; an [...]] [] [<a href="https://example.com/?a=1&amp;b=2">] [Exposed] [2026-12-25 10:00 UTC] [never] [admin] <img src="data:image/png;base64,&#43;//&#43;AQ==">`
 	if got := w.Body.String(); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

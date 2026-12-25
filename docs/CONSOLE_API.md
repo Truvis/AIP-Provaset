@@ -14,7 +14,9 @@ Also built and tested: `internal/console/engine` (queue, runner, content, schedu
 
 Also built and tested: `internal/console/report`, `internal/console/notify` and `internal/console/discover`. Section 10.3 has what they decide.
 
-A part that is not built answers with the error `not_implemented`. The log line "this build is not complete" names what is missing.
+Also built and tested: in `web` every handler of the pages, all forms and the JSON API with `docs/openapi.yaml`. `TestEveryRoute` in `internal/console` calls every route with real services. `lab/console_e2e` does the same with the real binary and machines in containers.
+
+**Not built: the templates, styles and scripts of the pages.** A page without a template answers `not_implemented`. Section 12 is for the people who build them. No service and no method of a service answers `not_implemented`, except where the configuration switches a part off: discovery, notifications and the review workspace. `TestNoMethodIsLeftUnimplemented` holds that.
 
 ## 2. Packages
 
@@ -837,16 +839,18 @@ The steps are in the package comment of `internal/console/web`: observe, securit
 
 ### 6.2 Adding a page
 
-The routes exist. Each area has a file `routes_<area>.go` with its lines of the table and no handler yet. To build a page:
+The routes and their handlers exist. Section 12 says how to build the pages from them. For a new page:
 
-1. Write the handler in `pages_<area>.go`: `func (s *Server) machineList(w http.ResponseWriter, r *Request) error`.
-2. Set `Handler: s.machineList` in the line of the table.
-3. Write `templates/pages/<name>.html`. It defines `{{define "content"}}`. The frame is `templates/base.html`, shared pieces go to `templates/partials/`.
-4. End with `s.Render(w, r, http.StatusOK, "<name>", "Title", data)`, or after a change with `SeeOther(w, r, "/machines/"+m.ID)`.
+1. Write the type of its data and its handler in `pages_<area>.go`: `func (s *Server) machines(w http.ResponseWriter, r *Request) error`. A form is a struct with `form:"name"` tags, read with `readForm`.
+2. Add the page to `pageTypes` in `pages.go`. `Render` refuses data of another type.
+3. Add the line of the table in `routes_<area>.go`, with `Handler`, `Page` and `Form`.
+4. Write `templates/pages/<name>.html`. It defines `{{define "content"}}`. The frame is `templates/base.html`, shared pieces go to `templates/partials/`.
+5. End with `s.Render(w, r, http.StatusOK, "<name>", "Title", data)`, or after a change with `done(w, r, "/machines/"+m.ID, "machine_saved", 1)`, which goes to the next page and says there once what happened.
+6. Call the route in `TestEveryRoute` in `internal/console`. It fails for a route that no test calls. Then write the examples and the reference again (section 12.1).
 
-A form that has a problem renders its own page again with the message of `core.AsError(err)` and status 400. Other errors are returned: `not_found`, `forbidden` and the rest become an error page. The login page must handle `unauthenticated` from `Auth.Login` itself, because the general handling of that code is a redirect to `/login`.
+A form that has a problem renders its own page again with `s.again`: everything that was typed, every problem, and status 400, 409, 429, 501 or 503. Other errors are returned: `not_found`, `forbidden` and the rest become an error page. When a service names a field otherwise than the form does, the tag `also:"address"` of the form field says so.
 
-API handlers live in `api_<area>.go` and use `ReadJSON` and `WriteJSON`. `Request` has `Principal`, `Client`, `Now`, `ID`, `Page()`, `PathID()`, `PathFix()` for `{key}` and `PathFormat()` for `{format}`.
+API handlers live in `api.go`. They return what they send, and `s.answer` writes it. The line of the table has a `Doc` with a summary, the parameters and the Go types of body and answer: `docs/openapi.yaml` is made from it with `go test ./internal/console/web -run TestOpenAPI -update`. `Request` has `Principal`, `Client`, `Now`, `ID`, `Page()`, `PathID()`, `PathFix()` for `{key}` and `PathFormat()` for `{format}`.
 
 **Filters.** The query of a list is `core.ParseFindingFilter(q, core.PageParameters()...)` or `core.ParseMachineFilter`, and a link to a list is made with the matching `Encode` function. Saved filters, reports, the API and "select all that match" use the same text. An unknown name or value is an error of code `invalid`: a mistyped filter must not show everything.
 
@@ -854,9 +858,11 @@ API handlers live in `api_<area>.go` and use `ReadJSON` and `WriteJSON`. `Reques
 
 **Bulk actions.** A form sends either `ids` (at most `core.MaxSelection`) or the query of the list. Both become a `core.FindingSelection` or `core.MachineSelection`. `POST /findings/selection` and `POST /machines/selection` render the page that names number and effect (`Findings.Preview`) and change nothing. An exception for a selection is offered only when `SelectionPreview.Detections` is 1 (decision U2).
 
+**A page never hides its filter.** `/findings` without a state shows open findings, and the data of the page then says `state=open`, so every link, export and "select all that match" of the page means the same rows. A saved filter of that page gets the state too. The API has no such rule: a list without a state has every state.
+
 A new or changed route also changes `testdata/routes.txt`: `go test ./internal/console/web -run TestRouteTable -update`. That file is the place to review who may do what. `TestAuthorizationMatrix` then checks the behaviour of every line with every role, without a session, with an expired one and with tokens. `TestRolesOfSection5` holds the table against the sentences of the contract, so a new area needs a line there too. A route that needs no session must also be added to `openRoutes`.
 
-`NotBuilt()` lists the routes that still have no handler.
+`NotBuilt()` lists routes without a handler and pages without a template.
 
 ### 6.3 Rules for templates, scripts and styles
 
@@ -1132,7 +1138,7 @@ Access:
 35. **Denied requests in the audit log** are those of a known user or token without the role. Requests without a valid session are in the log of the process only, because anybody can make them without limit. Failed logins are recorded by `auth`.
 36. **`/healthz` accepts any Host header**, and behind a proxy any peer, because a health check asks for `localhost`. It says one word.
 37. **`/setup` answers "not found"** once a user exists.
-38. **Routes beyond the page lists of CONSOLE.md section 9 and CONSOLE_UI.md:** `/host-keys/compare`, `/findings/selection` and `/machines/selection` (the page between a selection and its effect), `/filters`, and pages for one user, schedule, discovery, destination, template and plan. Forms use POST only, for example `POST /machines/{id}/delete`, because pages work without JavaScript.
+38. **Routes beyond the page lists of CONSOLE.md section 9 and CONSOLE_UI.md:** `/host-keys/compare`, `/findings/selection` and `/machines/selection` (the page between a selection and its effect), `/filters`, pages for one user, schedule, discovery, destination, template and plan, and those for a new one of each (`/scans/new`, `/exceptions/new`, `/credentials/new` and so on). `/machines/{id}/setup` has the steps of "Add a machine" after the first one, `/machines/{id}/access`, `/scans` and `/edit` are the other views of a machine, and `/host-keys/{id}` compares a changed key with the approved one. Forms use POST only, for example `POST /machines/{id}/delete`, because pages work without JavaScript.
 39. **A viewer can save filters.** It is the one change that needs no other role. Sharing one needs operator, which the service checks and not the router.
 
 Configuration and operation:
@@ -1282,13 +1288,10 @@ Discovery:
 ## 11. Open points
 
 - Reports in HTML and PDF are in English only, and so are the messages.
-- `Destinations.Resend` has no route yet.
-
-- No route ends a single session yet: `Auth.EndSession` for the own account and `Users.EndSessions` for an admin exist, `POST /account/sessions/end` can take an id, and `/settings/users/{id}/sessions/end` is not in the route table.
+- Host keys cannot be approved or compared through the API: "nothing is trusted on first use without a person" (CONSOLE.md section 5). A machine that a program adds waits for somebody in the console. The API has no users, tokens, destinations and audit log either.
 - `restorecon` in the commands for Red Hat systems was run in a container without SELinux. On a system with SELinux it was not tried.
 - A reverse proxy that is not named in `trusted_proxies`, or an office behind one address, gives many people one address. They then share the delay of an address after 20 failed logins.
-
-- `examples/console/docker-compose.yml`, `docs/openapi.yaml` and `docs/CONSOLE_GUIDE.md` do not exist yet. The compose file needs `healthcheck: test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--config", "/config/console.yaml"]`: the check in the image looks at the content state of `provaset run`.
+- `examples/console/docker-compose.yml` and `docs/CONSOLE_GUIDE.md` do not exist yet. The compose file needs `healthcheck: test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--config", "/config/console.yaml"]`: the check in the image looks at the content state of `provaset run`.
 - The session cookie has the prefix `__Host-` and is `Secure`. Whether every browser accepts it over `http://localhost` was not tested. HTTPS is the default.
 - A certificate from files is read once, at start. A renewed one needs a restart.
 - Row bundles need the additions named in section 9.1 before their findings can be tracked.
@@ -1296,8 +1299,2086 @@ Discovery:
 - A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time. It is done in parts, and the person waits for all of them.
 - Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U8, U10, U12, U13, U15, U11 for reports, and U14. Open are:
   - U16 to U18 need the detection format and the scanner.
-- There are no routes yet for `Scans.Changes`, `NewScan.NotCheckedBy`, `Targets.Preview`, `Content.Versions` and `Content.Counts`.
+- The page of a fix has no command to copy (decision U18): it needs the installed binary packages of the machine, which no scan stores yet.
+- Selections of reports can be kept, released and deleted. One ZIP of several reports, as the design shows it, is not made.
 - The design has things that no data stands behind yet: the export of the list of detections, the page "by platform" with the source and time of the vendor data, when and by whom a schedule was switched off, and the version of a package at the time a finding was closed (only the history has it).
 - A scan of machines behind one address, or of many machines at once, does not limit how many logins one network sees. `scan.machines_at_once` is the only limit.
 - Updates that need a subscription cannot be recognised: `core.FixSubscription` exists, and no content row says it.
 - CISA KEV dates (added, due) have no place in the data yet. They need `signals.json` in the content (docs/research/reporting.md section 10.4).
+
+## 12. For the pages
+
+Everything behind the pages is there: the handlers, the data, the forms and the rules. What is missing are the templates, `app.css` and `app.js`, after the approved look in `design/`. This section says what a template gets. Sections 6.3 and 6.4 have the rules for templates and the error codes.
+
+### 12.1 How to work
+
+1. Look at the page in `design/` and at its entry in section 12.4: the type of the data, the forms, and the examples in `internal/console/web/testdata/pages/`. The examples are real answers of the handlers and not made up. `machine-new.json` is the page as it opens, `machine-new.error.json` the same page after a refused form.
+2. Write `templates/pages/<page>.html`. Until it exists, the page answers `not_implemented`.
+3. `go test ./internal/console/web -run TestPageExamples` shows every example of a page that has a template. An error in the template names the example.
+4. See it in the real console: `go run ./cmd/provaset console init --dir <dir>`, then `console --config <dir>/console.yaml`.
+
+**The data of a page in a running console.** Send `Accept: application/vnd.provaset.page+json` with the session cookie, and the answer is the data as JSON instead of the page: `{"page": "machines", "title": "Machines", "notice": "...", "data": {...}}`. It passes the same checks and shows what the page shows to the same user. Problems of a form come the same way, and other errors as in the API, without a redirect. This is for tests and for you. It is no API and can change with every version.
+
+After a change of a type or a handler:
+
+```
+PROVASET_PAGES=write go test ./internal/console -run TestEveryRoute       # the examples again
+go test ./internal/console/web -run 'TestPageReference|TestRouteTable|TestOpenAPI' -update
+```
+
+The examples have JSON names, a template uses the names of the Go fields: `{{range .Data.Machines}}{{.Name}}{{end}}`. Types of `core` and `model` are not repeated here: `go doc ./internal/console/core Finding` prints them with their comments.
+
+### 12.2 What every template gets
+
+| Field | What it is |
+| --- | --- |
+| `.Data` | The type of section 12.4 |
+| `.Title`, `.Page`, `.Path` | The heading of the window, the name of the page, the path for the navigation |
+| `.Notice` | What the form before this page did, "" when there is nothing to say. It comes once, with the next page only. Show it as a message with `role="status"` |
+| `.Content` | `*core.ContentStatus`, nil when nobody is signed in. `.Content.Info.Stale`, `.Content.Active` and `.Content.Refused` belong on every page with findings (CONSOLE.md section 7) |
+| `.Review`, `.Discovery` | False when the configuration switches the part off. The navigation leaves it out |
+| `.Principal`, `.Can "operator"` | Who is signed in, and whether they have a role. Hide what somebody may not do. The checks that count are in the router and in the services |
+| `.RequestID`, `.Now`, `.Product`, `.Version` | For the foot of the page and for ages |
+
+- **Lists** have `.Data.Next`: the address of the following page, "" on the last one. There is no way back by a cursor, the browser has one.
+- **A filter** is a `Query`: `{{.Data.Filter.Get "q"}}`, `{{if .Data.Filter.Has "verdict" "exposed"}}checked{{end}}`, and `{{.Data.Filter.With "sort" "due"}}` for the link of a column. `.Data.Filter.Encode` is the text for `filter` in a selection and for `/findings/save-filter?page=findings&query=...`.
+- **Text from machines and content** goes through `visible`: names, versions, error texts, titles, quotes, values. A link from content goes through `link`.
+- **Dates in forms** are days in UTC, `2026-12-25`, and mean the end of that day.
+- **A mark** is one letter of `core.Mark`: `x` exposed, `v` exposed by version, `u` other findings, `k` nothing found, `n` not checked, `r` running, `w` waiting. `n` counts before everything else: a machine without a current answer is never shown as clean.
+- **The chain of checks** (`core.Chain`) has three links: `version`, `condition`, `mitigation`. `outcome` is `holds` (a step towards exposure), `stops` (it prevents exposure), `open` (a mitigation that is not in place), `none` (there is no such condition) or `unknown`. `reads` has the values from the machine, `missing` what could not be read, `quotes` the sentences of the vendor. `worded_by_author` is true when the condition is not a quote.
+- **Live progress:** `GET /api/v1/scans/{id}/progress`, `/api/v1/reports/{id}` and `/api/v1/discoveries/{id}` do not count as activity of the user. Without the script the page works too, with a link to load it again.
+
+### 12.3 Forms
+
+- Send forms with POST as `application/x-www-form-urlencoded`, or as `multipart/form-data` when there is a file. The names of the inputs are the `form` tags of the struct. A field that the struct does not have is an error, so a mistyped name shows at once.
+- A box sends `1`. When it is not ticked, the browser sends nothing, and that means no.
+- **A refused form shows its own page again** with `.Data.Form` as it was typed and `.Data.Problems`: `.Message` for the top of the page, `{{.Data.Problems.Field "address"}}` for the place next to the input of that name, and `.RetryAfter` in seconds after too many wrong passwords. On `/account` the problems are in `.Data.Password`. Set `aria-invalid` and `aria-describedby`.
+
+| Code | Status | When |
+| --- | --- | --- |
+| `invalid` | 400 | The input is wrong, `Problems.Fields` says where |
+| `conflict` | 409 | The state does not allow it: a name is taken, a key is in use, the last admin |
+| `too_many_requests` | 429 | Wrong passwords or codes, see `RetryAfter` |
+| `not_implemented` | 501 | The configuration switches the part off. The message names the setting |
+| `unavailable` | 503 | A machine or the content source does not answer |
+
+- Every other error is an error page or a redirect: section 6.4. A route with "fresh proof" sends the person to `/reauth?next=...` first. The forms for a new key and a new user ask for the proof before they open, so nobody types them twice. For other forms `app.js` keeps the text (decision U9).
+- A field of the type `Secret` is always empty when the page comes back. Mark it with `autocomplete` and never with `data-keep`.
+- **`next`** is the page to come back to, for example the list with its filter. Addresses that are not of this console are ignored.
+- **A selection** sends `ids` for single rows, or `all=1` with `filter` for everything that matches. "Select all N that match" is a choice of its own. The list posts to `/findings/selection` or `/machines/selection` with `do`. That page shows number and effect, asks for the value, and posts the same fields to `/findings/change`, `/findings/check`, `/machines/change` or `/exceptions`. Nothing is changed before that.
+- **An exception** is for one detection. `/findings/selection` with `do=exception` answers with the page `exception-new`. When `Preview.Detections` is not 1, the page asks to filter first and has no form (decision U2).
+- **Import** (`/machines/import`): the first form sends `file` or `csv` and `do=preview`. The page with the preview sends `csv` again in a hidden field, `do=import`, `expect` with `Preview.Good`, and `skip_bad=1` when lines are left out. Nothing is stored in between.
+- **Host keys:** a value of `keys` is the id, a space and the fingerprint that the page shows. Without a comparison the answer is the page `host-keys-confirm` with status 400, which asks for `by_hand` or a `reason`.
+- Pages that show a secret once (`settings-token`, `settings-password`, `account-recovery`) are the answer to a POST. They have one way on and must not be loaded again.
+
+### 12.4 The pages
+
+<!-- pages: written by go test ./internal/console/web -run TestPageReference -update -->
+#### `setup`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /setup` | setup only | `setupPage` |  |
+| `POST /setup` | setup only | `setup` | `SetupForm` |
+
+Examples: `setup.error.json`, `setup.json`
+
+```go
+// SetupPage is the page of the first start.
+type SetupPage struct {
+	Form     SetupForm `json:"form"`
+	Problems Problems  `json:"problems"`
+}
+
+// SetupForm makes the first admin.
+type SetupForm struct {
+	Token       Secret `form:"token" json:"-"`
+	Name        string `form:"name" json:"name"`
+	DisplayName string `form:"display_name" json:"display_name"`
+	Password    Secret `form:"password" json:"-"`
+	Repeat      Secret `form:"repeat" json:"-"`
+}
+```
+
+#### `login`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /login` | public | `loginPage` |  |
+| `POST /login` | public | `login` | `LoginForm` |
+
+Examples: `login.error.json`, `login.json`
+
+```go
+// LoginPage is the page to sign in.
+type LoginPage struct {
+	Form     LoginForm `json:"form"`
+	Problems Problems  `json:"problems"`
+}
+
+// LoginForm is name and password.
+type LoginForm struct {
+	Name     string `form:"name" json:"name"`
+	Password Secret `form:"password" json:"-"`
+	Next     string `form:"next" json:"next"`
+}
+```
+
+#### `login-code`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /login/code` | code pending | `loginCodePage` |  |
+| `POST /login/code` | code pending | `loginCode` | `LoginCodeForm` |
+
+Examples: `login-code.error.json`, `login-code.json`
+
+```go
+// LoginCodePage asks for the one-time code after the password.
+type LoginCodePage struct {
+	Form     LoginCodeForm `json:"form"`
+	Problems Problems      `json:"problems"`
+}
+
+// LoginCodeForm is a one-time code or a recovery code: the service tells them
+// apart.
+type LoginCodeForm struct {
+	Code Secret `form:"code" json:"-"`
+	Next string `form:"next" json:"next"`
+}
+```
+
+#### `reauth`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /reauth` | signed in | `reauthPage` |  |
+| `POST /reauth` | signed in | `reauth` | `ReauthForm` |
+
+Examples: `reauth.error.json`, `reauth.json`
+
+```go
+// ReauthPage asks for the password again.
+type ReauthPage struct {
+	Form     ReauthForm `json:"form"`
+	Problems Problems   `json:"problems"`
+}
+
+// ReauthForm proves who somebody is, before an action that asks for it.
+type ReauthForm struct {
+	Password Secret `form:"password" json:"-"`
+	Next     string `form:"next" json:"next"`
+}
+```
+
+#### `account`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /account` | signed in | `accountPage` |  |
+| `POST /account/password` | signed in | `changePassword` | `PasswordForm` |
+
+Examples: `account.error.json`, `account.json`, `account.password.json`
+
+```go
+// AccountPage is the own account. Pending is set when the person has to do
+// something before the console opens: "password" or "totp".
+type AccountPage struct {
+	Account  core.Account       `json:"account"`
+	Pending  core.Pending       `json:"pending,omitempty"`
+	Sessions []core.SessionInfo `json:"sessions"`
+	// Password has the problems of the form for a new password.
+	Password Problems `json:"password"`
+}
+
+// PasswordForm changes the own password. Current may stay empty right after a
+// login with a one-time password.
+type PasswordForm struct {
+	Current Secret `form:"current" json:"-"`
+	New     Secret `form:"new" json:"-"`
+	Repeat  Secret `form:"repeat" json:"-"`
+}
+```
+
+#### `account-code`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /account/totp` | signed in | `beginCodes` | no field |
+| `POST /account/totp/confirm` | signed in | `confirmCodes` | `CodeForm` |
+
+Examples: `account-code.error.json`, `account-code.json`
+
+```go
+// AccountCodePage sets one-time codes up. Secret and Picture are shown until
+// a code confirms them, and only to the session that asked for them.
+type AccountCodePage struct {
+	Secret string `json:"secret"`
+	URL    string `json:"url"`
+	// Picture is a PNG file. A page shows it with the function "picture".
+	Picture  []byte   `json:"picture"`
+	Problems Problems `json:"problems"`
+}
+
+// CodeForm confirms that the app makes the right codes.
+type CodeForm struct {
+	Code Secret `form:"code" json:"-"`
+}
+```
+
+#### `account-recovery`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /account/totp/confirm` | signed in | `confirmCodes` | `CodeForm` |
+| `POST /account/totp/recovery-codes` | signed in, fresh proof | `newRecoveryCodes` | no field |
+
+Examples: `account-recovery.json`
+
+```go
+// RecoveryCodesPage shows the ten recovery codes, once.
+type RecoveryCodesPage struct {
+	Codes []string `json:"codes"`
+	// Replaced is true when they took the place of older ones.
+	Replaced bool `json:"replaced"`
+}
+```
+
+#### `overview`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /{$}` | viewer | `overview` |  |
+
+Examples: `overview.empty.json`, `overview.json`
+
+```go
+// OverviewPage answers what is exposed, which machines were not checked, and
+// how old the content is. Overview.Clean is the only value that may turn the
+// page green.
+type OverviewPage struct {
+	core.Overview
+	// Exposed and ByVersion are open findings with these verdicts, KEV those
+	// that are known to be exploited, Other the rest of the open ones.
+	Exposed   int `json:"exposed"`
+	ByVersion int `json:"by_version"`
+	Other     int `json:"other"`
+	KEV       int `json:"kev"`
+	// Accepted and FalseAlarms are covered by an exception. They are not open
+	// and not closed.
+	Accepted    int               `json:"accepted"`
+	FalseAlarms int               `json:"false_alarms"`
+	Trend       []core.TrendPoint `json:"trend"`
+	// Strip has one letter for each machine that is switched on, by name:
+	// see core.Mark. It has the first 1000. StripMore is how many more there
+	// are.
+	Strip     []MachineMark `json:"strip"`
+	StripMore int           `json:"strip_more"`
+}
+
+// MachineMark is one machine of the strip.
+type MachineMark struct {
+	core.MachineRef
+	Mark string `json:"mark"`
+}
+```
+
+#### `search`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /search` | viewer | `search` |  |
+
+Examples: `search.json`
+
+```go
+// SearchPage is the result of the search box: machines, detections, packages
+// and the updates and findings that belong to the text.
+type SearchPage struct {
+	Text     string            `json:"text"`
+	Result   core.SearchResult `json:"result"`
+	Fixes    []core.FixGroup   `json:"fixes"`
+	Findings []core.Finding    `json:"findings"`
+}
+```
+
+#### `fixes`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /fixes` | viewer | `fixes` |  |
+
+Examples: `fixes.json`
+
+```go
+// FixesPage lists the updates that end open findings, the most urgent first.
+type FixesPage struct {
+	Filter  Query           `json:"filter"`
+	Fixes   []core.FixGroup `json:"fixes"`
+	Next    string          `json:"next,omitempty"`
+	Choices FilterChoices   `json:"choices"`
+}
+
+// FilterChoices is what the filter bar of findings, fixes and closed findings
+// offers besides fixed values.
+type FilterChoices struct {
+	Owners []string           `json:"owners"`
+	Tags   []core.TagCount    `json:"tags"`
+	Saved  []core.SavedFilter `json:"saved"`
+}
+```
+
+#### `fix`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /fixes/{key}` | viewer | `fix` |  |
+
+Examples: `fix.json`
+
+```go
+// FixPage is one update: what it closes and on which machines. Command is
+// empty, because the installed packages of a machine are needed for it
+// (decision U18), and nothing delivers them yet.
+type FixPage struct {
+	Fix        core.FixGroup         `json:"fix"`
+	Detections []core.DetectionGroup `json:"detections"`
+	Machines   []FixMachine          `json:"machines"`
+	// Next is the following page of the machines.
+	Next string `json:"next,omitempty"`
+	// Selection is the filter of all findings of this fix, for "all of them".
+	Selection string `json:"selection"`
+}
+
+// FixMachine is a machine that waits for an update, with its most urgent
+// finding that the update ends.
+type FixMachine struct {
+	core.MachineGroup
+	Worst core.Finding `json:"worst"`
+}
+```
+
+#### `findings`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /findings` | viewer | `findings` |  |
+
+Examples: `findings.json`, `findings.machine.json`
+
+```go
+// FindingsPage is the list of findings. Without a state in the address it
+// shows open ones, and Filter then says so. Group is "detection" (the usual
+// one), "machine" or "none". Groups is set for the first two, Findings for the
+// last.
+type FindingsPage struct {
+	Filter   Query               `json:"filter"`
+	Group    string              `json:"group"`
+	Sort     core.FindingSort    `json:"sort"`
+	Desc     bool                `json:"desc"`
+	Groups   []FindingGroup      `json:"groups,omitempty"`
+	Findings []core.Finding      `json:"findings,omitempty"`
+	Next     string              `json:"next,omitempty"`
+	Counts   []core.FindingCount `json:"counts"`
+	Total    int                 `json:"total"`
+	Columns  []string            `json:"columns"`
+	Choices  FilterChoices       `json:"choices"`
+}
+
+// FindingGroup is one detection or one machine with its first findings. More
+// is how many are not listed here.
+type FindingGroup struct {
+	Detection *core.DetectionGroup `json:"detection,omitempty"`
+	Machine   *core.MachineGroup   `json:"machine,omitempty"`
+	Findings  []core.Finding       `json:"findings"`
+	More      int                  `json:"more"`
+	// Filter is the query that lists all findings of the group.
+	Filter string `json:"filter"`
+}
+```
+
+#### `closed`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /findings/closed` | viewer | `closed` |  |
+
+Examples: `closed.json`
+
+```go
+// ClosedPage lists findings that a scan closed, the last one first. Not
+// resolved are those that ended without a fix: Retired is the number of
+// findings whose detection left the content.
+type ClosedPage struct {
+	Filter   Query          `json:"filter"`
+	Findings []core.Finding `json:"findings"`
+	Next     string         `json:"next,omitempty"`
+	Resolved int            `json:"resolved"`
+	Retired  int            `json:"retired"`
+	Choices  FilterChoices  `json:"choices"`
+}
+```
+
+#### `filter-save`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /findings/save-filter` | viewer | `filterPage` |  |
+| `POST /filters` | viewer | `saveFilter` | `FilterSaveForm` |
+
+Examples: `filter-save.json`
+
+```go
+// FilterSavePage gives a filter a name. Total is how many rows it finds now.
+type FilterSavePage struct {
+	Form     FilterSaveForm    `json:"form"`
+	Filter   Query             `json:"filter"`
+	Total    core.FindingTotal `json:"total"`
+	Problems Problems          `json:"problems"`
+}
+
+// FilterSaveForm saves the filter of a list. ID is empty for a new one.
+type FilterSaveForm struct {
+	ID        string `form:"id" json:"id,omitempty"`
+	Name      string `form:"name" json:"name"`
+	Page      string `form:"page" json:"page"`
+	Query     string `form:"query" json:"query"`
+	Shared    bool   `form:"shared" json:"shared"`
+	Dashboard bool   `form:"dashboard" json:"dashboard"`
+}
+```
+
+#### `findings-confirm`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /findings/selection` | operator | `selectFindings` | `FindingsForm` |
+| `POST /findings/change` | operator | `changeFindings` | `FindingsForm` |
+
+Examples: `findings-confirm.error.json`, `findings-confirm.json`
+
+```go
+// FindingsConfirmPage stands between a selection and its effect (CONSOLE.md
+// section 9): it names the number, and nothing has changed yet.
+type FindingsConfirmPage struct {
+	Form    FindingsForm          `json:"form"`
+	Preview core.SelectionPreview `json:"preview"`
+	// Examples are the first findings of the selection.
+	Examples []core.Finding `json:"examples"`
+	Owners   []string       `json:"owners"`
+	Problems Problems       `json:"problems"`
+}
+
+// FindingsForm is a bulk action on findings. The list sends the selection with
+// Do to /findings/selection. That page shows number and effect, asks for the
+// value, and sends all of it to /findings/change or /findings/check.
+type FindingsForm struct {
+	Selection
+	// Do is owner, due, note, ticket, work, check or exception.
+	Do string `form:"do" json:"do"`
+	WorkForm
+}
+
+// WorkForm is what people add to one finding. A field that is not in the
+// form stays as it is, an empty one is cleared.
+type WorkForm struct {
+	Work   *string `form:"work" json:"work"`
+	Owner  *string `form:"owner" json:"owner"`
+	Due    *Date   `form:"due" json:"due"`
+	Note   *string `form:"note" json:"note"`
+	Ticket *string `form:"ticket_url" json:"ticket_url"`
+}
+```
+
+#### `exception-new`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /findings/selection` | operator | `selectFindings` | `FindingsForm` |
+| `POST /exceptions` | operator | `createException` | `ExceptionForm` |
+| `GET /exceptions/new` | operator | `exceptionNew` |  |
+
+Examples: `exception-new.error.json`, `exception-new.json`
+
+```go
+// ExceptionNewPage asks for kind, scope, reason and end. An exception is for
+// one detection: with a mixed selection Preview.Detections is not 1, and the
+// page asks to filter first (decision U2).
+type ExceptionNewPage struct {
+	Form     ExceptionForm         `json:"form"`
+	Preview  core.SelectionPreview `json:"preview"`
+	Examples []core.Finding        `json:"examples"`
+	Title    string                `json:"detection_title"`
+	Tags     []core.TagCount       `json:"tags"`
+	// OnTag and OnAll are the open findings of the detection that the wider
+	// scopes would cover now. OnTag has a number for each tag.
+	OnTag    map[string]int `json:"on_tag"`
+	OnAll    int            `json:"on_all"`
+	LastDay  Date           `json:"last_day"`
+	Problems Problems       `json:"problems"`
+}
+
+// ExceptionForm makes an exception: for the selected findings (scope
+// "finding"), or for one detection on a tag ("tag") or on all machines ("all").
+type ExceptionForm struct {
+	Selection
+	Kind      string `form:"kind" json:"kind"`
+	Scope     string `form:"scope" json:"scope"`
+	Detection string `form:"detection_id" json:"detection_id"`
+	Tag       string `form:"tag" json:"tag"`
+	Reason    string `form:"reason" json:"reason"`
+	Expires   Date   `form:"expires_at" json:"expires_at"`
+}
+```
+
+#### `finding`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /findings/{id}` | viewer | `finding` |  |
+| `POST /findings/{id}` | operator | `changeFinding` | `WorkForm` |
+
+Examples: `finding.error.json`, `finding.json`, `finding.resolved.json`, `finding.unknown.json`
+
+```go
+// FindingPage is one finding: verdict, chain of checks, fix, work, history.
+// Text from the machine and from content is in many of its fields. Show it with
+// "visible".
+type FindingPage struct {
+	core.FindingDetail
+	// Detection is the active version, nil when it has left the content.
+	Detection *model.Detection `json:"detection"`
+	Machine   core.Machine     `json:"machine"`
+	// Similar is the number of other machines with an open finding of the
+	// same detection.
+	Similar int                 `json:"similar"`
+	History []core.FindingEvent `json:"history"`
+	// HistoryNext is the following page of the history.
+	HistoryNext string `json:"history_next,omitempty"`
+	// Readable has commands for the machine that make unreadable settings
+	// readable. It is empty when nothing is missing, or nothing is known that
+	// helps.
+	Readable []core.Command `json:"readable,omitempty"`
+	// List is the query of the list that the page was opened from. Previous
+	// and following finding belong to it.
+	List       string          `json:"list,omitempty"`
+	Neighbours core.Neighbours `json:"neighbours"`
+	// Checking is a scan of the machine that waits or runs, "" without one.
+	Checking string   `json:"checking,omitempty"`
+	Owners   []string `json:"owners"`
+	Form     WorkForm `json:"form"`
+	Problems Problems `json:"problems"`
+}
+```
+
+#### `exceptions`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /exceptions` | viewer | `exceptions` |  |
+
+Examples: `exceptions.json`
+
+```go
+// ExceptionsPage lists exceptions. The parameter state is "active" (the usual
+// one) or "ended", kind and detection narrow it down.
+type ExceptionsPage struct {
+	Filter     Query            `json:"filter"`
+	State      string           `json:"state"`
+	Exceptions []core.Exception `json:"exceptions"`
+	Next       string           `json:"next,omitempty"`
+	// Accepted and FalseAlarms are the findings that exceptions cover now.
+	Accepted    int `json:"accepted"`
+	FalseAlarms int `json:"false_alarms"`
+}
+```
+
+#### `exception`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /exceptions/extend` | operator | `extendExceptions` | `ExtendForm` |
+| `GET /exceptions/{id}` | viewer | `exception` |  |
+
+Examples: `exception.error.json`, `exception.json`
+
+```go
+// ExceptionPage is one exception with the findings it covers and covered.
+type ExceptionPage struct {
+	Exception core.Exception        `json:"exception"`
+	InForce   bool                  `json:"in_force"`
+	Covered   []core.CoveredFinding `json:"covered"`
+	Next      string                `json:"next,omitempty"`
+	// Detection is nil when it has left the content.
+	Detection *core.DetectionRow `json:"detection"`
+	// LastDay is the latest day that the form may name.
+	LastDay  Date       `json:"last_day"`
+	Form     ExtendForm `json:"form"`
+	Problems Problems   `json:"problems"`
+}
+
+// ExtendForm moves the end of exceptions, with a new reason.
+type ExtendForm struct {
+	IDs     []string `form:"ids" json:"ids"`
+	Reason  string   `form:"reason" json:"reason"`
+	Expires Date     `form:"expires_at" json:"expires_at"`
+	Next    string   `form:"next" json:"next,omitempty"`
+}
+```
+
+#### `machines`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /machines` | viewer | `machines` |  |
+
+Examples: `machines.json`
+
+```go
+// MachinesPage is the inventory.
+type MachinesPage struct {
+	Filter   Query              `json:"filter"`
+	Sort     core.MachineSort   `json:"sort"`
+	Desc     bool               `json:"desc"`
+	Machines []MachineRow       `json:"machines"`
+	Next     string             `json:"next,omitempty"`
+	Health   core.MachineHealth `json:"health"`
+	// Matches is the number of machines that the filter selects.
+	Matches int                `json:"matches"`
+	Tags    []core.TagCount    `json:"tags"`
+	Owners  []string           `json:"owners"`
+	Saved   []core.SavedFilter `json:"saved"`
+	// Credentials is empty for people who may not see them.
+	Credentials []core.Credential `json:"credentials,omitempty"`
+}
+
+// MachineRow is a machine with its open findings. Mark is one of the letters
+// of core.Mark: a machine without a current answer is "n", whatever was found
+// before.
+type MachineRow struct {
+	core.Machine
+	Open     int                   `json:"open"`
+	KEV      int                   `json:"kev"`
+	Verdicts map[model.Verdict]int `json:"verdicts"`
+	Priority model.Level           `json:"priority,omitempty"`
+	Mark     string                `json:"mark"`
+}
+```
+
+#### `machine-new`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /machines/new` | operator | `machineNew` |  |
+| `POST /machines` | operator | `createMachine` | `MachineForm` |
+
+Examples: `machine-new.error.json`, `machine-new.json`
+
+```go
+// MachineNewPage is step 1 of "Add a machine".
+type MachineNewPage struct {
+	Form MachineForm `json:"form"`
+	// Mounts are the names of the offline mounts of the configuration.
+	Mounts      []string          `json:"mounts"`
+	Credentials []core.Credential `json:"credentials"`
+	Tags        []core.TagCount   `json:"tags"`
+	Owners      []string          `json:"owners"`
+	Problems    Problems          `json:"problems"`
+}
+
+// MachineForm is a new machine, or a change of one. The address of a machine
+// cannot be changed: another address is another machine. Tags are separated by
+// commas.
+type MachineForm struct {
+	Name         string `form:"name" json:"name"`
+	Kind         string `form:"kind" json:"kind"`
+	Address      string `form:"address" json:"address"`
+	Port         int    `form:"port" json:"port"`
+	User         string `form:"user" json:"user"`
+	URL          string `form:"url" json:"url"`
+	Mount        string `form:"mount" json:"mount"`
+	CredentialID string `form:"credential_id" json:"credential_id"`
+	Tags         string `form:"tags" json:"tags"`
+	Owner        string `form:"owner" json:"owner"`
+	Importance   string `form:"importance" json:"importance"`
+	Internet     string `form:"internet" json:"internet"`
+	Notes        string `form:"notes" json:"notes"`
+}
+```
+
+#### `machines-import`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /machines/import` | operator | `importPage` |  |
+| `POST /machines/import` | operator | `importMachines` | `ImportForm` |
+
+Examples: `machines-import.json`, `machines-import.preview.json`
+
+```go
+// ImportPage takes a list and shows what an import would do. Preview is nil
+// before a list was sent.
+type ImportPage struct {
+	Form        ImportForm          `json:"form"`
+	Columns     []string            `json:"columns"`
+	Preview     *core.ImportPreview `json:"preview"`
+	Credentials []core.Credential   `json:"credentials"`
+	Problems    Problems            `json:"problems"`
+}
+
+// ImportForm is a list of machines, as a file (File) or as text (CSV). The
+// page with the preview sends the text again: nothing is stored in between. Do
+// is "preview" or "import". Expect is the number of good lines that the person
+// saw.
+type ImportForm struct {
+	File         *Upload `form:"file" json:"file,omitempty"`
+	CSV          string  `form:"csv" json:"csv"`
+	CredentialID string  `form:"credential_id" json:"credential_id"`
+	Tag          string  `form:"tag" json:"tag"`
+	Do           string  `form:"do" json:"do"`
+	SkipBad      bool    `form:"skip_bad" json:"skip_bad"`
+	Expect       int     `form:"expect" json:"expect"`
+}
+```
+
+#### `machines-confirm`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /machines/selection` | operator | `selectMachines` | `MachinesForm` |
+| `POST /machines/change` | operator | `changeMachines` | `MachinesForm` |
+| `GET /machines/{id}/delete` | operator | `machineRemove` |  |
+| `POST /machines/{id}/delete` | operator | `deleteMachine` | `RemoveForm` |
+
+Examples: `machines-confirm.json`
+
+```go
+// MachinesConfirmPage stands between a selection of machines and its effect.
+type MachinesConfirmPage struct {
+	Form        MachinesForm        `json:"form"`
+	Preview     core.MachinePreview `json:"preview"`
+	Credentials []core.Credential   `json:"credentials"`
+	Tags        []core.TagCount     `json:"tags"`
+	Owners      []string            `json:"owners"`
+	Problems    Problems            `json:"problems"`
+}
+
+// MachinesForm is a bulk action on machines, with the same steps as for
+// findings: /machines/selection shows number and effect, /machines/change does
+// it. Do is owner, tag, key, importance, internet, enable, disable, delete,
+// access or check.
+type MachinesForm struct {
+	Selection
+	Do           string `form:"do" json:"do"`
+	Owner        string `form:"owner" json:"owner"`
+	AddTags      string `form:"add_tags" json:"add_tags"`
+	RemoveTags   string `form:"remove_tags" json:"remove_tags"`
+	CredentialID string `form:"credential_id" json:"credential_id"`
+	Importance   string `form:"importance" json:"importance"`
+	Internet     string `form:"internet" json:"internet"`
+	Reason       string `form:"reason" json:"reason"`
+}
+
+// RemoveForm deletes one machine.
+type RemoveForm struct {
+	Reason string `form:"reason" json:"reason"`
+}
+```
+
+#### `machine`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /machines/{id}` | viewer | `machine` |  |
+
+Examples: `machine.json`
+
+```go
+// MachinePage is one machine: its findings, how it is reached and its last
+// scans.
+type MachinePage struct {
+	Machine MachineRow `json:"machine"`
+	// Next is the step of "Add a machine" that is still open, "done" when
+	// there is none.
+	Step  core.SetupStep  `json:"step"`
+	Fixes []core.FixGroup `json:"fixes"`
+	// Findings are the open ones, the most urgent first.
+	Findings []core.Finding `json:"findings"`
+	Next     string         `json:"next,omitempty"`
+	// Covered are findings under an exception, Closed those that ended.
+	Covered int `json:"covered"`
+	Closed  int `json:"closed"`
+	// LastScans are the last ten, Checking one that waits or runs.
+	LastScans []core.Scan    `json:"last_scans"`
+	Checking  string         `json:"checking,omitempty"`
+	HostKeys  []core.HostKey `json:"host_keys"`
+}
+```
+
+#### `machine-access`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /machines/{id}/access` | viewer | `machineAccess` |  |
+
+Examples: `machine-access.json`
+
+```go
+// MachineAccessPage says what can be read on a machine and what not. Result is
+// nil when nobody has checked the access yet.
+type MachineAccessPage struct {
+	Machine  core.Machine       `json:"machine"`
+	Result   *core.AccessResult `json:"result"`
+	HostKeys []core.HostKey     `json:"host_keys"`
+	Checking string             `json:"checking,omitempty"`
+	Readable []core.Command     `json:"readable,omitempty"`
+}
+```
+
+#### `machine-scans`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /machines/{id}/scans` | viewer | `machineScans` |  |
+
+Examples: `machine-scans.json`
+
+```go
+// MachineScansPage is the scan history of one machine.
+type MachineScansPage struct {
+	Machine core.Machine `json:"machine"`
+	Scans   []core.Scan  `json:"scans"`
+	Next    string       `json:"next,omitempty"`
+}
+```
+
+#### `machine-setup`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /machines/{id}/setup` | operator | `machineSetup` |  |
+| `POST /machines/{id}/key` | operator | `chooseKey` | `ChooseKeyForm` |
+| `POST /machines/{id}/host-key/fetch` | operator | `fetchHostKey` | `NextForm` |
+
+Examples: `machine-setup.json`, `machine-setup.key.json`
+
+```go
+// MachineSetupPage leads through "Add a machine" after step 1, and can be left
+// and opened again. Step says what is next: choose a key, compare the host key,
+// check the access, scan, done.
+type MachineSetupPage struct {
+	MachineAccessPage
+	Step        core.SetupStep    `json:"step"`
+	Credentials []core.Credential `json:"credentials"`
+	// Setup has the commands for the machine. It is nil until a key is
+	// chosen, and for machines that are not reached over SSH.
+	Setup *core.AccountSetup `json:"setup"`
+	// Waiting are the host keys that need a comparison.
+	Waiting []core.HostKey `json:"waiting"`
+	// Findings are the open findings after the first scan.
+	Findings []core.Finding `json:"findings"`
+	Problems Problems       `json:"problems"`
+}
+
+// ChooseKeyForm is step 2 of "Add a machine".
+type ChooseKeyForm struct {
+	CredentialID string `form:"credential_id" json:"credential_id"`
+}
+
+// NextForm is a form with one button, and the page to go to afterwards.
+type NextForm struct {
+	Next string `form:"next" json:"next,omitempty"`
+}
+```
+
+#### `machine-settings`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /machines/{id}/edit` | operator | `machineSettings` |  |
+| `POST /machines/{id}` | operator | `changeMachine` | `MachineSettingsForm` |
+
+Examples: `machine-settings.error.json`, `machine-settings.json`
+
+```go
+// MachineSettingsPage changes what a person says about a machine.
+type MachineSettingsPage struct {
+	Machine     core.Machine        `json:"machine"`
+	Form        MachineSettingsForm `json:"form"`
+	Credentials []core.Credential   `json:"credentials"`
+	Tags        []core.TagCount     `json:"tags"`
+	Owners      []string            `json:"owners"`
+	Problems    Problems            `json:"problems"`
+}
+
+// MachineSettingsForm changes a machine. Enabled is a box: without it the
+// machine is switched off.
+type MachineSettingsForm struct {
+	Name         string  `form:"name" json:"name"`
+	CredentialID *string `form:"credential_id" json:"credential_id"`
+	Tags         string  `form:"tags" json:"tags"`
+	Owner        string  `form:"owner" json:"owner"`
+	Importance   string  `form:"importance" json:"importance"`
+	Internet     string  `form:"internet" json:"internet"`
+	Notes        string  `form:"notes" json:"notes"`
+	Enabled      bool    `form:"enabled" json:"enabled"`
+}
+```
+
+#### `access`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /access` | viewer | `access` |  |
+
+Examples: `access.json`
+
+```go
+// AccessPage lists the machines that cannot be read, or are read less well
+// than before, by cause, with the first machines of each. The whole list of a
+// cause is /machines with Filter as the query.
+type AccessPage struct {
+	Overview core.AccessOverview `json:"overview"`
+	Groups   []AccessCause       `json:"groups"`
+	Health   core.MachineHealth  `json:"health"`
+}
+
+// AccessCause is one group of /access.
+type AccessCause struct {
+	core.AccessGroup
+	Filter string         `json:"filter"`
+	First  []core.Machine `json:"first"`
+}
+```
+
+#### `host-key`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /host-keys/{id}` | viewer | `hostKey` |  |
+| `POST /host-keys/{id}/compare` | operator | `compareHostKey` | `CompareForm` |
+| `POST /host-keys/{id}/approve-changed` | admin, fresh proof | `approveChangedKey` | `ChangedKeyForm` |
+
+Examples: `host-key.error.json`, `host-key.json`
+
+```go
+// HostKeyPage is one key that waits, next to the approved ones of its
+// machine. Changed is true when there is an approved one: then only an admin
+// decides, with a fresh proof of identity.
+type HostKeyPage struct {
+	Key      core.HostKey   `json:"key"`
+	Machine  core.Machine   `json:"machine"`
+	Trusted  []core.HostKey `json:"trusted"`
+	Changed  bool           `json:"changed"`
+	Compare  CompareForm    `json:"compare"`
+	Form     ChangedKeyForm `json:"form"`
+	Problems Problems       `json:"problems"`
+}
+
+// CompareForm is what somebody pasted from the machine: a fingerprint, or
+// lines of ssh-keygen, ssh-keyscan or .pub files.
+type CompareForm struct {
+	Text string `form:"text" json:"text"`
+	Next string `form:"next" json:"next,omitempty"`
+}
+
+// ChangedKeyForm approves a changed host key. History is "keep" (the same
+// machine, its findings go on) or "new" (it was rebuilt, a new machine starts).
+type ChangedKeyForm struct {
+	Fingerprint string `form:"fingerprint" json:"fingerprint"`
+	History     string `form:"history" json:"history"`
+	Reason      string `form:"reason" json:"reason"`
+}
+```
+
+#### `host-keys`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /host-keys` | viewer | `hostKeys` |  |
+| `POST /host-keys/compare` | operator | `compareHostKeys` | `CompareForm` |
+
+Examples: `host-keys.json`
+
+```go
+// HostKeysPage lists the keys that wait for a decision: first keys, which an
+// operator approves after a comparison, and changed ones, which an admin
+// decides one by one.
+type HostKeysPage struct {
+	New     []core.HostKey `json:"new"`
+	Changed []core.HostKey `json:"changed"`
+	Next    string         `json:"next,omitempty"`
+	Form    CompareForm    `json:"form"`
+	// Compared has the ids of the keys that the pasted text spoke about.
+	Compared []string `json:"compared,omitempty"`
+	Problems Problems `json:"problems"`
+}
+```
+
+#### `host-keys-confirm`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /host-keys/approve` | operator | `approveHostKeys` | `ApproveForm` |
+| `POST /host-keys/{id}/approve` | operator | `approveHostKey` | `ApproveOneForm` |
+
+Examples: `host-keys-confirm.json`
+
+```go
+// HostKeysConfirmPage asks what the comparison was, when nobody has made one.
+type HostKeysConfirmPage struct {
+	Form     ApproveForm    `json:"form"`
+	Keys     []core.HostKey `json:"keys"`
+	Problems Problems       `json:"problems"`
+}
+
+// ApproveForm approves first host keys. Each value of Keys is the id of a key,
+// a space and the fingerprint that the page showed. Without a stored
+// comparison somebody has to say that they compared by hand, or why that is
+// not needed.
+type ApproveForm struct {
+	Keys   []string `form:"keys" json:"keys"`
+	ByHand bool     `form:"by_hand" json:"by_hand"`
+	Reason string   `form:"reason" json:"reason"`
+	Next   string   `form:"next" json:"next,omitempty"`
+}
+
+// ApproveOneForm approves the first host key of one machine.
+type ApproveOneForm struct {
+	Fingerprint string `form:"fingerprint" json:"fingerprint"`
+	ByHand      bool   `form:"by_hand" json:"by_hand"`
+	Reason      string `form:"reason" json:"reason"`
+	Next        string `form:"next" json:"next,omitempty"`
+}
+```
+
+#### `credentials`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /credentials` | operator | `credentials` |  |
+
+Examples: `credentials.json`
+
+```go
+// CredentialsPage lists the SSH keys, the public halves.
+type CredentialsPage struct {
+	Credentials []core.Credential `json:"credentials"`
+	Next        string            `json:"next,omitempty"`
+}
+```
+
+#### `credential-new`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /credentials/new` | admin, fresh proof | `credentialNew` |  |
+| `POST /credentials/generate` | admin, fresh proof | `generateCredential` | `CredentialForm` |
+| `POST /credentials/import` | admin, fresh proof | `importCredential` | `CredentialForm` |
+
+Examples: `credential-new.error.json`, `credential-new.json`
+
+```go
+// CredentialNewPage makes or imports a key. Import says which form had a
+// problem.
+type CredentialNewPage struct {
+	Form     CredentialForm `json:"form"`
+	Import   bool           `json:"import"`
+	Problems Problems       `json:"problems"`
+}
+
+// CredentialForm makes a key pair, or takes a private key from somewhere
+// else. The private key and its passphrase are never sent back.
+type CredentialForm struct {
+	Name       string `form:"name" json:"name"`
+	PrivateKey Secret `form:"private_key" json:"-"`
+	Passphrase Secret `form:"passphrase" json:"-"`
+	Next       string `form:"next" json:"next,omitempty"`
+}
+```
+
+#### `credential`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /credentials/{id}` | operator | `credential` |  |
+| `POST /credentials/{id}/delete` | admin, fresh proof | `deleteCredential` | no field |
+
+Examples: `credential.error.json`, `credential.json`
+
+```go
+// CredentialPage is one key with the machines that use it.
+type CredentialPage struct {
+	Credential core.Credential `json:"credential"`
+	Machines   []core.Machine  `json:"machines"`
+	Next       string          `json:"next,omitempty"`
+	// Setup has the commands that install the key for the default account.
+	Setup    core.AccountSetup `json:"setup"`
+	Problems Problems          `json:"problems"`
+}
+```
+
+#### `scans`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /scans` | viewer | `scans` |  |
+
+Examples: `scans.json`
+
+```go
+// ScansPage lists scans, the last one first. The filter has kind, state,
+// trigger, machine and schedule.
+type ScansPage struct {
+	Filter Query       `json:"filter"`
+	Scans  []core.Scan `json:"scans"`
+	Next   string      `json:"next,omitempty"`
+}
+```
+
+#### `scan-new`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /scans` | operator | `startScan` | `ScanForm` |
+| `GET /scans/new` | operator | `scanNew` |  |
+
+Examples: `scan-new.error.json`, `scan-new.json`
+
+```go
+// ScanNewPage starts a scan.
+type ScanNewPage struct {
+	Form     ScanForm           `json:"form"`
+	Tags     []core.TagCount    `json:"tags"`
+	Machines []core.Machine     `json:"machines"`
+	Health   core.MachineHealth `json:"health"`
+	Content  core.ContentStatus `json:"content"`
+	Problems Problems           `json:"problems"`
+}
+
+// ScanForm starts a scan. What is "all", "tags", "machines" or "rest": the
+// machines that another scan left without an answer (Scan is its id).
+type ScanForm struct {
+	What     string   `form:"what" json:"what"`
+	Tags     []string `form:"tags" json:"tags"`
+	Machines []string `form:"machine_ids" json:"machine_ids"`
+	Scan     string   `form:"not_checked_by" json:"not_checked_by,omitempty"`
+	Strict   bool     `form:"strict" json:"strict"`
+	Kind     string   `form:"kind" json:"kind"`
+}
+```
+
+#### `scan`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /scans/{id}` | viewer | `scan` |  |
+
+Examples: `scan.json`
+
+```go
+// ScanPage is one scan. While it runs, Progress has the state and the script
+// asks /api/v1/scans/{id}/progress for the next one.
+type ScanPage struct {
+	Scan     core.Scan          `json:"scan"`
+	Progress *core.ScanProgress `json:"progress,omitempty"`
+	Schedule *core.Schedule     `json:"schedule,omitempty"`
+	// NotChecked are the machines without an answer, Checked the others. The
+	// parameter states picks what Checked lists.
+	NotChecked []core.ScanTarget `json:"not_checked"`
+	Checked    []core.ScanTarget `json:"checked"`
+	Next       string            `json:"next,omitempty"`
+	// Changes is what the scan did to findings. It is nil for an access check
+	// and while the scan runs.
+	Changes *core.ScanChanges `json:"changes,omitempty"`
+}
+```
+
+#### `schedules`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /schedules` | operator | `schedules` |  |
+
+Examples: `schedules.json`
+
+```go
+// SchedulesPage lists the scan schedules, each with its next runs.
+type SchedulesPage struct {
+	Schedules []ScheduleRow `json:"schedules"`
+	Next      string        `json:"next,omitempty"`
+}
+
+// ScheduleRow is a schedule with its next runs.
+type ScheduleRow struct {
+	core.Schedule
+	Runs []time.Time `json:"runs"`
+}
+```
+
+#### `schedule`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /schedules/new` | operator | `scheduleNew` |  |
+| `POST /schedules` | operator | `saveSchedule` | `ScheduleForm` |
+| `GET /schedules/{id}` | operator | `schedule` |  |
+| `POST /schedules/{id}` | operator | `saveSchedule` | `ScheduleForm` |
+
+Examples: `schedule.error.json`, `schedule.json`, `schedule.new.json`
+
+```go
+// SchedulePage makes or changes one schedule. Schedule is nil for a new one.
+type SchedulePage struct {
+	Schedule *core.Schedule `json:"schedule"`
+	Form     ScheduleForm   `json:"form"`
+	// Runs are the next runs of what the form says.
+	Runs     []time.Time     `json:"runs"`
+	Last     []core.Scan     `json:"last"`
+	Tags     []core.TagCount `json:"tags"`
+	Machines []core.Machine  `json:"machines"`
+	Problems Problems        `json:"problems"`
+}
+
+// ScheduleForm makes or changes a schedule. What is "all", "tags" or
+// "machines". Do is "preview" to see the next runs, anything else saves.
+type ScheduleForm struct {
+	Name     string   `form:"name" json:"name"`
+	What     string   `form:"what" json:"what"`
+	Tags     []string `form:"tags" json:"tags"`
+	Machines []string `form:"machine_ids" json:"machine_ids"`
+	CadenceForm
+	LatestStart string `form:"latest_start" json:"latest_start"`
+	Strict      bool   `form:"strict" json:"strict"`
+	Enabled     bool   `form:"enabled" json:"enabled"`
+	Do          string `form:"do" json:"do,omitempty"`
+}
+
+// CadenceForm says when something runs. Kind is a core.CadenceKind. Time and
+// LatestStart are "05:00" in Zone. Day is 1 to 28, or -1 for the last day.
+type CadenceForm struct {
+	Kind     string `form:"cadence" json:"cadence"`
+	Hours    int    `form:"hours" json:"hours"`
+	Weekdays []int  `form:"weekdays" json:"weekdays"`
+	Week     int    `form:"week" json:"week"`
+	Day      int    `form:"day" json:"day"`
+	Time     string `form:"time" json:"time"`
+	Zone     string `form:"zone" json:"zone"`
+}
+```
+
+#### `discovery`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /discovery` | operator | `discovery` |  |
+| `POST /discovery` | operator | `startDiscovery` | `DiscoveryForm` |
+
+Examples: `discovery.error.json`, `discovery.json`
+
+```go
+// DiscoveryPage starts a search and lists the earlier ones. Networks is empty
+// when the configuration names none: the function is off then.
+type DiscoveryPage struct {
+	Networks []string             `json:"networks"`
+	Ports    []core.DiscoveryPort `json:"ports"`
+	// Rate is the number of tries in a second, for the text about the time
+	// that a search takes.
+	Rate     int              `json:"rate"`
+	Earlier  []core.Discovery `json:"earlier"`
+	Next     string           `json:"next,omitempty"`
+	Form     DiscoveryForm    `json:"form"`
+	Problems Problems         `json:"problems"`
+}
+
+// DiscoveryForm searches a network. Network is one of the page or a part of
+// one, in CIDR form. Other holds more ports, separated by commas.
+type DiscoveryForm struct {
+	Network string `form:"network" json:"network"`
+	Ports   []int  `form:"ports" json:"ports"`
+	Other   string `form:"other" json:"other"`
+}
+```
+
+#### `discovery-run`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /discovery/{id}` | operator | `discoveryRun` |  |
+| `POST /discovery/{id}/add` | operator | `addFound` | `AddFoundForm` |
+
+Examples: `discovery-run.error.json`, `discovery-run.json`
+
+```go
+// DiscoveryRunPage is one search. New are the addresses that belong to no
+// known machine, Known the others.
+type DiscoveryRunPage struct {
+	Discovery   core.Discovery        `json:"discovery"`
+	New         []core.DiscoveredHost `json:"new"`
+	Known       []core.DiscoveredHost `json:"known"`
+	Next        string                `json:"next,omitempty"`
+	Credentials []core.Credential     `json:"credentials"`
+	Form        AddFoundForm          `json:"form"`
+	Problems    Problems              `json:"problems"`
+}
+
+// AddFoundForm adds machines that a search has found. Hosts are addresses,
+// Names has one name for each address, in the same order. An empty name means
+// the one that the search found, or the address. The other fields are for all of
+// them.
+type AddFoundForm struct {
+	Hosts        []string `form:"hosts" json:"hosts"`
+	Names        []string `form:"names" json:"names"`
+	User         string   `form:"user" json:"user"`
+	CredentialID string   `form:"credential_id" json:"credential_id"`
+	Tags         string   `form:"tags" json:"tags"`
+	Owner        string   `form:"owner" json:"owner"`
+}
+```
+
+#### `reports`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /reports` | viewer | `reports` |  |
+
+Examples: `reports.json`
+
+```go
+// ReportsPage lists reports, the last one first.
+type ReportsPage struct {
+	Reports []core.Report `json:"reports"`
+	Next    string        `json:"next,omitempty"`
+}
+```
+
+#### `report-new`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /reports/new` | operator | `reportNew` |  |
+| `POST /reports` | operator | `createReport` | `ReportDefinitionForm` |
+
+Examples: `report-new.error.json`, `report-new.json`
+
+```go
+// ReportNewPage asks for a report. ?type= picks a type and ?template= a
+// template to start from. ?machine= makes the report of one machine.
+type ReportNewPage struct {
+	Form     ReportDefinitionForm `json:"form"`
+	Choices  ReportChoices        `json:"choices"`
+	Problems Problems             `json:"problems"`
+}
+
+// ReportDefinitionForm is what a report shall have in it, for a new report, a
+// template and a plan. Covers is "all", "machines", "tags" or "owners", and
+// Values names them. Period is a core.PeriodKind or "" for the state now.
+type ReportDefinitionForm struct {
+	Type       string   `form:"type" json:"type"`
+	Title      string   `form:"title" json:"title"`
+	Intro      string   `form:"intro" json:"intro"`
+	Handling   string   `form:"handling" json:"handling"`
+	Covers     string   `form:"covers" also:"scope" json:"covers"`
+	Machines   []string `form:"machine_ids" json:"machine_ids"`
+	Tags       []string `form:"tags" json:"tags"`
+	Owners     []string `form:"owners" json:"owners"`
+	PerOwner   bool     `form:"per_owner" json:"per_owner"`
+	Verdicts   []string `form:"verdicts" json:"verdicts"`
+	Priorities []string `form:"priorities" json:"priorities"`
+	KEVOnly    bool     `form:"kev_only" json:"kev_only"`
+	Period     string   `form:"period" json:"period"`
+	Days       int      `form:"days" json:"days"`
+	From       Date     `form:"from" json:"from"`
+	To         Date     `form:"to" json:"to"`
+	FromScan   string   `form:"from_scan" json:"from_scan"`
+	ToScan     string   `form:"to_scan" json:"to_scan"`
+	Sections   []string `form:"sections" json:"sections"`
+	Columns    []string `form:"columns" json:"columns"`
+	Formats    []string `form:"formats" json:"formats"`
+	Zone       string   `form:"report_zone" also:"zone" json:"report_zone"`
+	PageSize   string   `form:"page_size" json:"page_size"`
+	BrandID    string   `form:"brand_id" json:"brand_id"`
+	TemplateID string   `form:"template_id" json:"template_id"`
+}
+
+// ReportChoices is what the forms for reports, templates and plans offer.
+type ReportChoices struct {
+	Types     []ReportTypeChoice    `json:"types"`
+	Templates []core.ReportTemplate `json:"templates"`
+	Brands    []core.Brand          `json:"brands"`
+	Tags      []core.TagCount       `json:"tags"`
+	Owners    []string              `json:"owners"`
+	Machines  []core.Machine        `json:"machines"`
+}
+
+// ReportTypeChoice is one of the nine types with its parts.
+type ReportTypeChoice struct {
+	Type     core.ReportType      `json:"type"`
+	Label    string               `json:"label"`
+	Sections []core.ReportSection `json:"sections"`
+	Columns  []string             `json:"columns"`
+	Formats  []core.ReportFormat  `json:"formats"`
+	Period   core.ReportPeriod    `json:"period"`
+}
+```
+
+#### `report`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /reports/{id}` | viewer | `report` |  |
+
+Examples: `report.json`
+
+```go
+// ReportPage is one report with its files. Formats are those that it can have:
+// one that is missing in Report.Files is made when somebody asks for it.
+type ReportPage struct {
+	Report   core.Report          `json:"report"`
+	Formats  []core.ReportFormat  `json:"formats"`
+	Sections []core.ReportSection `json:"sections"`
+	Plan     *core.ReportPlan     `json:"plan,omitempty"`
+}
+```
+
+#### `report-templates`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /reports/templates` | operator | `reportTemplates` |  |
+
+Examples: `report-templates.json`
+
+```go
+// ReportTemplatesPage lists templates and brands next to the built-in types.
+type ReportTemplatesPage struct {
+	Templates []core.ReportTemplate `json:"templates"`
+	Next      string                `json:"next,omitempty"`
+	Brands    []core.Brand          `json:"brands"`
+	Types     []ReportTypeChoice    `json:"types"`
+}
+```
+
+#### `report-template`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /reports/templates` | operator | `saveTemplate` | `TemplateForm` |
+| `GET /reports/templates/new` | operator | `reportTemplateNew` |  |
+| `GET /reports/templates/{id}` | operator | `reportTemplate` |  |
+| `POST /reports/templates/{id}` | operator | `saveTemplate` | `TemplateForm` |
+
+Examples: `report-template.error.json`, `report-template.json`
+
+```go
+// ReportTemplatePage makes or changes a template. Template is nil for a new
+// one: POST /reports/templates makes it.
+type ReportTemplatePage struct {
+	Template *core.ReportTemplate `json:"template"`
+	Form     TemplateForm         `json:"form"`
+	Choices  ReportChoices        `json:"choices"`
+	Problems Problems             `json:"problems"`
+}
+
+// TemplateForm is a name and a definition.
+type TemplateForm struct {
+	Name string `form:"name" json:"name"`
+	ReportDefinitionForm
+}
+```
+
+#### `report-brands`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /reports/brands` | operator | `brands` |  |
+
+Examples: `report-brands.json`
+
+```go
+// BrandsPage lists the senders of reports.
+type BrandsPage struct {
+	Brands []core.Brand `json:"brands"`
+	Next   string       `json:"next,omitempty"`
+}
+```
+
+#### `report-brand`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /reports/brands` | operator | `saveBrand` | `BrandForm` |
+| `GET /reports/brands/new` | operator | `brandNew` |  |
+| `GET /reports/brands/{id}` | operator | `brand` |  |
+| `POST /reports/brands/{id}` | operator | `saveBrand` | `BrandForm` |
+
+Examples: `report-brand.error.json`, `report-brand.json`
+
+```go
+// BrandPage makes or changes a brand. Brand is nil for a new one. The logo of
+// a stored one is at /reports/brands/logo/{id}.
+type BrandPage struct {
+	Brand    *core.Brand     `json:"brand"`
+	Form     BrandForm       `json:"form"`
+	Tags     []core.TagCount `json:"tags"`
+	Problems Problems        `json:"problems"`
+}
+
+// BrandForm is a sender. Logo is a PNG or JPEG file, NoLogo takes the stored
+// one away.
+type BrandForm struct {
+	Name        string  `form:"name" json:"name"`
+	PreparedFor string  `form:"prepared_for" json:"prepared_for"`
+	PreparedBy  string  `form:"prepared_by" json:"prepared_by"`
+	Contact     string  `form:"contact" json:"contact"`
+	Footer      string  `form:"footer" json:"footer"`
+	Accent      string  `form:"accent" json:"accent"`
+	Tag         string  `form:"tag" json:"tag"`
+	HideProduct bool    `form:"hide_product" json:"hide_product"`
+	Logo        *Upload `form:"logo" json:"logo,omitempty"`
+	NoLogo      bool    `form:"no_logo" json:"no_logo"`
+}
+```
+
+#### `report-plans`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /reports/plans` | operator | `reportPlans` |  |
+
+Examples: `report-plans.json`
+
+```go
+// ReportPlansPage lists the planned reports.
+type ReportPlansPage struct {
+	Plans        []core.ReportPlan     `json:"plans"`
+	Next         string                `json:"next,omitempty"`
+	Destinations []core.DestinationRef `json:"destinations"`
+}
+```
+
+#### `report-plan`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /reports/plans` | operator | `savePlan` | `PlanForm` |
+| `GET /reports/plans/new` | operator | `planNew` |  |
+| `GET /reports/plans/{id}` | operator | `plan` |  |
+| `POST /reports/plans/{id}` | operator | `savePlan` | `PlanForm` |
+
+Examples: `report-plan.error.json`, `report-plan.json`
+
+```go
+// ReportPlanPage makes or changes a plan. Plan is nil for a new one.
+type ReportPlanPage struct {
+	Plan         *core.ReportPlan      `json:"plan"`
+	Form         PlanForm              `json:"form"`
+	Runs         []time.Time           `json:"runs"`
+	Choices      ReportChoices         `json:"choices"`
+	Schedules    []core.Schedule       `json:"schedules"`
+	Destinations []core.DestinationRef `json:"destinations"`
+	Problems     Problems              `json:"problems"`
+}
+
+// PlanForm plans a report. When is "cadence", "schedule" (after a scan
+// schedule, AfterScheduleID) or "hand". With a template (UseTemplate) the
+// definition is that of the template at each run.
+type PlanForm struct {
+	Name            string `form:"name" json:"name"`
+	When            string `form:"when" json:"when"`
+	AfterScheduleID string `form:"after_schedule_id" json:"after_schedule_id"`
+	CadenceForm
+	UseTemplate  bool     `form:"use_template" json:"use_template"`
+	Destinations []string `form:"destinations" json:"destinations"`
+	Attach       bool     `form:"attach" json:"attach"`
+	OnlyChanges  bool     `form:"only_changes" json:"only_changes"`
+	Enabled      bool     `form:"enabled" json:"enabled"`
+	ReportDefinitionForm
+}
+```
+
+#### `detections`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /detections` | viewer | `detections` |  |
+
+Examples: `detections.json`
+
+```go
+// DetectionsPage lists what the active content can check. The filter has q,
+// severity, tier, kev, reviewed, probe, conditions, platform and found.
+type DetectionsPage struct {
+	Filter     Query                `json:"filter"`
+	Content    core.ContentStatus   `json:"content"`
+	Counts     core.DetectionCounts `json:"counts"`
+	Detections []core.DetectionRow  `json:"detections"`
+	Next       string               `json:"next,omitempty"`
+}
+```
+
+#### `detection`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /detections/{id}` | viewer | `detection` |  |
+
+Examples: `detection.json`
+
+```go
+// DetectionPage is one detection: how it decides, on what it rests, who
+// reviewed it and which machines it hits.
+type DetectionPage struct {
+	core.DetectionDetail
+	Findings []core.Finding      `json:"findings"`
+	Next     string              `json:"next,omitempty"`
+	Counts   []core.FindingCount `json:"counts"`
+}
+```
+
+#### `review`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /review` | reviewer | `review` |  |
+
+Examples: `review.json`
+
+```go
+// ReviewPage lists the detection files that wait for a person, and the
+// decisions of the past.
+type ReviewPage struct {
+	Items   []core.ReviewItem `json:"items"`
+	Decided []core.Review     `json:"decided"`
+	Next    string            `json:"next,omitempty"`
+}
+```
+
+#### `review-item`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /review/{id}` | reviewer | `reviewItem` |  |
+| `POST /review/{id}/evaluate` | reviewer | `tryDetection` | `TryForm` |
+| `POST /review/{id}` | reviewer | `decideReview` | `ReviewForm` |
+
+Examples: `review-item.error.json`, `review-item.json`, `review-item.tried.json`
+
+```go
+// ReviewItemPage is one detection file with everything that a reviewer needs.
+type ReviewItemPage struct {
+	core.ReviewDetail
+	Machines []core.Machine `json:"machines"`
+	Try      TryForm        `json:"try"`
+	// Result is what the detection says about the machine of Try. Tried is
+	// true when it ran: no result then means that the detection does not
+	// apply to the machine.
+	Tried    bool           `json:"tried"`
+	Result   *model.Finding `json:"result"`
+	Chain    *core.Chain    `json:"chain,omitempty"`
+	Form     ReviewForm     `json:"form"`
+	Problems Problems       `json:"problems"`
+}
+
+// TryForm runs a detection against the facts of one machine, read now.
+type TryForm struct {
+	MachineID string `form:"machine_id" json:"machine_id"`
+}
+
+// ReviewForm is a decision about the bytes with the digest SHA256. Answers has
+// the numbers, from 0, of the questions of the checklist that are answered with
+// yes. Notes has one line for each question, in their order, or nothing.
+// Decision is "approved" or "rejected".
+type ReviewForm struct {
+	SHA256   string   `form:"sha256" json:"sha256"`
+	Answers  []int    `form:"yes" also:"answers" json:"yes"`
+	Notes    []string `form:"notes" json:"notes"`
+	Decision string   `form:"decision" json:"decision"`
+	Comment  string   `form:"comment" json:"comment"`
+}
+```
+
+#### `settings-users`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /settings/users` | admin | `users` |  |
+
+Examples: `settings-users.json`
+
+```go
+// UsersPage lists the accounts.
+type UsersPage struct {
+	Users []core.User `json:"users"`
+	Next  string      `json:"next,omitempty"`
+}
+```
+
+#### `settings-user-new`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /settings/users` | admin, fresh proof | `createUser` | `UserNewForm` |
+| `GET /settings/users/new` | admin, fresh proof | `userNew` |  |
+
+Examples: `settings-user-new.error.json`, `settings-user-new.json`
+
+```go
+// UserNewPage asks for a new account.
+type UserNewPage struct {
+	Form     UserNewForm `json:"form"`
+	Roles    []core.Role `json:"roles"`
+	Problems Problems    `json:"problems"`
+}
+
+// UserNewForm makes an account. The console makes its one-time password.
+type UserNewForm struct {
+	Name        string   `form:"name" json:"name"`
+	DisplayName string   `form:"display_name" json:"display_name"`
+	Roles       []string `form:"roles" json:"roles"`
+}
+```
+
+#### `settings-password`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /settings/users` | admin, fresh proof | `createUser` | `UserNewForm` |
+| `POST /settings/users/{id}/reset-password` | admin, fresh proof | `resetPassword` | no field |
+
+Examples: `settings-password.json`
+
+```go
+// OneTimePasswordPage shows a one-time password, once. It works for 48 hours
+// and only for choosing a new password.
+type OneTimePasswordPage struct {
+	User     core.User `json:"user"`
+	Password string    `json:"password"`
+	Hours    int       `json:"hours"`
+	// New is true for an account that was just made.
+	New bool `json:"new"`
+}
+```
+
+#### `settings-user`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /settings/users/{id}` | admin | `user` |  |
+| `POST /settings/users/{id}` | admin, fresh proof | `changeUser` | `UserForm` |
+
+Examples: `settings-user.error.json`, `settings-user.json`
+
+```go
+// UserPage is one account, with its sessions and what it did lately.
+type UserPage struct {
+	User     core.User          `json:"user"`
+	Self     bool               `json:"self"`
+	Sessions []core.SessionInfo `json:"sessions"`
+	Lately   []core.AuditEntry  `json:"lately"`
+	Roles    []core.Role        `json:"roles"`
+	Form     UserForm           `json:"form"`
+	Problems Problems           `json:"problems"`
+}
+
+// UserForm changes an account. Enabled is a box.
+type UserForm struct {
+	DisplayName string   `form:"display_name" json:"display_name"`
+	Roles       []string `form:"roles" json:"roles"`
+	Enabled     bool     `form:"enabled" json:"enabled"`
+}
+```
+
+#### `settings-tokens`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /settings/tokens` | admin | `tokens` |  |
+| `POST /settings/tokens` | admin, fresh proof | `createToken` | `TokenForm` |
+
+Examples: `settings-tokens.error.json`, `settings-tokens.json`
+
+```go
+// TokensPage lists the API tokens and has the form for a new one.
+type TokensPage struct {
+	Tokens []core.APIToken `json:"tokens"`
+	Next   string          `json:"next,omitempty"`
+	// Roles are those that a token of this person can have.
+	Roles    []core.Role `json:"roles"`
+	LastDay  Date        `json:"last_day"`
+	Form     TokenForm   `json:"form"`
+	Problems Problems    `json:"problems"`
+}
+
+// TokenForm makes an API token. Roles are at most those of the person who
+// makes it.
+type TokenForm struct {
+	Name    string   `form:"name" json:"name"`
+	Roles   []string `form:"roles" json:"roles"`
+	Expires Date     `form:"expires_at" json:"expires_at"`
+}
+```
+
+#### `settings-token`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /settings/tokens` | admin, fresh proof | `createToken` | `TokenForm` |
+
+Examples: `settings-token.json`
+
+```go
+// TokenMadePage shows the text of a token, once.
+type TokenMadePage struct {
+	Token core.APIToken `json:"token"`
+	Text  string        `json:"text"`
+}
+```
+
+#### `settings-content`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /settings/content` | viewer | `content` |  |
+| `POST /settings/content/pull` | operator | `pullContent` | no field |
+
+Examples: `settings-content.json`
+
+```go
+// ContentPage is the state of the detection content and what earlier versions
+// changed.
+type ContentPage struct {
+	Status core.ContentStatus `json:"status"`
+	// PullEvery and MaxAge are durations such as "1h0m0s".
+	PullEvery string                `json:"pull_every"`
+	MaxAge    string                `json:"max_age"`
+	Versions  []core.ContentVersion `json:"versions"`
+	Next      string                `json:"next,omitempty"`
+	Counts    core.DetectionCounts  `json:"counts"`
+	Problems  Problems              `json:"problems"`
+}
+```
+
+#### `settings-due-dates`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /settings/due-dates` | admin | `dueDates` |  |
+| `POST /settings/due-dates` | admin | `setDueDates` | `DueDatesForm` |
+
+Examples: `settings-due-dates.first.json`, `settings-due-dates.json`, `settings-due-dates.preview.json`
+
+```go
+// DueDatesPage sets the target dates. Current is the policy in force, nil
+// before the first one: the form then has suggestions that nobody has saved.
+type DueDatesPage struct {
+	Current *core.TargetPolicy `json:"current"`
+	// Custom is true when the policy has rules that the table cannot show.
+	// Saving the table would drop them, and the page says so.
+	Custom   bool                `json:"custom"`
+	Form     DueDatesForm        `json:"form"`
+	Preview  *core.TargetPreview `json:"preview,omitempty"`
+	Versions []core.TargetPolicy `json:"versions"`
+	Next     string              `json:"next,omitempty"`
+	Problems Problems            `json:"problems"`
+}
+
+// DueDatesForm is a table of days. A row is a priority or "known exploited",
+// a column is every machine, important ones, or those reachable from the
+// internet. An empty cell is no rule, and the shortest one that fits counts.
+// Do is "preview", "save" or "off".
+type DueDatesForm struct {
+	KevAll           string `form:"kev_all" json:"kev_all"`
+	KevHigh          string `form:"kev_important" json:"kev_important"`
+	KevInternet      string `form:"kev_internet" json:"kev_internet"`
+	CriticalAll      string `form:"critical_all" json:"critical_all"`
+	CriticalHigh     string `form:"critical_important" json:"critical_important"`
+	CriticalInternet string `form:"critical_internet" json:"critical_internet"`
+	HighAll          string `form:"high_all" json:"high_all"`
+	HighHigh         string `form:"high_important" json:"high_important"`
+	HighInternet     string `form:"high_internet" json:"high_internet"`
+	MediumAll        string `form:"medium_all" json:"medium_all"`
+	MediumHigh       string `form:"medium_important" json:"medium_important"`
+	MediumInternet   string `form:"medium_internet" json:"medium_internet"`
+	LowAll           string `form:"low_all" json:"low_all"`
+	LowHigh          string `form:"low_important" json:"low_important"`
+	LowInternet      string `form:"low_internet" json:"low_internet"`
+	Do               string `form:"do" json:"do,omitempty"`
+}
+```
+
+#### `settings-reports`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /settings/reports` | admin | `reportSettings` |  |
+| `POST /settings/reports` | admin | `saveReportSettings` | `ReportSettingsForm` |
+
+Examples: `settings-reports.error.json`, `settings-reports.json`
+
+```go
+// ReportSettingsPage says to which mail domains a report may go as a file.
+type ReportSettingsPage struct {
+	Form     ReportSettingsForm `json:"form"`
+	MaxMB    int                `json:"max_mb"`
+	Problems Problems           `json:"problems"`
+}
+
+// ReportSettingsForm has one mail domain in each line.
+type ReportSettingsForm struct {
+	Domains string `form:"attachment_domains" json:"attachment_domains"`
+}
+```
+
+#### `settings-notifications`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /settings/notifications` | admin | `notifications` |  |
+
+Examples: `settings-notifications.json`
+
+```go
+// NotificationsPage lists the destinations with their last message. On is
+// false when the configuration names no network for messages.
+type NotificationsPage struct {
+	On           bool             `json:"on"`
+	Destinations []DestinationRow `json:"destinations"`
+	Next         string           `json:"next,omitempty"`
+	Events       []NoticeChoice   `json:"events"`
+}
+
+// DestinationRow is a destination with its last message, nil without one.
+type DestinationRow struct {
+	core.Destination
+	Last *core.Delivery `json:"last"`
+}
+
+// NoticeChoice is one event that a destination can get.
+type NoticeChoice struct {
+	Kind  core.NoticeKind `json:"kind"`
+	Label string          `json:"label"`
+}
+```
+
+#### `settings-destination`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `POST /settings/notifications` | admin | `saveDestination` | `DestinationForm` |
+| `GET /settings/notifications/new` | admin | `destinationNew` |  |
+| `GET /settings/notifications/{id}` | admin | `destination` |  |
+| `POST /settings/notifications/{id}` | admin | `saveDestination` | `DestinationForm` |
+| `POST /settings/notifications/{id}/test` | admin | `testDestination` | no field |
+
+Examples: `settings-destination.error.json`, `settings-destination.json`
+
+```go
+// DestinationPage makes or changes a destination. Destination is nil for a
+// new one.
+type DestinationPage struct {
+	On          bool              `json:"on"`
+	Destination *core.Destination `json:"destination"`
+	Form        DestinationForm   `json:"form"`
+	Events      []NoticeChoice    `json:"events"`
+	Deliveries  []core.Delivery   `json:"deliveries"`
+	Next        string            `json:"next,omitempty"`
+	Problems    Problems          `json:"problems"`
+}
+
+// DestinationForm is a mail server or a webhook. URL is for a webhook, Host,
+// Port and the fields after it for mail. TLS is "starttls" or "tls". Secret is
+// the mail password or the shared key of the webhook: empty keeps the stored
+// one. Events are sent at once, Daily once a day.
+type DestinationForm struct {
+	Kind       string   `form:"kind" json:"kind"`
+	Name       string   `form:"name" json:"name"`
+	URL        string   `form:"url" also:"address" json:"url"`
+	Host       string   `form:"host" also:"address" json:"host"`
+	Port       int      `form:"port" json:"port"`
+	TLS        string   `form:"tls" json:"tls"`
+	From       string   `form:"from" json:"from"`
+	Recipients string   `form:"recipients" json:"recipients"`
+	Username   string   `form:"username" json:"username"`
+	Secret     Secret   `form:"secret" json:"-"`
+	Events     []string `form:"events" json:"events"`
+	Daily      []string `form:"daily" json:"daily"`
+	DailyAt    string   `form:"daily_at" json:"daily_at"`
+	Zone       string   `form:"zone" json:"zone"`
+	Enabled    bool     `form:"enabled" json:"enabled"`
+}
+```
+
+#### `settings-audit`
+
+| Route | Who | Handler | Form |
+| --- | --- | --- | --- |
+| `GET /settings/audit` | admin | `audit` |  |
+
+Examples: `settings-audit.empty.json`, `settings-audit.json`
+
+```go
+// AuditPage is the audit log, the last entry first. The filter has q, area,
+// actor (an id), address, outcome, from and to (days, both included).
+type AuditPage struct {
+	Filter  Query             `json:"filter"`
+	Entries []AuditRow        `json:"entries"`
+	Next    string            `json:"next,omitempty"`
+	Total   int               `json:"total"`
+	Areas   []AuditAreaChoice `json:"areas"`
+}
+
+// AuditRow is an entry with the name of its action for people.
+type AuditRow struct {
+	core.AuditEntry
+	What string `json:"what"`
+}
+
+// AuditAreaChoice is an area of the filter.
+type AuditAreaChoice struct {
+	Area  core.AuditArea `json:"area"`
+	Label string         `json:"label"`
+}
+```
+
+#### Forms and downloads without a page of their own
+
+The answer to a form is a redirect, to `next` when the form names a page. A problem is an error page.
+
+| Route | Who | Handler | Fields |
+| --- | --- | --- | --- |
+| `POST /logout` | any session | `logout` | none |
+| `POST /account/sessions/end` | signed in | `endOwnSession` | `id` |
+| `POST /account/totp/disable` | signed in, fresh proof | `disableCodes` | none |
+| `GET /findings/export` | viewer | `exportFindings` | a file |
+| `POST /findings/check` | operator | `checkFindings` | `ids`, `all`, `filter`, `next`, `do`, `work`, `owner`, `due`, `note`, `ticket_url` |
+| `POST /findings/{id}/check` | operator | `checkFinding` | none |
+| `POST /exceptions/revoke` | operator | `endExceptions` | `ids`, `next` |
+| `POST /filters/{id}/delete` | viewer | `deleteFilter` | `next` |
+| `GET /machines/import/template` | operator | `importTemplate` | a file |
+| `POST /machines/{id}/check` | operator | `checkMachine` | `do`, `next` |
+| `POST /access/check` | operator | `checkAccess` | `ids`, `all`, `filter`, `next` |
+| `POST /access/acknowledge` | operator | `acknowledgeAccess` | `ids`, `all`, `filter`, `next` |
+| `POST /host-keys/{id}/reject` | operator | `rejectHostKey` | `next` |
+| `GET /scans/{id}/report` | viewer | `scanReport` | a file |
+| `POST /scans/{id}/cancel` | operator | `cancelScan` | none |
+| `POST /schedules/{id}/run` | operator | `runSchedule` | none |
+| `POST /schedules/{id}/delete` | operator | `deleteSchedule` | none |
+| `POST /discovery/{id}/cancel` | operator | `cancelDiscovery` | none |
+| `POST /reports/change` | operator | `changeReports` | `ids`, `do`, `next` |
+| `GET /reports/{id}/files/{format}` | viewer | `reportFile` | a file |
+| `POST /reports/{id}` | operator | `changeReport` | `do` |
+| `POST /reports/templates/{id}/delete` | operator | `deleteOne` | none |
+| `GET /reports/brands/logo/{id}` | operator | `brandLogo` | a file |
+| `POST /reports/brands/{id}/delete` | operator | `deleteOne` | none |
+| `POST /reports/plans/{id}/run` | operator | `runPlan` | none |
+| `POST /reports/plans/{id}/delete` | operator | `deleteOne` | none |
+| `POST /settings/users/{id}/sessions/end` | admin | `endUserSessions` | `id` |
+| `POST /settings/users/{id}/reset-totp` | admin, fresh proof | `resetCodes` | none |
+| `POST /settings/users/{id}/delete` | admin, fresh proof | `deleteOne` | none |
+| `POST /settings/tokens/{id}/revoke` | admin | `deleteOne` | none |
+| `POST /settings/notifications/deliveries/{id}/resend` | admin | `resendDelivery` | none |
+| `POST /settings/notifications/{id}/delete` | admin | `deleteOne` | none |
+| `GET /settings/audit/export` | admin | `exportAudit` | a file |
+
+<!-- end of pages -->

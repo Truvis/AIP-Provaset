@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"html/template"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -84,6 +87,40 @@ func TestPageExamples(t *testing.T) {
 	}
 }
 
+// TestPagesOfTheContract: every address that CONSOLE.md section 9 and decision
+// U15 of CONSOLE_UI.md name has a page.
+func TestPagesOfTheContract(t *testing.T) {
+	routes := map[string]Route{}
+	for _, r := range newServer(t, nil).Routes() {
+		routes[r.name()] = r
+	}
+	n := 0
+	for file, begin := range map[string]string{"CONSOLE.md": "## 9. Pages\n", "CONSOLE_UI.md": "| U15 |"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, text, ok := strings.Cut(string(data), begin)
+		if !ok {
+			t.Fatalf("%s has no %q", file, begin)
+		}
+		text, _, _ = strings.Cut(strings.TrimLeft(text, "\n"), "\n")
+		for _, m := range regexp.MustCompile("`(/[^`]*)`").FindAllStringSubmatch(text, -1) {
+			path := m[1]
+			if path == "/" {
+				path = "/{$}"
+			}
+			n++
+			if r, ok := routes["GET "+path]; !ok || r.Page == "" || r.Handler == nil {
+				t.Errorf("%s names %s, and there is no such page", file, m[1])
+			}
+		}
+	}
+	if n < 45 {
+		t.Errorf("only %d addresses were found", n)
+	}
+}
+
 // TestFormsAndPages: every form and every page of the table can be read and
 // shown again, and a field of a form that holds a secret never comes back.
 func TestFormsAndPages(t *testing.T) {
@@ -116,6 +153,27 @@ func TestFormsAndPages(t *testing.T) {
 		if text, err := json.Marshal(into.Interface()); err != nil || bytes.Contains(text, []byte("repeat this")) {
 			t.Errorf("%s sends a secret back: %s, %v", r.name(), text, err)
 		}
+	}
+}
+
+// TestSecret: the type itself never gives its text away, wherever it lands.
+func TestSecret(t *testing.T) {
+	v := struct{ Password Secret }{"do not repeat this"}
+	data, err := json.Marshal(v)
+	if err != nil || string(data) != `{"Password":""}` {
+		t.Errorf("%s, %v", data, err)
+	}
+	var page strings.Builder
+	if err := template.Must(template.New("").Parse(`<input value="{{.Password}}">{{.}}`)).Execute(&page, v); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{page.String(), fmt.Sprint(v), fmt.Sprintf("%+v %#v %q %s", v, v, v.Password, v.Password)} {
+		if strings.Contains(text, "repeat") {
+			t.Errorf("the secret is in %q", text)
+		}
+	}
+	if string(v.Password) != "do not repeat this" {
+		t.Error("the service does not get the text")
 	}
 }
 
