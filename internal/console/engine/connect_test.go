@@ -9,12 +9,15 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"os/exec"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +26,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"provaset/internal/collect"
 	"provaset/internal/console/core"
 	"provaset/internal/model"
 )
@@ -39,6 +43,12 @@ type sshServer struct {
 	authorized ssh.PublicKey
 	silent     bool // commands get no answer
 	strange    bool // no command that is asked for exists
+	// files replaces the real files and commands: the machine has these files
+	// and nothing else.
+	files map[string]string
+	// endsAfter cuts the connection instead of an answer when so many commands
+	// were asked for in it, 0 never.
+	endsAfter int
 	// version is the first line, "" for that of the library.
 	version  string
 	users    []string
@@ -84,7 +94,7 @@ func (s *sshServer) serve(conn net.Conn) {
 	for _, k := range s.hostKeys {
 		cfg.AddHostKey(k)
 	}
-	silent, strange := s.silent, s.strange
+	silent, strange, files, endsAfter := s.silent, s.strange, s.files, s.endsAfter
 	cfg.ServerVersion = s.version
 	s.mu.Unlock()
 	_, chans, reqs, err := ssh.NewServerConn(conn, cfg)
@@ -92,6 +102,7 @@ func (s *sshServer) serve(conn net.Conn) {
 		return
 	}
 	go ssh.DiscardRequests(reqs)
+	asked := 0
 	for c := range chans {
 		ch, requests, err := c.Accept()
 		if err != nil {
@@ -110,6 +121,19 @@ func (s *sshServer) serve(conn net.Conn) {
 				ssh.Unmarshal(r.Payload, &p)
 				s.commands.Add(1)
 				r.Reply(true, nil)
+				if asked++; asked == endsAfter {
+					conn.Close()
+					return
+				}
+				if files != nil {
+					out, code := inFiles(files, p.Command)
+					io.WriteString(ch, out)
+					if code != 0 {
+						io.WriteString(ch.Stderr(), "stat: cannot statx 'x': No such file or directory\n")
+					}
+					ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{code}))
+					return
+				}
 				if strange {
 					fmt.Fprintln(ch.Stderr(), "% Unknown command")
 					ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{127}))
@@ -127,6 +151,23 @@ func (s *sshServer) serve(conn net.Conn) {
 			}
 		}()
 	}
+}
+
+// inFiles does what the scanner needs to read a file: readlink, stat and head.
+func inFiles(files map[string]string, command string) (string, uint32) {
+	argv := strings.Split(strings.Trim(command, "'"), "' '")
+	text, ok := files[argv[len(argv)-1]]
+	switch {
+	case !ok:
+		return "", 1
+	case slices.Contains(argv, "readlink"):
+		return argv[len(argv)-1] + "\n", 0
+	case slices.Contains(argv, "stat") && slices.Contains(argv, "%s %f"):
+		return fmt.Sprintf("%d 81a4\n", len(text)), 0
+	case slices.Contains(argv, "head") && !slices.Contains(argv, "-v"):
+		return text, 0
+	}
+	return "", 1
 }
 
 func hostKey(t *testing.T) ssh.Signer {
@@ -426,6 +467,90 @@ func TestASwitchGetsNoLogin(t *testing.T) {
 	}
 	if n := srv.tried(); n != 0 || srv.commands.Load() != 0 || r.vault.opened.Load() != 0 {
 		t.Errorf("%d logins, %d commands, and the key was opened %d times", n, srv.commands.Load(), r.vault.opened.Load())
+	}
+}
+
+// TestConnectionThatBreaks: a machine with an exposed flaw is cut off in the middle
+// of a scan, wherever that is. The scan has failed. Nothing is closed, and the last
+// good scan stays the one before.
+func TestConnectionThatBreaks(t *testing.T) {
+	r := newRealBench(t)
+	srv := serveSSH(t, hostKey(t))
+	srv.change(func() {
+		srv.authorized = publicKey(t, r.key)
+		srv.files = map[string]string{
+			"/etc/os-release":      "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nID=debian\nVERSION_ID=\"12\"\n",
+			"/var/lib/dpkg/status": "Package: libc6\nStatus: install ok installed\nArchitecture: amd64\nSource: glibc\nVersion: 2.36-9\n\n",
+		}
+	})
+	m := r.ssh("db-01", srv.addr, r.key)
+	r.approve(m)
+	if x := r.one(m); x.State != core.TargetCompleted || x.Counts.Exposed != 1 {
+		t.Fatalf("the first scan: %+v", x)
+	}
+	const id = "CVE-2023-4911"
+	before, was := r.read(m), r.findings(m)[id]
+	if was.Verdict != model.VerdictExposed || was.State != core.FindingOpen {
+		t.Fatalf("the finding: %+v", was)
+	}
+	all := int(srv.commands.Load())
+	if all < 4 {
+		t.Fatalf("a scan has %d commands", all)
+	}
+	// The package was updated since, so a scan that is read to its end closes the
+	// finding, and only such a scan.
+	srv.change(func() {
+		srv.files = maps.Clone(srv.files)
+		srv.files["/var/lib/dpkg/status"] = strings.ReplaceAll(srv.files["/var/lib/dpkg/status"], "2.36-9", "2.36-9+deb12u3")
+	})
+	for n := 1; n <= all; n++ {
+		r.wait(time.Hour)
+		srv.change(func() { srv.endsAfter = n })
+		x := r.one(m)
+		if x.State != core.TargetFailed || x.ErrorKind != core.ErrorUnreachable || x.Error != "The connection was lost while the machine was being read. Nothing of this scan counts, and all findings stay as they were." {
+			t.Errorf("cut at command %d of %d: %s, %s, %q", n, all, x.State, x.ErrorKind, x.Error)
+		}
+		now, is := r.read(m), r.findings(m)[id]
+		if !now.LastGoodScanAt.Equal(before.LastGoodScanAt) || !now.LastScanAt.After(before.LastScanAt) {
+			t.Errorf("cut at command %d: last good scan %s, before it was %s", n, now.LastGoodScanAt, before.LastGoodScanAt)
+		}
+		if is.UncheckedSince.IsZero() {
+			t.Errorf("cut at command %d: the page of the finding does not say that nobody has looked since", n)
+		}
+		if is.UncheckedSince = was.UncheckedSince; !reflect.DeepEqual(is, was) {
+			t.Errorf("cut at command %d: the finding has changed: %s, %s, installed %s", n, is.State, is.Verdict, is.InstalledVersion)
+		}
+		if got := core.TroubleOf(now); got != core.TroubleNoAnswer {
+			t.Errorf("cut at command %d: the pages put it under %q", n, got)
+		}
+	}
+	srv.change(func() { srv.endsAfter = 0 })
+	if x := r.one(m); x.State != core.TargetCompleted || r.findings(m)[id].State == core.FindingOpen {
+		t.Errorf("a whole scan: %s, the finding is %s", x.State, r.findings(m)[id].State)
+	}
+	srv.change(func() { srv.endsAfter = 1 })
+	if res, err := r.engine.CheckAccess(bg, m); err != nil || res.ErrorKind != core.ErrorUnreachable || !strings.HasPrefix(res.Error, "The connection was lost") {
+		t.Errorf("an access check: %s, %q, %v", res.ErrorKind, res.Error, err)
+	}
+}
+
+// TestLostHasItsOwnWords: the scanner hands errors on as text.
+func TestLostHasItsOwnWords(t *testing.T) {
+	c := &connection{kind: core.AccessSSH, dialed: true, verified: true, entered: true}
+	for text, want := range map[string]struct {
+		kind core.ErrorKind
+		says string
+	}{
+		"collecting facts: " + collect.ErrConnectionLost.Error() + ": it ended": {core.ErrorUnreachable, "The connection was lost while the machine was being read. Nothing"},
+		"collecting facts: " + collect.ErrNoLongerAnswers.Error():               {core.ErrorTimeout, "The connection was lost while the machine was being read: it no longer answered. Nothing"},
+		"not finished within 15m0s: " + collect.ErrConnectionLost.Error():       {core.ErrorTimeout, "not finished within 15m0s"},
+	} {
+		if got := c.errorKind(text); got != want.kind {
+			t.Errorf("%s: %s, want %s", text, got, want.kind)
+		}
+		if got := c.words(text); !strings.HasPrefix(got, want.says) || strings.Contains(got, "refused") {
+			t.Errorf("%s: %q", text, got)
+		}
 	}
 }
 

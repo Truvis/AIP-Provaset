@@ -435,7 +435,7 @@ The dialer is the one gate. No function opens a connection to a device without i
 
 ### 6.1 The table
 
-`docs/situations.yaml` has 266 situations: 86 built, 56 in part, 105 open, 18 for platforms that are not built, 1 that nobody can notice. `docs/situations_test.go` fails when a row has no answer, no text for a person (or the reason why there is none), no test and no open mark, names a test that does not exist, or a stage that this file does not have.
+`docs/situations.yaml` has 266 situations: 86 built, 58 in part, 103 open, 18 for platforms that are not built, 1 that nobody can notice. `docs/situations_test.go` fails when a row has no answer, no text for a person (or the reason why there is none), no test and no open mark, names a test that does not exist, or a stage that this file does not have.
 
 | Area | Ids | Examples |
 | --- | --- | --- |
@@ -699,8 +699,8 @@ Sizes are agent days as in PLATFORMS 5: one building agent for 8 hours, tests in
 | --- | --- | --- | --- | --- | --- | --- |
 | V1 | **Work order for version 1** | 1 | Section 10 | There | | 9 |
 | 1 | **Simulated fleet and load ledger** | 2 | 8.2, 8.3, 8.4, recorder, nightly script | Each repair of V1 taken out of the code: a test fails within 1 min. 500 devices under 60 s. Container and its recording give the same facts and commands | V1 | |
-| 2 | **Care inside one scan** | 3 | Meter on `run`, budgets, own cost, first look, `later`, smaller questions, `nice`, `timeout`, one request for each web address, whole parts count | Rules 1, 2, 5 and 9 of 8.3 for all levels. VM lines 7, 8, 9, 11. The numbers of 5.1 are corrected with what the VMs show | 1 | 26 |
-| 3 | **Care between scans** | 3 | `not_before`, groups, pace, order, stop and pause for a network, tag and device, a key that rests, devices set aside after a crash or silence, host key fetches with a limit | Rules 3, 4, 6, 8, 10, 11 of 8.3 over three nights with 5% faults. VM line 10 | 2 | 43 |
+| 2 | **Care inside one scan** | 3 | Meter on `run`, budgets, own cost, first look, `later`, smaller questions, `nice`, `timeout`, one request for each web address, whole parts count | Rules 1, 2, 5 and 9 of 8.3 for all levels. VM lines 7, 8, 9, 11. The numbers of 5.1 are corrected with what the VMs show | 1 | 27 |
+| 3 | **Care between scans** | 3 | `not_before`, groups, pace, order, stop and pause for a network, tag and device, a key that rests, devices set aside after a crash or silence, host key fetches with a limit | Rules 3, 4, 6, 8, 10, 11 of 8.3 over three nights with 5% faults. VM line 10 | 2 | 45 |
 | 4 | **Causes in plain words** | 1.5 | Expired account, second factor, no shell, start file, forced command, unknown situation, each with its text and `sit` in the log | One container for each cause, and the page shows `says` | 1 | 14 |
 | 5 | **Index in memory, shared answers** | 1.5 | S1 in front of the five places that ask every check today, a build judged once, caches with an owner | T1, T9, T10, L1 to L5 of SC. A device without the software costs the same with 100 and with 10,000 checks | | 2 |
 | 6 | **Rules: catalogue, resolver, file, gates** | 3 | `internal/policy`, `--rules` for the command line, gates of CO 1.4 for facts, checks, ways and hours, work orders | On and off differ for every function that exists. Random rules. An export imported again changes nothing | 3 | 11 |

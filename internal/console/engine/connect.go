@@ -82,8 +82,10 @@ func (c *connection) errorKind(text string) core.ErrorKind {
 		return core.ErrorLogin
 	}
 	switch {
-	case late:
+	case late, strings.Contains(text, collect.ErrNoLongerAnswers.Error()):
 		return core.ErrorTimeout
+	case strings.Contains(text, collect.ErrConnectionLost.Error()):
+		return core.ErrorUnreachable
 	case strings.Contains(text, "nothing on the target could be identified"):
 		// No /etc/os-release and no command to read it with: whatever this is,
 		// it is no Linux distribution that Provaset knows.
@@ -96,7 +98,8 @@ func (c *connection) errorKind(text string) core.ErrorKind {
 }
 
 // words replaces the text of the scanner when the console itself ended the
-// connection. What the machine or the network said stays as it is.
+// connection, and when a person needs other words than a log. What else the
+// machine or the network said stays as it is.
 func (c *connection) words(text string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -111,6 +114,18 @@ func (c *connection) words(text string) string {
 		if i := strings.Index(text, "the server says "); i >= 0 {
 			return "The" + strings.TrimSuffix(text[i+len("the"):], ": "+collect.ErrNotUnix.Error()) + "."
 		}
+	}
+	if strings.HasPrefix(text, "not finished within") {
+		return text
+	}
+	// core.TroubleOf takes the word "refused" for a closed port, so it must not
+	// be in here.
+	const counts = " Nothing of this scan counts, and all findings stay as they were."
+	switch {
+	case strings.Contains(text, collect.ErrNoLongerAnswers.Error()):
+		return "The connection was lost while the machine was being read: it no longer answered." + counts
+	case strings.Contains(text, collect.ErrConnectionLost.Error()):
+		return "The connection was lost while the machine was being read." + counts
 	}
 	return text
 }

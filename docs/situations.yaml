@@ -142,26 +142,26 @@ situations:
     seen_by: "End of the connection while a command runs"
     does: later
     how: "One new connection after 1 min, reads what is missing. Then failed"
-    says: "The connection ended in the middle. The package list was read, settings were not"
+    says: "The connection was lost while the machine was being read. Nothing of this scan counts, and all findings stay as they were"
     you_can: "Look at the line"
-    today: "no"
-    note: "counts as checked [M]"
-    stage: "V1"
+    today: "part"
+    note: "Failed, and nothing that was read counts (internal/collect/lost.go). No second connection yet, and the package list is read again"
+    stage: "2"
     fault: cut
-    test: {at: C, how: "end the `sshd` process", open: "V1"}
+    test: {at: U, name: [internal/collect.TestConnectionThatBreaks, internal/collect.TestAnswerThatIsCutOff, internal/console/engine.TestConnectionThatBreaks], open: "2"}
     from: "care N7"
   - id: net-08
     name: "Device goes silent in the middle"
     seen_by: "No answer to a small command in 15 s, twice"
     does: later
     how: "Ends after two limits of 15 s in a row, gives the place free, second tries"
-    says: "It stopped answering during the check"
+    says: "The connection was lost while the machine was being read: it no longer answered. Nothing of this scan counts"
     you_can: "Look at the machine"
-    today: "no"
-    note: "12.5 minutes, then \"checked\" [M]"
-    stage: "V1"
+    today: "part"
+    note: "Ends after two time limits in a row, 35 s in all. No second try before the next plan"
+    stage: "3"
     fault: stall
-    test: {at: C, how: "`docker pause`", open: "V1"}
+    test: {at: U, name: [internal/collect.TestMachineThatGoesSilent, internal/collect.TestTimeLimitsInARow, internal/console/engine.TestLostHasItsOwnWords], open: "3"}
     from: "care N8"
   - id: net-09
     name: "Slow line"
