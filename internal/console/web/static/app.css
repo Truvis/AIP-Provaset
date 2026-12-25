@@ -1082,12 +1082,18 @@ td > .links { row-gap: 4px; }
 .matrix.days:has(.err) { table-layout: fixed; }
 /* A group without a package has no version either: its name takes both places. */
 .g-cols > .both { grid-column: span 2; }
-/* In a small window the buttons above a list can stand at either side. What
-   they open is as wide as the list, or it would begin outside of the window. */
-@media (max-width: 860px) {
+/* In a small window the buttons above and below a list can stand at either
+   side. What they open belongs to the row and not to the button, or it would
+   begin outside of the window. */
+@media (max-width: 1279px) {
   .result { position: relative; }
   .result .menu { position: static; }
-  .result .menu > .pop { left: 0; right: 0; }
+}
+@media (max-width: 860px) {
+  .stack.list tbody tr:not(.grp)[aria-selected="true"]:hover > td { background: none; } /* the row has the colour, its cells are pieces of a line */
+  .bulk .acts { position: relative; }
+  .bulk .menu.up { position: static; }
+  .result .menu > .pop, .bulk .menu.up > .pop { left: 0; right: 0; }
 }
 /* Names that people and machines give can be one long word. */
 .saved a, .g-line > *, .stack td[data-l]::before, .crumb a, .opt b, .opt .d, .check, .check > *, .tok, .paper-head :is(span, small) { overflow-wrap: anywhere; min-width: 0; }

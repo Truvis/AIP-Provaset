@@ -8,7 +8,7 @@ function inPage() {
   const over = D.scrollWidth - D.clientWidth;
   if (over > 0) out.push(`OVERFLOW the page is ${over}px too wide`);
   const cut = [...document.querySelectorAll("td,th,.btn,.st,h1,h2,p,dd,dt,.v,.pr,.kev,label,.nav a")]
-    .filter((e) => e.offsetWidth && !e.closest(".vh,.lo,.md,.clip") && !e.querySelector(".clip,.vh,.menu") && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 2)
+    .filter((e) => e.offsetWidth && !e.closest(".vh,.lo,.md,.clip,details:not([open]) > :not(summary)") && !e.querySelector(".clip,.vh,.menu") && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 2)
     .slice(0, 3).map((e) => `${e.tagName}.${e.className}: ${e.textContent.trim().slice(0, 40)}`);
   if (cut.length) out.push("CUT " + cut.join(" | "));
   document.querySelectorAll("details").forEach((d) => { if (!d.classList.contains("menu")) d.open = true; });
