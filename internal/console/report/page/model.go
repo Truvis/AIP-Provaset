@@ -40,6 +40,22 @@ func (s Section) Lead() string {
 	return s.Name + ". "
 }
 
+// ShortState is State for the head of a page. A name that is too long for one
+// line is cut, and the date never is.
+func (p *Page) ShortState(fits func(string) bool) string {
+	if fits(p.State) {
+		return p.State
+	}
+	date := p.State[max(strings.LastIndex(p.State, "State of "), 0):]
+	name := []rune(p.Brand.Name)
+	for n := len(name) - 1; n > 0; n-- {
+		if s := strings.TrimSpace(string(name[:n])) + " [...] " + date; fits(s) {
+			return s
+		}
+	}
+	return date
+}
+
 // Outlined is a section with the number of its rows.
 type Outlined struct {
 	Key, Name   string

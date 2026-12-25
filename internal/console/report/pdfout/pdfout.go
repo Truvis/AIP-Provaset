@@ -296,7 +296,10 @@ func (e *sheetElement) draw(ctx layout.DrawContext, x, y float64) {
 	left := x + w.paper.left
 	if e.number > 1 {
 		l := look{size: .86, leading: 1.3, colour: page.ColourInk2}
-		state := w.set.para(plainText(p.State), look{size: .86, leading: 1.3, colour: page.ColourInk2, align: layout.AlignRight}, width*.55)
+		right := l
+		right.align = layout.AlignRight
+		says := p.ShortState(func(s string) bool { _, most := w.set.widths(plainText(s), right); return most <= width*.53 })
+		state := w.set.para(plainText(says), right, width*.55)
 		title := w.set.para([]page.Span{{Text: firstLine(w, p.Title, width*.42), Style: page.Strong}}, l, width*.44)
 		title.draw(ctx, left, y-w.paper.top)
 		state.draw(ctx, left+width*.45, y-w.paper.top)

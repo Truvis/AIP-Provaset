@@ -173,11 +173,9 @@ func (w *writer) running(p *page.Page) {
 		return `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ` + name + ` </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`
 	}
 	half := float64(w.width) / 20
-	title := fit(p.Title, draw.Bold, 8, half-20-draw.Width(draw.Regular, p.State, 8)+half-half)
-	if room := half - 20 - draw.Width(draw.Regular, p.State, 8); room < 120 {
-		title = fit(p.Title, draw.Bold, 8, 120)
-	}
-	w.pack.Add("word/header1.xml", "wordprocessingml.header+xml", []byte(ooxml.Header+`<w:hdr `+namespaces+`><w:p><w:pPr><w:pStyle w:val="Header"/>`+tab+`</w:pPr><w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr><w:t xml:space="preserve">`+ooxml.Text(title)+`</w:t></w:r><w:r><w:tab/></w:r>`+run(p.State)+`</w:p></w:hdr>`))
+	state := p.ShortState(func(s string) bool { return draw.Width(draw.Regular, s, 8) <= half*.55 })
+	title := fit(p.Title, draw.Bold, 8, max(half-20-draw.Width(draw.Regular, state, 8), 120))
+	w.pack.Add("word/header1.xml", "wordprocessingml.header+xml", []byte(ooxml.Header+`<w:hdr `+namespaces+`><w:p><w:pPr><w:pStyle w:val="Header"/>`+tab+`</w:pPr><w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr><w:t xml:space="preserve">`+ooxml.Text(title)+`</w:t></w:r><w:r><w:tab/></w:r>`+run(state)+`</w:p></w:hdr>`))
 	w.pack.Add("word/header2.xml", "wordprocessingml.header+xml", []byte(ooxml.Header+`<w:hdr `+namespaces+`><w:p><w:pPr><w:pStyle w:val="HeaderFirst"/></w:pPr></w:p></w:hdr>`))
 	left := p.Handling
 	if p.Footer != "" {

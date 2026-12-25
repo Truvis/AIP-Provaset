@@ -294,3 +294,22 @@ func TestTheRestIsWhereTheReportSays(t *testing.T) {
 		}
 	}
 }
+
+// The head of a page has one line. A long name of the sender is cut there, and
+// the date of the data never is.
+func TestLongSenderInTheHeadOfAPage(t *testing.T) {
+	name := strings.Repeat("Donaudampfschiff ", 6)
+	p := &page.Page{Brand: page.Brand{Name: name}, State: name + ". State of 25 December 2026, 07:00 UTC"}
+	for _, most := range []int{200, 80, 60, 45, 38, 10} {
+		s := p.ShortState(func(s string) bool { return len(s) <= most })
+		if !strings.HasSuffix(s, "State of 25 December 2026, 07:00 UTC") || len(s) > most && most >= 38 || most < 140 && most > 50 && !strings.HasPrefix(s, "Donau") {
+			t.Errorf("%d letters: %q", most, s)
+		}
+	}
+	if s := p.ShortState(func(string) bool { return true }); s != p.State {
+		t.Errorf("a name that fits is cut: %q", s)
+	}
+	if s := (&page.Page{State: "x"}).ShortState(func(string) bool { return false }); s != "x" {
+		t.Errorf("without a sender: %q", s)
+	}
+}
