@@ -440,7 +440,9 @@ func (h *host) decide(p *installed) {
 		// cannot be true of a kernel.
 		if p.kernel && !h.skipped(p.name) && len(h.tables) > 0 {
 			for _, b := range p.binaries {
-				h.notChecked(b.name, "the feed of the release has no rows for the kernel "+p.name)
+				if p.binary || !h.hasLineHere(b.name) { // SUSE writes about the binary package
+					h.notChecked(b.name, "the feed of the release has no rows for the kernel "+p.name)
+				}
 			}
 		}
 		return

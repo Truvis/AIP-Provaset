@@ -54,6 +54,12 @@ func (h *host) splitOwn(p part) []part {
 	return append(out, p)
 }
 
+// hasLineHere reports whether a file of the release has a line about a binary
+// package.
+func (h *host) hasLineHere(name string) bool {
+	return slices.ContainsFunc(h.tables, func(t *table) bool { return len(t.File.packages[lineKey(name, true)]) > 0 })
+}
+
 // decidedByOwn reports whether a line about the binary package itself has the CVE.
 func (p part) decidedByOwn(id ID) bool {
 	return slices.ContainsFunc(p.own, func(l *packageLine) bool { _, has := slices.BinarySearch(l.all, id); return has })

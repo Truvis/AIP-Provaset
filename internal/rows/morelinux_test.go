@@ -115,9 +115,26 @@ func TestTheRunningKernelOfSUSE(t *testing.T) {
 		`{"package":"kernel-default","package_kind":"binary","fixed":{"6.4.0-150700.53.9.1":["2099-0001"]},"unfixed":["2099-0002"]}`))
 	k := func(v string) model.PkgFact { return pkg(v, "kernel-default", "") }
 	facts := suseFacts("sles", "15.7", map[string]model.PkgFact{"kernel-default": k("6.4.0-150700.53.3.1"), "kernel-default-devel": k("6.4.0-150700.53.3.1")})
+	if r := d.Host(facts); len(r.NotChecked) != 0 {
+		t.Errorf("the kernel was compared by the line about its package: %+v", r.NotChecked)
+	}
 	expect(t, d.Host(facts), "2099-0001 2099-0002", "", "")
 	facts.Kernel = &model.KernelFact{Release: "6.4.0-150700.53.9-default", Package: "kernel-default", PackageVersion: "6.4.0-150700.53.9.1"}
 	expect(t, d.Host(facts), "2099-0002", "2099-0001", "")
+	// The finding of the scan before ends with the restart, and not before.
+	q := Question{ID: "CVE-2099-0001", Packages: []string{"kernel-default"}, Distro: "sles", Release: "15.7", Feed: true}
+	if a := d.Answer(d.Host(facts), q); a.Outcome != Settled {
+		t.Errorf("after the restart: %+v", a)
+	}
+	facts.Kernel.Release, facts.Kernel.PackageVersion = "6.4.0-150700.53.3-default", "6.4.0-150700.53.3.1"
+	if a := d.Answer(d.Host(facts), q); a.Outcome != Open {
+		t.Errorf("the old kernel still runs: %+v", a)
+	}
+	facts.Kernel = nil
+	k2 := suseFacts("sles", "15.7", map[string]model.PkgFact{"kernel-rt": pkg("6.4.0-150700.7.3.1", "kernel-rt", "")})
+	if r := d.Host(k2); len(r.NotChecked) != 1 || r.NotChecked[0].Package != "kernel-rt" {
+		t.Errorf("a kernel that no line is about: %+v", r.NotChecked)
+	}
 	// Only headers, as in a container for building: no kernel, and no flaw of one.
 	expect(t, d.Host(suseFacts("sles", "15.7", map[string]model.PkgFact{"kernel-default-devel": k("6.4.0-150700.53.3.1")})), "", "", "")
 }
