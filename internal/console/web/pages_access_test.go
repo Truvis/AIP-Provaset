@@ -200,6 +200,20 @@ func TestImportMachines(t *testing.T) {
 	}
 }
 
+// A web server is called what somebody has called it, and its address stands
+// beside the name.
+func TestNameOfAWebServer(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	made := v.post("/machines", url.Values{"how": {"web"}, "url": {"http://10.30.0.40/"}, "mname": {"Shop"}})
+	id := regexp.MustCompile(`machine=(\w{26})`).FindStringSubmatch(made.Path)
+	if id == nil {
+		t.Fatalf("%s: %.300s", made.Path, made.text())
+	}
+	if a := v.get("/machines/"+id[1]).has(t, 200, "http://10.30.0.40"); !strings.Contains(a.Body, "<h1>Shop</h1>") {
+		t.Errorf("the page has no title with the name: %.300s", a.text())
+	}
+}
+
 func TestChangeAndRemoveMachine(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
 	at := machineHref(machineOf("web-01"))
@@ -308,6 +322,9 @@ func TestAccessCheck(t *testing.T) {
 }
 
 func TestCredentials(t *testing.T) {
+	// Somebody who imports a list needs the commands without a new machine.
+	keys := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	keys.checkPage(keys.get(keys.get("/credentials").href(t, "/credentials/")).has(t, 200, "Show the commands that put it on a machine", "sudo useradd", "authorized_keys", "Only on Red Hat"))
 	v := visit(t, demo.Options{Size: demo.Usual}, "m.okafor")
 	const secret = "-----BEGIN OPENSSH PRIVATE KEY-----\nTOP-SECRET-BYTES\n-----END OPENSSH PRIVATE KEY-----"
 	a := v.post("/credentials/import", url.Values{"name": {"backup-2026"}, "private_key": {secret}, "passphrase": {"wrong-phrase"}}).has(t, 400, "The key was not stored.", "This passphrase does not open the key.", "Paste the key again.")

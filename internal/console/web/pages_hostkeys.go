@@ -98,7 +98,12 @@ func (s *Server) hostKeysForm(w http.ResponseWriter, r *Request, status int, for
 	for _, c := range counts {
 		n[core.Trouble(c.Key)] = c.Machines
 	}
-	page := hostKeysPage{Title: "Host keys", Form: form, NNew: n[core.TroubleKeyWaits], Operator: p.Roles.Has(core.RoleOperator), Admin: p.Roles.Has(core.RoleAdmin), Print: printCommand("")}
+	// Machines that have shown a key. The others wait too, but not for a person.
+	keys, err := services.Machines.Count(ctx, p, core.MachineFilter{Kind: core.AccessSSH, HostKey: core.HostKeyWaiting, Enabled: &enabled}, core.GroupNothing)
+	if err != nil {
+		return err
+	}
+	page := hostKeysPage{Title: "Host keys", Form: form, NNew: oneCount(keys).Machines, Operator: p.Roles.Has(core.RoleOperator), Admin: p.Roles.Has(core.RoleAdmin), Print: printCommand("")}
 	for _, k := range waiting.Items {
 		row := newHostKeyRow(r.Now, k)
 		if k.Changed {
@@ -108,9 +113,13 @@ func (s *Server) hostKeysForm(w http.ResponseWriter, r *Request, status int, for
 			page.New = append(page.New, row)
 		}
 	}
-	page.NNew = max(page.NNew, len(page.New))
 	if page.Silent, page.NSilent, err = s.silentMachines(ctx, r); err != nil {
 		return err
+	}
+	page.NNew = max(page.NNew, len(page.New))
+	if waiting.Next == "" && r.URL.Query().Get("cursor") == "" { // all of them are here
+		page.NNew = len(page.New)
+		slices.SortStableFunc(page.New, func(a, b hostKeyRow) int { return strings.Compare(a.HostKey.Machine.Name, b.HostKey.Machine.Name) })
 	}
 	page.Pager = newPager(r, len(waiting.Items), waiting.Next, "")
 	form.Name("list", "text", "the list")
