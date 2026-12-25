@@ -4,7 +4,7 @@
 //
 // Everything in Docker has the name of the lab in front: provaset-cbr.
 "use strict";
-const { execFileSync, spawnSync } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 const crypto = require("crypto"), fs = require("fs"), http = require("http"), https = require("https"), net = require("net"), path = require("path"), tls = require("tls");
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -25,6 +25,12 @@ const must = (cmd, args, options) => {
   if (r.code !== 0) throw new Error(`${cmd} ${args.join(" ")} ended with ${r.code}:\n${r.all.slice(-3000)}`);
   return r.out.trim();
 };
+const aside = (cmd, args) => new Promise((ok, no) => {
+  const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], timeout: 900000 });
+  let all = "";
+  for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => { all += d; });
+  child.on("error", no).on("close", (code) => ok({ code, all: all.trim() }));
+});
 const docker = (...args) => must("docker", args);
 
 class Lab {
@@ -127,7 +133,8 @@ class Lab {
     extra_hosts: ["${MAIL}:${NET}.1", "${CHAT}:${NET}.1"]
     volumes:
       - {type: bind, source: "${this.file("ca", "ca.crt")}", target: /ca/ca.crt, read_only: true}
-      - {type: bind, source: "${this.file("review")}", target: /review}
+      - {type: bind, source: "${this.file("review")}", target: /review}${this.options.binary ? `
+      - {type: bind, source: "${path.resolve(this.options.binary)}", target: /usr/local/bin/provaset, read_only: true}` : ""}
 networks:
   machines: {external: true, name: ${NAME}}
 `);
@@ -143,6 +150,9 @@ networks:
     this.compose("up", "-d", "--no-build", "--pull", "never");
     await until("the console", 120, () => run("docker", ["exec", `${NAME}-console`, "/usr/local/bin/provaset", "console", "health", "--config", "/console/console.yaml"]).code === 0);
   }
+
+  /* Starts it again, as after an update of the program. */
+  async again() { docker("restart", "-t", "40", `${NAME}-console`); await this.start(); }
 
   log() { return run("docker", ["logs", `${NAME}-console`]).all; }
   fingerprint() { return /SHA-256 fingerprint in the browser:\s+([0-9A-F:]+)/.exec(this.log())[1]; }
@@ -184,9 +194,10 @@ networks:
   }
 
   /* Types a command on a machine, as its administrator. It has to work, unless
-     may says that it can also fail. */
-  type(m, command, may = false) {
-    const r = run("docker", ["exec", ...(m.own ? ["-u", "admin", "-w", "/home/admin"] : []), "-e", "DEBIAN_FRONTEND=noninteractive", m.container, m.own ? "bash" : "sh", "-c", command]);
+     may says that it can also fail. This program goes on meanwhile: the way to
+     the package servers leads through it. */
+  async type(m, command, may = false) {
+    const r = await aside("docker", ["exec", ...(m.own ? ["-u", "admin", "-w", "/home/admin"] : []), "-e", "DEBIAN_FRONTEND=noninteractive", m.container, m.own ? "bash" : "sh", "-c", command]);
     if (r.code !== 0 && !may) throw new Error(`on ${m.name}: ${command}\nended with ${r.code}:\n${r.all.slice(-2500)}`);
     return r.all;
   }

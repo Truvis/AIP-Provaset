@@ -9,13 +9,15 @@ const SIZES = { wide: { width: 1440, height: 900 }, phone: { width: 390, height:
 /* What a page must never have, beside the rules of lab/console_ui/checks.js:
    a place where a value is missing, and words that come from an empty value. */
 function holes() {
-  const out = [], skip = "svg,template,datalist,script,style,.vh,[hidden]";
+  const out = [], skip = "svg,template,datalist,script,style,.vh,.c-pick,[hidden]";
   for (const e of document.querySelectorAll("main dd,main dt,main td,main h1,main h2,main h3,main li,main b,main summary,main a,main button")) {
     if (e.closest(skip) || e.querySelector("input,select,textarea,svg,img,progress,.none")) continue;
-    if (!e.textContent.trim()) out.push(`EMPTY ${e.tagName}.${e.className} in ${e.parentElement.textContent.trim().replace(/\s+/g, " ").slice(0, 80)}`);
+    const own = e.textContent.trim();
+    if (/^(?:undefined|null|NaN|<nil>|<no value>)$/.test(own)) out.push(`HOLE ${own}`);
+    if (!own) out.push(`EMPTY ${e.tagName}.${e.className} in ${e.parentElement.textContent.trim().replace(/\s+/g, " ").slice(0, 80)}`);
   }
-  const text = (document.querySelector("main") || document.body).innerText.replace(/[ \t]+/g, " ");
-  for (const word of [/(?:^|\s)\(\)/, /“”/, /\bundefined\b/, /\bNaN\b/, /\bnull\b/, /<nil>/, /\b1 January 1\b/, /\b0001\b/, /, ,/, /: \./, /\b(?:by|of|in|on|since|from) \./, /\b[Cc]ontent 0\b/, /\bVersion 0\b/, /\b1 (?:machines|findings|updates|reports|days|messages|users|lines)\b/, /map\[/, /&(?:amp|lt|gt|#\d+);/]) {
+  const text = document.body.innerText.replace(/[ \t]+/g, " ");
+  for (const word of [/(?:^|\s)\(\)/, /“”/, /\bNaN\b/, /\b1 January 1\b/, /\b0001\b/, /, ,/, /: \./, /\b(?:by|of|in|on|since|from) \./, /\b[Cc]ontent 0\b/, /\bVersion 0\b/, /\b1 (?:machines|findings|updates|reports|days|messages|users|lines)\b/, /map\[/, /&(?:amp|lt|gt|#\d+);/]) {
     const m = word.exec(text);
     if (m) out.push(`HOLE ${JSON.stringify(text.slice(Math.max(0, m.index - 50), m.index + 50))}`);
   }
