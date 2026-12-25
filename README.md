@@ -36,6 +36,8 @@ Scan only systems you are authorised to scan.
 
 ## Quick start
 
+**To try the scanner on a virtual machine without being a developer**, follow `docs/VM_TESTING.md`. Its scripts in `scripts/` install what is needed, scan this machine, others over SSH, images and web servers, and explain the result in plain words. The rest of this section is for developers.
+
 You need Go 1.27, Python 3.11 or later, GNU make, and Docker for the image and the lab.
 
 ### Build and test
@@ -48,7 +50,8 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -e "./pipeline[dev]"
 make pytest           # pipeline tests, no network and no API key
 make schema-check     # JSON Schemas and their fixtures
-make check-packaging  # Dockerfile, compose files, workflows, examples, docs
+make check-packaging  # Dockerfile, compose files, scripts, workflows, examples, docs
+make check-scripts    # the scripts in scripts/, with stand-ins for Docker
 bin/provaset version
 ```
 
@@ -233,6 +236,7 @@ schema/               JSON Schemas for detections, the index, facts and reports
 content/              detections, signed index, public keys
 pipeline/             provaforge, the content pipeline (Python)
 lab/                  Docker fixtures and the end-to-end harness
+scripts/              install, scan and test targets for a person who tries the scanner
 examples/             configurations, compose files, the worked example detection
 docs/                 contract, architecture, authoring guide, security notes, runbook, limits
 .github/workflows/    ci, content-release, content-propose
@@ -250,6 +254,7 @@ Makefile              build, test, lint, release and lab targets
 | `docs/AUTHORING.md` | How to write and review a detection, with a worked example |
 | `docs/SECURITY.md` | Threats per trust boundary, the verification order, what the prototype lacks |
 | `docs/RUNBOOK.md` | Keys, releases, rotation, revocation, verification failures |
+| `docs/VM_TESTING.md` | From an empty virtual machine to the first scan, and a test plan with expected results |
 | `docs/DEMO.md` | Both loops, start to end, with real output |
 | `docs/LIMITS.md` | What this does not do, and the open licence questions |
 | `docs/API.md` | The Go API between packages |

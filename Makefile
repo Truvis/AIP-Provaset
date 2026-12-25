@@ -68,7 +68,7 @@ E2E_ARGS  ?=
 DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
-	check-packaging pytest dev-keys content-release-dev content-release \
+	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
 	content-release-index lock content-draft content-publish docker e2e demo clean
 
 all: vet test build
@@ -119,6 +119,12 @@ endif
 check-packaging:
 	$(PYTHON) .github/scripts/check_packaging.py
 	$(PYTHON) .github/scripts/test_check_packaging.py
+
+## check-scripts: test the scripts in scripts/ with stand-ins for Docker (no Docker, no root, no network)
+# "make check-packaging" reads the same scripts for what they must never do,
+# and runs shellcheck on them when it is installed.
+check-scripts:
+	$(PYTHON) scripts/tests/test_scripts.py
 
 ## pytest: run the pipeline tests (no network, no API key)
 # Runs from the root, so that PYTHON=.venv/bin/python works.
