@@ -228,6 +228,9 @@ func (s *Server) findingBar(ctx context.Context, r *Request, page *findingPage, 
 		filter.FixKey, words = f.Fix.Key(), "this update"
 	}
 	back := address("/findings", q.url)
+	if onlyClosed(q.url) {
+		back, words = address("/findings/closed", with(q.url, "group", "", "sort", "", "order", "")), "closed"
+	}
 	link := func(id string) string { return q.one(id) }
 	if len(q.url) == 0 {
 		filter = core.FindingFilter{States: []core.FindingState{f.Status}, Verdicts: []model.Verdict{f.Shown()}}

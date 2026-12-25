@@ -1,0 +1,16 @@
+{{/* The first cell of a detection in a list: detectionLine. */}}
+{{define "detection-name"}}<td class="name"><a class="main row-t" href="{{.Href}}"><span class="mono">{{visible .ID 60}}</span> {{if .Titled}}<span class="clip" title="{{title .Title 0}}">{{template "marked" .Marked}}</span>{{else}}<span class="clip quiet">No title in the feed yet</span>{{end}}</a></td>{{end}}
+
+{{/* A severity: model.Level. A flaw that nobody has rated has no mark. */}}
+{{define "severity"}}{{if or (eq . "critical") (eq . "high") (eq . "medium") (eq . "low")}}{{template "prio" .}}{{else}}<span class="quiet">Not rated</span>{{end}}{{end}}
+
+{{/* How a detection decides: []detectionLink. The markup is that of the chain of a finding. */}}
+{{define "decides"}}<section aria-labelledby="how"><h2 class="vh" id="how">How it decides</h2><div class="chain-cols" aria-hidden="true"><span>Check</span><span>What is read</span><span>What it rests on</span></div><ol class="chain">
+{{- range .}}{{if .Outs}}<li class="link end{{with .Class}} {{.}}{{end}}"><div class="c1"><h3>Verdict</h3></div><div class="wire">{{template "node" "blank"}}</div><div class="c2"><dl class="outs">{{range .Outs}}<div><dt>{{if .Verdict}}{{template "verdict" .Verdict}}{{else}}{{.Text}}{{end}}</dt><dd>{{.When}}</dd></div>{{end}}</dl></div></li>
+{{- else}}<li class="link{{with .Class}} {{.}}{{end}}"><div class="c1"><h3>{{.Name}}</h3><p>{{.Asks}}</p></div><div class="wire">{{template "node" .Node}}</div><div class="c2"><span class="in">What is read</span>{{template "facts-read" .Reads}}{{with .Nothing}}<p class="quiet">{{.}}</p>{{end}}{{with .Expr}}<details class="more-text"><summary>The expression</summary><pre class="expr" tabindex="0"><code>{{visible . 4000}}</code></pre></details>{{end}}</div><div class="c3"><span class="in">What it rests on</span>{{with .Quote}}{{template "said" .}}{{end}}{{if .Says}}<p>{{.Says}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</p>{{end}}</div></li>{{end}}{{end}}</ol></section>{{end}}
+
+{{/* The values that an expression asks for: []factLine. */}}
+{{define "facts-read"}}{{with .}}<dl class="reads-d">{{range .}}<div><dt{{if .Words}} class="txt"{{end}}>{{.Fact}}</dt><dd>{{.From}}</dd></div>{{end}}</dl>{{end}}{{end}}
+
+{{/* What a detection says about one release: platformRow. */}}
+{{define "fixed-in"}}{{if .Fixed.Same}}{{template "ver" .Fixed}}{{else}}{{if .NoFix}}No fix yet{{else}}<span class="quiet">{{.Says}}</span>{{end}}{{end}}{{end}}

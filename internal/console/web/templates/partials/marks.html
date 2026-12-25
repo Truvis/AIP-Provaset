@@ -62,3 +62,9 @@
 
 {{/* A strip of machines: []Tick. The numbers stand beside it, so a reader does not hear it. */}}
 {{define "ticks"}}<span class="ticks" aria-hidden="true">{{range .}}<i class="{{.Class}}"{{with .Title}} title="{{.}}"{{end}}></i>{{end}}</span>{{end}}
+
+{{/* A text with what somebody looked for: []Piece, from the function "marked". */}}
+{{define "marked"}}{{range .}}{{if .Hit}}<mark class="hl">{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+
+{{/* The kind of an exception: core.ExceptionKind. */}}
+{{define "exception-kind"}}{{if eq . "false_alarm"}}{{template "mark" (mark (exception .) "v-alarm" "")}}{{else}}{{template "mark" (mark (exception .) "v-accepted" "")}}{{end}}{{end}}

@@ -5,6 +5,6 @@ package web
 func (s *Server) dashboardRoutes() []Route {
 	return []Route{
 		{Method: get, Pattern: "/{$}", Access: viewer, Handler: s.overview},
-		{Method: get, Pattern: "/search", Access: viewer},
+		{Method: get, Pattern: "/search", Access: viewer, Handler: s.search},
 	}
 }

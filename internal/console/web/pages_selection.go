@@ -36,8 +36,10 @@ type selectionPage struct {
 	// for all of its matches.
 	IDs    []string
 	Filter string
-	// List is the query of the list, for the way back.
+	// List is the query of the list, for the way back. From is the page of an
+	// update that the findings were chosen on, "" for the list of findings.
 	List     string
+	From     string
 	Back     string
 	BackText string
 	Rows     []findingRow
@@ -99,6 +101,11 @@ func (s *Server) chosenFindings(ctx context.Context, r *Request, form *Form) (co
 		if err != nil {
 			return core.FindingSelection{}, err
 		}
+		// One group alone is a filter, whatever its size.
+		if len(groups) == 1 && len(ids) == 0 {
+			f, err := inGroup(q.filter, groups[0])
+			return core.FindingSelection{Filter: &f}, err
+		}
 		for _, key := range groups {
 			f, err := inGroup(q.filter, key)
 			if err != nil {
@@ -127,6 +134,14 @@ func (s *Server) chosenFindings(ctx context.Context, r *Request, form *Form) (co
 
 // findingsBack is the way back to the list.
 func findingsBack(form *Form, ids []string) (href, text string) {
+	if from := form.Get("from"); from != "" && SafeNext(from) == from {
+		switch {
+		case from == "/fixes" || strings.HasPrefix(from, "/fixes?"):
+			return from, "Back to the fixes"
+		case strings.HasPrefix(from, "/fixes/"):
+			return from, "Back to the update"
+		}
+	}
 	list, err := url.ParseQuery(form.Get("list"))
 	if err != nil {
 		list = url.Values{}
@@ -156,10 +171,16 @@ func (s *Server) findingSelection(w http.ResponseWriter, r *Request) error {
 		to, _ := findingsBack(form, nil)
 		return s.Done(w, r, to, Flash{Stop: true, Lead: "Nothing is selected.", Text: "Tick the findings that you mean, then choose what to do."})
 	}
-	if sel.Filter != nil {
-		return s.confirmAll(w, r, http.StatusOK, form, sel)
+	return s.confirmChosen(w, r, http.StatusOK, form, sel)
+}
+
+// confirmChosen shows the page for one action when it is known, and the one
+// that offers all of them for a whole filter.
+func (s *Server) confirmChosen(w http.ResponseWriter, r *Request, status int, form *Form, sel core.FindingSelection) error {
+	if sel.Filter != nil && (form.Get("do") == "" || form.Has("all")) {
+		return s.confirmAll(w, r, status, form, sel)
 	}
-	return s.confirm(w, r, http.StatusOK, form, sel)
+	return s.confirm(w, r, status, form, sel)
 }
 
 // findingSelectAll is the same page for everything that matches a filter. It
@@ -183,7 +204,10 @@ func (s *Server) confirm(w http.ResponseWriter, r *Request, status int, form *Fo
 	if err != nil {
 		return err
 	}
-	page := selectionPage{Do: form.Get("do"), Preview: preview, Form: form, IDs: sel.IDs, List: form.Get("list")}
+	page := selectionPage{Do: form.Get("do"), Preview: preview, Form: form, IDs: sel.IDs, List: form.Get("list"), From: form.Get("from")}
+	if sel.Filter != nil {
+		page.Filter = core.EncodeFindingFilter(*sel.Filter).Encode()
+	}
 	page.Back, page.BackText = findingsBack(form, sel.IDs)
 	if preview.Open == 0 {
 		return s.Done(w, r, page.Back, Flash{Stop: true, Lead: "Nothing can be done with these findings.", Text: "They are closed, or they are gone. Open the list again."})
@@ -333,7 +357,7 @@ func (s *Server) confirmAll(w http.ResponseWriter, r *Request, status int, form 
 	if err != nil {
 		return err
 	}
-	page := selectionPage{Preview: preview, Form: form, Filter: form.Get("query"), List: form.Get("list"), Machines: state.Machines, Do: form.Get("do")}
+	page := selectionPage{Preview: preview, Form: form, Filter: form.Get("query"), List: form.Get("list"), From: form.Get("from"), Machines: state.Machines, Do: form.Get("do")}
 	page.Back, page.BackText = findingsBack(form, nil)
 	n, m := count(preview.Findings, "finding", "findings"), count(preview.Machines, "machine", "machines")
 	page.Title = "Change all " + num(preview.Findings) + " findings that match the filter"
@@ -451,10 +475,7 @@ func (s *Server) findingsChange(w http.ResponseWriter, r *Request) error {
 		n, err = s.opts.Services.Findings.Change(r.Context(), r.Principal, sel, change)
 	}
 	if form.Refuse(err) {
-		if sel.Filter != nil {
-			return s.confirmAll(w, r, http.StatusBadRequest, form, sel)
-		}
-		return s.confirm(w, r, http.StatusBadRequest, form, sel)
+		return s.confirmChosen(w, r, http.StatusBadRequest, form, sel)
 	}
 	if err != nil {
 		return err

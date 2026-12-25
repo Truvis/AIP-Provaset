@@ -19,7 +19,10 @@ POST   /account/totp/recovery-codes                  signed in proof
 GET    /{$}                                          viewer
 GET    /search                                       viewer
 GET    /fixes                                        viewer
+GET    /fixes/export                                 viewer
+GET    /fixes/save-filter                            viewer
 GET    /fixes/{key}                                  viewer
+GET    /fixes/{key}/export                           viewer
 GET    /findings                                     viewer
 GET    /findings/closed                              viewer
 GET    /findings/export                              viewer
@@ -32,6 +35,7 @@ GET    /findings/{id}                                viewer
 POST   /findings/{id}                                operator
 POST   /findings/{id}/check                          operator
 GET    /exceptions                                   viewer
+GET    /exceptions/export                            viewer
 GET    /exceptions/new                               operator
 POST   /exceptions                                   operator
 POST   /exceptions/extend                            operator
@@ -112,6 +116,7 @@ POST   /reports/plans/{id}                           operator
 POST   /reports/plans/{id}/run                       operator
 POST   /reports/plans/{id}/delete                    operator
 GET    /detections                                   viewer
+GET    /detections/export                            viewer
 GET    /detections/{id}                              viewer
 GET    /review                                       reviewer
 GET    /review/{id}                                  reviewer

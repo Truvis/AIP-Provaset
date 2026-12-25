@@ -7,7 +7,7 @@ package web
 // core.MaxSelection ids, or {"filter": "..."} with the query of a list.
 func (s *Server) apiRoutes() []Route {
 	return []Route{
-		{Method: get, Pattern: "/api/v1/search", Access: viewer},
+		{Method: get, Pattern: "/api/v1/search", Access: viewer, Handler: s.apiSearch},
 		{Method: get, Pattern: "/api/v1/trend", Access: viewer, Handler: s.apiTrend},
 
 		{Method: get, Pattern: "/api/v1/machines", Access: viewer},
@@ -31,8 +31,8 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/scans/{id}/report", Access: viewer},
 		{Method: post, Pattern: "/api/v1/scans/{id}/cancel", Access: operator},
 
-		{Method: get, Pattern: "/api/v1/fixes", Access: viewer},
-		{Method: get, Pattern: "/api/v1/fixes/{key}", Access: viewer},
+		{Method: get, Pattern: "/api/v1/fixes", Access: viewer, Handler: s.apiFixes},
+		{Method: get, Pattern: "/api/v1/fixes/{key}", Access: viewer, Handler: s.apiFix},
 
 		{Method: get, Pattern: "/api/v1/findings", Access: viewer, Handler: s.apiFindings},
 		{Method: get, Pattern: "/api/v1/findings/counts", Access: viewer, Handler: s.apiFindingCounts},
@@ -43,12 +43,12 @@ func (s *Server) apiRoutes() []Route {
 		{Method: patch, Pattern: "/api/v1/findings/{id}", Access: operator, Handler: s.apiFindingChange},
 		{Method: get, Pattern: "/api/v1/findings/{id}/history", Access: viewer, Handler: s.apiFindingHistory},
 
-		{Method: get, Pattern: "/api/v1/exceptions", Access: viewer},
+		{Method: get, Pattern: "/api/v1/exceptions", Access: viewer, Handler: s.apiExceptions},
 		{Method: post, Pattern: "/api/v1/exceptions", Access: operator, Handler: s.apiExceptionCreate},
-		{Method: post, Pattern: "/api/v1/exceptions/extend", Access: operator},
-		{Method: post, Pattern: "/api/v1/exceptions/revoke", Access: operator},
-		{Method: get, Pattern: "/api/v1/exceptions/{id}", Access: viewer},
-		{Method: get, Pattern: "/api/v1/exceptions/{id}/findings", Access: viewer},
+		{Method: post, Pattern: "/api/v1/exceptions/extend", Access: operator, Handler: s.apiExceptionExtend},
+		{Method: post, Pattern: "/api/v1/exceptions/revoke", Access: operator, Handler: s.apiExceptionRevoke},
+		{Method: get, Pattern: "/api/v1/exceptions/{id}", Access: viewer, Handler: s.apiException},
+		{Method: get, Pattern: "/api/v1/exceptions/{id}/findings", Access: viewer, Handler: s.apiExceptionFindings},
 
 		{Method: get, Pattern: "/api/v1/targets", Access: viewer},
 		{Method: post, Pattern: "/api/v1/targets", Access: admin},
@@ -69,8 +69,8 @@ func (s *Server) apiRoutes() []Route {
 		{Method: patch, Pattern: "/api/v1/schedules/{id}", Access: operator},
 		{Method: remove, Pattern: "/api/v1/schedules/{id}", Access: operator},
 
-		{Method: get, Pattern: "/api/v1/detections", Access: viewer},
-		{Method: get, Pattern: "/api/v1/detections/{id}", Access: viewer},
+		{Method: get, Pattern: "/api/v1/detections", Access: viewer, Handler: s.apiDetections},
+		{Method: get, Pattern: "/api/v1/detections/{id}", Access: viewer, Handler: s.apiDetection},
 
 		{Method: get, Pattern: "/api/v1/content", Access: viewer},
 		{Method: post, Pattern: "/api/v1/content/pull", Access: operator},

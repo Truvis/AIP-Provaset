@@ -1,0 +1,11 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<div class="head tight"><div><h1>Detections</h1></div></div>{{template "filters" .Filters}}
+<div class="result"><p>{{.Result}} <span>{{.What}}</span></p>{{if .Rows}}<div>{{template "export" .Export}}</div>{{end}}</div>
+{{- if .Hint}}<p class="pad-s quiet">{{.Hint}}{{with .Fix}} <a href="{{.Href}}">{{.Text}}</a> closes the most of them.{{end}}</p>{{end}}
+{{- if .Rows}}<table class="tbl list stack"><colgroup><col><col class="w-128"><col class="c-prio"><col class="c-kev"><col class="w-88"><col class="w-104 lo"><col class="w-104"></colgroup><thead><tr><th scope="col">Flaw</th><th scope="col">Package</th><th scope="col">Severity</th><th scope="col">Exploited</th><th scope="col">Checks</th><th scope="col" class="r lo">Platforms</th><th scope="col" class="r">Machines here</th></tr></thead><tbody>
+{{- range .Rows}}<tr>{{template "detection-name" .}}<td data-l="Package">{{.Package}}</td><td data-l="Severity">{{template "severity" .Severity}}</td><td data-l="Exploited">{{if .KEV}}{{template "kev" "Known"}}{{else}}{{template "none"}}{{end}}</td><td data-l="Checks">{{.Checks}}</td><td class="r lo" data-l="Platforms">{{len .Platforms}}</td><td class="r" data-l="Machines here">{{if .OpenFindings}}<a href="{{.Found}}">{{num .OpenFindings}}</a>{{else}}<span class="none">0</span>{{end}}</td></tr>
+{{- end}}</tbody></table>{{template "pager" .Pager}}
+{{- else if .Missing}}<div class="empty"><h2>Provaset has no detection for {{.Missing}}.</h2><p>That says nothing about your machines. They were not checked for it, and no list or report will show it. The usual reasons: the number is new, no source names a fixed version yet, or the flaw is in a program that no Linux distribution ships.</p><div class="actions"><a class="btn btn-main" href="/settings/content">Look for newer content</a><a class="btn" href="{{.Record}}" rel="noreferrer">Open the record at cve.org{{template "i-external"}}</a></div></div>
+{{- else}}{{template "empty" .Empty}}{{end}}
+{{- if .Tips}}<section class="sec"><header><h2>Search differently</h2></header><div class="sec-body"><ul><li>By the package, for example <a href="/detections?q=openssh">openssh</a>. Several numbers often stand for one update.</li>{{range .Tips}}<li>{{.}}</li>{{end}}</ul></div></section>{{end}}
+{{end}}{{end}}

@@ -144,8 +144,10 @@ var (
 	ids     = regexp.MustCompile(`\sid="([^"]*)"`)
 	formTag = regexp.MustCompile(`<form\b[^>]*>`)
 	quoted  = regexp.MustCompile(`="[^"]*"`)
-	inline  = regexp.MustCompile(`(?i)<[^>]*\s(style|on[a-z]+)=|<script>|<style`)
-	banned  = regexp.MustCompile(`(?i)(?:href|src|action)="\s*javascript:|ZgotmplZ|&lt;no value&gt;|%!|\x{2014}`)
+	// otherAction is the address of a button that has its own.
+	otherAction = regexp.MustCompile(`<button\b[^>]*formaction="([^"]*)"`)
+	inline      = regexp.MustCompile(`(?i)<[^>]*\s(style|on[a-z]+)=|<script>|<style`)
+	banned      = regexp.MustCompile(`(?i)(?:href|src|action)="\s*javascript:|ZgotmplZ|&lt;no value&gt;|%!|\x{2014}`)
 )
 
 func (a answer) text() string {
@@ -175,6 +177,9 @@ func (v *visitor) checkPage(a answer) {
 		seen[m[1]] = true
 	}
 	method := map[string]string{}
+	for _, m := range otherAction.FindAllStringSubmatch(a.Body, -1) {
+		method[m[1]] = "POST" // a button that sends its form somewhere else
+	}
 	for _, tag := range formTag.FindAllString(a.Body, -1) {
 		if m := hrefs.FindStringSubmatch(tag); m != nil && strings.Contains(tag, `method="post"`) {
 			method[m[1]] = "POST"

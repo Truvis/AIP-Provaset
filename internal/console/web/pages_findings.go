@@ -3,7 +3,6 @@ package web
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -34,6 +33,9 @@ const (
 // findingQuery is the query of the list of findings: what it shows and how.
 // The page of one finding has the same query, so that it knows its place.
 type findingQuery struct {
+	// path is the page of the list, "" for /findings. The updates and the
+	// closed findings have pages of their own.
+	path string
 	// url is the query without the place in the list.
 	url    url.Values
 	filter core.FindingFilter
@@ -79,7 +81,7 @@ func readFindingQuery(q url.Values) (findingQuery, error) {
 
 // href is the address of the list with other values.
 func (q findingQuery) href(pairs ...string) string {
-	return address("/findings", with(q.url, pairs...))
+	return address(cmp.Or(q.path, "/findings"), with(q.url, pairs...))
 }
 
 // one is the address of a finding that is opened from this list. It has the
@@ -771,7 +773,7 @@ func (s *Server) findingFilters(ctx context.Context, r *Request, q findingQuery)
 		}
 	}
 	// What the form does not offer stays as it is.
-	for _, name := range []string{"machine", "detection", "fix", "fix_kind", "exception", "not_checked", "due_before", "seen_since", "opened_since", "closed_since", "closed_within"} {
+	for _, name := range []string{"machine", "detection", "fix", "fix_kind", "exception", "not_checked", "due_before", "seen_since", "opened_since", "closed_since", "closed_within", "platform", "resolution", "due_met"} {
 		for _, v := range u[name] {
 			form.Keep = append(form.Keep, Hidden{name, v})
 		}
@@ -948,6 +950,9 @@ func (s *Server) findingTokens(ctx context.Context, r *Request, q findingQuery) 
 	}
 	add("Ends with", texts(f.FixKinds, core.FixKindLabel), "fix_kind")
 	add("Exception", texts(f.Exceptions, core.ExceptionKindLabel), "exception")
+	add("System", texts(f.Platforms, platformName), "platform")
+	add("Why", texts(f.Resolutions, core.ResolutionLabel), "resolution")
+	flag("Due date", f.DueMet, "In time", "Late", "due_met")
 	return out
 }
 
@@ -1014,7 +1019,7 @@ func plural(n int, one, many string) string {
 	if n == 1 {
 		return one
 	}
-	return fmt.Sprintf(many, num(n))
+	return strings.ReplaceAll(many, "%s", num(n))
 }
 
 // noMatch is the empty state of a filter that nothing matches: what each
@@ -1084,6 +1089,9 @@ func (s *Server) noMatch(ctx context.Context, r *Request, q findingQuery) (*Empt
 			if err != nil {
 				continue
 			}
+			if q.path == "/fixes" && len(u.Query()["state"]) == 0 {
+				other.filter.States = q.filter.States
+			}
 			n, err := services.Findings.Total(ctx, r.Principal, other.filter)
 			if err != nil {
 				return nil, err
@@ -1094,7 +1102,11 @@ func (s *Server) noMatch(ctx context.Context, r *Request, q findingQuery) (*Empt
 		}
 	}
 	if len(tokens) > 0 {
-		out.Actions = append(out.Actions, Button{Href: "/findings", Text: "All findings"})
+		all := Button{Href: "/findings", Text: "All findings"}
+		if q.path == "/fixes" {
+			all = Button{Href: "/fixes", Text: "All updates"}
+		}
+		out.Actions = append(out.Actions, all)
 	}
 	return out, nil
 }

@@ -178,6 +178,9 @@ type SavedLink struct {
 	Name, Href string
 	N          int
 	More       bool
+	// Made is set for one that a person made, and not for one that everybody
+	// has.
+	Made bool
 }
 
 // savedLinks turns saved filters into links to their lists.
@@ -185,15 +188,24 @@ func savedLinks(list []core.FilterCount) []SavedLink {
 	var out []SavedLink
 	for _, f := range list {
 		path := "/findings"
+		if q, err := url.ParseQuery(f.Filter.Query); err == nil && onlyClosed(q) {
+			path = "/findings/closed"
+		}
 		switch f.Filter.Page {
 		case core.FilterFixes:
 			path = "/fixes"
 		case core.FilterMachines:
 			path = "/machines"
 		}
-		out = append(out, SavedLink{Name: f.Filter.Name, Href: path + "?" + f.Filter.Query, N: f.Total.N, More: f.Total.More})
+		out = append(out, SavedLink{Name: f.Filter.Name, Href: path + "?" + f.Filter.Query, N: f.Total.N, More: f.Total.More, Made: f.Filter.ID != ""})
 	}
 	return out
+}
+
+// onlyClosed reports whether a filter of findings asks for closed ones alone.
+func onlyClosed(q url.Values) bool {
+	states := q["state"]
+	return len(states) > 0 && !slices.ContainsFunc(states, func(s string) bool { return s != string(core.FindingResolved) && s != string(core.FindingRetired) })
 }
 
 // FilterForm is the form above a list.
@@ -208,6 +220,9 @@ type FilterForm struct {
 	Tokens    []Token
 	// Clear is the address without a filter, Save the page that saves it.
 	Clear, Save string
+	// Label is what the field for text is called, "Text" without one. Says is
+	// the name of the form for a reader, "Filter the list" without one.
+	Label, Says string
 }
 
 // Token is a filter that is set. Its address leaves it out.

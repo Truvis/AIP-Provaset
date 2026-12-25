@@ -77,6 +77,11 @@ func (s *Server) functions() template.FuncMap {
 		"version":     func(v string) Version { return Version{Same: core.Visible(v, 120)} },
 		"mark":        func(text, icon, kind string) Mark { return Mark{Text: text, Icon: icon, Kind: kind} },
 		"fingerprint": fingerprintBlocks,
+		"marked":      marked,
+		"platform":    platformName,
+		"scope":       core.ExceptionScopeLabel,
+		"whyunfixed":  core.WhyUnfixedLabel,
+		"gone":        core.GoneLabel,
 		"command":     newCommand,
 	}
 }
@@ -200,6 +205,50 @@ func hostOf(url string) string {
 	s, _, _ = strings.Cut(s, "/")
 	return core.Visible(s, 80)
 }
+
+// platformName is a platform for people: "Debian 12" for "debian 12".
+func platformName(p string) string {
+	distro, release, _ := strings.Cut(p, " ")
+	return core.FixSystem(core.Fix{Distro: distro, Release: release})
+}
+
+// Piece is a part of a text. Hit is set when it is what somebody looked for.
+type Piece struct {
+	Text string
+	Hit  bool
+}
+
+// marked cuts a text where a searched one stands in it, for the partial
+// "marked". The text is made visible first.
+func marked(text, find string, max int) []Piece {
+	text = core.Visible(strings.TrimSuffix(text, "."), max)
+	if find = strings.TrimSpace(find); find == "" {
+		return []Piece{{Text: text}}
+	}
+	// The length of a letter can change with its case, so only texts whose
+	// small letters are as long as they are can be cut.
+	low, word := strings.ToLower(text), strings.ToLower(find)
+	if len(low) != len(text) {
+		return []Piece{{Text: text}}
+	}
+	var out []Piece
+	for at := 0; at < len(text); {
+		i := strings.Index(low[at:], word)
+		if i < 0 {
+			out = append(out, Piece{Text: text[at:]})
+			break
+		}
+		if i > 0 {
+			out = append(out, Piece{Text: text[at : at+i]})
+		}
+		out = append(out, Piece{Text: text[at+i : at+i+len(word)], Hit: true})
+		at += i + len(word)
+	}
+	return out
+}
+
+// oneDecimal writes a score: 8.1.
+func oneDecimal(x float64) string { return strconv.FormatFloat(x, 'f', 1, 64) }
 
 // itoa is for numbers in addresses.
 func itoa(n int) string { return strconv.Itoa(n) }
