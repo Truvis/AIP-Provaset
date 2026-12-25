@@ -2,6 +2,7 @@ package eval
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -500,15 +501,33 @@ func (a *applicability) otherKernel(rows []model.Row) {
 	if a.osUnknown || a.pkgUnknown || !slices.ContainsFunc(rows, func(r model.Row) bool { return isKernelRow(&r) && a.onPlatform(&r) }) {
 		return
 	}
-	name := kernels.Which(a.facts).Package
+	now := kernels.Which(a.facts)
+	name, what := now.Package, "the kernel that runs comes from"
 	if name == "" {
-		return
+		// Which one runs is not known. When no row is about any of them, say so.
+		what = "the installed kernel comes from"
+		for _, p := range slices.Sorted(maps.Keys(a.facts.Pkg)) {
+			f := a.facts.Pkg[p]
+			m := installedMatch{name: p, fact: f}
+			if !slices.ContainsFunc(rows, func(r model.Row) bool { return f.Manager == r.Ecosystem.Manager() && kernels.IsImage(r.Ecosystem, p) }) {
+				continue
+			}
+			if slices.ContainsFunc(rows, func(r model.Row) bool { return isKernelRow(&r) && r.Package == m.source() }) {
+				return
+			}
+			if name == "" {
+				name = p
+			}
+		}
+		if name == "" {
+			return
+		}
 	}
 	m := installedMatch{name: name, fact: a.facts.Pkg[name]}
 	if a.covered[m.source()] || slices.ContainsFunc(a.open, func(o openMatch) bool { return o.name == name }) {
 		return
 	}
-	a.open = append(a.open, openMatch{installedMatch: m, why: fmt.Sprintf("the kernel that runs comes from %s, built from %s, and no row covers it", name, m.source())})
+	a.open = append(a.open, openMatch{installedMatch: m, why: fmt.Sprintf("%s %s, built from %s, and no row covers it", what, name, m.source())})
 }
 
 // decidePackage compares the installed packages one row covers with its

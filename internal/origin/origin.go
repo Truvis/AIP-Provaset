@@ -205,6 +205,10 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 	} else if i := slices.IndexFunc(others, func(c Claim) bool { return w.fromUpstream(p, c, all) }); i >= 0 {
 		return Answer{State: Clean, By: i}
 	}
+	if o.Kind == Foreign && isKernel(p) && a.State == Undetermined {
+		// "No fix" of a distribution is about its own kernel, which is another one.
+		return Answer{State: Undetermined, By: -1, Vendor: o.Vendor, Why: p.Name + " " + p.compared() + " " + o.Why}
+	}
 	if here.State == Affected && o.Kind == Foreign {
 		return w.othersBuild(p, o, here, others)
 	}
@@ -469,15 +473,21 @@ func Title(distro, release string) string {
 // Origin looks at the evidence about one build, seen from one release. release
 // is the VERSION_ID of the target, or the release of another row.
 func (w World) Origin(p Package, release string, r Release) Origin {
+	var o Origin
 	switch p.Ecosystem {
 	case model.EcosystemDeb:
-		return w.deb(p, release, r)
+		o = w.deb(p, release, r)
 	case model.EcosystemRPM:
-		return w.rpm(p, release)
+		o = w.rpm(p, release)
 	case model.EcosystemAPK:
 		return w.apk(p, r)
 	}
-	return Origin{}
+	if isKernel(p) && (o.Kind == Own || o.Kind == Open) && !slices.Contains(r.Versions, p.Version) {
+		if other, ok := w.otherKernel(p, r); ok {
+			return other
+		}
+	}
+	return o
 }
 
 // passes reports whether a build of the release went past the bound without
@@ -671,6 +681,11 @@ func (w World) foreignDeb(p Package, v string) (Origin, bool) {
 		o.Vendor = true
 		return o, true
 	}
+	if w.Distro == "ubuntu" && isKernel(p) && kernels.Mainline(v) {
+		o, _ := no("is a plain kernel that Ubuntu builds for tests, without the fixes that it adds to its own")
+		o.Vendor = true
+		return o, true
+	}
 	if strings.Contains(strings.ToLower(v), "fips") && !w.has(func(k string) bool { return strings.Contains(strings.ToLower(k), "fips") }) {
 		return no("belongs to the fips stream (%s), which has versions and fixes of its own", wordIn(v, "fips"))
 	}
@@ -691,7 +706,7 @@ func (w World) foreignDeb(p Package, v string) (Origin, bool) {
 			return o, true
 		}
 	}
-	if mark := w.mark(v); w.Distro == "ubuntu" && mark != "" && !w.marksItself(v, mark) {
+	if mark := w.mark(v); w.Distro == "ubuntu" && mark != "" && !w.marksItself(p.Source, v, mark) {
 		o, _ := no("names %s as %q does, which no version of it that Ubuntu published has", Title("ubuntu", mark), markForm(v)+mark)
 		o.Vendor = true
 		return o, true

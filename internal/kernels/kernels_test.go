@@ -16,12 +16,34 @@ func TestAlias(t *testing.T) {
 		{"linux-signed", "5.15.0-91.101", "linux", "5.15.0-91.101"},
 		{"linux-signed-aws", "5.15.0-1051.56", "linux-aws", "5.15.0-1051.56"},
 		{"linux-signed-hwe-6.8", "6.8.0-40.40~22.04.3", "linux-hwe-6.8", "6.8.0-40.40~22.04.3"},
+		{"linux-signed-6.12-amd64", "6.12.57+1~deb12u1", "linux-6.12", "6.12.57-1~deb12u1"},
+		{"linux-signed-6.1-arm64", "6.1.137+1~deb11u1", "linux-6.1", "6.1.137-1~deb11u1"},
+		{"linux-signed-azure-6.8", "6.8.0-1077.86~22.04.1", "linux-azure-6.8", "6.8.0-1077.86~22.04.1"},
 		{"linux", "6.1.195-1", "linux", "6.1.195-1"},
 		{"linux-signedness", "1+1", "linux-signedness", "1+1"},
 		{"grub-efi-amd64-signed", "1+2.06+13", "grub-efi-amd64-signed", "1+2.06+13"},
 	} {
 		if s, v := Alias(c[0], c[1]); s != c[2] || v != c[3] {
 			t.Errorf("%s %s became %s %s, want %s %s", c[0], c[1], s, v, c[2], c[3])
+		}
+	}
+}
+
+// The kernels that a release has, and those that it cannot have.
+func TestSeries(t *testing.T) {
+	for _, c := range []struct{ distro, release, source, want string }{
+		{"debian", "12", "linux", "6.1"}, {"debian", "13", "linux", "6.12"}, {"debian", "12", "linux-6.12", "6.12"}, {"debian", "sid", "linux", ""},
+		{"ubuntu", "22.04", "linux", "5.15"}, {"ubuntu", "22.04", "linux-hwe-6.8", "6.8"}, {"ubuntu", "22.04", "linux-aws-fips", ""}, {"ubuntu", "22.04", "linux-aws", ""}, {"ubuntu", "25.10", "linux", ""},
+		{"rhel", "9.6", "kernel", "5.14"}, {"rhel", "10", "kernel", "6.12"}, {"rocky", "8.10", "kernel", "4.18"}, {"rhel", "9", "kernel-uek", ""}, {"fedora", "42", "kernel", ""},
+	} {
+		if got := Series(c.distro, c.release, c.source); got != c.want {
+			t.Errorf("Series(%s, %s, %s) = %q, want %q", c.distro, c.release, c.source, got, c.want)
+		}
+	}
+	for version, want := range map[string]bool{"6.8.0-060800.202403131158": true, "5.15.60-051560.202208110735": true, "6.9.0-060900rc1.202403241812": true,
+		"5.15.0-100.110": false, "6.8.0-31.31": false, "6.8.0-40.40~22.04.3": false, "5.4.0-1050.52+cvm1": false, "6.1.140-1": false} {
+		if Mainline(version) != want {
+			t.Errorf("Mainline(%s) = %v", version, !want)
 		}
 	}
 }
@@ -35,6 +57,10 @@ func TestNames(t *testing.T) {
 		check func(model.Ecosystem, string) bool
 	}{
 		{deb, "linux linux-aws linux-hwe-6.8 linux-raspi linux-oem-6.5", true, IsSource},
+		{deb, "proxmox-kernel-signed-6.8 proxmox-kernel-6.8 pve-kernel pve-kernel-6.2", true, IsSource},
+		{deb, "proxmox-kernel-helper pve-firmware proxmox-ve pve-manager", false, IsSource},
+		{deb, "proxmox-kernel-6.8.12-9-pve-signed proxmox-kernel-6.8.12-9-pve pve-kernel-5.15.158-2-pve", true, IsImage},
+		{deb, "proxmox-kernel-6.8 proxmox-kernel-helper proxmox-default-kernel pve-kernel-5.15 proxmox-headers-6.8.12-9-pve", false, IsImage},
 		{deb, "linux-firmware linux-base linux-atm util-linux syslinux linuxptp kernel", false, IsSource},
 		{rpm, "kernel kernel-rt", true, IsSource},
 		{rpm, "kernel-srpm-macros linux kernelshark", false, IsSource},

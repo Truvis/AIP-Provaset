@@ -328,3 +328,44 @@ func TestSeveralRangesForOnePackage(t *testing.T) {
 		t.Errorf("two builds of one source: %s by %q for %q", got.Verdict, rowID(got), got.Package)
 	}
 }
+
+// The detection of a kernel flaw on machines whose kernel is not the one of the
+// release (research of batch 2, item 2). Each one was called not affected or not
+// applicable.
+func TestKernelsOfAnotherOriginInDetections(t *testing.T) {
+	rows := []model.Row{
+		row("debian-12", model.EcosystemDeb, "debian", "12", "linux", model.PackageSource, "", "6.1.76-1", model.StatusFixed),
+		row("ubuntu-22.04", model.EcosystemDeb, "ubuntu", "22.04", "linux", model.PackageSource, "", "5.15.0-101.111", model.StatusFixed),
+		row("ubuntu-24.04", model.EcosystemDeb, "ubuntu", "24.04", "linux", model.PackageSource, "", "", model.StatusNotAffected),
+		row("rhel-9", model.EcosystemRPM, "rhel", "9", "kernel", model.PackageSource, "", "0:5.14.0-427.13.1.el9_4", model.StatusFixed),
+	}
+	built := func(p model.PkgFact, source, sourceVersion, vendor string) model.PkgFact {
+		p.Source, p.SourceVersion, p.Vendor = source, sourceVersion, vendor
+		return p
+	}
+	for _, c := range []struct {
+		name, distro, release, image string
+		fact                         model.PkgFact
+		want                         model.Verdict
+		note                         string
+	}{
+		{"Raspberry Pi OS", "debian", "12", "linux-image-6.12.25+rpt-rpi-v8", debPkg("1:6.12.25-1+rpt1", "linux"), model.VerdictVersionUnknown, `has "rpt" in its version`},
+		{"Debian 13 on 12", "debian", "12", "linux-image-6.12.38-amd64", built(debPkg("6.12.38-1", ""), "linux-signed-amd64", "6.12.38+1", ""), model.VerdictVersionUnknown, "series 6.12, and Debian 12 has 6.1"},
+		{"a plain kernel on Ubuntu 22.04", "ubuntu", "22.04", "linux-image-unsigned-6.8.0-060800-generic", debPkg("6.8.0-060800.202403131158", "linux"), model.VerdictVersionUnknown, "plain kernel"},
+		{"one of the same series", "ubuntu", "22.04", "linux-image-unsigned-5.15.160-0515160-generic", debPkg("5.15.150-051515.202403131158", "linux"), model.VerdictVersionUnknown, "plain kernel"},
+		{"on a release that never had the flaw", "ubuntu", "24.04", "linux-image-unsigned-6.6.0-060600-generic", debPkg("6.6.0-060600.202310300531", "linux"), model.VerdictVersionUnknown, "plain kernel"},
+		{"an older kernel there", "ubuntu", "24.04", "linux-image-6.5.0-10-generic", debPkg("6.5.0-10.10", "linux-signed"), model.VerdictVersionUnknown, "series 6.5, and Ubuntu 24.04 has 6.8"},
+		{"the Kmods group", "rhel", "9.4", "kernel-core", built(rpmPkg("0:6.12.20-1.el9", "", ""), "kernel", "", "CentOS Kmods SIG"), model.VerdictVersionUnknown, "CentOS Kmods SIG"},
+		{"the Hyperscale group, and no vendor was collected", "rhel", "9.4", "kernel-core", rpmPkg("0:6.12.0-0.hs1.hsx.el9", "kernel", ""), model.VerdictVersionUnknown, "series 6.12"},
+		{"Proxmox", "debian", "12", "proxmox-kernel-6.8.12-9-pve-signed", debPkg("6.8.12-9", "proxmox-kernel-signed-6.8"), model.VerdictVersionUnknown, "built from proxmox-kernel-signed-6.8, and no row covers it"},
+		{"the second kernel of Debian 12", "debian", "12", "linux-image-6.12.57+deb12-amd64", built(debPkg("6.12.57-1~deb12u1", ""), "linux-signed-6.12-amd64", "6.12.57+1~deb12u1", ""), model.VerdictVersionUnknown, "built from linux-6.12, and no row covers it"},
+		{"the kernel of Debian 12", "debian", "12", "linux-image-6.1.0-37-amd64", built(debPkg("6.1.140-1", ""), "linux-signed-amd64", "6.1.140+1", ""), model.VerdictNotAffected, ""},
+		{"the kernel of Ubuntu", "ubuntu", "22.04", "linux-image-5.15.0-110-generic", debPkg("5.15.0-110.120", "linux-signed"), model.VerdictNotAffected, ""},
+		{"the kernel of RHEL", "rhel", "9.6", "kernel-core", built(rpmPkg("0:5.14.0-570.12.1.el9_6", "", ""), "kernel", "", "Red Hat, Inc."), model.VerdictNotAffected, ""},
+	} {
+		got := mustEvaluate(t, withRows(rows...), target(c.distro, c.release, map[string]model.PkgFact{c.image: c.fact}), Options{})
+		if got.Verdict != c.want || c.note != "" && !hasNote(got, c.note) {
+			t.Errorf("%s: %s, notes %q", c.name, got.Verdict, got.Notes)
+		}
+	}
+}

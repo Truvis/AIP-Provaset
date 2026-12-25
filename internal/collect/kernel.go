@@ -131,8 +131,9 @@ var (
 	// "linux-image-6.1.0-50-amd64", "linux-image-unsigned-6.8.0-163-generic".
 	// The last part is the kind of kernel: "amd64", "cloud-amd64", "generic".
 	dpkgImageRE = regexp.MustCompile(`^linux-image-(?:unsigned-)?([0-9][0-9A-Za-z.+~]*(?:-[0-9][0-9A-Za-z.]*)?)-([a-z][0-9A-Za-z.-]*)$`)
-	// uname -v on Debian: "#1 SMP PREEMPT_DYNAMIC Debian 6.1.176-1 (2026-07-02)".
-	debianBuildRE = regexp.MustCompile(`\bDebian (\S+) \(`)
+	// uname -v on Debian: "#1 SMP PREEMPT_DYNAMIC Debian 6.1.176-1 (2026-07-02)",
+	// and on Proxmox "#1 SMP PREEMPT_DYNAMIC PMX 6.8.12-9 (2025-03-16T19:18Z)".
+	debianBuildRE = regexp.MustCompile(`\b(?:Debian|PMX) (\S+) \(`)
 	// uname -v on Ubuntu: "#163-Ubuntu SMP PREEMPT_DYNAMIC ...",
 	// "#40~22.04.3-Ubuntu SMP ...". The number is the end of the package
 	// version: 6.8.0-163.163.
@@ -148,7 +149,9 @@ var (
 // names the build that runs.
 func dpkgKernel(release, build string, pkgs map[string]model.PkgFact) (*kernelID, error) {
 	id := &kernelID{}
-	for _, name := range []string{"linux-image-" + release, "linux-image-unsigned-" + release} {
+	for _, name := range []string{"linux-image-" + release, "linux-image-unsigned-" + release,
+		// Proxmox
+		"proxmox-kernel-" + release + "-signed", "proxmox-kernel-" + release, "pve-kernel-" + release + "-signed", "pve-kernel-" + release} {
 		if _, ok := pkgs[name]; ok {
 			id.name = name
 			break
