@@ -435,7 +435,7 @@ The dialer is the one gate. No function opens a connection to a device without i
 
 ### 6.1 The table
 
-`docs/situations.yaml` has 266 situations: 86 built, 55 in part, 106 open, 18 for platforms that are not built, 1 that nobody can notice. `docs/situations_test.go` fails when a row has no answer, no text for a person (or the reason why there is none), no test and no open mark, names a test that does not exist, or a stage that this file does not have.
+`docs/situations.yaml` has 266 situations: 86 built, 56 in part, 105 open, 18 for platforms that are not built, 1 that nobody can notice. `docs/situations_test.go` fails when a row has no answer, no text for a person (or the reason why there is none), no test and no open mark, names a test that does not exist, or a stage that this file does not have.
 
 | Area | Ids | Examples |
 | --- | --- | --- |

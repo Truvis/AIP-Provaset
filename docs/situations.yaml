@@ -1991,11 +1991,11 @@ situations:
     how: "No login and no command"
     says: "This is a switch and not a Linux server"
     you_can: "Correct the kind"
-    today: "no"
-    note: "Linux commands are sent. Built on the branch platforms (internal/collect/greeting.go)"
-    stage: "V1"
+    today: "part"
+    note: "No login and no command, and the page names the system. Each plan still reads its first line again (internal/collect/greeting.go)"
+    stage: "3"
     fault: switch-greeting
-    test: {at: C, how: "false switch", open: "V1"}
+    test: {at: U, name: [internal/collect.TestAFakeSwitchGetsNoCommand, internal/console/engine.TestASwitchGetsNoLogin], open: "3"}
     from: "care W9"
   - id: web-10
     name: "Device asks page by page"

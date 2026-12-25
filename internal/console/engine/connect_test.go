@@ -39,8 +39,11 @@ type sshServer struct {
 	authorized ssh.PublicKey
 	silent     bool // commands get no answer
 	strange    bool // no command that is asked for exists
-	users      []string
-	conns      atomic.Int32
+	// version is the first line, "" for that of the library.
+	version  string
+	users    []string
+	conns    atomic.Int32
+	commands atomic.Int32
 }
 
 func (s *sshServer) change(f func()) { s.mu.Lock(); defer s.mu.Unlock(); f() }
@@ -82,6 +85,7 @@ func (s *sshServer) serve(conn net.Conn) {
 		cfg.AddHostKey(k)
 	}
 	silent, strange := s.silent, s.strange
+	cfg.ServerVersion = s.version
 	s.mu.Unlock()
 	_, chans, reqs, err := ssh.NewServerConn(conn, cfg)
 	if err != nil {
@@ -104,6 +108,7 @@ func (s *sshServer) serve(conn net.Conn) {
 				}
 				var p struct{ Command string }
 				ssh.Unmarshal(r.Payload, &p)
+				s.commands.Add(1)
 				r.Reply(true, nil)
 				if strange {
 					fmt.Fprintln(ch.Stderr(), "% Unknown command")
@@ -394,6 +399,33 @@ func TestNoWayIn(t *testing.T) {
 		if _, err := r.engine.CheckAccess(bg, m); err == nil {
 			t.Errorf("the access to %s was checked", m.Target)
 		}
+	}
+}
+
+// TestASwitchGetsNoLogin: an address with a switch behind it was added as a Linux
+// machine, and its host key was approved. The switch learns no account, sees no
+// key and gets no command. The page says what answers there.
+func TestASwitchGetsNoLogin(t *testing.T) {
+	r := newRealBench(t)
+	srv := serveSSH(t, hostKey(t))
+	srv.change(func() { srv.version, srv.authorized = "SSH-2.0-Cisco-1.25", publicKey(t, r.key) })
+	m := r.ssh("core-switch", srv.addr, r.key)
+	r.approve(m)
+	const says = `The server says "SSH-2.0-Cisco-1.25", which is the greeting of a Cisco device. A target with ssh:// is a Unix system, so nothing was asked and no key was offered.`
+	if x := r.one(m); x.State != core.TargetFailed || x.ErrorKind != core.ErrorPlatform || x.Error != says {
+		t.Errorf("a scan: %s, %s, %q", x.State, x.ErrorKind, x.Error)
+	}
+	if got := core.TroubleOf(r.read(m)); got != core.TroublePlatform {
+		t.Errorf("the pages put it under %q", got)
+	}
+	if res, err := r.engine.CheckAccess(bg, m); err != nil || res.ErrorKind != core.ErrorPlatform || res.Error != says {
+		t.Errorf("an access check: %s, %q, %v", res.ErrorKind, res.Error, err)
+	}
+	if _, err := r.engine.CollectFacts(bg, m, r.content.active.Load().set.Detections[0]); err == nil || !strings.Contains(err.Error(), "a Cisco device") || strings.Contains(err.Error(), core.ErrorKindLabel(core.ErrorUnreachable)) {
+		t.Errorf("facts: %v", err)
+	}
+	if n := srv.tried(); n != 0 || srv.commands.Load() != 0 || r.vault.opened.Load() != 0 {
+		t.Errorf("%d logins, %d commands, and the key was opened %d times", n, srv.commands.Load(), r.vault.opened.Load())
 	}
 }
 

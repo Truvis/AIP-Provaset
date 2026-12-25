@@ -71,6 +71,10 @@ func (c *connection) errorKind(text string) core.ErrorKind {
 		break
 	case !c.dialed:
 		return core.ErrorOther
+	case strings.Contains(text, collect.ErrNotUnix.Error()):
+		// The first line of the server is that of a switch or of Windows. It was
+		// told nothing, and there is a connection.
+		return core.ErrorPlatform
 	case !c.verified:
 		// Something answers and is no SSH server, or it hangs up.
 		return core.ErrorUnreachable
@@ -102,6 +106,11 @@ func (c *connection) words(text string) string {
 		return e.Message
 	case c.signErr != nil:
 		return "The stored SSH key could not be used: " + c.signErr.Error()
+	case strings.HasSuffix(text, ": "+collect.ErrNotUnix.Error()):
+		// The words about the handshake in front of it help nobody.
+		if i := strings.Index(text, "the server says "); i >= 0 {
+			return "The" + strings.TrimSuffix(text[i+len("the"):], ": "+collect.ErrNotUnix.Error()) + "."
+		}
 	}
 	return text
 }
