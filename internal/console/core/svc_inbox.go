@@ -39,16 +39,18 @@ func (s *InboxService) ForMe(ctx context.Context, p Principal, page Page) (ForMe
 	now := s.now()
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (ForMe, error) {
 		open := []TaskState{TaskToDo, TaskInProgress, TaskWaiting}
-		var v viewer
-		var err error
-		if out.Tasks, _, v, err = tasksFor(ctx, r, p, TaskFilter{Mine: true, States: open}, SortTaskUrgency, now); err != nil {
-			return out, err
-		}
-		team, _, _, err := tasksFor(ctx, r, p, TaskFilter{MyTeam: true, States: open}, SortTaskUrgency, now)
+		mine, all, v, err := tasksFor(ctx, r, p, TaskFilter{Mine: true, States: open}, SortTaskUrgency, now)
 		if err != nil {
 			return out, err
 		}
-		out.Team = slices.DeleteFunc(team, func(t Task) bool { return t.Assignee.User != nil })
+		out.Tasks = append(out.Tasks, mine...)
+		team := TaskFilter{MyTeam: true, States: open}
+		for _, t := range all {
+			if t.Assignee.User == nil && team.matches(t, v, now) {
+				out.Team = append(out.Team, t)
+			}
+		}
+		sortTasks(out.Team, SortTaskUrgency, now)
 		asked, err := r.Requests(ctx, time.Time{})
 		if err != nil {
 			return out, err

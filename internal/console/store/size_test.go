@@ -424,6 +424,19 @@ const timingEnv = "PROVASET_TIMING"
 // bar is the time a whole list page may take at the 95th percentile.
 const bar = 300 * time.Millisecond
 
+// TestFillForPages only fills a file, for TestTimesOfThePages of
+// internal/console on a machine with little room: the 500 machines and 50,000
+// open findings, but 30,000 closed ones, which make 200 MB instead of 1.4 GB.
+//
+//	PROVASET_FILL=/path/to/pages.db go test ./internal/console/store -run TestFillForPages -timeout 30m
+func TestFillForPages(t *testing.T) {
+	path := os.Getenv("PROVASET_FILL")
+	if path == "" {
+		t.Skip("set PROVASET_FILL to the file that should be made")
+	}
+	fill(t, openAt(t, path, &clock{now}), size{manyMachines, openOnEach, 60, 120})
+}
+
 // TestPageTimes is the speed test of CONSOLE.md section 14. It is off by
 // default: it takes minutes, and another program on the same cores or the
 // race detector can make it fail.

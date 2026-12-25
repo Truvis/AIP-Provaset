@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"strings"
+
+	"provaset/internal/model"
 )
 
 // GroupService implements Groups.
@@ -40,7 +42,7 @@ func (s *GroupService) Findings(ctx context.Context, p Principal, q GroupQuery, 
 }
 
 func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out GroupedFindings, err error) {
-	out.By, out.Then, out.Items = q.By, q.Then, []Group{}
+	out.By, out.Then, out.Items, out.All.Verdicts = q.By, q.Then, []Group{}, map[model.Verdict]int{}
 	cells, err := r.GroupCells(ctx, q.Filter, q.By, ByNothing)
 	if err != nil {
 		return out, err

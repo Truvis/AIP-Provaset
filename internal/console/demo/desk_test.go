@@ -2,8 +2,10 @@ package demo
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -17,94 +19,83 @@ import (
 // start pages and the appearance, in every estate and for every role: a query
 // that the sample lacks is a panic here and not on a page.
 func TestDesk(t *testing.T) {
+	reported := map[string]bool{}
 	for _, opts := range []Options{{Size: Empty}, {Size: Small}, {Size: Usual}, {Size: Usual, Hostile: true}, {Size: Large}, {Size: Large, Hostile: true}} {
 		for _, who := range []string{"l.costa", "t.nakamura", "j.hale", "m.okafor", "audit-2026"} {
+			if who != "l.costa" && (opts.Hostile || opts.Size == Large) {
+				continue // it takes long, and the roles are the same there
+			}
 			t.Run(fmt.Sprint(opts.Size, opts.Hostile, who), func(t *testing.T) {
 				w, s, ctx, p := as(t, opts, who)
 				auditor := who == "audit-2026"
-				check := func(what string, err error) {
-					t.Helper()
-					if err != nil && !(auditor && core.AsError(err).Code == core.CodeForbidden) {
-						t.Errorf("%s: %v", what, err)
+				check := func(what string) func(v any, err error) {
+					return func(v any, err error) {
+						t.Helper()
+						for _, x := range nulls(reflect.ValueOf(v), what) {
+							if field := x[strings.LastIndex(x, ".")+1:]; err == nil && !reported[field] {
+								reported[field] = true
+								t.Errorf("null instead of a list: %s", x)
+							}
+						}
+						if err != nil && !(auditor && core.AsError(err).Code == core.CodeForbidden) {
+							t.Errorf("%s: %v", what, err)
+						}
 					}
 				}
 				for _, v := range core.StartViews() {
 					for _, g := range []core.GroupBy{core.ByOwner, core.ByUnit, core.BySystem, core.ByTag} {
 						page, err := s.Start.Page(ctx, p, core.StartQuery{View: v, Group: g})
-						if check("start "+string(v), err); err == nil && len(page.Blocks) == 0 {
+						if check("start "+string(v))(page, err); err == nil && len(page.Blocks) == 0 {
 							t.Errorf("%s has no block", v)
 						}
 					}
 				}
-				_, err := s.Start.Page(ctx, p, core.StartQuery{Blocks: core.Catalogue(), Tag: "payments"})
-				check("all blocks", err)
+				check("all blocks")(s.Start.Page(ctx, p, core.StartQuery{Blocks: core.Catalogue(), Tag: "payments"}))
 				for _, by := range core.GroupBys() {
 					for _, then := range append([]core.GroupBy{core.ByNothing}, core.GroupBys()...) {
 						if by != then && (who == "l.costa" || then == core.ByNothing) {
-							_, err := s.Groups.Findings(ctx, p, core.GroupQuery{By: by, Then: then, First: 2}, core.Page{Limit: 5})
-							check("groups by "+string(by)+" and "+string(then), err)
+							check("groups by " + string(by) + " and " + string(then))(s.Groups.Findings(ctx, p, core.GroupQuery{By: by, Then: then, First: 2}, core.Page{Limit: 5}))
 						}
 					}
 					if by == core.ByOwner || by == core.ByUnit {
-						_, err := s.Groups.Board(ctx, p, core.BoardQuery{By: by})
-						check("board", err)
+						check("board")(s.Groups.Board(ctx, p, core.BoardQuery{By: by}))
 					}
 				}
 				list, err := s.Tasks.List(ctx, p, core.TaskFilter{}, "", core.Page{})
-				check("tasks", err)
+				check("tasks")(list, err)
 				for _, x := range list.Items {
-					_, err := s.Tasks.Get(ctx, p, x.ID)
-					check("task", err)
-					_, err = s.Tasks.History(ctx, p, x.ID, core.Page{})
-					check("history", err)
-					_, err = s.Comments.List(ctx, p, core.On{Kind: core.OnTask, ID: x.ID}, core.Page{})
-					check("comments", err)
-					_, err = s.Findings.List(ctx, p, core.FindingFilter{TaskID: x.ID}, "", core.Descending, core.Page{})
-					check("findings of a task", err)
+					check("task")(s.Tasks.Get(ctx, p, x.ID))
+					check("history")(s.Tasks.History(ctx, p, x.ID, core.Page{}))
+					check("comments")(s.Comments.List(ctx, p, core.On{Kind: core.OnTask, ID: x.ID}, core.Page{}))
+					check("findings of a task")(s.Findings.List(ctx, p, core.FindingFilter{TaskID: x.ID}, "", core.Descending, core.Page{}))
 				}
-				_, err = s.Tasks.Board(ctx, p, core.TaskFilter{})
-				check("board of tasks", err)
+				check("board of tasks")(s.Tasks.Board(ctx, p, core.TaskFilter{}))
 				var ids []string
 				for _, f := range w.findings[:min(len(w.findings), 200)] {
 					ids = append(ids, f.ID)
 				}
-				_, err = s.Tasks.OfFindings(ctx, p, ids)
-				check("tasks of findings", err)
+				check("tasks of findings")(s.Tasks.OfFindings(ctx, p, ids))
 				var out bytes.Buffer
-				check("calendar", s.Tasks.Calendar(ctx, p, core.CalendarQuery{}, &out))
-				_, err = s.Activity.List(ctx, p, core.ActivityFilter{Days: 30}, core.Page{})
-				check("activity", err)
-				_, err = s.Activity.List(ctx, p, core.ActivityFilter{Tag: "payments", Mine: !auditor}, core.Page{})
-				check("activity of a tag", err)
-				_, err = s.Activity.Export(ctx, p, core.ActivityFilter{}, core.ExportOptions{Format: core.ExportCSV}, &out)
-				check("activity as a file", err)
-				_, err = s.Inbox.ForMe(ctx, p, core.Page{})
-				check("for me", err)
-				_, err = s.Inbox.Count(ctx, p)
-				check("count", err)
-				_, err = s.Inbox.Watches(ctx, p)
-				check("watches", err)
-				_, err = s.Requests.List(ctx, p, true)
-				check("requests", err)
-				_, err = s.Teams.List(ctx, p)
-				check("teams", err)
-				_, err = s.Teams.Mine(ctx, p)
-				check("own teams", err)
-				_, err = s.Teams.Assignable(ctx, p)
-				check("assignable", err)
-				_, err = s.OwnReports.List(ctx, p, core.OwnReportFilter{}, core.Page{})
-				check("links", err)
-				_, err = s.OwnReports.For(ctx, p, core.LinkedTo{CVEs: []string{"CVE-2023-4911"}, Products: []string{"openssh"}, Tags: []string{"payments"}})
-				check("links of a flaw", err)
-				_, err = s.OwnReports.Settings(ctx, p)
-				check("settings of links", err)
+				check("calendar")(nil, s.Tasks.Calendar(ctx, p, core.CalendarQuery{}, &out))
+				check("activity")(s.Activity.List(ctx, p, core.ActivityFilter{Days: 30}, core.Page{}))
+				check("activity of a tag")(s.Activity.List(ctx, p, core.ActivityFilter{Tag: "payments", Mine: !auditor}, core.Page{}))
+				check("activity as a file")(s.Activity.Export(ctx, p, core.ActivityFilter{}, core.ExportOptions{Format: core.ExportCSV}, &out))
+				check("for me")(s.Inbox.ForMe(ctx, p, core.Page{}))
+				check("count")(s.Inbox.Count(ctx, p))
+				check("watches")(s.Inbox.Watches(ctx, p))
+				check("requests")(s.Requests.List(ctx, p, true))
+				check("teams")(s.Teams.List(ctx, p))
+				check("own teams")(s.Teams.Mine(ctx, p))
+				check("assignable")(s.Teams.Assignable(ctx, p))
+				check("links")(s.OwnReports.List(ctx, p, core.OwnReportFilter{}, core.Page{}))
+				check("links of a flaw")(s.OwnReports.For(ctx, p, core.LinkedTo{CVEs: []string{"CVE-2023-4911"}, Products: []string{"openssh"}, Tags: []string{"payments"}}))
+				check("settings of links")(s.OwnReports.Settings(ctx, p))
 				state, err := s.Appearances.State(ctx, p)
-				check("appearance", err)
+				check("appearance")(state, err)
 				if css, err := s.Appearances.Stylesheet(ctx, strings.TrimPrefix(state.Stylesheet, core.StylesheetPath)); err != nil || !strings.Contains(css, "--") {
 					t.Errorf("the stylesheet %q: %v", state.Stylesheet, err)
 				}
-				_, err = s.SavedFilters.Pins(ctx, p)
-				check("pins", err)
+				check("pins")(s.SavedFilters.Pins(ctx, p))
 			})
 		}
 	}
@@ -245,6 +236,42 @@ func TestWorkOnTheSample(t *testing.T) {
 	if n := must[[]core.Wall](t)(s.Walls.List(With(context.Background(), New(Options{})), admin)); len(n) != 0 {
 		t.Error("two estates share a screen")
 	}
+}
+
+// nulls returns the lists in an answer that JSON would write as null although
+// docs/openapi.yaml promises a list.
+func nulls(v reflect.Value, path string) (out []string) {
+	if !v.IsValid() {
+		return nil
+	}
+	switch v.Type() { // the stand-in of another part has them
+	case reflect.TypeFor[core.ContentVersion](), reflect.TypeFor[core.ContentStatus](), reflect.TypeFor[core.Report]():
+		return nil
+	}
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if !v.IsNil() {
+			return nulls(v.Elem(), path)
+		}
+	case reflect.Slice, reflect.Array:
+		for i := range v.Len() {
+			out = append(out, nulls(v.Index(i), path+"[]")...)
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			f := v.Type().Field(i)
+			name, options, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if !f.IsExported() || name == "-" {
+				continue
+			}
+			if x := v.Field(i); (x.Kind() == reflect.Slice || x.Kind() == reflect.Map) && x.IsNil() && !strings.Contains(options, "omit") {
+				out = append(out, path+"."+cmp.Or(name, f.Name))
+			} else {
+				out = append(out, nulls(x, path+"."+cmp.Or(name, f.Name))...)
+			}
+		}
+	}
+	return out
 }
 
 func ptrTo[T any](v T) *T { return &v }

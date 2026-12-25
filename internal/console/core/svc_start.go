@@ -618,7 +618,7 @@ func (r *run) blind(ctx context.Context, rd Reader) (*BlindBlock, error) {
 		return nil, err
 	}
 	list = slices.DeleteFunc(list, func(x MachineIssue) bool { return !r.places[x.Machine.ID] })
-	out := &BlindBlock{Total: len(list), Groups: GroupIssues(list), Machines: []MachineIssue{}}
+	out := &BlindBlock{Total: len(list), Groups: append([]IssueGroup{}, GroupIssues(list)...), Machines: []MachineIssue{}}
 	if len(list) <= MaxIssues {
 		out.Machines = list
 	}

@@ -16,6 +16,8 @@ Also built and tested: `internal/console/report`, `internal/console/notify` and 
 
 Also built and tested: every page of `web` with its templates, styles, script and forms, and the JSON API with `docs/openapi.yaml`. The tests of the pages run with sample data (section 6.6). `TestEveryRoute` in `internal/console` calls every route with real services, and `lab/console_e2e` does the same with the real binary and machines in containers.
 
+Also built and tested on the branch `console-next`: teams, tasks, comments, questions, "For me", activity, groups in two levels, the board, the five start pages, appearance, wall screens and links to own reports, as services, tables, JSON API and stand-ins. **Their pages are not built.** Section 12 is for the ones who build them.
+
 **Not filled: methods that the pages need and the services do not have yet.** Section 3.2 has the list. A page that needs one of them says "not built yet" with status 501. `TestNoMethodIsLeftUnimplemented` in `internal/console` holds the list: it fails when a method is missing that is not on it, and when one on it is there. The configuration can switch three parts off, which then answer `not_implemented` too: discovery, notifications and the review workspace.
 
 ## 2. Packages
@@ -59,6 +61,7 @@ Types that cross a package border live in `core`, one file per area. Each area f
 | `Credentials`, `HostKeys`, `Audit`, `Machines` | `core` | Built. `Credentials.Use` and `HostKeys.Verify` are for the engine. `HostKeyWorker` fetches the host keys of imported machines. `NewAccountSetup` makes the commands for a machine |
 | `Scans`, `Findings`, `Exceptions`, `Targets`, `SavedFilters`, `Reviews`, `Dashboard` | `core` | Built. Everything that starts a scan goes through `QueueScan`, which writes the queue into the store, and calls `Engine.Wake` after the transaction. `Reviews` gets lint, tests and evaluation as functions, because `core` does not import the scan engine |
 | `Dialer` (twice: for machines and for notices) | `core` | `NewDialer(NetworkPolicy{...})` in `network.go`. The rule is `NetworkPolicy.Check`. `Addresses` resolves a name and returns what may be dialled |
+| `Appearances`, `Teams`, `Tasks`, `Comments`, `Inbox`, `Requests`, `Groups`, `Activity`, `Start`, `Walls`, `OwnReports` | `core` | Built. Section 12. `NewKeeper` runs `Tasks.Sweep` every 10 minutes, and the engine calls `AfterMachine` and `AfterScan` in the transactions of a scan |
 | `Engine`, `Content`, `Schedules` | `engine` | Built: `New`, `NewContent`, `NewSchedules`. All three are workers too, and `NewKeeper` makes the one for retention and `Exceptions.Sweep` |
 | `ActiveContent` | `engine` | `Content` implements it: the active version of a detection without running its tests |
 | `Reports` | `report` | Built: `report.New`. Worker: makes queued and planned reports, deletes old ones |
@@ -1938,3 +1941,131 @@ Discovery:
 - The design has things that no data stands behind yet: the export of the list of detections, the page "by platform" with the source and time of the vendor data, when and by whom a schedule was switched off, and the version of a package at the time a finding was closed (only the history has it).
 - A scan of machines behind one address, or of many machines at once, does not limit how many logins one network sees. `scan.machines_at_once` is the only limit.
 - The CISA dates of a known exploited flaw (added, due) are in the scanner result of a version finding and in the list of detections. No policy for due dates uses them.
+
+## 12. Work, activity, groups, start pages and appearance
+
+For the ones who build the pages of `docs/CONSOLE_NEXT.md`. The comments in `internal/console/core` have every rule, `docs/openapi.yaml` every answer. Everything here runs on the sample estates (`/demo/open?size=41&as=j.hale`), with tasks in every column, comments, questions, links and the colour of an organisation.
+
+### 12.1 Building one of these pages
+
+`web/routes_work.go` has three lists:
+
+| List | What it is |
+| --- | --- |
+| `workRoutes` | The JSON API. Done |
+| `lookRoutes` | `/appearance/{file}`, `/wall/open`, `/wall/data`, `/tasks/calendar`, `/activity/export`. Done |
+| `comingRoutes` | The pages and forms that are missing, each with its role. They answer "not built yet" after the checks of every other page |
+
+Fill in the handler, and move the line into the file of your area. `TestEveryRouteIsBuilt` fails while a line with a handler stays in `comingRoutes`. `TestEveryRoute` in `internal/console` then asks for a call of the route with real services. A path that the design needs and the list lacks is a new line with its role. `testdata/routes.txt` shows the change to the reviewer.
+
+A form of a page and the body of the API are read by different code and end in the same method. Field names of errors are those of the API, also in forms: `assignee`, `due_at`, `state`, `reason`, `members`, `owners`.
+
+### 12.2 Roles
+
+`contributor` and `auditor` are new (`core.RoleContributor`, `core.RoleAuditor`). An operator includes contributor. `Principal.Require` knows it, and a page asks `.Principal.Can(role)` as before.
+
+| Who | May |
+| --- | --- |
+| Viewer | Read all of this. Pins, own appearance, watching, "For me". Ask a team for a date and the operators for an owner |
+| Contributor | In tasks of the own teams: take, give away inside of the team, move, date (not later than the date of the policy), ticket, "check again" for the machines of the own teams. Comments on everything. Answers for the own team |
+| Operator | All tasks, making them, adding machines, naming an owner, links to own reports |
+| Auditor | Reads everything and the audit log, with the sign-ins in the time line. Changes nothing but the own look, pins and watches |
+| Admin | Teams, the appearance of the organisation, wall screens, removing a comment, the settings of links |
+
+The route table can only say `contributor`. The service looks at the teams, and answers `forbidden` with a sentence that names the reason. `TaskDetail.MayChange`, `Comment.MayEdit` and `Comment.MayRemove` say it before: hide the buttons with them.
+
+### 12.3 Tasks
+
+A task is one update (or one setting for one flaw) on chosen machines. `Task` has its numbers computed: `Machines` = `Left` + `Proven` + `Accepted` + `Gone`.
+
+- **Nobody can set Done.** `TaskChange.State` takes `todo`, `in_progress`, `waiting` and `cancelled` (with a reason). A task is done when a scan has read a fixed version on every machine that is left. The table has a CHECK: "done" needs the id of the scan. `EndScanID` is that scan, for "scan of 24 December, 05:12".
+- **"Waiting for a scan"** sets the findings to "reported as fixed". When the next scan still finds the flaw, the task goes back to "To do" with `NotFixedAt`, and the assignee hears of it. Its findings go back to no state of work, and their history says "not fixed".
+- **Accepted and gone** are computed. A task of which every open machine is under an exception shows `accepted`. When the exception ends, it is open again.
+- **A machine whose last scan failed counts as left**, and in `Unreached`. A failed scan never moves a task.
+- **Machines do not join by themselves.** `TaskDetail.More` lists those that need the same update and are in no open task, for "Add 3 machines".
+- `Tasks.Board` has the four columns (`core.TaskColumns`) with their first 50 tasks and `Total`. Above it stand `Open`, `Late` and the others of `TaskBoard`.
+- `Tasks.Plan` is the sentence before the button: how many tasks, which are left out, and why. `Split: "owner"` makes one for each owner.
+- `Tasks.OfFindings` gives the task of each finding of a list, with one query.
+- `Tasks.Calendar` writes an iCalendar file: a day for each date, or one window with a start and minutes for "the maintenance of Sunday".
+- Work of a task on its findings has the reason `task` in their history. The time line has the task and leaves these out.
+
+### 12.4 Comments, watching, questions, "For me"
+
+- `Comments` are plain text with line breaks. Write `@handle` for a team and `@name` for a person. `CommentResult.Told` says who was told, `Unknown` which names nobody has: show both after sending. Mark mentions in the text by looking for these names, and never build HTML from the text.
+- An author can correct a comment for 10 minutes. An admin can remove one: the text is gone for good, the row stays with who removed it.
+- `Inbox.Count` is the number in the header (`/api/v1/for-me/count`, live, so it does not keep a session alive). `Inbox.ForMe` has the tasks, the questions to answer and the news. It is one page for all, without a filter.
+- Watchable are a finding, a task, a machine, a CVE and a saved view. An assignee and the writer of a comment watch by themselves. `Inbox.Watching` says how the button stands.
+- `Requests.Ask` changes no finding. The same question about the same thing can be asked again after 24 hours or after its answer. Who is asked: the team, or the operators when the owner is no team.
+- Messages go out through the destination of a team (`Team.Destination`) with the kinds `task.assigned`, `task.not_fixed`, `task.done`, `comment.mention` and `request.asked`. "For me" gets them in any case.
+
+### 12.5 Groups of findings
+
+`Groups.Findings` answers one level or two. `web.GroupQueryOf` reads the address for the page and for the API: `group`, `then`, `open` (once for each open group, `open=-` for the one without a key, `open=` for none) and `first`.
+
+- **All groups have the same numbers** (`GroupNumbers`): findings, exposed, by version, used by attackers, late, machines, not checked, and every shown verdict for a bar. `All` is the sum of the whole filter. With `group=tag` and `group=unit` a finding can be in two groups, so the rows do not add up to `All`. Say it on the page.
+- **A group whose machines were not checked is there although it is empty.** For owner, unit, tag, machine and system the machines come from the inventory and not from the findings.
+- `Group.Query` is the filter of the page with this group, ready for a link and for a selection: "Make a task" on a group sends it as `filter`.
+- The order is urgency: used by attackers and exposed, exposed, by version, then the number.
+- `Open` nil opens all groups when there are at most 10. At most 25 groups of the second level come in one, `MoreSubs` says how many are missing.
+- "Attacks" knows `exploited` and `not_looked` until the records about attacks are there (section 12.9). It never says "no attacks".
+
+`Groups.Board` has the worst state of each enabled machine: `core.BoardStates` in the order of their weight. `not_checked` is a state of its own and stands before all others: what was found earlier is no answer for today. `not_exposed` means that a setting keeps a flaw off. `Uncovered` marks a machine whose version data has gaps. Above 1,500 machines `Machines` is empty and the page draws bars from the numbers.
+
+### 12.6 Start pages
+
+`Start.Page` returns the blocks of a view in their order. `core.StartBlocks(view)` has the list, `core.Catalogue()` all 20 blocks. Each block has its own type and one field of `Block` that is set. `Block.More` is the link "See all".
+
+- **The same block has the same numbers in every view.** What several blocks need is computed once for a page.
+- `AnswerBlock.Case` chooses the first sentence. Only `clean` may be green, and it needs a good scan of every machine in the last days, version data for all of them and content that is not old. `gaps` is "nothing open where we looked".
+- `core.Word(view, term)` has the words of a view: "Reported as used in attacks" for managers, "Known exploited" for engineers.
+- `Figure.Known` is false when there is nothing to compare with. Leave the comparison out then, and do not write "no change".
+- `TrendBlock.Apart` is true with a filter by owner: the trend counts by the owner of the machine, the numbers beside it by the owner of the finding. Say it below the chart.
+- Filters: a tag, an owner or a team, one of them, for the whole page. `StartPage.Teams` are the own teams, for the choice above "My work".
+- The block `ask` has no data: it is the box of "Are we affected by ...?", which another team builds.
+- `StartPage.State` is the header of every page, so no second call is needed.
+
+### 12.7 Activity
+
+`Activity.List` tells what happened as sentences with a link: a scan that opens 1,200 findings is one entry, and the first 5 flaws that attackers use are one each. 14 days without a filter, 92 at most.
+
+- `Title` and `Detail` are plain text with names of machines and people in them. Escape them like everything else.
+- `Problem` marks what somebody should look at. "Mine" is what the person did, what is about something watched, or on a machine of the own teams.
+- Sign-ins are for admins and auditors, searches for machines for operators. For others the kinds are not offered (`ActivityPage.Kinds`), and a filter by them is `forbidden`.
+- The kind of a scan (`ssh`, `web`, `offline`, `access`) is that of its first machine.
+- `NewsBlock.Since` is the end of the last visit: a visit ends after 30 minutes without a page. Live requests do not count.
+
+### 12.8 Appearance
+
+`Appearances.State` never refuses, so the page for signing in can call it with an empty principal. It says what to write:
+
+```html
+<html data-palette="{{.Look.Shown.Palette}}" data-theme="{{.Look.Shown.Mode}}" data-density="{{.Look.Shown.Density}}">
+<link rel="stylesheet" href="{{.Look.Stylesheet}}">   only when the palette is "org", and on the page of the appearance
+```
+
+- Leave `data-theme` out for the mode `system`.
+- The stylesheet has 18 custom properties for `[data-palette="org"]`, each as `light-dark(...)`. They are solved in Go (`color.go`) from the one colour: every pair of text and ground reaches 4.5, borders of fields 3. The test compares 9 colours with the values of the design.
+- The name of the file holds a hash of its text. It is cached for a year, needs no session, and an address that is not the present one is a 404. The Content Security Policy stays as it is: the file comes from the console itself.
+- **A colour near to that of "Exposed" or "By version"** gives links and buttons the accent of Harbour, and marks on the board a grey. `ColourCheck.Near` says which, `Darkened` that the frame is darker than the colour that was given.
+- An organisation can fix the palette. High contrast can always be chosen (`AppearanceState.Palettes`).
+- A form in a page without JavaScript is a POST to `/account/appearance` with `palette`, `mode`, `density` and `start`. "" goes back to what the organisation has.
+
+### 12.9 Wall screens and own reports
+
+- `Walls.Create` needs an admin with a fresh proof and returns the key once. The screen opens `/wall/open?key=...`, gets the cookie `__Host-wall` and goes to `/wall`. The page `/wall` calls `Server.WallScreenOf(r)`, and its script reads `/wall/data`, which answers 401 in JSON when the key is over. The key opens nothing else and is no role. It is in no log and in the database only as a hash.
+- Without `Settings.Names` a screen has groups and numbers, and no name of a machine, a person or a package. Anybody can walk past it.
+- `OwnReports.For` gives the links of a flaw, its products and the tags of a machine. `Open` stand on the page. `Folded` are about a technique or a tag, or are old: put them behind "More". Each has the reason (`Linked.Because`).
+- `Handling` is the label of the Traffic Light Protocol. TLP:RED is refused, because a scanner cannot keep a text to named readers. A report asks `LinkedReports.UpTo(highest)` and prints how many it has left out, never their names.
+- Put `rel="noreferrer"` on a link. The console never opens an address itself.
+- The records about attacks are the work of another team. `core.AttackOf` and `AttackFlaw` are the places where they come in: the names of the answers are those of `docs/research/intel.md`.
+
+### 12.10 Decisions where the contract is silent
+
+- **"Ask for a date" needs the role viewer**: managers have it, and the button is made for them. Asking is limited, recorded, and changes no finding.
+- **A contributor can start one kind of scan**: "check again" in a task of the own team, for the machines of the own teams. `audiences.md` 4.4 wants it, N9 says that the role starts no scan. The check writes `task.check` into the audit log.
+- **A contributor cannot set a date later than that of the policy.** An operator can.
+- **An owner of machines means a team by its text.** The name of the team counts, and more texts can be added (`Team.Owners`). Tags are the second way. An owner counts before a tag, so a machine has one team.
+- **An exception that ran out** counts in the numbers of a task after the console has recorded its end, at most 10 minutes later. Groups, board and start pages count it at once.
+- **A person who is deleted** leaves tasks and comments with the name. A team that is deleted leaves its tasks to nobody.
+- **Limits**: 2,000 open tasks, 50 new ones at once, 8 pins, 1,000 links in one call, 200 members of a team in the form.
+- **Migration 2** (`0002_work.sql`) has the tables of all of this. Another team that adds a migration takes the next free number when the branches meet. Migration 1 changed too (the pages of a saved filter), so a database of an earlier build is refused. No version was released.

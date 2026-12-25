@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"provaset/internal/console/core"
 )
 
 // timingVariable names a database that TestPageTimes of the store has filled:
@@ -18,6 +20,10 @@ import (
 //	PROVASET_PAGE_TIMING=/path/to/keep.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
 const timingVariable = "PROVASET_PAGE_TIMING"
 
+//	PROVASET_FILL=/path/to/small.db go test ./internal/console/store -run TestFillForPages -timeout 30m
+//
+// makes a smaller file with as many open findings and 30,000 closed ones.
+//
 // TestTimesOfThePages measures whole pages with 500 machines, 50,000 open and
 // 500,000 closed findings: the checks in front of the handler, all of its
 // queries and the HTML. CONSOLE.md section 14 asks for 300 ms.
@@ -60,6 +66,11 @@ func TestTimesOfThePages(t *testing.T) {
 	pages = slices.DeleteFunc(pages, func(p string) bool { // a detection that the sample content does not have
 		return strings.HasPrefix(p, "/detections/") && c.send("GET", p, "", nil).status != 200
 	})
+	if work := workPages(t, c); os.Getenv(timingVariable+"_ONLY") == "work" { // the pages of CONSOLE_NEXT.md alone
+		pages = work
+	} else {
+		pages = append(pages, work...)
+	}
 	const rounds = 20
 	open := func(path string) {
 		if a := c.send("GET", path, "", nil); a.status != 200 {
@@ -82,7 +93,7 @@ func TestTimesOfThePages(t *testing.T) {
 		}
 	}
 	var table strings.Builder
-	fmt.Fprintf(&table, "%-50s %8s %8s %8s\n", "page", "cpu", "50%", "95%")
+	fmt.Fprintf(&table, "%-66s %8s %8s %8s\n", "page", "cpu", "50%", "95%")
 	for _, p := range pages {
 		open(p)
 		var took []time.Duration
@@ -94,11 +105,58 @@ func TestTimesOfThePages(t *testing.T) {
 		}
 		each := (used() - cpu) / rounds
 		slices.Sort(took)
-		name := strings.NewReplacer(fix, "{key}", finding, "{id}", machine, "{id}").Replace(p)
-		fmt.Fprintf(&table, "%-50s %8s %8s %8s\n", name, each.Round(time.Millisecond), took[rounds/2].Round(time.Millisecond), took[rounds*95/100].Round(time.Millisecond))
+		name := strings.NewReplacer("/api/v1", "", fix, "{key}", finding, "{id}", machine, "{id}").Replace(p)
+		fmt.Fprintf(&table, "%-66s %8s %8s %8s\n", name, each.Round(time.Millisecond), took[rounds/2].Round(time.Millisecond), took[rounds*95/100].Round(time.Millisecond))
 		if each >= 300*time.Millisecond {
 			t.Errorf("%s needs %s of processor time", name, each)
 		}
 	}
 	t.Logf("%s", table.String())
+}
+
+// workPages gives the database teams, tasks, comments and pins, and returns the
+// addresses that answer the questions of the pages for work, activity, groups
+// and the start.
+func workPages(t *testing.T, c *client) []string {
+	me := text(c.want("/api/v1/assignees"), "people.0.id")
+	team := ""
+	for i := range 7 {
+		team = text(c.call("POST", "/api/v1/teams", map[string]any{"name": fmt.Sprint("Team ", i), "members": []string{me}, "owners": []string{fmt.Sprint("owner ", i)}}, 201), "id")
+	}
+	tasks := []string{}
+	fixes := at(c.want("/api/v1/fixes?limit=100"), "items").([]any)
+	for i, f := range fixes {
+		if a := c.send("POST", "/api/v1/tasks", "application/json", strings.NewReader(fmt.Sprintf(`{"filter":"state=open&fix=%s","split":"owner"%s}`, text(f, "key"), map[bool]string{true: `,"team_id":"` + team + `"`}[i%3 == 0]))); a.status == 201 {
+			for _, x := range at(a.data, "tasks").([]any) {
+				tasks = append(tasks, text(x, "id"))
+			}
+		}
+	}
+	t.Logf("%d tasks", len(tasks))
+	for i := range 200 {
+		c.call("POST", "/api/v1/comments", map[string]any{"on": "task", "id": tasks[i%20], "text": fmt.Sprint("Comment ", i)}, 201)
+	}
+	c.call("PATCH", "/api/v1/tasks/"+tasks[0], map[string]any{"take": true, "state": "in_progress"}, 200)
+	pins := []any{}
+	for _, v := range core.StandardViews() {
+		pins = append(pins, map[string]any{"standard": v.Key})
+	}
+	c.call("POST", "/api/v1/views/pins", map[string]any{"pins": pins}, 200)
+
+	out := []string{"/api/v1/tasks", "/api/v1/tasks/board", "/api/v1/tasks/" + tasks[0], "/api/v1/findings?task=" + tasks[0], "/api/v1/for-me", "/api/v1/for-me/count", "/api/v1/activity", "/api/v1/activity?days=92&tag=prod", "/api/v1/activity?mine=true", "/api/v1/views", "/api/v1/teams",
+		"/api/v1/board", "/api/v1/board?group=system", "/api/v1/start?view=management&owner=owner 3", "/api/v1/start?view=security&tag=prod", "/api/v1/start?view=programme&team=" + team}
+	for _, v := range core.StartViews() {
+		out = append(out, "/api/v1/start?view="+string(v))
+	}
+	for _, by := range core.GroupBys() {
+		out = append(out, "/api/v1/findings/groups?group="+string(by)+"&first=3")
+	}
+	for _, two := range [][2]core.GroupBy{{core.ByProduct, core.ByFix}, {core.ByOwner, core.ByFix}, {core.ByMachine, core.ByDetection}, {core.ByAttacks, core.ByDetection}, {core.ByScan, core.ByMachine}, {core.ByDue, core.ByOwner}, {core.ByTag, core.ByDue}} {
+		out = append(out, "/api/v1/findings/groups?group="+string(two[0])+"&then="+string(two[1])+"&first=3")
+	}
+	out = append(out, "/api/v1/findings/groups?group=owner&then=fix&q=openssl", "/api/v1/findings/groups?group=product&then=fix&tag=prod&kev=true")
+	for i := range out {
+		out[i] = strings.ReplaceAll(out[i], " ", "%20")
+	}
+	return out
 }
