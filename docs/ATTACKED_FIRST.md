@@ -53,8 +53,8 @@ Beside them **106** wait without a date (14 with ransomware): SAP and Oracle bus
 | --- | --- | --- |
 | 1 | **Run the two Windows tests W1 and W5** (`docs/WINDOWS_TESTING.md`, a guide for clicking along) | 446 flaws wait behind them, 154 with ransomware. No other single thing comes near |
 | 2 | Look at three Windows numbers and confirm them, 15 minutes with an agent beside you | One of them, CVE-2026-105519 in the web server of Windows, is attacked this month. Our own safety rule holds it back until a person has looked |
-| 3 | Decide: may Provaset keep a password for a few gateways that offer nothing else (Ivanti, QNAP and similar)? Rules in `docs/PLATFORMS.md` 3.1 | 46 flaws, 24 with ransomware. Recommendation: yes, only for these, one password per device |
-| 4 | Decide: may Provaset report "this device is retired and its model is attacked" without a flaw number? | 86 flaws, mostly of home routers and cameras. Recommendation: yes. It is the only true sentence there |
+| 3 | Decide: may Provaset keep a password for a few gateways that offer nothing else (Ivanti, QNAP and similar)? Rules in `docs/PLATFORMS.md` 3.1 | 46 flaws, 24 with ransomware. Recommendation: yes, only for these, one password per device **Decided by the product owner on 2026-12-25: yes,** only for gateways that offer no key, certificate or token, with a password of its own for each device |
+| 4 | Decide: may Provaset report "this device is retired and its model is attacked" without a flaw number? | 86 flaws, mostly of home routers and cameras. Recommendation: yes. It is the only true sentence there **Decided by the product owner on 2026-12-25: yes.** It is counted apart and never as a found flaw |
 | 5 | A first test firewall (FortiGate-VM, free, needs an account at the maker) and the letter to Cisco (`docs/PLATFORMS.md` 4.3) | 275 flaws need a device or its test version |
 | 6 | Later: a Mac for some hours | 47 flaws |
 
