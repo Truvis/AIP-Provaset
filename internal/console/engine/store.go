@@ -102,7 +102,11 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 			}
 		}
 		t.OS = cmp.Or(osOf(out.report), t.OS)
-		state, change = core.NextAccess(m.Access, core.ReadOf(&out.report, t.ErrorKind), now)
+		read := core.ReadOf(&out.report, t.ErrorKind)
+		if out.read != nil {
+			read = read.Asked(out.read.Sources)
+		}
+		state, change = core.NextAccess(m.Access, read, now)
 		state = state.After(m, change)
 		mark := core.ScanMark{At: now, ScanID: s.ID, Error: t.Error, OS: osOf(out.report), Access: state}
 		if t.State == core.TargetCompleted {

@@ -2,6 +2,7 @@ package core
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -38,6 +39,10 @@ func TestNextAccess(t *testing.T) {
 		{"never readable is not lost", reduced, AccessRead{Facts: all, Unknown: []string{"listeners", "nginx"}}, AccessReduced, "", nil, AccessChange{}, false},
 		{"a part of what was unreadable before", reduced, AccessRead{Facts: all, Unknown: []string{"listeners", "nginx.version"}}, AccessReduced, "", nil, AccessChange{}, false},
 		{"a group that was never read is not lost", good, AccessRead{Facts: all, Unknown: []string{"sysctl.kernel.x"}}, AccessReduced, "", nil, AccessChange{}, true},
+		{"the starts of a program that nobody has looked for before", with(good, func(s *AccessState) { s.Facts = append(slices.Clone(s.Facts), "instances", "instances.nginx") }),
+			AccessRead{Facts: append(slices.Clone(all), "instances"), Unknown: []string{"instances.sshd.complete"}}, AccessReduced, "", nil, AccessChange{}, true},
+		{"the starts of a program that were known before", with(good, func(s *AccessState) { s.Facts = append(slices.Clone(s.Facts), "instances", "instances.sshd") }),
+			AccessRead{Facts: append(slices.Clone(all), "instances"), Unknown: []string{"instances.sshd.complete"}}, AccessReduced, "", []string{"instances.sshd.complete"}, AccessChange{Lost: []string{"instances.sshd.complete"}}, true},
 		{"login lost", good, AccessRead{ErrorKind: ErrorLogin}, AccessNone, ErrorLogin, nil, AccessChange{LoginLost: true}, true},
 		{"still down", down, AccessRead{ErrorKind: ErrorUnreachable}, AccessNone, ErrorUnreachable, nil, AccessChange{}, false},
 		{"down for another reason", down, AccessRead{ErrorKind: ErrorHostKey}, AccessNone, ErrorHostKey, nil, AccessChange{}, true},
@@ -57,6 +62,21 @@ func TestNextAccess(t *testing.T) {
 		if change.Any() != !reflect.DeepEqual(tc.change, AccessChange{}) {
 			t.Errorf("%s: Any is %v", tc.name, change.Any())
 		}
+	}
+}
+
+func TestAsked(t *testing.T) {
+	sources := []AccessSource{{Fact: "os", Read: true}, {Fact: "instances.sshd", Read: true}, {Fact: "instances.nginx"}, {Fact: "kv./etc/x"}}
+	want := []string{"instances", "instances.sshd", "instances.nginx"}
+	if got := (AccessRead{Facts: []string{"instances"}}).Asked(sources); !slices.Equal(got.Facts, want) || !slices.Equal(got.Asked(sources).Facts, want) {
+		t.Errorf("%q", got.Facts)
+	}
+	if got := (AccessRead{ErrorKind: ErrorLogin}).Asked(sources); got.Facts != nil {
+		t.Errorf("a failed scan has read %q", got.Facts)
+	}
+	check := AccessResult{FactsSummary: &model.FactsSummary{Facts: []string{"instances"}}, Sources: sources}
+	if got := check.Read(); !slices.Equal(got.Facts, want) {
+		t.Errorf("an access check: %q", got.Facts)
 	}
 }
 
