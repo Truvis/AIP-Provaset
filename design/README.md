@@ -261,6 +261,6 @@ With Chromium, under the Content Security Policy of the console, on 25 December 
 - **Reports**: each of the 22 sheets fits on A4.
 - **Links**: about 121,000, none leads to a page or a part that is not there. No request to another host, no error in the browser.
 - **Without a script**: 245 pages of the second part and 110 of the first at 1440 and 390 px. Groups, menus, filters, the sections of the report builder and the lines of a log work, and nothing is shown that needs the script.
-- **Keyboard**: 28 pages, every stop has a ring and is in view, the skip link is the first. The drawer takes the focus, closes with Escape and gives it back.
+- **Keyboard**: 27 pages, every stop has a ring and is in view, the skip link is the first. The drawer takes the focus, closes with Escape and gives it back.
 
 **Not tested:** a screen reader, a real phone, Firefox and Safari, forced colours, printing, text at 200 percent, machine names of 180 characters, more than 500 machines (the bar in place of marks above 1,500 is a rule here and has not been drawn). The commands for a machine were not run. Nothing here asks a server: the live log, the progress of a scan and the preview of the builder are drawn states. No user has seen the pages.
