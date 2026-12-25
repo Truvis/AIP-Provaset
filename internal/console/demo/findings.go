@@ -37,6 +37,9 @@ func (w *World) match(f *finding, q core.FindingFilter) bool {
 	x, now := w.is(f), w.now()
 	flag := func(want *bool, is bool) bool { return want == nil || *want == is }
 	closed := x.State != core.FindingOpen
+	if !w.matchMore(f, q) {
+		return false
+	}
 	return x.State != core.FindingRemoved &&
 		(len(q.States) == 0 || slices.Contains(q.States, x.Status)) &&
 		(len(q.Verdicts) == 0 || slices.Contains(q.Verdicts, x.Shown())) &&
@@ -63,6 +66,28 @@ func (w *World) match(f *finding, q core.FindingFilter) bool {
 		(len(q.Resolutions) == 0 || x.State == core.FindingResolved && slices.Contains(q.Resolutions, x.Resolution)) &&
 		(q.DueMet == nil || closed && !x.DueAt.IsZero() && *q.DueMet == !x.ClosedAt.After(x.DueAt)) &&
 		(q.ClosedWithin == 0 || !x.ClosedAt.IsZero() && !x.ClosedAt.Before(now.AddDate(0, 0, -q.ClosedWithin)))
+}
+
+// matchMore has the parts of the filter that groups and scans need.
+func (w *World) matchMore(f *finding, q core.FindingFilter) bool {
+	same := func(list, of []string) bool {
+		return len(list) == 0 || slices.ContainsFunc(list, func(a string) bool {
+			return slices.ContainsFunc(orNone(of), func(b string) bool { return strings.EqualFold(a, b) })
+		})
+	}
+	closedIn := ""
+	if n := len(f.events); f.State != core.FindingOpen && n > 0 {
+		closedIn = f.events[n-1].ScanID
+	}
+	return same(q.Units, unitsOf(f.machine)) && same(q.WithTags, f.machine.Tags) &&
+		(len(q.Systems) == 0 || slices.Contains(q.Systems, f.machine.OS)) && (len(q.Products) == 0 || slices.Contains(q.Products, f.Fix.Package)) &&
+		(len(q.Importances) == 0 || slices.Contains(q.Importances, f.machine.Importance)) &&
+		(len(q.Due) == 0 || f.State == core.FindingOpen && slices.Contains(q.Due, core.DueSpanOf(f.DueAt, w.now()))) &&
+		(len(q.OpenedIn) == 0 || slices.Contains(q.OpenedIn, openedIn(f))) && (len(q.ClosedIn) == 0 || closedIn != "" && slices.Contains(q.ClosedIn, closedIn)) &&
+		(len(q.Fixes) == 0 || slices.Contains(q.Fixes, f.Fix.Key())) && (len(q.Detections) == 0 || slices.Contains(q.Detections, f.DetectionID)) &&
+		(q.TaskID == "" || slices.ContainsFunc(w.desk.tasks, func(x *deskTask) bool {
+			return x.ID == q.TaskID && slices.Contains(x.machines, f.machine.ID) && x.has(f)
+		}))
 }
 
 func hasTag(m *machine, tag string) bool {

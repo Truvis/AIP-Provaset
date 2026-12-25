@@ -321,13 +321,13 @@ func TestProofKeepsTheForm(t *testing.T) {
 
 func TestUsers(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
-	v.get("/settings/users").has(t, 200, "10 people, 9 can sign in. 2 of them are admins.", "Reviewer, viewer", "Has not signed in yet", "Approve a detection")
+	v.get("/settings/users").has(t, 200, "11 people, 10 can sign in. 2 of them are admins.", "Reviewer, viewer", "Has not signed in yet", "Approve a detection")
 	a := v.post("/settings/users", url.Values{"name": {"a b"}, "dn": {""}})
 	a.has(t, 400, "No user was added. 3 fields need a look: the sign-in name, the name in reports and the roles.", "Choose at least one role.")
 	v.post("/settings/users", url.Values{"name": {"j.hale"}, "dn": {"Another"}, "role": {"viewer"}}).has(t, 400, "There is a user with this name already.")
 	v.post("/settings/users", url.Values{"name": {"x.y"}, "dn": {"X"}, "role": {"root"}}).has(t, 400)
 	hale, okafor := "/settings/users/"+demo.ID("user", "j.hale"), "/settings/users/"+demo.ID("user", "m.okafor")
-	v.get(hale).has(t, 200, "3 of 10", "Monitoring", "Firefox on Linux", "Asked for a report")
+	v.get(hale).has(t, 200, "3 of 11", "Monitoring", "Firefox on Linux", "Asked for a report")
 	v.post(hale, url.Values{"dn": {"J. Hale"}, "role": {"viewer"}}).has(t, 200, "The changes are saved.", "Viewer")
 	v.post(hale, url.Values{"dn": {""}, "role": {"viewer"}}).has(t, 400, "1 field needs a look: the name in reports.")
 	v.post(hale, url.Values{"do": {"disable"}}).has(t, 200, "The account is disabled.", "Enable")

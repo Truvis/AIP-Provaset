@@ -43,6 +43,7 @@ func (w *World) matchMachine(m *machine, q core.MachineFilter) bool {
 		(q.Problem == "" || q.Problem == core.ProblemNeverScanned && m.LastGoodScanAt.IsZero() || q.Problem == core.ProblemLastFailed && m.LastError != "") &&
 		(q.Trouble == "" || q.Trouble == core.TroubleOf(m.Machine)) && (q.Checked == nil || m.Enabled && *q.Checked == (core.TroubleOf(m.Machine) == core.TroubleNone)) &&
 		(!q.NoOwner || m.Owner == "") && (!q.NoTag || len(m.Tags) == 0) && (!q.NoOS || m.OS == "") && (q.OS == "" || q.OS == m.OS) &&
+		(!q.NoUnit || len(unitsOf(m)) == 0) && (q.Unit == "" || slices.ContainsFunc(unitsOf(m), func(u string) bool { return strings.EqualFold(u, q.Unit) })) &&
 		(q.AddedWithin == 0 || m.CreatedAt.After(w.now().AddDate(0, 0, -q.AddedWithin))) && (q.Findings == "" || q.Findings == w.worst(m))
 }
 

@@ -98,6 +98,7 @@ type World struct {
 	drafts       []*reviewFile
 	history      sampleHistory
 	setupToken   string
+	desk         desk
 }
 
 type machine struct {
@@ -134,8 +135,10 @@ func New(opts Options) *World {
 	}
 	w := &World{opts: opts, findingAt: map[string]*finding{}, machineAt: map[string]*machine{}, sessions: map[string]*session{}, hosts: map[string][]core.DiscoveredHost{}}
 	w.build()
+	w.addDesk()
 	if opts.Hostile {
 		w.makeHostile()
+		w.makeDeskHostile()
 	}
 	return w
 }
@@ -171,9 +174,16 @@ func (s services) open(ctx context.Context) (*World, func()) {
 // estate gets w.
 func Services(w *World) core.Services {
 	s := services{usual: w}
-	new := core.NewUnimplementedServices()
+	all := new(core.Services)
+	*all = others(s)
+	desks(s, all, func() time.Time { return Now })
+	return *all
+}
+
+// others are the stand-ins that are written here. desks adds the real services
+// for work, activity and appearance.
+func others(s services) core.Services {
 	return core.Services{
-		Appearances: new.Appearances, Teams: new.Teams, Tasks: new.Tasks, Comments: new.Comments, Inbox: new.Inbox, Requests: new.Requests, Groups: new.Groups, Activity: new.Activity, Start: new.Start, Walls: new.Walls, OwnReports: new.OwnReports,
 		Setup: setup{services: s}, Auth: auth{services: s}, Users: users{services: s}, Tokens: tokens{services: s}, Machines: machines{services: s},
 		Credentials: credentials{services: s}, HostKeys: hostKeys{services: s}, Scans: scans{services: s}, Schedules: schedules{services: s},
 		Findings: findings{services: s}, Exceptions: exceptions{services: s}, Targets: targets{services: s}, SavedFilters: savedFilters{services: s},

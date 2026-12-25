@@ -60,6 +60,7 @@ func (w *World) addPeople() {
 	add("l.costa", "L. Costa", core.Roles{viewer}, false, at(2026, 12, 18, 13, 7))
 	add("d.park", "D. Park", core.Roles{viewer}, false, time.Time{}).MustChangePassword = true
 	add("audit-2026", "External audit 2026", core.Roles{core.RoleAuditor}, false, at(2026, 11, 2, 8, 15))
+	add("t.nakamura", "T. Nakamura", core.Roles{core.RoleContributor}, false, at(2026, 12, 24, 10, 1))
 	k := add("k.novak", "K. Novak", core.Roles{operator}, false, at(2026, 11, 30, 16, 22))
 	k.Disabled = true
 	okafor, hale := w.users[0], w.users[2]

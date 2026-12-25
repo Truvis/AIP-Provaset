@@ -46,11 +46,12 @@ func must[T any](t *testing.T) func(v T, err error) T {
 func TestEveryMethodIsThere(t *testing.T) {
 	services := reflect.ValueOf(Services(New(Options{Size: Empty})))
 	// Only the engine calls these.
-	left := []string{"SavedFilters.Pins", "SavedFilters.SetPins", "HostKeys.Verify", "Credentials.Use", "Exceptions.Sweep"}
-	later := []string{"Appearances", "Teams", "Tasks", "Comments", "Inbox", "Requests", "Groups", "Activity", "Start", "Walls", "OwnReports"}
+	left := []string{"HostKeys.Verify", "Credentials.Use", "Exceptions.Sweep"}
+	// The real services on a store in memory. TestDesk calls their methods.
+	real := []string{"Appearances", "Teams", "Tasks", "Comments", "Inbox", "Requests", "Groups", "Activity", "Start", "Walls", "OwnReports"}
 	for i := range services.NumField() {
 		name := services.Type().Field(i).Name
-		if slices.Contains(later, name) {
+		if slices.Contains(real, name) {
 			continue
 		}
 		v := services.Field(i).Elem()
