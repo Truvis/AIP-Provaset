@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -711,10 +712,18 @@ func (s *Server) reportForm(w http.ResponseWriter, r *Request, status int, form 
 	}
 	d, err := s.readDefinition(r, form)
 	if err == nil {
+		// The preview reads what the report would read. With thousands of
+		// findings that takes longer than somebody waits for a form.
 		var o core.ReportOutline
-		if o, err = reports.Preview(ctx, p, d); err == nil {
+		within, done := context.WithTimeout(ctx, s.opts.PreviewLimit)
+		o, err = reports.Preview(within, p, d)
+		switch late := within.Err() != nil && ctx.Err() == nil; {
+		case err == nil:
 			page.Preview = newPreview(r.Now, d, o, form)
+		case late:
+			page.Preview, err = largePreview(d), nil
 		}
+		done()
 	}
 	if e := core.AsError(err); e != nil {
 		if e.Code != core.CodeInvalid && e.Code != core.CodeNotImplemented {
@@ -1006,6 +1015,30 @@ func severalDestinations(form *Form, f Field) Field {
 	}
 	f.Many = true
 	return f
+}
+
+// largePreview is the part beside the form when there is too much to count
+// while somebody waits. It has the sections and no numbers.
+func largePreview(d core.ReportDefinition) *reportPreview {
+	x := &reportPreview{Say: "This report has too many findings for a preview.", More: "It is made in the background, and its numbers are there when it is finished."}
+	titles := map[string]string{}
+	for _, y := range core.ReportSections(d.Type) {
+		titles[y.Name] = y.Title
+	}
+	names := d.Sections
+	if len(names) == 0 {
+		for _, y := range core.ReportSections(d.Type) {
+			names = append(names, y.Name)
+		}
+	}
+	x.Chapters = []Chapter{{Text: "About this report", Fixed: true}}
+	for _, name := range names {
+		if titles[name] != "" {
+			x.Chapters = append(x.Chapters, Chapter{Text: core.Visible(titles[name], 100)})
+		}
+	}
+	x.Chapters = append(x.Chapters, Chapter{Text: "What this report cannot tell", Fixed: true})
+	return x
 }
 
 func newPreview(now time.Time, d core.ReportDefinition, o core.ReportOutline, form *Form) *reportPreview {

@@ -211,6 +211,26 @@ func TestClosedListQueries(t *testing.T) {
 	}
 }
 
+// TestPlansOfTheExceptions: no page of the exceptions reads every finding there
+// is. With 550,000 of them one row took 0.3 seconds.
+func TestPlansOfTheExceptions(t *testing.T) {
+	s, _ := newStore(t)
+	plan := get(t, s, func(r core.Reader) ([]string, error) {
+		return all(ctx, r.(*tx), func(row scanner) (x string, err error) {
+			var a, b, c int
+			return x, row.Scan(&a, &b, &c, &x)
+		}, "EXPLAIN QUERY PLAN SELECT "+exceptionColumns+" FROM "+exceptionFrom+" WHERE x.ended_at = 0")
+	})
+	if len(plan) < 5 {
+		t.Fatalf("the plan: %q", plan)
+	}
+	for _, step := range plan {
+		if strings.HasPrefix(step, "SCAN ") && step != "SCAN x USING INDEX exceptions_in_force" && !strings.HasPrefix(step, "SCAN (subquery") {
+			t.Errorf("%s", step)
+		}
+	}
+}
+
 func TestExceptionLists(t *testing.T) {
 	s, clock := newStore(t)
 	a, b := addMachine(t, s, "alpha", "web"), addMachine(t, s, "bravo", "web")

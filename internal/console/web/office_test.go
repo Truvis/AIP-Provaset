@@ -3,7 +3,9 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -879,6 +881,28 @@ func TestErrorPages(t *testing.T) {
 	v.post("/reports/selection", nil).has(t, 403, "Your role cannot do this.")
 	v.get("/reports/"+demo.ID("report", "x")).has(t, 404, "There is no page at this address.", "Look for it")
 	v.get("/reports?type=x").has(t, 400, "The address or the form cannot be read.", "If it happens again")
+}
+
+// slowPreview reads for as long as it may.
+type slowPreview struct{ core.Reports }
+
+func (slowPreview) Preview(ctx context.Context, _ core.Principal, _ core.ReportDefinition) (core.ReportOutline, error) {
+	<-ctx.Done()
+	return core.ReportOutline{}, errors.New("interrupted") // as a database says it
+}
+
+// TestLargePreview: nobody waits long for the form of a report, and a report can
+// be made that is too large for a preview.
+func TestLargePreview(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	v.s.opts.PreviewLimit = 20 * time.Millisecond
+	v.s.opts.Services.Reports = slowPreview{v.s.opts.Services.Reports}
+	begin := time.Now()
+	a := v.get("/reports/new?type=technical").has(t, 200, "This report has too many findings for a preview.", "It is made in the background", "What this report cannot tell", "Make the report")
+	v.checkPage(a)
+	if took := time.Since(begin); took > 5*time.Second {
+		t.Errorf("the form took %s", took)
+	}
 }
 
 // TestPageLimit: a page that takes too long is given up, and it says how to

@@ -37,14 +37,17 @@ func TestTimesOfThePages(t *testing.T) {
 	detection := text(c.want("/api/v1/findings?state=open"), "items.0.detection_id")
 	pages := []string{"/", "/fixes", "/fixes/" + fix, "/findings", "/findings?group=machine", "/findings?group=none", "/findings?verdict=exposed&kev=true", "/findings?q=openssl", "/findings/closed", "/findings/" + finding + "?state=open",
 		"/exceptions", "/exceptions/new?finding=" + finding, "/machines", "/machines?sort=last_scan&limit=200", "/machines/" + machine, "/machines/" + machine + "/scans", "/access", "/host-keys", "/scans", "/search?q=openssl", "/search?q=CVE-2024",
-		"/detections/" + detection, "/reports/new", "/settings/audit", "/api/v1/findings", "/api/v1/findings/counts", "/api/v1/fixes", "/api/v1/machines", "/api/v1/trend"}
+		"/detections/" + detection, "/reports", "/reports/new", "/reports/new?type=technical", "/reports/new?type=remediation", "/reports/new?type=closed", "/reports/new?type=coverage", "/schedules", "/detections", "/settings/audit", "/api/v1/findings", "/api/v1/findings/counts", "/api/v1/fixes", "/api/v1/machines", "/api/v1/trend"}
 	pages = slices.DeleteFunc(pages, func(p string) bool { // a detection that the sample content does not have
 		return strings.HasPrefix(p, "/detections/") && c.send("GET", p, "", nil).status != 200
 	})
+	if only := os.Getenv("PROVASET_PAGE_ONLY"); only != "" { // to look at one page, with -cpuprofile
+		pages = strings.Split(only, " ")
+	}
 	const rounds = 20
 	open := func(path string) {
 		if a := c.send("GET", path, "", nil); a.status != 200 {
-			t.Fatalf("%s: %d %s", path, a.status, a.main())
+			t.Fatalf("%s: %d %s\n%s", path, a.status, a.main(), c.r.log)
 		}
 	}
 	used := func() time.Duration {
