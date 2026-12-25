@@ -88,7 +88,7 @@ class Estate:
         w.updates_ = {}
         for (o, p), fs in have.items():
             c = w.count(fs); act = [f["due"] for f in fs if f["due"] and f["v"] in ("exposed", "byver")]
-            w.updates_[o, p] = dict(c, os=o, pkg=p, ver=best[o, p], due=min(act, default=None), owners=Counter(w.m[m]["owner"] for m in c["on"]))
+            w.updates_[o, p] = dict(c, os=o, pkg=p, ver=best[o, p], due=min(act, default=None), owners=Counter(w.m[m]["owner"] for m in sorted(c["on"])))
         w.fixes = sorted(w.updates_.values(), key=lambda u: (w.pressure(u)[0:2], u["due"] or FAR, -u["exposed"], -u["all"]))
         w.nofix = [f for f in w.f if not f["fix"] or (f["os"], f["pkg"]) not in best]
     def finding(w, cve, machine): return next(f for f in w.f + w.accepted if f["id"] == cve and f["m"]["name"].startswith(machine))
