@@ -1266,6 +1266,23 @@ func TestReviewsAndReports(t *testing.T) {
 	update(t, s, func(tx core.Tx) error { return errors.Join(tx.InsertReview(ctx, r1), tx.InsertReview(ctx, r2)) })
 	same(t, "reviews", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.Review], error) { return r.Reviews(ctx, "", p) }), []core.Review{r2, r1})
 	same(t, "approved files", get(t, s, func(r core.Reader) (map[string][]string, error) { return r.ApprovedFiles(ctx) }), map[string][]string{"CVE-1": {"bb"}})
+	r3 := r1
+	r3.ID, r3.Decision, r3.Written, r3.At = "r3", core.ReviewRejected, "", now.Add(2*time.Hour)
+	r4 := r3
+	r4.ID, r4.DetectionID = "r0", "CVE-2" // the id alone does not say which one is newer
+	undone := errors.New("undone")
+	if err := s.Update(ctx, func(tx core.Tx) error {
+		latest, err := tx.LatestReviews(ctx)
+		same(t, "the newest of each", latest, map[string]core.Review{"CVE-1": r1, "CVE-2": r2})
+		if err := errors.Join(err, tx.InsertReview(ctx, r3), tx.InsertReview(ctx, r4)); err != nil {
+			return err
+		}
+		latest, err = tx.LatestReviews(ctx)
+		same(t, "the newest of each after two more", latest, map[string]core.Review{"CVE-1": r3, "CVE-2": r4})
+		return errors.Join(err, undone)
+	}); !errors.Is(err, undone) {
+		t.Fatal(err)
+	}
 	same(t, "reviews of one", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.Review], error) { return r.Reviews(ctx, "CVE-1", p) }), []core.Review{r1})
 
 	def := core.ReportDefinition{Type: core.ReportExecutive, Formats: []core.ReportFormat{core.FormatPDF, core.FormatJSON}, Title: "t", Scope: core.Scope{Tags: []string{"prod"}},
@@ -1348,14 +1365,26 @@ func TestReviewsAndReports(t *testing.T) {
 		if !ok || x.ID != "a" || x.State != core.ReportRunning {
 			t.Errorf("claimed %+v %v", x, ok)
 		}
+		step := func(want int) {
+			if x, _ := tx.Report(ctx, "a"); x.Step != want {
+				t.Errorf("the report is at step %d, want %d", x.Step, want)
+			}
+		}
+		step(1)
+		tx.SetReportStep(ctx, "a", 3)
+		step(3)
 		if n, _ := tx.RequeueReports(ctx); n != 1 {
 			t.Errorf("%d reports were queued again", n)
 		}
+		step(0)
+		tx.SetReportStep(ctx, "a", 3) // it waits, so there is no step
+		step(0)
 		tx.ClaimReport(ctx)
+		tx.SetReportStep(ctx, "a", 4)
 		return errors.Join(err, tx.FinishReport(ctx, "a", data, now.Add(time.Minute)))
 	})
 	got := get(t, s, func(r core.Reader) (core.Report, error) { return r.Report(ctx, "a") })
-	if got.State != core.ReportReady || got.DataSize != int64(len(document)) || len(got.DataSHA256) != 64 || got.ContentVersion != 42 || !got.From.Equal(data.From) || !got.AsOf.Equal(now) ||
+	if got.State != core.ReportReady || got.Step != 0 || got.DataSize != int64(len(document)) || len(got.DataSHA256) != 64 || got.ContentVersion != 42 || !got.From.Equal(data.From) || !got.AsOf.Equal(now) ||
 		got.Owner != "db team" || got.Trigger != core.TriggerSchedule || len(got.Files) != 1 || got.Files[0].Size != 4 || got.Files[0].TotalRows != 7 || len(got.Files[0].SHA256) != 64 {
 		t.Errorf("finished report: %+v", got)
 	}

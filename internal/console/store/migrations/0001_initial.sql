@@ -839,6 +839,7 @@ CREATE TABLE reports (
     requested_by    TEXT NOT NULL,
     trigger         TEXT NOT NULL CHECK (trigger IN ('manual', 'schedule', 'api')),
     state           TEXT NOT NULL CHECK (state IN ('queued', 'running', 'ready', 'failed')),
+    step            INTEGER NOT NULL DEFAULT 0,        -- of core.ReportSteps, while it is being made or where it failed
     error           TEXT NOT NULL DEFAULT '',
     from_at         INTEGER NOT NULL DEFAULT 0,
     to_at           INTEGER NOT NULL DEFAULT 0,

@@ -665,6 +665,7 @@ type ReportReader interface {
 type ReportWriter interface {
 	InsertReport(ctx context.Context, r Report) error
 	ClaimReport(ctx context.Context) (r Report, ok bool, err error)
+	SetReportStep(ctx context.Context, id string, step int) error
 	FinishReport(ctx context.Context, id string, data ReportData, at time.Time) error
 	AddReportFile(ctx context.Context, id string, f RenderedFile) error
 	FailReport(ctx context.Context, id, reason string, at time.Time) error
@@ -697,6 +698,7 @@ type Reviews interface {
 type ReviewReader interface {
 	Reviews(ctx context.Context, detectionID string, page Page) (List[Review], error)
 	ApprovedFiles(ctx context.Context) (map[string][]string, error)
+	LatestReviews(ctx context.Context) (map[string]Review, error)
 }
 
 type ReviewWriter interface {

@@ -642,6 +642,9 @@ func TestFailureAndRestart(t *testing.T) {
 	if r.State != core.ReportFailed || !strings.Contains(r.Error, "more than 3 open findings") {
 		t.Fatalf("got %s: %s", r.State, r.Error)
 	}
+	if r.Step != stepRead {
+		t.Errorf("it failed at step %d, want %d", r.Step, stepRead)
+	}
 	n := b.notices.take()
 	if len(n) != 1 || n[0].Kind != core.NoticeReportFailed {
 		t.Errorf("a missing report went unnoticed: %+v", n)
@@ -672,6 +675,58 @@ func TestFailureAndRestart(t *testing.T) {
 	}
 	if r := b.report(t, rs[0].ID); r.State != core.ReportReady {
 		t.Errorf("after the restart the report is %s", r.State)
+	}
+}
+
+// stepStore notes the steps that a report goes through.
+type stepStore struct {
+	core.Store
+	steps []int
+}
+
+type stepTx struct {
+	core.Tx
+	s *stepStore
+}
+
+func (s *stepStore) Update(ctx context.Context, f func(core.Tx) error) error {
+	return s.Store.Update(ctx, func(tx core.Tx) error { return f(stepTx{tx, s}) })
+}
+
+func (t stepTx) SetReportStep(ctx context.Context, id string, step int) error {
+	if err := t.Tx.SetReportStep(ctx, id, step); err != nil {
+		return err
+	}
+	r, err := t.Tx.Report(ctx, id)
+	t.s.steps = append(t.s.steps, r.Step)
+	return err
+}
+
+// TestStepsOfAReport: the page of a report in the making shows a step that the
+// worker has stored, and it only goes forward.
+func TestStepsOfAReport(t *testing.T) {
+	b := newBench(t, estate{machines: 3, days: 5})
+	s := &stepStore{Store: b.store}
+	b.svc.store = s
+	for name, tt := range map[string]struct {
+		def  core.ReportDefinition
+		want []int
+	}{
+		"pages and lists":  {core.ReportDefinition{Type: core.ReportTechnical, Formats: []core.ReportFormat{core.FormatCSV, core.FormatHTML, core.FormatJSON}}, []int{stepRead, stepPages, stepLists}},
+		"pages alone":      {core.ReportDefinition{Type: core.ReportExecutive, Formats: []core.ReportFormat{core.FormatHTML}}, []int{stepRead, stepPages}},
+		"an evidence pack": {core.ReportDefinition{Type: core.ReportEvidence}, []int{stepRead, stepPages, stepLists}},
+		"a list by itself": {core.ReportDefinition{Type: core.ReportTechnical, Formats: []core.ReportFormat{core.FormatCSV}}, []int{stepRead, stepPages, stepLists}},
+	} {
+		s.steps = nil
+		r := b.make(t, tt.def)
+		if !slices.Equal(s.steps, tt.want) || r.Step != 0 {
+			t.Errorf("%s: steps %v, want %v, and %d after it", name, s.steps, tt.want, r.Step)
+		}
+	}
+	// A preview is no report, so there is nothing to store.
+	s.steps = nil
+	if _, err := b.svc.Preview(ctx, operator, core.ReportDefinition{Type: core.ReportExecutive, Title: "x", Formats: []core.ReportFormat{core.FormatHTML}}); err != nil || len(s.steps) != 0 {
+		t.Errorf("a preview went through the steps %v: %v", s.steps, err)
 	}
 }
 

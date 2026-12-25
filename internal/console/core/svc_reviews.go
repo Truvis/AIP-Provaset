@@ -300,11 +300,13 @@ func (s *ReviewService) check(f reviewFile) reviewCheck {
 	return c
 }
 
-func (s *ReviewService) item(f reviewFile, c reviewCheck, changed bool) ReviewItem {
-	item := ReviewItem{DetectionID: f.id, SHA256: f.sha256, ModifiedAt: f.when.UTC(), Changed: changed, ReviewedBy: reviewers(f.raw), Issues: slices.Clone(c.issues), TestsTotal: len(c.tests)}
+// item describes a file. last is the newest decision about the detection, nil
+// without one.
+func (s *ReviewService) item(f reviewFile, c reviewCheck, changed bool, last *Review) ReviewItem {
+	item := ReviewItem{DetectionID: f.id, SHA256: f.sha256, ModifiedAt: f.when.UTC(), Changed: changed, ReviewedBy: reviewers(f.raw), Last: last, Issues: slices.Clone(c.issues), TestsTotal: len(c.tests)}
 	if c.det != nil {
 		item.Title = c.det.Title
-		item.ModelConditions = modelConditions(c.det)
+		item.Conditions, item.ModelConditions = conditionsOf(c.det)
 		if c.det.ID != f.id {
 			item.Issues = append(item.Issues, model.Issue{Severity: model.SeverityError, Code: "file_name", Path: "/id",
 				Message: fmt.Sprintf("The file is named %s.json and holds the detection %s. The scanner would not load it.", f.id, Visible(c.det.ID, 100))})
@@ -322,19 +324,21 @@ func (s *ReviewService) item(f reviewFile, c reviewCheck, changed bool) ReviewIt
 	return item
 }
 
-// modelConditions counts the conditions that a model wrote and no vendor text
-// names.
-func modelConditions(det *model.Detection) int {
-	n := 0
-	if det.Exposure != nil && det.Exposure.Origin == model.OriginModel {
-		n++
-	}
-	for _, m := range det.Mitigations {
-		if m.Origin == model.OriginModel {
-			n++
+// conditionsOf counts the conditions, and those that a model wrote and no
+// vendor text names.
+func conditionsOf(det *model.Detection) (all, byModel int) {
+	count := func(origin model.Origin) {
+		if all++; origin == model.OriginModel {
+			byModel++
 		}
 	}
-	return n
+	if det.Exposure != nil {
+		count(det.Exposure.Origin)
+	}
+	for _, m := range det.Mitigations {
+		count(m.Origin)
+	}
+	return all, byModel
 }
 
 func (s *ReviewService) approved(ctx context.Context) (map[string][]string, error) {
@@ -355,6 +359,10 @@ func (s *ReviewService) List(ctx context.Context, p Principal) ([]ReviewItem, er
 	if err != nil {
 		return nil, err
 	}
+	latest, err := query(ctx, s.store, func(ctx context.Context, r Reader) (map[string]Review, error) { return r.LatestReviews(ctx) })
+	if err != nil {
+		return nil, err
+	}
 	out := []ReviewItem{}
 	inUse := map[string]bool{}
 	for _, f := range files {
@@ -369,7 +377,11 @@ func (s *ReviewService) List(ctx context.Context, p Principal) ([]ReviewItem, er
 			continue
 		}
 		inUse[f.sha256] = true
-		out = append(out, s.item(f, s.check(f), changed))
+		var last *Review
+		if r, ok := latest[f.id]; ok {
+			last = &r
+		}
+		out = append(out, s.item(f, s.check(f), changed, last))
 	}
 	s.mu.Lock()
 	for digest := range s.checked {
@@ -420,7 +432,11 @@ func (s *ReviewService) Get(ctx context.Context, p Principal, detectionID string
 	}
 	_, changed := waits(f, approved)
 	c := s.check(f)
-	return ReviewDetail{Item: s.item(f, c, changed), Detection: c.det, Tests: c.tests, Earlier: earlier.Items, Checklist: ReviewChecklist()}, nil
+	var last *Review
+	if len(earlier.Items) > 0 {
+		last = &earlier.Items[0]
+	}
+	return ReviewDetail{Item: s.item(f, c, changed, last), Detection: c.det, Tests: c.tests, Earlier: earlier.Items, Checklist: ReviewChecklist()}, nil
 }
 
 func (s *ReviewService) Evaluate(ctx context.Context, p Principal, detectionID, machineID string) (*model.Finding, error) {
@@ -509,7 +525,7 @@ func (s *ReviewService) Decide(ctx context.Context, p Principal, in ReviewInput)
 		})
 	}
 
-	item := s.item(f, s.check(f), changed)
+	item := s.item(f, s.check(f), changed, nil)
 	if !item.Ready {
 		return Review{}, Conflictf("This file cannot be approved: %s", notReady(item))
 	}
@@ -523,7 +539,7 @@ func (s *ReviewService) Decide(ctx context.Context, p Principal, in ReviewInput)
 	}
 	// The file with the name in it must pass everything too.
 	after := reviewFile{id: f.id, raw: signed, sha256: digestOf(signed)}
-	if again := s.item(after, s.check(after), false); !again.Ready {
+	if again := s.item(after, s.check(after), false, nil); !again.Ready {
 		return Review{}, Conflictf("With the name in it, the file would not pass: %s", notReady(again))
 	}
 	r.Written = after.sha256

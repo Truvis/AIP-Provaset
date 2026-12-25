@@ -127,6 +127,8 @@ type ReviewReader interface {
 	// ApprovedFiles returns, for each detection that was ever approved,
 	// Review.Written of its approvals.
 	ApprovedFiles(ctx context.Context) (map[string][]string, error)
+	// LatestReviews returns the newest decision about each detection.
+	LatestReviews(ctx context.Context) (map[string]Review, error)
 }
 
 // ReviewWriter records decisions.
