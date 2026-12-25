@@ -35,7 +35,7 @@ def task(w, name, t):
     if st == "wait": s = [E_("check", "", f'{t["reported"].capitalize()}, by {t["who"]}', "Reported as installed. A scan has to prove it")] + s
     if t["who"] and st != "todo": s.append(E_("user", "", f"24 Dec, 15:02, by {t['who']}", "To do is now In progress"))
     if t["used"] and not t["who"]: s.append(C("M. Okafor", "23 Dec, 16:10", "This one is used in attacks. Who can take it before the holidays?"))
-    s.append(E_("plus", "", "18 Dec, 09:20, by J. Hale", f'Made the task for {t["n"]} machines')); rep = [r for c in ids for r in INTEL.get(c, {}).get("reports", []) if r[3].startswith("http")][:1]
+    s.append(E_("plus", "", "18 Dec, 09:20, by J. Hale", f'Made the task for {pl(t["n"], "machine")}')); rep = [r for c in ids for r in INTEL.get(c, {}).get("reports", []) if r[3].startswith("http")][:1]
     rp = panel("Read this first", "book", "".join(f'<ul class="reps"><li><span class="ic {c}">{ic(k)}</span><div><span class="t">{ext(a, u)}</span><small>{x}</small></div><span class="e">{tlp(l)}</span></li></ul>' for k, c, a, u, x, l in rep)) if rep else ""
     win = panel("Take it with you", "calendar", f'<div class="acts">{act("Calendar file", "calendar", "s", "calendar")}{act("Machines as a list", "export", "s", "download")}</div>')
     chips = f'<span class="names">{work.facts(t)}{chip(t["os"], "machines")}</span>'

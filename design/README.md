@@ -253,13 +253,14 @@ Used without a fallback: `light-dark()`, `:has()`, container queries, `color-mix
 
 ## 12. Checked
 
-With Chromium, under the Content Security Policy of the console, on 25 December 2026. "No problem" means what the tools below look for.
+With Chromium, under the Content Security Policy of the console, on 25 December 2026. "No problem" means what the tools below look for. The runs found faults, which were repaired, and the pages concerned were run again.
 
-- **Contrast** of the tokens on every surface of every theme, light and dark: `src/themes.py`, and it stops the build. Contrast of every text on the page against what lies behind it: lowest 5.06.
-- **axe-core 4** (WCAG 2.0 to 2.2 A and AA, best practice): all 380 pages in harbour light at 1440 px and in cobalt dark at 390 px, and 22 main pages in every theme, light and dark, at 1440 px with every fold open. No violation. After the last small corrections 28 main pages were run again at 360, 390, 768, 1440 and 1600 px.
-- **Width, cut text, overlap, targets of 24 px, smallest text 11 px**: 110 pages at 360, 768, 1024, 1280, 1600 and 1920 px, half of them dark, with every fold open. No problem. Links inside of a sentence are smaller than 24 px, which WCAG allows.
-- **Links**: about 55,000, none leads to a page or a part that is not there. No request to another host, no error in the browser.
-- **Without a script**: 110 pages at 1440 and 390 px. Groups, menus, the filter of the discussion and the menu on a phone work, and nothing is shown that needs the script.
-- **Keyboard**: 12 pages, every stop has a ring and is in view, the skip link is the first. The drawer takes the focus, closes with Escape and gives it back.
+- **Contrast** of the tokens on every surface of every theme, light and dark: `src/themes.py`, and it stops the build. Contrast of every text on the page against what lies behind it: lowest 4.90.
+- **axe-core 4** (WCAG 2.0 to 2.2 A and AA, best practice): all 891 pages in harbour light at 1440 px and in cobalt dark at 390 px. 40 main pages of the second part and 22 of the first one in every theme, light and dark, at 1440 px with every fold open.
+- **Width, cut text, overlap, targets of 24 px, smallest text 11 px**: 245 pages of the second part at 360, 768, 1024, 1280 and 1600 px, 110 of the first part at these widths and at 1920 px, with every fold open. Links inside of a sentence are smaller than 24 px, which WCAG allows.
+- **Reports**: each of the 22 sheets fits on A4.
+- **Links**: about 121,000, none leads to a page or a part that is not there. No request to another host, no error in the browser.
+- **Without a script**: 245 pages of the second part and 110 of the first at 1440 and 390 px. Groups, menus, filters, the sections of the report builder and the lines of a log work, and nothing is shown that needs the script.
+- **Keyboard**: 28 pages, every stop has a ring and is in view, the skip link is the first. The drawer takes the focus, closes with Escape and gives it back.
 
-**Not tested:** a screen reader, a real phone, Firefox and Safari, forced colours, printing, text at 200 percent, machine names of 180 characters, more than 500 machines (the bar in place of marks above 1,500 is a rule here and has not been drawn). The commands for a machine were not run. No user has seen the pages.
+**Not tested:** a screen reader, a real phone, Firefox and Safari, forced colours, printing, text at 200 percent, machine names of 180 characters, more than 500 machines (the bar in place of marks above 1,500 is a rule here and has not been drawn). The commands for a machine were not run. Nothing here asks a server: the live log, the progress of a scan and the preview of the builder are drawn states. No user has seen the pages.

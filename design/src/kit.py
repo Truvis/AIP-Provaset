@@ -80,7 +80,7 @@ def bulk(noun, *buttons):
     """Actions for a selection. Without a script it is always there. noun: "machine|machines"."""
     return f'<div class="bulk" role="region" aria-label="Actions for the selection" data-noun="{noun}"><span data-count aria-live="polite">With the selected {noun.split("|")[1]}</span><div class="acts">{"".join(buttons)}</div></div>'
 def go(t, href, cls="s", icon=""): return f'<button class="btn {cls}" type="submit" formaction="{href}">{ic(icon) if icon else ""}{t}</button>'
-def pager(a, b, n, href, noun="", next_=True): return f'<nav class="pager" aria-label="Pages of the list"><span class="q">{num(a)} to {num(b)} of {num(n)}{" " + noun if noun else ""}</span>' + (f'<a class="btn s" href="{href}" rel="next">Next{ic("next")}</a>' if next_ and b < n else '<span class="q">End of the list</span>') + "</nav>"
+def pager(a, b, n, href, noun="", next_=True): return f'<nav class="pager" aria-label="Pages of the list"><span class="q">{f"{num(a)} to {num(b)} of {num(n)}" if n > 1 else "1"}{" " + (noun if n != 1 else noun.removesuffix("s")) if noun else ""}</span>' + (f'<a class="btn s" href="{href}" rel="next">Next{ic("next")}</a>' if next_ and b < n else '<span class="q">End of the list</span>') + "</nav>"
 def empty(title, text, *buttons, icon=""): return f'<section class="p"><div class="empty">{f"<span class={Q}ic big1{Q}>{ic(icon)}</span>" if icon else ""}<h2>{title}</h2>{"".join(f"<p>{x}</p>" for x in ([text] if isinstance(text, str) else text))}{f"<div class={Q}acts{Q}>{"".join(buttons)}</div>" if buttons else ""}</div></section>'
 
 # ---------- progress, fingerprints, time ----------
