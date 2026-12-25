@@ -154,7 +154,7 @@ console_up() {
         else
             plain <"$TEMP_DIR/up.log" | tail -n 5 | sed 's/^/  /'
         fi
-        dk rm -f "$CONSOLE" >/dev/null 2>&1 || true
+        dk rm -f -v "$CONSOLE" >/dev/null 2>&1 || true
         return 1
     fi
     waited=0
@@ -164,7 +164,7 @@ console_up() {
         if [ "$waited" -ge "$CONSOLE_WAIT" ] || [ "$(dk container inspect -f '{{.RestartCount}}' "$CONSOLE" 2>/dev/null)" != 0 ]; then
             say "  The console said:"
             { console_log | grep -v ' level=INFO ' | tail -n 6; plain <"$TEMP_DIR/health.log" | tail -n 1; } | awk 'NF && !seen[$0]++' | sed 's/^/    /'
-            dk rm -f "$CONSOLE" >/dev/null 2>&1 || true
+            dk rm -f -v "$CONSOLE" >/dev/null 2>&1 || true
             return 1
         fi
         sleep 1
@@ -215,7 +215,7 @@ same_program() {
 console_down() {
     if dk container inspect "$CONSOLE" >/dev/null 2>&1; then
         dk stop -t 40 "$CONSOLE" >/dev/null
-        dk rm "$CONSOLE" >/dev/null
+        dk rm -v "$CONSOLE" >/dev/null
     fi
 }
 

@@ -106,6 +106,8 @@ part_console() {
     is "user" "$(get 0.Config.User <<<"$c")" "$(id -u):$(id -g)"
     is "restart" "$(get 0.HostConfig.RestartPolicy.Name <<<"$c")" unless-stopped
     is "listeners" "$(listeners)" "127.0.0.1:8443 "
+    # What it writes is in its two directories. A volume would stay behind.
+    is "volumes of Docker" "$(dk inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Destination}} {{end}}{{end}}' provaset-console)" ""
     is "rights of the master key" "$(stat -c '%a %u' "$DATA/console/master.key")" "600 $(id -u)"
     n=0
     until [ "$(dk inspect -f '{{.State.Health.Status}}' provaset-console)" = healthy ]; do

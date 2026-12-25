@@ -346,6 +346,7 @@ def check_console_compose() -> None:
         check(target in mounts and mounts[target].get("read_only") is True, f"{rel}: {target} must be mounted read-only")
     check(set(mounts) == {"/console/console.yaml", "/console/master.key", "/console/trust", "/console/tls", "/content"}, f"{rel}: only the known files and directories may be mounted")
     check(written == ["/console/data", "/console/state"], f"{rel}: the console may write to /console/data and /console/state only, found {written}")
+    check(any(str(t).startswith("/data:ro") for t in svc.get("tmpfs") or []), f"{rel}: /data must be covered by a read-only tmpfs, or every start leaves a volume behind")
     for v in svc.get("volumes", []):
         check("docker.sock" not in str(v), f"{rel}: the Docker socket must not be mounted")
     dockerfile = read("Dockerfile")

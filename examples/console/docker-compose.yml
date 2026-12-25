@@ -57,6 +57,9 @@ services:
       - no-new-privileges:true
     tmpfs:
       - /tmp
+      # The scanner service keeps its files there, the console does not. Without
+      # this line Docker would make a new volume for it at every start.
+      - /data:ro,size=64k
 
     # An upper bound. The console keeps itself near 1 GB (GOMEMLIMIT in the
     # image). It reads rpm databases in a second process of at most 1 GB.
