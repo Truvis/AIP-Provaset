@@ -424,14 +424,31 @@ func TestBadTables(t *testing.T) {
 	}
 }
 
-func TestNotBuiltAnswersClearly(t *testing.T) {
-	f := newServer(t, func(o *Options) { o.override = nil })
-	if len(f.NotBuilt()) == 0 {
-		t.Skip("every route has a handler")
+func TestEveryRouteIsBuilt(t *testing.T) {
+	if missing := newServer(t, func(o *Options) { o.override = nil }).NotBuilt(); len(missing) > 0 {
+		t.Errorf("%d routes have no handler: %s", len(missing), strings.Join(missing, ", "))
 	}
-	resp := f.do(req{path: "/api/v1/machines", session: "none"})
-	if resp.StatusCode != 403 {
+}
+
+func TestNotBuiltAnswersClearly(t *testing.T) {
+	f := newServer(t, func(o *Options) {
+		o.override = func(list []Route) []Route {
+			for i := range list {
+				if list[i].name() == "GET /api/v1/machines" {
+					list[i].Handler = nil
+				}
+			}
+			return list
+		}
+	})
+	if got := f.NotBuilt(); len(got) != 1 {
+		t.Fatalf("not built: %v", got)
+	}
+	if resp := f.do(req{path: "/api/v1/machines", session: "none"}); resp.StatusCode != 403 {
 		t.Errorf("a route without a handler must check first: %d", resp.StatusCode)
+	}
+	if resp := f.do(req{path: "/api/v1/machines", session: "viewer"}); resp.StatusCode != 501 {
+		t.Errorf("a route without a handler answers with %d", resp.StatusCode)
 	}
 }
 

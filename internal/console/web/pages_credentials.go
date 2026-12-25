@@ -197,7 +197,7 @@ func (s *Server) credentialImport(w http.ResponseWriter, r *Request) error {
 }
 
 func (s *Server) credentialImportForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
-	form.Values.Del("private_key")
+	form.Forget("private_key")
 	form.Name("kname", "name", "the name")
 	form.Name("pp", "passphrase", "the passphrase")
 	form.Name("priv", "private_key", "the private key")

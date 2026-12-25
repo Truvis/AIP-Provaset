@@ -906,11 +906,11 @@ if err != nil {
 }
 ```
 
-The function that renders the page says what its fields are called with `form.Name("why", "reason", "the reason")`: the id on the page, the name in the error of the service, the words for the summary. `{{template "refused" .Form}}` writes the summary with a link to each field, and `form.Field(Field{ID: "why", Label: "Reason", Type: "area"})` gives the field its value and its message. A problem that belongs to no field of the page is written into the summary, never dropped. A title begins with "Error: " when the form was refused. Forms have `novalidate`, because a browser shows one problem at a time.
+The function that renders the page says what its fields are called with `form.Name("why", "reason", "the reason")`: the id on the page, the name in the error of the service, the words for the summary. `{{template "refused" .Form}}` writes the summary with a link to each field, and `form.Field(Field{ID: "why", Label: "Reason", Type: "area"})` gives the field its value and its message. A problem that belongs to no field of the page is written into the summary, never dropped. A title begins with "Error: " when the form was refused. Forms have `novalidate`, because a browser shows one problem at a time. The summary says that everything typed is still there. A secret is not: `form.Forget("token")` takes one out before the form is shown again, and the summary then says that passwords, codes and keys have to be typed again. Fields of the type password do that by themselves.
 
 **Half-written forms** (decision U9) stay in the tab of the browser and not on the server. Give the form `data-keep="name"`, with the id of the thing in the name when it is about one. Passwords, codes, tokens and keys are never held: `app.js` leaves out fields with such a type or name and every field with `data-secret`.
 
-**Messages.** `s.Done` puts a `Flash` into a cookie that lives for 60 seconds and is shown once. `Stop: true` is for "nothing was changed". `Href` and `Link` offer the next step.
+**Messages.** `s.Done` puts a `Flash` into a cookie that lives for 60 seconds and is shown once. `Stop: true` is for "nothing was changed". `Href` and `Link` offer the next step. `Begun: true` is for a message that says no more than that work has begun: a page that shows the work itself leaves it out (`beside`).
 
 **A page of the navigation.** The entries follow from the route table: an entry is there when its page may be opened by the role. The entry of a page follows from its address, the longest one wins. Data with a method `Place() string` names another one, and `elsewhere` in `render.go` has the pages that stand under another entry.
 
@@ -1016,7 +1016,8 @@ go run ./internal/tools/consoledemo            then open http://localhost:8041/d
 /demo/open?size=41&as=j.hale&next=/findings    a new estate, signed in, and a page of it
            size  setup, none, 3, 41, 500
            as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), d.park (has to change the password)
-           stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page)
+           stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page),
+           many=1 (with size=500: about 50,000 findings, for the speed of the pages)
 /demo/as?user=l.costa&next=/                   another person, the same estate
 /demo/edit-file?id=CVE-2024-6387&next=/review  somebody saves another version of a file in the review workspace
 /demo/end?next=/, /demo/old-proof?next=/       ends the sessions, makes the proof of identity old
@@ -1024,14 +1025,14 @@ go run ./internal/tools/consoledemo            then open http://localhost:8041/d
 
 Every browser gets an estate of its own. The command listens on 127.0.0.1 and has no option for another address. Every page carries a band that says that its data is invented (`Options.Sample`). `cmd/provaset` does not link the package, and `TestNotInTheProduct` holds that, so no configuration can switch it on. The password is in `demo.Password`, the code in `demo.Code`. A stand-in does what the comment of the interface says, but it is no reference: where it and the real service differ, the real one counts. It writes no PDF. With 500 machines the content has 62,484 flaws of version data. Most of them are entries without a meaning, so that the list has the length of a real one.
 
-Go tests use the same world without a browser. `visit(t, demo.Options{Size: demo.Large}, "j.hale")` in `pages_test.go` gives a visitor with `get`, `post` (follows the redirect) and `json`. `answer.has(t, 200, "text")` reads the page as a person does. `checkPage` finds inline code, addresses without a route, ids that stand twice, and is run on all of `samplePages()` in seven estates, two of them with hostile text in every name and value.
+Go tests use the same world without a browser. `visit(t, demo.Options{Size: demo.Large}, "j.hale")` in `pages_test.go` gives a visitor with `get`, `post` (follows the redirect) and `json`. `answer.has(t, 200, "text")` reads the page as a person does. `checkPage` finds inline code, addresses without a route, links and forms that the role of the person may not use, characters that nobody can see (outside of fields), ids that stand twice, and is run on all of `samplePages()` in seven estates, two of them with hostile text in every name and value.
 
 `lab/console_ui` has the tests in the browser. Its README has the options.
 
 ```
 node lab/console_ui/run.js      every page and state at three widths, light and dark: axe-core, overflow, cut text, contrast, size of targets, errors and refused
                                 content in the console, requests to other hosts, and how much of the outline of the design page is there
-node lab/console_ui/behave.js   selection, panel, keys, check again, sessions that end, and the same without JavaScript
+node lab/console_ui/behave.js   selection, panel, keys, check again, sessions that end, the same without JavaScript, and the console with the keyboard alone
 ```
 
 ### 6.7 What app.js reads
@@ -1321,6 +1322,9 @@ Configuration and operation:
 - A report is about what is open now. The design offers "Make a report from this scan", the page says "Make a report".
 - No service says on which machines a package is installed. The search answers with the machines that have open findings of it.
 - "Look at the findings" of a group without version data leads to all findings of the package without an update, because a finding without a row cannot be filtered by its system.
+- The pages ask each service once or twice and never once per row, so their time is the time of the services. With the stand-in and 50,000 findings the slowest pages need about a second of processor time, because it reads all findings again for each question. With the real store the times are those of section 7.1. A test with pages and store together has to follow when the services are there.
+- An export of all 62,000 detections reads `Content.Detections` in pages of 200. A service that filters and sorts everything for each page needs minutes for it. Keep the last list, as the stand-in does.
+- When only the port of a new machine is wrong, the service is not asked, so a wrong name or tag is said on the next try.
 - A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time in one transaction, and other writers wait. The service should do a large selection in parts or say how long it takes.
 - Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U5, U8, U12, U13, U15, and from U14 the retention times. Open are:
   - U6: the pages and the live address are built. The engine has to fill the marks, the steps and the counts.

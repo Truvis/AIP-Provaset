@@ -29,7 +29,10 @@ type Form struct {
 	Refused bool
 	// Lead says what did not happen, "The exception was not made." Without it
 	// the summary says that nothing was changed.
-	Lead   string
+	Lead string
+	// Lost is set when something was typed that no page sends back: a
+	// password, a code, a key. The summary then says so.
+	Lost   bool
 	errors []core.FieldError
 	names  map[string]string // the name of a field in the service, by its id on the page
 	labels map[string]string // the words of the summary, by id
@@ -96,6 +99,14 @@ func (f *Form) Is(name, value string) bool {
 func (f *Form) Set(name, value string) {
 	if _, there := f.Values[name]; !there {
 		f.Values.Set(name, value)
+	}
+}
+
+// Forget takes secrets out of a form before it is shown again.
+func (f *Form) Forget(names ...string) {
+	for _, n := range names {
+		f.Lost = f.Lost || f.Values.Get(n) != ""
+		delete(f.Values, n)
 	}
 }
 
@@ -180,7 +191,8 @@ func (f *Form) Field(x Field) Field {
 	x.ID, x.Name, x.Type = cmp.Or(x.ID, x.Name), cmp.Or(x.Name, x.ID), cmp.Or(x.Type, "text")
 	x.Value, x.Error = f.Values.Get(x.Name), f.Error(x.ID)
 	if x.Type == "password" || x.Type == "file" {
-		x.Value = "" // never sent back
+		f.Lost = f.Lost || x.Value != "" // never sent back
+		x.Value = ""
 	}
 	if x.Type == "area" {
 		x.Rows = max(x.Rows, 2)

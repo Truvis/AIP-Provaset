@@ -116,7 +116,7 @@ func (w *World) finishTarget(x *scan, t *core.ScanTarget) {
 	repaired := ready && m.Access.ErrorKind == core.ErrorHostKey // an admin has decided about the key
 	if core.TroubleOf(m.Machine) != core.TroubleNone && !(ready && m.LastError == "") && !repaired {
 		t.State, t.Access, t.ErrorKind = core.TargetFailed, core.AccessNone, cmp.Or(m.Access.ErrorKind, core.ErrorHostKey)
-		t.Error = cmp.Or(m.raw, "the host key is not approved")
+		t.Error = cmp.Or(m.raw, notReady(m))
 		m.LastScanAt = at
 		return
 	}
@@ -219,7 +219,7 @@ func (w *World) pastScan(name string, started time.Time, took time.Duration, tri
 		m := w.machineAt[t.Machine.ID]
 		t.StartedAt, t.FinishedAt = started, started.Add(min(took, 40*time.Second+time.Duration(i)*time.Second))
 		if slices.Contains(failed, m) {
-			t.State, t.Access, t.Error, t.ErrorKind = core.TargetFailed, core.AccessNone, cmp.Or(m.raw, "the host key is not approved"), cmp.Or(m.Access.ErrorKind, core.ErrorHostKey)
+			t.State, t.Access, t.Error, t.ErrorKind = core.TargetFailed, core.AccessNone, cmp.Or(m.raw, notReady(m)), cmp.Or(m.Access.ErrorKind, core.ErrorHostKey)
 			continue
 		}
 		t.State, t.Access, t.Facts, t.Unknown, t.UnknownFacts, t.Lost = core.TargetCompleted, m.Access.Level, m.Access.Facts, m.Access.Unknown, len(m.Access.Unknown), m.Access.Lost
@@ -668,4 +668,12 @@ func (s schedules) RunNow(ctx context.Context, p core.Principal, id string) (cor
 	w.scans[0].Scope = out.Scope
 	x.LastRunAt, x.LastScanID = w.now(), out.ID
 	return out, nil
+}
+
+// notReady is the error of a machine that nobody has finished adding.
+func notReady(m *machine) string {
+	if m.CredentialID == "" {
+		return "no SSH key is chosen for this machine"
+	}
+	return "the host key is not approved"
 }

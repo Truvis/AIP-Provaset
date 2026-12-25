@@ -79,6 +79,16 @@ func TestRecoveryCodeHasItsOwnWords(t *testing.T) {
 	v.post("/login/code", url.Values{"otp": {"111111"}}).has(t, 400, "the clock of your phone")
 }
 
+// A form never says that a password is still there.
+func TestWhatARefusedFormKeeps(t *testing.T) {
+	const kept, lost = "Everything you typed is still here.", "Passwords, codes and keys have to be typed again."
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.post("/account/password", url.Values{"old": {"wrong"}, "new": {"a better sentence"}, "rep": {"a better sentence"}}).has(t, 400, lost).hasNot(t, kept)
+	v.post("/credentials/import", url.Values{"name": {"x"}, "private_key": {"no key"}}).has(t, 400, lost).hasNot(t, kept)
+	v.post("/schedules", url.Values{"name": {""}, "do": {"save"}}).has(t, 400, kept).hasNot(t, lost)
+	v.post("/settings/notifications", url.Values{"kind": {"smtp"}, "port": {"0"}}).has(t, 400, "Give the destination a name.", "Name the mail server.", "The port is a number", "Give at least one address.", "5 fields need a look")
+}
+
 func TestCommandsShowEverything(t *testing.T) {
 	c := newCommand("echo 'a\u202eb\x1b[31m'\nsudo true")
 	text := ""

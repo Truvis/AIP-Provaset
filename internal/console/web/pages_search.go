@@ -39,7 +39,8 @@ type wordSearchPage struct {
 	AllFound   string
 	AllText    string
 	Machines   []wordSearchMachine
-	AllHosts   string
+	AllHosts   string // the list with the same words, when names or addresses have them
+	MoreHosts  bool
 	// NoMachine says that no name has the text, Elsewhere that nothing but
 	// machines has it.
 	NoMachine, Elsewhere string
@@ -346,7 +347,7 @@ func (s *Server) searchText(ctx context.Context, r *Request, page *wordSearchPag
 	}
 	if len(page.Machines) > 0 {
 		m := len(page.Machines)
-		add(m, page.AllHosts != "", "machine", "machines")
+		add(m, page.MoreHosts, "machine", "machines")
 	}
 	page.Found = strings.Join(found, ", ")
 	switch what := core.Visible(text, 100); {
@@ -365,10 +366,13 @@ func (s *Server) searchText(ctx context.Context, r *Request, page *wordSearchPag
 func (s *Server) searchMachines(ctx context.Context, r *Request, page *wordSearchPage) error {
 	services, p, text := s.opts.Services, r.Principal, page.Text
 	var list []core.Machine
-	for _, f := range []core.MachineFilter{{Query: text}, {Owner: text}, {Tag: text}} {
+	for i, f := range []core.MachineFilter{{Query: text}, {Owner: text}, {Tag: text}} {
 		some, err := services.Machines.List(ctx, p, f, core.SortMachineName, core.Ascending, core.Page{Limit: searchRows + 1})
 		if err != nil {
 			return err
+		}
+		if i == 0 && len(some.Items) > 0 {
+			page.AllHosts = address("/machines", url.Values{"q": {text}})
 		}
 		for _, m := range some.Items {
 			if !slices.ContainsFunc(list, func(x core.Machine) bool { return x.ID == m.ID }) {
@@ -380,8 +384,7 @@ func (s *Server) searchMachines(ctx context.Context, r *Request, page *wordSearc
 		return nil
 	}
 	if len(list) > searchRows {
-		list = list[:searchRows]
-		page.AllHosts = address("/machines", url.Values{"q": {text}})
+		list, page.MoreHosts = list[:searchRows], true
 	}
 	var ids []string
 	for _, m := range list {

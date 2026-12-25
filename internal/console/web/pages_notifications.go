@@ -485,7 +485,13 @@ func destinationInput(form *Form, old core.Destination) (core.DestinationInput, 
 		port := form.Get("port")
 		if number(port, 0, 65536) < 1 || number(port, 0, 65536) > 65535 {
 			problems.Addf("port", "The port is a number from 1 to 65535.")
-			port = "587" // the other fields are looked at too
+			port = "587"
+			// The service is not asked now. What is empty is said all the same.
+			for _, x := range []struct{ field, name, text string }{{"name", "name", "Give the destination a name."}, {"srv", "address", "Name the mail server."}, {"from", "from", "Give the address that the mails come from."}, {"to", "recipients", "Give at least one address."}} {
+				if !form.Has(x.field) {
+					problems.Addf(x.name, "%s", x.text)
+				}
+			}
 		}
 		d.Address = form.Get("srv")
 		if d.Address != "" {

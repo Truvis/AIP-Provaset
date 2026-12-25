@@ -236,12 +236,7 @@ func (s *Server) accessRows(ctx context.Context, r *Request, x *accessCause, tro
 				row.Kept += ", " + num(e) + " exposed"
 			}
 		}
-		if r.Principal.Roles.Has(core.RoleOperator) {
-			row.Next = Segment{Text: core.NextStepLabel(issue.Trouble), Href: nextStepHref(issue)}
-			if issue.Trouble == core.TroubleKeyWaits {
-				row.Next.Href = "/machines/new?machine=" + m.ID
-			}
-		}
+		row.Next = nextFor(r.Principal, issue)
 		x.Rows = append(x.Rows, row)
 	}
 	if x.N > len(list) {

@@ -249,7 +249,7 @@ func (s *Server) totpConfirm(w http.ResponseWriter, r *Request) error {
 	}
 	codes, err := s.opts.Services.Auth.ConfirmTOTP(r.Context(), r.Principal, form.Get("otp"))
 	if form.Refuse(slowed(err, "code")) {
-		delete(form.Values, "otp")
+		form.Forget("otp")
 		return s.totpForm(w, r, statusOf(err), form)
 	}
 	if err != nil {
