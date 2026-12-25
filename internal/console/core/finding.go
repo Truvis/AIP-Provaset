@@ -370,6 +370,25 @@ type FindingEvent struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// Exposed reports whether the finding counted as exposed: open, under no
+// exception, and not exposed by version alone.
+func (s FindingSnapshot) Exposed() bool {
+	return s.State == FindingOpen && !s.Accepted && s.Origin != OriginFeed && s.Verdict == model.VerdictExposed
+}
+
+// ExposedMove says what an event did to the number of exposed findings: 1, -1,
+// or 0 for nothing.
+func (e FindingEvent) ExposedMove() int {
+	was := e.Before != nil && e.Before.Exposed()
+	switch is := e.After.Exposed(); {
+	case is && !was:
+		return 1
+	case was && !is:
+		return -1
+	}
+	return 0
+}
+
 // FindingChangeRow is an event with the finding it belongs to, for the
 // report of changes.
 type FindingChangeRow struct {

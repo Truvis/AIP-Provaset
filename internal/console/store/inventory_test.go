@@ -236,7 +236,10 @@ func TestMachineMarks(t *testing.T) {
 		}
 		return tx.MarkScanned(ctx, a.ID, core.ScanMark{At: now, OS: "Debian 12", Access: core.AccessState{Level: core.AccessFull}})
 	})
-	save(t, s, exposed, version, more, risk)
+	// One with no update for a source package: the package of the finding names it.
+	bare := newFinding(a, "CVE-5", model.VerdictVersionUnknown, model.LevelLow)
+	bare.Fix, bare.Package = core.Fix{Kind: core.FixUnknown}, "cups"
+	save(t, s, exposed, version, more, risk, bare)
 	update(t, s, func(tx core.Tx) error {
 		_, err := tx.InsertException(ctx, core.Exception{ID: core.NewID(), Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeFinding, DetectionID: "CVE-4", FindingID: risk.ID, Reason: "r", CreatedBy: anna, CreatedAt: now, ExpiresAt: now.Add(time.Hour), DetectionSHA256: risk.DetectionSHA256, Exposed: true, MaxPriority: model.LevelHigh})
 		return err
@@ -244,13 +247,13 @@ func TestMachineMarks(t *testing.T) {
 	marks := func() []core.MachineMark {
 		return get(t, s, func(r core.Reader) ([]core.MachineMark, error) { return r.MachineMarks(ctx) })
 	}
-	want := []core.MachineMark{{Machine: a.Ref(), Tags: []string{"blue", "web"}, Checked: true, LastGoodScanAt: now, ByVersion: 2, Packages: []core.PackageMark{{Package: "openssh", Verdict: model.VerdictExposed}}},
+	want := []core.MachineMark{{Machine: a.Ref(), Tags: []string{"blue", "web"}, Checked: true, LastGoodScanAt: now, ByVersion: 2, Packages: []core.PackageMark{{Package: "openssh", Verdict: model.VerdictExposed}, {Package: "cups", Verdict: model.VerdictVersionUnknown}}},
 		{Machine: b.Ref(), Tags: []string{}}}
 	same(t, "marks", marks(), want)
 	if got := marks(); got[0].Kind() != core.MachineExposed || got[1].Kind() != core.MachineNotChecked {
 		t.Errorf("%s %s", got[0].Kind(), got[1].Kind())
 	}
 	clock.t = now.Add(2 * time.Hour) // the exception has run out
-	want[0].Packages = append(want[0].Packages, core.PackageMark{Package: "sudo", Verdict: model.VerdictExposed})
+	want[0].Packages = slices.Insert(want[0].Packages, 1, core.PackageMark{Package: "sudo", Verdict: model.VerdictExposed})
 	same(t, "marks after the exception", marks(), want)
 }

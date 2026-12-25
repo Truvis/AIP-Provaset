@@ -708,6 +708,15 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 	for i, m := range out {
 		place[m.Machine.ID] = i
 	}
+	ids := map[int64]string{}
+	if _, err := all(ctx, t, func(row scanner) (seq int64, err error) {
+		var id string
+		err = row.Scan(&seq, &id)
+		ids[seq] = id
+		return seq, err
+	}, "SELECT seq, id FROM machines WHERE enabled = 1 AND removed_at = 0"); err != nil {
+		return nil, err
+	}
 	type count struct {
 		machine string
 		n       int
@@ -727,28 +736,53 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 		}
 	}
 	// The worst finding of each package. An update is for the source package,
-	// so that one names the finding when it is known.
+	// so that one names the finding when it is known. The tables of numbers have
+	// no package, so the findings are read for the few updates without one.
 	type worst struct {
-		machine, fix, name string
-		facet              facet
+		machine, fix int64
+		name         string
+		facet        facet
 	}
-	from, args, err := t.findingRows(ctx, open, "f.machine, f.fix, f.package, f.facet", " AND NOT "+versionFacet, "findings_open")
+	names, unnamed := map[int64]string{}, []int64{}
+	fixes, err := all(ctx, t, func(row scanner) (w worst, err error) { return w, row.Scan(&w.fix, &w.name) }, "SELECT seq, fix FROM fixes")
 	if err != nil {
 		return nil, err
 	}
-	rows, err := all(ctx, t, func(row scanner) (w worst, err error) { return w, row.Scan(&w.machine, &w.fix, &w.name, &w.facet) },
-		`SELECT m.id, x.fix, coalesce(p.name, ''), n.facet FROM (SELECT f.machine, f.fix, f.package, max(f.facet) AS facet FROM `+from+` GROUP BY f.machine, f.fix, f.package) n
-			JOIN machines m ON m.seq = n.machine JOIN fixes x ON x.seq = n.fix LEFT JOIN packages p ON p.seq = n.package`, args...)
+	for _, x := range fixes {
+		if fix, ok := core.FixFromStored(x.name); ok && fix.Package != "" {
+			names[x.fix] = fix.Package
+		} else {
+			unnamed = append(unnamed, x.fix)
+		}
+	}
+	scan := func(row scanner) (w worst, err error) { return w, row.Scan(&w.machine, &w.fix, &w.name, &w.facet) }
+	byUpdate, _, err := t.openNumbers(ctx, open, byMachine, byFix)
 	if err != nil {
 		return nil, err
+	}
+	rows, err := all(ctx, t, scan, "SELECT f.machine, f.fix, '', max(f.facet) FROM "+byUpdate.from+" WHERE NOT "+versionFacet+" GROUP BY f.machine, f.fix", byUpdate.args...)
+	if err != nil {
+		return nil, err
+	}
+	rows = slices.DeleteFunc(rows, func(w worst) bool { return names[w.fix] == "" })
+	if len(unnamed) > 0 {
+		from, args, err := t.findingRows(ctx, open, "f.machine, f.fix, f.package, f.facet", " AND NOT "+versionFacet+" AND f.fix IN "+numberList(unnamed), "")
+		if err != nil {
+			return nil, err
+		}
+		others, err := all(ctx, t, scan, "SELECT f.machine, f.fix, coalesce(p.name, ''), max(f.facet) FROM "+from+" LEFT JOIN packages p ON p.seq = f.package GROUP BY f.machine, f.fix, f.package", args...)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, others...)
 	}
 	for _, w := range rows {
-		i, ok := place[w.machine]
+		i, ok := place[ids[w.machine]]
 		if !ok {
 			continue
 		}
-		if fix, ok := core.FixFromStored(w.fix); ok && fix.Package != "" {
-			w.name = fix.Package
+		if names[w.fix] != "" {
+			w.name = names[w.fix]
 		}
 		packages := &out[i].Packages
 		mark := core.PackageMark{Package: w.name, Verdict: w.facet.shown()}
