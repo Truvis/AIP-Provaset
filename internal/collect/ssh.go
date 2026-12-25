@@ -388,7 +388,7 @@ func connectSSH(conn net.Conn, t sshTarget, cfg *ssh.ClientConfig) (*sshTranspor
 	if cfg.Timeout > 0 {
 		_ = conn.SetDeadline(time.Now().Add(cfg.Timeout))
 	}
-	cc, chans, reqs, err := ssh.NewClientConn(conn, t.hostPort(), cfg)
+	cc, chans, reqs, err := ssh.NewClientConn(&greeted{Conn: conn}, t.hostPort(), cfg)
 	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
