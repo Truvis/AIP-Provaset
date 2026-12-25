@@ -136,7 +136,16 @@ func (d *Data) Finding(r *HostResult, id string, except map[string]bool) *model.
 	if len(hits) == 0 && len(open) == 0 {
 		return nil
 	}
-	first := slices.Concat(hits, open)[0]
+	first := open
+	if len(hits) > 0 {
+		first = hits
+	}
+	return d.finding(c, id, first[0], hits, open)
+}
+
+// finding writes the finding. first is the statement it is about, hits are all
+// packages that are affected and open those without an answer.
+func (d *Data) finding(c ID, id string, first *hit, hits, open []*hit) *model.Finding {
 	entry := first.file.File.Entry
 	f := &model.Finding{
 		ID: id, Title: id, Kind: model.FindingRows,
@@ -146,12 +155,15 @@ func (d *Data) Finding(r *HostResult, id string, except map[string]bool) *model.
 		Package: first.bin.name, InstalledVersion: first.bin.version, FixedVersion: first.g.fixed,
 		Evidence: first.evidence,
 	}
+	url := ""
 	if len(hits) > 0 {
 		f.MatchedRow = first.row(c)
+		url = f.MatchedRow.Source.URL
 	} else {
 		f.Verdict, f.Basis = model.VerdictVersionUnknown, model.BasisUndetermined
+		url = model.BundleURL(entry.URL, id)
 	}
-	f.References = append(f.References, model.Reference{URL: model.BundleURL(entry.URL, id), Kind: model.RefTracker})
+	f.References = append(f.References, model.Reference{URL: url, Kind: model.RefTracker})
 	if m, ok := d.meta[c.Year()]; ok {
 		if v, ok := m.file.meta[c]; ok {
 			f.Title, f.Severity = v.Title, v.Severity
