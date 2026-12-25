@@ -338,20 +338,30 @@ func saysOf(m core.MachineMark) string {
 	return "not checked, from " + longDay(m.LastGoodScanAt) + ": " + say
 }
 
-// foundIn names the packages with an open finding. The verdict stands beside
-// it.
+// foundIn names the packages with an open finding. The verdict that stands
+// beside it is that of the first ones.
 func foundIn(m core.MachineMark) string {
-	var names []string
+	names := map[model.Verdict][]string{}
+	var order []model.Verdict
 	for _, p := range m.Packages {
-		names = append(names, core.Visible(p.Package, 60))
+		if names[p.Verdict] == nil {
+			order = append(order, p.Verdict)
+		}
+		names[p.Verdict] = append(names[p.Verdict], core.Visible(p.Package, 60))
 	}
-	switch {
-	case len(names) > 0 && m.ByVersion > 0:
-		return "Found in " + enumerate(names) + ", and " + count(m.ByVersion, "finding", "findings") + " by version."
-	case len(names) > 0:
-		return "Found in " + enumerate(names) + "."
-	case m.ByVersion > 0:
-		return sentence(count(m.ByVersion, "finding", "findings")) + " by version."
+	var say []string
+	for i, v := range order {
+		if i == 0 {
+			say = append(say, "Found in "+enumerate(names[v])+".")
+		} else { // the verdict beside it is not theirs
+			say = append(say, core.VerdictLabel(v)+": "+enumerate(names[v])+".")
+		}
+	}
+	if m.ByVersion > 0 {
+		say = append(say, sentence(count(m.ByVersion, "finding", "findings"))+" by version.")
+	}
+	if len(say) > 0 {
+		return strings.Join(say, " ")
 	}
 	if m.Uncovered {
 		return "Nothing is open in what could be compared. The version data does not cover all of it."
