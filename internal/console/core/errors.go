@@ -16,6 +16,8 @@ const (
 	// CodeNotFound: there is no such object, or the principal may not know
 	// that there is one.
 	CodeNotFound Code = "not_found"
+	// CodeMethod: the address exists and does not take this HTTP method.
+	CodeMethod Code = "method_not_allowed"
 	// CodeConflict: the input is fine and the state of the system does not
 	// allow it: a name is taken, a credential is in use, a scan has ended.
 	CodeConflict Code = "conflict"
@@ -48,7 +50,7 @@ const (
 // Codes returns every code. The API description and the tests use it.
 func Codes() []Code {
 	return []Code{
-		CodeInvalid, CodeNotFound, CodeConflict, CodeUnauthenticated, CodeCodeRequired,
+		CodeInvalid, CodeNotFound, CodeMethod, CodeConflict, CodeUnauthenticated, CodeCodeRequired,
 		CodeAccountIncomplete, CodeForbidden, CodeProofRequired, CodeSetupRequired,
 		CodeTooMany, CodeTooLarge, CodeUnavailable, CodeNotImplemented, CodeInternal,
 	}

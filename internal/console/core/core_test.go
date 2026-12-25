@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"vscan/internal/model"
 	"vscan/internal/tools/consolestubs/stubs"
 )
 
@@ -370,5 +371,24 @@ func TestDay(t *testing.T) {
 	d := DayOf(time.Date(2026, 12, 26, 1, 0, 0, 0, zone))
 	if d != "2026-12-25" || !d.Time().Equal(time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("got %s %v", d, d.Time())
+	}
+}
+
+func TestLabels(t *testing.T) {
+	seen := map[string]bool{}
+	add := func(s string) {
+		if s == "" || strings.HasPrefix(s, "Unknown") || seen[s] {
+			t.Errorf("label %q is empty, missing or used twice", s)
+		}
+		seen[s] = true
+	}
+	for _, v := range model.Verdicts() {
+		add(VerdictLabel(v))
+	}
+	for _, s := range FindingStates() {
+		add(StatusLabel(s))
+	}
+	for _, r := range []Resolution{ResolvedFixedVersion, ResolvedPackageGone, ResolvedBelowIntroduced, ResolvedNotAffected, ResolvedBanner, ResolvedOther} {
+		add(ResolutionLabel(r))
 	}
 }
