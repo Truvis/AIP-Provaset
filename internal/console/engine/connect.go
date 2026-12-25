@@ -146,6 +146,11 @@ func (e *Engine) dial(c *connection) func(ctx context.Context, network, address 
 
 var self = core.System("engine")
 
+// rest is the pause between two commands. Zero is that of the scanner: a machine
+// works for a scan during at most 30 % of its time. The tests of this package
+// switch it off, because most of them ask the machine that they run on.
+var rest time.Duration
+
 // connect prepares the way to a machine: its key, the check of its host key
 // and the rules for addresses. Nothing is sent before the scanner opens the
 // transport. An error means that there is no way, and it is the machine or the
@@ -174,7 +179,7 @@ func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan
 		if err != nil {
 			return c, opts, err
 		}
-		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Dial: e.dial(c),
+		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Rest: rest, Dial: e.dial(c),
 			SSHHostKey: func(ctx context.Context, _, keyType string, key []byte) error {
 				err := e.opts.HostKeys.Verify(ctx, self, m.ID, keyType, key)
 				c.set(func() { c.keyErr, c.verified = err, err == nil })

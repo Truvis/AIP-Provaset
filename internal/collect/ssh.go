@@ -344,6 +344,11 @@ type sshTransport struct {
 	mu   sync.Mutex
 	lost error // why no further command can work
 	late int   // questions in a row that passed their time limit
+
+	// maxRest is the longest rest, 0 for none, and next the moment before which
+	// no command is sent. See rest.go.
+	maxRest time.Duration
+	next    time.Time
 }
 
 func openSSH(target string, opts OpenOptions) (Transport, error) {
@@ -370,6 +375,7 @@ func openSSH(target string, opts OpenOptions) (Transport, error) {
 		return nil, fmt.Errorf("%w", err)
 	}
 	tr.closer = closer
+	tr.maxRest = opts.maxRest()
 	return tr, nil
 }
 
@@ -442,10 +448,15 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 	if err != nil {
 		return nil, err
 	}
+	if err := s.rest(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.Lost(); err != nil {
 		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], err)
 	}
+	begin := time.Now()
 	res, err := s.ask(ctx, argv, line, timeout, maxOut)
+	s.worked(time.Since(begin))
 	if err := s.settle(ctx, err); err != nil {
 		return nil, err
 	}

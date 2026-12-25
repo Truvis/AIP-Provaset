@@ -34,6 +34,17 @@ import (
 // These tests use the real scanner, the real services for keys and host keys,
 // and SSH servers of their own on the loopback address.
 
+// restOfTheConsole is what rest was before the tests switched it off.
+var restOfTheConsole = rest
+
+func init() { rest = -1 }
+
+func TestTheConsoleLetsMachinesRest(t *testing.T) {
+	if restOfTheConsole != 0 {
+		t.Errorf("rest is %s: the console no longer takes the rest of the scanner", restOfTheConsole)
+	}
+}
+
 // sshServer is a server on 127.0.0.1 that runs what it is asked with /bin/sh.
 type sshServer struct {
 	addr string

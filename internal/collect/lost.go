@@ -87,7 +87,8 @@ func (s *sshTransport) silent() {
 }
 
 // settle looks at how a command came to its end, and returns the error that it has
-// after all. A good answer over a connection that is gone may be cut off.
+// after all. A good answer over a connection that is gone may be cut off, and an
+// error is that of the connection and not of the command.
 func (s *sshTransport) settle(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return err // the caller gave up, which says nothing about the machine
@@ -111,8 +112,8 @@ func (s *sshTransport) settle(ctx context.Context, err error) error {
 		case <-ctx.Done():
 		}
 	}
-	if err == nil {
-		return s.Lost()
+	if lost := s.Lost(); lost != nil && !late {
+		return fmt.Errorf("ssh %s: %w", s.id, lost)
 	}
 	return err
 }
