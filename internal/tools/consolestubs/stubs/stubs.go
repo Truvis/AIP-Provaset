@@ -177,3 +177,66 @@ func addImports(file *ast.File, fn *ast.FuncType, imports map[string]bool) error
 	})
 	return err
 }
+
+// Markers around the generated part of docs/CONSOLE_API.md.
+const (
+	docBegin = "<!-- interfaces: written by go generate ./internal/console/core -->\n"
+	docEnd   = "<!-- end of interfaces -->\n"
+)
+
+// Document returns doc with the part between its markers replaced by the
+// interfaces of the package in dir, without their comments, one block per
+// source file. Interfaces that only embed others are left out.
+func Document(dir string, doc []byte) ([]byte, error) {
+	begin, end := bytes.Index(doc, []byte(docBegin)), bytes.Index(doc, []byte(docEnd))
+	if begin < 0 || end < begin {
+		return nil, errors.New("the document lacks the markers of the generated part")
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	out.Write(doc[:begin+len(docBegin)])
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		var blocks []string
+		for _, decl := range file.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.TYPE {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				ts := spec.(*ast.TypeSpec)
+				iface, ok := ts.Type.(*ast.InterfaceType)
+				if !ok || !slices.ContainsFunc(iface.Methods.List, func(f *ast.Field) bool { return len(f.Names) > 0 }) {
+					continue
+				}
+				var b strings.Builder
+				fmt.Fprintf(&b, "type %s interface {\n", ts.Name.Name)
+				for _, m := range iface.Methods.List {
+					var sig bytes.Buffer
+					if err := printer.Fprint(&sig, fset, m.Type); err != nil {
+						return nil, err
+					}
+					fmt.Fprintf(&b, "\t%s%s\n", m.Names[0].Name, strings.TrimPrefix(sig.String(), "func"))
+				}
+				b.WriteString("}")
+				blocks = append(blocks, b.String())
+			}
+		}
+		if len(blocks) > 0 {
+			fmt.Fprintf(&out, "\n`%s`:\n\n```go\n%s\n```\n", filepath.Base(name), strings.Join(blocks, "\n\n"))
+		}
+	}
+	out.WriteString("\n")
+	out.Write(doc[end:])
+	return out.Bytes(), nil
+}

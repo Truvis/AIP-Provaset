@@ -53,11 +53,12 @@ func (t *tx) Scans(ctx context.Context, f core.ScanFilter, page core.Page) (core
 	}.page(ctx, t, page)
 }
 
-func (t *tx) ScanTargets(ctx context.Context, scanID string, page core.Page) (core.List[core.ScanTarget], error) {
+func (t *tx) ScanTargets(ctx context.Context, scanID string, states []core.TargetState, page core.Page) (core.List[core.ScanTarget], error) {
 	p := paged[core.ScanTarget]{
 		columns: targetColumns, from: "scan_targets t", name: "position", keys: []string{"t.position"}, scan: scanTarget,
 	}
 	p.where.add("t.scan_id = ?", scanID)
+	in(&p.where, "t.state", states)
 	return p.page(ctx, t, page)
 }
 

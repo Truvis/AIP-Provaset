@@ -604,7 +604,7 @@ func (UnimplementedScans) Get(context.Context, Principal, string) (_ Scan, err e
 	return
 }
 
-func (UnimplementedScans) Targets(context.Context, Principal, string, Page) (_ List[ScanTarget], err error) {
+func (UnimplementedScans) Targets(context.Context, Principal, string, []TargetState, Page) (_ List[ScanTarget], err error) {
 	err = NotImplemented("Scans.Targets")
 	return
 }

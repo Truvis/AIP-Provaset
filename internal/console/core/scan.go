@@ -110,8 +110,8 @@ type ScanProgress struct {
 	Total      int       `json:"total"`
 	Failed     int       `json:"failed"`
 	FinishedAt time.Time `json:"finished_at,omitzero"`
-	// Targets has the machines that changed state or phase since the scan
-	// began, in scan order, at most MaxPageSize of them, running ones first.
+	// Targets has the machines that are running now and the ones that ended
+	// last, at most MaxPageSize of them.
 	Targets []ScanTarget `json:"targets"`
 }
 
@@ -141,7 +141,8 @@ type ScanFilter struct {
 type Scans interface {
 	List(ctx context.Context, p Principal, f ScanFilter, page Page) (List[Scan], error)
 	Get(ctx context.Context, p Principal, id string) (Scan, error)
-	Targets(ctx context.Context, p Principal, id string, page Page) (List[ScanTarget], error)
+	// Targets lists the machines of a scan in scan order. No states means all.
+	Targets(ctx context.Context, p Principal, id string, states []TargetState, page Page) (List[ScanTarget], error)
 	Progress(ctx context.Context, p Principal, id string) (ScanProgress, error)
 	// Report returns the exact report of internal/scan as JSON.
 	Report(ctx context.Context, p Principal, id string) ([]byte, error)
@@ -154,7 +155,9 @@ type ScanReader interface {
 	Scan(ctx context.Context, id string) (Scan, error)
 	// Scans lists the newest first.
 	Scans(ctx context.Context, f ScanFilter, page Page) (List[Scan], error)
-	ScanTargets(ctx context.Context, scanID string, page Page) (List[ScanTarget], error)
+	// ScanTargets lists the machines of a scan in scan order. No states means
+	// all.
+	ScanTargets(ctx context.Context, scanID string, states []TargetState, page Page) (List[ScanTarget], error)
 	// CountScanTargets counts the machines of a scan by state.
 	CountScanTargets(ctx context.Context, scanID string) (map[TargetState]int, error)
 	// ScanReport returns the stored report, uncompressed.

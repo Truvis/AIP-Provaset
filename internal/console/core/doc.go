@@ -25,4 +25,4 @@
 // storage types, which are not JSON-encoded.
 package core
 
-//go:generate go run vscan/internal/tools/consolestubs -out unimplemented.go
+//go:generate go run vscan/internal/tools/consolestubs -out unimplemented.go -doc ../../../docs/CONSOLE_API.md

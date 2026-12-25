@@ -23,18 +23,9 @@ type parts struct {
 // function that knows all of them. A part that is not built yet keeps its
 // Unimplemented type and answers with a clear error.
 //
-// The order, which docs/CONSOLE_API.md section 5 explains:
-//
-//  1. vault     from c.cfg.MasterKeyFile
-//  2. dialer    from c.cfg.Network
-//  3. notifier  from the store, the vault and the dialer
-//  4. auth      Setup, Auth, Users, Tokens: from the store and the vault
-//  5. core      Credentials, HostKeys: from the store, the vault and the notifier
-//  6. engine    Engine, Content, Schedules: from the store, the dialer, the
-//     credentials, the host keys and the notifier
-//  7. core      Machines, Scans, Findings, Exceptions, Reviews, Audit,
-//     Dashboard: from the store and the engine
-//  8. reports, discoveries, destinations
+// Each step below belongs to one package, so that work on two packages does
+// not touch the same lines. docs/CONSOLE_API.md section 5 says what each one
+// gets.
 func (c *Console) wire() (parts, error) {
 	p := parts{
 		services: core.NewUnimplementedServices(),
@@ -43,6 +34,33 @@ func (c *Console) wire() (parts, error) {
 		engine:   core.UnimplementedEngine{},
 		notifier: core.UnimplementedNotifier{},
 	}
+
+	// 1. vault: Vault, from cfg.MasterKeyFile.
+
+	// 2. engine: Dialer, from cfg.Network.
+
+	// 3. notify: Notifier, Destinations and the worker that sends, from the
+	// store, the vault and the dialer.
+
+	// 4. auth: Setup, Auth, Users and Tokens, from the store, the vault and
+	// cfg.Auth.
+
+	// 5. core: Audit, Credentials and HostKeys, from the store, the vault and
+	// the notifier. HostKeys needs the engine too: see step 7.
+
+	// 6. engine: Engine, Content, Schedules and their workers, from the
+	// store, the dialer, Credentials, HostKeys, the notifier, cfg.Content and
+	// cfg.Scan.
+
+	// 7. core: Machines, Scans, Findings, Exceptions, Reviews and Dashboard,
+	// from the store, the engine and Content.
+
+	// 8. report: Reports and its worker, from the store, Content and the
+	// notifier.
+
+	// 9. discover: Discoveries and its worker, from the store, the dialer and
+	// cfg.Network.Discovery.
+
 	return p, nil
 }
 

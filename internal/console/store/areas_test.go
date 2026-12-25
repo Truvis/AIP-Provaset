@@ -370,12 +370,15 @@ func TestScans(t *testing.T) {
 		t.Errorf("the waiting scan got %+v %v", x, ok)
 	}
 	targets := pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.ScanTarget], error) {
-		return r.ScanTargets(ctx, first.ID, p)
+		return r.ScanTargets(ctx, first.ID, nil, p)
 	})
 	if len(targets) != 2 {
 		t.Fatalf("%d targets", len(targets))
 	}
 	same(t, "target", targets[0], one)
+	same(t, "targets that run", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.ScanTarget], error) {
+		return r.ScanTargets(ctx, first.ID, []core.TargetState{core.TargetRunning, core.TargetQueued}, p)
+	}), targets[1:])
 	same(t, "states", get(t, s, func(r core.Reader) (map[core.TargetState]int, error) { return r.CountScanTargets(ctx, first.ID) }),
 		map[core.TargetState]int{core.TargetCompleted: 1, core.TargetRunning: 1})
 
@@ -440,7 +443,7 @@ func TestScans(t *testing.T) {
 	})
 	wantCode(t, s.View(ctx, func(r core.Reader) error { _, err := r.ScanReport(ctx, first.ID); return err }), core.CodeNotFound)
 	targets = pages(t, s, 5, func(r core.Reader, p core.Page) (core.List[core.ScanTarget], error) {
-		return r.ScanTargets(ctx, first.ID, p)
+		return r.ScanTargets(ctx, first.ID, nil, p)
 	})
 	if targets[1].Machine != (core.MachineRef{Name: "b"}) {
 		t.Errorf("a deleted machine in an old scan: %+v", targets[1].Machine)

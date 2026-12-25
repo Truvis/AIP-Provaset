@@ -26,7 +26,17 @@ func TestStubsAreUpToDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Fatal("unimplemented.go is out of date. Run: go generate ./internal/console/core")
+		t.Error("unimplemented.go is out of date. Run: go generate ./internal/console/core")
+	}
+	doc, err := os.ReadFile("../../../docs/CONSOLE_API.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, err = stubs.Document(".", doc); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(doc, want) {
+		t.Error("docs/CONSOLE_API.md is out of date. Run: go generate ./internal/console/core")
 	}
 }
 
