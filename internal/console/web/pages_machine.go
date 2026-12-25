@@ -473,6 +473,8 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 			x.Note = core.Visible(g.Fix.Package, 80)
 			if g.Kind == core.FixBuild {
 				x.Name, x.Note = "No fixed version known", "another build than the vendor data is for"
+			} else if g.Kind == core.FixRestart || g.Kind == core.FixDisputed {
+				x.Note = ""
 			} else if g.Kind == core.FixUnknown && x.Note != "" {
 				x.Name = "The vendor has not decided yet"
 			} else if g.Kind == core.FixUnknown || g.Kind == "" {

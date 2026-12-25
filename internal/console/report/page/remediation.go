@@ -55,6 +55,12 @@ func (b *builder) planSummary() Section {
 	if builds > 0 {
 		rest = append(rest, "For "+num(builds)+" the installed build cannot be compared with the vendor data: somebody else built it, or it is from another release.")
 	}
+	if _, n := b.byKind(core.FixRestart); n > 0 {
+		rest = append(rest, "For "+num(n)+" the update is installed and the old program still runs: it has to be restarted.")
+	}
+	if _, n := b.byKind(core.FixDisputed); n > 0 {
+		rest = append(rest, "For "+num(n)+" the detection and the feed name different fixed versions.")
+	}
 	if unknown > 0 {
 		rest = append(rest, "For "+num(unknown)+" it is not known, because the vendor data does not cover the release or only a banner was seen.")
 	}
@@ -205,7 +211,7 @@ func (b *builder) settings() Section {
 }
 
 func (b *builder) noFix() Section {
-	list, _ := b.byKind(core.FixRelease, core.FixNone, core.FixSubscription, core.FixBuild, core.FixUnknown, core.FixSetting)
+	list, _ := b.byKind(core.FixRelease, core.FixNone, core.FixSubscription, core.FixRestart, core.FixBuild, core.FixDisputed, core.FixUnknown, core.FixSetting)
 	if len(list) == 0 {
 		return Section{Blocks: []Block{say("None. There is an update for every open finding.")}}
 	}
@@ -238,7 +244,8 @@ func (b *builder) noFix() Section {
 				what = append(what, quiet(" and "+num(more)+" more"))
 			}
 			why := map[core.FixKind]string{core.FixNone: "The vendor has no fixed version", core.FixSubscription: "The fix needs a subscription", core.FixSetting: "A setting ends the exposure",
-				core.FixRelease: "This release gets no fixes any more", core.FixBuild: "Another build than the vendor data is for"}[u.Fix.Kind]
+				core.FixRelease: "This release gets no fixes any more", core.FixBuild: "Another build than the vendor data is for",
+				core.FixRestart: "The update is installed, and the old program still runs", core.FixDisputed: "The detection and the feed name different fixed versions"}[u.Fix.Kind]
 			switch {
 			case why == "" && u.Fix.Package != "":
 				why = "The vendor has not decided yet"
