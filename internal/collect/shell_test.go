@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/model"
 )
@@ -107,5 +108,40 @@ func TestShellOracle(t *testing.T) {
 	}
 	if known < 95 {
 		t.Errorf("%d of %d scripts are known, %d are not", known, len(oracle.Cases), unsure)
+	}
+}
+
+// A script that would keep the engine busy ends with an error, and what it
+// starts is then not understood.
+func TestShellLimits(t *testing.T) {
+	const depth = 60
+	many := func(n int, part func(i int) string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(part(i))
+		}
+		return b.String()
+	}
+	for name, text := range map[string]string{
+		"defaults inside defaults": "/p/x " + strings.Repeat("${a:-", depth) + "x" + strings.Repeat("}", depth),
+		"commands inside defaults": "/p/x " + strings.Repeat("${a:-$(", depth) + "echo x" + strings.Repeat(")}", depth),
+		"commands in commands":     "/p/x " + strings.Repeat("$(echo ", depth) + "x" + strings.Repeat(")", depth),
+		"brackets":                 strings.Repeat("(", 4000),
+		"many conditions":          many(depth, func(i int) string { return fmt.Sprintf("if x; then a%d=1; fi; ", i) }) + "/p/x",
+		"functions that double":    many(depth, func(i int) string { return fmt.Sprintf("f%d() { f%d; f%d; }; ", i, i+1, i+1) }) + "f0",
+		"a function in itself":     "f() { f; f; }; f",
+		"a value that grows":       "a=xxxxxxxx; " + strings.Repeat("a=$a$a; ", depth) + "/p/x $a",
+		"loops in loops":           strings.Repeat("for i in 1 2 3 4 5 6 7 8 9; do ", 20) + "/p/x $i; " + strings.Repeat("done; ", 20),
+	} {
+		start := time.Now()
+		c := &collector{t: openTree(t, t.TempDir()), facts: &model.Facts{}}
+		sh := c.newShell(context.Background(), "/s")
+		_, err := sh.text(text, newWorld(nil))
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("%s: %s", name, d)
+		}
+		if err == nil && !slices.ContainsFunc(sh.commands, func(c shCommand) bool { return c.words[0].text == "/p/x" }) {
+			t.Errorf("%s: no error, and the command is not found", name)
+		}
 	}
 }
