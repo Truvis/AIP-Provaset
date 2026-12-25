@@ -94,6 +94,16 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `ScanProgress.Marks`, `Counts`, `ScanTarget.Step` | `engine` | One letter per machine in the order of the scan, numbers by result (`core.ProgressMark`, `core.ProgressCounts`) |
 | `ContentStatus.Reviewed`, `Rows` | `engine` | How many detections a person has reviewed. Version data with the person who approved the batch, nil without version data |
 | `TrendPoint.ContentVersion` | `core` | The version of the content in use at the end of the day, for the line "Content 41: a new detection found 2" |
+| `Findings.WithoutUpdate` | `core` | What no update ends, for the page of fixes: groups with the reason (`core.WhyUnfixedOf`, from `Reader.FindingsWithoutUpdate`) and the settings that end an exposure until the update is there. Setting, file and side effect of a mitigation need decision U16. Until then `Setting` is empty and the page shows `Description` |
+| `FixGroup.Installed` | `core` | Only from `Findings.Fix`: the names of the installed packages that the update command needs. `FixGroup.Names` and `Worst` are filled by the store |
+| `Findings.Gone` | `core` | Findings that left without a fix: the machine was deleted, or the package is gone. It reads spans, because these findings are in no list |
+| `Finding.ClosedVersion` | store | The version that the closing scan read. Filled in lists of closed findings |
+| `Exceptions.Total` | `core` | `Reader.CountExceptions` after the check of the role |
+| `Exception.Title`, `KEV`, `Returned` | store | `Returned` is how many findings came back when it ended |
+| `Content.Counts`, `Content.Coverage` | `engine` | The numbers above the detections, and by platform and product what the content covers. `Coverage.Without` are the systems of machines without version data. Only `Coverage` with 60,000 rows is work: keep it with the loaded content |
+| `DetectionRow.Origin`, `ReviewedBy`, `ApprovedBy`, `Mitigations`, `DetectionDetail.Severity`, `Summary`, `References`, `SHA256`, `Platforms`, `First`, `Changed` | `engine` | A detection with a file of its own and a flaw that only version data has are one list. `First` and `Changed` come from the content versions that were in use. Leave them nil when that is not known |
+| `Reviews.Directory`, `ReviewItem.Last`, `Conditions`, `Ready`, `ReviewDetail.Checklist` | `core` | The page asks exactly the lines of `Checklist`, and sends them back word for word as `ChecklistAnswer.Question`. A line that it has no words for is shown as it is. `Ready` is false while lint has an error or a test fails |
+| Audit actions `finding.export_updates`, `exception.export`, `content.export` | web | The exports of these lists are written by the page itself with `core.NewCSV` and `core.NewWorkbook`, page by page, and recorded with `Services.Audit.Record` |
 
 `Finding.InstalledVersion` of a finding that closes keeps the version that was exposed. The version that the closing scan read is in `After.InstalledVersion` of its last event, and the page shows both.
 
@@ -197,6 +207,8 @@ type Content interface {
 	Status(ctx context.Context, p Principal) (ContentStatus, error)
 	Pull(ctx context.Context, p Principal) (ContentStatus, error)
 	Detections(ctx context.Context, p Principal, f DetectionFilter, page Page) (List[DetectionRow], error)
+	Counts(ctx context.Context, p Principal, f DetectionFilter) (DetectionCounts, error)
+	Coverage(ctx context.Context, p Principal) (Coverage, error)
 	Detection(ctx context.Context, p Principal, id string) (DetectionDetail, error)
 }
 ```
@@ -297,6 +309,7 @@ type Worker interface {
 ```go
 type Exceptions interface {
 	List(ctx context.Context, p Principal, f ExceptionFilter, page Page) (List[Exception], error)
+	Total(ctx context.Context, p Principal, f ExceptionFilter) (int, error)
 	Get(ctx context.Context, p Principal, id string) (Exception, error)
 	Covered(ctx context.Context, p Principal, id string, page Page) (List[CoveredFinding], error)
 	Create(ctx context.Context, p Principal, in NewException) (made []Exception, findings int, err error)
@@ -308,6 +321,7 @@ type Exceptions interface {
 type ExceptionReader interface {
 	Exception(ctx context.Context, id string) (Exception, error)
 	Exceptions(ctx context.Context, f ExceptionFilter, page Page) (List[Exception], error)
+	CountExceptions(ctx context.Context, f ExceptionFilter) (int, error)
 	CoveredFindings(ctx context.Context, exceptionID string, page Page) (List[CoveredFinding], error)
 }
 
@@ -349,6 +363,8 @@ type Findings interface {
 	ByMachine(ctx context.Context, p Principal, f FindingFilter, page Page) (List[MachineGroup], error)
 	Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
 	Fix(ctx context.Context, p Principal, key string) (FixGroup, error)
+	WithoutUpdate(ctx context.Context, p Principal, f FindingFilter) (WithoutUpdate, error)
+	Gone(ctx context.Context, p Principal, since time.Time) (Gone, error)
 	Count(ctx context.Context, p Principal, f FindingFilter) ([]FindingCount, error)
 	Total(ctx context.Context, p Principal, f FindingFilter) (FindingTotal, error)
 	Get(ctx context.Context, p Principal, id string) (FindingDetail, error)
@@ -369,6 +385,7 @@ type FindingReader interface {
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
+	FindingsWithoutUpdate(ctx context.Context, f FindingFilter, limit int) ([]UnfixedPart, int, error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)
 	TotalFindings(ctx context.Context, f FindingFilter, limit int) (FindingTotal, error)
 	FindingNeighbours(ctx context.Context, id string, f FindingFilter, sort FindingSort, order Order) (Neighbours, error)
@@ -558,6 +575,7 @@ type ReportWriter interface {
 ```go
 type Reviews interface {
 	List(ctx context.Context, p Principal) ([]ReviewItem, error)
+	Directory(ctx context.Context, p Principal) (string, error)
 	Get(ctx context.Context, p Principal, detectionID string) (ReviewDetail, error)
 	Evaluate(ctx context.Context, p Principal, detectionID, machineID string) (*model.Finding, error)
 	Decide(ctx context.Context, p Principal, in ReviewInput) (Review, error)
@@ -670,6 +688,15 @@ type SpanWriter interface {
 type Store interface {
 	View(ctx context.Context, f func(Reader) error) error
 	Update(ctx context.Context, f func(Tx) error) error
+}
+```
+
+`table.go`:
+
+```go
+type TableWriter interface {
+	Row(cells ...any) error
+	Close() error
 }
 ```
 
@@ -895,13 +922,14 @@ One partial for each component of `design/README.md`, in `templates/partials/`. 
 | --- | --- |
 | `frame.html` | `nav`, `state`, `theme`, `leave` |
 | `icons.html` | `i-<name>` for each icon, with an optional class, and `icon` for a name in a value |
-| `marks.html` | `verdict`, `answer-mark`, `mark` (a state), `kev`, `prio`, `ver`, `host`, `host-text`, `host-plain`, `due`, `owner`, `owners`, `zero`, `strong`, `none`, `fp`, `stp`, `ticks` |
+| `marks.html` | `verdict`, `answer-mark`, `mark` (a state), `kev`, `prio`, `ver`, `host`, `host-text`, `host-plain`, `due`, `owner`, `owners`, `zero`, `strong`, `none`, `fp`, `stp`, `ticks`, `marked` (a text with the searched words marked), `exception-kind` |
 | `messages.html` | `flash`, `refused`, `empty`, `button`, `cmd`, `kv`, `facts`, `working` (short work, one line) |
 | `forms.html` | `field`, `choice`, `hidden`, `seg` |
 | `lists.html` | `filters`, `saved`, `export`, `columns`, `columns-head`, `pager`, `bulk`, `pick-all`, `crumb` |
 | `machines.html` | `estate`, `fleet`, `ticks-legend`, `trend`, `fix-rows` |
 | `findings.html` | `finding-row`, `finding-group`, `finding-title`, `finding-body`, `finding-work` |
 | `chain.html` | `chain`, `chain-link`, `chain-end`, `said`, `node`. The page of a detection uses the same links |
+| `detections.html` | `detection-name` (the first cell of a detection in a list), `severity`, `decides` (how a detection decides, as a chain), `facts-read`, `fixed-in` |
 | `parts.html` | `tabs`, `steps`, `todo`, `points`, `prints` (fingerprints under each other), `work` (longer work with a bar), `strip`, `ticks-key`, `week`, `next-runs`, `weekdays`, `question`, `toc`, `order`, `swatch`, `codes` |
 
 A page redefines `{{define "above"}}` for a band across the page, such as "The detection content is 9 days old". `TestPartsAreTheDesign` renders `parts.html` and finds the same markup in the design. The partials of `parts.html` have no page yet that uses them. Change them when a page needs it, with their test.
@@ -919,10 +947,11 @@ go run ./internal/tools/consoledemo            then open http://localhost:8041/d
            as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), d.park (has to change the password)
            stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes)
 /demo/as?user=l.costa&next=/                   another person, the same estate
+/demo/edit-file?id=CVE-2024-6387&next=/review  somebody saves another version of a file in the review workspace
 /demo/end?next=/, /demo/old-proof?next=/       ends the sessions, makes the proof of identity old
 ```
 
-Every browser gets an estate of its own. The command listens on 127.0.0.1 and has no option for another address. Every page carries a band that says that its data is invented (`Options.Sample`). `cmd/provaset` does not link the package, and `TestNotInTheProduct` holds that, so no configuration can switch it on. The password is in `demo.Password`, the code in `demo.Code`. A stand-in does what the comment of the interface says, but it is no reference: where it and the real service differ, the real one counts. It writes no XLSX and no PDF.
+Every browser gets an estate of its own. The command listens on 127.0.0.1 and has no option for another address. Every page carries a band that says that its data is invented (`Options.Sample`). `cmd/provaset` does not link the package, and `TestNotInTheProduct` holds that, so no configuration can switch it on. The password is in `demo.Password`, the code in `demo.Code`. A stand-in does what the comment of the interface says, but it is no reference: where it and the real service differ, the real one counts. It writes no PDF. With 500 machines the content has 62,484 flaws of version data. Most of them are entries without a meaning, so that the list has the length of a real one.
 
 Go tests use the same world without a browser. `visit(t, demo.Options{Size: demo.Large}, "j.hale")` in `pages_test.go` gives a visitor with `get`, `post` (follows the redirect) and `json`. `answer.has(t, 200, "text")` reads the page as a person does. `checkPage` finds inline code, addresses without a route, ids that stand twice, and is run on all of `samplePages()` in seven estates, two of them with hostile text in every name and value.
 
@@ -1184,7 +1213,7 @@ Access:
 36. **`/healthz` accepts any Host header**, and behind a proxy any peer, because a health check asks for `localhost`. It says one word.
 37. **`/setup` answers "not found"** once a user exists.
 38. **Routes beyond the page lists of CONSOLE.md section 9 and CONSOLE_UI.md:** `/host-keys/compare`, `/findings/selection` and `/machines/selection` (the page between a selection and its effect), `/filters`, `/exceptions/new`, `/scans/new`, the parts of a machine (`/machines/{id}/access`, `/scans`, `/host-key`, with the settings under `/edit`), and pages for one user, schedule, discovery, destination, template and plan. Forms use POST only, for example `POST /machines/{id}/delete`, because pages work without JavaScript.
-39. **A viewer can save filters.** It is the one change that needs no other role. Sharing one needs operator, which the service checks and not the router.
+39. **A viewer can save filters.** It is the one change that needs no other role. Sharing one needs operator, which the service checks and not the router. A saved filter belongs to findings (closed ones too, by its state) or to fixes.
 
 Configuration and operation:
 
@@ -1207,6 +1236,9 @@ Configuration and operation:
 - A certificate from files is read once, at start. A renewed one needs a restart.
 - Row bundles need the additions named in section 9.1 before their findings can be tracked.
 - The scanner result of a closed finding is kept in full, about 1 KB each. That is most of the size of a large database.
+- The page of an exception says that a message goes out 14 days before the end (`endsSoonDays` in `pages_exceptions.go`), as the design does. The service that sends the notice has to use the same number.
+- No service says on which machines a package is installed. The search answers with the machines that have open findings of it.
+- "Look at the findings" of a group without version data leads to all findings of the package without an update, because a finding without a row cannot be filtered by its system.
 - A bulk change of all 45,000 open findings of a large installation takes about 13 s of processor time in one transaction, and other writers wait. The service should do a large selection in parts or say how long it takes.
 - Of `docs/CONSOLE_UI.md` these decisions are in the data model, the interfaces or the routes: U1 to U5, U8, U12, U13, U15, and from U14 the retention times. Open are:
   - U6: the types have marks, steps and counts now. The engine has to fill them. The number of findings by version is not stored per machine of a scan.

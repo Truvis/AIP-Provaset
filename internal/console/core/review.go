@@ -20,13 +20,34 @@ type ReviewItem struct {
 	DetectionID string `json:"detection_id"`
 	Title       string `json:"title"`
 	// SHA256 is the hex digest of the file as it is now.
-	SHA256 string        `json:"sha256"`
+	SHA256 string `json:"sha256"`
+	// ModifiedAt is when the file was written.
+	ModifiedAt time.Time `json:"modified_at"`
+	// Changed is true when somebody approved the file and it is another one
+	// now (decision U10). ReviewedBy are the names that it still has.
+	Changed    bool     `json:"changed_after_review"`
+	ReviewedBy []string `json:"reviewed_by,omitempty"`
+	// Last is the newest decision about the detection, nil without one. As long
+	// as Last.SHA256 is SHA256, it was about this file.
+	Last *Review `json:"last,omitempty"`
+	// Issues are those of the lint, and whatever else is wrong with the file.
 	Issues []model.Issue `json:"issues"`
 	// TestsPassed and TestsTotal are the embedded tests.
 	TestsPassed int `json:"tests_passed"`
 	TestsTotal  int `json:"tests_total"`
-	// ModelConditions is the number of conditions of origin "model".
+	// ModelConditions is the number of conditions of origin "model", Conditions
+	// that of all, mitigations included.
 	ModelConditions int `json:"model_conditions"`
+	Conditions      int `json:"conditions"`
+	// Ready is true when nothing but the review is missing: no error of the
+	// lint, and every embedded test passes.
+	Ready bool `json:"ready"`
+}
+
+// Rejected reports whether the last decision was a rejection of the file as it
+// is now.
+func (r ReviewItem) Rejected() bool {
+	return r.Last != nil && r.Last.Decision == ReviewRejected && r.Last.SHA256 == r.SHA256
 }
 
 // ReviewDetail is the page of one file.
@@ -35,6 +56,8 @@ type ReviewDetail struct {
 	Detection *model.Detection   `json:"detection"`
 	Tests     []model.TestResult `json:"tests"`
 	Earlier   []Review           `json:"earlier"`
+	// Checklist are the questions that an approval has to answer with yes.
+	Checklist []string `json:"checklist"`
 }
 
 // ChecklistAnswer is one question of docs/AUTHORING.md section 8 with the
@@ -79,6 +102,8 @@ type Reviews interface {
 	// List reads the directory. Its length is bounded by the directory, so it
 	// is not paged.
 	List(ctx context.Context, p Principal) ([]ReviewItem, error)
+	// Directory is review.dir of the configuration, for the words of the page.
+	Directory(ctx context.Context, p Principal) (string, error)
 	Get(ctx context.Context, p Principal, detectionID string) (ReviewDetail, error)
 	// Evaluate runs the detection against the facts of one machine, read now
 	// with the normal collectors. It stores nothing.

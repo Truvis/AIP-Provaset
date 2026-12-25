@@ -96,6 +96,11 @@ const (
 	ResolvedOther Resolution = "not_affected"
 )
 
+// Resolutions returns every reason, the usual ones first.
+func Resolutions() []Resolution {
+	return []Resolution{ResolvedFixedVersion, ResolvedPackageGone, ResolvedBelowIntroduced, ResolvedNotAffected, ResolvedBanner, ResolvedOther}
+}
+
 // Finding is the current answer of one detection on one machine. The pair is
 // unique.
 type Finding struct {
@@ -160,6 +165,9 @@ type Finding struct {
 	// resolved.
 	ClosedAt   time.Time  `json:"closed_at,omitzero"`
 	Resolution Resolution `json:"resolution,omitempty"`
+	// ClosedVersion is the version that the scan read which resolved it. ""
+	// when the scan read none, for example because the package is gone.
+	ClosedVersion string `json:"closed_version,omitempty"`
 	// Reopened counts how often it came back.
 	Reopened int `json:"reopened"`
 
@@ -388,6 +396,9 @@ type FindingFilter struct {
 	// FixKey is the key of one group of /fixes, FixKinds a kind of group.
 	FixKey   string
 	FixKinds []FixKind
+	// Platforms select by the release that the update is for, as Fix.Platform
+	// writes it: "debian 12".
+	Platforms []string
 	// Exceptions selects findings by the kind of exception that covers them.
 	Exceptions []ExceptionKind
 	// Query matches a part of the detection id, the title, the package or the
@@ -404,6 +415,10 @@ type FindingFilter struct {
 	OpenedWithin int
 	OpenedBefore int
 	ClosedWithin int
+	// Resolutions selects closed findings by the reason. DueMet selects closed
+	// ones that had a target date and were closed before it, or after it.
+	Resolutions []Resolution
+	DueMet      *bool
 }
 
 // FindingSort is the order of a finding list.
@@ -440,6 +455,10 @@ type DetectionGroup struct {
 	Verdicts    map[model.Verdict]int `json:"verdicts"`
 	Accepted    int                   `json:"accepted"`
 	FalseAlarms int                   `json:"false_alarms"`
+	// Worst is the most urgent finding of the group. It is set only when the
+	// filter names one update (FindingFilter.FixKey), for the page of it: the
+	// fixed version of the flaw is there.
+	Worst *Finding `json:"worst,omitempty"`
 }
 
 // MachineGroup is one machine with the findings a filter leaves of it.
@@ -457,6 +476,10 @@ type MachineGroup struct {
 	Accepted    int                   `json:"accepted"`
 	FalseAlarms int                   `json:"false_alarms"`
 	Priority    model.Level           `json:"priority"`
+	// Worst is as in DetectionGroup, with the installed version and the owner.
+	// DueAt is the earliest target date of the group, set together with it.
+	Worst *Finding  `json:"worst,omitempty"`
+	DueAt time.Time `json:"due_at,omitzero"`
 }
 
 // FindingCount is the number of findings with the same key values. Verdict is
@@ -546,6 +569,13 @@ type Findings interface {
 	// ones first, then by the number exposed. A filter without states means open. Fix is one group.
 	Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
 	Fix(ctx context.Context, p Principal, key string) (FixGroup, error)
+	// WithoutUpdate is what stands below the updates: the findings of the
+	// filter that no update ends, and the settings that end an exposure.
+	WithoutUpdate(ctx context.Context, p Principal, f FindingFilter) (WithoutUpdate, error)
+	// Gone lists the findings that left the open list since then without a fix:
+	// the machine was deleted, the package is gone, the detection was retired.
+	// The newest come first, at most MaxGone.
+	Gone(ctx context.Context, p Principal, since time.Time) (Gone, error)
 	// Count returns the number of matches in groups that add up to the total.
 	// Total is one number, and stops counting at MaxTotal.
 	Count(ctx context.Context, p Principal, f FindingFilter) ([]FindingCount, error)
@@ -587,6 +617,9 @@ type FindingReader interface {
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
+	// FindingsWithoutUpdate returns the groups of WithoutUpdate and the number
+	// of all their findings. It has at most limit groups.
+	FindingsWithoutUpdate(ctx context.Context, f FindingFilter, limit int) ([]UnfixedPart, int, error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)
 	// TotalFindings counts matches up to limit.
 	TotalFindings(ctx context.Context, f FindingFilter, limit int) (FindingTotal, error)

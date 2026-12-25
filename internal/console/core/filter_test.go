@@ -19,6 +19,7 @@ func TestFilterRoundTrip(t *testing.T) {
 		Work: []WorkState{WorkReportedFixed}, DueBefore: t0, Overdue: true, FixKey: Fix{Kind: FixUpdate, Package: "x"}.Key(), FixKinds: []FixKind{FixNone},
 		Exceptions: []ExceptionKind{ExceptionFalseAlarm}, Query: "100% _", SeenSince: t0, OpenedSince: t1, ClosedSince: DayOf(t1).Time(),
 		Origin: OriginFeed, Internet: ReachNo, Checked: &yes, DueWithin: 7, NoDue: true, OpenedWithin: 30, OpenedBefore: 90, ClosedWithin: 3650,
+		Platforms: []string{"debian 12", "rhel 9.4"}, Resolutions: []Resolution{ResolvedPackageGone}, DueMet: new(bool),
 	}
 	m := MachineFilter{Query: "web", Kind: AccessSSH, Tag: "prod", CredentialID: "c", HostKey: HostKeyChanged, Enabled: new(bool), Problem: ProblemLastFailed,
 		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true}
@@ -54,7 +55,7 @@ func TestBadFilters(t *testing.T) {
 		"state=new": "state", "state=removed": "state", "verdict=not_affected": "verdict", "priority=urgent": "priority", "kev=yes": "kev", "kev=true&kev=false": "kev",
 		"stat=open": "stat", "due_before=soon": "due_before", "fix=%25": "fix", "work=done": "work", "sort=urgency": "sort",
 		"origin=": "", "origin=rows": "origin", "internet=maybe": "internet", "checked=1": "checked", "due_within=0": "due_within", "due_within=-7": "due_within", "opened_within=07": "opened_within",
-		"opened_before=1e3": "opened_before", "closed_within=99999": "closed_within",
+		"opened_before=1e3": "opened_before", "closed_within=99999": "closed_within", "resolution=gone": "resolution", "due_met=late": "due_met",
 		"q=" + strings.Repeat("x", 801): "q", strings.Repeat("&tag=a", 101)[1:]: "tag",
 	} {
 		q, _ := url.ParseQuery(query)

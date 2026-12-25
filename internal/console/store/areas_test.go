@@ -757,13 +757,15 @@ func TestFindings(t *testing.T) {
 		"closed in 5 days": {core.FindingFilter{ClosedWithin: 5}, func(f core.Finding) bool {
 			return !f.ClosedAt.IsZero() && !f.ClosedAt.Before(c.t.AddDate(0, 0, -5))
 		}},
-		"overdue and resolved": {core.FindingFilter{Overdue: true, States: []core.FindingState{core.FindingResolved}}, func(core.Finding) bool { return false }},
-		"one fix":              {core.FindingFilter{FixKey: all[5].Fix.Key()}, func(f core.Finding) bool { return f.Fix.Package == "odd" }},
-		"kinds of fix":         {core.FindingFilter{FixKinds: []core.FixKind{core.FixUnknown, core.FixNone}}, func(f core.Finding) bool { return f.Fix.Kind == core.FixUnknown }},
-		"exceptions":           {core.FindingFilter{Exceptions: []core.ExceptionKind{core.ExceptionAcceptedRisk}}, func(f core.Finding) bool { return f.StatusAt(c.t) == core.FindingAccepted }},
-		"false alarms":         {core.FindingFilter{Exceptions: []core.ExceptionKind{core.ExceptionFalseAlarm}}, func(f core.Finding) bool { return f.StatusAt(c.t) == core.FindingFalseAlarm }},
-		"any exception":        {core.FindingFilter{Exceptions: core.ExceptionKinds()}, func(f core.Finding) bool { return f.Accepted(c.t) }},
-		"title":                {core.FindingFilter{Query: "title of cve-2024-0002"}, func(f core.Finding) bool { return f.DetectionID == "CVE-2024-0002" }},
+		"overdue and resolved":  {core.FindingFilter{Overdue: true, States: []core.FindingState{core.FindingResolved}}, func(core.Finding) bool { return false }},
+		"one fix":               {core.FindingFilter{FixKey: all[5].Fix.Key()}, func(f core.Finding) bool { return f.Fix.Package == "odd" }},
+		"release of the update": {core.FindingFilter{Platforms: []string{"debian 12", "none 1"}}, func(f core.Finding) bool { return f.Fix.Platform() == "debian 12" }},
+		"closed, package gone":  {core.FindingFilter{Resolutions: []core.Resolution{core.ResolvedPackageGone}}, func(f core.Finding) bool { return f.State == core.FindingResolved }},
+		"kinds of fix":          {core.FindingFilter{FixKinds: []core.FixKind{core.FixUnknown, core.FixNone}}, func(f core.Finding) bool { return f.Fix.Kind == core.FixUnknown }},
+		"exceptions":            {core.FindingFilter{Exceptions: []core.ExceptionKind{core.ExceptionAcceptedRisk}}, func(f core.Finding) bool { return f.StatusAt(c.t) == core.FindingAccepted }},
+		"false alarms":          {core.FindingFilter{Exceptions: []core.ExceptionKind{core.ExceptionFalseAlarm}}, func(f core.Finding) bool { return f.StatusAt(c.t) == core.FindingFalseAlarm }},
+		"any exception":         {core.FindingFilter{Exceptions: core.ExceptionKinds()}, func(f core.Finding) bool { return f.Accepted(c.t) }},
+		"title":                 {core.FindingFilter{Query: "title of cve-2024-0002"}, func(f core.Finding) bool { return f.DetectionID == "CVE-2024-0002" }},
 		"combined": {core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Machines: []string{web.ID}, KEV: &no, Priorities: []model.Level{model.LevelHigh, model.LevelCritical, model.LevelInfo}},
 			func(f core.Finding) bool {
 				return f.StatusAt(c.t) == core.FindingOpen && f.Machine.ID == web.ID && !f.KEV && slices.Contains([]model.Level{model.LevelHigh, model.LevelCritical, model.LevelInfo}, f.Priority)
@@ -904,11 +906,32 @@ func TestFindings(t *testing.T) {
 				}
 				lastKey = key
 			}
+			// The page of one update also gets the worst finding of each group.
+			worst := func(id, of string, w *core.Finding) {
+				t.Helper()
+				if (w != nil) != (tc.f.FixKey != "") || w != nil && (of != id || core.Urgency(w.Shown(), w.Priority, w.KEV) != urgency[id]) {
+					t.Errorf("%s: the worst finding of %s is %+v", name, id, w)
+				}
+			}
 			for _, g := range pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.MachineGroup], error) {
 				return r.FindingsByMachine(ctx, tc.f, p)
 			}) {
 				_, seen := gotMachines[g.Machine.ID]
 				follows(g.Machine.ID, g.Findings, seen)
+				due := time.Time{}
+				for _, f := range want {
+					if tc.f.FixKey != "" && f.Machine.ID == g.Machine.ID && !f.DueAt.IsZero() && (due.IsZero() || f.DueAt.Before(due)) {
+						due = f.DueAt
+					}
+				}
+				of := ""
+				if g.Worst != nil {
+					of = g.Worst.Machine.ID
+				}
+				if worst(g.Machine.ID, of, g.Worst); !g.DueAt.Equal(due) {
+					t.Errorf("%s: %s is due %v, want %v", name, g.Machine.Name, g.DueAt, due)
+				}
+				g.Worst, g.DueAt = nil, time.Time{}
 				gotMachines[g.Machine.ID] = g
 			}
 			lastKey = ""
@@ -917,6 +940,12 @@ func TestFindings(t *testing.T) {
 			}) {
 				_, seen := gotDetections[g.DetectionID]
 				follows(g.DetectionID, g.Machines, seen)
+				of := ""
+				if g.Worst != nil {
+					of = g.Worst.DetectionID
+				}
+				worst(g.DetectionID, of, g.Worst)
+				g.Worst = nil
 				gotDetections[g.DetectionID] = g
 			}
 			same(t, name+": by machine", gotMachines, byMachine)

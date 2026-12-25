@@ -7,13 +7,14 @@ import (
 	"provaset/internal/console/core"
 )
 
-const exceptionFrom = "exceptions x LEFT JOIN findings f ON f.seq = x.finding LEFT JOIN machines m ON m.seq = f.machine"
+const exceptionFrom = "exceptions x LEFT JOIN findings f ON f.seq = x.finding LEFT JOIN machines m ON m.seq = f.machine LEFT JOIN detections d ON d.id = x.detection_id"
 const exceptionColumns = `x.id, x.kind, x.scope, x.detection_id, f.id, m.id, m.name, x.tag, x.reason, x.fault, x.ticket_url, x.created_by, x.created_at, x.expires_at,
 	(SELECT json_group_array(json_object('at', at, 'by', json(by_actor), 'reason', reason, 'from', from_at, 'to', to_at)) FROM
 		(SELECT * FROM exception_extensions WHERE exception_id = x.id ORDER BY seq)),
 	x.detection_sha256, x.exposed, x.max_priority, (SELECT count(*) FROM exception_findings c WHERE c.exception_id = x.id AND c.until = 0),
 	(SELECT count(*) FROM exceptions e WHERE e.detection_id = x.detection_id AND e.scope = x.scope AND e.tag = x.tag AND e.finding IS x.finding AND e.created_at < x.created_at),
-	x.ended_at, x.ended_by, x.end_reason`
+	x.ended_at, x.ended_by, x.end_reason, coalesce(d.title, ''), coalesce((SELECT k.kev FROM findings k WHERE k.detection = d.seq ORDER BY k.state LIMIT 1), 0),
+	(SELECT count(*) FROM exception_findings c WHERE c.exception_id = x.id AND x.ended_at > 0 AND c.until >= x.ended_at AND c.end_reason NOT IN ('closed', 'machine_removed'))`
 
 func scanException(row scanner) (core.Exception, error) {
 	var x core.Exception
@@ -27,7 +28,7 @@ func scanException(row scanner) (core.Exception, error) {
 	}
 	err := row.Scan(&x.ID, &x.Kind, &x.Scope, &x.DetectionID, orEmpty{&x.FindingID}, orEmpty{&m.ID}, orEmpty{&m.Name}, &x.Tag, &x.Reason, &x.Fault, &x.TicketURL, fromJSON{&x.CreatedBy},
 		at{&x.CreatedAt}, at{&x.ExpiresAt}, fromJSON{&extensions}, &x.DetectionSHA256, &x.Exposed, &x.MaxPriority, &x.Findings, &x.Earlier,
-		at{&x.EndedAt}, fromJSON{&x.EndedBy}, &x.EndReason)
+		at{&x.EndedAt}, fromJSON{&x.EndedBy}, &x.EndReason, &x.Title, &x.KEV, &x.Returned)
 	if m.ID != "" {
 		x.Machine = &m
 	}
@@ -43,27 +44,67 @@ func (t *tx) Exception(ctx context.Context, id string) (core.Exception, error) {
 	return x, missing(err, "exception")
 }
 
-func (t *tx) Exceptions(ctx context.Context, f core.ExceptionFilter, page core.Page) (core.List[core.Exception], error) {
-	p := paged[core.Exception]{
-		columns: exceptionColumns, from: exceptionFrom, name: "created", keys: []string{"x.created_at", "x.id"}, desc: true, scan: scanException,
+// exceptionConds turns a filter into conditions on x, and says in which order
+// a list has the matches: those in force by their end, the next one first,
+// ended ones by it too, the last one first.
+func (t *tx) exceptionConds(f core.ExceptionFilter) (c conds, name, key string, desc bool) {
+	name, key, desc = "created", "x.created_at", true
+	const ended = "CASE WHEN x.ended_at > 0 THEN x.ended_at ELSE x.expires_at END"
+	force := f.InForce
+	if yes, no := true, false; f.EndsWithin > 0 {
+		force = &yes
+	} else if f.EndedWithin > 0 {
+		force = &no
 	}
 	switch {
-	case f.InForce == nil:
-	case *f.InForce:
-		p.where.add("x.ended_at = 0 AND x.expires_at > ?", ms(t.now))
+	case force == nil:
+	case *force:
+		c.add("x.ended_at = 0 AND x.expires_at > ?", ms(t.now))
+		name, key, desc = "ends", "x.expires_at", false
 	default: // one that ran out counts as ended before that is recorded
-		p.where.add("(x.ended_at > 0 OR x.expires_at <= ?)", ms(t.now))
+		c.add("(x.ended_at > 0 OR x.expires_at <= ?)", ms(t.now))
+		name, key = "ended", ended
+	}
+	if f.InForce != nil && *f.InForce != *force { // the filter contradicts itself
+		c.add("0")
 	}
 	if f.Kind != "" {
-		p.where.add("x.kind = ?", string(f.Kind))
+		c.add("x.kind = ?", string(f.Kind))
+	}
+	if f.Scope != "" {
+		c.add("x.scope = ?", string(f.Scope))
 	}
 	if f.DetectionID != "" {
-		p.where.add("x.detection_id = ?", f.DetectionID)
+		c.add("x.detection_id = ?", f.DetectionID)
 	}
 	if !f.ExpiresBefore.IsZero() {
-		p.where.add("x.expires_at < ?", ms(f.ExpiresBefore))
+		c.add("x.expires_at < ?", ms(f.ExpiresBefore))
 	}
-	return p.page(ctx, t, page)
+	if f.EndsWithin > 0 {
+		c.add("x.expires_at < ?", ms(t.now.AddDate(0, 0, f.EndsWithin)))
+	}
+	if f.EndedWithin > 0 {
+		c.add(ended+" >= ?", ms(t.now.AddDate(0, 0, -f.EndedWithin)))
+	}
+	if f.Covers != nil {
+		not := map[bool]string{true: "", false: "NOT "}[*f.Covers]
+		c.add(not + "EXISTS (SELECT 1 FROM exception_findings c WHERE c.exception_id = x.id AND c.until = 0)")
+	}
+	if f.Query != "" {
+		like := contains(f.Query)
+		c.add(`(x.detection_id LIKE ? ESCAPE '\' OR d.title LIKE ? ESCAPE '\' OR m.name LIKE ? ESCAPE '\' OR x.tag LIKE ? ESCAPE '\' OR x.reason LIKE ? ESCAPE '\')`, like, like, like, like, like)
+	}
+	return c, name, key, desc
+}
+
+func (t *tx) Exceptions(ctx context.Context, f core.ExceptionFilter, page core.Page) (core.List[core.Exception], error) {
+	where, name, key, desc := t.exceptionConds(f)
+	return paged[core.Exception]{columns: exceptionColumns, from: exceptionFrom, where: where, name: name, keys: []string{key, "x.id"}, desc: desc, scan: scanException}.page(ctx, t, page)
+}
+
+func (t *tx) CountExceptions(ctx context.Context, f core.ExceptionFilter) (n int, err error) {
+	where, _, _, _ := t.exceptionConds(f)
+	return n, t.db.QueryRowContext(ctx, "SELECT count(*) FROM "+exceptionFrom+where.where(), where.args...).Scan(&n)
 }
 
 func (t *tx) CoveredFindings(ctx context.Context, exceptionID string, page core.Page) (core.List[core.CoveredFinding], error) {

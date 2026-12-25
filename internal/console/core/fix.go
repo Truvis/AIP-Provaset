@@ -122,6 +122,119 @@ type FixGroup struct {
 	DueAt time.Time `json:"due_at,omitzero"`
 	// Owners are the owners of its machines, the one with the most first.
 	Owners []OwnerCount `json:"owners,omitempty"`
+	// Names are the first machines by name, at most MaxFixNames. They are set
+	// only when the filter names one owner: a team wants to see where its work
+	// is.
+	Names []MachineRef `json:"machine_names,omitempty"`
+	// Installed are the installed binary packages that are built from Package
+	// on its machines, for the command that updates them. Only Findings.Fix
+	// sets it. Empty when it is not known, and no command is then shown.
+	Installed []string `json:"installed,omitempty"`
+}
+
+// MaxFixNames is the most machines that a group names.
+const MaxFixNames = 12
+
+// Platform is the release that a fix is for, "debian 12". It is "" for a
+// product that no distribution ships and for a finding without a version row.
+func (f Fix) Platform() string { return strings.TrimSpace(f.Distro + " " + f.Release) }
+
+// WithoutUpdate is what the page of the updates has below them.
+type WithoutUpdate struct {
+	// Findings is the number of findings that no update closes today, Groups
+	// are these findings by package, system and reason, the largest group
+	// first, at most MaxWithoutUpdate.
+	Findings int           `json:"findings"`
+	Groups   []UnfixedPart `json:"groups"`
+	// More is true when there are more groups.
+	More bool `json:"more"`
+	// Settings are the settings that end an exposure until the update is
+	// installed, one for each mitigation of a detection with exposed findings.
+	Settings []SettingFix `json:"settings"`
+}
+
+// MaxWithoutUpdate is the most groups of WithoutUpdate.
+const MaxWithoutUpdate = 200
+
+// UnfixedPart are findings of one package on one system that no update ends.
+type UnfixedPart struct {
+	Package string     `json:"package"`
+	System  string     `json:"system"`
+	Why     WhyUnfixed `json:"why"`
+	// Machine is set when all of them are on one machine.
+	Machine  *MachineRef `json:"machine,omitempty"`
+	Machines int         `json:"machines"`
+	Findings int         `json:"findings"`
+}
+
+// WhyUnfixed says why no update ends a finding.
+type WhyUnfixed string
+
+const (
+	// UnfixedNoData: no row of version data covers the release.
+	UnfixedNoData WhyUnfixed = "no_vendor_data"
+	// UnfixedBanner: only the banner of a web server was read.
+	UnfixedBanner WhyUnfixed = "banner_only"
+	// UnfixedNoFix: the vendor has no fixed version.
+	UnfixedNoFix WhyUnfixed = "no_fix"
+	// UnfixedSetting: the vendor has none, and a setting ends the exposure.
+	UnfixedSetting WhyUnfixed = "setting"
+	// UnfixedSubscription: the fixed version is for customers with a
+	// subscription.
+	UnfixedSubscription WhyUnfixed = "subscription"
+)
+
+// WhyUnfixedOf reads the reason from a finding. ok is false for a finding that
+// an update ends.
+func WhyUnfixedOf(f Finding) (why WhyUnfixed, ok bool) {
+	switch {
+	case f.Fix.Kind == FixUpdate:
+		return "", false
+	case f.Verdict == model.VerdictPotential:
+		return UnfixedBanner, true
+	case f.Fix.Kind == FixNone:
+		return UnfixedNoFix, true
+	case f.Fix.Kind == FixSetting:
+		return UnfixedSetting, true
+	case f.Fix.Kind == FixSubscription:
+		return UnfixedSubscription, true
+	}
+	return UnfixedNoData, true
+}
+
+// SettingFix is a setting that ends an exposure.
+type SettingFix struct {
+	DetectionID string `json:"detection_id"`
+	Title       string `json:"title"`
+	// Description is what the detection says about the mitigation.
+	Description string `json:"description"`
+	// Setting, File and SideEffect are the short texts of the design, such as
+	// "LoginGraceTime 0" in "/etc/ssh/sshd_config". They are empty as long as
+	// the detection has no such text. The page then shows the description.
+	Setting    string `json:"setting,omitempty"`
+	File       string `json:"file,omitempty"`
+	SideEffect string `json:"side_effect,omitempty"`
+	// Exposed is the number of findings that it would take the exposure from.
+	Exposed int `json:"exposed"`
+}
+
+// Gone are findings that left the open list without a fix.
+type Gone struct {
+	Items []GoneFinding `json:"items"`
+	// More is true when there are more than MaxGone.
+	More bool `json:"more"`
+}
+
+// MaxGone is the most findings of Gone.
+const MaxGone = 200
+
+// GoneFinding is one of them.
+type GoneFinding struct {
+	Finding Finding   `json:"finding"`
+	At      time.Time `json:"at"`
+	// Why is SpanMachineRemoved, SpanRetired or a Resolution such as
+	// "package_gone".
+	Why SpanEnd `json:"why"`
 }
 
 // Highest returns the version that ends every finding of a group. ok is false

@@ -39,12 +39,14 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 	addAll(q, "work", f.Work)
 	addAll(q, "fix_kind", f.FixKinds)
 	addAll(q, "exception", f.Exceptions)
+	addAll(q, "platform", f.Platforms)
+	addAll(q, "resolution", f.Resolutions)
 	for name, v := range map[string]string{"detection": f.DetectionID, "fix": f.FixKey, "q": f.Query, "origin": string(f.Origin), "internet": string(f.Internet)} {
 		if v != "" {
 			q.Set(name, v)
 		}
 	}
-	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked, "checked": f.Checked} {
+	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked, "checked": f.Checked, "due_met": f.DueMet} {
 		if v != nil {
 			q.Set(name, strconv.FormatBool(*v))
 		}
@@ -82,6 +84,8 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	list(&p, "machine", &f.Machines, nil)
 	list(&p, "tag", &f.Tags, nil)
 	list(&p, "owner", &f.Owners, nil)
+	list(&p, "platform", &f.Platforms, nil)
+	list(&p, "resolution", &f.Resolutions, Resolutions())
 	if i := slices.Index(f.Owners, ""); i >= 0 {
 		f.NoOwner = true
 		f.Owners = slices.DeleteFunc(f.Owners, func(s string) bool { return s == "" })
@@ -96,6 +100,7 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	p.flag("reviewed", &f.Reviewed)
 	p.flag("not_checked", &f.NotChecked)
 	p.flag("checked", &f.Checked)
+	p.flag("due_met", &f.DueMet)
 	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})
 	one(&p, "internet", &f.Internet, Reaches())
 	var overdue, noDue *bool
@@ -161,6 +166,85 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 	var less *bool
 	p.flag("read_less", &less)
 	f.ReadLess = less != nil && *less
+	return f, p.done(ignore)
+}
+
+// EncodeExceptionFilter and ParseExceptionFilter do the same for exceptions.
+// Names: state (in_force or ended), kind, scope, detection, q, covers, and in
+// days ends_within and ended_within.
+func EncodeExceptionFilter(f ExceptionFilter) url.Values {
+	q := url.Values{}
+	for name, v := range map[string]string{"kind": string(f.Kind), "scope": string(f.Scope), "detection": f.DetectionID, "q": f.Query} {
+		if v != "" {
+			q.Set(name, v)
+		}
+	}
+	if f.InForce != nil {
+		q.Set("state", map[bool]string{true: "in_force", false: "ended"}[*f.InForce])
+	}
+	if f.Covers != nil {
+		q.Set("covers", strconv.FormatBool(*f.Covers))
+	}
+	for name, v := range map[string]int{"ends_within": f.EndsWithin, "ended_within": f.EndedWithin} {
+		if v != 0 {
+			q.Set(name, strconv.Itoa(v))
+		}
+	}
+	return q
+}
+
+// ParseExceptionFilter reads a filter of exceptions.
+func ParseExceptionFilter(q url.Values, ignore ...string) (ExceptionFilter, error) {
+	var f ExceptionFilter
+	p := filterParser{q: q}
+	var state string
+	one(&p, "state", &state, []string{"in_force", "ended"})
+	if state != "" {
+		in := state == "in_force"
+		f.InForce = &in
+	}
+	one(&p, "kind", &f.Kind, ExceptionKinds())
+	one(&p, "scope", &f.Scope, ExceptionScopes())
+	p.text("detection", &f.DetectionID)
+	p.text("q", &f.Query)
+	p.flag("covers", &f.Covers)
+	p.days("ends_within", &f.EndsWithin)
+	p.days("ended_within", &f.EndedWithin)
+	return f, p.done(ignore)
+}
+
+// EncodeDetectionFilter and ParseDetectionFilter do the same for detections.
+// Names: q, severity, tier, platform, origin, kev, reviewed, probe, conditions
+// and found.
+func EncodeDetectionFilter(f DetectionFilter) url.Values {
+	q := url.Values{}
+	for name, v := range map[string]string{"q": f.Query, "severity": string(f.Severity), "tier": string(f.Tier), "platform": f.Platform, "origin": string(f.Origin)} {
+		if v != "" {
+			q.Set(name, v)
+		}
+	}
+	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "probe": f.Probe, "conditions": f.Conditions, "found": f.Found} {
+		if v != nil {
+			q.Set(name, strconv.FormatBool(*v))
+		}
+	}
+	return q
+}
+
+// ParseDetectionFilter reads a filter of detections.
+func ParseDetectionFilter(q url.Values, ignore ...string) (DetectionFilter, error) {
+	var f DetectionFilter
+	p := filterParser{q: q}
+	p.text("q", &f.Query)
+	p.text("platform", &f.Platform)
+	one(&p, "severity", &f.Severity, model.Levels())
+	one(&p, "tier", &f.Tier, []model.Tier{model.TierT1, model.TierT2, model.TierT3})
+	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})
+	p.flag("kev", &f.KEV)
+	p.flag("reviewed", &f.Reviewed)
+	p.flag("probe", &f.Probe)
+	p.flag("conditions", &f.Conditions)
+	p.flag("found", &f.Found)
 	return f, p.done(ignore)
 }
 
@@ -386,7 +470,8 @@ type SavedFilters interface {
 	// page means every page.
 	List(ctx context.Context, p Principal, page FilterPage) ([]SavedFilter, error)
 	// Counts returns the standard filters of the page and then those of List,
-	// each with the number of its matches now.
+	// each with the number of its matches now. A filter of the fixes counts the
+	// open findings that match, as the page of the fixes does.
 	Counts(ctx context.Context, p Principal, page FilterPage) ([]FilterCount, error)
 	// Save makes a filter when in.ID is empty and changes it otherwise.
 	Save(ctx context.Context, p Principal, in SavedFilter) (SavedFilter, error)

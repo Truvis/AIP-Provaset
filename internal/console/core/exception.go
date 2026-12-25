@@ -85,6 +85,9 @@ type Exception struct {
 	Kind        ExceptionKind  `json:"kind"`
 	Scope       ExceptionScope `json:"scope"`
 	DetectionID string         `json:"detection_id"`
+	// Title and KEV are those of the detection now.
+	Title string `json:"title,omitempty"`
+	KEV   bool   `json:"kev"`
 	// FindingID and Machine are set for ScopeFinding, Tag for ScopeTag.
 	FindingID string      `json:"finding_id,omitempty"`
 	Machine   *MachineRef `json:"machine,omitempty"`
@@ -114,6 +117,8 @@ type Exception struct {
 	EndedAt   time.Time `json:"ended_at,omitzero"`
 	EndedBy   Actor     `json:"ended_by,omitzero"`
 	EndReason EndReason `json:"end_reason,omitempty"`
+	// Returned is how many findings went back to the open list when it ended.
+	Returned int `json:"returned"`
 }
 
 // InForce reports whether the exception counts at now.
@@ -266,6 +271,16 @@ type ExceptionFilter struct {
 	DetectionID string
 	// ExpiresBefore selects those that end soon.
 	ExpiresBefore time.Time
+	Scope         ExceptionScope
+	// Query matches a part of the detection id, its title, the name of the
+	// machine, the tag or the reason.
+	Query string
+	// Covers selects those that cover a finding now, or that cover none.
+	Covers *bool
+	// EndsWithin selects those in force that end in less than so many days,
+	// EndedWithin those that ended in the last days.
+	EndsWithin  int
+	EndedWithin int
 }
 
 // Exceptions manages accepted risks and false alarms. Reading needs viewer,
@@ -273,7 +288,11 @@ type ExceptionFilter struct {
 //
 //console:service
 type Exceptions interface {
+	// List has the next to end first when the filter selects those in force,
+	// the last ended first when it selects ended ones, and else the newest.
 	List(ctx context.Context, p Principal, f ExceptionFilter, page Page) (List[Exception], error)
+	// Total is the number of all matches.
+	Total(ctx context.Context, p Principal, f ExceptionFilter) (int, error)
 	Get(ctx context.Context, p Principal, id string) (Exception, error)
 	// Covered lists the findings of an exception, those that left it too.
 	Covered(ctx context.Context, p Principal, id string, page Page) (List[CoveredFinding], error)
@@ -294,8 +313,9 @@ type Exceptions interface {
 // ExceptionReader reads exceptions.
 type ExceptionReader interface {
 	Exception(ctx context.Context, id string) (Exception, error)
-	// Exceptions lists the newest first.
+	// Exceptions and CountExceptions are Exceptions.List and Exceptions.Total.
 	Exceptions(ctx context.Context, f ExceptionFilter, page Page) (List[Exception], error)
+	CountExceptions(ctx context.Context, f ExceptionFilter) (int, error)
 	CoveredFindings(ctx context.Context, exceptionID string, page Page) (List[CoveredFinding], error)
 }
 

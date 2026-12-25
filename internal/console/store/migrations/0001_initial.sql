@@ -319,7 +319,7 @@ CREATE INDEX findings_exception ON findings(exception_id) WHERE exception_id IS 
 CREATE INDEX findings_open ON findings(urgency, facet, accepted_until, not_checked, machine, work_state, owner, due_at, fix, fixed_version, detection, package,
     first_seen_at, opened_at, last_seen_at, origin) WHERE state = 'open';
 CREATE INDEX findings_closed ON findings(closed_at, state, detection, package, machine, facet, fix, owner, not_checked, urgency, first_seen_at, opened_at, last_seen_at,
-    origin) WHERE state IN ('resolved', 'retired');
+    origin, resolution, due_at) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_urgency ON findings(urgency, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_priority ON findings(priority_rank, seq, state, closed_at) WHERE state IN ('resolved', 'retired');
 CREATE INDEX findings_closed_first_seen ON findings(first_seen_at, seq, state, closed_at) WHERE state IN ('resolved', 'retired');

@@ -60,7 +60,37 @@ func (t *tx) scanFinding(row scanner) (core.Finding, error) {
 
 func (t *tx) Finding(ctx context.Context, id string) (core.Finding, error) {
 	f, err := t.scanFinding(t.db.QueryRowContext(ctx, "SELECT "+findingColumns+" FROM "+findingFrom+" WHERE f.id = ? AND f.state != 'removed'", id))
-	return f, missing(err, "finding")
+	if err != nil {
+		return f, missing(err, "finding")
+	}
+	list := []core.Finding{f}
+	err = t.closedVersions(ctx, list)
+	return list[0], err
+}
+
+// closedVersions fills ClosedVersion of the resolved findings of a page from
+// their history. The row keeps the version that had the flaw.
+func (t *tx) closedVersions(ctx context.Context, list []core.Finding) error {
+	place := map[string]int{}
+	var ids []string
+	for i, f := range list {
+		if f.State == core.FindingResolved {
+			place[f.ID], ids = i, append(ids, f.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	type read struct{ id, version string }
+	found, err := all(ctx, t, func(row scanner) (r read, err error) { return r, row.Scan(&r.id, orEmpty{&r.version}) }, `
+		SELECT f.id, (SELECT json_extract(e.after_json, '$.installed_version') FROM finding_events e WHERE e.finding = f.seq AND e.kind = 'resolved' ORDER BY e.seq DESC LIMIT 1)
+		FROM findings f WHERE f.id IN (SELECT value FROM json_each(?))`, asJSON{ids})
+	for _, r := range found {
+		if f := &list[place[r.id]]; r.version != f.InstalledVersion {
+			f.ClosedVersion = r.version
+		}
+	}
+	return err
 }
 
 func (t *tx) FindingResult(ctx context.Context, id string) (*model.Finding, error) {
@@ -116,7 +146,7 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 	if f.Overdue || !f.DueBefore.IsZero() || f.DueWithin > 0 || f.NoDue || len(f.Exceptions) > 0 {
 		resolved, retired = false, false
 	}
-	if !f.ClosedSince.IsZero() || f.ClosedWithin > 0 {
+	if !f.ClosedSince.IsZero() || f.ClosedWithin > 0 || len(f.Resolutions) > 0 || f.DueMet != nil {
 		open, accepted, alarm = false, false, false
 	}
 	index := func(name string) string {
@@ -254,6 +284,19 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 			parts, args = append(parts, "fix >= ? AND fix < ?"), append(args, string(k)+"|", string(k)+"}")
 		}
 		c.add("f.fix IN (SELECT seq FROM fixes WHERE "+strings.Join(parts, " OR ")+")", args...)
+	}
+	if len(f.Platforms) > 0 {
+		var parts []string
+		var args []any
+		for _, p := range f.Platforms {
+			distro, release, _ := strings.Cut(p, " ")
+			parts, args = append(parts, `fix LIKE ? ESCAPE '\'`), append(args, "%"+contains("|" + distro + "|" + release + "|")[1:])
+		}
+		c.add("f.fix IN (SELECT seq FROM fixes WHERE "+strings.Join(parts, " OR ")+")", args...)
+	}
+	in(&c, "f.resolution", f.Resolutions)
+	if f.DueMet != nil {
+		c.add("f.due_at > 0 AND f.closed_at " + map[bool]string{true: "<=", false: ">"}[*f.DueMet] + " f.due_at")
 	}
 	if len(f.Exceptions) > 0 {
 		var kinds []int
@@ -488,7 +531,11 @@ func (t *tx) Findings(ctx context.Context, f core.FindingFilter, sort core.Findi
 		out.Items = append(out.Items, item)
 		last = append(last[:0:0], row.keys...)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	rows.Close()
+	return out, t.closedVersions(ctx, out.Items)
 }
 
 func (t *tx) FindingNeighbours(ctx context.Context, id string, f core.FindingFilter, sort core.FindingSort, desc core.Order) (core.Neighbours, error) {
@@ -776,6 +823,48 @@ func (t *tx) FindingsByDetection(ctx context.Context, f core.FindingFilter, page
 		out.Items = append(out.Items, core.DetectionGroup{DetectionID: g.id, Title: g.name, KEV: g.kev > 0, Priority: g.priority, Machines: g.n,
 			Reviewed: g.reviewed, Verdicts: g.verdicts, Accepted: g.accepted, FalseAlarms: g.alarms})
 	}
+	if err != nil || f.FixKey == "" {
+		return out, err
+	}
+	worst, err := t.worstOf(ctx, f, "detection", groups.Items)
+	for i := range out.Items {
+		if w, ok := worst[out.Items[i].DetectionID]; ok {
+			out.Items[i].Worst = &w.Finding
+		}
+	}
+	return out, err
+}
+
+// worst is the most urgent finding of a group and the earliest target date in
+// the group.
+type worst struct {
+	core.Finding
+	due time.Time
+}
+
+// worstOf finds them for the groups of a page, by the id of the detection or
+// of the machine.
+func (t *tx) worstOf(ctx context.Context, f core.FindingFilter, group string, page []int64) (map[string]worst, error) {
+	if len(page) == 0 {
+		return nil, nil
+	}
+	from, args, err := t.findingRows(ctx, f, "f.seq AS seq, f."+group+" AS g, f.urgency AS urgency, f.due_at AS due", " AND f."+group+" IN "+numberList(page), "findings_open_fix")
+	if err != nil {
+		return nil, err
+	}
+	list, err := all(ctx, t, func(row scanner) (w worst, err error) {
+		w.Finding, err = t.scanFinding(prefixed{row, []any{at{&w.due}}})
+		return w, err
+	}, "SELECT p.first_due, "+findingColumns+" FROM (SELECT f.seq, coalesce(min(nullif(f.due, 0)) OVER (PARTITION BY f.g), 0) AS first_due, row_number() OVER (PARTITION BY f.g ORDER BY f.urgency DESC, f.seq) AS place FROM "+
+		from+") p JOIN "+strings.Replace(findingFrom, "findings f JOIN", "findings f ON f.seq = p.seq JOIN", 1)+" WHERE p.place = 1", args...)
+	out := map[string]worst{}
+	for _, w := range list {
+		id := w.Machine.ID
+		if group == "detection" {
+			id = w.DetectionID
+		}
+		out[id] = w
+	}
 	return out, err
 }
 
@@ -790,6 +879,15 @@ func (t *tx) FindingsByMachine(ctx context.Context, f core.FindingFilter, page c
 	for _, g := range details {
 		out.Items = append(out.Items, core.MachineGroup{Machine: core.MachineRef{ID: g.id, Name: g.name}, KEV: g.kev, Findings: g.n, Priority: g.priority,
 			OS: g.os, CheckedAt: g.checked, UncheckedSince: g.unchecked, Verdicts: g.verdicts, Accepted: g.accepted, FalseAlarms: g.alarms})
+	}
+	if err != nil || f.FixKey == "" {
+		return out, err
+	}
+	worst, err := t.worstOf(ctx, f, "machine", groups.Items)
+	for i := range out.Items {
+		if w, ok := worst[out.Items[i].Machine.ID]; ok {
+			out.Items[i].Worst, out.Items[i].DueAt = &w.Finding, w.due
+		}
 	}
 	return out, err
 }
@@ -837,15 +935,87 @@ func (t *tx) FindingsByFix(ctx context.Context, f core.FindingFilter, page core.
 	if err != nil {
 		return out, err
 	}
+	names := map[int64][]core.MachineRef{}
+	if len(f.Owners) == 1 && !f.NoOwner || f.NoOwner && len(f.Owners) == 0 {
+		if names, err = t.fixMachines(ctx, f, groups.Items); err != nil {
+			return out, err
+		}
+	}
 	for _, g := range known {
 		for _, s := range owners {
 			if s.fix == g.seq {
 				g.Owners = append(g.Owners, s.OwnerCount)
 			}
 		}
+		g.Names = names[g.seq]
 		out.Items = append(out.Items, g.FixGroup)
 	}
 	return out, nil
+}
+
+// fixMachines are the first machines of each group by name.
+func (t *tx) fixMachines(ctx context.Context, f core.FindingFilter, page []int64) (map[int64][]core.MachineRef, error) {
+	from, args, err := t.findingRows(ctx, f, "f.fix, f.machine", " AND f.fix IN "+numberList(page), "findings_open_fix")
+	if err != nil {
+		return nil, err
+	}
+	type one struct {
+		fix int64
+		core.MachineRef
+	}
+	list, err := all(ctx, t, func(row scanner) (x one, err error) { return x, row.Scan(&x.fix, &x.ID, &x.Name) },
+		"SELECT f.fix, m.id, m.name FROM (SELECT DISTINCT f.fix, f.machine FROM "+from+") f JOIN machines m ON m.seq = f.machine ORDER BY m.name, m.id", args...)
+	out := map[int64][]core.MachineRef{}
+	for _, x := range list {
+		if len(out[x.fix]) < core.MaxFixNames {
+			out[x.fix] = append(out[x.fix], x.MachineRef)
+		}
+	}
+	return out, err
+}
+
+func (t *tx) FindingsWithoutUpdate(ctx context.Context, f core.FindingFilter, limit int) ([]core.UnfixedPart, int, error) {
+	if len(f.States) == 0 {
+		f.States = []core.FindingState{core.FindingOpen}
+	}
+	kinds := core.FixKinds()
+	if len(f.FixKinds) > 0 {
+		kinds = slices.Clone(f.FixKinds)
+	}
+	f.FixKinds = slices.DeleteFunc(kinds, func(k core.FixKind) bool { return k == core.FixUpdate })
+	if len(f.FixKinds) == 0 {
+		return []core.UnfixedPart{}, 0, nil
+	}
+	total, err := t.TotalFindings(ctx, f, core.MaxTotal)
+	if err != nil {
+		return nil, 0, err
+	}
+	from, args, err := t.findingRows(ctx, f, "f.fix, f.facet, f.package, f.machine", "", "findings_open_fix")
+	if err != nil {
+		return nil, 0, err
+	}
+	// A machine that only answers as a web server has no system. Its findings
+	// come from the banner.
+	out, err := all(ctx, t, func(row scanner) (u core.UnfixedPart, err error) {
+		var fix string
+		var potential bool
+		var m core.MachineRef
+		if err := row.Scan(&u.Package, &u.System, &fix, &potential, &u.Machines, &u.Findings, &m.ID, &m.Name); err != nil {
+			return u, err
+		}
+		x := core.Finding{}
+		if x.Fix, _ = core.FixFromStored(fix); potential {
+			x.Verdict = model.VerdictPotential
+		}
+		u.Why, _ = core.WhyUnfixedOf(x)
+		if u.Machines == 1 {
+			u.Machine = &m
+		}
+		return u, nil
+	}, fmt.Sprintf(`SELECT p.name, CASE WHEN f.facet / 72 = %d THEN '' ELSE m.os END AS system, fx.fix, f.facet / 72 = %[1]d AS potential, count(DISTINCT f.machine), count(*) AS n, m.id, m.name
+		FROM `, slices.Index(facetVerdicts, model.VerdictPotential))+from+` JOIN machines m ON m.seq = f.machine JOIN packages p ON p.seq = f.package JOIN fixes fx ON fx.seq = f.fix
+		GROUP BY p.name, system, fx.fix, potential ORDER BY potential, n DESC, p.name, system LIMIT ?`, append(args, limit)...)
+	return out, total.N, err
 }
 
 type fixGroup struct {

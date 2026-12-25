@@ -127,9 +127,9 @@ func ExceptionKindLabel(k ExceptionKind) string {
 func EndReasonLabel(r EndReason) string {
 	switch r {
 	case EndExpired:
-		return "It ran out"
+		return "The date was reached"
 	case EndRevoked:
-		return "Somebody ended it"
+		return "Ended by a person"
 	case EndWorse:
 		return "The finding got worse"
 	case EndClosed:
@@ -157,6 +157,49 @@ func SpanEndLabel(e SpanEnd) string {
 		return "The machine was deleted. This is not a fix"
 	}
 	return ResolutionLabel(Resolution(e))
+}
+
+// GoneLabel says for people why a finding left the open list without a fix.
+func GoneLabel(e SpanEnd) string {
+	switch e {
+	case SpanMachineRemoved:
+		return "The machine was taken off the list"
+	case SpanRetired:
+		return "The detection is no longer in the content"
+	case SpanEnd(ResolvedPackageGone):
+		return "The package is gone from the machine"
+	}
+	return ResolutionLabel(Resolution(e))
+}
+
+// WhyUnfixedLabel says for people why no update ends a finding.
+func WhyUnfixedLabel(w WhyUnfixed) string {
+	switch w {
+	case UnfixedNoData:
+		return "No vendor data for this release"
+	case UnfixedBanner:
+		return "Only the banner of the web server was read"
+	case UnfixedNoFix:
+		return "The vendor has no fixed version yet"
+	case UnfixedSetting:
+		return "No fixed version yet, a setting ends the exposure"
+	case UnfixedSubscription:
+		return "The fixed version needs a subscription"
+	}
+	return "Unknown reason"
+}
+
+// ExceptionScopeLabel is the name of a scope for people.
+func ExceptionScopeLabel(s ExceptionScope) string {
+	switch s {
+	case ScopeFinding:
+		return "One finding"
+	case ScopeTag:
+		return "A tag"
+	case ScopeAll:
+		return "All machines"
+	}
+	return "Unknown scope"
 }
 
 // AccessLabel is the name of an access level for people.

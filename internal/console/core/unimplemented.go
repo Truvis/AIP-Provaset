@@ -162,6 +162,16 @@ func (UnimplementedContent) Detections(context.Context, Principal, DetectionFilt
 	return
 }
 
+func (UnimplementedContent) Counts(context.Context, Principal, DetectionFilter) (_ DetectionCounts, err error) {
+	err = NotImplemented("Content.Counts")
+	return
+}
+
+func (UnimplementedContent) Coverage(context.Context, Principal) (_ Coverage, err error) {
+	err = NotImplemented("Content.Coverage")
+	return
+}
+
 func (UnimplementedContent) Detection(context.Context, Principal, string) (_ DetectionDetail, err error) {
 	err = NotImplemented("Content.Detection")
 	return
@@ -327,6 +337,11 @@ func (UnimplementedExceptions) List(context.Context, Principal, ExceptionFilter,
 	return
 }
 
+func (UnimplementedExceptions) Total(context.Context, Principal, ExceptionFilter) (_ int, err error) {
+	err = NotImplemented("Exceptions.Total")
+	return
+}
+
 func (UnimplementedExceptions) Get(context.Context, Principal, string) (_ Exception, err error) {
 	err = NotImplemented("Exceptions.Get")
 	return
@@ -411,6 +426,16 @@ func (UnimplementedFindings) Fixes(context.Context, Principal, FindingFilter, Pa
 
 func (UnimplementedFindings) Fix(context.Context, Principal, string) (_ FixGroup, err error) {
 	err = NotImplemented("Findings.Fix")
+	return
+}
+
+func (UnimplementedFindings) WithoutUpdate(context.Context, Principal, FindingFilter) (_ WithoutUpdate, err error) {
+	err = NotImplemented("Findings.WithoutUpdate")
+	return
+}
+
+func (UnimplementedFindings) Gone(context.Context, Principal, time.Time) (_ Gone, err error) {
+	err = NotImplemented("Findings.Gone")
 	return
 }
 
@@ -762,6 +787,11 @@ var _ Reviews = UnimplementedReviews{}
 
 func (UnimplementedReviews) List(context.Context, Principal) (_ []ReviewItem, err error) {
 	err = NotImplemented("Reviews.List")
+	return
+}
+
+func (UnimplementedReviews) Directory(context.Context, Principal) (_ string, err error) {
+	err = NotImplemented("Reviews.Directory")
 	return
 }
 
