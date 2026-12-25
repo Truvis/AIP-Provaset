@@ -1,0 +1,14 @@
+# samba 2:4.11.6+dfsg-0ubuntu1.5 for amd64 (USN-4510-1), the first focal build
+# with the fix of CVE-2020-1472. The Ubuntu archive no longer lists it. Launchpad,
+# the build service of Ubuntu, keeps every build.
+9803e0164b712c259341637f7d6bc161612966b264620c548d0d3eaf801b61d0 https://launchpad.net/ubuntu/+archive/primary/+files/samba_4.11.6+dfsg-0ubuntu1.5_amd64.deb
+a6773db06839a9ce6a31c4257f176b2416f24a515497cf7923e34b68cd26ef1e https://launchpad.net/ubuntu/+archive/primary/+files/samba-common_4.11.6+dfsg-0ubuntu1.5_all.deb
+1230679c745df234b31bac79f1e402ff5d770085b5ad1ee702fe9fb8b163694d https://launchpad.net/ubuntu/+archive/primary/+files/samba-common-bin_4.11.6+dfsg-0ubuntu1.5_amd64.deb
+3854f706497aab2c41f2264891edb26d335f8953e44a17a2986434898816b49f https://launchpad.net/ubuntu/+archive/primary/+files/samba-libs_4.11.6+dfsg-0ubuntu1.5_amd64.deb
+3a220283d45c4a0ab3600f6472ce7912524b54ce83d2d52cdc759825a0bde3c7 https://launchpad.net/ubuntu/+archive/primary/+files/python3-samba_4.11.6+dfsg-0ubuntu1.5_amd64.deb
+2e76b279796090112a43d823ca9819fe0b59eec2428356685e13f9b8f864d06d https://launchpad.net/ubuntu/+archive/primary/+files/samba-dsdb-modules_4.11.6+dfsg-0ubuntu1.5_amd64.deb
+78b498716c51f483db6765efef5e0f710fef708d47a454c77ff53a748134a12c https://launchpad.net/ubuntu/+archive/primary/+files/libwbclient0_4.11.6+dfsg-0ubuntu1.5_amd64.deb
+# libldb2 and python3-ldb from the updates of that release. This samba needs
+# them, and the release pocket has older ones.
+e16160256b0ca65803522f968450b275a2fbb464b3fb7c3724b302abe3fbca38 https://launchpad.net/ubuntu/+archive/primary/+files/libldb2_2.0.10-0ubuntu0.20.04.1_amd64.deb
+2dfd3d40dd2adcc4f23e0da432cd46f58fa961c852c2995f3eebf3451f9a6ecf https://launchpad.net/ubuntu/+archive/primary/+files/python3-ldb_2.0.10-0ubuntu0.20.04.1_amd64.deb

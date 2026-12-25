@@ -790,7 +790,7 @@ class ConfigFilesTest(unittest.TestCase):
             seen = set()
             for name, entry in self.expected["fixtures"].items():
                 v = entry["verdicts"][det]
-                named = re.match(r"^states? ([0-9A-Za-z.-]+): ", v["why"])
+                named = re.match(r"^states? ([0-9A-Za-z.-]*[0-9A-Za-z])", v["why"])
                 if named is None:
                     for view in e2e.VIEWS:
                         self.assertIn(v[view], (["not_applicable"], ["version_unknown"]), (name, det, view))

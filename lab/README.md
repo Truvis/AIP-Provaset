@@ -54,7 +54,7 @@ Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` sa
 - **Webmin without a package entry** is the rpm with its entry taken out of the database, not an installation from the tar archive.
 - **Webmin on Rocky Linux** is the package without its installation script, which refuses that system.
 
-#### Found by the breaker
+#### Counterexamples
 
 20 more fixtures for the same four CVEs. Each one is a machine for which a detection gave a wrong answer when it was attacked (`break.md` in its dossier). **With the detections of commit 63f5c55 all 20 fail, on purpose**, and they stay for the repaired ones.
 
@@ -71,6 +71,106 @@ Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` sa
 States of the dossiers that have no fixture: the daemon that was not restarted after an update and the machine without any password hash (CVE-2026-123158, both known limits that no scan can see), the server of `netkit-telnet` on Ubuntu 22.04 and Ubuntu 26.04 (CVE-2026-24061), the second line with the same key, the loopback address and the custom login program (CVE-2026-24061, no difference for a version-only answer), and quotes around `2` in `passwd_mode` (CVE-2019-15107, every affected answer is accepted).
 
 Webmin is never started, neither in the build nor in a container: the packages 1.882 to 1.921 hold a script that somebody altered. Nothing opens a telnet or a password session. The states are proven with `sshd -T`, the command line of the running daemon (`lab-running-sshd`), the listening ports, the hash of the script and Webmin's own reader of `miniserv.conf` (`lab-passwd-mode`).
+
+### Web and proxy
+
+117 fixtures for CVE-2026-42945, CVE-2026-9256, CVE-2019-11043 and CVE-2025-62168, made from 18 Dockerfiles. Each fixture is one row of `content/dossiers/<ID>/states.yaml`, and `why` in `expected.yaml` names the row. `proves` in `fixtures.yaml` says in one line what each one is for.
+
+| Fixtures | Software | States |
+| --- | --- | --- |
+| `nginx-42945-*`, `nginx-9256-*` | Debian 12, nginx 1.22.1-9+deb12u6, u7 and u8 | One spelling of the rules each, and the fixed packages |
+| `nginx-both-*` | The same | The rules of both CVEs in another place: include, comment, `sites-available`, `-c`, a drop-in of the unit, `-g`, a second instance, a file changed after the start, files of mode 0600, a process older than its package |
+| `nginx-org-1-*` | Debian 12 with the packages of nginx.org | 1.28.3, 1.30.1, 1.30.9, 1.31.0 and 1.31.1: before, between and after the two fixes, on both branches |
+| `nginx-source-1-28-3` | nginx built into `/usr/local/nginx` | No package knows it |
+| `nginx-el9`, `nginx-org-el9`, `nginx-el8-module`, `nginx-rocky9` | RHEL 9.6, RHEL 8.10, Rocky Linux 9.6 | The distribution's build, the one of nginx.org next to `nginx-filesystem`, a module build, a release without a row |
+| `php-*` | Debian 10, PHP-FPM 7.3 | Behind nginx with one form of the rules each, behind lighttpd, on TCP without a web server, stopped, fixed, absent |
+| `php-el8-packaged-default`, `php-el7*` | RHEL 8.10 and 7.6 | The vulnerable packaged default, the distribution's `php-fpm`, a Software Collection, the remi package |
+| `php-bionic-sury`, `php-usr-local` | Ubuntu 18.04, Debian 10 | PHP of another repository, PHP outside the package manager |
+| `squid-*` | Debian 12, Squid 5.7 | Each way to set, override or miswrite `email_err_data`, another file, `squid-openssl`, `squidclient` alone, fixed, outside the package manager |
+| `squid-el9*`, `squid-el8-module`, `squid-alpine` | RHEL 9.6 and 8.10, Alpine 3.22 | A `squid.conf` that only root can read, the file named in `/etc/sysconfig/squid`, a module build, a release without a row |
+
+The rules are configurations that a vendor names as the condition. No fixture holds exploit code, and none gets a request that reaches the rules. The state is proven by the software's own tool: `nginx -t` and `-T`, `php-fpm -tt`, `lighttpd -tt`, `squid -k parse`. Squid also prints the lines of an `if` block that it does not use. There the check puts an unknown word in place of the setting, which Squid refuses only where it uses the line.
+
+Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` says which:
+
+- **RHEL.** Red Hat's own base images with packages of Rocky Linux and CentOS, which have the same name, version and source. Red Hat gives the affected builds to subscribers only. The suffix of a module build differs.
+- **The packages of remi and packages.sury.org** are database entries without a program. Both repositories keep only their last builds.
+- **The packaged site of nginx** is short of its IPv6 listener, because nginx does not start where the container has no IPv6.
+- **The Squid outside the package manager** is Debian's program moved to `/usr/local/squid`, not a build from source.
+
+"Known gap" in `why` marks two kinds of states:
+
+- **The wanted answer cannot be given today, says the state table.** `nginx-both-include-by-g-option` needs a collector that notices `-g "include ...;"`. `php-el7-software-collection` and `php-bionic-sury` need rows that the pipeline does not make. These checks fail until somebody closes the gap or accepts it by name.
+- **The expected answer is not the truth, and no fact shows it.** A file changed after the start (`nginx-both-changed-after-start`, `squid-changed-after-start`), a process older than its package (`nginx-both-fixed-package-old-process`), a program that no package and no product fact knows (`php-usr-local`, `squid-usr-local`). These checks pass and record the limit.
+
+#### Counterexamples
+
+24 fixtures from 11 new Dockerfiles and that of `nginx-deb12`, which the break step added on 25 December 2026. Each one got a wrong answer that day. `expected.yaml` has the right one, so **`make e2e` fails on them** until the scanner or the content is repaired, or a person accepts the gap by name. `content/dossiers/<ID>/break.md` has the cause of each.
+
+| Fixtures | State | Wrong answer |
+| --- | --- | --- |
+| `nginx-both-empty-g-option`, `-blank-in-config-path`, `-letter-outside-ascii-in-config-path`, `-config-file-removed-after-start`, `-process-title-cut` | nginx runs with `-c` and a file that has the rules, and the process list does not lead to that file | not exposed |
+| `nginx-both-nginx-in-chroot`, `nginx-systemd-*` | nginx sees another file system than the scan | not exposed |
+| `nginx-both-include-with-backslash`, `-dollar-brace-in-pattern` | Legal text that the parser reads in another way than nginx | not exposed |
+| `nginx-both-renamed-copy-without-master`, `-proc-hidden-from-account` | The process that has the rules cannot be recognised | not exposed |
+| `nginx-two-builds-*`, `nginx-org-two-builds` | Two builds of nginx on one machine | not exposed, not affected |
+| `nginx-trusty-second-http-block` | nginx 1.4.6 with a second `http` block from `-g` | not exposed |
+| `nginx-bionic-interim-build`, `nginx-epoch-rebuild` | Versions that sort above a fix they do not have | not affected |
+| `nginx-el9-module-fixed` | A fixed module build | exposed |
+| `squid-deb11-kept-from-deb9`, `squid-xenial-interim-build` | An old Squid that the second row of a release calls clean | not affected |
+| `squid-deb8-package-named-squid3`, `php-deb10-sury-5-6` | A package name that no row has | no finding |
+
+### Samba, needrestart and systemd-coredump
+
+147 fixtures for four CVEs, made from 19 Dockerfiles. 126 came first, and what this section says about them does not hold for the 21 of the next one. Each fixture is one row of `content/dossiers/<ID>/states.yaml`, and `why` in `expected.yaml` names the row. `proves` in `fixtures.yaml` says in one line what each one is for. The verdicts were written from the state tables, by somebody who had not seen the detections, and no scanner was run to find them.
+
+| Fixtures | Software | States |
+| --- | --- | --- |
+| `samba-u18-*` (13) | Ubuntu 18.04, samba 2:4.7.6+dfsg~ubuntu-0ubuntu2 | CVE-2020-1472 where the built-in default is `auto`: AD and classic domain controllers, the role in other spellings and in an include, the safe line in places where it does not count |
+| `samba-u20-*` (36) | Ubuntu 20.04, samba 2:4.11.6+dfsg-0ubuntu1 and the fix 0ubuntu1.5 | CVE-2020-1472 where the default is `yes`: every spelling and every other place of the unsafe line, a file only root can read, a file that is not UTF-8, no file, client only, fixed |
+| `samba-r75-*`, `samba-r79-*` (5) | RHEL 7.9 (Red Hat's UBI image) with samba 4.7.1-6.el7, 4.10.16-5.el7 and the fix -9.el7_9. **Stand-in**, see below | CVE-2020-1472: one row covers both defaults. The same file is exposed on one build and not on the other |
+| `samba-d12-*` (36) | Debian 12, samba 2:4.17.12+dfsg-0+deb12u2, the fix deb12u3, and two of Debian's own backports | CVE-2025-10230: each of the three parts missing, hooks that only look empty, includes, options, drop-ins, spellings. The backport 4.22.4 sorts above the fix and does not have it |
+| `samba-d13-*` (3), `samba-u24-*` (1), `samba-alpine-*` (2), `samba-r9-*` (2) | Debian 13, Ubuntu 24.04, Alpine 3.21 and 3.22, RHEL 9 with its own Samba and with that of Tranquil IT | CVE-2025-10230 on other platforms: fixed, no row, no domain controller in the distribution, a domain controller from elsewhere |
+| `needrestart-*` (14) | Debian 12, needrestart 3.6-4+deb12u1, the fix deb12u2 and a backport. Ubuntu 22.04 on both sides of its fix | CVE-2024-48990. The detection is version only, so the states with a setting all expect `exposed`. They are here for the day a condition is written: `needrestart-override-in-conf-d` has to stay `exposed` |
+| `coredump-*` (13) | Debian 12, systemd 252.36, the fix 252.38 and two backports. RHEL 8, 9.1, 9.6 and the fix on 9.7 | CVE-2025-4598, version only: which package holds the helper on which release, and files that set the mitigation or take it back |
+| `services-debian-11` | Debian 11 with affected builds of all three | No row for any of the four. The answer is `version_unknown` |
+
+Every state is proven with the software's own tools: `testparm` and `samba-tool testparm` (`lab-samba-effective` prints role, `server schannel`, `wins support` and `wins hook`), Perl reading the files of needrestart the way needrestart does (`lab-interpscan`), and `systemd-sysctl --cat-config` (`lab-next-boot`). `testparm` does not follow `config file` and `SMB_CONF_PATH`. For the two fixtures with those, `smbd` was started once during the build, without a network, and the lines in which it names the settings it read are kept in the image. Four of the counterexamples below do the same.
+
+No Samba daemon runs in any fixture, and no domain is provisioned. The hook that some files name is a script that does nothing. needrestart is never run.
+
+What is not the real thing (`stand_in` in `fixtures.yaml`):
+
+- **Samba and systemd on RHEL.** The images are Red Hat's, so `/etc/os-release` says `rhel`. Red Hat's public repositories list the newest build only, so the packages are CentOS 7 and Rocky Linux rebuilds with the same version and release. `coredump-r8` is Red Hat's own build.
+- **The kernel settings of CVE-2025-4598.** `fs.suid_dumpable` and `kernel.core_pattern` belong to the machine that runs the lab. The fixtures neither set nor check them. What a fixture shows is the package and what its files would set at the next boot.
+
+States of the dossiers that have no fixture:
+
+| State | Why |
+| --- | --- |
+| `u20-started-by-hand` (CVE-2020-1472), `started-by-hand` (CVE-2025-10230) | A second Samba with a file of its own. The facts are those of a safe server, so no detection can be right on both. A person has to accept it by name |
+| `r7-gluster-build` (CVE-2020-1472), `ppa-ubuntu` (CVE-2025-10230) | Packages from elsewhere that sort above the fix and do not have it. The answer today is `not_affected`, which is **wrong**, and no row with a source is known that repairs it |
+| `u20-replaced-unit-not-enabled` (CVE-2020-1472) | It needs a running systemd. `break.md` has the run |
+| `u18-first-update`, `u18-value-with-comment`, `u20-no-in-a-share` (CVE-2020-1472), `classic-pdc-wins-hook`, `dc-invalid-boolean` (CVE-2025-10230) | Every answer about an affected build is accepted, so a fixture would show nothing |
+| States of CVE-2025-4598 that differ in live kernel values | They need a virtual machine. A version-only detection gives the same answer for all of them |
+| `set-to-1`, `off-in-conf-d-wrong-name`, `quoted-key`, `other-config-file`, `hooks-removed`, `ubuntu-2604` (CVE-2024-48990), `ubuntu-1804`, `fixed-old-pattern`, `spelled-*`, `persisted-in-other-file` (CVE-2025-4598) | The version-only answer is that of a fixture that is there |
+
+#### Counterexamples
+
+21 fixtures came out of the attempt to break the four detections. Each one is a state in which a detection gave a wrong "not exposed" or "not affected" on 25 December 2026. `content/dossiers/<ID>/break.md` has the proof and every attempt that found nothing. **They fail until the detections are repaired, and `make e2e` fails with them.** Their verdicts say what the state is and not what the scanner says.
+
+| Fixtures | State | CVE |
+| --- | --- | --- |
+| `samba-*-no-break-space*` (5) | A no-break space (U+00A0) in front of a safe line, as pasted from a web page. Samba does not know the parameter, the scanner believes the line | CVE-2020-1472, CVE-2025-10230 |
+| `samba-*-section-in-quotes` (2) | The safe line stands in a share called `"global"`, with the quote characters | both |
+| `samba-*-dropin-for-a-prefix`, `-dropin-below-usr`, `-manager-environment` (6) | systemd gives the daemon another file, from a place the condition does not look at | both |
+| `samba-*-config-on-another-file-system` (2) | The image does not hold the file that Samba reads | both |
+| `samba-u18-comment-while-running` | A comment behind the safe value. The running smbd ignores the line | CVE-2020-1472 |
+| `samba-u14-*` (3) | Ubuntu 14.04: smbd 4.1.6 starts with a value it does not know, and upstart starts it with another file | CVE-2020-1472 |
+| `needrestart-from-testing` | The affected 3.7-3 of Debian testing on Debian 12 | CVE-2024-48990 |
+| `coredump-r10-hyperscale` | The affected systemd 257.5 of the CentOS Hyperscale SIG on RHEL 10.1 | CVE-2025-4598 |
+
+`lab/tools/samba_attacks.py` writes 71 configurations into a Samba fixture, one after the other, and compares Samba's own reading with the scan.
 
 ### Tier T1
 

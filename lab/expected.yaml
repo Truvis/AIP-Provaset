@@ -448,8 +448,8 @@ shared:
   # Debian's own announcements give fixed versions (DLA-4589-1, DLA-4634-1),
   # and whether the content has a row from them is open. Both answers are safe.
   nginx-debian-11: &nginx-debian-11
-    CVE-2026-42945: {live: [version_unknown, affected_not_exposed, affected_exposure_unknown], rootfs: [version_unknown, affected_exposure_unknown], why: "state packaged-default: nginx-common 1.18.0-6.1 is below the fixes in Debian's own announcements, and there is no rewrite. No feed has a row for Debian 11, and without one the answer is version_unknown"}
-    CVE-2026-9256: {live: [version_unknown, affected_not_exposed, affected_exposure_unknown], rootfs: [version_unknown, affected_exposure_unknown], why: "state packaged-default: nginx-common 1.18.0-6.1 is below the fixes in Debian's own announcements, and there is no rewrite. No feed has a row for Debian 11, and without one the answer is version_unknown"}
+    CVE-2026-42945: {live: [affected_not_exposed, affected_exposure_unknown], rootfs: affected_exposure_unknown, why: "state packaged-default: nginx-common 1.18.0-6.1 is below the fixes in Debian's own announcements, and there is no rewrite. No feed has a row for Debian 11, and without one the answer is version_unknown"}
+    CVE-2026-9256: {live: [affected_not_exposed, affected_exposure_unknown], rootfs: affected_exposure_unknown, why: "state packaged-default: nginx-common 1.18.0-6.1 is below the fixes in Debian's own announcements, and there is no rewrite. No feed has a row for Debian 11, and without one the answer is version_unknown"}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
     CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
 
@@ -772,9 +772,9 @@ shared:
     why: 'state rocky: systemd is installed and the rpm rows are for "rhel", this is "rocky"'
 
   coredump-debian-systemd-only: &coredump-debian-systemd-only
-    live: [not_applicable, not_affected]
-    rootfs: [not_applicable, not_affected]
-    why: 'state no-coredump-package: the flawed program is not installed. The rows name the package systemd because RHEL ships the helper in it, and say for this release that it holds none, so the scan counts not_affected; neither is a finding'
+    live: not_affected
+    rootfs: not_affected
+    why: 'state no-coredump-package: the flawed program is not installed. The rows name the package systemd because RHEL ships the helper in it, and say for this release that it holds none (the file lists of Debian), so the answer is not_affected and not not_applicable'
 
   coredump-xenial-systemd: &coredump-xenial-systemd
     live: not_affected
@@ -1057,6 +1057,7 @@ fixtures:
   cups-vuln-systemd:
     verdicts:
       <<: [*none-of-the-four, *no-web-or-proxy, *none-of-samba-needrestart-coredump]
+      CVE-2025-4598: *coredump-debian-systemd-only
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
@@ -1627,6 +1628,10 @@ fixtures:
   bookworm-ssh-client-only:
     verdicts:
       <<: [*bookworm-openssh, *glibc-debian-12, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy, *none-of-samba-needrestart-coredump]
+      CVE-2026-123158:
+        live: not_applicable
+        rootfs: not_applicable
+        why: 'state client-only: the flaw is in the server, the rows name the server packages, and none is installed. The verdict of the other Debian fixtures, not_affected, stood here by mistake until the gate step'
       CVE-2024-6387:
         live: affected_not_exposed
         rootfs: affected_exposure_unknown
@@ -5322,10 +5327,7 @@ fixtures:
   coredump-d12-no-package:
     verdicts:
       <<: [*coredump-debian-12, *none-of-the-four, *no-web-or-proxy]
-      CVE-2025-4598:
-        live: not_applicable
-        rootfs: not_applicable
-        why: 'state no-coredump-package: the flawed program is not installed; a source row without a list of binaries would call every Debian machine affected'
+      CVE-2025-4598: *coredump-debian-systemd-only
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
