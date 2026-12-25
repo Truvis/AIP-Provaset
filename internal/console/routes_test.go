@@ -173,11 +173,23 @@ func TestEveryRoute(t *testing.T) {
 	started.follow("Machines with the tag web")
 	c.want("/api/v1/scans/" + scanID + "/progress")
 	eventually(t, "the end of the scan", ended(scanID))
-	if s := c.want("/api/v1/scans/" + scanID); text(s, "state") != "completed" || at(s, "opened") != 14.0 || at(s, "scope.tags.0") != "web" {
+	// What the scanner has found is in its report, and every page has to agree
+	// with it. How many that are follows from the rules of the scanner.
+	all, onWeb := 0, 0
+	for _, target := range at(c.want("/api/v1/scans/"+scanID+"/report"), "targets").([]any) {
+		n := len(at(target, "findings").([]any))
+		if all += n; strings.HasSuffix(text(target, "target"), "debian12") {
+			onWeb = n
+		}
+	}
+	if all < 10 {
+		t.Fatalf("the scanner has found %d flaws on three machines", all)
+	}
+	if s := c.want("/api/v1/scans/" + scanID); text(s, "state") != "completed" || at(s, "opened") != float64(all) || at(s, "scope.tags.0") != "web" {
 		t.Errorf("the scan: %v", s)
 	}
-	c.page("/scans/"+scanID, "Completed, all 3 machines were checked", "14 are new", "Read in part")
-	c.page("/scans?state=completed", "Tag web", "3 of 3 14 0")
+	c.page("/scans/"+scanID, "Completed, all 3 machines were checked", fmt.Sprint(all, " are new"), "Read in part")
+	c.page("/scans?state=completed", "Tag web", fmt.Sprintf("3 of 3 %d 0", all))
 	c.want("/api/v1/scans/" + scanID + "/targets?state=completed")
 	c.want("/api/v1/scans/" + scanID + "/changes?kind=opened")
 	c.want("/api/v1/scans/" + scanID + "/progress")
@@ -190,7 +202,7 @@ func TestEveryRoute(t *testing.T) {
 
 	// What is not checked is never shown as good.
 	c.page("/", "3 of 5 machines are checked", "2 exposed findings", "db-replica-03 Not checked", "mail-01 Not checked", "edge-01 Affected, exposure unknown")
-	c.page("/machines/"+mounts["debian12"], "Exposed. 2 of 6 open findings are exposed, 3 more are exposed by version alone.")
+	c.page("/machines/"+mounts["debian12"], fmt.Sprintf("Exposed. 2 of %d open findings are exposed, 3 more are exposed by version alone.", onWeb))
 	c.page("/machines/"+mounts["alpine319"], "Affected, exposure unknown")
 	c.page("/machines/"+sshID, "Never checked.", "did not accept the key", "An empty list says nothing about it")
 
@@ -201,8 +213,8 @@ func TestEveryRoute(t *testing.T) {
 			t.Errorf("GET %s: %d", path, a.status)
 		}
 	}
-	c.page("/findings", "14 findings in 9 detections", "Known exploited")
-	c.page("/findings?group=machine", "14 findings on 3 machines")
+	c.page("/findings", fmt.Sprint(all, " findings in "), "Known exploited")
+	c.page("/findings?group=machine", fmt.Sprint(all, " findings on 3 machines"))
 	c.page("/findings?group=none&sort=priority&order=desc", "The highest priority first Group by", "High")
 	c.page("/findings?state=open&state=resolved&kev=false&owner=", "2 machines were not checked, so something may be missing here")
 	found := c.want("/api/v1/findings?detection=CVE-2024-6387&machine=" + mounts["debian12"])
@@ -235,7 +247,7 @@ func TestEveryRoute(t *testing.T) {
 	c.want("/api/v1/trend?tag=web")
 	for path, begins := range map[string]string{"/findings/export?state=open": "finding_id,", "/findings/export?format=json": "{", "/api/v1/findings/export?format=xlsx&columns=machine,verdict": "PK"} {
 		a = c.send("GET", path, "", nil)
-		if a.status != 200 || a.header.Get("Provaset-Rows") != "14" || !strings.Contains(a.header.Get("Content-Disposition"), "-14-rows.") || !strings.HasPrefix(string(a.body), begins) {
+		if a.status != 200 || a.header.Get("Provaset-Rows") != fmt.Sprint(all) || !strings.Contains(a.header.Get("Content-Disposition"), fmt.Sprintf("-%d-rows.", all)) || !strings.HasPrefix(string(a.body), begins) {
 			t.Errorf("%s: %d %v %.200s", path, a.status, a.header, a.body)
 		}
 	}
@@ -265,8 +277,8 @@ func TestEveryRoute(t *testing.T) {
 		submit("/findings/change", url.Values{"owner": {"Platform"}}, 303, "/findings").follow("2 findings belong to Platform now")
 	both.Set("do", "due")
 	c.page("/findings").submit("/findings/selection", both, 200, "").submit("/findings/change", url.Values{"due": {"tomorrow"}}, 400, "").has("Give a date as year, month and day")
-	c.page("/findings/selection?state=open", "Change all 14 findings that match the filter").submit("/findings/change", url.Values{"do": {"note"}, "note": {"seen by the team"}}, 303, "/findings")
-	if n := c.want("/api/v1/findings?limit=200"); !strings.Contains(fmt.Sprint(n), "waits for the window") || strings.Count(fmt.Sprint(n), "seen by the team") != 14 {
+	c.page("/findings/selection?state=open", fmt.Sprintf("Change all %d findings that match the filter", all)).submit("/findings/change", url.Values{"do": {"note"}, "note": {"seen by the team"}}, 303, "/findings")
+	if n := c.want("/api/v1/findings?limit=200"); !strings.Contains(fmt.Sprint(n), "waits for the window") || strings.Count(fmt.Sprint(n), "seen by the team") != all {
 		t.Errorf("a note for all of them: %v", n)
 	}
 	filter := c.page("/findings/save-filter?kev=true", "Matches now 1 finding")
