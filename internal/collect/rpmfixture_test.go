@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -150,11 +151,7 @@ func TestRPMFixtureIsCurrent(t *testing.T) {
 		}
 		var out []string
 		for _, p := range infos {
-			epoch := "-"
-			if p.Epoch != nil {
-				epoch = string(rune('0' + *p.Epoch))
-			}
-			out = append(out, p.Name+" "+epoch+" "+p.Version+" "+p.Release+" "+p.Arch+" "+p.SourceRpm)
+			out = append(out, fmt.Sprintf("%s %d %s %s %s %s", p.Name, p.Epoch, p.Version, p.Release, p.Arch, p.Source))
 		}
 		sort.Strings(out)
 		return out

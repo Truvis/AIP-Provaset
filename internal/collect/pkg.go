@@ -1,10 +1,12 @@
 package collect
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	apkversion "github.com/knqyf263/go-apk-version"
@@ -25,6 +27,15 @@ const (
 // apkInstalledFiles: Alpine keeps the database under /lib, which newer
 // releases link to /usr/lib.
 var apkInstalledFiles = []string{"/lib/apk/db/installed", "/usr/lib/apk/db/installed"}
+
+// maxPackages caps the packages of one target. A large distribution has
+// about 60,000 in its archive, and nobody installs all of them. It is a
+// variable so that tests can lower it.
+var maxPackages = 100_000
+
+// maxPkgLine caps one line of a text package database. The longest lines are
+// dependency lists.
+const maxPkgLine = 1 << 20
 
 // errPkgDB marks a package database that is there and cannot be trusted as
 // a complete list.
@@ -50,6 +61,7 @@ func (c *collector) collectPkg(ctx context.Context) {
 	default:
 		order = []string{model.ManagerDpkg, model.ManagerRPM, model.ManagerAPK}
 	}
+	empty := ""
 	for _, manager := range order {
 		var (
 			pkgs  map[string]model.PkgFact
@@ -68,10 +80,26 @@ func (c *collector) collectPkg(ctx context.Context) {
 			c.unknown(model.UnknownPkg, manager+" database: "+why(err))
 			return
 		}
-		if found {
+		if !found {
+			continue
+		}
+		if len(pkgs) > 0 {
 			c.facts.Pkg = pkgs
 			return
 		}
+		// Every system lists at least its base packages. A database without
+		// one was truncated or emptied, and "nothing is installed" would
+		// make the target look clean.
+		if empty == "" {
+			empty = manager + " database: it lists no installed package"
+		}
+		if family != "" {
+			break // it is the distribution's own database
+		}
+	}
+	if empty != "" {
+		c.unknown(model.UnknownPkg, empty)
+		return
 	}
 	c.unknown(model.UnknownPkg, "no dpkg, rpm or apk package database found")
 }
@@ -121,6 +149,8 @@ func addPkg(pkgs map[string]model.PkgFact, name string, f model.PkgFact) error {
 		if lower, ok := lowerVersion(f.Manager, f.Version, old.Version); !ok || !lower {
 			return nil
 		}
+	} else if len(pkgs) >= maxPackages {
+		return fmt.Errorf("more than %d packages: %w", maxPackages, ErrTooLarge)
 	}
 	pkgs[name] = f
 	return nil
@@ -150,11 +180,7 @@ func (c *collector) collectDpkg(ctx context.Context) (map[string]model.PkgFact, 
 		return nil, false, err
 	}
 	if haveFile {
-		data, err := c.readFile(ctx, dpkgStatusFile, maxPkgDBBytes)
-		if err != nil {
-			return nil, false, err
-		}
-		if err := parseDpkgStatus(data, pkgs); err != nil {
+		if err := c.parsePkgFile(ctx, dpkgStatusFile, maxPkgDBBytes, pkgs, parseDpkgStatus); err != nil {
 			return nil, false, err
 		}
 		found = true
@@ -174,11 +200,7 @@ func (c *collector) collectDpkg(ctx context.Context) (map[string]model.PkgFact, 
 			if e.IsDir || strings.HasSuffix(e.Name, ".md5sums") || strings.HasPrefix(e.Name, ".") {
 				continue
 			}
-			data, err := c.readFile(ctx, dpkgStatusDir+"/"+e.Name, DefaultMaxFileBytes)
-			if err != nil {
-				return nil, false, err
-			}
-			if err := parseDpkgStatus(data, pkgs); err != nil {
+			if err := c.parsePkgFile(ctx, dpkgStatusDir+"/"+e.Name, DefaultMaxFileBytes, pkgs, parseDpkgStatus); err != nil {
 				return nil, false, err
 			}
 		}
@@ -196,10 +218,7 @@ var dpkgAbsent = map[string]bool{"not-installed": true, "config-files": true}
 // parseDpkgStatus adds the installed packages of a dpkg status file. The
 // file is a list of stanzas separated by blank lines, each a list of
 // "Field: value" lines. Continuation lines start with a space or a tab.
-func parseDpkgStatus(data []byte, pkgs map[string]model.PkgFact) error {
-	if bytes.IndexByte(data, 0) >= 0 {
-		return fmt.Errorf("dpkg status contains a NUL byte: %w", errPkgDB)
-	}
+func parseDpkgStatus(r io.Reader, pkgs map[string]model.PkgFact) error {
 	var name, status, version, arch, source string
 	fields := 0
 	flush := func() error {
@@ -234,22 +253,12 @@ func parseDpkgStatus(data []byte, pkgs map[string]model.PkgFact) error {
 		}
 		return addPkg(pkgs, name, f)
 	}
-	for len(data) > 0 {
-		var line []byte
-		if i := bytes.IndexByte(data, '\n'); i >= 0 {
-			line, data = data[:i], data[i+1:]
-		} else {
-			line, data = data, nil
-		}
-		line = bytes.TrimRight(line, "\r")
+	err := eachPkgLine(r, func(line []byte) error {
 		if len(bytes.TrimSpace(line)) == 0 {
-			if err := flush(); err != nil {
-				return err
-			}
-			continue
+			return flush()
 		}
 		if line[0] == ' ' || line[0] == '\t' {
-			continue // continuation of a field that is not needed
+			return nil // continuation of a field that is not needed
 		}
 		key, value, ok := strings.Cut(string(line), ":")
 		if !ok {
@@ -269,6 +278,10 @@ func parseDpkgStatus(data []byte, pkgs map[string]model.PkgFact) error {
 		case "Source":
 			source = value
 		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	return flush()
 }
@@ -283,12 +296,8 @@ func (c *collector) collectAPK(ctx context.Context) (map[string]model.PkgFact, b
 		if !have {
 			continue
 		}
-		data, err := c.readFile(ctx, p, maxPkgDBBytes)
-		if err != nil {
-			return nil, false, err
-		}
 		pkgs := map[string]model.PkgFact{}
-		if err := parseAPKInstalled(data, pkgs); err != nil {
+		if err := c.parsePkgFile(ctx, p, maxPkgDBBytes, pkgs, parseAPKInstalled); err != nil {
 			return nil, false, err
 		}
 		return pkgs, true, nil
@@ -300,10 +309,7 @@ func (c *collector) collectAPK(ctx context.Context) (map[string]model.PkgFact, b
 // a list of stanzas separated by blank lines. Each line is one letter, a
 // colon and a value: P name, V version, A architecture, o origin (the source
 // package).
-func parseAPKInstalled(data []byte, pkgs map[string]model.PkgFact) error {
-	if bytes.IndexByte(data, 0) >= 0 {
-		return fmt.Errorf("apk database contains a NUL byte: %w", errPkgDB)
-	}
+func parseAPKInstalled(r io.Reader, pkgs map[string]model.PkgFact) error {
 	var name, version, arch, origin string
 	fields := 0
 	flush := func() error {
@@ -316,13 +322,10 @@ func parseAPKInstalled(data []byte, pkgs map[string]model.PkgFact) error {
 		}
 		return addPkg(pkgs, name, model.PkgFact{Version: version, Manager: model.ManagerAPK, Arch: arch, Source: origin})
 	}
-	for _, raw := range strings.Split(string(data), "\n") {
-		line := strings.TrimRight(raw, "\r")
+	err := eachPkgLine(r, func(raw []byte) error {
+		line := string(raw)
 		if line == "" {
-			if err := flush(); err != nil {
-				return err
-			}
-			continue
+			return flush()
 		}
 		if len(line) < 2 || line[1] != ':' {
 			return fmt.Errorf("apk database has a line that is not a field: %w", errPkgDB)
@@ -339,6 +342,72 @@ func parseAPKInstalled(data []byte, pkgs map[string]model.PkgFact) error {
 		case 'o':
 			origin = value
 		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	return flush()
+}
+
+// parsePkgFile hands a text package database to its parser. A file on the
+// scanner's own filesystem is read as a stream, so that a large one is never
+// in memory as a whole. The rules of readFile apply: the deny list, regular
+// files only, and an error instead of a part when the file is over the cap.
+func (c *collector) parsePkgFile(ctx context.Context, p string, maxBytes int64, pkgs map[string]model.PkgFact,
+	parse func(io.Reader, map[string]model.PkgFact) error) error {
+	opener, ok := c.t.(fileOpener)
+	if !ok {
+		data, err := c.readFile(ctx, p, maxBytes)
+		if err != nil {
+			return err
+		}
+		return parse(bytes.NewReader(data), pkgs)
+	}
+	resolved, err := resolveVia(ctx, c.t, p)
+	if err != nil {
+		return err
+	}
+	if model.DeniedPath(resolved) {
+		return fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
+	}
+	f, size, err := opener.openFile(ctx, resolved)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if size > maxBytes {
+		return fmt.Errorf("%s: %d bytes, cap %d: %w", p, size, maxBytes, ErrTooLarge)
+	}
+	limited := &io.LimitedReader{R: f, N: maxBytes + 1}
+	if err := parse(limited, pkgs); err != nil {
+		return err
+	}
+	if limited.N <= 0 {
+		return fmt.Errorf("%s: more than %d bytes: %w", p, maxBytes, ErrTooLarge)
+	}
+	return nil
+}
+
+// eachPkgLine calls fn for every line of a text package database, without
+// its line ending. The slice is only valid during the call.
+func eachPkgLine(r io.Reader, fn func(line []byte) error) error {
+	s := bufio.NewScanner(r)
+	s.Buffer(make([]byte, 0, 64<<10), maxPkgLine)
+	for s.Scan() {
+		line := bytes.TrimRight(s.Bytes(), "\r")
+		if bytes.IndexByte(line, 0) >= 0 {
+			return fmt.Errorf("the file contains a NUL byte: %w", errPkgDB)
+		}
+		if err := fn(line); err != nil {
+			return err
+		}
+	}
+	if err := s.Err(); err != nil {
+		if errors.Is(err, bufio.ErrTooLong) {
+			return fmt.Errorf("a line is longer than %d bytes: %w", maxPkgLine, errPkgDB)
+		}
+		return err
+	}
+	return nil
 }

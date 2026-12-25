@@ -12,11 +12,6 @@ import (
 	"strconv"
 	"strings"
 
-	// Pure Go SQLite driver registered as "sqlite". go-rpmdb needs it for
-	// the sqlite rpm database of RHEL 9 and later and of Fedora.
-	_ "github.com/glebarez/go-sqlite"
-	rpmdb "github.com/knqyf263/go-rpmdb/pkg"
-
 	"vscan/internal/model"
 )
 
@@ -39,7 +34,8 @@ var rpmQueryArgv = []string{"rpm", "-qa", "--qf", rpmQueryFormat}
 // collectRPM reads the rpm package list. On a live target it runs
 // "rpm -qa" with the fixed query format. Offline, or when the rpm command is
 // missing, it reads the database file with go-rpmdb from a private copy, so
-// that nothing (not even a lock file) is written next to the original.
+// that nothing (not even a lock file) is written next to the original. The
+// library runs in a process of its own (rpmreader.go).
 func (c *collector) collectRPM(ctx context.Context) (map[string]model.PkgFact, bool, error) {
 	dbFile := ""
 	for _, p := range rpmDBFiles {
@@ -59,8 +55,15 @@ func (c *collector) collectRPM(ctx context.Context) (map[string]model.PkgFact, b
 		res, err := c.runBig(ctx, maxPkgDBBytes, rpmQueryArgv...)
 		switch {
 		case err == nil && res.ExitCode == 0:
-			pkgs := map[string]model.PkgFact{}
-			if err := parseRPMQuery(res.Stdout, pkgs); err != nil {
+			// rpm skips a header it cannot read, says so on standard error
+			// and still exits with 0. The list then lacks a package that is
+			// installed. Warnings, for example about a missing key, do not
+			// touch the list.
+			if line := rpmError(res.Stderr); line != "" {
+				return nil, false, fmt.Errorf("rpm -qa reported %q: %w", line, errPkgDB)
+			}
+			pkgs, err := parseRPMQuery(res.Stdout)
+			if err != nil {
 				return nil, false, err
 			}
 			return pkgs, true, nil
@@ -78,12 +81,24 @@ func (c *collector) collectRPM(ctx context.Context) (map[string]model.PkgFact, b
 	return pkgs, true, nil
 }
 
+// rpmError returns the first line of rpm's standard error that reports an
+// error, or "".
+func rpmError(stderr []byte) string {
+	for _, line := range strings.Split(string(stderr), "\n") {
+		if strings.HasPrefix(strings.ToLower(line), "error:") {
+			return firstLine([]byte(line))
+		}
+	}
+	return ""
+}
+
 // parseRPMQuery reads the output of rpmQueryArgv. Every line must have the
 // six tab-separated fields. A line that does not makes the list unusable.
-func parseRPMQuery(out []byte, pkgs map[string]model.PkgFact) error {
+func parseRPMQuery(out []byte) (map[string]model.PkgFact, error) {
 	if bytes.IndexByte(out, 0) >= 0 {
-		return fmt.Errorf("rpm output contains a NUL byte: %w", errPkgDB)
+		return nil, fmt.Errorf("rpm output contains a NUL byte: %w", errPkgDB)
 	}
+	list := newRPMList()
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimRight(line, "\r")
 		if line == "" {
@@ -91,27 +106,41 @@ func parseRPMQuery(out []byte, pkgs map[string]model.PkgFact) error {
 		}
 		f := strings.Split(line, "\t")
 		if len(f) != 6 {
-			return fmt.Errorf("rpm output has a line with %d fields, expected 6: %w", len(f), errPkgDB)
+			return nil, fmt.Errorf("rpm output has a line with %d fields, expected 6: %w", len(f), errPkgDB)
 		}
 		epoch := 0
 		if f[1] != "" && f[1] != "(none)" {
 			n, err := strconv.Atoi(f[1])
 			if err != nil || n < 0 {
-				return fmt.Errorf("rpm package %s has a malformed epoch: %w", printable(f[0], 64), errPkgDB)
+				return nil, fmt.Errorf("rpm package %s has a malformed epoch: %w", printable(f[0], 64), errPkgDB)
 			}
 			epoch = n
 		}
-		if err := addRPM(pkgs, f[0], epoch, f[2], f[3], f[4], f[5]); err != nil {
-			return err
+		if err := list.add(f[0], epoch, f[2], f[3], f[4], f[5]); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	return list.finish(), nil
 }
 
-// addRPM records one rpm package. The version is "[epoch:]version-release",
+// rpmList collects the packages of one rpm database.
+type rpmList struct {
+	pkgs map[string]model.PkgFact
+	// epochs holds the epoch of every build of a source package, keyed by
+	// source name and version-release. See finish.
+	epochs map[string]int
+}
+
+func newRPMList() *rpmList {
+	return &rpmList{pkgs: map[string]model.PkgFact{}, epochs: map[string]int{}}
+}
+
+func rpmBuild(source, verRel string) string { return source + " " + verRel }
+
+// add records one rpm package. The version is "[epoch:]version-release",
 // with the epoch written only when it is not zero. The source package name
 // comes from the source rpm file name.
-func addRPM(pkgs map[string]model.PkgFact, name string, epoch int, version, release, arch, sourceRPM string) error {
+func (l *rpmList) add(name string, epoch int, version, release, arch, sourceRPM string) error {
 	if name == "gpg-pubkey" {
 		return nil // an imported signing key, not software
 	}
@@ -132,9 +161,30 @@ func addRPM(pkgs map[string]model.PkgFact, name string, epoch int, version, rele
 		// are those of the binary package, Version already says it all.
 		if srcVerRel != version+"-"+release {
 			f.SourceVersion = srcVerRel
+		} else {
+			l.epochs[rpmBuild(srcName, srcVerRel)] = epoch
 		}
 	}
-	return addPkg(pkgs, name, f)
+	return addPkg(l.pkgs, name, f)
+}
+
+// finish returns the packages. A sub-package with a version of its own, such
+// as perl-IO, knows its source only by the name of the source rpm, which has
+// no epoch. A package of the same build that has the version of the source,
+// such as perl-libs, also has its epoch. When no such package is installed
+// the source version stays without one, and the evaluation does not compare
+// it with a version that has one.
+func (l *rpmList) finish() map[string]model.PkgFact {
+	for name, p := range l.pkgs {
+		if p.SourceVersion == "" {
+			continue
+		}
+		if epoch := l.epochs[rpmBuild(p.Source, p.SourceVersion)]; epoch > 0 {
+			p.SourceVersion = strconv.Itoa(epoch) + ":" + p.SourceVersion
+			l.pkgs[name] = p
+		}
+	}
+	return l.pkgs
 }
 
 // splitSourceRPM splits "name-version-release.src.rpm" into the name and
@@ -183,21 +233,17 @@ func (c *collector) rpmFromDB(ctx context.Context, dbFile string) (map[string]mo
 			}
 		}
 	}
-	infos, err := readRPMDB(ctx, local)
+	records, err := readRPMDB(ctx, local)
 	if err != nil {
 		return nil, err
 	}
-	pkgs := map[string]model.PkgFact{}
-	for _, p := range infos {
-		epoch := 0
-		if p.Epoch != nil {
-			epoch = *p.Epoch
-		}
-		if err := addRPM(pkgs, p.Name, epoch, p.Version, p.Release, p.Arch, p.SourceRpm); err != nil {
+	list := newRPMList()
+	for _, r := range records {
+		if err := list.add(r.Name, r.Epoch, r.Version, r.Release, r.Arch, r.Source); err != nil {
 			return nil, err
 		}
 	}
-	return pkgs, nil
+	return list.finish(), nil
 }
 
 // copyToLocal copies a file from the target to the scanner, refusing
@@ -242,40 +288,4 @@ func (c *collector) copyToLocal(ctx context.Context, src, dst string, maxBytes i
 		return err
 	}
 	return out.Close()
-}
-
-// readRPMDB lists the packages of a local rpm database file. The file comes
-// from a target and may be hostile, so the reader runs in its own goroutine
-// with a recover, and a cancelled context abandons it.
-func readRPMDB(ctx context.Context, localPath string) ([]*rpmdb.PackageInfo, error) {
-	type result struct {
-		pkgs []*rpmdb.PackageInfo
-		err  error
-	}
-	ch := make(chan result, 1)
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				ch <- result{err: fmt.Errorf("the reader stopped on unexpected data: %w", errPkgDB)}
-			}
-		}()
-		db, err := rpmdb.Open(localPath)
-		if err != nil {
-			ch <- result{err: fmt.Errorf("%s: %w", printable(err.Error(), 120), errPkgDB)}
-			return
-		}
-		defer db.Close()
-		pkgs, err := db.ListPackages()
-		if err != nil {
-			ch <- result{err: fmt.Errorf("%s: %w", printable(err.Error(), 120), errPkgDB)}
-			return
-		}
-		ch <- result{pkgs: pkgs}
-	}()
-	select {
-	case r := <-ch:
-		return r.pkgs, r.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
 }
