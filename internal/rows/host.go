@@ -414,7 +414,10 @@ func (h *host) decide(p *installed) {
 			h.notChecked(p.name, "its line in "+t.File.Entry.Path+" was not usable: "+why)
 		}
 	}
-	all := h.parts(p)
+	var all []part
+	for _, x := range h.parts(p) {
+		all = append(all, h.splitOwn(x)...)
+	}
 	key := lineKey(p.name, p.binary)
 	for _, x := range all {
 		h.r.looked[key] = append(h.r.looked[key], &looked{part: x})
@@ -453,8 +456,13 @@ func (h *host) decidePart(x *looked) {
 	// said holds the ids a more specific release has decided. It is only
 	// needed when there is more than one.
 	var said map[ID]bool
-	if len(lines) > 1 {
+	if len(lines) > 1 || len(p.own) > 0 {
 		said = map[ID]bool{}
+	}
+	for _, line := range p.own {
+		for _, id := range line.all {
+			said[id] = true
+		}
 	}
 	full := true
 	unsure := false // a fix is on disk, and nobody knows whether it runs

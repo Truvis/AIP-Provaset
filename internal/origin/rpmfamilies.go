@@ -1,0 +1,119 @@
+package origin
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Where an rpm of AlmaLinux, Rocky Linux, SUSE, Azure Linux, Amazon Linux, Oracle
+// Linux or Fedora comes from (docs/PLATFORMS.md section 2.5). The names and marks
+// are those of the official images of December 2026.
+//
+// Unlike Red Hat, none of them keeps a stream of fixes for an old minor release
+// that its rows would have to tell apart. An rpm of AlmaLinux 9.6 on a host with
+// 9.2 is a normal update. So only the major release counts, and for SUSE the
+// service pack.
+
+// rpmFamily says how a distribution signs its packages.
+type rpmFamily struct {
+	// vendors are the beginnings of the VENDOR field.
+	vendors []string
+	// home returns the release that a version names, "" for none.
+	home func(version string) string
+	// marked is true when every package of the distribution names its release.
+	marked bool
+}
+
+var (
+	elMajor   = regexp.MustCompile(`(?:[._]|\.module[+_])el([0-9]{1,2})(?:[^0-9]|$)`)
+	azlMajor  = regexp.MustCompile(`\.(?:azl|cm)([0-9]+)(?:[^0-9]|$)`)
+	amznMajor = regexp.MustCompile(`\.amzn([0-9]+)(?:[^0-9]|$)`)
+	fcMajor   = regexp.MustCompile(`\.fc([0-9]+)(?:[^0-9]|$)`)
+	// suseMark is the start of a release number: 150700.3.4.1 for SLES 15 SP7,
+	// 160000.2.2 for 16.0, lp156.2.1 for Leap 15.6, bp157.1.2 for packages of the
+	// community for SP7.
+	suseMark = regexp.MustCompile(`-(?:(1[5-9])([0-9])([0-9])00|(?:lp|bp)(1[5-9])([0-9]))\.`)
+)
+
+func named(re *regexp.Regexp) func(string) string {
+	return func(v string) string {
+		if m := re.FindStringSubmatch(v); m != nil {
+			return m[1]
+		}
+		return ""
+	}
+}
+
+// susePack returns the service pack that a build names. Older ones name none.
+func susePack(v string) string {
+	m := suseMark.FindStringSubmatch(v)
+	switch {
+	case m == nil:
+		return ""
+	case m[4] != "":
+		return m[4] + "." + m[5]
+	case m[2] == "0":
+		return m[1] + "." + m[3] // 150700, and 160000
+	}
+	return m[1] + "." + m[2] + m[3]
+}
+
+const (
+	suseLLC = "SUSE " // "SUSE LLC <https://www.suse.com/>", "SUSE Linux Products GmbH, Nuernberg, Germany"
+	openSUS = "openSUSE"
+)
+
+var rpmFamilies = map[string]rpmFamily{
+	// CloudLinux built the first packages of AlmaLinux 8. The official image has 24 of them.
+	"almalinux":           {vendors: []string{"AlmaLinux", "CloudLinux"}, home: named(elMajor)},
+	"rocky":               {vendors: []string{"Rocky"}, home: named(elMajor)},
+	"ol":                  {vendors: []string{"Oracle America"}, home: named(elMajor)},
+	"azurelinux":          {vendors: []string{"Microsoft Corporation"}, home: named(azlMajor), marked: true},
+	"mariner":             {vendors: []string{"Microsoft Corporation"}, home: named(azlMajor), marked: true},
+	"amzn":                {vendors: []string{"Amazon"}, home: named(amznMajor)},
+	"fedora":              {vendors: []string{"Fedora Project"}, home: named(fcMajor)},
+	"sles":                {vendors: []string{suseLLC}, home: susePack},
+	"sled":                {vendors: []string{suseLLC}, home: susePack},
+	"sles_sap":            {vendors: []string{suseLLC}, home: susePack},
+	"opensuse-leap":       {vendors: []string{suseLLC, openSUS}, home: susePack},
+	"opensuse-tumbleweed": {vendors: []string{openSUS, suseLLC}},
+	"sl-micro":            {vendors: []string{suseLLC}},
+	"sle-micro":           {vendors: []string{suseLLC}, home: susePack},
+}
+
+// otherRPM is the origin of an rpm of a distribution in rpmFamilies. ok is false
+// for every other one.
+func (w World) otherRPM(p Package, release string) (o Origin, ok bool) {
+	f, ok := rpmFamilies[w.Distro]
+	if !ok {
+		return Origin{}, false
+	}
+	theirs := func(start string) bool { return strings.HasPrefix(p.Vendor, start) }
+	if p.Vendor != "" && !slices.ContainsFunc(f.vendors, theirs) {
+		return Origin{Kind: Foreign, Vendor: true, Why: fmt.Sprintf("was built by %s and not by %s", quoted(p.Vendor), strings.TrimSpace(f.vendors[0]))}, true
+	}
+	if f.home == nil {
+		return Origin{Kind: Own}, true
+	}
+	home := f.home(p.Version)
+	switch {
+	case home == "" && f.marked:
+		// Microsoft builds more than its Linux, and signs all of it with one name.
+		return Origin{Kind: Foreign, Vendor: true, Why: "names no release of " + Title(w.Distro, "") + ", as every package of it does"}, true
+	case home == "":
+		return Origin{Kind: Own}, true
+	case newerThan(home, release):
+		return Origin{Kind: Elsewhere, Home: home, Why: "was built for " + Title(w.Distro, home) + " and not for " + Title(w.Distro, release)}, true
+	}
+	return Origin{Kind: Own}, true
+}
+
+// newerThan reports whether a build does not belong to a release: it names a newer
+// one, or another major release. An older service pack is no contradiction, because
+// SUSE carries packages on from one to the next without building them again.
+func newerThan(home, release string) bool {
+	major := func(s string) string { m, _, _ := strings.Cut(s, "."); return m }
+	return major(home) != major(release) || strings.Contains(home, ".") && Later(home, release)
+}

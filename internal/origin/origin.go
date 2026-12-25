@@ -341,7 +341,9 @@ func (w World) elsewhere(p Package, o Origin, release string, others []Claim) An
 // Developing reports whether a release is no release but the line that the
 // distribution develops on: "sid" of Debian and "edge" of Alpine. Releases have
 // numbers.
-func Developing(name string) bool { return name != "" && (name[0] < '0' || name[0] > '9') }
+func Developing(name string) bool {
+	return name != "" && name != model.ReleaseAll && (name[0] < '0' || name[0] > '9')
+}
 
 func compareBool(a, b bool) int {
 	switch {
@@ -462,9 +464,17 @@ func number(s string) int {
 	return n
 }
 
+var titles = map[string]string{
+	"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "Red Hat Enterprise Linux", "alpine": "Alpine",
+	"almalinux": "AlmaLinux", "rocky": "Rocky Linux", "ol": "Oracle Linux", "amzn": "Amazon Linux", "fedora": "Fedora",
+	"azurelinux": "Azure Linux", "mariner": "Azure Linux", "opensuse-leap": "openSUSE Leap", "opensuse-tumbleweed": "openSUSE Tumbleweed",
+	"sles": "SUSE Linux Enterprise Server", "sles_sap": "SUSE Linux Enterprise Server for SAP", "sled": "SUSE Linux Enterprise Desktop",
+	"sl-micro": "SUSE Linux Micro", "sle-micro": "SUSE Linux Enterprise Micro",
+}
+
 // Title is the name of a release for people.
 func Title(distro, release string) string {
-	name := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "Red Hat Enterprise Linux", "alpine": "Alpine"}[distro]
+	name := titles[distro]
 	if name == "" {
 		name = distro
 	}
@@ -793,7 +803,7 @@ var seriesRE = regexp.MustCompile(`^([0-9]+\.[0-9]+)(?:[^0-9]|$)`)
 // vendors is what the VENDOR field of a distribution's own packages says. A
 // distribution that is missing here is not checked.
 var vendors = map[string][]string{
-	"rhel": {"Red Hat, Inc."}, "rocky": {"Rocky Enterprise Software Foundation", "Rocky"}, "almalinux": {"AlmaLinux"},
+	"rhel": {"Red Hat, Inc."}, // the others are in rpmFamilies
 }
 
 type tag struct{ major, minor, rest string }
@@ -828,6 +838,9 @@ func rpmStem(v string) string {
 }
 
 func (w World) rpm(p Package, release string) Origin {
+	if o, ok := w.otherRPM(p, release); ok {
+		return o
+	}
 	want := vendors[w.Distro]
 	known := slices.Contains(want, p.Vendor)
 	if p.Vendor != "" && len(want) > 0 && !known {

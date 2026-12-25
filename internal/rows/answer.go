@@ -246,6 +246,9 @@ func (r *HostResult) settle(id ID, name string) (f *model.Finding, installed boo
 		}
 	}
 	if len(list) > 0 {
+		if f == nil {
+			f = r.settleBinaries(id, name)
+		}
 		if silent && !r.data.Complete(r.facts.OS) {
 			f = nil
 		}
@@ -270,6 +273,9 @@ func (r *HostResult) settle(id ID, name string) (f *model.Finding, installed boo
 // specific release. When it cannot speak for the build, the row of another
 // release did.
 func (r *HostResult) settledBy(x *looked, id ID) *model.Finding {
+	if x.decidedByOwn(id) {
+		return nil // the line about the binary package answers
+	}
 	for _, h := range r.elsewhere[id] {
 		if h.pkg == x.installed {
 			return h.settled(id)

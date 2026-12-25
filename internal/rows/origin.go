@@ -23,6 +23,9 @@ type part struct {
 	// why says why the rows of another release than that of the host come
 	// first. Empty for builds of the release.
 	why string
+	// own are lines about the binary package itself. What they name, the lines
+	// about its source do not decide. See binaryfirst.go.
+	own []*packageLine
 }
 
 // history is what a line tells about the versions of its release.

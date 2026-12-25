@@ -432,14 +432,19 @@ func (f *Facts) Normalize() {
 	}
 }
 
+// ReleaseAll is the release of rows about a distribution that has none, as openSUSE
+// Tumbleweed, whose VERSION_ID is the day of its last snapshot.
+const ReleaseAll = "all"
+
 // ReleaseMatches reports whether an applicability row's release covers a
 // target's os-release VERSION_ID. A row release is a major version ("12", "9")
 // or an exact release ("22.04", "3.19"). It matches when the two are equal or
 // when versionID continues release after a dot: "9" matches "9.4", "3.19"
 // matches "3.19.1", "22.04" matches "22.04", and "1" does not match "12".
+// ReleaseAll matches every one.
 func ReleaseMatches(rowRelease, versionID string) bool {
 	if rowRelease == "" || versionID == "" {
 		return false
 	}
-	return versionID == rowRelease || strings.HasPrefix(versionID, rowRelease+".")
+	return rowRelease == ReleaseAll || versionID == rowRelease || strings.HasPrefix(versionID, rowRelease+".")
 }
