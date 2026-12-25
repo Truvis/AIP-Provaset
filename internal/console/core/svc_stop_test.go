@@ -298,12 +298,30 @@ func TestStopAndHostKeys(t *testing.T) {
 	if n := len(v.audit()); n != entries {
 		t.Errorf("%d entries were added to the audit log", n-entries)
 	}
+	// c is imported during the stop, d after it. Lifting starts nothing: only d is
+	// asked. The others are due after the usual hour, or when a person asks.
+	c := v.add("c", "10.0.0.3")
+	v.wait(time.Minute)
+	no(t, core.Round(v.worker, bg, 0))
 	gate.Lift()
+	v.wait(time.Second)
+	d := v.add("d", "10.0.0.4")
 	v.hostKeys.SetEngine(v.engine)
-	v.engine.show(a, newHostKey(t))
-	no(t, core.Round(v.worker, bg, 0)) // in the same hour
+	for _, m := range []core.Machine{a, c, d} {
+		v.engine.show(m, newHostKey(t))
+	}
+	no(t, core.Round(v.worker, bg, 0))
+	for m, want := range map[string]core.HostKeyStatus{a.ID: core.HostKeyNone, b.ID: core.HostKeyNone, c.ID: core.HostKeyNone, d.ID: core.HostKeyWaiting} {
+		if x := v.reload(core.Machine{ID: m}); x.HostKey != want || x.Access.ErrorKind != "" {
+			t.Errorf("right after the stop, %s: %s, %+v", x.Name, x.HostKey, x.Access)
+		}
+	}
+	_, err = v.hostKeys.Fetch(bg, operator, c.ID)
+	no(t, err)
+	v.wait(time.Hour)
+	no(t, core.Round(v.worker, bg, 0))
 	if v.reload(a).HostKey != core.HostKeyWaiting || v.reload(b).Access.ErrorKind != core.ErrorUnreachable {
-		t.Errorf("after the stop: %+v and %+v", v.reload(a), v.reload(b).Access)
+		t.Errorf("an hour after the stop: %+v and %+v", v.reload(a), v.reload(b).Access)
 	}
 }
 
