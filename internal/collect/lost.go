@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -50,6 +50,16 @@ func (w *watched) end() { w.once.Do(func() { close(w.ended) }) }
 
 func (w *watched) Read(p []byte) (int, error) {
 	n, err := w.Conn.Read(p)
+	if err != nil {
+		w.end()
+	}
+	return n, err
+}
+
+// Write knows it too: a line that took a packet not or not as a whole takes no other
+// one, and it can say so before the side that reads has looked.
+func (w *watched) Write(p []byte) (int, error) {
+	n, err := w.Conn.Write(p)
 	if err != nil {
 		w.end()
 	}
@@ -118,13 +128,26 @@ func (s *sshTransport) settle(ctx context.Context, err error) error {
 	return err
 }
 
-// unclear reports whether an error can come from the end of the connection as well
-// as from the end of one command.
-func unclear(err error) bool {
-	var missing *ssh.ExitMissingError
-	var network *net.OpError
-	return errors.As(err, &missing) || errors.As(err, &network) || errors.Is(err, io.EOF)
+// lineError is an error that can come from the end of the connection as well as
+// from the end of one command. The library has no type for most of them: a packet
+// that is damaged, a message of the server that it hangs up, a line that takes
+// nothing any more.
+type lineError struct{ error }
+
+func (e lineError) Unwrap() error { return e.error }
+
+// ofLine marks an error of the library, unless it is a plain no of the server to
+// one command. A no that is not known as one costs lostWait and nothing else.
+func ofLine(err error) error {
+	var refused *ssh.OpenChannelError
+	text := err.Error()
+	if errors.As(err, &refused) || strings.HasPrefix(text, "ssh: command ") && strings.HasSuffix(text, " failed") {
+		return err
+	}
+	return lineError{err}
 }
+
+func unclear(err error) bool { return errors.As(err, new(lineError)) }
 
 // lost returns why the target can answer nothing any more, nil when it can or when
 // its transport does not know. The end of ctx closes connections too, so it comes

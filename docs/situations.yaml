@@ -148,7 +148,7 @@ situations:
     note: "Failed, and nothing that was read counts (internal/collect/lost.go). No second connection yet, and the package list is read again"
     stage: "2"
     fault: cut
-    test: {at: U, name: [internal/collect.TestConnectionThatBreaks, internal/collect.TestAnswerThatIsCutOff, internal/console/engine.TestConnectionThatBreaks], open: "2"}
+    test: {at: U, name: [internal/collect.TestConnectionThatBreaks, internal/collect.TestAnswerThatIsCutOff, internal/collect.TestLineThatBreaksAnywhere, internal/console/engine.TestConnectionThatBreaks], open: "2"}
     from: "care N7"
   - id: net-08
     name: "Device goes silent in the middle"

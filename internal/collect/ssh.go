@@ -499,7 +499,7 @@ func (s *sshTransport) ask(ctx context.Context, argv []string, line string, time
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("ssh %s: new session: %w", s.id, err)
+		return nil, fmt.Errorf("ssh %s: new session: %w", s.id, ofLine(err))
 	}
 	defer sess.Close()
 	limit := outputCap(maxOut)
@@ -512,7 +512,7 @@ func (s *sshTransport) ask(ctx context.Context, argv []string, line string, time
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], err)
+		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], ofLine(err))
 	}
 	done := make(chan error, 1)
 	go func() { done <- sess.Wait() }()
@@ -550,9 +550,9 @@ func (s *sshTransport) ask(ctx context.Context, argv []string, line string, time
 		}
 		res.ExitCode = exitErr.ExitStatus()
 	case errors.As(waitErr, &missing):
-		return nil, fmt.Errorf("ssh %s: %s: the command ended without a status: %w", s.id, argv[0], waitErr)
+		return nil, fmt.Errorf("ssh %s: %s: the command ended without a status: %w", s.id, argv[0], ofLine(waitErr))
 	default:
-		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], waitErr)
+		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], ofLine(waitErr))
 	}
 	if err := exitToError(argv, res.ExitCode); err != nil {
 		return nil, fmt.Errorf("ssh %s: %w", s.id, err)
