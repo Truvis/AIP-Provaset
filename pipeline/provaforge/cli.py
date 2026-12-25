@@ -114,6 +114,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--allow-unreviewed", action="store_true", help="development only: release detections that no person has reviewed; needs a key whose id starts with dev-")
     _add_provaset(p)
 
+    p = sub.add_parser("catalogue", help="check how the detections are sorted, and build the searchable catalogue and the coverage list")
+    p.add_argument("--content", type=Path, default=Path("content"), help="source directory with detections, taxonomy.yaml and withdrawn.yaml (default: content)")
+    p.add_argument("--check", action="store_true", help="only check, write nothing; exit status 1 when there is an error")
+    p.add_argument("--index", type=Path, default=None, metavar="DIR", help="directory of a signed release: make the catalogue of its index. Default: a list of work in progress")
+    p.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="row bundles made by provaforge bundle, to count what the feeds cover")
+    p.add_argument("--out", type=Path, default=Path("dist/catalogue"), help="output directory (default: dist/catalogue)")
+    p.add_argument("--key-file", type=Path, default=None, help="signing key JSON (default: PROVAFORGE_SIGNING_KEY)")
+    p.add_argument("--unsigned", action="store_true", help="write the catalogue without a signature, to look at it")
+
     p = sub.add_parser("run", help="run every stage for a batch of candidates")
     _add_common(p)
     p.add_argument("--source", choices=("ids", "kev", "delta"), required=True)
@@ -228,6 +237,20 @@ def _dispatch(args: argparse.Namespace) -> int:
                 index_out=args.index_out,
             )
         )
+        return 0
+
+    if args.command == "catalogue":
+        if args.check:
+            from .taxonomy import check
+
+            result = check(args.content)
+            _print({"detections": len(result.detections), "withdrawn": len(result.withdrawn), "errors": result.errors, "warnings": result.warnings})
+            return 1 if result.errors else 0
+        from .contentlist import build
+        from .release import load_signing_key
+
+        key = None if args.unsigned else load_signing_key(args.key_file)
+        _print(build(args.content, args.out, key=key, index_dir=args.index, bundles=args.bundles))
         return 0
 
     settings = Settings.from_env()
