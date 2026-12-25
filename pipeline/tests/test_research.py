@@ -26,6 +26,8 @@ def test_every_item_has_url_time_and_hash(work, scope, fetcher, cve_id):
         if item["status"] == "failed":
             assert item["error"]
             continue
+        if item["kind"] == "redhat_vex" and item["status"] == "absent":
+            continue  # no VEX document was captured for these CVEs
         assert len(item["sha256"]) == 64 and item["fetched_at"].endswith("Z") and item["bytes"] > 0
         if "text_file" in item:
             text = (directory / item["text_file"]).read_text()
@@ -63,14 +65,14 @@ def test_failed_pages_are_recorded_and_do_not_stop_the_stage(work, scope, fetche
     assert len(failed) == 4 and all(i["url"].startswith("https://github.com/OpenPrinting/") for i in failed)
     assert all("sha256" not in i for i in failed)
     absent = [i for i in bundle["items"] if i["status"] == "absent"]
-    assert all(i["kind"] == "alpine_secdb" for i in absent) and len(absent) == 6
+    assert [i["kind"] for i in absent] == ["alpine_secdb"] * 6 + ["redhat_vex"]
 
 
 def test_only_allowlisted_hosts_are_fetched(work, scope, fetcher):
     research(work, "CVE-2024-6387", fetcher=fetcher, scope=scope)
     hosts = {url.split("/")[2] for url in fetcher.requested}
     assert hosts <= {
-        "cveawg.mitre.org", "www.cisa.gov", "security-tracker.debian.org", "access.redhat.com",
+        "cveawg.mitre.org", "www.cisa.gov", "security-tracker.debian.org", "access.redhat.com", "security.access.redhat.com",
         "secdb.alpinelinux.org", "api.osv.dev", "www.openssh.com", "ubuntu.com",
     }
     # The record links to dozens of other hosts (mailing lists, news sites). None was requested.

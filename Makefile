@@ -45,6 +45,11 @@ PROVAFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" PR
 #   INDEX_OUT file that "content-release-index" writes the unsigned index to
 #   PENDING   directory with the signed index of a release that is not merged yet
 #   RELEASE_ARGS  extra options for "provaforge release", for example --expires-days 30
+#   FEEDS_DIR     directory of the downloaded bulk feeds (git-ignored, about 700 MB)
+#   BUNDLES       directory with row bundles and their change report
+#   BUNDLE_ARGS   extra options for "provaforge bundle", for example --only debian or --offline
+#   APPROVED_BY   name of the person who read BUNDLES/report.md
+#   BATCH_REPORT  sha256 of that report. With both set, content-release-dev takes the bundles
 WORK   ?= work
 SOURCE ?= ids
 IDS    ?=
@@ -55,6 +60,11 @@ UNREVOKE ?=
 INDEX_OUT ?= work/index.json
 PENDING ?=
 RELEASE_ARGS ?=
+FEEDS_DIR ?= work/feeds
+BUNDLES ?= dist/bundles
+BUNDLE_ARGS ?=
+APPROVED_BY ?=
+BATCH_REPORT ?=
 
 # Image labels. Extra "docker build" options, for example a proxy and its CA:
 #   make docker DOCKER_BUILD_ARGS="--network host --build-arg HTTPS_PROXY=$$HTTPS_PROXY --secret id=build_ca,src=/path/to/ca-bundle.crt"
@@ -69,7 +79,7 @@ DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging pytest dev-keys content-release-dev content-release \
-	content-release-index lock content-draft content-publish docker e2e demo clean
+	content-release-index content-bundle lock content-draft content-publish docker e2e demo clean
 
 all: vet test build
 
@@ -144,7 +154,9 @@ dev-keys:
 # detections through that no person has reviewed yet and prints a warning that
 # names them. It works only with a key id that starts with "dev-" and never
 # lets a draft through. The release stage lints every detection with bin/provaset
-# first. Each run raises content_version by one.
+# first. Each run raises content_version by one. Bundles that dist/content
+# holds stay in it. To put the ones of "make content-bundle" in, read
+# dist/bundles/report.md and set APPROVED_BY="Your Name" BATCH_REPORT=<sha256>.
 content-release-dev: build dev-keys
 	@set -e; \
 	mkdir -p $(DEV_CONTENT)/detections; \
@@ -154,7 +166,9 @@ content-release-dev: build dev-keys
 		fi; \
 	done; \
 	cp content/detections/*.json $(DEV_CONTENT)/detections/; \
+	cp content/platforms.json $(DEV_CONTENT)/platforms.json; \
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
+		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)" --batch-approved-by "$(APPROVED_BY)" --batch-report "$(BATCH_REPORT)",) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
 	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
@@ -175,6 +189,15 @@ content-release: build
 		echo "content-release: PROVAFORGE_SIGNING_KEY is not set"; exit 2; fi
 	$(PROVAFORGE) release --content content --require-provaset \
 		$(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS)
+
+## content-bundle: make row bundles for all supported releases and their change report in BUNDLES (needs the network)
+# Reads the bulk feeds: about 700 MB at the first run, afterwards what changed.
+# Compares with the release in DEV_CONTENT when there is one. Signs nothing and
+# changes no content. Exit status 1 of provaforge means: the output is complete,
+# and the report has something to look at first, for example a feed that failed.
+content-bundle:
+	@mkdir -p $(DEV_CONTENT); if [ ! -f $(DEV_CONTENT)/platforms.json ]; then cp content/platforms.json $(DEV_CONTENT)/platforms.json; fi
+	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(BUNDLE_ARGS)
 
 ## content-draft: run the pipeline up to assembled detections in WORK, without publishing
 # Calls the model unless PROVAFORGE_BACKEND=replay. Exit status 1 means that some

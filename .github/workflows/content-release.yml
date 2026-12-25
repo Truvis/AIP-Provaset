@@ -24,14 +24,18 @@
 # Two indexes with one version would make scanners refuse the second one.
 #
 # Guards against a loop:
-#   - The trigger watches content/detections/** on the default branch only.
-#     The release pull request changes content/index.json and
-#     content/index.json.sig, which are outside that path, so merging it does
-#     not start this workflow.
+#   - The trigger watches content/detections/** and content/platforms.json on
+#     the default branch only. The release pull request changes
+#     content/index.json and content/index.json.sig, which are neither, so
+#     merging it does not start this workflow.
 #   - A step fails the run if the release changed any other file.
 #   - The jobs run on the default branch only and never for a push made by
 #     the Actions bot.
 #   - Runs are serialised, and there is one rolling release branch.
+#
+# Row bundles do not go through this workflow. An index that lists any is
+# signed with a development key only, and signing.py refuses it here, until the
+# owner has decided about the batch review (docs/COVERAGE.md section 1).
 #
 # Setup (docs/RUNBOOK.md section 1): the PROVAFORGE_SIGNING_KEY secret, the
 # matching public key committed as content/keys/<key id>.json, and the
@@ -50,6 +54,7 @@ on:
       - main
     paths:
       - "content/detections/**"
+      - "content/platforms.json"
   workflow_dispatch:
     inputs:
       revoke:

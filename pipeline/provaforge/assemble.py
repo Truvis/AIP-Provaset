@@ -15,10 +15,10 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from . import __version__, config, schemas
+from . import __version__, config, schemas, versions
 from .extract import STATUS_ACCEPTED, STATUS_AGREED, check_accepted
 from .prompt import PROMPT_VERSION
-from .research import KIND_ADVISORY, KIND_DEBIAN, KIND_OSV, KIND_REDHAT, Evidence, load_evidence
+from .research import KIND_ADVISORY, KIND_DEBIAN, KIND_OSV, KIND_REDHAT, KIND_REDHAT_VEX, Evidence, load_evidence
 from .scope import Scope
 from .util import PipelineError, child_env, host_of, loud_warning, pretty_json, read_json, sha256_hex, truncate, write_bytes_atomic, write_json
 from .workdir import WorkDir
@@ -86,7 +86,7 @@ def build_references(cve_id: str, evidence: Evidence, scope: Scope) -> list[dict
     add(config.CVE_ORG_URL.format(id=cve_id), "cve")
     if evidence.items(KIND_DEBIAN):
         add(config.DEBIAN_TRACKER_CVE_URL.format(id=cve_id), "tracker")
-    if evidence.items(KIND_REDHAT):
+    if evidence.items(KIND_REDHAT) or evidence.items(KIND_REDHAT_VEX):
         add(f"https://access.redhat.com/security/cve/{cve_id}", "tracker")
     if evidence.items(KIND_OSV):
         add(f"https://ubuntu.com/security/{cve_id}", "tracker")
@@ -124,8 +124,10 @@ def version_below(ecosystem: str, fixed: str, introduced: str | None) -> str:
     Without a stated start of range the result sits just below the fixed
     version, so the embedded test also exercises the comparator at the
     boundary: a tilde suffix sorts before the bare version in dpkg and rpm,
-    an apk revision is lowered by one, and a plain version has its last
-    number lowered by one.
+    an apk revision above 0 is lowered by one, any other apk version gets the
+    pre-release suffix _alpha, and a plain version has its last number lowered
+    by one. (Lowering a number of an apk version is wrong: a component that
+    starts with 0 is compared as text, and 8.201.7 is above 8.201.08.)
     """
     if introduced:
         return introduced
@@ -135,9 +137,7 @@ def version_below(ecosystem: str, fixed: str, introduced: str | None) -> str:
         match = re.match(r"^(.*)-r([0-9]+)$", fixed)
         if match and int(match.group(2)) > 0:
             return f"{match.group(1)}-r{int(match.group(2)) - 1}"
-        head = match.group(1) if match else fixed
-        lowered = _lower_last_number(head)
-        return f"{lowered}-r0" if lowered else "0-r0"
+        return versions.below(versions.APK, fixed)
     return _lower_last_number(fixed) or "0"
 
 
@@ -174,6 +174,8 @@ def _version_facts(row: dict[str, Any], version: str, scope: Scope, hints: dict[
     entry: dict[str, Any] = {"version": version}
     if row["package_kind"] == "source":
         entry["source"] = row["package"]
+    if row.get("module"):
+        entry["module"] = row["module"]
     entry["manager"] = _MANAGER[row["ecosystem"]]
     return {
         "os": {"id": row["distro"], "version_id": row["release"]},
@@ -355,7 +357,8 @@ def find_provaset(explicit: str | None = None) -> str | None:
     if not (path.is_file() and os.access(path, os.X_OK)):
         origin = "--provaset-bin" if explicit else config.ENV_PROVASET_BIN
         raise PipelineError(f"{origin} names {candidate}, which is not an executable file")
-    return str(path)
+    # Path drops the "./" of "./provaset", and a bare name is looked up in PATH.
+    return os.path.abspath(path)
 
 
 def run_provaset(binary: str, detection: Path) -> dict[str, Any]:

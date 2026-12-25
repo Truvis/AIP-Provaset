@@ -257,6 +257,14 @@ def test_the_scanner_lints_every_detection_before_signing(content, tmp_path, cap
     assert "SKIPPED" in capsys.readouterr().err
 
 
+def test_a_scanner_in_the_current_directory_is_found(content, tmp_path, monkeypatch):
+    """--provaset-bin ./provaset: without its "./" the name would be looked up in PATH."""
+    monkeypatch.delenv("PROVASET_BIN")
+    fake_provaset(tmp_path / "here")
+    monkeypatch.chdir(tmp_path / "here")
+    assert release(content, key=PROD, provaset_bin="./provaset", require_provaset=True)["entries"] == 2
+
+
 def test_the_real_engine_passes_what_the_pipeline_built(content, real_provaset):
     assert release(content, key=PROD, provaset_bin=real_provaset, require_provaset=True)["entries"] == 2
 
@@ -495,12 +503,37 @@ def test_the_signer_checks_the_current_index_too(content, tmp_path):
 
 
 def test_the_signing_step_loads_nothing_but_cryptography():
-    """The process that holds the release key must not run httpx, jsonschema or an SDK."""
-    code = "import sys, provaforge.signing; print(sorted({m.partition('.')[0] for m, v in sys.modules.items() if 'site-packages' in (getattr(v, '__file__', None) or '')}))"
+    """The process that holds the release key must not run httpx, jsonschema or an SDK.
+
+    Counted is what the import adds. Python itself loads whatever the .pth
+    files of an environment name before the first line runs: the finder of an
+    editable install, and _distutils_hack where setuptools is installed, as in
+    a virtual environment of Python 3.11. The release workflow has neither,
+    because it installs the cryptography package and what that needs.
+    """
+    code = (
+        "import sys; before = set(sys.modules); import provaforge.signing; "
+        "print(sorted({m.partition('.')[0] for m in set(sys.modules) - before if 'site-packages' in (getattr(sys.modules[m], '__file__', None) or '')}))"
+    )
     status, out, err = _python("-c", code)
     assert status == 0, err
-    # The editable install of provaforge itself puts a finder on the path.
-    assert {name for name in json.loads(out.replace("'", '"')) if not name.startswith("__editable__")} <= {"cryptography", "cffi", "_cffi_backend"}
+    loaded = set(json.loads(out.replace("'", '"')))
+    assert "cryptography" in loaded and loaded <= {"cryptography", "cffi", "_cffi_backend"}
+
+
+def test_the_signing_step_needs_only_what_its_requirements_name(tmp_path):
+    """The same question asked the other way: signing works when nothing else can be imported."""
+    code = (
+        "import sys, importlib.abc\n"
+        "class Refuse(importlib.abc.MetaPathFinder):\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.partition('.')[0] in ('httpx', 'jsonschema', 'referencing', 'yaml', 'pydantic', 'anthropic', 'zstandard'):\n"
+        "            raise ImportError('not in requirements-signing.lock: ' + name)\n"
+        "sys.meta_path.insert(0, Refuse())\n"
+        "import provaforge.signing\n"
+    )
+    status, _, err = _python("-c", code)
+    assert status == 0, err
 
 
 def test_an_unsigned_index_keeps_the_review_gate(content, tmp_path):

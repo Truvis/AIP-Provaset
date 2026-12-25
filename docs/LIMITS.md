@@ -109,7 +109,7 @@ A version row names a package, and the package database does not say which repos
 ### 7.2 What the pipeline's rows miss
 
 - `product` rows only where the CVE record names the product exactly and gives a range with an exclusive end. Many older records use free text (CVE-2021-23017 says "nginx web server, nginx plus"), and then software that was not installed from a distribution package is `version_unknown`. A product name that looks like one in scope is listed for the reviewer.
-- Red Hat module streams have no row. They are listed for the reviewer and `version_unknown` on a host (section 7.4).
+- Red Hat module streams, when the VEX document of the CVE could not be read. The rows then come from the Security Data API, which names a stream without the version of a package. The stream is listed for the reviewer and `version_unknown` on a host.
 - Ubuntu releases that OSV leaves out. OSV lists what is affected or fixed and says nothing about a release that is not affected, so such a release has no row and the answer there is `version_unknown`. The releases in `ubuntu_releases` of the scope that are missing are listed for the reviewer, who can add a `not_affected` row after reading Ubuntu's own page.
 - Packages out of scope. A CVE in a shared library or protocol affects many packages. The rows of those outside the scope file are left out and named, because the drafted condition is about the software in scope.
 - Only releases the feeds list on the day of the run. The Debian tracker drops a release at its end of life, so a detection drafted today has no row for Debian 11, and the scanner answers `version_unknown` there. Alpine releases come from the scope file.

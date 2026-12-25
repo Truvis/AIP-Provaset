@@ -544,7 +544,8 @@ def check_workflows() -> None:
         on = triggers(doc)
         check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
         push = on.get("push") or {}
-        check(push.get("paths") == ["content/detections/**"], f"content-release.yml: push must be limited to content/detections/**, found {push.get('paths')}")
+        check(push.get("paths") == ["content/detections/**", "content/platforms.json"],
+              f"content-release.yml: push must be limited to content/detections/** and content/platforms.json, found {push.get('paths')}")
         check(push.get("branches") == ["main"], f"content-release.yml: push must be limited to the default branch, found {push.get('branches')}")
         check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
         jobs = doc.get("jobs") or {}
@@ -614,7 +615,7 @@ def check_workflows() -> None:
 MAKE_TARGETS = [
     "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
     "dev-keys", "content-release-dev", "docker", "e2e", "demo", "clean",
-    "lint-examples", "check-packaging", "content-release", "content-release-index", "lock", "content-draft", "content-publish", "help",
+    "lint-examples", "check-packaging", "content-release", "content-release-index", "content-bundle", "lock", "content-draft", "content-publish", "help",
 ]
 
 

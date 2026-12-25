@@ -16,7 +16,7 @@ from typing import Any
 
 from . import __version__, config
 from .config import HostPolicy
-from .feeds import alpine, debian, kev, osv, redhat
+from .feeds import alpine, debian, kev, osv, redhat, redhat_vex
 from .feeds import cve as cve_feed
 from .fetch import PURPOSE_ADVISORY, PURPOSE_FEED, FetchError, Fetcher, FetchResult, normalise_url
 from .htmltext import body_to_text
@@ -42,6 +42,7 @@ KIND_CVE = "cve_record"
 KIND_KEV = "kev"
 KIND_DEBIAN = "debian_tracker"
 KIND_REDHAT = "redhat"
+KIND_REDHAT_VEX = "redhat_vex"
 KIND_ALPINE = "alpine_secdb"
 KIND_OSV = "osv_ubuntu"
 KIND_ADVISORY = "advisory"
@@ -49,6 +50,10 @@ KIND_ADVISORY = "advisory"
 # The feeds a detection is built from. When one of them fails, a missing row or
 # "kev": false says nothing about the vulnerability.
 REQUIRED_FEEDS = (KIND_KEV, KIND_DEBIAN, KIND_REDHAT, KIND_ALPINE, KIND_OSV)
+
+# Red Hat's majors whose rows come from the VEX document. It has the module
+# streams, which the Security Data API names without the version of a package.
+VEX_MAJORS = ("8", "9", "10")
 
 # Stands where text of a long page was left out. A quote may not run over it.
 OMISSION_MARK = "[... text left out by the pipeline ...]"
@@ -337,6 +342,23 @@ def research(
                 item["requested_url"] = url
         except FetchError as exc:
             bundle.add(KIND_ADVISORY, url, None, status="failed", error=str(exc))
+
+    # 8. Red Hat's VEX document, for the rows only. It stands last so that the
+    # ids of the text documents above, which a recorded draft names, stay.
+    vex_url = config.REDHAT_VEX_URL.format(year=cve_id[4:8], name=cve_id.lower())
+    try:
+        result, document = _fetch_json(fetcher, vex_url, config.MAX_VEX_DOCUMENT_BYTES)
+        try:
+            if redhat_vex.cve_of(document) != cve_id:
+                raise redhat_vex.NotVex(f"it names {redhat_vex.cve_of(document)}")
+            redhat_vex.statements(document, VEX_MAJORS)
+            trimmed = redhat_vex.trim(document, VEX_MAJORS)
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise FetchError("not_vex", f"{vex_url}: not a VEX document of the known form: {exc}") from exc
+        bundle.add(KIND_REDHAT_VEX, vex_url, result, data=trimmed)
+    except FetchError as exc:
+        absent = exc.status == 404
+        bundle.add(KIND_REDHAT_VEX, vex_url, None, status="absent" if absent else "failed", error="" if absent else str(exc))
 
     references, _ = cve_feed.clean_urls(reference_urls + extras)
     index = {

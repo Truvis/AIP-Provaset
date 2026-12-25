@@ -57,11 +57,13 @@ Each stage is a subcommand and a pure function over files in a work directory, s
 
 1. `discover` lists candidates from the CVE List delta log, the CISA KEV feed or explicit ids, and filters them by a scope file: the products and packages the scanner can collect facts for.
 2. `research` builds an evidence bundle per CVE: the CVE record, distribution tracker entries, vendor data and the text of referenced advisories from an allowlist of hosts. Each item is stored with its URL, fetch time and sha256. Text is data. It is never executed and links in it are never followed.
-3. `rows` turns structured feeds into applicability rows: Debian security tracker, Red Hat Security Data API, Alpine secdb, and OSV for Ubuntu. Each row carries its source and a licence note. No model is involved.
+3. `rows` turns structured feeds into applicability rows: Debian security tracker, Red Hat VEX documents and Security Data API, Alpine secdb, and OSV for Ubuntu. Each row carries its source and a licence note. No model is involved.
 4. `extract` asks Claude to draft `exposure`, `mitigations`, `requires` and test scenarios as structured output limited to the fact catalogue. The call has no tools. It runs twice, and disagreement between the runs is recorded and blocks automatic assembly. Every evidence quote must appear verbatim in the evidence bundle.
 5. `assemble` writes the detection with tier `T3`, or `T2` when there is no exposure logic, fills `provenance`, then runs schema validation, `provaset lint` and `provaset test`.
 6. `publish` writes `content/detections/<id>.json` on a new branch, commits, pushes and opens a pull request. It never writes to the default branch and never signs.
 7. `release` rebuilds `index.json`, increments `content_version`, sets the expiry, refuses `draft` items and detections that no person has reviewed, and signs with an Ed25519 key. In CI it runs on the default branch, after a person has reviewed and merged, and the signature is made in a job of its own that holds the key and little else.
+
+CVEs for which only the version counts take another way. `bundle` reads the bulk files of all feeds at once and writes the rows of every supported release, titles and the KEV data, without a model and without a file per CVE. It compares the result with the release in use and writes a change report. A person approves the batch on that report, `release` checks that the files are the ones of the report, and the index names the person and the digest. Until the product owner has decided whether this review is enough, only development keys sign such an index.
 
 Model calls go through one interface with three backends: `anthropic` (the official SDK), `replay` (recorded responses, used by the tests) and `record`. The test suite needs no API key and no network.
 

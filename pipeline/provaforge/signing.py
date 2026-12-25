@@ -15,6 +15,8 @@ The index was built by a process that ran a lot of foreign code, so it is not
 taken at its word. Before it is signed it is compared with the content
 directory: every entry is the reviewed file, no file is missing without being
 revoked, the version goes up and no revocation disappears unless it is named.
+An index with row bundles is not signed here with a release key at all: whether
+a batch review is enough is not decided (docs/COVERAGE.md section 1).
 
 "provaforge release" without --index-out builds and signs in one step. That is
 for development and for a release from a trusted machine.
@@ -43,7 +45,9 @@ ENV_SIGNING_KEY = "PROVAFORGE_SIGNING_KEY"
 INDEX_FILE = "index.json"
 SIGNATURE_FILE = "index.json.sig"
 MAX_INDEX_BYTES = 5 * 1024 * 1024
+DEV_KEY_PREFIX = "dev-"
 DETECTION_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$")
+BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz)$")
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
@@ -179,6 +183,30 @@ def _committed_keys(content: Path) -> list[dict[str, Any]]:
     return keys
 
 
+def _bundle_problems(index: dict[str, Any], content: Path, key_id: str) -> list[str]:
+    """What is wrong with the parts of schema version 1.1: bundles, revoked rows and the platform table."""
+    problems: list[str] = []
+    bundles = index.get("bundles", [])
+    if bundles and not key_id.startswith(DEV_KEY_PREFIX):
+        problems.append(f"the index has {len(bundles)} row bundles, and those are signed with a key whose id starts with {DEV_KEY_PREFIX!r} only")
+    for entry in bundles:
+        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz"}
+        if entry["path"] != names.get(entry["kind"]) or not BUNDLE_PATH_RE.match(entry["path"]):
+            problems.append(f"bundle {entry['path']!r} has an unusable path")
+            continue
+        path = content / entry["path"]
+        raw = path.read_bytes() if path.is_file() else b""
+        if len(raw) != entry["size"] or hashlib.sha256(raw).hexdigest() != entry["sha256"]:
+            problems.append(f"bundle {entry['path']} is not the file in {content}")
+        if not str((entry.get("batch") or {}).get("approved_by", "")).strip() or not (entry.get("batch") or {}).get("report_sha256"):
+            problems.append(f"bundle {entry['path']} names nobody who approved the batch")
+    table = content / "platforms.json"
+    committed = json.loads(table.read_bytes())["platforms"] if table.is_file() else []
+    if index.get("platforms", []) != committed:
+        problems.append(f"the platform table is not the one in {table}")
+    return problems
+
+
 def _problems(index: dict[str, Any], content: Path, unrevoke: list[str], accept_unverified_previous: bool) -> list[str]:
     """Why this index does not describe the content directory it is supposed to be made from."""
     problems: list[str] = []
@@ -220,6 +248,8 @@ def _problems(index: dict[str, Any], content: Path, unrevoke: list[str], accept_
             problems.append(f"content_version {index['content_version']} is not above {previous['content_version']}, the current one")
         lost = [name for name in previous["revoked"] if name not in revoked and name not in unrevoke]
         problems += [f"{name} is revoked today and not in the new index, and --unrevoke does not name it" for name in lost]
+        lost_rows = [row for row in previous.get("revoked_rows", []) if row not in index.get("revoked_rows", []) and row["id"] not in unrevoke]
+        problems += [f"the row {'/'.join(row.values())} is revoked today and not in the new index, and --unrevoke does not name {row['id']}" for row in lost_rows]
     return problems
 
 
@@ -233,7 +263,7 @@ def sign_index(
         raise SigningError(f"{index_path}: an index has 1 to {MAX_INDEX_BYTES} bytes, this file has {len(index_bytes)}")
     try:
         index = json.loads(index_bytes)
-        problems = _problems(index, content, unrevoke or [], accept_unverified_previous)
+        problems = _problems(index, content, unrevoke or [], accept_unverified_previous) + _bundle_problems(index, content, key.key_id)
         summary = {
             "content_version": int(index["content_version"]), "entries": len(index["entries"]), "revoked": list(index["revoked"]),
             "key_id": key.key_id,

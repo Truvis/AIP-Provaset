@@ -36,6 +36,8 @@ Each stage is a subcommand. It reads the files of the stage before it and writes
 | `publish` | Commits the detection on a new branch, pushes it and opens a pull request | `<id>/publish.json` | git remote | no |
 | `release` | Rebuilds and signs `content/index.json`. Not part of `run` | files in `content/` | no | no |
 
+One more command stands on its own: `bundle` makes version rows for every supported release and every CVE at once ("Row bundles" below).
+
 `provaforge run` does everything from `discover` to `publish` for a batch and writes `run.json`. With `--dry-run` it stops after `assemble`. `provaforge keygen` makes a development key pair. `provaforge <stage> --help` lists the options.
 
 A CVE in a batch ends as one of these:
@@ -84,7 +86,7 @@ extra_advisories:                  # vendor bulletins that no structured record 
 
 `rows` keeps the rows of packages in scope when the CVE affects at least one of them. One CVE can name dozens of packages, and a condition about nginx says nothing about the others. For an id given by hand that affects nothing in scope, every row stays.
 
-Read the `skipped` list before you review. It is in `rows.json` and in the pull request, and it names what the feeds said that has no row: packages out of scope, Red Hat module streams, version ranges without an exclusive end, product names that look like one in scope, and Ubuntu releases that the feed does not mention. The scanner answers `version_unknown` for an installed package without a row, never `not_affected`.
+Read the `skipped` list before you review. It is in `rows.json` and in the pull request, and it names what the feeds said that has no row: packages out of scope, version ranges without an exclusive end, product names that look like one in scope, siblings of a flawed package in a module, and Ubuntu releases that the feed does not mention. The scanner answers `version_unknown` for an installed package without a row, never `not_affected`.
 The scope cannot widen what the scanner collects, and it cannot allow a host that the clean-room rule excludes (`DENIED_HOST_SUFFIXES` in `provaforge/config.py`).
 
 ## Dry run with replay
@@ -181,6 +183,42 @@ provaforge publish --id CVE-2024-6387 --repo .
 provaforge run --source kev --limit 3 --repo . --provaset-bin bin/provaset --require-provaset
 ```
 
+## Row bundles
+
+`provaforge bundle` reads the bulk files of the feeds and writes the files of `docs/SPEC.md` section 7.1: version rows for every package of every supported release, titles and severities, and the KEV data. No model is involved.
+
+```sh
+provaforge bundle --out dist/bundles --content dist/content --downloads work/feeds --jobs 2
+```
+
+| Feed | File | Read as |
+| --- | --- | --- |
+| Debian security tracker | `tracker/data/json`, 105 MB | JSON, whole |
+| Ubuntu | `osv/osv-all.tar.xz`, 76 MB, 16 GB unpacked | stream, one record at a time |
+| Red Hat | `csaf_vex_<day>.tar.zst`, 493 MB, 28 GB unpacked, named by `archive_latest.txt` and checked against its `.sha256` | stream, one document at a time |
+| Alpine secdb | `main.json` and `community.json` per release | JSON, whole |
+| CISA KEV | `known_exploited_vulnerabilities.json` | JSON, whole |
+
+Sizes are of December 2026. What the readers decide, and where that needed care:
+
+- **Debian.** `unimportant` is written as not affected, per release. `end-of-life` is written as unfixed. `undetermined` is no statement.
+- **Ubuntu.** The standard archive decides. A fix that only Ubuntu Pro has is `fixed_subscription`. FIPS, Realtime and other special streams are not read.
+- **Red Hat.** The major release has the highest fixed build of the main line. A minor release gets a file of its own with the rows that differ. Module streams have their own lines. An advisory for a module lists all its packages, and those that were built long before the fix and that the title does not name are left out. A package that is called fixed and affected at once stays affected in the major release.
+- **Alpine.** A CVE under two versions takes the higher one. Versions that are none, such as `1.2.31-0`, are left out.
+
+Everything that was left out is counted in `report.md`, with examples.
+
+The output is made in a temporary directory and replaces `--out` as a whole. `--content` is the release in use: the report compares with it, and a feed that fails keeps its bundles from there. Exit status 1 means that the output is complete and that a feed failed or the gate is closed. `docs/RUNBOOK.md` section 3.4 says how to read the report and what each failure means.
+
+Signing takes the name of the person who read the report and its sha256:
+
+```sh
+provaforge release --content dist/content --key-file .dev-keys/dev-lab.private.json \
+  --bundles dist/bundles --batch-approved-by "Your Name" --batch-report "$(sha256sum dist/bundles/report.md | cut -d' ' -f1)"
+```
+
+Only a key whose id starts with `dev-` signs an index with bundles. That is a rule in the code until the product owner has decided about the batch review.
+
 ## The review gate
 
 Nothing a model wrote reaches a scanner without a person's name on it.
@@ -269,5 +307,7 @@ make pytest
 ```
 
 The suite opens no connection and needs no credential: a test that tries to connect fails. A few tests run the scanner's own lint, embedded tests and content pull. They use the binary named by `PROVAFORGE_TEST_PROVASET_BIN` or `PROVASET_BIN`. Without one they build `tests/testdata/enginecheck`, a small program around the same engine packages. They are skipped only when there is neither a binary nor Go with the modules downloaded.
+
+The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds`, which `tests/fixtures/tools/cut_feeds.py` cuts from downloaded files. `tests/feedsite.py` serves them like a web site. `tests/test_versions.py` holds the version order of the pipeline against the scanner's, on the scanner's own table and on thousands of made-up pairs.
 
 `tests/test_vectors.py` checks the signature code against the vectors of the Go scanner in both directions.

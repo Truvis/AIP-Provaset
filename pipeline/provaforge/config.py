@@ -46,11 +46,25 @@ REDHAT_CVE_URL = "https://access.redhat.com/hydra/rest/securitydata/cve/{id}.jso
 ALPINE_SECDB_URL = "https://secdb.alpinelinux.org/v{release}/{repo}.json"
 OSV_UBUNTU_URL = "https://api.osv.dev/v1/vulns/UBUNTU-{id}"
 
+# Bulk files, one per feed, read by "provaforge bundle".
+UBUNTU_OSV_ARCHIVE_URL = "https://security-metadata.canonical.com/osv/osv-all.tar.xz"
+REDHAT_VEX_BASE_URL = "https://security.access.redhat.com/data/csaf/v2/vex/"
+REDHAT_VEX_URL = REDHAT_VEX_BASE_URL + "{year}/{name}.json"
+
 ALPINE_REPOS = ("main", "community")
 DEFAULT_ALPINE_RELEASES = ("3.22", "3.23", "3.24", "3.25")
 # Long-term support releases in their standard support period. A release that
 # the feed does not mention is reported to the reviewer as a gap.
 DEFAULT_UBUNTU_RELEASES = ("22.04", "24.04", "26.04")
+
+# Releases that get a rows file. Red Hat's minor releases follow from the data.
+# A release that is added or taken out needs an entry in content/platforms.json.
+BUNDLE_RELEASES: dict[str, tuple[str, ...]] = {
+    "debian": ("12", "13"),
+    "ubuntu": ("22.04", "24.04", "26.04", "26.10"),
+    "redhat": ("8", "9", "10"),
+    "alpine": DEFAULT_ALPINE_RELEASES,
+}
 
 # --- size caps (bytes unless stated) --------------------------------------
 
@@ -59,6 +73,15 @@ MAX_SMALL_FEED_BYTES = 8 * 1024 * 1024
 MAX_DELTA_LOG_BYTES = 32 * 1024 * 1024
 # The Debian tracker dump is one file for every package, about 105 MB in late 2026.
 MAX_DEBIAN_TRACKER_BYTES = 400 * 1024 * 1024
+# The Ubuntu archive has 76 MB and unpacks to 16 GB, the one of Red Hat has
+# 493 MB and unpacks to 28 GB (both in December 2026).
+MAX_UBUNTU_ARCHIVE_BYTES = 512 * 1024 * 1024
+MAX_UBUNTU_UNPACKED_BYTES = 64 * 1024 * 1024 * 1024
+MAX_REDHAT_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_REDHAT_UNPACKED_BYTES = 128 * 1024 * 1024 * 1024
+MAX_ARCHIVE_MEMBER_BYTES = 512 * 1024 * 1024
+MAX_ARCHIVE_MEMBERS = 2_000_000
+MAX_VEX_DOCUMENT_BYTES = 64 * 1024 * 1024
 MAX_ADVISORY_BYTES = 2 * 1024 * 1024
 MAX_ITEM_TEXT_CHARS = 30_000
 MAX_PROMPT_EVIDENCE_CHARS = 150_000
@@ -66,6 +89,11 @@ MAX_ADVISORY_PAGES = 10
 MAX_ADVISORY_PAGES_PER_HOST = 4
 MAX_DETECTION_BYTES = 256 * 1024
 MAX_INDEX_BYTES = 5 * 1024 * 1024
+# Bundle files of the content index (SPEC section 7).
+MAX_BUNDLE_BYTES = 32 * 1024 * 1024
+MAX_BUNDLE_RAW_BYTES = 64 * 1024 * 1024
+MAX_BUNDLES_RAW_BYTES = 512 * 1024 * 1024
+MAX_BUNDLE_LINE_BYTES = 4 * 1024 * 1024
 
 MIN_QUOTE_CHARS = 12
 MAX_QUOTE_CHARS = 2000
@@ -86,6 +114,8 @@ FEED_HOSTS = (
     "access.redhat.com",
     "secdb.alpinelinux.org",
     "api.osv.dev",
+    "security-metadata.canonical.com",
+    "security.access.redhat.com",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

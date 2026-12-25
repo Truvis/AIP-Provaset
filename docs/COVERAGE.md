@@ -26,6 +26,8 @@ The scanner side is built: `docs/SPEC.md` sections 5.1, 7.1 and 7.2 hold the exa
 
 **Release gate for bundles.** Nobody can read 60,000 rows. `provaforge bundle` writes a change report: rows added, removed and changed per release, every removed or lowered row, 50 random rows with the address of their source page. A move of more than 10% stops the release. `provaforge release` signs bundles only with `--batch-approved-by <name>` and the sha256 of that report, and records both. Reports and pages say "feed data, batch review by <name>" and never "reviewed". **Whether batch review is accepted for real releases is a decision of the product owner and is open.** Until it is made, bundles are signed with `dev-` keys only, and the code enforces that.
 
+The producing side is built too: `provaforge bundle` and the options of `provaforge release` are in `docs/SPEC.md` section 9, and `docs/RUNBOOK.md` section 3.4 says how to read the report. The gate looks at a release together with its minor releases, because a small file would otherwise pass 10% with a handful of rows. It also closes when more than 10% of the rows were removed or changed in place.
+
 **Group by update.** Findings from rows carry source package, installed version and fixed version, so that the table output, the reports and the console can group them. `provaset scan --format table` shows one line per update by default and all CVEs with `--all`.
 
 ## 2. Defects of section A6
