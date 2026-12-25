@@ -30,6 +30,8 @@ Section 0 is for the owner and needs no technical knowledge. Everything after it
 
 **What only you can decide**
 
+**Decided by the product owner on 2026-12-25: our advice counts for all seven.** With the limits that the advice names: (1) needs a signature on the test result and the button "prove it again here"; (2) only for checks that can never say "safe", everything attacked today, critical or able to say "not exposed" is read one by one; (3) at most 7 days, shown as "not checked"; (4) at most 24 hours; (5) off by default, offered when there are two admins; (6) only inside the allowed hours; (7) an admin has to agree. None of the seven is part of version 1. The column "Until you answer" describes today's behaviour until the stage is built. The decisions approve no release: a person still reads and signs.
+
 | # | Question | Our advice | Until you answer |
 | --- | --- | --- | --- |
 | 1 | Our checks prove themselves with small tests. May that happen once, when we publish them, and not again on every scanner? It is needed above about 10,000 checks with a condition | Yes, with a signature on the result, and a button "prove it again here" | Tests run on every scanner, as today |
