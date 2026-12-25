@@ -142,3 +142,76 @@ func Highest(eco model.Ecosystem, versions []string, compare model.CompareFunc) 
 	}
 	return best, true
 }
+
+// FixSystem names the system of a fix for people: "Debian 12". It is "" for a
+// product that no distribution ships.
+func FixSystem(f Fix) string {
+	names := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "alpine": "Alpine", "centos": "CentOS", "ol": "Oracle Linux", "amzn": "Amazon Linux"}
+	name, ok := names[f.Distro]
+	if !ok {
+		name = Visible(f.Distro, 40)
+	}
+	return strings.TrimSpace(name + " " + Visible(f.Release, 20))
+}
+
+// UpdateCommand is the command that installs the newest version of the given
+// binary packages on a machine, for a person to copy (decision U18). It is
+// made of names that the console knows the form of, and never of text from
+// content. It is "" when a name looks odd or when the system is not known.
+// Provaset never runs it.
+func UpdateCommand(eco model.Ecosystem, distro, release string, packages []string) string {
+	if len(packages) == 0 {
+		return ""
+	}
+	for _, p := range packages {
+		if !packageName(p) {
+			return ""
+		}
+	}
+	names := strings.Join(packages, " ")
+	major, _, _ := strings.Cut(release, ".")
+	switch eco {
+	case model.EcosystemDeb:
+		return "sudo apt-get update && sudo apt-get install --only-upgrade " + names
+	case model.EcosystemRPM:
+		if major == "7" {
+			return "sudo yum update " + names
+		}
+		return "sudo dnf upgrade " + names
+	case model.EcosystemAPK:
+		return "apk upgrade " + names
+	}
+	return ""
+}
+
+// packageName accepts the names that dpkg, rpm and apk have: letters, digits
+// and + . _ -, with a letter or a digit first. Nothing of that means anything
+// to a shell.
+func packageName(s string) bool {
+	if s == "" || len(s) > 128 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		alnum := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+		if !alnum && (i == 0 || !strings.ContainsRune("+._-", rune(c))) {
+			return false
+		}
+	}
+	return true
+}
+
+// ReadCommand gives an account read access to one file, for a fact that could
+// not be read. It is "" for a path that is not a plain absolute one.
+func ReadCommand(account, path string) string {
+	if !packageName(account) || !strings.HasPrefix(path, "/") || len(path) > 1024 || Visible(path, 0) != path {
+		return ""
+	}
+	for _, c := range path {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("/._-+@", c)) {
+			path = "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+			break
+		}
+	}
+	return "sudo setfacl -m u:" + account + ":r " + path
+}

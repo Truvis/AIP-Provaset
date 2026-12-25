@@ -542,8 +542,8 @@ type Findings interface {
 	List(ctx context.Context, p Principal, f FindingFilter, sort FindingSort, order Order, page Page) (List[Finding], error)
 	ByDetection(ctx context.Context, p Principal, f FindingFilter, page Page) (List[DetectionGroup], error)
 	ByMachine(ctx context.Context, p Principal, f FindingFilter, page Page) (List[MachineGroup], error)
-	// Fixes groups the findings by the update that ends them, the most urgent
-	// one first. A filter without states means open. Fix is one group.
+	// Fixes groups the findings by the update that ends them: known exploited
+	// ones first, then by the number exposed. A filter without states means open. Fix is one group.
 	Fixes(ctx context.Context, p Principal, f FindingFilter, page Page) (List[FixGroup], error)
 	Fix(ctx context.Context, p Principal, key string) (FixGroup, error)
 	// Count returns the number of matches in groups that add up to the total.

@@ -794,20 +794,21 @@ func (t *tx) FindingsByMachine(ctx context.Context, f core.FindingFilter, page c
 	return out, err
 }
 
-// FindingsByFix groups open findings by the update that ends them, in the
-// order known exploited and exposed, then by the number of machines.
+// FindingsByFix groups open findings by the update that ends them: known
+// exploited ones first, then by the number exposed, then by the number of
+// findings. The page of the updates says so.
 func (t *tx) FindingsByFix(ctx context.Context, f core.FindingFilter, page core.Page) (core.List[core.FixGroup], error) {
 	if len(f.States) == 0 {
 		f.States = []core.FindingState{core.FindingOpen}
 	}
 	// First the groups of the page in their order, then what is known about
 	// them. One query for both takes three times as long.
-	from, args, err := t.findingRows(ctx, f, "f.fix, f.machine, f.urgency", "", "findings_open_fix")
+	from, args, err := t.findingRows(ctx, f, "f.fix, f.facet", "", "findings_open_fix")
 	if err != nil {
 		return core.List[core.FixGroup]{}, err
 	}
 	groups, err := paged[int64]{
-		columns: "f.fix", from: from, fromArgs: args, group: "f.fix", name: "fix", keys: []string{"max(f.urgency)", "count(DISTINCT f.machine)", "f.fix"}, desc: true,
+		columns: "f.fix", from: from, fromArgs: args, group: "f.fix", name: "fix", keys: []string{"max(" + kevOfFacet + ")", "count(*) FILTER (WHERE " + exposedFacet + ")", "count(*)", "f.fix"}, desc: true,
 		scan: func(row scanner) (n int64, err error) { return n, row.Scan(&n) },
 	}.page(ctx, t, page)
 	out := core.List[core.FixGroup]{Items: []core.FixGroup{}, Next: groups.Next}

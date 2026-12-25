@@ -1026,15 +1026,15 @@ func TestFindingGroups(t *testing.T) {
 	})
 	same(t, "by fix", fixes, []core.FixGroup{
 		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Priority: model.LevelHigh, DueAt: z.DueAt, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
-		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}}},
 		{Key: odd1.Fix.Key(), Fix: odd1.Fix, Versions: []string{"1.0", "not a version"}, Machines: 2, Findings: 2, Detections: 1, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
+		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}}},
 	})
 	same(t, "by fix, on one page", get(t, s, func(r core.Reader) (core.List[core.FixGroup], error) {
 		return r.FindingsByFix(ctx, core.FindingFilter{}, core.Page{})
 	}).Items, fixes)
 	same(t, "one fix", get(t, s, func(r core.Reader) (core.List[core.FixGroup], error) {
 		return r.FindingsByFix(ctx, core.FindingFilter{FixKey: other.Fix.Key()}, core.Page{})
-	}).Items, fixes[1:2])
+	}).Items, fixes[2:])
 	wantCode(t, s.View(ctx, func(r core.Reader) error {
 		_, err := r.FindingsByFix(ctx, core.FindingFilter{FixKey: "%"}, core.Page{})
 		return err

@@ -2,6 +2,7 @@ package core
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -87,6 +88,9 @@ func (m Machine) Issue(waiting time.Time) (issue MachineIssue, ok bool) {
 		return issue, false
 	}
 	issue = MachineIssue{Machine: m.Ref(), Reason: m.LastError, Trouble: t, Step: m.NextStep(), Owner: m.Owner, OS: m.OS, LastGoodScanAt: m.LastGoodScanAt, Since: m.Access.Since}
+	if i := strings.LastIndexByte(m.Target, ':'); m.Kind == AccessSSH && i > 0 {
+		issue.Port, _ = strconv.Atoi(m.Target[i+1:])
+	}
 	switch t {
 	case TroubleKeyChanged, TroubleKeyWaits:
 		if !waiting.IsZero() {

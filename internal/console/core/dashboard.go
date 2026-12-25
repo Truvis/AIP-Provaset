@@ -12,6 +12,8 @@ type MachineIssue struct {
 	// page shows it small and below the words for Trouble.
 	Reason  string  `json:"reason"`
 	Trouble Trouble `json:"trouble"`
+	// Port is where the connection was tried, 0 for one that is not SSH.
+	Port int `json:"port,omitempty"`
 	// Step is where "Add a machine" goes on, for one that is not set up.
 	Step  SetupStep `json:"step"`
 	Owner string    `json:"owner,omitempty"`
