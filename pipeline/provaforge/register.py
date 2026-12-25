@@ -154,9 +154,12 @@ class Register:
         return self._by_id[identifier]
 
     def of_url(self, url: str) -> list[Source]:
-        """Every source with an address that covers url. Several can share one file, for example a zip of OSV."""
+        """Every source with an address that covers url. Several can share one file, for example a zip of OSV.
+
+        The page with the terms belongs to a source too: a list is made only while its terms still stand there.
+        """
         plain = _norm(url)
-        return [s for s in self.sources if any(_covers(p, plain) for p in s.addresses)]
+        return [s for s in self.sources if any(_covers(p, plain) for p in s.addresses) or (s.addresses and plain == _norm(s.data["licence"]["address"]))]
 
     def check_fetch(self, url: str) -> None:
         """Raise NotAllowed unless a source with an open state names this address."""

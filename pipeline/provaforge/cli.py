@@ -72,6 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(p)
     _add_ids(p)
     p.add_argument("--url", dest="urls", action="append", default=[], help="extra advisory URL on an allowlisted host, repeatable")
+    p.add_argument("--lists", type=Path, default=None, metavar="DIR", help="add what the lists of provaforge lists build say about the CVE, for the reviewer")
     _add_fetch(p)
 
     p = sub.add_parser("rows", help="build version rows from the structured feeds")
@@ -110,6 +111,27 @@ def build_parser() -> argparse.ArgumentParser:
     q = what.add_parser("doc", help="write the readable register")
     q.add_argument("--out", type=Path, default=None, metavar="FILE", help="default: docs/SOURCES.md of the repository")
     q.add_argument("--check", action="store_true", help="write nothing and end with 1 when the file is not the one of the register")
+
+    p = sub.add_parser("lists", help="lists of public facts: end of support, attacked flaws, KB numbers, libraries, malware, names, settings")
+    what = p.add_subparsers(dest="what", required=True, metavar="ACTION")
+    q = what.add_parser("build", help="fetch the sources and write the lists with a report of the changes")
+    q.add_argument("--out", type=Path, default=Path("dist/lists"), help="output directory, replaced as a whole (default: dist/lists)")
+    q.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="directory of the downloaded files (default: work/feeds)")
+    q.add_argument("--only", action="append", default=[], metavar="LIST", help="make this list only and keep the others, repeatable")
+    q.add_argument("--accept-move", action="append", default=[], metavar="LIST", help="this list may shrink by more than a tenth, repeatable")
+    q.add_argument("--offline", action="store_true", help="use the downloaded files and open no connection")
+    q.add_argument("--jobs", type=int, default=1, help="processes that read archives (default: 1)")
+    q = what.add_parser("about", help="what the lists say about a CVE, with source and licence")
+    q.add_argument("cve", nargs="+", metavar="CVE")
+    q = what.add_parser("next", help="attacked flaws that no detection and no row covers, the most urgent first")
+    q.add_argument("--limit", type=int, default=50)
+    q.add_argument("--ids", action="store_true", help="print the ids only, one per line")
+    q.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="count the rows of this output directory of provaforge bundle")
+    r = what.add_parser("platforms", help="compare content/platforms.json with the list end-of-support. Changes nothing")
+    for one in (*(a for a in what.choices.values() if a is not what.choices["build"]),):
+        one.add_argument("--lists", type=Path, default=Path("dist/lists"), metavar="DIR", help="directory made by lists build (default: dist/lists)")
+    for one in (q, r):
+        one.add_argument("--content", type=Path, default=Path("content"))
 
     p = sub.add_parser("bundle", help="make row bundles for every supported release from the bulk feeds, with a change report")
     p.add_argument("--out", type=Path, default=Path("dist/bundles"), help="output directory, replaced as a whole (default: dist/bundles)")
@@ -234,6 +256,47 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
+def _lists(args: argparse.Namespace) -> int:
+    from .bundles.model import FeedError
+
+    try:
+        return _lists_action(args)
+    except FeedError as exc:  # a file in a directory that somebody named is damaged or of another version
+        raise PipelineError(str(exc)) from None
+
+
+def _lists_action(args: argparse.Namespace) -> int:
+    if args.what == "build":
+        from .bundles.download import Downloads
+        from .lists.build import build
+
+        downloads = Downloads(args.downloads, offline=args.offline, pause_seconds=2)
+        try:
+            summary = build(args.out, downloads=downloads, only=tuple(args.only), accept_moves=tuple(args.accept_move), jobs=max(args.jobs, 1))
+        finally:
+            downloads.close()
+        _print(summary)
+        return 1 if summary["failed"] else 0
+
+    from .lists import use
+    from .util import utc_now
+
+    lists = use.Lists(args.lists)
+    if args.what == "about":
+        _print([lists.about(cve.strip().upper()) for cve in args.cve])
+        return 0
+    if args.what == "next":
+        work = use.next_work(lists, use.covered(args.content, args.bundles), max(args.limit, 0))
+        if args.ids:
+            print("\n".join(item["id"] for item in work))
+        else:
+            _print(work)
+        return 0
+    found = use.compare_platforms(lists, args.content, utc_now().date())
+    _print(found)
+    return 0
+
+
 def _sources(args: argparse.Namespace) -> int:
     from . import register
 
@@ -280,6 +343,9 @@ def _dispatch(args: argparse.Namespace) -> int:
 
     if args.command == "sources":
         return _sources(args)
+
+    if args.command == "lists":
+        return _lists(args)
 
     if args.command == "bundle":
         from .bundles.build import FEEDS, build
@@ -361,7 +427,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         fetcher, policy = _fetcher(args, scope)
 
         def action(cve_id: str) -> dict[str, Any]:
-            bundle = research(args.work, cve_id, fetcher=fetcher, scope=scope, policy=policy, extra_urls=args.urls)
+            bundle = research(args.work, cve_id, fetcher=fetcher, scope=scope, policy=policy, extra_urls=args.urls, lists=args.lists)
             counts: dict[str, int] = {}
             for item in bundle["items"]:
                 counts[item["status"]] = counts.get(item["status"], 0) + 1

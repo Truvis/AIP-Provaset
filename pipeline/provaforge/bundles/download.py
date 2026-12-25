@@ -79,8 +79,12 @@ class Downloads:
         offline: bool = False,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        pause_seconds: float = 0,
     ) -> None:
+        """pause_seconds is waited between two requests to one site. A caller with many small files on one site sets it."""
         self.directory = Path(directory)
+        self._pause = pause_seconds
+        self._last_host = ""
         self._policy = policy or HostPolicy()
         self._offline = offline
         self._sleep = sleep
@@ -191,6 +195,10 @@ class Downloads:
             if known.last_modified:
                 headers["If-Modified-Since"] = known.last_modified
 
+        host = httpx.URL(url).host
+        if self._pause and host == self._last_host:
+            self._sleep(self._pause)
+        self._last_host = host
         current = url
         for _hop in range(HTTP_MAX_REDIRECTS + 1):
             check_url(current, self._policy, PURPOSE_FEED, redirect=current != url)

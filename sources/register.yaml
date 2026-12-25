@@ -2651,7 +2651,7 @@ sources:
     size: 26 documents
     licence:
       name: CC-BY-4.0
-      address: https://advisories.stackable.tech/csaf/v2/advisories/
+      address: https://advisories.stackable.tech/csaf/v2/advisories/2026/cve-2026-6100.json
       sentence: This content is licensed under the Creative Commons Attribution 4.0 International License
       read_on: '2026-12-25'
     colour: green
@@ -4156,7 +4156,7 @@ sources:
     size: 1 document
     licence:
       name: CC-BY-4.0
-      address: https://www.innomic.com/.well-known/csaf/white/
+      address: https://www.innomic.com/.well-known/csaf/white/2026/ids-2026-0001.json
       sentence: This content is licensed under the Creative Commons Attribution 4.0 International License
       read_on: '2026-12-25'
     colour: green
@@ -5143,7 +5143,7 @@ sources:
     licence:
       name: Apache-2.0
       address: https://raw.githubusercontent.com/dev-sec/linux-baseline/HEAD/LICENSE
-      sentence: Apache License 2.0
+      sentence: Apache License Version 2.0, January 2004
       read_on: '2026-12-25'
     colour: green
     duties: [keep the notice, say what was changed]
@@ -7705,7 +7705,7 @@ sources:
     licence:
       name: rights stay with the authors
       address: https://docs.github.com/en/site-policy/github-terms/github-terms-of-service
-      sentence: You retain ownership of and responsibility for Your Content.
+      sentence: You own content you create, but you allow us certain rights to it
       remark: The path must be /owner/project/security/advisories/
       read_on: '2026-12-25'
     colour: facts only

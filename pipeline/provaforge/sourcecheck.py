@@ -99,7 +99,7 @@ class Visitor:
     def __init__(self, *, transport: httpx.BaseTransport | None = None, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic) -> None:
         self._client = httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=transport,
-            headers={"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"},
+            headers={"User-Agent": USER_AGENT, "Accept": "text/html, application/json, */*;q=0.8", "Accept-Encoding": "identity"},
         )
         self._sleep, self._clock = sleep, clock
         self._last: dict[str, float] = {}

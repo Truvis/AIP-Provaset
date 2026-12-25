@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/list.schema.json",
+  "title": "Lists of public facts",
+  "description": "lists/<name>.jsonl.gz, made by \"provaforge lists build\". The first line is a header, every other line has an id, and the lines are in the order of their ids. This file describes single lines: header, and one definition per list with the name of the list.",
+  "anyOf": [{"$ref": "#/$defs/header"}],
+  "$defs": {
+    "line": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]+$"},
+    "day": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
+    "time": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "web": {"type": "string", "maxLength": 600, "pattern": "^https://[^\\s\"'<>\\\\]+$"},
+    "cve": {"description": "Without \"CVE-\", as in a bundle.", "type": "string", "pattern": "^[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"},
+    "cves": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/cve"}},
+    "cwes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^CWE-[1-9][0-9]{0,5}$"}},
+    "version": {"type": "string", "pattern": "^[!-~]{1,120}$"},
+    "versions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/version"}},
+    "severity": {"enum": ["critical", "high", "medium", "low", "info"]},
+    "source_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"},
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "list", "about", "sources"],
+      "properties": {
+        "kind": {"const": "list"},
+        "schema_version": {"const": "1.0"},
+        "list": {"enum": ["end-of-support", "attacked", "decisions", "windows-updates", "server-software", "libraries", "malicious-packages", "ports", "enterprise-numbers", "algorithms", "settings-windows", "settings-linux"]},
+        "about": {"$ref": "#/$defs/line"},
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "time", "url", "licence", "licence_url", "attribution", "duties", "changed"],
+            "properties": {
+              "id": {"description": "The id in sources/register.yaml.", "$ref": "#/$defs/source_id"},
+              "time": {"description": "How old the data is.", "$ref": "#/$defs/time"},
+              "url": {"$ref": "#/$defs/web"},
+              "licence": {"$ref": "#/$defs/line"},
+              "licence_url": {"$ref": "#/$defs/web"},
+              "attribution": {"description": "The words to show beside the data.", "$ref": "#/$defs/line"},
+              "duties": {"type": "array", "items": {"$ref": "#/$defs/line"}},
+              "changed": {"description": "What was done to the data.", "$ref": "#/$defs/line"}
+            }
+          }
+        }
+      }
+    },
+    "end-of-support": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "releases"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._+-]{0,79}$"},
+        "label": {"$ref": "#/$defs/line"},
+        "category": {"$ref": "#/$defs/line"},
+        "cpe": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^cpe:2\\.3:[aoh]:[!-~]+$"}},
+        "purl": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^pkg:[!-~]+$"}},
+        "url": {"$ref": "#/$defs/web"},
+        "policy": {"description": "The page of the maker.", "$ref": "#/$defs/web"},
+        "releases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "ended"],
+            "properties": {
+              "name": {"$ref": "#/$defs/version"},
+              "released": {"$ref": "#/$defs/day"},
+              "end": {"description": "Last day of free security fixes.", "$ref": "#/$defs/day"},
+              "ended": {"description": "What the source said on the day of the header. Use end when it is there.", "type": "boolean"},
+              "active_until": {"$ref": "#/$defs/day"},
+              "paid_until": {"description": "Fixes for customers with a contract.", "$ref": "#/$defs/day"},
+              "lts": {"const": true},
+              "latest": {"$ref": "#/$defs/version"},
+              "latest_on": {"$ref": "#/$defs/day"}
+            }
+          }
+        }
+      }
+    },
+    "attacked": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "vendor", "product", "name", "added", "ransomware"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "vendor": {"$ref": "#/$defs/line"},
+        "product": {"$ref": "#/$defs/line"},
+        "name": {"$ref": "#/$defs/line"},
+        "added": {"$ref": "#/$defs/day"},
+        "due": {"$ref": "#/$defs/day"},
+        "ransomware": {"type": "boolean"},
+        "about": {"$ref": "#/$defs/line"},
+        "action": {"description": "What CISA asks authorities to do.", "$ref": "#/$defs/line"},
+        "cwe": {"$ref": "#/$defs/cwes"},
+        "references": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"$ref": "#/$defs/web"}}
+      }
+    },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "minProperties": 2,
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "exploitation": {"enum": ["none", "poc", "active"]},
+        "automatable": {"type": "boolean"},
+        "impact": {"enum": ["partial", "total"]},
+        "on": {"$ref": "#/$defs/day"},
+        "score": {"type": "number", "minimum": 0, "maximum": 10},
+        "vector": {"type": "string", "pattern": "^CVSS:[34]\\.[01]/[A-Za-z0-9:./-]+$"},
+        "cwe": {"$ref": "#/$defs/cwes"}
+      }
+    },
+    "windows-updates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "url", "systems"],
+      "properties": {
+        "id": {"description": "KB number without \"KB\".", "type": "string", "pattern": "^[0-9]{7}$"},
+        "kind": {"enum": ["cumulative", "servicing stack", ".net framework"]},
+        "url": {"$ref": "#/$defs/web"},
+        "systems": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["release", "from"],
+            "properties": {
+              "release": {"enum": ["2016", "2019", "2022", "23h2", "2025"]},
+              "released": {"$ref": "#/$defs/day"},
+              "extra": {"description": "Outside of the monthly cycle.", "const": true},
+              "build": {"type": "string", "pattern": "^[0-9]{5}\\.[0-9]{1,6}$"},
+              "from": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/source_id"}}
+            }
+          }
+        }
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["introduced"],
+      "properties": {"introduced": {"$ref": "#/$defs/version"}, "fixed": {"$ref": "#/$defs/version"}, "last_affected": {"$ref": "#/$defs/version"}},
+      "not": {"required": ["fixed", "last_affected"]}
+    },
+    "ranges": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/range"}},
+    "flaw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "anyOf": [{"required": ["ranges"]}, {"required": ["versions"]}],
+      "properties": {
+        "id": {"type": "string", "pattern": "^(BIT|GHSA)-[A-Za-z0-9._:+-]+$"},
+        "cve": {"$ref": "#/$defs/cves"},
+        "severity": {"$ref": "#/$defs/severity"},
+        "ranges": {"$ref": "#/$defs/ranges"},
+        "versions": {"$ref": "#/$defs/versions"}
+      }
+    },
+    "flaws_of_a_package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "flaws"],
+      "properties": {
+        "id": {"description": "The name of a program, or ecosystem/name of a library.", "type": "string", "pattern": "^[ -~]{1,300}$"},
+        "flaws": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/flaw"}}
+      }
+    },
+    "server-software": {"$ref": "#/$defs/flaws_of_a_package"},
+    "libraries": {"$ref": "#/$defs/flaws_of_a_package"},
+    "malicious-packages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "notices"],
+      "oneOf": [{"required": ["every_version"]}, {"anyOf": [{"required": ["versions"]}, {"required": ["ranges"]}]}],
+      "properties": {
+        "id": {"description": "ecosystem/name. The name may imitate another one with letters of other alphabets.", "type": "string", "minLength": 3, "maxLength": 300},
+        "notices": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^MAL-[0-9]{4}-[0-9A-Za-z]+$"}},
+        "every_version": {"const": true},
+        "versions": {"$ref": "#/$defs/versions"},
+        "ranges": {"$ref": "#/$defs/ranges"}
+      }
+    },
+    "ports": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "names"],
+      "properties": {
+        "id": {"description": "443/tcp, or _ipp._tcp for a name without a port.", "type": "string", "pattern": "^([0-9]{1,5}/(tcp|udp|sctp|dccp)|_[a-z0-9_.+*/-]+\\._(tcp|udp|sctp|dccp))$"},
+        "names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[!-~]{1,64}$"}},
+        "about": {"$ref": "#/$defs/line"}
+      }
+    },
+    "enterprise-numbers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {"id": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,7})$"}, "name": {"$ref": "#/$defs/line"}}
+    },
+    "algorithms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^(tls-cipher|tls-group|tls-signature|ssh-kex|ssh-cipher|ssh-mac|ssh-key)/[!-~]{1,80}$"},
+        "code": {"description": "The number on the wire.", "type": "string", "pattern": "^[!-~]{1,80}$"},
+        "judged": {"enum": ["recommended", "not judged", "discouraged", "forbidden"]},
+        "said": {"description": "The word in the registry.", "$ref": "#/$defs/line"}
+      }
+    },
+    "want": {
+      "description": "null stands for a setting that is not there.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 2,
+      "properties": {
+        "one_of": {"$ref": "#/$defs/values"},
+        "none_of": {"$ref": "#/$defs/values"},
+        "from": {"type": "integer"},
+        "to": {"type": "integer"},
+        "exactly": {"$ref": "#/$defs/values"},
+        "at_most": {"$ref": "#/$defs/values"},
+        "at_least": {"$ref": "#/$defs/values"}
+      }
+    },
+    "values": {"type": "array", "items": {"type": ["string", "integer", "boolean", "null"]}},
+    "names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z0-9][A-Za-z0-9()-]{1,40}$"}},
+    "settings-windows": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "system", "kind", "where", "title", "asks"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 700},
+        "system": {"enum": ["windows-server-2016", "windows-server-2019", "windows-server-2022", "windows-server-2025"]},
+        "kind": {"enum": ["registry", "audit-policy", "user-right", "account-policy", "security-policy"]},
+        "where": {
+          "oneOf": [
+            {"type": "object", "additionalProperties": false, "required": ["key", "value"], "properties": {"key": {"type": "string", "pattern": "^HK(LM|CU|U)\\\\"}, "value": {"$ref": "#/$defs/line"}}},
+            {"type": "object", "additionalProperties": false, "required": ["policy"], "properties": {"policy": {"$ref": "#/$defs/line"}}}
+          ]
+        },
+        "type": {"$ref": "#/$defs/line"},
+        "title": {"$ref": "#/$defs/line"},
+        "topic": {"$ref": "#/$defs/line"},
+        "severity": {"$ref": "#/$defs/severity"},
+        "why": {"$ref": "#/$defs/line"},
+        "risk": {"description": "What can break when the setting is changed.", "$ref": "#/$defs/line"},
+        "nist": {"$ref": "#/$defs/names"},
+        "stig": {"$ref": "#/$defs/names"},
+        "asks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source", "want", "roles"],
+            "properties": {
+              "source": {"$ref": "#/$defs/source_id"},
+              "want": {"$ref": "#/$defs/want"},
+              "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["dc", "member", "workgroup"]}},
+              "rule": {"type": "string", "pattern": "^V-[0-9]{4,7}$"},
+              "edition": {"$ref": "#/$defs/line"}
+            }
+          }
+        },
+        "differs": {"description": "The sources ask for values that have nothing in common. A person decides.", "const": true}
+      }
+    },
+    "settings-linux": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "system", "kind", "where", "title", "severity"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^linux/[a-z0-9_]+$"},
+        "system": {"const": "linux"},
+        "kind": {"description": "The template of the project, for example sysctl or sshd_lineinfile.", "type": "string", "pattern": "^[a-z0-9_]+$"},
+        "where": {"description": "The values of the template.", "type": "object"},
+        "title": {"$ref": "#/$defs/line"},
+        "severity": {"$ref": "#/$defs/severity"},
+        "why": {"$ref": "#/$defs/line"},
+        "stig": {"$ref": "#/$defs/names"},
+        "nist": {"$ref": "#/$defs/names"},
+        "url": {"$ref": "#/$defs/web"}
+      }
+    }
+  }
+}
