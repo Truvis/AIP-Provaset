@@ -162,6 +162,10 @@ func (d *Data) finding(c ID, id string, first *hit, hits, open []*hit) *model.Fi
 		Package: first.bin.name, InstalledVersion: first.bin.version, FixedVersion: first.g.fixed,
 		Evidence: first.evidence,
 	}
+	f.Origin = &model.RowOrigin{Digest: digest(hits, open), Row: first.row(c)}
+	if entry.Batch != nil {
+		f.Origin.ApprovedBy = strings.TrimSpace(entry.Batch.ApprovedBy)
+	}
 	url := ""
 	if len(hits) > 0 {
 		f.MatchedRow = first.row(c)
@@ -292,6 +296,7 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 				" stay open and are often not in the feeds, so the CVE results of this target are incomplete.",
 		},
 		References: []model.Reference{{URL: p.URL, Kind: model.RefVendor}},
+		Origin:     &model.RowOrigin{Row: &model.Row{Distro: p.Distro, Release: p.Release}},
 	}
 	f.Normalize()
 	return f

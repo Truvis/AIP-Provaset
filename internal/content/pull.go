@@ -199,9 +199,9 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		Skipped:    out.skipped,
 		Rows:       bundles.data,
 		Source:     src.String(),
-		KeyID:      keyID,
-		Verified:   true,
-		Stale:      now.After(idx.ExpiresAt),
+		KeyID:      keyID, IndexSHA256: indexSum,
+		Verified: true,
+		Stale:    now.After(idx.ExpiresAt),
 	}
 	sortSet(set)
 

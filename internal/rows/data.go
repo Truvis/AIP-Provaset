@@ -34,6 +34,8 @@ type Data struct {
 	// known lists, per source package, every CVE that some release has an
 	// affected row for.
 	known map[string][]ID
+	// revoked are the CVEs that the index takes back.
+	revoked map[ID]bool
 }
 
 type meta struct {
@@ -103,6 +105,7 @@ func (d *Data) revoke(idx *model.Index) {
 			ids[id] = true
 		}
 	}
+	d.revoked = ids
 	keys := map[rowKey]bool{}
 	names := map[string]bool{}
 	for _, r := range idx.RevokedRows {

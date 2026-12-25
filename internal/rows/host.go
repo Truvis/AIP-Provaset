@@ -32,6 +32,23 @@ type HostResult struct {
 	withoutRow map[ID]bool // no statement here, an affected row elsewhere
 	// answered holds the lines that were compared in full, by source package.
 	answered map[string][]*packageLine
+	// looked holds every installed package that was compared, by lineKey, with
+	// its lines, and open the packages that could not be, with the reason, by
+	// the name of the binary and of the source package. Answer reads both.
+	looked map[string][]*looked
+	open   map[string]string
+	// present has the name of every installed binary and source package.
+	present map[string]bool
+	facts   *model.Facts
+	data    *Data
+}
+
+// looked is an installed package next to what the files say about it.
+type looked struct {
+	pkg   *installed
+	comp  *comparison // nil when a version cannot be compared
+	lines []*packageLine
+	files []*table
 }
 
 // hit is one statement "affected" or "undetermined" about one installed
@@ -90,7 +107,8 @@ var moduleBuild = regexp.MustCompile(`\.module[+_]`)
 // facts must hold os and pkg, or list them as unknown. The kernel fact is
 // used when it is there.
 func (d *Data) Host(facts *model.Facts) *HostResult {
-	r := &HostResult{affected: map[ID][]*hit{}, undecided: map[ID][]*hit{}, clean: map[ID]bool{}, withoutRow: map[ID]bool{}, answered: map[string][]*packageLine{}}
+	r := &HostResult{affected: map[ID][]*hit{}, undecided: map[ID][]*hit{}, clean: map[ID]bool{}, withoutRow: map[ID]bool{}, answered: map[string][]*packageLine{},
+		looked: map[string][]*looked{}, open: map[string]string{}, present: map[string]bool{}, facts: facts, data: d}
 	os := facts.OS
 	if os == nil || facts.Pkg == nil {
 		what := "the distribution"
@@ -125,6 +143,10 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		r.Incomplete = append(r.Incomplete, "the feed was not read in full for "+platform(os)+": a CVE without a row may still affect the host")
 	}
 
+	for name, fact := range facts.Pkg {
+		source, _ := kernels.Alias(fact.EffectiveSource(name), "")
+		r.present[name], r.present[source] = true, true
+	}
 	h := host{r: r, d: d, facts: facts, tables: tables}
 	list := h.list()
 	for _, p := range list {
@@ -177,6 +199,7 @@ func (h *host) relevant(name string) bool {
 }
 
 func (h *host) notChecked(name, why string) {
+	h.r.leaveOpen(name, why)
 	for _, n := range h.r.NotChecked {
 		if n.Package == name && n.Reason == why {
 			return
@@ -369,6 +392,9 @@ func (h *host) decide(p *installed) {
 		}
 	}
 	lines, files := h.linesFor(p)
+	key := lineKey(p.name, p.binary)
+	seen := &looked{pkg: p, lines: lines, files: files}
+	h.r.looked[key] = append(h.r.looked[key], seen)
 	if len(lines) == 0 {
 		// A feed that says nothing about a program knows no flaw in it. That
 		// cannot be true of a kernel.
@@ -384,6 +410,7 @@ func (h *host) decide(p *installed) {
 		h.notChecked(p.name, err.Error())
 		return
 	}
+	seen.comp = c
 	evidence := map[string][]model.FactValue{} // by binary package, shared by its findings
 	// said holds the ids a more specific release has decided. It is only
 	// needed when there is more than one.

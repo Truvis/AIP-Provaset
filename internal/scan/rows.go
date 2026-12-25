@@ -58,11 +58,11 @@ func (r *results) add(f *model.Finding) {
 	}
 }
 
-// detection adds the result of one single detection. The detection decides
-// about the packages it has rows for on this platform. When the feed data has
-// an affected row for another package, the CVE is affected there too, and the
-// more urgent of the two answers is the finding.
-func (r *results) detection(det *model.Detection, f *model.Finding) {
+// detection adds the result of one single detection and returns it. The
+// detection decides about the packages it has rows for on this platform. When
+// the feed data has an affected row for another package, the CVE is affected
+// there too, and the more urgent of the two answers is the finding.
+func (r *results) detection(det *model.Detection, f *model.Finding) Result {
 	r.data.Mark(f)
 	r.done[det.ID] = true
 	except := eval.Decides(det, r.facts)
@@ -70,16 +70,18 @@ func (r *results) detection(det *model.Detection, f *model.Finding) {
 	open := r.rows.WithoutRow(det.ID)
 	switch {
 	case state == rows.Affected, state == rows.Undetermined:
-		r.add(r.merged(det, f, r.data.Finding(r.rows, det.ID, except)))
-	case state == rows.NotAffected && (f.NoStatement || f.Verdict == model.VerdictNotApplicable):
-		// The detection says nothing about the target and the feed does.
-		f.Verdict, f.Basis = model.VerdictNotAffected, model.BasisVersion
+		f = r.merged(det, f, r.data.Finding(r.rows, det.ID, except))
 		r.add(f)
-	case state == rows.NotAffected && r.feedAnswers(det.ID, f.Undecided):
+	case state == rows.NotAffected && (f.NoStatement || f.Verdict == model.VerdictNotApplicable),
+		// The detection says nothing about the target and the feed does.
+		state == rows.NotAffected && r.feedAnswers(det.ID, f.Undecided):
 		// The detection has a row for the package and cannot use it, for
 		// example because the package was built for a later minor release.
 		// The feed has one that it can use.
 		f.Verdict, f.Basis = model.VerdictNotAffected, model.BasisVersion
+		if row := r.rows.Settled(det.ID); row != nil { // for a caller that asks why
+			f.MatchedRow, f.Package, f.InstalledVersion, f.FixedVersion = row.MatchedRow, row.Package, row.InstalledVersion, row.FixedVersion
+		}
 		r.add(f)
 	case f.NoStatement && r.data.Complete(r.facts.OS):
 		// The feed was read in full and makes no statement either: counted
@@ -87,13 +89,85 @@ func (r *results) detection(det *model.Detection, f *model.Finding) {
 		if !open {
 			r.without++
 		}
-		return
+		return Result{DetectionID: det.ID, Gone: true, Reason: "neither the detection nor the feed has a row for this release"}
 	default:
 		r.add(f)
 	}
 	if open && f.Verdict != model.VerdictNotApplicable && !f.NoStatement {
 		r.without--
 	}
+	return Result{DetectionID: det.ID, Finding: f}
+}
+
+// follow adds what the version rows and the platform table say to the results
+// of the detections. finish must have run. skipped holds the detections of the
+// index that could not be loaded.
+func (r *results) follow(found answers, earlier []Earlier, skipped map[string]string) answers {
+	place := make(map[string]int, len(found))
+	for i, x := range found {
+		place[x.DetectionID] = i
+	}
+	for i := range r.findings {
+		f := &r.findings[i]
+		at, known := place[f.ID]
+		switch {
+		case !known:
+			place[f.ID] = len(found)
+			found = append(found, Result{DetectionID: f.ID, Finding: f})
+		case found[at].Finding == nil:
+			// The detection failed here, and the rows have an answer.
+			found[at] = Result{DetectionID: f.ID, Finding: f}
+		}
+	}
+	first := len(found)
+	for _, e := range earlier {
+		if _, known := place[e.ID]; known {
+			continue
+		}
+		place[e.ID] = len(found)
+		x := r.became(e)
+		if why, skip := skipped[e.ID]; skip && x.Finding == nil {
+			// It is in the content, so its silence is no withdrawal.
+			x.Gone, x.Reason = false, "the detection could not be loaded: "+why
+		}
+		found = append(found, x)
+	}
+	slices.SortStableFunc(found[first:], func(a, b Result) int { return strings.Compare(a.DetectionID, b.DetectionID) })
+	return found
+}
+
+// became decides one earlier finding that this scan does not list and that no
+// detection has a result for.
+func (r *results) became(e Earlier) Result {
+	out := Result{DetectionID: e.ID}
+	if e.ID == model.PlatformEOLID {
+		os := r.facts.OS
+		_, listed := r.data.Support(os)
+		switch same := os != nil && e.Distro == os.ID && model.ReleaseMatches(e.Release, os.VersionID); {
+		case os == nil:
+			out.Reason = "the distribution could not be read"
+		case same && !listed:
+			out.Gone, out.Reason = true, "the content no longer says how long this release is supported"
+		default:
+			// The machine runs another release now, or support goes on.
+			out.Finding = &model.Finding{ID: e.ID, Title: e.ID, Kind: model.FindingPlatform, Verdict: model.VerdictNotAffected, Basis: model.BasisPlatformEOL,
+				Confidence: model.ConfidenceLocal, Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2}
+			out.Finding.Normalize()
+		}
+		return out
+	}
+	a := r.data.Answer(r.rows, rows.Question{ID: e.ID, Packages: e.Packages, Distro: e.Distro, Release: e.Release})
+	switch a.Outcome {
+	case rows.Settled:
+		out.Finding = a.Finding
+	case rows.Withdrawn:
+		out.Gone, out.Reason = true, a.Reason
+	case rows.NotLooked:
+		out.Reason = a.Reason
+	case rows.Open: // it is among the findings
+		out.Finding = r.data.Finding(r.rows, e.ID, nil)
+	}
+	return out
 }
 
 // feedAnswers reports whether the feed decided one CVE for every one of the
