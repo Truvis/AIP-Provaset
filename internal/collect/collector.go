@@ -76,7 +76,7 @@ type collector struct {
 // The error is for failures that leave nothing to report: an invalid
 // request, a missing transport or a cancelled context.
 func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error) {
-	if err := checkCall("collect.Collect", ctx, t, reqs); err != nil {
+	if err := checkCall("collecting facts", ctx, t, reqs); err != nil {
 		return nil, err
 	}
 	kind := t.Kind()
@@ -94,7 +94,7 @@ func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model
 
 	c.collectOS(ctx)
 	c.collectPkg(ctx)
-	if err := c.serve("collect.Collect", ctx, reqs); err != nil {
+	if err := c.serve("collecting facts", ctx, reqs); err != nil {
 		return nil, err
 	}
 	return c.facts, nil
@@ -114,11 +114,11 @@ func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.F
 	if facts == nil {
 		return errors.New("collect.Extend: no facts to extend")
 	}
-	if err := checkCall("collect.Extend", ctx, t, reqs); err != nil {
+	if err := checkCall("collecting facts", ctx, t, reqs); err != nil {
 		return err
 	}
 	c := &collector{t: t, live: t.Live(), facts: facts}
-	return c.serve("collect.Extend", ctx, reqs)
+	return c.serve("collecting facts", ctx, reqs)
 }
 
 // checkCall is the part of Collect and Extend that runs before anything

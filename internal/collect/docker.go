@@ -29,7 +29,7 @@ type dockerTransport struct {
 
 func openDocker(name string, opts OpenOptions) (Transport, error) {
 	if !containerNameRE.MatchString(name) {
-		return nil, fmt.Errorf("collect.Open: docker container name %q is not a valid container name: %w", printable(name, 64), ErrUnsupportedTarget)
+		return nil, fmt.Errorf("docker container name %q is not a valid container name: %w", printable(name, 64), ErrUnsupportedTarget)
 	}
 	docker := opts.DockerPath
 	if docker == "" {
@@ -37,10 +37,10 @@ func openDocker(name string, opts OpenOptions) (Transport, error) {
 	}
 	bin, err := exec.LookPath(docker)
 	if err != nil {
-		return nil, fmt.Errorf("collect.Open: docker CLI %q: %w", docker, ErrCommandNotFound)
+		return nil, fmt.Errorf("docker CLI %q: %w", docker, ErrCommandNotFound)
 	}
 	if bin, err = filepath.Abs(bin); err != nil {
-		return nil, fmt.Errorf("collect.Open: docker CLI: %w", err)
+		return nil, fmt.Errorf("docker CLI: %w", err)
 	}
 	d := &dockerTransport{docker: bin, container: name}
 	d.remoteFS = remoteFS{run: d.run}
@@ -59,10 +59,10 @@ func openDocker(name string, opts OpenOptions) (Transport, error) {
 		if exit, ok := err.(*exec.ExitError); ok {
 			detail = ": " + firstLine(exit.Stderr)
 		}
-		return nil, fmt.Errorf("collect.Open: docker container %s cannot be inspected%s", name, detail)
+		return nil, fmt.Errorf("docker container %s cannot be inspected%s", name, detail)
 	}
 	if strings.TrimSpace(string(out)) != "true" {
-		return nil, fmt.Errorf("collect.Open: docker container %s is not running", name)
+		return nil, fmt.Errorf("docker container %s is not running", name)
 	}
 	return d, nil
 }

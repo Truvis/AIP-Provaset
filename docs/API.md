@@ -394,6 +394,9 @@ type OpenOptions struct {
 
 func Open(target string, opts OpenOptions) (Transport, error)   // local:, rootfs:/path, ssh://user@host[:port], docker:<container>
 func CheckTarget(target string) error                           // form only, touches nothing
+func Understands(target string) bool                            // the target starts like one of TargetForms
+func RedactTarget(target string) string                         // without the user-info part, for messages
+const TargetForms                                               // the accepted forms, for messages
 func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error)
 func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) error
 func ValidateRequest(r model.FactRequest) error                 // implemented: wraps r.Validate()
@@ -464,6 +467,7 @@ var ErrActivation                      // the set verified and could not be stor
 - A failing detection is skipped and listed in `Set.Skipped`. It never aborts a pull.
 - `errors.Is(err, content.ErrVerification)` maps to exit code `model.ExitContent`.
 - `LoadActive` and `LoadDir` take no validator, as specified. They check hashes and decode strictly. Call `set.Revalidate(validator)` to lint what they loaded.
+- `state.json` holds the last accepted version and the digest of its index (`last_accepted_index`). A state directory from before that field takes the digest from its active set.
 - The token from `VSCAN_CONTENT_TOKEN` is sent only to the source host and is never written to state, reports or logs.
 
 ## 9. `internal/probe`
@@ -495,6 +499,7 @@ const MaxProbesPerDetection, MaxPathLen, MaxQueryLen = 3, 200, 100
 ```go
 func WriteJSON(w io.Writer, r *model.Report) error    // calls r.Normalize(); output validates against report.schema.json
 func WriteTable(w io.Writer, r *model.Report) error
+func EncodeJSON(w io.Writer, v any) error             // indented JSON for any value, control and format characters escaped
 func ExitCode(r *model.Report) int                    // ExitFindings, else ExitError for a failed target, else ExitOK
 ```
 

@@ -206,7 +206,8 @@ func TestServiceFailedPullKeepsContent(t *testing.T) {
 	c.pulls = []func() (*content.Set, error){good, bad, func() (*content.Set, error) { return newSet(8, c.start.Add(30*24*time.Hour)), nil }}
 	c.run(t)
 	c.wantEvents(t, "0s pull", "0s scan v7", "5h0m0s pull", "6h0m0s scan v7", "10h0m0s pull", "12h0m0s scan v8")
-	c.wantLog(t, "content pull failed, version 7 stays in use: pull: index signature does not verify")
+	c.wantLog(t, "content pull failed, version 7 stays in use: pull: index signature does not verify",
+		"the next content pull is at "+c.start.Add(10*time.Hour).UTC().Format(time.RFC3339))
 
 	c = newClockwork(t, nil)
 	c.s.load = func() (*content.Set, error) { return newSet(5, c.start.Add(time.Hour*24)), nil }
@@ -449,5 +450,16 @@ func TestServiceRefusesToStart(t *testing.T) {
 	cfg := write(t, filepath.Join(base, "vscan.yaml"), []byte(strings.Replace(minimalConfig, "/reports", filepath.Join(blocked, "reports"), 1)))
 	vscan(t, "run", "--config", cfg).want(t, 2, "", "report.dir")
 	cfg = write(t, filepath.Join(base, "typo.yaml"), []byte(minimalConfig+"tragets: []\n"))
-	vscan(t, "run", "--config", cfg).want(t, 2, "", "field tragets not found")
+	vscan(t, "run", "--config", cfg).want(t, 2, "", `unknown key "tragets"`)
+
+	// A trust directory without a usable key: no pull could ever succeed.
+	empty := filepath.Join(base, "empty")
+	if err := os.MkdirAll(empty, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, trust := range []string{filepath.Join(base, "missing"), empty} {
+		text := strings.NewReplacer("/reports", filepath.Join(base, "reports"), "/trust", trust).Replace(minimalConfig)
+		cfg = write(t, filepath.Join(base, "trust.yaml"), []byte(text))
+		vscan(t, "run", "--config", cfg).want(t, 2, "", "content.trust_dir: ")
+	}
 }

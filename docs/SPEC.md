@@ -212,7 +212,7 @@ TLS certificates are verified. `vscan scan --probe-insecure-tls` switches that o
 Scanner rules, in this order, each with a negative test:
 
 1. Fetch `index.json` and `index.json.sig`. Verify the signature against a trusted key **before parsing** the index. Unknown key or bad signature: reject.
-2. Parse and schema-validate the index. Reject if `content_version` is lower than the last accepted version in the state directory (rollback) or if `min_engine` is newer than the engine.
+2. Parse and schema-validate the index. Reject if `content_version` is lower than the last accepted version in the state directory, or equal to it with another index than the accepted one (rollback: two indexes with one version have no order), or if `min_engine` is newer than the engine.
 3. If `expires_at` is in the past: keep using last known good, mark the content stale in every report, and force strict mode. `--max-content-age` can make staleness fatal.
 4. For each entry fetch the file, check size and sha256 before parsing, then schema-validate and lint it. A failing detection is skipped and reported; it never aborts the pull.
 5. Run every detection's embedded tests in the new set (self-test). Activate the new set atomically only if the index verified; keep the previous set as last known good and fall back to it only when activation of the new set fails.
@@ -261,6 +261,8 @@ From one target the scanner reads `os` and `pkg` first, then the products that a
 
 A target could not be scanned when it cannot be reached or opened, when it is not finished within 15 minutes, when neither its distribution, nor its package list, nor any product can be identified (an empty mount point looks like that), or when it is an http target and no loaded detection has a probe. Such a target is never reported as clean: it has an `error`, no findings and no counts. The JSON report, the table and standard error all name it. A scan whose content has no usable detection writes its report and exits 2.
 
+`vscan scan --output` checks before the scan that the file can be written. All JSON output escapes control and format characters that came from a target.
+
 ### 8.2 Report
 
 Validated by `schema/report.schema.json`: scanner version, content version and age, whether the content was verified and whether it is stale, detections loaded and skipped with the reason, strict flag, per target: facts summary, unknown facts, findings (`id`, `title`, `verdict`, `basis`, `severity`, `priority`, `lowering` note, `tier`, `reviewed`, matched row, installed and fixed versions, evidence list of fact paths and values, missing facts, references), counts by verdict, and the detections evaluated, failed with the reason, and, for http targets, not run because they carry no probe. Those three numbers add up to the detections loaded. Findings are in detection id order.
@@ -272,8 +274,9 @@ Validated by `schema/report.schema.json`: scanner version, content version and a
 The configuration is one YAML file. `examples/vscan.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
 
 - The first pull happens at the start. Every later pull starts `pull_interval` plus a random 0 to `pull_jitter` after the end of the one before. Scan rounds follow the same rule with `scan.interval` and `scan.jitter`. When both are due, the pull goes first.
+- `vscan run` exits with code 2 at the start when the configuration is wrong, when `report.dir` cannot be written, or when `content.trust_dir` is missing or holds no usable public key.
 - With `on_start` one round runs right after the first pull that succeeds.
-- A failed pull keeps the set that is in use, also one that an earlier process pulled. The failure is logged and the next pull is tried at the next interval. A round is skipped, and the log says so, while there is no content or while `max_content_age` refuses it.
+- A failed pull keeps the set that is in use, also one that an earlier process pulled. The failure is logged with the time of the next pull, which is one interval later. A round is skipped, and the log says so, while there is no content or while `max_content_age` refuses it.
 - Each round writes one file to `report.dir`, `report-<UTC start time>.json` or `.txt` for a table, in one step. An existing file is never replaced and nothing is ever deleted.
 - SIGINT and SIGTERM stop the pull or the round in progress. An interrupted round leaves no report. A second signal ends the process at once.
 

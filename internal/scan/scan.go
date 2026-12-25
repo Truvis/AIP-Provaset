@@ -136,10 +136,10 @@ func newScanner(dets []*model.Detection, opts Options) *scanner {
 // of the run, also for a set that was still fresh when it was loaded.
 func Run(ctx context.Context, set *content.Set, targets []string, opts Options) (*model.Report, error) {
 	if set == nil {
-		return nil, errors.New("scan.Run: no content set")
+		return nil, errors.New("no content set to scan with")
 	}
 	if len(targets) == 0 {
-		return nil, errors.New("scan.Run: no targets")
+		return nil, errors.New("no targets to scan")
 	}
 	for _, t := range targets {
 		if err := CheckTarget(t); err != nil {
@@ -147,7 +147,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("scan.Run: %w", err)
+		return nil, fmt.Errorf("scan: %w", err)
 	}
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
@@ -172,7 +172,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	// A run that was stopped is not reported: its later targets would look
 	// like failed hosts.
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("scan.Run: stopped: %w", err)
+		return nil, fmt.Errorf("stopped: %w", err)
 	}
 
 	now := s.opts.Now()
@@ -245,10 +245,14 @@ func CheckTarget(target string) error {
 		return fmt.Errorf("%w: empty", ErrTarget)
 	}
 	var err error
-	if isHTTP(target) {
+	switch {
+	case isHTTP(target):
 		err = probe.CheckTarget(target)
-	} else {
+	case collect.Understands(target):
 		err = collect.CheckTarget(target)
+	default:
+		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, http://host[:port] or https://host[:port]",
+			collect.RedactTarget(target))
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrTarget, err)

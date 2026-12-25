@@ -76,12 +76,12 @@ func sshFlags(fs flags, o *collect.OpenOptions) {
 }
 
 // checkTargets refuses targets that cannot work before anything is scanned,
-// and drops repeated ones.
-func (a *app) checkTargets(targets []string, o collect.OpenOptions) ([]string, error) {
+// and drops repeated ones. check knows the forms the command accepts.
+func (a *app) checkTargets(targets []string, check func(string) error, o collect.OpenOptions) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
 	for _, t := range targets {
-		if err := scan.CheckTarget(t); err != nil {
+		if err := check(t); err != nil {
 			return nil, usageError{err.Error()}
 		}
 		if strings.HasPrefix(t, "ssh://") && o.SSHKnownHostsFile == "" && !o.SSHInsecureHostKey {
@@ -119,7 +119,7 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 	if strings.HasPrefix(targets[0], "http://") || strings.HasPrefix(targets[0], "https://") {
 		return 0, usagef("no facts can be collected from an http or https target, it is for probes only")
 	}
-	if _, err := a.checkTargets(targets, opts.Open); err != nil {
+	if _, err := a.checkTargets(targets, collect.CheckTarget, opts.Open); err != nil {
 		return 0, err
 	}
 	var loaded []*model.Detection
@@ -177,9 +177,14 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	case fs.given("output") && *output == "":
 		return 0, usagef("--output needs a file name")
 	}
-	list, err := a.checkTargets(targets, opts.Open)
+	list, err := a.checkTargets(targets, scan.CheckTarget, opts.Open)
 	if err != nil {
 		return 0, err
+	}
+	if *output != "" {
+		if err := checkOutput(*output); err != nil {
+			return 0, fmt.Errorf("--output: %w", err)
+		}
 	}
 
 	set, err := a.loadSet(*contentDir, *stateDir, *trustDir, *allowUnsigned)
@@ -201,7 +206,11 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	}
 	if *output != "" {
 		if err := writeFile(*output, data, 0o644); err != nil {
-			return 0, fmt.Errorf("cannot write the report: %w", err)
+			// The path was fine when the scan started. Do not lose the work.
+			if _, perr := a.stdout.Write(data); perr != nil {
+				return 0, fmt.Errorf("cannot write the report: %w", err)
+			}
+			return 0, fmt.Errorf("cannot write the report, it is on standard output instead: %w", err)
 		}
 	} else if _, err := a.stdout.Write(data); err != nil {
 		return 0, fmt.Errorf("cannot write the report: %w", err)

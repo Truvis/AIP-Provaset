@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 
@@ -20,30 +21,99 @@ const maxConfigBytes = 1 << 20
 // config is the file "vscan run --config" reads. examples/vscan.yaml explains
 // every key. No key holds a secret.
 type config struct {
-	Version int `yaml:"version"`
-	Content struct {
-		Source        string   `yaml:"source"`
-		TrustDir      string   `yaml:"trust_dir"`
-		StateDir      string   `yaml:"state_dir"`
-		PullInterval  duration `yaml:"pull_interval"`
-		PullJitter    duration `yaml:"pull_jitter"`
-		MaxContentAge duration `yaml:"max_content_age"`
-	} `yaml:"content"`
-	Scan struct {
-		Interval duration `yaml:"interval"`
-		Jitter   duration `yaml:"jitter"`
-		OnStart  bool     `yaml:"on_start"`
-		Strict   bool     `yaml:"strict"`
-	} `yaml:"scan"`
-	SSH struct {
-		KeyFile        string `yaml:"key_file"`
-		KnownHostsFile string `yaml:"known_hosts_file"`
-	} `yaml:"ssh"`
-	Report struct {
-		Dir    string `yaml:"dir"`
-		Format string `yaml:"format"`
-	} `yaml:"report"`
-	Targets []string `yaml:"targets"`
+	Version int           `yaml:"version"`
+	Content contentConfig `yaml:"content"`
+	Scan    scanConfig    `yaml:"scan"`
+	SSH     sshConfig     `yaml:"ssh"`
+	Report  reportConfig  `yaml:"report"`
+	Targets targetList    `yaml:"targets"`
+}
+
+type contentConfig struct {
+	Source        string   `yaml:"source"`
+	TrustDir      string   `yaml:"trust_dir"`
+	StateDir      string   `yaml:"state_dir"`
+	PullInterval  duration `yaml:"pull_interval"`
+	PullJitter    duration `yaml:"pull_jitter"`
+	MaxContentAge duration `yaml:"max_content_age"`
+}
+
+type scanConfig struct {
+	Interval duration `yaml:"interval"`
+	Jitter   duration `yaml:"jitter"`
+	OnStart  bool     `yaml:"on_start"`
+	Strict   bool     `yaml:"strict"`
+}
+
+type sshConfig struct {
+	KeyFile        string `yaml:"key_file"`
+	KnownHostsFile string `yaml:"known_hosts_file"`
+}
+
+type reportConfig struct {
+	Dir    string `yaml:"dir"`
+	Format string `yaml:"format"`
+}
+
+// targetList is the list of targets. A target that ends in a colon needs
+// quotes: YAML reads "- local:" as a key without a value.
+type targetList []string
+
+func (l *targetList) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.SequenceNode {
+		return &yaml.TypeError{Errors: []string{fmt.Sprintf("line %d: targets must be a list, one \"- target\" per line", n.Line)}}
+	}
+	var problems []string
+	for _, item := range n.Content {
+		switch {
+		case item.Kind == yaml.ScalarNode && item.Tag == "!!str":
+			*l = append(*l, item.Value)
+		case item.Kind == yaml.MappingNode && len(item.Content) == 2 && item.Content[1].Tag == "!!null":
+			problems = append(problems, fmt.Sprintf("line %d: write the target in quotes: \"%s:\"", item.Line, item.Content[0].Value))
+		default:
+			problems = append(problems, fmt.Sprintf("line %d: a target must be text. Write it in quotes", item.Line))
+		}
+	}
+	if len(problems) > 0 {
+		return &yaml.TypeError{Errors: problems}
+	}
+	return nil
+}
+
+var (
+	yamlUnknownKey = regexp.MustCompile(`^line (\d+): field (.+) not found in type (\S+)$`)
+	yamlWrongKind  = regexp.MustCompile("^line (\\d+): cannot unmarshal !!(\\w+)(?: `(.*)`)? into (.+)$")
+)
+
+// explainYAML rewrites what the YAML library says about a value that does
+// not fit, which is written for the authors of Go programs.
+func explainYAML(err error) error {
+	var te *yaml.TypeError
+	if !errors.As(err, &te) {
+		return err
+	}
+	sections := map[string]string{
+		"main.config": "at the top level", "main.contentConfig": "in content", "main.scanConfig": "in scan",
+		"main.sshConfig": "in ssh", "main.reportConfig": "in report",
+	}
+	kinds := map[string]string{"bool": "true or false", "int": "a whole number", "string": "text"}
+	out := make([]string, len(te.Errors))
+	for i, line := range te.Errors {
+		out[i] = line
+		if m := yamlUnknownKey.FindStringSubmatch(line); m != nil && sections[m[3]] != "" {
+			out[i] = fmt.Sprintf("line %s: unknown key %q %s", m[1], m[2], sections[m[3]])
+		} else if m := yamlWrongKind.FindStringSubmatch(line); m != nil {
+			want := kinds[m[4]]
+			if want == "" {
+				want = "a block of settings, one \"key: value\" per line"
+			}
+			out[i] = fmt.Sprintf("line %s: this must be %s", m[1], want)
+			if m[3] != "" {
+				out[i] = fmt.Sprintf("line %s: %q must be %s", m[1], m[3], want)
+			}
+		}
+	}
+	return errors.New(strings.Join(out, "; "))
 }
 
 // duration is a Go duration in the file: 90s, 10m, 6h, or 0.
@@ -73,7 +143,7 @@ func parseConfig(data []byte) (*config, error) {
 		if errors.Is(err, io.EOF) {
 			return nil, errors.New("the file is empty")
 		}
-		return nil, err
+		return nil, explainYAML(err)
 	}
 	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
 		return nil, errors.New("the file holds more than one YAML document")

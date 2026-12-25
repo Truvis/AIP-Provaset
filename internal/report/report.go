@@ -3,9 +3,9 @@
 //
 // A report can carry text that came from a scanned host: banner values in
 // evidence, command errors in the reasons of unknown facts. Both writers
-// treat that text as hostile. The JSON encoder escapes it. The table writer
-// replaces every character that is not printable before it reaches a
-// terminal.
+// treat that text as hostile. The JSON writer escapes every control and
+// format character. The table writer replaces every character that is not
+// printable before it reaches a terminal.
 //
 // report imports model and nothing else from vscan.
 package report
@@ -16,6 +16,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"vscan/internal/model"
@@ -56,17 +58,50 @@ func WriteJSON(w io.Writer, r *model.Report) error {
 		return errors.New("report.WriteJSON: nil report")
 	}
 	r.Normalize()
+	if err := EncodeJSON(w, fitted(r)); err != nil {
+		return fmt.Errorf("report.WriteJSON: %w", err)
+	}
+	return nil
+}
+
+// EncodeJSON writes any value as indented JSON that is safe to print. Values
+// can hold text from a scanned host. The standard encoder escapes the
+// control characters below U+0020 and leaves the others as they are: DEL,
+// the C1 controls (U+009B starts a control sequence on some terminals) and
+// the format characters that reorder or hide text. They only occur inside
+// strings, so writing them as \u escapes changes nothing for a JSON reader.
+func EncodeJSON(w io.Writer, v any) error {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(fitted(r)); err != nil {
-		return fmt.Errorf("report.WriteJSON: %w", err)
+	if err := enc.Encode(v); err != nil {
+		return err
 	}
-	if _, err := w.Write(buf.Bytes()); err != nil {
-		return fmt.Errorf("report.WriteJSON: %w", err)
+	_, err := w.Write(escapeUnprintable(buf.Bytes()))
+	return err
+}
+
+func escapeUnprintable(data []byte) []byte {
+	unsafe := func(r rune) bool { return r >= 0x7f && r <= 0x9f || r > 0x9f && unicode.Is(unicode.Cf, r) }
+	if bytes.IndexFunc(data, unsafe) < 0 {
+		return data
 	}
-	return nil
+	out := make([]byte, 0, len(data)+64)
+	for len(data) > 0 {
+		r, n := utf8.DecodeRune(data)
+		switch {
+		case !unsafe(r):
+			out = append(out, data[:n]...)
+		case r > 0xffff:
+			hi, lo := utf16.EncodeRune(r)
+			out = fmt.Appendf(out, `\u%04x\u%04x`, hi, lo)
+		default:
+			out = fmt.Appendf(out, `\u%04x`, r)
+		}
+		data = data[n:]
+	}
+	return out
 }
 
 // ExitCode maps a report to the scan exit code of SPEC section 8:

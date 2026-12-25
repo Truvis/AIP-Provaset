@@ -70,6 +70,12 @@ func (a *app) service(ctx context.Context, args []string) (int, error) {
 	if err := prepareReportDir(cfg.Report.Dir); err != nil {
 		return 0, fmt.Errorf("configuration %s: report.dir: %w", *file, err)
 	}
+	// Without a key no pull can ever succeed. Say so now and not in the log
+	// of a service that looks healthy. Not a content failure (exit code 3):
+	// nothing was fetched yet.
+	if _, err := content.LoadTrust(cfg.Content.TrustDir); err != nil {
+		return 0, fmt.Errorf("configuration %s: content.trust_dir: %v", *file, err)
+	}
 	newService(cfg, a.stderr, a.now).run(ctx)
 	return model.ExitOK, nil
 }
@@ -129,6 +135,9 @@ func (s *service) run(ctx context.Context) {
 		if !s.now().Before(nextPull) {
 			ok := s.pullOnce(ctx)
 			nextPull = s.after(s.cfg.Content.PullInterval, s.cfg.Content.PullJitter)
+			if !ok && ctx.Err() == nil {
+				s.log.printf("the next content pull is at %s", nextPull.UTC().Format(time.RFC3339))
+			}
 			if ok && onStart {
 				onStart = false
 				nextScan = s.now()

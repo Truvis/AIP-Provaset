@@ -146,7 +146,7 @@ type Options struct {
 // is still returned next to the error, so check both results.
 func Run(ctx context.Context, baseURL string, det *model.Detection, opts Options) ([]model.Finding, error) {
 	if det == nil {
-		return nil, fmt.Errorf("probe.Run: %w: nil detection", ErrOptions)
+		return nil, fmt.Errorf("%w: nil detection", ErrOptions)
 	}
 	if len(det.Probes) == 0 {
 		return []model.Finding{}, nil
@@ -155,31 +155,31 @@ func Run(ctx context.Context, baseURL string, det *model.Detection, opts Options
 		ctx = context.Background()
 	}
 	if issues := Lint(det); model.HasErrors(issues) {
-		return nil, fmt.Errorf("probe.Run: %s: %w: %s", det.ID, ErrUnsafe, summarize(issues))
+		return nil, fmt.Errorf("%s: %w: %s", det.ID, ErrUnsafe, summarize(issues))
 	}
 	plans, err := compile(det.Probes)
 	if err != nil {
-		return nil, fmt.Errorf("probe.Run: %s: %w: %v", det.ID, ErrUnsafe, err)
+		return nil, fmt.Errorf("%s: %w: %v", det.ID, ErrUnsafe, err)
 	}
 	for _, pl := range plans {
 		if pl.probe.Affected != nil && opts.Compare == nil {
-			return nil, fmt.Errorf("probe.Run: %s: %w: probe %s has an affected range and no comparator was given",
+			return nil, fmt.Errorf("%s: %w: probe %s has an affected range and no comparator was given",
 				det.ID, ErrOptions, pl.probe.ID)
 		}
 	}
 	base, err := parseBase(baseURL)
 	if err != nil {
-		return nil, fmt.Errorf("probe.Run: %w", err)
+		return nil, fmt.Errorf("%w", err)
 	}
 	r, err := newRunner(base, opts)
 	if err != nil {
-		return nil, fmt.Errorf("probe.Run: %w", err)
+		return nil, fmt.Errorf("%w", err)
 	}
 	defer r.close()
 
 	release, err := acquire(ctx, strings.ToLower(base.Hostname()))
 	if err != nil {
-		return nil, fmt.Errorf("probe.Run: %s: waiting for %s: %w", det.ID, base.Host, err)
+		return nil, fmt.Errorf("%s: waiting for %s: %w", det.ID, base.Host, err)
 	}
 	defer release()
 
@@ -210,7 +210,7 @@ func Run(ctx context.Context, baseURL string, det *model.Detection, opts Options
 		findings = append(findings, r.finding(det, hits))
 	}
 	if len(errs) > 0 {
-		return findings, fmt.Errorf("probe.Run: %s on %s: %w", det.ID, base.Host, errors.Join(errs...))
+		return findings, fmt.Errorf("%s on %s: %w", det.ID, base.Host, errors.Join(errs...))
 	}
 	return findings, nil
 }

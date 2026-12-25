@@ -346,11 +346,41 @@ func TestScanOutputFile(t *testing.T) {
 	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
 		t.Errorf("files left behind: %v", entries)
 	}
-	vscan(t, "scan", "--content", c.dir, "--target", target, "--output", filepath.Join(dir, "no", "such", "dir")).want(t, 2, "", "cannot write the report")
+	// An output path that cannot be written is found before anything else
+	// happens: the content directory in these calls does not exist.
+	for bad, want := range map[string]string{
+		filepath.Join(dir, "missing", "scan.json"): "missing: no such file or directory",
+		dir:                             "is a directory",
+		filepath.Join(out, "scan.json"): "not a directory",
+	} {
+		r := vscan(t, "scan", "--content", filepath.Join(dir, "nothing"), "--target", target, "--output", bad).want(t, 2, "", want)
+		if !strings.Contains(r.stderr, "--output: "+bad) || strings.Contains(r.stderr, ".tmp") {
+			t.Errorf("the message does not name the path as it was given: %s", r.stderr)
+		}
+	}
 	// A device is written to, never replaced.
 	vscan(t, "scan", "--content", c.dir, "--target", target, "--output", "/dev/null").want(t, 1, "", "")
 	if fi, err := os.Stat("/dev/null"); err != nil || fi.Mode().IsRegular() {
 		t.Fatalf("/dev/null was replaced: %v %v", fi, err)
+	}
+}
+
+// The error for a mistyped target lists the forms the command accepts.
+func TestTargetFormsInErrors(t *testing.T) {
+	for _, target := range []string{"http:/x", "htp://x", "localhost"} {
+		r := vscan(t, "scan", "--content", "x", "--target", target).want(t, 2, "", "http://host[:port] or https://host[:port]")
+		if !strings.Contains(r.stderr, "docker:<container>") {
+			t.Errorf("%s: %s", target, r.stderr)
+		}
+		// "vscan facts" does not take http targets and does not offer them.
+		r = vscan(t, "facts", "--target", target).want(t, 2, "", "docker:<container>")
+		if strings.Contains(r.stderr, "https://host") {
+			t.Errorf("facts, %s: %s", target, r.stderr)
+		}
+	}
+	r := vscan(t, "scan", "--content", "x", "--target", "htp://scan:hunter2@host").want(t, 2, "", "<redacted>")
+	if strings.Contains(r.stderr, "hunter2") {
+		t.Errorf("the message repeats a password: %s", r.stderr)
 	}
 }
 

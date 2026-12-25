@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"vscan/internal/content"
 	"vscan/internal/eval"
 	"vscan/internal/model"
+	"vscan/internal/report"
 	"vscan/internal/scan"
 )
 
@@ -118,9 +118,4 @@ func (a *app) contentStatus(args []string) (int, error) {
 	return model.ExitOK, writeJSON(a.stdout, st)
 }
 
-func writeJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
-}
+func writeJSON(w io.Writer, v any) error { return report.EncodeJSON(w, v) }

@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -325,6 +326,31 @@ type failingWriter struct{ wrote int }
 func (f *failingWriter) Write(p []byte) (int, error) {
 	f.wrote += len(p)
 	return 0, errors.New("disk full")
+}
+
+// DEL, the C1 controls and format characters are written as escapes, and the
+// document stays the same for a JSON reader.
+func TestEncodeJSONEscapesWhatATerminalWouldAct(t *testing.T) {
+	const hostile = "a\u009b31m\u007f\u0085 \u202eevil\u2066 \ufeff\u200b\u00ad\U000e0041 \x1b[0m é 漢 😀 <&>"
+	in := map[string][]string{"k\u009b": {hostile, "plain"}}
+	var buf bytes.Buffer
+	if err := EncodeJSON(&buf, in); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range buf.String() {
+		if r != '\n' && (r < 0x20 || r >= 0x7f && r <= 0x9f || r == 0x202e || r == 0x2066 || r == 0xfeff || r == 0x200b || r == 0xad || r == 0xe0041) {
+			t.Errorf("U+%04X is written as it is", r)
+		}
+	}
+	for _, keep := range []string{"é 漢 😀 <&>", `\u009b31m\u007f`, `\u202e`, `\udb40\udc41`} {
+		if !strings.Contains(buf.String(), keep) {
+			t.Errorf("%s is missing in %s", keep, buf.String())
+		}
+	}
+	var out map[string][]string
+	if err := json.Unmarshal(buf.Bytes(), &out); err != nil || !reflect.DeepEqual(in, out) {
+		t.Errorf("read back %q, %v", out, err)
+	}
 }
 
 func TestWriteJSONErrors(t *testing.T) {

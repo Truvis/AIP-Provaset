@@ -175,7 +175,7 @@ func Open(target string, opts OpenOptions) (Transport, error) {
 	case strings.HasPrefix(target, targetDocker):
 		return openDocker(strings.TrimPrefix(target, targetDocker), opts)
 	}
-	return nil, fmt.Errorf("collect.Open(%q): %w", redactTarget(target), ErrUnsupportedTarget)
+	return nil, fmt.Errorf("target %q: %w", redactTarget(target), ErrUnsupportedTarget)
 }
 
 // CheckTarget checks the form of a target that Open understands, without
@@ -205,8 +205,21 @@ func CheckTarget(target string) error {
 		}
 		return nil
 	}
-	return bad("expected local:, rootfs:/path, ssh://user@host[:port] or docker:<container>")
+	return bad("expected " + TargetForms)
 }
+
+// TargetForms lists the target forms Open understands, for error messages.
+const TargetForms = "local:, rootfs:/path, ssh://user@host[:port] or docker:<container>"
+
+// Understands reports whether a target starts like one of TargetForms.
+func Understands(target string) bool {
+	return target == "local" || target == targetLocal || strings.HasPrefix(target, targetRootfs) ||
+		strings.HasPrefix(target, targetSSH) || strings.HasPrefix(target, targetDocker)
+}
+
+// RedactTarget returns a target without the user-info part of its URL, for
+// use in a message.
+func RedactTarget(target string) string { return redactTarget(target) }
 
 // redactTarget removes everything between "://" and the last "@" of a
 // target so that credentials are never echoed.

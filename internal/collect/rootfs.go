@@ -38,25 +38,25 @@ type rootfsTransport struct {
 
 func openRootfs(p string) (Transport, error) {
 	if p == "" {
-		return nil, fmt.Errorf("collect.Open: rootfs target has no path: %w", ErrUnsupportedTarget)
+		return nil, fmt.Errorf("rootfs target has no path: %w", ErrUnsupportedTarget)
 	}
 	if strings.ContainsRune(p, 0) {
-		return nil, fmt.Errorf("collect.Open: rootfs path contains a NUL byte: %w", ErrUnsupportedTarget)
+		return nil, fmt.Errorf("rootfs path contains a NUL byte: %w", ErrUnsupportedTarget)
 	}
 	abs, err := filepath.Abs(p)
 	if err != nil {
-		return nil, fmt.Errorf("collect.Open: rootfs %q: %w", p, err)
+		return nil, fmt.Errorf("rootfs %q: %w", p, err)
 	}
 	fi, err := os.Stat(abs)
 	if err != nil {
-		return nil, fmt.Errorf("collect.Open: rootfs: %w", err)
+		return nil, fmt.Errorf("rootfs: %w", err)
 	}
 	if !fi.IsDir() {
-		return nil, fmt.Errorf("collect.Open: rootfs %q is not a directory", abs)
+		return nil, fmt.Errorf("rootfs %q is not a directory", abs)
 	}
 	root, err := os.OpenRoot(abs)
 	if err != nil {
-		return nil, fmt.Errorf("collect.Open: rootfs: %w", err)
+		return nil, fmt.Errorf("rootfs: %w", err)
 	}
 	return &rootfsTransport{path: abs, root: root}, nil
 }

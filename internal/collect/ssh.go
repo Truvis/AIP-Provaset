@@ -62,7 +62,7 @@ func (t sshTarget) id() string {
 // the error does not repeat it.
 func parseSSHTarget(target string) (sshTarget, error) {
 	bad := func(why string) (sshTarget, error) {
-		return sshTarget{}, fmt.Errorf("collect.Open: ssh target %q: %s: %w", redactTarget(target), why, ErrUnsupportedTarget)
+		return sshTarget{}, fmt.Errorf("ssh target %q: %s: %w", redactTarget(target), why, ErrUnsupportedTarget)
 	}
 	u, err := url.Parse(target)
 	if err != nil {
@@ -292,21 +292,21 @@ func openSSH(target string, opts OpenOptions) (Transport, error) {
 	}
 	cfg, closer, err := sshClientConfig(t, opts)
 	if err != nil {
-		return nil, fmt.Errorf("collect.Open: ssh %s: %w", t.id(), err)
+		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
 	}
 	conn, err := net.DialTimeout("tcp", t.hostPort(), cfg.Timeout)
 	if err != nil {
 		if closer != nil {
 			closer.Close()
 		}
-		return nil, fmt.Errorf("collect.Open: ssh %s: %w", t.id(), err)
+		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
 	}
 	tr, err := connectSSH(conn, t, cfg)
 	if err != nil {
 		if closer != nil {
 			closer.Close()
 		}
-		return nil, fmt.Errorf("collect.Open: %w", err)
+		return nil, fmt.Errorf("%w", err)
 	}
 	tr.closer = closer
 	return tr, nil

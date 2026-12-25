@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"flag"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,6 +109,49 @@ func readDetection(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, model.MaxDetectionBytes+1))
 }
 
+// checkOutput reports whether writeFile can write to path, without changing
+// what is there. It is asked before a scan, so that a typing mistake does
+// not cost the work of the scan. The error names the path as it was given.
+func checkOutput(path string) error {
+	fi, err := os.Stat(path)
+	switch {
+	case err == nil && fi.IsDir():
+		return fmt.Errorf("%s is a directory", path)
+	case err == nil && !fi.Mode().IsRegular():
+		return nil // a pipe or a device
+	case err == nil:
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			path = real
+		}
+	case !errors.Is(err, fs.ErrNotExist):
+		return reworded(path, err)
+	}
+	dir := filepath.Dir(path)
+	if fi, err := os.Stat(dir); err != nil {
+		return fmt.Errorf("%s: the directory %s: %w", path, dir, cause(err))
+	} else if !fi.IsDir() {
+		return fmt.Errorf("%s: %s is not a directory", path, dir)
+	}
+	f, err := os.CreateTemp(dir, ".vscan-*.tmp")
+	if err != nil {
+		return reworded(path, err)
+	}
+	f.Close()
+	return os.Remove(f.Name())
+}
+
+// reworded puts the path the user gave in the place of the temporary file an
+// error is about.
+func reworded(path string, err error) error { return fmt.Errorf("%s: %w", path, cause(err)) }
+
+func cause(err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	return err
+}
+
 // writeFile replaces path with data in one step: a reader sees the old file
 // or the complete new one. A path that is there and is not a regular file,
 // such as /dev/stdout or a pipe, is written to and not replaced.
@@ -129,7 +175,7 @@ func writeFile(path string, data []byte, mode os.FileMode) error {
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".vscan-*.tmp")
 	if err != nil {
-		return err
+		return reworded(path, err)
 	}
 	done := false
 	defer func() {

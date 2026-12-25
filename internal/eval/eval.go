@@ -190,20 +190,20 @@ func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Fi
 // conditions stops, with an error, when ctx ends or after MaxEvalTime.
 func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Facts, opts Options) (*model.Finding, error) {
 	if det == nil {
-		return nil, errors.New("eval.Evaluate: no detection")
+		return nil, errors.New("no detection to evaluate")
 	}
 	if facts == nil {
-		return nil, fmt.Errorf("eval.Evaluate %s: no facts", det.ID)
+		return nil, fmt.Errorf("%s: no facts", det.ID)
 	}
 	// Compile first, so that a broken detection fails on every target and
 	// not only on the affected ones.
 	conds, err := compileConditions(det)
 	if err != nil {
-		return nil, fmt.Errorf("eval.Evaluate %s: %w", det.ID, err)
+		return nil, fmt.Errorf("%s: %w", det.ID, err)
 	}
 	decision, err := decideApplicability(det, facts, opts.comparator())
 	if err != nil {
-		return nil, fmt.Errorf("eval.Evaluate %s: %w", det.ID, err)
+		return nil, fmt.Errorf("%s: %w", det.ID, err)
 	}
 
 	finding := &model.Finding{
@@ -239,7 +239,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 		if conds.exposure != nil {
 			out, err := s.eval(ctx, conds.exposure)
 			if err != nil {
-				return nil, fmt.Errorf("eval.Evaluate %s: exposure: %w", det.ID, err)
+				return nil, fmt.Errorf("%s: exposure: %w", det.ID, err)
 			}
 			switch out.value {
 			case isTrue:
@@ -251,7 +251,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 					// Nothing about the target can change this result, so it
 					// is a defect of the detection and not an open question
 					// about the host.
-					return nil, fmt.Errorf("eval.Evaluate %s: exposure reads no fact and cannot be evaluated: %s", det.ID, out.reason)
+					return nil, fmt.Errorf("%s: exposure reads no fact and cannot be evaluated: %s", det.ID, out.reason)
 				}
 				exposure = exposureUnknown
 				finding.MissingFacts = out.missing
@@ -265,7 +265,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 			id := det.Mitigations[i].ID
 			out, err := s.eval(ctx, c)
 			if err != nil {
-				return nil, fmt.Errorf("eval.Evaluate %s: mitigation %s: %w", det.ID, id, err)
+				return nil, fmt.Errorf("%s: mitigation %s: %w", det.ID, id, err)
 			}
 			switch out.value {
 			case isTrue:

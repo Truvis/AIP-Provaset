@@ -102,7 +102,7 @@ S spoofing, T tampering, R repudiation, I information disclosure, D denial of se
 | --- | --- | --- | --- |
 | S | A scanner is pointed at a false origin, or TLS is intercepted | TLS is not the trust anchor. The index signature is checked against local public keys before the index is parsed | |
 | T | The index or a detection is changed in transit | Signature over the exact index bytes. Size and sha256 of every detection are checked before parsing | |
-| T | An old, validly signed index is replayed (rollback) | `content_version` lower than the last accepted version is rejected | A new state directory has no floor. Serving the same old index for ever (freeze) is bounded only by `expires_at` |
+| T | An old, validly signed index is replayed (rollback) | A `content_version` lower than the last accepted version is rejected, and so is another index with the same version | A new state directory has no floor. Serving the same old index for ever (freeze) is bounded only by `expires_at` |
 | R | None of note | | |
 | I | The content token leaks | Read from `VSCAN_CONTENT_TOKEN` only, sent only to the source host, never written to state, a report or a log. Redirects to another host are not followed | |
 | D | The origin is down, slow or serves huge files | Size caps (index 5 MB, signature 16 KB, detection 256 KB) and timeouts. A failed pull changes nothing in the state directory | One origin. No offline bundle format |
@@ -148,7 +148,7 @@ The order is part of the contract (`docs/SPEC.md` section 7). Each step has a ne
 | Step | Check | On failure |
 | --- | --- | --- |
 | 1 | Fetch `index.json` and `index.json.sig`, each under its size cap. Verify the Ed25519 signature over the exact bytes of `index.json` against the keys in the trust directory. This happens before anything parses the index | Missing signature, unknown key, bad signature, oversized file or an empty trust directory: reject |
-| 2 | Parse the index and validate it against `schema/index.schema.json`. Compare `content_version` with the last accepted version. Compare `min_engine` with the engine version | Invalid index, rollback or engine too old: reject |
+| 2 | Parse the index and validate it against `schema/index.schema.json`. Compare `content_version`, and at an equal version the digest of the index, with the last accepted one. Compare `min_engine` with the engine version | Invalid index, rollback or engine too old: reject |
 | 3 | Compare `expires_at` with the clock | Expired content is not rejected. It is used, marked stale in every report, and strict mode is forced. With `--max-content-age` set, stale content generated longer ago than that is refused |
 | 4 | For each entry: fetch the file, check size and sha256 before parsing, then validate against the schema and lint it | That detection is skipped and listed in the report. The pull continues |
 | 5 | Run the embedded tests of every detection in the new set. Activate the set atomically and keep the previous one as last known good | A detection whose tests fail is skipped. If activation fails, the previous set stays active |
@@ -176,7 +176,7 @@ The prototype proves the mechanics: detached signature, verify before parse, rol
 | Where keys live | A CI secret | Keys for logic content outside CI. Version rows signed by a path-restricted online key, with engine-enforced caps on deletions |
 | Rotation | Manual: install the new public key on every scanner, then switch (see `docs/RUNBOOK.md`) | Rotation is signed by the root and delivered through the update channel |
 | Key revocation | Remove the public key file from every trust directory | The root metadata revokes a role key for every client at once |
-| Rollback | `content_version` floor in the state directory | Snapshot and timestamp metadata with consistent snapshots |
+| Rollback | `content_version` floor and the digest of the accepted index in the state directory | Snapshot and timestamp metadata with consistent snapshots |
 | Freeze and withholding | Bounded only by `expires_at` | A short-lived timestamp role exposes an origin that stops serving new content |
 | Transparency | Git history on one host | A public append-only release log |
 | Approval | One reviewer, if branch protection is configured | Two-person approval, and fixtures written by someone other than the author for anything that can lower a finding |

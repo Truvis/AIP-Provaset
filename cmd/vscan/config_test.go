@@ -86,12 +86,12 @@ func TestConfigErrors(t *testing.T) {
 	cases := []struct{ name, text, want string }{
 		{"empty", "", "empty"},
 		{"not yaml", "version: [", "yaml"},
-		{"a list", "- a\n- b\n", "cannot unmarshal"},
-		{"unknown top-level key", minimalConfig + "extra: 1\n", "field extra not found"},
-		{"unknown key in a section", swap("interval: 6h", "interval: 6h\n  on_startup: true"), "field on_startup not found"},
-		{"misspelt section", swap("report:", "reports:"), "field reports not found"},
-		{"a secret has no key", swap("trust_dir:", "token: abc\n  trust_dir:"), "field token not found"},
-		{"no way to switch the host key check off", minimalConfig + "ssh:\n  insecure_host_key: true\n", "field insecure_host_key not found"},
+		{"a list", "- a\n- b\n", "line 1: this must be a block of settings"},
+		{"unknown top-level key", minimalConfig + "extra: 1\n", `line 13: unknown key "extra" at the top level`},
+		{"unknown key in a section", swap("interval: 6h", "interval: 6h\n  on_startup: true"), `line 9: unknown key "on_startup" in scan`},
+		{"misspelt section", swap("report:", "reports:"), `unknown key "reports" at the top level`},
+		{"a secret has no key", swap("trust_dir:", "token: abc\n  trust_dir:"), `unknown key "token" in content`},
+		{"no way to switch the host key check off", minimalConfig + "ssh:\n  insecure_host_key: true\n", `unknown key "insecure_host_key" in ssh`},
 		{"repeated key", swap("interval: 6h", "interval: 6h\n  interval: 7h"), "already defined"},
 		{"second document", minimalConfig + "---\nversion: 1\n", "more than one"},
 		{"no version", swap("version: 1", ""), "version must be 1"},
@@ -109,11 +109,15 @@ func TestConfigErrors(t *testing.T) {
 		{"no report dir", swap("dir: /reports", "format: json"), "report.dir is required"},
 		{"unknown format", swap("dir: /reports", "dir: /reports\n  format: xml"), "report.format"},
 		{"no targets", swap("  - \"local:\"\n", ""), "at least one entry"},
-		{"unquoted local:", swap("\"local:\"", "local:"), "cannot unmarshal"},
+		{"unquoted local:", swap("\"local:\"", "local:"), `line 12: write the target in quotes: "local:"`},
+		{"a target that is a list", swap("\"local:\"", "[a]"), "line 12: a target must be text"},
+		{"targets is one word", swap("targets:\n  - \"local:\"\n", "targets: x\n"), "targets must be a list"},
+		{"version is a word", swap("version: 1", "version: one"), `"one" must be a whole number`},
+		{"a section is a word", swap("report:\n  dir: /reports", "report: /reports"), "must be a block of settings"},
 		{"unknown target", swap("local:", "gopher://x"), "targets[0]: invalid target"},
 		{"repeated target", minimalConfig + "  - \"local:\"\n", "listed twice"},
 		{"ssh without known_hosts", swap("local:", "ssh://scan@host1"), "ssh.known_hosts_file"},
-		{"strict is not a boolean", swap("interval: 6h", "interval: 6h\n  strict: maybe"), "cannot unmarshal"},
+		{"strict is not a boolean", swap("interval: 6h", "interval: 6h\n  strict: maybe"), `line 9: "maybe" must be true or false`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -123,6 +127,11 @@ func TestConfigErrors(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), c.want) {
 				t.Errorf("error %q, want %q", err, c.want)
+			}
+			for _, internal := range []string{"struct {", "main.", "unmarshal", "!!"} {
+				if strings.Contains(err.Error(), internal) {
+					t.Errorf("error %q shows %q, which only means something to a developer", err, internal)
+				}
 			}
 		})
 	}
