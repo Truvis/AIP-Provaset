@@ -165,11 +165,7 @@ func cleanPlaces(key string, places []model.Setting) ([]model.Setting, string) {
 		if !utf8.ValidString(p.Value) || strings.ContainsRune(p.Value, 0) {
 			return nil, "its value is not text"
 		}
-		p.Value = redactUserInfo(p.Value)
-		for i, a := range p.Args {
-			p.Args[i] = redactUserInfo(a)
-		}
-		out = append(out, p)
+		out = append(out, scrub(key, p))
 	}
 	return out, ""
 }
@@ -185,6 +181,79 @@ func redactUserInfo(s string) string {
 		return s
 	}
 	return userInfoRE.ReplaceAllString(s, "${1}")
+}
+
+// A value can hold a secret although its key names none: a connection string,
+// the command line of a helper program, a table written into the setting. The
+// expressions below find the secret, and the rest of the value stays.
+var (
+	// secretPairRE matches password=x in "addr=db,password=x" and token=x in
+	// the query of a URL.
+	secretPairRE = regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(?:pass|passwd|password|passphrase|pwd|secret|token|apikey|api_key|api-key))=("[^"]*"|'[^']*'|[^\s,;&"']+)`)
+	// placeholdersRE matches a value that is filled in later and is no secret:
+	// "$1" and "%{QUERY_STRING}" in a rewrite rule, a group in its pattern.
+	placeholdersRE = regexp.MustCompile(`^(?:[$%][0-9]|[$%]\{[^{}]*\}|\([^()]*\))+$`)
+	// queryAuthRE matches the password that PHP puts into the address of a
+	// Redis: "tcp://host:6379?auth=x" and "?auth[user]=u&auth[pass]=x".
+	queryAuthRE = regexp.MustCompile(`(?i)([?&]auth(?:\[[^\]]*\])?=)[^&\s"']+`)
+	// optionRE matches "--password x" and "-password x".
+	optionRE = regexp.MustCompile(`(?i)(^|\s)(--?[a-z0-9_-]*(?:pass|passwd|password|passphrase|secret|token|apikey|api-key))(\s+)("[^"]*"|'[^']*'|[^\s"'-][^\s"']*)`)
+	// loginRE matches "login=user:password" of a cache_peer line in
+	// squid.conf. A login without a colon is a word such as PASSTHRU.
+	loginRE = regexp.MustCompile(`(?i)\b(login)=[^\s:]*:\S+`)
+	// helperOptionRE matches "-w x", the bind password of the LDAP helpers
+	// of Squid.
+	helperOptionRE = regexp.MustCompile(`(^|\s)(-w)(\s*)([^\s]+)`)
+	// tableRE matches the tables of Postfix that stand in the parameter
+	// itself: "static:user:password" and "inline:{host=user:password}".
+	tableRE = regexp.MustCompile(`(?s)\b(?:(static):\S+|(inline):\s*(?:\{.*\}|\S+))`)
+)
+
+// helperDirectives start a helper program with options.
+var helperDirectives = map[string]bool{"auth_param": true, "external_acl_type": true}
+
+// scrub removes credentials from inside a value and its parts.
+func scrub(key string, p model.Setting) model.Setting {
+	p.Value = scrubText(key, p.Value)
+	args := append([]string(nil), p.Args...)
+	for i, a := range args {
+		args[i] = scrubText(key, a)
+		// An option and its argument are two parts.
+		if i > 0 && a != "" && scrubText(key, p.Args[i-1]+" "+a) != scrubText(key, p.Args[i-1])+" "+args[i] {
+			args[i] = Redacted
+		}
+	}
+	if p.Args != nil {
+		p.Args = args
+	}
+	return p
+}
+
+// scrubPairs removes the value of every name=value that names a secret.
+func scrubPairs(s string) string {
+	return secretPairRE.ReplaceAllStringFunc(s, func(m string) string {
+		name, value, _ := strings.Cut(m, "=")
+		if placeholdersRE.MatchString(value) {
+			return m
+		}
+		return name + "=" + Redacted
+	})
+}
+
+func scrubText(key, s string) string {
+	s = redactUserInfo(s)
+	s = scrubPairs(s)
+	s = queryAuthRE.ReplaceAllString(s, "${1}"+Redacted)
+	s = optionRE.ReplaceAllString(s, "${1}${2}${3}"+Redacted)
+	s = loginRE.ReplaceAllString(s, "${1}="+Redacted)
+	name := strings.ToLower(key)
+	if helperDirectives[name] {
+		s = helperOptionRE.ReplaceAllString(s, "${1}${2}${3}"+Redacted)
+	}
+	if strings.Contains(name, "passw") || strings.Contains(name, "secret") {
+		s = tableRE.ReplaceAllString(s, "${1}${2}:"+Redacted)
+	}
+	return s
 }
 
 // switchWords are words that some programs read as on or off.

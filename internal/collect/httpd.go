@@ -1060,13 +1060,11 @@ var httpdNameValue = map[string]bool{
 	"setenvif": true, "setenvifnocase": true, "browsermatch": true, "authnzfcgidefineprovider": true, "sessionheader": true,
 }
 
-var secretPairRE = regexp.MustCompile(`(?i)\b([a-z_-]*(?:pass|passwd|password|pwd|secret|token|apikey|api_key))=[^\s,;]+`)
-
 // redactHTTPD removes credentials from the arguments of a directive.
 func redactHTTPD(name string, args []string) []string {
 	out := append([]string{}, args...)
 	for i, a := range out {
-		out[i] = secretPairRE.ReplaceAllString(a, "${1}="+Redacted)
+		out[i] = scrubPairs(a)
 	}
 	if httpdNameValue[name] {
 		for i, a := range out {

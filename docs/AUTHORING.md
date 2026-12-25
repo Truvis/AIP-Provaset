@@ -332,7 +332,7 @@ Both helpers force you to write the default down. Take it from the documentation
 Rules that protect against a wrong "not exposed":
 
 - A key that is read and not listed in `keys` is a lint error. At run time it is unknown, never "not set".
-- A setting that names a secret (`requirepass`, `password`, `Connector@secret`) tells whether it is set. Its value is never collected, and an expression that reads it is unknown. The user information of a URL is removed.
+- A setting that names a secret (`requirepass`, `password`, `Connector@secret`) tells whether it is set. Its value is never collected, and an expression that reads it is unknown. A secret inside another value (`addr=db,password=x`, `login=user:x`, `static:user:x`, the user information of a URL) is replaced by `<redacted>`, and the rest of the value can be read. Do not compare such a value as a whole.
 - When an option on the command line, a variable or another file can replace a setting, the engine works it out or reports the setting as unknown with the reason. It looks at the systemd unit with its drop-ins and environment files, at init scripts, and on a live target at the running processes.
 - When the main file does not exist, the fact is unknown, because the program is not set up or reads another file. `daemon.json` of Docker is the exception: most hosts have none.
 - `has(...)` cannot be used on settings. Use `in`.
