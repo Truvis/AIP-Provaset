@@ -30,6 +30,7 @@ import unittest
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent / "tools"))
+import show_batch  # noqa: E402
 import show_report  # noqa: E402
 
 SCRIPTS = sorted(p.name for p in (REPO / "scripts").glob("*.sh"))
@@ -91,6 +92,7 @@ esac
         cp "$FAKE/console.yaml" "$dir/console.yaml"; exit 0 ;;
     *" console check-config "*) cat "$FAKE/check"; [ ! -s "$FAKE/check" ]; exit ;;
     *" console backup "*) target=/backup; echo database >"$(mounted "$*")/console.db"; exit 0 ;;
+    *" console rotate-master-key "*) exit "$(cat "$FAKE/rotate-code")" ;;
     *" console reset-password "*) echo one-time-password; exit 0 ;;
     *" scan --target "*) cat "$FAKE/report"; cat "$FAKE/messages" >&2; exit "$(cat "$FAKE/code")" ;;
 esac
@@ -126,7 +128,7 @@ class Box:
         self.command("sudo", '#!/bin/sh\nprintf "%s\\n" "sudo $*" >>"$FAKE/calls"\n[ "$1" != docker ] || exec "$@"\nexit 0\n')
         (self.fake / "report").write_text(json.dumps(REPORT))
         (self.fake / "messages").write_text("")
-        for name in ("code", "health", "restarts", "bundle-code", "batch-code"):
+        for name in ("code", "health", "restarts", "bundle-code", "batch-code", "rotate-code"):
             (self.fake / name).write_text("0")
         (self.fake / "image").write_text("layer-one\n")
         (self.fake / "check").write_text("")
@@ -224,7 +226,7 @@ class EveryScript(ScriptTest):
                 continue
             with self.subTest(script=name):
                 result = self.box.run(name, *arguments.get(name, []))
-                if name.startswith("scan-") or name in ("update-content.sh", "start-console.sh", "get-version-data.sh", "backup-console.sh", "update-console.sh", "reset-admin.sh"):
+                if name.startswith("scan-") or name in ("update-content.sh", "start-console.sh", "get-version-data.sh", "backup-console.sh", "update-console.sh", "reset-admin.sh", "change-master-key.sh"):
                     self.assertRefused(result, "not installed for this user yet")
                 self.assertEqual(self.tree(), [], result.stdout)
         changing = [c for c in self.box.calls() if re.match(r"docker (run|build|create|pull|network create|compose .* up)\b|sudo (?!-n|docker )", c)]
@@ -450,6 +452,59 @@ class ShowReport(unittest.TestCase):
     def test_known_exploited_comes_first(self) -> None:
         text = show_report.render(self.report(findings=[self.finding(id="CVE-2099-1", priority="critical"), self.finding(id="CVE-2099-2", priority="low", kev=True)]))
         self.assertLess(text.index("CVE-2099-2"), text.index("CVE-2099-1"))
+
+    def test_version_data_is_shown_by_update(self) -> None:
+        def row(number: int, source: str, fixed: str, **more: object) -> dict:
+            return self.finding(id=f"CVE-2099-{number:04}", kind="rows", reviewed=False, affected=[{"source": source, "installed_version": "1.0", "fixed_version": fixed}], **more)
+        rows = [row(n, "glibc", "1.1") for n in range(200)] + [row(300, "zlib", "", priority="low"), row(301, "zlib", "1.2", kev=True), row(302, "tar\x1b[2J", "1.2", verdict="version_unknown")]
+        text = show_report.render(self.report(findings=[self.finding(), *rows], row_data={"files": ["rows/debian-12.jsonl.gz"], "packages": 88}, incomplete=["1 installed package(s) could not be compared with the row data"]))
+        self.assertLess(text.index("1 needs work"), text.index("202 from version data, in 2 packages"))
+        self.assertIn("* glibc 1.0: 200 known flaws, highest priority high, update", text)
+        self.assertLess(text.index("KNOWN TO BE EXPLOITED: CVE-2099-0301"), text.index("glibc 1.0"))
+        self.assertIn("zlib 1.0: 1 known flaw, highest priority low, no fix yet", text)
+        self.assertIn("for packages that are installed: 1.", text)
+        self.assertIn("88 packages compared", " ".join(text.split()))
+        self.assertIn("Not covered: 1 installed package(s)", text)
+        self.assertNotIn("\x1b", text)
+        self.assertLess(len(text.splitlines()), 40)
+
+    def test_only_version_data_is_no_clean_machine(self) -> None:
+        text = show_report.render(self.report(findings=[self.finding(kind="rows", affected=[])]))
+        self.assertNotIn("No finding.", text)
+        text = show_report.render(self.report(row_data={"files": [], "packages": 0}))
+        self.assertIn("Version data: none for this system", " ".join(text.split()))
+
+
+class ShowBatch(unittest.TestCase):
+    HEAD = "| File | Before | Now | Added | Removed | Lowered | Raised | Got a fix | Reopened | Decided |"
+
+    def report(self, *rows: str) -> str:
+        return "\n".join(["## Rows per release", "", self.HEAD, "| --- |", *rows, "", "## Every removed row"])
+
+    def test_the_table_is_the_one_that_the_pipeline_writes(self) -> None:
+        self.assertIn(self.HEAD, (REPO / "pipeline/provaforge/bundles/report.py").read_text())
+
+    def test_numbers_in_words(self) -> None:
+        text = show_batch.render({"feeds": {"debian": "new", "kev": "missing: kev: not asked for in this run"}, "stops": []}, self.report(
+            "| `rows/debian-12.jsonl.gz` | 100 | 104 | 5 | 1 | 2 | 0 | 3 | 1 | 0 |", "| `rows/rhel-9.jsonl.gz` | 50 | 50 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |",
+            "| `rows/rhel-9.4.jsonl.gz` | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |"))
+        text = " ".join(text.split())
+        self.assertIn("Debian 12: 104 statements about a flaw in a package: 5 new, 3 got a fix, 1 are worse than before, 3 were taken back or are milder", text)
+        self.assertIn("Red Hat Enterprise Linux 9: 57 statements about a flaw in a package: nothing changed", text)
+        self.assertNotIn("NOT READ", text)
+        self.assertNotIn("NOT-READ", text)
+
+    def test_a_list_that_failed_and_a_closed_gate(self) -> None:
+        summary = {"feeds": {"alpine 3.25": "kept: alpine: the server answered 503\x1b[2J"}, "stops": ["rows/debian-12.jsonl.gz: 30% of the rows went away", "x;rm -rf /: bad"]}
+        lines = show_batch.render(summary, self.report("| `rows/debian-12.jsonl.gz` | 100 | 70 | 0 | 30 | 0 | 0 | 0 | 0 | 0 |")).splitlines()
+        self.assertIn("NOT-READ", lines)
+        self.assertEqual([line for line in lines if line.startswith("HELD-BACK")], ["HELD-BACK rows/debian-12.jsonl.gz"])
+        self.assertIn("Alpine 3.25: the older data stays in use", "\n".join(lines))
+        self.assertTrue(all(c.isprintable() for line in lines for c in line))
+
+    def test_a_report_without_numbers_is_an_error(self) -> None:
+        with self.assertRaises(ValueError):
+            show_batch.render({}, "# something else")
 
 
 if __name__ == "__main__":

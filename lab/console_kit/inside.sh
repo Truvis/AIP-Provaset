@@ -248,6 +248,21 @@ part_data() {
     ok "a version that does not work is taken back, with the data of before"
 }
 
+part_key() {
+    echo "== another master key"
+    run 0 scripts/change-master-key.sh --yes
+    says "The console works with the new master key"
+    if cmp -s "$DATA/console/master.key" "$WORK/copy-of-the-master-key"; then bad "the key is the old one"; fi
+    cp "$DATA/console/master.key" "$WORK/copy-of-the-master-key"
+    works
+    scan_works # with an SSH key that is now encrypted with it
+    run 0 scripts/backup-console.sh
+    backup=$(grep -oE '/[^ ]*\.tar\.gz' "$OUT")
+    run 0 scripts/restore-console.sh --yes "$backup"
+    works
+    ok "changed, the stored SSH key works, and a new backup fits it"
+}
+
 part_open() {
     echo "== open the port and close it again"
     run 2 scripts/start-console.sh --open 192.0.2.99

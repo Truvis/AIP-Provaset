@@ -308,6 +308,35 @@ class Backups(ConsoleTest):
         self.assertTrue((self.box.fake / "console").exists())
 
 
+class MasterKey(ConsoleTest):
+    def test_a_new_key(self) -> None:
+        self.assertRefused(self.box.run("change-master-key.sh"), "There is no console")
+        self.made()
+        old = (self.dir / "master.key").read_text()
+        self.assertRefused(self.box.run("change-master-key.sh"), "nobody can type one here")
+        result = self.box.run("change-master-key.sh", "--yes")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        new = self.dir / "master.key"
+        self.assertNotEqual(new.read_text(), old)
+        self.assertRegex(new.read_text(), r"^[A-Za-z0-9+/]{43}=\n$")
+        self.assertEqual(stat.S_IMODE(new.stat().st_mode), 0o600)
+        self.assertEqual([p.read_text() for p in self.dir.glob("master.key.until-*")], [old])
+        calls = self.box.calls()
+        stop, rotate = (next(i for i, c in enumerate(calls) if text in c) for text in ("docker stop", " rotate-master-key "))
+        self.assertLess(stop, rotate)
+        for file in (new, *self.dir.glob("master.key.until-*")):
+            self.assertNotIn(file.read_text().strip(), result.stdout)
+
+    def test_a_key_that_is_not_accepted(self) -> None:
+        self.made()
+        old = (self.dir / "master.key").read_text()
+        (self.box.fake / "rotate-code").write_text("2")
+        self.assertRefused(self.box.run("change-master-key.sh", "--yes"), "The old one is still right")
+        self.assertEqual((self.dir / "master.key").read_text(), old)
+        self.assertEqual(len(list(self.dir.glob("master.key*"))), 1)
+        self.assertTrue((self.box.fake / "console").exists())
+
+
 class Updates(ConsoleTest):
     def setUp(self) -> None:
         super().setUp()

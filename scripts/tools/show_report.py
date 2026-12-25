@@ -97,7 +97,7 @@ def show_version_data(out: list[str], findings: list[dict]) -> None:
     groups = by_update(listed)
     updates = [g for g in groups if g[2] == "update"]
     out.append("")
-    out.append(f"  {len(listed)} from version data, in {len(groups)} packages")
+    out.append(f"  {len(listed)} from version data, in {len({g[0] for g in groups})} packages")
     out.append(paragraph("The installed version is on a list of versions with a flaw. Nobody looked at settings, and no person has reviewed "
                          "these lists. The updates of your system end those that have a fix."))
     texts = {"update": "update", "subscription": "a fix for subscribers only", "none": "no fix yet"}
@@ -108,11 +108,11 @@ def show_version_data(out: list[str], findings: list[dict]) -> None:
             line += f", KNOWN TO BE EXPLOITED: {clean(', '.join(exploited), 200)}"
         out.append(textwrap.fill(line, WIDTH, initial_indent="  * ", subsequent_indent="      ", break_long_words=False, break_on_hyphens=False))
     if len(groups) > MAX_SHOWN:
-        out.append(f"  ... and {len(groups) - MAX_SHOWN} more packages in the full report")
+        out.append(f"  ... and {len(groups) - MAX_SHOWN} more lines like these in the full report")
     if updates:
-        out.append(paragraph(f"Installing the updates of the system would end what is listed for {len(updates)} of these packages."))
-    if len(findings) > len(listed):
-        out.append(paragraph(f"For {len(findings) - len(listed)} more flaws the list names an installed package and has no answer yet. Treat them as open."))
+        out.append(paragraph(f"Installing the updates of the system would end the {len({id(f) for g in updates for f in g[3]})} flaws in the lines with 'update'."))
+    if undecided := len(findings) - len(listed):
+        out.append(paragraph(f"Not decided by the lists yet, for packages that are installed: {undecided}. Treat them as open."))
 
 
 def show_target(out: list[str], target: dict) -> None:

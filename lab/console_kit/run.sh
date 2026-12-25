@@ -125,6 +125,7 @@ if curl -sk --max-time 5 --noproxy '*' -o /dev/null "https://$net.10:8443/"; the
 echo "  ok: another computer does not reach the console"
 part work
 part data
+part key
 part open
 in_vm cat /home/tester/kit/console.crt >"$work/console.crt"
 [ "$(curl -s --max-time 10 --noproxy '*' --cacert "$work/console.crt" -o /dev/null -w '%{http_code}' "https://$net.10:8443/login")" != 000 ] || { echo "FAILED: the opened port does not answer" >&2; exit 1; }
