@@ -74,6 +74,7 @@ func (s dashboard) Overview(ctx context.Context, p core.Principal) (core.Overvie
 	fixes, _ := w.fixes(f)
 	for _, x := range fixes {
 		out.UpdatesByVersion += btoi(x.ByVersion > 0)
+		out.VersionsWithUpdate += x.ByVersion
 	}
 	out.Updates, out.Fixes = len(fixes), fixes[:min(8, len(fixes))]
 	late, _ := w.total(core.FindingFilter{Overdue: true})

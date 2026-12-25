@@ -213,6 +213,13 @@ type FixGroup struct {
 	Installed []string `json:"installed,omitempty"`
 }
 
+// FixCounts are numbers about the groups of a filter.
+type FixCounts struct {
+	// Groups is how many there are, ByVersion how many of them have findings
+	// by version alone, and Versions the number of these findings.
+	Groups, ByVersion, Versions int
+}
+
 // MaxFixNames is the most machines that a group names.
 const MaxFixNames = 12
 

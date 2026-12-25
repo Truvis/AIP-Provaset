@@ -688,9 +688,8 @@ type FindingReader interface {
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
-	// CountFixes returns how many groups FindingsByFix has in all, and in how
-	// many of them something is exposed by version.
-	CountFixes(ctx context.Context, f FindingFilter) (groups, byVersion int, err error)
+	// CountFixes counts the groups that FindingsByFix has in all.
+	CountFixes(ctx context.Context, f FindingFilter) (FixCounts, error)
 	// FindingsWithoutUpdate returns the groups of WithoutUpdate and the number
 	// of all their findings. It has at most limit groups.
 	FindingsWithoutUpdate(ctx context.Context, f FindingFilter, limit int) ([]UnfixedPart, int, error)

@@ -462,7 +462,7 @@ type FindingReader interface {
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
-	CountFixes(ctx context.Context, f FindingFilter) (groups, byVersion int, err error)
+	CountFixes(ctx context.Context, f FindingFilter) (FixCounts, error)
 	FindingsWithoutUpdate(ctx context.Context, f FindingFilter, limit int) ([]UnfixedPart, int, error)
 	FirstFindings(ctx context.Context, f FindingFilter, by FindingGroup, ids []string, each int) (map[string][]Finding, error)
 	CountFindings(ctx context.Context, f FindingFilter) ([]FindingCount, error)

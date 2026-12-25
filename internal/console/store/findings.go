@@ -1305,12 +1305,12 @@ func (t *tx) FirstFindings(ctx context.Context, f core.FindingFilter, by core.Fi
 	return out, err
 }
 
-func (t *tx) CountFixes(ctx context.Context, f core.FindingFilter) (groups, byVersion int, err error) {
+func (t *tx) CountFixes(ctx context.Context, f core.FindingFilter) (c core.FixCounts, err error) {
 	n, _, err := t.fixNumbers(ctx, f)
 	if err != nil {
-		return 0, 0, err
+		return c, err
 	}
-	return groups, byVersion, t.db.QueryRowContext(ctx, "SELECT count(*), count(*) FILTER (WHERE version > 0) FROM (SELECT f.fix, coalesce(sum(f.n) FILTER (WHERE "+versionFacet+"), 0) AS version FROM "+n.from+" GROUP BY f.fix)", n.args...).Scan(&groups, &byVersion)
+	return c, t.db.QueryRowContext(ctx, "SELECT count(*), count(*) FILTER (WHERE version > 0), coalesce(sum(version), 0) FROM (SELECT f.fix, coalesce(sum(f.n) FILTER (WHERE "+versionFacet+"), 0) AS version FROM "+n.from+" GROUP BY f.fix)", n.args...).Scan(&c.Groups, &c.ByVersion, &c.Versions)
 }
 
 // fixNumbers counts open findings by update. quick is true when the tables had

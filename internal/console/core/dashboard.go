@@ -35,12 +35,15 @@ type Overview struct {
 	ExposedMachines int `json:"exposed_machines"`
 	// Fixes are the most urgent updates, Overdue the number of findings whose
 	// target date has passed. Updates is how many updates there are in all,
-	// UpdatesByVersion how many of them close findings by version.
-	Fixes            []FixGroup    `json:"fixes"`
-	Updates          int           `json:"updates"`
-	UpdatesByVersion int           `json:"updates_by_version"`
-	Overdue          int           `json:"overdue"`
-	Machines         MachineHealth `json:"machines"`
+	// UpdatesByVersion how many of them close findings by version, and
+	// VersionsWithUpdate how many such findings they close. The others have no
+	// update.
+	Fixes              []FixGroup    `json:"fixes"`
+	Updates            int           `json:"updates"`
+	UpdatesByVersion   int           `json:"updates_by_version"`
+	VersionsWithUpdate int           `json:"versions_with_update"`
+	Overdue            int           `json:"overdue"`
+	Machines           MachineHealth `json:"machines"`
 	// Issues are the enabled machines without a current answer when there are
 	// at most MaxIssues of them, else it is empty. IssueGroups has all of them
 	// by cause.

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -567,4 +568,58 @@ func TestFixNeedsSubscription(t *testing.T) {
 	one := v.get("/fixes/" + core.Fix{Kind: core.FixSubscription, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "20.04", Package: "expat"}.Key())
 	one.has(t, 200, "The fix of expat on Ubuntu 20.04 needs a subscription").hasNot(t, "apt-get")
 	v.checkPage(one)
+}
+
+// versionsOverview changes the numbers of the findings by version alone.
+type versionsOverview struct {
+	core.Dashboard
+	updates, closed int
+}
+
+func (d versionsOverview) Overview(ctx context.Context, p core.Principal) (core.Overview, error) {
+	o, err := d.Dashboard.Overview(ctx, p)
+	o.Counts = slices.DeleteFunc(slices.Clone(o.Counts), func(c core.FindingCount) bool { return c.Verdict == core.ExposedByVersion })
+	o.Counts = append(o.Counts, core.FindingCount{Status: core.FindingOpen, Verdict: core.ExposedByVersion, Priority: model.LevelLow, N: 499})
+	o.UpdatesByVersion, o.VersionsWithUpdate = d.updates, d.closed
+	return o, err
+}
+
+// The overview never says that updates close what has no fix.
+func TestOverviewCountsWhatUpdatesClose(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	services := v.s.opts.Services
+	for want, d := range map[string]versionsOverview{
+		"Behind these stand 499 findings by version alone, closed by 3 updates.":         {updates: 3, closed: 499},
+		"Behind these stand 499 findings by version alone. 1 update closes 332 of them.": {updates: 1, closed: 332},
+		"Behind these stand 499 findings by version alone, and no update closes them.":   {},
+	} {
+		d.Dashboard = services.Dashboard
+		v.s.opts.Services.Dashboard = d
+		v.get("/").has(t, 200, want)
+	}
+}
+
+// Every reason why there is no update has its own words, on the list below the
+// updates and in the column where the fixed version would stand.
+func TestReasonsWithoutAnUpdate(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	v.s.opts.Services.Findings = unfixedFindings{v.s.opts.Services.Findings}
+	a := v.get("/fixes")
+	a.has(t, 200, "nginx on Debian 12Another build than the vendor data is for", "openssl on Debian 12The vendor has not decided yet", "sudo on CentOS 7This release gets no fixes any more", "vim on Rocky 9No vendor data for this release")
+	v.checkPage(a)
+	for _, kind := range []core.FixKind{core.FixBuild, core.FixRelease} {
+		if !strings.Contains(a.Body, "fix_kind="+string(kind)) {
+			t.Errorf("no link leads to the findings that end with %s", kind)
+		}
+	}
+}
+
+type unfixedFindings struct{ core.Findings }
+
+func (f unfixedFindings) WithoutUpdate(context.Context, core.Principal, core.FindingFilter) (core.WithoutUpdate, error) {
+	return core.WithoutUpdate{Findings: 5, Groups: []core.UnfixedPart{
+		{Package: "nginx", System: "Debian 12", Why: core.UnfixedBuild, Machines: 1, Findings: 2},
+		{Package: "openssl", System: "Debian 12", Why: core.UnfixedUndecided, Machines: 1, Findings: 1},
+		{Package: "sudo", System: "CentOS 7", Why: core.UnfixedRelease, Machines: 1, Findings: 1},
+		{Package: "vim", System: "Rocky 9", Why: core.UnfixedNoData, Machines: 1, Findings: 1}}}, nil
 }

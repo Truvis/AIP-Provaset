@@ -131,6 +131,31 @@ func TestFixListQueries(t *testing.T) {
 			t.Errorf("%+v:\ngot  %s\nwant %s", tc.f, strings.Join(got, ", "), tc.want)
 		}
 	}
+
+	// How much the updates close, and how much of what is exposed by version.
+	count := func(f core.FindingFilter) core.FixCounts {
+		f.FixKinds = []core.FixKind{core.FixUpdate}
+		return get(t, s, func(r core.Reader) (core.FixCounts, error) { return r.CountFixes(ctx, f) })
+	}
+	same(t, "updates", count(core.FindingFilter{States: []core.FindingState{core.FindingOpen}}), core.FixCounts{Groups: 2})
+	feed := func(m core.Machine, id string, f core.Fix) core.Finding {
+		x := newFinding(m, id, model.VerdictExposed, model.LevelHigh)
+		x.Origin, x.Fix = core.OriginFeed, f
+		return x
+	}
+	v1, v2, v3 := feed(a, "CVE-2026-7", f1.Fix), feed(b, "CVE-2026-7", f1.Fix), feed(c, "CVE-2026-8", fix(core.FixNone, "12", "zlib"))
+	save(t, s, v1, v2, v3)
+	same(t, "updates with version data", count(core.FindingFilter{States: []core.FindingState{core.FindingOpen}}), core.FixCounts{Groups: 2, ByVersion: 1, Versions: 2})
+	same(t, "of one machine", count(core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Machines: []string{b.ID}}), core.FixCounts{Groups: 1, ByVersion: 1, Versions: 1})
+	update(t, s, func(tx core.Tx) error {
+		for _, m := range []core.Machine{a, b, c} {
+			if err := tx.RemoveMachine(ctx, m.ID, anna, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	same(t, "nothing", count(core.FindingFilter{States: []core.FindingState{core.FindingOpen}}), core.FixCounts{})
 }
 
 func TestClosedListQueries(t *testing.T) {

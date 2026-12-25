@@ -102,9 +102,11 @@ func (s *DashboardService) Overview(ctx context.Context, p Principal) (Overview,
 			return o, err
 		}
 		o.Fixes = fixes.Items
-		if o.Updates, o.UpdatesByVersion, err = r.CountFixes(ctx, updates); err != nil {
+		n, err := r.CountFixes(ctx, updates)
+		if err != nil {
 			return o, err
 		}
+		o.Updates, o.UpdatesByVersion, o.VersionsWithUpdate = n.Groups, n.ByVersion, n.Versions
 		overdue, err := r.TotalFindings(ctx, FindingFilter{Overdue: true}, MaxTotal)
 		if err != nil {
 			return o, err
