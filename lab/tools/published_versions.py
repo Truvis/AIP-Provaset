@@ -40,8 +40,21 @@ from other_builds import ROOT, Lists, below  # noqa: E402
 
 # Per detection: the source packages, the packages of the machine, the version
 # from which on every build has the fix, the first affected version, and the
-# versions that are fine for another reason.
+# versions that are fine for another reason. "fixed" is one version, or one for
+# each distribution or source package that is numbered on its own.
 TABLE = {
+    # Debian: security-tracker.debian.org. Upstream names 1.8.2 as the first one.
+    "CVE-2021-3156": {"sources": ["sudo"], "packages": ["sudo"], "fixed": "1.9.5p1-1.1", "since": "1.8.2"},
+    # Debian fixed unstable in 2.37-12 (3 October 2023). The builds 2.38-1 to -3
+    # were in experimental without the fix, and 2.38-4 took the stable branch
+    # again. Debian brought the flaw to 2.31 with 2.31-12, upstream to 2.34.
+    # Ubuntu names 2.38-1ubuntu6, and its 2.37-0ubuntu2.1 is a fix for 23.04.
+    "CVE-2023-4911": {"sources": ["glibc"], "packages": ["libc6", "libc-bin"], "fixed": {"debian": "2.38-4", "ubuntu": "2.38-1ubuntu6"},
+                      "since": "2.31-12", "ubuntu_since": "2.34", "fine": [f"2.37-{n}" for n in range(12, 20)] + ["2.37-15.1", "2.37-0ubuntu2.1", "2.37-0ubuntu2.2"]},
+    # From 2.0 on cups-browsed is a source package of its own in Ubuntu, and
+    # cups-filters no longer has the daemon.
+    "CVE-2024-47176": {"sources": ["cups-filters", "cups-browsed"], "packages": ["cups-browsed"],
+                       "fixed": {"cups-filters": "1.28.17-5", "cups-browsed": "2.0.1-0ubuntu2.1"}, "ubuntu_only": ["cups-browsed"]},
     "CVE-2023-48795": {"sources": ["openssh"], "packages": ["openssh-server", "openssh-client"], "fixed": "1:9.6p1-1"},
     "CVE-2024-6387": {"sources": ["openssh"], "packages": ["openssh-server", "openssh-client"], "fixed": "1:9.7p1-7", "since": "1:8.5p1"},
     "CVE-2025-26465": {"sources": ["openssh"], "packages": ["openssh-server", "openssh-client"], "fixed": "1:9.9p2-1"},
@@ -64,11 +77,16 @@ TABLE = {
 }
 
 
-def affected(cfg: dict, fixes: dict, clean: set, distro: str, homes: set[str], version: str) -> bool | None:
+def bound(cfg: dict, distro: str, source: str) -> str:
+    fixed = cfg["fixed"]
+    return fixed if isinstance(fixed, str) else fixed.get(source) or fixed[distro]
+
+
+def affected(cfg: dict, fixes: dict, clean: set, distro: str, homes: set[str], source: str, version: str) -> bool | None:
     """Whether a build lacks the fix. None when the release it was made for has no row."""
     base = re.sub(r"~bpo[0-9]+.*$", "", version)
     since = cfg.get("ubuntu_since") if distro == "ubuntu" and "ubuntu_since" in cfg else cfg.get("since")
-    if version in cfg.get("fine", []) or since and below(base, since) or not below(base, cfg["fixed"]):
+    if version in cfg.get("fine", []) or since and below(base, since) or not below(base, bound(cfg, distro, source)):
         return False
     if any((distro, home) in clean for home in homes):
         return False
@@ -86,7 +104,10 @@ def check(cve: str, lists: Lists, evaluator: str) -> int:
     clean = {(r["distro"], r["release"]) for r in own if r["status"] == "not_affected"}
     todo = []
     for source in cfg["sources"]:
-        for distro, published in (("debian", lists.debian(source)), ("ubuntu", lists.ubuntu(source))):
+        for distro in ("debian", "ubuntu"):
+            if distro == "debian" and source in cfg.get("ubuntu_only", []):
+                continue
+            published = lists.debian(source) if distro == "debian" else lists.ubuntu(source)
             homes: dict[str, set[str]] = {}
             for home, version in published:
                 homes.setdefault(version, set()).add(home)
@@ -107,7 +128,7 @@ def check(cve: str, lists: Lists, evaluator: str) -> int:
     refused: dict[tuple, list[str]] = {}
     elsewhere = 0
     for (distro, release, source, version, homes), verdict in zip(todo, answers):
-        lacks = affected(cfg, fixes, clean, distro, homes, version)
+        lacks = affected(cfg, fixes, clean, distro, homes, source, version)
         if lacks and verdict in ("not_affected", "not_applicable"):
             missed.setdefault((distro, version, source), []).append(release)
         elif lacks is False and verdict not in ("not_affected", "version_unknown"):
