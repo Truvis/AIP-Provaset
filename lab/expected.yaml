@@ -46,8 +46,8 @@
 #                   LoginGraceTime 0 is a mitigation when every server that is
 #                   in use has it, which nobody can say offline.
 #   CVE-2024-47176  Source package cups-filters, fixed 1.28.17-3+deb12u1 on
-#                   Debian 12. Exposure: the unit is enabled, active or UDP 631
-#                   is bound, and BrowseRemoteProtocols names cups.
+#                   Debian 12. Exposure: UDP 631 is bound, or the unit is
+#                   enabled or active and BrowseRemoteProtocols names cups.
 #   CVE-2021-23017  Debian rows on nginx-common, a binary package that only
 #                   Debian's own nginx packaging has (Debian 11 fixed
 #                   1.18.0-6.1). apk rows for Alpine 3.18 to 3.23. Last a
@@ -475,8 +475,45 @@ fixtures:
         why: no package built from openssh is installed
       CVE-2024-47176:
         live: affected_not_exposed
-        rootfs: affected_not_exposed
-        why: affected package and enabled unit, but BrowseRemoteProtocols is "none", so the exposure condition is false; the file is on disk
+        rootfs: affected_exposure_unknown
+        missing_facts: [listeners]
+        why: affected package and enabled unit, but BrowseRemoteProtocols is "none" and nothing listens on UDP 631, so the exposure condition is false; offline the file says the same, and nobody knows whether the daemon runs with it
+      CVE-2021-23017:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u8 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        cups-browsed: {version: "1.28.17-3", source: cups-filters, manager: dpkg}
+
+  cups-vuln-other-conf:
+    verdicts:
+      CVE-2024-6387:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
+      CVE-2024-47176:
+        live: exposed
+        rootfs: affected_exposure_unknown
+        missing_facts: [listeners]
+        why: BrowseRemoteProtocols is "none" in the packaged file, and cups-browsed was started with -c and a file that says cups, so UDP 631 is open; offline nothing shows which file the daemon uses
       CVE-2021-23017:
         live: not_applicable
         rootfs: not_applicable
