@@ -29,13 +29,13 @@ func TestExampleIsTheReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Server.PublicURL.String() != "https://localhost:8443" || c.Server.PlainHTTP() || len(c.Network.Allowed) != 4 || c.Scan.MachinesAtOnce != 4 ||
-		c.Auth.IdleLimit != 30*time.Minute || c.Auth.AbsoluteLimit != 8*time.Hour || c.Retention.ScanReports != 365*24*time.Hour || c.ReviewDir != "" ||
+		c.Auth.IdleLimit != 30*time.Minute || c.Auth.AbsoluteLimit != 8*time.Hour || c.Retention.ScanReports != 400*24*time.Hour || c.ReviewDir != "" ||
 		c.DatabaseFile() != "/data/console/console.db" || c.Content.MaxContentAge != 720*time.Hour {
 		t.Errorf("%+v", c)
 	}
 	// Every key of the file format is in the example.
 	for _, key := range []string{"listen", "public_url", "aliases", "cert_file", "key_file", "behind_proxy", "trusted_proxies", "data_dir", "master_key_file", "source", "trust_dir",
-		"state_dir", "pull_interval", "pull_jitter", "max_content_age", "strict", "machines_at_once", "machine_timeout", "allowed_networks", "denied_networks", "discovery_networks",
+		"state_dir", "pull_interval", "pull_jitter", "max_content_age", "strict", "machines_at_once", "machine_timeout", "allowed_networks", "denied_networks", "notification_networks", "discovery_networks",
 		"mounts", "idle_limit", "absolute_limit", "require_totp", "scan_report_days", "report_days", "dir"} {
 		if !strings.Contains(string(Example), "\n"+key+":") && !strings.Contains(string(Example), " "+key+":") {
 			t.Errorf("the example does not show %s", key)
@@ -65,8 +65,23 @@ func TestDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Scan != (ScanConfig{MachinesAtOnce: 4, MachineTimeout: 15 * time.Minute}) || c.Auth != (AuthConfig{IdleLimit: 30 * time.Minute, AbsoluteLimit: 8 * time.Hour}) ||
-		c.Retention != (RetentionConfig{ScanReports: 365 * 24 * time.Hour, Reports: 90 * 24 * time.Hour}) {
+		c.Retention != (RetentionConfig{ScanReports: 400 * 24 * time.Hour, Reports: 90 * 24 * time.Hour}) {
 		t.Errorf("%+v %+v %+v", c.Scan, c.Auth, c.Retention)
+	}
+}
+
+// TestNotificationNetworksOpenNothingElse: the list for mail servers and
+// webhooks is no part of the networks for scans.
+func TestNotificationNetworksOpenNothingElse(t *testing.T) {
+	c, err := ParseConfig([]byte(strings.Replace(minimal, "[10.0.0.0/8]", "[10.0.0.0/8]\n  notification_networks: [203.0.113.0/24]", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Network.Notification) != 1 || slices.Contains(c.Network.Allowed, c.Network.Notification[0]) || len(c.Network.Allowed) != 1 || len(c.Network.Discovery) != 0 {
+		t.Errorf("%+v", c.Network)
+	}
+	if c, _ := ParseConfig([]byte(minimal)); len(c.Network.Notification) != 0 {
+		t.Error("notifications are on without a list")
 	}
 }
 
@@ -142,6 +157,9 @@ func TestConfigRules(t *testing.T) {
 		{"one address", "[10.0.0.0/8]", "[10.0.0.5]", ""},
 		{"loopback, named", "[10.0.0.0/8]", "[127.0.0.1/32]", ""},
 		{"bad denied network", "[10.0.0.0/8]", "[10.0.0.0/8]\n  denied_networks: [x]", "network.denied_networks[0]"},
+		{"webhooks outside of the scanned networks", "[10.0.0.0/8]", "[10.0.0.0/8]\n  notification_networks: [203.0.113.0/24, 192.0.2.25]", ""},
+		{"bad notification network", "[10.0.0.0/8]", "[10.0.0.0/8]\n  notification_networks: [mail.example.com]", "network.notification_networks[0]"},
+		{"discovery in a notification network", "[10.0.0.0/8]", "[10.0.0.0/8]\n  notification_networks: [203.0.113.0/24]\n  discovery_networks: [203.0.113.0/24]", "203.0.113.0/24 is not inside one of network.allowed_networks"},
 		{"discovery inside", "[10.0.0.0/8]", "[10.0.0.0/8]\n  discovery_networks: [10.1.0.0/20]", ""},
 		{"discovery outside", "[10.0.0.0/8]", "[10.0.0.0/8]\n  discovery_networks: [192.168.0.0/24]", "192.168.0.0/24 is not inside one of network.allowed_networks"},
 		{"discovery larger than allowed", "[10.0.0.0/8]", "[10.1.0.0/16]\n  discovery_networks: [10.0.0.0/8]", "10.0.0.0/8 is not inside"},
@@ -335,7 +353,8 @@ func TestEnvironment(t *testing.T) {
 	c := *good
 	c.Mounts = []Mount{{Name: "gone", Path: at("none")}, {Name: "there", Path: at("trust")}}
 	c.Network.Allowed = append(slices.Clone(c.Network.Allowed), netip.MustParsePrefix("0.0.0.0/0"))
-	if warnings, err := c.CheckEnvironment(); err != nil || len(warnings) != 2 || !strings.Contains(warnings[0], "gone") || !strings.Contains(warnings[1], "every address") {
+	c.Network.Notification = []netip.Prefix{netip.MustParsePrefix("::/0")}
+	if warnings, err := c.CheckEnvironment(); err != nil || len(warnings) != 3 || !strings.Contains(warnings[0], "gone") || !strings.Contains(warnings[1], "every address") || !strings.Contains(warnings[2], "notices to every address") {
 		t.Errorf("%q %v", warnings, err)
 	}
 }

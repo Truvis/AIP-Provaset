@@ -19,6 +19,7 @@ const consoleUsage = `usage: provaset console --config <file>
        provaset console reset-password --config <file> --user <name>
        provaset console rotate-master-key --config <file> --new-key-file <file>
        provaset console backup --config <file> --output <file>
+       provaset console health --config <file>
 
 Without a subcommand it runs the ` + brand.Name + ` web console until it is stopped.
 SIGINT and SIGTERM end it cleanly with exit code 0: requests in progress are
@@ -34,6 +35,9 @@ explains every setting.
                      console first and name the new file in the configuration afterwards
   backup             writes a consistent copy of the database to a new file, also while
                      the console runs. The copy does not contain the master key
+  health             asks the running console on this machine for /healthz. Exit code 0
+                     means it works, 1 that it does not. It is the health check of the
+                     container image
 
 The bearer token for an https content source is read from ` + content.TokenEnv + `.
 `
@@ -51,6 +55,8 @@ func (a *app) console(ctx context.Context, args []string) (int, error) {
 			return a.consoleRotate(ctx, args[1:])
 		case "backup":
 			return a.consoleBackup(ctx, args[1:])
+		case "health":
+			return a.consoleHealth(ctx, args[1:])
 		}
 	}
 	v, err := consoleFlags("console", args, "config")
@@ -213,5 +219,24 @@ func (a *app) consoleBackup(ctx context.Context, args []string) (int, error) {
 		return 0, err
 	}
 	fmt.Fprintf(a.stdout, "%s is a copy of the database. It does not contain the master key: keep a copy of %s in another place.\n", v["output"], cfg.MasterKeyFile)
+	return model.ExitOK, nil
+}
+
+// consoleHealth is the health check of a container. Docker knows two answers:
+// 0 is healthy, 1 is not.
+func (a *app) consoleHealth(ctx context.Context, args []string) (int, error) {
+	v, err := consoleFlags("console health", args, "config")
+	if err != nil {
+		return 0, err
+	}
+	cfg, err := readConsoleConfig(v["config"])
+	if err == nil {
+		err = console.Health(ctx, cfg)
+	}
+	if err != nil {
+		fmt.Fprintf(a.stderr, "unhealthy: %s\n", oneLine(err.Error()))
+		return 1, nil
+	}
+	fmt.Fprintln(a.stdout, "ok")
 	return model.ExitOK, nil
 }

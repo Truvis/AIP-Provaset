@@ -98,6 +98,11 @@ type ScanConfig struct {
 type NetworkConfig struct {
 	Allowed []netip.Prefix
 	Denied  []netip.Prefix
+	// Notification lists the networks of mail servers and webhooks. It is
+	// checked like Allowed, and it is a list of its own: a webhook on the
+	// internet must not open that address for scans. Empty switches
+	// notifications off. Denied wins here too.
+	Notification []netip.Prefix
 	// Discovery lists networks that may be searched. Empty switches discovery
 	// off.
 	Discovery []netip.Prefix
@@ -119,8 +124,10 @@ type AuthConfig struct {
 }
 
 // RetentionConfig says how long files are kept. Findings and their history
-// stay for good.
+// stay as long as their machine.
 type RetentionConfig struct {
+	// ScanReports is how long the report of a scan is kept, and how long a
+	// deleted machine stays in the reports about the past before it is purged.
 	ScanReports time.Duration
 	Reports     time.Duration
 }
@@ -183,9 +190,10 @@ type file struct {
 		MachineTimeout duration `yaml:"machine_timeout"`
 	} `yaml:"scan"`
 	Network struct {
-		Allowed   []string `yaml:"allowed_networks"`
-		Denied    []string `yaml:"denied_networks"`
-		Discovery []string `yaml:"discovery_networks"`
+		Allowed      []string `yaml:"allowed_networks"`
+		Denied       []string `yaml:"denied_networks"`
+		Notification []string `yaml:"notification_networks"`
+		Discovery    []string `yaml:"discovery_networks"`
 	} `yaml:"network"`
 	Mounts []struct {
 		Name string `yaml:"name"`
@@ -228,7 +236,7 @@ func ParseConfig(data []byte) (*Config, error) {
 	f.Scan.MachineTimeout = duration(scan.DefaultTargetTimeout)
 	f.Auth.IdleLimit = duration(30 * time.Minute)
 	f.Auth.AbsoluteLimit = duration(8 * time.Hour)
-	f.Retention.ScanReportDays = 365
+	f.Retention.ScanReportDays = 400
 	f.Retention.ReportDays = 90
 
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -422,9 +430,10 @@ func validHost(s string) bool {
 
 func (c *checker) network(f *file) NetworkConfig {
 	out := NetworkConfig{
-		Allowed:   c.prefixes("network.allowed_networks", f.Network.Allowed),
-		Denied:    c.prefixes("network.denied_networks", f.Network.Denied),
-		Discovery: c.prefixes("network.discovery_networks", f.Network.Discovery),
+		Allowed:      c.prefixes("network.allowed_networks", f.Network.Allowed),
+		Denied:       c.prefixes("network.denied_networks", f.Network.Denied),
+		Notification: c.prefixes("network.notification_networks", f.Network.Notification),
+		Discovery:    c.prefixes("network.discovery_networks", f.Network.Discovery),
 	}
 	if len(f.Network.Allowed) == 0 {
 		c.problem("network.allowed_networks needs at least one network: the console connects to machines in these networks only")

@@ -85,8 +85,8 @@ scan:
   machine_timeout: 15m
 
 network:
-  # The console connects to machines, mail servers and webhooks in these
-  # networks only. Names are resolved first, and the address is checked.
+  # The console connects to machines in these networks only. Names are
+  # resolved first, and the address is checked.
   # Loopback, link-local (cloud metadata services live there), multicast and
   # unspecified addresses stay refused unless an entry names a part of that
   # range itself, for example 127.0.0.1/32.
@@ -96,8 +96,14 @@ network:
     - 192.168.0.0/16
     - fc00::/7
 
-  # Exceptions from the list above. They always win.
+  # Exceptions from the lists above and below. They always win.
   denied_networks: []
+
+  # Networks of the mail servers and webhooks that an admin may enter. The same
+  # rules hold as for allowed_networks. It is a list of its own, so that a
+  # webhook on the internet does not open its address for scans. Empty: no
+  # notifications.
+  notification_networks: []
 
   # Networks that an operator may search for machines. Each must lie inside an
   # allowed network. One run covers at most a /20. Empty: discovery is off.
@@ -120,8 +126,11 @@ auth:
   require_totp: false
 
 retention:
-  # Days that the report of a scan is kept. Findings and their history stay.
-  scan_report_days: 365
+  # Days that the report of a scan is kept. The default is more than a year, so
+  # that a yearly audit finds its start. Findings and their history stay longer:
+  # as long as their machine. A machine that somebody deletes is hidden at once
+  # and purged with its history after this time.
+  scan_report_days: 400
 
   # Days that a report file made on the reports page is kept.
   report_days: 90

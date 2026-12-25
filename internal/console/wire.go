@@ -11,9 +11,12 @@ import (
 type parts struct {
 	services core.Services
 	vault    core.Vault
-	dialer   core.Dialer
-	engine   core.Engine
-	notifier core.Notifier
+	// dialer opens connections to machines, noticeDialer those to mail servers
+	// and webhooks. They have the same rules and different networks.
+	dialer       core.Dialer
+	noticeDialer core.Dialer
+	engine       core.Engine
+	notifier     core.Notifier
 	// workers run for the life of the console. They are stopped in reverse
 	// order, one after the other.
 	workers []core.Worker
@@ -28,19 +31,21 @@ type parts struct {
 // gets.
 func (c *Console) wire() (parts, error) {
 	p := parts{
-		services: core.NewUnimplementedServices(),
-		vault:    core.UnimplementedVault{},
-		dialer:   core.UnimplementedDialer{},
-		engine:   core.UnimplementedEngine{},
-		notifier: core.UnimplementedNotifier{},
+		services:     core.NewUnimplementedServices(),
+		vault:        core.UnimplementedVault{},
+		dialer:       core.UnimplementedDialer{},
+		noticeDialer: core.UnimplementedDialer{},
+		engine:       core.UnimplementedEngine{},
+		notifier:     core.UnimplementedNotifier{},
 	}
 
 	// 1. vault: Vault, from cfg.MasterKeyFile.
 
-	// 2. engine: Dialer, from cfg.Network.
+	// 2. engine: both Dialers. dialer from cfg.Network.Allowed and Denied,
+	// noticeDialer from cfg.Network.Notification and Denied.
 
 	// 3. notify: Notifier, Destinations and the worker that sends, from the
-	// store, the vault and the dialer.
+	// store, the vault and noticeDialer.
 
 	// 4. auth: Setup, Auth, Users and Tokens, from the store, the vault and
 	// cfg.Auth.
@@ -52,8 +57,8 @@ func (c *Console) wire() (parts, error) {
 	// store, the dialer, Credentials, HostKeys, the notifier, cfg.Content and
 	// cfg.Scan.
 
-	// 7. core: Machines, Scans, Findings, Exceptions, Reviews and Dashboard,
-	// from the store, the engine and Content.
+	// 7. core: Machines, Scans, Findings, Exceptions, Targets, SavedFilters,
+	// Reviews and Dashboard, from the store, the engine and Content.
 
 	// 8. report: Reports and its worker, from the store, Content and the
 	// notifier.
@@ -74,6 +79,7 @@ func (p parts) notBuilt() []string {
 	}
 	add("Vault", p.vault)
 	add("Dialer", p.dialer)
+	add("Dialer for notices", p.noticeDialer)
 	add("Engine", p.engine)
 	add("Notifier", p.notifier)
 	services := reflect.ValueOf(p.services)

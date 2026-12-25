@@ -66,6 +66,11 @@ func (c *Config) CheckEnvironment() (warnings []string, err error) {
 			warn("network.allowed_networks: %s lets the console connect to every address. Name your own networks", p)
 		}
 	}
+	for _, p := range c.Network.Notification {
+		if p.Bits() == 0 {
+			warn("network.notification_networks: %s lets an admin send notices to every address. Name the networks of your mail server and webhooks when you know them", p)
+		}
+	}
 	if len(problems) > 0 {
 		return warnings, problems
 	}

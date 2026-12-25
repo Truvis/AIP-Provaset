@@ -48,7 +48,7 @@ func consoleDir(t *testing.T) (dir, config string) {
 func TestConsoleUsage(t *testing.T) {
 	provaset(t, "help", "console").want(t, 0, "Provaset", "")
 	provaset(t, "help").want(t, 0, "  console ", "")
-	for _, sub := range []string{"", "check-config", "init", "reset-password", "rotate-master-key", "backup"} {
+	for _, sub := range []string{"", "check-config", "init", "reset-password", "rotate-master-key", "backup", "health"} {
 		args := []string{"console"}
 		if sub != "" {
 			args = append(args, sub)
@@ -160,6 +160,7 @@ func TestConsoleProcess(t *testing.T) {
 	if resp.StatusCode != 200 || string(body) != "ok\n" {
 		t.Errorf("health: %d %q", resp.StatusCode, body)
 	}
+	provaset(t, "console", "health", "--config", config).want(t, 0, "ok\n", "")
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -169,6 +170,9 @@ func TestConsoleProcess(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Errorf("the end by SIGTERM: %v\n%s", err, strings.Join(seen, "\n"))
 	}
+	// Exit code 1 and not 2, which Docker reserves.
+	provaset(t, "console", "health", "--config", config).want(t, 1, "", "unhealthy: the console does not answer")
+	provaset(t, "console", "health", "--config", config+".none").want(t, 1, "", "unhealthy: configuration")
 	if log := strings.Join(seen, "\n"); !strings.Contains(log, "msg=stopped") {
 		t.Errorf("the log does not show an orderly end:\n%s", log)
 	}
