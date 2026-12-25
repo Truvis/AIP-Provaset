@@ -773,7 +773,7 @@ shared:
 
   no-wins-hook-or-unknown: &no-wins-hook-or-unknown
     live: [affected_not_exposed, affected_exposure_unknown]
-    rootfs: [affected_not_exposed, affected_exposure_unknown]
+    rootfs: affected_exposure_unknown
     why: 'state dc-provisioned: no wins hook in any spelling; unknown is accepted, because this file or its options make the scanner careful'
 
   wins-file-server: &wins-file-server
@@ -1738,7 +1738,7 @@ fixtures:
       CVE-2026-123158:
         live: affected_exposure_unknown
         user: [affected_not_exposed, affected_exposure_unknown]
-        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
         why: 'state off-in-main-file: passwords are off, but as root the fact comes from sshd -T, which hides Match blocks, and the packaged Include allows drop-ins that no fact can list, so this cannot be told from musl-ssh-match-dropin; the file parser reports skipped Match blocks and may answer'
 
   musl-ssh-off-no-include:
@@ -1746,7 +1746,7 @@ fixtures:
       <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy, *none-of-samba-needrestart-coredump]
       CVE-2026-123158:
         live: [affected_not_exposed, affected_exposure_unknown]
-        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
         why: 'state off-no-include: without Include and Match in the main file no other place but the command line is left'
 
   musl-ssh-off-spelling:
@@ -1754,7 +1754,7 @@ fixtures:
       <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy, *none-of-samba-needrestart-coredump]
       CVE-2026-123158:
         live: [affected_not_exposed, affected_exposure_unknown]
-        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
         why: 'state spelling-off: sshd reads the line as "no"; an exposed here would be a parser that does not know the spelling'
 
   musl-ssh-match-dropin:
@@ -1915,7 +1915,7 @@ fixtures:
       <<: [*alpine-321-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy, *none-of-samba-needrestart-coredump]
       CVE-2026-123158:
         live: [affected_not_exposed, affected_exposure_unknown]
-        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
         why: 'state pam-build-only-usepam-yes: the vendor calls this not affected, and no build without PAM is on the machine'
     facts:
       os: {id: alpine, version_id: "3.21.10"}
@@ -2049,7 +2049,7 @@ fixtures:
       CVE-2023-48795:
         live: [affected_not_exposed, affected_exposure_unknown]
         user: affected_exposure_unknown
-        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
         missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
         why: 'state strict-server-no-client-el9: the drop-in is read before the crypto policy, there is no client and no command line option; the one state where "not exposed" is right'
 
@@ -2201,7 +2201,7 @@ fixtures:
       CVE-2023-48795:
         live: [affected_not_exposed, affected_exposure_unknown]
         user: affected_exposure_unknown
-        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
         missing_facts: {user: {any_of: [sshd, kv./etc/sysconfig/sshd]}}
         why: 'state el8-strict-file-policy-opt-out: the empty CRYPTO_POLICY is read after the policy file, so the lists of sshd_config count'
 
@@ -2215,7 +2215,7 @@ fixtures:
       CVE-2023-48795:
         live: [affected_not_exposed, affected_exposure_unknown, exposed]
         user: [affected_exposure_unknown, exposed]
-        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
         why: 'state el8-subpolicy: the policy file holds none of the names; sshd -T still shows the compiled-in lists, so exposed is a known limit when only the sshd fact is used'
     facts:
       os: {id: rhel, version_id: "8.8"}
@@ -2613,7 +2613,7 @@ fixtures:
       CVE-2026-24061: *telnetd-absent
       CVE-2019-15107:
         live: [affected_exposure_unknown, affected_not_exposed]
-        rootfs: [affected_exposure_unknown, affected_not_exposed]
+        rootfs: affected_exposure_unknown
         why: 'state file-missing: Webmin cannot start without the file; the configuration may lie elsewhere, so unknown is the better answer'
 
   webmin-1921-on:
@@ -2742,7 +2742,7 @@ fixtures:
       <<: [*alpine-323-openssh, *no-cups-nginx-sudo, *no-telnetd-webmin, *no-web-or-proxy, *none-of-samba-needrestart-coredump]
       CVE-2026-123158:
         live: [affected_exposure_unknown, affected_not_exposed]
-        rootfs: [affected_exposure_unknown, affected_not_exposed]
+        rootfs: affected_exposure_unknown
         why: 'state command-line-off: the running server refuses passwords; a version-only detection says exposed, and its summary names that'
 
   musl-ssh-of-324:
@@ -2824,7 +2824,7 @@ fixtures:
       CVE-2023-48795:
         live: [affected_exposure_unknown, affected_not_exposed]
         user: affected_exposure_unknown
-        rootfs: [affected_exposure_unknown, affected_not_exposed]
+        rootfs: affected_exposure_unknown
         why: 'state options-strict: the running server is strict; a version-only detection says exposed, and its summary names that'
 
   el92-ssh-of-93:
@@ -4865,7 +4865,7 @@ fixtures:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
         live: [affected_not_exposed, affected_exposure_unknown]
-        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
         why: 'state u20-dc-no-then-yes: the last line counts, for Samba and for the scanner; unknown is accepted'
       CVE-2025-10230: *no-wins-hook
 
@@ -5157,7 +5157,7 @@ fixtures:
       <<: [*samba-ubuntu-20, *none-of-the-four, *no-web-or-proxy]
       CVE-2020-1472:
         live: [affected_not_exposed, affected_exposure_unknown]
-        rootfs: [affected_not_exposed, affected_exposure_unknown]
+        rootfs: affected_exposure_unknown
         why: 'state u20-no-smb-conf: without a file there is no domain controller at the default path; unknown is accepted'
       CVE-2025-10230: *no-wins-hook-or-unknown
 
@@ -6187,11 +6187,16 @@ fixtures:
   samba-d12-manager-environment:
     verdicts:
       <<: [*samba-debian-12, *none-of-the-four, *no-web-or-proxy]
+      CVE-2025-4598: *coredump-debian-systemd-only
       CVE-2020-1472: *above-the-debian-fix
       CVE-2025-10230:
-        live: [affected_exposure_unknown, exposed]
-        rootfs: [affected_exposure_unknown, exposed]
-        why: 'state manager-environment: the service manager names another file to every service'
+        live: [exposed, affected_exposure_unknown]
+        rootfs: [exposed, affected_exposure_unknown]
+        why: 'state manager-environment: the service manager names another file to every service; systemd runs, and the fact instances reads the environment of the manager'
+    facts:
+      os: {id: debian, version_id: "12"}
+      pkg:
+        samba: {version: "2:4.17.12+dfsg-0+deb12u2", source: samba, manager: dpkg}
 
   samba-u18-comment-while-running:
     other: {PLATFORM-EOL: exposed}

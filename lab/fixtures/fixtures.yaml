@@ -7823,8 +7823,16 @@ fixtures:
         equals: "[Service]\nEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
 
   - name: samba-d12-manager-environment
-    <<: *samba-d12
-    proves: systemd gives the variable that names another file to every service
+    dockerfile: samba-bookworm-systemd/Dockerfile
+    family: debian
+    marker: true
+    privileged: true
+    tmpfs: [/run, /run/lock]
+    ready: ["sh", "-c", "systemctl is-active --quiet multi-user.target"]
+    packages: [samba, systemd]
+    units: [smbd.service, nmbd.service, samba-ad-dc.service]
+    files: [/etc/samba/smb.conf, /etc/default/samba]
+    proves: systemd runs and gives the variable that names another file to every service
     build_args: {LAB_STATE: "manager-environment"}
     state:
       - *samba-d12-build
@@ -7837,6 +7845,9 @@ fixtures:
       - name: content of /etc/systemd/system.conf.d/site.conf
         argv: ["cat", "/etc/systemd/system.conf.d/site.conf"]
         equals: "[Manager]\nDefaultEnvironment=SMB_CONF_PATH=/etc/samba/other.conf"
+      - name: the variable in the environment of the manager
+        argv: ["sh", "-c", "systemctl show-environment | grep SMB_CONF_PATH; systemctl is-enabled samba-ad-dc.service"]
+        equals: "SMB_CONF_PATH=/etc/samba/other.conf\nenabled"
 
   - name: samba-u18-comment-while-running
     <<: *samba-u18
