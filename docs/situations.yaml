@@ -724,7 +724,7 @@ situations:
     note: "BannerCallback is not set"
     fault: legal-notice
     test: {at: U, open: "1"}
-    from: "SCAN_CONTROL"
+    from: "SCAN_CONTROL 6.1"
 
   # Rights
   - id: right-01
@@ -1297,7 +1297,7 @@ situations:
     stage: "2"
     fault: many-processes
     test: {at: U, open: "2"}
-    from: "SCAN_CONTROL 5"
+    from: "SCAN_CONTROL 5.3"
   - id: sys-24
     name: "A device is read for the first time"
     seen_by: "No good scan is stored"
@@ -2600,12 +2600,12 @@ situations:
     stage: "3"
     fault: no-files-left
     test: {at: U, open: "3"}
-    from: "SCAN_CONTROL"
+    from: "SCAN_CONTROL 6.1"
   - id: self-22
     name: "A stop is on and forgotten"
     seen_by: "Age of the stop"
     does: goes_on
-    how: "Nothing is scanned. A message each day"
+    how: "Nothing is scanned, and the bar stays on every page. From stage 18 on a message each day"
     says: "Everything is stopped since 3 days by J. Hale"
     you_can: "Go on"
     today: "no"
@@ -2623,6 +2623,19 @@ situations:
     stage: "V1"
     test: {at: U, open: "V1"}
     from: "SCAN_CONTROL 5.6"
+  - id: self-24
+    name: "Something happens that this table does not know"
+    seen_by: "No row fits"
+    does: later
+    how: "Nothing is closed, second tries. The text is kept and counted. On three devices it becomes work for us"
+    says: "Another problem: ... This is a gap of ours, we count it"
+    you_can: "Support bundle"
+    today: "part"
+    note: "ErrorOther, without a second try and without a count"
+    stage: "4"
+    fault: odd-everything
+    test: {at: U, how: "an answer that no reader expects", name: [internal/console/engine.TestNoWayIn], open: "4"}
+    from: "SCAN_CONTROL 6.1"
 
   # People
   - id: people-01
@@ -3108,7 +3121,7 @@ situations:
     today: "no"
     stage: "11"
     test: {at: U, how: "each limit once", open: "11"}
-    from: "SCAN_CONTROL 7.4"
+    from: "SCAN_CONTROL 8.6"
   - id: trial-02
     name: "Nobody decides about a trial"
     seen_by: "Age of the question"
@@ -3119,7 +3132,7 @@ situations:
     today: "no"
     stage: "11"
     test: {at: U, open: "11"}
-    from: "SCAN_CONTROL 7.4"
+    from: "SCAN_CONTROL 8.6"
   - id: trial-03
     name: "No device of a kind is in the trial"
     seen_by: "Kinds in the estate against kinds in the ring"
@@ -3129,7 +3142,7 @@ situations:
     today: "no"
     stage: "11"
     test: {at: U, open: "11"}
-    from: "SCAN_CONTROL 7.4"
+    from: "SCAN_CONTROL 8.6"
   - id: trial-04
     name: "A new version of Provaset reads less than the old one"
     seen_by: "Facts that were read before and are not known now, on the same device"
@@ -3140,4 +3153,4 @@ situations:
     today: "no"
     stage: "11"
     test: {at: U, open: "11"}
-    from: "SCAN_CONTROL 7.4"
+    from: "SCAN_CONTROL 8.6"
