@@ -1431,7 +1431,7 @@ situations:
     today: "yes"
     note: "The day of the last try counts, then the hash of scan and machine. From stage 3 on the message counts nights"
     fault: window-short
-    test: {at: U, name: [internal/console/engine.TestShortWindow, internal/console/core.TestTurns, internal/console/core.TestNeighboursAreNotTogether]}
+    test: {at: U, name: [internal/console/engine.TestShortWindow, internal/console/engine.TestMachineThatEndsTheConsole, internal/console/core.TestTurns, internal/console/core.TestNeighboursAreNotTogether]}
     from: "care Z11"
   - id: size-12
     name: "5,000 machines added at once"
@@ -1872,7 +1872,7 @@ situations:
     says: "Set aside: the console stopped twice while it read this machine"
     you_can: "Support bundle, release"
     today: "no"
-    note: "comes again at each plan"
+    note: "Comes again at each plan. Its place in the queue is that of a machine that was tried, so the others get their turn (internal/console/engine.TestMachineThatEndsTheConsole)"
     stage: "3"
     fault: ends-process
     test: {at: U, open: "3"}

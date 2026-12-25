@@ -68,3 +68,55 @@ func TestShortWindow(t *testing.T) {
 		t.Errorf("the first ten tries were %v", tried[:10])
 	}
 }
+
+// TestMachineThatEndsTheConsole: one machine ends the process of the console each
+// time it is read, so nothing is ever stored about it. It had its turn all the
+// same. Else its last try would be the longest ago for ever, it would come first
+// each night, and no other machine would be scanned any more.
+func TestMachineThatEndsTheConsole(t *testing.T) {
+	var before *bench
+	var machines []core.Machine
+	scanned := map[string]int{} // by machine, in the last four of eight nights
+	for night := range 8 {
+		b := newBench(t, func(b *bench, o *Options) {
+			o.MachinesAtOnce, b.tries = 1, -1
+			if before != nil {
+				b.store.Close()
+				b.path, b.at = before.path, before.at
+				before.store.Close()
+				b.store = b.open()
+				o.Store, b.content.opts.Store = b.store, b.store
+				for _, m := range machines {
+					o.Mounts = append(o.Mounts, strings.TrimPrefix(m.Target, "rootfs:"))
+				}
+			}
+		})
+		if before == nil {
+			for i := range 6 {
+				machines = append(machines, b.machine(fmt.Sprintf("web-%d", i)))
+			}
+		}
+		died := make(chan struct{})
+		b.host(machines[2], func(ctx context.Context, _ *content.Set, _ scan.Options) answer {
+			close(died)
+			<-ctx.Done()
+			return answer{}
+		})
+		b.wait(24 * time.Hour)
+		end := b.start()
+		s := b.queue(machines...)
+		<-died
+		end()
+		if night >= 4 {
+			for _, x := range b.targets(s.ID) {
+				if x.State == core.TargetCompleted {
+					scanned[x.Machine.Name]++
+				}
+			}
+		}
+		before = b
+	}
+	if len(scanned) != 5 {
+		t.Errorf("scanned in the last four nights: %v, and five machines have no problem", scanned)
+	}
+}

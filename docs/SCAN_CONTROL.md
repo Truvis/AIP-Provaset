@@ -800,7 +800,7 @@ When the day is too short, this order counts: 1, 6, 4, 5, 3, 7, 2, 8.
 | --- | --- |
 | Where | `internal/console/core/svc_scans.go` `QueueScan`, `store/scans.go` `InsertScan` and `ClaimScanTarget`, `store/migrations/0001_initial.sql`, `engine/engine.go` `skipLate` |
 | Change | `scan_targets.turn INTEGER NOT NULL DEFAULT 0`. `QueueScan` sorts by the day (UTC) of `Machine.LastScanAt`, never tried first, then by SHA-256 of scan id and machine id, and stores the place as `turn`. `position` stays the order of the page and of the report. `ClaimScanTarget` ends with `s.id, t.turn, t.position`, and the index `scan_targets_queue` becomes `(scan_id, turn, position) WHERE state = 'queued'` |
-| Why the last try | `LastScanAt` moves with every try, also a failed one (`MarkScanned`). `LastGoodScanAt` would put dead machines first for ever (3.1, no. 6) |
+| Why the last try | `LastScanAt` moves with every try, also a failed one (`MarkScanned`). `LastGoodScanAt` would put dead machines first for ever (3.1, no. 6). A try that is cut off is stored nowhere else, so `ClaimScanTarget` writes `machines.last_try_at`, and the later one of the two counts. Without it a machine that ends the whole console each time (odd-15) came first each night, and nothing else was scanned any more. Found by the attack |
 | Text | "The next run takes them again." becomes "The next run begins with them." It is in one test |
 | Proof | 10 machines, a window for 4, three nights: all 10 were tried, none twice before all once. Machines `web-01` to `web-20` in 50 scans: the first four are neighbours by name in under 5% of the cases |
 

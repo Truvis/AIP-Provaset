@@ -227,7 +227,11 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 			targets[i].Before = m.Before()
 		}
 	}
-	setTurns(scan.ID, machines, targets)
+	cut, err := tx.CutOff(ctx)
+	if err != nil {
+		return Scan{}, err
+	}
+	setTurns(scan.ID, machines, cut, targets)
 	if err := tx.InsertScan(ctx, scan, targets); err != nil {
 		return Scan{}, err
 	}
@@ -248,10 +252,12 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 // setTurns gives each machine of a scan its place in the queue. The one whose
 // last try is longest ago comes first, by day, so that a window that is too
 // short leaves out others each night. The last try counts and not the last good
-// scan: a machine that never answers would else come first for ever. Inside of
-// one day chance decides, because neighbours by name often share a host. It is
-// drawn from the ids, so it can be explained and repeated.
-func setTurns(scanID string, machines []Machine, targets []ScanTarget) {
+// scan: a machine that never answers would else come first for ever. cut has the
+// machines whose last scan began and never came to its end. That was a try too,
+// or one that ends the whole console each time would keep all others from their
+// turn. Inside of one day chance decides, because neighbours by name often share a
+// host. It is drawn from the ids, so it can be explained and repeated.
+func setTurns(scanID string, machines []Machine, cut map[string]time.Time, targets []ScanTarget) {
 	type place struct {
 		at   int
 		day  Day // "" sorts first: never tried
@@ -260,8 +266,12 @@ func setTurns(scanID string, machines []Machine, targets []ScanTarget) {
 	order := make([]place, len(machines))
 	for i, m := range machines {
 		order[i] = place{at: i, lots: sha256.Sum256([]byte(scanID + "/" + m.ID))}
-		if !m.LastScanAt.IsZero() {
-			order[i].day = DayOf(m.LastScanAt)
+		last := m.LastScanAt
+		if at := cut[m.ID]; at.After(last) {
+			last = at
+		}
+		if !last.IsZero() {
+			order[i].day = DayOf(last)
 		}
 	}
 	slices.SortFunc(order, func(a, b place) int {

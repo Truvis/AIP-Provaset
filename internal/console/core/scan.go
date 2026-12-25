@@ -443,6 +443,10 @@ type ScanReader interface {
 	// done, somebody cancels, the window is over, a machine is deleted, or the
 	// console was stopped.
 	ScansToClose(ctx context.Context, limit int) ([]Scan, error)
+	// CutOff returns the machines whose last scan began and was never stored,
+	// with the time at which it began: the scan was cancelled or stopped, or the
+	// console ended.
+	CutOff(ctx context.Context) (map[string]time.Time, error)
 	// ScanReport returns the stored report as it was saved, with gzip.
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	// LastGoodScan is what the next scan of a machine compares with. It is nil

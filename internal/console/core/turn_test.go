@@ -10,7 +10,7 @@ import (
 // turnsOf returns the names of the machines in the order of the queue.
 func turnsOf(scanID string, machines []Machine) []string {
 	targets := make([]ScanTarget, len(machines))
-	setTurns(scanID, machines, targets)
+	setTurns(scanID, machines, nil, targets)
 	out := make([]string, len(machines))
 	for i, t := range targets {
 		out[t.Turn] = machines[i].Name

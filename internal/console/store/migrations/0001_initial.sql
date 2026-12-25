@@ -103,6 +103,7 @@ CREATE TABLE machines (
     access_since      INTEGER NOT NULL DEFAULT 0,
     read_until        INTEGER NOT NULL DEFAULT 0,        -- the last good scan that could read what is lost now
     last_scan_at      INTEGER NOT NULL DEFAULT 0,
+    last_try_at       INTEGER NOT NULL DEFAULT 0,      -- when the last scan of it began, also one that never came to its end
     last_good_scan_at INTEGER NOT NULL DEFAULT 0,
     last_good_scan    INTEGER,                         -- scans.seq. Open findings refer to it, see findings.last_seen_at
     last_error        TEXT NOT NULL DEFAULT '',

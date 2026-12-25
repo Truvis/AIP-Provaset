@@ -749,6 +749,7 @@ type ScanReader interface {
 	ScanMarks(ctx context.Context, scanID string) (string, error)
 	ScanChanges(ctx context.Context, scanID string, kinds []EventKind, page Page) (ScanChanges, error)
 	ScansToClose(ctx context.Context, limit int) ([]Scan, error)
+	CutOff(ctx context.Context) (map[string]time.Time, error)
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
 	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
@@ -1544,7 +1545,7 @@ How a scan runs:
 - **The store decides, not the memory.** A machine is taken from the queue in one transaction, and its result is stored in one transaction. That second one reads the scan and the machine again: when somebody has cancelled the scan or deleted the machine meanwhile, the result is dropped. `CancelScan` only makes it quick.
 - **The end of a scan is work of its own** (`closeScans`): state, report and notices, all in one transaction. The last machine can end in many ways, and each of them leads there: `ScansToClose` finds every scan that has no waiting or running machine and is not closed. A crash in between loses nothing.
 - **A scan with a machine that failed or was left over by a window is never `completed`**, but `completed_with_errors`. When no machine was checked it is `failed`. When all of its machines were deleted meanwhile it is `cancelled`, with a text that says so.
-- **The queue inside of a scan** follows `ScanTarget.Turn`, which `QueueScan` gives (`setTurns`): the day of `Machine.LastScanAt` in UTC, never tried first, then SHA-256 of the ids of scan and machine. `Position` is the place on the page and in the report. The last try counts and not the last good scan, or machines that never answer would come first for ever.
+- **The queue inside of a scan** follows `ScanTarget.Turn`, which `QueueScan` gives (`setTurns`): the day of `Machine.LastScanAt` in UTC, or of a later try that was cut off (`Reader.CutOff`), never tried first, then SHA-256 of the ids of scan and machine. `Position` is the place on the page and in the report. The last try counts and not the last good scan, or machines that never answer would come first for ever.
 - **`core.Gate`** is part of `CheckedDialer` and the one place that a stop closes. Work that contacts machines runs inside of `Gate.Hold`: its context ends with the stop, stays ended when the stop is lifted, and `core.StoppedBy` has the error of the stop. Whoever stores a result asks that first. So a machine never looks as if it did not answer because somebody pressed Stop. A nil `Gate` is never closed, for tests. The dialer for notices has a gate of its own that nobody closes.
 - **`Scans.StopAll`** closes the gate, stores the setting `scan.stop` with every scan cancelled and the entry in the audit log in one transaction, tells the engine, ends the searches (`StopOptions.EndSearch`) and closes what is still open. It goes on when the person closes the page. When the transaction fails, the gate stays closed and `Stop.Unstored` is set. A second `StopAll` then tries to store the same stop again.
 - **`QueueScan` reads the stop in its own transaction,** so nothing gets into the queue, whoever asks. For a plan that is the reason why its run was left out. `wire()` reads it before any worker runs.

@@ -199,7 +199,25 @@ func (t *tx) ClaimScanTarget(ctx context.Context, when time.Time) (core.ScanTarg
 		return x, false, err
 	}
 	x.State, x.StartedAt = core.TargetRunning, when
-	return x, true, t.UpdateScanTarget(ctx, x)
+	if err := t.UpdateScanTarget(ctx, x); err != nil {
+		return x, false, err
+	}
+	_, err = t.exec(ctx, "UPDATE machines SET last_try_at = ? WHERE id = (SELECT machine_id FROM scan_targets WHERE scan_id = ? AND position = ? AND kind = 'scan')", ms(when), x.ScanID, x.Position)
+	return x, true, err
+}
+
+func (t *tx) CutOff(ctx context.Context) (map[string]time.Time, error) {
+	type try struct {
+		id string
+		at time.Time
+	}
+	rows, err := all(ctx, t, func(row scanner) (x try, err error) { return x, row.Scan(&x.id, at{&x.at}) },
+		"SELECT id, last_try_at FROM machines WHERE last_try_at > last_scan_at AND removed_at = 0")
+	out := map[string]time.Time{}
+	for _, x := range rows {
+		out[x.id] = x.at
+	}
+	return out, err
 }
 
 func (t *tx) UpdateScanTarget(ctx context.Context, x core.ScanTarget) error {
