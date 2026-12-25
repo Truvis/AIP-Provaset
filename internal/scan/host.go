@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"strings"
+	"time"
 
 	"vscan/internal/collect"
 	"vscan/internal/eval"
@@ -20,7 +22,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
 	}
 	defer t.Close()
 
-	facts, err := s.collect(ctx, t)
+	facts, err := s.guard(ctx, t, func() (*model.Facts, error) { return s.collect(ctx, t) })
 	if err != nil {
 		tr.Error = err.Error()
 		return
@@ -79,6 +81,49 @@ func (s *scanner) open(ctx context.Context, target string) (collect.Transport, e
 		}()
 		return nil, fmt.Errorf("connecting: %w", ctx.Err())
 	}
+}
+
+// stopGrace is how long a transport call may take to return after the time of
+// its target is over. A variable, so that tests can lower it.
+var stopGrace = 10 * time.Second
+
+// guard runs a collection so that no call into a transport can outlive the
+// target's time. When ctx ends the transport is closed, which releases a
+// call that waits for the other side. A call that still does not return is
+// left behind with its transport, and the target has failed.
+func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func() (*model.Facts, error)) (*model.Facts, error) {
+	stop := context.AfterFunc(ctx, func() { t.Close() })
+	defer stop()
+	type result struct {
+		facts    *model.Facts
+		err      error
+		panicked any
+	}
+	ch := make(chan result, 1)
+	go func() {
+		r := result{}
+		defer func() {
+			if r.panicked = recover(); r.panicked != nil {
+				s.warnf("stack of an internal error while collecting facts:\n%s", debug.Stack())
+			}
+			ch <- r
+		}()
+		r.facts, r.err = collect()
+	}()
+	var r result
+	select {
+	case r = <-ch:
+	case <-ctx.Done():
+		select {
+		case r = <-ch:
+		case <-time.After(stopGrace):
+			return nil, fmt.Errorf("the target stopped answering: %w", ctx.Err())
+		}
+	}
+	if r.panicked != nil {
+		panic(r.panicked) // the caller reports it for this target
+	}
+	return r.facts, r.err
 }
 
 // collect gathers what the detections need from one target and nothing else,
@@ -166,7 +211,7 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 	for _, det := range dets {
 		reqs = append(reqs, det.Requires...)
 	}
-	return collect.Collect(ctx, t, union(reqs))
+	return s.guard(ctx, t, func() (*model.Facts, error) { return collect.Collect(ctx, t, union(reqs)) })
 }
 
 // evaluate runs eval.Evaluate and turns a panic into an error, so that one

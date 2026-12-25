@@ -413,6 +413,40 @@ func TestRunStops(t *testing.T) {
 	}
 }
 
+// A transport call that waits for the other side and does not look at its
+// context ends with the target's time, so the scan goes on and returns.
+func TestStuckTransportDoesNotHoldTheScan(t *testing.T) {
+	old := stopGrace
+	stopGrace = 200 * time.Millisecond
+	defer func() { stopGrace = old }()
+	set := contentSet(t, detection(t, "VSCAN-TEST-0001"))
+	stuck := func(deaf bool) *fakeHost {
+		h := debianHost("1.0-1", nil)
+		h.stuck, h.deaf, h.released = true, deaf, make(chan struct{})
+		return h
+	}
+	deaf := stuck(true)
+	defer close(deaf.released)
+	l := &lab{t: t, hosts: map[string]*fakeHost{"docker:stuck": stuck(false), "docker:deaf": deaf, "docker:a": debianHost("1.0-1", nil)}}
+	done := make(chan *model.Report, 1)
+	go func() {
+		done <- run(t, set, l, []string{"docker:stuck", "docker:deaf", "docker:a"}, func(o *Options) { o.TargetTimeout = 300 * time.Millisecond })
+	}()
+	select {
+	case rep := <-done:
+		for i := range 2 {
+			if e := rep.Targets[i].Error; !strings.Contains(e, "not finished within 300ms") {
+				t.Errorf("%s: error %q", rep.Targets[i].Target, e)
+			}
+		}
+		if rep.Targets[2].Error != "" || rep.Targets[2].DetectionsEvaluated != 1 {
+			t.Errorf("the healthy target: %+v", rep.Targets[2])
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the scan did not return")
+	}
+}
+
 func TestRunRejectsBadInput(t *testing.T) {
 	set := contentSet(t, detection(t, "VSCAN-TEST-0001"))
 	ctx := context.Background()

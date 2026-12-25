@@ -381,7 +381,10 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 	stderr := &capBuffer{limit: limit, onOver: cancel}
 	sess.Stdout = stdout
 	sess.Stderr = stderr
-	if err := sess.Start(line); err != nil {
+	if err := s.start(runCtx, sess, line); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], err)
 	}
 	done := make(chan error, 1)
@@ -391,8 +394,10 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 	select {
 	case waitErr = <-done:
 	case <-runCtx.Done():
-		_ = sess.Signal(ssh.SIGKILL)
-		_ = sess.Close()
+		go func() {
+			_ = sess.Signal(ssh.SIGKILL)
+			_ = sess.Close()
+		}()
 		select {
 		case <-done:
 		case <-time.After(2 * time.Second):
@@ -426,6 +431,23 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 		return nil, fmt.Errorf("ssh %s: %w", s.id, err)
 	}
 	return res, nil
+}
+
+// start sends the exec request and waits for the server's answer. A server
+// that accepts the session and never answers would hold the call for ever,
+// because a pending request is only released when the connection ends. So
+// the whole connection is closed when ctx ends first. A server that takes
+// this long to say yes or no is not going to serve the next command.
+func (s *sshTransport) start(ctx context.Context, sess *ssh.Session, line string) error {
+	done := make(chan error, 1)
+	go func() { done <- sess.Start(line) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		s.Close()
+		return fmt.Errorf("the server did not answer the exec request: %w", context.Cause(ctx))
+	}
 }
 
 // newSession opens a session channel and gives up when ctx ends, so a

@@ -33,6 +33,10 @@ type fakeHost struct {
 	openPanic string
 	hang      chan struct{}
 	offline   bool
+	// stuck makes every file read wait until the transport is closed. deaf
+	// makes it wait until the test ends.
+	stuck, deaf bool
+	released    chan struct{}
 	// delay slows the host down, so that it finishes after its neighbours.
 	delay time.Duration
 
@@ -65,6 +69,10 @@ func (f *fakeTransport) note(list *[]string, s string) {
 
 func (f *fakeTransport) ReadFile(ctx context.Context, p string, max int64) ([]byte, error) {
 	f.note(&f.h.reads, p)
+	if f.h.stuck {
+		<-f.h.released
+		return nil, errors.New("connection closed")
+	}
 	return f.Transport.ReadFile(ctx, p, max)
 }
 
@@ -84,6 +92,9 @@ func (f *fakeTransport) Run(ctx context.Context, argv []string, _ time.Duration)
 func (f *fakeTransport) Close() error {
 	f.h.mu.Lock()
 	f.h.closed++
+	if f.h.stuck && !f.h.deaf && f.h.closed == 1 {
+		close(f.h.released)
+	}
 	f.h.mu.Unlock()
 	return f.Transport.Close()
 }

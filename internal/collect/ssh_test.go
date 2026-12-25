@@ -62,6 +62,8 @@ func newRSASigner(t *testing.T) ssh.Signer {
 type testSSHServer struct {
 	hostKeys   []ssh.Signer
 	authorized ssh.PublicKey // nil accepts any client
+	// silent accepts the session and never answers an exec request.
+	silent bool
 
 	mu    sync.Mutex
 	execs []string
@@ -135,6 +137,9 @@ func (s *testSSHServer) session(ch ssh.Channel, requests <-chan *ssh.Request) {
 				s.mu.Lock()
 				s.execs = append(s.execs, payload.Command)
 				s.mu.Unlock()
+				if s.silent {
+					continue
+				}
 				cmd = exec.Command("/bin/sh", "-c", payload.Command)
 				cmd.Stdout = ch
 				cmd.Stderr = ch.Stderr()
@@ -677,6 +682,52 @@ func TestSSHRun(t *testing.T) {
 		t.Errorf("Close: %v", err)
 	}
 	tr.Close()
+}
+
+// A server that never answers the exec request must not hold the caller
+// longer than the command timeout or the context.
+func TestSSHServerThatNeverAnswersExec(t *testing.T) {
+	within := func(t *testing.T, limit time.Duration, f func() error) error {
+		t.Helper()
+		done := make(chan error, 1)
+		go func() { done <- f() }()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(limit):
+			t.Fatalf("the call was still waiting after %s", limit)
+			return nil
+		}
+	}
+	t.Run("command timeout", func(t *testing.T) {
+		tr, srv := connectTest(t)
+		srv.silent = true
+		err := within(t, 5*time.Second, func() error {
+			_, err := tr.Run(bg, []string{"true"}, 200*time.Millisecond)
+			return err
+		})
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "did not answer") {
+			t.Errorf("Run = %v", err)
+		}
+		// The connection is gone, so the next command fails at once.
+		start := time.Now()
+		if _, err := tr.Run(bg, []string{"true"}, 10*time.Second); err == nil || time.Since(start) > 2*time.Second {
+			t.Errorf("next command: %v after %s", err, time.Since(start))
+		}
+	})
+	t.Run("cancelled context", func(t *testing.T) {
+		tr, srv := connectTest(t)
+		srv.silent = true
+		ctx, cancel := context.WithTimeout(bg, 200*time.Millisecond)
+		defer cancel()
+		err := within(t, 5*time.Second, func() error {
+			_, err := Collect(ctx, tr, nil)
+			return err
+		})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Collect = %v", err)
+		}
+	})
 }
 
 // File access over SSH uses stat, head, find and readlink on the target.
