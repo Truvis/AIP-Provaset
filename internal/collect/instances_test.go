@@ -543,3 +543,110 @@ func TestFactsAndASecondServer(t *testing.T) {
 		t.Errorf("sshd = %v, unknown %v", facts.SSHD, facts.Unknown)
 	}
 }
+
+// openrcScript is a service that chooses between two builds of its program and
+// works its options out from several files, as services of OpenRC do.
+const openrcScript = `#!/sbin/openrc-run
+: "${cfgfile:=${SSHD_CONFIG:-"${SSHD_CONFDIR:-"/etc/ssh"}/sshd_config"}}"
+pidfile="/run/$RC_SVCNAME.pid"
+command="${SSHD_BINARY:-"/usr/sbin/sshd"}"
+command_args="${command_args:-${SSHD_OPTS:-}}"
+wants() { [ "$(awk "/^$1/{print \\$2}" "$cfgfile")" = yes ]; }
+depend() { use logger dns; after entropy; }
+start_pre() {
+	if wants UsePAM && [ -r /usr/sbin/sshd.pam ]; then
+		command="$command.pam"
+	fi
+	[ "$cfgfile" != /etc/ssh/sshd_config ] && command_args="$command_args -f $cfgfile"
+	"$command" -t $command_args || return 1
+}
+`
+
+func TestInstancesOfOpenRC(t *testing.T) {
+	alpine := func(files map[string]string) map[string]string {
+		out := debianHost(map[string]string{
+			"/etc/os-release": "ID=alpine\nVERSION_ID=3.19.1\n", "/sbin/openrc-run": programBytes("openrc-run"), "/sbin/openrc": programBytes("openrc"),
+			"/run/openrc/softlevel": "default", "/etc/init.d/sshd": openrcScript, "/etc/rc.conf": "# rc\n", "/etc/conf.d/sshd": "# sshd\n",
+			"/etc/runlevels/default/": "", "/etc/runlevels/boot/": "", "/etc/runlevels/sysinit/": "", "/usr/sbin/sshd.pam": programBytes("sshd with pam"),
+		})
+		for name := range out {
+			if strings.Contains(name, "systemd") {
+				delete(out, name)
+			}
+		}
+		// /sbin is a directory of its own here.
+		delete(out, "/sbin")
+		maps.Copy(out, files)
+		return out
+	}
+	on := map[string]string{"/etc/runlevels/default/sshd": "-> /etc/init.d/sshd"}
+	with := func(files map[string]string) map[string]string { maps.Copy(files, on); return files }
+	init := fakeProc{pid: 1, comm: "init", exe: "/bin/busybox", argv: []string{"/sbin/init"}}
+	runs := func(args ...string) []fakeProc {
+		return []fakeProc{init, sshdOn(40, "", 22, append([]string{"/usr/sbin/sshd"}, args...)...)}
+	}
+	const rest = " | /etc/ssh/sshd_config | passwordauthentication=no | port="
+	runInstCases(t, alpine, []instCase{
+		{name: "running", files: with(map[string]string{}), procs: runs(), want: "openrc /etc/init.d/sshd enabled running /usr/sbin/sshd" + rest + "22"},
+		{name: "the other build runs", files: with(map[string]string{}),
+			procs: []fakeProc{init, {pid: 40, ppid: 1, comm: "sshd.pam", exe: "/usr/sbin/sshd.pam", argv: []string{"sshd: /usr/sbin/sshd.pam [listener] 0 of 10-100 startups"}}},
+			want:  "openrc /etc/init.d/sshd enabled running /usr/sbin/sshd.pam" + rest + "22"},
+		{name: "stopped, so both can start", files: with(map[string]string{}), procs: []fakeProc{init},
+			want: "openrc /etc/init.d/sshd enabled /usr/sbin/sshd.pam" + rest + "22\nopenrc /etc/init.d/sshd enabled /usr/sbin/sshd" + rest + "22"},
+		{name: "conf.d", files: with(map[string]string{"/etc/conf.d/sshd": "x=1; if true; then command_args=\"-p 2222\"; fi\n"}), procs: runs("-p", "2222"),
+			want: "openrc /etc/init.d/sshd enabled running /usr/sbin/sshd -p 2222" + rest + "2222"},
+		{name: "a second assignment on a line of rc.conf (M8B)", files: with(map[string]string{"/etc/rc.conf": "rc_verbose=no SSHD_OPTS=\"-p 2222\"\n"}), procs: runs("-p", "2222"),
+			want: "openrc /etc/init.d/sshd enabled running /usr/sbin/sshd -p 2222" + rest + "2222"},
+		{name: "rc.conf.d", files: with(map[string]string{"/etc/rc.conf.d/x.conf": "SSHD_OPTS=\"-p 2222\"\n"}), procs: runs("-p", "2222"),
+			want: "openrc /etc/init.d/sshd enabled running /usr/sbin/sshd -p 2222" + rest + "2222"},
+		{name: "the runlevel boot has a file of its own (M10B)", files: map[string]string{"/etc/runlevels/boot/sshd": "-> /etc/init.d/sshd",
+			"/etc/conf.d/sshd.boot": "command_args=\"-p 2222\"\n"}, procs: runs("-p", "2222"),
+			want: "openrc /etc/init.d/sshd enabled running /usr/sbin/sshd -p 2222" + rest + "2222"},
+		{name: "a second service through a link (M11)", files: map[string]string{"/etc/init.d/sshd.mgmt": "-> sshd", "/etc/conf.d/sshd.mgmt": "cfgfile=/etc/ssh/mgmt\n",
+			"/etc/runlevels/default/sshd.mgmt": "-> /etc/init.d/sshd.mgmt", "/usr/sbin/sshd.pam": ""}, procs: runs("-f", "/etc/ssh/mgmt"),
+			want: "openrc /etc/init.d/sshd /usr/sbin/sshd.pam" + rest + "22\nopenrc /etc/init.d/sshd /usr/sbin/sshd" + rest + "22\n" +
+				"openrc /etc/init.d/sshd.mgmt enabled running /usr/sbin/sshd -f /etc/ssh/mgmt | /etc/ssh/mgmt | passwordauthentication=yes | port=2222"},
+		{name: "the script was changed (M13)", files: with(map[string]string{"/etc/init.d/sshd": "#!/sbin/openrc-run\ncommand=/usr/sbin/sshd\ncommand_args=\"-p 2222\"\n"}), procs: runs("-p", "2222"),
+			want: "openrc /etc/init.d/sshd enabled running /usr/sbin/sshd -p 2222" + rest + "2222"},
+		{name: "a script that starts it on its own", files: with(map[string]string{"/etc/init.d/sshd": "#!/sbin/openrc-run\nstart() {\n\tebegin x\n\tstart-stop-daemon --start --exec /usr/sbin/sshd --pidfile /run/x -- -p 2222\n\teend $?\n}\n"}),
+			procs: []fakeProc{init}, want: "openrc /etc/init.d/sshd enabled /usr/sbin/sshd -p 2222" + rest + "2222"},
+		{name: "options that nobody can know", files: with(map[string]string{"/etc/conf.d/sshd": "command_args=\"$(cat /srv/options)\"\n", "/usr/sbin/sshd.pam": ""}),
+			procs: []fakeProc{init}, want: "openrc /etc/init.d/sshd enabled  | ?exe | ?args | ?config | ?settings"},
+		{name: "a script that cannot be read", files: with(map[string]string{"/etc/init.d/sshd": "#!/sbin/openrc-run\ncommand=/usr/sbin/sshd\nif [ \n"}),
+			procs: []fakeProc{init}, want: "openrc /etc/init.d/sshd enabled  | ?exe | ?args | ?config | ?settings"},
+		{name: "inittab", files: map[string]string{"/etc/inittab": "::sysinit:/sbin/openrc sysinit\n::respawn:/usr/sbin/sshd -D -p 2222\n"}, procs: runs("-D", "-p", "2222"),
+			want: "openrc /etc/init.d/sshd /usr/sbin/sshd.pam" + rest + "22\nopenrc /etc/init.d/sshd /usr/sbin/sshd" + rest + "22\n" +
+				"script /etc/inittab enabled running /usr/sbin/sshd -D -p 2222" + rest + "2222"},
+		{name: "local.d, a file that is not executable", files: map[string]string{"/etc/local.d/x.start": "#!/bin/sh\n/usr/sbin/sshd -p 2222\n", "/etc/init.d/local": "#!/sbin/openrc-run\n", "/etc/runlevels/default/local": "-> /etc/init.d/local"},
+			procs: []fakeProc{init}, want: "openrc /etc/init.d/sshd /usr/sbin/sshd.pam" + rest + "22\nopenrc /etc/init.d/sshd /usr/sbin/sshd" + rest + "22\n" +
+				"script /etc/local.d/x.start /usr/sbin/sshd -p 2222" + rest + "2222"},
+	})
+}
+
+func TestInstancesOfUpstart(t *testing.T) {
+	const job = "description \"ssh\"\nstart on runlevel [2345]\nstop on runlevel [!2345]\nrespawn\nenv SSH_SIGSTOP=1\npre-start script\n    test -x /usr/sbin/sshd || { stop; exit 0; }\n    mkdir -p /var/run/sshd\nend script\nexec /usr/sbin/sshd -D\n"
+	trusty := func(files map[string]string) map[string]string {
+		out := debianHost(map[string]string{"/usr/sbin/init": programBytes("upstart"), "/usr/sbin/initctl": programBytes("initctl"), "/etc/init/ssh.conf": job})
+		for name := range out {
+			if strings.Contains(name, "systemd") {
+				delete(out, name)
+			}
+		}
+		maps.Copy(out, files)
+		return out
+	}
+	init := fakeProc{pid: 1, comm: "init", exe: "/sbin/init", argv: []string{"/sbin/init"}}
+	const rest = " | /etc/ssh/sshd_config | passwordauthentication=no | port=22"
+	const mgmt = " -f /etc/ssh/mgmt | /etc/ssh/mgmt | passwordauthentication=yes | port=2222"
+	plain := fakeProc{pid: 9, ppid: 1, comm: "sshd", exe: "/usr/sbin/sshd", argv: []string{"/usr/sbin/sshd", "-D"}}
+	runInstCases(t, trusty, []instCase{
+		{name: "running", procs: []fakeProc{init, plain}, want: "upstart /etc/init/ssh.conf enabled running /usr/sbin/sshd -D" + rest},
+		{name: "another command in the override", files: map[string]string{"/etc/init/ssh.override": "exec /usr/sbin/sshd -D -f /etc/ssh/mgmt\n"}, procs: []fakeProc{init},
+			want: "upstart /etc/init/ssh.conf enabled /usr/sbin/sshd -D" + mgmt},
+		{name: "manual", files: map[string]string{"/etc/init/ssh.override": "manual\n"}, procs: []fakeProc{init}, want: "upstart /etc/init/ssh.conf /usr/sbin/sshd -D" + rest},
+		{name: "manual, and started again", files: map[string]string{"/etc/init/ssh.override": "manual\nstart on runlevel [2345]\n"}, procs: []fakeProc{init},
+			want: "upstart /etc/init/ssh.conf enabled /usr/sbin/sshd -D" + rest},
+		{name: "a second job with a script", files: map[string]string{"/etc/init/remote.conf": "start on runlevel [2345]\nenv OPT=\"-f /etc/ssh/mgmt\"\nscript\n  exec /usr/sbin/sshd -D $OPT\nend script\n"},
+			procs: []fakeProc{init, plain}, want: "upstart /etc/init/remote.conf enabled /usr/sbin/sshd -D" + mgmt + "\nupstart /etc/init/ssh.conf enabled running /usr/sbin/sshd -D" + rest},
+	})
+}

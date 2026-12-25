@@ -653,7 +653,7 @@ func (r remoteFS) openFiles(ctx context.Context, pid string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if msg := string(res.Stderr); strings.Contains(msg, "fd'") && strings.Contains(msg, "ermission denied") || strings.Contains(msg, "/fd: Permission denied") {
+	if strings.Contains(string(res.Stderr), "ermission denied") { // for the directory or for one of the links
 		return nil, &fs.PathError{Op: "readdir", Path: "/proc/" + pid + "/fd", Err: fs.ErrPermission}
 	}
 	var out []string

@@ -62,6 +62,8 @@ type server struct {
 // error says why the command line is not known.
 type starter func(args []string, env map[string]string) ([]string, error)
 
+var phpVersionRE = regexp.MustCompile(`[0-9][0-9.]*`)
+
 func names(list ...string) *regexp.Regexp {
 	return regexp.MustCompile(`(^|/)(` + strings.Join(list, "|") + `)$`)
 }
@@ -93,7 +95,8 @@ var servers = map[string]*server{
 		exe:   names(`sshd(\.pam|\.krb5)?`),
 		title: regexp.MustCompile(`^[^ ]+: (.*) \[listener\] [0-9]+ of [0-9]+-[0-9]+ startups$`),
 		child: regexp.MustCompile(`^[^ ]*sshd[^ ]*: |(^|/)sshd(\x00.*)?\x00-(D)?R(\x00|$)`),
-		short: "46DdeiqtTVGC:E:b:c:f:g:h:k:o:p:u:Q", show: wordSet("f", "p"), idle: wordSet("t", "T", "V", "G"),
+		short: "46DdeiqtTVGC:E:b:c:f:g:h:k:o:p:u:Q?", show: wordSet("f", "p"),
+		idle:  wordSet("t", "T", "V", "G", "?"), // "sshd -?" of old init scripts prints how it is used
 		words: []string{"sshd"},
 	},
 	"nginx": {
@@ -616,11 +619,12 @@ func (d *discovery) configOf(s *server, exe, dir string, start serverStart, env 
 		if _, moved := start.last("p", "prefix"); moved {
 			return nil, fmt.Errorf("it is started with another prefix")
 		}
-		version := strings.Trim(path.Base(exe), "php-f")
+		version := phpVersionRE.FindString(path.Base(exe))
 		candidates := []string{}
 		switch {
 		case strings.HasPrefix(exe, "/usr/local/"):
 			candidates = append(candidates, "/usr/local/etc/php-fpm.conf")
+		case !packaged: // a second PHP has its files in a place of its own
 		case version == "":
 			candidates = append(candidates, "/etc/php-fpm.conf")
 		case strings.Contains(version, "."):
