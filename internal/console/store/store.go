@@ -37,8 +37,10 @@ import (
 )
 
 const (
-	// readers is the number of read connections.
-	readers = 4
+	// readers is the number of read connections. More than there are cores, so
+	// that a report or an export does not hold up the short pages, and not many
+	// more, because the scan that writes shares the cores with them.
+	readers = 8
 	// busyTimeout is how long a statement waits for another process.
 	busyTimeout = 10 * time.Second
 )
@@ -115,7 +117,7 @@ func dsn(path, lock string, pragmas ...string) string {
 		"foreign_keys(1)",
 		"trusted_schema(0)",
 		"temp_store(MEMORY)", // the image has no writable temporary directory by default
-		"cache_size(-16000)", // 16 MB
+		"cache_size(-16000)", // 16 MB for each connection
 	}, pragmas...) {
 		q.Add("_pragma", p)
 	}

@@ -417,7 +417,11 @@ func TestPageTimes(t *testing.T) {
 	t.Logf("database of %d MB, load of the machine %s", fi.Size()>>20, loadAverage())
 	list := webPages(machines)
 
-	alone := measure(t, s, list, 1, 5, 0, nil)
+	const rounds = 20
+	used := cores()
+	alone := measure(t, s, list, 1, rounds, 0, nil)
+	_, seconds := used()
+	t.Logf("one page after the other: %.0f ms of processor time for a page on average", seconds*1000/float64(rounds*len(list)))
 	t.Logf("%-52s %10s %10s", "alone, in ms", "50%", "95%")
 	for i, p := range list {
 		t.Logf("%-52s %10.1f %10.1f", p.name, at50(alone[i]), at95(alone[i]))
@@ -427,7 +431,7 @@ func TestPageTimes(t *testing.T) {
 	round := 0
 	for _, pause := range []time.Duration{0, time.Second} {
 		var writes []time.Duration
-		others := otherCores()
+		used := cores()
 		busy := measure(t, s, list, people, 40, pause, func(stop <-chan struct{}) {
 			scan := addScan(t, s, now, machines...)
 			for ; ; round++ {
@@ -448,9 +452,10 @@ func TestPageTimes(t *testing.T) {
 				}
 			}
 		})
+		others, _ := used()
 		slices.Sort(writes)
 		t.Logf("%d people with a pause of %s; the scan wrote %d machines, each in %.0f ms (50%%) and %.0f ms (95%%); other programs used %.1f of %d cores",
-			people, pause, len(writes), at50(writes), at95(writes), others(), runtime.NumCPU())
+			people, pause, len(writes), at50(writes), at95(writes), others, runtime.NumCPU())
 		t.Logf("%-52s %10s %10s", "in ms", "50%", "95%")
 		for i, p := range list {
 			t.Logf("%-52s %10.1f %10.1f", p.name, at50(busy[i]), at95(busy[i]))
@@ -470,10 +475,10 @@ func loadAverage() string {
 	return strings.Join(strings.Fields(string(data))[:3], " ")
 }
 
-// otherCores starts to measure. The function that it returns gives the number
-// of cores that other programs kept busy since then, or a negative number
-// when the system does not tell.
-func otherCores() func() float64 {
+// cores starts to measure. The function that it returns gives the number of
+// cores that other programs kept busy since then, and the processor time of
+// this test in seconds. Both are 0 when the system does not tell.
+func cores() func() (others, own float64) {
 	const perSecond = 100 // ticks in /proc
 	ticks := func() (all, own float64) {
 		read := func(path string, first, last int) (n float64) {
@@ -484,19 +489,16 @@ func otherCores() func() float64 {
 				v, _ := strconv.ParseFloat(fields[i], 64)
 				n += v
 			}
-			return n
+			return n / perSecond
 		}
 		// user, nice and system; then the user and system time of this test.
 		return read("/proc/stat", 1, 3), read("/proc/self/stat", 13, 14)
 	}
 	all, own := ticks()
 	begin := time.Now()
-	return func() float64 {
+	return func() (float64, float64) {
 		allNow, ownNow := ticks()
-		if allNow == all {
-			return -1
-		}
-		return ((allNow - all) - (ownNow - own)) / perSecond / time.Since(begin).Seconds()
+		return max(0, (allNow-all)-(ownNow-own)) / time.Since(begin).Seconds(), ownNow - own
 	}
 }
 
