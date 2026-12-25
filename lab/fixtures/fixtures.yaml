@@ -321,6 +321,31 @@ fixtures:
         argv: ["ss", "-H", "-lnu"]
         not_contains: ":631 "
 
+  - name: cups-vuln-other-conf
+    dockerfile: cups-vuln-other-conf/Dockerfile
+    family: debian
+    proves: affected package, BrowseRemoteProtocols none in the packaged file, and a daemon that runs with another file and has UDP 631 open
+    ready: ["sh", "-c", "ss -H -lnt | grep -q '127.0.0.1:631 ' && ss -H -lnu | grep -q ':631 '"]
+    packages: [cups-browsed, libcupsfilters1]
+    units: [cups-browsed.service]
+    files: [/etc/cups/cups-browsed.conf, /etc/cups/cups-browsed-office.conf]
+    state:
+      - name: cups-browsed version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "cups-browsed"]
+        equals: "1.28.17-3"
+      - name: BrowseRemoteProtocols in the packaged file
+        argv: ["grep", "^BrowseRemoteProtocols", "/etc/cups/cups-browsed.conf"]
+        equals: "BrowseRemoteProtocols none"
+      - name: BrowseRemoteProtocols in the file of the daemon
+        argv: ["grep", "^BrowseRemoteProtocols", "/etc/cups/cups-browsed-office.conf"]
+        equals: "BrowseRemoteProtocols dnssd cups"
+      - name: how the daemon was started
+        argv: ["sh", "-c", "ps -e -o args= | grep '^/usr/sbin/cups-browsed'"]
+        equals: "/usr/sbin/cups-browsed -c /etc/cups/cups-browsed-office.conf"
+      - name: cups-browsed bound to UDP 631 on all addresses
+        argv: ["ss", "-H", "-lnup"]
+        contains: "0.0.0.0:631 "
+
   - name: cups-vuln-systemd
     dockerfile: cups-vuln-systemd/Dockerfile
     family: debian
