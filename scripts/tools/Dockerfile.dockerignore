@@ -1,0 +1,13 @@
+# What the build of scripts/tools/Dockerfile can see. Everything else stays
+# out, so that no key or report can reach an image by accident.
+*
+
+!pipeline/requirements.lock
+!pipeline/provaforge/
+!schema/
+!scripts/tools/show_report.py
+
+**/__pycache__/
+**/*.private.json
+**/*.pem
+**/*.key
