@@ -27,7 +27,18 @@ type part struct {
 
 // history is what a line tells about the versions of its release.
 func history(t *table, line *packageLine) origin.Release {
-	return origin.Release{Name: t.File.Entry.Release, Versions: line.published, All: t.File.published == publishedAll}
+	return origin.Release{Name: t.File.Entry.Release, Versions: line.published, All: t.File.published == publishedAll, Bounds: line.bounds}
+}
+
+// bounds returns every fixed version that the line names.
+func (l *packageLine) bounds() []string {
+	var out []string
+	for i := range l.groups {
+		if v := l.groups[i].fixed; v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // world returns what all files of the distribution tell about a package.
@@ -44,17 +55,19 @@ func (h *host) everywhere(p *installed) *world {
 	if w := h.worlds[key+p.module]; w != nil {
 		return w
 	}
-	w := &world{World: origin.World{Distro: h.facts.OS.ID}}
+	w := &world{}
+	var releases []origin.Release
 	for _, t := range h.d.tablesOf(h.facts.OS.ID) {
 		for _, line := range t.File.packages[key] {
 			if len(line.published) > 0 {
-				w.Releases = append(w.Releases, history(t, line))
+				releases = append(releases, history(t, line))
 			}
 			if line.module == p.module {
 				w.lines = append(w.lines, statement{file: t, line: line})
 			}
 		}
 	}
+	w.World = origin.New(h.facts.OS.ID, releases)
 	h.worlds[key+p.module] = w
 	return w
 }
@@ -346,14 +359,29 @@ func (h *host) elsewhere(p part, i int, id ID, c *comparison) (others []origin.C
 }
 
 // fromElsewhere reports whether a build was made for another release than the
-// one a line is about.
+// one a line is about, or by another vendor.
 func (h *host) fromElsewhere(p part, i int, b binary) bool {
-	return !b.noEpoch && h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b)).Kind == origin.Elsewhere
+	if b.noEpoch {
+		return false
+	}
+	kind := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b)).Kind
+	return kind == origin.Elsewhere || kind == origin.Foreign
+}
+
+// vendorNote says about an affected build that another vendor made it. The rows
+// of the distribution are about its own packages.
+func (h *host) vendorNote(p part, i int, b binary) string {
+	o := h.seenFrom(p, i, b, h.world(p.installed), h.build(p.installed, b))
+	if o.Kind != origin.Foreign {
+		return ""
+	}
+	return b.name + " " + b.installed() + " " + o.Why + ". The row for " + origin.Title(h.facts.OS.ID, p.files[i].File.Entry.Release) + " is about its own packages"
 }
 
 // answeredElsewhere reports whether another release answers for a build that a
 // row calls affected: the build is from there, and the row of that release says
-// that it has the fix, or nobody can say.
+// that it has the fix, or nobody can say. For a build of another vendor the
+// answer can only be that nobody knows.
 func (h *host) answeredElsewhere(p part, i int, g *group, id ID, b binary) bool {
 	c := single(p.files[i], b)
 	here, _ := claim(p.files[i], p.lines[i], id, c)

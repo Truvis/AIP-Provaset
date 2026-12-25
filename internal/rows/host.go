@@ -485,6 +485,9 @@ func (h *host) decidePart(x *looked) {
 				if x.note == "" && p.why != "" {
 					x.note = bin.name + " " + bin.installed() + " " + p.why
 				}
+				if x.note == "" {
+					x.note = h.vendorNote(p, i, *bin)
+				}
 			} else {
 				h.doubt(p, i, g, said)
 			}

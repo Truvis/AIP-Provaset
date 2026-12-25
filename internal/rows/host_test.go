@@ -20,8 +20,10 @@ func TestVersionsDecide(t *testing.T) {
 		{"3.0.13-1~deb12u1", "2099-0003 2099-0004 2099-0006 2099-0007", "2099-0001 2099-0002 2099-0005"},
 		{"3.0.5-1", "2099-0001 2099-0002 2099-0003 2099-0004 2099-0006", "2099-0005 2099-0007"},
 		{"3.1-1~deb12u1", "2099-0004 2099-0007", "2099-0001 2099-0002 2099-0003 2099-0005 2099-0006"},
-		// Not built for Debian 12. Two of the fixes were made for the release alone.
-		{"3.1-1", "2099-0004 2099-0007", "2099-0003 2099-0005 2099-0006"},
+		// Not built for Debian 12. Two of the fixes were made for the release alone,
+		// and nobody has seen the series 3.1, so the others may have been made for
+		// 3.0 alone.
+		{"3.1-1", "2099-0004 2099-0007", "2099-0005"},
 	} {
 		t.Run(c.installed, func(t *testing.T) {
 			r := d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"libssl3": pkg(c.installed, "openssl", ""), "vim": pkg("1", "vim", "")}))

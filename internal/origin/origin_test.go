@@ -113,6 +113,53 @@ func TestCounterexamples(t *testing.T) {
 			fixed(latest("12", "3.0.17-1~deb12u3"), Clean, "3.0.11-1~deb12u2"), nil, Undetermined, "no update of 3.0.11-1~deb12u2"},
 		{"a flaw that Debian 12 never had, in a build of trixie", "debian", "12", deb("sudo", "1.9.16p1-1"),
 			Claim{Release: latest("12", "1.9.13p3-1+deb12u2"), State: Clean}, []Claim{fixed(latest("13", "1.9.16p2-3+deb13u1"), Affected, "1.9.16p2-3")}, Affected, "newer than"},
+		// The attack on engine 0.3.0 (docs/REVIEW.md, engine). Versions and rows
+		// are those of the feeds and archives of 25 December 2026.
+		{"Icinga of its own project for Ubuntu 22.04 (CVE-2024-49369)", "ubuntu", "22.04", deb("icinga2", "2.14.2-1+ubuntu22.04"),
+			fixed(all("22.04", "2.12.3-1", "2.13.1-1", "2.13.2-1", "2.13.2-1build2", "2.13.2-1ubuntu0.1~esm1"), Clean, "2.13.2-1ubuntu0.1~esm1"), nil, Undetermined, `names Ubuntu 22.04 as "+ubuntu22.04" does`},
+		{"the same for Ubuntu 24.04, which has this version of the software", "ubuntu", "24.04", deb("icinga2", "2.14.2-1+ubuntu24.04"),
+			fixed(all("24.04", "2.14.1-1", "2.14.2-1", "2.14.2-1build2", "2.14.2-1ubuntu0.1~esm1"), Clean, "2.14.2-1ubuntu0.1~esm1"), nil, Undetermined, `names Ubuntu 24.04`},
+		{"the one for 22.04 on 24.04", "ubuntu", "24.04", deb("icinga2", "2.14.2-1+ubuntu22.04"),
+			fixed(all("24.04", "2.14.2-1", "2.14.2-1ubuntu0.1~esm1"), Clean, "2.14.2-1ubuntu0.1~esm1"), []Claim{fixed(all("22.04", "2.13.2-1"), Clean, "2.13.2-1ubuntu0.1~esm1")}, Undetermined, `names Ubuntu 22.04`},
+		{"Zabbix of its own project", "ubuntu", "22.04", deb("zabbix", "1:6.0.49-2+ubuntu22.04"),
+			fixed(all("22.04", "1:5.0.14+dfsg-1", "1:5.0.17+dfsg-1ubuntu0.1~esm1"), Clean, "1:5.0.17+dfsg-1ubuntu0.1~esm1"), nil, Undetermined, `names Ubuntu 22.04`},
+		{"nginx of a private archive in the form of Ubuntu", "ubuntu", "22.04", deb("nginx", "1.26.0-0ubuntu1~22.04.1"),
+			fixed(all("22.04", "1.18.0-6ubuntu14", "1.18.0-6ubuntu14.24"), Clean, "1.18.0-6ubuntu14.20"), nil, Undetermined, `names Ubuntu 22.04`},
+		{"HAProxy 3.3 of haproxy.debian.net (CVE-2026-26080)", "debian", "13", deb("haproxy", "3.3.2-1~bpo13+1"),
+			Claim{Release: latest("13", "3.0.11-1+deb13u4", "3.0.11-1+deb13u6"), State: Clean}, []Claim{fixed(latest("sid", "3.4.11-1"), Clean, "3.2.11-2")}, Undetermined, "comes from backports"},
+		{"HAProxy 3.4.5 and a fix that sid got in 3.2 (CVE-2026-110354)", "debian", "13", deb("haproxy", "3.4.5-1~bpo13+1"),
+			fixed(latest("13", "3.0.11-1+deb13u6"), Clean, "3.0.11-1+deb13u4"), []Claim{fixed(latest("sid", "3.4.11-1"), Clean, "3.2.26-1")}, Undetermined, "comes from backports"},
+		{"nginx 1.27.0 and a fix of the series 1.26 (CVE-2025-23419)", "debian", "12", deb("nginx", "1.27.0-1"),
+			fixed(latest("12", "1.22.1-9+deb12u12"), Clean, "1.22.1-9+deb12u1"), []Claim{fixed(latest("13", "1.26.3-3+deb13u12"), Clean, "1.26.3-2"), fixed(latest("sid", "1.30.6-8"), Clean, "1.26.3-2")}, Undetermined, "newer than 1.22.1-9+deb12u12"},
+		{"MariaDB of its own project, and a fix that Debian added to the version (CVE-2026-107815)", "debian", "13", deb("mariadb", "1:11.8.8+maria~deb13"),
+			fixed(latest("13", "1:11.8.9+ds-0+deb13u1"), Clean, "1:11.8.8-0+deb13u1"), []Claim{fixed(latest("sid", "1:11.8.10+ds-2"), Clean, "1:11.8.9+ds-1")}, Undetermined, "maria"},
+		{"OpenVPN of its own project (CVE-2026-35058)", "debian", "12", deb("openvpn", "2.6.19-bookworm0"),
+			fixed(latest("12", "2.6.14-0+deb12u2", "2.6.14-0+deb12u3"), Clean, "2.6.14-0+deb12u1"), []Claim{fixed(latest("13", "2.6.14-1+deb13u4"), Clean, "2.6.14-1+deb13u2"), fixed(latest("sid", "2.7.10-1"), Clean, "2.7.2-1")}, Undetermined, "bookworm"},
+		{"the same, and the feed has the row of Debian 12 alone", "debian", "12", deb("openvpn", "2.6.19-bookworm0"),
+			fixed(latest("12", "2.6.14-0+deb12u2", "2.6.14-0+deb12u3"), Clean, "2.6.14-0+deb12u1"), nil, Undetermined, "bookworm"},
+		{"OpenVPN of Debian 13 on 12", "debian", "12", deb("openvpn", "2.6.14-1"),
+			fixed(latest("12", "2.6.14-0+deb12u3"), Clean, "2.6.14-0+deb12u1"), []Claim{fixed(latest("13", "2.6.14-1+deb13u4"), Affected, "2.6.14-1+deb13u2"), fixed(latest("sid", "2.7.10-1"), Affected, "2.7.2-1")}, Affected, "newer than"},
+		{"rsync of unstable on Debian 12 (CVE-2026-119741)", "debian", "12", deb("rsync", "3.5.1+ds1-2"),
+			fixed(latest("12", "3.5.0+ds1-0+deb12u1"), Clean, "3.5.0+ds1-0+deb12u1"), []Claim{fixed(latest("13", "3.5.0+ds1-0+deb13u2"), Clean, "3.5.0+ds1-0+deb13u2"), fixed(latest("sid", "3.5.2+ds1-2"), Affected, "3.5.2+ds1-1")}, Affected, "newer than"},
+		{"PHP of another builder, and a fix in the second revision of the version", "debian", "13", deb("php8.4", "8.4.28-1+debsuryorg13.1+1"),
+			fixed(latest("13", "8.4.28-1~deb13u1"), Clean, "8.4.28-1~deb13u1"), []Claim{fixed(latest("sid", "8.4.30-1"), Affected, "8.4.28-2")}, Undetermined, "debsuryorg"},
+		{"the same, and unstable has no fix in a later version", "debian", "13", deb("php8.4", "8.4.29-1+debsuryorg13.1+1"),
+			fixed(latest("13", "8.4.28-1~deb13u1"), Clean, "8.4.28-1~deb13u1"), []Claim{fixed(latest("sid", "8.4.30-1"), Affected, "")}, Undetermined, "debsuryorg"},
+		{"podman of RHEL 9.6 kept on 9.8 (CVE-2026-94440)", "rhel", "9.8", rpm("podman", "5:5.4.0-20.el9_6.3", redhat),
+			Claim{Release: Release{Name: "9"}, State: Clean}, []Claim{fixed(Release{Name: "9.4"}, Affected, "5:5.8.2-1.el9_4.1"), fixed(Release{Name: "9.6"}, Affected, "5:5.8.2-1.el9_6.1")}, Affected, "was built for Red Hat Enterprise Linux 9.6"},
+		{"the same, and the release that it is from has no answer", "rhel", "9.8", rpm("podman", "5:5.4.0-20.el9_6.3", redhat),
+			Claim{Release: Release{Name: "9"}, State: Clean}, []Claim{{Release: Release{Name: "9.6"}}}, Undetermined, "was built for Red Hat Enterprise Linux 9.6"},
+		{"zip of Debian 12 kept on 13", "debian", "13", deb("zip", "3.0-13"),
+			Claim{Release: latest("13", "3.0-15"), State: Clean}, []Claim{fixed(latest("12", "3.0-13"), Affected, "")}, Affected, "was built for Debian 12"},
+		{"busybox of Alpine 3.23 on 3.22 (CVE-2025-60876)", "alpine", "3.22.1", apk("busybox", "1.37.0-r31", ""),
+			fixed(latest("3.22", "1.37.0-r24"), Clean, "1.37.0-r24"), []Claim{fixed(latest("3.23", "1.37.0-r34"), Affected, "1.37.0-r34"), fixed(latest("3.25", "1.38.0-r13"), Affected, "1.38.0-r11")}, Affected, "newer than 1.37.0-r24"},
+		{"an apk of the development line, and a fix of an older series", "alpine", "3.24.1", apk("haproxy", "3.3.2-r0", ""),
+			fixed(latest("3.24", "3.2.12-r0"), Clean, "3.2.11-r1"), []Claim{fixed(latest("edge", "3.4.11-r0"), Clean, "3.2.11-r1")}, Undetermined, "newer than 3.2.12-r0"},
+		// "No fix" of the distribution, and another builder.
+		{"nginx of nginx.org for Debian 13 (CVE-2026-137663)", "debian", "13", deb("nginx", "1.31.11-1~trixie"),
+			fixed(latest("13", "1.26.3-3+deb13u12"), Affected, ""), []Claim{fixed(latest("sid", "1.30.6-8"), Clean, "1.30.6-8")}, Undetermined, "Debian 13 has no fix, and the first version with one in Debian sid is 1.30.6-8"},
+		{"Django of experimental on Debian 13, and a fix of the series before", "debian", "13", deb("python-django", "3:6.0.1-1"),
+			fixed(latest("13", "3:4.2.30-0+deb13u1"), Affected, ""), []Claim{fixed(latest("sid", "3:5.2.20-1"), Clean, "3:5.2.14-1")}, Undetermined, "the first version with one in Debian sid is 3:5.2.14-1"},
 	} {
 		w := World{Distro: c.distro}
 		got := w.Judge(c.p, c.release, c.here, c.others)
@@ -173,11 +220,43 @@ func TestBuildsOfTheRelease(t *testing.T) {
 		{"the same in another release", "ubuntu", "24.04", deb("mariadb", "1:11.8.10+maria~ubu2404"), fixed(all("24.04", "1:10.11.13-0ubuntu0.24.04.1"), Clean, "1:10.11.13-0ubuntu0.24.04.1"),
 			[]Claim{fixed(all("26.04", "1:11.8.5-4", "1:11.8.6-0ubuntu0.26.04.1"), Clean, "1:11.8.6-0ubuntu0.26.04.1")}},
 		{"the same for an rpm", "rhel", "10.1", rpm("systemd", "257.6-1.1.hs+fb.el10", "CentOS Hyperscale SIG"), fixed(Release{Name: "10"}, Clean, "257.6"), nil},
+		{"an update of Ubuntu that names its release", "ubuntu", "22.04", deb("squid", "5.9-0ubuntu0.22.04.5"), fixed(all("22.04", "5.2-1ubuntu4", "5.7-0ubuntu0.22.04.1", "5.9-0ubuntu0.22.04.4"), Clean, "5.9-0ubuntu0.22.04.2"), nil},
+		{"the first one of a package that does", "ubuntu", "22.04", deb("tool", "5.2-1ubuntu4.22.04.1"), fixed(all("22.04", "5.2-1ubuntu4"), Clean, "5.2-1ubuntu4.22.04.1"), nil},
+		{"a package that Ubuntu marks in the way of others", "ubuntu", "22.04", deb("snapd", "2.72+ubuntu22.04"), fixed(all("22.04", "2.55.3+22.04", "2.68.5+ubuntu22.04.1"), Clean, "2.68.5+ubuntu22.04.1"), nil},
+		{"MariaDB of its own project with the version that has the fix", "debian", "13", deb("mariadb", "1:11.8.9+maria~deb13"), fixed(latest("13", "1:11.8.9+ds-0+deb13u1"), Clean, "1:11.8.8-0+deb13u1"), []Claim{fixed(latest("sid", "1:11.8.10+ds-2"), Clean, "1:11.8.9+ds-1")}},
+		{"podman of RHEL 9.6 kept on 9.8, with the fix of 9.6", "rhel", "9.8", rpm("podman", "5:5.8.2-1.el9_6.1", redhat), Claim{Release: Release{Name: "9"}, State: Clean}, []Claim{fixed(Release{Name: "9.6"}, Clean, "5:5.8.2-1.el9_6.1")}},
+		{"the same, and no other release names the flaw", "rhel", "9.8", rpm("podman", "5:5.4.0-20.el9_6.3", redhat), Claim{Release: Release{Name: "9"}, State: Clean}, nil},
+		{"a fix that came with the first version of a series", "debian", "13", deb("nginx", "1.31.2-1"), fixed(latest("13", "1.26.3-3+deb13u12"), Clean, "1.26.3-3+deb13u5"), []Claim{fixed(latest("sid", "1.30.6-8"), Clean, "1.30.0-1")}},
+		{"a fix from before a series that the distribution had since", "debian", "12", deb("nginx", "1.27.0-1"), fixed(latest("12", "1.22.1-9+deb12u12"), Clean, "1.18.0-6"), []Claim{fixed(latest("13", "1.26.3-3+deb13u12"), Clean, "1.18.0-6")}},
+		{"a fix that the version of Debian 13 has, in its package without the updates", "debian", "12", deb("perl", "5.40.1-6"), fixed(latest("12", "5.36.0-7+deb12u3"), Clean, "5.36.0-7+deb12u1"), []Claim{fixed(latest("13", "5.40.1-6+deb13u2"), Clean, "5.38.2-4")}},
+		{"a microcode, whose versions are days", "debian", "12", deb("intel-microcode", "3.20251111.1"), fixed(latest("12", "3.20250812.1~deb12u1"), Clean, "3.20250812.1~deb12u1"), []Claim{fixed(latest("sid", "3.20260512.1"), Clean, "3.20250812.1")}},
 		{"a build of trixie on Debian 12 with the fix of trixie", "debian", "12", deb("openssh", "1:10.0p1-7+deb13u1"), fixed(latest("12", "1:9.2p1-2+deb12u7"), Clean, "1:9.2p1-2+deb12u6"), []Claim{fixed(latest("13", "1:10.0p1-7+deb13u1"), Clean, "1:10.0p1-7+deb13u1")}},
 	} {
 		w := World{Distro: c.distro}
 		if got := w.Judge(c.p, c.release, c.here, c.others); got.State != Clean {
 			t.Errorf("%s: %v by %d: %s", c.name, got.State, got.By, got.Why)
+		}
+	}
+}
+
+// TestRowsAboutOtherPackages: "affected" stands for a build of another vendor
+// unless something speaks against it, and the answer says whose build it is.
+func TestRowsAboutOtherPackages(t *testing.T) {
+	d13, sid := latest("13", "1.26.3-3+deb13u12"), latest("sid", "1.30.6-8")
+	for _, c := range []struct {
+		name   string
+		here   Claim
+		others []Claim
+	}{
+		{"nobody has a fix", fixed(d13, Affected, ""), []Claim{fixed(sid, Affected, "")}},
+		{"the line has the fix in a later version", fixed(d13, Affected, ""), []Claim{fixed(sid, Affected, "1.32.0-1")}},
+		{"the line never had the flaw", fixed(d13, Affected, ""), []Claim{{Release: sid, State: Clean}}},
+		{"another release has added the fix to its version", fixed(d13, Affected, ""), []Claim{fixed(latest("12", "1.22.1-9+deb12u12"), Clean, "1.22.1-9+deb12u10")}},
+		{"the version with the fix is later than the build", fixed(d13, Affected, "1.32.0-1"), []Claim{fixed(sid, Clean, "1.30.6-8")}},
+	} {
+		got := World{Distro: "debian"}.Judge(deb("nginx", "1.31.11-1~trixie"), "13", c.here, c.others)
+		if got.State != Affected || got.By != -1 || !strings.Contains(got.Why, `has "trixie" in its version, as no version of Debian does. The row for Debian 13 is about its own packages`) {
+			t.Errorf("%s: %+v", c.name, got)
 		}
 	}
 }

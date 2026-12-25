@@ -34,10 +34,11 @@ func (m installedMatch) build(row *model.Row) origin.Package {
 func (a *applicability) world(source string) origin.World {
 	w, ok := a.worlds[source]
 	if !ok {
-		w.Distro = a.facts.OS.ID
+		var releases []origin.Release
 		if a.feeds != nil {
-			w.Releases = a.feeds.Known(w.Distro, source)
+			releases = a.feeds.Known(a.facts.OS.ID, source)
 		}
+		w = origin.New(a.facts.OS.ID, releases)
 		a.worlds[source] = w
 	}
 	return w
