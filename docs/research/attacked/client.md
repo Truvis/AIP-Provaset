@@ -382,7 +382,7 @@ Steps 1, 2, 3 and 7 can be **built** without a Windows machine. Steps 1 and 3 ca
 - No Windows, no Mac, none of the products was started. Every place marked [A] is open.
 - That Windows 10 1607 and 1809 use the KB numbers of Server 2016 and 2019 was not checked against a machine or a page.
 - The list for the cloud images says what Microsoft put into its images. Its gaps were counted (after May 2019 was found: three months for Server 2016, two for Server 2019), and it was not compared with Microsoft's history pages.
-- The count "sentence is right" for Flash (35), Acrobat (23) and Apple rests on patterns and on reading the sentences, not on a comparison with the bulletins. Three bulletins of Adobe were opened (APSB23-40, APSB25-82, APSB25-90) and one of Acrobat (APSB26-43). They agree.
+- The count "sentence is right" for Flash (35), Acrobat (23) and Apple rests on patterns and on reading the sentences, not on a comparison with the bulletins. Three bulletins of Adobe were opened (APSB23-40, APSB25-82, APSB25-90) and one of Acrobat (APSB26-43). Three agree. APSB25-90 also names "6.5 LTS SP1 and earlier versions" of Experience Manager, which the CVE record leaves out.
 - Whether an Office build above the September line of another channel has all repairs.
 - Licence terms of the trials. Hours.
 - One page of `www.adobe.com` (release notes of Acrobat) was opened by program before its robots.txt was read. No further request was made there, and nothing from it is used here.
