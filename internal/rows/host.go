@@ -26,12 +26,13 @@ type HostResult struct {
 	Packages int
 
 	affected   map[ID][]*hit
+	undecided  map[ID][]*hit // the feed names the package and gives no answer
 	clean      map[ID]bool
 	withoutRow map[ID]bool // no statement here, an affected row elsewhere
 }
 
-// hit is one statement "affected" about one installed package. All CVEs of a
-// group share it.
+// hit is one statement "affected" or "undetermined" about one installed
+// package. All CVEs of a group share it.
 type hit struct {
 	file *table
 	pkg  *installed
@@ -77,7 +78,7 @@ var backport = regexp.MustCompile(`~bpo[0-9]+\+`)
 // facts must hold os and pkg, or list them as unknown. The kernel fact is
 // used when it is there.
 func (d *Data) Host(facts *model.Facts) *HostResult {
-	r := &HostResult{affected: map[ID][]*hit{}, clean: map[ID]bool{}, withoutRow: map[ID]bool{}}
+	r := &HostResult{affected: map[ID][]*hit{}, undecided: map[ID][]*hit{}, clean: map[ID]bool{}, withoutRow: map[ID]bool{}}
 	os := facts.OS
 	if os == nil || facts.Pkg == nil {
 		what := "the distribution"
@@ -119,7 +120,7 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		h.count(d.known[p.name], p)
 	}
 	for id := range r.withoutRow {
-		if len(r.affected[id]) > 0 || r.clean[id] {
+		if len(r.affected[id]) > 0 || len(r.undecided[id]) > 0 || r.clean[id] {
 			delete(r.withoutRow, id)
 		}
 	}
@@ -266,8 +267,18 @@ func (h *host) runningKernel(list []*installed) []*installed {
 
 // linesFor returns the lines that hold for a package, the most specific
 // release first.
+//
+// The rows of a minor release are left out for a package that was built for a
+// later one. A host that calls itself 9.4 can have it when it was updated in
+// part. The build of 9.4 with a fix sorts below every build of 9.5, also below
+// those without the fix, so it would prove nothing. The rows of the major
+// release name the highest build with the fix.
 func (h *host) linesFor(p *installed) (lines []*packageLine, files []*table) {
 	for _, t := range h.tables {
+		if r := t.File.Entry.Release; t.File.ecosystem == model.EcosystemRPM &&
+			slices.ContainsFunc(p.binaries, func(b binary) bool { return vercmp.LaterMinor(r, b.version) }) {
+			continue
+		}
 		for _, line := range t.File.packages[p.name] {
 			if line.module == p.module {
 				lines, files = append(lines, line), append(files, t)
@@ -304,6 +315,10 @@ func (h *host) decide(p *installed) {
 		for j := range line.groups {
 			g := &line.groups[j]
 			if len(g.ids) == 0 {
+				continue
+			}
+			if g.kind == groupUndetermined {
+				h.undecided(p, c, files[i], line, g, said)
 				continue
 			}
 			bin, affected, err := c.affected(g)
@@ -347,6 +362,18 @@ func (h *host) decide(p *installed) {
 			for _, id := range line.all {
 				said[id] = true
 			}
+		}
+	}
+}
+
+// undecided notes the CVEs about which the feed names the package and gives no
+// answer.
+func (h *host) undecided(p *installed, c *comparison, t *table, line *packageLine, g *group, said map[ID]bool) {
+	bin := c.any()
+	x := &hit{file: t, pkg: p, line: line, g: g, bin: *bin, evidence: h.packageEvidence(p, *bin)}
+	for _, id := range g.ids {
+		if !said[id] {
+			h.r.undecided[id] = append(h.r.undecided[id], x)
 		}
 	}
 }

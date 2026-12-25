@@ -523,3 +523,30 @@ func TestGeneratedPairsAreConsistent(t *testing.T) {
 		}
 	}
 }
+
+func TestLaterMinor(t *testing.T) {
+	for _, c := range []struct {
+		release, version string
+		want             bool
+	}{
+		{"9.4", "0:8.7p1-43.el9_5.2", true},
+		{"9.4", "8.7p1-38.el9_4.1", false},
+		{"9.4", "8.7p1-30.el9_2", false},
+		{"9.4", "8.7p1-44.el9", false},
+		{"9.4", "8.7p1-43.el9_10", true},
+		{"9.10", "8.7p1-43.el9_9", false},
+		{"9.4", "8.7p1-43.el8_10", false}, // another major release
+		{"9", "8.7p1-43.el9_5", false},
+		{"8.6", "1:18.20.4-1.module+el8.10.0+22195+c221878e", true},
+		{"8.10", "1:18.20.4-1.module+el8.10.0+22195+c221878e", false},
+		{"8.6", "4.18.0-372.91.1.el8_6.x86_64", false},
+		{"8.6", "1.0-1.el8_10.x86_64", true},
+		{"8.6", "1.0-1.rhel8_10", false},
+		{"9.x", "1.0-1.el9_5", false},
+		{"9.4", "", false},
+	} {
+		if got := LaterMinor(c.release, c.version); got != c.want {
+			t.Errorf("LaterMinor(%q, %q) = %v", c.release, c.version, got)
+		}
+	}
+}

@@ -280,3 +280,46 @@ func TestDecidedByModuleStream(t *testing.T) {
 		}
 	}
 }
+
+// A CVE the feed has not decided about, next to a detection for the same CVE.
+func TestUndeterminedRowsAndDetections(t *testing.T) {
+	const id = "CVE-2099-0001"
+	files := map[string][]string{"debian 12": {`{"package":"demo","undetermined":["2099-0001"]}`, `{"package":"pam","undetermined":["2099-0001"]}`}}
+	pam, demoOld, demoNew := [3]string{"libpam0g", "1.5-1", "pam"}, [3]string{"demo", "1.0-1", ""}, [3]string{"demo", "2.0-1", ""}
+	for _, c := range []struct {
+		name    string
+		release string
+		files   map[string][]string
+		pkgs    [][3]string
+		verdict model.Verdict
+		kind    model.FindingKind
+		counts  model.Counts
+		note    string
+	}{
+		{"nothing the detection knows is installed", debian12, files, [][3]string{pam}, model.VerdictVersionUnknown, model.FindingRows, model.Counts{VersionUnknown: 1}, "no answer about pam"},
+		{"the detection says fixed for its own package", debian12, files, [][3]string{pam, demoNew}, model.VerdictVersionUnknown, model.FindingRows, model.Counts{VersionUnknown: 1}, "no answer about pam"},
+		{"the detection has an answer and the feed has none", debian12, files, [][3]string{demoNew}, "", "", model.Counts{NotAffected: 1}, ""},
+		{"the detection says exposed", debian12, files, [][3]string{pam, demoOld}, model.VerdictExposed, model.FindingDetection, model.Counts{Exposed: 1}, "no answer about pam"},
+		{"no row of the detection for this release", ubuntu24, map[string][]string{"ubuntu 24.04": files["debian 12"]}, [][3]string{demoOld}, model.VerdictVersionUnknown, model.FindingRows, model.Counts{VersionUnknown: 1}, "no answer about demo"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := hostWith(c.release, c.pkgs...)
+			h.files["etc/demo.conf"] = "Mode open\n"
+			set := withRows(t, contentSet(t, detection(t, id, withKV("/etc/demo.conf", "space"))), nil, c.files)
+			tr := scanOne(t, set, h)
+			f := findingOf(tr, id)
+			if c.verdict == "" {
+				if f != nil {
+					t.Errorf("listed: %+v", f)
+				}
+			} else if f == nil || f.Verdict != c.verdict || f.Kind != c.kind || !strings.Contains(strings.Join(f.Notes, "\n"), c.note) {
+				t.Errorf("finding %+v", f)
+			} else if f.Title == id {
+				t.Error("the title of the detection is lost")
+			}
+			if tr.Counts != c.counts {
+				t.Errorf("counts %+v, want %+v", tr.Counts, c.counts)
+			}
+		})
+	}
+}

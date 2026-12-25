@@ -9,9 +9,9 @@
     {
       "path": "rows/debian-12.jsonl.gz",
       "kind": "rows",
-      "sha256": "ab43e610982fd7eab5b19c5fa15bddb70845f6a0340b9f9672c87b2768b4094b",
-      "size": 332,
-      "raw_size": 656,
+      "sha256": "a48af2478c074cda7922290d43fa0d52b5829b8bd66e1d788674062cc67f4935",
+      "size": 341,
+      "raw_size": 685,
       "records": 4,
       "distro": "debian",
       "release": "12",

@@ -75,6 +75,7 @@ const (
 	groupSubscription
 	groupUnfixed
 	groupNotAffected
+	groupUndetermined // the feed names the package and gives no answer
 	groupRange
 )
 
@@ -378,6 +379,8 @@ func (p *lineParser) object(out *packageLine) error {
 			return p.list(out, group{kind: groupUnfixed})
 		case "not_affected":
 			return p.list(out, group{kind: groupNotAffected})
+		case "undetermined":
+			return p.list(out, group{kind: groupUndetermined})
 		case "ranges":
 			return p.ranges(out)
 		default:

@@ -68,7 +68,7 @@ func (r *results) detection(det *model.Detection, f *model.Finding) {
 	state := r.rows.State(det.ID, except)
 	open := r.rows.WithoutRow(det.ID)
 	switch {
-	case state == rows.Affected:
+	case state == rows.Affected, state == rows.Undetermined:
 		r.add(r.merged(det, f, r.data.Finding(r.rows, det.ID, except)))
 	case state == rows.NotAffected && (f.NoStatement || f.Verdict == model.VerdictNotApplicable):
 		// The detection says nothing about the target and the feed does.
@@ -116,16 +116,20 @@ func (r *results) decidedBy(det *model.Detection) map[string]bool {
 	return out
 }
 
-// merged makes one finding of the answer of a detection and an affected row
-// for another package.
+// merged makes one finding of the answer of a detection and that of a row for
+// another package. The row says affected, or that the feed has no answer.
 func (r *results) merged(det *model.Detection, f, row *model.Finding) *model.Finding {
 	if row == nil {
 		return f
 	}
 	order := model.Verdicts()
-	if f.Verdict.Listed() && slices.Index(order, f.Verdict) <= slices.Index(order, row.Verdict) {
-		f.Notes = append(f.Notes, "the feed data lists more affected packages: "+names(row.Affected)+". "+row.Review)
-		f.Affected = append(f.Affected, row.Affected...)
+	if f.Verdict.Listed() && !f.NoStatement && slices.Index(order, f.Verdict) <= slices.Index(order, row.Verdict) {
+		if len(row.Affected) > 0 {
+			f.Notes = append(f.Notes, "the feed data lists more affected packages: "+names(row.Affected)+". "+row.Review)
+			f.Affected = append(f.Affected, row.Affected...)
+		} else {
+			f.Notes = append(f.Notes, row.Notes...)
+		}
 		return f
 	}
 	// The row is more urgent. It knows nothing about conditions, so the
@@ -141,7 +145,11 @@ func (r *results) merged(det *model.Detection, f, row *model.Finding) *model.Fin
 		if what == "" {
 			what = "its packages"
 		}
-		row.Notes = append(row.Notes, fmt.Sprintf("the detection for %s says %s for %s. This finding is about %s, for which it has no row", det.ID, f.Verdict, what, names(row.Affected)))
+		about := names(row.Affected)
+		if about == "" {
+			about = row.Package + " " + row.InstalledVersion
+		}
+		row.Notes = append(row.Notes, fmt.Sprintf("the detection for %s says %s for %s. This finding is about %s, for which it has no row", det.ID, f.Verdict, what, about))
 		row.Affected = append(row.Affected, f.Affected...)
 	}
 	return row
@@ -172,10 +180,10 @@ func (r *results) finish(tr *model.TargetReport, now time.Time) {
 			r.counts.Add(model.VerdictNotAffected)
 		}
 	}
-	affected, notAffected, without := r.rows.Counts()
+	affected, undetermined, notAffected, without := r.rows.Counts()
 	tr.RowData = &model.RowData{
 		Files: r.rows.Files, Packages: r.rows.Packages,
-		CVEsAffected: affected, CVEsNotAffected: notAffected, CVEsWithoutRow: without + r.without,
+		CVEsAffected: affected, CVEsUndetermined: undetermined, CVEsNotAffected: notAffected, CVEsWithoutRow: without + r.without,
 		NotChecked: r.rows.NotChecked,
 	}
 	tr.Incomplete = r.rows.Incomplete

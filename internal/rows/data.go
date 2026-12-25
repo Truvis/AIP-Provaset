@@ -158,7 +158,7 @@ func (d *Data) index() {
 		for name, lines := range t.File.packages {
 			for _, line := range lines {
 				for _, g := range line.groups {
-					if g.kind != groupNotAffected && len(g.ids) > 0 {
+					if g.kind != groupNotAffected && g.kind != groupUndetermined && len(g.ids) > 0 {
 						parts[name] = append(parts[name], g.ids)
 					}
 				}

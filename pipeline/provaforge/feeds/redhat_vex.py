@@ -41,7 +41,8 @@ from . import make_row, skip, valid_package
 SOURCE_NAME = "redhat-csaf-vex"
 LICENCE = "CC-BY-4.0, attribution: Red Hat, Inc. (access.redhat.com/security/data)"
 
-# (release, package, module or "") -> (status, fixed version or None)
+# (release, package, module or "") -> (status, fixed version or None). The status
+# is one of the row schema or "undetermined": Red Hat is still looking into it.
 Statements = dict[tuple[str, str, str], tuple[str, str | None]]
 
 _CPE_RE = re.compile(r"cpe:/[aoh]:redhat:([a-z0-9_]+):([0-9]+)(?:\.[0-9]+)?(?::.*)?")
@@ -238,11 +239,16 @@ def statements(document: dict[str, Any], majors: tuple[str, ...], minors: bool =
                 left_out.append(("package with an unusable name", product))
             elif module and name == "unfixed" and package not in affected_in[(platform, module)]:
                 left_out.append(("sibling of the flawed package in a module", f"{platform}:{package} ({module})"))
-            elif not name:
-                left_out.append(("under investigation", product))
             else:
-                # Affected comes after not affected and replaces it.
-                out[(products[platform][0], package, module)] = (name, None)
+                # Affected comes after not affected and replaces it. "Under
+                # investigation" replaces only "not affected".
+                target = (products[platform][0], package, module)
+                if name:
+                    out[target] = (name, None)
+                    continue
+                left_out.append(("under investigation", product))
+                if out.get(target, ("",))[0] != "unfixed":
+                    out[target] = ("undetermined", None)
     for target, builds in main.items():
         if out.get(target, ("",))[0] == "unfixed":
             # Fixed in one place and affected in another. The minor release
@@ -263,6 +269,8 @@ def rows_from(cve_id: str, document: dict[str, Any], source_url: str, majors: tu
     decided, left_out = statements(document, majors)
     rows = []
     for (release, package, module), (status, fixed) in sorted(decided.items()):
+        if status == "undetermined":
+            continue  # no row, so the scanner answers version_unknown. left_out names it
         row = make_row(
             ecosystem="rpm", distro="rhel", release=release, package=package, package_kind="source", introduced=None,
             fixed=fixed, status=status, source_name=SOURCE_NAME, source_url=source_url, licence=LICENCE,

@@ -92,6 +92,7 @@ const (
 	BasisNotInstalled      Basis = "not_installed"       // not_applicable
 	BasisRemoteBanner      Basis = "remote_banner"       // potential: a probe matched
 	BasisPlatformEOL       Basis = "platform_eol"        // exposed: the release gets no security fixes any more
+	BasisUndetermined      Basis = "undetermined"        // version_unknown: the feed names the package and gives no answer
 )
 
 // Confidence says what kind of observation a finding rests on.

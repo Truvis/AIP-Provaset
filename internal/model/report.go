@@ -284,8 +284,11 @@ type RowData struct {
 	// up.
 	Packages int `json:"packages"`
 	// CVEsAffected and CVEsNotAffected count the CVEs the rows decided.
-	CVEsAffected    int `json:"cves_affected"`
-	CVEsNotAffected int `json:"cves_not_affected"`
+	// CVEsUndetermined counts those about which a feed names an installed
+	// package and gives no answer.
+	CVEsAffected     int `json:"cves_affected"`
+	CVEsUndetermined int `json:"cves_undetermined"`
+	CVEsNotAffected  int `json:"cves_not_affected"`
 	// CVEsWithoutRow counts CVEs that a row of another release names for an
 	// installed package while the feed of this release makes no statement.
 	// They are not listed.

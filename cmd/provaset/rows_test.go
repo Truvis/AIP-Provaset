@@ -93,7 +93,7 @@ func TestPullKeepsLastGoodRows(t *testing.T) {
 	pull := func() result {
 		return provaset(t, "content", "pull", "--source", c.dir, "--trust", c.trust, "--state", state)
 	}
-	pull().want(t, 0, "bundles     6 files with 18 version rows, 0 file(s) not as the index lists them", "")
+	pull().want(t, 0, "bundles     6 files with 19 version rows, 0 file(s) not as the index lists them", "")
 	next := exampleContent(t, 6, func(dir string, idx *model.Index) {
 		// A new file by the index. The one the state directory has would be
 		// used again without looking at the source.

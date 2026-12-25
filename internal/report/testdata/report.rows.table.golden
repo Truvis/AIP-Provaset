@@ -6,18 +6,18 @@ provaset scan report
   trust      signature verified, key dev-example
   source     https://content.example/content
   loaded     1 detection, 0 skipped
-  feed data  14 version rows for 3 releases, the oldest from 2026-12-20T00:00:00Z
+  feed data  15 version rows for 3 releases, the oldest from 2026-12-20T00:00:00Z
 
 WARNING: the version checks of 1 of 3 targets are incomplete. The INCOMPLETE lines say why.
 WARNING: rows/rhel-9.jsonl.gz could not be used: size mismatch: the file is 18 bytes, the index says 311
-NOTE: 6 findings: feed data, batch review by Jane Example. Nobody has reviewed the single rows.
+NOTE: 7 findings: feed data, batch review by Jane Example. Nobody has reviewed the single rows.
 NOTE: 3 findings: feed data, no one approved the batch. Nobody has reviewed the single rows.
 
 target ssh://scan@deb (ssh, id deb)
   system: Debian GNU/Linux 12 (bookworm) (debian 12), 5 packages
   facts: os pkg kv (collected 2026-12-24T01:00:00Z)
   detections: 1 evaluated, 0 failed
-  feed data: rows/debian-12.jsonl.gz, 5 source packages compared, CVEs: 6 affected, 2 not affected, 2 without a row for this release
+  feed data: rows/debian-12.jsonl.gz, 5 source packages compared, CVEs: 6 affected, 1 undetermined, 2 not affected, 2 without a row for this release
   not collected: 1 fact
     kernel  offline rootfs: no runtime state
 
@@ -33,14 +33,17 @@ target ssh://scan@deb (ssh, id deb)
   unknown   linux    6.1.140-1         1         0
   unknown   openssl  3.0.11-1~deb12u1  1         0
 
+  undetermined: the feed names the package and has no answer yet about 1 CVE
+    nodejs 18.20.4+dfsg-1~deb12u1: CVE-2099-0012
+
   The table shows one line per update. Use --all, or the JSON report, for every CVE.
-  counts: exposed 6, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 0, not_affected 2, not_applicable 0
+  counts: exposed 6, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 1, not_affected 2, not_applicable 0
 
 target ssh://scan@ubu (ssh, id ubu)
   system: Ubuntu 22.04.5 LTS (ubuntu 22.04), 2 packages
   facts: os pkg (collected 2026-12-24T01:00:00Z)
   detections: 1 evaluated, 0 failed
-  feed data: rows/ubuntu-22.04.jsonl.gz, 2 source packages compared, CVEs: 3 affected, 1 not affected, 2 without a row for this release
+  feed data: rows/ubuntu-22.04.jsonl.gz, 2 source packages compared, CVEs: 3 affected, 0 undetermined, 1 not affected, 2 without a row for this release
 
   updates: 1 update would end 2 findings
   PRIORITY  PACKAGE  INSTALLED          UPDATE TO          FINDINGS  KEV
@@ -70,4 +73,4 @@ target ssh://scan@old (ssh, id old)
   counts: exposed 1, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 0, not_affected 0, not_applicable 1
 
 summary: 3 targets, 0 failed
-counts: exposed 10, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 0, not_affected 3, not_applicable 2
+counts: exposed 10, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 1, not_affected 3, not_applicable 2

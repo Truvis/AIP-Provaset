@@ -65,15 +65,17 @@ def _range(affected: dict[str, Any]) -> tuple[str | None, str | None] | str:
 def statements(document: dict[str, Any], releases: tuple[str, ...]) -> tuple[dict[tuple[str, str], tuple[str, str | None]], list[tuple[str, str]]]:
     """(release, package) -> (status, version) for a bundle, and what could not be used.
 
-    status is fixed, unfixed, fixed_subscription or range. The standard
-    archive decides when it has a fix. A fix that only Ubuntu Pro has is
-    written as fixed_subscription: the host is affected, and only subscribers
-    get the package. A range has "<introduced> <fixed>" or "<introduced> " as
-    its version.
+    status is fixed, unfixed, fixed_subscription, range or undetermined. The
+    standard archive decides when it has a fix. A fix that only Ubuntu Pro has
+    is written as fixed_subscription: the host is affected, and only
+    subscribers get the package. A range has "<introduced> <fixed>" or
+    "<introduced> " as its version. undetermined stands for a package whose
+    entries cannot be read.
     """
     found: dict[tuple[str, str], dict[str, str | None]] = {}
     ranges: dict[tuple[str, str], str] = {}
     left_out: list[tuple[str, str]] = []
+    unreadable: set[tuple[str, str]] = set()
     for affected in document.get("affected") or []:
         package = affected.get("package") if isinstance(affected, dict) else None
         if not isinstance(package, dict):
@@ -91,14 +93,17 @@ def statements(document: dict[str, Any], releases: tuple[str, ...]) -> tuple[dic
         limits = _range(affected)
         if isinstance(limits, str):
             left_out.append((limits, item))
+            unreadable.add((release, name))
             continue
         introduced, fixed = limits
         if any(v is not None and not versions.usable(versions.DEB, v) for v in limits):
             left_out.append(("version that is not a Debian version", item))
+            unreadable.add((release, name))
             continue
         if introduced is not None:
             if fixed is not None and versions.compare(versions.DEB, introduced, fixed) >= 0:
                 left_out.append(("range that ends before it starts", item))
+                unreadable.add((release, name))
             elif variant == "standard" or (release, name) not in ranges:
                 ranges[(release, name)] = f"{introduced} {fixed or ''}"
             continue
@@ -111,6 +116,8 @@ def statements(document: dict[str, Any], releases: tuple[str, ...]) -> tuple[dic
             out[key] = ("fixed_subscription", variants["pro"])
         else:
             out[key] = ("unfixed", None)
+    for key in unreadable - out.keys():
+        out[key] = ("undetermined", None)
     return out, left_out
 
 

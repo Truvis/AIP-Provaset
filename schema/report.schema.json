@@ -215,11 +215,12 @@
       "description": "What version rows said about the target.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["files", "packages", "cves_affected", "cves_not_affected", "cves_without_row", "not_checked"],
+      "required": ["files", "packages", "cves_affected", "cves_undetermined", "cves_not_affected", "cves_without_row", "not_checked"],
       "properties": {
         "files": {"description": "Paths of the bundles that were used, see content.bundles. Empty when there is no row data for the release.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 256}},
         "packages": {"description": "Installed source packages that were looked up.", "$ref": "#/$defs/count"},
         "cves_affected": {"$ref": "#/$defs/count"},
+        "cves_undetermined": {"description": "CVEs for which the feed names an installed package and gives no answer. Listed as version_unknown.", "$ref": "#/$defs/count"},
         "cves_not_affected": {"$ref": "#/$defs/count"},
         "cves_without_row": {"description": "CVEs that a row of another release names for an installed package and about which the feed of this release makes no statement. Counted and not listed.", "$ref": "#/$defs/count"},
         "not_checked": {

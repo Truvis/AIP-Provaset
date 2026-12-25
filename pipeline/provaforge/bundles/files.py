@@ -20,7 +20,7 @@ from typing import Any
 from .. import config, versions
 from ..feeds import valid_package
 from ..util import parse_json, sha256_hex
-from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNFIXED, FeedError, ReleaseRows
+from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, FeedError, ReleaseRows
 
 FORMAT = "1.0"
 _GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
@@ -69,7 +69,7 @@ def package_line(package: str, module: str, cves: dict[str, tuple[str, str]]) ->
     for status in (FIXED, SUBSCRIPTION):
         if status in by_status:
             line[status] = {version: by_status[status][version] for version in sorted(by_status[status])}
-    for status in (UNFIXED, NOT_AFFECTED):
+    for status in (UNFIXED, NOT_AFFECTED, UNDETERMINED):
         if status in by_status:
             line[status] = by_status[status][""]
     if RANGE in by_status:
@@ -158,7 +158,7 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
         try:
             line = parse_json(raw)
             key = (line["package"], line.get("module", ""))
-            if key <= last or not valid_package(key[0]) or set(line) - {"package", "module", FIXED, SUBSCRIPTION, UNFIXED, NOT_AFFECTED, "ranges"}:
+            if key <= last or not valid_package(key[0]) or set(line) - {"package", "module", FIXED, SUBSCRIPTION, UNFIXED, NOT_AFFECTED, UNDETERMINED, "ranges"}:
                 raise ValueError("the order, the name or the keys are wrong")
             last = key
             cves: dict[str, tuple[str, str]] = {}
@@ -176,7 +176,7 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
                     raise ValueError("versions are not in order or not versions")
                 for version, ids in by_version.items():
                     take(status, version, ids)
-            for status in (UNFIXED, NOT_AFFECTED):
+            for status in (UNFIXED, NOT_AFFECTED, UNDETERMINED):
                 if status in line:
                     take(status, "", line[status])
             for item in line.get("ranges", []):

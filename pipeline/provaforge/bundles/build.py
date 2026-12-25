@@ -110,7 +110,7 @@ class Builder:
         self.states: list[FeedState] = []
         self.entries: list[dict[str, Any]] = []
         self.texts: dict[str, dict[str, dict[str, Any]]] = {}
-        self.cves: set[str] = set()  # every CVE that some row calls affected
+        self.cves: set[str] = set()  # every CVE that can become a finding: some row calls it affected or undetermined
         self.raw_total = 0
 
     # -- fetching ------------------------------------------------------------------------

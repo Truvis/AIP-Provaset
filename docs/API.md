@@ -116,7 +116,8 @@ func (Verdict) Actionable() bool  // exposed or potential: exit code 1
 
 type Applicability string  // ApplicabilityAffected, ApplicabilityNotAffected, ApplicabilityVersionUnknown, ApplicabilityNotApplicable
 type Basis string          // BasisVersion, BasisNoRow, BasisUnconditional, BasisConditionMet, BasisPreconditionFalse,
-                           // BasisMitigationApplied, BasisExposureUnknown, BasisNotInstalled, BasisRemoteBanner, BasisPlatformEOL
+                           // BasisMitigationApplied, BasisExposureUnknown, BasisNotInstalled, BasisRemoteBanner, BasisPlatformEOL,
+                           // BasisUndetermined
 type Confidence string     // ConfidenceLocal, ConfidenceRemoteBanner
 type Tier string           // TierT1, TierT2, TierT3, TierDraft; Valid(), Released()
 type Ecosystem string      // EcosystemDeb, EcosystemRPM, EcosystemAPK, EcosystemProduct; Valid(), Scheme(), Manager()
@@ -149,7 +150,7 @@ Verdict table basis codes, one per row of SPEC section 5:
 | affected | true, unknown or none | yes | `affected_not_exposed` | `mitigation_applied` |
 | affected | unknown | no (false or unknown) | `affected_exposure_unknown` | `exposure_unknown` |
 
-Probe findings use verdict `potential`, basis `remote_banner`, confidence `remote_banner`. The finding for a release without support has verdict `exposed`, basis `platform_eol`.
+Probe findings use verdict `potential`, basis `remote_banner`, confidence `remote_banner`. The finding for a release without support has verdict `exposed`, basis `platform_eol`. A CVE about which a feed names an installed package and gives no answer has verdict `version_unknown`, basis `undetermined`.
 
 ### 4.3 Facts and the catalogue
 
@@ -356,7 +357,7 @@ type BundleInfo struct {
 type SkippedLine struct { Line int; Name, Reason string }
 type NotChecked  struct { Package, Reason string }
 type RowData struct {
-    Files []string; Packages, CVEsAffected, CVEsNotAffected, CVEsWithoutRow int; NotChecked []NotChecked
+    Files []string; Packages, CVEsAffected, CVEsUndetermined, CVEsNotAffected, CVEsWithoutRow int; NotChecked []NotChecked
 }
 type FactsSummary struct { OS *OSFact; Packages int; Facts []string; Unknown int; CollectedAt time.Time }
 type TargetReport struct {
@@ -402,6 +403,7 @@ Issue codes: `IssueParse`, `IssueSchema`, `IssueCELCompile`, `IssueCELCost`, `Is
 ```go
 func Compare(scheme, a, b string) (int, error)   // -1, 0, 1. Schemes: deb, rpm, apk, generic
 func Schemes() []string
+func LaterMinor(release, version string) bool    // an rpm built for a later minor release of Enterprise Linux: el9_5 on "9.4"
 var ErrUnknownScheme, ErrInvalidVersion          // returned wrapped
 ```
 
@@ -565,11 +567,11 @@ func (*Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding  
 // rows: one host
 func (*Data) Host(facts *model.Facts) *HostResult
 type HostResult struct { Files []string; NotChecked []model.NotChecked; Incomplete []string; Packages int }
-func (*HostResult) IDs() []string                                // affected CVEs, sorted
+func (*HostResult) IDs() []string                                // affected and undetermined CVEs, sorted
 func (*HostResult) Clean() []string                              // decided and not affected
-func (*HostResult) State(id string, except map[string]bool) State   // NoRow, NotAffected, Affected
+func (*HostResult) State(id string, except map[string]bool) State   // NoRow, NotAffected, Undetermined, Affected
 func (*HostResult) WithoutRow(id string) bool
-func (*HostResult) Counts() (affected, notAffected, withoutRow int)
+func (*HostResult) Counts() (affected, undetermined, notAffected, withoutRow int)
 func (*Data) Finding(r *HostResult, id string, except map[string]bool) *model.Finding
 type ID uint64                                                   // a CVE id in eight bytes
 func ParseCVE(s string) (ID, bool)
@@ -583,6 +585,7 @@ func Running(facts *model.Facts) (name, version string, ok bool)
 func Note(facts *model.Facts, name string, images int) string
 ```
 
+- `Finding` gives verdict `exposed` when an installed package is affected, and `version_unknown` with basis `undetermined` when a feed names one and has no answer. The second kind has no `affected` packages and no matched row, and the notes name the packages.
 - `except` holds the source packages a single detection has rows for on the release. Rows for those are left out.
 - `Host` looks up what is installed. Its cost does not depend on the number of CVEs that are loaded. `Data` is read-only once it is built, so all targets of a scan share it.
 - `go test ./internal/rows -run xxx -bench .` measures loading and one host on invented data of the size of the real feeds. `PROVASET_BENCH_BUNDLES` and `PROVASET_BENCH_FACTS` name a content directory and a facts document to use instead.

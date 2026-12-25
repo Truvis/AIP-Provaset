@@ -20,13 +20,13 @@ from typing import Any
 from .. import versions
 from ..util import sha256_hex
 from . import files
-from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNFIXED, ReleaseRows, Statement
+from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, ReleaseRows, Statement
 
 MAX_MOVE = 0.10
 DRAWN = 50
 
-ADDED, REMOVED, LOWERED, RAISED, GOT_FIX, REOPENED, SAME_ANSWER = (
-    "added", "removed", "lowered", "raised", "got a fix", "reopened", "now in the major release",
+ADDED, REMOVED, LOWERED, RAISED, GOT_FIX, REOPENED, DECIDED, SAME_ANSWER = (
+    "added", "removed", "lowered", "raised", "got a fix", "reopened", "decided", "now in the major release",
 )
 
 
@@ -36,18 +36,21 @@ def says(statement: Statement) -> str:
     if status == RANGE:
         introduced, _, fixed = version.partition(" ")
         return f"affected from {introduced}" + (f", fixed in {fixed}" if fixed else ", no fix")
-    return {FIXED: f"fixed in {version}", SUBSCRIPTION: f"fixed in {version} for subscribers", UNFIXED: "no fix", NOT_AFFECTED: "not affected"}[status]
+    return {FIXED: f"fixed in {version}", SUBSCRIPTION: f"fixed in {version} for subscribers", UNFIXED: "no fix", NOT_AFFECTED: "not affected", UNDETERMINED: "undetermined"}[status]
 
 
 def classify(ecosystem: str, old: Statement, new: Statement) -> str:
     """What a changed statement means for the hosts that had a finding.
 
     "lowered" is every change after which a version that was affected may be
-    called clean, except the ordinary one: a fix came out.
+    called clean, except the ordinary one: a fix came out. An affected package
+    that becomes undetermined counts too, because its finding gets weaker.
     """
+    if old[0] == UNDETERMINED:
+        return DECIDED
     if old[0] == NOT_AFFECTED:
         return REOPENED
-    if new[0] == NOT_AFFECTED:
+    if new[0] in (NOT_AFFECTED, UNDETERMINED):
         return LOWERED
     if RANGE in (old[0], new[0]):
         return LOWERED if new[0] != UNFIXED else RAISED
@@ -217,7 +220,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     else:
         lines.append("There is no signed index yet. This is a first batch, and there is nothing to compare it with.")
     if in_use:
-        lines.append(f"{total[ADDED]} rows added, {total[REMOVED]} removed, {total[LOWERED]} lowered, {total[RAISED]} raised, {total[GOT_FIX]} got a fix, {total[REOPENED]} reopened.")
+        lines.append(f"{total[ADDED]} rows added, {total[REMOVED]} removed, {total[LOWERED]} lowered, {total[RAISED]} raised, {total[GOT_FIX]} got a fix, {total[REOPENED]} reopened, {total[DECIDED]} decided.")
     elif manifest["previous"]:
         lines.append("The index in use has no bundles, so every row is new.")
     lines += ["", "## Gate", ""]
@@ -236,14 +239,14 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     lines += ["", "## Rows per release", ""]
     lines += [
         "A row is one CVE in one package of one release. *Lowered*: the fixed version went down, or an affected package is now",
-        "called not affected. *Got a fix*: there was none before. *Reopened*: the fix was taken back, or a package that was",
-        "called not affected is affected.",
+        "called not affected or undetermined. *Got a fix*: there was none before. *Reopened*: the fix was taken back, or a",
+        "package that was called not affected no longer is. *Decided*: the feed had no answer before.",
         "",
-        "| File | Before | Now | Added | Removed | Lowered | Raised | Got a fix | Reopened |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| File | Before | Now | Added | Removed | Lowered | Raised | Got a fix | Reopened | Decided |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for change in changes:
         c = change.counts
-        lines.append(f"| `{change.path}` | {change.old} | {change.new} | {c[ADDED]} | {c[REMOVED]} | {c[LOWERED]} | {c[RAISED]} | {c[GOT_FIX]} | {c[REOPENED]} |")
+        lines.append(f"| `{change.path}` | {change.old} | {change.new} | {c[ADDED]} | {c[REMOVED]} | {c[LOWERED]} | {c[RAISED]} | {c[GOT_FIX]} | {c[REOPENED]} | {c[DECIDED]} |")
 
     lines += ["", "## Every removed row", ""]
     count = sum(len(c.removed) for c in changes)

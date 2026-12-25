@@ -268,8 +268,8 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		t.line("  detections: %d evaluated, %d failed%s", tr.DetectionsEvaluated, len(tr.DetectionsFailed), without)
 	}
 	if d := tr.RowData; d != nil && len(d.Files) > 0 {
-		t.line("  feed data: %s, %s compared, CVEs: %d affected, %d not affected, %d without a row for this release",
-			clean(strings.Join(d.Files, " "), tableTextMax), plural(d.Packages, "source package"), d.CVEsAffected, d.CVEsNotAffected, d.CVEsWithoutRow)
+		t.line("  feed data: %s, %s compared, CVEs: %d affected, %d undetermined, %d not affected, %d without a row for this release",
+			clean(strings.Join(d.Files, " "), tableTextMax), plural(d.Packages, "source package"), d.CVEsAffected, d.CVEsUndetermined, d.CVEsNotAffected, d.CVEsWithoutRow)
 	}
 	for _, s := range tr.Incomplete {
 		t.line("  INCOMPLETE: %s", clean(s, tableTextMax))
@@ -316,6 +316,10 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 			t.blank()
 		}
 		t.updates(Updates(tr.Findings))
+		t.undetermined(tr.Findings)
+		if !t.opts.All {
+			t.line("  The table shows one line per update. Use --all, or the JSON report, for every CVE.")
+		}
 	}
 	if tr.Error == "" || tr.Counts.Total() > 0 {
 		t.line("  counts: %s", counts(tr.Counts))
@@ -382,9 +386,38 @@ func (t *table) updates(groups []*Update) {
 		}
 		t.blank()
 	}
-	if !t.opts.All {
-		t.line("  The table shows one line per update. Use --all, or the JSON report, for every CVE.")
+}
+
+// undetermined writes the CVEs about which a feed has no answer, one line per
+// package. They are neither affected nor clean, so no update ends them.
+func (t *table) undetermined(findings []model.Finding) {
+	ids := map[string][]string{}
+	n := 0
+	for i := range findings {
+		if f := &findings[i]; f.Kind == model.FindingRows && f.Verdict == model.VerdictVersionUnknown {
+			key := clean(f.Package, 128) + " " + clean(f.InstalledVersion, 64)
+			ids[key] = append(ids[key], clean(f.ID, 64))
+			n++
+		}
 	}
+	if n == 0 {
+		return
+	}
+	t.line("  undetermined: the feed names the package and has no answer yet about %s", plural(n, "CVE"))
+	packages := make([]string, 0, len(ids))
+	for p := range ids {
+		packages = append(packages, p)
+	}
+	sort.Strings(packages)
+	const most = 10
+	for _, p := range packages {
+		list, more := ids[p], ""
+		if len(list) > most && !t.opts.All {
+			list, more = list[:most], fmt.Sprintf(" and %d more", len(list)-most)
+		}
+		t.line("    %s: %s%s", p, strings.Join(list, ", "), more)
+	}
+	t.blank()
 }
 
 // members writes one line per finding of an update.

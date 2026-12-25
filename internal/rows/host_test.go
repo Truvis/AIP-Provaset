@@ -196,7 +196,7 @@ func TestWithoutRow(t *testing.T) {
 	r := d.Host(hostFacts("ubuntu", "24.04", map[string]model.PkgFact{"openssl": pkg("3-1", "openssl", ""), "zlib1g": pkg("1-1", "zlib", ""), "vim": pkg("1-1", "vim", "")}))
 	// 0005 is nowhere affected. 0003 has a row here, for vim.
 	expect(t, r, "2099-0002", "2099-0003", "2099-0001 2099-0004")
-	if a, n, w := r.Counts(); a != 1 || n != 1 || w != 2 {
+	if a, _, n, w := r.Counts(); a != 1 || n != 1 || w != 2 {
 		t.Errorf("counts %d %d %d", a, n, w)
 	}
 	if !r.WithoutRow("CVE-2099-0001") || r.WithoutRow("CVE-2099-0002") || r.WithoutRow("other") {
@@ -449,4 +449,99 @@ func TestMark(t *testing.T) {
 	}
 	var none *Data
 	none.Mark(f)
+}
+
+// The real case: Debian lists pam for CVE-2025-8941 and has not decided
+// whether its build has the flaw. debsecan names the CVE. A report without a
+// word about it would look like a clean host.
+func TestUndeterminedIsSaid(t *testing.T) {
+	d := data(nil,
+		parseRows(t, "debian", "12",
+			`{"package":"openssl","fixed":{"3.0.13-1":["2099-0001"]},"undetermined":["2099-0003"]}`,
+			`{"package":"pam","not_affected":["2099-0002"],"undetermined":["2025-8941","2099-0001","2099-0003"]}`,
+			`{"package":"zlib","not_affected":["2099-0003"]}`),
+		parseRows(t, "debian", "13", `{"package":"pam","undetermined":["2099-0007"]}`))
+	pkgs := func(ssl string) *model.Facts {
+		return hostFacts("debian", "12", map[string]model.PkgFact{
+			"libssl3": pkg(ssl, "openssl", ""), "libpam0g": pkg("1.5.2-6+deb12u2", "pam", ""), "zlib1g": pkg("1.2-1", "zlib", "")})
+	}
+	r := d.Host(pkgs("3.0.11-1"))
+	expect(t, r, "2099-0001", "2099-0002", "") // 2099-0007: nobody calls pam affected, so nothing is missing here
+	if got := strings.Join(r.IDs(), " "); got != "CVE-2025-8941 CVE-2099-0001 CVE-2099-0003" {
+		t.Errorf("ids: %s", got)
+	}
+	if a, u, n, w := r.Counts(); a != 1 || u != 2 || n != 1 || w != 0 {
+		t.Errorf("counts: %d affected, %d undetermined, %d not affected, %d without a row", a, u, n, w)
+	}
+	f := d.Finding(r, "CVE-2025-8941", nil)
+	if f == nil || f.Verdict != model.VerdictVersionUnknown || f.Basis != model.BasisUndetermined || f.Kind != model.FindingRows ||
+		f.Package != "libpam0g" || f.InstalledVersion != "1.5.2-6+deb12u2" || f.FixedVersion != "" || len(f.Affected) != 0 || f.MatchedRow != nil {
+		t.Fatalf("%+v", f)
+	}
+	contains(t, "notes", strings.Join(f.Notes, "\n"), "no answer about pam")
+	if len(f.References) == 0 || f.References[0].URL != "https://feed.example/CVE-2025-8941" {
+		t.Errorf("references %v", f.References)
+	}
+	if f := d.Finding(r, "CVE-2099-0003", nil); len(f.Notes) != 2 || f.Package != "libssl3" {
+		t.Errorf("two undecided packages: %+v", f)
+	}
+	// An affected package is the more urgent answer, and the other one is
+	// still named. A fixed one is not an answer about the other.
+	f = d.Finding(r, "CVE-2099-0001", nil)
+	if f.Verdict != model.VerdictExposed || len(f.Affected) != 1 || f.Affected[0].Source != "openssl" {
+		t.Errorf("%+v", f)
+	}
+	contains(t, "notes", strings.Join(f.Notes, "\n"), "no answer about pam")
+	r = d.Host(pkgs("3.0.13-1"))
+	if s := r.State("CVE-2099-0001", nil); s != Undetermined {
+		t.Errorf("fixed in one package and undecided in the other: state %d", s)
+	}
+	if s := r.State("CVE-2099-0001", map[string]bool{"pam": true}); s != NotAffected {
+		t.Errorf("without pam: state %d", s)
+	}
+
+	// Undecided here and affected in another release: listed, so it is not
+	// one of the CVEs without a row.
+	more := data(nil, parseRows(t, "debian", "12", `{"package":"pam","undetermined":["2025-8941"]}`), parseRows(t, "debian", "13",
+		`{"package":"openssl","unfixed":["2025-8941"]}`, `{"package":"pam","unfixed":["2025-8941","2099-0008"]}`))
+	expect(t, more.Host(pkgs("3.0.13-1")), "", "", "2099-0008")
+
+	// The minor release has decided. That the major one has not is no news.
+	rhel := data(nil,
+		parseRows(t, "rhel", "9", `{"package":"openssh","undetermined":["2099-0001","2099-0002"]}`),
+		parseRows(t, "rhel", "9.4", `{"package":"openssh","fixed":{"0:8.7p1-38.el9_4.4":["2099-0001"]}}`))
+	r = rhel.Host(hostFacts("rhel", "9.4", map[string]model.PkgFact{"openssh-server": pkg("8.7p1-38.el9_4.4", "openssh", "")}))
+	expect(t, r, "", "2099-0001", "")
+	if s := r.State("CVE-2099-0002", nil); s != Undetermined {
+		t.Errorf("only the major release names it: state %d", s)
+	}
+}
+
+// A host that calls itself 9.4 and has one package from 9.5. The build of 9.4
+// with the fix sorts below every build of 9.5, also below those without it, so
+// the row for 9.4 says nothing about that package.
+func TestPackageFromALaterMinorRelease(t *testing.T) {
+	d := data(nil,
+		parseRows(t, "rhel", "9", `{"package":"openssh","fixed":{"0:8.7p1-45.el9_6":["2099-0001"]}}`),
+		parseRows(t, "rhel", "9.4", `{"package":"openssh","fixed":{"0:8.7p1-38.el9_4.4":["2099-0001"]}}`),
+		parseRows(t, "rhel", "10", `{"package":"openssh","fixed":{"0:9.9p1-12.el10_1":["2099-0001"]}}`),
+		parseRows(t, "rhel", "10.0", `{"package":"openssh","fixed":{"0:9.9p1-7.el10_0":["2099-0001"]}}`))
+	for _, c := range []struct{ release, installed, affected string }{
+		{"9.4", "8.7p1-38.el9_4.4", ""},
+		{"9.4", "8.7p1-38.el9_4.1", "2099-0001"},
+		{"9.4", "8.7p1-43.el9_5.2", "2099-0001"}, // above the fix of 9.4 and without the fix
+		{"9.4", "8.7p1-45.el9_6", ""},
+		{"9.4", "8.7p1-38.el9_2.9", "2099-0001"}, // an older branch: the row of the host decides
+		{"9.4", "8.7p1-44.el9", ""},              // nothing tells the minor release
+		{"9.10", "8.7p1-43.el9_5.2", "2099-0001"},
+		{"10.0", "9.9p1-9.el10_1.3", "2099-0001"},
+		{"10.0", "9.9p1-7.el10_0", ""},
+	} {
+		r := d.Host(hostFacts("rhel", c.release, map[string]model.PkgFact{"openssh-server": pkg(c.installed, "openssh", "")}))
+		clean := "2099-0001"
+		if c.affected != "" {
+			clean = ""
+		}
+		t.Run(c.release+" "+c.installed, func(t *testing.T) { expect(t, r, c.affected, clean, "") })
+	}
 }

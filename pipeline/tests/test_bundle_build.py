@@ -223,13 +223,14 @@ def test_a_change_of_every_kind_is_in_the_report(run, site, tmp_path):
         tracker["linux"]["CVE-2024-1086"]["releases"]["bookworm"]["urgency"] = "unimportant"  # lowered to not affected
         tracker["nginx"]["CVE-2023-44487"]["releases"]["bookworm"]["fixed_version"] = "1.22.1-9+deb12u12"  # raised
         tracker["openssh"]["CVE-2099-0001"] = {"releases": {"bookworm": {"status": "open", "urgency": "not yet assigned"}}}  # added
+        tracker["adplug"]["CVE-2026-110875"]["releases"]["bookworm"].update(status="open")  # decided
 
     edit(site, DEBIAN, change)
     summary = run(accept_moves=["rows/debian-12", "rows/debian-13"])
     text = (run.out / REPORT).read_text()
     row = next(i for i in text.splitlines() if i.startswith("| `rows/debian-12.jsonl.gz` |"))
     before = int(row.split("|")[2])
-    assert row == f"| `rows/debian-12.jsonl.gz` | {before} | {before} | 1 | 1 | 2 | 1 | 1 | 0 |"
+    assert row == f"| `rows/debian-12.jsonl.gz` | {before} | {before} | 1 | 1 | 2 | 1 | 1 | 0 | 1 |"
     assert "| 1 |" in next(i for i in text.splitlines() if i.startswith("| `rows/debian-13.jsonl.gz` |"))
     assert "- `rows/debian-12.jsonl.gz` brotli, fixed in 1.0.9-2+deb12u1: CVE-2026-111497" in text
     assert '- `rows/debian-12.jsonl.gz` openssh, was "fixed in 1:9.2p1-2+deb12u3", now "fixed in 1:9.2p1-2+deb12u2": CVE-2024-6387' in text
@@ -304,6 +305,9 @@ def test_a_row_that_moved_into_the_major_release_is_not_removed():
     (("unfixed", ""), ("not_affected", ""), report.LOWERED), (("not_affected", ""), ("unfixed", ""), report.REOPENED),
     (("unfixed", ""), ("range", "1.0-1 "), report.LOWERED), (("range", "1.0-1 "), ("unfixed", ""), report.RAISED),
     (("fixed_subscription", "1.0-1"), ("fixed", "1.0-0ubuntu1"), report.LOWERED),
+    (("fixed", "1.0-1"), ("undetermined", ""), report.LOWERED), (("range", "1.0-1 "), ("undetermined", ""), report.LOWERED),
+    (("not_affected", ""), ("undetermined", ""), report.REOPENED), (("undetermined", ""), ("not_affected", ""), report.DECIDED),
+    (("undetermined", ""), ("fixed", "1.0-1"), report.DECIDED), (("undetermined", ""), ("unfixed", ""), report.DECIDED),
 ])
 def test_what_a_change_is_called(old, new, kind):
     assert report.classify("deb", old, new) == kind

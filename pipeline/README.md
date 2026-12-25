@@ -201,12 +201,12 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 
 Sizes are of December 2026. What the readers decide, and where that needed care:
 
-- **Debian.** `unimportant` is written as not affected, per release. `end-of-life` is written as unfixed. `undetermined` is no statement.
+- **Debian.** `unimportant` is written as not affected, per release. `end-of-life` is written as unfixed. `undetermined` stays that, and a host with the package gets `version_unknown`.
 - **Ubuntu.** The standard archive decides. A fix that only Ubuntu Pro has is `fixed_subscription`. FIPS, Realtime and other special streams are not read.
-- **Red Hat.** The major release has the highest fixed build of the main line. A minor release gets a file of its own with the rows that differ. Module streams have their own lines. An advisory for a module lists all its packages, and those that were built long before the fix and that the title does not name are left out. A package that is called fixed and affected at once stays affected in the major release.
-- **Alpine.** A CVE under two versions takes the higher one. Versions that are none, such as `1.2.31-0`, are left out.
+- **Red Hat.** The major release has the highest fixed build of the main line. A minor release gets a file of its own with the rows that differ. Module streams have their own lines. An advisory for a module lists all its packages, and those that were built long before the fix and that the title does not name are left out. A package that is called fixed and affected at once stays affected in the major release. `under_investigation` is written as undetermined unless the package is called affected or fixed as well.
+- **Alpine.** A CVE under two versions takes the higher one. A CVE under a version that is none, such as `1.2.31-0`, is written as undetermined.
 
-Everything that was left out is counted in `report.md`, with examples.
+So is an entry of any other feed that cannot be read: a host must not look clean because a publisher mistyped a version. Everything of this kind, and all that was left out, is counted in `report.md`, with examples.
 
 The output is made in a temporary directory and replaces `--out` as a whole. `--content` is the release in use: the report compares with it, and a feed that fails keeps its bundles from there. Exit status 1 means that the output is complete and that a feed failed or the gate is closed. `docs/RUNBOOK.md` section 3.4 says how to read the report and what each failure means.
 

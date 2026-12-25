@@ -9,6 +9,7 @@ import (
 
 	"provaset/internal/kernels"
 	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 // rowDecision is the version half of a verdict: what the applicability rows
@@ -198,6 +199,15 @@ func (a *applicability) packageRow(row *model.Row) error {
 		return nil
 	}
 	onPlatform := a.onPlatform(row)
+	if later := laterMinor(row, matches); onPlatform && later != nil {
+		// The fixed build of 9.4 sorts below every build of 9.5, with or
+		// without the fix. A row for the major release decides, if there is one.
+		for _, m := range matches {
+			a.open = append(a.open, openMatch{installedMatch: m, why: fmt.Sprintf(
+				"%s %s was built for a later minor release than %s, so the row for %s says nothing about it", later.name, later.version(row), row.Release, row.Release)})
+		}
+		return nil
+	}
 	var usable []installedMatch
 	for _, m := range matches {
 		switch {
@@ -222,6 +232,20 @@ func (a *applicability) packageRow(row *model.Row) error {
 		return err
 	}
 	a.decisions = append(a.decisions, d)
+	return nil
+}
+
+// laterMinor returns a package that was built for a later minor release than
+// the one an rpm row is for. A host that was updated in part has such packages.
+func laterMinor(row *model.Row, matches []installedMatch) *installedMatch {
+	if row.Ecosystem != model.EcosystemRPM {
+		return nil
+	}
+	for i := range matches {
+		if vercmp.LaterMinor(row.Release, matches[i].version(row)) {
+			return &matches[i]
+		}
+	}
 	return nil
 }
 

@@ -12,6 +12,7 @@ SUBSCRIPTION = "fixed_subscription"
 UNFIXED = "unfixed"
 NOT_AFFECTED = "not_affected"
 RANGE = "range"
+UNDETERMINED = "undetermined"
 
 # A statement of a feed about one CVE in one package of one release:
 #   (FIXED, version)         versions below it are affected
@@ -19,6 +20,8 @@ RANGE = "range"
 #   (UNFIXED, "")            affected, no fixed version exists
 #   (NOT_AFFECTED, "")       the feed says that the package does not have the flaw
 #   (RANGE, "a b")           affected from version a and below version b, or from a on when b is empty
+#   (UNDETERMINED, "")       the feed names the package and gives no answer: it has not decided yet, or its answer
+#                            cannot be read. A host with the package is told that nobody knows
 Statement = tuple[str, str]
 
 # The spelling the scanner accepts: a number of more than four digits has no leading zero.

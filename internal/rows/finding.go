@@ -1,6 +1,7 @@
 package rows
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -22,11 +23,18 @@ func review(b model.Bundle) string {
 	return reviewBatch + b.Batch.ApprovedBy
 }
 
-// IDs returns the CVEs that the rows call affected, in the order of a report.
+// IDs returns the CVEs that become a finding, in the order of a report: those
+// that the rows call affected, and those about which a feed names an installed
+// package and gives no answer.
 func (r *HostResult) IDs() []string {
-	out := make([]string, 0, len(r.affected))
+	out := make([]string, 0, len(r.affected)+len(r.undecided))
 	for id := range r.affected {
 		out = append(out, id.String())
+	}
+	for id := range r.undecided {
+		if len(r.affected[id]) == 0 {
+			out = append(out, id.String())
+		}
 	}
 	slices.Sort(out)
 	return out
@@ -37,19 +45,24 @@ func (r *HostResult) IDs() []string {
 func (r *HostResult) Clean() []string {
 	var out []string
 	for id := range r.clean {
-		if len(r.affected[id]) == 0 {
+		if r.isClean(id) {
 			out = append(out, id.String())
 		}
 	}
 	return out
 }
 
+func (r *HostResult) isClean(id ID) bool {
+	return r.clean[id] && len(r.affected[id]) == 0 && len(r.undecided[id]) == 0
+}
+
 // State says how the rows decided one CVE.
 type State int
 
 const (
-	NoRow       State = iota // no row for an installed package, or only rows that were left out
-	NotAffected              // rows, and none of them says affected
+	NoRow        State = iota // no row for an installed package, or only rows that were left out
+	NotAffected               // rows, and all of them say that the host does not have the flaw
+	Undetermined              // the feed gives no answer about a package, and no row says affected
 	Affected
 )
 
@@ -66,6 +79,11 @@ func (r *HostResult) State(id string, except map[string]bool) State {
 			return Affected
 		}
 	}
+	for _, h := range r.undecided[c] {
+		if !except[h.pkg.name] {
+			return Undetermined
+		}
+	}
 	if r.clean[c] {
 		return NotAffected
 	}
@@ -79,19 +97,25 @@ func (r *HostResult) WithoutRow(id string) bool {
 	return ok && r != nil && r.withoutRow[c]
 }
 
-// Counts returns the number of CVEs the rows call affected and not affected,
-// and the number without a row.
-func (r *HostResult) Counts() (affected, notAffected, withoutRow int) {
-	for id := range r.clean {
+// Counts returns the number of CVEs the rows call affected, those a feed has
+// no answer about, those that are not affected, and those without a row.
+func (r *HostResult) Counts() (affected, undetermined, notAffected, withoutRow int) {
+	for id := range r.undecided {
 		if len(r.affected[id]) == 0 {
+			undetermined++
+		}
+	}
+	for id := range r.clean {
+		if r.isClean(id) {
 			notAffected++
 		}
 	}
-	return len(r.affected), notAffected, len(r.withoutRow)
+	return len(r.affected), undetermined, notAffected, len(r.withoutRow)
 }
 
-// Finding builds the finding for one CVE that the rows call affected, or nil
-// when they do not. Rows for the source packages in except are left out.
+// Finding builds the finding for one CVE that the rows call affected, or about
+// which a feed has no answer. It returns nil for any other. Rows for the source
+// packages in except are left out.
 func (d *Data) Finding(r *HostResult, id string, except map[string]bool) *model.Finding {
 	c, ok := ParseCVE(id)
 	if !ok || r == nil {
@@ -103,21 +127,31 @@ func (d *Data) Finding(r *HostResult, id string, except map[string]bool) *model.
 			hits = append(hits, h)
 		}
 	}
-	if len(hits) == 0 {
+	var open []*hit
+	for _, h := range r.undecided[c] {
+		if !except[h.pkg.name] {
+			open = append(open, h)
+		}
+	}
+	if len(hits) == 0 && len(open) == 0 {
 		return nil
 	}
-	first := hits[0]
+	first := slices.Concat(hits, open)[0]
 	entry := first.file.File.Entry
 	f := &model.Finding{
 		ID: id, Title: id, Kind: model.FindingRows,
 		Verdict: model.VerdictExposed, Basis: model.BasisUnconditional, Confidence: model.ConfidenceLocal,
 		Severity: model.Severity{Label: model.LevelUnknown}, Tier: model.TierT2,
-		Review:     review(entry),
-		MatchedRow: first.row(c),
-		Package:    first.bin.name, InstalledVersion: first.bin.version, FixedVersion: first.g.fixed,
+		Review:  review(entry),
+		Package: first.bin.name, InstalledVersion: first.bin.version, FixedVersion: first.g.fixed,
 		Evidence: first.evidence,
 	}
-	f.References = append(f.References, model.Reference{URL: f.MatchedRow.Source.URL, Kind: model.RefTracker})
+	if len(hits) > 0 {
+		f.MatchedRow = first.row(c)
+	} else {
+		f.Verdict, f.Basis = model.VerdictVersionUnknown, model.BasisUndetermined
+	}
+	f.References = append(f.References, model.Reference{URL: model.BundleURL(entry.URL, id), Kind: model.RefTracker})
 	if m, ok := d.meta[c.Year()]; ok {
 		if v, ok := m.file.meta[c]; ok {
 			f.Title, f.Severity = v.Title, v.Severity
@@ -142,6 +176,11 @@ func (d *Data) Finding(r *HostResult, id string, except map[string]bool) *model.
 		if h.note != "" {
 			f.Notes = add(f.Notes, h.note)
 		}
+	}
+	for _, h := range open {
+		f.Evidence = merge(f.Evidence, h.evidence)
+		f.Notes = add(f.Notes, fmt.Sprintf("the feed names %s %s for this CVE and has no answer about %s: it has not decided yet, or its fixed version cannot be read",
+			h.file.File.Entry.Distro, h.file.File.Entry.Release, h.pkg.name))
 	}
 	f.Normalize()
 	return f

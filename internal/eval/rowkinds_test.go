@@ -168,3 +168,36 @@ func TestLintModuleRows(t *testing.T) {
 		t.Errorf("two rows of one stream: %d warnings", n)
 	}
 }
+
+// A host that calls itself 9.4 and has a package from 9.5: the row for 9.4
+// says nothing about it, because its fixed build sorts below every build of
+// 9.5, fixed or not.
+func TestRowOfAnEarlierMinorRelease(t *testing.T) {
+	minor := row("rhel-9.4", model.EcosystemRPM, "rhel", "9.4", "openssh", model.PackageSource, "", "0:8.7p1-38.el9_4.4", model.StatusFixed)
+	major := row("rhel-9", model.EcosystemRPM, "rhel", "9", "openssh", model.PackageSource, "", "0:8.7p1-45.el9_6", model.StatusFixed)
+	host := func(server, client string) *model.Facts {
+		return target("rhel", "9.4", map[string]model.PkgFact{"openssh-server": rpmPkg(server, "openssh", ""), "openssh-clients": rpmPkg(client, "openssh", "")})
+	}
+	const fixed, mixed, later = "0:8.7p1-38.el9_4.4", "0:8.7p1-43.el9_5.2", "0:8.7p1-45.el9_6"
+	for _, c := range []struct {
+		name           string
+		rows           []model.Row
+		server, client string
+		want           model.Verdict
+		row            string
+	}{
+		{"the fixed build of the release", []model.Row{minor, major}, fixed, fixed, model.VerdictNotAffected, "rhel-9.4"},
+		{"a build of 9.5 without the fix", []model.Row{minor, major}, mixed, mixed, model.VerdictExposed, "rhel-9"},
+		{"a build of 9.6 with the fix", []model.Row{minor, major}, later, later, model.VerdictNotAffected, "rhel-9"},
+		{"one package of the source from 9.5", []model.Row{minor, major}, mixed, fixed, model.VerdictExposed, "rhel-9"},
+		{"and no row for the major release", []model.Row{minor}, mixed, fixed, model.VerdictVersionUnknown, ""},
+	} {
+		got := mustEvaluate(t, withRows(c.rows...), host(c.server, c.client), Options{})
+		if got.Verdict != c.want || rowID(got) != c.row {
+			t.Errorf("%s: verdict %s by row %q, notes %v", c.name, got.Verdict, rowID(got), got.Notes)
+		}
+		if c.want == model.VerdictVersionUnknown && !hasNote(got, "later minor release") {
+			t.Errorf("%s: notes %v", c.name, got.Notes)
+		}
+	}
+}

@@ -4,6 +4,11 @@ The rules about what an entry means are the ones of the single detections, in
 provaforge/feeds. Here are the loops over everything, and what makes a feed
 unusable as a whole: too few entries, or too many that do not have the known
 form. Such a feed raises FeedError and its old bundles stay.
+
+An entry that names a package and gives no usable answer about it becomes
+UNDETERMINED: the publisher has not decided yet, or its fixed version is no
+version. Without a statement, a host with the package would not hear of the CVE
+at all, and that looks like a clean host.
 """
 
 from __future__ import annotations
@@ -17,7 +22,7 @@ from .. import config
 from ..feeds import alpine, debian, osv, redhat_vex, valid_package
 from ..util import parse_json
 from . import archive
-from .model import FIXED, NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows, Statement, short_id
+from .model import FIXED, NOT_AFFECTED, UNDETERMINED, FeedData, FeedError, Notes, ReleaseRows, Statement, short_id
 
 # Fewer entries than this mean that the file is not the feed. Each number is
 # about a quarter of what the feed held in December 2026.
@@ -75,8 +80,12 @@ def read_debian(path: Path, releases: Iterable[str], *, least: int | None = None
                 decision = debian.decide(release)
                 if isinstance(decision, str):
                     # "undetermined" is an answer of the tracker. Every other reason is a form that is not known.
-                    where = data.notes if "undetermined" in decision else data.unusable
-                    where.add(decision, f"{package} {cve} {codename}")
+                    if "undetermined" in decision:
+                        data.notes.add("the feed has not decided yet, so it is written as undetermined", f"{package} {cve} {codename}")
+                    else:
+                        data.unusable.add(decision, f"{package} {cve} {codename}")
+                    rows.add(package, short, (UNDETERMINED, ""))
+                    used = True
                     continue
                 if release.get("urgency") == debian.UNIMPORTANT and release.get("fixed_version") != "0":
                     data.notes.add("Debian calls it unimportant, so it is written as not affected", f"{package} {cve} {codename}")
@@ -217,9 +226,13 @@ def read_alpine(paths: dict[str, Path], release: str, *, least: int | None = Non
                 decision = alpine.decide(version)
                 if decision is None:
                     data.notes.add("fixed version that is not an Alpine version", f"{name} {version}")
+                    for short in shorts:
+                        rows.add(name, short, (UNDETERMINED, ""))
                     continue
                 for short in shorts:
                     known = rows.packages.get((name, ""), {}).get(short)
+                    if known is not None and known[0] == UNDETERMINED:
+                        continue  # the version nobody can read may be the higher one
                     fixed = decision[1]
                     if known is not None:
                         data.notes.add("one CVE under two versions, the higher one stands", f"{name} CVE-{short}")

@@ -27,6 +27,7 @@ var (
 	_ func(scheme, a, b string) (int, error) = vercmp.Compare
 	_ model.CompareFunc                      = vercmp.Compare
 	_ func() []string                        = vercmp.Schemes
+	_ func(release, version string) bool     = vercmp.LaterMinor
 
 	// eval
 	_ func(*model.Detection, *model.Facts, eval.Options) (*model.Finding, error)                  = eval.Evaluate
@@ -107,7 +108,7 @@ var (
 	_ func(*rows.HostResult) []string                                            = (*rows.HostResult).Clean
 	_ func(*rows.HostResult, string, map[string]bool) rows.State                 = (*rows.HostResult).State
 	_ func(*rows.HostResult, string) bool                                        = (*rows.HostResult).WithoutRow
-	_ func(*rows.HostResult) (int, int, int)                                     = (*rows.HostResult).Counts
+	_ func(*rows.HostResult) (int, int, int, int)                                = (*rows.HostResult).Counts
 	_ func(string) (rows.ID, bool)                                               = rows.ParseCVE
 	_ func(string, string) (string, string)                                      = kernels.Alias
 	_ func(model.Ecosystem, string) bool                                         = kernels.IsSource

@@ -73,16 +73,17 @@ def test_the_other_states_of_the_tracker(debian):
     assert says(twelve, "openssh", "CVE-2024-6387") == ("fixed", "1:9.2p1-2+deb12u3")
     assert says(twelve, "389-ds-base", "CVE-2012-0833") == ("not_affected", "")
     assert says(twelve, "dnsdist", "CVE-2023-44487") == ("unfixed", "")  # end-of-life: nobody fixes it, so it is not fixed
-    assert says(twelve, "adplug", "CVE-2026-110875") is None  # undetermined: no statement, and the report counts it
+    assert says(twelve, "adplug", "CVE-2026-110875") == ("undetermined", "")  # Debian does not know yet, and a host has to hear that
     assert says(twelve, "linux", "CVE-2024-1086")[0] == "fixed"  # under the name of the feed, the scanner maps signed kernels to it
-    assert reasons(debian)["status 'undetermined' gives no decision"] == 2 and reasons(debian)["no CVE id yet"] == 1
+    assert reasons(debian)["the feed has not decided yet, so it is written as undetermined"] == 2 and reasons(debian)["no CVE id yet"] == 1
 
 
 def test_a_version_the_scanner_cannot_read_does_not_cost_the_package(debian):
     """golang-golang-x-net, CVE-2023-45288: the tracker says 1:0.23.0+dfsg-, a version that ends in a dash. One such version would make the scanner skip the whole line."""
     thirteen = debian.rows[1]
     assert load("debian-tracker.json")["golang-golang-x-net"]["CVE-2023-45288"]["releases"]["trixie"]["fixed_version"] == "1:0.23.0+dfsg-"
-    assert says(thirteen, "golang-golang-x-net", "CVE-2023-45288") is None
+    # The host is told that nothing is known, and never that nothing is wrong.
+    assert says(thirteen, "golang-golang-x-net", "CVE-2023-45288") == ("undetermined", "")
     assert says(thirteen, "golang-golang-x-net", "CVE-2022-27664")[0] == "fixed"
     assert any("without a usable fixed version" in reason for reason in debian.unusable.counts)
 
@@ -142,13 +143,22 @@ def _affected(events, ecosystem="Ubuntu:22.04:LTS", name="pkg"):
 @pytest.mark.parametrize("events, expected, left_out", [
     ([{"introduced": "1.2-1"}, {"fixed": "1.4-3"}], {("22.04", "pkg"): ("range", "1.2-1 1.4-3")}, 0),
     ([{"introduced": "1.2-1"}], {("22.04", "pkg"): ("range", "1.2-1 ")}, 0),
-    ([{"introduced": "1.4-3"}, {"fixed": "1.2-1"}], {}, 1),
-    ([{"introduced": "0"}, {"last_affected": "1.0-1"}], {}, 1),
-    ([{"introduced": "0"}, {"fixed": "1.0-"}], {}, 1),
+    ([{"introduced": "1.4-3"}, {"fixed": "1.2-1"}], {("22.04", "pkg"): ("undetermined", None)}, 1),
+    ([{"introduced": "0"}, {"last_affected": "1.0-1"}], {("22.04", "pkg"): ("undetermined", None)}, 1),
+    ([{"introduced": "0"}, {"fixed": "1.0-"}], {("22.04", "pkg"): ("undetermined", None)}, 1),
 ])
 def test_ranges_and_unusable_entries(events, expected, left_out):
     got, skipped = osv.statements(_affected(events), ("22.04",))
     assert got == expected and len(skipped) == left_out
+
+
+def test_an_unusable_entry_does_not_replace_a_usable_one():
+    """The standard archive has a range nobody can read, and Pro has a fix: the fix counts."""
+    document = _affected([{"introduced": "0"}, {"last_affected": "1.0-1"}])
+    document["affected"] += _affected([{"introduced": "0"}, {"fixed": "1.0-2"}], "Ubuntu:Pro:22.04:LTS")["affected"]
+    for order in (document["affected"], document["affected"][::-1]):
+        got, skipped = osv.statements({"affected": order}, ("22.04",))
+        assert got == {("22.04", "pkg"): ("fixed_subscription", "1.0-2")} and len(skipped) == 1
 
 
 def test_other_streams_and_releases_are_not_read():
@@ -245,6 +255,30 @@ def test_affected_wins_over_not_affected():
     got, _ = changed("CVE-2024-6387", lambda flaw: flaw["product_status"].update(known_affected=["red_hat_enterprise_linux_8:openssh.src"]))
     assert "red_hat_enterprise_linux_8:openssh.src" in load("redhat/cve-2024-6387.json")["vulnerabilities"][0]["product_status"]["known_not_affected"]
     assert got[("8", "openssh", "")] == ("unfixed", None)
+
+
+def test_under_investigation_is_said_and_never_hides_an_affected_package():
+    """Red Hat has not decided about RHEL 8. That is neither "not affected" nor nothing."""
+    eight = "red_hat_enterprise_linux_8:openssh.src"
+
+    def looking_into(also):
+        def change(flaw):
+            status = flaw["product_status"]
+            status["known_not_affected"] = [p for p in status["known_not_affected"] if p != eight]
+            status["under_investigation"] = [eight]
+            for key in also:
+                status.setdefault(key, []).append(eight)
+        return change
+
+    got, left_out = changed("CVE-2024-6387", looking_into([]))
+    assert got[("8", "openssh", "")] == ("undetermined", None) and ("under investigation", eight) in left_out
+    assert changed("CVE-2024-6387", looking_into(["known_not_affected"]))[0][("8", "openssh", "")] == ("undetermined", None)
+    assert changed("CVE-2024-6387", looking_into(["known_affected"]))[0][("8", "openssh", "")] == ("unfixed", None)
+    # A single detection has no word for it: no row, and the reviewer reads why.
+    document = load("redhat/cve-2024-6387.json")
+    looking_into([])(document["vulnerabilities"][0])
+    rows, skipped = redhat_vex.rows_from("CVE-2024-6387", document, "https://example.org", ("8", "9", "10"))
+    assert rows and not any(row["release"] == "8" for row in rows) and any("under investigation" in item["reason"] for item in skipped)
 
 
 def test_a_module_build_that_names_no_advisory_still_counts():
@@ -391,7 +425,7 @@ def test_alpine_versions_that_are_none_are_named():
     data = alpine("3.24")
     assert data.notes.examples["fixed version that is not an Alpine version"] == ["cacti 1.2.31-0", "opensmtpd 6.6.2p1-r0"]
     rows = data.rows[0]
-    assert says(rows, "cacti", "CVE-2026-39894") is None and says(alpine("3.25").rows[0], "cacti", "CVE-2026-39894") == ("fixed", "1.2.31-r0")
+    assert says(rows, "cacti", "CVE-2026-39894") == ("undetermined", "") and says(alpine("3.25").rows[0], "cacti", "CVE-2026-39894") == ("fixed", "1.2.31-r0")
     assert says(rows, "openjdk8", "CVE-2019-2422") == ("fixed", "8.201.08-r0")
 
 
@@ -401,7 +435,10 @@ def test_one_cve_under_two_alpine_versions_takes_the_higher_one(tmp_path):
     assert len(listed) == 2  # the real file lists it twice
     assert says(alpine("3.24").rows[0], "cacti", "CVE-2024-43362") == ("fixed", sorted(listed)[-1])
     document = {"distroversion": "v3.24", "reponame": "main", "packages": [{"pkg": {"name": "a", "secfixes": {"1.2-r0": ["CVE-2099-0001"], "0": ["CVE-2099-0001", "CVE-2099-0002"]}}}]}
+    document["packages"].append({"pkg": {"name": "b", "secfixes": {"1.2-0": ["CVE-2099-0001", "CVE-2099-0002"], "1.1-r0": ["CVE-2099-0001"], "0": ["CVE-2099-0002"]}}})
     rows = readers.read_alpine({"main": write(tmp_path, document)}, "3.24", least=1).rows[0]
+    # A version nobody can read may be the higher one: the lower one then proves nothing.
+    assert says(rows, "b", "CVE-2099-0001") == ("undetermined", "") and says(rows, "b", "CVE-2099-0002") == ("undetermined", "")
     assert says(rows, "a", "CVE-2099-0001") == ("fixed", "1.2-r0") and says(rows, "a", "CVE-2099-0002") == ("not_affected", "")
 
 
