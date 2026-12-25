@@ -9,26 +9,28 @@ This file lists the exported Go API each package provides, the shared types, and
 - Go module path `vscan`, Go 1.27. All third-party modules are already in `go.mod` (see `docs/THIRD_PARTY.md`). You should not need `go get`.
 - Exported signatures use only `model` types and standard library types.
 - Packages do not import each other. The exceptions: everything may import `internal/model` and `schema`, `internal/eval` imports `internal/vercmp`, and `internal/scan` imports everything. Tests may import anything.
-- A function that is not written yet returns an error that wraps `model.ErrNotImplemented`. Replace the stub file (`<pkg>/<pkg>.go`) with your implementation and keep the signatures.
 - Run `go build ./... && go vet ./... && go test ./...` before you hand over.
 
-## 2. Status
+## 2. Packages
 
-| Package | State |
+Every package below is written and tested.
+
+| Package | What it does |
 | --- | --- |
-| `schema` | Done. Four schemas, `Validate`, fixtures, Go and Python checks. |
-| `internal/model` | Done. Types, enums, catalogue rules, helpers, tests. |
-| `internal/spectest` | Done. Test helper: SPEC examples and shared fixtures. |
-| `internal/apicheck` | Done. Compile-time checks of this file. |
-| `internal/deps` | Done. Pins modules, smoke-tests them (CEL three-valued evaluation, version libraries, sqlite driver). |
-| `internal/tools/devkeys` | Done. `make dev-keys`. |
-| `internal/vercmp` | Stub. |
-| `internal/eval` | Stub. |
-| `internal/collect` | Stub. `ValidateRequest` is real and tested. |
-| `internal/content` | Stub. The error sentinels and `(*Set).Info` are real and tested. |
-| `internal/probe` | Stub. |
-| `internal/report` | Stub. |
-| `internal/scan`, `cmd/vscan` | Placeholder. `vscan version` works. The integrator writes the rest. |
+| `schema` | Four schemas, `Validate`, fixtures, Go and Python checks |
+| `internal/model` | Types, enums, catalogue rules, helpers |
+| `internal/vercmp` | Version comparison |
+| `internal/eval` | CEL, three-valued evaluation, verdicts, lint, embedded tests, request planning |
+| `internal/collect` | Transports and fact collectors |
+| `internal/content` | Content sources, verification, state |
+| `internal/probe` | HTTP fingerprints and their safe-check |
+| `internal/report` | JSON and table output, exit code of a report |
+| `internal/scan` | Orchestration of a scan (section 11) |
+| `cmd/vscan` | Command line, the `run` loop and its configuration |
+| `internal/spectest` | Test helper: SPEC examples and shared fixtures |
+| `internal/apicheck` | Compile-time checks of this file |
+| `internal/deps` | Pins modules and smoke-tests them |
+| `internal/tools/devkeys` | `make dev-keys` |
 
 ## 3. `schema`
 
@@ -236,6 +238,8 @@ type ProbeMatch    struct { Header, Regex string; VersionGroup int }   // 0 = no
 type ProbeAffected struct { Scheme, Introduced, Fixed string }
 type Validation struct { Tier Tier; MayLower bool; Fixtures, ApprovedBy []string }
 type Provenance struct { AuthoredBy, PipelineVersion, Model string; ReviewedBy []string; Sources []SourceRef }
+const AuthorHuman, AuthorPipeline, AuthorAIAssisted                      // "human", "pipeline", "ai-assisted"
+func (Provenance) Reviewed() bool                                        // ReviewedBy names at least one person
 type SourceRef  struct { URL, SHA256 string; FetchedAt time.Time }
 type Test        struct { Name string; Facts Facts; Unknown []string; Expect Expectation }
 type Expectation struct { Verdict Verdict; Basis Basis; Priority Level; MissingFacts []string }
@@ -275,7 +279,7 @@ All base64 is standard encoding with padding. A signature is over the exact byte
 ```go
 type Finding struct {
     ID, Title string; Verdict Verdict; Basis Basis; Confidence Confidence
-    Severity Severity; Priority Level; Lowering string; Tier Tier; KEV bool
+    Severity Severity; Priority Level; Lowering string; Tier Tier; KEV, Reviewed bool
     MatchedRow *Row; Package, InstalledVersion, FixedVersion string
     Evidence []FactValue; MissingFacts []string
     MitigationsApplied, Notes []string; References []Reference
@@ -293,6 +297,7 @@ type TargetReport struct {
     Target, ID, Transport, Error string; FactsSummary *FactsSummary
     Unknown []UnknownFact; Findings []Finding; Counts Counts
     DetectionsEvaluated int; DetectionsFailed []SkippedDetection
+    DetectionsWithoutProbe int       // http targets only. The three add up to the detections loaded
 }
 type Summary struct { Targets, TargetsFailed int; Counts Counts }
 type Report struct {
@@ -348,8 +353,11 @@ type TestResult = model.TestResult
 func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Finding, error)
 func Lint(raw []byte) (*model.Detection, []Issue)
 func RunTests(det *model.Detection) []TestResult
+func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRequest
 ```
 
+- `Need` returns the entries of `det.Requires` that can still change the result, given the facts so far: the products that the rows cannot be decided without, or, when the rows say "affected", the whole list, or nothing. A scan uses it to leave alone what no verdict depends on.
+- `Finding.MissingFacts` is never empty for `affected_exposure_unknown`. After a run-time error it names the fact that the failing part of the expression read, and `Notes` has the error.
 - `Evaluate` always returns a finding on success, including `not_affected` and `not_applicable`. The caller lists only `Verdict.Listed()` verdicts and counts the rest.
 - An error from `Evaluate` means the detection could not be evaluated on this target. The caller records it in `TargetReport.DetectionsFailed`. It is never treated as "not affected".
 - `Lint` returns a nil detection when the bytes cannot be parsed. A detection is usable only when `model.HasErrors(issues)` is false. `Lint` runs the embedded tests (rule "a failing embedded test").
@@ -379,7 +387,9 @@ type OpenOptions struct {
 }
 
 func Open(target string, opts OpenOptions) (Transport, error)   // local:, rootfs:/path, ssh://user@host[:port], docker:<container>
+func CheckTarget(target string) error                           // form only, touches nothing
 func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error)
+func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) error
 func ValidateRequest(r model.FactRequest) error                 // implemented: wraps r.Validate()
 
 var ErrOffline, ErrTooLarge, ErrCommandNotFound, ErrUnsupportedTarget
@@ -390,6 +400,8 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 - `ReadFile` over the cap fails with `ErrTooLarge` and returns no partial data.
 - Missing files are reported with `fs.ErrNotExist`, missing permission with `fs.ErrPermission`.
 - `Collect` validates every request before touching the target and fails on the first invalid one. It always collects `os` and `pkg`. Anything it cannot collect goes into `Facts.Unknown` and collection goes on.
+- `Extend` adds facts to a document that `Collect` made from the same target. All `kv` requests belong in one call, because two formats for one path are only seen as a conflict inside a call.
+- Offline, a product is absent when no known binary of it exists and unknown when one does (SPEC section 4).
 - `http://` and `https://` targets are probe-only. `Open` rejects them with `ErrUnsupportedTarget`. The scan layer routes them to `probe.Run`.
 
 ## 8. `internal/content`
@@ -414,6 +426,7 @@ type Set struct {
 }
 func (*Set) Info(now time.Time) model.ContentInfo    // implemented: the report's content block
 func (*Set) Revalidate(v Validator) error            // lint a set loaded without a validator
+func (*Set) CheckAge(now time.Time, maxAge time.Duration) error   // MaxContentAge for a loaded set
 
 type State struct { Active, LastKnownGood *SetStatus; LastAcceptedVersion int64 }
 type SetStatus struct {
@@ -423,7 +436,9 @@ type SetStatus struct {
 
 func Pull(ctx context.Context, opts PullOptions) (*Set, error)
 func LoadActive(stateDir string) (*Set, error)
-func LoadDir(dir string, allowUnsigned bool) (*Set, error)
+func LoadDir(dir string, allowUnsigned bool) (*Set, error)      // keys from <dir>/keys
+func LoadDirTrusted(dir, trustDir string) (*Set, error)         // keys from the scanner's own directory
+func CheckSource(source string) error                           // form only, fetches nothing
 func Status(stateDir string) (*State, error)
 func LoadTrust(dir string) ([]model.PublicKey, error)
 func SignIndex(indexBytes []byte, key model.PrivateKey) (model.Signature, error)
@@ -435,6 +450,7 @@ var ErrVerification                    // matches every error below with errors.
 var ErrMissingSignature, ErrUnknownKey, ErrBadSignature, ErrInvalidIndex, ErrRollback,
     ErrEngineTooOld, ErrExpired, ErrTooLarge, ErrNoTrustedKeys
 var ErrNoContent                       // nothing pulled yet; not a verification failure
+var ErrActivation                      // the set verified and could not be stored. Pull then also returns the set that stays active
 ```
 
 - `VerifyIndex` parses only the signature file. It runs before anything parses the index.
@@ -451,11 +467,15 @@ type Options struct {
     HTTPClient *http.Client
     Timeout    time.Duration       // 0 means 10 s
     UserAgent  string              // "" means "vscan/<engine version>"
+    InsecureTLS bool               // lab option, noted on every finding it produced
+    Warn        io.Writer          // one line per Run while InsecureTLS is in effect. scan warns once itself
 }
 type Issue = model.Issue
 
 func Run(ctx context.Context, baseURL string, det *model.Detection, opts Options) ([]model.Finding, error)
 func Lint(det *model.Detection) []Issue
+func CheckTarget(baseURL string) error              // form only, sends nothing
+var ErrUnsafe, ErrTarget, ErrOptions, ErrUnreachable, ErrInconclusive
 const MaxProbesPerDetection, MaxPathLen, MaxQueryLen = 3, 200, 100
 ```
 
@@ -468,35 +488,56 @@ const MaxProbesPerDetection, MaxPathLen, MaxQueryLen = 3, 200, 100
 ```go
 func WriteJSON(w io.Writer, r *model.Report) error    // calls r.Normalize(); output validates against report.schema.json
 func WriteTable(w io.Writer, r *model.Report) error
-func ExitCode(r *model.Report) int                    // ExitFindings if any finding is Actionable(), else ExitOK
+func ExitCode(r *model.Report) int                    // ExitFindings, else ExitError for a failed target, else ExitOK
 ```
 
-The stub `ExitCode` returns `model.ExitError` so an unfinished build cannot report a clean scan.
+- The table names every failed target twice: in its own block and in a `not scanned:` line at the end. It marks findings of unreviewed detections with `NO` in the REVIEWED column.
+- The golden files under `testdata` are the reviewed look of the table. `go test ./internal/report -run TestWriteTableGolden -update` rewrites them.
 
-## 11. Wiring (`internal/scan`, written by the integrator)
+## 11. `internal/scan` and `cmd/vscan`
 
 ```go
-validator := func(raw []byte) (*model.Detection, []model.Issue) {
-    det, issues := eval.Lint(raw)
-    if det != nil {
-        issues = append(issues, probe.Lint(det)...)
-    }
-    return det, issues
+type Options struct {
+    Strict           bool
+    Concurrency      int                  // 0 means 4
+    TargetTimeout    time.Duration        // 0 means 15 minutes
+    Open             collect.OpenOptions  // Open.Warn is ignored, Warn is used
+    ProbeInsecureTLS bool
+    Warn             io.Writer            // one line per warning, safe for concurrent targets
+    Now              func() time.Time
 }
+
+func Run(ctx context.Context, set *content.Set, targets []string, opts Options) (*model.Report, error)
+func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error)
+func Validate(raw []byte) (*model.Detection, []model.Issue)      // eval.Lint plus probe.Lint, a content.Validator
+func CheckTarget(target string) error                            // every target form, wraps ErrTarget
+func Version() string
+var ErrTarget
+```
+
+How the parts are wired:
+
+```go
 set, err := content.Pull(ctx, content.PullOptions{Source: src, TrustDir: trust, StateDir: state,
-    Validate: validator, SelfTest: eval.RunTests})
-
-strict := flagStrict || set.Stale
-t, err := collect.Open(target, collect.OpenOptions{...})
-facts, err := collect.Collect(ctx, t, requests)          // requests: union of det.Requires, de-duplicated by ID()
-finding, err := eval.Evaluate(det, facts, eval.Options{Strict: strict, ContentExpired: set.Stale})
-extra, err := probe.Run(ctx, baseURL, det, probe.Options{Compare: vercmp.Compare})   // http(s) targets only
-
-rep.Content = set.Info(now)
-rep.Normalize(); rep.Tally()
+    Validate: scan.Validate, SelfTest: eval.RunTests})          // vscan content pull, vscan run
+set, err := content.LoadActive(state)                           // vscan scan --state
+err = set.Revalidate(scan.Validate)                             // loading does not lint
+rep, err := scan.Run(ctx, set, targets, scan.Options{Strict: flagStrict, Warn: os.Stderr})
 report.WriteJSON(w, rep)
 os.Exit(report.ExitCode(rep))
 ```
+
+Inside `Run`, for each target that is not http or https:
+
+1. `collect.Open`, then `collect.Collect` with no requests: `os` and `pkg`.
+2. `collect.Extend` with the product requests that `eval.Need` returns.
+3. `collect.Extend` with what `eval.Need` returns now: the requests of the detections that are affected by version.
+4. `eval.Evaluate` for every detection, with `Strict` and `ContentExpired` set when the content is stale at that moment.
+
+For an http or https target it calls `probe.Run` for every detection that has probes. It stops after the first detection when the target never answered, and after two in a row that got no answer later on.
+
+- `Run` returns an error only when there is nothing to report: no set, no target, a target of an unknown form, a cancelled context. A target that fails is a `TargetReport` with `Error` set. A panic in a transport, a detection or a probe is contained in the same way.
+- `cmd/vscan` holds one file per group of commands. `app` carries the output streams and the clock, so tests run command lines in the test process. `service` is the `run` loop with its clock, wait, jitter, pull and scan as fields, so tests drive it without waiting.
 
 ## 12. Decisions made where the SPEC was silent
 
@@ -508,7 +549,7 @@ Each of these is also listed in the foundation's hand-over as a spec issue. They
 4. **`PkgFact.source_version`** was added. Distribution trackers give fixed versions for source packages. A row with `package_kind: source` compares `source_version` when it is set, otherwise `version`.
 5. **Row release matching** is `model.ReleaseMatches`: equal, or the target's `VERSION_ID` continues the row release after a dot.
 6. **More canonical unknown paths:** `os`, `nginx.version` and `nginx.modules`, next to the SPEC list. The nginx parts are needed because an offline rootfs knows the directives and not the version.
-7. **A fact group that is absent and not listed as unknown is unknown** when an expression reads it. So is an expression that fails at run time (for example a missing key). Neither is ever false.
+7. **A fact group that is absent and not listed as unknown is unknown** when an expression reads it. So is an expression that fails at run time (for example a missing key): its missing fact is the one the failing part read. Neither is ever false.
 8. **Names are stricter than the base parameter regex.** Unit, process and product names and sysctl keys contain no `/` and no `..`, and start with a letter, digit or underscore, so they cannot be read as a command option or leave `/proc/sys`.
 9. **Paths must be clean** (no `//`, no `/./`, no trailing slash) and `..` is rejected anywhere in the string. The deny list also covers `/etc/shadow-` and `/etc/gshadow-`.
 10. **Product names are a closed list:** `nginx`, `openssh`, `httpd`. A product row must name one, and needs a matching `{"fact":"product","name":...}` in `requires` because only `os` and `pkg` are collected without a request.
@@ -520,10 +561,15 @@ Each of these is also listed in the foundation's hand-over as a spec issue. They
 16. **`exposure` may be absent or null.** `requires` is required and may be empty.
 17. **Private key file format:** `{"key_id", "algorithm": "ed25519", "private_key": "<base64 of the 32 byte seed>"}`. `VFORGE_SIGNING_KEY` holds that same JSON. `make dev-keys` writes one under `.dev-keys/`.
 18. **Probe `match.version_group` is optional** and `affected` requires it. Without `affected`, any match is a finding.
-19. **`provenance.authored_by`** is `human` or `pipeline`. Reference kinds are `advisory`, `cve`, `tracker`, `vendor`, `patch`, `article`, `other`.
-20. **Exit code 1 means exposed or potential findings exist**, read literally from the SPEC. `affected_exposure_unknown` and `version_unknown` alone exit 0. They are always listed in the report.
+19. **`provenance.authored_by`** is `human`, `pipeline` or `ai-assisted`. Reference kinds are `advisory`, `cve`, `tracker`, `vendor`, `patch`, `article`, `other`.
+20. **Exit code 1 means exposed or potential findings exist**, also when a target failed. Without such a finding a failed target gives 2. `affected_exposure_unknown` and `version_unknown` alone exit 0. They are always listed in the report.
 21. **Schema `$id`s use `https://vscan.example/schema/`.** The host is reserved and is never fetched.
 22. **The SPEC examples contain two placeholders that cannot match a pattern:** `<hex>` for a digest and `"url": "..."` in the mitigation evidence. The tests replace them and nothing else.
+23. **A target about which nothing could be learned is a failed target.** No distribution, no package list and no product means an empty mount point or a broken connection, and exit code 0 would call that clean. The same goes for an http target when the content has no probe.
+24. **Facts are collected in stages** (section 11). A detection that is not affected by version causes no reads beyond `os`, `pkg` and the products its rows need. A test compares the findings with those of a full collection.
+25. **`vscan scan --allow-unsigned`** makes `LoadDir(dir, true)` reachable for development. `vscan run` has no such setting.
+26. **`vscan lint` and `vscan test` exit 1** for a detection that fails and 2 for a file that cannot be read. A file whose name is not `<id>.json` gets a lint warning.
+27. **The time between two pulls or rounds counts from the end of the first.** A round that takes longer than its interval therefore never leads to rounds without a pause.
 
 ## 13. Test helpers
 
@@ -545,4 +591,4 @@ Useful starting points: `schema/testdata/valid/detection.full.json` (rows for de
 
 ## 14. Make targets
 
-`make build`, `test`, `vet`, `schema-check`, `lint-content`, `pytest`, `docker`, `e2e`, `dev-keys`. Targets whose inputs do not exist yet print a note and succeed. No target deletes anything.
+`make help` lists them. The ones for Go work: `build`, `test`, `vet` (with a gofmt check), `schema-check`, `lint-content`, `lint-examples`, `dev-keys`. Only `clean` deletes anything: the built binary and `dist/`.

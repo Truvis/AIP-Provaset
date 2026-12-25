@@ -63,7 +63,7 @@ func TestThreeValuedMatrix(t *testing.T) {
 		expr    string
 		want    truth
 		missing []string // for unknown results
-		reason  string   // substring of the run-time error, for unknown results without a path
+		reason  string   // substring of the run-time error, for unknown results that come from one
 	}{
 		// The known operands on their own.
 		{name: "known true", expr: T, want: isTrue},
@@ -126,27 +126,40 @@ func TestThreeValuedMatrix(t *testing.T) {
 		{name: "x in known list, present", expr: `"legacy" in kv["/etc/demo/demo.conf"]["protocols"]`, want: isTrue},
 		{name: "x in known list, absent", expr: `"cups" in kv["/etc/demo/demo.conf"]["protocols"]`, want: isFalse},
 		{name: "x in known empty list", expr: `"cups" in kv["/etc/demo/demo.conf"]["empty"]`, want: isFalse},
-		{name: "read of a missing key is unknown, never false", expr: `"cups" in kv["/etc/demo/demo.conf"]["nokey"]`, want: isUnknown, reason: "no such key"},
-		{name: "negated read of a missing key is unknown, never true", expr: `!("cups" in kv["/etc/demo/demo.conf"]["nokey"])`, want: isUnknown, reason: "no such key"},
+		{name: "read of a missing key is unknown, never false", expr: `"cups" in kv["/etc/demo/demo.conf"]["nokey"]`, want: isUnknown, missing: []string{"kv./etc/demo/demo.conf"}, reason: "no such key"},
+		{name: "negated read of a missing key is unknown, never true", expr: `!("cups" in kv["/etc/demo/demo.conf"]["nokey"])`, want: isUnknown, missing: []string{"kv./etc/demo/demo.conf"}, reason: "no such key"},
 		{name: "guarded read of a missing key", expr: `"nokey" in kv["/etc/demo/demo.conf"] && "cups" in kv["/etc/demo/demo.conf"]["nokey"]`, want: isFalse},
 		{name: "default for a missing key", expr: `("nokey" in kv["/etc/demo/demo.conf"] ? kv["/etc/demo/demo.conf"]["nokey"] : ["cups"]).exists(p, p == "cups")`, want: isTrue},
 		{name: "sshd key absent", expr: `"nokey" in sshd`, want: isFalse},
-		{name: "sshd read of a missing key", expr: `sshd["nokey"] == "yes"`, want: isUnknown, reason: "no such key"},
+		{name: "sshd read of a missing key", expr: `sshd["nokey"] == "yes"`, want: isUnknown, missing: []string{model.UnknownSSHD}, reason: "no such key"},
 		{name: "pkg installed", expr: `"demo" in pkg`, want: isTrue},
 		{name: "pkg not installed", expr: `"nope" in pkg`, want: isFalse},
-		{name: "pkg read of a missing package", expr: `pkg["nope"].version == "1"`, want: isUnknown, reason: "no such key"},
+		{name: "pkg read of a missing package", expr: `pkg["nope"].version == "1"`, want: isUnknown, missing: []string{model.UnknownPkg}, reason: "no such key"},
 		{name: "product not installed", expr: `"nginx" in product`, want: isFalse},
-		{name: "product read of a missing product", expr: `product["nginx"].version == "1.0"`, want: isUnknown, reason: "no such key"},
+		{name: "product read of a missing product", expr: `product["nginx"].version == "1.0"`, want: isUnknown, missing: []string{"product.nginx"}, reason: "no such key"},
 		{name: "product listed as unknown", expr: `"httpd" in product`, want: isUnknown, missing: []string{"product.httpd"}},
 		{name: "product version listed as unknown", expr: `product["httpd"].version == "2.4.58"`, want: isUnknown, missing: []string{"product.httpd"}},
 
 		// A run-time error behaves like an unknown inside the logic.
 		{name: "true || error", expr: T + ` || sshd["nokey"] == "yes"`, want: isTrue},
 		{name: "false && error", expr: F + ` && sshd["nokey"] == "yes"`, want: isFalse},
-		{name: "true && error", expr: T + ` && sshd["nokey"] == "yes"`, want: isUnknown, reason: "no such key"},
+		{name: "true && error", expr: T + ` && sshd["nokey"] == "yes"`, want: isUnknown, missing: []string{model.UnknownSSHD}, reason: "no such key"},
 		{name: "error && unknown", expr: `sshd["nokey"] == "yes" && ` + U, want: isUnknown, missing: []string{pathU}},
-		{name: "conversion error", expr: `int(sshd["permitrootlogin"]) > 0`, want: isUnknown, reason: "type conversion error"},
-		{name: "vercmp cannot parse", expr: `vercmp("generic", sshd["permitrootlogin"], "1.0") < 0`, want: isUnknown, reason: "invalid version"},
+		{name: "conversion error", expr: `int(sshd["permitrootlogin"]) > 0`, want: isUnknown, missing: []string{model.UnknownSSHD}, reason: "type conversion error"},
+		{name: "vercmp cannot parse", expr: `vercmp("generic", sshd["permitrootlogin"], "1.0") < 0`, want: isUnknown, missing: []string{model.UnknownSSHD}, reason: "invalid version"},
+
+		// A run-time error names the fact the failing part read, and not
+		// the facts that evaluated.
+		{name: "error next to a known file read", expr: `file["/etc/demo/demo.conf"].exists && "x" in kv["/etc/demo/demo.conf"]["nokey"]`, want: isUnknown, missing: []string{"kv./etc/demo/demo.conf"}, reason: "no such key"},
+		{name: "error in one arm of or, the other false", expr: F + ` || sshd["nokey"] == "yes"`, want: isUnknown, missing: []string{model.UnknownSSHD}, reason: "no such key"},
+		{name: "error on an index past the end of a known list", expr: `kv["/etc/demo/demo.conf"]["empty"][0] == "cups"`, want: isUnknown, missing: []string{"kv./etc/demo/demo.conf"}, reason: "index"},
+		{name: "error in the range of a comprehension", expr: `kv["/etc/demo/demo.conf"]["nokey"].exists(t, t == "cups")`, want: isUnknown, missing: []string{"kv./etc/demo/demo.conf"}, reason: "no such key"},
+		{name: "error on a comprehension variable names the list it ranges over", expr: `kv["/etc/demo/demo.conf"]["protocols"].all(t, int(t) > 0)`, want: isUnknown, missing: []string{"kv./etc/demo/demo.conf"}, reason: "type conversion error"},
+		{name: "error on a comprehension variable, next to another fact", expr: T + ` && kv["/etc/demo/demo.conf"]["protocols"].all(t, int(t) > 0)`, want: isUnknown, missing: []string{"kv./etc/demo/demo.conf"}, reason: "type conversion error"},
+		{name: "error on a map literal keyed by a fact", expr: `{"yes": true}[sshd["permitrootlogin"]]`, want: isUnknown, missing: []string{model.UnknownSSHD}, reason: "no such key"},
+		{name: "error on directives names nginx", expr: `nginx.directives[7].name == "resolver"`, want: isUnknown, missing: []string{model.UnknownNginx}, reason: "index"},
+		{name: "error with a computed key names both facts", expr: `sshd[os.id] == "yes"`, want: isUnknown, missing: []string{model.UnknownOS, model.UnknownSSHD}, reason: "no such key"},
+		{name: "error that reads no fact", expr: `1 / 0 == 1`, want: isUnknown, reason: "division by zero"},
 
 		// A path under an unknown, and a parent of an unknown.
 		{name: "field under unknown nginx.version only", expr: `nginx.version == "1.20.0"`, want: isUnknown, missing: []string{model.UnknownNginxVersion}},

@@ -1,11 +1,13 @@
 package eval
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/google/cel-go/cel"
+	celast "github.com/google/cel-go/common/ast"
 	"github.com/google/cel-go/common/types"
 
 	"vscan/internal/model"
@@ -33,9 +35,11 @@ func (t truth) String() string {
 // outcome is the result of one expression on one target.
 type outcome struct {
 	value truth
-	// missing lists the canonical unknown paths an unknown value depended
-	// on, sorted. Empty when the value is known, and when it is unknown
-	// only because of a run-time error.
+	// missing lists the canonical paths an unknown value depended on,
+	// sorted: the unknown facts, or, after a run-time error, the facts that
+	// the failing part of the expression read. Empty when the value is
+	// known. An unknown value with nothing here comes from an expression
+	// that failed without reading any fact.
 	missing []string
 	// reason is the run-time error that made the value unknown, for example
 	// a key that is not in a known map. Empty otherwise.
@@ -271,7 +275,8 @@ func (s *session) unknownsFor(c *compiled) []unknownSpec {
 //
 // A run-time error (a key that is not in a known map, a string that is not
 // a number, a version vercmp cannot parse) also makes the result unknown,
-// with the error text as the reason. It never makes it false. The only
+// with the error text as the reason and the facts the failing part read as
+// the missing paths. It never makes it false. The only
 // error eval returns is the cost limit: that is a failure of the
 // evaluation, not a property of the target.
 func (s *session) eval(c *compiled) (outcome, error) {
@@ -293,10 +298,19 @@ func (s *session) eval(c *compiled) (outcome, error) {
 		if isCostLimitError(err) {
 			return outcome{}, fmt.Errorf("expression %q exceeded the cost limit of %d", c.source, CostLimit)
 		}
-		return outcome{value: isUnknown, reason: err.Error()}, nil
+		return outcome{value: isUnknown, missing: c.failedReads(err), reason: err.Error()}, nil
 	}
 	if unk, ok := val.(*types.Unknown); ok {
-		return outcome{value: isUnknown, missing: missingPaths(unk, unknowns)}, nil
+		missing := missingPaths(unk, unknowns)
+		if len(missing) == 0 {
+			// CEL did not say where the unknown came from. Every unknown
+			// the expression reads is then a candidate.
+			for _, spec := range unknowns {
+				missing = append(missing, spec.path)
+			}
+			missing = sortedUnique(missing)
+		}
+		return outcome{value: isUnknown, missing: missing}, nil
 	}
 	switch val {
 	case types.True:
@@ -304,10 +318,47 @@ func (s *session) eval(c *compiled) (outcome, error) {
 	case types.False:
 		return outcome{value: isFalse}, nil
 	}
-	if types.IsError(val) {
-		return outcome{value: isUnknown, reason: fmt.Sprint(val)}, nil
+	if cerr, ok := val.(*types.Err); ok {
+		return outcome{value: isUnknown, missing: c.failedReads(cerr), reason: cerr.String()}, nil
 	}
 	return outcome{}, fmt.Errorf("expression %q returned %s, not a bool", c.source, val.Type().TypeName())
+}
+
+// failedReads returns the canonical paths of the facts that the failing part
+// of an expression read, sorted. err is the run-time error CEL returned.
+//
+// CEL labels an error with the id of the syntax node that produced it. The
+// facts read below that node are the answer. When there are none, for
+// example because the node only uses a comprehension variable, the search
+// widens to the enclosing nodes. An error without a usable label names every
+// fact the expression reads. The result is empty only for an expression that
+// reads no fact at all.
+func (c *compiled) failedReads(err error) []string {
+	refs := c.refs
+	var cerr *types.Err
+	// The "no such overload" error is one shared value whose label belongs
+	// to whichever expression failed first in this process.
+	if errors.As(err, &cerr) && cerr != types.NoSuchOverloadErr() {
+		root := celast.NavigateAST(c.ast.NativeRep())
+		found := celast.MatchDescendants(root, func(e celast.NavigableExpr) bool { return e.ID() == cerr.NodeID() })
+		if len(found) > 0 {
+			node, ok := found[0], true
+			for ok {
+				w := &walker{ast: c.ast.NativeRep(), out: &analysis{}}
+				w.walk(node, 0)
+				if len(w.out.refs) > 0 {
+					refs = w.out.refs
+					break
+				}
+				node, ok = node.Parent()
+			}
+		}
+	}
+	var out []string
+	for _, r := range refs {
+		out = append(out, r.canonical()...)
+	}
+	return sortedUnique(out)
 }
 
 // missingPaths maps the attribute trails of an unknown CEL value back to

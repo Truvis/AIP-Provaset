@@ -13,6 +13,7 @@ import (
 	"vscan/internal/model"
 	"vscan/internal/probe"
 	"vscan/internal/report"
+	"vscan/internal/scan"
 	"vscan/internal/vercmp"
 	"vscan/schema"
 )
@@ -29,11 +30,14 @@ var (
 	_ func(*model.Detection, *model.Facts, eval.Options) (*model.Finding, error) = eval.Evaluate
 	_ func([]byte) (*model.Detection, []model.Issue)                             = eval.Lint
 	_ func(*model.Detection) []model.TestResult                                  = eval.RunTests
+	_ func(*model.Detection, *model.Facts, eval.Options) []model.FactRequest     = eval.Need
 	_                                                                            = eval.Options{Strict: true, ContentExpired: true, Compare: vercmp.Compare}
 
 	// collect
 	_ func(string, collect.OpenOptions) (collect.Transport, error)                                      = collect.Open
 	_ func(context.Context, collect.Transport, []model.FactRequest) (*model.Facts, error)               = collect.Collect
+	_ func(context.Context, collect.Transport, *model.Facts, []model.FactRequest) error                 = collect.Extend
+	_ func(string) error                                                                                = collect.CheckTarget
 	_ func(model.FactRequest) error                                                                     = collect.ValidateRequest
 	_                                                                                                   = collect.OpenOptions{SSHKeyFile: "", SSHKnownHostsFile: "", SSHInsecureHostKey: false, ConnectTimeout: time.Second, DockerPath: "", Warn: io.Discard}
 	_ func(collect.Transport, context.Context, []string, time.Duration) (*collect.CommandResult, error) = collect.Transport.Run
@@ -50,12 +54,15 @@ var (
 	_ func(context.Context, content.PullOptions) (*content.Set, error)             = content.Pull
 	_ func(string) (*content.Set, error)                                           = content.LoadActive
 	_ func(string, bool) (*content.Set, error)                                     = content.LoadDir
+	_ func(string, string) (*content.Set, error)                                   = content.LoadDirTrusted
+	_ func(string) error                                                           = content.CheckSource
 	_ func(string) (*content.State, error)                                         = content.Status
 	_ func(string) ([]model.PublicKey, error)                                      = content.LoadTrust
 	_ func([]byte, model.PrivateKey) (model.Signature, error)                      = content.SignIndex
 	_ func(indexBytes, sigBytes []byte, trusted []model.PublicKey) (string, error) = content.VerifyIndex
 	_ func(*content.Set, time.Time) model.ContentInfo                              = (*content.Set).Info
 	_ func(*content.Set, content.Validator) error                                  = (*content.Set).Revalidate
+	_ func(*content.Set, time.Time, time.Duration) error                           = (*content.Set).CheckAge
 
 	// The injected functions fit without an adapter.
 	_ content.Validator  = eval.Lint
@@ -65,33 +72,27 @@ var (
 	// probe
 	_ func(context.Context, string, *model.Detection, probe.Options) ([]model.Finding, error) = probe.Run
 	_ func(*model.Detection) []model.Issue                                                    = probe.Lint
-	_                                                                                         = probe.Options{Compare: vercmp.Compare}
+	_ func(string) error                                                                      = probe.CheckTarget
+	_                                                                                         = probe.Options{Compare: vercmp.Compare, InsecureTLS: true, Warn: io.Discard}
 
 	// report
 	_ func(io.Writer, *model.Report) error = report.WriteJSON
 	_ func(io.Writer, *model.Report) error = report.WriteTable
 	_ func(*model.Report) int              = report.ExitCode
 
+	// scan
+	_ func(context.Context, *content.Set, []string, scan.Options) (*model.Report, error)    = scan.Run
+	_ func(context.Context, string, []*model.Detection, scan.Options) (*model.Facts, error) = scan.Facts
+	_ func(string) error                                                                    = scan.CheckTarget
+	_ content.Validator                                                                     = scan.Validate
+	_                                                                                       = scan.Options{Strict: true, Concurrency: 1, TargetTimeout: time.Second, ProbeInsecureTLS: true, Warn: io.Discard, Now: time.Now}
+
 	// schema
 	_ func(ref string, doc []byte) error = schema.Validate
 	_ func() map[string][]byte           = schema.All
 )
 
-// The validator the scanner injects into content is eval.Lint plus the probe
-// safe-check. This is the composition docs/API.md describes. It must type
-// check as a content.Validator.
-func composedValidator(raw []byte) (*model.Detection, []model.Issue) {
-	det, issues := eval.Lint(raw)
-	if det != nil {
-		issues = append(issues, probe.Lint(det)...)
-	}
-	return det, issues
-}
-
-var _ content.Validator = composedValidator
-
-// These hold for a stub and for the finished package alike: a failure is
-// never silent and never looks like a clean result.
+// A failure is never silent and never looks like a clean result.
 func TestFailureIsNeverSilent(t *testing.T) {
 	notImpl := func(err error) bool { return errors.Is(err, model.ErrNotImplemented) }
 
@@ -106,8 +107,8 @@ func TestFailureIsNeverSilent(t *testing.T) {
 	if det, issues := eval.Lint([]byte(`{"not":"a detection"}`)); !model.HasErrors(issues) {
 		t.Errorf("eval.Lint accepted a non-detection (det=%v)", det)
 	}
-	if _, issues := composedValidator([]byte(`not json`)); !model.HasErrors(issues) {
-		t.Error("the composed validator accepted bytes that are not JSON")
+	if _, issues := scan.Validate([]byte(`not json`)); !model.HasErrors(issues) {
+		t.Error("scan.Validate accepted bytes that are not JSON")
 	}
 
 	// A report with an exposed finding must never exit 0.

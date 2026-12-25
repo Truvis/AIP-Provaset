@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 )
 
@@ -166,8 +167,9 @@ type Validation struct {
 
 // Authors named in Provenance.AuthoredBy.
 const (
-	AuthorHuman    = "human"
-	AuthorPipeline = "pipeline"
+	AuthorHuman      = "human"       // a person wrote it
+	AuthorPipeline   = "pipeline"    // vforge assembled it from its own recorded stages
+	AuthorAIAssisted = "ai-assisted" // a model drafted it outside the pipeline
 )
 
 // Provenance records who wrote a detection and from what.
@@ -177,6 +179,17 @@ type Provenance struct {
 	Model           string      `json:"model,omitempty"`
 	ReviewedBy      []string    `json:"reviewed_by,omitzero"`
 	Sources         []SourceRef `json:"sources"`
+}
+
+// Reviewed reports whether at least one person is named in ReviewedBy. A
+// name that is only white space does not count.
+func (p Provenance) Reviewed() bool {
+	for _, name := range p.ReviewedBy {
+		if strings.TrimSpace(name) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // SourceRef is one document the detection was derived from.

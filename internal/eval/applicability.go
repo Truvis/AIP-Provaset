@@ -24,7 +24,10 @@ type rowDecision struct {
 	// missing lists the unknown paths that kept a row from being decided.
 	// It is only set for version_unknown.
 	missing []string
-	notes   []string
+	// passed lists the unknown paths of every row that was passed over
+	// before the decision, also when a later row decided.
+	passed []string
+	notes  []string
 }
 
 // decideApplicability applies the rows in order.
@@ -69,7 +72,10 @@ func decideApplicability(det *model.Detection, facts *model.Facts, compare model
 		elsewhere       *installedMatch // a row's package is installed, no row matched the platform
 		blockedByOS     *installedMatch // a row's package is installed, the platform is unknown
 		addUndecided    = func(path string) { undecided = appendUnique(undecided, path) }
-		noteSkippedRows = func(d *rowDecision) { d.notes = append(d.notes, skipped...) }
+		noteSkippedRows = func(d *rowDecision) {
+			d.notes = append(d.notes, skipped...)
+			d.passed = undecided
+		}
 	)
 
 	for i := range det.Applicability.Rows {

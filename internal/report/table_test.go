@@ -228,6 +228,7 @@ func TestWriteTableFailedTarget(t *testing.T) {
 		"WARNING: 1 of 3 targets could not be scanned. This report says nothing about them.",
 		"target ssh://scan@host2 (ssh)\n  ERROR: not scanned: ssh: connection refused\n  findings: none, because the target was not scanned\n",
 		"summary: 3 targets, 1 failed",
+		"not scanned: ssh://scan@host2: ssh: connection refused\n",
 	} {
 		if !strings.Contains(out, must) {
 			t.Errorf("table lacks %q in:\n%s", must, out)
@@ -237,6 +238,41 @@ func TestWriteTableFailedTarget(t *testing.T) {
 	block = block[:strings.Index(block, "\nsummary:")]
 	if strings.Contains(block, "counts:") || strings.Contains(block, "none listed") {
 		t.Errorf("a target that was not scanned shows counts or a clean result:\n%s", block)
+	}
+}
+
+// A finding whose detection nobody reviewed is marked in its row, and one
+// line at the top says how many there are.
+func TestWriteTableMarksUnreviewedFindings(t *testing.T) {
+	r := sample()
+	row := func(out, id string) string {
+		for _, line := range strings.Split(out, "\n") {
+			if strings.Contains(line, "  "+id+" ") {
+				return line
+			}
+		}
+		t.Fatalf("no row for %s in:\n%s", id, out)
+		return ""
+	}
+	out := render(t, r)
+	if !strings.HasSuffix(row(out, "VSCAN-TEST-0001"), "  yes  yes") {
+		t.Errorf("a reviewed finding is not shown as reviewed: %q", row(out, "VSCAN-TEST-0001"))
+	}
+	if !strings.HasSuffix(row(out, "VSCAN-TEST-0100"), "  NO") {
+		t.Errorf("an unreviewed finding is not marked: %q", row(out, "VSCAN-TEST-0100"))
+	}
+	const warning = "WARNING: 1 of 2 findings come from detections that no person has reviewed."
+	if !strings.Contains(out, warning) {
+		t.Errorf("table lacks %q in:\n%s", warning, out)
+	}
+
+	for i := range r.Targets {
+		for j := range r.Targets[i].Findings {
+			r.Targets[i].Findings[j].Reviewed = true
+		}
+	}
+	if out = render(t, r); strings.Contains(out, "no person has reviewed") {
+		t.Errorf("a warning about unreviewed findings where there are none:\n%s", out)
 	}
 }
 

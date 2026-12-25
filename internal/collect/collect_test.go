@@ -264,12 +264,17 @@ func TestCollectDebianOffline(t *testing.T) {
 	} {
 		wantUnknown(t, facts, p, "offline rootfs: no runtime state")
 	}
-	for _, p := range []string{"product.nginx", "product.openssh", "product.httpd"} {
-		wantUnknown(t, facts, p, "offline rootfs: version command cannot run")
+	if facts.Listeners != nil || facts.Sysctl != nil || facts.Proc != nil {
+		t.Errorf("runtime groups must stay absent offline: listeners %v sysctl %v proc %v",
+			facts.Listeners, facts.Sysctl, facts.Proc)
 	}
-	if facts.Listeners != nil || facts.Sysctl != nil || facts.Proc != nil || facts.Product != nil {
-		t.Errorf("runtime groups must stay absent offline: listeners %v sysctl %v proc %v product %v",
-			facts.Listeners, facts.Sysctl, facts.Proc, facts.Product)
+	// The fixture tree holds no binaries, so the products are known to be
+	// absent. TestOfflineProduct has the other cases.
+	for _, p := range []string{"product.nginx", "product.openssh", "product.httpd"} {
+		wantKnown(t, facts, p)
+	}
+	if facts.Product == nil || len(facts.Product) != 0 {
+		t.Errorf("product = %v, want an empty map: looked for and not there", facts.Product)
 	}
 
 	// sshd: parsed from sshd_config.
@@ -587,7 +592,7 @@ func TestCollectAlpineOffline(t *testing.T) {
 		t.Error("match marker without a Match block")
 	}
 	wantUnknown(t, facts, "listeners", "offline")
-	wantUnknown(t, facts, "product.nginx", "offline")
+	wantKnown(t, facts, "product.nginx") // no binary in the fixture tree
 }
 
 // Alpine as a running container: BusyBox tools, no ss, OpenRC not started.

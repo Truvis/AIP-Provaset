@@ -122,6 +122,7 @@ func (r *runner) finding(det *model.Detection, hits []hit) model.Finding {
 		Priority:     det.Severity.Label,
 		Tier:         det.Validation.Tier,
 		KEV:          det.KEV,
+		Reviewed:     det.Provenance.Reviewed(),
 		Evidence:     []model.FactValue{},
 		MissingFacts: []string{},
 		References:   det.References,

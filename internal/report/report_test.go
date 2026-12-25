@@ -70,7 +70,7 @@ func sample() *model.Report {
 		ID: "VSCAN-TEST-0001", Title: "Synthetic fixture: built in code",
 		Verdict: model.VerdictExposed, Basis: model.BasisUnconditional, Confidence: model.ConfidenceLocal,
 		Severity: model.Severity{Label: model.LevelCritical, CVSSv3: &cvss, Vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"},
-		Priority: model.LevelCritical, Tier: model.TierT2, KEV: true,
+		Priority: model.LevelCritical, Tier: model.TierT2, KEV: true, Reviewed: true,
 		MatchedRow: &model.Row{
 			ID: "debian-12", Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12",
 			Package: "example", PackageKind: model.PackageBinary, Fixed: "1.2-3", Status: model.StatusFixed,
@@ -106,7 +106,7 @@ func sample() *model.Report {
 				Findings:            []model.Finding{exposed},
 				DetectionsEvaluated: 2,
 			},
-			{Target: "http://127.0.0.1:8080", Transport: model.TransportHTTP, Findings: []model.Finding{banner}, DetectionsEvaluated: 1},
+			{Target: "http://127.0.0.1:8080", Transport: model.TransportHTTP, Findings: []model.Finding{banner}, DetectionsEvaluated: 1, DetectionsWithoutProbe: 2},
 			{Target: "ssh://scan@host2", Transport: model.TransportSSH, Error: "ssh: connection refused"},
 		},
 	}

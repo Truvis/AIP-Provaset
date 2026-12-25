@@ -64,6 +64,7 @@
           "priority": "high",
           "tier": "T3",
           "kev": false,
+          "reviewed": true,
           "matched_row": {
             "id": "debian-12",
             "ecosystem": "deb",
@@ -118,6 +119,7 @@
           "priority": "high",
           "tier": "T3",
           "kev": false,
+          "reviewed": false,
           "matched_row": {
             "id": "debian-12",
             "ecosystem": "deb",

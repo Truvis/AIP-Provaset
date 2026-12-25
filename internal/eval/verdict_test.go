@@ -2,6 +2,7 @@ package eval
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"vscan/internal/model"
@@ -342,7 +343,8 @@ func TestSeveralMitigations(t *testing.T) {
 }
 
 // An exposure that is unknown because of a run-time error is still
-// affected_exposure_unknown, with the reason in the notes.
+// affected_exposure_unknown. missing_facts names the fact the failing part
+// read and the notes say why.
 func TestExposureRuntimeErrorIsUnknown(t *testing.T) {
 	det := newDetection(func(d *model.Detection) {
 		d.Exposure = condition(`"legacy" in kv["/etc/demo/demo.conf"]["protocols"]`)
@@ -354,14 +356,43 @@ func TestExposureRuntimeErrorIsUnknown(t *testing.T) {
 	if got.Verdict != model.VerdictAffectedExposureUnknown || got.Basis != model.BasisExposureUnknown {
 		t.Fatalf("verdict %s, basis %s, want affected_exposure_unknown", got.Verdict, got.Basis)
 	}
-	if len(got.MissingFacts) != 0 {
-		t.Errorf("missing_facts %v, want none: no fact is unknown, the key is absent", got.MissingFacts)
+	if want := []string{model.UnknownKV(testConf)}; !sameSet(got.MissingFacts, want) {
+		t.Errorf("missing_facts %v, want %v: the fact the failing read depends on", got.MissingFacts, want)
 	}
-	if !hasNote(got, "exposure could not be evaluated: no such key: protocols") {
+	if !hasNote(got, "exposure could not be evaluated: no such key: protocols (reading kv./etc/demo/demo.conf)") {
 		t.Errorf("notes %v do not say why", got.Notes)
 	}
 	if v, ok := evidenceValue(got, "kv./etc/demo/demo.conf.protocols"); !ok || v != false {
 		t.Errorf("evidence does not show that the key is absent: %v", got.Evidence)
+	}
+}
+
+// missing_facts is never empty for affected_exposure_unknown. A condition
+// that fails without reading any fact says nothing about the target, so it
+// is an evaluation error and not a finding with nothing to act on.
+func TestExposureErrorWithoutFactsIsAnError(t *testing.T) {
+	det := newDetection(func(d *model.Detection) { d.Exposure = condition(`1 / 0 == 1`) })
+	if got, err := Evaluate(det, newFacts(), Options{}); err == nil {
+		t.Errorf("got verdict %s with missing_facts %v, want an error", got.Verdict, got.MissingFacts)
+	} else if !strings.Contains(err.Error(), "reads no fact") {
+		t.Errorf("error %v does not say what is wrong", err)
+	}
+	// On a target that is not affected the condition is not evaluated.
+	facts := newFacts(func(f *model.Facts) { f.Pkg = map[string]model.PkgFact{} })
+	if got := mustEvaluate(t, det, facts, Options{}); got.Verdict != model.VerdictNotApplicable {
+		t.Errorf("verdict %s, want not_applicable", got.Verdict)
+	}
+}
+
+func TestReviewedFollowsProvenance(t *testing.T) {
+	for _, c := range []struct {
+		names []string
+		want  bool
+	}{{nil, false}, {[]string{}, false}, {[]string{"  "}, false}, {[]string{"reviewer-a"}, true}} {
+		det := newDetection(func(d *model.Detection) { d.Provenance.ReviewedBy = c.names })
+		if got := mustEvaluate(t, det, newFacts(), Options{}); got.Reviewed != c.want {
+			t.Errorf("reviewed_by %q: reviewed %v, want %v", c.names, got.Reviewed, c.want)
+		}
 	}
 }
 

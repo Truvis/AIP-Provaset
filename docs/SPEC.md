@@ -23,7 +23,7 @@ Design rules that are not negotiable (they come from the feasibility study):
 ## 2. Repository layout
 
 ```
-cmd/vscan/                 CLI entry point
+cmd/vscan/                 CLI entry point, the "run" loop and its configuration
 internal/model/            shared types: Facts, Detection, Index, Verdict, Report (no logic)
 internal/vercmp/           version comparators: deb, rpm, apk, semver-like "generic"
 internal/eval/             CEL environment, three-valued evaluation, verdict function, lint rules
@@ -72,8 +72,8 @@ One JSON object per file, validated by `schema/detection.schema.json`.
     {"fact": "listeners"}
   ],
   "exposure": {
-    "expr": "unit[\"cups-browsed.service\"].enabled && \"cups\" in kv[\"/etc/cups/cups-browsed.conf\"][\"browseremoteprotocols\"]",
-    "description": "cups-browsed is enabled and BrowseRemoteProtocols includes cups",
+    "expr": "(unit[\"cups-browsed.service\"].enabled || unit[\"cups-browsed.service\"].active || listening(\"udp\", 631)) && kv[\"/etc/cups/cups-browsed.conf\"][\"browseremoteprotocols\"].exists(t, t.matches(\"(?i)^cups$\"))",
+    "description": "cups-browsed is enabled or active, or something listens on UDP 631, and BrowseRemoteProtocols includes cups",
     "origin": "quoted",
     "evidence": [{"quote": "verbatim text from the source", "url": "https://..."}]
   },
@@ -90,6 +90,8 @@ One JSON object per file, validated by `schema/detection.schema.json`.
 }
 ```
 
+The expression in this example follows what the `kv` parser returns (section 4). Keys are lower-cased and values are not, so `CUPS` in the file is the token `CUPS` and the comparison has to ignore case. A file without a `BrowseRemoteProtocols` line has no such key: reading it fails, which gives `affected_exposure_unknown` and not "not exposed", because the daemon then uses a built-in default. The shipped detection, `content/detections/CVE-2024-47176.json`, also covers `BrowseProtocols`.
+
 Field rules:
 
 - `id`: `CVE-YYYY-NNNN+` or another stable identifier. File name is `<id>.json`.
@@ -99,6 +101,7 @@ Field rules:
 - `requires`: fact requests from the closed catalogue in section 4. `os` and `pkg` are always collected and are not listed.
 - `exposure` and `mitigations[]`: CEL expressions over the variables in section 4. `origin` is `quoted` (the observable is stated by the vendor) or `model` (the observable was supplied by the author or model). Every item needs at least one evidence quote with its URL.
 - `validation.tier`: `T1` lab-validated on fixtures listed in `fixtures`; `T2` authoritative structured data only (no exposure logic); `T3` advisory-derived and reviewed; `draft` never released. `may_lower` may be true only for `T1` with a non-empty `approved_by`.
+- `provenance.authored_by`: `human` (a person wrote it), `pipeline` (vforge assembled it from its own recorded stages) or `ai-assisted` (a model drafted it outside the pipeline). `provenance.reviewed_by` names the people who reviewed the detection. A detection counts as reviewed when it names at least one. Unreviewed detections are not released (section 9), and a report says for every finding whether its detection was reviewed.
 - `tests`: mandatory. At least one test expecting `exposed` and one expecting `not_affected`. If `exposure` or `mitigations` exist: at least one test for each of `affected_not_exposed` and `affected_exposure_unknown`. Test `facts` use the facts shape in section 4; `unknown` lists unknown paths.
 
 ## 4. Facts
@@ -137,13 +140,16 @@ Catalogue of fact requests (the only things content can ask for):
 | `{"fact":"file","path":P}` | `file[P].exists`, `.mode`, `.size` | stat | same |
 | `{"fact":"sysctl","key":K}` | `sysctl[K]` | `/proc/sys` | unknown |
 | `{"fact":"proc","name":N}` | `proc[N].running` | process list | unknown |
-| `{"fact":"product","name":N}` | `product[N].version` | known product version commands (`nginx -v`, `sshd -V`, `httpd -v`) | unknown |
+| `{"fact":"product","name":N}` | `product[N].version` | known product version commands (`nginx -v`, `sshd -V`, `httpd -v`) | absent when none of the product's known binaries exists, else unknown |
 
 Rules:
 
 - Parameters must match `^[A-Za-z0-9_.@:+/-]{1,200}$`. Paths must be absolute, contain no `..`, and pass the engine allowlist: `/etc/`, `/usr/lib/systemd/`, `/lib/systemd/`, `/usr/local/etc/`, `/opt/`, `/proc/sys/`. Denied regardless: `/etc/shadow`, `/etc/gshadow`, anything under `/etc/ssh/` matching `ssh_host_*_key`, and files ending `.key` or `.pem`. `kv` stores parsed keys and tokens only; `file` stores metadata only. No collector returns raw file content into the report.
+- `kv` values are split into tokens on white space and commas, and quote characters around a token are dropped. Keys are lower-cased. Values keep their case.
+- A product is looked for in fixed places: its command names in the system command directories (`/usr/sbin/nginx`, `/usr/sbin/sshd`, `/usr/sbin/httpd`, `/usr/sbin/apache2` and the same names in `/usr/local/sbin`, `/usr/local/bin`, `/usr/bin`, `/sbin` and `/bin`) and the default prefixes of source builds (`/usr/local/nginx/sbin/nginx`, `/usr/local/apache2/bin/httpd`). A live target runs the version command. On a rootfs target nothing can run, so the engine looks whether the binary is there: none present means the product is absent, one present means its version is unknown, with the path in the reason. A build installed anywhere else is not seen, live or offline.
 - Every fact that could not be collected is listed in `unknown` with a canonical path (`listeners`, `sshd`, `nginx`, `unit.<name>.active`, `unit.<name>.enabled`, `kv.<path>`, `file.<path>`, `sysctl.<key>`, `proc.<name>`, `product.<name>`, `pkg`) and a reason. A truncated or partly readable source makes the fact unknown, never empty.
 - Boolean logic over unknowns is three-valued (Kleene): `true || unknown` is true, `false && unknown` is false, anything else that touches an unknown is unknown. The evaluator returns the list of unknown paths an unknown result depended on.
+- An expression that fails at run time (a key the file does not set, text that is not a number) is unknown too, and never false. The path returned for it is the canonical path of the fact that the failing part of the expression read, although that fact was collected.
 - Expressions are type-checked against this catalogue at lint time. The CEL environment has no I/O and an enforced cost limit. Extra helpers: `listening(proto, port)`, `nginx_has(name)`, `vercmp(scheme, a, b)` returning -1, 0 or 1.
 
 ## 5. Verdicts
@@ -160,13 +166,15 @@ Applicability for one detection on one target: the first row whose `ecosystem`, 
 | affected | true, unknown or none | yes | `affected_not_exposed` | mitigation applied |
 | affected | unknown | no (false or unknown) | `affected_exposure_unknown` | lists missing facts |
 
+`missing_facts` of an `affected_exposure_unknown` finding is never empty: it names the unknown facts the condition depended on or, when the condition failed at run time, the fact the failing part read, with the error in `notes`. A condition that fails without reading any fact is an evaluation error, reported under `detections_failed`.
+
 This table is total and must be covered by a truth-table test. Priority: equals severity for every affected verdict, except that `affected_not_exposed` is lowered one level only when the detection is `T1` with `may_lower`, the scan is not in `--strict` mode and the content is not older than its expiry. Otherwise the report says why lowering was not applied. `not_affected` and `not_applicable` are omitted from the default report and counted in the summary.
 
 Lint rules (errors): schema violation; CEL that fails type-check or exceeds the cost limit; a `requires` entry outside the catalogue or allowlist; a variable used in an expression with no matching `requires`; missing mandatory tests; a failing embedded test; `may_lower` without `T1` and approver; evidence missing. Lint warning: an exposure expression that references only runtime facts (`unit[].active`, `listeners`, `proc`) and no persisted fact.
 
 ## 6. Probes (remote, unauthenticated)
 
-Optional `probes` array. Version 0.1 supports HTTP fingerprints only:
+Optional `probes` array. Version 0.1 supports HTTP fingerprints only, and a match looks at one response header. The body is never matched:
 
 ```json
 {"id": "p1", "protocol": "http", "request": {"method": "GET", "path": "/"},
@@ -176,6 +184,8 @@ Optional `probes` array. Version 0.1 supports HTTP fingerprints only:
 ```
 
 Safe-check lint: method GET, HEAD or OPTIONS only; no request body; path at most 200 characters with no `..`, no percent-encoded dots or slashes, no query longer than 100 characters; at most 3 requests per detection; redirects not followed across hosts. A probe match yields a finding with verdict `potential` (confidence `remote_banner`). A probe can add a finding or raise one; it can never clear or lower one.
+
+TLS certificates are verified. `vscan scan --probe-insecure-tls` switches that off for labs, prints a warning and is noted on every finding it produced. `vscan run` has no such setting.
 
 ## 7. Content index, signing and the scanner's trust rules
 
@@ -201,25 +211,62 @@ Scanner rules, in this order, each with a negative test:
 
 Sources: `file://` or a plain directory path, and `https://` base URLs (for example a GitHub raw URL ending in `/content`). An optional bearer token is read from the `VSCAN_CONTENT_TOKEN` environment variable. Size caps: index 5 MB, detection 256 KB.
 
+`vscan scan --content <dir>` reads a signed directory without a state directory. The signature is then checked against the keys in `<dir>/keys`, which shows that the directory is intact and not who made it, or against `--trust <dir>`. A directory without a signed index is refused. `--allow-unsigned` accepts one for development only: it prints a warning, the report says `"verified": false` with content version 0, and there is no such setting for `vscan run`. A signature that does not verify is always an error, with or without that flag.
+
 This is a single-key scheme for the prototype. `docs/SECURITY.md` must state what a production scheme adds (TUF roles and thresholds, offline root, key rotation, transparency log).
 
 ## 8. Scanner CLI
 
 ```
 vscan version
-vscan content pull   --source <url-or-path> --trust <dir> --state <dir>
+vscan content pull   --source <url-or-path> --trust <dir> --state <dir> [--max-content-age <duration>]
 vscan content status --state <dir>
-vscan lint  <detection.json>...                 # schema, CEL type-check, lint rules, embedded tests
+vscan lint  <detection.json>...                 # schema, CEL type-check, lint rules, probe safe-check, embedded tests
 vscan test  <detection.json>...                 # run embedded tests only
 vscan eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
-vscan facts --target <target> [--for <detection.json>...]   # dump collected facts as JSON
-vscan scan  --target <target>... [--content <dir> | --state <dir>] [--strict] [--format json|table] [--output <file>]
+vscan facts --target <target> [--for <detection.json>...] [ssh options]   # dump collected facts as JSON
+vscan scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
+            [--strict] [--max-content-age <duration>] [--format json|table] [--output <file>]
+            [ssh options] [--probe-insecure-tls]
 vscan run   --config <file>                     # loop: pull on an interval with jitter, scan targets on a schedule, write reports
+
+ssh options: --ssh-key <file> --known-hosts <file> --ssh-insecure-host-key
 ```
 
-Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path` (a mounted filesystem, offline facts only), `ssh://user@host[:port]` (key from `--ssh-key` or agent; host key checked against `--known-hosts`; `--ssh-insecure-host-key` exists for labs and prints a warning), `docker:<container>` (lab use, needs the docker CLI), `http://host[:port]` or `https://` (probes only). Secrets are never accepted as command-line values; they come from files or environment variables. Exit codes: 0 no exposed or potential findings, 1 findings present, 2 usage or runtime error, 3 content verification failure.
+Targets: `local:` (the machine or container the scanner runs in), `rootfs:/path` (a mounted filesystem, offline facts only), `ssh://user@host[:port]` (key from `--ssh-key` or agent; host key checked against `--known-hosts`; `--ssh-insecure-host-key` exists for labs and prints a warning), `docker:<container>` (lab use, needs the docker CLI), `http://host[:port]` or `https://` (probes only). `--target` and `--for` may be repeated or take several values. Secrets are never accepted as command-line values; they come from files or environment variables.
 
-Report (validated by `schema/report.schema.json`): scanner version, content version and age, strict flag, per target: facts summary, unknown facts, findings (`id`, `title`, `verdict`, `basis`, `severity`, `priority`, `lowering` note, `tier`, matched row, installed and fixed versions, evidence list of fact paths and values, missing facts, references), and counts by verdict.
+Several targets are scanned at the same time, at most 4. The report lists them in the order given. A target or a detection that fails never stops the others.
+
+From one target the scanner reads `os` and `pkg` first, then the products that applicability rows still need, then the facts required by detections whose rows say "affected". No verdict depends on the others, so they are not read. `vscan facts` collects everything the named detections require.
+
+### 8.1 Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | No exposed or potential finding, or nothing wrong |
+| 1 | `scan`, `eval`: at least one exposed or potential finding, also when another target could not be scanned. `lint`, `test`: at least one file with an error or a failed test |
+| 2 | Usage or runtime error. `scan`: no exposed or potential finding, and at least one target could not be scanned. `content status`: no active set |
+| 3 | Content verification failure |
+
+`vscan content status` prints the active set and the last known good set as JSON and exits 0 when a set is active. `vscan run` exits 0 when it is stopped by SIGINT or SIGTERM and 2 when it cannot start.
+
+A target could not be scanned when it cannot be reached or opened, when it is not finished within 15 minutes, when neither its distribution, nor its package list, nor any product can be identified (an empty mount point looks like that), or when it is an http target and no loaded detection has a probe. Such a target is never reported as clean: it has an `error`, no findings and no counts. The JSON report, the table and standard error all name it. A scan whose content has no usable detection writes its report and exits 2.
+
+### 8.2 Report
+
+Validated by `schema/report.schema.json`: scanner version, content version and age, whether the content was verified and whether it is stale, detections loaded and skipped with the reason, strict flag, per target: facts summary, unknown facts, findings (`id`, `title`, `verdict`, `basis`, `severity`, `priority`, `lowering` note, `tier`, `reviewed`, matched row, installed and fixed versions, evidence list of fact paths and values, missing facts, references), counts by verdict, and the detections evaluated, failed with the reason, and, for http targets, not run because they carry no probe. Those three numbers add up to the detections loaded. Findings are in detection id order.
+
+`reviewed` is true when the detection's `provenance.reviewed_by` names somebody. The table marks every other finding with `NO` in its REVIEWED column and says at the top how many there are.
+
+### 8.3 `vscan run`
+
+The configuration is one YAML file. `examples/vscan.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
+
+- The first pull happens at the start. Every later pull starts `pull_interval` plus a random 0 to `pull_jitter` after the end of the one before. Scan rounds follow the same rule with `scan.interval` and `scan.jitter`. When both are due, the pull goes first.
+- With `on_start` one round runs right after the first pull that succeeds.
+- A failed pull keeps the set that is in use, also one that an earlier process pulled. The failure is logged and the next pull is tried at the next interval. A round is skipped, and the log says so, while there is no content or while `max_content_age` refuses it.
+- Each round writes one file to `report.dir`, `report-<UTC start time>.json` or `.txt` for a table, in one step. An existing file is never replaced and nothing is ever deleted.
+- SIGINT and SIGTERM stop the pull or the round in progress. An interrupted round leaves no report. A second signal ends the process at once.
 
 ## 9. Pipeline (vforge)
 
@@ -231,7 +278,7 @@ Python package in `pipeline/`. Stages, each a subcommand and a pure function ove
 4. `extract`: Claude drafts `exposure`, `mitigations`, `requires` and test scenarios as structured output, constrained to the fact catalogue. Tool-less call. Two independent runs; disagreement is recorded and blocks auto-assembly. Every evidence quote must appear verbatim in the evidence bundle. Output `origin` separates vendor-quoted observables from model-supplied ones.
 5. `assemble`: detection JSON with tier `T3` (or `T2` when there is no exposure logic), provenance filled, then schema validation and `vscan lint` and `vscan test`.
 6. `publish`: writes `content/detections/<id>.json` on a new branch in a git working copy, commits, pushes and opens a pull request when a GitHub remote and `gh` are available. It never writes to the default branch and never signs.
-7. `release`: rebuilds `index.json` (increments `content_version`, sets expiry), refuses `draft` items, signs with an Ed25519 key from a file or the `VFORGE_SIGNING_KEY` environment variable. Intended to run in CI on the default branch after human review.
+7. `release`: rebuilds `index.json` (increments `content_version`, sets expiry), signs with an Ed25519 key from a file or the `VFORGE_SIGNING_KEY` environment variable. Intended to run in CI on the default branch after human review. Review gate: it refuses the whole release when any detection has tier `draft` or an empty `provenance.reviewed_by`. `--allow-unreviewed` is for development only. It lifts the second rule and not the first, prints a loud warning and is refused for a key whose `key_id` does not start with `dev-`. `--revoke ID` adds an id to the revoked list and `--unrevoke ID` takes one off it. The list carries over from one index to the next.
 
 Model calls go through one interface with three backends: `anthropic` (the official Python SDK), `replay` (recorded responses, used by tests) and `record`. No API key is needed to run the test suite.
 

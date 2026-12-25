@@ -86,6 +86,28 @@ func openSource(raw string, client *http.Client) (source, error) {
 	}
 }
 
+// CheckSource checks the form of a content source without fetching anything
+// or looking at a directory. A caller that pulls later can refuse a source
+// that can never work at the start. Error text never repeats a URL that
+// carries credentials.
+func CheckSource(raw string) error {
+	s := strings.TrimSpace(raw)
+	lower := strings.ToLower(s)
+	if s != "" && !strings.HasPrefix(lower, "file:") && !schemePattern.MatchString(s) {
+		return nil // a directory path, which may be mounted later
+	}
+	if strings.HasPrefix(lower, "file:") {
+		_, err := fileURLPath(s)
+		return err
+	}
+	src, err := openSource(s, nil) // an https source connects on its first fetch
+	if err != nil {
+		return err
+	}
+	src.close()
+	return nil
+}
+
 // fileURLPath turns file:///abs/path or file://localhost/abs/path into a
 // local path.
 func fileURLPath(raw string) (string, error) {

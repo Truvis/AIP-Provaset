@@ -7,24 +7,25 @@ vscan scan report
   loaded     3 detections, 0 skipped
 
 WARNING: 1 of 3 targets could not be scanned. This report says nothing about them.
+WARNING: 1 of 2 findings come from detections that no person has reviewed. They say NO in the REVIEWED column.
 
 target local: (local)
   system: debian 12, 120 packages
   facts: none
   detections: 2 evaluated, 0 failed
 
-  PRIORITY  ID               VERDICT    BASIS          PACKAGE  INSTALLED  FIXED   TIER  KEV
-  critical  VSCAN-TEST-0001  exposed    unconditional  example  1.2-1      1.2-3   T2    yes
+  PRIORITY  ID               VERDICT    BASIS          PACKAGE  INSTALLED  FIXED   TIER  KEV  REVIEWED
+  critical  VSCAN-TEST-0001  exposed    unconditional  example  1.2-1      1.2-3   T2    yes  yes
       title: Synthetic fixture: built in code
       evidence: pkg.example.version = "1.2-1"
 
   counts: exposed 1, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 0, not_affected 0, not_applicable 1
 
 target http://127.0.0.1:8080 (http)
-  detections: 1 evaluated, 0 failed
+  detections: 1 evaluated, 0 failed, 2 not run because they carry no probe
 
-  PRIORITY  ID               VERDICT    BASIS          PACKAGE  INSTALLED  FIXED   TIER  KEV
-  high      VSCAN-TEST-0100  potential  remote_banner  -        1.18.0     1.20.1  T3    no
+  PRIORITY  ID               VERDICT    BASIS          PACKAGE  INSTALLED  FIXED   TIER  KEV  REVIEWED
+  high      VSCAN-TEST-0100  potential  remote_banner  -        1.18.0     1.20.1  T3    no   NO
       title: Synthetic fixture: <banner> & probe
       confidence: remote_banner
       note: remote banner only
@@ -39,3 +40,4 @@ target ssh://scan@host2 (ssh)
 
 summary: 3 targets, 1 failed
 counts: exposed 1, potential 1, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 0, not_affected 0, not_applicable 1
+not scanned: ssh://scan@host2: ssh: connection refused

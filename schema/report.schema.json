@@ -95,7 +95,7 @@
       "additionalProperties": false,
       "required": [
         "id", "title", "verdict", "basis", "confidence", "severity", "priority", "tier",
-        "evidence", "missing_facts", "references"
+        "reviewed", "evidence", "missing_facts", "references"
       ],
       "properties": {
         "id": {"$ref": "detection.schema.json#/$defs/id"},
@@ -108,13 +108,14 @@
         "lowering": {"description": "Why the priority was lowered, or why lowering was not applied.", "type": "string", "maxLength": 500},
         "tier": {"$ref": "detection.schema.json#/$defs/tier"},
         "kev": {"type": "boolean"},
+        "reviewed": {"description": "The detection names at least one person in provenance.reviewed_by.", "type": "boolean"},
         "matched_row": {"$ref": "detection.schema.json#/$defs/row"},
         "package": {"description": "Installed binary package or product the row matched.", "type": "string", "maxLength": 256},
         "installed_version": {"type": "string", "maxLength": 256},
         "fixed_version": {"type": "string", "maxLength": 256},
         "evidence": {"type": "array", "items": {"$ref": "#/$defs/fact_value"}},
         "missing_facts": {
-          "description": "Unknown paths the verdict depended on.",
+          "description": "Canonical paths the verdict depended on and could not use: facts that are unknown, or a fact that an expression failed on, in which case notes has the error.",
           "type": "array",
           "items": {"$ref": "facts.schema.json#/$defs/unknown_path"}
         },
@@ -141,6 +142,10 @@
           "description": "Detections whose evaluation returned an error on this target.",
           "type": "array",
           "items": {"$ref": "#/$defs/skipped"}
+        },
+        "detections_without_probe": {
+          "description": "http targets only: loaded detections that carry no probe and so were not run on this target.",
+          "$ref": "#/$defs/count"
         }
       }
     },

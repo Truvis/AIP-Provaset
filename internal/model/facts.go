@@ -46,7 +46,8 @@ type Facts struct {
 	// Proc is keyed by process name (comm).
 	Proc map[string]ProcFact `json:"proc,omitzero"`
 	// Product is keyed by product name from KnownProducts. A product that is
-	// not installed has no entry. A version command that fails is unknown.
+	// not installed has no entry. A version command that fails is unknown,
+	// and so is the version of a binary found on an offline target.
 	Product map[string]ProductFact `json:"product,omitzero"`
 	// Unknown lists every fact that could not be collected.
 	Unknown []UnknownFact `json:"unknown,omitzero"`

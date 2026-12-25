@@ -1,0 +1,217 @@
+package scan
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"vscan/internal/collect"
+	"vscan/internal/eval"
+	"vscan/internal/model"
+)
+
+// host scans a target that facts can be collected from.
+func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
+	t, err := s.open(ctx, tr.Target)
+	if err != nil {
+		tr.Error = err.Error()
+		return
+	}
+	defer t.Close()
+
+	facts, err := s.collect(ctx, t)
+	if err != nil {
+		tr.Error = err.Error()
+		return
+	}
+	if facts.Target != nil {
+		tr.ID = facts.Target.ID
+	}
+	tr.FactsSummary = model.Summarize(facts)
+	tr.Unknown = facts.Unknown
+	if blind(facts, t.Live()) {
+		tr.Error = "nothing on the target could be identified: " + reasons(facts, model.UnknownOS, model.UnknownPkg)
+		return
+	}
+	for _, det := range s.dets {
+		finding, err := evaluate(det, facts, s.eval)
+		if err != nil {
+			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, err.Error()))
+			continue
+		}
+		tr.DetectionsEvaluated++
+		tr.Counts.Add(finding.Verdict)
+		if finding.Verdict.Listed() {
+			tr.Findings = append(tr.Findings, *finding)
+		}
+	}
+}
+
+// open opens a transport and gives up when ctx ends. collect.Open has its own
+// connection time limit but takes no context.
+func (s *scanner) open(ctx context.Context, target string) (collect.Transport, error) {
+	type result struct {
+		t   collect.Transport
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				ch <- result{nil, fmt.Errorf("internal error while connecting: %v", r)}
+			}
+		}()
+		t, err := s.opts.openTransport(target, s.opts.Open)
+		ch <- result{t, err}
+	}()
+	select {
+	case r := <-ch:
+		if r.err == nil && r.t == nil {
+			return nil, errors.New("no transport for the target")
+		}
+		return r.t, r.err
+	case <-ctx.Done():
+		go func() {
+			if r := <-ch; r.t != nil {
+				r.t.Close()
+			}
+		}()
+		return nil, fmt.Errorf("connecting: %w", ctx.Err())
+	}
+}
+
+// collect gathers what the detections need from one target and nothing else,
+// in three steps:
+//
+//  1. os and pkg, which every detection needs;
+//  2. the products of detections whose rows cannot be decided without them;
+//  3. the remaining requests of detections whose rows say "affected".
+//
+// The conditions of a detection are looked at only when the target is
+// affected by version, so the facts of all other detections would be read
+// from the target and then ignored. The verdicts are the same as with every
+// fact collected.
+func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Facts, error) {
+	facts, err := collect.Collect(ctx, t, nil)
+	if err != nil {
+		return nil, err
+	}
+	asked := map[string]bool{}
+	var products []model.FactRequest
+	for _, det := range s.dets {
+		for _, r := range eval.Need(det, facts, s.eval) {
+			if r.Fact == model.FactProduct && !asked[r.ID()] {
+				asked[r.ID()] = true
+				products = append(products, r)
+			}
+		}
+	}
+	if len(products) > 0 {
+		if err := collect.Extend(ctx, t, facts, products); err != nil {
+			return nil, err
+		}
+	}
+	var rest []model.FactRequest
+	for _, det := range s.dets {
+		for _, r := range eval.Need(det, facts, s.eval) {
+			if !asked[r.ID()] {
+				rest = append(rest, r)
+			}
+		}
+	}
+	if len(rest) > 0 {
+		if err := collect.Extend(ctx, t, facts, union(rest)); err != nil {
+			return nil, err
+		}
+	}
+	return facts, nil
+}
+
+// union removes repeated requests and keeps the order of first use. Two kv
+// requests for one path with different formats are both kept, although they
+// share an ID: the collector must see the conflict to report the path as
+// unknown. Dropping one would give one of the detections wrongly parsed
+// values.
+func union(reqs []model.FactRequest) []model.FactRequest {
+	seen := map[model.FactRequest]bool{}
+	var out []model.FactRequest
+	for _, r := range reqs {
+		if !seen[r] {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Facts collects facts from one target for "vscan facts": os, pkg and every
+// request of the given detections, whether or not they apply to the target.
+func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error) {
+	if err := CheckTarget(target); err != nil {
+		return nil, err
+	}
+	if isHTTP(target) {
+		return nil, fmt.Errorf("%w: no facts can be collected from an http or https target, it is for probes only", ErrTarget)
+	}
+	s := newScanner(dets, opts)
+	ctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
+	defer cancel()
+	t, err := s.open(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	defer t.Close()
+	var reqs []model.FactRequest
+	for _, det := range dets {
+		reqs = append(reqs, det.Requires...)
+	}
+	return collect.Collect(ctx, t, union(reqs))
+}
+
+// evaluate runs eval.Evaluate and turns a panic into an error, so that one
+// detection cannot take the scan of a target down.
+func evaluate(det *model.Detection, facts *model.Facts, opts eval.Options) (f *model.Finding, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			f, err = nil, fmt.Errorf("the evaluation panicked: %v", r)
+		}
+	}()
+	return eval.Evaluate(det, facts, opts)
+}
+
+// blind reports whether the collection learned nothing that a detection
+// could be matched against: no distribution, no package list, no product.
+// An empty mount point looks like this, and so does a host whose connection
+// broke right after the login. Offline, a product that is listed as unknown
+// was found on disk and counts as something.
+func blind(f *model.Facts, live bool) bool {
+	if f.OS != nil || f.Pkg != nil || len(f.Product) > 0 {
+		return false
+	}
+	if !live {
+		for _, u := range f.Unknown {
+			if ref, ok := model.ParseUnknownPath(u.Path); ok && ref.Fact == model.FactProduct {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// reasons renders why the given paths are unknown.
+func reasons(f *model.Facts, paths ...string) string {
+	var parts []string
+	for _, p := range paths {
+		for _, u := range f.Unknown {
+			if u.Path == p {
+				parts = append(parts, p+": "+u.Reason)
+			}
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
+func failed(det *model.Detection, reason string) model.SkippedDetection {
+	return model.SkippedDetection{ID: det.ID, Path: model.EntryPath(det.ID), Reason: reason}
+}

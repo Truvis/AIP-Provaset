@@ -3,7 +3,10 @@ package collect
 import (
 	"context"
 	"errors"
+	"fmt"
+	"path"
 	"regexp"
+	"strings"
 
 	"vscan/internal/model"
 )
@@ -47,8 +50,8 @@ var productProbes = map[string]productProbe{
 //
 // A product whose command is not on the target has no entry: it is known
 // not to be installed in any location the engine looks at. A command that
-// runs and gives no usable version is unknown. Offline, every product is
-// unknown, because no command can run.
+// runs and gives no usable version is unknown. Offline no command can run,
+// so the engine looks for the binaries on disk instead (offlineProduct).
 func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) error {
 	if err := recheck(r, model.FactProduct); err != nil {
 		return err
@@ -61,14 +64,22 @@ func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) err
 		c.unknown(unknownPath, "the engine has no version command for this product")
 		return nil
 	}
-	if !c.live {
-		c.unknown(unknownPath, reasonOfflineCommand)
-		return nil
-	}
 	ensure := func() {
 		if c.facts.Product == nil {
 			c.facts.Product = map[string]model.ProductFact{}
 		}
+	}
+	if !c.live {
+		found, err := c.offlineProduct(ctx, probe)
+		switch {
+		case err != nil:
+			c.unknown(unknownPath, "offline rootfs: "+why(err))
+		case found != "":
+			c.unknown(unknownPath, fmt.Sprintf(reasonOfflineProduct, found))
+		default:
+			ensure()
+		}
+		return nil
 	}
 	for _, argv := range probe.commands {
 		res, err := c.run(ctx, argv...)
@@ -97,4 +108,35 @@ func (c *collector) collectProduct(ctx context.Context, r model.FactRequest) err
 	// None of the commands exists: not installed.
 	ensure()
 	return nil
+}
+
+// offlineProduct returns the first binary of a product that exists on a
+// target where nothing can run, or "" when there is none.
+//
+// It looks in the places where a live target would find the command: every
+// directory of commandPath for a plain name, and the fixed install locations
+// as they are. "Not there" therefore means the same offline as live, and has
+// the same limit: a build installed anywhere else is not seen. The version
+// of a binary that is there stays unknown, because only running it would
+// tell. A place that cannot be checked is an error, never an absence.
+func (c *collector) offlineProduct(ctx context.Context, probe productProbe) (string, error) {
+	for _, argv := range probe.commands {
+		candidates := []string{argv[0]}
+		if !strings.HasPrefix(argv[0], "/") {
+			candidates = candidates[:0]
+			for _, dir := range strings.Split(commandPath, ":") {
+				candidates = append(candidates, path.Join(dir, argv[0]))
+			}
+		}
+		for _, p := range candidates {
+			found, isDir, err := c.exists(ctx, p)
+			if err != nil {
+				return "", err
+			}
+			if found && !isDir {
+				return p, nil
+			}
+		}
+	}
+	return "", nil
 }

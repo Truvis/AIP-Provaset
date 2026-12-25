@@ -178,6 +178,36 @@ func Open(target string, opts OpenOptions) (Transport, error) {
 	return nil, fmt.Errorf("collect.Open(%q): %w", redactTarget(target), ErrUnsupportedTarget)
 }
 
+// CheckTarget checks the form of a target that Open understands, without
+// touching the target: no connection is made and no path is looked up. A
+// caller can refuse a typing mistake before it scans anything. The error
+// wraps ErrUnsupportedTarget and never repeats the user-info part of a
+// target.
+func CheckTarget(target string) error {
+	bad := func(why string) error {
+		return fmt.Errorf("target %q: %s: %w", redactTarget(target), why, ErrUnsupportedTarget)
+	}
+	switch {
+	case target == targetLocal || target == "local":
+		return nil
+	case strings.HasPrefix(target, targetRootfs):
+		p := strings.TrimPrefix(target, targetRootfs)
+		if p == "" || strings.ContainsRune(p, 0) {
+			return bad("no usable path, expected rootfs:/path")
+		}
+		return nil
+	case strings.HasPrefix(target, targetSSH):
+		_, err := parseSSHTarget(target)
+		return err
+	case strings.HasPrefix(target, targetDocker):
+		if !containerNameRE.MatchString(strings.TrimPrefix(target, targetDocker)) {
+			return bad("not a valid container name, expected docker:<container>")
+		}
+		return nil
+	}
+	return bad("expected local:, rootfs:/path, ssh://user@host[:port] or docker:<container>")
+}
+
 // redactTarget removes everything between "://" and the last "@" of a
 // target so that credentials are never echoed.
 func redactTarget(target string) string {

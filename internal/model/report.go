@@ -24,6 +24,9 @@ type Finding struct {
 	Lowering string `json:"lowering,omitempty"`
 	Tier     Tier   `json:"tier"`
 	KEV      bool   `json:"kev"`
+	// Reviewed is true when the detection names at least one person in
+	// provenance.reviewed_by. The table marks findings where it is false.
+	Reviewed bool `json:"reviewed"`
 	// MatchedRow is the applicability row that decided. Nil when no row
 	// matched (version_unknown, not_applicable) and for probe findings.
 	MatchedRow *Row `json:"matched_row,omitempty"`
@@ -35,7 +38,10 @@ type Finding struct {
 	// Evidence lists the facts the verdict rests on: canonical-style paths
 	// and parsed values. Never raw file content.
 	Evidence []FactValue `json:"evidence"`
-	// MissingFacts lists the unknown paths the verdict depended on.
+	// MissingFacts lists the canonical paths the verdict depended on and
+	// could not use: facts that are unknown, or a fact that the exposure
+	// condition failed on, in which case Notes has the error. Never empty
+	// for affected_exposure_unknown.
 	MissingFacts []string `json:"missing_facts"`
 	// MitigationsApplied lists the ids of mitigations that evaluated true.
 	MitigationsApplied []string `json:"mitigations_applied,omitzero"`
@@ -217,6 +223,10 @@ type TargetReport struct {
 	// DetectionsFailed lists detections whose evaluation returned an error
 	// on this target.
 	DetectionsFailed []SkippedDetection `json:"detections_failed"`
+	// DetectionsWithoutProbe is set for http targets only: the number of
+	// loaded detections that carry no probe and so were not run there.
+	// Evaluated, failed and without probe add up to the detections loaded.
+	DetectionsWithoutProbe int `json:"detections_without_probe,omitempty"`
 }
 
 // Summary totals a report.

@@ -52,6 +52,14 @@ func parseBase(raw string) (*url.URL, error) {
 	return &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
 }
 
+// CheckTarget checks the form of a probe target without sending anything:
+// "http://host[:port]" or "https://host[:port]". The error wraps ErrTarget
+// and does not repeat the target, which may carry credentials by mistake.
+func CheckTarget(baseURL string) error {
+	_, err := parseBase(baseURL)
+	return err
+}
+
 // origin returns scheme, lower-case host and effective port of a URL. Two
 // URLs are on the same target only when their origins are equal.
 func origin(u *url.URL) string {

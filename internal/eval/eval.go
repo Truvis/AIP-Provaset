@@ -13,10 +13,13 @@
 //     fact listed in facts.unknown, and anything under it, is unknown. So is
 //     a fact that was never collected. An unknown result carries the unknown
 //     paths it depended on. A run-time error, such as a key that a known map
-//     does not have, also makes the result unknown and never false.
+//     does not have, also makes the result unknown and never false. It
+//     carries the path of the fact that the failing part read.
 //   - The verdict function: applicability (applicability.go), the table in
 //     SPEC section 5 (verdictFor) and the priority lowering rule.
 //   - The lint rules (lint.go) and the embedded test runner (tests.go).
+//
+// Need (need.go) tells a scan which facts a detection still depends on.
 //
 // What an expression may assume about a missing entry:
 //
@@ -160,9 +163,13 @@ func compileConditions(det *model.Detection) (conditions, error) {
 // priority was lowered or why it was not. Priority equals the severity label
 // unless it was lowered.
 //
-// MissingFacts lists the unknown paths that kept the verdict open: for
+// MissingFacts lists the paths that kept the verdict open: for
 // affected_exposure_unknown the paths the exposure condition depended on,
 // for version_unknown the facts the rows needed (os, pkg, product.<name>).
+// When the condition failed at run time, for example on a key the file does
+// not set, MissingFacts names the fact the failing part read although that
+// fact was collected, and Notes gives the error. MissingFacts is never empty
+// for affected_exposure_unknown.
 // A mitigation that could not be evaluated does not add to MissingFacts. It
 // is reported in Notes with the paths it depended on, as the verdict table
 // asks ("note unknown mitigations").
@@ -171,7 +178,8 @@ func compileConditions(det *model.Detection) (conditions, error) {
 //
 // An error means the detection could not be evaluated at all: an expression
 // that does not compile, a version that cannot be parsed, an expression that
-// ran into the cost limit. The caller reports the detection as failed for
+// ran into the cost limit, an exposure condition that fails without reading
+// any fact. The caller reports the detection as failed for
 // this target. It must not treat the error as "not affected".
 func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Finding, error) {
 	if det == nil {
@@ -199,6 +207,7 @@ func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Fi
 		Priority:         det.Severity.Label,
 		Tier:             det.Validation.Tier,
 		KEV:              det.KEV,
+		Reviewed:         det.Provenance.Reviewed(),
 		Package:          decision.pkg,
 		InstalledVersion: decision.installed,
 		Evidence:         decision.evidence,
@@ -229,6 +238,12 @@ func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Fi
 			case isFalse:
 				exposure = exposureFalse
 			default:
+				if len(out.missing) == 0 {
+					// Nothing about the target can change this result, so it
+					// is a defect of the detection and not an open question
+					// about the host.
+					return nil, fmt.Errorf("eval.Evaluate %s: exposure reads no fact and cannot be evaluated: %s", det.ID, out.reason)
+				}
 				exposure = exposureUnknown
 				finding.MissingFacts = out.missing
 				if note := unknownNote("exposure", out); note != "" {
@@ -280,6 +295,8 @@ func Evaluate(det *model.Detection, facts *model.Facts, opts Options) (*model.Fi
 // unknownNote says why a condition could not be evaluated.
 func unknownNote(what string, out outcome) string {
 	switch {
+	case out.reason != "" && len(out.missing) > 0:
+		return fmt.Sprintf("%s could not be evaluated: %s (reading %s)", what, out.reason, strings.Join(out.missing, ", "))
 	case out.reason != "":
 		return fmt.Sprintf("%s could not be evaluated: %s", what, out.reason)
 	case len(out.missing) > 0:

@@ -89,7 +89,7 @@ func TestSpecDetectionRoundTrip(t *testing.T) {
 	if d.Exposure == nil || d.Exposure.Origin != model.OriginQuoted || len(d.Exposure.Evidence) != 1 {
 		t.Fatalf("exposure: %+v", d.Exposure)
 	}
-	if want := `unit["cups-browsed.service"].enabled && "cups" in kv["/etc/cups/cups-browsed.conf"]["browseremoteprotocols"]`; d.Exposure.Expr != want {
+	if want := `(unit["cups-browsed.service"].enabled || unit["cups-browsed.service"].active || listening("udp", 631)) && kv["/etc/cups/cups-browsed.conf"]["browseremoteprotocols"].exists(t, t.matches("(?i)^cups$"))`; d.Exposure.Expr != want {
 		t.Errorf("exposure expr:\n got %s\nwant %s", d.Exposure.Expr, want)
 	}
 	if len(d.Mitigations) != 1 || d.Mitigations[0].ID != "m1" || d.Mitigations[0].Origin != model.OriginQuoted {

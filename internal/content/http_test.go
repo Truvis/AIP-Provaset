@@ -678,3 +678,25 @@ func TestDefaultHTTPClientHasTimeouts(t *testing.T) {
 		t.Errorf("source text %q", got)
 	}
 }
+
+func TestCheckSource(t *testing.T) {
+	for _, src := range []string{
+		"/content", "content", "./content", "file:///srv/content", "https://raw.example.com/o/r/main/content", " https://example.com ",
+	} {
+		if err := CheckSource(src); err != nil {
+			t.Errorf("CheckSource(%q) = %v", src, err)
+		}
+	}
+	for _, src := range []string{
+		"", "  ", "http://example.com/content", "ftp://example.com/content", "file://otherhost/srv/content", "file:relative",
+		"https://", "https://example.com/content?x=1", "https://example.com/content#x",
+		"https://user:hunter2@example.com/content", "http://user:hunter2@example.com/content", "https://user:hunter2@exa mple.com/", "s3://user:hunter2@bucket",
+	} {
+		err := CheckSource(src)
+		if err == nil {
+			t.Errorf("CheckSource(%q) accepted it", src)
+		} else if strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("CheckSource repeats a credential: %v", err)
+		}
+	}
+}

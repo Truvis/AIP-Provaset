@@ -86,7 +86,7 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"mitigation origin", schema.Detection, "/$defs/mitigation/properties/origin/enum", strs(model.OriginQuoted, model.OriginModel)},
 		{"reference kind", schema.Detection, "/$defs/reference/properties/kind/enum", []string{
 			model.RefAdvisory, model.RefCVE, model.RefTracker, model.RefVendor, model.RefPatch, model.RefArticle, model.RefOther}},
-		{"author", schema.Detection, "/$defs/provenance/properties/authored_by/enum", []string{model.AuthorHuman, model.AuthorPipeline}},
+		{"author", schema.Detection, "/$defs/provenance/properties/authored_by/enum", []string{model.AuthorHuman, model.AuthorPipeline, model.AuthorAIAssisted}},
 		{"requestable fact", schema.Facts, "/$defs/fact_request/properties/fact/enum", model.RequestableFacts()},
 		{"kv format", schema.Facts, "/$defs/fact_request/properties/format/enum", []string{model.KVSpace, model.KVEquals}},
 		{"product", schema.Facts, "/$defs/product_name/enum", model.KnownProducts()},

@@ -324,7 +324,7 @@
       "additionalProperties": false,
       "required": ["authored_by", "sources"],
       "properties": {
-        "authored_by": {"enum": ["human", "pipeline"]},
+        "authored_by": {"description": "human: a person wrote it. pipeline: vforge assembled it from its own recorded stages. ai-assisted: a model drafted it outside the pipeline.", "enum": ["human", "pipeline", "ai-assisted"]},
         "pipeline_version": {"type": ["string", "null"], "maxLength": 64},
         "model": {"type": ["string", "null"], "maxLength": 128},
         "reviewed_by": {"type": "array", "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 200}},

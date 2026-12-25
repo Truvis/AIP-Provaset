@@ -21,7 +21,7 @@ bin/vscan content pull --source content --trust content/keys --state "$(mktemp -
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `version` | integer | Format version of the file. `1` |
+| `version` | integer | Format version of the file. Always `1` |
 | `content.source` | string | `https://` base URL, directory path or `file://` URL of the content base |
 | `content.trust_dir` | path | Directory of trusted public keys |
 | `content.state_dir` | path | Content state. Must survive restarts |
@@ -32,11 +32,15 @@ bin/vscan content pull --source content --trust content/keys --state "$(mktemp -
 | `scan.jitter` | duration | Random extra wait of 0 to this value, added to each scan interval |
 | `scan.on_start` | boolean | Scan once right after the first successful pull |
 | `scan.strict` | boolean | Never lower a finding |
-| `ssh.key_file` | path | Private key for every `ssh://` target |
+| `ssh.key_file` | path | Private key for every `ssh://` target. Without it the agent at `SSH_AUTH_SOCK` is used |
 | `ssh.known_hosts_file` | path | Host keys the scanner accepts |
 | `report.dir` | path | One report file per scan round is written here |
 | `report.format` | `json` or `table` | Report format |
 | `targets` | list of strings | `local:`, `rootfs:/path`, `ssh://user@host[:port]`, `docker:<container>`, `http://host[:port]` or `https://host[:port]` |
+
+These keys may be left out: `content.pull_jitter` (default `0`), `content.max_content_age` (`0`), `scan.jitter` (`0`), `scan.on_start` (`true`), `scan.strict` (`false`), `report.format` (`json`) and the `ssh` section when there is no `ssh://` target. All others are required.
+
+An interval counts from the end of one pull or round to the start of the next. Each round writes `report-<UTC start time>.json` (`.txt` for a table). `SIGINT` and `SIGTERM` stop the service with exit code 0, and a round that is interrupted leaves no report. `docs/SPEC.md` section 8.3 has the exact rules.
 
 Durations use Go syntax (`90s`, `10m`, `6h`). Unknown keys are an error. No secret goes in this file: the content token comes from the `VSCAN_CONTENT_TOKEN` environment variable and the SSH key is named by its path.
 
@@ -61,7 +65,7 @@ docker run --rm --network none --read-only --cap-drop ALL \
 
 The same works for any directory that holds a root filesystem, for example an unpacked container image or a mounted disk image: replace `/` with that directory.
 
-A `rootfs:` scan is offline. It reads packages, files and configuration. It cannot see listeners, running processes, active units or sysctl values, so it reports them as unknown, and a detection that depends on one of them returns `affected_exposure_unknown`. A file only root can read is unknown too, because the scanner does not run as root. The compose file has a commented opt-in for that case and explains the trade.
+A `rootfs:` scan is offline. It reads packages, files and configuration. When nothing at all can be identified, for example because the mount is missing and the directory is empty, the target is reported as failed and the exit code is 2. It cannot see listeners, running processes, active units or sysctl values, so it reports them as unknown, and a detection that depends on one of them returns `affected_exposure_unknown`. A file only root can read is unknown too, because the scanner does not run as root. The compose file has a commented opt-in for that case and explains the trade.
 
 ## Scan hosts over SSH (`ssh/`)
 

@@ -221,7 +221,9 @@ func TestLintRules(t *testing.T) {
 		},
 		{
 			name: "requires missing: kv request for another path", code: model.IssueRequiresMissing, path: "/exposure/expr", text: `kv["/etc/example/daemon.conf"]`,
-			mutate: func(t *testing.T, doc map[string]any) { object(t, doc, "requires", 1)["path"] = "/etc/example/other.conf" },
+			mutate: func(t *testing.T, doc map[string]any) {
+				object(t, doc, "requires", 1)["path"] = "/etc/example/other.conf"
+			},
 		},
 		{
 			name: "requires missing: listeners behind the listening helper", code: model.IssueRequiresMissing, path: "/mitigations/0/expr", text: "listeners",
@@ -233,7 +235,9 @@ func TestLintRules(t *testing.T) {
 		},
 		{
 			name: "requires missing: unit request for another unit", code: model.IssueRequiresMissing, path: "/exposure/expr", text: `unit["example-daemon.service"]`,
-			mutate: func(t *testing.T, doc map[string]any) { object(t, doc, "requires", 0)["name"] = "example-daemon.socket" },
+			mutate: func(t *testing.T, doc map[string]any) {
+				object(t, doc, "requires", 0)["name"] = "example-daemon.socket"
+			},
 		},
 		{
 			name: "requires missing: keyed fact used as a whole", code: model.IssueRequiresMissing, path: "/exposure/expr", text: "used as a whole",
@@ -241,7 +245,9 @@ func TestLintRules(t *testing.T) {
 		},
 		{
 			name: "requires missing: keyed fact with a computed key", code: model.IssueRequiresMissing, path: "/exposure/expr", text: "computed key",
-			mutate: func(t *testing.T, doc map[string]any) { object(t, doc, "exposure")["expr"] = `unit[os.id + ".service"].enabled` },
+			mutate: func(t *testing.T, doc map[string]any) {
+				object(t, doc, "exposure")["expr"] = `unit[os.id + ".service"].enabled`
+			},
 		},
 
 		// ---- missing mandatory tests ----
@@ -265,7 +271,9 @@ func TestLintRules(t *testing.T) {
 		// ---- a failing embedded test ----
 		{
 			name: "test failed: wrong basis", code: model.IssueTestFailed, path: "/tests/0", text: "basis: want unconditional, got condition_met",
-			mutate: func(t *testing.T, doc map[string]any) { object(t, doc, "tests", 0, "expect")["basis"] = "unconditional" },
+			mutate: func(t *testing.T, doc map[string]any) {
+				object(t, doc, "tests", 0, "expect")["basis"] = "unconditional"
+			},
 		},
 		{
 			name: "test failed: facts say otherwise", code: model.IssueTestFailed, path: "/tests/1", text: "verdict: want not_affected, got exposed",

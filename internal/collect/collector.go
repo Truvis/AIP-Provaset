@@ -16,7 +16,7 @@ import (
 // Reasons used for facts that an offline target cannot have.
 const (
 	reasonOfflineRuntime = "offline rootfs: no runtime state"
-	reasonOfflineCommand = "offline rootfs: version command cannot run"
+	reasonOfflineProduct = "offline rootfs: %s is there and its version command cannot run"
 )
 
 // Limits that keep one hostile or broken target from exhausting the scanner.
@@ -72,26 +72,10 @@ type collector struct {
 // The error is for failures that leave nothing to report: an invalid
 // request, a missing transport or a cancelled context.
 func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error) {
-	for _, r := range reqs {
-		if err := ValidateRequest(r); err != nil {
-			return nil, err
-		}
-	}
-	if t == nil {
-		return nil, errors.New("collect.Collect: no transport")
-	}
-	if err := ctxErr(ctx); err != nil {
-		return nil, fmt.Errorf("collect.Collect: %w", err)
+	if err := checkCall("collect.Collect", ctx, t, reqs); err != nil {
+		return nil, err
 	}
 	kind := t.Kind()
-	switch kind {
-	case model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker:
-	default:
-		return nil, fmt.Errorf("collect.Collect: transport kind %q is not one this package knows", printable(kind, 32))
-	}
-
-	unique, kvConflict := dedupeRequests(reqs)
-
 	id := printable(t.ID(), 256)
 	if id == "" {
 		id = kind
@@ -106,23 +90,75 @@ func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model
 
 	c.collectOS(ctx)
 	c.collectPkg(ctx)
+	if err := c.serve("collect.Collect", ctx, reqs); err != nil {
+		return nil, err
+	}
+	return c.facts, nil
+}
+
+// Extend collects more facts from the target that facts came from and adds
+// them to facts. It is for a caller that decides what to ask next from what
+// is known already: Collect with no requests gives os and pkg, Extend adds
+// the rest. The rules are those of Collect.
+//
+// Two kv requests for one path with different formats are only seen as a
+// conflict inside one call, so all kv requests belong in the same call.
+//
+// On an error facts may hold a part of what was asked for and must not be
+// used.
+func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) error {
+	if facts == nil {
+		return errors.New("collect.Extend: no facts to extend")
+	}
+	if err := checkCall("collect.Extend", ctx, t, reqs); err != nil {
+		return err
+	}
+	c := &collector{t: t, live: t.Live(), facts: facts}
+	return c.serve("collect.Extend", ctx, reqs)
+}
+
+// checkCall is the part of Collect and Extend that runs before anything
+// touches the target. caller names the function in errors.
+func checkCall(caller string, ctx context.Context, t Transport, reqs []model.FactRequest) error {
+	for _, r := range reqs {
+		if err := ValidateRequest(r); err != nil {
+			return err
+		}
+	}
+	if t == nil {
+		return errors.New(caller + ": no transport")
+	}
+	if err := ctxErr(ctx); err != nil {
+		return fmt.Errorf("%s: %w", caller, err)
+	}
+	switch kind := t.Kind(); kind {
+	case model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker:
+		return nil
+	default:
+		return fmt.Errorf("%s: transport kind %q is not one this package knows", caller, printable(kind, 32))
+	}
+}
+
+// serve collects every distinct request into c.facts and normalises them.
+func (c *collector) serve(caller string, ctx context.Context, reqs []model.FactRequest) error {
+	unique, kvConflict := dedupeRequests(reqs)
 	for _, r := range unique {
 		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("collect.Collect: %w", err)
+			return fmt.Errorf("%s: %w", caller, err)
 		}
 		if r.Fact == model.FactKV && kvConflict[r.Path] {
 			c.unknown(model.UnknownKV(r.Path), "requested with both the space and the equals format: the fact is keyed by path alone")
 			continue
 		}
 		if err := c.collectOne(ctx, r); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("collect.Collect: %w", err)
+		return fmt.Errorf("%s: %w", caller, err)
 	}
 	c.facts.Normalize()
-	return c.facts, nil
+	return nil
 }
 
 // dedupeRequests keeps the first request of each ID, in order, and reports

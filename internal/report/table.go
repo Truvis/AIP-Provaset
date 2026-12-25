@@ -22,7 +22,7 @@ const (
 	tableEvidenceMax = 8   // evidence lines per finding
 )
 
-var findingColumns = []string{"PRIORITY", "ID", "VERDICT", "BASIS", "PACKAGE", "INSTALLED", "FIXED", "TIER", "KEV"}
+var findingColumns = []string{"PRIORITY", "ID", "VERDICT", "BASIS", "PACKAGE", "INSTALLED", "FIXED", "TIER", "KEV", "REVIEWED"}
 
 // WriteTable writes the report as fixed-width text for people.
 //
@@ -30,14 +30,17 @@ var findingColumns = []string{"PRIORITY", "ID", "VERDICT", "BASIS", "PACKAGE", "
 // (normal or strict), one line with the content version and its age, the
 // trust state and the number of detections loaded and skipped. Then plain
 // WARNING lines when the content is stale, when its signature was not
-// verified and when a target could not be scanned. Then one block per
+// verified, when a target could not be scanned and when a finding comes from
+// a detection that no person has reviewed. Then one block per
 // target, in report order: the facts summary, the facts that could not be
 // collected, the detections that failed there, a table with one row per
 // finding (highest priority first) and a counts line. Under a row, indented
 // lines give the title and, when present, the lowering note, the missing
-// facts, the mitigations applied, the notes and the evidence. The report
-// ends with a summary line, a counts line over all targets and the
-// detections that were skipped when the content was loaded.
+// facts, the mitigations applied, the notes and the evidence. The REVIEWED
+// column says NO for a finding whose detection has no reviewer. The report
+// ends with a summary line, a counts line over all targets, the targets that
+// could not be scanned and the detections that were skipped when the content
+// was loaded.
 //
 // Counts include not_affected and not_applicable, which are never listed as
 // rows. Totals are computed from the targets, so the table is consistent
@@ -103,13 +106,19 @@ func (t *table) header(r *model.Report) {
 	}
 	t.line("  loaded     %s, %d skipped", plural(c.DetectionsLoaded, "detection"), len(c.DetectionsSkipped))
 
-	failed := 0
+	failed, findings, unreviewed := 0, 0, 0
 	for i := range r.Targets {
 		if r.Targets[i].Error != "" {
 			failed++
 		}
+		for j := range r.Targets[i].Findings {
+			findings++
+			if !r.Targets[i].Findings[j].Reviewed {
+				unreviewed++
+			}
+		}
 	}
-	if c.Stale || !c.Verified || failed > 0 {
+	if c.Stale || !c.Verified || failed > 0 || unreviewed > 0 {
 		t.blank()
 	}
 	if c.Stale {
@@ -120,6 +129,9 @@ func (t *table) header(r *model.Report) {
 	}
 	if failed > 0 {
 		t.line("WARNING: %d of %s could not be scanned. This report says nothing about them.", failed, plural(len(r.Targets), "target"))
+	}
+	if unreviewed > 0 {
+		t.line("WARNING: %d of %s come from detections that no person has reviewed. They say NO in the REVIEWED column.", unreviewed, plural(findings, "finding"))
 	}
 }
 
@@ -154,7 +166,11 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		}
 	}
 	if tr.Error == "" || tr.DetectionsEvaluated > 0 || len(tr.DetectionsFailed) > 0 {
-		t.line("  detections: %d evaluated, %d failed", tr.DetectionsEvaluated, len(tr.DetectionsFailed))
+		without := ""
+		if tr.DetectionsWithoutProbe > 0 {
+			without = fmt.Sprintf(", %d not run because they carry no probe", tr.DetectionsWithoutProbe)
+		}
+		t.line("  detections: %d evaluated, %d failed%s", tr.DetectionsEvaluated, len(tr.DetectionsFailed), without)
 	}
 	if n := len(tr.Unknown); n > 0 {
 		t.line("  not collected: %s", plural(n, "fact"))
@@ -203,6 +219,11 @@ func (t *table) footer(r *model.Report) {
 	t.blank()
 	t.line("summary: %s, %d failed", plural(len(r.Targets), "target"), failed)
 	t.line("counts: %s", counts(total))
+	for i := range r.Targets {
+		if tr := &r.Targets[i]; tr.Error != "" {
+			t.line("not scanned: %s: %s", dash(clean(tr.Target, tableTextMax)), clean(tr.Error, tableTextMax))
+		}
+	}
 	if n := len(r.Content.DetectionsSkipped); n > 0 {
 		t.line("skipped: %s could not be loaded from the content", plural(n, "detection"))
 		t.skipped("  ", r.Content.DetectionsSkipped)
@@ -274,9 +295,12 @@ func (t *table) details(f *model.Finding) {
 }
 
 func findingCells(f *model.Finding) []string {
-	kev := "no"
+	kev, reviewed := "no", "NO"
 	if f.KEV {
 		kev = "yes"
+	}
+	if f.Reviewed {
+		reviewed = "yes"
 	}
 	return []string{
 		dash(clean(string(f.Priority), 32)),
@@ -288,6 +312,7 @@ func findingCells(f *model.Finding) []string {
 		dash(clean(f.FixedVersion, 64)),
 		dash(clean(string(f.Tier), 8)),
 		kev,
+		reviewed,
 	}
 }
 

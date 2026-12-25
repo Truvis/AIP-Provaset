@@ -70,6 +70,48 @@ func (r factRef) requestID() string {
 	return r.fact + ":" + r.quals[0]
 }
 
+// canonical returns the canonical unknown paths (SPEC section 4) that cover
+// what the reference reads.
+func (r factRef) canonical() []string {
+	key, field := "", ""
+	if len(r.quals) > 0 {
+		key = r.quals[0]
+	}
+	if len(r.quals) > 1 {
+		field = r.quals[1]
+	}
+	switch r.fact {
+	case model.FactNginx:
+		switch key {
+		case "version":
+			return []string{model.UnknownNginxVersion}
+		case "modules":
+			return []string{model.UnknownNginxModules}
+		}
+		return []string{model.UnknownNginx}
+	case model.FactUnit:
+		switch field {
+		case "enabled":
+			return []string{model.UnknownUnitEnabled(key)}
+		case "active":
+			return []string{model.UnknownUnitActive(key)}
+		}
+		return []string{model.UnknownUnitEnabled(key), model.UnknownUnitActive(key)}
+	case model.FactKV:
+		return []string{model.UnknownKV(key)}
+	case model.FactFile:
+		return []string{model.UnknownFile(key)}
+	case model.FactSysctl:
+		return []string{model.UnknownSysctl(key)}
+	case model.FactProc:
+		return []string{model.UnknownProc(key)}
+	case model.FactProduct:
+		return []string{model.UnknownProduct(key)}
+	}
+	// os, pkg, listeners and sshd have one path for the whole fact.
+	return []string{r.fact}
+}
+
 // runtimeOnly reports whether the reference reads state that only a running
 // system has: unit[].active, listeners or proc (SPEC section 5, lint
 // warning).

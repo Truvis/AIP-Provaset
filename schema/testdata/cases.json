@@ -2989,6 +2989,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3048,6 +3049,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3108,6 +3110,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3170,6 +3173,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "installed_version": "1.28.17-3",
    "evidence": [
     {
@@ -3204,6 +3208,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3263,6 +3268,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3321,6 +3327,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3379,6 +3386,7 @@
    },
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3438,6 +3446,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3499,6 +3508,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3550,6 +3560,7 @@
    "priority": "high",
    "tier": "T3",
    "kev": false,
+   "reviewed": true,
    "matched_row": {
     "id": "debian-12",
     "ecosystem": "deb",
@@ -3587,6 +3598,279 @@
     {
      "url": "https://example.com/advisory",
      "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding ok: not reviewed",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": true,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "exposed",
+   "basis": "condition_met",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "reviewed": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding rejected: reviewed is missing",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "exposed",
+   "basis": "condition_met",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "finding rejected: reviewed is a string",
+  "ref": "report.schema.json#/$defs/finding",
+  "valid": false,
+  "doc": {
+   "id": "CVE-2024-47176",
+   "title": "cups-browsed binds UDP 631 and trusts packets from any source",
+   "verdict": "exposed",
+   "basis": "condition_met",
+   "confidence": "local",
+   "severity": {
+    "label": "high",
+    "cvss_v3": 8.3,
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L"
+   },
+   "priority": "high",
+   "tier": "T3",
+   "kev": false,
+   "reviewed": "yes",
+   "matched_row": {
+    "id": "debian-12",
+    "ecosystem": "deb",
+    "distro": "debian",
+    "release": "12",
+    "package": "cups-filters",
+    "package_kind": "source",
+    "introduced": null,
+    "fixed": "1.28.17-3+deb12u1",
+    "status": "fixed",
+    "source": {
+     "name": "debian-security-tracker",
+     "url": "https://security-tracker.debian.org/tracker/CVE-2024-47176",
+     "licence": "unstated"
+    }
+   },
+   "package": "cups-browsed",
+   "installed_version": "1.28.17-3",
+   "fixed_version": "1.28.17-3+deb12u1",
+   "evidence": [
+    {
+     "path": "unit.cups-browsed.service.enabled",
+     "value": true
+    },
+    {
+     "path": "kv./etc/cups/cups-browsed.conf.browseremoteprotocols",
+     "value": [
+      "dnssd",
+      "cups"
+     ]
+    }
+   ],
+   "missing_facts": [],
+   "references": [
+    {
+     "url": "https://example.com/advisory",
+     "kind": "advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "provenance ok: authored_by human",
+  "ref": "detection.schema.json#/$defs/provenance",
+  "valid": true,
+  "doc": {
+   "authored_by": "human",
+   "reviewed_by": [],
+   "sources": [
+    {
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "provenance ok: authored_by pipeline",
+  "ref": "detection.schema.json#/$defs/provenance",
+  "valid": true,
+  "doc": {
+   "authored_by": "pipeline",
+   "reviewed_by": [],
+   "sources": [
+    {
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "provenance ok: authored_by ai-assisted",
+  "ref": "detection.schema.json#/$defs/provenance",
+  "valid": true,
+  "doc": {
+   "authored_by": "ai-assisted",
+   "reviewed_by": [],
+   "sources": [
+    {
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "provenance rejected: authored_by 'ai'",
+  "ref": "detection.schema.json#/$defs/provenance",
+  "valid": false,
+  "doc": {
+   "authored_by": "ai",
+   "sources": [
+    {
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "provenance rejected: authored_by 'AI-assisted'",
+  "ref": "detection.schema.json#/$defs/provenance",
+  "valid": false,
+  "doc": {
+   "authored_by": "AI-assisted",
+   "sources": [
+    {
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "provenance rejected: authored_by ''",
+  "ref": "detection.schema.json#/$defs/provenance",
+  "valid": false,
+  "doc": {
+   "authored_by": "",
+   "sources": [
+    {
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ {
+  "name": "provenance rejected: authored_by None",
+  "ref": "detection.schema.json#/$defs/provenance",
+  "valid": false,
+  "doc": {
+   "authored_by": null,
+   "sources": [
+    {
+     "url": "https://example.com/advisory"
     }
    ]
   }
