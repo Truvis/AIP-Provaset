@@ -149,7 +149,7 @@ Bundles age with the content. A release every 14 days with bundles of the same d
 
 ### 3.4 Row bundles, with a development key
 
-`make content-bundle` makes version rows for all supported releases from the feeds of the distributions (`docs/SPEC.md` section 7.1). It needs the network: about 700 MB at the first run, kept in `work/feeds`, and afterwards only what changed. Red Hat's archive has its day in the name, and the older one is deleted when a newer one is complete. A run takes four to six minutes with two jobs, 1.2 GB of memory and about 0.5 GB more for each job. It signs nothing.
+`make content-bundle` makes version rows for all supported releases from the feeds of the distributions (`docs/SPEC.md` section 7.1). It needs the network: about 700 MB at the first run, kept in `work/feeds`, and afterwards only what changed. Red Hat's archive has its day in the name, and the older one is deleted when a newer one is complete. A run takes four to nine minutes with two jobs, depending on what else the machine does, 1.2 GB of memory and about 0.5 GB more for each job. It signs nothing.
 
 ```sh
 make content-bundle                    # writes dist/bundles
@@ -162,9 +162,11 @@ make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT=<the sha256>
 
 1. *Gate.* "STOPPED" means that a release moved by more than 10%. Find out why. A real reason is, for example, a mass update of kernel CVEs. When it is right, run `make content-bundle BUNDLE_ARGS="--accept-move rows/debian-12"`. The report then says that the move was accepted, so read it again.
 2. *Feeds.* "old bundles kept" means that a feed was not read. The reason stands next to it. The batch can be released, and hosts of that platform get older data.
-3. *Every removed row* and *Every lowered row.* Each one can take a finding away. Open the source page of some of them, and of every one that concerns software you know to be exposed.
+3. *Every removed row* and *Every lowered row.* Each one can take a finding away or make it weaker: a package that was affected and is undetermined now counts as lowered. *Decided* in the table of releases is the way back and needs no look: the feed had no answer before and has one now. Open the source page of some of them, and of every one that concerns software you know to be exposed.
 4. *Rows drawn by lot.* Open all of them and compare. One that is wrong means that the reader of that feed is wrong: stop, and do not sign.
-5. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped.
+5. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
+
+**A check that is not our own.** `debsecan --suite bookworm --status <copy of /var/lib/dpkg/status>` lists the CVEs of a Debian host from Debian's data, and the OVAL files at `security-metadata.canonical.com/oval/` hold Canonical's answers for Ubuntu. Compare one host now and then, above all after a reader changed. `docs/research/coverage.md` part E has the known differences and their reasons.
 
 The name goes into the index and into the reports of every scanner. The digest makes sure that exactly the files you read about are signed. After any change to them the release stage refuses, and the report has to be made and read again. A report compares with one release: after another release was signed in between, make a new one.
 
@@ -176,6 +178,7 @@ The name goes into the index and into the reports of every scanner. The digest m
 | A feed shrank by more than 10% | The same | Look at the page of the feed. When it is right: `--accept-move` |
 | A download breaks off | It is resumed at the byte where it stopped, also by the next run | Nothing |
 | Red Hat's archive has another sha256 than its publisher states | The file is thrown away and RHEL keeps its old bundles | Run again. When it happens twice, the publisher is replacing the file or somebody is in between |
+| RHEL lacks a fix of the last days | Red Hat makes its archive about once a week, and rows are as old as `feed_time` of the file | Wait for the next archive. `https://security.access.redhat.com/data/csaf/v2/vex/changes.csv` shows when a document changed |
 | One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
 | One CVE is wrong everywhere | | `REVOKE="<ID>"`, as for a detection (section 5) |
 | One feed has to go, for example for its licence | | `RELEASE_ARGS="--drop-bundle rows/debian-12.jsonl.gz --drop-bundle rows/debian-13.jsonl.gz"`. For good, take the releases out of `BUNDLE_RELEASES`. The titles need `--meta-from redhat` |

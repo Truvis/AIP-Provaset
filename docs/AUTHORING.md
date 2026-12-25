@@ -104,7 +104,7 @@ The full file is `examples/detections/PROVASET-EXAMPLE-0001.json`. It is synthet
 }
 ```
 
-How rows are read: a row matches when its `ecosystem`, `distro` and `release` match the target and its package is installed. Among rows for the same package the first match decides, so order them from the most specific release to the least. Rows for different packages are all decided, and the worst answer counts: `affected`, then `version_unknown`, then `not_affected`. A flaw that sits in several packages needs a row for each of them on each release.
+How rows are read: a row matches when its `ecosystem`, `distro` and `release` match the target and its package is installed. Among rows for the same package the first match decides, so order them from the most specific release to the least. A row for RHEL 9.4 is not used for a package that was built for 9.5 (`el9_5` in its release): add a row for `9` as well. Rows for different packages are all decided, and the worst answer counts: `affected`, then `version_unknown`, then `not_affected`. A flaw that sits in several packages needs a row for each of them on each release.
 
 | Field | Meaning |
 | --- | --- |

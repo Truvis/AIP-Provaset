@@ -592,6 +592,23 @@ class CompareFeedTest(unittest.TestCase):
         self.assertEqual([r["status"] for r in e2e.compare_report(plain, DETS, self.EXP, other={"PLATFORM-EOL": "potential"}) if r["kind"] == "other"], [e2e.FAIL])
 
 
+class FullDiskTest(unittest.TestCase):
+    def test_a_full_disk_is_an_error_message_and_not_a_traceback(self):
+        def full(*_):
+            raise OSError(28, "No space left on device")
+
+        cleaned = []
+        saved = e2e.Lab.preflight, e2e.Lab.cleanup
+        e2e.Lab.preflight, e2e.Lab.cleanup = full, lambda self: cleaned.append(True)
+        try:
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+                self.assertEqual(e2e.main(["--dry-run", "--out", tmp]), 2)
+        finally:
+            e2e.Lab.preflight, e2e.Lab.cleanup = saved
+        self.assertIn("No space left on device", out.getvalue())
+        self.assertEqual(cleaned, [True])
+
+
 class MarkerTest(unittest.TestCase):
     def test_a_secret_in_any_output_is_found(self):
         m = e2e.SECRET_MARKER

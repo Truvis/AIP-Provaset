@@ -2033,7 +2033,8 @@ def main(argv=None) -> int:
             t0 = time.monotonic()
             func()
             lab.timings[label] = round(time.monotonic() - t0, 1)
-    except LabError as exc:
+    except (LabError, OSError) as exc:
+        # OSError: above all a full disk, because every root filesystem is unpacked.
         log(f"error: {exc}")
         if lab is not None:
             lab.cleanup()
