@@ -8,7 +8,7 @@ Marks: **[M]** measured for this file, **[R]** read in the code of this branch (
 
 | # | Decision |
 | --- | --- |
-| K1 | **One catalogue in the program** holds every function that touches or judges a device: 126 of them (section 1), each with values, a safe side, a default, a risk and the places where it may be set. A switch that is not in the catalogue does not exist, and a function in it without an effect fails a test |
+| K1 | **One catalogue in the program** holds every function that touches or judges a device: 127 of them (section 1), each with values, a safe side, a default, a risk and the places where it may be set. A switch that is not in the catalogue does not exist, and a function in it without an effect fails a test |
 | K2 | **Three rings.** Limits built in (nobody), the configuration file (who has the server), policies (people in the console). An inner ring can only take away from the outer one |
 | K3 | **Five places:** organisation, network, kind of device, tag, device. The narrower place counts |
 | K4 | **Two answers from the same place: the safer one counts.** No priority numbers, no order of tags by name. Where no answer is safer (which key, which report), none counts until a person decides, and the wider place holds |
@@ -31,11 +31,11 @@ Prototype of the rules of section 2 in Go, in the scratch directory and not in t
 
 | What | Result |
 | --- | --- |
-| Compute all answers for 10,000 devices, 313 policies, 126 functions | 0.90 s without reasons, 0.96 s with the reasons. **About 0.1 ms for a device**, 21 MB memory. So a preview of the whole estate (before and after) takes about 2 s and needs no stored results |
-| Different work orders for 10,000 devices with 200 usual roles and 2% of them with a policy of their own | 356, each 3.1 KB, 1.2 KB packed. Together 0.4 MB, stored once |
-| The same with random tags on every device (worst case) | 7,774, about 9 MB packed [calculated] |
-| 500 tag rules with 3 conditions each on 10,000 devices | 0.09 s |
-| Properties on 8,000 random devices in 400 random sets of policies, 365,634 comparisons: the order of the policies changes nothing, a lock holds, a device never opens or chooses anything by what it says, and never changes more than care | 0 wrong. With one of these rules taken out of the code the test finds it each time (7,505, 1,298 and 26 wrong) |
+| Compute all answers for 10,000 devices, 313 policies, 127 functions | 0.7 to 1.1 s without reasons, 1.0 to 1.3 s with them (three runs). **About 0.1 ms for a device**, 20 MB memory. So a preview of the whole estate (before and after) takes 2 to 3 s and needs no stored results |
+| Different work orders for 10,000 devices with 200 usual roles and 2% of them with a policy of their own | 359, each 3.2 KB, 1.2 KB packed. Together 0.4 MB, stored once |
+| The same with random tags on every device (worst case) | 7,792, about 9 MB packed [calculated] |
+| 500 tag rules with 3 conditions each on 10,000 devices | 0.1 s |
+| Properties on 8,000 random devices in 400 random sets of policies, 366,231 comparisons: the order of the policies changes nothing, a lock holds, a device never opens or chooses anything by what it says, and never changes more than care | 0 wrong. With the rule about the word of the device, about locks or about the safer answer taken out of the code, the test finds it each time |
 
 The devices are invented. A real estate has other shares, so the numbers show the size and not the exact value.
 
@@ -44,7 +44,7 @@ The devices are invented. A real estate has other shares, so the numbers show th
 | # | Found | Consequence |
 | --- | --- | --- |
 | 1 | **S3 is not true for the access check.** It asks for every fact that any detection names [R `engine.access`, `scan.Facts`]: 101 commands against 10 for a scan of the same machine, with 17 detections [E `audiences.md` 3.2 on `console-next`]. It grows with the content | The check asks only for what this device needs, "ask for everything" is a choice for one device |
-| 2 | **S8 has the order "tag, kind".** A kind is wider than a tag, and for most devices nobody but discovery sets it | Order of K3 |
+| 2 | **S8 names the places as "network, tag, kind of device".** A kind is wider than a tag, and for most devices nobody but discovery sets it | Order of K3 |
 | 3 | **S9 lets discovery set tags without a limit.** A banner, a DHCP name or `sysName` is text that the other side chooses: option 12 "specifies the name of the client" [C https://www.rfc-editor.org/rfc/rfc2132.txt 3.14], `sysName` is `read-write` [C https://www.rfc-editor.org/rfc/rfc3418.txt] | K6, K7 |
 | 4 | **A tag decides about risk and rights already.** An exception for a tag covers every device "that gets the tag later" [R `core/exception.go`], a schedule logs in by tag [R], on `console-next` a tag gives a team the right to work on a device, and among several tags "the first one by name decides" [R `0002_work.sql`] | Harmless while only operators set tags by hand. **It must be closed before the first rule sets a tag** |
 | 5 | **Nobody can see the old value of a change.** The audit entry of a device holds the new value only [R `edit.apply`] | Undo needs both. One line of code |
@@ -52,7 +52,8 @@ The devices are invented. A real estate has other shares, so the numbers show th
 | 7 | **S5 is turned round today.** The queue follows the name of the machine [R `SelectMachines`: `ORDER BY m.name`], so `web-01` to `web-04` start together, which are often on one host | Mix the order when a scan is queued |
 | 8 | **All limits of a scan hold for the whole console** and stand in the file, which is read at the start only: `strict`, `machines_at_once`, `machine_timeout` [R `console/config.go`] | They stay in the file as the outer ring. Policies go below them |
 | 9 | **Port 2222 is still searched by default** on `console-final`, `console-next` and `platforms` [R `core/discovery.go` line 50]. It belongs to EtherNet/IP (X 1.7) | Out of the default list, version 1 |
-| 10 | **An operator can give any stored key to any device**, also to many at once, without a new proof of identity [R `ChangeMany`] | Two locks remain, the approved host key and the networks. It becomes risk A3 in the catalogue |
+| 10 | **An operator can switch a machine off for good without a reason** [R `MachineChange.Enabled`] | For good and unchecked needs `admin` and a reason (1.1) |
+| 11 | **An operator can give any stored key to any device**, also to many at once, without a new proof of identity [R `ChangeMany`] | Two locks remain, the approved host key and the networks. It becomes risk A3 in the catalogue |
 
 ## 1. Catalogue
 
@@ -84,8 +85,8 @@ The devices are invented. A real estate has other shares, so the numbers show th
 | --- | --- |
 | Reading only. No writing call, no change, no restart, no exploit code | Closed tables of commands and questions [R] |
 | No guessing: one attempt for a login in one scan, no list of names or passwords, no community `public` | [R], PL 3.7 |
-| Nothing is sent to an identity that is not approved | [R `HostKeys.Verify`] |
-| Not a byte to ports 9100 and 515. An open port of a controller ends the contact at once | [R `outside/sweep/profile.go` on `platforms`] |
+| No login and no secret goes to an identity that is not approved | [R `HostKeys.Verify`] |
+| Not a byte to ports 9100 and 515. An open port of a controller ends the contact at once. The one exception is `ask.industrial`, for one device and one hour | [R `outside/sweep/profile.go` on `platforms`] |
 | No sudo, no password for SSH, no forwarding, no NTLM, no SNMP v1 or v2c | CONSOLE C5, PL 3.1 |
 | Content names a fact or a question and never a command, a path outside of the list or a byte | [R `model/catalog.go`] |
 | No hiding: the scanner names itself, no false sender, no fragments, no slow scan to stay unseen | [R `probe`], PL 3.7 |
@@ -96,7 +97,7 @@ The devices are invented. A real estate has other shares, so the numbers show th
 
 ### 1.3 Functions
 
-**A. Ways in.** Decided for each way (access), not for each device. Every way needs an approved identity of the other side.
+**A. Ways in.** Decided for each way (access), not for each device. Every login needs an approved identity of the other side.
 
 | Function | What it does | Values | Where | Risk | Today |
 | --- | --- | --- | --- | --- | --- |
@@ -159,7 +160,7 @@ The devices are invented. A real estate has other shares, so the numbers show th
 
 | Function | What it does | Values | Where | Risk | Today |
 | --- | --- | --- | --- | --- | --- |
-| `find.lists` | Read a list that exists (address server, DNS, directory, hypervisor, cloud, inventory, router tables) | **off**, on | O | A2 | CSV import. One switch per source. CSV import exists |
+| `find.lists` | Read a list that exists (address server, DNS, directory, hypervisor, cloud, inventory, router tables) | **off**, on | O | A2 | CSV import. One switch per source |
 | `find.ping` | Ping | off, **on** | ON | D1 | branch |
 | `find.neighbours` | Table of neighbours in the own segment | off, **on** | ON | D1 | branch |
 | `find.connect` | Open and close a connection | off, **on** | ON | D1 | yes. Only method today |
@@ -191,7 +192,7 @@ The devices are invented. A real estate has other shares, so the numbers show th
 | `check.strict` | Lower no finding, whatever the condition says | on, **off** | ONKTD | S2 | file. File, and per schedule |
 | `check.unreviewed` | Use checks that no person has read | **on, marked**, off | O | S2 | fixed |
 | `check.stopped` | Detections stopped after a fault | **empty**, adds up | O | S2 | no. Result is "not known", never "fixed" |
-| `check.pilot` | New content goes to a pilot group first | **0**, 1, 3, 7 days | O | S2 | no. 0 because checks only read |
+| `check.pilot` | New content goes to the devices with the tag `pilot` first | **0**, 1, 3, 7 days | O | S2 | no. 0 because checks only read |
 
 **F. Care.** The numbers behind each level belong to the document about load. Here: who decides what.
 
@@ -211,10 +212,11 @@ The devices are invented. A real estate has other shares, so the numbers show th
 
 | Function | What it does | Values | Where | Risk | Today |
 | --- | --- | --- | --- | --- | --- |
+| `time.plan` | Plans (schedules) that take the device | **empty**, adds up | ONTD | D1 | yes. They stay objects of their own. A device in no plan is named in *Coverage* |
 | `time.never` | Hours and days in which nothing starts | **empty**, adds up | ONKTD | S1 | no. Holds for scans by hand too |
 | `time.window` | Hours in which plans may start | **always**, hours | ONTD | D1 | part. Per schedule today |
 | `time.manual` | A person starts a scan outside of the window | refused, **asks first**, allowed | ONKTD | D2 | fixed. Allowed without a word today |
-| `time.max_age` | Oldest answer that still counts as checked | 1, **7**, 30, 90 days | ONKTD | S2 | no. Older: "not checked" |
+| `time.max_age` | Oldest answer that still counts as checked | 1, **7**, 30, 90 days | ONKTD | S2 | no. The promise. Older: "not checked". A plan that can not keep it is shown |
 | `time.missed` | A plan that was missed | leave out, **once, inside the window** | O | D1 | fixed |
 
 **H. When something happens.**
@@ -228,7 +230,7 @@ The devices are invented. A real estate has other shares, so the numbers show th
 | `after.new_way` | A host key was approved | **check of the access**, nothing | ON | S1 | by hand |
 | `after.access_lost` | Login fails that worked before | 0, **1**, 3 tries later | ONKTD | A1 | no. One attempt each time |
 | `after.new_device` | A device came into the inventory | nothing, **look from outside**, scan as planned | ON | D1 | no |
-| `after.product_update` | New version of Provaset | **on**, off | O | S2 | no. First a check of the access on the pilot group |
+| `after.product_update` | New version of Provaset | **on**, off | O | S2 | no. First a check of the access on the devices with the tag `pilot` |
 
 **I. Log and stored facts.**
 
@@ -265,7 +267,7 @@ The devices are invented. A real estate has other shares, so the numbers show th
 
 | Function | What it does | Values | Where | Risk | Today |
 | --- | --- | --- | --- | --- | --- |
-| `alert.event.<event>` | One of the events (17 on `console-next`) | at once, daily, off. By event (6.4) | ONKTD | S2 | part. Per destination today, not per device. Default by event, section 6.3 |
+| `alert.event.<event>` | One of the events (17 on `console-next`) | at once, daily, off. By event (6.4) | ONKTD | S2 | part. Per destination today, not per device. Defaults: 6.4 |
 | `alert.to` | Where it goes | **default**, team, destination | ONTD | P2 | part. Team by owner or tag on `console-next` |
 | `alert.quiet` | Quiet hours for all but known exploited | **none**, hours | OT | S1 | no |
 | `alert.device_new` | New device in a network | at once, **daily**, off | ON | S1 | no |
@@ -276,7 +278,7 @@ The devices are invented. A real estate has other shares, so the numbers show th
 | Function | What it does | Values | Where | Risk | Today |
 | --- | --- | --- | --- | --- | --- |
 | `attack.cisa` | CISA list raises a finding in the order | **on**, off | O | S2 | fixed |
-| `attack.reports` | Links to threat reports (TRUV.IS) | **on**, off | OT | S1 | command line. `scan.threat_reports` on the command line, no switch in the console |
+| `attack.reports` | Links to threat reports (TRUV.IS) | **on**, off | OT | S1 | branch. `intel`: `--no-threat-reports` on the command line, no switch in the console |
 | `attack.exploit_public` | Show "exploit code is public" | **on**, off | O | S1 | no. N11 |
 | `attack.actor` | Show the name of an attacker | never, **after a person read the source** | O | P1 | no. N11 |
 | `attack.own` | Links of the organisation itself | **on**, off | O | S1 | branch. N12, with handling label |
@@ -311,6 +313,7 @@ Numbers in the tables are examples of a range. `log.level` never goes below `ste
 | Every function has an effect | For each entry of the catalogue one scan of a test device with it on and one with it off. The record of what was sent or stored must differ. A new function without such a test does not build |
 | Off sends nothing | The record of commands and contacts has none that belongs to it |
 | Off is visible | The device page, the report and the numbers name it |
+| Switches that need each other | The catalogue names what a function needs (`after.content` needs facts documents, `way.password` needs a way that takes one). The page says "has no effect: facts are not kept", never just "on" |
 | A function that is not built | Is not shown on a page, and an import that names it is refused with "not in this version" |
 | New functions of a release | Arrive as "off" or as the behaviour of before, and stand in the inbox as "3 new functions, all off". An update never touches a device in a new way by itself |
 
@@ -367,16 +370,16 @@ Files in the format of 2.8, read only. A customer copies one, and the copy remem
 
 | Name | For | Holds |
 | --- | --- | --- |
-| Recommended | Organisation | The defaults of section 1, written out. Locks: `way.password` off, `ask.industrial` off, `report.attach` off |
+| Recommended | Organisation | The defaults of section 1, written out. Lock: `way.password` off |
 | First weeks | Organisation, 14 days | Careful everywhere, starts only from 22:00 to 05:00, 2 machines at a time, no repeated search |
-| Servers | Kind | Normal, checked daily, facts all on, 1 device of a host at a time |
+| Servers | Kind | Normal, checked daily, all facts on |
 | Workstations and laptops | Kind | Checked every 7 days, `gone` after 60 days, group "desktop" on |
-| Domain controllers and key servers | Kind or tag | Careful, 1 at a time in the organisation, never on work days from 07:00 to 19:00 |
+| Domain controllers and key servers | Kind or tag | Careful, checked daily, never on work days from 07:00 to 19:00 |
 | Reachable from the internet | Tag | Checked daily, old encryption and open services are asked for, known exploited at once |
 | Network systems | Kind | Careful, version only, settings after a trial, one connection |
 | Printers, phones, cameras, power | Kind | Careful, greeting only, no login, no port list for servers |
-| Factory, building, hospital | Network | `lists only`, locked. Ways off, locked. No alert that would send somebody to a device in a hurry |
-| Test systems | Tag | Normal, new content first (`check.pilot`), quiet alerts |
+| Factory, building, hospital | Network | `lists only`, locked. Ways off, locked |
+| Test systems | Tag | Normal, alerts daily. Good candidates for the tag `pilot` |
 | Private data | Tag | `fact.environment` off, names of settings only, no names in reports, details kept 7 days |
 | Look closer | One device, 24 hours | Everything is written down |
 | Change freeze | Any, with an end | Nothing starts |
@@ -423,7 +426,7 @@ Page `/machines/{id}/rules`, tab "Settings" of a machine. The lines come from th
 ```
 web-03   server   office   env:prod   role:jump-host                    Work order 7c1e..., version 41 of the rules
 
-7 of 126 functions differ from the built-in value                                [All 126]  [What would change if ...]
+7 of 127 functions differ from the built-in value                                [All 127]  [What would change if ...]
 
 How gently          careful       from tag role:jump-host, "Jump hosts", locked there
                                   built in careful | House rules: careful | Office: normal | Jump hosts: careful   <- counts
@@ -455,7 +458,7 @@ Key                 none          tag role:jump-host says provaset-jump: does no
 
 ### 2.8 Preview
 
-Every save, import, undo, change of a tag, of a tag rule or of a network goes through it. About 2 s for 10,000 devices [M 0.1].
+Every save, import, undo, change of a tag, of a tag rule or of a network goes through it. 2 to 3 s for 10,000 devices [M 0.1].
 
 | Shown | Example |
 | --- | --- |
@@ -467,6 +470,8 @@ Every save, import, undo, change of a tag, of a tag rule or of a network goes th
 | Load | "Next night 40 more machines are scanned, about 25 minutes longer. At most 2 at a time per host" [needs measured times of earlier scans] |
 | Questions left | "2 devices get two different keys" |
 | Examples | The first 20 devices, the rest as a list to download |
+
+**Show only.** Any scan can be computed and not started: the work order, the way, the facts and questions that would be asked (from the facts of the last good scan), the budget and the first possible time. `provaset scan --show-only --rules file.yaml` does it without a console. Nothing is contacted, so it is the first test of every new rule. The second is one device, or the tag `pilot`, for a time.
 
 The hash of the preview goes with the save. When the estate has changed in between so that another number comes out, nothing is saved and the new preview is shown, as `ImportOptions.Expect` does today [R]. A tag that a rule or an import sets later has no person in front of a preview: for tags with something protected behind them the change waits in the inbox (4.4).
 
@@ -757,11 +762,11 @@ Clouds have the same trap: AWS lets a policy decide by the tag of a resource [C 
 
 | Rule | How |
 | --- | --- |
-| Six choices, then the rest | How gently. How often checked. When never. Which login. What happens to a new device. Who is told. Each is a sentence with one field. "All 126 functions" is one link below them |
+| Six choices, then the rest | How gently. How often checked. When never. Which login. What happens to a new device. Who is told. Each is a sentence with one field. "All 127 functions" is one link below them |
 | A choice in words, not a value | "Gently: one question at a time, safe for old devices", not `care.level=careful`. The id stands small beside it on the page of all functions, in the log and in the file |
 | Started right | The defaults are a complete policy. Who chooses nothing has a careful scanner that finds its machines and logs in only where a person has given a key |
 | One place for one thing | Everything about a network is changed on the page of the network, everything about a device on the device. The page says which policy it writes into |
-| No dead ends | "Locked by House rules" names the person who set it, and offers "Ask for a change" (`request.asked` on `console-next`) |
+| No dead ends | "Locked by House rules" names the person who set it, and offers "Ask for a change", like the question about a date or an owner on `console-next` |
 | Differences, not lists | Every page of rules opens with what differs from the built-in values |
 | No JavaScript needed | Forms, `details`, addresses with the state in them, as in the contract |
 
@@ -871,7 +876,7 @@ It goes into the log of CONSOLE_NEXT N8 as stage `plan`, with the same fields (`
 | Level | Writes | Size |
 | --- | --- | --- |
 | `changes and gaps` | The hash of the work order, what was asked for and not done, what was done less or later, what a rule changed since the last scan | 1 to 10 lines for each device and scan [A] |
-| `every decision` | One line for each of the 126 functions that this scan could have used | About 126 lines, 2 KB packed [A]. For a search of a fault |
+| `every decision` | One line for each of the 127 functions that this scan could have used | About 127 lines, 2 KB packed [A]. For a search of a fault |
 
 **One closed list of reasons.** Each has one sentence for people and a link to the place where it can be changed.
 
@@ -927,7 +932,7 @@ Bold: new. Today a destination chooses events for everything [R `Destination.Eve
 
 | Part | What |
 | --- | --- |
-| `internal/policy`, new | Catalogue as Go data, file format, resolver, reasons, difference of two versions. Pure functions, imports only `internal/model`. The prototype has 390 lines for the resolver and its tests [M] |
+| `internal/policy`, new | Catalogue as Go data, file format, resolver, reasons, difference of two versions. Pure functions, imports only `internal/model`. The resolver of the prototype has 330 lines [M] |
 | `console/core` | `Rules`, `Networks`, `Tags`, `Inbox` as services with roles, and `WorkOrder(machine, way, time)` |
 | `console/store` | Tables below, `machine_tags` moves into `tags` and `tag_sources` |
 | `internal/scan` | `Options.Allow`, `Options.Order` (hash and values that the report names). The command line reads the same file with `--rules file.yaml`, so one scanner without a console obeys the same rules |
@@ -1019,4 +1024,4 @@ Sizes are agent days in the sense of PL 5, plus or minus half [A].
 | 5 | Is 50 new devices the right number for holding back a rule? | After the first large test of PL 5.1 | Test |
 | 6 | Rights of people by tag ("sees only unit payments") | Not here. It needs a check in every query. The guard of 4.4 is made so that it can come | Product owner |
 
-**Not verified.** No scan ran for this file. The resolver ran with invented devices and policies only. How long a preview takes with a real database around it is not known: the 2 s are for the rules alone, counting findings and exceptions comes on top. The four questions of the network form were not tried with a person. The numbers in the pictures of section 5 are invented.
+**Not verified.** No scan ran for this file. The resolver ran with invented devices and policies only. How long a preview takes with a real database around it is not known: the 2 to 3 s are for the rules alone, counting findings and exceptions comes on top. The four questions of the network form were not tried with a person. The numbers in the pictures of section 5 are invented.
