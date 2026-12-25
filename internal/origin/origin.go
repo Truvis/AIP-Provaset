@@ -851,6 +851,25 @@ func (w World) sameEpoch(p Package, bound string) bool {
 	return epoch(bound) == epoch(p.compared()) || w.knownEpoch(p) || p.Ecosystem == model.EcosystemRPM && p.Vendor != ""
 }
 
+// Predates reports whether the software in a build is older than in every
+// version that a release is known to have published: coreutils 8.32-4 against the
+// 9.1-1 of Debian 12. Nothing then says that the build was made for that release.
+// It is more likely left from an older one. Another revision of the same software
+// says nothing of the kind.
+func Predates(p Package, r Release) bool {
+	scheme := p.Ecosystem.Scheme()
+	first := oldest(scheme, r.Versions)
+	return first != "" && less(scheme, software(p.Ecosystem, p.Version), software(p.Ecosystem, first))
+}
+
+// software is a version without the revision of the package.
+func software(eco model.Ecosystem, v string) string {
+	if r := revision(eco, v); r != "" {
+		return strings.TrimSuffix(strings.TrimSuffix(v, r), "-")
+	}
+	return v
+}
+
 func newest(scheme string, list []string) string {
 	best := ""
 	for _, v := range list {

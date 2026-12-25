@@ -170,7 +170,8 @@ func (l *packageLine) clean(id ID, bound string) *group {
 // name at all. Another release that has published this very version answers for
 // it. Debian's tracker names a package for every release that has it, so there a
 // version that nobody has published is from the first newer release that can have
-// it.
+// it. One that is older than what the newer releases have is from none of them:
+// the tracker says less about old releases than about new ones.
 func (h *host) newcomer(p *installed, b binary) origin.Origin {
 	if len(h.tables) == 0 || h.eco == model.EcosystemRPM {
 		return origin.Origin{}
@@ -185,7 +186,7 @@ func (h *host) newcomer(p *installed, b binary) origin.Origin {
 		return origin.Origin{}
 	}
 	for _, r := range w.Releases {
-		if origin.Later(r.Name, h.facts.OS.VersionID) && !origin.Developing(r.Name) && w.Origin(build, r.Name, r).Kind == origin.Own {
+		if origin.Later(r.Name, h.facts.OS.VersionID) && !origin.Developing(r.Name) && !origin.Predates(build, r) && w.Origin(build, r.Name, r).Kind == origin.Own {
 			return origin.Origin{Home: r.Name, Why: "was built for " + origin.Title("debian", r.Name) + ": " + origin.Title("debian", h.facts.OS.VersionID) + " does not have this package"}
 		}
 	}

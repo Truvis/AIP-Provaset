@@ -68,6 +68,8 @@ func TestBuildsFromElsewhere(t *testing.T) {
 		parseRows(t, "rhel", "9", `{"package":"openssh","fixed":{"0:8.7p1-34.el9_3.3":["2023-48795"],"0:8.7p1-45.el9_6":["2099-0001"]}}`),
 		parseRows(t, "rhel", "9.2", `{"package":"openssh","fixed":{"0:8.7p1-30.el9_2.3":["2023-48795"]}}`),
 		parseRows(t, "rhel", "9.5", `{"package":"openssh","fixed":{"0:8.7p1-43.el9_5.2":["2099-0001"]}}`))
+	old := data(nil, parseRows(t, "debian", "11", `{"package":"gzip","unfixed":["2099-0030"]}`), published(t, "debian", "12", "latest", `{"package":"coreutils","published":["9.1-1"],"unfixed":["2016-2781"]}`),
+		published(t, "debian", "13", "latest", `{"package":"coreutils","published":["9.7-3"],"unfixed":["2016-2781"]}`))
 	from := func(vendor string, p model.PkgFact) model.PkgFact { p.Vendor = vendor; return p }
 	for _, c := range []struct {
 		name                     string
@@ -108,6 +110,9 @@ func TestBuildsFromElsewhere(t *testing.T) {
 		{"a package that only Debian 13 has", debian, "debian", "12", map[string]model.PkgFact{"newtool": pkg("0.2.5-4", "newtool", "")}, "2099-0020", "", "", "0.2.5-5", "was built for Debian 13: Debian 12 does not have this package"},
 		{"the same with the fix", debian, "debian", "12", map[string]model.PkgFact{"newtool": pkg("0.2.5-5", "newtool", "")}, "", "2099-0020", "", "", ""},
 		{"a version of it that Debian 13 cannot have", debian, "debian", "12", map[string]model.PkgFact{"newtool": pkg("0.2.8-1", "newtool", "")}, "", "", "", "", ""},
+		{"coreutils of Debian 11, about which the feed of Debian 11 is silent", old, "debian", "11", map[string]model.PkgFact{"coreutils": pkg("8.32-4", "coreutils", "")}, "", "", "", "", ""},
+		{"and the one of Debian 12 there", old, "debian", "11", map[string]model.PkgFact{"coreutils": pkg("9.1-1", "coreutils", "")}, "2016-2781", "", "", "", "is a version of Debian 12"},
+		{"another revision of it", old, "debian", "11", map[string]model.PkgFact{"coreutils": pkg("9.1-0.1", "coreutils", "")}, "2016-2781", "", "", "", "was built for Debian 12: Debian 11 does not have this package"},
 		{"a package left over from Debian 12", debian, "debian", "13", map[string]model.PkgFact{"oldtool": pkg("1.0-1", "oldtool", "")}, "2099-0021", "", "", "", "is a version of Debian 12"},
 		{"an older version of it", debian, "debian", "13", map[string]model.PkgFact{"oldtool": pkg("0.9-1", "oldtool", "")}, "", "", "", "", ""},
 		{"of another vendor, older than the flaw", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.4-1~bookworm", "ranged", "")}, "", "2099-0022", "", "", ""},
