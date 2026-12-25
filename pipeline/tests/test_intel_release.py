@@ -93,7 +93,7 @@ def test_an_older_index_has_no_links():
         (lambda c: (c / "intel" / "tti.json").write_text("{}"), "required property"),
         (lambda c: (c / "intel" / "other.json").write_text("{}"), "nobody knows: other.json"),
         (lambda c: put(c, [CONFIRMED]), "is not confirmed in"),
-        (lambda c: put(c, [LINK], review=REVIEW.replace("refused: []", "refused:\n  - {report: TT-20261201-1, cve: CVE-2026-0001, refused_by: Jane Example, refused_on: 2026-12-25, reason: No}")), "was refused"),
+        (lambda c: put(c, [LINK], review=REVIEW.replace("refused: []", "refused:\n  - {report: TT-20261201-1, cve: CVE-2026-0001, refused_by: Jane Example, refused_on: 2026-12-25, reason: Never used}")), "was refused"),
         (lambda c: (c / "intel" / "tti-review.yaml").unlink(), "cannot read"),
         (lambda c: put(c, [LINK], feed_time="2026-12-27T00:00:00Z"), "from the future"),
         (lambda c: put(c, [{**LINK, "read_at": "2026-12-27T00:00:00Z"}]), "read in the future"),
@@ -213,6 +213,7 @@ def test_the_scanner_takes_what_was_signed(content, tmp_path, engine_tool, monke
     release(content, key=DEV, now=NOW)
     pulled = subprocess.run([engine_tool, "content", "pull", "--source", str(content), "--trust", str(content / "keys"), "--state", str(tmp_path / "state")], capture_output=True, text=True)
     assert pulled.returncode == 0, pulled.stderr
-    status = subprocess.run([engine_tool, "content", "status", "--state", str(tmp_path / "state")], capture_output=True, text=True, check=True)
-    bundle = json.loads(status.stdout)["active"]["bundles"][0]
-    assert (bundle["path"], bundle["status"], bundle["records"]) == ("intel/tti.json", "current", 1)
+    bundle = json.loads((tmp_path / "state" / "state.json").read_text())["active"]["bundles"][0]
+    assert (bundle["entry"]["path"], bundle["status"], bundle.get("reason")) == ("intel/tti.json", "current", None)
+    kept = next((tmp_path / "state" / "sets").glob("*/intel/tti.json"))
+    assert kept.read_bytes() == (content / "intel" / "tti.json").read_bytes()
