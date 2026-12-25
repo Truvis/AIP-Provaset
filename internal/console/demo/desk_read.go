@@ -547,3 +547,6 @@ func (t *deskTx) ContentVersions(ctx context.Context, p core.Page) (core.List[co
 func (t *deskTx) WaitingHostKeys(ctx context.Context, p core.Page) (core.List[core.HostKey], error) {
 	return t.store.all.HostKeys.Waiting(ctx, boss, p)
 }
+func (t *deskTx) FindingEvents(ctx context.Context, id string, p core.Page) (core.List[core.FindingEvent], error) {
+	return t.store.all.Findings.History(ctx, boss, id, p)
+}

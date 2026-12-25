@@ -113,6 +113,31 @@ func TestComments(t *testing.T) {
 	}
 }
 
+// TestNoteIsTheFirstComment: what stands in the field for a note is not lost
+// between the comments.
+func TestNoteIsTheFirstComment(t *testing.T) {
+	o := newOffice(t)
+	f := o.scanned(o.owned("pay-01", "Payments"), "x", benchFinding("CVE-1", model.VerdictExposed, model.LevelHigh))["CVE-1"]
+	on := core.On{Kind: core.OnFinding, ID: f.ID}
+	_, err := o.comments.Add(bg, o.hand, on, "A comment")
+	no(t, err)
+	note, taken := "Waits for the window", core.WorkInProgress
+	_, err = o.findings.Change(bg, operator, core.FindingSelection{IDs: []string{f.ID}}, core.WorkChange{Note: &note})
+	no(t, err)
+	at := o.now()
+	o.at = o.at.Add(time.Hour)
+	_, err = o.findings.Change(bg, admin, core.FindingSelection{IDs: []string{f.ID}}, core.WorkChange{State: &taken})
+	no(t, err)
+	list, err := o.comments.List(bg, o.hand, on, core.Page{})
+	no(t, err)
+	if len(list.Items) != 2 || list.Items[1].Text != "A comment" || list.Items[1].Note {
+		t.Fatalf("the comments: %+v", list.Items)
+	}
+	if c := list.Items[0]; !c.Note || c.Text != note || c.By.Name != operator.Name || !c.At.Equal(at) || c.MayEdit || c.MayRemove || c.ID != "" {
+		t.Errorf("the note: %+v", c)
+	}
+}
+
 func TestWatching(t *testing.T) {
 	o := newOffice(t)
 	a, b := o.owned("a", "Payments"), o.owned("b", "Payments")

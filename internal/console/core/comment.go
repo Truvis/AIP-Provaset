@@ -84,6 +84,10 @@ type Comment struct {
 	RemovedBy Actor     `json:"removed_by,omitzero"`
 	// Name is what the thing is called, for lists of comments on many things.
 	Name string `json:"name,omitempty"`
+	// Note marks the note of a finding, which stands before its comments. It has
+	// no id and is changed at the finding. At and By are zero when its history
+	// does not say who wrote it.
+	Note bool `json:"note,omitempty"`
 	// MayEdit and MayRemove are for the one who asks.
 	MayEdit   bool `json:"may_edit"`
 	MayRemove bool `json:"may_remove"`

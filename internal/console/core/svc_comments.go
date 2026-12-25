@@ -53,8 +53,33 @@ func (s *CommentService) List(ctx context.Context, p Principal, on On, page Page
 		for i, c := range list.Items {
 			list.Items[i] = c.forReader(p, now)
 		}
+		if err != nil || on.Kind != OnFinding || page.Cursor != "" {
+			return list, err
+		}
+		note, err := noteOf(ctx, r, on)
+		if note.Note {
+			list.Items = append([]Comment{note}, list.Items...)
+		}
 		return list, err
 	})
+}
+
+// noteOf is the note of a finding as a comment. The last change of the finding
+// that wrote it says who did and when.
+func noteOf(ctx context.Context, r Reader, on On) (Comment, error) {
+	f, err := r.Finding(ctx, on.ID)
+	if err != nil || f.Work.Note == "" {
+		return Comment{}, err
+	}
+	c := Comment{On: on, Text: f.Work.Note, Note: true}
+	events, err := r.FindingEvents(ctx, on.ID, Page{Limit: MaxPageSize})
+	for _, e := range events.Items { // the newest first
+		if e.WorkAfter != nil && e.WorkAfter.Note == c.Text && (e.WorkBefore == nil || e.WorkBefore.Note != c.Text) {
+			c.At, c.By = e.At, e.By
+			break
+		}
+	}
+	return c, err
 }
 
 func (s *CommentService) Add(ctx context.Context, p Principal, on On, text string) (CommentResult, error) {

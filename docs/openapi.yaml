@@ -6904,6 +6904,8 @@ components:
           $ref: '#/components/schemas/Actor'
         name:
           type: string
+        note:
+          type: boolean
         may_edit:
           type: boolean
         may_remove:

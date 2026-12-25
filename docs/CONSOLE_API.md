@@ -1993,6 +1993,7 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 ### 12.4 Comments, watching, questions, "For me"
 
 - `Comments` are plain text with line breaks. Write `@handle` for a team and `@name` for a person. `CommentResult.Told` says who was told, `Unknown` which names nobody has: show both after sending. Mark mentions in the text by looking for these names, and never build HTML from the text.
+- The note of a finding stands before its comments (`Comment.Note`, on the first page). It has no id: who changes it does so at the finding.
 - An author can correct a comment for 10 minutes. An admin can remove one: the text is gone for good, the row stays with who removed it.
 - `Inbox.Count` is the number in the header (`/api/v1/for-me/count`, live, so it does not keep a session alive). `Inbox.ForMe` has the tasks, the questions to answer and the news. It is one page for all, without a filter.
 - Watchable are a finding, a task, a machine, a CVE and a saved view. An assignee and the writer of a comment watch by themselves. `Inbox.Watching` says how the button stands.
