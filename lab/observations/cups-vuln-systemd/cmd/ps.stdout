@@ -1,11 +1,11 @@
     PID    PPID USER     COMMAND         COMMAND
       1       0 root     systemd         /sbin/init
-     37       1 root     systemd-journal /lib/systemd/systemd-journald
-     52       1 avahi    avahi-daemon    avahi-daemon: running [cups-vuln-systemd.local]
-     53       1 root     cupsd           /usr/sbin/cupsd -l
-     54       1 message+ dbus-daemon     /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
-     56      52 avahi    avahi-daemon    avahi-daemon: chroot helper
-     57       1 root     systemd-logind  /lib/systemd/systemd-logind
-     62       1 root     agetty          /sbin/agetty -o -p -- \u --noclear - linux
-     63       1 root     cups-browsed    /usr/sbin/cups-browsed
-    285       0 root     ps              ps -e -o pid,ppid,user,comm,args
+     36       1 root     systemd-journal /lib/systemd/systemd-journald
+     51       1 avahi    avahi-daemon    avahi-daemon: running [cups-vuln-systemd.local]
+     52       1 root     cupsd           /usr/sbin/cupsd -l
+     53       1 message+ dbus-daemon     /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+     55      51 avahi    avahi-daemon    avahi-daemon: chroot helper
+     56       1 root     systemd-logind  /lib/systemd/systemd-logind
+     58       1 root     agetty          /sbin/agetty -o -p -- \u --noclear - linux
+     62       1 root     cups-browsed    /usr/sbin/cups-browsed
+    282       0 root     ps              ps -e -o pid,ppid,user,comm,args

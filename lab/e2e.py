@@ -3,7 +3,7 @@
 
 Builds the fixtures in lab/fixtures, starts them on an isolated Docker
 network, checks that each one is in the state it claims, then runs the
-scanner against each fixture three ways and compares the verdicts with
+scanner against each fixture up to four ways and compares the verdicts with
 lab/expected.yaml:
 
   docker  the host binary with a docker:<container> target (live facts)
@@ -12,14 +12,20 @@ lab/expected.yaml:
   ssh     the scanner image over ssh:// with a key pair made for this run
           and a known_hosts file built with ssh-keyscan from inside the lab
           network (only fixtures that run sshd)
+  http    the scanner image against http://<fixture>:<port> on the lab
+          network, probes only (only fixtures that run a web server)
+
+Fixtures are independent of each other, so every phase works on up to --jobs
+of them at a time. Results are put back into the order of fixtures.yaml, so
+the output does not depend on which fixture finished first.
 
 It prints a pass or fail table, writes <out>/results.json, removes the
 containers, the network and its temporary files, and exits 1 on any
 mismatch. Exit code 2 means the harness itself could not run.
 
 --dry-run does everything that needs no scanner: builds, start-up, state
-assertions, root filesystem export, ssh key set-up and an ssh login with
-strict host key checking. --observe also records what a collector would
+assertions, root filesystem export, ssh key set-up, an ssh login with strict
+host key checking and one HTTP request per web server. --observe also records what a collector would
 see in each fixture (see lab/observations).
 
 Needs Python 3.11 or later, PyYAML and the docker CLI. Nothing here scans or
@@ -32,6 +38,7 @@ import argparse
 import fnmatch
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -40,8 +47,11 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.parse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 try:
@@ -64,11 +74,20 @@ VERDICTS = (
 )
 # Verdicts the default report counts and does not list (SPEC section 5).
 UNLISTED = ("not_affected", "not_applicable")
-MODES = ("docker", "rootfs", "ssh")
+MODES = ("docker", "rootfs", "ssh", "http")
+# What expected.yaml may say for the http mode. A probe adds a "potential"
+# finding or says nothing: it never yields any other verdict (SPEC section 6).
+HTTP_RESULTS = ("potential", "none")
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+MAX_REQUESTS_PER_DETECTION = 3
 FAMILIES = ("debian", "alpine", "rpm")
 
 LABEL_RUN = "vscan.lab.run"
 LABEL_FIXTURE = "vscan.lab.fixture"
+
+# Fixtures handled at the same time. Four docker commands at once keep four
+# CPUs busy; more only makes each one slower.
+MAX_DEFAULT_JOBS = 4
 
 PASS, ALT, FAIL, ERROR, SKIP = "pass", "alt", "fail", "error", "skip"
 
@@ -82,9 +101,68 @@ class LabError(Exception):
 # --------------------------------------------------------------------------
 
 
+# Set by Lab.per_fixture in its worker threads: "lines" and "records" collect
+# what one fixture produced until it is that fixture's turn to be reported.
+_buffer = threading.local()
+
+
 def log(msg: str) -> None:
+    lines = getattr(_buffer, "lines", None)
+    if lines is not None:
+        lines.append(msg)
+        return
     sys.stderr.write(f"[lab] {msg}\n")
     sys.stderr.flush()
+
+
+class Children:
+    """The commands in progress, so that an interrupted run can end them.
+
+    Commands are started by worker threads, and only the main thread sees a
+    signal. stop() kills what is running and refuses new commands, so the
+    workers return at once. allow() lifts that for the clean-up. Every
+    command gets its own process group: "docker build" runs a plugin process
+    that has to go with it.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._running: set[subprocess.Popen] = set()
+        self.stopped = False
+
+    def start(self, argv, **kwargs) -> subprocess.Popen:
+        with self._lock:
+            if self.stopped:
+                raise LabError("the run is being stopped")
+            proc = subprocess.Popen([str(a) for a in argv], start_new_session=True, **kwargs)
+            self._running.add(proc)
+            return proc
+
+    def forget(self, proc: subprocess.Popen) -> None:
+        with self._lock:
+            self._running.discard(proc)
+
+    @staticmethod
+    def kill(proc: subprocess.Popen) -> None:
+        if proc.returncode is None:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+    def stop(self) -> None:
+        with self._lock:
+            self.stopped = True
+            running = list(self._running)
+        for proc in running:
+            self.kill(proc)
+
+    def allow(self) -> None:
+        with self._lock:
+            self.stopped = False
+
+
+CHILDREN = Children()
 
 
 def run(argv, *, timeout=None, input_bytes=None, env=None):
@@ -92,26 +170,34 @@ def run(argv, *, timeout=None, input_bytes=None, env=None):
 
     A timeout is reported as exit code 124 with a note in stderr.
     """
+    note = ""
     try:
-        proc = subprocess.run(
-            [str(a) for a in argv],
-            input=input_bytes,
+        proc = CHILDREN.start(
+            argv,
+            stdin=subprocess.DEVNULL if input_bytes is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            timeout=timeout,
             env=env,
-            check=False,
         )
-    except subprocess.TimeoutExpired as exc:
-        out = (exc.stdout or b"").decode("utf-8", "replace")
-        err = (exc.stderr or b"").decode("utf-8", "replace")
-        return 124, out, err + f"\n[lab] timed out after {timeout} s"
     except FileNotFoundError as exc:
         return 127, "", f"[lab] command not found: {exc.filename}"
+    try:
+        try:
+            out, err = proc.communicate(input_bytes, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            CHILDREN.kill(proc)
+            out, err = proc.communicate()
+            note = f"\n[lab] timed out after {timeout} s"
+    except BaseException:
+        CHILDREN.kill(proc)
+        proc.wait()
+        raise
+    finally:
+        CHILDREN.forget(proc)
     return (
-        proc.returncode,
-        proc.stdout.decode("utf-8", "replace"),
-        proc.stderr.decode("utf-8", "replace"),
+        124 if note else proc.returncode,
+        out.decode("utf-8", "replace"),
+        err.decode("utf-8", "replace") + note,
     )
 
 
@@ -145,6 +231,23 @@ def as_verdict_list(value, where: str) -> list[str]:
     if len(set(items)) != len(items):
         raise LabError(f"{where}: duplicate verdicts")
     return list(items)
+
+
+def load_http(value, where: str) -> dict | None:
+    """The optional http block of a fixture."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or not set(value) <= {"port", "server", "access_log"}:
+        raise LabError(f"{where}: http must be a mapping with port, server and optionally access_log")
+    port = value.get("port")
+    if not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
+        raise LabError(f"{where}: http.port must be a port number")
+    if not isinstance(value.get("server"), str) or not value["server"]:
+        raise LabError(f"{where}: http.server must be the expected Server header")
+    access_log = value.get("access_log", "")
+    if not isinstance(access_log, str) or (access_log and not access_log.startswith("/")):
+        raise LabError(f"{where}: http.access_log must be an absolute path")
+    return {"port": port, "server": value["server"], "access_log": access_log}
 
 
 def load_fixtures(path: Path) -> list[dict]:
@@ -190,6 +293,7 @@ def load_fixtures(path: Path) -> list[dict]:
                 "family": fx["family"],
                 "proves": str(fx.get("proves", "")),
                 "ssh": bool(fx.get("ssh", False)),
+                "http": load_http(fx.get("http"), where),
                 "privileged": bool(fx.get("privileged", False)),
                 "tmpfs": [str(t) for t in fx.get("tmpfs") or []],
                 "ready": ready,
@@ -203,7 +307,10 @@ def load_fixtures(path: Path) -> list[dict]:
     return out
 
 
-def load_expected(path: Path, fixture_names: list[str]) -> dict:
+def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
+    """Read expected.yaml and check it against the fixtures of fixtures.yaml."""
+    fixture_names = [fx["name"] for fx in all_fixtures]
+    with_http = {fx["name"] for fx in all_fixtures if fx["http"]}
     try:
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
@@ -234,11 +341,27 @@ def load_expected(path: Path, fixture_names: list[str]) -> dict:
             why = v.get("why")
             if not isinstance(why, str) or not why.strip() or "\n" in why.strip():
                 raise LabError(f"{where}: 'why' must be one line of reasoning")
+            unknown = sorted(set(v) - {"live", "rootfs", "http", "missing_facts", "why"})
+            if unknown:
+                raise LabError(f"{where}: unknown keys {unknown}")
             verdicts[det] = {
                 "live": as_verdict_list(v.get("live"), where + ": live"),
                 "rootfs": as_verdict_list(v.get("rootfs"), where + ": rootfs"),
                 "why": why.strip(),
             }
+            if "http" in v:
+                if name not in with_http:
+                    raise LabError(f"{where}: http is set and the fixture has no http block in fixtures.yaml")
+                if v["http"] not in HTTP_RESULTS:
+                    raise LabError(f"{where}: http must be one of {', '.join(HTTP_RESULTS)}")
+                verdicts[det]["http"] = v["http"]
+            if "missing_facts" in v:
+                paths = v["missing_facts"]
+                if not (isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths)):
+                    raise LabError(f"{where}: missing_facts must be a non-empty list of fact paths")
+                verdicts[det]["missing_facts"] = list(paths)
+        if name in with_http and not any("http" in v for v in verdicts.values()):
+            raise LabError(f"{path}: {name}: has a web server and no detection says what http finds")
         unknown = [d for d in entry["verdicts"] if d not in detections]
         if unknown:
             raise LabError(f"{path}: {name}: verdicts for ids not in 'detections': {unknown}")
@@ -286,48 +409,71 @@ def count_values(node) -> int:
     return 1
 
 
-def compare_report(report, detections: list[str], expected: dict[str, list[str]]) -> list[dict]:
+def check_record(kind, status, expected_text, got, detail="", detection="") -> dict:
+    return {"kind": kind, "detection": detection, "expected": expected_text, "got": got, "status": status, "detail": detail}
+
+
+def open_target(report) -> tuple[dict | None, dict | None]:
+    """The single target of a scan report, or a check record that says why there is none."""
+    if not isinstance(report, dict) or not isinstance(report.get("targets"), list):
+        return None, check_record("scan", ERROR, "a report with a targets list", "something else", "output is not a scan report")
+    targets = report["targets"]
+    if len(targets) != 1 or not isinstance(targets[0], dict):
+        return None, check_record("scan", ERROR, "1 target", f"{len(targets)} targets", "the harness scans one target per run")
+    target = targets[0]
+    if target.get("error"):
+        return None, check_record("scan", ERROR, "no target error", "target error", first_lines(str(target["error"])))
+    if not isinstance(target.get("findings"), list) or not isinstance(target.get("counts"), dict):
+        return None, check_record("scan", ERROR, "findings and counts", "missing", "target entry lacks findings or counts")
+    return target, None
+
+
+def findings_by_id(target: dict) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for f in target["findings"]:
+        if isinstance(f, dict) and isinstance(f.get("id"), str):
+            out.setdefault(f["id"], []).append(f)
+    return out
+
+
+def dropped_ids(report: dict, target: dict) -> tuple[set, set]:
+    """Detections the content loader skipped, and detections that failed on the target."""
+    skipped = (report.get("content") or {}).get("detections_skipped") or []
+    failed = target.get("detections_failed") or []
+    return {s.get("id") for s in skipped if isinstance(s, dict)}, {s.get("id") for s in failed if isinstance(s, dict)}
+
+
+def missing_facts_problem(finding: dict, wanted: list[str]) -> str:
+    """Why the missing_facts of an affected_exposure_unknown finding are wrong, or ""."""
+    got = finding.get("missing_facts")
+    if not isinstance(got, list) or not got:
+        return "missing_facts is empty, and this verdict has to name the facts it lacks"
+    absent = [p for p in wanted if p not in got]
+    return f"missing_facts {got} does not name {absent}" if absent else ""
+
+
+def compare_report(report, detections: list[str], expected: dict[str, list[str]], missing: dict[str, list[str]] | None = None) -> list[dict]:
     """Compare one scan report (one target) with the expected verdicts.
 
     Returns check records without fixture and mode. A verdict that the report
     does not list (not_affected, not_applicable) is checked in two steps: the
     detection must have no finding, and the target's counts must be consistent
-    with the expected unlisted verdicts.
+    with the expected unlisted verdicts. An affected_exposure_unknown finding
+    must name the facts it lacks, and at least the ones `missing` lists for
+    its detection.
     """
     records: list[dict] = []
 
     def rec(kind, status, expected_text, got, detail="", detection=""):
-        records.append(
-            {"kind": kind, "detection": detection, "expected": expected_text, "got": got, "status": status, "detail": detail}
-        )
+        records.append(check_record(kind, status, expected_text, got, detail, detection))
 
-    if not isinstance(report, dict) or not isinstance(report.get("targets"), list):
-        rec("scan", ERROR, "a report with a targets list", "something else", "output is not a scan report")
-        return records
-    targets = report["targets"]
-    if len(targets) != 1 or not isinstance(targets[0], dict):
-        rec("scan", ERROR, "1 target", f"{len(targets)} targets", "the harness scans one target per run")
-        return records
-    target = targets[0]
-    if target.get("error"):
-        rec("scan", ERROR, "no target error", "target error", first_lines(str(target["error"])))
-        return records
-
-    findings = target.get("findings")
-    counts = target.get("counts")
-    if not isinstance(findings, list) or not isinstance(counts, dict):
-        rec("scan", ERROR, "findings and counts", "missing", "target entry lacks findings or counts")
-        return records
-
-    listed: dict[str, list[str]] = {}
-    for f in findings:
-        if isinstance(f, dict) and isinstance(f.get("id"), str):
-            listed.setdefault(f["id"], []).append(str(f.get("verdict")))
-
-    skipped = (report.get("content") or {}).get("detections_skipped") or []
-    skipped_ids = {s.get("id") for s in skipped if isinstance(s, dict)}
-    failed = target.get("detections_failed") or []
-    failed_ids = {s.get("id") for s in failed if isinstance(s, dict)}
+    target, problem = open_target(report)
+    if target is None:
+        return [problem]
+    counts = target["counts"]
+    found = findings_by_id(target)
+    listed = {i: [str(f.get("verdict")) for f in fs] for i, fs in found.items()}
+    skipped_ids, failed_ids = dropped_ids(report, target)
 
     unlisted_ids = []
     for det in detections:
@@ -345,7 +491,10 @@ def compare_report(report, detections: list[str], expected: dict[str, list[str]]
                 rec("verdict", FAIL, exp_text, ",".join(got_list), "more than one finding with different verdicts", det)
                 continue
             got = got_list[0]
-            if got == exp[0]:
+            lacks = missing_facts_problem(found[det][0], (missing or {}).get(det, [])) if got == "affected_exposure_unknown" else ""
+            if lacks and got in exp:
+                rec("verdict", FAIL, exp_text, got, lacks, det)
+            elif got == exp[0]:
                 rec("verdict", PASS, exp_text, got, "", det)
             elif got in exp:
                 rec("verdict", ALT, exp_text, got, "accepted alternative, see expected.yaml", det)
@@ -410,6 +559,91 @@ def compare_report(report, detections: list[str], expected: dict[str, list[str]]
         + f"{others_unlisted} detection(s) outside expected.yaml are unlisted too, so not_affected and not_applicable cannot be told apart per detection",
     )
     return records
+
+
+def compare_http_report(report, detections: list[str], expected: dict[str, str]) -> list[dict]:
+    """Compare the report of an http:// target with the expected probe results.
+
+    `expected` maps each detection that has a probe to "potential" or "none".
+    The other detections have no probe and must not be listed. A probe only
+    ever adds a potential finding, so every other listed verdict must have a
+    count of zero, not_affected included: a banner clears nothing. The SPEC
+    does not say how detections without a probe are counted on an http
+    target, so not_applicable is not judged.
+    """
+    records: list[dict] = []
+
+    def rec(kind, status, expected_text, got, detail="", detection=""):
+        records.append(check_record(kind, status, expected_text, got, detail, detection))
+
+    target, problem = open_target(report)
+    if target is None:
+        return [problem]
+    found = findings_by_id(target)
+    skipped_ids, failed_ids = dropped_ids(report, target)
+
+    for det in detections:
+        want = expected.get(det)
+        exp_text = "potential" if want == "potential" else "no finding"
+        if det in skipped_ids:
+            rec("verdict", FAIL, exp_text, "skipped", "the content loader skipped this detection", det)
+            continue
+        if det in failed_ids:
+            rec("verdict", FAIL, exp_text, "failed", "the probe could not be completed on this target", det)
+            continue
+        fs = found.get(det, [])
+        got = ",".join(str(f.get("verdict")) for f in fs) or "no finding"
+        if want is None:
+            if fs:
+                rec("verdict", FAIL, exp_text, got, "this detection has no probe, so an http target cannot have a finding for it", det)
+            continue
+        detail = ""
+        if got != exp_text:
+            detail = "the banner is outside the probe's range" if want == "none" else "the banner is inside the probe's range"
+        elif fs and fs[0].get("confidence") != "remote_banner":
+            detail = f"confidence is {fs[0].get('confidence')!r}, a probe finding has 'remote_banner'"
+        rec("verdict", FAIL if detail else PASS, exp_text, got, detail, det)
+
+    others = sorted(i for i in found if i not in detections)
+    if others:
+        text = ", ".join(f"{i}={'/'.join(sorted({str(f.get('verdict')) for f in found[i]}))}" for i in others)
+        rec("other", SKIP, "-", f"{len(others)} other finding(s)", "findings for detections outside expected.yaml: " + text)
+
+    potential = sum(1 for fs in found.values() for f in fs if f.get("verdict") == "potential")
+    wrong = [f"{v}={target['counts'].get(v)}" for v in VERDICTS if v not in ("potential", "not_applicable") and target["counts"].get(v) != 0]
+    if target["counts"].get("potential") != potential:
+        wrong.insert(0, f"potential={target['counts'].get('potential')}")
+    rec(
+        "counts", FAIL if wrong else PASS, f"potential={potential}, no other verdict", ", ".join(wrong) or f"potential={potential}",
+        "a probe yields potential or nothing" if wrong else "",
+    )
+    evaluated = target.get("detections_evaluated")
+    if not isinstance(evaluated, int) or evaluated < len(expected):
+        rec("counts", FAIL, f"at least {len(expected)} detections evaluated", f"{evaluated} evaluated", "a detection with a probe was not evaluated")
+    return records
+
+
+# One entry of an nginx access log in the "main" or "combined" format:
+# address, identity, user, time, request line, status.
+ACCESS_LINE = re.compile(r'^\S+ \S+ \S+ \[[^\]]*\] "(.*?)" [0-9]{3} ', re.MULTILINE)
+
+
+def access_log_requests(text: str) -> list[str]:
+    """The request lines in an access log without the protocol, e.g. "GET /"."""
+    return [re.sub(r" HTTP/[0-9.]+$", "", line) for line in ACCESS_LINE.findall(text)]
+
+
+def judge_requests(requests: list[str], limit: int) -> tuple[bool, str, str]:
+    """Check what a scan sent to a web server. Returns (ok, got, detail)."""
+    got = ", ".join(f"{r} x{n}" for r, n in sorted(Counter(requests).items())) or "no request"
+    unsafe = sorted({r for r in requests if r.split(" ")[0] not in SAFE_METHODS or len(r.split(" ")) != 2})
+    if unsafe:
+        return False, got, f"not a plain {', '.join(SAFE_METHODS)} request: {unsafe}"
+    if not requests:
+        return False, got, "the web server saw no request, so the report says nothing about its banner"
+    if len(requests) > limit:
+        return False, got, f"more than {MAX_REQUESTS_PER_DETECTION} requests per detection with a probe"
+    return True, got, ""
 
 
 def parse_json_output(stdout: str):
@@ -608,10 +842,10 @@ class Lab:
         self.ssh_dir: Path | None = None
         self.records: list[dict] = []
         self.timings: dict[str, float] = {}
-        self.containers: list[str] = []
-        self.network_created = False
+        # Workers write to these two, each only the entry of its own fixture.
         self.broken: set[str] = set()  # fixtures that are not usable for verdict checks
         self.rootfs: dict[str, Path] = {}
+        self.with_probes = 0  # detections in the content directory that have a probe
         self.user = args.container_user or f"{os.getuid()}:{os.getgid()}"
 
     # ---- naming -----------------------------------------------------------
@@ -637,8 +871,43 @@ class Lab:
         }
         if seconds is not None:
             rec["seconds"] = round(seconds, 2)
-        self.records.append(rec)
+        buffered = getattr(_buffer, "records", None)
+        (self.records if buffered is None else buffered).append(rec)
         return rec
+
+    # ---- workers ----------------------------------------------------------
+
+    def usable(self) -> list[dict]:
+        return [fx for fx in self.fixtures if fx["name"] not in self.broken]
+
+    def per_fixture(self, fixtures: list[dict], work) -> None:
+        """Run work(fixture) for every fixture, at most --jobs of them at a time.
+
+        What a fixture records and logs is held back until every fixture
+        before it is done. Checks of one fixture always run one after the
+        other, so they cannot disturb each other.
+        """
+
+        def task(fx):
+            _buffer.lines, _buffer.records = [], []
+            try:
+                work(fx)
+                return _buffer.lines, _buffer.records
+            finally:
+                _buffer.lines = _buffer.records = None
+
+        pool = ThreadPoolExecutor(max_workers=self.args.jobs)
+        try:
+            for future in [pool.submit(task, fx) for fx in fixtures]:
+                lines, records = future.result()
+                for line in lines:
+                    log(line)
+                self.records.extend(records)
+        except BaseException:
+            CHILDREN.stop()
+            raise
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
 
     # ---- preflight --------------------------------------------------------
 
@@ -646,7 +915,7 @@ class Lab:
         code, out, err = run(["docker", "version", "--format", "{{.Server.Version}}"], timeout=30)
         if code != 0:
             raise LabError(f"the Docker daemon is not reachable: {first_lines(err or out)}")
-        log(f"docker server {out.strip()}, run id {self.run_id}")
+        log(f"docker server {out.strip()}, run id {self.run_id}, {self.args.jobs} fixture(s) at a time")
         if self.args.dry_run:
             return
         ids = self.expected["detections"]
@@ -658,10 +927,17 @@ class Lab:
             binary = Path(self.args.binary)
             if not (binary.is_file() and os.access(binary, os.X_OK)):
                 raise LabError(f"scanner binary {binary} does not exist or is not executable (build it with 'make build')")
-        if "rootfs" in self.args.modes or "ssh" in self.args.modes:
+        if set(self.args.modes) - {"docker"}:
             code, _, err = run(["docker", "image", "inspect", self.args.image], timeout=30)
             if code != 0:
                 raise LabError(f"scanner image {self.args.image} does not exist (build it with 'make docker'): {first_lines(err)}")
+        for path in sorted((content / "detections").glob("*.json")):
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue  # judged by the scanner, which has to skip and report it
+            if isinstance(doc, dict) and doc.get("probes"):
+                self.with_probes += 1
 
     # ---- build ------------------------------------------------------------
 
@@ -701,33 +977,37 @@ class Lab:
         build_logs = self.out_dir / "build"
         build_logs.mkdir(parents=True, exist_ok=True)
         if self.args.no_build:
-            for fx in self.fixtures:
-                code, _, err = run(["docker", "image", "inspect", self.image(fx)], timeout=30)
-                if code != 0:
-                    self.broken.add(fx["name"])
-                    self.record("build", fx["name"], FAIL, expected="image exists", got="missing", detail=first_lines(err))
-                else:
-                    self.record("build", fx["name"], PASS, expected="image exists", got="image exists", detail="--no-build")
+            self.per_fixture(self.fixtures, self.check_image)
             return
         extra = self.build_settings()
-        for fx in self.fixtures:
-            t0 = time.monotonic()
-            argv = ["docker", "build", *extra, "-f", str(context / fx["dockerfile"]), "-t", self.image(fx), str(context)]
-            code, out, err = run(argv, timeout=self.args.build_timeout)
-            seconds = time.monotonic() - t0
-            (build_logs / f"{fx['name']}.log").write_text(
-                "$ " + " ".join(shlex.quote(a) for a in argv) + "\n" + out + err, encoding="utf-8"
+        self.per_fixture(self.fixtures, lambda fx: self.build_one(fx, extra, context, build_logs))
+
+    def check_image(self, fx: dict):
+        code, _, err = run(["docker", "image", "inspect", self.image(fx)], timeout=30)
+        if code != 0:
+            self.broken.add(fx["name"])
+            self.record("build", fx["name"], FAIL, expected="image exists", got="missing", detail=first_lines(err))
+        else:
+            self.record("build", fx["name"], PASS, expected="image exists", got="image exists", detail="--no-build")
+
+    def build_one(self, fx: dict, extra: list[str], context: Path, build_logs: Path):
+        t0 = time.monotonic()
+        argv = ["docker", "build", *extra, "-f", str(context / fx["dockerfile"]), "-t", self.image(fx), str(context)]
+        code, out, err = run(argv, timeout=self.args.build_timeout)
+        seconds = time.monotonic() - t0
+        (build_logs / f"{fx['name']}.log").write_text(
+            "$ " + " ".join(shlex.quote(a) for a in argv) + "\n" + out + err, encoding="utf-8"
+        )
+        if code != 0:
+            self.broken.add(fx["name"])
+            self.record(
+                "build", fx["name"], FAIL, expected="build succeeds", got=f"exit {code}",
+                detail=f"see {build_logs / (fx['name'] + '.log')}: " + first_lines((err or out)[-600:]), seconds=seconds,
             )
-            if code != 0:
-                self.broken.add(fx["name"])
-                self.record(
-                    "build", fx["name"], FAIL, expected="build succeeds", got=f"exit {code}",
-                    detail=f"see {build_logs / (fx['name'] + '.log')}: " + first_lines((err or out)[-600:]), seconds=seconds,
-                )
-                log(f"build {fx['name']}: FAILED in {seconds:.1f} s")
-            else:
-                self.record("build", fx["name"], PASS, expected="build succeeds", got="built", seconds=seconds)
-                log(f"build {fx['name']}: ok in {seconds:.1f} s")
+            log(f"build {fx['name']}: FAILED in {seconds:.1f} s")
+        else:
+            self.record("build", fx["name"], PASS, expected="build succeeds", got="built", seconds=seconds)
+            log(f"build {fx['name']}: ok in {seconds:.1f} s")
 
     # ---- start ------------------------------------------------------------
 
@@ -736,43 +1016,40 @@ class Lab:
             ["docker", "network", "create", "--internal", "--label", f"{LABEL_RUN}={self.run_id}", self.network],
             what="creating the lab network",
         )
-        self.network_created = True
         log(f"network {self.network} (internal: no route in or out)")
-        for fx in self.fixtures:
-            if fx["name"] in self.broken:
-                continue
-            name = self.container(fx)
-            argv = [
-                "docker", "run", "-d",
-                "--name", name,
-                "--hostname", fx["name"],
-                "--network", self.network,
-                "--network-alias", fx["name"],
-                "--label", f"{LABEL_RUN}={self.run_id}",
-                "--label", f"{LABEL_FIXTURE}={fx['name']}",
-            ]
-            if fx["privileged"]:
-                argv.append("--privileged")
-            for t in fx["tmpfs"]:
-                argv += ["--tmpfs", t]
-            argv.append(self.image(fx))
-            t0 = time.monotonic()
-            code, out, err = run(argv, timeout=120)
-            if code != 0:
-                self.broken.add(fx["name"])
-                # "docker run" can leave a created container behind on failure.
-                self.containers.append(name)
-                self.record("start", fx["name"], FAIL, expected="container starts", got=f"exit {code}", detail=first_lines(err))
-                continue
-            self.containers.append(name)
-            ok, detail = self.wait_ready(fx, name)
-            seconds = time.monotonic() - t0
-            if ok:
-                self.record("start", fx["name"], PASS, expected="ready", got="ready", seconds=seconds)
-            else:
-                self.broken.add(fx["name"])
-                self.record("start", fx["name"], FAIL, expected="ready", got="not ready", detail=detail, seconds=seconds)
-            log(f"start {fx['name']}: {'ready' if ok else 'NOT READY'} in {seconds:.1f} s")
+        self.per_fixture(self.usable(), self.start_one)
+
+    def start_one(self, fx: dict):
+        name = self.container(fx)
+        argv = [
+            "docker", "run", "-d",
+            "--name", name,
+            "--hostname", fx["name"],
+            "--network", self.network,
+            "--network-alias", fx["name"],
+            "--label", f"{LABEL_RUN}={self.run_id}",
+            "--label", f"{LABEL_FIXTURE}={fx['name']}",
+        ]
+        if fx["privileged"]:
+            argv.append("--privileged")
+        for t in fx["tmpfs"]:
+            argv += ["--tmpfs", t]
+        argv.append(self.image(fx))
+        t0 = time.monotonic()
+        code, out, err = run(argv, timeout=120)
+        if code != 0:
+            self.broken.add(fx["name"])
+            self.record("start", fx["name"], FAIL, expected="container starts", got=f"exit {code}", detail=first_lines(err))
+            log(f"start {fx['name']}: FAILED")
+            return
+        ok, detail = self.wait_ready(fx, name)
+        seconds = time.monotonic() - t0
+        if ok:
+            self.record("start", fx["name"], PASS, expected="ready", got="ready", seconds=seconds)
+        else:
+            self.broken.add(fx["name"])
+            self.record("start", fx["name"], FAIL, expected="ready", got="not ready", detail=detail, seconds=seconds)
+        log(f"start {fx['name']}: {'ready' if ok else 'NOT READY'} in {seconds:.1f} s")
 
     def wait_ready(self, fx: dict, name: str) -> tuple[bool, str]:
         deadline = time.monotonic() + self.args.ready_timeout
@@ -792,109 +1069,134 @@ class Lab:
     # ---- state assertions -------------------------------------------------
 
     def check_state(self):
-        for fx in self.fixtures:
-            if fx["name"] in self.broken:
-                continue
-            name = self.container(fx)
-            for st in fx["state"]:
-                code, out, err = run(["docker", "exec", name, *st["argv"]], timeout=60)
-                text = (out + err).strip()
-                want_exit = int(st.get("exit", 0))
-                problems = []
-                if code != want_exit:
-                    problems.append(f"exit {code}, expected {want_exit}")
-                if "equals" in st and text != str(st["equals"]):
-                    problems.append("output differs")
-                if "contains" in st and str(st["contains"]) not in text:
-                    problems.append("expected text not found")
-                if "not_contains" in st and str(st["not_contains"]) in text:
-                    problems.append("unexpected text found")
-                want = st.get("equals", st.get("contains", "not: " + str(st.get("not_contains", ""))))
-                if problems:
-                    self.broken.add(fx["name"])
-                self.record(
-                    "state", fx["name"], FAIL if problems else PASS,
-                    detection=st["name"], expected=str(want), got=first_lines(text, 80),
-                    detail="; ".join(problems),
-                )
+        self.per_fixture(self.usable(), self.check_state_one)
+
+    def check_state_one(self, fx: dict):
+        name = self.container(fx)
+        for st in fx["state"]:
+            code, out, err = run(["docker", "exec", name, *st["argv"]], timeout=60)
+            text = (out + err).strip()
+            want_exit = int(st.get("exit", 0))
+            problems = []
+            if code != want_exit:
+                problems.append(f"exit {code}, expected {want_exit}")
+            if "equals" in st and text != str(st["equals"]):
+                problems.append("output differs")
+            if "contains" in st and str(st["contains"]) not in text:
+                problems.append("expected text not found")
+            if "not_contains" in st and str(st["not_contains"]) in text:
+                problems.append("unexpected text found")
+            want = st.get("equals", st.get("contains", "not: " + str(st.get("not_contains", ""))))
+            # Output that is only searched can hold process ids and port
+            # numbers that differ between runs, so it is shown on failure only.
+            got = first_lines(text, 80) if problems or "equals" in st else "found" if "contains" in st else "not found"
+            if problems:
+                self.broken.add(fx["name"])
+            self.record(
+                "state", fx["name"], FAIL if problems else PASS,
+                detection=st["name"], expected=str(want), got=got, detail="; ".join(problems),
+            )
 
     # ---- rootfs export ----------------------------------------------------
 
     def export_rootfs(self):
         self.rootfs_base.mkdir(parents=True, exist_ok=True)
-        for fx in self.fixtures:
-            if fx["name"] in self.broken:
-                continue
-            t0 = time.monotonic()
-            dest = self.rootfs_base / fx["name"]
-            dest.mkdir()
-            tmp = f"vscan-lab-{self.run_id}-export-{fx['name']}"
-            try:
-                # A container that is created and never started: the image at rest.
-                must(
-                    ["docker", "create", "--name", tmp, "--label", f"{LABEL_RUN}={self.run_id}", self.image(fx)],
-                    what="creating the export container",
-                )
-                self.containers.append(tmp)
-                proc = subprocess.Popen(["docker", "export", tmp], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                try:
-                    stats = extract_rootfs(proc.stdout, dest)
-                finally:
-                    proc.stdout.close()
-                    err = proc.stderr.read().decode("utf-8", "replace")
-                    proc.stderr.close()
-                    code = proc.wait()
-                if code != 0:
-                    raise LabError(f"docker export failed: {first_lines(err)}")
-                osr = parse_os_release(read_in_root(dest, "etc/os-release").decode("utf-8", "replace"))
-                live = parse_os_release(must(["docker", "exec", self.container(fx), "cat", "/etc/os-release"]))
-                same = (osr.get("ID"), osr.get("VERSION_ID")) == (live.get("ID"), live.get("VERSION_ID"))
-                seconds = time.monotonic() - t0
-                if not same:
-                    raise LabError(f"os-release in the export ({osr.get('ID')} {osr.get('VERSION_ID')}) differs from the container")
-                self.rootfs[fx["name"]] = dest
-                self.record(
-                    "export", fx["name"], PASS, mode="rootfs",
-                    expected="root filesystem exported", got=f"{osr.get('ID')} {osr.get('VERSION_ID')}",
-                    detail=f"{stats['files']} files, {stats['symlinks']} symlinks, {stats['skipped']} skipped", seconds=seconds,
-                )
-                log(f"export {fx['name']}: {stats['files']} files in {seconds:.1f} s")
-            except (LabError, OSError, tarfile.TarError) as exc:
-                self.record("export", fx["name"], FAIL, mode="rootfs", expected="root filesystem exported", got="failed", detail=first_lines(str(exc)))
-                log(f"export {fx['name']}: FAILED: {first_lines(str(exc))}")
-            finally:
+        self.per_fixture(self.usable(), self.export_one)
+
+    def export_one(self, fx: dict):
+        t0 = time.monotonic()
+        dest = self.rootfs_base / fx["name"]
+        dest.mkdir()
+        tmp = f"vscan-lab-{self.run_id}-export-{fx['name']}"
+        try:
+            # A container that is created and never started: the image at rest.
+            must(
+                ["docker", "create", "--name", tmp, "--label", f"{LABEL_RUN}={self.run_id}", self.image(fx)],
+                what="creating the export container",
+            )
+            stats = self.unpack_export(tmp, dest)
+            osr = parse_os_release(read_in_root(dest, "etc/os-release").decode("utf-8", "replace"))
+            live = parse_os_release(must(["docker", "exec", self.container(fx), "cat", "/etc/os-release"]))
+            same = (osr.get("ID"), osr.get("VERSION_ID")) == (live.get("ID"), live.get("VERSION_ID"))
+            seconds = time.monotonic() - t0
+            if not same:
+                raise LabError(f"os-release in the export ({osr.get('ID')} {osr.get('VERSION_ID')}) differs from the container")
+            self.rootfs[fx["name"]] = dest
+            self.record(
+                "export", fx["name"], PASS, mode="rootfs",
+                expected="root filesystem exported", got=f"{osr.get('ID')} {osr.get('VERSION_ID')}",
+                detail=f"{stats['files']} files, {stats['symlinks']} symlinks, {stats['skipped']} skipped", seconds=seconds,
+            )
+            log(f"export {fx['name']}: {stats['files']} files in {seconds:.1f} s")
+        except (LabError, OSError, ValueError) as exc:
+            self.record("export", fx["name"], FAIL, mode="rootfs", expected="root filesystem exported", got="failed", detail=first_lines(str(exc)))
+            log(f"export {fx['name']}: FAILED: {first_lines(str(exc))}")
+        finally:
+            if not CHILDREN.stopped:
                 run(["docker", "rm", "-f", tmp], timeout=60)
+
+    @staticmethod
+    def unpack_export(container: str, dest: Path) -> dict:
+        """Pipe "docker export" into this script's --unpack mode.
+
+        Unpacking is Python code that never waits, so threads would take
+        turns at it. A process per fixture uses the CPUs that are there.
+        """
+        exporter = CHILDREN.start(["docker", "export", container], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            unpacker = CHILDREN.start(
+                [sys.executable, Path(__file__).resolve(), "--unpack", dest],
+                stdin=exporter.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            try:
+                # Only the unpacker holds the pipe now, so the exporter ends if it does.
+                exporter.stdout.close()
+                out, unpack_err = unpacker.communicate()
+            finally:
+                CHILDREN.kill(unpacker)
+                CHILDREN.forget(unpacker)
+            export_err = exporter.stderr.read()
+            code = exporter.wait()
+        finally:
+            CHILDREN.kill(exporter)
+            exporter.wait()
+            exporter.stderr.close()
+            CHILDREN.forget(exporter)
+        if unpacker.returncode != 0:
+            raise LabError(f"unpacking the export failed: {first_lines(unpack_err.decode('utf-8', 'replace'))}")
+        if code != 0:
+            raise LabError(f"docker export failed: {first_lines(export_err.decode('utf-8', 'replace'))}")
+        return json.loads(out)
 
     def check_rootfs_mount(self):
         """The export can be mounted read-only into a container with no network."""
-        for fx in self.fixtures:
-            dest = self.rootfs.get(fx["name"])
-            if dest is None:
-                continue
-            script = (
-                "test -e /target/etc/os-release || test -L /target/etc/os-release || { echo missing; exit 1; }; "
-                "if touch /target/.lab-write-probe 2>/dev/null; then echo writable; exit 1; fi; echo read-only"
-            )
-            code, out, err = run(
-                [
-                    "docker", "run", "--rm", "--network", "none", "--user", self.user,
-                    "--label", f"{LABEL_RUN}={self.run_id}",
-                    "-v", f"{dest}:/target:ro",
-                    "--entrypoint", "sh", self.image(fx), "-c", script,
-                ],
-                timeout=120,
-            )
-            ok = code == 0 and out.strip() == "read-only"
-            self.record(
-                "mount", fx["name"], PASS if ok else FAIL, mode="rootfs",
-                expected="read-only", got=first_lines(out or err, 60),
-                detail="" if ok else "the export could not be mounted read-only",
-            )
+        self.per_fixture([fx for fx in self.fixtures if fx["name"] in self.rootfs], self.check_mount_one)
+
+    def check_mount_one(self, fx: dict):
+        script = (
+            "test -e /target/etc/os-release || test -L /target/etc/os-release || { echo missing; exit 1; }; "
+            "if touch /target/.lab-write-probe 2>/dev/null; then echo writable; exit 1; fi; echo read-only"
+        )
+        code, out, err = run(
+            [
+                "docker", "run", "--rm", "--network", "none", "--user", self.user,
+                "--label", f"{LABEL_RUN}={self.run_id}",
+                "-v", f"{self.rootfs[fx['name']]}:/target:ro",
+                "--entrypoint", "sh", self.image(fx), "-c", script,
+            ],
+            timeout=120,
+        )
+        ok = code == 0 and out.strip() == "read-only"
+        self.record(
+            "mount", fx["name"], PASS if ok else FAIL, mode="rootfs",
+            expected="read-only", got=first_lines(out or err, 60),
+            detail="" if ok else "the export could not be mounted read-only",
+        )
 
     # ---- ssh --------------------------------------------------------------
 
     def ssh_fixtures(self) -> list[dict]:
-        return [fx for fx in self.fixtures if fx["ssh"] and fx["name"] not in self.broken]
+        return [fx for fx in self.usable() if fx["ssh"]]
 
     def setup_ssh(self):
         fixtures = self.ssh_fixtures()
@@ -924,77 +1226,141 @@ class Lab:
         (self.ssh_dir / "id_ed25519.pub").write_text(public, encoding="ascii")
         log(f"ssh key pair for this run in {self.ssh_dir} (removed at the end)")
 
-        known_hosts: list[str] = []
+        host_keys: dict[str, list[str]] = {}
+        self.per_fixture(fixtures, lambda fx: self.trust_one(fx, helper, public, host_keys))
+        known_hosts = [line for fx in fixtures for line in host_keys.get(fx["name"], [])]
+        (self.ssh_dir / "known_hosts").write_text("\n".join(known_hosts) + "\n", encoding="ascii")
+
+    def trust_one(self, fx: dict, helper: str, public: str, host_keys: dict[str, list[str]]):
+        """Install the public key in one fixture and collect its host keys."""
         install = (
             "umask 077; mkdir -p /root/.ssh && cat > /root/.ssh/authorized_keys && "
             "if id labscan >/dev/null 2>&1; then "
             "mkdir -p /home/labscan/.ssh && cp /root/.ssh/authorized_keys /home/labscan/.ssh/authorized_keys && "
             "chown -R labscan:labscan /home/labscan/.ssh; fi"
         )
-        for fx in fixtures:
-            name = self.container(fx)
-            try:
-                must(["docker", "exec", "-i", name, "sh", "-c", install], input_bytes=public.encode("ascii"), what="installing the public key")
-                # Host keys as the server holds them, read through docker exec.
-                trusted = set()
-                listing = must(["docker", "exec", name, "sh", "-c", "cat /etc/ssh/ssh_host_*_key.pub"])
-                for line in listing.splitlines():
-                    parts = line.split()
-                    if len(parts) >= 2:
-                        trusted.add((parts[0], parts[1]))
-                # Host keys as seen over the lab network.
-                code, scanned, err = run(
-                    [
-                        "docker", "run", "--rm", "--network", self.network, "--label", f"{LABEL_RUN}={self.run_id}",
-                        "--entrypoint", "ssh-keyscan", helper, "-T", "10", "-t", "rsa,ecdsa,ed25519", fx["name"],
-                    ],
-                    timeout=120,
-                )
-                lines = []
-                for line in scanned.splitlines():
-                    parts = line.split()
-                    if len(parts) == 3 and parts[0] == fx["name"] and not line.startswith("#"):
-                        lines.append(line.strip())
-                        if (parts[1], parts[2]) not in trusted:
-                            raise LabError(f"ssh-keyscan returned a {parts[1]} key that is not the container's host key")
-                if code != 0 or not lines:
-                    raise LabError(f"ssh-keyscan found no host key: {first_lines(err)}")
-                known_hosts += lines
-                self.record("ssh", fx["name"], PASS, mode="ssh", detection="host keys", expected="keyscan matches container", got=f"{len(lines)} keys")
-            except LabError as exc:
-                self.broken.add(fx["name"])
-                self.record("ssh", fx["name"], FAIL, mode="ssh", detection="host keys", expected="keyscan matches container", got="failed", detail=first_lines(str(exc)))
-        (self.ssh_dir / "known_hosts").write_text("\n".join(known_hosts) + "\n", encoding="ascii")
+        name = self.container(fx)
+        try:
+            must(["docker", "exec", "-i", name, "sh", "-c", install], input_bytes=public.encode("ascii"), what="installing the public key")
+            # Host keys as the server holds them, read through docker exec.
+            trusted = set()
+            listing = must(["docker", "exec", name, "sh", "-c", "cat /etc/ssh/ssh_host_*_key.pub"])
+            for line in listing.splitlines():
+                parts = line.split()
+                if len(parts) >= 2:
+                    trusted.add((parts[0], parts[1]))
+            # Host keys as seen over the lab network.
+            code, scanned, err = run(
+                [
+                    "docker", "run", "--rm", "--network", self.network, "--label", f"{LABEL_RUN}={self.run_id}",
+                    "--entrypoint", "ssh-keyscan", helper, "-T", "10", "-t", "rsa,ecdsa,ed25519", fx["name"],
+                ],
+                timeout=120,
+            )
+            lines = []
+            for line in scanned.splitlines():
+                parts = line.split()
+                if len(parts) == 3 and parts[0] == fx["name"] and not line.startswith("#"):
+                    lines.append(line.strip())
+                    if (parts[1], parts[2]) not in trusted:
+                        raise LabError(f"ssh-keyscan returned a {parts[1]} key that is not the container's host key")
+            if code != 0 or not lines:
+                raise LabError(f"ssh-keyscan found no host key: {first_lines(err)}")
+            host_keys[fx["name"]] = lines
+            self.record("ssh", fx["name"], PASS, mode="ssh", detection="host keys", expected="keyscan matches container", got=f"{len(lines)} keys")
+        except LabError as exc:
+            self.broken.add(fx["name"])
+            self.record("ssh", fx["name"], FAIL, mode="ssh", detection="host keys", expected="keyscan matches container", got="failed", detail=first_lines(str(exc)))
 
     def check_ssh_login(self):
         """Log in from a second container with strict host key checking."""
-        if self.ssh_dir is None:
-            return
-        for fx in self.ssh_fixtures():
-            for user in dict.fromkeys([self.args.ssh_user, "labscan"]):
-                code, out, err = run(
-                    [
-                        "docker", "run", "--rm", "--network", self.network, "--label", f"{LABEL_RUN}={self.run_id}",
-                        "-v", f"{self.ssh_dir}:/lab-ssh:ro",
-                        "--entrypoint", "ssh", self.image(fx),
-                        "-i", "/lab-ssh/id_ed25519",
-                        "-o", "UserKnownHostsFile=/lab-ssh/known_hosts",
-                        "-o", "GlobalKnownHostsFile=/dev/null",
-                        "-o", "StrictHostKeyChecking=yes",
-                        "-o", "BatchMode=yes",
-                        "-o", "IdentitiesOnly=yes",
-                        "-o", "ConnectTimeout=10",
-                        f"{user}@{fx['name']}", "id -un; cat /etc/hostname",
-                    ],
-                    timeout=120,
-                )
-                want = f"{user} {fx['name']}"
-                got = " ".join(out.split())
-                ok = code == 0 and got == want
-                self.record(
-                    "ssh", fx["name"], PASS if ok else FAIL, mode="ssh", detection=f"login as {user}",
-                    expected=want, got=got or f"exit {code}", detail="" if ok else first_lines(err),
-                )
+        if self.ssh_dir is not None:
+            self.per_fixture(self.ssh_fixtures(), self.check_login_one)
+
+    def check_login_one(self, fx: dict):
+        for user in dict.fromkeys([self.args.ssh_user, "labscan"]):
+            code, out, err = run(
+                [
+                    "docker", "run", "--rm", "--network", self.network, "--label", f"{LABEL_RUN}={self.run_id}",
+                    "-v", f"{self.ssh_dir}:/lab-ssh:ro",
+                    "--entrypoint", "ssh", self.image(fx),
+                    "-i", "/lab-ssh/id_ed25519",
+                    "-o", "UserKnownHostsFile=/lab-ssh/known_hosts",
+                    "-o", "GlobalKnownHostsFile=/dev/null",
+                    "-o", "StrictHostKeyChecking=yes",
+                    "-o", "BatchMode=yes",
+                    "-o", "IdentitiesOnly=yes",
+                    "-o", "ConnectTimeout=10",
+                    f"{user}@{fx['name']}", "id -un; cat /etc/hostname",
+                ],
+                timeout=120,
+            )
+            want = f"{user} {fx['name']}"
+            got = " ".join(out.split())
+            ok = code == 0 and got == want
+            self.record(
+                "ssh", fx["name"], PASS if ok else FAIL, mode="ssh", detection=f"login as {user}",
+                expected=want, got=got or f"exit {code}", detail="" if ok else first_lines(err),
+            )
+
+    # ---- http -------------------------------------------------------------
+
+    def check_http(self):
+        """Each web server answers on the lab network with the banner it should have."""
+        self.per_fixture([fx for fx in self.usable() if fx["http"]], self.check_http_one)
+
+    def check_http_one(self, fx: dict):
+        # A second container of the same image sends the request. These images
+        # have bash and no HTTP client.
+        port = fx["http"]["port"]
+        script = (
+            f"exec 3<>/dev/tcp/{fx['name']}/{port} && "
+            f"printf 'GET / HTTP/1.1\\r\\nHost: {fx['name']}\\r\\nUser-Agent: vscan-lab-check\\r\\nConnection: close\\r\\n\\r\\n' >&3 && "
+            "cat <&3"
+        )
+        code, out, err = run(
+            [
+                "docker", "run", "--rm", "--network", self.network, "--label", f"{LABEL_RUN}={self.run_id}",
+                "--entrypoint", "bash", self.image(fx), "-c", script,
+            ],
+            timeout=60,
+        )
+        head = out.replace("\r\n", "\n").split("\n\n", 1)[0].split("\n")[1:]
+        servers = [line.split(":", 1)[1].strip() for line in head if line.lower().startswith("server:")]
+        got = ", ".join(servers) or f"no Server header (exit {code})"
+        ok = servers == [fx["http"]["server"]]
+        if not ok:
+            self.broken.add(fx["name"])
+        self.record(
+            "http", fx["name"], PASS if ok else FAIL, mode="http", detection=f"banner on port {port}",
+            expected=fx["http"]["server"], got=got, detail="" if ok else first_lines(err or out),
+        )
+
+    def http_requests(self, fx: dict) -> list[str]:
+        """What the web server of a fixture has logged so far."""
+        name = self.container(fx)
+        log_file = fx["http"]["access_log"]
+        # The official nginx image logs to standard output, which "docker logs" shows.
+        argv = ["docker", "exec", name, "cat", log_file] if log_file else ["docker", "logs", name]
+        code, out, err = run(argv, timeout=60)
+        if code != 0:
+            raise LabError(f"cannot read the access log of {fx['name']}: {first_lines(err)}")
+        return access_log_requests(out)
+
+    def check_requests(self, fx: dict, before: int, seconds: float = 5.0) -> bool:
+        """Judge what the scan sent, from the log of the server that received it."""
+        deadline = time.monotonic() + seconds
+        sent = self.http_requests(fx)[before:]
+        while not sent and time.monotonic() < deadline:
+            time.sleep(0.2)
+            sent = self.http_requests(fx)[before:]
+        limit = MAX_REQUESTS_PER_DETECTION * self.with_probes
+        ok, got, detail = judge_requests(sent, limit)
+        self.record(
+            "requests", fx["name"], PASS if ok else FAIL, mode="http",
+            expected=f"1 to {limit} GET, HEAD or OPTIONS requests", got=got, detail=detail,
+        )
+        return ok
 
     # ---- scanner ----------------------------------------------------------
 
@@ -1028,6 +1394,10 @@ class Lab:
             mapping = {"{target}": "rootfs:/target", "{content}": "/content"}
             base += ["--network", "none", "-v", f"{self.rootfs[fx['name']]}:/target:ro"]
             tail: list[str] = []
+        elif mode == "http":
+            mapping = {"{target}": f"http://{fx['name']}:{fx['http']['port']}", "{content}": "/content"}
+            base += ["--network", self.network]
+            tail = []
         else:
             mapping = {"{target}": f"ssh://{self.args.ssh_user}@{fx['name']}:22", "{content}": "/content"}
             base += ["--network", self.network, "-v", f"{self.ssh_dir}:/lab-ssh:ro"]
@@ -1037,80 +1407,91 @@ class Lab:
         return base + [self.args.image] + [mapping.get(a, a) for a in sub] + tail, None
 
     def modes_for(self, fx: dict) -> list[str]:
-        modes = []
-        for mode in self.args.modes:
-            if mode == "ssh" and not fx["ssh"]:
-                continue
-            if mode == "rootfs" and fx["name"] not in self.rootfs:
-                continue
-            if mode == "ssh" and self.ssh_dir is None:
-                continue
-            modes.append(mode)
-        return modes
+        """The modes that apply to a fixture, whatever became of it in this run."""
+        return [m for m in self.args.modes if (m != "ssh" or fx["ssh"]) and (m != "http" or fx["http"])]
 
     def scan_all(self):
-        detections = self.expected["detections"]
-        reports_dir = self.out_dir / "reports"
-        reports_dir.mkdir(parents=True, exist_ok=True)
-        for fx in self.fixtures:
-            name = fx["name"]
-            entry = self.expected["fixtures"][name]
-            if name in self.broken:
-                for mode in [m for m in self.args.modes if m != "ssh" or fx["ssh"]]:
-                    for det in detections:
-                        exp = expected_for_mode(entry["verdicts"][det], mode)
-                        self.record("verdict", name, ERROR, mode=mode, detection=det, expected=" | ".join(exp), got="not run", detail="the fixture failed an earlier step")
-                continue
-            for mode in self.modes_for(fx):
-                expected = {det: expected_for_mode(entry["verdicts"][det], mode) for det in detections}
-                t0 = time.monotonic()
-                argv, env = self.scanner_argv(
-                    fx, mode, ["scan", "--target", "{target}", "--content", "{content}", "--format", "json", *self.args.scan_arg]
-                )
-                code, out, err = run(argv, timeout=self.args.scan_timeout, env=env)
-                seconds = time.monotonic() - t0
-                (reports_dir / f"{name}.{mode}.scan.json").write_text(out, encoding="utf-8")
-                (reports_dir / f"{name}.{mode}.scan.stderr").write_text(err, encoding="utf-8")
-                # Exit 0: no exposed or potential finding. Exit 1: findings. Both are a completed scan.
-                if code not in (0, 1):
-                    for det in detections:
-                        self.record(
-                            "verdict", name, ERROR, mode=mode, detection=det, expected=" | ".join(expected[det]),
-                            got=f"exit {code}", detail=first_lines(err or out), seconds=seconds,
-                        )
-                    log(f"scan {name} [{mode}]: scanner exit {code}")
-                    continue
-                try:
-                    report = parse_json_output(out)
-                except ValueError as exc:
-                    for det in detections:
-                        self.record(
-                            "verdict", name, ERROR, mode=mode, detection=det, expected=" | ".join(expected[det]),
-                            got="no report", detail=f"stdout is not JSON ({exc}): {first_lines(out, 120)}", seconds=seconds,
-                        )
-                    continue
-                recs = compare_report(report, detections, expected)
-                # Exit code 1 if and only if an exposed or potential finding is listed.
-                actionable = any(
-                    isinstance(f, dict) and f.get("verdict") in ("exposed", "potential")
-                    for t in report.get("targets", []) if isinstance(t, dict)
-                    for f in t.get("findings", []) or []
-                ) if isinstance(report, dict) else False
-                want_code = 1 if actionable else 0
-                recs.append(
-                    {
-                        "kind": "exit", "detection": "", "expected": f"exit {want_code}", "got": f"exit {code}",
-                        "status": PASS if code == want_code else FAIL,
-                        "detail": "" if code == want_code else "exit code does not match the findings in the report",
-                    }
-                )
-                for r in recs:
-                    self.record(r["kind"], name, r["status"], mode=mode, detection=r["detection"], expected=r["expected"], got=r["got"], detail=r["detail"], seconds=seconds if r is recs[0] else None)
-                bad = sum(1 for r in recs if r["status"] in (FAIL, ERROR))
-                log(f"scan {name} [{mode}]: {'ok' if not bad else str(bad) + ' problem(s)'} in {seconds:.1f} s")
+        (self.out_dir / "reports").mkdir(parents=True, exist_ok=True)
+        self.per_fixture(self.fixtures, self.scan_fixture)
 
-                if not self.args.no_facts and entry["facts"]:
-                    self.check_facts(fx, mode, entry["facts"], reports_dir)
+    def scan_fixture(self, fx: dict):
+        name = fx["name"]
+        for mode in self.modes_for(fx):
+            if name in self.broken or (mode == "rootfs" and name not in self.rootfs):
+                self.not_scanned(fx, mode, "not run", "the fixture failed an earlier step")
+                continue
+            try:
+                self.scan_one(fx, mode)
+            except LabError as exc:
+                self.record("scan", name, ERROR, mode=mode, expected="a completed scan", got="harness error", detail=first_lines(str(exc)))
+
+    def expectations(self, fx: dict, mode: str) -> dict:
+        """Detection id to the accepted verdicts, or to the probe result for http."""
+        verdicts = self.expected["fixtures"][fx["name"]]["verdicts"]
+        if mode == "http":
+            return {det: v["http"] for det, v in verdicts.items() if "http" in v}
+        return {det: expected_for_mode(v, mode) for det, v in verdicts.items()}
+
+    def not_scanned(self, fx: dict, mode: str, got: str, detail: str, seconds=None):
+        """One error per expected verdict, so a scan that did not happen is never overlooked."""
+        for det, exp in self.expectations(fx, mode).items():
+            text = exp if isinstance(exp, str) else " | ".join(exp)
+            self.record("verdict", fx["name"], ERROR, mode=mode, detection=det, expected=text, got=got, detail=detail, seconds=seconds)
+
+    def scan_one(self, fx: dict, mode: str):
+        name = fx["name"]
+        detections = self.expected["detections"]
+        entry = self.expected["fixtures"][name]
+        reports_dir = self.out_dir / "reports"
+        expected = self.expectations(fx, mode)
+        requests_before = len(self.http_requests(fx)) if mode == "http" else 0
+        t0 = time.monotonic()
+        argv, env = self.scanner_argv(
+            fx, mode, ["scan", "--target", "{target}", "--content", "{content}", "--format", "json", *self.args.scan_arg]
+        )
+        code, out, err = run(argv, timeout=self.args.scan_timeout, env=env)
+        seconds = time.monotonic() - t0
+        (reports_dir / f"{name}.{mode}.scan.json").write_text(out, encoding="utf-8")
+        (reports_dir / f"{name}.{mode}.scan.stderr").write_text(err, encoding="utf-8")
+        # Exit 0: no exposed or potential finding. Exit 1: findings. Both are a completed scan.
+        if code not in (0, 1):
+            self.not_scanned(fx, mode, f"exit {code}", first_lines(err or out), seconds)
+            log(f"scan {name} [{mode}]: scanner exit {code}")
+            return
+        try:
+            report = parse_json_output(out)
+        except ValueError as exc:
+            self.not_scanned(fx, mode, "no report", f"stdout is not JSON ({exc}): {first_lines(out, 120)}", seconds)
+            log(f"scan {name} [{mode}]: no report")
+            return
+        if mode == "http":
+            recs = compare_http_report(report, detections, expected)
+        else:
+            missing = {det: v["missing_facts"] for det, v in entry["verdicts"].items() if "missing_facts" in v}
+            recs = compare_report(report, detections, expected, missing)
+        # Exit code 1 if and only if an exposed or potential finding is listed.
+        actionable = any(
+            isinstance(f, dict) and f.get("verdict") in ("exposed", "potential")
+            for t in report.get("targets", []) if isinstance(t, dict)
+            for f in t.get("findings", []) or []
+        ) if isinstance(report, dict) else False
+        want_code = 1 if actionable else 0
+        recs.append(
+            check_record(
+                "exit", PASS if code == want_code else FAIL, f"exit {want_code}", f"exit {code}",
+                "" if code == want_code else "exit code does not match the findings in the report",
+            )
+        )
+        for r in recs:
+            self.record(r["kind"], name, r["status"], mode=mode, detection=r["detection"], expected=r["expected"], got=r["got"], detail=r["detail"], seconds=seconds if r is recs[0] else None)
+        bad = sum(1 for r in recs if r["status"] in (FAIL, ERROR))
+        if mode == "http" and not self.check_requests(fx, requests_before):
+            bad += 1
+        log(f"scan {name} [{mode}]: {'ok' if not bad else str(bad) + ' problem(s)'} in {seconds:.1f} s")
+
+        # An http target has probes only and no facts.
+        if mode != "http" and not self.args.no_facts and entry["facts"]:
+            self.check_facts(fx, mode, entry["facts"], reports_dir)
 
     def check_facts(self, fx: dict, mode: str, want: dict, reports_dir: Path):
         name = fx["name"]
@@ -1138,32 +1519,53 @@ class Lab:
     # ---- observations -----------------------------------------------------
 
     def observe(self, base: Path):
-        for fx in self.fixtures:
-            if fx["name"] in self.broken:
-                log(f"observe {fx['name']}: skipped, the fixture is not in its declared state")
-                continue
-            dest = base / fx["name"]
-            if dest.exists():
-                remove_tree(dest)
-            dest.mkdir(parents=True)
-            Observer(self, fx, dest).capture()
-            log(f"observe {fx['name']}: written to {dest}")
+        self.per_fixture(self.fixtures, lambda fx: self.observe_one(fx, base / fx["name"]))
+
+    def observe_one(self, fx: dict, dest: Path):
+        if fx["name"] in self.broken:
+            log(f"observe {fx['name']}: skipped, the fixture is not in its declared state")
+            return
+        if dest.exists():
+            remove_tree(dest)
+        dest.mkdir(parents=True)
+        Observer(self, fx, dest).capture()
+        log(f"observe {fx['name']}: written to {dest}")
 
     # ---- cleanup ----------------------------------------------------------
 
+    def own_containers(self) -> list[str]:
+        """Every container of this run, by label: scanner and helper containers too."""
+        _, out, _ = run(["docker", "ps", "-a", "--filter", f"label={LABEL_RUN}={self.run_id}", "--format", "{{.Names}}"], timeout=60)
+        return sorted(out.split())
+
+    def own_networks(self) -> list[str]:
+        _, out, _ = run(["docker", "network", "ls", "--filter", f"label={LABEL_RUN}={self.run_id}", "--format", "{{.Name}}"], timeout=60)
+        return sorted(out.split())
+
     def cleanup(self):
+        CHILDREN.allow()
+        names = self.own_containers()
+        networks = self.own_networks()
         if self.args.keep:
             log("--keep: leaving containers, network and files in place")
-            log(f"  containers: {' '.join(self.containers) or '(none)'}")
-            log(f"  network:    {self.network if self.network_created else '(none)'}")
+            log(f"  containers: {' '.join(names) or '(none)'}")
+            log(f"  network:    {' '.join(networks) or '(none)'}")
             log(f"  rootfs:     {self.rootfs_base}")
             log(f"  ssh files:  {self.ssh_dir or '(none)'}")
             return
-        for name in self.containers:
-            run(["docker", "rm", "-f", "-v", name], timeout=120)
-        if self.network_created:
-            run(["docker", "network", "rm", self.network], timeout=60)
+        problems = []
+        if names:
+            code, _, err = run(["docker", "rm", "-f", "-v", *names], timeout=300)
+            if code != 0:
+                problems.append(first_lines(err))
+        if networks:
+            code, _, err = run(["docker", "network", "rm", *networks], timeout=60)
+            if code != 0:
+                problems.append(first_lines(err))
+        if problems:
+            log(f"clean-up is not complete, run lab/e2e.py --purge: {'; '.join(problems)}")
         if self.rootfs_base.exists():
+            self.per_fixture(self.fixtures, lambda fx: remove_tree(self.rootfs_base / fx["name"]))
             remove_tree(self.rootfs_base)
         if self.ssh_dir is not None and self.ssh_dir.exists():
             remove_tree(self.ssh_dir)
@@ -1396,14 +1798,15 @@ def purge() -> int:
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(
-        description="Build the lab fixtures, scan them three ways and compare the verdicts with expected.yaml.",
+        description="Build the lab fixtures, scan them up to four ways and compare the verdicts with expected.yaml.",
     )
     p.add_argument("--binary", default=str(REPO_DIR / "bin" / "vscan"), help="scanner binary for the docker: target (default: bin/vscan)")
-    p.add_argument("--image", default="vscan:dev", help="scanner container image for the rootfs: and ssh:// targets (default: vscan:dev)")
+    p.add_argument("--image", default="vscan:dev", help="scanner container image for the rootfs:, ssh:// and http:// targets (default: vscan:dev)")
     p.add_argument("--content", default=str(REPO_DIR / "content"), help="content directory handed to --content (default: content)")
     p.add_argument("--fixtures", default="", help="comma-separated fixture names (default: all)")
-    p.add_argument("--modes", default=",".join(MODES), help="comma-separated scan modes: docker, rootfs, ssh (default: all)")
-    p.add_argument("--dry-run", action="store_true", help="do everything that needs no scanner: build, start, state, export, ssh login")
+    p.add_argument("--modes", default=",".join(MODES), help="comma-separated scan modes: docker, rootfs, ssh, http (default: all)")
+    p.add_argument("--jobs", type=int, default=min(MAX_DEFAULT_JOBS, os.cpu_count() or 1), metavar="N", help=f"fixtures handled at the same time (default: the number of CPUs, at most {MAX_DEFAULT_JOBS})")
+    p.add_argument("--dry-run", action="store_true", help="do everything that needs no scanner: build, start, state, export, ssh login, http banner")
     p.add_argument("--observe", nargs="?", const=str(LAB_DIR / "observations"), default=None, metavar="DIR", help="record collector observations of every fixture (default DIR: lab/observations)")
     p.add_argument("--out", default=str(LAB_DIR / ".out"), help="output directory (default: lab/.out)")
     p.add_argument("--expected", default=str(LAB_DIR / "expected.yaml"), help="expected verdicts file")
@@ -1423,7 +1826,10 @@ def parse_args(argv=None):
     p.add_argument("--build-timeout", type=int, default=900, help="seconds per fixture build")
     p.add_argument("--ready-timeout", type=int, default=90, help="seconds to wait for a fixture to become ready")
     p.add_argument("--scan-timeout", type=int, default=300, help="seconds per scanner run")
+    p.add_argument("--unpack", default=None, metavar="DIR", help=argparse.SUPPRESS)  # internal, see Lab.unpack_export
     args = p.parse_args(argv)
+    if args.jobs < 1:
+        p.error("--jobs must be at least 1")
     args.modes = [m for m in args.modes.split(",") if m]
     for m in args.modes:
         if m not in MODES:
@@ -1433,8 +1839,21 @@ def parse_args(argv=None):
     return args
 
 
+def unpack(dest: Path) -> int:
+    """The --unpack mode: a "docker export" stream on stdin, the statistics on stdout."""
+    try:
+        stats = extract_rootfs(sys.stdin.buffer, dest)
+    except (LabError, OSError, tarfile.TarError) as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
+    print(json.dumps(stats))
+    return 0
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
+    if args.unpack is not None:
+        return unpack(Path(args.unpack))
     if args.purge:
         return purge()
 
@@ -1447,7 +1866,7 @@ def main(argv=None) -> int:
     started = time.monotonic()
     try:
         fixtures = load_fixtures(Path(args.fixtures_file))
-        expected = load_expected(Path(args.expected), [fx["name"] for fx in fixtures])
+        expected = load_expected(Path(args.expected), fixtures)
         if args.fixtures:
             wanted = [n for n in args.fixtures.split(",") if n]
             unknown = [n for n in wanted if n not in {fx["name"] for fx in fixtures}]
@@ -1463,6 +1882,8 @@ def main(argv=None) -> int:
             phases += [("export", lab.export_rootfs), ("mount", lab.check_rootfs_mount)]
         if "ssh" in args.modes:
             phases += [("ssh setup", lab.setup_ssh), ("ssh login", lab.check_ssh_login)]
+        if "http" in args.modes:
+            phases.append(("http banner", lab.check_http))
         if args.observe is not None:
             phases.append(("observe", lambda: lab.observe(Path(args.observe).resolve())))
         if not args.dry_run:
@@ -1477,7 +1898,7 @@ def main(argv=None) -> int:
             lab.cleanup()
         return 2
     except KeyboardInterrupt as exc:
-        log(f"interrupted ({exc}); cleaning up")
+        log(f"interrupted ({str(exc) or 'keyboard'}); cleaning up")
         if lab is not None:
             lab.cleanup()
         return 2
@@ -1486,7 +1907,9 @@ def main(argv=None) -> int:
             lab.cleanup()
         raise
 
+    t0 = time.monotonic()
     lab.cleanup()
+    lab.timings["clean-up"] = round(time.monotonic() - t0, 1)
     lab.timings["total"] = round(time.monotonic() - started, 1)
     summary = summarise(lab.records)
     results = {
@@ -1494,6 +1917,7 @@ def main(argv=None) -> int:
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "dry_run": bool(args.dry_run),
         "modes": args.modes,
+        "jobs": args.jobs,
         "binary": None if args.dry_run else args.binary,
         "image": None if args.dry_run else args.image,
         "content": None if args.dry_run else args.content,

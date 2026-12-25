@@ -1,6 +1,6 @@
-udp UNCONN 0      0         0.0.0.0:5353  0.0.0.0:* users:(("avahi-daemon",pid=52,fd=12))
-udp UNCONN 0      0      127.0.0.11:55018 0.0.0.0:*                                      
-udp UNCONN 0      0         0.0.0.0:631   0.0.0.0:* users:(("cups-browsed",pid=63,fd=7)) 
-udp UNCONN 0      0         0.0.0.0:43592 0.0.0.0:* users:(("avahi-daemon",pid=52,fd=13))
-tcp LISTEN 0      4096   127.0.0.11:39139 0.0.0.0:*                                      
-tcp LISTEN 0      128     127.0.0.1:631   0.0.0.0:* users:(("cupsd",pid=53,fd=7))        
+udp UNCONN 0      0      127.0.0.11:34885 0.0.0.0:*                                      
+udp UNCONN 0      0         0.0.0.0:5353  0.0.0.0:* users:(("avahi-daemon",pid=51,fd=12))
+udp UNCONN 0      0         0.0.0.0:48862 0.0.0.0:* users:(("avahi-daemon",pid=51,fd=13))
+udp UNCONN 0      0         0.0.0.0:631   0.0.0.0:* users:(("cups-browsed",pid=62,fd=7)) 
+tcp LISTEN 0      4096   127.0.0.11:42641 0.0.0.0:*                                      
+tcp LISTEN 0      128     127.0.0.1:631   0.0.0.0:* users:(("cupsd",pid=52,fd=7))        

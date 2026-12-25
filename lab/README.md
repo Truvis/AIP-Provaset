@@ -1,0 +1,150 @@
+# Lab
+
+Docker containers in known states, and a harness that scans them and compares every verdict with a file written beforehand.
+
+| Path | What it is |
+| --- | --- |
+| `fixtures/fixtures.yaml` | What to build, how to run it, and read-only assertions on the state each container must be in |
+| `fixtures/<name>/Dockerfile` | One fixture. Base images are pinned by digest, packages by exact version |
+| `expected.yaml` | The verdict of every detection on every fixture, live and offline, with one line of reasoning each |
+| `observations/` | Raw command output and configuration files from each fixture, recorded without the scanner. Parsers and expectations are written against these |
+| `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
+| `selftest.py`, `selftest/fake-vscan` | A test of the harness with a stand-in that prints canned reports |
+| `test_e2e.py` | Unit tests of the harness logic and consistency checks of the files above. No Docker needed |
+
+The harness scans containers it starts itself, on a Docker network with no route in or out. It never scans anything else.
+
+## What each fixture proves
+
+| Fixture | State | What it proves |
+| --- | --- | --- |
+| `ssh-vuln` | Debian 12, openssh 1:9.2p1-2+deb12u2, default configuration, sshd running | CVE-2024-6387 is found live, over SSH and offline |
+| `ssh-fixed` | The same with 1:9.2p1-2+deb12u3 | A backported fix is recognised although the upstream version is still 9.2p1. The same package is still affected by CVE-2025-26465 |
+| `ssh-vuln-lgt0` | `ssh-vuln` plus `LoginGraceTime 0` in a drop-in file | A mitigation is seen, and `Include` is followed offline |
+| `cups-vuln` | Debian 12, cups-browsed 1.28.17-3, default configuration, UDP 631 bound, no systemd | CVE-2024-47176 is found where unit state comes from symlinks only |
+| `cups-fixed` | The same with 1.28.17-3+deb12u1 | A backported fix with an unchanged upstream version |
+| `cups-vuln-off` | `cups-vuln` with `BrowseRemoteProtocols none` | Affected and not exposed. The unit is still enabled |
+| `cups-vuln-systemd` | `cups-vuln` with systemd as PID 1 (privileged) | `systemctl is-enabled` and `is-active` give the unit facts |
+| `nginx-vuln-on` | Official nginx 1.20.0 image with a `resolver` directive | CVE-2021-23017 is found through the product version and the parsed configuration, and as `potential` from the banner |
+| `nginx-vuln-off` | The same without the directive, and one that is commented out | A comment is not a directive. The banner still gives `potential`, because a remote probe cannot see the configuration |
+| `nginx-fixed-on` | Official nginx 1.20.1 image with the directive | A fixed version is not reported, live or from the banner. Offline the version is unknown and is not reported as fixed |
+| `nginx-backport` | Debian 11, nginx 1.18.0-6.1 with the directive | The package row decides before the upstream version. The banner says 1.18.0, so the probe reports `potential`: this is the known false positive of banners. It is also the fixture where CVE-2023-4911 is `exposed` and CVE-2022-41741 is affected with the feature unused |
+| `alpine` | Alpine 3.19.1 with nginx 1.24.0-r16, no service running | The apk database, and a system without glibc |
+| `rpm` | Rocky Linux 9.3 with openssh-server 8.7p1-34.el9_3.3, sshd not running | The sqlite rpm database, and `version_unknown` for a distribution the content has no rows for |
+
+No fixture has sudo installed. CVE-2021-3156 is therefore only checked for not being reported.
+
+## Modes
+
+| Mode | How the scanner runs | Target |
+| --- | --- | --- |
+| `docker` | `bin/vscan` on the host | `docker:<container>`, live facts |
+| `rootfs` | The scanner image, no network, read-only | `rootfs:/target`, the exported file system mounted read-only |
+| `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
+| `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
+
+`docker` and `rootfs` cover all 13 fixtures, `ssh` the three that run sshd, `http` the four that run nginx.
+
+For each scan the harness checks:
+
+- the verdict of every detection, or for `http` whether there is a `potential` finding. An `affected_exposure_unknown` finding has to name the facts it lacks;
+- the counts by verdict, which is how `not_affected` and `not_applicable` are told apart, because a report does not list them;
+- the exit code against the findings in the report;
+- `vscan facts`: operating system and package versions (not for `http`);
+- for `http`, the web server's own access log: the scan sent at least one request, at most three for each detection with a probe, and only `GET`, `HEAD` or `OPTIONS`. Without this, a scan that never asked would pass for the fixed nginx.
+
+## Run it
+
+Needs Docker with BuildKit, Python 3.11 or later and PyYAML.
+
+```
+make docker                 # the scanner image, vscan:dev
+make content-release-dev    # content/index.json, signed with a development key
+make e2e                    # builds bin/vscan and runs the harness
+
+lab/e2e.py --dry-run        # everything that needs no scanner
+lab/e2e.py --fixtures ssh-vuln,ssh-fixed --modes docker
+python3 lab/test_e2e.py     # unit tests, no Docker
+python3 lab/selftest.py     # the harness against the stand-in; --all for every fixture
+```
+
+Exit code 0 means every check passed, 1 that at least one did not, 2 that the harness could not run or was stopped. `lab/.out/` (git-ignored) gets `results.json`, the build logs and the scanner's output for every scan.
+
+Useful options:
+
+- `--jobs N`: fixtures handled at the same time. The default is the number of CPUs, at most 4. Each phase (build, start, export, scan and so on) runs over the fixtures in parallel. The checks of one fixture run one after the other. The table, `results.json` and the log are always in the order of `fixtures.yaml`; only the measured times differ between runs.
+- `--keep`: leave containers, network and exports in place for a look around. `--purge` removes the containers and networks later, also those of a run that was killed.
+- `--scan-arg ARG`: an extra argument for `vscan scan`.
+- `--observe`: record `observations/` again after a fixture changed. Process ids and the ports of Docker's DNS change every time.
+
+`Ctrl-C` and `SIGTERM` stop the run within seconds and still clean up. Do not start two runs of `selftest.py`, or one next to `e2e.py`: it checks that no lab container is left on the machine.
+
+### Run time
+
+Measured on 25 December 2026 on 4 CPUs, base images present and builds cached. Other work ran on the machine, so times vary by about ten seconds.
+
+| Run | Time |
+| --- | --- |
+| `e2e.py --dry-run`, 13 fixtures, 124 checks | 17 to 28 s |
+| The same with `--jobs 1` | 42 s |
+| `selftest.py`, 7 fixtures, three harness runs | 40 to 44 s |
+| `selftest.py --all`, 13 fixtures | 53 s, about 25 s for each full run of the harness |
+| `test_e2e.py` | 1 s |
+
+A run with the real scanner takes longer than one with the stand-in, by the time the scans themselves take. It had not been measured with the parallel harness when this was written. The last trial before that, one fixture after the other, took 234 s.
+
+## Expected verdicts
+
+`expected.yaml` was derived by hand from the detections, `observations/` and the verdict table in section 5 of `docs/SPEC.md`. When a scan disagrees with it, find out which of the two is wrong first. Do not copy a scanner's answer into it.
+
+`test_e2e.py` checks it against `observations/` and `content/detections`: package versions, which detections apply to a fixture at all, which have no row for its distribution, and which banner is in a probe's range. A changed row or a new detection shows up there before any scan.
+
+To add a detection: add its id and a verdict for every fixture. To add a fixture: write the Dockerfile, describe it in `fixtures.yaml` with assertions for the state it claims, run `--dry-run --observe`, then add its verdicts.
+
+## Limits
+
+- **Containers share the host's kernel.** A kernel vulnerability, a kernel module or a sysctl default cannot be reproduced here. That needs virtual machines.
+- **Appliances and Windows are not covered.** Network devices, hypervisors and vendor appliances do not run as containers, and neither does anything on Windows in this lab.
+- **A fixture is a minimal install.** Most have no init system, few packages and one service. The lab shows that a detection is right on these states. It says nothing about accuracy on real hosts, and it is not a measurement of false positives.
+- **`exposed` means the precondition holds.** Nothing is exploited, so the lab does not show that a fixture can be attacked.
+- **`docker:` is a lab transport.** The `ssh` mode is the one that resembles use on real hosts, and only three fixtures have it. RPM and Alpine systems are not scanned over SSH.
+- **Same-named packages.** The nginx.org package is called `nginx`, like Debian's source package. The content tells them apart through `nginx-common`. See `docs/LIMITS.md`.
+- **One architecture.** The fixtures were built and checked on amd64 only.
+- **Old packages must stay available.** Builds fetch from snapshot.debian.org, dl.rockylinux.org and the Alpine v3.19 repository. The first two keep old versions for good. Alpine keeps only the last build of a package, which no longer changes for this release.
+
+The fixtures are vulnerable on purpose. Do not publish their ports or push the images. `cups-vuln-systemd` runs privileged, so prefer a disposable machine for the lab.
+
+## In this sandbox
+
+The cloud sandbox this was built in starts without a Docker daemon, and its outbound HTTPS goes through a proxy on loopback that re-terminates TLS.
+
+Start the daemon once per machine, detached from the shell that starts it:
+
+```
+setsid nohup dockerd > /tmp/dockerd.log 2>&1 &
+docker version              # repeat until it shows a server version
+```
+
+Images and the build cache are kept in `/var/lib/docker` and survive a restart of the daemon.
+
+The harness takes the build settings from the environment, so `lab/e2e.py` needs no options here. They can also be given explicitly:
+
+```
+lab/e2e.py --build-proxy "$HTTPS_PROXY" --build-ca /root/.ccr/ca-bundle.crt --build-network host
+```
+
+| Option | Default | Why |
+| --- | --- | --- |
+| `--build-proxy URL` | `$HTTPS_PROXY` | Passed as a build argument. Docker does not store it in the image |
+| `--build-ca FILE` | `$LAB_CA_BUNDLE`, or `$SSL_CERT_FILE` when there is a proxy | Mounted as a BuildKit secret, so the proxy's CA is trusted during the build and is not in the image |
+| `--build-network NAME` | `host` when the proxy is on loopback | A build container has its own loopback and cannot reach the proxy otherwise |
+
+To build one fixture by hand, from the repository root:
+
+```
+docker build --network host --build-arg HTTPS_PROXY="$HTTPS_PROXY" \
+  --secret id=lab_ca,src=/root/.ccr/ca-bundle.crt \
+  -f lab/fixtures/ssh-vuln/Dockerfile lab/fixtures
+```
+
+Base images are pulled by the daemon and not by the build, so the daemon needs the proxy too: start `dockerd` from a shell where `HTTPS_PROXY` and `SSL_CERT_FILE` are set. Containers on the lab network have no way out and need none of this.

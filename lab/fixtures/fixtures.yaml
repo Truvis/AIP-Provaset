@@ -9,6 +9,11 @@
 #   family      package family: debian, alpine or rpm (selects observation commands)
 #   proves      one line: what the fixture is for
 #   ssh         true when sshd runs and the fixture is also scanned over ssh://
+#   http        set when a web server runs and the fixture is also scanned over
+#               http://. port: where it listens. server: the exact Server header
+#               it sends. access_log: its log file, when the log is not on the
+#               container's standard output. The harness reads the log to see
+#               what the scanner sent.
 #   privileged  true when the container needs --privileged (systemd as PID 1)
 #   tmpfs       extra tmpfs mounts for the container
 #   ready       argv run with "docker exec" until it exits 0 (start-up check)
@@ -38,7 +43,7 @@ fixtures:
     ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
     packages: [openssh-server]
     units: [ssh.service]
-    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf"]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
     full_package_db: true
     state:
       - name: openssh-server version
@@ -53,6 +58,12 @@ fixtures:
       - name: Debian release
         argv: ["sh", "-c", ". /etc/os-release; echo $ID $VERSION_ID"]
         equals: "debian 12"
+      - name: openssh-client version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-client"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
 
   - name: ssh-fixed
     dockerfile: ssh-fixed/Dockerfile
@@ -62,7 +73,7 @@ fixtures:
     ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
     packages: [openssh-server]
     units: [ssh.service]
-    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf"]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
     state:
       - name: openssh-server version
         argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
@@ -73,6 +84,12 @@ fixtures:
       - name: upstream version in the binary is still 9.2
         argv: ["sshd", "-V"]
         contains: "OpenSSH_9.2,"
+      - name: openssh-client version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-client"]
+        equals: "1:9.2p1-2+deb12u3"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
 
   - name: ssh-vuln-lgt0
     dockerfile: ssh-vuln-lgt0/Dockerfile
@@ -82,7 +99,7 @@ fixtures:
     ready: ["sh", "-c", "ss -H -lnt | grep -q ':22 '"]
     packages: [openssh-server]
     units: [ssh.service]
-    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf"]
+    files: [/etc/ssh/sshd_config, "/etc/ssh/sshd_config.d/*.conf", /etc/ssh/ssh_config, "/etc/ssh/ssh_config.d/*.conf"]
     state:
       - name: openssh-server version
         argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-server"]
@@ -93,6 +110,12 @@ fixtures:
       - name: main sshd_config does not set LoginGraceTime
         argv: ["sh", "-c", "grep -c -i '^[[:space:]]*LoginGraceTime' /etc/ssh/sshd_config || true"]
         equals: "0"
+      - name: openssh-client version
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "openssh-client"]
+        equals: "1:9.2p1-2+deb12u2"
+      - name: VerifyHostKeyDNS is not set in any system-wide client file
+        argv: ["sh", "-c", "grep -r -i '^[[:space:]]*VerifyHostKeyDNS' /etc/ssh || echo none"]
+        equals: "none"
 
   # ---- CVE-2024-47176, cups-browsed on Debian 12 ---------------------------
 
@@ -198,6 +221,7 @@ fixtures:
     dockerfile: nginx-vuln-on/Dockerfile
     family: debian
     proves: affected upstream build 1.20.0 with a resolver directive
+    http: {port: 80, server: nginx/1.20.0}
     ready: ["nginx", "-t"]
     packages: [nginx]
     units: [nginx.service]
@@ -210,6 +234,10 @@ fixtures:
       - name: package is the nginx.org build on Debian 10
         argv: ["sh", "-c", ". /etc/os-release; dpkg-query -W -f \"$ID $VERSION_ID \\${Package} \\${Version}\" nginx"]
         equals: "debian 10 nginx 1.20.0-1~buster"
+      - name: Debian's own nginx-common is not installed
+        # dpkg knows the name, because the nginx.org package conflicts with it.
+        argv: ["dpkg-query", "-W", "-f", "${db:Status-Status}", "nginx-common"]
+        equals: "not-installed"
       - name: one resolver directive in the parsed configuration
         argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^[[:space:]]*resolver[[:space:]]'"]
         equals: "1"
@@ -221,6 +249,7 @@ fixtures:
     dockerfile: nginx-vuln-off/Dockerfile
     family: debian
     proves: affected upstream build 1.20.0 with no resolver directive (one commented-out line as a trap)
+    http: {port: 80, server: nginx/1.20.0}
     ready: ["nginx", "-t"]
     packages: [nginx]
     units: [nginx.service]
@@ -240,6 +269,7 @@ fixtures:
     dockerfile: nginx-fixed-on/Dockerfile
     family: debian
     proves: fixed upstream build 1.20.1 with the same resolver directive
+    http: {port: 80, server: nginx/1.20.1}
     ready: ["nginx", "-t"]
     packages: [nginx]
     units: [nginx.service]
@@ -256,6 +286,7 @@ fixtures:
     dockerfile: nginx-backport/Dockerfile
     family: debian
     proves: Debian 11 backport, binary says 1.18.0 (inside the upstream affected range) but the package is fixed
+    http: {port: 8080, server: nginx/1.18.0, access_log: /var/log/nginx/access.log}
     ready: ["sh", "-c", "ss -H -lnt | grep -q ':8080 '"]
     packages: [nginx-light, nginx-common]
     units: [nginx.service]
@@ -268,6 +299,12 @@ fixtures:
       - name: Debian package and source
         argv: ["sh", "-c", ". /etc/os-release; dpkg-query -W -f \"$ID $VERSION_ID \\${Package} \\${Version} \\${source:Package}\" nginx-light"]
         equals: "debian 11 nginx-light 1.18.0-6.1 nginx"
+      - name: no mp4 directive, only the mp4 entry of mime.types
+        argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -w mp4 | tr -s '[:space:]' ' '"]
+        equals: "video/mp4 mp4;"
+      - name: glibc is older than the CVE-2023-4911 fix
+        argv: ["dpkg-query", "-W", "-f", "${Version}", "libc6"]
+        equals: "2.31-13+deb11u2"
       - name: one resolver directive in the parsed configuration
         argv: ["sh", "-c", "nginx -T 2>/dev/null | grep -c '^[[:space:]]*resolver[[:space:]]'"]
         equals: "1"

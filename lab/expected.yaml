@@ -4,46 +4,67 @@
 #   live    the verdict when facts are collected from the running container
 #           (docker: target, and ssh:// for the fixtures that run sshd)
 #   rootfs  the verdict when the exported root filesystem is scanned offline
+#   http    only for a detection with a probe on a fixture with a web server:
+#           "potential" when the banner is in the probe's range, "none" when
+#           the scan must not list the detection. The detections without this
+#           key have no probe and must not be listed on an http:// target.
+#   missing_facts
+#           fact paths an affected_exposure_unknown finding has to name
 #   why     one line of reasoning
 #
 # A verdict is one of: exposed, potential, affected_exposure_unknown,
 # affected_not_exposed, version_unknown, not_affected, not_applicable.
 #
-# Where a value is a list, the first entry is what docs/SPEC.md and the sample
-# content lead to as written, and the others are also accepted. The harness
-# passes on any of them and marks a match on a later entry as "alt". Lists are
-# used only where the contract or the content leaves the outcome open; each
-# "why" says which. Everything else is strict.
+# live and rootfs may also be a list: the first entry is what the contract
+# leads to and the others are accepted and marked "alt". No entry needs one
+# today: docs/SPEC.md and the sample content decide every case below. Use a
+# list only where the contract itself leaves the outcome open, and say so in
+# "why".
 #
 # "facts" holds values that must appear in the output of "vscan facts" in
-# every mode. Only os and pkg are listed, because they are collected without
-# a request and so do not depend on what the detections ask for.
-# {any_of: [...]} accepts any of the listed values.
+# every mode that collects facts. Only os and pkg are listed, because they are
+# collected without a request and so do not depend on what the detections ask
+# for. {any_of: [...]} accepts any of the listed values.
 #
-# What these verdicts rely on in content/detections (checked against the
-# files on 2026-12-25). If the content changes, change this file with it:
-#   CVE-2024-6387   deb row for Debian 12, source package openssh, fixed
-#                   1:9.2p1-2+deb12u3. rpm rows for distro "rhel" only, so
-#                   Rocky Linux has no row. No product row. Exposure is "an
-#                   ssh unit is enabled or sshd runs"; LoginGraceTime 0 is a
-#                   mitigation.
-#   CVE-2024-47176  deb row for Debian 12, source package cups-filters, fixed
-#                   1.28.17-3+deb12u1. Exposure: the unit is enabled, active
-#                   or UDP 631 is bound, and BrowseRemoteProtocols names cups.
-#   CVE-2021-23017  Debian rows on the binary package nginx-common, which only
-#                   Debian's own nginx packaging installs (Debian 11 fixed
-#                   1.18.0-6.1). apk rows for Alpine 3.18 to 3.23. A product
-#                   row for nginx (0.6.18 up to 1.20.1) comes last. Exposure:
-#                   nginx_has("resolver").
+# These verdicts were derived by hand from three sources: the rows and
+# conditions in content/detections, the raw command output and files in
+# lab/observations, and the verdict table in section 5 of docs/SPEC.md. None
+# was copied from a scanner's output. Keep it that way: when a scan disagrees
+# with this file, find out which of the two is wrong before changing either.
 #
-# Offline product facts. The SPEC table says a product fact is unknown on a
-# rootfs target, and the collector follows it: offline it cannot tell an
-# absent product from one it cannot run. A detection with a product row
-# therefore returns version_unknown on every rootfs target that no earlier
-# row decides, including targets with no nginx at all. That is what the
-# first entry of those lists records. not_applicable is accepted as the
-# alternative, and is what a collector that looks for the product's binary on
-# disk would return. See "Limits" in lab/README.md.
+# What the verdicts rely on. If the content changes, change this file with it:
+#   CVE-2024-6387   Source package openssh, fixed 1:9.2p1-2+deb12u3 on Debian
+#                   12. The rpm rows are for "rhel" only. Exposure: an ssh unit
+#                   is enabled or sshd runs. LoginGraceTime 0 is a mitigation.
+#   CVE-2024-47176  Source package cups-filters, fixed 1.28.17-3+deb12u1 on
+#                   Debian 12. Exposure: the unit is enabled, active or UDP 631
+#                   is bound, and BrowseRemoteProtocols names cups.
+#   CVE-2021-23017  Debian rows on nginx-common, a binary package that only
+#                   Debian's own nginx packaging has (Debian 11 fixed
+#                   1.18.0-6.1). apk rows for Alpine 3.18 to 3.23. Last a
+#                   product row for nginx, 0.6.18 up to 1.20.1. Exposure:
+#                   nginx_has("resolver"). One probe on the Server header with
+#                   the range of the product row.
+#   CVE-2022-41741  The same Debian and Alpine packages (Debian 11 fixed
+#                   1.18.0-6.1+deb11u3, Alpine 3.19 fixed 1.22.1-r0) and no
+#                   product row. Exposure: nginx_has("mp4").
+#   CVE-2023-4911   Source package glibc, no exposure logic. Debian 10 is
+#                   marked not affected, Debian 11 fixed 2.31-13+deb11u7,
+#                   Debian 12 fixed 2.36-9+deb12u3. rpm rows for "rhel" only.
+#   CVE-2021-3156   Source package sudo, no exposure logic. No fixture has sudo.
+#   CVE-2025-26465  Source package openssh, fixed 1:9.2p1-2+deb12u5 on Debian
+#                   12. rpm rows for "rhel" only. Exposure looks up
+#                   VerifyHostKeyDNS in /etc/ssh/ssh_config. Where the option is
+#                   not set the lookup fails, and per-user settings cannot be
+#                   seen, so the answer is unknown and not "off".
+#
+# Offline product facts. Nothing can run on a rootfs target, so the product
+# collector looks for the product's binary in its known places. No binary: the
+# product is absent, as it is live when the command is not found. A binary
+# that is there: the product is installed and its version is unknown. That is
+# why the three fixtures with the nginx.org build return version_unknown
+# offline for CVE-2021-23017 although a package named nginx has a version:
+# that package is not the one the rows are about.
 
 version: 1
 
@@ -51,6 +72,10 @@ detections:
   - CVE-2024-6387
   - CVE-2024-47176
   - CVE-2021-23017
+  - CVE-2022-41741
+  - CVE-2023-4911
+  - CVE-2021-3156
+  - CVE-2025-26465
 
 fixtures:
 
@@ -66,12 +91,31 @@ fixtures:
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: not_applicable
-        rootfs: [version_unknown, not_applicable]
-        why: nginx is not installed; live, "nginx -v" is not found; offline the product row cannot be decided because product facts are unknown there, so the SPEC gives version_unknown
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u7 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: openssh deb12u2 is below the fix deb12u5 and the client is installed, but the packaged ssh_config does not set VerifyHostKeyDNS, so the lookup fails and the condition is unknown; the file is the same live and offline
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
         openssh-server: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        libc6: {version: "2.36-9+deb12u7", source: glibc}
 
   ssh-fixed:
     verdicts:
@@ -85,12 +129,31 @@ fixtures:
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: not_applicable
-        rootfs: [version_unknown, not_applicable]
-        why: nginx is not installed; live, "nginx -v" is not found; offline the product row cannot be decided because product facts are unknown there, so the SPEC gives version_unknown
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u7 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: deb12u3 fixes CVE-2024-6387 and not this one (fixed in deb12u5); ssh_config does not set VerifyHostKeyDNS, so the condition is unknown
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
         openssh-server: {version: "1:9.2p1-2+deb12u3", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.2p1-2+deb12u3", source: openssh, manager: dpkg}
+        libc6: {version: "2.36-9+deb12u7", source: glibc}
 
   ssh-vuln-lgt0:
     verdicts:
@@ -104,27 +167,62 @@ fixtures:
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: not_applicable
-        rootfs: [version_unknown, not_applicable]
-        why: nginx is not installed; live, "nginx -v" is not found; offline the product row cannot be decided because product facts are unknown there, so the SPEC gives version_unknown
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u7 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: affected_exposure_unknown
+        rootfs: affected_exposure_unknown
+        missing_facts: [kv./etc/ssh/ssh_config]
+        why: openssh deb12u2 is below the fix deb12u5; the drop-in changes the server only, and ssh_config does not set VerifyHostKeyDNS, so the condition is unknown
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
         openssh-server: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        openssh-client: {version: "1:9.2p1-2+deb12u2", source: openssh, manager: dpkg}
+        libc6: {version: "2.36-9+deb12u7", source: glibc}
 
   cups-vuln:
     verdicts:
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
-        why: no package built from openssh is installed and there is no sshd binary
+        why: no package built from openssh is installed
       CVE-2024-47176:
         live: exposed
         rootfs: exposed
         why: cups-filters 1.28.17-3 is below the fix, the unit is enabled (symlink; no systemctl here) and BrowseRemoteProtocols is "dnssd cups"; both facts are on disk
       CVE-2021-23017:
         live: not_applicable
-        rootfs: [version_unknown, not_applicable]
-        why: nginx is not installed; live, "nginx -v" is not found; offline the product row cannot be decided because product facts are unknown there, so the SPEC gives version_unknown
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u8 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -136,15 +234,31 @@ fixtures:
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
-        why: no package built from openssh is installed and there is no sshd binary
+        why: no package built from openssh is installed
       CVE-2024-47176:
         live: not_affected
         rootfs: not_affected
         why: cups-filters 1.28.17-3+deb12u1 is the Debian 12 fix
       CVE-2021-23017:
         live: not_applicable
-        rootfs: [version_unknown, not_applicable]
-        why: nginx is not installed; live, "nginx -v" is not found; offline the product row cannot be decided because product facts are unknown there, so the SPEC gives version_unknown
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u8 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -155,15 +269,31 @@ fixtures:
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
-        why: no package built from openssh is installed and there is no sshd binary
+        why: no package built from openssh is installed
       CVE-2024-47176:
         live: affected_not_exposed
         rootfs: affected_not_exposed
         why: affected package and enabled unit, but BrowseRemoteProtocols is "none", so the exposure condition is false; the file is on disk
       CVE-2021-23017:
         live: not_applicable
-        rootfs: [version_unknown, not_applicable]
-        why: nginx is not installed; live, "nginx -v" is not found; offline the product row cannot be decided because product facts are unknown there, so the SPEC gives version_unknown
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u8 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -174,15 +304,31 @@ fixtures:
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
-        why: no package built from openssh is installed and there is no sshd binary
+        why: no package built from openssh is installed
       CVE-2024-47176:
         live: exposed
         rootfs: exposed
         why: same package and configuration as cups-vuln; live, systemctl reports the unit enabled and active; offline, enabled comes from the symlink
       CVE-2021-23017:
         live: not_applicable
-        rootfs: [version_unknown, not_applicable]
-        why: nginx is not installed; live, "nginx -v" is not found; offline the product row cannot be decided because product facts are unknown there, so the SPEC gives version_unknown
+        rootfs: not_applicable
+        why: no nginx package and no nginx binary, so neither the package rows nor the product row have anything to decide
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: glibc 2.36-9+deb12u8 is above the Debian 12 fix 2.36-9+deb12u3
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
     facts:
       os: {id: debian, version_id: "12"}
       pkg:
@@ -193,64 +339,118 @@ fixtures:
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
-        why: no package built from openssh is installed and there is no sshd binary
+        why: no package built from openssh is installed
       CVE-2024-47176:
         live: not_applicable
         rootfs: not_applicable
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: exposed
-        rootfs: [version_unknown, exposed]
-        why: the nginx.org package has no nginx-common, so the product row decides; nginx -v reports 1.20.0 and a resolver directive is configured; offline the binary cannot be run, so version_unknown, and exposed is accepted if the collector takes the version from the package
+        rootfs: version_unknown
+        http: potential
+        why: the nginx.org package has no nginx-common, so the product row decides; nginx -v reports 1.20.0 and a resolver directive is configured; offline /usr/sbin/nginx is there and cannot be run, so its version is unknown; over http the banner says 1.20.0, which is in the probe's range
+      CVE-2022-41741:
+        live: version_unknown
+        rootfs: version_unknown
+        why: a package built from nginx is installed, but the Debian 10 row is about nginx-common, which is not, and the other rows that name nginx are for Alpine; there is no product row, so no row covers this build
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: the image is Debian 10, whose glibc 2.28 is marked not affected
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
     facts:
       os: {id: debian, version_id: "10"}
       pkg:
         nginx: {version: "1.20.0-1~buster", manager: dpkg}
+        libc6: {version: "2.28-10", source: glibc}
 
   nginx-vuln-off:
     verdicts:
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
-        why: no package built from openssh is installed and there is no sshd binary
+        why: no package built from openssh is installed
       CVE-2024-47176:
         live: not_applicable
         rootfs: not_applicable
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: affected_not_exposed
-        rootfs: [version_unknown, affected_not_exposed]
-        why: nginx 1.20.0 with no resolver directive (the only one is commented out); offline the binary cannot be run, so version_unknown, and affected_not_exposed is accepted if the version comes from the package
+        rootfs: version_unknown
+        http: potential
+        why: nginx 1.20.0 with no resolver directive (the only one is commented out); offline /usr/sbin/nginx is there and cannot be run, so its version is unknown; over http only the banner 1.20.0 is visible and the configuration is not, so potential
+      CVE-2022-41741:
+        live: version_unknown
+        rootfs: version_unknown
+        why: a package built from nginx is installed, but the Debian 10 row is about nginx-common, which is not, and the other rows that name nginx are for Alpine; there is no product row, so no row covers this build
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: the image is Debian 10, whose glibc 2.28 is marked not affected
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
     facts:
       os: {id: debian, version_id: "10"}
       pkg:
         nginx: {version: "1.20.0-1~buster", manager: dpkg}
+        libc6: {version: "2.28-10", source: glibc}
 
   nginx-fixed-on:
     verdicts:
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
-        why: no package built from openssh is installed and there is no sshd binary
+        why: no package built from openssh is installed
       CVE-2024-47176:
         live: not_applicable
         rootfs: not_applicable
         why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: not_affected
-        rootfs: [version_unknown, not_affected]
-        why: nginx -v reports 1.20.1, the first fixed stable release; offline the binary cannot be run, so version_unknown, and not_affected is accepted if the version comes from the package
+        rootfs: version_unknown
+        http: none
+        why: nginx -v reports 1.20.1, the first fixed stable release; offline /usr/sbin/nginx is there and cannot be run, so its version is unknown, which is not the same as fixed; over http the banner says 1.20.1, outside the probe's range, and a probe has no verdict for that
+      CVE-2022-41741:
+        live: version_unknown
+        rootfs: version_unknown
+        why: 1.20.1 fixes CVE-2021-23017 only; for this one a package built from nginx is installed and no row covers it (no nginx-common, not Alpine, no product row)
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: the image is Debian 10, whose glibc 2.28 is marked not affected
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
     facts:
       os: {id: debian, version_id: "10"}
       pkg:
         nginx: {version: "1.20.1-1~buster", manager: dpkg}
+        libc6: {version: "2.28-10", source: glibc}
 
   nginx-backport:
     verdicts:
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
-        why: no package built from openssh is installed and there is no sshd binary
+        why: no package built from openssh is installed
       CVE-2024-47176:
         live: not_applicable
         rootfs: not_applicable
@@ -258,27 +458,61 @@ fixtures:
       CVE-2021-23017:
         live: not_affected
         rootfs: not_affected
-        why: Debian 11 nginx-common 1.18.0-6.1 carries the backported fix and its deb row decides before the product row, live and offline; exposed here would be the banner false positive
+        http: potential
+        why: Debian 11 nginx-common 1.18.0-6.1 carries the backported fix and its deb row decides before the product row, live and offline; exposed there would be the banner false positive; over http the banner 1.18.0 is all there is, and that is why a probe finding is potential and never more
+      CVE-2022-41741:
+        live: affected_not_exposed
+        rootfs: affected_not_exposed
+        why: nginx-common 1.18.0-6.1 is below the Debian 11 fix 1.18.0-6.1+deb11u3, and no file has an mp4 directive (the mp4 in mime.types is an argument of video/mp4); the configuration is on disk
+      CVE-2023-4911:
+        live: exposed
+        rootfs: exposed
+        why: glibc 2.31-13+deb11u2 is below the Debian 11 fix 2.31-13+deb11u7 and the detection has no exposure condition; the package database is on disk
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
     facts:
       os: {id: debian, version_id: "11"}
       pkg:
         nginx-light: {version: "1.18.0-6.1", source: nginx, manager: dpkg}
         nginx-common: {version: "1.18.0-6.1", source: nginx}
+        libc6: {version: "2.31-13+deb11u2", source: glibc}
 
   alpine:
     verdicts:
       CVE-2024-6387:
         live: not_applicable
         rootfs: not_applicable
-        why: openssh is not installed and there is no sshd binary
+        why: no package built from openssh is installed
       CVE-2024-47176:
         live: not_applicable
         rootfs: not_applicable
-        why: cups-browsed is not installed
+        why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: not_affected
         rootfs: not_affected
         why: the apk row for Alpine 3.19 decides from the package database, live and offline; nginx 1.24.0-r16 is above the fix 1.20.1-r0
+      CVE-2022-41741:
+        live: not_affected
+        rootfs: not_affected
+        why: the apk row for Alpine 3.19 decides from the package database; nginx 1.24.0-r16 is above the fix 1.22.1-r0
+      CVE-2023-4911:
+        live: not_applicable
+        rootfs: not_applicable
+        why: Alpine uses musl; no package built from glibc is installed
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
     facts:
       os: {id: alpine, version_id: "3.19.1"}
       pkg:
@@ -289,17 +523,33 @@ fixtures:
   rpm:
     verdicts:
       CVE-2024-6387:
-        live: [version_unknown, exposed]
-        rootfs: [version_unknown, exposed]
-        why: openssh-server 8.7p1-34.el9_3.3 is affected (RHEL 9 fix is 8.7p1-38.el9_4.1), but the rpm rows are for distro "rhel" and this is "rocky", so version_unknown; exposed is accepted once a Rocky row exists; never not_affected or not_applicable
+        live: version_unknown
+        rootfs: version_unknown
+        why: openssh 8.7p1-34.el9_3.3 is installed and the rpm rows are for "rhel", this is "rocky"; the build is in fact affected (RHEL 9 fix 8.7p1-38.el9_4.1), so not_affected or not_applicable here would be a miss
       CVE-2024-47176:
         live: not_applicable
         rootfs: not_applicable
-        why: cups-browsed is not installed
+        why: no package built from cups-filters is installed
       CVE-2021-23017:
         live: not_applicable
-        rootfs: [version_unknown, not_applicable]
-        why: nginx is not installed; live, "nginx -v" is not found; offline the product row cannot be decided because product facts are unknown there, so the SPEC gives version_unknown
+        rootfs: not_applicable
+        why: no nginx package (nginx-filesystem included) and no nginx binary
+      CVE-2022-41741:
+        live: not_applicable
+        rootfs: not_applicable
+        why: neither nginx-common nor a package built from nginx is installed
+      CVE-2023-4911:
+        live: version_unknown
+        rootfs: version_unknown
+        why: glibc 2.34-83.el9.7 is installed and the rpm rows are for "rhel", this is "rocky"; that the build number is above the RHEL 9 fix is no proof for a rebuild with its own errata
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: version_unknown
+        rootfs: version_unknown
+        why: openssh 8.7p1-34.el9_3.3 is installed and no row covers "rocky"; rows are judged before the condition, so it does not matter that openssh-clients is missing
     facts:
       os: {id: rocky, version_id: "9.3"}
       pkg:
@@ -310,3 +560,6 @@ fixtures:
         openssl-libs:
           version: "1:3.0.7-24.el9"
           source: openssl
+        glibc:
+          version: {any_of: ["2.34-83.el9.7", "0:2.34-83.el9.7"]}
+          source: glibc

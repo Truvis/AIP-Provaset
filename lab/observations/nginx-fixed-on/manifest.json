@@ -74,9 +74,9 @@
         "-H",
         "-lntu"
       ],
-      "exit_code": 127,
-      "note": "ss is not installed in this fixture",
-      "stdout": "cmd/ss-lntu.stdout"
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "ss is not installed in this fixture, so listeners cannot be collected live"
     },
     {
       "name": "systemctl-is-enabled-nginx.service",
@@ -85,9 +85,9 @@
         "is-enabled",
         "nginx.service"
       ],
-      "exit_code": 127,
-      "note": "systemctl is not installed in this fixture",
-      "stdout": "cmd/systemctl-is-enabled-nginx.service.stdout"
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "systemctl is not installed in this fixture; enabled comes from the symlinks, active is unknown"
     },
     {
       "name": "unit-symlinks",

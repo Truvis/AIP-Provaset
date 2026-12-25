@@ -85,9 +85,9 @@
         "is-enabled",
         "ssh.service"
       ],
-      "exit_code": 127,
-      "note": "systemctl is not installed in this fixture",
-      "stdout": "cmd/systemctl-is-enabled-ssh.service.stdout"
+      "exit_code": null,
+      "tool_missing": true,
+      "note": "systemctl is not installed in this fixture; enabled comes from the symlinks, active is unknown"
     },
     {
       "name": "unit-symlinks",
@@ -147,6 +147,14 @@
       "size": 3223,
       "type": "regular file",
       "copy": "files/etc/ssh/sshd_config"
+    },
+    {
+      "path": "/etc/ssh/ssh_config",
+      "exists": true,
+      "mode": "0644",
+      "size": 1650,
+      "type": "regular file",
+      "copy": "files/etc/ssh/ssh_config"
     }
   ]
 }
