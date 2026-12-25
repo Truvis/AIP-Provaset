@@ -106,8 +106,12 @@ func TestRaisedEpoch(t *testing.T) {
 		{"1:1.30.1-1", model.VerdictNotAffected},
 	} {
 		f := target("debian", "12", map[string]model.PkgFact{"nginx-common": debPkg(c.version, "nginx")})
-		if got := mustEvaluate(t, withRows(first, second), f, Options{}); got.Verdict != c.verdict {
+		got := mustEvaluate(t, withRows(first, second, row("debian-11", model.EcosystemDeb, "debian", "11", "nginx", model.PackageSource, "", "1.18.0-6.1", model.StatusFixed)), f, Options{})
+		if got.Verdict != c.verdict {
 			t.Errorf("%s: verdict %s, want %s; notes %v", c.version, got.Verdict, c.verdict, got.Notes)
+		}
+		if got.Verdict == model.VerdictVersionUnknown && (len(got.Notes) != 1 || !hasNote(got, "has another epoch than 1.22.1-9+deb12u7")) {
+			t.Errorf("%s: notes %v, want the epoch and nothing about other releases", c.version, got.Notes)
 		}
 	}
 	// The same epoch in the row: nothing to doubt.

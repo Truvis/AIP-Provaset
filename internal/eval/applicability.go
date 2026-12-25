@@ -156,6 +156,9 @@ type openMatch struct {
 	// own. Another package of the same source that a row does cover says
 	// nothing about it.
 	module bool
+	// here is true when a row for this platform names the package and cannot
+	// judge the build.
+	here bool
 }
 
 func (m installedMatch) source() string { return m.fact.EffectiveSource(m.name) }
@@ -195,10 +198,10 @@ func (a *applicability) packageRow(row *model.Row) error {
 			a.open = append(a.open, openMatch{installedMatch: m,
 				why: fmt.Sprintf("%s is installed and no row covers %s", m.name, describeOS(a.facts.OS))})
 		case row.Ecosystem == model.EcosystemRPM && moduleBuildRE.MatchString(m.fact.Version):
-			a.open = append(a.open, openMatch{installedMatch: m, module: true, why: fmt.Sprintf(
+			a.open = append(a.open, openMatch{installedMatch: m, module: true, here: true, why: fmt.Sprintf(
 				"%s %s is a module build and no row covers module streams: each stream has its own fixed version", m.name, m.fact.Version)})
 		case otherEpoch(row, m.version(row), a.compare):
-			a.open = append(a.open, openMatch{installedMatch: m, module: true, why: otherEpochNote(row, m)})
+			a.open = append(a.open, openMatch{installedMatch: m, module: true, here: true, why: otherEpochNote(row, m)})
 		default:
 			usable = append(usable, m)
 			a.covered[m.source()] = true
@@ -438,9 +441,12 @@ func (a *applicability) uncovered(settled []string) *openMatch {
 // openNotes says why the rows cannot be used for the packages built from one
 // source.
 func (a *applicability) openNotes(source string) []string {
+	// A build that a row of this platform cannot judge says more than the rows
+	// of other platforms that name the same package.
+	here := slices.ContainsFunc(a.open, func(m openMatch) bool { return m.source() == source && m.here })
 	var out []string
 	for _, m := range a.open {
-		if m.source() == source && len(out) < 5 {
+		if m.source() == source && (m.here || !here) && len(out) < 5 {
 			out = appendUnique(out, m.why)
 		}
 	}
