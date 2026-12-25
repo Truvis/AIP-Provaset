@@ -53,7 +53,12 @@ func (c *collector) readDir(ctx context.Context, p string) ([]DirEntry, error) {
 	if !remembers(p) {
 		return c.t.ReadDir(ctx, p)
 	}
-	return remembered(&c.memo.dirs, p, func() ([]DirEntry, error) { return c.t.ReadDir(ctx, p) })
+	return remembered(&c.memo.dirs, p, func() ([]DirEntry, error) {
+		if known, ok := c.memo.stats[p]; ok && isNotExist(known.err) {
+			return nil, known.err // stat has said so
+		}
+		return c.t.ReadDir(ctx, p)
+	})
 }
 
 func (c *collector) keepFile(p string, data []byte) {

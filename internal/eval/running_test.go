@@ -58,6 +58,13 @@ func TestFixedPackageAndWhatRuns(t *testing.T) {
 			t.Errorf("%s: needs %v", c.name, got)
 		}
 	}
+	// A detection that reads the settings or the version of a server is about it too.
+	for name, r := range map[string]model.FactRequest{"nginx": {Fact: model.FactNginx}, "sshd": {Fact: model.FactProduct, Name: model.ProductOpenSSH}, "httpd": {Fact: model.FactHTTPD, Keys: model.Keys("listen")}} {
+		det := newDetection(func(d *model.Detection) { d.Requires = []model.FactRequest{r, {Fact: model.FactUnit, Name: "x.service"}} })
+		if got := requestIDsOf(Asks(det)); !slices.Equal(got, []string{r.ID(), "unit:x.service", "instances:" + name}) {
+			t.Errorf("%s: asks for %v", name, got)
+		}
+	}
 	for file, want := range map[string]bool{"/usr/sbin/nginx": true, "/usr/lib/postfix/sbin/master": true, "/usr/lib64/x": true, "/usr/libexec/telnetd": true, "/lib/x/y": true, "/usr/share/webmin/miniserv.pl": true,
 		"/usr/local/sbin/nginx": false, "/usr/local/lib/x": false, "/opt/x": false, "/srv/usr/bin/x": false, "/home/lib/x": false} {
 		if packaged(file) != want {

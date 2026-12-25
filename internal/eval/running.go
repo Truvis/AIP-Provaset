@@ -14,13 +14,37 @@ import (
 // still has the old code, and a build that no package installed is none of the
 // distribution's business.
 
-// watched returns the programs whose instances a detection asks for. Their
-// packages are the ones that its rows are about.
+// programOf names the program that a product is known by.
+var programOf = map[string]string{model.ProductOpenSSH: "sshd", model.ProductNginx: "nginx", model.ProductHTTPD: "httpd", model.ProductTomcat: "tomcat"}
+
+// watched returns the programs that a detection asks for: their instances, their
+// settings or their version. The packages of these are what its rows are about.
 func watched(det *model.Detection) []string {
 	var out []string
 	for _, r := range det.Requires {
-		if r.Fact == model.FactInstances && !slices.Contains(out, r.Name) {
-			out = append(out, r.Name)
+		name := ""
+		switch r.Fact {
+		case model.FactInstances:
+			name = r.Name
+		case model.FactProduct:
+			name = programOf[r.Name]
+		case model.FactSSHD, model.FactNginx, model.FactHTTPD:
+			name = string(r.Fact) // the facts have the names of the programs
+		}
+		if name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// Asks returns every fact that can matter for a detection on some target: what it
+// requires, and what runs of the programs that it is about.
+func Asks(det *model.Detection) []model.FactRequest {
+	out := slices.Clone(det.Requires)
+	for _, name := range watched(det) {
+		if !slices.ContainsFunc(out, func(r model.FactRequest) bool { return r.Fact == model.FactInstances && r.Name == name }) {
+			out = append(out, model.FactRequest{Fact: model.FactInstances, Name: name})
 		}
 	}
 	return out

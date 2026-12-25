@@ -587,8 +587,9 @@ func (d *discovery) processesOf(s *server, files *programFiles) (mine []*procEnt
 		if len(p.argv) < 2 || harmless[path.Base(p.argv[0])] {
 			continue
 		}
-		if slices.ContainsFunc(p.argv[1:], func(a string) bool { return d.namesProgram(s, a, files) }) && !d.hasChild(is, pid) && !d.elsewhere(p) {
-			// A server for others, such as "nc -lk -e /usr/sbin/sshd -i".
+		if (slices.ContainsFunc(p.argv[1:], func(a string) bool { return d.namesProgram(s, a, files) }) || d.scriptNames(s, p, files)) && !d.hasChild(is, pid) && !d.elsewhere(p) {
+			// A server for others, such as "nc -lk -e /usr/sbin/sshd -i", or a
+			// script that waits for connections.
 			wrappers = append(wrappers, &startPoint{
 				place: place{kind: model.StartProcess, name: p.comm, enabledWhy: "how the process " + printable(p.comm, 40) + " was started is not known",
 					running: yes(), waits: true, envWhy: "it is started by another program"},

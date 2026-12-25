@@ -211,7 +211,8 @@ func union(reqs []model.FactRequest) []model.FactRequest {
 }
 
 // Facts collects facts from one target for "provaset facts": os, pkg and every
-// request of the given detections, whether or not they apply to the target.
+// request of the given detections, whether or not they apply to the target. What
+// runs of the programs that they are about belongs to it (eval.Asks).
 func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error) {
 	if err := CheckTarget(target); err != nil {
 		return nil, err
@@ -230,7 +231,7 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 	s.step(target, StepRead)
 	var reqs []model.FactRequest
 	for _, det := range dets {
-		reqs = append(reqs, det.Requires...)
+		reqs = append(reqs, eval.Asks(det)...)
 	}
 	return s.guard(ctx, t, func() (*model.Facts, error) { return collect.Collect(ctx, t, union(reqs)) })
 }

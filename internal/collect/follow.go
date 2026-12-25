@@ -130,6 +130,20 @@ func (d *discovery) foreignScript(p place, file string) *place {
 	return nil
 }
 
+// scriptNames reports whether a process runs a script in a language that is not
+// followed, and the script names the program.
+func (d *discovery) scriptNames(s *server, p *procEntry, files *programFiles) bool {
+	file := p.exe
+	if file == "" {
+		file = p.argv0()
+	}
+	if !interpreterRE.MatchString(path.Base(file)) || d.elsewhere(p) {
+		return false
+	}
+	q := d.foreignScript(place{argv: p.argv, enabled: no()}, file)
+	return q != nil && s.named(q.text, files)
+}
+
 // unread notes that a script that runs on its own could not be read.
 func (d *discovery) unread(p place, script string, err error) {
 	if isNotExist(err) || errors.Is(err, errNotRegular) || p.enabled != nil && !*p.enabled {

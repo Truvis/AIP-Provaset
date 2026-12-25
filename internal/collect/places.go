@@ -127,6 +127,15 @@ var discoveryPaths = append([]string{
 	"/usr/bin/supervisord", "/usr/local/bin/supervisord", "/usr/sbin/supervisord", "/usr/bin/runsvdir", "/sbin/runsvdir", "/usr/sbin/runsvdir",
 	"/usr/local/bin/runsvdir", "/bin/s6-svscan", "/usr/bin/s6-svscan", "/command/s6-svscan", "/usr/bin/monit", "/usr/sbin/monit",
 	"/usr/bin/circusd", "/usr/local/bin/circusd", "/etc/systemd/system.conf", "/etc/systemd/system.conf.d",
+	"/usr/lib/systemd/system.conf.d", "/usr/local/lib/systemd/system.conf.d", "/run/systemd/system.conf.d", "/lib/systemd/system.conf.d",
+	"/usr/sbin/atd", "/usr/bin/at", "/var/spool/cron/atjobs", "/var/spool/at", "/var/spool/atjobs", "/var/lib/systemd/linger",
+	"/usr/share/dbus-1/system-services", "/usr/local/share/dbus-1/system-services", "/etc/dbus-1/system-services", "/lib/dbus-1/system-services",
+	"/etc/udev/rules.d", "/etc/network", "/etc/NetworkManager/dispatcher.d", "/etc/networkd-dispatcher", "/etc/ppp/ip-up.d",
+	"/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly", "/usr/sbin/anacron",
+	"/etc/rc.d", "/etc/rc2.d", "/etc/rc3.d", "/etc/rc4.d", "/etc/rc5.d", "/etc/rcS.d", "/etc/default/rcS",
+	"/etc/service", "/var/service", "/service", "/etc/runit", "/etc/runit/runsvdir", "/etc/services.d", "/etc/s6-overlay", "/run/service",
+	"/etc/supervisor", "/etc/supervisor/supervisord.conf", "/etc/supervisor/conf.d", "/etc/supervisord.conf", "/etc/supervisord.d", "/etc/supervisor.d",
+	"/etc/monitrc", "/etc/monit", "/etc/monit.d", "/etc/circus",
 }, append(slices.Clone(systemdPath), commandDirectories...)...)
 
 func (d *discovery) gap(format string, args ...any) {
@@ -840,6 +849,11 @@ func (d *discovery) sysvPlaces() error {
 		}
 	}
 	d.c.prefetchSome(d.ctx, files)
+	var settings []string // most scripts read a file with their own name
+	for _, file := range files {
+		settings = append(settings, "/etc/default/"+path.Base(file))
+	}
+	d.c.prefetchSome(d.ctx, settings)
 	for _, file := range files {
 		name := path.Base(file)
 		if bySystemd {
