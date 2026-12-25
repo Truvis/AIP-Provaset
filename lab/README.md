@@ -61,7 +61,10 @@ Some states are not the real thing in one part. `stand_in` in `fixtures.yaml` sa
 - **The packaged site of nginx** is short of its IPv6 listener, because nginx does not start where the container has no IPv6.
 - **The Squid outside the package manager** is Debian's program moved to `/usr/local/squid`, not a build from source.
 
-Some answers that the state table wants cannot be given today. `why` then ends with "Known gap" and says what is missing: a collector that notices `-g "include ...;"` (`nginx-both-include-by-g-option`), or a row that the pipeline does not make (`php-el7-software-collection`, `php-bionic-sury`). Those checks fail until somebody closes the gap or accepts it by name.
+"Known gap" in `why` marks two kinds of states:
+
+- **The wanted answer cannot be given today, says the state table.** `nginx-both-include-by-g-option` needs a collector that notices `-g "include ...;"`. `php-el7-software-collection` and `php-bionic-sury` need rows that the pipeline does not make. These checks fail until somebody closes the gap or accepts it by name.
+- **The expected answer is not the truth, and no fact shows it.** A file changed after the start (`nginx-both-changed-after-start`, `squid-changed-after-start`), a process older than its package (`nginx-both-fixed-package-old-process`), a program that no package and no product fact knows (`php-usr-local`, `squid-usr-local`). These checks pass and record the limit.
 
 ### Tier T1
 

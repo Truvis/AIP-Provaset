@@ -42,8 +42,10 @@
 # The verdicts of CVE-2026-42945, CVE-2026-9256, CVE-2019-11043 and
 # CVE-2025-62168 were derived from content/dossiers/<ID>/states.yaml before
 # their detections were read, and "why" names the state. "Known gap" in it
-# means that the scanner or the content cannot give the wanted answer today.
-# The check then fails until somebody closes the gap or accepts it by name.
+# marks a limit: either the scanner or the content cannot give the wanted
+# answer today, and the check fails until somebody closes the gap or accepts it
+# by name, or the expected answer is not the truth because no fact shows it.
+# lab/README.md lists both.
 #
 # What the verdicts rely on. If the content changes, change this file with it:
 #   CVE-2024-6387   Source package openssh, fixed 1:9.2p1-2+deb12u3 on Debian
