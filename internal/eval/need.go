@@ -12,6 +12,9 @@ import "provaset/internal/model"
 //   - Otherwise, while a product row could not be checked because its product
 //     fact is neither collected nor listed as unknown, the answer is those
 //     product requests: they can still make the target affected.
+//   - When a package has the fix, the answer is the list of the instances that
+//     the detection asks for, without their settings: a process from before the
+//     update does not have it.
 //   - Otherwise it is empty. Evaluate looks at no condition of a detection
 //     that is not affected, not applicable or has no row for the platform.
 //
@@ -37,6 +40,11 @@ func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRe
 		}
 	}
 	var out []model.FactRequest
+	if decision.state == model.ApplicabilityNotAffected && decision.product == "" {
+		for _, name := range watched(det) {
+			out = append(out, model.FactRequest{Fact: model.FactInstances, Name: name})
+		}
+	}
 	for _, r := range det.Requires {
 		if r.Fact == model.FactProduct && open[r.Name] {
 			out = append(out, r)

@@ -36,12 +36,13 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import config, platforms, schemas, signing, taxonomy
+from . import config, platforms, schemas, signing, taxonomy, versions
 from .assemble import find_provaset, run_provaset
 from .bundles import files as bundle_files
 from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
-from .bundles.model import FeedError
+from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
+from .feeds import BINARY
 from .signing import (
     DEV_KEY_PREFIX,
     INDEX_FILE,
@@ -338,6 +339,43 @@ def _take_bundles(
     return out
 
 
+def _outdated(
+    content: Path, entries: list[dict[str, Any]], directory: Path, listed: list[dict[str, Any]], taken_back: set[tuple[str, ...]],
+) -> list[str]:
+    """Rows of detections that call a version fixed which the feed in the same index calls affected.
+
+    A distribution that has to fix a flaw a second time raises the fixed version. The feed has that on the next day,
+    and the row of a detection stays as somebody wrote it. The scanner says "version unknown" for the versions
+    between the two. Here somebody can still find out which one is right.
+    """
+    by_release = {(e["distro"], e["release"]): e for e in listed if e["kind"] == "rows"}
+    loaded: dict[tuple[str, str], Any] = {}
+    problems = []
+    for entry in entries:
+        document = parse_json((content / entry["path"]).read_bytes())
+        cves = [i for i in (document["id"], *document["aliases"]) if i.startswith("CVE-")]
+        for row in document["applicability"]["rows"]:
+            where = (row.get("distro", ""), row.get("release", ""))
+            if row.get("status") != "fixed" or row.get("ecosystem") not in (versions.DEB, versions.RPM, versions.APK) or where not in by_release:
+                continue
+            if where not in loaded:
+                loaded[where] = bundle_files.read_rows(directory, by_release[where])
+            prefix = "" if row["package_kind"] == "source" else BINARY
+            stated = loaded[where].packages.get((prefix + row["package"], row.get("module", "")), {})
+            for cve in cves:
+                if (cve, *where, row["package"], row.get("module", "")) in taken_back:
+                    continue
+                status, version = (stated.get(cve.removeprefix("CVE-")) or ("", ""))[:2]
+                if status == UNFIXED:
+                    said = "has no fix"
+                elif status in (FIXED, SUBSCRIPTION) and versions.compare(row["ecosystem"], row["fixed"], version) < 0:
+                    said = f"is fixed in {version}"
+                else:
+                    continue
+                problems.append(f"{document['id']}: row {row['id']} says that {row['package']} is fixed in {row['fixed']}, and in {by_release[where]['path']} {cve} {said}")
+    return problems
+
+
 def _check_in_place(content: Path, entries: list[dict[str, Any]]) -> None:
     """The bundles that stay in the index have to be the files in the content directory."""
     for entry in entries:
@@ -563,6 +601,13 @@ def release(
     ahead = [f"{e['path']} ({e['feed_time']})" for e in listed if parse_rfc3339(e["feed_time"]) > moment]
     if ahead:
         raise PipelineError(f"the data of {', '.join(ahead)} is from the future. Scanners refuse such a bundle, and one that did not would refuse every correct file after it. Look at the clock of this machine and at the feed")
+
+    outdated = _outdated(content, entries, Path(bundles) if bundles is not None else content, listed, set(taken_back))
+    if outdated:
+        raise PipelineError(
+            "release refused, nothing was written. Detections contradict the feeds of the same index. Read the advisory and correct the row, "
+            "or take the row of the feed back with --revoke-row:\n  " + "\n  ".join(outdated)
+        )
 
     supported = platforms.load(content)
     extended = bool(listed or taken_back or supported)

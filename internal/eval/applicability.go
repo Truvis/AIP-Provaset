@@ -90,7 +90,9 @@ type rowDecision struct {
 //     whether they have the fix or not;
 //   - the kernel that runs is none of the installed ones, or it is not known
 //     which build of it runs and the one on disk has the fix;
-//   - the version of the source package is only partly known.
+//   - the version of the source package is only partly known;
+//   - the package has the fix, and the program that is in use is another build or
+//     a process from before the update (running.go).
 //
 // Kernels are a case of their own, see package kernels. A row that names the
 // kernel source is compared with the packages that hold a kernel image, also
@@ -134,7 +136,11 @@ func decideApplicability(det *model.Detection, facts *model.Facts, opts Options)
 			}
 		}
 	}
-	return a.result(), nil
+	d := a.result()
+	if why := a.runsOther(d, watched(det)); why != "" {
+		d.state, d.row, d.notes = model.ApplicabilityVersionUnknown, nil, append([]string{why}, d.notes...)
+	}
+	return d, nil
 }
 
 func newApplicability(det *model.Detection, facts *model.Facts, opts Options) *applicability {

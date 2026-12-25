@@ -1212,6 +1212,8 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 	switch {
 	case len(sp.procs) > 0 && sp.procs[0].exe != "":
 		out.Replaced = model.Bool(slices.ContainsFunc(sp.procs, d.replaced))
+	case len(sp.procs) > 0 && sp.exe != "" && slices.ContainsFunc(sp.procs, func(p *procEntry) bool { return d.newer(sp.exe, p) }):
+		out.Replaced = yes()
 	case sp.running != nil && !*sp.running:
 		out.Replaced = no()
 	case len(sp.procs) == 0 && sp.running != nil:
@@ -1304,6 +1306,13 @@ func (d *discovery) isAsked(sp *startPoint) bool {
 		return u != nil && slices.ContainsFunc(u.names, func(n string) bool { return d.asked[strings.TrimSuffix(n, ".service")] })
 	}
 	return d.asked[strings.TrimSuffix(path.Base(sp.name), ".conf")]
+}
+
+// newer reports whether a program file was put there after a process of it has
+// started. An account that is not told which file a process runs can see that.
+func (d *discovery) newer(file string, p *procEntry) bool {
+	id, ok := d.c.identify(d.ctx, []string{file})[file]
+	return ok && p.start != 0 && id.changed() > p.start+changedSlack
 }
 
 // replaced reports whether the program file of a process is gone or another
