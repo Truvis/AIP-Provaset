@@ -1,0 +1,140 @@
+# The web console of Provaset in one container.
+#
+# scripts/start-console.sh makes everything that this file needs and starts it.
+# docs/CONSOLE_GUIDE.md explains how to use the console. To do it by hand:
+#
+#   sudo install -d -m 0700 -o 65532 -g 65532 /srv/provaset-console /srv/provaset-console/tls
+#   docker run --rm --network none -v /srv/provaset-console:/console provaset:dev console init --dir /console
+#
+# This writes a new master key, a configuration and a directory for the keys
+# that may sign detection content. Then, in /srv/provaset-console:
+#
+#   console.yaml   listen: 0.0.0.0:8443, content.source: /content, and your own
+#                  networks under allowed_networks
+#   trust/         the public key of whoever signs your content
+#   master.key     make a copy and keep it apart from every backup. Without it
+#                  the stored SSH keys and passwords are lost
+#
+#   export PROVASET_CONSOLE_DIR=/srv/provaset-console PROVASET_CONTENT_DIR=/srv/provaset-content
+#   docker compose -f examples/console/docker-compose.yml up -d
+#   docker compose -f examples/console/docker-compose.yml logs console
+#
+# The log shows the fingerprint of the certificate and, as long as there is no
+# user, a setup token that works once.
+#
+# Variables:
+#   PROVASET_CONSOLE_DIR   directory with console.yaml, master.key, trust/ and tls/. Needed
+#   PROVASET_CONTENT_DIR   signed content, mounted at /content. With an https://
+#                          source in console.yaml an empty directory is enough
+#   PROVASET_IMAGE         image to run, default provaset:dev
+#   PROVASET_CONSOLE_PORT  port on 127.0.0.1, default 8443. server.public_url in
+#                          console.yaml has to name the same one
+#   PROVASET_CONSOLE_USER  user and group of the process, default 65532:65532. They
+#                          must own master.key, and the directories for the data
+#                          when those are not volumes of Docker
+#   PROVASET_CONSOLE_DATA, PROVASET_CONSOLE_STATE
+#                          where the database and the active content are kept: a
+#                          volume of Docker, or a full path
+#   PROVASET_TRUST_DIR     another directory of trusted keys
+#   PROVASET_CONTENT_TOKEN bearer token for a private content source. Passed on
+#                          from the environment, never written here
+
+name: provaset-console
+
+services:
+  console:
+    image: ${PROVASET_IMAGE:-provaset:dev}
+    container_name: provaset-console
+    command: ["console", "--config", "/console/console.yaml"]
+    user: ${PROVASET_CONSOLE_USER:-65532:65532}
+    restart: unless-stopped
+
+    # No privilege, and nothing to write to but the two data directories.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+
+    # An upper bound. The console keeps itself near 1 GB (GOMEMLIMIT in the
+    # image). It reads rpm databases in a second process of at most 1 GB.
+    mem_limit: 2560m
+    pids_limit: 512
+
+    # On SIGTERM the console ends requests, marks running scans as interrupted
+    # and closes the database. That takes a few seconds. Docker waits this long
+    # before it kills the process.
+    stop_signal: SIGTERM
+    stop_grace_period: 40s
+
+    # Reachable from this machine only. From another computer use an SSH tunnel:
+    #   ssh -L 8443:127.0.0.1:8443 YOUR-NAME@THIS-MACHINE
+    # docker-compose.open.yml opens the port, for a reason that you know.
+    # Docker opens ports past a firewall such as ufw.
+    ports:
+      - "127.0.0.1:${PROVASET_CONSOLE_PORT:-8443}:8443"
+
+    # The image has no shell. The program asks itself over the same port that a
+    # browser uses, and checks the certificate.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--config", "/console/console.yaml"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+    environment:
+      # Listed by name only: the value comes from the caller's environment.
+      - PROVASET_CONTENT_TOKEN
+
+    volumes:
+      - type: bind
+        source: ${PROVASET_CONSOLE_DIR:?set it to the directory that "provaset console init" has filled}/console.yaml
+        target: /console/console.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      # The key that opens the stored secrets. A single file, and outside of the
+      # data: whoever gets a copy of the data has not got the key with it.
+      - type: bind
+        source: ${PROVASET_CONSOLE_DIR:?}/master.key
+        target: /console/master.key
+        read_only: true
+        bind:
+          create_host_path: false
+      # Public keys that may sign content. The console cannot add one.
+      - type: bind
+        source: ${PROVASET_TRUST_DIR:-${PROVASET_CONSOLE_DIR:?}/trust}
+        target: /console/trust
+        read_only: true
+        bind:
+          create_host_path: false
+      # Your own certificate and its key, when you have one. May be empty.
+      - type: bind
+        source: ${PROVASET_CONSOLE_DIR:?}/tls
+        target: /console/tls
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PROVASET_CONTENT_DIR:?set it to the directory with the signed content}
+        target: /content
+        read_only: true
+        bind:
+          create_host_path: false
+      # The database, finished reports and the certificate that the console made.
+      - "${PROVASET_CONSOLE_DATA:-data}:/console/data"
+      # The active content, and the version below which the console never goes.
+      - "${PROVASET_CONSOLE_STATE:-state}:/console/state"
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  data:
+  state:
