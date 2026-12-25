@@ -23,6 +23,22 @@ func review(b model.Bundle) string {
 	return reviewBatch + b.Batch.ApprovedBy
 }
 
+// Affected returns the statement of a feed that a source package has a CVE, as a
+// row, when it is about a release. Nil when there is none, or when it is only a
+// doubt about where the build comes from.
+func (r *HostResult) Affected(id, source, release string) *model.Row {
+	c, ok := ParseCVE(id)
+	if !ok || r == nil {
+		return nil
+	}
+	for _, h := range r.affected[c] {
+		if h.pkg.source == source && !h.doubt && h.file.File.Entry.Release == release {
+			return h.row(c)
+		}
+	}
+	return nil
+}
+
 // IDs returns the CVEs that become a finding, in the order of a report: those
 // that the rows call affected, and those about which a feed names an installed
 // package and gives no answer.
@@ -53,7 +69,7 @@ func (r *HostResult) Clean() []string {
 }
 
 func (r *HostResult) isClean(id ID) bool {
-	return r.clean[id] && len(r.affected[id]) == 0 && len(r.undecided[id]) == 0
+	return r.clean[id] && !r.open[id] && len(r.affected[id]) == 0 && len(r.undecided[id]) == 0
 }
 
 // State says how the rows decided one CVE.
@@ -84,7 +100,7 @@ func (r *HostResult) State(id string, except map[string]bool) State {
 			return Undetermined
 		}
 	}
-	if r.clean[c] {
+	if r.clean[c] && !r.open[c] {
 		return NotAffected
 	}
 	return NoRow
@@ -159,15 +175,19 @@ func (d *Data) finding(c ID, id string, first *hit, hits, open []*hit) *model.Fi
 		Verdict: model.VerdictExposed, Basis: model.BasisUnconditional, Confidence: model.ConfidenceLocal,
 		Severity: model.Severity{Label: model.LevelUnknown}, Tier: model.TierT2,
 		Review:  review(entry),
-		Package: first.bin.name, InstalledVersion: first.bin.version, FixedVersion: first.g.fixed,
+		Package: first.bin.name, InstalledVersion: first.bin.installed(), FixedVersion: first.g.fixed,
 		Evidence: first.evidence,
+	}
+	f.Origin = &model.RowOrigin{Digest: digest(hits, open), Row: first.row(c)}
+	if entry.Batch != nil {
+		f.Origin.ApprovedBy = strings.TrimSpace(entry.Batch.ApprovedBy)
 	}
 	url := ""
 	if len(hits) > 0 {
 		f.MatchedRow = first.row(c)
 		url = f.MatchedRow.Source.URL
 	} else {
-		f.Verdict, f.Basis = model.VerdictVersionUnknown, model.BasisUndetermined
+		f.Verdict, f.Basis, f.FixedVersion = model.VerdictVersionUnknown, model.BasisUndetermined, ""
 		url = model.BundleURL(entry.URL, id)
 	}
 	f.References = append(f.References, model.Reference{URL: url, Kind: model.RefTracker})
@@ -204,6 +224,10 @@ func (d *Data) finding(c ID, id string, first *hit, hits, open []*hit) *model.Fi
 	}
 	for _, h := range open {
 		f.Evidence = merge(f.Evidence, h.evidence)
+		if h.doubt {
+			f.Notes = add(f.Notes, h.note)
+			continue
+		}
 		f.Notes = add(f.Notes, fmt.Sprintf("the feed names %s %s for this CVE and has no answer about %s: it has not decided yet, or its fixed version cannot be read",
 			h.file.File.Entry.Distro, h.file.File.Entry.Release, h.pkg.name))
 	}
@@ -231,7 +255,7 @@ func merge(a, b []model.FactValue) []model.FactValue {
 func (h *hit) affected() model.AffectedPackage {
 	a := model.AffectedPackage{
 		Source: h.pkg.source, Ecosystem: h.file.File.ecosystem, Module: h.pkg.module, Package: h.bin.name,
-		InstalledVersion: h.bin.version, FixedVersion: h.g.fixed,
+		InstalledVersion: h.bin.installed(), FixedVersion: h.g.fixed,
 	}
 	if h.g.kind == groupSubscription {
 		a.Subscription = h.file.File.subscription
@@ -263,10 +287,11 @@ func (k KEV) report() *model.Exploited {
 	return &model.Exploited{Added: k.Added, Due: k.Due, Ransomware: k.Ransomware}
 }
 
-// Mark writes the known exploited entry of the content into a finding that a
-// single detection made. The catalogue is newer than the detection.
-func (d *Data) Mark(f *model.Finding) {
-	if k, ok := d.KEV(f.ID); ok {
+// Mark writes the known exploited entry that the content has for a CVE into a
+// finding that a single detection made for it. The catalogue is newer than the
+// detection. The first entry counts when the detection answers for several CVEs.
+func (d *Data) Mark(f *model.Finding, id string) {
+	if k, ok := d.KEV(id); ok && f.Exploited == nil {
 		f.KEV, f.Exploited = true, k.report()
 	}
 }
@@ -292,6 +317,7 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 				" stay open and are often not in the feeds, so the CVE results of this target are incomplete.",
 		},
 		References: []model.Reference{{URL: p.URL, Kind: model.RefVendor}},
+		Origin:     &model.RowOrigin{Row: &model.Row{Distro: p.Distro, Release: p.Release}},
 	}
 	f.Normalize()
 	return f

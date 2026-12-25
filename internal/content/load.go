@@ -138,9 +138,9 @@ func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, err
 		Skipped:    out.skipped,
 		Rows:       bundles.data,
 		Source:     src.String(),
-		KeyID:      keyID,
-		Verified:   true,
-		Stale:      now.After(idx.ExpiresAt),
+		KeyID:      keyID, IndexSHA256: digestOf(indexBytes),
+		Verified: true,
+		Stale:    now.After(idx.ExpiresAt),
 	}
 	sortSet(set)
 	return set, nil

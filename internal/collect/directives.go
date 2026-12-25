@@ -23,6 +23,7 @@ const (
 var redisProgram = program{
 	names: []string{"redis-server", "valkey-server"},
 	units: []string{"redis-server.service", "redis.service", "valkey-server.service", "valkey.service"},
+	known: []string{"redis-server"},
 }
 
 // redisRepeats are the directives that add up. For every other one the last
@@ -132,6 +133,13 @@ func readRedis(ctx context.Context, c *collector, path string, keys []string) (*
 			}
 		}
 	}
+	return r.settings(ctx, lines, keys, overridden)
+}
+
+// settings answers for the keys from the lines of a configuration. overridden
+// holds the directives that the command line sets, with who sets them.
+func (r *redisReader) settings(ctx context.Context, lines []redisLine, keys []string, overridden map[string]string) (*confAnswer, error) {
+	var err error
 	acl := ""
 	for _, l := range lines {
 		if l.name == "aclfile" && len(l.args) == 1 {
@@ -646,7 +654,7 @@ func redactSquid(name string, args []string) []string {
 	return out
 }
 
-var squidProgram = program{names: []string{"squid", "squid3"}, units: []string{"squid.service", "squid3.service"}}
+var squidProgram = program{names: []string{"squid", "squid3"}, units: []string{"squid.service", "squid3.service"}, known: []string{"squid"}}
 
 // readSquid reads squid.conf with its includes, continuation lines and
 // conditional blocks.
@@ -667,6 +675,11 @@ func readSquid(ctx context.Context, c *collector, path string, keys []string) (*
 			}
 		}
 	}
+	return squidSettings(ctx, c, path, keys)
+}
+
+// squidSettings reads one squid.conf.
+func squidSettings(ctx context.Context, c *collector, path string, keys []string) (*confAnswer, error) {
 	p := &squidParser{c: c, wanted: map[string]bool{}, seen: map[string][]model.Setting{}, doubtful: map[string]bool{}}
 	for _, key := range keys {
 		p.wanted[squidName(key)] = true

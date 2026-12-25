@@ -1,0 +1,1634 @@
+{
+"lib": "LIB=lib\nlibf() { /p/x \"libf\" \"$1\"; }\n",
+"cases": [
+{
+"script": "/p/x a b\n",
+"runs": [
+{
+"args": [
+"a",
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x \"a b\" 'c d' e\\ f \"g\\\"h\" 'i\"j' \"k\\$l\" \"m\\n\" n\\\\o\n",
+"runs": [
+{
+"args": [
+"a b",
+"c d",
+"e f",
+"g\"h",
+"i\"j",
+"k$l",
+"m\\n",
+"n\\o"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=1; /p/x $A \"$A\" '$A' ${A}b \"$A\"b\n",
+"runs": [
+{
+"args": [
+"1",
+"1",
+"$A",
+"1b",
+"1b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\"a b  c\"; /p/x $A \"$A\" x$A\n",
+"runs": [
+{
+"args": [
+"a",
+"b",
+"c",
+"a b  c",
+"xa",
+"b",
+"c"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=; /p/x $A \"$A\" ${A:-d} ${A-e} \"${A:-f g}\"\n",
+"runs": [
+{
+"args": [
+"",
+"d",
+"f g"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x ${N:-d} ${N-e} \"${N:=v}\" $N ${N:+s} ${N+t}\n",
+"runs": [
+{
+"args": [
+"d",
+"e",
+"v",
+"v",
+"s",
+"t"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=1; /p/x ${A:+s} ${A:-n} ${A:+\"p q\"} \"${A:+p q}\" ${A:+p q}\n",
+"runs": [
+{
+"args": [
+"s",
+"1",
+"p q",
+"p q",
+"p",
+"q"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=/etc/ssh/sshd_config; /p/x ${A##*/} ${A%/*} ${A#/} ${A#*/} ${A%%/*} ${A%.conf} \"${A%_*}\"\n",
+"runs": [
+{
+"args": [
+"sshd_config",
+"/etc/ssh",
+"etc/ssh/sshd_config",
+"etc/ssh/sshd_config",
+"/etc/ssh/sshd_config",
+"/etc/ssh/sshd"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=sshd.mgmt; /p/x ${A#*.} ${A%.*} ${A%%.*} ${#A}\n",
+"runs": [
+{
+"args": [
+"mgmt",
+"sshd",
+"sshd",
+"9"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=1; B=2; /p/x $A$B \"$A $B\" ${A}_${B}\n",
+"runs": [
+{
+"args": [
+"12",
+"1 2",
+"1_2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=$B; B=2; /p/x \"[$A]\" \"$B\"\n",
+"runs": [
+{
+"args": [
+"[]",
+"2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\"-f /etc/x\"; B=\"$A -g\"; /p/x $B\n",
+"runs": [
+{
+"args": [
+"-f",
+"/etc/x",
+"-g"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A='-g \"x y\"'; /p/x $A\n",
+"runs": [
+{
+"args": [
+"-g",
+"\"x",
+"y\""
+],
+"env": {}
+}
+]
+},
+{
+"script": "eval '/p/x a \"b c\"'\n",
+"runs": [
+{
+"args": [
+"a",
+"b c"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A='/p/x a'; $A b\n",
+"runs": [
+{
+"args": [
+"a",
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=/p/x; \"$A\" b; $A c\n",
+"runs": [
+{
+"args": [
+"b"
+],
+"env": {}
+},
+{
+"args": [
+"c"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x \"$@\"\n",
+"runs": [
+{
+"args": [
+""
+],
+"env": {}
+}
+]
+},
+{
+"script": "set -- a \"b c\"; /p/x \"$@\"; /p/x $@; /p/x \"$*\"; /p/x $* ; /p/x $#\n",
+"runs": [
+{
+"args": [
+"a",
+"b c"
+],
+"env": {}
+},
+{
+"args": [
+"a",
+"b",
+"c"
+],
+"env": {}
+},
+{
+"args": [
+"a b c"
+],
+"env": {}
+},
+{
+"args": [
+"a",
+"b",
+"c"
+],
+"env": {}
+},
+{
+"args": [
+"2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "set -- a b c; shift; /p/x $1 \"$2\" $#\n",
+"runs": [
+{
+"args": [
+"b",
+"c",
+"2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "set -- a b c; shift 2; /p/x $1\n",
+"runs": [
+{
+"args": [
+"c"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f() { /p/x \"$1\" \"$@\" $#; }; f a \"b c\"\n",
+"runs": [
+{
+"args": [
+"a",
+"a",
+"b c",
+"2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f() { local A=2; /p/x $A; }; A=1; f; /p/x $A\n",
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {}
+},
+{
+"args": [
+"1"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f() { A=2; }; A=1; f; /p/x $A\n",
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f() { return 1; }; f || /p/x no; f && /p/x yes\n",
+"runs": [
+{
+"args": [
+"no"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f() { return 0; /p/x never; }; f; /p/x after\n",
+"runs": [
+{
+"args": [
+"after"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f() { /p/x $0 >/dev/null; }; f\n",
+"runs": [
+{
+"args": [
+"/s/25.sh"
+],
+"env": {}
+}
+]
+},
+{
+"script": "if [ 1 = 1 ]; then /p/x yes; else /p/x no; fi\n",
+"runs": [
+{
+"args": [
+"yes"
+],
+"env": {}
+}
+]
+},
+{
+"script": "if [ \"$N\" = 1 ]; then /p/x yes; elif [ -z \"$N\" ]; then /p/x empty; else /p/x no; fi\n",
+"runs": [
+{
+"args": [
+"empty"
+],
+"env": {}
+}
+]
+},
+{
+"script": "if test -n \"$N\"; then /p/x a; fi; [ -n \"a\" ] && /p/x b; [ ! -n \"a\" ] || /p/x c\n",
+"runs": [
+{
+"args": [
+"b"
+],
+"env": {}
+},
+{
+"args": [
+"c"
+],
+"env": {}
+}
+]
+},
+{
+"script": "[ a != b ] && [ 1 -lt 2 ] && /p/x lt; [ 2 -ge 3 ] || /p/x ge; [ 01 -eq 1 ] && /p/x eq\n",
+"runs": [
+{
+"args": [
+"lt"
+],
+"env": {}
+},
+{
+"args": [
+"ge"
+],
+"env": {}
+},
+{
+"args": [
+"eq"
+],
+"env": {}
+}
+]
+},
+{
+"script": "[ -f /etc/passwd ] && /p/x file; [ -d /etc ] && /p/x dir; [ -e /none ] || /p/x none; [ -x /p/x ] && /p/x x; [ -r /etc/passwd ] && /p/x r\n",
+"runs": [
+{
+"args": [
+"file"
+],
+"env": {}
+},
+{
+"args": [
+"dir"
+],
+"env": {}
+},
+{
+"args": [
+"none"
+],
+"env": {}
+},
+{
+"args": [
+"x"
+],
+"env": {}
+},
+{
+"args": [
+"r"
+],
+"env": {}
+}
+]
+},
+{
+"script": "[ -f /etc/passwd -a -d /etc ] && /p/x both; [ -f /none -o -d /etc ] && /p/x either\n",
+"runs": [
+{
+"args": [
+"both"
+],
+"env": {}
+},
+{
+"args": [
+"either"
+],
+"env": {}
+}
+]
+},
+{
+"script": "[ \"x$N\" = x ] && /p/x xempty; [ x\"$N\" != x ] || /p/x xagain\n",
+"runs": [
+{
+"args": [
+"xempty"
+],
+"env": {}
+},
+{
+"args": [
+"xagain"
+],
+"env": {}
+}
+]
+},
+{
+"script": "! false && /p/x not; ! true || /p/x never2; if ! [ a = b ]; then /p/x notif; fi\n",
+"runs": [
+{
+"args": [
+"not"
+],
+"env": {}
+},
+{
+"args": [
+"never2"
+],
+"env": {}
+},
+{
+"args": [
+"notif"
+],
+"env": {}
+}
+]
+},
+{
+"script": "true && /p/x t; false || /p/x f; false && /p/x n || /p/x m; true || /p/x o && /p/x p\n",
+"runs": [
+{
+"args": [
+"t"
+],
+"env": {}
+},
+{
+"args": [
+"f"
+],
+"env": {}
+},
+{
+"args": [
+"m"
+],
+"env": {}
+},
+{
+"args": [
+"p"
+],
+"env": {}
+}
+]
+},
+{
+"script": "case a in a) /p/x a;; *) /p/x other;; esac\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+}
+]
+},
+{
+"script": "case start in start|restart) /p/x go;; stop) /p/x stop;; esac\n",
+"runs": [
+{
+"args": [
+"go"
+],
+"env": {}
+}
+]
+},
+{
+"script": "case \"a b\" in a*) /p/x glob;; esac; case abc in *b*) /p/x mid;; esac; case x in [a-c]) /p/x c;; [!a-c]) /p/x notc;; esac\n",
+"runs": [
+{
+"args": [
+"glob"
+],
+"env": {}
+},
+{
+"args": [
+"mid"
+],
+"env": {}
+},
+{
+"args": [
+"notc"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A='*'; case \"*\" in \"$A\") /p/x lit;; esac; case abc in \"$A\") /p/x wrong;; $A) /p/x pat;; esac\n",
+"runs": [
+{
+"args": [
+"lit"
+],
+"env": {}
+},
+{
+"args": [
+"pat"
+],
+"env": {}
+}
+]
+},
+{
+"script": "case x in (x) /p/x paren;; esac\n",
+"runs": [
+{
+"args": [
+"paren"
+],
+"env": {}
+}
+]
+},
+{
+"script": "for i in a b \"c d\"; do /p/x \"$i\"; done\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+},
+{
+"args": [
+"b"
+],
+"env": {}
+},
+{
+"args": [
+"c d"
+],
+"env": {}
+}
+]
+},
+{
+"script": "for i in $N; do /p/x never; done; /p/x done\n",
+"runs": [
+{
+"args": [
+"done"
+],
+"env": {}
+}
+]
+},
+{
+"script": "L=\"a b\"; for i in $L; do /p/x $i; done\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+},
+{
+"args": [
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "for i in a b c; do [ $i = b ] && continue; /p/x $i; done\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+},
+{
+"args": [
+"c"
+],
+"env": {}
+}
+]
+},
+{
+"script": "for i in a b c; do [ $i = b ] && break; /p/x $i; done\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+}
+]
+},
+{
+"script": "i=0; while [ $i -lt 1 ]; do i=1; done; /p/x done\n",
+"runs": [
+{
+"args": [
+"done"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=1 /p/x env; /p/x \"[$A]\"\n",
+"runs": [
+{
+"args": [
+"env"
+],
+"env": {
+"A": "1"
+}
+},
+{
+"args": [
+"[]"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=1; export A; /p/x env\n",
+"runs": [
+{
+"args": [
+"env"
+],
+"env": {
+"A": "1"
+}
+}
+]
+},
+{
+"script": "export A=1 B=\"x y\"; /p/x env\n",
+"runs": [
+{
+"args": [
+"env"
+],
+"env": {
+"A": "1",
+"B": "x y"
+}
+}
+]
+},
+{
+"script": "A=1; /p/x env\n",
+"runs": [
+{
+"args": [
+"env"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=1; export A; unset A; /p/x env\n",
+"runs": [
+{
+"args": [
+"env"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=$(echo a b); /p/x \"$A\" $A\n",
+"runs": [
+{
+"args": [
+"a b",
+"a",
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=`echo a`; /p/x $A\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\"$(basename /etc/x.conf)\"; /p/x \"$A\"\n",
+"runs": [
+{
+"args": [
+"x.conf"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x $((1+1)) \n",
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x a > /dev/null 2>&1; /p/x b >/dev/null 2>/dev/null </dev/null; /p/x c 2>&1 | cat; /p/x 2 >/dev/null\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+},
+{
+"args": [
+"b"
+],
+"env": {}
+},
+{
+"args": [
+"c"
+],
+"env": {}
+},
+{
+"args": [
+"2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x a & wait\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+}
+]
+},
+{
+"script": "( A=2; /p/x $A ); /p/x \"[$A]\"\n",
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {}
+},
+{
+"args": [
+"[]"
+],
+"env": {}
+}
+]
+},
+{
+"script": "{ /p/x a; /p/x b; }\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+},
+{
+"args": [
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x a # comment\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x a#b \"#c\" # d\n",
+"runs": [
+{
+"args": [
+"a#b",
+"#c"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x a \\\n  b\n",
+"runs": [
+{
+"args": [
+"a",
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "# comment \\\n/p/x after\n",
+"runs": [
+{
+"args": [
+"after"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x \"a\\\nb\" c\n",
+"runs": [
+{
+"args": [
+"ab",
+"c"
+],
+"env": {}
+}
+]
+},
+{
+"script": "cat <<EOF >/dev/null\n/p/x never\nEOF\n/p/x here\n",
+"runs": [
+{
+"args": [
+"here"
+],
+"env": {}
+}
+]
+},
+{
+"script": "cat <<-'EOF' >/dev/null\n\t$A `x`\n\tEOF\n/p/x here2\n",
+"runs": [
+{
+"args": [
+"here2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "exec /p/x last; /p/x never\n",
+"runs": [
+{
+"args": [
+"last"
+],
+"env": {}
+}
+]
+},
+{
+"script": "exit 0; /p/x never\n",
+"runs": []
+},
+{
+"script": "[ a = a ] || exit 1; /p/x on\n",
+"runs": [
+{
+"args": [
+"on"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f() { exit 0; }; f; /p/x never\n",
+"runs": []
+},
+{
+"script": "/p/x ~ \"~\" '~'\n",
+"runs": [
+{
+"args": [
+"~",
+"~",
+"~"
+],
+"env": {}
+}
+]
+},
+{
+"script": ". /p/lib; /p/x \"$LIB\"\n",
+"runs": [
+{
+"args": [
+"lib"
+],
+"env": {}
+}
+]
+},
+{
+"script": ". /p/lib a; libf z\n",
+"runs": [
+{
+"args": [
+"libf",
+"z"
+],
+"env": {}
+}
+]
+},
+{
+"script": "[ -r /p/lib ] && . /p/lib; /p/x $LIB\n",
+"runs": [
+{
+"args": [
+"lib"
+],
+"env": {}
+}
+]
+},
+{
+"script": "if [ -f /none ]; then . /none; fi; /p/x \"[$LIB]\"\n",
+"runs": [
+{
+"args": [
+"[]"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\"x\"; B=A; eval \"C=\\$$B\"; /p/x $C\n",
+"runs": [
+{
+"args": [
+"x"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\"1 2 3\"; set -- $A; /p/x $# $3\n",
+"runs": [
+{
+"args": [
+"3",
+"3"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=a:b; IFS=:; /p/x $A\n",
+"runs": [
+{
+"args": [
+"a",
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x 'a\nb'\n",
+"runs": [
+{
+"args": [
+"a\nb"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\"a\nb\"; /p/x $A \"$A\"\n",
+"runs": [
+{
+"args": [
+"a",
+"b",
+"a\nb"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=1; A=\"$A 2\"; A=\"$A 3\"; /p/x $A\n",
+"runs": [
+{
+"args": [
+"1",
+"2",
+"3"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x a; /p/x a\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+},
+{
+"args": [
+"a"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x /etc/host* \"/etc/host*\"\n",
+"runs": [
+{
+"args": [
+"/etc/host.conf",
+"/etc/hostname",
+"/etc/hosts",
+"/etc/host*"
+],
+"env": {}
+}
+],
+"busybox": [
+{
+"args": [
+"/etc/hostname",
+"/etc/hosts",
+"/etc/host*"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x ${A:-$(echo z)}\n",
+"runs": [
+{
+"args": [
+"z"
+],
+"env": {}
+}
+]
+},
+{
+"script": ": ${A:=1}; /p/x $A\n",
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {}
+}
+]
+},
+{
+"script": ": \"${A:=${B:-2}}\"; /p/x $A\n",
+"runs": [
+{
+"args": [
+"2"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=${B:-\"/etc/ssh\"}/x; /p/x $A\n",
+"runs": [
+{
+"args": [
+"/etc/ssh/x"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\"${B:-\"q r\"}\"; /p/x \"$A\"\n",
+"runs": [
+{
+"args": [
+"q r"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f () \n{\n  /p/x f\n}\nf\n",
+"runs": [
+{
+"args": [
+"f"
+],
+"env": {}
+}
+]
+},
+{
+"script": "if true; then\n  if false; then /p/x a; else /p/x b; fi\nfi\n",
+"runs": [
+{
+"args": [
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "while false; do /p/x never; done; /p/x ok\n",
+"runs": [
+{
+"args": [
+"ok"
+],
+"env": {}
+}
+]
+},
+{
+"script": "until true; do /p/x never; done; /p/x ok\n",
+"runs": [
+{
+"args": [
+"ok"
+],
+"env": {}
+}
+]
+},
+{
+"script": "[ \"$1\" ] || /p/x noarg\n",
+"runs": [
+{
+"args": [
+"noarg"
+],
+"env": {}
+}
+]
+},
+{
+"script": "[ \"a\" ] && /p/x arg; [ \"\" ] || /p/x empty\n",
+"runs": [
+{
+"args": [
+"arg"
+],
+"env": {}
+},
+{
+"args": [
+"empty"
+],
+"env": {}
+}
+]
+},
+{
+"script": "[ \"$N\" ] && /p/x never; /p/x next\n",
+"runs": [
+{
+"args": [
+"next"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=yes; [ \"$A\" = yes -o \"$A\" = YES ] && /p/x on\n",
+"runs": [
+{
+"args": [
+"on"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=YES; case $A in [Yy][Ee][Ss]) /p/x on;; esac\n",
+"runs": [
+{
+"args": [
+"on"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\"-D\"; [ -n \"$A\" ] && A=\"$A -p 1\"; /p/x $A\n",
+"runs": [
+{
+"args": [
+"-D",
+"-p",
+"1"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=b; A=${A}c$A; /p/x $A\n",
+"runs": [
+{
+"args": [
+"bcb"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\"a\"; readonly A; /p/x $A\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+}
+]
+},
+{
+"script": "command -v cat >/dev/null && /p/x have\n",
+"runs": [
+{
+"args": [
+"have"
+],
+"env": {}
+}
+]
+},
+{
+"script": "type cat >/dev/null 2>&1 || /p/x never; /p/x q\n",
+"runs": [
+{
+"args": [
+"q"
+],
+"env": {}
+}
+]
+},
+{
+"script": "command /p/x a; env B=3 /p/x env; nohup /p/x b >/dev/null 2>&1; nice -n 5 /p/x c\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+},
+{
+"args": [
+"env"
+],
+"env": {
+"B": "3"
+}
+},
+{
+"args": [
+"b"
+],
+"env": {}
+},
+{
+"args": [
+"c"
+],
+"env": {}
+}
+]
+},
+{
+"script": "cd /etc && /p/x cd\n",
+"runs": [
+{
+"args": [
+"cd"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=1 B=$A /p/x env\n",
+"runs": [
+{
+"args": [
+"env"
+],
+"env": {
+"A": "1",
+"B": "1"
+}
+}
+]
+},
+{
+"script": "/p/x \"\" a ''\n",
+"runs": [
+{
+"args": [
+"",
+"a",
+""
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x a\"b\"'c'\\d\n",
+"runs": [
+{
+"args": [
+"abcd"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A='a\\b'; /p/x $A \"$A\"\n",
+"runs": [
+{
+"args": [
+"a\\b",
+"a\\b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x \"a'b\" 'c\"d'\n",
+"runs": [
+{
+"args": [
+"a'b",
+"c\"d"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x a;/p/x b;\n",
+"runs": [
+{
+"args": [
+"a"
+],
+"env": {}
+},
+{
+"args": [
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x \"$(echo \"a b\")\" $(echo \"a b\")\n",
+"runs": [
+{
+"args": [
+"a b",
+"a",
+"b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "/p/x \"`echo \\\"a b\\\"`\"\n",
+"runs": [
+{
+"args": [
+"a b"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=5; [ $A -gt 3 ] && [ $A -le 5 ] && /p/x num\n",
+"runs": [
+{
+"args": [
+"num"
+],
+"env": {}
+}
+]
+},
+{
+"script": "A=\" x \"; /p/x \"$A\" $A\n",
+"runs": [
+{
+"args": [
+" x ",
+"x"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f() { for a in \"$@\"; do /p/x \"$a\"; done; }; f 1 \"2 3\"\n",
+"runs": [
+{
+"args": [
+"1"
+],
+"env": {}
+},
+{
+"args": [
+"2 3"
+],
+"env": {}
+}
+]
+},
+{
+"script": "f() { case $1 in start) /p/x s;; esac; }; f start; f stop\n",
+"runs": [
+{
+"args": [
+"s"
+],
+"env": {}
+}
+]
+},
+{
+"script": "trap 'echo' EXIT; umask 022; /p/x u\n",
+"runs": [
+{
+"args": [
+"u"
+],
+"env": {}
+}
+]
+},
+{
+"script": "echo x | while read l; do /p/x \"$l\"; done\n",
+"runs": [
+{
+"args": [
+"x"
+],
+"env": {}
+}
+]
+}
+]
+}

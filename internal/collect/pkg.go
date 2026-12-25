@@ -156,6 +156,16 @@ func addPkg(pkgs map[string]model.PkgFact, name string, f model.PkgFact) error {
 	return nil
 }
 
+// vendorText returns the name of a vendor for a fact: one line of printable
+// text without a mail address, at most 128 bytes long. An address can be the one
+// of a person, and the name alone tells who it is.
+func vendorText(s string) string {
+	if at := strings.IndexByte(s, '<'); at >= 0 {
+		s = s[:at]
+	}
+	return printable(strings.Join(strings.Fields(s), " "), 120)
+}
+
 // validPkgToken accepts 1 to 256 printable ASCII characters without a space.
 func validPkgToken(s string) bool {
 	if s == "" || len(s) > 256 {
@@ -219,12 +229,18 @@ var dpkgAbsent = map[string]bool{"not-installed": true, "config-files": true}
 // file is a list of stanzas separated by blank lines, each a list of
 // "Field: value" lines. Continuation lines start with a space or a tab.
 func parseDpkgStatus(r io.Reader, pkgs map[string]model.PkgFact) error {
-	var name, status, version, arch, source string
-	fields := 0
+	var name, status, version, arch, source, origin string
+	fields, twice := 0, false
 	flush := func() error {
-		defer func() { name, status, version, arch, source, fields = "", "", "", "", "", 0 }()
+		defer func() {
+			name, status, version, arch, source, origin, fields, twice = "", "", "", "", "", "", 0, false
+		}()
 		if fields == 0 {
 			return nil
+		}
+		if twice {
+			// The empty line between two packages is missing.
+			return fmt.Errorf("dpkg package %s has a field twice: %w", printable(name, 64), errPkgDB)
 		}
 		if name == "" {
 			return fmt.Errorf("dpkg stanza without a Package field: %w", errPkgDB)
@@ -241,7 +257,7 @@ func parseDpkgStatus(r io.Reader, pkgs map[string]model.PkgFact) error {
 		if version == "" {
 			return fmt.Errorf("dpkg package %s has no Version field: %w", printable(name, 64), errPkgDB)
 		}
-		f := model.PkgFact{Version: version, Manager: model.ManagerDpkg, Arch: arch, Source: name}
+		f := model.PkgFact{Version: version, Manager: model.ManagerDpkg, Arch: arch, Source: name, Vendor: vendorText(origin)}
 		if source != "" {
 			// "Source: name" or "Source: name (version)".
 			srcName, rest, _ := strings.Cut(source, " ")
@@ -268,15 +284,20 @@ func parseDpkgStatus(r io.Reader, pkgs map[string]model.PkgFact) error {
 		value = strings.TrimSpace(value)
 		switch key {
 		case "Package":
+			twice = twice || name != ""
 			name = value
 		case "Status":
+			twice = twice || status != ""
 			status = value
 		case "Version":
+			twice = twice || version != ""
 			version = value
 		case "Architecture":
 			arch = value
 		case "Source":
 			source = value
+		case "Origin":
+			origin = value
 		}
 		return nil
 	})
@@ -308,19 +329,27 @@ func (c *collector) collectAPK(ctx context.Context) (map[string]model.PkgFact, b
 // parseAPKInstalled adds the packages of /lib/apk/db/installed. The file is
 // a list of stanzas separated by blank lines. Each line is one letter, a
 // colon and a value: P name, V version, A architecture, o origin (the source
-// package).
+// package), c the commit of the package tree it was built from.
 func parseAPKInstalled(r io.Reader, pkgs map[string]model.PkgFact) error {
-	var name, version, arch, origin string
-	fields := 0
+	var name, version, arch, origin, commit string
+	fields, twice := 0, false
 	flush := func() error {
-		defer func() { name, version, arch, origin, fields = "", "", "", "", 0 }()
+		defer func() { name, version, arch, origin, commit, fields, twice = "", "", "", "", "", 0, false }()
 		if fields == 0 {
 			return nil
+		}
+		if twice {
+			return fmt.Errorf("apk package %s has a field twice: %w", printable(name, 64), errPkgDB)
 		}
 		if name == "" || version == "" {
 			return fmt.Errorf("apk stanza without a name or version: %w", errPkgDB)
 		}
-		return addPkg(pkgs, name, model.PkgFact{Version: version, Manager: model.ManagerAPK, Arch: arch, Source: origin})
+		f := model.PkgFact{Version: version, Manager: model.ManagerAPK, Arch: arch, Source: origin}
+		if commit == "" {
+			// Alpine builds every package from a commit. Others mostly do not.
+			f.Vendor = model.NoVendor
+		}
+		return addPkg(pkgs, name, f)
 	}
 	err := eachPkgLine(r, func(raw []byte) error {
 		line := string(raw)
@@ -334,13 +363,17 @@ func parseAPKInstalled(r io.Reader, pkgs map[string]model.PkgFact) error {
 		value := line[2:]
 		switch line[0] {
 		case 'P':
+			twice = twice || name != ""
 			name = value
 		case 'V':
+			twice = twice || version != ""
 			version = value
 		case 'A':
 			arch = value
 		case 'o':
 			origin = value
+		case 'c':
+			commit = value
 		}
 		return nil
 	})

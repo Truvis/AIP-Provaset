@@ -81,11 +81,14 @@ DOCKER_BUILD_ARGS ?=
 # Extra options for the two runs of the lab harness and for the demo.
 E2E_ARGS  ?=
 COVERAGE_ARGS ?=
+CONSOLE_E2E_ARGS ?=
+KIT_ARGS ?=
 DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
-	content-release-index content-bundle lock content-draft content-publish docker e2e e2e-detections e2e-coverage demo clean
+	content-release-index content-bundle lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
+	console-demo console-ui-test console-kit
 
 all: vet test build
 
@@ -106,8 +109,17 @@ vet: fmt-check
 	$(GO) vet ./...
 
 fmt-check:
-	@out="$$(gofmt -l cmd internal schema)"; \
+	@out="$$(gofmt -l cmd internal lab schema)"; \
 	if [ -n "$$out" ]; then echo "gofmt needed on:"; echo "$$out"; exit 1; fi
+
+## console-demo: run the console with sample data on http://localhost:8041/demo
+console-demo:
+	$(GO) run ./internal/tools/consoledemo
+
+## console-ui-test: open every console page in a browser (needs Playwright and PROVASET_AXE, see lab/console_ui/README.md)
+console-ui-test:
+	node lab/console_ui/run.js
+	node lab/console_ui/behave.js
 
 ## schema-check: check the JSON Schemas and their fixtures with Python jsonschema
 schema-check:
@@ -155,6 +167,7 @@ check-packaging:
 # and runs shellcheck on them when it is installed.
 check-scripts:
 	$(PYTHON) scripts/tests/test_scripts.py
+	$(PYTHON) scripts/tests/test_console.py
 
 ## pytest: run the pipeline tests (no network, no API key)
 # Runs from the root, so that PYTHON=.venv/bin/python works.
@@ -183,6 +196,8 @@ dev-keys:
 # first. Each run raises content_version by one. Bundles that dist/content
 # holds stay in it. To put the ones of "make content-bundle" in, read
 # dist/bundles/report.md and set APPROVED_BY="Your Name" BATCH_REPORT=<sha256>.
+# The catalogue, from which the console takes product groups and tags, goes
+# next to the index. A release without one is complete too.
 content-release-dev: build dev-keys
 	@set -e; \
 	mkdir -p $(DEV_CONTENT)/detections; \
@@ -196,6 +211,9 @@ content-release-dev: build dev-keys
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
 		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)" --batch-approved-by "$(APPROVED_BY)" --batch-report "$(BATCH_REPORT)",) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
+	$(PROVAFORGE) catalogue --content content --index $(DEV_CONTENT) --out $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json \
+		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)",) \
+		|| echo "content-release-dev: there is no catalogue for this release. The console works without its groups and tags."; \
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
 	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
 
@@ -263,6 +281,19 @@ e2e-coverage: build dev-keys
 	$(PYTHON) lab/make_content.py --key-file .dev-keys/$(KEY_ID).private.json --out $(LAB_CONTENT)
 	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(LAB_CONTENT) --modes docker,rootfs,ssh \
 		--fixtures-file lab/fixtures/coverage.yaml --expected lab/coverage.yaml --out lab/.out/coverage $(COVERAGE_ARGS)
+
+## console-e2e: the web console with real machines, without a browser (needs Docker and the image ssh-vuln of the lab)
+# CONSOLE_E2E_ARGS="-race" builds the binary with the race detector.
+# CONSOLE_E2E_ARGS="-release dist/content" proves the findings of version data
+# too, with a release of "make content-release-dev" that has bundles.
+console-e2e:
+	$(GO) run ./lab/console_e2e $(CONSOLE_E2E_ARGS)
+
+## console-kit: the scripts for the console for real, in a fresh Ubuntu and a fresh Debian system (needs Docker, privileged containers and 6 GB)
+# KIT_ARGS passes options through, for example KIT_ARGS=--with-lists. See lab/console_kit/run.sh.
+console-kit:
+	lab/console_kit/run.sh ubuntu $(KIT_ARGS)
+	lab/console_kit/run.sh debian $(KIT_ARGS)
 
 ## demo: the signed content loop and the pipeline loop, start to end (needs Docker and "make docker")
 # Works in a temporary directory with its own throwaway keys and cleans up

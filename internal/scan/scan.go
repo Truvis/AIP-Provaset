@@ -27,10 +27,15 @@ package scan
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"os"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -73,6 +78,30 @@ func Validate(raw []byte) (*model.Detection, []model.Issue) {
 	return det, issues
 }
 
+// Checks names the checks of Validate and the program that makes them: the
+// engine version and the digest of the running program. content remembers under
+// this name which detections passed. Two builds with one version have different
+// names, so that a repaired check looks at every detection again. It is empty,
+// and nothing is remembered, when the program cannot read its own file.
+var Checks = sync.OnceValue(func() string {
+	file := "/proc/self/exe" // right also after the file was replaced by an upgrade
+	if _, err := os.Stat(file); err != nil {
+		if file, err = os.Executable(); err != nil {
+			return ""
+		}
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return model.EngineVersion + " " + hex.EncodeToString(h.Sum(nil))
+})
+
 // Options configures Run and Facts.
 type Options struct {
 	// Strict is the --strict flag. Stale content forces strict mode whatever
@@ -89,6 +118,37 @@ type Options struct {
 	// ProbeInsecureTLS switches certificate verification off for https
 	// targets. For labs only. One warning is written to Warn.
 	ProbeInsecureTLS bool
+	// HTTPClient sends the probes. Nil means the built-in client of package
+	// probe. A caller that limits where the scanner may connect to passes a
+	// client whose transport has its own dial function and no proxy. Redirects
+	// go through it too. It cannot be combined with ProbeInsecureTLS.
+	HTTPClient *http.Client
+	// OnResult, when set, is called for every loaded detection of every
+	// target that could be scanned, in the order of the content set, and then
+	// for every finding of the version rows and of the platform table and for
+	// the rest of Earlier, by id. No id comes twice. It is called from the
+	// goroutine of the target and before Run returns. It is not called for a
+	// target whose report ends with Error. Several targets call it at the
+	// same time. When Run returns an error, what was reported before does not
+	// count.
+	//
+	// The report has listed verdicts only and a number for the rest. A caller
+	// that follows findings over time needs to know which detection was
+	// evaluated and what it said.
+	OnResult func(target string, r Result)
+	// Earlier, when set, returns the findings that the caller has of a target
+	// from earlier scans, whatever became of them. It is called once for each
+	// target that could be read, before OnResult. Version rows are about tens
+	// of thousands of CVEs, so OnResult is called for those that a target has,
+	// and for those that Earlier names: fixed, not decided this time, or no
+	// longer in the content. Without it a caller could not tell them apart.
+	Earlier func(target string) []Earlier
+	// OnFacts, when set, gets the facts of every target that could be read,
+	// before OnResult. The caller must not change them.
+	OnFacts func(target string, facts *model.Facts)
+	// OnStep, when set, is called when a target gets to a step, from its
+	// goroutine. It is for somebody who watches, and nothing depends on it.
+	OnStep func(target string, s Step)
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
 	// Started is called when the work on a target begins, from several
@@ -98,10 +158,72 @@ type Options struct {
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 
-	// openTransport and runProbes replace collect.Open and probe.Run in this
+	// openTransport and runProbes replace collect.Open and probe.Ask in this
 	// package's own tests.
 	openTransport func(target string, opts collect.OpenOptions) (collect.Transport, error)
 	runProbes     func(ctx context.Context, baseURL string, det *model.Detection, opts probe.Options) ([]model.Finding, error)
+}
+
+// Step is how far the scan of a target is. Until the first call the
+// connection is being made.
+type Step int
+
+const (
+	StepRead  Step = iota + 1 // connected and logged in, the facts are read
+	StepCheck                 // the detections are evaluated
+)
+
+func (s *scanner) step(target string, step Step) {
+	if s.opts.OnStep != nil {
+		s.opts.OnStep(target, step)
+	}
+}
+
+// Result is what a scan says about one detection on one target.
+type Result struct {
+	DetectionID string
+	// Finding has the verdict, also not_affected and not_applicable. Nil means
+	// that the detection was not evaluated here.
+	//
+	// On a web target a finding with verdict not_affected and basis
+	// remote_banner says that the server announces a version outside the
+	// affected range. A banner proves no fix, so the report has no such
+	// finding.
+	Finding *model.Finding
+	// Finding.Kind says whether a version row gave the answer and not the
+	// detection, and Finding.Origin which one.
+	// Reason says why Finding is nil.
+	Reason string
+	// Gone is true when the content makes no statement about this id on the
+	// target any more, although nothing shows that the flaw is gone: the
+	// detection or the row was taken out. Finding is nil then.
+	Gone bool
+}
+
+// Earlier is a finding that the caller knows from an earlier scan.
+type Earlier struct {
+	ID string
+	// Distro, Release and Packages are those of the version row that the
+	// finding rested on. Packages is empty for a finding without one, and for
+	// a program that no package manager installed.
+	Distro, Release string
+	Packages        []string
+	// Feed is true when the finding came from version data and not from a
+	// detection. Such a finding ends only when the package was compared and has
+	// the fix, when it is gone, or when the content takes the statement back.
+	Feed bool
+}
+
+// answers collects the results of one target until it is known whether the
+// target could be scanned.
+type answers []Result
+
+func (r *answers) add(det *model.Detection, f *model.Finding) {
+	*r = append(*r, Result{DetectionID: det.ID, Finding: f})
+}
+
+func (r *answers) missing(det *model.Detection, reason string) {
+	*r = append(*r, Result{DetectionID: det.ID, Reason: reason})
 }
 
 // scanner is the state shared by the targets of one run. It is read-only
@@ -116,6 +238,9 @@ type scanner struct {
 	// started is the time of the run. It decides which releases are past
 	// their support.
 	started time.Time
+	// skipped holds the detections of the index that could not be loaded, with
+	// the reason.
+	skipped map[string]string
 }
 
 func newScanner(dets []*model.Detection, opts Options) *scanner {
@@ -130,9 +255,6 @@ func newScanner(dets []*model.Detection, opts Options) *scanner {
 	}
 	if opts.openTransport == nil {
 		opts.openTransport = collect.Open
-	}
-	if opts.runProbes == nil {
-		opts.runProbes = probe.Run
 	}
 	if opts.Warn != nil {
 		opts.Warn = &lockedWriter{w: opts.Warn}
@@ -163,15 +285,26 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 			return nil, err
 		}
 	}
+	if opts.HTTPClient != nil && opts.ProbeInsecureTLS {
+		return nil, errors.New("ProbeInsecureTLS is for the built-in client. Configure the transport of HTTPClient instead")
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("scan: %w", err)
 	}
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
-	s.data, s.started = set.Rows, started
+	s.data, s.started, s.skipped = set.Rows, started, map[string]string{}
+	for _, x := range set.Skipped {
+		if !takenBack(set.Index, x.ID) {
+			s.skipped[x.ID] = x.Reason
+		}
+	}
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}
+	if s.data.HasRows() {
+		s.eval.Feeds = s.data
+	}
 	if s.opts.ProbeInsecureTLS && s.opts.Warn != nil && anyHTTPS(targets) {
 		fmt.Fprintln(s.opts.Warn, "warning: TLS certificates of https targets are not verified (--probe-insecure-tls). Anyone on the path can fake the answer. Use this option only in a lab.")
 	}
@@ -207,6 +340,12 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	return rep, nil
 }
 
+// takenBack reports whether the index says that a detection does not count any
+// more. The loader leaves it out like one that failed a check.
+func takenBack(idx *model.Index, id string) bool {
+	return idx != nil && (slices.Contains(idx.Revoked, id) || slices.ContainsFunc(idx.Withdrawn, func(w model.Withdrawn) bool { return w.ID == id }))
+}
+
 // target scans one target. It always returns an entry for the report.
 func (s *scanner) target(ctx context.Context, target string) (tr model.TargetReport) {
 	tr = model.TargetReport{Target: target, Transport: transportOf(target)}
@@ -224,13 +363,19 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
+	var found answers
 	if tr.Transport == model.TransportHTTP {
-		s.web(tctx, &tr)
+		s.web(tctx, &tr, &found)
 	} else {
-		s.host(tctx, &tr)
+		s.host(tctx, &tr, &found)
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
+	}
+	if tr.Error == "" && s.opts.OnResult != nil {
+		for _, r := range found {
+			s.opts.OnResult(target, r)
+		}
 	}
 	return tr
 }

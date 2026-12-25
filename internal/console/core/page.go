@@ -74,6 +74,13 @@ type Day string
 // DayOf returns the UTC day of t.
 func DayOf(t time.Time) Day { return Day(t.UTC().Format(time.DateOnly)) }
 
+// EndOfDay is the last second of the day of a time, in UTC. It is what people
+// mean when a date is the last one: a target date, the end of an exception.
+func EndOfDay(t time.Time) time.Time {
+	y, m, d := t.UTC().Date()
+	return time.Date(y, m, d, 23, 59, 59, 0, time.UTC)
+}
+
 // Time is the start of the day. It is zero for a value that is no day.
 func (d Day) Time() time.Time {
 	t, _ := time.Parse(time.DateOnly, string(d))

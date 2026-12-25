@@ -28,9 +28,12 @@ type Index struct {
 	// Bundles lists the files with rows, titles and signals from public
 	// feeds (SPEC section 7.1). Schema version 1.1.
 	Bundles []Bundle `json:"bundles,omitempty"`
-	// Revoked lists detection ids that must not be loaded. They hold for
-	// rows in bundles too.
+	// Revoked lists ids of detections that must not be loaded. Rows in bundles
+	// that name the same CVE still count: only our own check is taken back.
 	Revoked []string `json:"revoked"`
+	// Withdrawn lists ids under which nothing may be reported, neither by a
+	// detection nor by rows, with the reason. Schema version 1.2.
+	Withdrawn []Withdrawn `json:"withdrawn,omitempty"`
 	// RevokedRows takes back single rows of bundles. Schema version 1.1.
 	RevokedRows []RevokedRow `json:"revoked_rows,omitempty"`
 	// Platforms says when releases stop getting security fixes (SPEC
@@ -42,9 +45,13 @@ type Index struct {
 const (
 	IndexSchema10 = "1.0"
 	IndexSchema11 = "1.1" // adds bundles, revoked_rows and platforms
+	IndexSchema12 = "1.2" // adds withdrawn
 	// IndexMinEngine11 is the lowest min_engine an index of version 1.1 may
 	// name: the first engine that reads bundles.
 	IndexMinEngine11 = "0.2.0"
+	// IndexMinEngine12 is the same for version 1.2: the first engine that knows
+	// the difference between a check that is taken back and an id.
+	IndexMinEngine12 = "0.3.0"
 )
 
 // BundleKind says what a bundle file holds.
@@ -99,6 +106,13 @@ func BundlePath(b Bundle) string {
 
 // BundleURL puts a CVE id into the url of a bundle.
 func BundleURL(url, id string) string { return strings.Replace(url, "{id}", id, 1) }
+
+// Withdrawn is an id that is taken back as a whole, and why. The reason is a
+// word from the lists of content/taxonomy.yaml.
+type Withdrawn struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
 
 // RevokedRow names the row of one CVE for one package of one release.
 type RevokedRow struct {

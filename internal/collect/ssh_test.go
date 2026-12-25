@@ -626,7 +626,7 @@ func TestSSHRun(t *testing.T) {
 		t.Errorf("stdout = %q, exit %d", res.Stdout, res.ExitCode)
 	}
 	cmds := srv.commands()
-	if len(cmds) != 1 || !strings.HasPrefix(cmds[0], "'env' 'LC_ALL=C' 'LANG=C' 'PATH="+commandPath+"' 'printf' '%s' '") {
+	if len(cmds) != 1 || !strings.HasPrefix(cmds[0], "'env' 'LC_ALL=C' 'LANG=C' 'TZ=UTC' 'PATH="+commandPath+"' 'printf' '%s' '") {
 		t.Errorf("command line sent: %q", cmds)
 	}
 

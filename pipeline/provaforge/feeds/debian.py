@@ -60,6 +60,12 @@ def decide(release: Any) -> tuple[str, str | None] | str:
     return "fixed", fixed
 
 
+def published(release: Any) -> list[str]:
+    """The versions that one release has in its archive and its security archive, from the entry of any CVE."""
+    known = release.get("repositories") if isinstance(release, dict) else None
+    return [v for v in known.values() if isinstance(v, str) and versions.usable(versions.DEB, v)] if isinstance(known, dict) else []
+
+
 def extract_cve(tracker: dict[str, Any], cve_id: str) -> dict[str, Any]:
     """Return {source package: entry} for one CVE. This is also the trimmed form kept as evidence."""
     out: dict[str, Any] = {}

@@ -1,0 +1,104 @@
+package console
+
+import (
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// timingVariable names a database that TestPageTimes of the store has filled:
+//
+//	PROVASET_TIMING=/path/to/keep.db go test ./internal/console/store -run TestPageTimes -timeout 60m
+//	PROVASET_PAGE_TIMING=/path/to/keep.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
+const timingVariable = "PROVASET_PAGE_TIMING"
+
+// TestTimesOfThePages measures whole pages with 500 machines, 50,000 open and
+// 500,000 closed findings: the checks in front of the handler, all of its
+// queries and the HTML. CONSOLE.md section 14 asks for 300 ms.
+//
+// Other programs change how long a page takes, and not how much processor time
+// it needs, so the limit is on that. The time on the clock is printed.
+func TestTimesOfThePages(t *testing.T) {
+	from := os.Getenv(timingVariable)
+	if from == "" {
+		t.Skipf("set %s to a database that the store test has filled", timingVariable)
+	}
+	_, cfg := environment(t)
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.Open(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(cfg.DatabaseFile(), os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		t.Fatal(err)
+	}
+	dst.Close()
+	r := runWithin(t, cfg, nil, patient)
+	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+
+	fix := text(c.want("/api/v1/fixes"), "items.0.key")
+	finding := text(c.want("/api/v1/findings?state=open"), "items.0.id")
+	machine := text(c.want("/api/v1/machines"), "items.0.id")
+	detection := text(c.want("/api/v1/findings?state=open"), "items.0.detection_id")
+	pages := []string{"/", "/fixes", "/fixes/" + fix, "/findings", "/findings?group=machine", "/findings?group=none", "/findings?verdict=exposed&kev=true", "/findings?q=openssl", "/findings/closed", "/findings/" + finding + "?state=open",
+		"/exceptions", "/exceptions/new?finding=" + finding, "/machines", "/machines?sort=last_scan&limit=200", "/machines/" + machine, "/machines/" + machine + "/scans", "/access", "/host-keys", "/scans", "/search?q=openssl", "/search?q=CVE-2024",
+		"/detections/" + detection, "/reports/new", "/settings/audit", "/api/v1/findings", "/api/v1/findings/counts", "/api/v1/fixes", "/api/v1/machines", "/api/v1/trend"}
+	pages = slices.DeleteFunc(pages, func(p string) bool { // a detection that the sample content does not have
+		return strings.HasPrefix(p, "/detections/") && c.send("GET", p, "", nil).status != 200
+	})
+	const rounds = 20
+	open := func(path string) {
+		if a := c.send("GET", path, "", nil); a.status != 200 {
+			t.Fatalf("%s: %d %s", path, a.status, a.main())
+		}
+	}
+	used := func() time.Duration {
+		var u syscall.Rusage
+		if err := syscall.Getrusage(syscall.RUSAGE_SELF, &u); err != nil {
+			t.Fatal(err)
+		}
+		return time.Duration(u.Utime.Nano() + u.Stime.Nano())
+	}
+	// After the start the engine looks through its old scans. That is no work of
+	// a page.
+	for range 120 {
+		before := used()
+		if time.Sleep(500 * time.Millisecond); used()-before < 20*time.Millisecond {
+			break
+		}
+	}
+	var table strings.Builder
+	fmt.Fprintf(&table, "%-50s %8s %8s %8s\n", "page", "cpu", "50%", "95%")
+	for _, p := range pages {
+		open(p)
+		var took []time.Duration
+		cpu := used()
+		for range rounds {
+			begin := time.Now()
+			open(p)
+			took = append(took, time.Since(begin))
+		}
+		each := (used() - cpu) / rounds
+		slices.Sort(took)
+		name := strings.NewReplacer(fix, "{key}", finding, "{id}", machine, "{id}").Replace(p)
+		fmt.Fprintf(&table, "%-50s %8s %8s %8s\n", name, each.Round(time.Millisecond), took[rounds/2].Round(time.Millisecond), took[rounds*95/100].Round(time.Millisecond))
+		if each >= 300*time.Millisecond {
+			t.Errorf("%s needs %s of processor time", name, each)
+		}
+	}
+	t.Logf("%s", table.String())
+}

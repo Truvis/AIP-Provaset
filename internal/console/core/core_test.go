@@ -67,7 +67,7 @@ func TestUnimplementedServices(t *testing.T) {
 			calls++
 		}
 	}
-	if calls < 80 {
+	if calls < 100 {
 		t.Errorf("only %d methods were called", calls)
 	}
 }
@@ -325,24 +325,41 @@ func TestUserNames(t *testing.T) {
 }
 
 func TestCadence(t *testing.T) {
+	mon, sun := time.Monday, time.Sunday
 	for _, tc := range []struct {
 		c     Cadence
 		field string // "" means valid
 	}{
-		{Cadence{Kind: CadenceHourly, Minute: 5}, ""},
-		{Cadence{Kind: CadenceHours, Hours: 6}, ""},
+		{Cadence{Kind: CadenceHours, Hours: 1, Minute: 5, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceHours, Hours: 6, Zone: "Europe/Berlin"}, ""},
 		{Cadence{Kind: CadenceDaily, Hour: 2, Minute: 30, Zone: "Europe/Berlin"}, ""},
-		{Cadence{Kind: CadenceWeekly, Weekday: time.Sunday, Zone: "UTC"}, ""},
-		{Cadence{}, "cadence"},
-		{Cadence{Kind: "monthly"}, "cadence"},
-		{Cadence{Kind: CadenceHours, Hours: 1}, "hours"},
-		{Cadence{Kind: CadenceHours, Hours: 24}, "hours"},
-		{Cadence{Kind: CadenceHourly, Minute: 60}, "time"},
+		{Cadence{Kind: CadenceWeekly, Weekdays: []time.Weekday{mon, sun}, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceMonthly, Day: 28, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceMonthly, Day: LastDay, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceQuarterly, Day: 1, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: 1, Weekdays: []time.Weekday{sun}, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: LastDay, Weekdays: []time.Weekday{mon}, Zone: "UTC"}, ""},
+		{Cadence{Kind: CadenceMonthlyWeekday, Weekdays: []time.Weekday{mon}, Zone: "UTC"}, "week"},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: 5, Weekdays: []time.Weekday{mon}, Zone: "UTC"}, "week"},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: 2, Zone: "UTC"}, "weekdays"},
+		{Cadence{Kind: CadenceMonthlyWeekday, Week: 2, Weekdays: []time.Weekday{mon, sun}, Zone: "UTC"}, "weekdays"},
+		{Cadence{Zone: "UTC"}, "cadence"},
+		{Cadence{Kind: "hourly", Zone: "UTC"}, "cadence"},
+		{Cadence{Kind: CadenceHours, Zone: "UTC"}, "hours"},
+		{Cadence{Kind: CadenceHours, Hours: 24, Zone: "UTC"}, "hours"},
+		{Cadence{Kind: CadenceHours, Hours: 2, Minute: 60, Zone: "UTC"}, "time"},
 		{Cadence{Kind: CadenceDaily, Hour: 24, Zone: "UTC"}, "time"},
+		{Cadence{Kind: CadenceDaily, Hour: -1, Zone: "UTC"}, "time"},
+		{Cadence{Kind: CadenceHours, Hours: 2}, "zone"},
 		{Cadence{Kind: CadenceDaily}, "zone"},
 		{Cadence{Kind: CadenceDaily, Zone: "Local"}, "zone"},
 		{Cadence{Kind: CadenceDaily, Zone: "Mars/Olympus"}, "zone"},
-		{Cadence{Kind: CadenceWeekly, Weekday: 7, Zone: "UTC"}, "weekday"},
+		{Cadence{Kind: CadenceWeekly, Zone: "UTC"}, "weekdays"},
+		{Cadence{Kind: CadenceWeekly, Weekdays: []time.Weekday{7}, Zone: "UTC"}, "weekdays"},
+		{Cadence{Kind: CadenceWeekly, Weekdays: []time.Weekday{mon, mon}, Zone: "UTC"}, "weekdays"},
+		{Cadence{Kind: CadenceMonthly, Zone: "UTC"}, "day"},
+		{Cadence{Kind: CadenceMonthly, Day: 29, Zone: "UTC"}, "day"},
+		{Cadence{Kind: CadenceQuarterly, Day: -2, Zone: "UTC"}, "day"},
 	} {
 		err := tc.c.Check()
 		switch {
@@ -350,6 +367,96 @@ func TestCadence(t *testing.T) {
 			t.Errorf("%+v: %v", tc.c, err)
 		case tc.field != "" && (err == nil || AsError(err).Field != tc.field):
 			t.Errorf("%+v: got %v, want a problem with %s", tc.c, err, tc.field)
+		}
+	}
+}
+
+// TestProblems: a person sees everything that is wrong with a form at once.
+func TestProblems(t *testing.T) {
+	fields := func(err error) string {
+		var out []string
+		for _, f := range AsError(err).FieldErrors() {
+			if f.Message == "" {
+				t.Errorf("no message for %q", f.Field)
+			}
+			out = append(out, f.Field)
+		}
+		return strings.Join(out, " ")
+	}
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	long, link := strings.Repeat("x", MaxNotes+1), "javascript:x"
+	low, inside := Importance("x"), Reach("x")
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"cadence", Cadence{Kind: CadenceWeekly, Hour: 24}.Check(), "weekdays time zone"},
+		{"policy", (&TargetPolicy{Rules: []TargetRule{{Name: "A"}, {Name: "a", Days: 1}}}).Check(), "rules.0.days rules.1.name"},
+		{"exception", NewException{Scope: ScopeAll}.Check(now), "kind detection_id reason expires_at"},
+		{"work", (&WorkChange{Note: &long, TicketURL: &link}).Check(), "note ticket_url"},
+		{"machine", CheckMachineDetails(&low, &inside, &long), "importance internet owner"},
+		{"one problem", Invalidf("name", "x"), "name"},
+		{"no field", Invalidf("", "x"), ""},
+	} {
+		if tc.err == nil || !errors.Is(tc.err, ErrInvalid) {
+			t.Errorf("%s: %v", tc.name, tc.err)
+			continue
+		}
+		if got := fields(tc.err); got != tc.want {
+			t.Errorf("%s: problems with %q, want %q", tc.name, got, tc.want)
+		}
+		if e, all := AsError(tc.err), AsError(tc.err).FieldErrors(); e.Field != all[0].Field || e.Message != all[0].Message {
+			t.Errorf("%s: the first problem is %q, and the list begins with %q", tc.name, e.Field, all[0].Field)
+		}
+	}
+	if len(Conflictf("x").FieldErrors()) != 0 {
+		t.Error("a conflict is no problem of a field")
+	}
+	var p Problems
+	if p.Err() != nil {
+		t.Error("no problems are an error")
+	}
+	p.Addf("a", "first")
+	p.Addf("a", "second")
+	p.Add(nil)
+	if e := AsError(p.Err()); e.Message != "first" || len(e.Fields) != 0 {
+		t.Errorf("a field keeps its first problem: %+v", e)
+	}
+	p.Add(Conflictf("taken"))
+	p.Addf("b", "third")
+	if !errors.Is(p.Err(), ErrConflict) {
+		t.Errorf("an error that is not about the input was lost: %v", p.Err())
+	}
+}
+
+// TestTimeOfDay covers the end of a scan window across the two changes of
+// daylight saving time in Berlin in 2026: 29 March and 25 October.
+func TestTimeOfDay(t *testing.T) {
+	for _, tc := range []struct{ from, clock, want string }{
+		{"2026-12-24T18:00:00+01:00", "07:00", "2026-12-25T07:00:00+01:00"},
+		{"2026-12-24T06:59:59+01:00", "07:00", "2026-12-24T07:00:00+01:00"},
+		{"2026-12-24T07:00:00+01:00", "07:00", "2026-12-25T07:00:00+01:00"}, // never the same moment
+		{"2026-12-31T23:00:00+01:00", "01:30", "2027-01-01T01:30:00+01:00"},
+		{"2026-03-28T22:00:00+01:00", "07:00", "2026-03-29T07:00:00+02:00"}, // a night of 8 hours
+		{"2026-03-28T22:00:00+01:00", "02:30", "2026-03-29T03:00:00+02:00"}, // the time does not exist
+		{"2026-03-29T03:00:00+02:00", "02:30", "2026-03-30T02:30:00+02:00"},
+		{"2026-10-24T22:00:00+02:00", "07:00", "2026-10-25T07:00:00+01:00"}, // a night of 10 hours
+	} {
+		from, err := time.Parse(time.RFC3339, tc.from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d TimeOfDay
+		fmt.Sscanf(tc.clock, "%d:%d", &d.Hour, &d.Minute)
+		got, err := d.NextAfter(from, "Europe/Berlin")
+		if err != nil || got.Format(time.RFC3339) != tc.want {
+			t.Errorf("%s after %s: %s %v, want %s", tc.clock, tc.from, got.Format(time.RFC3339), err, tc.want)
+		}
+	}
+	for _, zone := range []string{"", "Local", "Mars/Olympus"} {
+		if _, err := (TimeOfDay{7, 0}).NextAfter(time.Now(), zone); !errors.Is(err, ErrInvalid) {
+			t.Errorf("zone %q: %v", zone, err)
 		}
 	}
 }
@@ -387,18 +494,74 @@ func TestDay(t *testing.T) {
 func TestLabels(t *testing.T) {
 	seen := map[string]bool{}
 	add := func(s string) {
+		t.Helper()
 		if s == "" || strings.HasPrefix(s, "Unknown") || seen[s] {
 			t.Errorf("label %q is empty, missing or used twice", s)
 		}
 		seen[s] = true
 	}
-	for _, v := range model.Verdicts() {
+	for _, v := range append(model.Verdicts(), ExposedByVersion) {
 		add(VerdictLabel(v))
 	}
-	for _, s := range FindingStates() {
+	for _, s := range append(FindingStates(), FindingRemoved) {
 		add(StatusLabel(s))
 	}
 	for _, r := range []Resolution{ResolvedFixedVersion, ResolvedPackageGone, ResolvedBelowIntroduced, ResolvedNotAffected, ResolvedBanner, ResolvedOther} {
 		add(ResolutionLabel(r))
+	}
+	for _, c := range Causes() {
+		add(CauseLabel(c))
+	}
+	for _, w := range WorkStates() {
+		add(WorkLabel(w))
+	}
+	for _, k := range FixKinds() {
+		add(FixKindLabel(k))
+	}
+	for _, r := range EndReasons() {
+		add(EndReasonLabel(r))
+	}
+	for _, e := range []SpanEnd{"", SpanChanged, SpanRetired, SpanMachineRemoved} {
+		add(SpanEndLabel(e))
+	}
+	for _, l := range AccessLevels() {
+		add(AccessLabel(l))
+	}
+	for _, k := range ErrorKinds() {
+		add(ErrorKindLabel(k))
+	}
+	clear(seen) // "False alarm" is a state and a kind of exception
+	for _, k := range ExceptionKinds() {
+		add(ExceptionKindLabel(k))
+	}
+}
+
+// TestActorInReports: a report never shows a login name.
+func TestActorInReports(t *testing.T) {
+	for _, tc := range []struct {
+		a    Actor
+		want string
+	}{
+		{Actor{}, ""},
+		{Actor{Kind: KindUser, ID: "x", Name: "anna", DisplayName: "Anna S."}, "Anna S."},
+		{Actor{Kind: KindUser, ID: "x", Name: "anna"}, "A user without a display name"},
+		{Actor{Kind: KindToken, ID: "x", Name: "anna-ci"}, "API"},
+		{System("engine").Actor(), "Console"},
+	} {
+		if got := tc.a.Public(); got != tc.want {
+			t.Errorf("%+v is shown as %q, want %q", tc.a, got, tc.want)
+		}
+	}
+	p := Principal{Kind: KindUser, ID: "x", Name: "anna", DisplayName: "Anna S."}
+	if p.Actor().Public() != "Anna S." {
+		t.Error("the display name does not reach the record")
+	}
+	for _, bad := range []string{"", "  ", "ANNA", "a\u202eb", strings.Repeat("x", MaxDisplayName+1)} {
+		if _, err := CheckDisplayName(bad, "anna"); !errors.Is(err, ErrInvalid) {
+			t.Errorf("display name %q: %v", bad, err)
+		}
+	}
+	if got, err := CheckDisplayName(" Anna Sm\u00edd ", "anna"); err != nil || got != "Anna Sm\u00edd" {
+		t.Errorf("got %q %v", got, err)
 	}
 }

@@ -11,11 +11,11 @@ import (
 	"provaset/internal/console/core"
 )
 
-const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, created_at, started_at, finished_at"
+const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, new_hosts, created_at, started_at, finished_at"
 
 func scanDiscovery(row scanner) (core.Discovery, error) {
 	var d core.Discovery
-	return d, row.Scan(&d.ID, &d.Network, fromJSON{&d.Ports}, &d.State, &d.Error, fromJSON{&d.RequestedBy}, &d.Total, &d.Done, &d.Found,
+	return d, row.Scan(&d.ID, &d.Network, fromJSON{&d.Ports}, &d.State, &d.Error, fromJSON{&d.RequestedBy}, &d.Total, &d.Done, &d.Found, &d.New,
 		at{&d.CreatedAt}, at{&d.StartedAt}, at{&d.FinishedAt})
 }
 
@@ -32,8 +32,8 @@ func (t *tx) Discoveries(ctx context.Context, page core.Page) (core.List[core.Di
 
 func (t *tx) DiscoveredHosts(ctx context.Context, discoveryID string, page core.Page) (core.List[core.DiscoveredHost], error) {
 	p := paged[core.DiscoveredHost]{
-		columns: "h.discovery_id, h.address, h.name, h.ports_json, h.machine_id, m.name, h.seen_at",
-		from:    "discovered_hosts h LEFT JOIN machines m ON m.id = h.machine_id",
+		columns: "h.discovery_id, h.address, h.name, h.ports_json, m.id, m.name, h.seen_at",
+		from:    "discovered_hosts h LEFT JOIN machines m ON m.id = h.machine_id AND m.removed_at = 0",
 		name:    "address", keys: []string{"h.address_key"},
 		scan: func(row scanner) (core.DiscoveredHost, error) {
 			var h core.DiscoveredHost
@@ -50,8 +50,8 @@ func (t *tx) DiscoveredHosts(ctx context.Context, discoveryID string, page core.
 }
 
 func (t *tx) InsertDiscovery(ctx context.Context, d core.Discovery) error {
-	_, err := t.exec(ctx, "INSERT INTO discoveries ("+discoveryColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		d.ID, d.Network, asJSON{ports(d.Ports)}, string(d.State), d.Error, actor(d.RequestedBy), d.Total, d.Done, d.Found,
+	_, err := t.exec(ctx, "INSERT INTO discoveries ("+discoveryColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		d.ID, d.Network, asJSON{ports(d.Ports)}, string(d.State), d.Error, actor(d.RequestedBy), d.Total, d.Done, d.Found, d.New,
 		ms(d.CreatedAt), ms(d.StartedAt), ms(d.FinishedAt))
 	return err
 }
@@ -64,8 +64,8 @@ func ports(p []int) []int {
 }
 
 func (t *tx) UpdateDiscovery(ctx context.Context, d core.Discovery) error {
-	return t.change(ctx, "discovery run", "UPDATE discoveries SET state = ?, error = ?, total = ?, done = ?, found = ?, started_at = ?, finished_at = ? WHERE id = ?",
-		string(d.State), d.Error, d.Total, d.Done, d.Found, ms(d.StartedAt), ms(d.FinishedAt), d.ID)
+	return t.change(ctx, "discovery run", "UPDATE discoveries SET state = ?, error = ?, total = ?, done = ?, found = ?, new_hosts = ?, started_at = ?, finished_at = ? WHERE id = ?",
+		string(d.State), d.Error, d.Total, d.Done, d.Found, d.New, ms(d.StartedAt), ms(d.FinishedAt), d.ID)
 }
 
 func (t *tx) AddDiscoveredHosts(ctx context.Context, hosts []core.DiscoveredHost) error {
@@ -99,15 +99,19 @@ type destinationSettings struct {
 	Recipients  []string `json:"recipients,omitempty"`
 	Username    string   `json:"username,omitempty"`
 	ImplicitTLS bool     `json:"implicit_tls,omitempty"`
+
+	DailyAt core.TimeOfDay `json:"daily_at"`
+	Zone    string         `json:"zone,omitempty"`
 }
 
-const destinationColumns = "id, name, kind, settings_json, events_json, secret_sealed IS NOT NULL, enabled, created_by, created_at"
+const destinationColumns = "id, name, kind, settings_json, events_json, daily_json, secret_sealed IS NOT NULL, enabled, created_by, created_at"
 
 func scanDestination(row scanner) (core.Destination, error) {
 	var d core.Destination
 	var s destinationSettings
-	err := row.Scan(&d.ID, &d.Name, &d.Kind, fromJSON{&s}, fromJSON{&d.Events}, &d.HasSecret, &d.Enabled, fromJSON{&d.CreatedBy}, at{&d.CreatedAt})
+	err := row.Scan(&d.ID, &d.Name, &d.Kind, fromJSON{&s}, fromJSON{&d.Events}, fromJSON{&d.Daily}, &d.HasSecret, &d.Enabled, fromJSON{&d.CreatedBy}, at{&d.CreatedAt})
 	d.Address, d.From, d.Recipients, d.Username, d.ImplicitTLS = s.Address, s.From, s.Recipients, s.Username, s.ImplicitTLS
+	d.DailyAt, d.Zone = s.DailyAt, s.Zone
 	return d, err
 }
 
@@ -130,18 +134,22 @@ func (t *tx) DestinationSecret(ctx context.Context, id string) (core.Sealed, err
 
 func (t *tx) SubscribedDestinations(ctx context.Context, kind core.NoticeKind) ([]core.Destination, error) {
 	return all(ctx, t, scanDestination, "SELECT "+destinationColumns+` FROM destinations
-		WHERE enabled = 1 AND EXISTS (SELECT 1 FROM json_each(events_json) WHERE value = ?) ORDER BY name, id`, string(kind))
+		WHERE enabled = 1 AND (EXISTS (SELECT 1 FROM json_each(events_json) WHERE value = ?1) OR EXISTS (SELECT 1 FROM json_each(daily_json) WHERE value = ?1))
+		ORDER BY name, id`, string(kind))
 }
 
 func (t *tx) SaveDestination(ctx context.Context, d core.Destination, secret core.Sealed) error {
 	if d.Events == nil {
 		d.Events = []core.NoticeKind{}
 	}
-	settings := destinationSettings{d.Address, d.From, d.Recipients, d.Username, d.ImplicitTLS}
-	_, err := t.exec(ctx, `INSERT INTO destinations (id, name, kind, settings_json, events_json, secret_sealed, enabled, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind, settings_json = excluded.settings_json, events_json = excluded.events_json,
+	if d.Daily == nil {
+		d.Daily = []core.NoticeKind{}
+	}
+	settings := destinationSettings{d.Address, d.From, d.Recipients, d.Username, d.ImplicitTLS, d.DailyAt, d.Zone}
+	_, err := t.exec(ctx, `INSERT INTO destinations (id, name, kind, settings_json, events_json, daily_json, secret_sealed, enabled, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind, settings_json = excluded.settings_json, events_json = excluded.events_json, daily_json = excluded.daily_json,
 			secret_sealed = coalesce(excluded.secret_sealed, secret_sealed), enabled = excluded.enabled`,
-		d.ID, d.Name, string(d.Kind), asJSON{settings}, asJSON{d.Events}, sealed(secret), d.Enabled, actor(d.CreatedBy), ms(d.CreatedAt))
+		d.ID, d.Name, string(d.Kind), asJSON{settings}, asJSON{d.Events}, asJSON{d.Daily}, sealed(secret), d.Enabled, actor(d.CreatedBy), ms(d.CreatedAt))
 	return taken(err, "name", "There is a destination named %s already.", d.Name)
 }
 
@@ -150,11 +158,11 @@ func (t *tx) DeleteDestination(ctx context.Context, id string) error {
 }
 
 const deliveryFrom = "deliveries y JOIN destinations d ON d.id = y.destination_id"
-const deliveryColumns = "y.id, y.destination_id, d.name, y.notice_json, y.state, y.attempts, y.next_attempt_at, y.last_error, y.created_at, y.delivered_at"
+const deliveryColumns = "y.id, y.destination_id, d.name, y.notice_json, y.digest, y.state, y.attempts, y.next_attempt_at, y.last_error, y.created_at, y.delivered_at"
 
 func scanDelivery(row scanner) (core.Delivery, error) {
 	var y core.Delivery
-	return y, row.Scan(&y.ID, &y.DestinationID, &y.DestinationName, fromJSON{&y.Notice}, &y.State, &y.Attempts, at{&y.NextAttemptAt},
+	return y, row.Scan(&y.ID, &y.DestinationID, &y.DestinationName, fromJSON{&y.Notice}, &y.Digest, &y.State, &y.Attempts, at{&y.NextAttemptAt},
 		&y.LastError, at{&y.CreatedAt}, at{&y.DeliveredAt})
 }
 
@@ -169,14 +177,20 @@ func (t *tx) Deliveries(ctx context.Context, destinationID string, page core.Pag
 }
 
 func (t *tx) DueDeliveries(ctx context.Context, now time.Time, limit int) ([]core.Delivery, error) {
-	return all(ctx, t, scanDelivery, "SELECT "+deliveryColumns+" FROM "+deliveryFrom+` WHERE y.state = 'pending' AND y.next_attempt_at <= ? AND d.enabled = 1
-		ORDER BY y.next_attempt_at, y.id LIMIT ?`, ms(now), limit)
+	return all(ctx, t, scanDelivery, "SELECT "+deliveryColumns+` FROM (SELECT *, row_number() OVER (PARTITION BY destination_id ORDER BY created_at, id) AS place
+			FROM deliveries WHERE state = 'pending' AND next_attempt_at <= ?) y JOIN destinations d ON d.id = y.destination_id
+		WHERE d.enabled = 1 AND y.place <= ? ORDER BY y.destination_id, y.place`, ms(now), limit)
+}
+
+func (t *tx) Delivery(ctx context.Context, id string) (core.Delivery, error) {
+	y, err := scanDelivery(t.db.QueryRowContext(ctx, "SELECT "+deliveryColumns+" FROM "+deliveryFrom+" WHERE y.id = ?", id))
+	return y, missing(err, "delivery")
 }
 
 func (t *tx) InsertDelivery(ctx context.Context, y core.Delivery) error {
-	_, err := t.exec(ctx, `INSERT INTO deliveries (id, destination_id, event, notice_json, state, attempts, next_attempt_at, last_error, created_at, delivered_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		y.ID, y.DestinationID, string(y.Notice.Kind), asJSON{y.Notice}, string(y.State), y.Attempts, ms(y.NextAttemptAt), y.LastError, ms(y.CreatedAt), ms(y.DeliveredAt))
+	_, err := t.exec(ctx, `INSERT INTO deliveries (id, destination_id, event, notice_json, digest, state, attempts, next_attempt_at, last_error, created_at, delivered_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		y.ID, y.DestinationID, string(y.Notice.Kind), asJSON{y.Notice}, y.Digest, string(y.State), y.Attempts, ms(y.NextAttemptAt), y.LastError, ms(y.CreatedAt), ms(y.DeliveredAt))
 	return err
 }
 
@@ -198,33 +212,81 @@ func scanAudit(row scanner) (core.AuditEntry, error) {
 const auditColumns = "at, actor_kind, actor_id, actor_name, address, action, object_kind, object_id, object_name, outcome, details_json"
 
 func (t *tx) AuditEntries(ctx context.Context, f core.AuditFilter, page core.Page) (core.List[core.AuditEntry], error) {
-	p := paged[core.AuditEntry]{
-		columns: auditColumns, from: "audit", name: "seq", keys: []string{"seq"}, desc: true, scan: scanAudit,
+	c, err := auditConds(f)
+	if err != nil {
+		return core.List[core.AuditEntry]{}, err
+	}
+	return paged[core.AuditEntry]{
+		columns: auditColumns, from: "audit", where: c, name: "seq", keys: []string{"seq"}, desc: true, scan: scanAudit,
+	}.page(ctx, t, page)
+}
+
+func (t *tx) CountAudit(ctx context.Context, f core.AuditFilter) (n int, err error) {
+	c, err := auditConds(f)
+	if err != nil {
+		return 0, err
+	}
+	err = t.db.QueryRowContext(ctx, "SELECT count(*) FROM audit"+c.where(), c.args...).Scan(&n)
+	return n, err
+}
+
+func auditConds(f core.AuditFilter) (conds, error) {
+	var c conds
+	// "/" follows "." in ASCII, so this is every action that starts with a.
+	begins := func(a string) (string, []any) {
+		return "action >= ? AND action < ?", []any{a, strings.TrimSuffix(a, ".") + "/"}
 	}
 	switch a := string(f.Action); {
 	case a == "":
 	case strings.HasSuffix(a, "."):
-		// "/" follows "." in ASCII, so this is every action of the area.
-		p.where.add("action >= ? AND action < ?", a, strings.TrimSuffix(a, ".")+"/")
+		cond, args := begins(a)
+		c.add(cond, args...)
 	default:
-		p.where.add("action = ?", a)
+		c.add("action = ?", a)
+	}
+	if f.Area != "" {
+		var parts []string
+		var args []any
+		for _, a := range f.Area.Prefixes() {
+			cond, two := begins(a)
+			parts, args = append(parts, cond), append(args, two...)
+		}
+		if len(parts) == 0 {
+			return c, core.Invalidf("area", "The audit log has no area %q.", core.Visible(string(f.Area), 40))
+		}
+		c.add("("+strings.Join(parts, " OR ")+")", args...)
 	}
 	if f.ActorID != "" {
-		p.where.add("actor_id = ?", f.ActorID)
+		c.add("actor_id = ?", f.ActorID)
+	}
+	switch f.Who {
+	case "":
+	case core.AuditByToken, core.AuditBySystem:
+		c.add("actor_kind = ?", string(f.Who))
+	case core.AuditByNobody:
+		c.add("actor_id = ''")
+	default:
+		return c, core.Invalidf("who", "The audit log knows tokens, the console itself and nobody.")
 	}
 	if f.ObjectID != "" {
-		p.where.add("object_id = ?", f.ObjectID)
+		c.add("object_id = ?", f.ObjectID)
+	}
+	if f.Query != "" {
+		c.add(`object_name LIKE ? ESCAPE '\'`, contains(f.Query))
+	}
+	if f.Address != "" {
+		c.add("address = ?", f.Address)
 	}
 	if f.Outcome != "" {
-		p.where.add("outcome = ?", string(f.Outcome))
+		c.add("outcome = ?", string(f.Outcome))
 	}
 	if !f.From.IsZero() {
-		p.where.add("at >= ?", ms(f.From))
+		c.add("at >= ?", ms(f.From))
 	}
 	if !f.To.IsZero() {
-		p.where.add("at < ?", ms(f.To))
+		c.add("at < ?", ms(f.To))
 	}
-	return p.page(ctx, t, page)
+	return c, nil
 }
 
 func (t *tx) AddAudit(ctx context.Context, e core.AuditEntry) error {
@@ -235,6 +297,18 @@ func (t *tx) AddAudit(ctx context.Context, e core.AuditEntry) error {
 	_, err := t.exec(ctx, "INSERT INTO audit ("+auditColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		ms(e.At), string(e.By.Kind), e.By.ID, e.By.Name, e.Address, string(e.Action), e.Object.Kind, e.Object.ID, e.Object.Name, string(e.Outcome), details)
 	return err
+}
+
+func (t *tx) PurgeAudit(ctx context.Context, before time.Time) (int, error) {
+	if _, err := t.exec(ctx, "UPDATE audit_purge SET before = ?", ms(before)); err != nil {
+		return 0, err
+	}
+	n, err := t.exec(ctx, "DELETE FROM audit WHERE at < ?", ms(before))
+	if err != nil {
+		return 0, err
+	}
+	_, err = t.exec(ctx, "UPDATE audit_purge SET before = 0")
+	return n, err
 }
 
 func (t *tx) Setting(ctx context.Context, key string) (core.Setting, error) {

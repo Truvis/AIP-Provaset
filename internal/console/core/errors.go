@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -65,9 +66,82 @@ type Error struct {
 	// Field is the input field the problem is in, by the name it has in the
 	// form and in the API. Empty when it is not about one field.
 	Field string
-	// RetryAfter is set with CodeTooMany.
+	// Fields has every problem of the input when there is more than one. The
+	// first one is Field and Message. Problems makes such an error, and
+	// FieldErrors reads both kinds.
+	Fields []FieldError
+	// RetryAfter is set with CodeTooMany, and after a wrong password or code
+	// when the next try has to wait.
 	RetryAfter time.Duration
 	Err        error
+}
+
+// FieldError is one problem of an input.
+type FieldError struct {
+	// Field is "" when the problem is not about one field.
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// FieldErrors returns every problem of an error with CodeInvalid, for a form
+// that shows each one next to its field. It is empty for other errors.
+func (e *Error) FieldErrors() []FieldError {
+	switch {
+	case e.Code != CodeInvalid:
+		return []FieldError{}
+	case len(e.Fields) > 0:
+		return e.Fields
+	}
+	return []FieldError{{e.Field, e.Message}}
+}
+
+// Problems collects what is wrong with an input, so that a person sees all of
+// it at once.
+type Problems struct {
+	list  []FieldError
+	other error
+}
+
+// Addf adds a problem. A field keeps its first one.
+func (p *Problems) Addf(field, format string, args ...any) {
+	p.Add(Invalidf(field, format, args...))
+}
+
+// Add adds the result of another check. An error that is not about the input
+// wins over all others.
+func (p *Problems) Add(err error) {
+	var e *Error
+	switch {
+	case err == nil:
+	case errors.As(err, &e) && e.Code == CodeInvalid:
+		for _, f := range e.FieldErrors() {
+			if f.Field == "" || !p.Has(f.Field) {
+				p.list = append(p.list, f)
+			}
+		}
+	case p.other == nil:
+		p.other = err
+	}
+}
+
+// Has reports whether a field has a problem already.
+func (p *Problems) Has(field string) bool {
+	return slices.ContainsFunc(p.list, func(f FieldError) bool { return f.Field == field })
+}
+
+// Err returns all problems as one *Error, or nil.
+func (p *Problems) Err() error {
+	switch {
+	case p.other != nil:
+		return p.other
+	case len(p.list) == 0:
+		return nil
+	}
+	e := &Error{Code: CodeInvalid, Field: p.list[0].Field, Message: p.list[0].Message}
+	if len(p.list) > 1 {
+		e.Fields = p.list
+	}
+	return e
 }
 
 // Error is the text for a log line. A page or an API answer shows Message.
@@ -75,6 +149,9 @@ func (e *Error) Error() string {
 	s := string(e.Code) + ": " + e.Message
 	if e.Field != "" {
 		s = string(e.Code) + " (" + e.Field + "): " + e.Message
+	}
+	if n := len(e.Fields); n > 1 {
+		s += fmt.Sprintf(" (and %d more)", n-1)
 	}
 	if e.Err != nil {
 		s += ": " + e.Err.Error()

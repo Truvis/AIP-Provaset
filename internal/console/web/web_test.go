@@ -99,7 +99,8 @@ type fixture struct {
 // served is what the handlers of the tests answer.
 const served = "served"
 
-// newServer builds a server in which every route has a handler.
+// newServer builds a server in which every route has a handler that only says
+// that the request was admitted.
 func newServer(t testing.TB, change func(*Options)) *fixture {
 	t.Helper()
 	f := &fixture{auth: &fakeAuth{}, setup: &fakeSetup{}, audit: &fakeAudit{}, log: &bytes.Buffer{}}
@@ -110,7 +111,7 @@ func newServer(t testing.TB, change func(*Options)) *fixture {
 		Log: slog.New(slog.NewTextHandler(f.log, nil)), Now: func() time.Time { return now },
 		override: func(routes []Route) []Route {
 			for i := range routes {
-				if routes[i].Handler == nil {
+				if routes[i].Access.String() != "always" { // the pages have tests of their own
 					routes[i].Handler = func(w http.ResponseWriter, r *Request) error {
 						if _, err := io.Copy(io.Discard, r.Body); err != nil {
 							return err
@@ -180,6 +181,8 @@ func body(t testing.TB, resp *http.Response) string {
 func fillPath(pattern string) string {
 	p := strings.ReplaceAll(pattern, "{id}", strings.Repeat("a", 26))
 	p = strings.ReplaceAll(p, "{path...}", "app.css")
+	p = strings.ReplaceAll(p, "{key}", core.Fix{Kind: core.FixUpdate, Package: "openssl"}.Key())
+	p = strings.ReplaceAll(p, "{format}", "pdf")
 	return strings.ReplaceAll(p, "{$}", "")
 }
 
@@ -282,6 +285,73 @@ func TestAuthorizationMatrix(t *testing.T) {
 	}
 }
 
+// TestRolesOfSection5 holds the table against the sentences of CONSOLE.md
+// section 5, so that a new route cannot be added with the wrong role and then
+// be waved through with -update.
+func TestRolesOfSection5(t *testing.T) {
+	begins := func(pattern string, prefixes ...string) bool {
+		return slices.ContainsFunc(prefixes, func(p string) bool { return pattern == p || strings.HasPrefix(pattern, p+"/") })
+	}
+	for _, r := range newServer(t, nil).Routes() {
+		access := r.Access.String()
+		page := strings.TrimPrefix(r.Pattern, "/api/v1")
+		changes := r.Method != get
+		if access == "always" || access == "public" || access == "setup only" || access == "code pending" {
+			continue
+		}
+		// A viewer reads. The one thing that is a viewer's own is a filter.
+		if changes && access == "viewer" && !begins(page, "/filters") {
+			t.Errorf("%s changes something and needs only viewer", r.name())
+		}
+		// Only admin: credentials, users, tokens, changed host keys, mail and
+		// webhook destinations, the audit log, settings.
+		adminOnly := changes && begins(page, "/credentials") || page == "/credentials/new" || page == "/credentials/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/audit", "/settings/reports", "/settings/due-dates") ||
+			changes && begins(page, "/targets") || page == "/host-keys/{id}/approve-changed"
+		if adminOnly != (access == "admin") {
+			t.Errorf("%s needs %s", r.name(), access)
+		}
+		if begins(page, "/review") != (access == "reviewer") {
+			t.Errorf("%s needs %s", r.name(), access)
+		}
+		// Discovery, schedules and the list of keys are for operators, also
+		// for reading.
+		if begins(page, "/discovery", "/discoveries", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans") && access == "viewer" {
+			t.Errorf("%s is open to viewers", r.name())
+		}
+		// Fresh proof of identity. Taking a right away needs none: it must be
+		// quick.
+		proof := changes && page != "/settings/users/{id}/sessions" && (begins(page, "/credentials", "/settings/users") || page == "/settings/tokens" || page == "/host-keys/{id}/approve-changed" ||
+			page == "/account/totp/disable" || page == "/account/totp/recovery-codes")
+		if proof != r.Proof {
+			t.Errorf("%s: a fresh proof of identity is asked for: %v", r.name(), r.Proof)
+		}
+	}
+}
+
+// TestPathValues: what a path names is checked before a service sees it.
+func TestPathValues(t *testing.T) {
+	fix := core.Fix{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssl"}
+	request := func(name, value string) *Request {
+		hr := httptest.NewRequest("GET", "/", nil)
+		hr.SetPathValue(name, value)
+		return &Request{Request: hr}
+	}
+	if got, err := request("key", fix.Key()).PathFix(); err != nil || got != fix {
+		t.Errorf("fix: %+v %v", got, err)
+	}
+	if got, err := request("format", "xlsx").PathFormat(); err != nil || got != core.FormatXLSX {
+		t.Errorf("format: %q %v", got, err)
+	}
+	for _, bad := range []string{"", "..", "exe", "PDF", strings.Repeat("a", 5000)} {
+		if _, err := request("key", bad).PathFix(); !errors.Is(err, core.ErrNotFound) {
+			t.Errorf("fix %.20q: %v", bad, err)
+		}
+		if _, err := request("format", bad).PathFormat(); !errors.Is(err, core.ErrNotFound) {
+			t.Errorf("format %.20q: %v", bad, err)
+		}
+	}
+}
+
 func TestSetupGate(t *testing.T) {
 	f := newServer(t, nil)
 	f.setup.needed = true
@@ -354,14 +424,31 @@ func TestBadTables(t *testing.T) {
 	}
 }
 
-func TestNotBuiltAnswersClearly(t *testing.T) {
-	f := newServer(t, func(o *Options) { o.override = nil })
-	if len(f.NotBuilt()) == 0 {
-		t.Skip("every route has a handler")
+func TestEveryRouteIsBuilt(t *testing.T) {
+	if missing := newServer(t, func(o *Options) { o.override = nil }).NotBuilt(); len(missing) > 0 {
+		t.Errorf("%d routes have no handler: %s", len(missing), strings.Join(missing, ", "))
 	}
-	resp := f.do(req{path: "/api/v1/machines", session: "none"})
-	if resp.StatusCode != 403 {
+}
+
+func TestNotBuiltAnswersClearly(t *testing.T) {
+	f := newServer(t, func(o *Options) {
+		o.override = func(list []Route) []Route {
+			for i := range list {
+				if list[i].name() == "GET /api/v1/machines" {
+					list[i].Handler = nil
+				}
+			}
+			return list
+		}
+	})
+	if got := f.NotBuilt(); len(got) != 1 {
+		t.Fatalf("not built: %v", got)
+	}
+	if resp := f.do(req{path: "/api/v1/machines", session: "none"}); resp.StatusCode != 403 {
 		t.Errorf("a route without a handler must check first: %d", resp.StatusCode)
+	}
+	if resp := f.do(req{path: "/api/v1/machines", session: "viewer"}); resp.StatusCode != 501 {
+		t.Errorf("a route without a handler answers with %d", resp.StatusCode)
 	}
 }
 
@@ -560,7 +647,11 @@ func TestRedirectsAndErrors(t *testing.T) {
 		{req{path: "/"}, 303, "/login"},
 		{req{method: "POST", path: "/scans", header: map[string]string{"Referer": "https://scan.example.com:8443/machines?tag=x"}}, 303, "/login?next=%2Fmachines%3Ftag%3Dx"},
 		{req{method: "POST", path: "/scans"}, 303, "/login"},
-		{req{method: "POST", path: "/credentials/" + id + "/delete", session: "admin+old", header: map[string]string{"Referer": "https://scan.example.com:8443/credentials"}}, 303, "/reauth?next=%2Fcredentials"},
+		// A form waits on the page that asks for the password. One with a secret
+		// is not kept there.
+		{req{method: "POST", path: "/credentials/" + id + "/delete", session: "admin+old", header: map[string]string{"Referer": "https://scan.example.com:8443/credentials"}}, 403, ""},
+		{req{method: "POST", path: "/credentials/import", session: "admin+old", body: "private_key=x", header: map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Referer": "https://scan.example.com:8443/credentials"}}, 303, "/reauth?next=%2Fcredentials"},
+		{req{path: "/findings", session: "admin+expired"}, 303, "/login?ended=1&next=%2Ffindings"},
 		{req{path: "/findings", session: "viewer+code"}, 303, "/login/code"},
 		{req{path: "/findings", session: "viewer+password"}, 303, "/account"},
 		{req{path: "/findings", session: "none"}, 403, ""},
@@ -572,12 +663,12 @@ func TestRedirectsAndErrors(t *testing.T) {
 			t.Errorf("%s %s: %d %s, want %d %s", tc.q.method, tc.q.path, resp.StatusCode, resp.Header.Get("Location"), tc.status, tc.location)
 		}
 	}
-	if resp := f.do(req{method: "PATCH", path: "/api/v1/findings", session: "admin"}); resp.StatusCode != 405 || resp.Header.Get("Allow") != "GET, HEAD" {
+	if resp := f.do(req{method: "PATCH", path: "/api/v1/detections", session: "admin"}); resp.StatusCode != 405 || resp.Header.Get("Allow") != "GET, HEAD" {
 		t.Errorf("wrong method: %d, Allow %q", resp.StatusCode, resp.Header.Get("Allow"))
 	}
 	resp := f.do(req{path: "/api/v1/findings"})
 	if text := body(t, resp); resp.StatusCode != 401 || resp.Header.Get("WWW-Authenticate") != "Bearer" || resp.Header.Get("Content-Type") != "application/json" ||
-		text != `{"error":{"code":"unauthenticated","message":"Sign in first.","field":""}}`+"\n" {
+		text != `{"error":{"code":"unauthenticated","message":"Sign in first.","field":"","fields":[]}}`+"\n" {
 		t.Errorf("API without a session: %d %s", resp.StatusCode, text)
 	}
 	if text := body(t, f.do(req{path: "/api/v1/nothing"})); !strings.HasPrefix(text, `{"error":{"code":"not_found"`) {
@@ -612,13 +703,13 @@ func TestHandlerErrors(t *testing.T) {
 		shown  string
 		logged string
 	}{
-		"plain error": {func(http.ResponseWriter, *Request) error { return secret }, 500, "Something went wrong inside the console.", "/data/secret"},
-		"panic":       {func(http.ResponseWriter, *Request) error { panic(secret) }, 500, "Something went wrong inside the console.", "panic in a request"},
+		"plain error": {func(http.ResponseWriter, *Request) error { return secret }, 500, "Something in the console failed while it read the page. Nothing was changed.", "/data/secret"},
+		"panic":       {func(http.ResponseWriter, *Request) error { panic(secret) }, 500, "Something in the console failed", "panic in a request"},
 		"known error": {func(http.ResponseWriter, *Request) error { return core.Conflictf("The name <x> is taken.") }, 409, "The name &lt;x&gt; is taken.", ""},
 		"slow down": {func(http.ResponseWriter, *Request) error {
 			return &core.Error{Code: core.CodeTooMany, Message: "Wait.", RetryAfter: 1500 * time.Millisecond}
 		}, 429, "Wait.", ""},
-		"unknown page": {func(w http.ResponseWriter, r *Request) error { return core.Internal(errors.New("no page")) }, 500, "Something went wrong", "no page"},
+		"unknown page": {func(w http.ResponseWriter, r *Request) error { return core.Internal(errors.New("no page")) }, 500, "Something in the console failed", "no page"},
 	} {
 		f := failing(t, tc.h)
 		resp := f.do(req{path: "/", session: "viewer"})
@@ -870,5 +961,28 @@ func TestSourcesKeepTheRules(t *testing.T) {
 	}
 	if seen["templates"] < 2 || seen["static"] < 2 || seen["code"] < 5 {
 		t.Errorf("read %v", seen)
+	}
+}
+
+// Every parameter that the reference names is one that the route takes.
+func TestDocumentedParameters(t *testing.T) {
+	f := newServer(t, func(o *Options) { o.override = nil })
+	id := strings.Repeat("a", 26)
+	n := 0
+	for _, r := range f.Routes() {
+		if r.Method != "GET" || !strings.HasPrefix(r.Pattern, "/api/") {
+			continue
+		}
+		path := regexp.MustCompile(`\{\w+\}`).ReplaceAllString(r.Pattern, id)
+		for _, q := range r.Doc.Query {
+			name, _, _ := strings.Cut(q, ":")
+			n++
+			if text := body(t, f.do(req{path: path + "?" + name + "=", token: "admin"})); strings.Contains(text, "has no filter") {
+				t.Errorf("%s does not take %s: %s", r.Pattern, name, text)
+			}
+		}
+	}
+	if n < 50 {
+		t.Errorf("only %d parameters were tried", n)
 	}
 }

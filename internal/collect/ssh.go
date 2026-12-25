@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -126,9 +127,38 @@ func (a hostAddr) String() string  { return string(a) }
 // list is narrowed to the key types on record, so that a server holding
 // several keys presents the one that can be checked.
 //
+// With SSHHostKey the caller decides, and no file is read.
+//
 // With SSHInsecureHostKey every key is accepted and a warning is written to
-// opts.Warn. With neither, the connection is refused.
+// opts.Warn. With none of them, the connection is refused.
 func hostKeyPolicy(opts OpenOptions, hostPort string) (ssh.HostKeyCallback, []string, error) {
+	if opts.SSHHostKey != nil {
+		if opts.SSHInsecureHostKey {
+			return nil, nil, errors.New("SSHInsecureHostKey and SSHHostKey contradict each other: the host key is either checked or not")
+		}
+		types := opts.SSHHostKeyTypes
+		if len(types) == 0 {
+			types = plainHostKeyTypes
+		}
+		var algos []string
+		for _, t := range types {
+			if !slices.Contains(plainHostKeyTypes, t) {
+				return nil, nil, fmt.Errorf("%q is not a type of host key that can be asked for", t)
+			}
+			algos = append(algos, plainAlgorithms(t)...)
+		}
+		return func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			ctx, cancel := context.WithTimeout(context.Background(), opts.connectTimeout())
+			defer cancel()
+			if err := opts.SSHHostKey(ctx, hostPort, key.Type(), key.Marshal()); err != nil {
+				return fmt.Errorf("%s offered %s key %s: %w", hostPort, key.Type(), ssh.FingerprintSHA256(key), err)
+			}
+			return nil
+		}, algos, nil
+	}
+	if len(opts.SSHHostKeyTypes) > 0 {
+		return nil, nil, errors.New("SSHHostKeyTypes has no effect without SSHHostKey")
+	}
 	if opts.SSHInsecureHostKey {
 		if opts.Warn != nil {
 			fmt.Fprintf(opts.Warn, "warning: SSH host key checking is disabled for %s. The connection can be intercepted. Use this option only in a lab.\n", hostPort)
@@ -166,6 +196,19 @@ func hostKeyPolicy(opts OpenOptions, hostPort string) (ssh.HostKeyCallback, []st
 	return callback, knownHostKeyAlgorithms(check, hostPort), nil
 }
 
+// plainHostKeyTypes are the types of host key that are no certificate, in the
+// order they are asked for.
+var plainHostKeyTypes = []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSA}
+
+// plainAlgorithms are the signature algorithms for one of these types. An RSA
+// key can sign with three.
+func plainAlgorithms(keyType string) []string {
+	if keyType == ssh.KeyAlgoRSA {
+		return []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}
+	}
+	return []string{keyType}
+}
+
 // knownHostKeyAlgorithms asks the known_hosts database which key types it
 // holds for a host. It offers the database a key that cannot match and reads
 // the list of recorded keys from the refusal. An empty result means the
@@ -197,8 +240,8 @@ func knownHostKeyAlgorithms(check ssh.HostKeyCallback, hostPort string) []string
 	for _, known := range keyErr.Want {
 		switch t := known.Key.Type(); t {
 		case ssh.KeyAlgoRSA:
-			add(ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA,
-				ssh.CertAlgoRSASHA512v01, ssh.CertAlgoRSASHA256v01, ssh.CertAlgoRSAv01)
+			add(plainAlgorithms(t)...)
+			add(ssh.CertAlgoRSASHA512v01, ssh.CertAlgoRSASHA256v01, ssh.CertAlgoRSAv01)
 		default:
 			add(t, t+"-cert-v01@openssh.com")
 		}
@@ -206,9 +249,18 @@ func knownHostKeyAlgorithms(check ssh.HostKeyCallback, hostPort string) []string
 	return algos
 }
 
-// sshAuth returns the authentication method: the key file when one is named,
-// else the agent. The returned closer releases the agent connection.
+// sshAuth returns the authentication method: the signer of the caller, else
+// the key file when one is named, else the agent. The returned closer
+// releases the agent connection.
 func sshAuth(opts OpenOptions) (ssh.AuthMethod, io.Closer, error) {
+	if opts.SSHSigner != nil {
+		signer, err := ssh.NewSignerFromSigner(opts.SSHSigner)
+		if err != nil {
+			// The library's message names the type of the key and no part of it.
+			return nil, nil, fmt.Errorf("ssh key: %w", err)
+		}
+		return ssh.PublicKeys(signer), nil, nil
+	}
 	if opts.SSHKeyFile != "" {
 		fi, err := os.Stat(opts.SSHKeyFile)
 		if err != nil {
@@ -260,18 +312,21 @@ func sshClientConfig(t sshTarget, opts OpenOptions) (*ssh.ClientConfig, io.Close
 	if err != nil {
 		return nil, nil, err
 	}
-	timeout := opts.ConnectTimeout
-	if timeout <= 0 {
-		timeout = defaultConnectTimeout
-	}
 	return &ssh.ClientConfig{
 		User:              t.user,
 		Auth:              []ssh.AuthMethod{auth},
 		HostKeyCallback:   callback,
 		HostKeyAlgorithms: algos,
-		Timeout:           timeout,
+		Timeout:           opts.connectTimeout(),
 		ClientVersion:     "SSH-2.0-provaset",
 	}, closer, nil
+}
+
+func (o OpenOptions) connectTimeout() time.Duration {
+	if o.ConnectTimeout <= 0 {
+		return defaultConnectTimeout
+	}
+	return o.ConnectTimeout
 }
 
 // sshTransport runs read-only commands over one SSH connection. Each command
@@ -294,7 +349,7 @@ func openSSH(target string, opts OpenOptions) (Transport, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
 	}
-	conn, err := net.DialTimeout("tcp", t.hostPort(), cfg.Timeout)
+	conn, err := dialTCP(t.hostPort(), opts)
 	if err != nil {
 		if closer != nil {
 			closer.Close()
@@ -310,6 +365,21 @@ func openSSH(target string, opts OpenOptions) (Transport, error) {
 	}
 	tr.closer = closer
 	return tr, nil
+}
+
+// dialTCP opens the connection within the connect timeout.
+func dialTCP(address string, opts OpenOptions) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), opts.connectTimeout())
+	defer cancel()
+	dial := opts.Dial
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	conn, err := dial(ctx, "tcp", address)
+	if err == nil && conn == nil {
+		return nil, errors.New("the dial function returned no connection")
+	}
+	return conn, err
 }
 
 // connectSSH performs the handshake on an established connection. It is

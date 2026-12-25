@@ -13,6 +13,7 @@ Docker containers in known states, and a harness that scans them and compares ev
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
 | `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
 | `test_e2e.py` | Unit tests of the harness logic and consistency checks of the files above. No Docker needed |
+| `console_ui/` | Browser tests of the console pages with sample data. No Docker needed. It has a README of its own |
 | `demo.sh`, `demo_tools.py` | `make demo`: the signed content loop and the pipeline loop from start to end, with every refusal. `docs/DEMO.md` shows a run |
 
 The harness scans containers it starts itself, on a Docker network with no route in or out. It never scans anything else.
@@ -184,3 +185,9 @@ docker build --network host --build-arg HTTPS_PROXY="$HTTPS_PROXY" \
 ```
 
 Base images are pulled by the daemon and not by the build, so the daemon needs the proxy too: start `dockerd` from a shell where `HTTPS_PROXY` and `SSL_CERT_FILE` are set. Containers on the lab network have no way out and need none of this.
+
+## The web console
+
+`console_e2e/` runs the web console from the outside against two of these machines: `make console-e2e`. [Its README](console_e2e/README.md) lists what each step proves.
+
+`console_kit/` runs the scripts that install, start, back up, restore and update the console on a fresh Ubuntu 24.04 and a fresh Debian 12, each a container with systemd and Docker Engine inside: `make console-kit`. It builds the images from the checkout, as `scripts/install.sh` does for a person. `lab/console_kit/run.sh --help` has the options.

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -35,6 +37,31 @@ type Detection struct {
 	Validation  Validation   `json:"validation"`
 	Provenance  Provenance   `json:"provenance"`
 	Tests       []Test       `json:"tests"`
+}
+
+var cveID = regexp.MustCompile(`^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$`)
+
+// CVEs returns the CVEs that the detection answers for: its id and its aliases,
+// as far as they are CVE ids.
+func (d *Detection) CVEs() []string {
+	var out []string
+	for _, id := range append([]string{d.ID}, d.Aliases...) {
+		if cveID.MatchString(id) && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// OtherCVEs returns the CVEs that the detection answers for besides its id.
+func (d *Detection) OtherCVEs() []string {
+	var out []string
+	for _, id := range d.CVEs() {
+		if id != d.ID {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // ApplicabilityRows is the "applicability" object of a detection. The first
@@ -129,10 +156,15 @@ type Quote struct {
 // Condition is a CEL expression over the fact variables with its origin and
 // evidence. It is the shape of "exposure" and of each mitigation.
 type Condition struct {
-	Expr        string  `json:"expr"`
-	Description string  `json:"description"`
-	Origin      Origin  `json:"origin"`
-	Evidence    []Quote `json:"evidence"`
+	Expr        string `json:"expr"`
+	Description string `json:"description"`
+	// Met and NotMet say in one short sentence what it means that the
+	// expression is true, and that it is false. Empty when the author wrote
+	// none. No verdict depends on them.
+	Met      string  `json:"met,omitempty"`
+	NotMet   string  `json:"not_met,omitempty"`
+	Origin   Origin  `json:"origin"`
+	Evidence []Quote `json:"evidence"`
 }
 
 // Mitigation is a condition that, when true, means the flaw is not reachable
@@ -140,6 +172,12 @@ type Condition struct {
 type Mitigation struct {
 	ID string `json:"id"`
 	Condition
+	// Setting is what a person writes to have it in place, for example
+	// "LoginGraceTime 0", and File where. SideEffect is what it costs. Texts
+	// for people, empty when the author wrote none.
+	Setting    string `json:"setting,omitempty"`
+	File       string `json:"file,omitempty"`
+	SideEffect string `json:"side_effect,omitempty"`
 }
 
 // Probe is one declarative HTTP fingerprint (SPEC section 6).

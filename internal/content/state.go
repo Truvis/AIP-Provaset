@@ -399,7 +399,7 @@ func (sd *stateDir) activate(doc *stateDoc, set *Set, bundles *bundleResult, ind
 	}
 
 	// Read the staged set back. What is on disk must be what was verified.
-	stored, err := loadRecord(sd.path, rec, now, engine, false)
+	stored, err := loadRecord(sd.path, rec, now, engine, false, checks{})
 	if err != nil {
 		return nil, fmt.Errorf("the stored set did not read back: %w", err)
 	}
@@ -524,7 +524,7 @@ func syncDir(path string) {
 //
 // With unpack false the bundles are only checked against their digests and
 // Set.Rows stays nil.
-func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, unpack bool) (*Set, error) {
+func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, unpack bool, c checks) (*Set, error) {
 	root, err := os.OpenRoot(filepath.Join(statePath, setsDirName, rec.Dir))
 	if err != nil {
 		return nil, fmt.Errorf("%w: set %s: %v", errIntegrity, rec.Dir, err)
@@ -556,6 +556,8 @@ func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, 
 		idx:      idx,
 		known:    known,
 		strictIO: true,
+		validate: c.validate,
+		memory:   openChecks(statePath, c.name),
 		read: func(e model.IndexEntry) ([]byte, error) {
 			return readRootFile(root, e.Path, model.MaxDetectionBytes)
 		},
@@ -564,6 +566,7 @@ func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, 
 	if err != nil {
 		return nil, fmt.Errorf("set %s: %w", rec.Dir, err)
 	}
+	ld.memory.save()
 	bl := &bundleLoader{
 		idx: idx, records: rec.Bundles, unpack: unpack,
 		read: func(b model.Bundle) ([]byte, error) { return readRootFile(root, b.Path, model.MaxBundleBytes) },
@@ -579,9 +582,9 @@ func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, 
 		Skipped:    out.skipped,
 		Rows:       bundles.data,
 		Source:     rec.Source,
-		KeyID:      rec.KeyID,
-		Verified:   true,
-		Stale:      now.After(idx.ExpiresAt),
+		KeyID:      rec.KeyID, IndexSHA256: rec.IndexSHA256,
+		Verified: true,
+		Stale:    now.After(idx.ExpiresAt),
 	}
 	sortSet(set)
 	return set, nil
@@ -602,11 +605,29 @@ func LoadActive(stateDir string) (*Set, error) {
 	return loadActive(stateDir, time.Now())
 }
 
-func loadActive(stateDir string, now time.Time) (*Set, error) {
-	return loadActiveFor(stateDir, now, model.EngineVersion)
+// LoadActiveChecked is LoadActive and Set.Revalidate in one step, for the start
+// of a scan. name is what PullOptions.Checks says. A file that passed the same
+// checks of the same program before, at a pull or at an earlier start, is not
+// checked again: its digest is compared with the index as always, and the state
+// directory remembers the rest (checks.go).
+func LoadActiveChecked(stateDir string, v Validator, name string) (*Set, error) {
+	if v == nil {
+		return nil, errors.New("content.LoadActiveChecked: nil validator")
+	}
+	return loadActiveFor(stateDir, time.Now(), model.EngineVersion, checks{validate: v, name: name})
 }
 
-func loadActiveFor(stateDir string, now time.Time, engine string) (*Set, error) {
+// checks are the checks of a load. The zero value checks the schema alone.
+type checks struct {
+	validate Validator
+	name     string
+}
+
+func loadActive(stateDir string, now time.Time) (*Set, error) {
+	return loadActiveFor(stateDir, now, model.EngineVersion, checks{})
+}
+
+func loadActiveFor(stateDir string, now time.Time, engine string, c checks) (*Set, error) {
 	if strings.TrimSpace(stateDir) == "" {
 		return nil, fmt.Errorf("%w: no state directory was given", ErrNoContent)
 	}
@@ -617,19 +638,19 @@ func loadActiveFor(stateDir string, now time.Time, engine string) (*Set, error) 
 	if doc.Active == nil {
 		return nil, fmt.Errorf("%w in %s", ErrNoContent, stateDir)
 	}
-	set, err := loadRecord(stateDir, doc.Active, now, engine, true)
+	set, err := loadRecord(stateDir, doc.Active, now, engine, true, c)
 	if err == nil {
 		return set, nil
 	}
 	// A pull may have replaced the active set while it was being read.
 	if again, _, rerr := readState(stateDir); rerr == nil && again.Active != nil && again.Active.Dir != doc.Active.Dir {
 		doc = again
-		if set, err = loadRecord(stateDir, doc.Active, now, engine, true); err == nil {
+		if set, err = loadRecord(stateDir, doc.Active, now, engine, true, c); err == nil {
 			return set, nil
 		}
 	}
 	if doc.LastKnownGood != nil {
-		if lkg, lerr := loadRecord(stateDir, doc.LastKnownGood, now, engine, true); lerr == nil {
+		if lkg, lerr := loadRecord(stateDir, doc.LastKnownGood, now, engine, true, c); lerr == nil {
 			lkg.LastKnownGood = true
 			return lkg, nil
 		}

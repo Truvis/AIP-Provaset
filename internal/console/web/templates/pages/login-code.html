@@ -1,0 +1,5 @@
+{{define "content"}}{{with .Data}}
+<h1>Enter your one-time code</h1><p>Signing in as {{.Name}}. The password was right.</p>{{template "flash" $.Flash}}
+<form class="gate-form" action="/login/code" method="post" novalidate>{{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}{{template "field" .Fields.otp}}<div class="foot-acts"><button class="btn btn-main" type="submit">Sign in</button></div></form>
+<div class="gate-foot"><details{{if .Recovery}} open{{end}}><summary>I do not have my phone</summary><form class="form pad-s" action="/login/code" method="post" novalidate>{{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}{{template "field" .Fields.rec}}<div><button class="btn" type="submit">Use the recovery code</button></div></form><p class="pad-s">No code left either? An admin can switch the one-time code off for you.</p></details><p><a href="/login">Sign in as somebody else</a></p></div>
+{{end}}{{end}}

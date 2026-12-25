@@ -200,7 +200,7 @@ func TestNginxParser(t *testing.T) {
 		conf string
 		want []model.NginxDirective
 	}{
-		{"empty", "", nil},
+		{"empty", "\n", nil},
 		{"comments only", "# nothing\n   # here\n", nil},
 		{"one line", "worker_processes 4;", []model.NginxDirective{d("worker_processes", "main", "4")}},
 		{"no space before brace or semicolon", "events{worker_connections 10;}", []model.NginxDirective{

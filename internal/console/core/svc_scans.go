@@ -1,0 +1,325 @@
+package core
+
+import (
+	"context"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Actions of scans in the audit log.
+const (
+	ActionScanStart  Action = "scan.start"
+	ActionScanCancel Action = "scan.cancel"
+)
+
+// ScanService implements Scans. The queue is in the store, the engine works it
+// off.
+type ScanService struct {
+	UnimplementedScans
+	store  Store
+	engine Engine
+	now    func() time.Time
+}
+
+// NewScanService makes the service. now may be nil.
+func NewScanService(store Store, engine Engine, now func() time.Time) *ScanService {
+	return &ScanService{store: store, engine: engine, now: clock(now)}
+}
+
+func (s *ScanService) List(ctx context.Context, p Principal, f ScanFilter, page Page) (List[Scan], error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return List[Scan]{}, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (List[Scan], error) { return r.Scans(ctx, f, page) })
+}
+
+func (s *ScanService) Get(ctx context.Context, p Principal, id string) (Scan, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return Scan{}, err
+	}
+	if err := checkID(id, "scan"); err != nil {
+		return Scan{}, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (Scan, error) { return r.Scan(ctx, id) })
+}
+
+func (s *ScanService) Targets(ctx context.Context, p Principal, id string, states []TargetState, page Page) (List[ScanTarget], error) {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return List[ScanTarget]{}, err
+	}
+	list, err := query(ctx, s.store, func(ctx context.Context, r Reader) (List[ScanTarget], error) {
+		return r.ScanTargets(ctx, id, states, page)
+	})
+	if err != nil {
+		return list, err
+	}
+	return list, s.phases(ctx, id, list.Items)
+}
+
+// phases asks the engine what it is doing on the machines that run.
+func (s *ScanService) phases(ctx context.Context, id string, targets []ScanTarget) error {
+	if !slices.ContainsFunc(targets, func(t ScanTarget) bool { return t.State == TargetRunning }) {
+		return nil
+	}
+	phases, err := s.engine.Phases(ctx, id)
+	if err != nil {
+		return err
+	}
+	for i, t := range targets {
+		if t.State == TargetRunning {
+			targets[i].Phase = phases[t.Position]
+		}
+	}
+	return nil
+}
+
+func (s *ScanService) Progress(ctx context.Context, p Principal, id string) (ScanProgress, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return ScanProgress{}, err
+	}
+	if err := checkID(id, "scan"); err != nil {
+		return ScanProgress{}, err
+	}
+	var scan Scan
+	var marks string
+	running, err := query(ctx, s.store, func(ctx context.Context, r Reader) ([]ScanTarget, error) {
+		var err error
+		if scan, err = r.Scan(ctx, id); err != nil {
+			return nil, err
+		}
+		if marks, err = r.ScanMarks(ctx, id); err != nil || !strings.ContainsRune(marks, rune(MarkRunning)) {
+			return nil, err
+		}
+		list, err := r.ScanTargets(ctx, id, []TargetState{TargetRunning}, Page{Limit: MaxPageSize})
+		return list.Items, err
+	})
+	if err != nil {
+		return ScanProgress{}, err
+	}
+	if err := s.phases(ctx, id, running); err != nil {
+		return ScanProgress{}, err
+	}
+	return NewProgress(scan, marks, running, s.now()), nil
+}
+
+func (s *ScanService) Changes(ctx context.Context, p Principal, id string, kinds []EventKind, page Page) (ScanChanges, error) {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return ScanChanges{}, err
+	}
+	for _, k := range kinds {
+		if !slices.Contains(EventKinds(), k) {
+			return ScanChanges{}, Invalidf("kind", "There is no change of the kind %q.", Visible(string(k), 40))
+		}
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (ScanChanges, error) { return r.ScanChanges(ctx, id, kinds, page) })
+}
+
+func (s *ScanService) Report(ctx context.Context, p Principal, id string, w io.Writer) error {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return err
+	}
+	packed, err := query(ctx, s.store, func(ctx context.Context, r Reader) ([]byte, error) { return r.ScanReport(ctx, id) })
+	if err != nil {
+		return err
+	}
+	return WriteScanReport(w, packed)
+}
+
+// Start queues a scan of machines by id, by tag or both.
+func (s *ScanService) Start(ctx context.Context, p Principal, in NewScan) (Scan, error) {
+	if err := p.Require(RoleOperator); err != nil {
+		return Scan{}, err
+	}
+	if len(in.MachineIDs) > MaxSelection {
+		return Scan{}, Invalidf("machine_ids", "At most %d machines can be named in one call. Use a tag for more.", MaxSelection)
+	}
+	// Only the scheduler has a schedule and a window.
+	in.ScheduleID, in.StartBefore = "", time.Time{}
+	var scan Scan
+	err := s.store.Update(ctx, func(tx Tx) (err error) {
+		scan, err = QueueScan(ctx, tx, p, s.now(), in)
+		return err
+	})
+	if err != nil {
+		return Scan{}, err
+	}
+	s.engine.Wake()
+	return scan, nil
+}
+
+// QueueScan writes a scan and its entry in the audit log. Everything that
+// starts a scan goes through it: a person, the API, "check again", an access
+// check of many machines and the scheduler. The caller wakes the engine after
+// the transaction.
+//
+// Machines that are switched off are left out. It is an error when a machine
+// that was named does not exist, and when nothing is left to scan.
+func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewScan) (Scan, error) {
+	switch in.Kind {
+	case "":
+		in.Kind = KindScan
+	case KindScan, KindAccess:
+	default:
+		return Scan{}, Invalidf("kind", "The kind is scan or access.")
+	}
+	if in.Trigger == "" {
+		in.Trigger = TriggerManual
+		if p.Kind == KindToken {
+			in.Trigger = TriggerAPI
+		}
+	}
+	var machines []Machine
+	var err error
+	named := len(in.MachineIDs)+len(in.Tags) > 0
+	switch {
+	case in.NotCheckedBy != "" && (in.All || named):
+		return Scan{}, Invalidf("machine_ids", "Name machines and tags, or the scan whose rest is meant, not both.")
+	case in.NotCheckedBy != "":
+		var ids []string
+		if ids, err = notChecked(ctx, tx, in.NotCheckedBy); err == nil && len(ids) == 0 {
+			return Scan{}, Conflictf("This scan left no machine out that is still there.")
+		}
+		if err == nil {
+			machines, err = tx.SelectMachines(ctx, ids, nil)
+		}
+	case in.All && named:
+		return Scan{}, Invalidf("machine_ids", "Name machines and tags, or choose all machines, not both.")
+	case in.All:
+		yes := true
+		machines, err = tx.SelectedMachines(ctx, MachineSelection{Filter: &MachineFilter{Enabled: &yes}})
+	case !named:
+		return Scan{}, Invalidf("machine_ids", "Name at least one machine or one tag.")
+	default:
+		machines, err = tx.SelectMachines(ctx, in.MachineIDs, in.Tags)
+	}
+	if err != nil {
+		return Scan{}, err
+	}
+	if err := namedMachines(ctx, tx, in.MachineIDs, machines); err != nil {
+		return Scan{}, err
+	}
+	if len(machines) == 0 {
+		return Scan{}, Conflictf("There is no machine to scan. No machine that is switched on was named or has one of the tags.")
+	}
+	scan := Scan{ID: NewID(), Kind: in.Kind, Trigger: in.Trigger, RequestedBy: p.Actor(), ScheduleID: in.ScheduleID, State: ScanQueued, Strict: in.Strict,
+		Scope: ScopeOf(in, machines), Machines: len(machines), StartBefore: in.StartBefore, CreatedAt: now}
+	targets := make([]ScanTarget, len(machines))
+	for i, m := range machines {
+		targets[i] = ScanTarget{ScanID: scan.ID, Position: i, Machine: m.Ref(), Target: m.Target, State: TargetQueued, OS: m.OS}
+		if in.Kind == KindAccess {
+			targets[i].Before = m.Before()
+		}
+	}
+	if err := tx.InsertScan(ctx, scan, targets); err != nil {
+		return Scan{}, err
+	}
+	entry := p.Entry(now, ActionScanStart, Object{Kind: "scan", ID: scan.ID})
+	entry.Details = map[string]string{"kind": string(scan.Kind), "trigger": string(scan.Trigger), "machines": strconv.Itoa(len(machines))}
+	if len(machines) == 1 {
+		entry.Details["machine"] = machines[0].Name
+	}
+	if in.All {
+		entry.Details["all"] = "true"
+	}
+	if len(in.Tags) > 0 {
+		entry.Details["tags"] = strings.Join(in.Tags, ", ")
+	}
+	return scan, tx.AddAudit(ctx, entry)
+}
+
+// notChecked lists the machines that a scan has no answer for and that still
+// exist.
+func notChecked(ctx context.Context, tx Reader, scanID string) ([]string, error) {
+	if err := checkID(scanID, "scan"); err != nil {
+		return nil, err
+	}
+	s, err := tx.Scan(ctx, scanID)
+	if err != nil {
+		return nil, err
+	}
+	if !s.State.Ended() {
+		return nil, Conflictf("This scan has not ended yet.")
+	}
+	var ids []string
+	for page := (Page{Limit: MaxPageSize}); ; {
+		list, err := tx.ScanTargets(ctx, scanID, []TargetState{TargetFailed, TargetCancelled, TargetInterrupted, TargetSkipped}, page)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range list.Items {
+			if t.Machine.ID != "" {
+				ids = append(ids, t.Machine.ID)
+			}
+		}
+		if page.Cursor = list.Next; page.Cursor == "" {
+			return ids, nil
+		}
+	}
+}
+
+// namedMachines refuses an id that is no machine. Machines that are switched
+// off are fine unless they are all there is.
+func namedMachines(ctx context.Context, tx Reader, ids []string, found []Machine) error {
+	have := make(map[string]bool, len(found))
+	for _, m := range found {
+		have[m.ID] = true
+	}
+	off := ""
+	for _, id := range ids {
+		if have[id] {
+			continue
+		}
+		m, err := tx.Machine(ctx, id)
+		if err == nil && m.Removed() {
+			err = NotFoundf("This machine does not exist, or no longer.")
+		}
+		if err != nil {
+			return err
+		}
+		off = m.Name
+	}
+	if len(found) == 0 && off != "" {
+		return Conflictf("%s is switched off. Switch it on to scan it.", off)
+	}
+	return nil
+}
+
+// Cancel ends a scan at once. What it found so far stays, and the machines
+// that were being read change nothing.
+func (s *ScanService) Cancel(ctx context.Context, p Principal, id string) error {
+	if err := p.Require(RoleOperator); err != nil {
+		return err
+	}
+	if err := checkID(id, "scan"); err != nil {
+		return err
+	}
+	now := s.now()
+	err := s.store.Update(ctx, func(tx Tx) error {
+		scan, err := tx.Scan(ctx, id)
+		if err != nil {
+			return err
+		}
+		if scan.State.Ended() {
+			return Conflictf("This scan has ended already.")
+		}
+		if _, err := tx.CancelQueuedTargets(ctx, id, now); err != nil {
+			return err
+		}
+		// The state decides. The engine drops the result of a machine whose
+		// scan is cancelled by the time it is stored, so it does not matter how
+		// far it was.
+		scan.State, scan.FinishedAt, scan.EndedBy = ScanCancelled, now, p.Actor()
+		if err := tx.UpdateScan(ctx, scan); err != nil {
+			return err
+		}
+		return tx.AddAudit(ctx, p.Entry(now, ActionScanCancel, Object{Kind: "scan", ID: id}))
+	})
+	if err != nil {
+		return err
+	}
+	s.engine.CancelScan(id)
+	return nil
+}

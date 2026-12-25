@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"io"
 	"net"
@@ -14,6 +15,11 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"provaset/internal/console/auth"
+	"provaset/internal/console/core"
+	"provaset/internal/console/store"
+	"provaset/internal/console/vault"
 )
 
 // consoleDir runs "console init" and fills in what a user has to: a trusted
@@ -48,7 +54,7 @@ func consoleDir(t *testing.T) (dir, config string) {
 func TestConsoleUsage(t *testing.T) {
 	provaset(t, "help", "console").want(t, 0, "Provaset", "")
 	provaset(t, "help").want(t, 0, "  console ", "")
-	for _, sub := range []string{"", "check-config", "init", "reset-password", "rotate-master-key", "backup"} {
+	for _, sub := range []string{"", "check-config", "init", "reset-password", "rotate-master-key", "backup", "health"} {
 		args := []string{"console"}
 		if sub != "" {
 			args = append(args, sub)
@@ -81,23 +87,67 @@ func TestConsoleInitAndCheck(t *testing.T) {
 	provaset(t, "console", "--config", bad).want(t, 2, "", "configuration "+bad)
 }
 
-func TestConsoleBackupAndUnfinishedParts(t *testing.T) {
+func TestConsoleSubcommands(t *testing.T) {
 	dir, config := consoleDir(t)
 	out := filepath.Join(dir, "backup.db")
+	key := newKey(t, dir)
 	provaset(t, "console", "backup", "--config", config, "--output", out).want(t, 2, "", "no database to back up")
-	for _, args := range [][]string{
-		{"reset-password", "--user", "anna"},
-		{"rotate-master-key", "--new-key-file", newKey(t, dir)},
-	} {
-		r := provaset(t, append([]string{"console", args[0], "--config", config}, args[1:]...)...)
-		if r.code == 0 {
-			continue // the part is built, and its own tests cover it
-		}
-		r.want(t, 2, "", "provaset console: ")
+	provaset(t, "console", "reset-password", "--config", config, "--user", "anna").want(t, 2, "", "no database of a console")
+	provaset(t, "console", "rotate-master-key", "--config", config, "--new-key-file", key).want(t, 2, "", "no database of a console")
+
+	// A console with one admin.
+	ctx := context.Background()
+	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	// The commands above have opened the database, so now there is one.
+	people := func(masterKey string) (*auth.Services, func()) {
+		t.Helper()
+		s, err := store.Open(ctx, filepath.Join(dir, "data", "console.db"), store.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := vault.Open(ctx, masterKey, s, vault.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := auth.New(ctx, auth.Options{Store: s, Vault: v, IdleLimit: time.Hour, AbsoluteLimit: time.Hour})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p, func() { s.Close() }
+	}
+	p, done := people(filepath.Join(dir, "master.key"))
+	token, err := p.Setup.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Setup.CreateAdmin(ctx, core.SetupRequest{Token: token, Name: "anna", Password: "a tram to the harbour"}, core.Client{}); err != nil {
+		t.Fatal(err)
+	}
+	done()
+
+	provaset(t, "console", "reset-password", "--config", config, "--user", "ben").want(t, 2, "", "There is no user named ben")
+	provaset(t, "console", "reset-password", "--config", config, "--user", "anna", "--reset-codes").want(t, 2, "", "reset-codes")
+	for _, args := range [][]string{nil, {"--reset-one-time-codes"}} {
+		r := provaset(t, append([]string{"console", "reset-password", "--config", config, "--user", "anna"}, args...)...)
+		r.want(t, 0, "", "one-time password for anna. It works for 48 hours")
+		if (len(args) > 0) != strings.Contains(r.stderr, "One-time codes are off") {
+			t.Errorf("%v: %s", args, r.stderr)
+		}
+		// Standard output has the password and nothing else.
+		p, done := people(filepath.Join(dir, "master.key"))
+		if in, err := p.Auth.Login(ctx, "anna", strings.TrimSuffix(r.stdout, "\n"), core.Client{}); err != nil || in.Principal.Pending != core.PendingPassword {
+			t.Errorf("%q does not sign in: %v", r.stdout, err)
+		}
+		done()
+	}
 	provaset(t, "console", "backup", "--config", config, "--output", out).want(t, 0, "does not contain the master key", "")
 	provaset(t, "console", "backup", "--config", config, "--output", out).want(t, 2, "", "exists already")
+
+	provaset(t, "console", "rotate-master-key", "--config", config, "--new-key-file", key).want(t, 0, "Older backups still need the old key", "")
+	provaset(t, "console", "rotate-master-key", "--config", config, "--new-key-file", key).want(t, 2, "", "is not the master key of this database")
+	_, done = people(key)
+	done()
 }
 
 func newKey(t *testing.T, dir string) string {
@@ -160,6 +210,7 @@ func TestConsoleProcess(t *testing.T) {
 	if resp.StatusCode != 200 || string(body) != "ok\n" {
 		t.Errorf("health: %d %q", resp.StatusCode, body)
 	}
+	provaset(t, "console", "health", "--config", config).want(t, 0, "ok\n", "")
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -169,6 +220,9 @@ func TestConsoleProcess(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Errorf("the end by SIGTERM: %v\n%s", err, strings.Join(seen, "\n"))
 	}
+	// Exit code 1 and not 2, which Docker reserves.
+	provaset(t, "console", "health", "--config", config).want(t, 1, "", "unhealthy: the console does not answer")
+	provaset(t, "console", "health", "--config", config+".none").want(t, 1, "", "unhealthy: configuration")
 	if log := strings.Join(seen, "\n"); !strings.Contains(log, "msg=stopped") {
 		t.Errorf("the log does not show an orderly end:\n%s", log)
 	}

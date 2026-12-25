@@ -256,9 +256,18 @@
       "properties": {
         "expr": {"type": "string", "minLength": 1, "maxLength": 2000},
         "description": {"type": "string", "minLength": 1, "maxLength": 500},
+        "met": {"description": "What it means that the expression is true, in one short sentence. Shown to people. No verdict depends on it.", "$ref": "#/$defs/short_text"},
+        "not_met": {"description": "The same for false.", "$ref": "#/$defs/short_text"},
         "origin": {"description": "quoted: the observable is stated by the vendor. model: supplied by the author or model.", "enum": ["quoted", "model"]},
         "evidence": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/evidence"}}
       }
+    },
+    "short_text": {
+      "description": "A text of one line for people.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$"
     },
     "mitigation": {
       "type": "object",
@@ -268,6 +277,11 @@
         "id": {"description": "Unique within the detection.", "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
         "expr": {"type": "string", "minLength": 1, "maxLength": 2000},
         "description": {"type": "string", "minLength": 1, "maxLength": 500},
+        "met": {"$ref": "#/$defs/short_text"},
+        "not_met": {"$ref": "#/$defs/short_text"},
+        "setting": {"description": "What a person writes to have the mitigation in place, for example LoginGraceTime 0.", "$ref": "#/$defs/short_text"},
+        "file": {"description": "The file that the setting belongs in.", "type": "string", "maxLength": 200, "pattern": "^/[^\\x00-\\x1f\\x7f]*$"},
+        "side_effect": {"description": "What the setting costs, in one or two short sentences.", "$ref": "#/$defs/short_text"},
         "origin": {"enum": ["quoted", "model"]},
         "evidence": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/evidence"}}
       }

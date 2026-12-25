@@ -44,6 +44,10 @@ import (
 //	kv_unfit            a kv request for a file that has sections or
 //	                    repeatable keys, or is not made of lines with keys,
 //	                    while another fact reads it as its program does
+//	short_text          a text for people (met, not_met, setting, file,
+//	                    side_effect) that is too long, is not one line, or
+//	                    does not end as a sentence. A warning when only one of
+//	                    met and not_met is there
 //	row_bounds          introduced or fixed does not parse as a version of
 //	                    the row's ecosystem, or introduced is not below fixed
 //	row_release         an Ubuntu or Alpine row whose release is not the
@@ -129,6 +133,7 @@ func lintDetection(det *model.Detection) []Issue {
 	}
 
 	issues = append(issues, lintRows(det.Applicability.Rows)...)
+	issues = append(issues, lintShortTexts(det)...)
 
 	// The requires list against the catalogue.
 	requested := map[string]bool{}
@@ -389,6 +394,8 @@ func requestJSON(id string) string {
 	switch fact {
 	case model.FactUnit, model.FactProc, model.FactProduct, model.FactKmod:
 		return fmt.Sprintf(`{"fact":%q,"name":%q}`, fact, param)
+	case model.FactInstances:
+		return fmt.Sprintf(`{"fact":%q,"name":%q}, with "keys" for the settings it reads`, fact, param)
 	case model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
 		return fmt.Sprintf(`{"fact":%q,"path":%q,"format":one of %v,"keys":[...]}`, fact, param, model.FormatsOf(fact))
 	case model.FactHTTPD, model.FactPHP:

@@ -9,6 +9,8 @@ first fix did not hold.
 
 from __future__ import annotations
 
+import tarfile
+from pathlib import Path
 from typing import Any
 
 from .. import versions
@@ -71,6 +73,35 @@ def higher(a: str | None, b: str | None) -> str | None:
     if a is None or b is None:
         return a or b
     return versions.highest(versions.APK, [a, b])
+
+
+def address(url: str, release: str, repo: str) -> str:
+    """The address of a file of one release: v3.24, or edge for the development line."""
+    return url.format(release=release, repo=repo).replace("/vedge/", "/edge/")
+
+
+def index_versions(path: Path, max_bytes: int) -> dict[str, str]:
+    """Source package -> the version that a repository holds now, from its APKINDEX.tar.gz.
+
+    The file is a few gzip members with a signature, a description and the
+    index. Lines are one letter, a colon and a value: P name, V version, o the
+    source package.
+    """
+    out: dict[str, str] = {}
+    with tarfile.open(path, "r:gz") as archive:
+        member = next((m for m in archive if m.name == "APKINDEX" and m.isreg()), None)
+        if member is None or member.size > max_bytes:
+            raise ValueError("no APKINDEX of a usable size in the archive")
+        handle = archive.extractfile(member)
+        assert handle is not None
+        text = handle.read(max_bytes).decode("utf-8")
+    for stanza in text.split("\n\n"):
+        fields = {line[0]: line[2:] for line in stanza.split("\n") if line[1:2] == ":"}
+        name, version = fields.get("o") or fields.get("P"), fields.get("V")
+        if not name or not version or not valid_package(name) or not versions.usable(versions.APK, version):
+            continue
+        out[name] = higher(out.get(name), version) or version
+    return out
 
 
 def release_of(document: dict[str, Any]) -> str:

@@ -18,5 +18,7 @@ Each file holds small configurations and what the real program made of them. The
 | `phpfpm.json` | PHP-FPM 8.2.37 on Debian 12 behind Apache, without 20-shmop.ini | `ini_get` and `extension_loaded` in a page |
 | `docker.json` | dockerd 29.10.2 | `dockerd --validate` |
 | `mongod.json` | MongoDB 7.0.28, official image | `mongod --outputConfig` |
+| `systemd-239.json`, `systemd-252.json`, `systemd-257.json` | systemd of Rocky Linux 8, Debian 12 and Debian 13, each as the first process of a container | services whose program writes down its arguments and some variables, and `systemctl show` |
+| `shell.json` | dash 0.5.12 of Debian 12 and BusyBox 1.36.1 of Alpine 3.19 | scripts whose program writes down its arguments and some variables. `busybox` stands there where the two differ |
 
 Passwords in these files are made up. To add a case, put the configuration in front of the same program and record its answer. Never write an answer by hand.

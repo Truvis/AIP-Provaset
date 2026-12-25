@@ -1,0 +1,19 @@
+# Opens the port of the console on one address of this machine, so that other
+# computers reach it. Use it together with docker-compose.yml:
+#
+#   export PROVASET_CONSOLE_OPEN_ADDRESS=192.0.2.10
+#   docker compose -f examples/console/docker-compose.yml \
+#     -f examples/console/docker-compose.open.yml up -d
+#
+# "scripts/start-console.sh --open ADDRESS" does the same and changes
+# console.yaml with it: server.public_url has to be https://ADDRESS:PORT and
+# localhost:PORT an alias, or the console refuses the requests.
+#
+# EVERYBODY WHO REACHES THAT ADDRESS THEN SEES THE SIGN-IN PAGE. The console
+# holds the SSH keys to your machines. Docker opens the port past a firewall
+# such as ufw. An SSH tunnel needs none of this.
+
+services:
+  console:
+    ports:
+      - "${PROVASET_CONSOLE_OPEN_ADDRESS:?set it to the address of this machine that others reach}:${PROVASET_CONSOLE_PORT:-8443}:8443"

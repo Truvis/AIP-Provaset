@@ -163,13 +163,14 @@ TEMP_DIR=
 new_temp() {
     # What a script left behind that was cut off, for example by a power cut.
     find "$DATA_DIR/tmp" -mindepth 1 -maxdepth 1 -type d -mtime +0 -exec chmod -R u+rwX {} \; -exec rm -rf {} \; 2>/dev/null || true
-    TEMP_DIR=$(mktemp -d "$DATA_DIR/tmp/$SCRIPT_NAME.XXXXXX")
+    TEMP_DIR=$(mktemp -d "$DATA_DIR/tmp/$SCRIPT_NAME.XXXXXX" 2>/dev/null) ||
+        fail "There is no room to work in $DATA_DIR. The disk is probably full: df -h $DATA_DIR" "Nothing was changed. Old files in $DATA_DIR/backups and $DATA_DIR/reports can go, and \"sudo docker builder prune\" often frees space."
     trap remove_temp EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM HUP
 }
 remove_temp() {
-    status=$?
+    status=${1:-$?}
     trap - EXIT
     case $TEMP_DIR in
         "$DATA_DIR"/tmp/?*)
@@ -187,7 +188,8 @@ stamp() { date -u +%Y%m%dT%H%M%SZ; }
 # an argument of a script, so nothing secret gets in.
 note_run() {
     if [ -d "$DATA_DIR/logs" ]; then
-        printf '%s %s: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$SCRIPT_NAME" "$*" | plain >>"$DATA_DIR/logs/history.log"
+        # A full disk must not end a script right after it has done its work.
+        printf '%s %s: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$SCRIPT_NAME" "$*" | plain 2>/dev/null >>"$DATA_DIR/logs/history.log" || true
     fi
 }
 
@@ -266,6 +268,29 @@ build_image() {
     else
         dk build "$@"
     fi
+}
+
+# build_images <scanner> <tools> builds both images of this project.
+build_images() {
+    version=$(sed -n 's/^const EngineVersion = "\(.*\)"$/\1/p' "$PROJECT_DIR/internal/model/doc.go")
+    build_image --build-arg "VERSION=${version:-unknown}" --build-arg "REVISION=$(git -C "$PROJECT_DIR" rev-parse HEAD 2>/dev/null || echo unknown)" \
+        --build-arg "CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t "$1" "$PROJECT_DIR"
+    build_image --build-arg "SCANNER_IMAGE=$1" -f "$SCRIPTS_DIR/tools/Dockerfile" -t "$2" "$PROJECT_DIR"
+}
+
+# take_program copies the program itself out of the image, for the scan of
+# this machine while it runs. A tar stream, so that the file belongs to this
+# account also when Docker is used through sudo.
+take_program() {
+    container=$(dk create --network none "$SCANNER_IMAGE" version)
+    if ! dk cp "$container:/usr/local/bin/provaset" - | tar -x -O -f - provaset >"$TEMP_DIR/provaset"; then
+        dk rm -v "$container" >/dev/null
+        fail "The scanner could not be copied out of its image."
+    fi
+    dk rm -v "$container" >/dev/null
+    chmod 0755 "$TEMP_DIR/provaset"
+    mv -- "$TEMP_DIR/provaset" "$DATA_DIR/bin/provaset"
+    "$DATA_DIR/bin/provaset" version
 }
 
 # ---- scans ----------------------------------------------------------------

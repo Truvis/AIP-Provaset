@@ -162,6 +162,8 @@ Why this order:
 - **Hash before parsing.** A detection parser never sees bytes the index does not name.
 - **Lint on the scanner, not only in CI.** The engine defends itself against content. A detection that asks for a fact outside the catalogue is rejected by the scanner even when it is validly signed.
 - **Self-test before activation.** A set that verifies but does not behave as its own tests say is not used.
+- **A check is spared, a digest never.** The state directory remembers which files passed schema, lint and tests with the scanner program that runs now, so that a start with 1,000 detections does not repeat them. That memory is not signed and gives nothing: the signature of the index and the digest of every file are checked each time, and a remembered digest counts only for a file that the signed index lists with it. Whoever can write to the state directory could at most let a signed detection run whose tests fail on this scanner.
+- **Taking back is a reviewed act.** An index can silence a CVE as a whole only through `withdrawn`, and the step that signs compares that list with `content/withdrawn.yaml`, entry by entry and with the reason. Code that builds the index cannot add one.
 - **Stale is not clean.** Old content keeps working, but nothing is lowered on its word.
 
 Verification failures map to exit code 3 so that automation can tell "content could not be trusted" from "the scan found something" (1) and from a usage or runtime error (2).
@@ -198,3 +200,24 @@ Two public incidents, both taken from the feasibility study, show why these rows
 - Never commit a private key, a token or a `known_hosts` file that names internal hosts. `.dev-keys/` is for development keys only.
 - Never sign released content with a development key.
 - Scan only hosts you are authorised to scan. The scanner has no way to check that for you.
+
+## 6. The scan engine of the console
+
+`provaset console` runs the scanner in the same process as the web server and the store of SSH keys (decision C4 in `docs/CONSOLE.md`). It is the simplest thing that works, and it has a cost that an operator should know.
+
+**What it means.** A scanned machine sends text that the scanner parses: package lists, configuration files, command output, HTTP headers. A flaw in one of these parsers would be used inside the process that can open every stored key. In `provaset scan` the same flaw reaches one key.
+
+**What limits it.**
+
+| Threat | Mitigation |
+| --- | --- |
+| A machine makes a parser panic | The panic is a failure of that machine. The scan, the other machines and the web server go on (`TestPanicAndHang`) |
+| A machine never ends its answers | Size caps for files and output, a time limit for each command, `scan.machine_timeout` for the machine, and a second limit in the engine for a scan that ignores the first one |
+| Somebody answers in the place of a machine | The host key is checked before the login. A key that nobody approved ends the connection: the other side sees no account name and no public key |
+| A private key stays in memory during a scan | The key is decrypted for the moment of one signature and wiped after it. For RSA and ECDSA keys the memory is given back and not wiped, because the Go library offers no way to do it |
+| A target leads to the console itself or to a cloud metadata service | Every connection goes through one dialer that checks the address it dials. Web addresses and redirects too |
+| A row in the database names another kind of target | The kinds `local:` and `docker:` are refused once more right before a target is opened, and `rootfs:` is limited to the paths of the configuration |
+| Text from a machine reaches a page, a message or a spreadsheet | It is stored as it came, cut to a length, and made harmless where it is shown. Messages have names and numbers and no values. Cells that a spreadsheet would run get an apostrophe |
+| A result comes in after somebody cancelled the scan or deleted the machine | The transaction that stores a result reads the state again and drops it |
+
+**What is left.** Go is memory-safe, so a parser flaw is most likely a wrong value, a panic or much memory, and not code of the attacker. A machine can still make the console use memory and processor time within its limits. Whoever scans machines that may be hostile and keeps keys for others in the same console should run two consoles. Scan engines in processes of their own are not part of this version.

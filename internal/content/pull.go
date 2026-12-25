@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"time"
 
@@ -161,10 +162,12 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		}
 		return nil, err
 	}
+	memory := openChecks(sd.path, opts.Checks)
 	ld := &entryLoader{
 		idx:      idx,
 		validate: opts.Validate,
 		selfTest: opts.SelfTest,
+		memory:   memory,
 		read: func(e model.IndexEntry) ([]byte, error) {
 			if data, origin := cache.lookup(e); origin != cacheMiss {
 				fromActive[e.Path] = origin == cacheActive
@@ -177,6 +180,7 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 	if err != nil {
 		return nil, fmt.Errorf("content pull from %s: %w", src, err)
 	}
+	memory.save()
 	bl := &bundleLoader{
 		idx:      idx,
 		previous: sd.previousCopies(doc, cache),
@@ -199,9 +203,9 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		Skipped:    out.skipped,
 		Rows:       bundles.data,
 		Source:     src.String(),
-		KeyID:      keyID,
-		Verified:   true,
-		Stale:      now.After(idx.ExpiresAt),
+		KeyID:      keyID, IndexSHA256: indexSum,
+		Verified: true,
+		Stale:    now.After(idx.ExpiresAt),
 	}
 	sortSet(set)
 
@@ -227,7 +231,7 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		if doc.Active == nil {
 			return nil, actErr
 		}
-		fallback, lerr := loadActiveFor(sd.path, now, engine)
+		fallback, lerr := loadActiveFor(sd.path, now, engine, checks{})
 		if lerr != nil {
 			return nil, fmt.Errorf("%w; the previous set could not be loaded either: %v", actErr, lerr)
 		}
@@ -276,6 +280,8 @@ type entryLoader struct {
 	// validate and selfTest are the injected checks. Both may be nil.
 	validate Validator
 	selfTest SelfTester
+	// memory knows the files that passed the checks before. May be nil.
+	memory *checkMemory
 	// known holds skips recorded when the set was stored. Those entries are
 	// not read again and keep their reason.
 	known map[string]model.SkippedDetection
@@ -298,9 +304,13 @@ type loadResult struct {
 // damaged file.
 func (l *entryLoader) load(ctx context.Context) (*loadResult, error) {
 	out := &loadResult{raw: map[string][]byte{}, skipped: []model.SkippedDetection{}}
-	revoked := make(map[string]bool, len(l.idx.Revoked))
+	revoked := make(map[string]string, len(l.idx.Revoked)+len(l.idx.Withdrawn))
 	for _, id := range l.idx.Revoked {
-		revoked[id] = true
+		revoked[id] = "revoked by the index"
+	}
+	withdrawn := map[string]bool{}
+	for _, w := range l.idx.Withdrawn {
+		revoked[w.ID], withdrawn[w.ID] = "withdrawn by the index: "+w.Reason, true
 	}
 	skip := func(e model.IndexEntry, reason string) {
 		out.skipped = append(out.skipped, model.SkippedDetection{
@@ -311,8 +321,8 @@ func (l *entryLoader) load(ctx context.Context) (*loadResult, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("stopped before the content was complete: %w", err)
 		}
-		if revoked[e.ID] {
-			skip(e, "revoked by the index")
+		if why := revoked[e.ID]; why != "" {
+			skip(e, why)
 			continue
 		}
 		if prior, ok := l.known[e.ID]; ok {
@@ -351,11 +361,15 @@ func (l *entryLoader) load(ctx context.Context) (*loadResult, error) {
 			continue
 		}
 		// Only now are the bytes parsed.
-		det, reason := checkDetection(raw, e.ID, e.Tier, l.validate, l.selfTest)
+		det, reason := checkDetection(raw, e.ID, e.Tier, l.validate, l.selfTest, l.memory.has(e.SHA256))
 		if reason != "" {
 			skip(e, reason)
 			continue
 		}
+		if l.validate != nil {
+			l.memory.pass(e.SHA256)
+		}
+		det.Aliases = slices.DeleteFunc(det.Aliases, func(id string) bool { return withdrawn[id] })
 		out.dets = append(out.dets, det)
 		out.raw[e.ID] = raw
 	}
@@ -371,9 +385,14 @@ func readFailure(err error) string { return fetchFailure(err, model.MaxDetection
 // wantID is the id the bytes must carry. wantTier, when set, is the tier the
 // index lists: a file that claims another tier is refused, which also keeps
 // a draft out of a signed set because an index entry is never draft.
-func checkDetection(raw []byte, wantID string, wantTier model.Tier, validate Validator, selfTest SelfTester) (*model.Detection, string) {
-	if err := schema.Validate(schema.DetectionID, raw); err != nil {
-		return nil, "schema: " + err.Error()
+//
+// passed is true for bytes that passed all checks of this program before. They
+// are decoded, and nothing else about them is checked again.
+func checkDetection(raw []byte, wantID string, wantTier model.Tier, validate Validator, selfTest SelfTester, passed bool) (*model.Detection, string) {
+	if !passed {
+		if err := schema.Validate(schema.DetectionID, raw); err != nil {
+			return nil, "schema: " + err.Error()
+		}
 	}
 	det, err := model.ParseDetection(raw)
 	if err != nil {
@@ -384,6 +403,9 @@ func checkDetection(raw []byte, wantID string, wantTier model.Tier, validate Val
 	}
 	if wantTier != "" && det.Validation.Tier != wantTier {
 		return nil, fmt.Sprintf("tier mismatch: the file says %q, the index says %q", det.Validation.Tier, wantTier)
+	}
+	if passed {
+		return det, ""
 	}
 	return lintDetection(raw, det, validate, selfTest)
 }

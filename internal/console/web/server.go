@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,6 +48,25 @@ type Options struct {
 	// HSTS tells browsers to use HTTPS only. It is for a certificate that
 	// browsers accept: with a self-signed one it would lock users out.
 	HSTS bool
+	// Sample is what every page says of a console that shows invented data. A
+	// real console never sets it.
+	Sample string
+	// IdleLimit, SessionLimit, ReportDays and AuditDays are what the
+	// configuration says, for the sentences of the pages. 0 leaves a sentence
+	// out.
+	IdleLimit, SessionLimit time.Duration
+	ReportDays, AuditDays   int
+	// ScanReportDays is how long the report of a scan stays, and the history of
+	// a machine that was removed.
+	ScanReportDays int
+	// RequireTOTP: admins and operators need one-time codes.
+	RequireTOTP bool
+	// NotificationsOff is set when the configuration names no network for
+	// messages. Nothing is sent then, and the page about them says so.
+	NotificationsOff bool
+	// PageLimit is how long the service calls of a page may take. 0 means 10
+	// seconds.
+	PageLimit time.Duration
 	// Health is asked by /healthz.
 	Health func(ctx context.Context) error
 	// Log gets one line per request. Nil discards them.
@@ -79,6 +99,9 @@ func New(opts Options) (*Server, error) {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.PageLimit == 0 {
+		opts.PageLimit = 10 * time.Second
 	}
 	if opts.Log == nil {
 		opts.Log = slog.New(slog.DiscardHandler)
@@ -141,6 +164,7 @@ func (s *Server) NotBuilt() []string {
 			out = append(out, r.name())
 		}
 	}
+	slices.Sort(out)
 	return out
 }
 
@@ -177,6 +201,18 @@ func (r *Request) PathID() (string, error) {
 	return id, nil
 }
 
+// PathFix returns the group of fixes that the path value "key" names.
+func (r *Request) PathFix() (core.Fix, error) { return core.ParseFixKey(r.PathValue("key")) }
+
+// PathFormat returns the path value "format" of a report.
+func (r *Request) PathFormat() (core.ReportFormat, error) {
+	f := core.ReportFormat(r.PathValue("format"))
+	if !slices.Contains([]core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatCSV, core.FormatXLSX, core.FormatJSON, core.FormatZIP}, f) {
+		return "", core.NotFoundf("A report has no format of this name.")
+	}
+	return f, nil
+}
+
 type contextKey struct{}
 
 // request returns the Request that observe has put into the context.
@@ -210,6 +246,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, req, &core.Error{Code: core.CodeMethod, Message: "This address does not accept the method of the request."})
 		return
 	}
+	s.recognise(req)
 	s.fail(w, req, core.NotFoundf("There is no page at this address."))
 }
 
@@ -232,7 +269,15 @@ func (s *Server) serve(route Route) http.Handler {
 			return
 		}
 		req.Body = http.MaxBytesReader(w, req.Body, limit)
-		if err := route.Handler(w, req); err != nil {
+		in := req
+		if route.limited() {
+			ctx, cancel := context.WithTimeout(r.Context(), s.opts.PageLimit)
+			defer cancel()
+			limited := *req
+			limited.Request = req.WithContext(ctx)
+			in = &limited
+		}
+		if err := route.Handler(w, in); err != nil {
 			s.fail(w, req, err)
 		}
 	})

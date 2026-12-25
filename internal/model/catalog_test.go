@@ -75,6 +75,8 @@ func TestFactRequestValidate(t *testing.T) {
 		{Fact: model.FactPHP, Keys: model.Keys("session.upload_progress.enabled")},
 		{Fact: model.FactJSONConf, Path: "/etc/docker/daemon.json", Format: model.JSONDocker, Keys: model.Keys("authorization-plugins")},
 		{Fact: model.FactYAMLConf, Path: "/etc/mongod.conf", Format: model.YAMLMongod, Keys: model.Keys("net.compression.compressors")},
+		{Fact: model.FactInstances, Name: "named"},
+		{Fact: model.FactInstances, Name: "smbd", Keys: model.Keys("global/server role")},
 	}
 	for _, r := range ok {
 		if err := r.Validate(); err != nil {
@@ -138,6 +140,10 @@ func TestFactRequestValidate(t *testing.T) {
 		{model.FactRequest{Fact: model.FactXMLConf, Path: "/etc/s.xml", Format: model.XMLTomcatServer, Keys: model.Keys("init-param:readonly")}, "the engine knows"},
 		{model.FactRequest{Fact: model.FactKV, Path: "/etc/x", Format: model.KVSpace, Keys: model.Keys("a")}, `does not take "keys"`},
 		{model.FactRequest{Fact: model.FactPHP, Keys: model.Keys(strings.Repeat("a", 101))}, "longer than 100"},
+		{model.FactRequest{Fact: model.FactInstances, Name: "bash"}, "is not one of"},
+		{model.FactRequest{Fact: model.FactInstances, Name: "named", Keys: model.Keys("listen-on")}, "takes no keys"},
+		{model.FactRequest{Fact: model.FactInstances, Name: "smbd", Keys: model.Keys("server role")}, "section/key"},
+		{model.FactRequest{Fact: model.FactInstances, Name: "sshd", Format: "samba"}, `does not take "format"`},
 	}
 	for _, c := range bad {
 		err := c.r.Validate()
@@ -224,6 +230,7 @@ func TestFactRequestIdentityAndUnknownPaths(t *testing.T) {
 		{model.FactRequest{Fact: model.FactXMLConf, Path: "/etc/x"}, "xmlconf:/etc/x", "/etc/x", []string{"xmlconf./etc/x"}},
 		{model.FactRequest{Fact: model.FactJSONConf, Path: "/etc/x"}, "jsonconf:/etc/x", "/etc/x", []string{"jsonconf./etc/x"}},
 		{model.FactRequest{Fact: model.FactYAMLConf, Path: "/etc/x"}, "yamlconf:/etc/x", "/etc/x", []string{"yamlconf./etc/x"}},
+		{model.FactRequest{Fact: model.FactInstances, Name: "sshd", Keys: model.Keys("macs")}, "instances:sshd", "sshd", []string{"instances.sshd"}},
 	}
 	seen := map[string]bool{}
 	for _, c := range cases {
@@ -277,6 +284,8 @@ func TestParseUnknownPath(t *testing.T) {
 		"ini./etc/samba/smb.conf":                 {Fact: "ini", Param: "/etc/samba/smb.conf"},
 		"ini./etc/samba/smb.conf#*/vfs objects":   {Fact: "ini", Param: "/etc/samba/smb.conf", Key: "*/vfs objects"},
 		"yamlconf./etc/mongod.conf#net.tls.mode":  {Fact: "yamlconf", Param: "/etc/mongod.conf", Key: "net.tls.mode"},
+		"instances.php-fpm":                       {Fact: "instances", Param: "php-fpm"},
+		"instances.php-fpm.complete":              {Fact: "instances", Param: "php-fpm", Field: "complete"},
 		"httpd":                                   {Fact: "httpd"},
 		"httpd.modules":                           {Fact: "httpd", Field: "modules"},
 		"httpd.directives.rewriterule":            {Fact: "httpd", Field: "directives", Key: "rewriterule"},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -26,6 +27,9 @@ type program struct {
 	units []string // systemd units and, without ".service", init scripts
 	env   string   // prefix of the environment variables that set something, "" for none
 	vars  []string // more environment variables that set something, by name
+	// known are its names in the catalogue of the fact instances, which finds
+	// its processes under any name.
+	known []string
 }
 
 // sets reports whether an environment variable is one of the program.
@@ -151,14 +155,31 @@ func (c *collector) processLaunches(ctx context.Context, p program, hasUnit bool
 	}
 	var out []launch
 	seen := map[string]int{} // index in out
-	for _, name := range p.names {
-		comm := name
-		if len(comm) > commLen {
-			comm = comm[:commLen]
+	list := p.names
+	known, whyKnown, isKnown := []string(nil), "", false
+	if len(p.known) > 0 {
+		known, whyKnown, isKnown = c.programPids(ctx, p.known)
+	}
+	if isKnown {
+		if whyKnown != "" {
+			return nil, fmt.Errorf("%s: %w", whyKnown, errConfSyntax)
 		}
-		pids, err := c.masters(ctx, snap.pids[comm])
-		if err != nil {
-			return nil, fmt.Errorf("the processes of %s: %w", name, err)
+		if len(known) > maxLaunches {
+			return nil, fmt.Errorf("the processes of %s: there are more than %d that no other one started", p.names[0], maxLaunches)
+		}
+		list = p.names[:1]
+	}
+	for _, name := range list {
+		pids := known
+		if !isKnown {
+			comm := name
+			if len(comm) > commLen {
+				comm = comm[:commLen]
+			}
+			var err error
+			if pids, err = c.masters(ctx, snap.pids[comm]); err != nil {
+				return nil, fmt.Errorf("the processes of %s: %w", name, err)
+			}
 		}
 		for _, pid := range pids {
 			if c.inOtherContainer(ctx, pid) {
@@ -434,9 +455,11 @@ func (c *collector) unitLaunches(ctx context.Context, unit string, p program) ([
 			}
 			return nil, fmt.Errorf("the environment file of %s, %s: %w", unit, printable(file, 80), err)
 		}
-		for key, value := range parseEnvironmentFile(string(data)) {
-			env[key] = value
+		vars, sure := parseEnvironment(string(data), 0)
+		if !sure {
+			return nil, fmt.Errorf("the environment file of %s, %s, means something else to different versions of systemd: %w", unit, printable(file, 80), errConfSyntax)
 		}
+		maps.Copy(env, vars)
 	}
 	mine := map[string]string{}
 	for key, value := range env {
@@ -583,7 +606,7 @@ func systemdLines(text string) []string {
 		if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 			continue
 		}
-		if body, more := strings.CutSuffix(line, "\\"); more {
+		if body, more := strings.CutSuffix(line, "\\"); more && !oddBackslashes(body) {
 			current = append(append(current, body...), ' ')
 			continued = true
 			continue
@@ -595,6 +618,12 @@ func systemdLines(text string) []string {
 		flush()
 	}
 	return out
+}
+
+// oddBackslashes reports whether a text ends with an odd number of
+// backslashes. One more after them is then a plain backslash.
+func oddBackslashes(s string) bool {
+	return (len(s)-len(strings.TrimRight(s, "\\")))%2 == 1
 }
 
 // systemdWords splits a value into words. Quotes group a part, a backslash
@@ -618,7 +647,7 @@ func systemdWords(s string) []string {
 			}
 		case ch == '"' || ch == '\'':
 			quote, started = ch, true
-		case ch == ' ' || ch == '\t':
+		case strings.IndexByte(" \t\n\r", ch) >= 0:
 			if started {
 				out = append(out, cur.String())
 				cur.Reset()
@@ -635,12 +664,14 @@ func systemdWords(s string) []string {
 	return out
 }
 
-// expandCommand puts the environment into a command line. "$NAME" as a word
-// of its own becomes the words of the value, "${NAME}" stays one word.
+// expandCommand puts the environment into a command line, as systemd does it. A
+// word that begins with "$" is the name of a variable up to its end, whatever
+// stands in it, and becomes the words of the value: none when there is no such
+// variable. "${NAME}" stays inside of its word, and "$$" is a plain "$".
 func (c *collector) expandCommand(argv []string, env map[string]string) ([]string, error) {
 	var out []string
 	for _, word := range argv {
-		if name, ok := strings.CutPrefix(word, "$"); ok && isEnvName(name) {
+		if name, ok := strings.CutPrefix(word, "$"); ok && !strings.HasPrefix(name, "{") && !strings.HasPrefix(name, "$") {
 			if err := c.countMade(len(env[name])); err != nil {
 				return nil, err
 			}
@@ -656,9 +687,10 @@ func (c *collector) expandCommand(argv []string, env map[string]string) ([]strin
 	return out, nil
 }
 
-// expandBraces puts variables into a word. "$$" is a plain "$".
+// expandBraces puts variables into a word.
 func (c *collector) expandBraces(word string, env map[string]string) (string, error) {
 	var b strings.Builder
+	last := strings.LastIndexByte(word, '}')
 	for i := 0; i < len(word); i++ {
 		rest := word[i:]
 		if strings.HasPrefix(rest, "$$") {
@@ -666,18 +698,15 @@ func (c *collector) expandBraces(word string, env map[string]string) (string, er
 			i++
 			continue
 		}
-		if strings.HasPrefix(rest, "${") {
-			// A name is short. Without the limit a word of many "${" would be
-			// searched to its end each time.
-			if end := strings.IndexByte(rest[:min(len(rest), 256)], '}'); end > 0 && isEnvName(rest[2:end]) {
-				value := env[rest[2:end]]
-				if err := c.countMade(len(value)); err != nil {
-					return "", err
-				}
-				b.WriteString(value)
-				i += end
-				continue
+		if strings.HasPrefix(rest, "${") && last > i {
+			end := strings.IndexByte(rest, '}')
+			value := env[rest[2:end]] // nothing for a name that no variable has
+			if err := c.countMade(len(value)); err != nil {
+				return "", err
 			}
+			b.WriteString(value)
+			i += end
+			continue
 		}
 		b.WriteByte(word[i])
 	}
@@ -692,25 +721,6 @@ func isEnvName(s string) bool {
 		}
 	}
 	return s != ""
-}
-
-// parseEnvironmentFile reads an EnvironmentFile= file: lines "NAME=value"
-// with shell quotes and no expansion.
-func parseEnvironmentFile(text string) map[string]string {
-	out := map[string]string{}
-	for _, line := range systemdLines(text) {
-		line = strings.TrimPrefix(line, "export ")
-		key, value, ok := strings.Cut(line, "=")
-		if key = strings.TrimSpace(key); !ok || !isEnvName(key) {
-			continue
-		}
-		value = strings.TrimSpace(value)
-		if strings.ContainsAny(value, `"'\`) {
-			value = unquoteEnv(value)
-		}
-		out[key] = value
-	}
-	return out
 }
 
 // unquoteEnv removes the quotes of an environment file. Unlike in a list of

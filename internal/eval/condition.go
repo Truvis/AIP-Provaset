@@ -84,6 +84,11 @@ func specFor(path string) (unknownSpec, bool) {
 		}
 	case model.FactKV, model.FactFile, model.FactSysctl, model.FactProc, model.FactProduct:
 		spec.quals = []string{ref.Param}
+	case model.FactInstances:
+		spec.quals = []string{ref.Param}
+		if ref.Field != "" {
+			spec.quals = append(spec.quals, fieldComplete)
+		}
 	}
 	return spec, true
 }
@@ -192,6 +197,8 @@ func implicitUnknown(f *model.Facts, r factRef) []string {
 		if f.Product == nil {
 			return []string{model.UnknownProduct(key)}
 		}
+	case model.FactInstances:
+		return implicitUnknownInstances(f, key)
 	default:
 		return implicitUnknownSettings(f, r)
 	}
@@ -370,7 +377,7 @@ func (c *compiled) failedReads(err error) []string {
 		if len(found) > 0 {
 			node, ok := found[0], true
 			for ok {
-				w := &walker{ast: c.ast.NativeRep(), out: &analysis{}}
+				w := &walker{ast: c.ast.NativeRep(), out: &analysis{}, programs: c.programs}
 				w.walk(node, 0)
 				if len(w.out.refs) > 0 {
 					refs = w.out.refs
@@ -523,6 +530,7 @@ func (s *session) activation() map[string]any {
 		data[model.FactProduct] = products
 	}
 	s.addSettingFacts(data)
+	s.addInstances(data)
 	s.data = data
 	return data
 }

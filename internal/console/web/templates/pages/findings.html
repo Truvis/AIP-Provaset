@@ -1,0 +1,13 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<div class="head tight"><div><h1>Findings</h1>{{template "saved" .Saved}}</div></div>
+{{- if .Nothing}}<div class="flash stop">{{template "i-no-read"}}<p><b>No machine has been checked yet.</b> An empty list says nothing about your machines.</p></div>{{template "empty" .Empty}}
+{{- else}}{{template "filters" .Filters}}
+{{- if .Empty}}<div class="result"><p>0 findings <span>match</span></p><div></div></div>{{template "empty" .Empty}}
+{{- else}}<div class="result"><p>{{if .Total.More}}More than {{end}}{{count .Total.N "finding" "findings"}} <span>{{.What}}</span></p><div>{{template "seg" .Group}}{{with .Columns}}{{template "columns" .}}{{end}}{{if .Panel}}<a class="btn btn-s wide-only" href="{{.Panel}}"{{if .InPanel}} aria-current="true"{{end}}>{{template "i-panel"}}{{if .InPanel}}Close the panel{{else}}Panel{{end}}</a>{{end}}{{template "export" .Export}}</div></div>
+{{- if .InPanel}}<div class="with-panel">{{end}}
+{{- if .Operator}}<form data-select data-one="finding" data-many="findings" action="/findings/selection" method="post"><input type="hidden" name="list" value="{{.Query}}">{{end}}
+<table class="tbl list stack">{{template "columns-head" .Head}}
+{{- $page := .}}{{if .Groups}}{{range .Groups}}{{template "finding-group" (list . $page.Span $page.Operator $.Now)}}{{end}}{{else}}<tbody>{{range .Rows}}{{template "finding-row" .}}{{end}}</tbody>{{end}}</table>{{template "pager" .Pager}}
+{{- with .Bulk}}{{template "bulk" .}}{{end}}{{if .Operator}}</form>{{end}}
+{{- if .InPanel}}<aside class="panel" data-panel aria-label="The selected finding"><div class="panel-bar"><a class="btn btn-s" data-panel-full href="{{.Finding.Full}}">Open the full page</a>{{if .Operator}}<form action="/findings/{{.Finding.Finding.ID}}/check" method="post" data-panel-check><button class="btn btn-s" type="submit">{{template "i-again"}}Check again</button></form>{{end}}<a class="btn btn-icon" href="{{.Close}}" aria-label="Close the panel">{{template "i-close"}}</a></div><div data-panel-body>{{with .Finding}}<div class="f-title" data-part><h2 class="t">{{title .Finding.Title 300}}</h2>{{template "finding-title" .}}{{template "finding-checked" (list . $.Now)}}</p></div><div class="f-main" data-part>{{template "finding-body" .}}</div>{{template "finding-work" .}}{{end}}</div></aside></div>{{end}}
+{{- end}}{{end}}{{end}}{{end}}

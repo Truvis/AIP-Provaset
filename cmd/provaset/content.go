@@ -83,7 +83,7 @@ func (a *app) contentPull(ctx context.Context, args []string) (int, error) {
 func pullOptions(source, trust, state string, maxAge time.Duration, now func() time.Time) content.PullOptions {
 	return content.PullOptions{
 		Source: source, TrustDir: trust, StateDir: state,
-		Validate: scan.Validate, SelfTest: eval.RunTests,
+		Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(),
 		MaxContentAge: maxAge, Now: now,
 	}
 }

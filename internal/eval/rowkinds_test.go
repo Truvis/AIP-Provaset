@@ -142,10 +142,12 @@ func TestDecides(t *testing.T) {
 		r.Module = module
 		return r
 	}
+	libxml2 := rpmRow("9.4", "libxml2", model.PackageSource, "")
+	libxml2.Fixed = "2.9.13-5.el9_4.2" // says nothing about a build of 9.5
 	det := withRows(
 		rpmRow("9", "nodejs", model.PackageSource, "nodejs:18"),
 		rpmRow("9", "openssl-libs", model.PackageBinary, ""),
-		rpmRow("9.4", "libxml2", model.PackageSource, ""),
+		libxml2,
 		rpmRow("9.4", "zlib", model.PackageSource, ""), rpmRow("9", "zlib", model.PackageSource, ""),
 		rpmRow("8", "bash", model.PackageSource, ""),
 		model.Row{ID: "product", Ecosystem: model.EcosystemProduct, Package: "nginx", Fixed: "1.20.1", Status: model.StatusFixed})
@@ -156,7 +158,7 @@ func TestDecides(t *testing.T) {
 			"npm": node, "openssl-libs": rpmPkg("1-1", "openssl", ""), "bash": rpmPkg("1-1", "bash", ""), "nginx": rpmPkg("1-1", "nginx", ""),
 			"libxml2": rpmPkg("2.9.13-6.el9_5", "libxml2", ""), "zlib": rpmPkg("1.2.11-40.el9_5", "zlib", "")})
 		var got []string
-		for name := range Decides(det, facts) {
+		for name := range Decides(det, facts, Options{}) {
 			got = append(got, name)
 		}
 		slices.Sort(got)
@@ -164,7 +166,7 @@ func TestDecides(t *testing.T) {
 			t.Errorf("stream %q: %v, want %s", module, got, want)
 		}
 	}
-	if n := len(Decides(det, &model.Facts{Pkg: map[string]model.PkgFact{"bash": {}}})) + len(Decides(det, &model.Facts{OS: &model.OSFact{ID: "rhel", VersionID: "9.4"}})); n != 0 {
+	if n := len(Decides(det, &model.Facts{Pkg: map[string]model.PkgFact{"bash": {}}}, Options{})) + len(Decides(det, &model.Facts{OS: &model.OSFact{ID: "rhel", VersionID: "9.4"}}, Options{})); n != 0 {
 		t.Errorf("%d packages without a distribution or a package list", n)
 	}
 }
@@ -272,7 +274,7 @@ func TestRowOfAnEarlierMinorRelease(t *testing.T) {
 		if got.Verdict != c.want || rowID(got) != c.row {
 			t.Errorf("%s: verdict %s by row %q, notes %v", c.name, got.Verdict, rowID(got), got.Notes)
 		}
-		if c.want == model.VerdictVersionUnknown && (!hasNote(got, "later minor release") || got.NoStatement || !slices.Equal(got.Undecided, []string{"openssh"})) {
+		if c.want == model.VerdictVersionUnknown && (!hasNote(got, "was built for Red Hat Enterprise Linux 9.5 and not for Red Hat Enterprise Linux 9.4") || got.NoStatement || !slices.Equal(got.Undecided, []string{"openssh"})) {
 			t.Errorf("%s: notes %v, no statement %v, undecided %v", c.name, got.Notes, got.NoStatement, got.Undecided)
 		}
 	}

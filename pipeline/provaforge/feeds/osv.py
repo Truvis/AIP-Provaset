@@ -121,6 +121,20 @@ def statements(document: dict[str, Any], releases: tuple[str, ...]) -> tuple[dic
     return out, left_out
 
 
+def published(document: dict[str, Any], releases: tuple[str, ...]) -> dict[tuple[str, str], set[str]]:
+    """(release, package) -> the versions that a record lists. Each entry lists every published version that has the flaw, so that all records together have nearly all versions of a release."""
+    out: dict[tuple[str, str], set[str]] = {}
+    for affected in document.get("affected") or []:
+        package = affected.get("package") if isinstance(affected, dict) else None
+        if not isinstance(package, dict):
+            continue
+        parsed = parse_ecosystem(str(package.get("ecosystem", "")))
+        listed = affected.get("versions")
+        if parsed is not None and parsed[0] in releases and valid_package(package.get("name")) and isinstance(listed, list):
+            out.setdefault((parsed[0], package["name"]), set()).update(v for v in listed if isinstance(v, str))
+    return out
+
+
 _PRIORITY = {"critical": "critical", "high": "high", "medium": "medium", "low": "low", "negligible": "info"}
 
 

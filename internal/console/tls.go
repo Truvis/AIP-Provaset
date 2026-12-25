@@ -39,7 +39,7 @@ func certificate(cfg *Config, now time.Time) (cert tls.Certificate, selfSigned b
 		return cert, false, err
 	}
 	dir := filepath.Join(cfg.DataDir, "tls")
-	certFile, keyFile := filepath.Join(dir, "self-signed.crt"), filepath.Join(dir, "self-signed.key")
+	certFile, keyFile := selfSignedFile(cfg), filepath.Join(dir, "self-signed.key")
 	names := []string{cfg.Server.PublicURL.Hostname()}
 	for _, a := range cfg.Server.Aliases {
 		if h, _, err := net.SplitHostPort(a); err == nil {
@@ -74,6 +74,8 @@ func certificate(cfg *Config, now time.Time) (cert tls.Certificate, selfSigned b
 	cert, err = tls.X509KeyPair(certPEM, keyPEM)
 	return cert, true, err
 }
+
+func selfSignedFile(cfg *Config) string { return filepath.Join(cfg.DataDir, "tls", "self-signed.crt") }
 
 func usable(leaf *x509.Certificate, names []string, now time.Time) bool {
 	if leaf == nil || now.Before(leaf.NotBefore) || now.After(leaf.NotAfter.Add(-certRenew)) {

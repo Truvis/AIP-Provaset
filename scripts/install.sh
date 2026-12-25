@@ -143,22 +143,6 @@ fi
 # ---- 3. images ---------------------------------------------------------------
 
 step "3. Images"
-# take_program copies the program itself out of the image, for the scan of
-# this machine while it runs. A tar stream, so that the file belongs to this
-# account also when Docker is used through sudo.
-take_program() {
-    container=$(dk create --network none "$SCANNER_IMAGE" version)
-    if ! dk cp "$container:/usr/local/bin/provaset" - | tar -x -O -f - provaset >"$TEMP_DIR/provaset"; then
-        dk rm -v "$container" >/dev/null
-        fail "The scanner could not be copied out of its image."
-    fi
-    dk rm -v "$container" >/dev/null
-    chmod 0755 "$TEMP_DIR/provaset"
-    mv -- "$TEMP_DIR/provaset" "$DATA_DIR/bin/provaset"
-    "$DATA_DIR/bin/provaset" version
-}
-version=$(sed -n 's/^const EngineVersion = "\(.*\)"$/\1/p' "$PROJECT_DIR/internal/model/doc.go")
-revision=$(git -C "$PROJECT_DIR" rev-parse HEAD 2>/dev/null || echo unknown)
 if [ "$build" = no ]; then
     if [ "$DRY_RUN" = no ]; then
         for image in "$SCANNER_IMAGE" "$TOOLS_IMAGE"; do
@@ -175,9 +159,7 @@ else
         say "  would build: $TOOLS_IMAGE from scripts/tools/Dockerfile"
     else
         ask "Build them now?" || fail "The images are needed."
-        build_image --build-arg "VERSION=${version:-unknown}" --build-arg "REVISION=$revision" --build-arg "CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -t "$SCANNER_IMAGE" "$PROJECT_DIR"
-        build_image --build-arg "SCANNER_IMAGE=$SCANNER_IMAGE" -f "$SCRIPTS_DIR/tools/Dockerfile" -t "$TOOLS_IMAGE" "$PROJECT_DIR"
+        build_images "$SCANNER_IMAGE" "$TOOLS_IMAGE"
         take_program
     fi
 fi
@@ -249,4 +231,8 @@ if [ "$DRY_RUN" = yes ]; then
 fi
 note_run "finished"
 say "Provaset is installed. Your data is in $DATA_DIR."
-say "Next: scripts/scan-this-machine.sh"
+if [ -s "$DATA_DIR/console/last-image" ] && [ "$(cat "$DATA_DIR/console/last-image")" != "$(dk image inspect -f '{{join .RootFS.Layers ","}}' "$SCANNER_IMAGE")" ]; then
+    say "The web console still runs with the program of before. scripts/update-console.sh --no-build changes it, with a backup."
+else
+    say "Next: scripts/scan-this-machine.sh, or scripts/start-console.sh for the web console."
+fi

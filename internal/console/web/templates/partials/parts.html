@@ -1,0 +1,49 @@
+{{/* Components that a few pages have. The types are in parts.go. */}}
+
+{{/* The parts of one thing, each with its own address: Tabs. */}}
+{{define "tabs"}}<nav class="tabs" aria-label="{{.Label}}">{{range .Items}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}{{if or .N .Zero}}<span class="n">{{num .N}}</span>{{end}}{{with .Attend}}<span class="n attend">{{template "i-no-read"}}<span>{{.}}</span></span>{{end}}</a>{{end}}</nav>{{end}}
+
+{{/* The steps of a way: []Step. The page puts them into <div class="wiz"> with <div class="wiz-body"> beside them. */}}
+{{define "steps"}}<ol class="steps" aria-label="Steps">{{range .}}<li{{if .Done}} class="done"{{end}}{{if .Current}} aria-current="step"{{end}}><b>{{if and .Done .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</b><span class="sub">{{.Sub}}{{if .Done}}<span class="vh">, done</span>{{end}}</span></li>{{end}}</ol>{{end}}
+
+{{/* Numbered work on a machine: []Task. */}}
+{{define "todo"}}<ol class="todo">{{range .}}<li><p>{{.Text}}</p>{{with .Command}}{{template "cmd" .}}{{end}}</li>{{end}}</ol>{{end}}
+
+{{/* A list with an icon per line: []Point, from the function points. */}}
+{{define "points"}}<ul class="marks">{{range .}}<li>{{template "icon" (mark "" .Icon "")}}<span>{{.Text}}</span></li>{{end}}</ul>{{end}}
+
+{{/* Two or more fingerprints under each other: []Print. */}}
+{{define "prints"}}<dl class="fps">{{range .}}<div><dt>{{.Name}}{{with .Sub}}<span class="sub">{{.}}</span>{{end}}</dt><dd>{{template "fp" .Key}}{{with .Type}}<span class="sub">{{.}}</span>{{end}}</dd></div>{{end}}</dl>{{end}}
+
+{{/* Longer work with a bar: Work. app.js asks for it again by its id. */}}
+{{define "work"}}<div class="working" id="{{.ID}}"{{if .Running}} data-poll{{end}} role="status"><div class="line"><p><b>{{.Lead}}</b>{{with .Text}} {{.}}{{end}}</p>{{if .Running}}<div class="actions">{{with .Reload}}<a class="btn btn-s" href="{{.}}">{{template "i-again"}}Show the current state</a>{{end}}{{if .Stop}}<form action="{{.Stop}}" method="post"><button class="btn btn-s" type="submit">{{.StopText}}</button></form>{{end}}</div>{{end}}</div>{{if .Total}}<progress value="{{.Done}}" max="{{.Total}}" aria-label="{{.Label}}">{{num .Done}} of {{num .Total}}</progress>{{end}}</div>{{end}}
+
+{{/* A strip that is read out, because no table stands beside it: Strip. */}}
+{{define "strip"}}<span class="ticks{{with .Class}} {{.}}{{end}}" role="img" aria-label="{{.Label}}">{{range .Ticks}}<i{{with .Class}} class="{{.}}"{{end}}{{with .Title}} title="{{.}}"{{end}}></i>{{end}}</span>{{end}}
+
+{{/* The key below a strip: []TickKey. */}}
+{{define "ticks-key"}}<ul class="legend">{{range .}}<li><span class="ticks" aria-hidden="true"><i{{with .Class}} class="{{.}}"{{end}}></i></span>{{if .Counted}}<b>{{num .N}}</b> {{end}}{{.Text}}</li>{{end}}</ul>{{end}}
+
+{{/* The next seven days of a schedule: Week, from the function newWeek. */}}
+{{define "week"}}<svg class="wk" viewBox="0 0 168 20" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="0" y1="0" y2="20"/><line x1="24" x2="24" y1="0" y2="20"/><line x1="48" x2="48" y1="0" y2="20"/><line x1="72" x2="72" y1="0" y2="20"/><line x1="96" x2="96" y1="0" y2="20"/><line x1="120" x2="120" y1="0" y2="20"/><line x1="144" x2="144" y1="0" y2="20"/><line x1="168" x2="168" y1="0" y2="20"/>{{range .Runs}}<rect x="{{.}}" y="4" width="2.4" height="12"/>{{end}}</svg>{{end}}
+
+{{/* The next runs in the time zone of the schedule and in UTC: []NextRun. */}}
+{{define "next-runs"}}<div class="nextruns"><h3>The next runs</h3><table class="tbl"><thead><tr><th scope="col">Local time</th><th scope="col">UTC</th></tr></thead><tbody>{{range .}}<tr><td>{{.Local}}</td><td class="nowrap">{{.UTC}}</td></tr>{{end}}</tbody></table></div>{{end}}
+
+{{/* Boxes for the days of the week: []Weekday, from the function weekdays. */}}
+{{define "weekdays"}}<fieldset class="f weekdays"><legend class="lbl">Days</legend><div>{{range .}}<label class="check"><input type="checkbox" name="day" value="{{.Value}}"{{if .On}} checked{{end}}><span aria-hidden="true">{{.Short}}</span><span class="vh">{{.Long}}</span></label>{{end}}</div></fieldset>{{end}}
+
+{{/* A question of the review: Question. app.js counts the answers and leads to the next open one. */}}
+{{define "question"}}<div class="ask" id="q-{{.ID}}" role="radiogroup" aria-labelledby="q-{{.ID}}-t"{{if .Error}} aria-describedby="q-{{.ID}}-err"{{else if .Hint}} aria-describedby="q-{{.ID}}-h"{{end}}><p id="q-{{.ID}}-t">{{.Text}}</p>{{with .Error}}{{/* the error comes first, like at a field */}}<span class="err" id="q-{{$.ID}}-err">{{template "i-alert"}}{{.}}</span>{{end}}{{with .Hint}}<span class="hint" id="q-{{$.ID}}-h">{{.}}</span>{{end}}<div class="ask-a"><label class="check"><input type="radio" name="q-{{.ID}}" value="yes"{{if eq .Answer "yes"}} checked{{end}}> Yes</label><label class="check"><input type="radio" name="q-{{.ID}}" value="no"{{if eq .Answer "no"}} checked{{end}}> No</label></div><details class="ask-note"{{if .Note}} open{{end}}><summary>Note</summary><label class="vh" for="q-{{.ID}}-n">Note</label><input id="q-{{.ID}}-n" name="q-{{.ID}}-note" value="{{.Note}}"></details></div>{{end}}
+
+{{/* What a document contains: []Chapter. */}}
+{{define "toc"}}<ol class="toc">{{range .}}<li{{if .Fixed}} class="fixed"{{end}}><span>{{.Text}}</span><span>{{.Size}}</span></li>{{end}}</ol>{{end}}
+
+{{/* The sections of a report, on or off, up and down: []Section. Every button sends the form, with "up" or "down" and the section. */}}
+{{define "order"}}<ol class="order">{{range .}}<li{{if .Fixed}} class="fixed"{{end}}>{{if .Fixed}}<div class="o">{{template "i-lock"}}<span><b>{{.Text}}</b><span class="d">{{.Sub}}</span></span></div>{{else}}<label class="o"><input type="checkbox" name="section" value="{{.Value}}"{{if .On}} checked{{end}}><span><b>{{.Text}}</b><span class="d">{{.Sub}}</span></span></label><span class="mv"><button class="btn" type="submit" name="up" value="{{.Value}}" aria-label="Move {{.Text}} up"{{if .First}} disabled{{end}}>{{template "i-up"}}</button><button class="btn" type="submit" name="down" value="{{.Value}}" aria-label="Move {{.Text}} down"{{if .Last}} disabled{{end}}>{{template "i-down"}}</button></span>{{if .Columns}}<details><summary>Columns, {{.ColumnsOn}} of {{len .Columns}}</summary><div class="cols-pick">{{range .Columns}}<label class="check"><input type="checkbox" name="col" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Text}}</label>{{end}}</div></details>{{end}}{{end}}</li>{{end}}</ol>{{end}}
+
+{{/* A colour of a brand: Swatch, from the function swatch. */}}
+{{define "swatch"}}<span class="sw-b"><svg viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" fill="{{.}}"/></svg><span class="mono">{{.}}</span></span>{{end}}
+
+{{/* Recovery codes, shown once: []string. */}}
+{{define "codes"}}<ol class="codes">{{range .}}<li>{{.}}</li>{{end}}</ol>{{end}}

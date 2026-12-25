@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Enter your one-time code | Provaset</title>
+<link rel="icon" href="icons/v-exposed.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<script src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="gate">
+<header><span class="wordmark">Provaset</span><button class="btn btn-icon js-only" type="button" data-theme-next aria-label="Switch between light and dark"><svg class="i t-l" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.8A5.75 5.75 0 0 1 6.2 2.8a5.75 5.75 0 1 0 7 7z"/></svg><svg class="i t-d" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.75v1M8 13.25v1M1.75 8h1M13.25 8h1M3.6 3.6l.7.7M11.7 11.7l.7.7M3.6 12.4l.7-.7M11.7 4.3l.7-.7"/></svg></button></header>
+<main id="main">
+<h1>Enter your one-time code</h1><p>Signing in as j.hale. The password was right.</p><form class="gate-form" action="overview.html" method="get"><div class="f"><label for="otp">Code from your authenticator app</label><span class="err" id="otp-err"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l6 11H2zM8 6.5v3.2"/><circle class="f" cx="8" cy="11.6" r=".9"/></svg>This code does not fit. It may be older than 30 seconds, or the clock of your phone is wrong.</span><input id="otp" name="otp" type="text" class="code" aria-invalid="true" aria-describedby="otp-err otp-hint" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><span class="hint" id="otp-hint">6 digits, a new one every 30 seconds.</span></div><div class="foot-acts"><button class="btn btn-main" type="submit">Sign in</button></div></form><div class="gate-foot"><details open><summary>I do not have my phone</summary><form class="form pad-s" action="overview.html" method="get"><div class="f"><label for="rec">Recovery code</label><input id="rec" name="rec" type="text" class="mono" aria-describedby="rec-hint" autocomplete="off" spellcheck="false"><span class="hint" id="rec-hint">One of the ten you saved. Each works once.</span></div><div><button class="btn" type="submit">Use the recovery code</button></div></form><p class="pad-s">No code left either? An admin can switch the one-time code off for you.</p></details><p><a href="login.html">Sign in as somebody else</a></p></div>
+</main>
+</div>
+</body>
+</html>

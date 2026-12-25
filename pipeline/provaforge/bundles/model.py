@@ -26,6 +26,8 @@ UNDETERMINED = "undetermined"
 #                            cannot be read. A host with the package is told that nobody knows
 Statement = tuple[str, str]
 
+ALL, LATEST = "all", "latest"  # ReleaseRows.how
+
 # The spelling the scanner accepts: a number of more than four digits has no leading zero.
 CVE_RE = re.compile(r"CVE-([0-9]{4}-(?:[0-9]{4}|[1-9][0-9]{4,11}))", re.ASCII)
 
@@ -61,6 +63,12 @@ class ReleaseRows:
         # (package, module or "") -> CVE id without "CVE-" -> statement. The package is a source package,
         # or a binary one with feeds.BINARY in front of its name.
         self.packages: dict[tuple[str, str], dict[str, Statement]] = {}
+        # What the release has published of a source package. The scanner needs it to see whether an installed
+        # build can come from the release at all: a build from elsewhere can sort above a fix without having it.
+        # how is ALL when the lists hold every version from the first one in them on, LATEST when they hold what
+        # is in the archive now, and "" when the feed says nothing.
+        self.how = ""
+        self.published: dict[str, list[str]] = {}
 
     @property
     def path(self) -> str:

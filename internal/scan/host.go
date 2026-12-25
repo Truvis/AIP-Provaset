@@ -14,7 +14,7 @@ import (
 )
 
 // host scans a target that facts can be collected from.
-func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
+func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers) {
 	t, err := s.open(ctx, tr.Target)
 	if err != nil {
 		tr.Error = err.Error()
@@ -22,6 +22,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
 	}
 	defer t.Close()
 
+	s.step(tr.Target, StepRead)
 	facts, err := s.guard(ctx, t, func() (*model.Facts, error) { return s.collect(ctx, t) })
 	if err != nil {
 		tr.Error = err.Error()
@@ -36,17 +37,30 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
 		tr.Error = "nothing on the target could be identified: " + reasons(facts, model.UnknownOS, model.UnknownPkg)
 		return
 	}
+	s.step(tr.Target, StepCheck)
+	if s.opts.OnFacts != nil {
+		s.opts.OnFacts(tr.Target, facts)
+	}
 	results := newResults(s.data, facts)
 	for _, det := range s.dets {
 		finding, err := evaluate(ctx, det, facts, s.eval)
 		if err != nil {
 			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, err.Error()))
+			found.missing(det, err.Error())
 			continue
 		}
 		tr.DetectionsEvaluated++
-		results.detection(det, finding)
+		*found = append(*found, Result{DetectionID: det.ID}) // finish knows the answer
+		results.answer(det, finding, eval.Decides(det, facts, s.eval))
 	}
 	results.finish(tr, s.started)
+	if s.opts.OnResult != nil {
+		var earlier []Earlier
+		if s.opts.Earlier != nil {
+			earlier = s.opts.Earlier(tr.Target)
+		}
+		*found = results.follow(*found, earlier, s.skipped)
+	}
 }
 
 // open opens a transport and gives up when ctx ends. collect.Open has its own
@@ -197,7 +211,8 @@ func union(reqs []model.FactRequest) []model.FactRequest {
 }
 
 // Facts collects facts from one target for "provaset facts": os, pkg and every
-// request of the given detections, whether or not they apply to the target.
+// request of the given detections, whether or not they apply to the target. What
+// runs of the programs that they are about belongs to it (eval.Asks).
 func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error) {
 	if err := CheckTarget(target); err != nil {
 		return nil, err
@@ -213,9 +228,10 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 		return nil, err
 	}
 	defer t.Close()
+	s.step(target, StepRead)
 	var reqs []model.FactRequest
 	for _, det := range dets {
-		reqs = append(reqs, det.Requires...)
+		reqs = append(reqs, eval.Asks(det)...)
 	}
 	return s.guard(ctx, t, func() (*model.Facts, error) { return collect.Collect(ctx, t, union(reqs)) })
 }

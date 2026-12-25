@@ -3,7 +3,9 @@
 #
 #   scripts/stop-console.sh
 #
-# THIS SCRIPT IS PREPARED FOR A LATER VERSION, together with start-console.sh.
+# The console gets up to 40 seconds to end what it does. A scan that runs is
+# marked as interrupted, and no finding changes because of it. A console that
+# was stopped stays off, also after a restart of the machine.
 #
 #   --help   this text
 #
@@ -11,6 +13,8 @@
 set -eu
 SCRIPTS_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPTS_DIR/lib/common.sh"
+. "$SCRIPTS_DIR/lib/targets.sh"
+. "$SCRIPTS_DIR/lib/console.sh"
 
 case ${1:-} in
     '') ;;
@@ -21,14 +25,11 @@ refuse_sudo
 data_path_ok
 need_docker
 
-if ! dk container inspect provaset-console >/dev/null 2>&1; then
+if ! dk container inspect "$CONSOLE" >/dev/null 2>&1; then
     say "The console does not run."
-    [ -e "$DATA_DIR/console" ] || say "This machine never had one: scripts/start-console.sh says whether this build has a console."
+    console_made || say "This machine has no console yet. scripts/start-console.sh makes one."
     exit 0
 fi
-# Docker asks the console to end and waits: scans in progress are marked as
-# interrupted, and the database is closed.
-dk stop -t 20 provaset-console >/dev/null
-dk rm -v provaset-console >/dev/null
+console_down
 note_run "stopped"
-say "The console is stopped. Its data stays in $DATA_DIR/console."
+say "The console is stopped. Its data stays in $CONSOLE_DIR."

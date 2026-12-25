@@ -51,6 +51,7 @@ for container in $(dk ps -aq --filter "label=$TARGETS_LABEL"); do
 done
 say "$count test target(s) stopped and removed."
 for network in $(dk network ls -q --filter "label=$TARGETS_LABEL"); do
+    dk network disconnect -f "$network" provaset-console >/dev/null 2>&1 || true
     dk network rm "$network" >/dev/null
     say "Their network is removed."
 done
