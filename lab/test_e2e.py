@@ -668,7 +668,7 @@ class ConfigFilesTest(unittest.TestCase):
         for required in (
             "ssh-vuln", "ssh-fixed", "ssh-vuln-lgt0", "ssh-vuln-off",
             "ssh-vuln-other-name", "ssh-vuln-own-socket", "ssh-vuln-lgt0-late", "ssh-vuln-lgt0-own-socket",
-            "cups-vuln", "cups-fixed", "cups-vuln-off", "cups-vuln-systemd",
+            "cups-vuln", "cups-fixed", "cups-vuln-off", "cups-vuln-other-conf", "cups-vuln-systemd",
             "nginx-vuln-on", "nginx-vuln-off", "nginx-fixed-on", "nginx-vuln-second-conf", "nginx-own-unit",
             "alpine", "rpm",
         ):
@@ -692,6 +692,7 @@ class ConfigFilesTest(unittest.TestCase):
         self.assertEqual(fx["ssh-vuln-off"]["verdicts"]["CVE-2024-6387"]["live"], ["affected_not_exposed"])
         self.assertEqual(fx["cups-vuln"]["verdicts"]["CVE-2024-47176"]["rootfs"], ["exposed"])
         self.assertEqual(fx["cups-vuln-off"]["verdicts"]["CVE-2024-47176"]["live"], ["affected_not_exposed"])
+        self.assertEqual(fx["cups-vuln-other-conf"]["verdicts"]["CVE-2024-47176"]["live"], ["exposed"])
         self.assertEqual(fx["nginx-vuln-on"]["verdicts"]["CVE-2021-23017"]["live"], ["exposed"])
         self.assertEqual(fx["nginx-backport"]["verdicts"]["CVE-2021-23017"]["live"], ["not_affected"])
 

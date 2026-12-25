@@ -32,7 +32,8 @@ The harness scans containers it starts itself, on a Docker network with no route
 | `ssh-vuln-lgt0-own-socket` | `ssh-vuln-lgt0` under systemd (privileged) plus a second server with `-o LoginGraceTime=60` | Counterexample: one server is safe and the other is not |
 | `cups-vuln` | Debian 12, cups-browsed 1.28.17-3, default configuration, UDP 631 bound, no systemd | CVE-2024-47176 is found where unit state comes from symlinks only |
 | `cups-fixed` | The same with 1.28.17-3+deb12u1 | A backported fix with an unchanged upstream version |
-| `cups-vuln-off` | `cups-vuln` with `BrowseRemoteProtocols none` | Affected and not exposed. The unit is still enabled |
+| `cups-vuln-off` | `cups-vuln` with `BrowseRemoteProtocols none` | Affected and not exposed live. The unit is still enabled. Offline the answer is unknown |
+| `cups-vuln-other-conf` | `cups-vuln-off` where cups-browsed was started with `-c` and a file that still has the protocol | Counterexample: the packaged file is harmless and UDP 631 is open |
 | `cups-vuln-systemd` | `cups-vuln` with systemd as PID 1 (privileged) | `systemctl is-enabled` and `is-active` give the unit facts |
 | `nginx-vuln-on` | Official nginx 1.20.0 image with a `resolver` directive | CVE-2021-23017 is found through the product version and the parsed configuration, and as `potential` from the banner |
 | `nginx-vuln-off` | The same without the directive, and one that is commented out right after another directive | A comment is not a directive. The banner still gives `potential`, because a remote probe cannot see the configuration |
@@ -76,7 +77,7 @@ The rows are real ones, picked by hand from the feeds of December 2026. The dete
 | `ssh` | The scanner image on the lab network | `ssh://root@<fixture>:22` with a key pair and a `known_hosts` file made for the run |
 | `http` | The scanner image on the lab network | `http://<fixture>:<port>`, probes only |
 
-`docker` and `rootfs` cover all 20 fixtures, `ssh` the three that run sshd, `http` the four that run nginx. The second part uses the first three modes.
+`docker` and `rootfs` cover all 21 fixtures, `ssh` the three that run sshd, `http` the four that run nginx. The second part uses the first three modes.
 
 For each scan the harness checks:
 
