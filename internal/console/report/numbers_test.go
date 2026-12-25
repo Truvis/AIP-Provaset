@@ -767,3 +767,34 @@ func TestSummedReports(t *testing.T) {
 		t.Fatal("no machine has an owner")
 	}
 }
+
+// A package has another name on another system. An exception about one machine
+// names the package of that machine.
+func TestExceptionNamesItsPackage(t *testing.T) {
+	b := newBench(t, estate{machines: 30, days: 40, feed: 60})
+	doc := b.document(t, b.make(t, core.ReportDefinition{Type: core.ReportAccepted}))
+	checked := 0
+	b.view(t, func(rd core.Reader) error {
+		for _, x := range doc.Accepted.Exceptions {
+			e, err := rd.Exception(ctx, x.ID)
+			if err != nil {
+				return err
+			}
+			if e.Scope != core.ScopeFinding {
+				continue
+			}
+			f, err := rd.Finding(ctx, e.FindingID)
+			if err != nil {
+				return err
+			}
+			if x.Package != "" && x.Package != f.Package && x.Package != f.Fix.Package {
+				t.Errorf("%s on %s: the exception names %s, the finding %s", x.Detection, x.Machine, x.Package, f.Package)
+			}
+			checked++
+		}
+		return nil
+	})
+	if checked < 3 {
+		t.Fatalf("only %d exceptions about one finding", checked)
+	}
+}

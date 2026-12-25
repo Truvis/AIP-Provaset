@@ -201,11 +201,22 @@ func (c *collector) accepted() error {
 			covered[x.full.ExceptionID] = append(covered[x.full.ExceptionID], x)
 		}
 	}
-	titles := map[string]*info{}
+	// Packages have other names on other systems. An exception names the one of
+	// the findings that it is about.
+	pkg := func(x *info) string { return cmp.Or(x.fix.Package, x.pkg) }
+	first := func(x, y *info) int { return cmp.Or(cmp.Compare(pkg(x), pkg(y)), cmp.Compare(x.id, y.id)) }
+	titles, byID := map[string]*info{}, map[string]*info{}
 	for _, x := range c.findings {
-		if titles[x.detection] == nil || x.id < titles[x.detection].id {
+		byID[x.id] = x
+		if titles[x.detection] == nil || first(x, titles[x.detection]) < 0 {
 			titles[x.detection] = x
 		}
+	}
+	about := func(x core.Exception) *info {
+		if own := covered[x.ID]; len(own) > 0 {
+			return slices.MinFunc(own, first)
+		}
+		return cmp.Or(byID[x.FindingID], titles[x.DetectionID])
 	}
 	err := each(c.ctx, func(p core.Page) (core.List[core.Exception], error) {
 		return c.r.Exceptions(c.ctx, core.ExceptionFilter{}, p)
@@ -235,8 +246,8 @@ func (c *collector) accepted() error {
 		if !inForce && x.EndedAt.IsZero() {
 			out.EndedAt, out.End, out.EndedBy = x.ExpiresAt, core.EndExpired, ""
 		}
-		if t := titles[x.DetectionID]; t != nil {
-			out.Title, out.Package = t.title, cmp.Or(t.fix.Package, t.pkg)
+		if t := about(x); t != nil {
+			out.Title, out.Package = t.title, pkg(t)
 		}
 		if inForce {
 			worst := -1
