@@ -132,16 +132,37 @@ func (c *connection) words(text string) string {
 
 // dial is the dial function of a connection. Every connection to a machine
 // goes through the Dialer, which checks the address that it dials.
-func (e *Engine) dial(c *connection) func(ctx context.Context, network, address string) (net.Conn, error) {
+//
+// The connection ends with work, the context of whoever wanted it. The scanner
+// connects and logs in without a context, so a machine that answers late would
+// still get a login seconds after somebody had cancelled its scan.
+func (e *Engine) dial(work context.Context, c *connection) func(ctx context.Context, network, address string) (net.Conn, error) {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(work, cancel)()
 		conn, err := e.opts.Dialer.DialContext(ctx, network, address)
 		c.set(func() {
 			if c.dialErr = err; err == nil {
 				c.dialed = true
 			}
 		})
-		return conn, err
+		if err != nil {
+			return nil, err
+		}
+		return &boundConn{Conn: conn, free: context.AfterFunc(work, func() { conn.Close() })}, nil
 	}
+}
+
+// boundConn is a connection that a context closes, until somebody else does.
+type boundConn struct {
+	net.Conn
+	free func() bool
+}
+
+func (c *boundConn) Close() error {
+	c.free()
+	return c.Conn.Close()
 }
 
 var self = core.System("engine")
@@ -168,7 +189,7 @@ func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan
 	case core.AccessWeb:
 		// The settings of the client that the scanner makes on its own. A
 		// transport with a dial function of its own speaks HTTP/1.1 only.
-		opts.HTTPClient = &http.Client{Transport: &http.Transport{DialContext: e.dial(c), Proxy: nil, DisableKeepAlives: true, DisableCompression: true, MaxConnsPerHost: 1,
+		opts.HTTPClient = &http.Client{Transport: &http.Transport{DialContext: e.dial(ctx, c), Proxy: nil, DisableKeepAlives: true, DisableCompression: true, MaxConnsPerHost: 1,
 			TLSHandshakeTimeout: e.opts.connect, ResponseHeaderTimeout: e.opts.connect, MaxResponseHeaderBytes: probe.MaxHeaderBytes}}
 	case core.AccessSSH:
 		signer, err := e.signer(ctx, c, m)
@@ -179,7 +200,7 @@ func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan
 		if err != nil {
 			return c, opts, err
 		}
-		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Rest: rest, Dial: e.dial(c),
+		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Rest: rest, Dial: e.dial(ctx, c),
 			SSHHostKey: func(ctx context.Context, _, keyType string, key []byte) error {
 				err := e.opts.HostKeys.Verify(ctx, self, m.ID, keyType, key)
 				c.set(func() { c.keyErr, c.verified = err, err == nil })
