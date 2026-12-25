@@ -28,10 +28,12 @@ package collect
 
 import (
 	"context"
+	"crypto"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"strings"
 	"time"
 
@@ -122,8 +124,9 @@ type Transport interface {
 	Close() error
 }
 
-// OpenOptions configures Open. Secrets never appear here as values: the SSH
-// key is named by file, or comes from the agent.
+// OpenOptions configures Open. The command line names its SSH key by file or
+// takes it from the agent. A program that keeps keys itself passes a signer.
+// Such a value can hold a private key, so never print the options.
 type OpenOptions struct {
 	// SSHKeyFile is the private key file for ssh:// targets. Empty means
 	// use the agent at SSH_AUTH_SOCK. The passphrase of an encrypted key is
@@ -135,6 +138,25 @@ type OpenOptions struct {
 	// SSHInsecureHostKey disables host key checking. For labs only. Open
 	// writes a warning to Warn when it is set.
 	SSHInsecureHostKey bool
+	// SSHSigner authenticates with a key that the caller holds. SSHKeyFile
+	// and the agent are then not looked at.
+	SSHSigner crypto.Signer
+	// SSHHostKey decides about the host key instead of the known_hosts file,
+	// which is then not read. It runs before authentication, and an error
+	// ends the connection: the server learns neither the user name nor a key.
+	// The error of Open wraps it. key is in SSH wire format, keyType is for
+	// example "ssh-ed25519". ctx ends after ConnectTimeout. It cannot be
+	// combined with SSHInsecureHostKey.
+	SSHHostKey func(ctx context.Context, hostPort, keyType string, key []byte) error
+	// SSHHostKeyTypes narrows what the server is asked for to these key
+	// types, so that a server with several keys presents the one on record.
+	// It is for SSHHostKey only. Empty means every plain key type. Host
+	// certificates are never asked for with SSHHostKey.
+	SSHHostKeyTypes []string
+	// Dial opens the TCP connection of an ssh:// target. Nil means a plain
+	// connection. A caller that limits where the scanner may connect to
+	// checks the address here.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 	// ConnectTimeout bounds connection set-up. Zero means 15 seconds.
 	ConnectTimeout time.Duration
 	// DockerPath is the docker CLI to use for docker: targets. Empty means

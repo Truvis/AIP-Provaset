@@ -389,6 +389,10 @@ type FileInfo struct { Size int64; Mode fs.FileMode; IsDir bool }
 type DirEntry struct { Name string; IsDir, IsSymlink bool }
 type OpenOptions struct {
     SSHKeyFile, SSHKnownHostsFile string; SSHInsecureHostKey bool
+    SSHSigner crypto.Signer             // a key the caller holds. Key file and agent are then not looked at
+    SSHHostKey func(ctx context.Context, hostPort, keyType string, key []byte) error   // decides instead of known_hosts
+    SSHHostKeyTypes []string            // key types to ask the server for, with SSHHostKey only
+    Dial func(ctx context.Context, network, address string) (net.Conn, error)          // nil: a plain connection
     ConnectTimeout time.Duration; DockerPath string; Warn io.Writer
 }
 
@@ -412,6 +416,8 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 - A binary rpm database is read by a second process of the same binary (`argv[0]` is `provaset-rpmdb-reader`, handled in an `init` function), one at a time, with a memory limit of 1 GB and 60 seconds. A crash there makes `pkg` unknown for one target.
 - `Extend` adds facts to a document that `Collect` made from the same target. All `kv` requests belong in one call, because two formats for one path are only seen as a conflict inside a call.
 - Offline, a product is absent when no known binary of it exists and unknown when one does (SPEC section 4).
+- `SSHHostKey` runs before authentication. An error ends the connection before the server learns the user name or a key, and the error of `Open` wraps it. With it no host certificate is asked for, so the key is always a plain one. Together with `SSHInsecureHostKey` it is an error.
+- `OpenOptions` can hold a private key through `SSHSigner`. Never print it.
 - `http://` and `https://` targets are probe-only. `Open` rejects them with `ErrUnsupportedTarget`. The scan layer routes them to `probe.Run`.
 
 ## 8. `internal/content`
@@ -484,6 +490,12 @@ type Options struct {
 type Issue = model.Issue
 
 func Run(ctx context.Context, baseURL string, det *model.Detection, opts Options) ([]model.Finding, error)
+func Ask(ctx context.Context, baseURL string, det *model.Detection, opts Options) (Answer, error)
+type Answer struct {
+    Findings []model.Finding   // the result of Run
+    Outside  *Reading          // every probe read a version and all are outside the affected range
+}
+type Reading struct { Version string; Evidence []model.FactValue }
 func Lint(det *model.Detection) []Issue
 func CheckTarget(baseURL string) error              // form only, sends nothing
 var ErrUnsafe, ErrTarget, ErrOptions, ErrUnreachable, ErrInconclusive
@@ -492,6 +504,7 @@ const MaxProbesPerDetection, MaxPathLen, MaxQueryLen = 3, 200, 100
 
 - A match yields a finding with verdict `potential`, basis and confidence `remote_banner`.
 - A version outside the affected range yields no finding. A probe never yields `not_affected`.
+- `Ask` says why there is no finding. `Outside` is nil when a header is missing, does not match or cannot be compared, so a server that hides its banner is not taken for a fixed one.
 - `Run` refuses a detection whose probes fail `Lint`, before sending anything.
 
 ## 10. `internal/report`
@@ -515,8 +528,15 @@ type Options struct {
     TargetTimeout    time.Duration        // 0 means 15 minutes
     Open             collect.OpenOptions  // Open.Warn is ignored, Warn is used
     ProbeInsecureTLS bool
+    HTTPClient       *http.Client         // sends the probes. nil: the client of package probe
+    OnResult         func(target string, r Result)   // every loaded detection of every target that could be scanned
     Warn             io.Writer            // one line per warning, safe for concurrent targets
     Now              func() time.Time
+}
+type Result struct {
+    DetectionID string
+    Finding     *model.Finding            // with any verdict, not_affected and not_applicable too. nil: not evaluated here
+    Reason      string                    // why Finding is nil
 }
 
 func Run(ctx context.Context, set *content.Set, targets []string, opts Options) (*model.Report, error)

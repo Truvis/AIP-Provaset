@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -82,15 +83,58 @@ type Options struct {
 	// ProbeInsecureTLS switches certificate verification off for https
 	// targets. For labs only. One warning is written to Warn.
 	ProbeInsecureTLS bool
+	// HTTPClient sends the probes. Nil means the built-in client of package
+	// probe. A caller that limits where the scanner may connect to passes a
+	// client whose transport has its own dial function and no proxy. Redirects
+	// go through it too. It cannot be combined with ProbeInsecureTLS.
+	HTTPClient *http.Client
+	// OnResult, when set, is called for every loaded detection of every
+	// target that could be scanned, in the order of the content set, from the
+	// goroutine of the target and before Run returns. It is not called for a
+	// target whose report ends with Error. Several targets call it at the
+	// same time. When Run returns an error, what was reported before does not
+	// count.
+	//
+	// The report has listed verdicts only and a number for the rest. A caller
+	// that follows findings over time needs to know which detection was
+	// evaluated and what it said.
+	OnResult func(target string, r Result)
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 
-	// openTransport and runProbes replace collect.Open and probe.Run in this
+	// openTransport and runProbes replace collect.Open and probe.Ask in this
 	// package's own tests.
 	openTransport func(target string, opts collect.OpenOptions) (collect.Transport, error)
 	runProbes     func(ctx context.Context, baseURL string, det *model.Detection, opts probe.Options) ([]model.Finding, error)
+}
+
+// Result is what a scan says about one detection on one target.
+type Result struct {
+	DetectionID string
+	// Finding has the verdict, also not_affected and not_applicable. Nil means
+	// that the detection was not evaluated here.
+	//
+	// On a web target a finding with verdict not_affected and basis
+	// remote_banner says that the server announces a version outside the
+	// affected range. A banner proves no fix, so the report has no such
+	// finding.
+	Finding *model.Finding
+	// Reason says why Finding is nil.
+	Reason string
+}
+
+// results collects the results of one target until it is known whether the
+// target could be scanned.
+type results []Result
+
+func (r *results) add(det *model.Detection, f *model.Finding) {
+	*r = append(*r, Result{DetectionID: det.ID, Finding: f})
+}
+
+func (r *results) missing(det *model.Detection, reason string) {
+	*r = append(*r, Result{DetectionID: det.ID, Reason: reason})
 }
 
 // scanner is the state shared by the targets of one run. It is read-only
@@ -113,9 +157,6 @@ func newScanner(dets []*model.Detection, opts Options) *scanner {
 	}
 	if opts.openTransport == nil {
 		opts.openTransport = collect.Open
-	}
-	if opts.runProbes == nil {
-		opts.runProbes = probe.Run
 	}
 	if opts.Warn != nil {
 		opts.Warn = &lockedWriter{w: opts.Warn}
@@ -145,6 +186,9 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 		if err := CheckTarget(t); err != nil {
 			return nil, err
 		}
+	}
+	if opts.HTTPClient != nil && opts.ProbeInsecureTLS {
+		return nil, errors.New("ProbeInsecureTLS is for the built-in client. Configure the transport of HTTPClient instead")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("scan: %w", err)
@@ -203,13 +247,19 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	}()
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
+	var found results
 	if tr.Transport == model.TransportHTTP {
-		s.web(tctx, &tr)
+		s.web(tctx, &tr, &found)
 	} else {
-		s.host(tctx, &tr)
+		s.host(tctx, &tr, &found)
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
+	}
+	if tr.Error == "" && s.opts.OnResult != nil {
+		for _, r := range found {
+			s.opts.OnResult(target, r)
+		}
 	}
 	return tr
 }

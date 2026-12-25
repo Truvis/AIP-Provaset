@@ -14,7 +14,7 @@ import (
 )
 
 // host scans a target that facts can be collected from.
-func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
+func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *results) {
 	t, err := s.open(ctx, tr.Target)
 	if err != nil {
 		tr.Error = err.Error()
@@ -40,8 +40,10 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport) {
 		finding, err := evaluate(ctx, det, facts, s.eval)
 		if err != nil {
 			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, err.Error()))
+			found.missing(det, err.Error())
 			continue
 		}
+		found.add(det, finding)
 		tr.DetectionsEvaluated++
 		tr.Counts.Add(finding.Verdict)
 		if finding.Verdict.Listed() {
