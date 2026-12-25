@@ -31,7 +31,8 @@ const (
 type overviewPage struct {
 	// Gap says which machines the version data does not cover in full, "" when
 	// it covers all of them.
-	Gap string
+	Gap     string
+	Restart int // machines on which something runs since before its update
 	core.Overview
 	State core.DataState
 	// None is a console without a machine, First one whose first scan was the
@@ -165,6 +166,7 @@ func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 		return s.Render(w, r, http.StatusOK, "overview-none", "Overview", page)
 	}
 	page.issues(r.Principal, now, o)
+	page.Restart = o.Machines.WaitForRestart
 	page.Gap = core.VersionDataText(o.Machines.NoVersionData, o.Machines.PartVersionData, o.Machines.Unsupported)
 	by := r.URL.Query().Get("by")
 	switch {
@@ -336,20 +338,34 @@ func saysOf(m core.MachineMark) string {
 	return "not checked, from " + longDay(m.LastGoodScanAt) + ": " + say
 }
 
-// foundIn names the packages with an open finding. The verdict stands beside
-// it.
+// foundIn names the packages with an open finding. The verdict that stands
+// beside it is that of the first ones.
 func foundIn(m core.MachineMark) string {
-	var names []string
+	names := map[model.Verdict][]string{}
+	var order []model.Verdict
 	for _, p := range m.Packages {
-		names = append(names, core.Visible(p.Package, 60))
+		if names[p.Verdict] == nil {
+			order = append(order, p.Verdict)
+		}
+		names[p.Verdict] = append(names[p.Verdict], core.Visible(p.Package, 60))
 	}
-	switch {
-	case len(names) > 0 && m.ByVersion > 0:
-		return "Found in " + enumerate(names) + ", and " + count(m.ByVersion, "finding", "findings") + " by version."
-	case len(names) > 0:
-		return "Found in " + enumerate(names) + "."
-	case m.ByVersion > 0:
-		return sentence(count(m.ByVersion, "finding", "findings")) + " by version."
+	var say []string
+	versions := m.Kind() == core.MachineByVersion
+	if versions {
+		say = append(say, sentence(count(m.ByVersion, "finding", "findings"))+" by version.")
+	}
+	for i, v := range order {
+		if i == 0 && !versions {
+			say = append(say, "Found in "+enumerate(names[v])+".")
+		} else { // the verdict beside it is not theirs
+			say = append(say, core.VerdictLabel(v)+": "+enumerate(names[v])+".")
+		}
+	}
+	if m.ByVersion > 0 && !versions {
+		say = append(say, sentence(count(m.ByVersion, "finding", "findings"))+" by version.")
+	}
+	if len(say) > 0 {
+		return strings.Join(say, " ")
 	}
 	if m.Uncovered {
 		return "Nothing is open in what could be compared. The version data does not cover all of it."

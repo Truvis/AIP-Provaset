@@ -604,13 +604,15 @@ func (r *run) install(ctx context.Context, rd Reader) (*InstallBlock, error) {
 		return nil, err
 	}
 	out := &InstallBlock{Rows: []InstallRow{}}
-	if out.Total, _, err = rd.CountFixes(ctx, f); err != nil {
+	all, err := rd.CountFixes(ctx, f)
+	if err != nil {
 		return nil, err
 	}
-	used := usedNow(f)
-	if out.UsedTotal, _, err = rd.CountFixes(ctx, used); err != nil {
+	used, err := rd.CountFixes(ctx, usedNow(f))
+	if err != nil {
 		return nil, err
 	}
+	out.Total, out.UsedTotal = all.Groups, used.Groups
 	if _, out.NoUpdate, err = rd.FindingsWithoutUpdate(ctx, r.base, 1); err != nil {
 		return nil, err
 	}

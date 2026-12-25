@@ -41,6 +41,15 @@ func (t *tx) Scan(ctx context.Context, id string) (core.Scan, error) {
 	return s, missing(err, "scan")
 }
 
+// originColumns are core.ScanOrigin of the scan es with its schedule sch.
+const originColumns = "coalesce(es.trigger, ''), coalesce(es.requested_by, ''), coalesce(sch.name, '')"
+
+func (t *tx) ScanOrigin(ctx context.Context, id string) (core.ScanOrigin, error) {
+	var of core.ScanOrigin
+	err := t.db.QueryRowContext(ctx, "SELECT "+originColumns+" FROM scans es LEFT JOIN schedules sch ON sch.id = es.schedule_id WHERE es.id = ?", id).Scan(&of.Trigger, fromJSON{&of.By}, &of.Schedule)
+	return of, missing(err, "scan")
+}
+
 func (t *tx) Scans(ctx context.Context, f core.ScanFilter, page core.Page) (core.List[core.Scan], error) {
 	return scanList(f).page(ctx, t, page)
 }

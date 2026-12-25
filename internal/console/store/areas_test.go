@@ -683,6 +683,11 @@ func TestSchedules(t *testing.T) {
 	if !busy() || due(now) != 0 {
 		t.Error("the schedule must be busy and not due")
 	}
+	origin := func() core.ScanOrigin {
+		return get(t, s, func(r core.Reader) (core.ScanOrigin, error) { return r.ScanOrigin(ctx, scan.ID) })
+	}
+	same(t, "who started the scan", origin(), core.ScanOrigin{Trigger: core.TriggerSchedule, By: anna, Schedule: "Nightly"})
+	wantCode(t, s.View(ctx, func(r core.Reader) error { _, err := r.ScanOrigin(ctx, core.NewID()); return err }), core.CodeNotFound)
 	update(t, s, func(tx core.Tx) error {
 		scan.State = core.ScanCompleted
 		return errors.Join(tx.UpdateScan(ctx, scan), tx.SetScheduleRun(ctx, x.ID, now.Add(time.Hour), now.Add(25*time.Hour), ""))
@@ -1266,6 +1271,23 @@ func TestReviewsAndReports(t *testing.T) {
 	update(t, s, func(tx core.Tx) error { return errors.Join(tx.InsertReview(ctx, r1), tx.InsertReview(ctx, r2)) })
 	same(t, "reviews", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.Review], error) { return r.Reviews(ctx, "", p) }), []core.Review{r2, r1})
 	same(t, "approved files", get(t, s, func(r core.Reader) (map[string][]string, error) { return r.ApprovedFiles(ctx) }), map[string][]string{"CVE-1": {"bb"}})
+	r3 := r1
+	r3.ID, r3.Decision, r3.Written, r3.At = "r3", core.ReviewRejected, "", now.Add(2*time.Hour)
+	r4 := r3
+	r4.ID, r4.DetectionID = "r0", "CVE-2" // the id alone does not say which one is newer
+	undone := errors.New("undone")
+	if err := s.Update(ctx, func(tx core.Tx) error {
+		latest, err := tx.LatestReviews(ctx)
+		same(t, "the newest of each", latest, map[string]core.Review{"CVE-1": r1, "CVE-2": r2})
+		if err := errors.Join(err, tx.InsertReview(ctx, r3), tx.InsertReview(ctx, r4)); err != nil {
+			return err
+		}
+		latest, err = tx.LatestReviews(ctx)
+		same(t, "the newest of each after two more", latest, map[string]core.Review{"CVE-1": r3, "CVE-2": r4})
+		return errors.Join(err, undone)
+	}); !errors.Is(err, undone) {
+		t.Fatal(err)
+	}
 	same(t, "reviews of one", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.Review], error) { return r.Reviews(ctx, "CVE-1", p) }), []core.Review{r1})
 
 	def := core.ReportDefinition{Type: core.ReportExecutive, Formats: []core.ReportFormat{core.FormatPDF, core.FormatJSON}, Title: "t", Scope: core.Scope{Tags: []string{"prod"}},
@@ -1348,14 +1370,26 @@ func TestReviewsAndReports(t *testing.T) {
 		if !ok || x.ID != "a" || x.State != core.ReportRunning {
 			t.Errorf("claimed %+v %v", x, ok)
 		}
+		step := func(want int) {
+			if x, _ := tx.Report(ctx, "a"); x.Step != want {
+				t.Errorf("the report is at step %d, want %d", x.Step, want)
+			}
+		}
+		step(1)
+		tx.SetReportStep(ctx, "a", 3)
+		step(3)
 		if n, _ := tx.RequeueReports(ctx); n != 1 {
 			t.Errorf("%d reports were queued again", n)
 		}
+		step(0)
+		tx.SetReportStep(ctx, "a", 3) // it waits, so there is no step
+		step(0)
 		tx.ClaimReport(ctx)
+		tx.SetReportStep(ctx, "a", 4)
 		return errors.Join(err, tx.FinishReport(ctx, "a", data, now.Add(time.Minute)))
 	})
 	got := get(t, s, func(r core.Reader) (core.Report, error) { return r.Report(ctx, "a") })
-	if got.State != core.ReportReady || got.DataSize != int64(len(document)) || len(got.DataSHA256) != 64 || got.ContentVersion != 42 || !got.From.Equal(data.From) || !got.AsOf.Equal(now) ||
+	if got.State != core.ReportReady || got.Step != 0 || got.DataSize != int64(len(document)) || len(got.DataSHA256) != 64 || got.ContentVersion != 42 || !got.From.Equal(data.From) || !got.AsOf.Equal(now) ||
 		got.Owner != "db team" || got.Trigger != core.TriggerSchedule || len(got.Files) != 1 || got.Files[0].Size != 4 || got.Files[0].TotalRows != 7 || len(got.Files[0].SHA256) != 64 {
 		t.Errorf("finished report: %+v", got)
 	}
@@ -1630,6 +1664,79 @@ func TestContentVersions(t *testing.T) {
 	same(t, "versions", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.ContentVersion], error) {
 		return r.ContentVersions(ctx, p)
 	}), []core.ContentVersion{two, one})
+}
+
+// TestDetectionVersions: since when a detection is in use here, and which
+// content changed it last. One that comes back has changed.
+func TestDetectionVersions(t *testing.T) {
+	s, _ := newStore(t)
+	at := func(version int64) time.Time { return now.Add(time.Duration(version) * day) }
+	update(t, s, func(tx core.Tx) error {
+		var errs []error
+		for _, x := range []struct {
+			version      int64
+			all, changed []string
+		}{
+			{1, []string{"a", "b"}, nil},
+			{2, []string{"a", "b", "c"}, []string{"c"}},
+			{3, []string{"b", "c"}, []string{"b"}},
+			{4, []string{"a", "b", "c"}, []string{"a"}},
+			{4, []string{"a", "b", "c"}, []string{"a"}}, // the same content twice
+		} {
+			errs = append(errs, tx.AddContentVersion(ctx, core.ContentVersion{Version: x.version, ActivatedAt: at(x.version), KeyID: "k"}), tx.MarkDetections(ctx, x.version, x.all, x.changed))
+		}
+		return errors.Join(errs...)
+	})
+	for id, want := range map[string][2]int64{"a": {1, 4}, "b": {1, 3}, "c": {2, 0}, "d": {0, 0}} {
+		view(t, s, func(r core.Reader) error {
+			first, changed, err := r.DetectionVersions(ctx, id)
+			for i, m := range []*core.ContentMark{first, changed} {
+				if (m == nil) != (want[i] == 0) || m != nil && (m.Version != want[i] || !m.At.Equal(at(want[i]))) {
+					t.Errorf("%s: first %+v, changed %+v, want %v", id, first, changed, want)
+				}
+			}
+			return err
+		})
+	}
+}
+
+// TestContentOfDays: a day names the content of its scans when only one
+// version opened findings on it.
+func TestContentOfDays(t *testing.T) {
+	s, _ := newStore(t)
+	start := now.Truncate(day)
+	first := start.UnixMilli() / day.Milliseconds()
+	update(t, s, func(tx core.Tx) error {
+		var errs []error
+		for version := range int64(4) {
+			errs = append(errs, tx.AddContentVersion(ctx, core.ContentVersion{Version: version + 1, ActivatedAt: start, KeyID: "k"}))
+		}
+		errs = append(errs, tx.CountContentEffect(ctx, 1, 5, 0), tx.CountContentEffect(ctx, 2, 1, 0), tx.CountContentEffect(ctx, 4, 1, 0))
+		return errors.Join(errs...)
+	})
+	for i, x := range []struct {
+		version  int64
+		from, to time.Duration // 0: it runs
+	}{
+		{1, time.Hour, 2 * time.Hour},
+		{3, 3 * time.Hour, 4 * time.Hour}, // opened nothing
+		{2, day + 23*time.Hour, 2*day + time.Hour},
+		{1, 2*day + 2*time.Hour, 2*day + 3*time.Hour},
+		{4, 4 * day, 0},
+	} {
+		ended := int64(0)
+		if x.to > 0 {
+			ended = start.Add(x.to).UnixMilli()
+		}
+		if _, err := s.write.Exec("INSERT INTO scans (id, kind, trigger, requested_by, state, content_version, machines, created_at, started_at, finished_at) VALUES (?, 'scan', 'manual', '{}', 'completed', ?, 1, ?, ?, ?)",
+			fmt.Sprint(i), x.version, start.UnixMilli(), start.Add(x.from).UnixMilli(), ended); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := get(t, s, func(r core.Reader) (map[int64]int64, error) {
+		return r.(*tx).contentOfDays(ctx, []int64{first, first + 1, first + 2, first + 3, first + 4})
+	})
+	same(t, "content of the days", got, map[int64]int64{first: 1, first + 1: 2, first + 2: 0, first + 3: 0, first + 4: 4})
 }
 
 func TestSettings(t *testing.T) {

@@ -79,6 +79,9 @@ func (s *Server) auditRow(e core.AuditEntry) auditRow {
 	case "target_policy":
 		x.ObjectHref, x.Object = "/settings/due-dates", "Version "+core.Visible(e.Object.ID, 20)
 	}
+	if e.Object.Kind == "detection" && e.Object.ID != "" {
+		x.Object, x.ObjectHref = core.Visible(e.Object.ID, 100), "/detections/"+url.PathEscape(e.Object.ID)
+	}
 	if x.ObjectHref != "" && x.Object == "" {
 		x.Object = "Open it"
 	}
@@ -109,6 +112,9 @@ func auditDetails(e core.AuditEntry) string {
 	var out []string
 	for _, k := range slices.Sorted(maps.Keys(e.Details)) {
 		v := core.Visible(e.Details[k], 200)
+		if v == "" {
+			continue
+		}
 		switch k {
 		case "with":
 			out = append(out, "With "+v)

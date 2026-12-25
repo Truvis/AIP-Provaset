@@ -1,6 +1,7 @@
 package page
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -289,9 +290,9 @@ func (b *builder) links(f frozen.Finding, c frozen.Chain) []Link {
 				check("None needed.", "The version decides alone.")
 				x.Reads, x.Rests = one(quiet("Nothing else had to be read.")), one(plain("The detection names no setting that would prevent it."))
 			case frozen.OutcomeHolds:
-				check("Met.", described)
+				check("Met.", cmp.Or(vis(l.Short, 200), described))
 			case frozen.OutcomeStops:
-				check("Not met.", described+" That is not so here.")
+				check("Not met.", cmp.Or(vis(l.Short, 200), described+" That is not so here."))
 			case frozen.OutcomeUnknown:
 				check("Not known.", described+" A value that decides about it could not be read.")
 			}
@@ -306,9 +307,12 @@ func (b *builder) links(f frozen.Finding, c frozen.Chain) []Link {
 					x.Node = NodeBlank
 				}
 			case frozen.OutcomeOpen:
-				check("Not in place.", described)
+				if l.Text != "" {
+					described = "This would prevent it: " + described
+				}
+				check("Not in place.", cmp.Or(vis(l.Short, 200), described))
 			case frozen.OutcomeStops:
-				check("In place.", described)
+				check("In place.", cmp.Or(vis(l.Short, 200), described))
 			case frozen.OutcomeUnknown:
 				check("Not known.", "A value could not be read. An unknown mitigation does not lower a verdict.")
 			}
@@ -414,7 +418,8 @@ func (b *builder) versionLink(x *Link, f frozen.Finding, c frozen.Chain, l froze
 	pkg := vis(f.Package, 100)
 	switch {
 	case f.Verdict == model.VerdictVersionUnknown:
-		check("Cannot be compared.", "No vendor data fits this build.")
+		words := core.WordsOfUnknown(f.Fix)
+		check(words.State, words.Text)
 		for _, r := range l.Reads[:min(len(l.Reads), 6)] {
 			x.Reads = append(x.Reads, read(r))
 		}

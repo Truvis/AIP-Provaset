@@ -75,6 +75,9 @@ type Release struct {
 	// first one in it to the last. A version between them that is missing was
 	// never part of the release.
 	All bool
+	// Bounds returns every fixed version that the rows of the release name for
+	// the package. They are versions that somebody has seen. May be nil.
+	Bounds func() []string
 }
 
 // World is what is known about one package in a distribution.
@@ -82,6 +85,8 @@ type World struct {
 	Distro string // os-release ID
 	// Releases may be empty. Judge adds those of its claims.
 	Releases []Release
+
+	line *line // see New
 }
 
 // Kind says what the evidence about a build comes to.
@@ -113,6 +118,12 @@ type Origin struct {
 	// version of the release came with a new upstream version. The build can be
 	// the one that the release came with, or one that was never in it.
 	between bool
+	// guess is true for an Own build of which only this is known: it is not
+	// above the version that the release has.
+	guess bool
+	// leftover is true for an Own build that an older release has published, and
+	// this one, as far as it is known, has not.
+	leftover bool
 	// Vendor is true for a Foreign build whose builder is another one than the
 	// distribution. It mostly is the software as it was published, without the
 	// fixes that a distribution takes back to an older version.
@@ -177,14 +188,29 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 		w.Releases = append(w.Releases, c.Release)
 	}
 	o := w.Origin(p, release, here.Release)
-	if here.State == Clean && (w.Holds(p, here, o) || o.Kind == Open && closest(p, here, others)) {
+	all := append(slices.Clip(others), here)
+	if here.State == Clean && (w.Holds(p, here, o) || o.Kind == Open && closest(p, here, others) || w.fromUpstream(p, here, all)) {
 		return Answer{State: Clean, By: -1}
+	}
+	if here.State == Clean && here.Bound == "" && o.leftover {
+		i := leftOver(p, here, others)
+		if i < 0 || others[i].State == Clean {
+			return Answer{State: Clean, By: -1}
+		}
+		return Answer{State: others[i].State, By: i, Why: fmt.Sprintf("%s %s was built for %s. That %s never had the flaw holds for its own builds", p.Name, p.compared(), Title(w.Distro, others[i].Release.Name), Title(w.Distro, here.Release.Name))}
 	}
 	a := Answer{State: Undetermined, By: -1}
 	if o.Kind != Foreign {
 		a = w.elsewhere(p, o, release, others)
-	} else if i := slices.IndexFunc(others, func(c Claim) bool { return c.State == Clean && upstreamHas(p, c.Bound) }); i >= 0 {
+	} else if i := slices.IndexFunc(others, func(c Claim) bool { return w.fromUpstream(p, c, all) }); i >= 0 {
 		return Answer{State: Clean, By: i}
+	}
+	if o.Kind == Foreign && isKernel(p) && a.State == Undetermined {
+		// "No fix" of a distribution is about its own kernel, which is another one.
+		return Answer{State: Undetermined, By: -1, Vendor: o.Vendor, Why: p.Name + " " + p.compared() + " " + o.Why}
+	}
+	if here.State == Affected && o.Kind == Foreign {
+		return w.othersBuild(p, o, here, others)
 	}
 	if here.State == Affected {
 		own := o.backport && Backport(here.Bound) // the row is about the backports themselves
@@ -192,6 +218,8 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 		switch {
 		case o.Kind != Elsewhere || here.Bound != "" && !later, a.State == Affected && here.Bound == "":
 			return Answer{State: Affected, By: -1}
+		case a.State == Undetermined && a.By < 0 && here.Bound == "" && !isKernel(p) && w.hint(p, others) != nil:
+			return Answer{State: Undetermined, By: -1, Why: p.Name + " " + p.compared() + " " + w.why(p, here, o) + w.hinted(here, w.hint(p, others))}
 		case a.State == Undetermined && p.Ecosystem != model.EcosystemRPM:
 			// Numbers of deb and apk versions go up from release to release. A
 			// build of RHEL 9.5 can have a lower one than the fix for 9.4.
@@ -199,13 +227,27 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 		}
 	} else if a.State == Undetermined && a.By < 0 && o.Kind != Foreign &&
 		(w.mainLine(p, here.Release, here.Bound) || slices.ContainsFunc(others, func(c Claim) bool {
-			// Two releases with one fixed version took it from the same line.
-			return here.Bound != "" && c.Bound == here.Bound || c.State == Clean && w.mainLine(p, c.Release, c.Bound)
+			// Two releases with one fixed version took it from the same line, before
+			// they began. A build that nothing speaks against is from after that.
+			return here.Bound != "" && c.Bound == here.Bound && (o.Kind == Open || w.follows(p, c.Bound)) || c.State == Clean && w.mainLine(p, c.Release, c.Bound)
 		})) {
 		return Answer{State: Clean, By: -1}
 	}
 	a.Why, a.Vendor = p.Name+" "+p.compared()+" "+w.why(p, here, o), o.Vendor
 	return a
+}
+
+// othersBuild judges a build of another vendor that the row of the release calls
+// affected. That the distribution has no fix says nothing about the software of
+// somebody else when the line that the distribution develops on has it in an
+// older version. Otherwise "affected" stands, with the remark that the row is
+// about other packages.
+func (w World) othersBuild(p Package, o Origin, here Claim, others []Claim) Answer {
+	why := p.Name + " " + p.compared() + " " + o.Why
+	if c := w.hint(p, others); c != nil && here.Bound == "" {
+		return Answer{State: Undetermined, By: -1, Vendor: o.Vendor, Why: why + w.hinted(here, c)}
+	}
+	return Answer{State: Affected, By: -1, Vendor: o.Vendor, Why: why + ". The row for " + Title(w.Distro, here.Release.Name) + " is about its own packages"}
 }
 
 // closest reports whether an apk belongs to the versions that the release
@@ -290,7 +332,7 @@ func (w World) elsewhere(p Package, o Origin, release string, others []Claim) An
 			return Answer{State: Clean, By: i}
 		}
 	}
-	if unfixed >= 0 {
+	if unfixed >= 0 && (isKernel(p) || w.hint(p, others) == nil) {
 		return Answer{State: Affected, By: unfixed}
 	}
 	return Answer{State: Undetermined, By: -1}
@@ -318,9 +360,9 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 		return true
 	}
 	if c.Bound == "" {
-		return o.Kind == Own || o.Kind == Open
+		return (o.Kind == Own || o.Kind == Open) && !o.leftover
 	}
-	if upstreamOnly(p, c.Bound) || upstreamHas(p, c.Bound) {
+	if upstreamOnly(p, c.Bound) {
 		return true
 	}
 	if !w.sameEpoch(p, c.Bound) {
@@ -328,6 +370,9 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 	}
 	if Backport(p.Version) && Backport(c.Bound) && o.backport {
 		return true // both are from the backports archive
+	}
+	if (o.guess || Developing(c.Release.Name)) && !isKernel(p) && !w.madeForRelease(p.Ecosystem, c.Bound) && !w.follows(p, c.Bound) {
+		return false
 	}
 	return o.Kind == Own && !passes(p, c.Release, c.Bound, o) || o.Kind == Open && w.carriesOn(p, c.Release.Name, c.Bound)
 }
@@ -357,11 +402,9 @@ func upstreamOnly(p Package, bound string) bool {
 // a fix that this version lacks.
 var taken = regexp.MustCompile(`-(?:0\+|1~)deb[0-9]+u1$|-0ubuntu0\.[0-9]{2}\.(?:04|10)\.1$`)
 
-// upstreamHas reports whether the software itself has the fix in the version of
-// a build. A release that is out takes a new version of the software for its
-// fixes and for nothing else. Every later version of the same series has them
-// too, whoever built it. That is how 17.12-1.pgdg13+1 has the fix of
-// 17.11-0+deb13u1.
+// upstreamHas reports whether a bound is an update that brought a new version of
+// the software and a build has this version or a later one of its series. Whether
+// the fix is part of the software is for fromUpstream to say.
 func upstreamHas(p Package, bound string) bool {
 	at := taken.FindStringIndex(bound)
 	if p.Ecosystem != model.EcosystemDeb || at == nil || epoch(bound) != epoch(p.compared()) {
@@ -431,15 +474,21 @@ func Title(distro, release string) string {
 // Origin looks at the evidence about one build, seen from one release. release
 // is the VERSION_ID of the target, or the release of another row.
 func (w World) Origin(p Package, release string, r Release) Origin {
+	var o Origin
 	switch p.Ecosystem {
 	case model.EcosystemDeb:
-		return w.deb(p, release, r)
+		o = w.deb(p, release, r)
 	case model.EcosystemRPM:
-		return w.rpm(p, release)
+		o = w.rpm(p, release)
 	case model.EcosystemAPK:
 		return w.apk(p, r)
 	}
-	return Origin{}
+	if isKernel(p) && (o.Kind == Own || o.Kind == Open) && !slices.Contains(r.Versions, p.Version) {
+		if other, ok := w.otherKernel(p, r); ok {
+			return other
+		}
+	}
+	return o
 }
 
 // passes reports whether a build of the release went past the bound without
@@ -487,11 +536,14 @@ func (w World) mainLine(p Package, r Release, bound string) bool {
 	}
 	switch p.Ecosystem {
 	case model.EcosystemDeb:
+		if !isKernel(p) && !w.follows(p, bound) {
+			return false
+		}
 		if Developing(r.Name) {
 			return true
 		}
 		// The fixes of a kernel do not show which line they were made on.
-		if kernels.IsSource(p.Ecosystem, p.Source) {
+		if isKernel(p) {
 			return false
 		}
 		if w.Distro == "ubuntu" {
@@ -504,7 +556,7 @@ func (w World) mainLine(p Package, r Release, bound string) bool {
 		b, v := rpmTag(bound), rpmTag(p.compared())
 		return minor && b.minor == "" && b.major != "" && b.major == v.major
 	case model.EcosystemAPK:
-		return Developing(r.Name)
+		return Developing(r.Name) && w.follows(p, bound)
 	}
 	return false
 }
@@ -602,7 +654,7 @@ func (w World) deb(p Package, release string, r Release) Origin {
 		}
 		return Origin{Kind: Elsewhere, Why: "is none of the versions that were published for " + Title(w.Distro, release)}
 	case !r.All && atMost(model.SchemeDeb, v, plain(last)):
-		return Origin{Kind: Own, between: debMark(last) != ""}
+		return Origin{Kind: Own, between: debMark(last) != "", guess: v != plain(last), leftover: slices.ContainsFunc(w.Releases, func(o Release) bool { return olderHas(p, r, o) })}
 	case sameSeries(p, v, last),
 		w.Distro == "ubuntu" && ubuntuStem(v) == ubuntuStem(last):
 		return Origin{Kind: Own}
@@ -630,6 +682,11 @@ func (w World) foreignDeb(p Package, v string) (Origin, bool) {
 		o.Vendor = true
 		return o, true
 	}
+	if w.Distro == "ubuntu" && isKernel(p) && kernels.Mainline(v) {
+		o, _ := no("is a plain kernel that Ubuntu builds for tests, without the fixes that it adds to its own")
+		o.Vendor = true
+		return o, true
+	}
 	if strings.Contains(strings.ToLower(v), "fips") && !w.has(func(k string) bool { return strings.Contains(strings.ToLower(k), "fips") }) {
 		return no("belongs to the fips stream (%s), which has versions and fixes of its own", wordIn(v, "fips"))
 	}
@@ -649,6 +706,11 @@ func (w World) foreignDeb(p Package, v string) (Origin, bool) {
 			o.Vendor = w.mark(v) == "" && !strings.Contains(v, "ubuntu")
 			return o, true
 		}
+	}
+	if mark := w.mark(v); w.Distro == "ubuntu" && mark != "" && !w.marksItself(p.Source, v, mark) {
+		o, _ := no("names %s as %q does, which no version of it that Ubuntu published has", Title("ubuntu", mark), markForm(v)+mark)
+		o.Vendor = true
+		return o, true
 	}
 	if w.Distro == "debian" {
 		// What Debian builds ends with the mark of the release.
@@ -794,7 +856,7 @@ func (w World) rpm(p Package, release string) Origin {
 	if t.major != major || t.minor != "" && minor != "" && number(t.minor) > number(minor) {
 		return Origin{Kind: Elsewhere, Home: home, Why: "was built for " + Title(w.Distro, home) + " and not for " + Title(w.Distro, release)}
 	}
-	return Origin{Kind: Own}
+	return Origin{Kind: Own, leftover: t.minor != "" && minor != "" && t.minor != minor}
 }
 
 // --- apk ---------------------------------------------------------------------
@@ -812,17 +874,20 @@ func (w World) apk(p Package, r Release) Origin {
 		return Origin{Kind: Foreign, Vendor: true, Why: "names no commit of the package tree, as every package that Alpine built does"}
 	}
 	last := newest(model.SchemeAPK, r.Versions)
+	newerHas := func(match func(string) bool) bool {
+		return slices.ContainsFunc(w.Releases, func(o Release) bool { return Later(o.Name, r.Name) && slices.ContainsFunc(o.Versions, match) })
+	}
 	switch {
 	case last == "":
 		return Origin{Kind: Open}
-	case atMost(model.SchemeAPK, p.Version, last), apkStem(p.Version) == apkStem(last):
+	case atMost(model.SchemeAPK, p.Version, last):
+		return Origin{Kind: Own, leftover: slices.ContainsFunc(w.Releases, func(o Release) bool { return olderHas(p, r, o) })}
+	case apkStem(p.Version) == apkStem(last) && !newerHas(func(v string) bool { return apkStem(v) == apkStem(last) }):
 		return Origin{Kind: Own}
 	}
 	// A stable release takes updates of the series it has. A host can have one
 	// that is newer than the feed, unless a newer release has the same series.
-	if s := series(p.Version); s != "" && s == series(last) && !slices.ContainsFunc(w.Releases, func(o Release) bool {
-		return Later(o.Name, r.Name) && slices.ContainsFunc(o.Versions, func(v string) bool { return series(v) == s })
-	}) {
+	if s := series(p.Version); s != "" && s == series(last) && !newerHas(func(v string) bool { return series(v) == s }) {
 		return Origin{Kind: Own}
 	}
 	return Origin{Kind: Elsewhere, Why: "is newer than " + last + ", the last version known to be published for " + Title(w.Distro, r.Name)}
@@ -851,15 +916,18 @@ func (w World) sameEpoch(p Package, bound string) bool {
 	return epoch(bound) == epoch(p.compared()) || w.knownEpoch(p) || p.Ecosystem == model.EcosystemRPM && p.Vendor != ""
 }
 
-// Predates reports whether the software in a build is older than in every
-// version that a release is known to have published: coreutils 8.32-4 against the
-// 9.1-1 of Debian 12. Nothing then says that the build was made for that release.
-// It is more likely left from an older one. Another revision of the same software
-// says nothing of the kind.
+// Predates reports whether the software in a build is of an older series than
+// every version that a release is known to have published: coreutils 8.32-4
+// against the 9.1-1 of Debian 12. Nothing then says that the build was made for
+// that release. It is more likely left from an older one. An older version of the
+// same series says nothing of the kind: the release may have come with it.
 func Predates(p Package, r Release) bool {
-	scheme := p.Ecosystem.Scheme()
-	first := oldest(scheme, r.Versions)
-	return first != "" && less(scheme, software(p.Ecosystem, p.Version), software(p.Ecosystem, first))
+	first := oldest(p.Ecosystem.Scheme(), r.Versions)
+	if first == "" || !less(p.Ecosystem.Scheme(), software(p.Ecosystem, p.Version), software(p.Ecosystem, first)) {
+		return false
+	}
+	have, theirs := upstreamNumbers(p.Ecosystem, p.Version), upstreamNumbers(p.Ecosystem, first)
+	return epoch(p.Version) != epoch(first) || len(have) == 0 || compareSeries(have, theirs, min(len(have), len(theirs))) != 0
 }
 
 // software is a version without the revision of the package.

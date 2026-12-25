@@ -341,6 +341,10 @@ func (s *Server) readLess(ctx context.Context, r *Request, overview core.AccessO
 			continue
 		}
 		needed[g.Fact] = g.Detections
+		// A command for an account helps nobody whose machine is a mounted disk.
+		if x.N <= len(list.Items) && !slices.ContainsFunc(list.Items, func(m core.Machine) bool { return m.Kind == core.AccessSSH && slices.Contains(m.Access.Lost, g.Fact) }) {
+			continue
+		}
 		remedy := LostFact{Fact: g.Fact, Name: sourceName(g.Fact)}
 		if remedy.Commands, remedy.Text = openAgain(core.DefaultSSHUser, g.Fact); len(remedy.Commands) > 0 && len(x.Remedies) < 5 && r.Principal.Roles.Has(core.RoleOperator) {
 			x.Remedies = append(x.Remedies, remedy)

@@ -74,6 +74,7 @@ func (s dashboard) Overview(ctx context.Context, p core.Principal) (core.Overvie
 	fixes, _ := w.fixes(f)
 	for _, x := range fixes {
 		out.UpdatesByVersion += btoi(x.ByVersion > 0)
+		out.VersionsWithUpdate += x.ByVersion
 	}
 	out.Updates, out.Fixes = len(fixes), fixes[:min(8, len(fixes))]
 	late, _ := w.total(core.FindingFilter{Overdue: true})
@@ -134,7 +135,7 @@ func (s dashboard) Estate(ctx context.Context, p core.Principal) ([]core.Machine
 	for _, f := range open {
 		of[f.Machine.ID] = append(of[f.Machine.ID], f)
 	}
-	order := core.ShownVerdicts()
+	order := append(slices.DeleteFunc(core.ShownVerdicts(), func(v model.Verdict) bool { return v == model.VerdictAffectedNotExposed }), model.VerdictAffectedNotExposed)
 	rank := func(v model.Verdict) int { return slices.Index(order, v) }
 	out := []core.MachineMark{}
 	for _, m := range w.machines {
@@ -470,7 +471,7 @@ func (w *World) contentStatus() core.ContentStatus {
 		out.Reviewed += btoi(d.Provenance.Reviewed())
 	}
 	if w.opts.Size == Large {
-		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: "R. Lindqvist", ApprovedAt: approved, ReadAt: feedsRead}
+		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: "R. Lindqvist", ReadAt: feedsRead}
 	}
 	if w.opts.Stale {
 		out.Info.GeneratedAt, out.Info.ExpiresAt, out.Info.Stale = at(2026, 12, 15, 13, 30), at(2026, 12, 22, 13, 30), true

@@ -469,8 +469,26 @@ func (s findings) Get(ctx context.Context, p core.Principal, id string) (core.Fi
 		}
 	}
 	out.Installed = w.installed(f)
+	out.LastScan = w.scanOf(out.Finding.LastScanID)
 	out.Running = w.running(f.machine)
 	return out, nil
+}
+
+// scanOf says who started a scan, nil for one that the sample does not have.
+func (w *World) scanOf(id string) *core.ScanOrigin {
+	for _, x := range w.scans {
+		if x.ID != id || id == "" {
+			continue
+		}
+		of := &core.ScanOrigin{Trigger: x.Trigger, By: x.RequestedBy}
+		for _, y := range w.schedules {
+			if y.ID == x.ScheduleID {
+				of.Schedule = y.Name
+			}
+		}
+		return of
+	}
+	return nil
 }
 
 func (s findings) Neighbours(ctx context.Context, p core.Principal, id string, f core.FindingFilter, sort core.FindingSort, order core.Order) (core.Neighbours, error) {
@@ -508,6 +526,9 @@ func (s findings) History(ctx context.Context, p core.Principal, id string, pg c
 	}
 	events := slices.Clone(f.events)
 	slices.Reverse(events)
+	for i := range events {
+		events[i].ScanOf = w.scanOf(events[i].ScanID)
+	}
 	return page("events", events, pg)
 }
 
@@ -526,6 +547,23 @@ func (s findings) Owners(ctx context.Context, p core.Principal) ([]string, error
 	}
 	delete(names, "")
 	return slices.SortedFunc(maps.Keys(names), fold), nil
+}
+
+func (s findings) UpdateSystems(ctx context.Context, p core.Principal) ([]core.Fix, error) {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleViewer); err != nil {
+		return nil, err
+	}
+	out := []core.Fix{}
+	for _, f := range w.findings {
+		x := core.Fix{Ecosystem: f.Fix.Ecosystem, Distro: f.Fix.Distro, Release: f.Fix.Release}
+		if f.State == core.FindingOpen && f.Fix.Kind == core.FixUpdate && !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	slices.SortFunc(out, func(a, b core.Fix) int { return strings.Compare(a.Platform(), b.Platform()) })
+	return out, nil
 }
 
 // selected returns the findings of a selection, the most urgent first.

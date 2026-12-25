@@ -182,6 +182,49 @@ type Inventory struct {
 	Packages []InstalledPackage `json:"p"`
 }
 
+// OldProgram is a program that runs since before it was updated or removed. The
+// package on the disk has the fix, and what runs does not. Only programs that a
+// detection asks for are looked at, so an empty list says nothing.
+type OldProgram struct {
+	// Name is the program, "sshd", or "kernel".
+	Name string `json:"name"`
+	// Unit is the service that started it, when that is known, and for the
+	// kernel the release that runs.
+	Unit string `json:"unit,omitempty"`
+}
+
+// KernelProgram is OldProgram.Name of a kernel that waits for a restart.
+const KernelProgram = "kernel"
+
+// MaxOldPrograms bounds the list of a machine.
+const MaxOldPrograms = 20
+
+// OldProgramsText says it in one sentence, "" when nothing waits.
+func OldProgramsText(list []OldProgram) string {
+	if len(list) == 0 {
+		return ""
+	}
+	var names []string
+	for _, p := range list {
+		name := "the kernel " + Visible(p.Unit, 80)
+		if p.Name != KernelProgram {
+			if name = Visible(p.Name, 60); p.Unit != "" {
+				name += " (" + Visible(p.Unit, 80) + ")"
+			}
+		}
+		if name = strings.TrimSpace(name); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	if k := len(names); k > 3 {
+		names = append(names[:3], fmt.Sprintf("%d more", k-3))
+	}
+	if k := len(names); k > 1 {
+		return "An update waits for a restart: " + strings.Join(names[:k-1], ", ") + " and " + names[k-1] + " run since before it."
+	}
+	return "An update waits for a restart: " + names[0] + " runs since before it."
+}
+
 // version returns the installed version of a binary package.
 func (v *Inventory) version(name string) string {
 	if v == nil {

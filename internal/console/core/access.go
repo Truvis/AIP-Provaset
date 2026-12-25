@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"provaset/internal/model"
@@ -129,7 +130,7 @@ func (r AccessResult) Read() AccessRead {
 	out.Unknown = slices.Clone(r.Needed)
 	slices.Sort(out.Unknown)
 	out.Unknown = slices.Compact(out.Unknown)
-	return out
+	return out.Asked(r.Sources)
 }
 
 // RecordAccess stores the result of an access check and what it changes in the
@@ -141,6 +142,22 @@ func RecordAccess(ctx context.Context, tx Tx, m Machine, r AccessResult) (Access
 		return state, change, err
 	}
 	return state, change, tx.SetAccess(ctx, m.ID, state)
+}
+
+// Asked adds the programs whose starts were looked at, each as a group of its
+// own: "instances.sshd". The scanner looks for a program only when a detection
+// needs it on the machine as it is now, so that another program was read before
+// says nothing about this one.
+func (r AccessRead) Asked(sources []AccessSource) AccessRead {
+	if r.ErrorKind != "" {
+		return r
+	}
+	for _, s := range sources {
+		if strings.HasPrefix(s.Fact, model.FactInstances+".") && !slices.Contains(r.Facts, s.Fact) {
+			r.Facts = append(r.Facts, s.Fact)
+		}
+	}
+	return r
 }
 
 // AccessChange is the difference that a scan made.
@@ -167,7 +184,8 @@ func (c AccessChange) Any() bool {
 // unreadable ones then, and facts of its group were read then. What a new
 // detection asks for the first time is unknown and not lost, unless other
 // facts of the same group were read before. That can call a new question
-// lost. It never hides a loss.
+// lost. It never hides a loss. Each program whose starts are looked at is a
+// group of its own.
 func NextAccess(prev AccessState, r AccessRead, at time.Time) (AccessState, AccessChange) {
 	var change AccessChange
 	next := prev
@@ -210,7 +228,11 @@ func NextAccess(prev AccessState, r AccessRead, at time.Time) (AccessState, Acce
 // scan. "nginx.version" is covered by "nginx" in the list of unknown facts.
 func readBefore(prev AccessState, path string) bool {
 	ref, ok := model.ParseUnknownPath(path)
-	if !ok || !slices.Contains(prev.Facts, ref.Fact) {
+	group := ref.Fact
+	if group == model.FactInstances && ref.Param != "" {
+		group += "." + ref.Param // see AccessRead.Asked
+	}
+	if !ok || !slices.Contains(prev.Facts, group) {
 		return false
 	}
 	return !slices.ContainsFunc(prev.Unknown, func(u string) bool { return model.UnknownCovers(u, path) })

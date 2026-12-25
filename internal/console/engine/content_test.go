@@ -114,6 +114,29 @@ func TestPull(t *testing.T) {
 	if v.Items[1].Compared {
 		t.Error("the first version was compared with nothing")
 	}
+	// The page of a detection says since when it is in use here, and which
+	// content changed it last.
+	marks := func(id string) (first, changed int64) {
+		t.Helper()
+		d, err := c.Detection(bg, viewer, id)
+		no(t, err)
+		if d.First != nil {
+			first = d.First.Version
+		}
+		if d.Changed != nil {
+			changed = d.Changed.Version
+			if !d.Changed.At.Equal(v.Items[0].ActivatedAt) {
+				t.Errorf("%s changed at %s, and version 42 came at %s", id, d.Changed.At, v.Items[0].ActivatedAt)
+			}
+		}
+		return first, changed
+	}
+	if first, changed := marks(sample[0]); first != 41 || changed != 42 {
+		t.Errorf("%s came with %d and changed with %d", sample[0], first, changed)
+	}
+	if first, changed := marks(sample[2]); first != 42 || changed != 0 {
+		t.Errorf("%s came with %d and changed with %d", sample[2], first, changed)
+	}
 
 	keep := func(name string, word string) {
 		t.Helper()

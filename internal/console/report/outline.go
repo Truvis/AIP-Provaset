@@ -129,6 +129,11 @@ func outlineOf(doc *frozen.Document) (*core.ReportOutline, error) {
 		out.More = fmt.Sprintf("%d of the exposed ones are known exploited.", n.ExposedKEV)
 	}
 	holds := heldBy(doc)
+	for _, s := range drawn.Sections {
+		if holds[s.Key] == "" {
+			holds[s.Key] = drawnIn(s)
+		}
+	}
 	titles := map[string]string{}
 	for _, s := range core.ReportSections(doc.Type) {
 		titles[s.Name] = s.Title
@@ -136,7 +141,7 @@ func outlineOf(doc *frozen.Document) (*core.ReportOutline, error) {
 	out.Sections = append(out.Sections, core.ReportPart{Name: core.SectionAbout, Title: "About this report"})
 	for _, name := range doc.Sections {
 		if titles[name] != "" {
-			out.Sections = append(out.Sections, core.ReportPart{Name: name, Title: titles[name], Holds: holds[name]})
+			out.Sections = append(out.Sections, core.ReportPart{Name: name, Title: titles[name], Holds: cmp.Or(holds[name], "Nothing to list")})
 		}
 	}
 	out.Sections = append(out.Sections, core.ReportPart{Name: core.SectionLimits, Title: "What this report cannot tell"})
@@ -146,6 +151,35 @@ func outlineOf(doc *frozen.Document) (*core.ReportOutline, error) {
 		}
 	}
 	return out, nil
+}
+
+// drawnIn says what a section holds that has no number of its own.
+func drawnIn(s page.Section) string {
+	rows, charts := 0, 0
+	var count func(blocks []page.Block)
+	count = func(blocks []page.Block) {
+		for _, b := range blocks {
+			switch b := b.(type) {
+			case *page.Table:
+				rows += len(b.Rows)
+			case *page.Chart:
+				charts++
+			case page.Columns:
+				count(b.Left)
+				count(b.Right)
+			}
+		}
+	}
+	count(s.Blocks)
+	switch {
+	case s.Empty:
+		return "Nothing to list"
+	case charts > 0:
+		return "A chart"
+	case rows > 0:
+		return core.Plural(rows, "row", "rows")
+	}
+	return "Text"
 }
 
 // answerFor is the first sentence of a report that has none of its own.
@@ -170,6 +204,13 @@ func answerFor(doc *frozen.Document) string {
 		}
 	case core.ReportCoverage:
 		return fmt.Sprintf("%d of %s were checked.", doc.Machines.Checked, core.Plural(doc.Machines.Enabled(), "machine", "machines"))
+	}
+	if n.Exposed == 0 {
+		in := core.Plural(doc.Machines.InScope, "machine", "machines")
+		if n.Open == 0 {
+			return "No finding is open on " + in + "."
+		}
+		return core.Plural(n.Open, "finding is", "findings are") + " open on " + in + ", and none is known to be exposed."
 	}
 	return fmt.Sprintf("%s exposed on %d of %s.", core.Plural(n.Exposed, "finding is", "findings are"), n.ExposedOn, core.Plural(doc.Machines.InScope, "machine", "machines"))
 }

@@ -156,10 +156,15 @@ type Quote struct {
 // Condition is a CEL expression over the fact variables with its origin and
 // evidence. It is the shape of "exposure" and of each mitigation.
 type Condition struct {
-	Expr        string  `json:"expr"`
-	Description string  `json:"description"`
-	Origin      Origin  `json:"origin"`
-	Evidence    []Quote `json:"evidence"`
+	Expr        string `json:"expr"`
+	Description string `json:"description"`
+	// Met and NotMet say in one short sentence what it means that the
+	// expression is true, and that it is false. Empty when the author wrote
+	// none. No verdict depends on them.
+	Met      string  `json:"met,omitempty"`
+	NotMet   string  `json:"not_met,omitempty"`
+	Origin   Origin  `json:"origin"`
+	Evidence []Quote `json:"evidence"`
 }
 
 // Mitigation is a condition that, when true, means the flaw is not reachable
@@ -167,6 +172,12 @@ type Condition struct {
 type Mitigation struct {
 	ID string `json:"id"`
 	Condition
+	// Setting is what a person writes to have it in place, for example
+	// "LoginGraceTime 0", and File where. SideEffect is what it costs. Texts
+	// for people, empty when the author wrote none.
+	Setting    string `json:"setting,omitempty"`
+	File       string `json:"file,omitempty"`
+	SideEffect string `json:"side_effect,omitempty"`
 }
 
 // Probe is one declarative HTTP fingerprint (SPEC section 6).

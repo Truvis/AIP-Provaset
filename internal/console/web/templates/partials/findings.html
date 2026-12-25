@@ -15,7 +15,7 @@
 {{- else if eq $c "severity"}}{{template "prio" $row.Severity}}
 {{- else if eq $c "exploited"}}{{if $row.KEV}}{{template "kev" "Known"}}{{else}}{{template "none"}}{{end}}
 {{- else if eq $c "installed"}}{{if $row.InstalledVersion}}{{template "ver" $row.Versions.Installed}}{{else}}<span class="none">Not read</span>{{end}}
-{{- else if eq $c "fixed"}}{{if $row.FixedVersion}}{{template "ver" $row.Versions.Fixed}}{{else}}<span class="quiet">No vendor data</span>{{end}}
+{{- else if eq $c "fixed"}}{{if $row.FixedVersion}}{{template "ver" $row.Versions.Fixed}}{{else}}<span class="quiet">{{noversion $row.Finding}}</span>{{end}}
 {{- else if eq $c "owner"}}{{template "owner" $row.Owner}}
 {{- else if eq $c "due"}}{{template "due" $row.Due}}
 {{- else if eq $c "work"}}{{work $row.Work.State}}

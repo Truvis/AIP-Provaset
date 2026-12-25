@@ -355,7 +355,6 @@ func (s *FindingService) Selected(ctx context.Context, p Principal, sel FindingS
 
 // WithoutUpdate has the findings that no update ends, and the settings that end
 // an exposure. A setting is a mitigation of a detection with exposed findings.
-// Its short texts need decision U16, so only the description is there.
 func (s *FindingService) WithoutUpdate(ctx context.Context, p Principal, f FindingFilter) (WithoutUpdate, error) {
 	out := WithoutUpdate{Groups: []UnfixedPart{}, Settings: []SettingFix{}}
 	if err := p.Require(RoleViewer); err != nil {
@@ -390,7 +389,9 @@ func (s *FindingService) WithoutUpdate(ctx context.Context, p Principal, f Findi
 					continue
 				}
 				for _, m := range d.Mitigations {
-					out.Settings = append(out.Settings, SettingFix{DetectionID: g.DetectionID, Title: g.Title, Description: m.Description, Exposed: g.Verdicts[model.VerdictExposed]})
+					x := SettingOf(d, m)
+					x.Exposed = g.Verdicts[model.VerdictExposed]
+					out.Settings = append(out.Settings, x)
 				}
 			}
 			if page.Cursor = list.Next; page.Cursor == "" {

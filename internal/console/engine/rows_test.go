@@ -1,9 +1,12 @@
 package engine
 
 import (
+	"cmp"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +14,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/content"
+	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/rows"
 	"provaset/internal/scan"
@@ -35,6 +39,205 @@ func versionData(t *testing.T, version int64, digest string, lines ...string) *c
 	set.Index.Bundles = []model.Bundle{e}
 	set.Rows = rows.New([]rows.Loaded{loaded}, set.Index)
 	return set
+}
+
+// TestWhyNoUpdateEndsIt holds the words of the scanner against the reasons that
+// lists and reports give (core.FixBuild, core.FixUnknown). A new sentence in
+// the scanner that this package takes for another build is seen here.
+func TestWhyNoUpdateEndsIt(t *testing.T) {
+	b := newBench(t)
+	root := t.TempDir()
+	report := func(set *content.Set, system string, pkgs ...string) *model.TargetReport {
+		t.Helper()
+		var status strings.Builder
+		for _, p := range pkgs {
+			name, version, _ := strings.Cut(p, " ")
+			name, source, _ := strings.Cut(name, "/")
+			fmt.Fprintf(&status, "Package: %s\nStatus: install ok installed\nArchitecture: amd64\nSource: %s\nVersion: %s\n\n", name, cmp.Or(source, name), version)
+		}
+		no(t, os.MkdirAll(filepath.Join(root, "etc"), 0o755))
+		no(t, os.MkdirAll(filepath.Join(root, "var/lib/dpkg"), 0o755))
+		no(t, os.WriteFile(filepath.Join(root, "etc/os-release"), []byte(system), 0o644))
+		no(t, os.WriteFile(filepath.Join(root, "var/lib/dpkg/status"), []byte(status.String()), 0o644))
+		r, err := scan.Run(bg, set, []string{"rootfs:" + root}, scan.Options{Now: b.time})
+		no(t, err)
+		if len(r.Targets) != 1 || r.Targets[0].Error != "" {
+			t.Fatalf("%+v", r.Targets)
+		}
+		return &r.Targets[0]
+	}
+	const debian12 = "ID=debian\nVERSION_ID=\"12\"\n"
+	raw, err := os.ReadFile("../../../content/detections/CVE-2024-6387.json")
+	no(t, err)
+	det, issues := scan.Validate(raw)
+	if model.HasErrors(issues) {
+		t.Fatal(issues)
+	}
+	one := contentSet(1)
+	one.Detections = []*model.Detection{det}
+	both := versionData(t, 1, "a", `{"package":"openssh","fixed":{"1:9.2p1-2+deb12u9":["2024-6387"]}}`)
+	both.Detections = one.Detections
+	feed := versionData(t, 1, "a", `{"package":"curl","undetermined":["2099-0002"]}`, `{"package":"vim","fixed":{"9-2":["2099-0001"]}}`)
+	for name, tt := range map[string]struct {
+		set    *content.Set
+		system string
+		pkg    string
+		want   core.FixKind
+		why    core.WhyUnfixed
+	}{
+		"a release without data":        {one, "ID=debian\nVERSION_ID=\"7\"\n", "openssh-server/openssh 1:9.2p1-1", core.FixUnknown, core.UnfixedNoData},
+		"a build of somebody else":      {one, debian12, "openssh-server/openssh 1:9.7p1-2+example1", core.FixBuild, core.UnfixedBuild},
+		"a feed, and another builder":   {feed, debian12, "vim 9-3+example1", core.FixBuild, core.UnfixedBuild},
+		"a feed that has no answer yet": {feed, debian12, "curl 7-1", core.FixUnknown, core.UnfixedUndecided},
+		"two sources that disagree":     {both, debian12, "openssh-server/openssh 1:9.2p1-2+deb12u5", core.FixDisputed, core.UnfixedDisputed},
+		"an update":                     {feed, debian12, "vim 9-1", core.FixUpdate, ""},
+	} {
+		r := report(tt.set, tt.system, tt.pkg)
+		if len(r.Findings) != 1 {
+			t.Errorf("%s: %d findings", name, len(r.Findings))
+			continue
+		}
+		f := &r.Findings[0]
+		fix := core.FixOf(f, false)
+		why, _ := core.WhyUnfixedOf(core.Finding{Fix: fix, Verdict: f.Verdict})
+		if fix.Kind != tt.want || why != tt.why {
+			t.Errorf("%s: %s, %q, for %s %q", name, fix.Kind, why, f.Verdict, f.Notes)
+		}
+	}
+
+	// The update is there, and what runs is from before it.
+	yes := true
+	f, err := eval.EvaluateContext(bg, det, &model.Facts{OS: &model.OSFact{ID: "debian", VersionID: "12"},
+		Pkg:       map[string]model.PkgFact{"openssh-server": {Version: "1:9.2p1-2+deb12u9", Manager: model.ManagerDpkg, Source: "openssh"}},
+		Unit:      map[string]model.UnitFact{"ssh.service": {Enabled: &yes, Active: &yes}},
+		Instances: map[string][]model.Instance{"sshd": {{Start: model.StartSystemd, Name: "ssh.service", Enabled: &yes, Running: &yes, Exe: "/usr/sbin/sshd", Replaced: &yes}}}}, eval.Options{})
+	no(t, err)
+	if fix := core.FixOf(f, false); f.Verdict != model.VerdictVersionUnknown || fix.Kind != core.FixRestart {
+		t.Errorf("an old program: %s, for %s %q", fix.Kind, f.Verdict, f.Notes)
+	}
+}
+
+// TestOldPrograms: a program that runs since before its update is kept with the
+// machine, until a scan sees the new one.
+func TestOldPrograms(t *testing.T) {
+	yes, no1 := true, false
+	facts := func(old *bool) *model.Facts {
+		return &model.Facts{Kernel: &model.KernelFact{Release: "6.1.0-13-amd64", NewerInstalled: old}, Instances: map[string][]model.Instance{
+			"sshd":  {{Name: "ssh.service", Replaced: old}, {Name: "ssh.service", Replaced: old}, {Name: "old.service"}},
+			"nginx": {{Name: "nginx", Replaced: old}},
+		}}
+	}
+	want := []core.OldProgram{{Name: core.KernelProgram, Unit: "6.1.0-13-amd64"}, {Name: "nginx"}, {Name: "sshd", Unit: "ssh.service"}}
+	if got := oldPrograms(facts(&yes)); !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+	for name, f := range map[string]*model.Facts{"nothing": nil, "no facts": {}, "nothing is old": facts(&no1), "nobody knows": facts(nil)} {
+		if got := oldPrograms(f); len(got) != 0 {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+
+	b := newBench(t)
+	b.start()
+	m := b.machine("web")
+	now := facts(&yes)
+	reads := func(ctx context.Context, set *content.Set, o scan.Options) answer {
+		o.OnFacts(m.Target, now)
+		return finds()(ctx, set, o)
+	}
+	b.host(m, reads)
+	b.scan(m)
+	of := func() []core.OldProgram {
+		return ask(b, func(r core.Reader) (core.Machine, error) { return r.Machine(bg, m.ID) }).OldPrograms
+	}
+	waits := func() int {
+		x := ask(b, func(r core.Reader) (core.MachineHealth, error) { return r.MachineHealth(bg) })
+		list := ask(b, func(r core.Reader) (core.List[core.Machine], error) {
+			return r.Machines(bg, core.MachineFilter{WaitsForRestart: true}, "", core.Ascending, core.Page{})
+		})
+		if len(list.Items) != x.WaitForRestart {
+			t.Errorf("%d machines in the list, %d counted", len(list.Items), x.WaitForRestart)
+		}
+		return x.WaitForRestart
+	}
+	if got := of(); !slices.Equal(got, want) || waits() != 1 {
+		t.Errorf("after the scan: %+v, %d machines", got, waits())
+	}
+	b.wait(time.Hour)
+	b.host(m, fails("ssh: connection refused"))
+	b.scan(m)
+	if got := of(); !slices.Equal(got, want) {
+		t.Errorf("a failed scan has seen nothing: %+v", got)
+	}
+	b.wait(time.Hour)
+	now = facts(&no1)
+	b.host(m, reads)
+	b.scan(m)
+	if got := of(); len(got) != 0 || waits() != 0 {
+		t.Errorf("after the restart: %+v, %d machines", got, waits())
+	}
+}
+
+// TestAScanSaysWhatItRead: the access page of a machine is never behind its
+// last good scan, and a scan that fails leaves what the good one said.
+func TestAScanSaysWhatItRead(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "disk")
+	no(t, os.CopyFS(root, os.DirFS("../../collect/testdata/rootfs/debian12")))
+	b := newBench(t, func(b *bench, o *Options) { o.run, o.facts, o.Mounts = scan.Run, nil, []string{root} })
+	raw, err := os.ReadFile("../../../content/detections/CVE-2024-6387.json")
+	no(t, err)
+	det, issues := scan.Validate(raw)
+	if model.HasErrors(issues) {
+		t.Fatal(issues)
+	}
+	b.set = contentSet(7)
+	b.set.Detections = []*model.Detection{det}
+	b.start()
+	m := core.Machine{ID: core.NewID(), Name: "disk", Kind: core.AccessRootfs, Target: "rootfs:" + root, Tags: []string{}, Enabled: true,
+		HostKey: core.HostKeyNone, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: operator.Actor(), CreatedAt: b.time()}
+	b.update(func(tx core.Tx) error { return tx.InsertMachine(bg, m) })
+	result := func() core.AccessResult {
+		t.Helper()
+		return ask(b, func(r core.Reader) (core.AccessResult, error) { return r.AccessResult(bg, m.ID) })
+	}
+	read := func(x core.AccessResult, fact string) core.AccessSource {
+		i := slices.IndexFunc(x.Sources, func(s core.AccessSource) bool { return s.Fact == fact })
+		if i < 0 {
+			t.Fatalf("%s is not among the sources: %+v", fact, x.Sources)
+		}
+		return x.Sources[i]
+	}
+	b.scan(m)
+	first := result()
+	if x := read(first, "sshd"); !x.Read || x.N == 0 || !slices.Contains(x.Detections, "CVE-2024-6387") {
+		t.Errorf("the settings of sshd: %+v", x)
+	}
+	if x := read(first, "proc"); x.Read || x.Reason == "" {
+		t.Errorf("no program runs on a disk: %+v", x)
+	}
+	if first.Error != "" || first.ContentVersion != 7 || !first.CheckedAt.Equal(b.time()) || first.FactsSummary == nil || len(first.Unknown) == 0 || len(first.Needed) == 0 {
+		t.Errorf("after the first scan: %+v", first)
+	}
+	// An access check that follows says the same.
+	x, err := b.engine.CheckAccess(bg, m)
+	no(t, err)
+	if !reflect.DeepEqual(x.Sources, first.Sources) || !slices.Equal(x.Needed, first.Needed) || !slices.Equal(x.Affected, first.Affected) {
+		t.Errorf("the scan: %+v\nthe access check: %+v", first, x)
+	}
+
+	b.wait(time.Hour)
+	no(t, os.Remove(filepath.Join(root, "etc/ssh/sshd_config")))
+	b.scan(m)
+	if x := read(result(), "sshd"); x.Read || x.Reason == "" {
+		t.Errorf("the settings of sshd are gone: %+v", x)
+	}
+	last := result()
+	b.wait(time.Hour)
+	no(t, os.RemoveAll(root))
+	b.scan(m)
+	if x := result(); !reflect.DeepEqual(x, last) {
+		t.Errorf("a scan that failed: %+v", x)
+	}
 }
 
 // TestLifeCycleOfVersionData follows findings that only version data knows, with

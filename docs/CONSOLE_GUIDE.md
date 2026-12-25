@@ -87,12 +87,14 @@ To require codes from everybody who may change something, set `require_totp: tru
 | **Exposed by version** | The version is on a public list of versions with this flaw. Nobody looked at settings | Update with the next round |
 | **Affected, exposure unknown** | Something that decides it could not be read | Treat it as exposed. The page says what was missing |
 | **Affected, not exposed** | The version has the flaw, and a setting keeps it out of reach | Update when you can |
-| **Version unknown** | Nobody knows whether this version has the flaw | Treat it as open |
+| **Version unknown** | Nobody knows whether this version has the flaw. The page says why: no data for the system, a package that somebody else built or that is from another release, two sources that disagree, or an update that is installed while the old program still runs | Treat it as open. For an old program: restart it |
 | **Potential** | A web server says that it has an old version. That may be wrong | Look at the machine |
 
 Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again**.
 
 A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Access** names it. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
+
+**An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
 **Version data.** Without it the console knows only the few flaws that were studied one by one. This command adds public lists for Debian, Ubuntu, Red Hat Enterprise Linux and Alpine, with tens of thousands of flaws. It takes 5 to 30 minutes and about 700 MB:
 

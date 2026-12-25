@@ -75,9 +75,13 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answer
 	}
 }
 
+// ReasonNoProbe is Result.Reason of a detection that does not look at web
+// addresses at all.
+const ReasonNoProbe = "no probe for a web address"
+
 // Reasons why a detection has no result on a web target.
 const (
-	reasonNoProbe   = "no probe for a web address"
+	reasonNoProbe   = ReasonNoProbe
 	reasonNoVersion = "the server shows no version"
 	reasonSilent    = "not run: the target stopped answering"
 )

@@ -602,6 +602,11 @@ func (UnimplementedFindings) Owners(context.Context, Principal) (_ []string, err
 	return
 }
 
+func (UnimplementedFindings) UpdateSystems(context.Context, Principal) (_ []Fix, err error) {
+	err = NotImplemented("Findings.UpdateSystems")
+	return
+}
+
 func (UnimplementedFindings) Preview(context.Context, Principal, FindingSelection) (_ SelectionPreview, err error) {
 	err = NotImplemented("Findings.Preview")
 	return

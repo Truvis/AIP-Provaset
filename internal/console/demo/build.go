@@ -20,7 +20,6 @@ var (
 	firstScan = time.Date(2026, 12, 25, 7, 31, 0, 0, time.UTC)
 	begin     = time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC) // the console was installed
 	signed    = time.Date(2026, 12, 24, 13, 30, 0, 0, time.UTC)
-	approved  = time.Date(2026, 12, 24, 13, 5, 0, 0, time.UTC)
 	feedsRead = time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
 )
 

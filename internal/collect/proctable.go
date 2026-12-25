@@ -39,10 +39,16 @@ type fileID struct {
 	dev, ino uint64
 	size     int64
 	mtime    int64
+	ctime    int64 // when the content, the name or the rights changed last
 	dir      bool
 }
 
 func (a fileID) same(b fileID) bool { return a.ino != 0 && a.ino == b.ino && a.dev == b.dev }
+
+// changed is when a file became what it is now. Programs that copy or move a file
+// into place can give it any time of modification. The kernel alone sets the
+// other one.
+func (a fileID) changed() int64 { return max(a.mtime, a.ctime) }
 
 // procEntry is one process.
 type procEntry struct {
@@ -499,13 +505,13 @@ func (r remoteFS) identify(ctx context.Context, paths []string) map[string]fileI
 		if len(argv) == 0 {
 			continue
 		}
-		res, err := r.run(ctx, append([]string{"stat", "-L", "-c", "%d %i %s %Y %f %n", "--"}, argv...), DefaultCommandTimeout, 0)
+		res, err := r.run(ctx, append([]string{"stat", "-L", "-c", "%d %i %s %Y %Z %f %n", "--"}, argv...), DefaultCommandTimeout, 0)
 		if err != nil {
 			continue
 		}
 		for _, line := range strings.Split(string(res.Stdout), "\n") {
-			f := strings.SplitN(line, " ", 6)
-			if len(f) != 6 || !slices.Contains(argv, f[5]) {
+			f := strings.SplitN(line, " ", 7)
+			if len(f) != 7 || !slices.Contains(argv, f[6]) {
 				continue
 			}
 			var id fileID
@@ -513,9 +519,10 @@ func (r remoteFS) identify(ctx context.Context, paths []string) map[string]fileI
 			id.ino, _ = strconv.ParseUint(f[1], 10, 64)
 			id.size, _ = strconv.ParseInt(f[2], 10, 64)
 			id.mtime, _ = strconv.ParseInt(f[3], 10, 64)
-			mode, _ := strconv.ParseUint(f[4], 16, 32)
+			id.ctime, _ = strconv.ParseInt(f[4], 10, 64)
+			mode, _ := strconv.ParseUint(f[5], 16, 32)
 			id.dir = mode&sIFMT == sIFDIR
-			out[f[5]] = id
+			out[f[6]] = id
 		}
 	}
 	return out
@@ -524,7 +531,7 @@ func (r remoteFS) identify(ctx context.Context, paths []string) map[string]fileI
 func identityOf(fi fs.FileInfo) fileID {
 	id := fileID{size: fi.Size(), mtime: fi.ModTime().Unix(), dir: fi.IsDir()}
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		id.dev, id.ino = uint64(st.Dev), st.Ino
+		id.dev, id.ino, id.ctime = uint64(st.Dev), st.Ino, st.Ctim.Sec
 	}
 	return id
 }

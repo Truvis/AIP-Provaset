@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -131,6 +132,31 @@ func TestFixListQueries(t *testing.T) {
 			t.Errorf("%+v:\ngot  %s\nwant %s", tc.f, strings.Join(got, ", "), tc.want)
 		}
 	}
+
+	// How much the updates close, and how much of what is exposed by version.
+	count := func(f core.FindingFilter) core.FixCounts {
+		f.FixKinds = []core.FixKind{core.FixUpdate}
+		return get(t, s, func(r core.Reader) (core.FixCounts, error) { return r.CountFixes(ctx, f) })
+	}
+	same(t, "updates", count(core.FindingFilter{States: []core.FindingState{core.FindingOpen}}), core.FixCounts{Groups: 2})
+	feed := func(m core.Machine, id string, f core.Fix) core.Finding {
+		x := newFinding(m, id, model.VerdictExposed, model.LevelHigh)
+		x.Origin, x.Fix = core.OriginFeed, f
+		return x
+	}
+	v1, v2, v3 := feed(a, "CVE-2026-7", f1.Fix), feed(b, "CVE-2026-7", f1.Fix), feed(c, "CVE-2026-8", fix(core.FixNone, "12", "zlib"))
+	save(t, s, v1, v2, v3)
+	same(t, "updates with version data", count(core.FindingFilter{States: []core.FindingState{core.FindingOpen}}), core.FixCounts{Groups: 2, ByVersion: 1, Versions: 2})
+	same(t, "of one machine", count(core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Machines: []string{b.ID}}), core.FixCounts{Groups: 1, ByVersion: 1, Versions: 1})
+	update(t, s, func(tx core.Tx) error {
+		for _, m := range []core.Machine{a, b, c} {
+			if err := tx.RemoveMachine(ctx, m.ID, anna, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	same(t, "nothing", count(core.FindingFilter{States: []core.FindingState{core.FindingOpen}}), core.FixCounts{})
 }
 
 func TestClosedListQueries(t *testing.T) {
@@ -183,6 +209,50 @@ func TestClosedListQueries(t *testing.T) {
 	}
 	if f := get(t, s, func(r core.Reader) (core.Finding, error) { return r.Finding(ctx, early.ID) }); f.ClosedVersion != "1.5" || f.InstalledVersion != "1.0" {
 		t.Errorf("one finding: %q was %q", f.ClosedVersion, f.InstalledVersion)
+	}
+}
+
+// TestUpdateSystems: the filter offers every system with an update that ends
+// something, and no other.
+func TestUpdateSystems(t *testing.T) {
+	s, _ := newStore(t)
+	m := addMachine(t, s, "a")
+	var fs []core.Finding
+	for i, x := range []core.Fix{
+		{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "22.04", Package: "openssh"},
+		{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh"},
+		{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "sudo"},
+		{Kind: core.FixNone, Ecosystem: model.EcosystemRPM, Distro: "rhel", Release: "9", Package: "cups"},
+		{Kind: core.FixUpdate, Ecosystem: model.EcosystemAPK, Distro: "alpine", Release: "3.20", Package: "openssl"},
+	} {
+		f := newFinding(m, fmt.Sprint("CVE-2024-", 1000+i), model.VerdictExposed, model.LevelHigh)
+		f.Fix = x
+		fs = append(fs, f)
+	}
+	last := &fs[len(fs)-1]
+	last.State, last.Status, last.ClosedAt, last.Resolution = core.FindingResolved, core.FindingResolved, now, core.ResolvedFixedVersion
+	save(t, s, fs...)
+	got := get(t, s, func(r core.Reader) ([]core.Fix, error) { return r.UpdateSystems(ctx) })
+	same(t, "systems", got, []core.Fix{{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12"}, {Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "22.04"}})
+}
+
+// TestPlansOfTheExceptions: no page of the exceptions reads every finding there
+// is. With 550,000 of them one row took 0.3 seconds.
+func TestPlansOfTheExceptions(t *testing.T) {
+	s, _ := newStore(t)
+	plan := get(t, s, func(r core.Reader) ([]string, error) {
+		return all(ctx, r.(*tx), func(row scanner) (x string, err error) {
+			var a, b, c int
+			return x, row.Scan(&a, &b, &c, &x)
+		}, "EXPLAIN QUERY PLAN SELECT "+exceptionColumns+" FROM "+exceptionFrom+" WHERE x.ended_at = 0")
+	})
+	if len(plan) < 5 {
+		t.Fatalf("the plan: %q", plan)
+	}
+	for _, step := range plan {
+		if strings.HasPrefix(step, "SCAN ") && step != "SCAN x USING INDEX exceptions_in_force" && !strings.HasPrefix(step, "SCAN (subquery") {
+			t.Errorf("%s", step)
+		}
 	}
 }
 

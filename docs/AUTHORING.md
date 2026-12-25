@@ -111,6 +111,8 @@ The full file is `examples/detections/PROVASET-EXAMPLE-0001.json`. It is synthet
 
 How rows are read: a row matches when its `ecosystem`, `distro` and `release` match the target and its package is installed. Among rows for the same package the first match decides, so order them from the most specific release to the least. A row for RHEL 9.4 is not used for a package that was built for 9.5 (`el9_5` in its release): add a row for `9` as well.
 
+**Several ranges for one package.** When a vendor fixes several branches at once, write one row per branch, all with the same `release`: `introduced` `8.0.0` and `fixed` `8.0.17`, then `8.2.0` and `8.2.3`. The package is affected when it is in any of them. The ranges must not overlap. A row that overlaps with an earlier one is not used, and lint names it. For packages that the vendor builds itself, write the bounds without the revision of a package (`6:7.2.11`, `0:8.0.17`): such a bound holds for every builder.
+
 **A row says "not affected" only about builds of its release.** A package of a newer release, another stream or another vendor sorts above your fixed version whether it has the fix or not. The scanner sees from the version and the vendor where a build comes from (`docs/SPEC.md` section 5.2) and asks the rows of that release, yours first and then those of the feeds. When nobody can say, the answer is `version_unknown` with the reason. For you that means:
 
 - Write a row for every release the feed has, also for the newer ones. They decide about their packages on older hosts. Rows with ranges that you add for such packages by hand (`debian-12-other-origin`) are not needed and make a detection hard to read.
@@ -119,6 +121,8 @@ How rows are read: a row matches when its `ecosystem`, `distro` and `release` ma
 - In the embedded tests there are no feeds. A test sees the marks in the version and the `vendor` of the package, and nothing about what a release has published. Give `vendor` in a test of a package from elsewhere when the package manager records it: `"vendor": "CentOS Hyperscale SIG"`.
 - Test one build from elsewhere for each row that ends with "fixed": the package of the next release without the fix (expect the affected verdict), and one of a vendor (expect `version_unknown`, or what a product row says).
  Rows for different packages are all decided, and the worst answer counts: `affected`, then `version_unknown`, then `not_affected`. A flaw that sits in several packages needs a row for each of them on each release.
+
+A package with the fix does not end the matter for a server. When your detection asks for `instances`, `product`, `sshd`, `nginx` or `httpd`, the scanner also looks whether the program that runs is from before the update or another build, and answers `version_unknown` then. When a feed later raises the fixed version of a release above that of your row, the answer for the versions between is `version_unknown` too, and the next release of the content is refused until the row is corrected.
 
 | Field | Meaning |
 | --- | --- |
@@ -179,6 +183,7 @@ Results that do not need exposure logic:
 
 - `origin` is `quoted` when the vendor states the observable itself (the setting, the directive, the service). It is `model` when the author or a model had to work out what to look at. Reviewers look hardest at `model`.
 - `evidence` holds at least one verbatim quote and the URL it was read at. Quote the sentence that states the condition. Do not paraphrase inside `quote`.
+- `met` and `not_met` are optional: what it means that the expression is true, and that it is false, in one sentence of at most 120 characters each. The console and the reports show them beside the values that were read, for example "The administration interface is switched on." Write a sentence that is true for every way in which the expression can get that value: for `a || b`, "a or b", never "a and b". Without them people see the description. No verdict depends on them. An index with a detection that has them needs `min_engine` 0.3.0, and `provaforge release` sets it.
 - Leave `exposure` out, or set it to null, when the advisory states no condition. An affected host is then `exposed` without conditions.
 
 ### 2.5 Mitigations
@@ -200,6 +205,8 @@ Results that do not need exposure logic:
 ```
 
 A mitigation is a condition that, when true, makes an affected host `affected_not_exposed` even though the exposure condition holds. Each one has an `id` that is unique in the detection, and the same `origin` and `evidence` fields as `exposure`. A mitigation that is unknown does not help: the finding stays `exposed` and the report notes the unknown mitigation.
+
+Besides `met` and `not_met` it can have three more texts for people, for the list of settings that end an exposure until the update is there: `setting` is what a person writes (`"admin_bind 127.0.0.1"`), `file` is the absolute path of the file it belongs in, and `side_effect` is what it costs (`"The interface can then be reached from this machine only."`). Take the setting from the vendor.
 
 ### 2.6 Validation and provenance
 
@@ -417,12 +424,12 @@ any_instance("miniserv", i, setting(i.settings["passwd_mode"], "0") == "2")
 ```
 
 - `sshd`: as root the settings are what `sshd -T` prints for the file and the options of this instance. Without root they come from the files. A keyword that is not set and whose default depends on the release (`ciphers`) is unknown then, and so is a list that begins with `+`, `-` or `^`. A value from a `Match` block is one more place with the context `match`, because it counts for some connections: `setting()` is unknown when it differs, so ask with `exists` and `all` where a block matters.
-- A configuration file or a unit that was changed after a process started, without a reload that the engine can see, makes the settings of this instance unknown: the process works with what was there before.
-- Looked at are: the processes; the units of systemd in every directory of its search path with all drop-ins, the environment of the manager, environment files, templates, aliases, socket units, timers and paths; the services of OpenRC with `conf.d` and `rc.conf`; `/etc/init.d` with its run levels; Upstart with overrides; inetd and xinetd; `@reboot` and timed lines of cron; `rc.local` and `inittab`. Scripts are followed as far as a shell script can be read without running it. Where a script depends on something that is not known, the instance is there and not understood.
+- A configuration file or a unit that was changed after a process started, without a reload that the engine can see, makes the settings of this instance unknown: the process works with what was there before. It sees a reload that systemd did, and no other one.
+- Looked at are: the processes; the units of systemd in every directory of its search path with all drop-ins, the environment of the manager, environment files, templates, aliases, socket units, timers and paths; the services of OpenRC with `conf.d` and `rc.conf`; `/etc/init.d` with its run levels; Upstart with overrides; inetd and xinetd; `@reboot` and timed lines of cron, with the directories that `run-parts` goes through; jobs of `at`; `rc.local` and `inittab`; scripts for network interfaces; services that the D-Bus or a rule for devices in `/etc` starts. Scripts are followed as far as a shell script can be read without running it. Where a script depends on something that is not known, or is written in another language and names the program, the instance is there and not understood. So are the files of a supervisor and the units of an account with linger.
 - **Offline the list is never complete**, because nobody knows what runs. `any_instance` can be true, `every_instance` and `no_instance` cannot.
-- The first program costs about 190 commands on a remote Debian, each further one about 15. The result is used for every detection of the scan.
+- The first program costs about 190 to 250 commands on a remote Debian, each further one about 15. The result is used for every detection of the scan.
 - Without root: the command line of a process can be read, its program file and environment cannot. The file is worked out from the command line and the directories of commands. When that fails for one process, the list is not complete, and "not exposed" becomes unknown.
-- Limits: a program that was built from other sources and has another name, and writes no title, is not recognised. What a supervisor of its own (runit, s6, supervisord) starts is reported as not understood. Units of a user manager, what D-Bus, udev or a job of `at` starts, and scripts in other languages than the shell are found only while the program runs. `Condition...=` lines of a unit are not evaluated: the unit counts as one that starts. Processes in a container on the target belong to the container and are left out.
+- Limits: a program that was built from other sources and has another name, and writes no title, is recognised by its content for `nginx`, `sshd` and Apache only. A program whose name a script gets from something that nobody can read is found only while it runs. `Condition...=` lines of a unit are not evaluated: the unit counts as one that starts. Processes in a container on the target belong to the container and are left out.
 
 In a test, the facts of an instance are written as in `docs/SPEC.md` section 4, and a list that may miss one as the unknown path `instances.<program>.complete`.
 
@@ -691,8 +698,9 @@ A match gives a `potential` finding with confidence `remote_banner`. A version o
 | `probe_unsafe` | error | A probe breaks a safe-check rule |
 | `row_bounds` | error | `introduced` or `fixed` does not parse as a version of the row's ecosystem, or `introduced` is not below `fixed` |
 | `row_release` | error | An Ubuntu or Alpine row without the exact release (`24.04`, `3.19`) |
-| `row_unreachable` | warning | An earlier row for the same package covers this row's release, or `fixed` is a module build |
+| `row_unreachable` | warning | An earlier row for the same package covers this row's release, or its range overlaps with that of a row for the same release, or `fixed` is a module build |
 | `redacted_value` | warning | An expression reads the value of a setting that names a secret |
+| `short_text` | error, warning | `met`, `not_met`, `setting`, `file` or `side_effect` is longer than 120 characters, is not one plain line, is not a sentence with a full stop (not for `setting` and `file`), or there is a `file` or a `side_effect` without a `setting`. A warning when only one of `met` and `not_met` is there |
 | `runtime_only` | warning | The exposure expression reads only runtime facts |
 
 The code strings are defined in `internal/model`. If this table and the code disagree, the code is right.
@@ -707,6 +715,7 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - [ ] The exposure expression tests the setting the quote names, in the file and under the key where the product really keeps it. This is the most common error in drafted conditions.
 - [ ] The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default.
 - [ ] `origin` is `model` wherever the vendor did not name the observable.
+- [ ] Each short text (`met`, `not_met`, `setting`, `file`, `side_effect`) is true in every case in which its expression has that value, and a setting is the one that the vendor names.
 - [ ] No `kv` request targets a file that stores secrets as values, or one with sections or repeated keys.
 - [ ] Every default given to `setting` and `setting_on` is the default of the packaged version, with its source.
 - [ ] The exposure condition does not rest on runtime state alone.

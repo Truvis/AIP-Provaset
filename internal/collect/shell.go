@@ -3,6 +3,7 @@ package collect
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -27,10 +28,10 @@ const (
 
 // shPart is a piece of a word.
 type shPart struct {
-	kind   byte   // 'l' text, 'p' parameter, 'c' output of a command
+	kind   byte   // 'l' text, 'p' parameter, 'c' output of a command, 'a' every element of an array
 	text   string // the text, the name of the parameter or the command
 	quoted bool   // inside quotes, or escaped: it is not split and matches itself
-	op     string // of a parameter: ":-", "-", ":=", "=", ":+", "+", ":?", "?", "#", "##", "%", "%%", "len"
+	op     string // of a parameter: ":-", "-", ":=", "=", ":+", "+", ":?", "?", "#", "##", "%", "%%", "len", "sub"
 	arg    shWord // what follows the operator
 }
 
@@ -39,6 +40,9 @@ type shWord []shPart
 type shAssign struct {
 	name  string
 	value shWord
+	more  bool     // "+=": the value goes behind the one that is there
+	list  []shWord // of an array: name=(...)
+	array bool
 }
 
 // shNode is a command. kind says which of the fields count.
@@ -47,6 +51,9 @@ type shNode struct {
 	// simple
 	assigns []shAssign
 	words   []shWord
+	// stdin is the document that the command reads: <<EOF.
+	stdin   string
+	hasText bool
 	// pipe: the commands. negate is "!".
 	parts  []*shNode
 	negate bool
@@ -70,8 +77,13 @@ type shParser struct {
 	pos   int
 	depth int
 	nodes int
-	// heredocs are the ends of the documents that start on the next line.
-	heredocs []string
+	// heredocs are the documents that start on the next line.
+	heredocs []heredoc
+}
+
+type heredoc struct {
+	end  string
+	node *shNode // the command that reads it
 }
 
 // parseShell reads a script.
@@ -131,17 +143,21 @@ func (p *shParser) newlines() error {
 
 func (p *shParser) endLine() error {
 	p.pos++
-	for _, end := range p.heredocs {
+	for _, doc := range p.heredocs {
+		var text strings.Builder
 		for {
 			if p.pos >= len(p.s) {
-				p.heredocs = nil
-				return nil // a shell warns and goes on
+				break // a shell warns and goes on
 			}
 			line, _, _ := strings.Cut(p.s[p.pos:], "\n")
 			p.pos = min(p.pos+len(line)+1, len(p.s))
-			if strings.TrimLeft(line, "\t") == end {
+			if strings.TrimLeft(line, "\t") == doc.end {
 				break
 			}
+			text.WriteString(line + "\n")
+		}
+		if doc.node != nil {
+			doc.node.stdin, doc.node.hasText = text.String(), true
 		}
 	}
 	p.heredocs = nil
@@ -512,9 +528,13 @@ func (p *shParser) simple() (*shNode, error) {
 		if p.pos >= len(p.s) || p.s[p.pos] == '\n' || p.operator() != "" {
 			break
 		}
+		docs := len(p.heredocs)
 		if more, err := p.redirection(); err != nil {
 			return nil, err
 		} else if more {
+			for i := docs; i < len(p.heredocs); i++ {
+				p.heredocs[i].node = out
+			}
 			continue
 		}
 		w, err := p.readWord()
@@ -522,8 +542,14 @@ func (p *shParser) simple() (*shNode, error) {
 			return nil, err
 		}
 		if len(out.words) == 0 {
-			if name, value, ok := assignment(w); ok {
-				out.assigns = append(out.assigns, shAssign{name, value})
+			if a, ok := assignment(w); ok {
+				if len(a.value) == 0 && p.pos < len(p.s) && p.s[p.pos] == '(' {
+					if a.list, err = p.elements(); err != nil {
+						return nil, err
+					}
+					a.array = true
+				}
+				out.assigns = append(out.assigns, a)
 				continue
 			}
 		}
@@ -538,20 +564,47 @@ func (p *shParser) simple() (*shNode, error) {
 	return out, nil
 }
 
-// assignment splits a word of the form NAME=value.
-func assignment(w shWord) (string, shWord, bool) {
+// elements reads the words of an array: (a "b c" $d).
+func (p *shParser) elements() ([]shWord, error) {
+	p.pos++
+	var out []shWord
+	for {
+		if err := p.newlines(); err != nil {
+			return nil, err
+		}
+		if p.pos >= len(p.s) {
+			return nil, p.fail("an array that does not end")
+		}
+		if p.s[p.pos] == ')' {
+			p.pos++
+			return out, nil
+		}
+		w, err := p.readWord()
+		if err != nil {
+			return nil, err
+		}
+		if len(w) > 0 && w[0].kind == 'l' && !w[0].quoted && strings.HasPrefix(w[0].text, "[") && strings.Contains(w[0].text, "]=") {
+			return nil, p.fail("an array with keys")
+		}
+		out = append(out, w)
+	}
+}
+
+// assignment splits a word of the form NAME=value or NAME+=value.
+func assignment(w shWord) (shAssign, bool) {
 	if len(w) == 0 || w[0].kind != 'l' || w[0].quoted {
-		return "", nil, false
+		return shAssign{}, false
 	}
 	name, rest, ok := strings.Cut(w[0].text, "=")
+	name, more := strings.CutSuffix(name, "+")
 	if !ok || !isEnvName(name) {
-		return "", nil, false
+		return shAssign{}, false
 	}
 	value := append(shWord{}, w[1:]...)
 	if rest != "" {
 		value = append(shWord{{kind: 'l', text: rest}}, value...)
 	}
-	return name, value, true
+	return shAssign{name: name, value: value, more: more}, true
 }
 
 // redirection skips one redirection. What a script writes and reads does not
@@ -586,7 +639,7 @@ func (p *shParser) redirection() (bool, error) {
 		for _, part := range w {
 			end += part.text
 		}
-		p.heredocs = append(p.heredocs, end)
+		p.heredocs = append(p.heredocs, heredoc{end: end})
 	}
 	return true, nil
 }
@@ -766,8 +819,18 @@ func (p *shParser) brace(inQuotes bool) (shWord, error) {
 		}
 	}
 	if out.op == "" || out.op == "len" {
+		if m := shElementsRE.FindString(p.s[p.pos:]); m != "" && out.op == "" && isEnvName(out.text) {
+			out.kind = 'a'
+			p.pos += len(m)
+			return shWord{out}, nil
+		}
+		if m := shPieceRE.FindStringSubmatch(p.s[p.pos:]); m != nil && out.op == "" {
+			out.op, out.arg = "sub", shWord{{kind: 'l', text: m[1]}, {kind: 'l', text: m[2]}}
+			p.pos += len(m[0])
+			return shWord{out}, nil
+		}
 		if !strings.HasPrefix(p.s[p.pos:], "}") {
-			// ${x:0:1}, ${x/a/b} and arrays: a value that is not known.
+			// ${x: -1}, ${x/a/b} and ${x[1]}: a value that is not known.
 			end := strings.IndexByte(p.s[p.pos:], '}')
 			if end < 0 {
 				return nil, p.fail("a parameter that does not end")
@@ -814,6 +877,11 @@ func (p *shParser) brace(inQuotes bool) (shWord, error) {
 		p.pos = end
 	}
 }
+
+var (
+	shElementsRE = regexp.MustCompile(`^\[[@*]\]\}`)
+	shPieceRE    = regexp.MustCompile(`^:([0-9]{1,5})(?::([0-9]{1,5}))?\}`)
+)
 
 // envNameLen returns the length of the name of a variable that s begins with.
 func envNameLen(s string) int {

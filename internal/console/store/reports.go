@@ -38,6 +38,16 @@ func (t *tx) ApprovedFiles(ctx context.Context) (map[string][]string, error) {
 	return out, err
 }
 
+func (t *tx) LatestReviews(ctx context.Context) (map[string]core.Review, error) {
+	list, err := all(ctx, t, scanReview, "SELECT "+reviewColumns+` FROM reviews
+		WHERE id = (SELECT x.id FROM reviews x WHERE x.detection_id = reviews.detection_id ORDER BY x.at DESC, x.id DESC LIMIT 1)`)
+	out := make(map[string]core.Review, len(list))
+	for _, r := range list {
+		out[r.DetectionID] = r
+	}
+	return out, err
+}
+
 func (t *tx) InsertReview(ctx context.Context, r core.Review) error {
 	if r.Answers == nil {
 		r.Answers = []core.ChecklistAnswer{}
@@ -47,13 +57,13 @@ func (t *tx) InsertReview(ctx context.Context, r core.Review) error {
 	return err
 }
 
-const reportColumns = "r.id, r.definition_json, r.owner, r.plan_id, r.requested_by, r.trigger, r.state, r.error, r.from_at, r.to_at, r.as_of, r.data_size, r.data_sha256, r.content_version, r.created_at, r.finished_at, r.expires_at, r.keep, r.outline_json"
+const reportColumns = "r.id, r.definition_json, r.owner, r.plan_id, r.requested_by, r.trigger, r.state, r.error, r.from_at, r.to_at, r.as_of, r.data_size, r.data_sha256, r.content_version, r.created_at, r.finished_at, r.expires_at, r.keep, r.outline_json, r.step"
 const fileColumns = "format, name, row_count, total_rows, size, sha256, renderer, made_at"
 
 func scanReport(row scanner) (core.Report, error) {
 	r := core.Report{Files: []core.ReportFile{}}
 	return r, row.Scan(&r.ID, fromJSON{&r.Definition}, &r.Owner, orEmpty{&r.PlanID}, fromJSON{&r.RequestedBy}, &r.Trigger, &r.State, &r.Error, at{&r.From}, at{&r.To}, at{&r.AsOf},
-		&r.DataSize, &r.DataSHA256, &r.ContentVersion, at{&r.CreatedAt}, at{&r.FinishedAt}, at{&r.ExpiresAt}, &r.Keep, fromJSON{&r.Outline})
+		&r.DataSize, &r.DataSHA256, &r.ContentVersion, at{&r.CreatedAt}, at{&r.FinishedAt}, at{&r.ExpiresAt}, &r.Keep, fromJSON{&r.Outline}, &r.Step)
 }
 
 func scanFile(row scanner) (core.ReportFile, error) {
@@ -158,8 +168,13 @@ func (t *tx) ClaimReport(ctx context.Context) (core.Report, bool, error) {
 	if err != nil {
 		return r, false, err
 	}
-	r.State = core.ReportRunning
-	return r, true, t.change(ctx, "report", "UPDATE reports SET state = 'running' WHERE id = ?", r.ID)
+	r.State, r.Step = core.ReportRunning, 1
+	return r, true, t.change(ctx, "report", "UPDATE reports SET state = 'running', step = 1 WHERE id = ?", r.ID)
+}
+
+func (t *tx) SetReportStep(ctx context.Context, id string, step int) error {
+	_, err := t.exec(ctx, "UPDATE reports SET step = ? WHERE id = ? AND state = 'running'", step, id)
+	return err
 }
 
 func (t *tx) FinishReport(ctx context.Context, id string, d core.ReportData, when time.Time) error {
@@ -172,7 +187,7 @@ func (t *tx) FinishReport(ctx context.Context, id string, d core.ReportData, whe
 	if d.Outline != nil {
 		outline = asJSON{d.Outline}
 	}
-	n, err := t.exec(ctx, `UPDATE reports SET state = 'ready', error = '', from_at = ?, to_at = ?, as_of = ?, data_size = ?, data_sha256 = ?, content_version = ?, finished_at = ?, outline_json = ?
+	n, err := t.exec(ctx, `UPDATE reports SET state = 'ready', step = 0, error = '', from_at = ?, to_at = ?, as_of = ?, data_size = ?, data_sha256 = ?, content_version = ?, finished_at = ?, outline_json = ?
 		WHERE id = ? AND state = 'running'`,
 		ms(d.From), ms(d.To), ms(d.AsOf), len(d.Document), hex.EncodeToString(sum[:]), d.ContentVersion, ms(when), outline, id)
 	if err != nil {
@@ -219,7 +234,7 @@ func (t *tx) FailReport(ctx context.Context, id, reason string, when time.Time) 
 }
 
 func (t *tx) RequeueReports(ctx context.Context) (int, error) {
-	return t.exec(ctx, "UPDATE reports SET state = 'queued' WHERE state = 'running'")
+	return t.exec(ctx, "UPDATE reports SET state = 'queued', step = 0 WHERE state = 'running'")
 }
 
 func (t *tx) KeepReport(ctx context.Context, id string, keep bool) error {

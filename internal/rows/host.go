@@ -446,6 +446,9 @@ func (h *host) decidePart(x *looked) {
 		return
 	}
 	x.comp = c
+	if p.kernel && h.othersKernel(p) {
+		return
+	}
 	evidence := map[string][]model.FactValue{} // by binary package, shared by its findings
 	// said holds the ids a more specific release has decided. It is only
 	// needed when there is more than one.
@@ -484,6 +487,9 @@ func (h *host) decidePart(x *looked) {
 				x = &hit{file: files[i], pkg: p.installed, line: line, g: g, bin: *bin, evidence: evidence[bin.name], note: h.note(p.installed, *bin, c, g)}
 				if x.note == "" && p.why != "" {
 					x.note = bin.name + " " + bin.installed() + " " + p.why
+				}
+				if x.note == "" {
+					x.note = h.vendorNote(p, i, *bin)
 				}
 			} else {
 				h.doubt(p, i, g, said)
@@ -530,6 +536,31 @@ func (h *host) decidePart(x *looked) {
 	if unsure {
 		h.notChecked(p.binaries[0].name, kernels.BuildNote(kernels.Which(h.facts)))
 	}
+}
+
+// othersKernel reports whether the kernel of a part is one that another vendor has
+// built. The rows of the distribution are about another kernel then, those that
+// say "affected" as well. One entry says so in place of thousands of CVEs.
+func (h *host) othersKernel(p part) bool {
+	if len(p.lines) == 0 {
+		return false
+	}
+	var others []binary
+	for _, b := range p.binaries {
+		if o := h.seenFrom(p, 0, b, h.world(p.installed), h.build(p.installed, b)); o.Kind == origin.Foreign {
+			h.notChecked(b.name, b.name+" "+b.installed()+" "+o.Why+". The rows of "+origin.Title(h.facts.OS.ID, "")+" say nothing about it")
+			others = append(others, b)
+		}
+	}
+	if len(others) != len(p.binaries) {
+		return false
+	}
+	for _, line := range p.lines {
+		for _, id := range line.all {
+			h.r.open[id] = true
+		}
+	}
+	return true
 }
 
 // undecided notes the CVEs about which the feed names the package and gives no

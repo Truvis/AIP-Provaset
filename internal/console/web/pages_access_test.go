@@ -2,16 +2,19 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"mime/multipart"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
+	"provaset/internal/model"
 )
 
 // The pages about machines, their access, host keys, SSH keys, discovery,
@@ -197,6 +200,20 @@ func TestImportMachines(t *testing.T) {
 	}
 }
 
+// A web server is called what somebody has called it, and its address stands
+// beside the name.
+func TestNameOfAWebServer(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	made := v.post("/machines", url.Values{"how": {"web"}, "url": {"http://10.30.0.40/"}, "mname": {"Shop"}})
+	id := regexp.MustCompile(`machine=(\w{26})`).FindStringSubmatch(made.Path)
+	if id == nil {
+		t.Fatalf("%s: %.300s", made.Path, made.text())
+	}
+	if a := v.get("/machines/"+id[1]).has(t, 200, "http://10.30.0.40"); !strings.Contains(a.Body, "<h1>Shop</h1>") {
+		t.Errorf("the page has no title with the name: %.300s", a.text())
+	}
+}
+
 func TestChangeAndRemoveMachine(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
 	at := machineHref(machineOf("web-01"))
@@ -305,6 +322,9 @@ func TestAccessCheck(t *testing.T) {
 }
 
 func TestCredentials(t *testing.T) {
+	// Somebody who imports a list needs the commands without a new machine.
+	keys := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
+	keys.checkPage(keys.get(keys.get("/credentials").href(t, "/credentials/")).has(t, 200, "Show the commands that put it on a machine", "sudo useradd", "authorized_keys", "Only on Red Hat"))
 	v := visit(t, demo.Options{Size: demo.Usual}, "m.okafor")
 	const secret = "-----BEGIN OPENSSH PRIVATE KEY-----\nTOP-SECRET-BYTES\n-----END OPENSSH PRIVATE KEY-----"
 	a := v.post("/credentials/import", url.Values{"name": {"backup-2026"}, "private_key": {secret}, "passphrase": {"wrong-phrase"}}).has(t, 400, "The key was not stored.", "This passphrase does not open the key.", "Paste the key again.")
@@ -513,8 +533,12 @@ func TestAddMachineToTheEnd(t *testing.T) {
 	v.get("/machines/new?machine="+id).has(t, 200, "step 5 of 5", "Start the first scan", "Nightly scan", "sources read")
 	v.post("/machines/"+id+"/check", url.Values{"from": {"new"}})
 	time.Sleep(20 * time.Millisecond)
+	// The page that waited for the scan asks with the address of its step.
+	v.send("GET", "/machines/new?machine="+id+"&step=scan", nil, map[string]string{"Provaset-Live": "1"}).has(t, 200, "The first scan is done.", "Show the result").hasNot(t, "could not read")
+	v.get("/machines/new?machine="+id+"&step=scan").has(t, 200, "db-replica-03 is in the list and checked.")
 	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "db-replica-03 is in the list and checked.", "Add one like it", "Nightly scan takes it from now on"))
 	v.get("/machines/new?like="+id).has(t, 200, "How is it reached?").hasNot(t, "10.30.0.13")
+	v.post("/machines", url.Values{"how": {"ssh"}, "addr": {"10.30.0.14"}, "mname": {"db-replica-04"}, "like": {id}}).has(t, 200, "step 2 of 5", "Run this on db-replica-04", "sudo useradd")
 
 	v, id = add(demo.Refusing)
 	v.checkPage(v.get("/machines/new?machine="+id).has(t, 200, "step 4 of 5", "The machine refused the key.", "Nothing was read.", "It puts the public key", "journalctl", "Use another key").has(t, 200, "authorized_keys"))
@@ -596,4 +620,42 @@ func TestImportFile(t *testing.T) {
 	send("\ufeffaddress,name\r\n10.20.1.15,web-05\r\n").has(t, 200, "1 line, and it is ready", "web-05", "new", "Add 1 machine")
 	send(strings.Repeat("x", ImportMaxBody+1)).has(t, 413)
 	send("\x00\x01\x02PK\x03\x04").has(t, 400, "Nothing was stored.")
+}
+
+// manyChanges is a scan that has found much more than its page can show. What
+// matters most was written last.
+type manyChanges struct {
+	core.Scans
+	list []core.FindingChangeRow
+}
+
+func (m manyChanges) Changes(_ context.Context, _ core.Principal, _ string, _ []core.EventKind, page core.Page) (core.ScanChanges, error) {
+	from, _ := strconv.Atoi(page.Cursor)
+	to, next := min(from+page.Limit, len(m.list)), ""
+	if to < len(m.list) {
+		next = strconv.Itoa(to)
+	}
+	return core.ScanChanges{Counts: map[core.EventKind]int{core.EventOpened: len(m.list)}, List: core.List[core.FindingChangeRow]{Items: m.list[from:to], Next: next}}, nil
+}
+
+func TestFirstScanOfAnOldMachine(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual, Pace: time.Millisecond}, "j.hale")
+	run := v.post("/scans", url.Values{"what": {"names"}, "names": {"web-01"}})
+	time.Sleep(20 * time.Millisecond)
+	var list []core.FindingChangeRow
+	for i := range 351 {
+		f := core.Finding{ID: demo.ID("finding", strconv.Itoa(i)), DetectionID: fmt.Sprintf("CVE-2023-%04d", i), Title: fmt.Sprintf("A flaw %d", i), Origin: core.OriginFeed, Verdict: model.VerdictExposed, Priority: model.LevelMedium, Package: "openssl"}
+		if i == 350 {
+			f.DetectionID, f.Origin, f.Priority, f.Package = "CVE-2024-6387", core.OriginDetection, model.LevelHigh, "openssh"
+		}
+		list = append(list, core.FindingChangeRow{Finding: f, Event: core.FindingEvent{Kind: core.EventOpened, After: core.FindingSnapshot{State: core.FindingOpen, Verdict: f.Verdict, Origin: f.Origin, InstalledVersion: "1.0-1"}}})
+	}
+	v.s.opts.Services.Scans = manyChanges{v.s.opts.Services.Scans, list}
+	a := v.get(run.Path).has(t, 200, "351 findings are new.", "These are the most urgent ones.", "All open findings of this machine")
+	v.checkPage(a)
+	_, table, _ := strings.Cut(a.Body, "Before and now")
+	rows := regexp.MustCompile(`<span class="sub mono">(CVE-[0-9-]+)</span>`).FindAllStringSubmatch(table, -1)
+	if len(rows) < comparedRows || len(rows) > 2*comparedRows || rows[0][1] != "CVE-2024-6387" {
+		t.Errorf("the table has %d rows and begins with %v", len(rows), rows[:min(3, len(rows))])
+	}
 }

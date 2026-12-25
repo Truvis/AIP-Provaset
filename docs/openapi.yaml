@@ -208,6 +208,11 @@ paths:
           description: true for machines that are read less well than before
           schema:
             type: string
+        - name: restart
+          in: query
+          description: true for machines on which a program runs since before an update
+          schema:
+            type: string
         - name: problem
           in: query
           description: never_scanned or last_failed
@@ -1008,7 +1013,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1324,7 +1329,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1651,7 +1656,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1937,7 +1942,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -3743,7 +3748,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, no_fix or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -6793,6 +6798,8 @@ components:
           type: string
         text:
           type: string
+        short:
+          type: string
         reads:
           type: array
           items:
@@ -6966,6 +6973,10 @@ components:
         expr:
           type: string
         description:
+          type: string
+        met:
+          type: string
+        not_met:
           type: string
         origin:
           type: string
@@ -8654,6 +8665,10 @@ components:
           type: array
           items:
             type: string
+        last_scan:
+          anyOf:
+            - $ref: '#/components/schemas/ScanOrigin'
+            - type: "null"
         running:
           anyOf:
             - $ref: '#/components/schemas/RunningCheck'
@@ -8700,6 +8715,10 @@ components:
           type: integer
         by:
           $ref: '#/components/schemas/Actor'
+        scan_of:
+          anyOf:
+            - $ref: '#/components/schemas/ScanOrigin'
+            - type: "null"
         before:
           anyOf:
             - $ref: '#/components/schemas/FindingSnapshot'
@@ -8852,8 +8871,11 @@ components:
             - update
             - setting
             - subscription
+            - restart
             - release
             - no_fix
+            - other_build
+            - disputed
             - unknown
         ecosystem:
           type: string
@@ -8884,8 +8906,11 @@ components:
             - update
             - setting
             - subscription
+            - restart
             - release
             - no_fix
+            - other_build
+            - disputed
             - unknown
         ecosystem:
           type: string
@@ -9298,8 +9323,11 @@ components:
             - update
             - setting
             - subscription
+            - restart
             - release
             - no_fix
+            - other_build
+            - disputed
             - unknown
         ecosystem:
           type: string
@@ -9726,6 +9754,10 @@ components:
           type: string
         end_of_support:
           type: string
+        old_programs:
+          type: array
+          items:
+            $ref: '#/components/schemas/OldProgram'
         version_check:
           anyOf:
             - $ref: '#/components/schemas/VersionCheck'
@@ -9906,12 +9938,22 @@ components:
           type: string
         description:
           type: string
+        met:
+          type: string
+        not_met:
+          type: string
         origin:
           type: string
         evidence:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+        setting:
+          type: string
+        file:
+          type: string
+        side_effect:
+          type: string
     Movement:
       type: object
       required:
@@ -10147,6 +10189,15 @@ components:
         family:
           type: string
         pretty_name:
+          type: string
+    OldProgram:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        unit:
           type: string
     "On":
       type: object
@@ -11418,9 +11469,6 @@ components:
           type: integer
         approved_by:
           type: string
-        approved_at:
-          type: string
-          format: date-time
         read_at:
           type: string
           format: date-time
@@ -11615,6 +11663,22 @@ components:
           items:
             $ref: '#/components/schemas/Scan'
         next:
+          type: string
+    ScanOrigin:
+      type: object
+      required:
+        - trigger
+        - by
+      properties:
+        trigger:
+          type: string
+          enum:
+            - manual
+            - schedule
+            - api
+        by:
+          $ref: '#/components/schemas/Actor'
+        schedule:
           type: string
     ScanProgress:
       type: object

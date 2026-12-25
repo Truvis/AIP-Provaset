@@ -51,7 +51,8 @@ type MachineMark struct {
 	Uncovered bool `json:"uncovered,omitempty"`
 }
 
-// PackageMark is the worst open finding of one package.
+// PackageMark is the worst open finding of one package. One of which something
+// is unknown is worse than one that is not exposed.
 type PackageMark struct {
 	Package string        `json:"package"`
 	Verdict model.Verdict `json:"verdict"`

@@ -79,7 +79,8 @@ type Remedy struct {
 
 // feeds are the names of the sources of version rows.
 var feeds = map[string]string{"debian-security-tracker": "Debian security tracker", "ubuntu-osv": "Ubuntu security notices", "ubuntu-cve-tracker": "Ubuntu CVE tracker",
-	"redhat-security-data-api": "Red Hat security data", "alpine-secdb": "Alpine secdb", "nginx.org": "nginx.org"}
+	"redhat-security-data-api": "Red Hat security data", "redhat-csaf-vex": "Red Hat security data", "alpine-secdb": "Alpine secdb", "nginx.org": "nginx.org", "nginx-security-advisory": "nginx security advisories",
+	"cisa-kev": "CISA list of exploited flaws", "cve-list": "CVE list"}
 
 func feedName(row *model.Row) string {
 	if row == nil {
@@ -174,6 +175,7 @@ func factValue(v any) string {
 func readings(facts []model.FactValue, missing []Reading, eco model.Ecosystem) (rows []Reading, also []string) {
 	var on, off, trues []model.FactValue
 	for _, f := range facts {
+		f.Value = core.FactInWords(f.Path, f.Value)
 		switch f.Value {
 		case false:
 			off = append(off, f)
@@ -247,6 +249,10 @@ func shortly(s string) string {
 	}
 	return s
 }
+
+// short is a short text of a detection (decision U16). The lint has checked its
+// length.
+func short(s string) string { return core.Visible(strings.TrimSpace(s), 160) }
 
 var inBrackets = regexp.MustCompile(` \([^()]*\)`)
 
@@ -338,7 +344,8 @@ func newChain(in chainInput) []ChainLink {
 	switch f.Verdict {
 	case model.VerdictVersionUnknown:
 		rows, _ := readings(base, nil, eco)
-		first := ChainLink{Name: "Version", State: "Cannot be compared.", Text: "No vendor data fits this build.", Class: "gap-here", Node: "gap", Reads: rows}
+		words := core.WordsOfUnknown(f.Fix)
+		first := ChainLink{Name: "Version", State: words.State, Text: words.Text, Class: "gap-here", Node: "gap", Reads: rows}
 		if first.Says = core.WhyNotCompared(r); first.Says == "" && d != nil {
 			first.Says = fmt.Sprintf("The detection has data for %d releases. %s is not one of them, so nobody can say from this data whether the installed version has the fix.", len(d.Applicability.Rows), core.Visible(in.system(), 80))
 		}
@@ -422,7 +429,7 @@ func newChain(in chainInput) []ChainLink {
 	c := ChainLink{Name: "Condition", Class: live, Node: "hold"}
 	switch {
 	case exposure == nil:
-		c.State, c.Text, c.Unread, c.Says = "None needed.", "The version decides alone.", "Nothing else had to be read.", "The vendor names no setting that would prevent it."
+		c.State, c.Text, c.Unread, c.Says = "None needed.", "The version decides alone.", "Nothing else had to be read.", "The detection names no setting that would prevent it."
 	case f.Verdict == model.VerdictAffectedExposureUnknown:
 		gap = true
 		c.State, c.Text, c.Class, c.Node, c.Remedy, c.Quote = "Not known.", "It asks: "+shortly(exposure.Description), "gap-here", "gap", remedy, said(exposure)
@@ -433,10 +440,10 @@ func newChain(in chainInput) []ChainLink {
 		c.Reads, c.Also = readings(condition, missing, eco)
 	case f.Verdict == model.VerdictAffectedNotExposed && f.Basis != model.BasisMitigationApplied:
 		stop = true
-		c.State, c.Text, c.Class, c.Node, c.Quote = "Not met.", "It asks: "+shortly(exposure.Description), "stop-here", "stop", said(exposure)
+		c.State, c.Text, c.Class, c.Node, c.Quote = "Not met.", cmp.Or(short(exposure.NotMet), "It asks: "+shortly(exposure.Description)), "stop-here", "stop", said(exposure)
 		c.Reads, c.Also = readings(condition, nil, eco)
 	default:
-		c.State, c.Text, c.Quote = "Met.", shortly(exposure.Description), said(exposure)
+		c.State, c.Text, c.Quote = "Met.", cmp.Or(short(exposure.Met), shortly(exposure.Description)), said(exposure)
 		c.Reads, c.Also = readings(condition, nil, eco)
 	}
 	links = append(links, c)
@@ -451,7 +458,7 @@ func newChain(in chainInput) []ChainLink {
 		m.Node = "blank"
 	}
 	if len(mitigations) == 0 {
-		m.State, m.Text, m.Unread, m.Says = "None known.", "Only the update helps.", "Nothing to read.", "The vendor documents no setting that prevents it."
+		m.State, m.Text, m.Unread, m.Says = "None known.", "Only the update helps.", "Nothing to read.", "The detection names no setting that prevents it."
 	} else {
 		x := mitigations[0]
 		for _, y := range mitigations {
@@ -463,13 +470,18 @@ func newChain(in chainInput) []ChainLink {
 		m.Reads, m.Also = readings(prevents, nil, eco)
 		switch {
 		case f.Basis == model.BasisMitigationApplied:
-			m.State, m.Text, m.Class, m.Node = "In place.", shortly(x.Description), "stop-here", "stop"
+			m.State, m.Text, m.Class, m.Node = "In place.", cmp.Or(short(x.Met), shortly(x.Description)), "stop-here", "stop"
 			after = "after-stop"
+			if x.SideEffect != "" {
+				m.Also = append(m.Also, "Side effect: "+short(x.SideEffect))
+			}
 		case len(r.MitigationsApplied) > 0:
-			m.State, m.Text = "In place.", "The documented setting of the vendor is there."
-		case gap:
+			m.State, m.Text = "In place.", cmp.Or(short(x.Met), "The documented setting of the vendor is there.")
+		case slices.ContainsFunc(r.MissingFacts, func(fact string) bool {
+			return asks(x.Expr, fact) || strings.Contains(x.Expr, strings.TrimPrefix(fact, "kv."))
+		}):
 			m.State, m.Text = "Not known.", "It depends on the same value."
-		case len(prevents) == 0:
+		case !slices.ContainsFunc(rest, func(e model.FactValue) bool { return asks(x.Expr, e.Path) }):
 			m.State, m.Text = "Not known.", "The setting could not be read. An unknown mitigation does not lower a verdict."
 			for path, why := range in.reasons {
 				if slices.ContainsFunc(mitigations, func(m model.Mitigation) bool { return strings.Contains(m.Expr, path) }) {
@@ -477,10 +489,10 @@ func newChain(in chainInput) []ChainLink {
 				}
 			}
 		default:
-			m.State, m.Text = "Not in place.", "This would prevent it: "+shortly(x.Description)
+			m.State, m.Text = "Not in place.", cmp.Or(short(x.NotMet), "This would prevent it: "+shortly(x.Description))
 		}
 		if len(m.Reads) == 0 {
-			m.Unread = "Not read, see above."
+			m.Unread = map[bool]string{true: "Not read, see above.", false: "Nothing more was read, see above."}[m.State == "Not known."]
 		}
 	}
 	links = append(links, m)

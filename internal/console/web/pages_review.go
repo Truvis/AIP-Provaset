@@ -170,6 +170,8 @@ var reviewQuestions = []reviewQuestion{
 		"The default is handled the right way round: an absent key counts as exposed when the vulnerable value is the default."},
 	{"setting-default", "defaults of settings", "Every default that a setting is given is the one of the packaged version, with its source.", "", "Every default given to `setting` and `setting_on` is the default of the packaged version, with its source."},
 	{"origin", "who worded it", "The condition is marked as worded by a model wherever the vendor did not name the setting.", "", "`origin` is `model` wherever the vendor did not name the observable."},
+	{"texts", "short texts", "Each short sentence is true whenever the expression has that value, and a setting is the one that the vendor names.", "People read these sentences in place of the expression.",
+		"Each short text (`met`, `not_met`, `setting`, `file`, `side_effect`) is true in every case in which its expression has that value, and a setting is the one that the vendor names."},
 	{"runtime", "running processes", "The condition does not rest on running processes alone.", "", "The exposure condition does not rest on runtime state alone."},
 	{"secrets", "secrets", "No file that keeps secrets as values is read, and none with sections or repeated keys.", "", "No `kv` request targets a file that stores secrets as values, or one with sections or repeated keys."},
 	{"cover", "tests", "The tests cover every mitigation and every way a key can be absent, and each expected verdict is one you would defend.", "",
@@ -203,7 +205,19 @@ type proof struct {
 	Vendor      bool
 	Expr        string
 	Description string
-	Quotes      []Said
+	// Texts are the short texts, with what each of them is for.
+	Texts  []Pair
+	Quotes []Said
+}
+
+// texts adds those that the author wrote.
+func (p *proof) texts(list []Pair) {
+	for _, x := range list {
+		if x.Text != "" {
+			x.Text = core.Visible(x.Text, 200)
+			p.Texts = append(p.Texts, x)
+		}
+	}
 }
 
 // testRow is an embedded test with its result.
@@ -401,6 +415,7 @@ func (p *reviewItemPage) evidence() {
 		for _, q := range c.Evidence {
 			x.Quotes = append(x.Quotes, Said{Text: q.Quote, URL: q.URL})
 		}
+		x.texts([]Pair{{Name: "When it holds", Text: c.Met}, {Name: "When it does not", Text: c.NotMet}})
 		return x
 	}
 	if d.Exposure != nil {
@@ -408,7 +423,10 @@ func (p *reviewItemPage) evidence() {
 		p.Condition = &x
 	}
 	for i := range d.Mitigations {
-		p.Mitigates = append(p.Mitigates, proofOf(&d.Mitigations[i].Condition))
+		m := &d.Mitigations[i]
+		x := proofOf(&m.Condition)
+		x.texts([]Pair{{Name: "Setting", Text: m.Setting}, {Name: "File", Text: m.File}, {Name: "Side effect", Text: m.SideEffect}})
+		p.Mitigates = append(p.Mitigates, x)
 	}
 	for _, f := range d.Requires {
 		name := strings.TrimSpace(string(f.Fact) + " " + cmp.Or(f.Path, f.Name))

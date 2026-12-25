@@ -479,15 +479,16 @@ func (t *deskTx) FindingsWithoutUpdate(ctx context.Context, f core.FindingFilter
 func (t *deskTx) TotalFindings(ctx context.Context, f core.FindingFilter, _ int) (core.FindingTotal, error) {
 	return t.store.all.Findings.Total(ctx, boss, f)
 }
-func (t *deskTx) CountFixes(ctx context.Context, f core.FindingFilter) (int, int, error) {
+func (t *deskTx) CountFixes(ctx context.Context, f core.FindingFilter) (c core.FixCounts, err error) {
 	w, done := t.open(ctx)
 	defer done()
 	list, err := w.fixes(f)
-	n := 0
 	for _, g := range list {
-		n += btoi(g.Exposed == 0 && g.ByVersion > 0)
+		c.Groups++
+		c.ByVersion += btoi(g.ByVersion > 0)
+		c.Versions += g.ByVersion
 	}
-	return len(list), n, err
+	return c, err
 }
 func (t *deskTx) Trend(ctx context.Context, f core.SpanFilter, from, to core.Day, _ int) ([]core.TrendPoint, error) {
 	return t.store.all.Dashboard.Trend(ctx, boss, f, from, to)

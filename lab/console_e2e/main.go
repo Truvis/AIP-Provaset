@@ -194,7 +194,7 @@ func (r *run) steps(binary, scratch string, race bool) {
 		{"check the access through the API", r.access},
 		{"scan through the API and read findings, fixes and the chain of checks", r.scan},
 		{"look at what the version data found, apart from the detections", r.versionData},
-		{"repair a machine with the update and check it again: resolved", r.repair},
+		{"repair a machine: open until sshd was restarted, then resolved", r.repair},
 		{"stop a machine: its finding stays, and the access page says why", r.stopped},
 		{"replace its host key: no login, an alert, and an admin decides", r.replaced},
 		{"accept a risk and take it back", r.exception},
@@ -477,20 +477,33 @@ func (r *run) repair() {
 	out := r.repaired.sh("dpkg --force-confold -i" + files + " 2>&1 || true")
 	version := r.repaired.sh("dpkg-query -W -f '${Version} ${Status}' openssh-server")
 	check(version == newBuild+" install ok installed", "the update was not installed (%s):\n%s", version, out)
-	r.repaired.sh("kill -HUP 1") // sshd takes the new program
-	time.Sleep(time.Second)
-	r.repaired.up()
 	before := r.finding(r.repaired)
-	// "Check again" on the finding.
-	scan := r.ended(text(r.api.call("POST", "/api/v1/findings/check", map[string]any{"ids": []string{text(before, "id")}}, 201), "id"))
-	check(text(scan, "state") == "completed" && number(scan, "machines") == 1, "check again: %v", scan)
+	again := func() any {
+		// "Check again" on the finding.
+		scan := r.ended(text(r.api.call("POST", "/api/v1/findings/check", map[string]any{"ids": []string{text(before, "id")}}, 201), "id"))
+		check(text(scan, "state") == "completed" && number(scan, "machines") == 1, "check again: %v", scan)
+		return scan
+	}
+	// The package has the fix, and the sshd that runs is the old one. That is no
+	// end, and every page that knows it says so.
+	again()
 	f := r.finding(r.repaired)
+	check(text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "restart", "an update without a restart: %v", f)
+	r.admin.page("/findings/"+text(f, "id"), "The update is installed. Restart what runs since before it.", "it has to be restarted")
+	r.admin.page("/machines/"+r.repaired.id, "An update waits for a restart: sshd")
+	r.admin.page("/", "On 1 machine a program runs since before its update")
+	check(len(list(r.api.get("/api/v1/machines?restart=true"), "items")) == 1, "the machines that wait for a restart")
+	docker("restart", "-t", "2", r.repaired.container)
+	r.repaired.up()
+	scan := again()
+	f = r.finding(r.repaired)
+	check(len(list(r.api.get("/api/v1/machines?restart=true"), "items")) == 0, "a machine still waits for a restart")
 	check(text(f, "state") == "resolved" && text(f, "resolution") == "fixed_version" && text(f, "id") == text(before, "id"), "after the update: %v", f)
 	check(text(r.finding(r.stays), "state") == "open", "the finding of the other machine is gone too")
 	changes := r.api.get("/api/v1/scans/" + text(scan, "id") + "/changes?kind=resolved")
 	check(number(changes, "counts.resolved") >= 1, "what the scan changed: %v", changes)
 	history := r.api.get("/api/v1/findings/" + text(f, "id") + "/history")
-	check(len(list(history, "items")) == 2, "the history: %v", history)
+	check(len(list(history, "items")) == 3, "the history: %v", history)
 	r.versionsRepaired()
 }
 
@@ -770,10 +783,13 @@ func (r *run) leaks() {
 	check(r.c.end(syscall.SIGTERM) == nil, "the console does not end")
 	backup, _ := os.ReadFile(filepath.Join(r.dir, "backup.db"))
 	// The search itself: what has to be there is found.
-	public := r.publicKey
-	check(bytes.Contains(r.seen.all.Bytes(), []byte(public)) && bytes.Contains(backup, []byte(public)) && strings.Contains(r.c.log.String(), "msg=request"), "the search for secrets does not see the text it looks through")
+	// A page writes "+" as "&#43;", so a key in base64 has to be looked for in
+	// what a browser reads, too.
+	public, answers := r.publicKey, r.seen.all.Bytes()
+	read := []byte(html.UnescapeString(string(answers)))
+	check(bytes.Contains(read, []byte(public)) && bytes.Contains(backup, []byte(public)) && strings.Contains(r.c.log.String(), "msg=request"), "the search for secrets does not see the text it looks through")
 	never := append([]string{"OPENSSH PRIVATE KEY", "openssh-key-v1", "$argon2id$"}, r.secrets...)
-	for where, body := range map[string][]byte{"an answer": r.seen.all.Bytes(), "the log": []byte(r.c.log.String()), "the database": backup} {
+	for where, body := range map[string][]byte{"an answer": answers, "the text of an answer": read, "the log": []byte(r.c.log.String()), "the database": backup} {
 		for _, s := range never {
 			if where == "the database" && s == "$argon2id$" { // the hashes of passwords belong there
 				continue

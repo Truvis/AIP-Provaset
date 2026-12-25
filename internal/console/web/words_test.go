@@ -1,7 +1,10 @@
 package web
 
 import (
+	"context"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -111,6 +114,166 @@ func TestAChainIsShort(t *testing.T) {
 			t.Errorf("%q", got)
 		}
 	}
+}
+
+// Decision U16: a link has the short text of the detection for its outcome, and
+// the description when the author wrote none.
+func TestAChainHasTheShortTexts(t *testing.T) {
+	c := model.Condition{Expr: `kv["/etc/x"]["mode"] == ["open"]`, Description: "The mode is open.", Met: "The mode is open here.", NotMet: "The mode is closed here."}
+	m := model.Mitigation{ID: "m1", Condition: model.Condition{Expr: `kv["/etc/x"]["guard"] == ["on"]`, Description: "The guard is on.", Met: "The guard stands.", NotMet: "No guard stands."}, SideEffect: "It is slower."}
+	bareC, bareM := c, m
+	bareC.Met, bareC.NotMet, bareM.Met, bareM.NotMet, bareM.SideEffect = "", "", "", "", ""
+	guard := []model.FactValue{{Path: "kv./etc/x.mode", Value: "open"}, {Path: "kv./etc/x.guard", Value: "on"}}
+	for name, tt := range map[string]struct {
+		verdict     model.Verdict
+		basis       model.Basis
+		bare        bool
+		first, next string
+	}{
+		"exposed":                {model.VerdictExposed, model.BasisConditionMet, false, "Met. The mode is open here.", "Not in place. No guard stands."},
+		"exposed, no texts":      {model.VerdictExposed, model.BasisConditionMet, true, "Met. The mode is open.", "Not in place. This would prevent it: The guard is on."},
+		"not met":                {model.VerdictAffectedNotExposed, model.BasisPreconditionFalse, false, "Not met. The mode is closed here.", "Not in place. No guard stands."},
+		"not met, no texts":      {model.VerdictAffectedNotExposed, model.BasisPreconditionFalse, true, "Not met. It asks: The mode is open.", "Not in place. This would prevent it: The guard is on."},
+		"prevented":              {model.VerdictAffectedNotExposed, model.BasisMitigationApplied, false, "Met. The mode is open here.", "In place. The guard stands."},
+		"prevented, no texts":    {model.VerdictAffectedNotExposed, model.BasisMitigationApplied, true, "Met. The mode is open.", "In place. The guard is on."},
+		"not known":              {model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, false, "Not known. It asks: The mode is open.", "Not in place. No guard stands."},
+		"the guard is unknown":   {model.VerdictExposed, model.BasisConditionMet, false, "Met. The mode is open here.", "Not known. The setting could not be read. An unknown mitigation does not lower a verdict."},
+		"one value decides both": {model.VerdictExposed, model.BasisConditionMet, false, "Met. The mode is open here.", "Not in place. No guard stands."},
+		"nothing is known":       {model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, false, "Not known. It asks: The mode is open.", "Not known. It depends on the same value."},
+	} {
+		det := &model.Detection{Exposure: &c, Mitigations: []model.Mitigation{m}}
+		if tt.bare {
+			det = &model.Detection{Exposure: &bareC, Mitigations: []model.Mitigation{bareM}}
+		}
+		r := &model.Finding{Verdict: tt.verdict, Basis: tt.basis, Evidence: guard}
+		if tt.basis == model.BasisMitigationApplied {
+			r.MitigationsApplied = []string{"m1"}
+		}
+		switch name {
+		case "nothing is known":
+			r.Evidence, r.MissingFacts = nil, []string{"kv./etc/x"}
+		case "the guard is unknown":
+			r.Evidence = guard[:1]
+		case "one value decides both":
+			det.Mitigations[0].Expr = `kv["/etc/x"]["mode"] == ["shut"]`
+			r.Evidence = guard[:1]
+		}
+		chain := newChain(chainInput{detail: core.FindingDetail{Finding: core.Finding{Verdict: tt.verdict, Basis: tt.basis}, Result: r, Detection: det}})
+		if got := chain[1].State + " " + chain[1].Text; got != tt.first {
+			t.Errorf("%s: the condition is %q, want %q", name, got, tt.first)
+		}
+		if got := chain[2].State + " " + chain[2].Text; got != tt.next {
+			t.Errorf("%s: the mitigation is %q, want %q", name, got, tt.next)
+		}
+		if side := slices.Contains(chain[2].Also, "Side effect: It is slower."); side != (name == "prevented") {
+			t.Errorf("%s: what else is said: %q", name, chain[2].Also)
+		}
+		// The API and the reports say the same.
+		links := core.ChainOf(r, det, "").Links
+		want := map[string][2]string{"exposed": {c.Met, m.NotMet}, "not met": {c.NotMet, m.NotMet}, "prevented": {c.Met, m.Met}, "not known": {"", m.NotMet}, "the guard is unknown": {c.Met, ""}, "one value decides both": {c.Met, m.NotMet}}[name]
+		if links[1].Short != want[0] || links[2].Short != want[1] || links[1].Text != c.Description {
+			t.Errorf("%s: %+v", name, links)
+		}
+	}
+}
+
+// A list says that the version data does not cover a machine, whether something
+// is open on it or not. A machine that nobody has read says so in another way.
+func TestAMachineWithoutVersionData(t *testing.T) {
+	read := demo.Now.AddDate(0, 0, -1)
+	for name, tt := range map[string]struct {
+		m    core.Machine
+		open map[model.Verdict]int
+		want string
+	}{
+		"covered":                 {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull}, nil, ""},
+		"no data, nothing open":   {core.Machine{LastGoodScanAt: read, VersionState: core.VersionNone}, nil, "No version data"},
+		"no data, something open": {core.Machine{LastGoodScanAt: read, VersionState: core.VersionNone}, map[model.Verdict]int{model.VerdictExposed: 1}, "No version data"},
+		"in part":                 {core.Machine{LastGoodScanAt: read, VersionState: core.VersionPartial}, nil, "Compared in part"},
+		"an old release":          {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, EndOfSupport: "2024-06-30"}, nil, "Release without support"},
+		"an old program":          {core.Machine{LastGoodScanAt: read, VersionState: core.VersionFull, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "Waits for a restart"},
+		"both":                    {core.Machine{LastGoodScanAt: read, VersionState: core.VersionNone, OldPrograms: []core.OldProgram{{Name: "sshd"}}}, nil, "No version data, waits for a restart"},
+		"never read":              {core.Machine{VersionState: core.VersionNone}, nil, ""},
+	} {
+		if got := newMachineRow(demo.Now, tt.m, core.MachineGroup{Verdicts: tt.open, Findings: len(tt.open)}).Gap; got != tt.want {
+			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+	}
+}
+
+// A setting that is not there is "not set". "false" would be its value.
+func TestASettingThatIsNotThere(t *testing.T) {
+	rows, also := readings([]model.FactValue{{Path: "kv./etc/ssh/ssh_config.verifyhostkeydns", Value: false}, {Path: "nginx.resolver", Value: true}, {Path: "kv./etc/x.mode", Value: []string{"on"}}, {Path: "unit.a.service.enabled", Value: false}, {Path: "proc.a.running", Value: true}}, nil, model.EcosystemDeb)
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.Path+" "+r.Value)
+	}
+	if want := []string{"verifyhostkeydns in /etc/ssh/ssh_config not set", "nginx.resolver set", "mode in /etc/x on", "proc.a.running true"}; !slices.Equal(got, want) || len(also) != 1 || !strings.Contains(also[0], "a.service") {
+		t.Errorf("%q, %q", got, also)
+	}
+	links := core.ChainOf(&model.Finding{Verdict: model.VerdictAffectedNotExposed, Evidence: []model.FactValue{{Path: "kv./etc/ssh/ssh_config.verifyhostkeydns", Value: false}}}, nil, "").Links
+	if len(links) != 3 || len(links[1].Reads) != 1 || links[1].Reads[0].Value != "not set" {
+		t.Errorf("the API and the reports: %+v", links)
+	}
+}
+
+// A message that nobody has tried does not show the answer to another one.
+func TestAMessageBehindAnotherOne(t *testing.T) {
+	for want, x := range map[string]core.Delivery{
+		"Waits behind another one":    {State: core.DeliveryPending, LastError: "connection refused"},
+		"On its way":                  {State: core.DeliveryPending},
+		"Waits for the next try":      {State: core.DeliveryPending, Attempts: 1, LastError: "connection refused"},
+		"Waits for the daily summary": {State: core.DeliveryPending, Digest: true},
+	} {
+		if row := newSentRow(x); row.Mark.Text != want || (row.LastError != "") != (x.Attempts > 0) {
+			t.Errorf("%q: %+v", want, row)
+		}
+	}
+}
+
+// A history names the scan by its schedule, or by who asked for it.
+func TestAScanHasAName(t *testing.T) {
+	anna := core.Actor{Kind: core.KindUser, Name: "anna"}
+	for want, of := range map[string]*core.ScanOrigin{
+		"Scan": nil, "Every night": {Trigger: core.TriggerSchedule, By: anna, Schedule: "Every night"}, "Scan of a schedule": {Trigger: core.TriggerSchedule},
+		"Scan by anna": {Trigger: core.TriggerManual, By: anna},
+	} {
+		if got := scanOfText(of); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	v := visit(t, demo.Options{}, "j.hale")
+	m := regexp.MustCompile(`href="(/findings/[a-z2-7]{26})[?"]`).FindStringSubmatch(v.get("/findings?group=none").Body)
+	v.get(m[1]).has(t, 200, "Checked, no changeNightly scan")
+}
+
+// An exception does not change a verdict, so "none is known to be exposed" is
+// wrong where the exposed ones are accepted.
+func TestAnswerAboutACVE(t *testing.T) {
+	for want, tt := range map[string]struct {
+		n                 map[model.Verdict]int
+		accepted, covered int
+	}{
+		"Yes, CVE-1 is on your machines. 300 of 500 are exposed.":                        {map[model.Verdict]int{model.VerdictExposed: 300}, 2, 2},
+		"Yes, CVE-1 is on your machines. 1 of 500 is exposed by version.":                {map[model.Verdict]int{core.ExposedByVersion: 1}, 0, 0},
+		"Yes, CVE-1 is on your machines. The one that is exposed is under an exception.": {map[model.Verdict]int{model.VerdictVersionUnknown: 1}, 1, 1},
+		"Yes, CVE-1 is on your machines. All 2 that are exposed are under an exception.": {nil, 3, 2},
+		"CVE-1 was found on your machines, and none of them is known to be exposed.":     {map[model.Verdict]int{model.VerdictAffectedNotExposed: 1}, 1, 0},
+	} {
+		if _, lead, text := cveWords("CVE-1", tt.n, tt.accepted, tt.covered, core.DataState{Machines: 500}); lead != want || tt.accepted > 0 && !strings.Contains(text, "under an exception") {
+			t.Errorf("%q, want %q. Then %q", lead, want, text)
+		}
+	}
+	// The numbers are those of all machines, and not of one page.
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	v.s.opts.Services.Findings = manyFindingsOfOne{v.s.opts.Services.Findings}
+	v.get("/search?q=CVE-2024-6387").has(t, 200, "433 of 500 are exposed.")
+}
+
+type manyFindingsOfOne struct{ core.Findings }
+
+func (manyFindingsOfOne) Count(context.Context, core.Principal, core.FindingFilter) ([]core.FindingCount, error) {
+	return []core.FindingCount{{Status: core.FindingOpen, Verdict: model.VerdictExposed, Priority: model.LevelHigh, N: 400}, {Status: core.FindingOpen, Verdict: model.VerdictExposed, Priority: model.LevelLow, N: 33}}, nil
 }
 
 func TestTitlesKeepTheDotsOfACut(t *testing.T) {

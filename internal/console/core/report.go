@@ -191,7 +191,8 @@ type Report struct {
 	RequestedBy Actor       `json:"requested_by"`
 	Trigger     ScanTrigger `json:"trigger"`
 	State       ReportState `json:"state"`
-	// Step is the place in ReportSteps, from 1, while it is being made.
+	// Step is the place in ReportSteps, from 1, while it is being made. A
+	// report that could not be made keeps the step that failed.
 	Step  int    `json:"step,omitempty"`
 	Error string `json:"error,omitempty"`
 	// From and To are the period that it covers. Zero for the state now.
@@ -542,8 +543,12 @@ type ReportReader interface {
 // ReportWriter changes reports.
 type ReportWriter interface {
 	InsertReport(ctx context.Context, r Report) error
-	// ClaimReport moves the oldest queued report to running and returns it.
+	// ClaimReport moves the oldest queued report to running and returns it, at
+	// its first step.
 	ClaimReport(ctx context.Context) (r Report, ok bool, err error)
+	// SetReportStep says how far a running report is. It does nothing to a
+	// report that is not being made.
+	SetReportStep(ctx context.Context, id string, step int) error
 	// FinishReport compresses and stores the data and the files with their
 	// digests, and moves the report to ready.
 	FinishReport(ctx context.Context, id string, data ReportData, at time.Time) error

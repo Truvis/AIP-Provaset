@@ -51,6 +51,7 @@ type credentialPage struct {
 	Lead     string
 	Line     Command
 	File     string
+	Setup    *KeySetup // nil for a key that no command can install
 	Rows     []credentialMachine
 	NextName string
 	// Refused are the machines that stopped a deletion.
@@ -111,6 +112,9 @@ const machinesOfKey = 10
 func (s *Server) credentialPage(w http.ResponseWriter, r *Request, status int, c core.Credential, refused *core.Error) error {
 	page := credentialPage{Credential: c, Admin: r.Principal.Roles.Has(core.RoleAdmin), Line: publicLine(c), File: "/home/" + core.DefaultSSHUser + "/.ssh/authorized_keys"}
 	page.Lead = map[bool]string{true: "Made on this server", false: "Imported"}[c.Generated] + " on " + longDay(c.CreatedAt) + " by " + core.Visible(c.CreatedBy.Name, 60) + ". " + plural(c.Machines, "1 machine uses it.", "%s machines use it.")
+	if setup, err := newKeySetup(core.DefaultSSHUser, c); err == nil {
+		page.Setup = setup
+	}
 	if c.Machines == 0 {
 		page.Lead = page.Lead[:len(page.Lead)-len("0 machines use it.")] + "No machine uses it."
 	}

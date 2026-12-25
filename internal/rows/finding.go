@@ -23,6 +23,22 @@ func review(b model.Bundle) string {
 	return reviewBatch + b.Batch.ApprovedBy
 }
 
+// Affected returns the statement of a feed that a source package has a CVE, as a
+// row, when it is about a release. Nil when there is none, or when it is only a
+// doubt about where the build comes from.
+func (r *HostResult) Affected(id, source, release string) *model.Row {
+	c, ok := ParseCVE(id)
+	if !ok || r == nil {
+		return nil
+	}
+	for _, h := range r.affected[c] {
+		if h.pkg.source == source && !h.doubt && h.file.File.Entry.Release == release {
+			return h.row(c)
+		}
+	}
+	return nil
+}
+
 // IDs returns the CVEs that become a finding, in the order of a report: those
 // that the rows call affected, and those about which a feed names an installed
 // package and gives no answer.

@@ -25,6 +25,15 @@ const (
 	// FixRelease: the distribution publishes no fixes for the release any
 	// more. Only another release ends the finding.
 	FixRelease FixKind = "release"
+	// FixBuild: the installed build cannot be compared with the data of the
+	// release. Somebody else built it, or it is from another release or another
+	// module stream. The note of the finding says which.
+	FixBuild FixKind = "other_build"
+	// FixRestart: the package on the disk has the fix, and a program from
+	// before the update still runs. A restart ends the finding.
+	FixRestart FixKind = "restart"
+	// FixDisputed: the detection and the feed name different fixed versions.
+	FixDisputed FixKind = "disputed"
 	// FixUnknown: nobody can say yet. That is so for banners of web servers,
 	// for platforms without rows, and for flaws about which a feed has no
 	// answer. Only the last kind names a package.
@@ -33,7 +42,7 @@ const (
 
 // FixKinds returns every kind in the order a page lists them.
 func FixKinds() []FixKind {
-	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRelease, FixNone, FixUnknown}
+	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRestart, FixRelease, FixNone, FixBuild, FixDisputed, FixUnknown}
 }
 
 // Fix names what ends a finding: a package of a distribution release. Findings
@@ -92,6 +101,8 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 		}
 		if f.Kind == model.FindingPlatform {
 			fix.Kind = FixRelease
+		} else if f.Verdict == model.VerdictVersionUnknown && len(f.Notes) > 0 {
+			fix.Kind = kindOfNote(f.Notes[0])
 		}
 		return fix, pkg, installed, fixed
 	}
@@ -123,6 +134,42 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 		fix.Kind = FixSetting
 	}
 	return fix, pkg, installed, fixed
+}
+
+// kindOfNote reads from the first note of a finding with an unknown version what
+// would end it. The scanner has sentences for that and no words. These are the
+// ones that are about something else than the installed build, and a test holds
+// them against the scanner.
+func kindOfNote(note string) FixKind {
+	switch {
+	case strings.Contains(note, " is installed and no row covers "), strings.Contains(note, ", and no row covers that package on "),
+		strings.HasPrefix(note, "the feed names ") && strings.Contains(note, " has no answer about "):
+		return FixUnknown
+	case strings.Contains(note, " still runs from a program file of before the update"):
+		return FixRestart
+	case strings.HasPrefix(note, "the detection says that ") && strings.Contains(note, "One of the two is outdated"):
+		return FixDisputed
+	}
+	return FixBuild
+}
+
+// UnknownWords say why a version cannot be judged: State and Text in the chain of
+// checks, Lead and Do where the update would stand.
+type UnknownWords struct{ State, Text, Lead, Do string }
+
+// WordsOfUnknown returns them for a finding with the verdict version_unknown.
+func WordsOfUnknown(f Fix) UnknownWords {
+	switch {
+	case f.Kind == FixRestart:
+		return UnknownWords{"Has the fix on the disk only.", "What runs is older.", "The update is installed. Restart what runs since before it.", "The finding closes when a scan has seen the new program run."}
+	case f.Kind == FixDisputed:
+		return UnknownWords{"Not decided.", "The detection and the feed name different fixed versions.", "Two sources disagree about the fixed version.", "Install the newest version that the vendor has. New detection content settles it."}
+	case f.Kind == FixBuild:
+		return UnknownWords{"Cannot be compared.", "The installed build is another one than the vendor data is for.", "Another build is installed than the vendor data is for.", "Ask who built it whether it has the fix, or install the package of this release."}
+	case f.Kind == FixUnknown && f.Package != "":
+		return UnknownWords{"Not decided.", "The vendor names the flaw and has no answer yet.", "The vendor has not decided yet.", "Ask the vendor, or accept the risk with a reason and an end date."}
+	}
+	return UnknownWords{"Cannot be compared.", "No vendor data fits this build.", "No fixed version is known for this release.", "Ask the vendor, or accept the risk with a reason and an end date."}
 }
 
 // Key identifies the group in a URL.
@@ -194,6 +241,13 @@ type FixGroup struct {
 	Installed []string `json:"installed,omitempty"`
 }
 
+// FixCounts are numbers about the groups of a filter.
+type FixCounts struct {
+	// Groups is how many there are, ByVersion how many of them have findings
+	// by version alone, and Versions the number of these findings.
+	Groups, ByVersion, Versions int
+}
+
 // MaxFixNames is the most machines that a group names.
 const MaxFixNames = 12
 
@@ -216,7 +270,11 @@ const MaxWithoutUpdate = 200
 
 // UnfixedPart are findings of one package on one system that no update ends.
 type UnfixedPart struct {
+	// Package is the source package, as in the list of the updates, and Key the
+	// group of findings that it is. Key is "" where only the installed package
+	// is known.
 	Package string     `json:"package"`
+	Key     string     `json:"key,omitempty"`
 	System  string     `json:"system"`
 	Why     WhyUnfixed `json:"why"`
 	// Machine is set when all of them are on one machine.
@@ -231,6 +289,16 @@ type WhyUnfixed string
 const (
 	// UnfixedNoData: no row of version data covers the release.
 	UnfixedNoData WhyUnfixed = "no_vendor_data"
+	// UnfixedBuild: the installed build cannot be compared with the data.
+	UnfixedBuild WhyUnfixed = "other_build"
+	// UnfixedRestart: a program from before the update still runs.
+	UnfixedRestart WhyUnfixed = "restart"
+	// UnfixedDisputed: two sources name different fixed versions.
+	UnfixedDisputed WhyUnfixed = "disputed"
+	// UnfixedUndecided: the vendor names the flaw and has no answer yet.
+	UnfixedUndecided WhyUnfixed = "undecided"
+	// UnfixedRelease: the release gets no fixes any more.
+	UnfixedRelease WhyUnfixed = "release"
 	// UnfixedBanner: only the banner of a web server was read.
 	UnfixedBanner WhyUnfixed = "banner_only"
 	// UnfixedNoFix: the vendor has no fixed version.
@@ -256,8 +324,42 @@ func WhyUnfixedOf(f Finding) (why WhyUnfixed, ok bool) {
 		return UnfixedSetting, true
 	case f.Fix.Kind == FixSubscription:
 		return UnfixedSubscription, true
+	case f.Fix.Kind == FixRelease:
+		return UnfixedRelease, true
+	case f.Fix.Kind == FixBuild:
+		return UnfixedBuild, true
+	case f.Fix.Kind == FixRestart:
+		return UnfixedRestart, true
+	case f.Fix.Kind == FixDisputed:
+		return UnfixedDisputed, true
+	case f.Fix.Package != "": // only a feed that has no answer names one
+		return UnfixedUndecided, true
 	}
 	return UnfixedNoData, true
+}
+
+// WhyNoVersion says in two or three words why a finding has no fixed version,
+// for the cell of a table where the version would stand.
+func WhyNoVersion(f Finding) string {
+	switch why, _ := WhyUnfixedOf(f); why {
+	case UnfixedBanner:
+		return "Only a banner"
+	case UnfixedNoFix, UnfixedSetting:
+		return "No fix yet"
+	case UnfixedSubscription:
+		return "Needs a subscription"
+	case UnfixedRelease:
+		return "No fixes any more"
+	case UnfixedBuild:
+		return "Cannot be compared"
+	case UnfixedRestart:
+		return "Needs a restart"
+	case UnfixedDisputed:
+		return "Sources disagree"
+	case UnfixedUndecided:
+		return "Not decided yet"
+	}
+	return "No vendor data"
 }
 
 // SettingFix is a setting that ends an exposure.
@@ -266,14 +368,33 @@ type SettingFix struct {
 	Title       string `json:"title"`
 	// Description is what the detection says about the mitigation.
 	Description string `json:"description"`
-	// Setting, File and SideEffect are the short texts of the design, such as
-	// "LoginGraceTime 0" in "/etc/ssh/sshd_config". They are empty as long as
-	// the detection has no such text. The page then shows the description.
+	// Setting, File and SideEffect are the short texts of the detection, such
+	// as "LoginGraceTime 0" in "/etc/ssh/sshd_config". They are empty when it
+	// has none. The page then shows the description.
 	Setting    string `json:"setting,omitempty"`
 	File       string `json:"file,omitempty"`
 	SideEffect string `json:"side_effect,omitempty"`
 	// Exposed is the number of findings that it would take the exposure from.
 	Exposed int `json:"exposed"`
+}
+
+// SettingOf describes a mitigation of a detection. The number of findings is
+// for the caller.
+func SettingOf(det *model.Detection, m model.Mitigation) SettingFix {
+	return SettingFix{DetectionID: det.ID, Title: det.Title, Description: m.Description, Setting: m.Setting, File: m.File, SideEffect: m.SideEffect}
+}
+
+// Words is a setting in one text: what to write and where, and what it costs.
+// Without the short texts it is the description.
+func (s SettingFix) Words() string {
+	if s.Setting == "" {
+		return s.Description
+	}
+	text := s.Setting
+	if s.File != "" {
+		text += " in " + s.File
+	}
+	return strings.TrimSpace(text + ". " + s.SideEffect)
 }
 
 // Gone are findings that left the open list without a fix.
@@ -286,9 +407,11 @@ type Gone struct {
 // MaxGone is the most findings of Gone.
 const MaxGone = 200
 
-// GoneFinding is one of them.
+// GoneFinding is one of them. The findings that left with one machine are one
+// entry: N says how many there were, and Finding is the most urgent one.
 type GoneFinding struct {
 	Finding Finding   `json:"finding"`
+	N       int       `json:"n"`
 	At      time.Time `json:"at"`
 	// Why is SpanMachineRemoved, SpanRetired or a Resolution such as
 	// "package_gone".

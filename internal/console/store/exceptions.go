@@ -13,8 +13,8 @@ const exceptionColumns = `x.id, x.kind, x.scope, x.detection_id, f.id, m.id, m.n
 		(SELECT * FROM exception_extensions WHERE exception_id = x.id ORDER BY seq)),
 	x.detection_sha256, x.exposed, x.max_priority, (SELECT count(*) FROM exception_findings c WHERE c.exception_id = x.id AND c.until = 0),
 	(SELECT count(*) FROM exceptions e WHERE e.detection_id = x.detection_id AND e.scope = x.scope AND e.tag = x.tag AND e.finding IS x.finding AND e.created_at < x.created_at),
-	x.ended_at, x.ended_by, x.end_reason, coalesce(d.title, ''), coalesce((SELECT k.kev FROM findings k WHERE k.state = 'open' AND k.detection = d.seq LIMIT 1),
-		(SELECT k.kev FROM findings k WHERE k.state IN ('resolved', 'retired') AND k.detection = d.seq LIMIT 1), 0),
+	x.ended_at, x.ended_by, x.end_reason, coalesce(d.title, ''), coalesce((SELECT k.kev FROM findings k WHERE k.detection = d.seq AND k.state = 'open' LIMIT 1),
+		(SELECT k.kev FROM findings k WHERE k.detection = d.seq AND k.state IN ('resolved', 'retired') LIMIT 1), 0),
 	(SELECT count(*) FROM exception_findings c WHERE c.exception_id = x.id AND x.ended_at > 0 AND c.until >= x.ended_at AND c.end_reason NOT IN ('closed', 'machine_removed'))`
 
 func scanException(row scanner) (core.Exception, error) {

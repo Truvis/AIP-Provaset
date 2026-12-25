@@ -50,8 +50,8 @@ func TroubleOf(m Machine) Trouble {
 	}
 	if m.LastGoodScanAt.IsZero() {
 		switch step := m.NextStep(); {
-		case step == StepHostKey:
-			return TroubleKeyWaits
+		case step == StepHostKey && (m.HostKey != HostKeyNone || m.Access.Level != AccessNone || m.Access.ErrorKind != ErrorUnreachable && m.Access.ErrorKind != ErrorTimeout):
+			return TroubleKeyWaits // without an answer there is no key to approve
 		case step == StepCredential, step == StepCheck && m.LastError == "" && m.Access.Level != AccessNone:
 			return TroubleNotSetUp
 		}

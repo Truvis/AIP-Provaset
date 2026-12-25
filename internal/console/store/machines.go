@@ -75,14 +75,14 @@ const machineColumns = `m.id, m.name, m.kind, m.target, m.credential_id, c.name,
 	(SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)),
 	m.enabled, m.notes, m.importance, m.internet, m.owner, m.host_key, m.access_checked_at,
 	m.access_level, m.error_kind, m.facts_json, m.unknown_json, m.lost_json, m.access_since, m.read_until,
-	m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at, m.disabled_at, m.removed_at, m.version_state, m.end_of_support`
+	m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at, m.disabled_at, m.removed_at, m.version_state, m.end_of_support, m.old_programs_json`
 
 func scanMachine(row scanner) (core.Machine, error) {
 	var m core.Machine
 	err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Target, orEmpty{&m.CredentialID}, orEmpty{&m.CredentialName},
 		fromJSON{&m.Tags}, &m.Enabled, &m.Notes, &m.Importance, &m.Internet, &m.Owner, &m.HostKey, at{&m.AccessCheckedAt},
 		&m.Access.Level, &m.Access.ErrorKind, names{&m.Access.Facts}, names{&m.Access.Unknown}, names{&m.Access.Lost}, at{&m.Access.Since}, at{&m.Access.ReadUntil},
-		at{&m.LastScanAt}, at{&m.LastGoodScanAt}, &m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt}, at{&m.DisabledAt}, at{&m.RemovedAt}, &m.VersionState, &m.EndOfSupport)
+		at{&m.LastScanAt}, at{&m.LastGoodScanAt}, &m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt}, at{&m.DisabledAt}, at{&m.RemovedAt}, &m.VersionState, &m.EndOfSupport, fromJSON{&m.OldPrograms})
 	return m, err
 }
 
@@ -216,6 +216,9 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	if f.ReadLess {
 		c.add("m.access_level = 'reduced' AND m.lost_json != '[]'")
 	}
+	if f.WaitsForRestart {
+		c.add("m.old_programs_json != ''")
+	}
 	if f.Checked != nil {
 		c.add("m.enabled = 1 AND ("+troubleOf+" = '') = ?", *f.Checked)
 	}
@@ -274,7 +277,7 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 const troubleOf = `CASE
 	WHEN m.host_key = 'changed' THEN 'host_key_changed'
 	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.credential_id IS NULL THEN 'not_set_up'
-	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.host_key != 'approved' THEN 'host_key_waits'
+	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.host_key != 'approved' AND NOT (m.host_key = 'none' AND m.access_level = 'none' AND m.error_kind IN ('unreachable', 'timeout')) THEN 'host_key_waits'
 	WHEN m.last_good_scan_at = 0 AND m.access_checked_at = 0 AND m.last_error = '' AND m.access_level != 'none' THEN 'not_set_up'
 	WHEN m.last_good_scan_at = 0 AND m.access_level != 'none' AND (m.last_error = '' OR m.access_level != '') THEN 'never_scanned'
 	WHEN m.last_error = '' AND m.access_level != 'none' THEN ''
@@ -340,9 +343,10 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND `+troubleOf+` != ''),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'none'),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'partial'),
-			count(*) FILTER (WHERE enabled = 1 AND end_of_support != '')
+			count(*) FILTER (WHERE enabled = 1 AND end_of_support != ''),
+			count(*) FILTER (WHERE enabled = 1 AND old_programs_json != '')
 		FROM machines m WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
-		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.Unsupported)
+		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.Unsupported, &h.WaitForRestart)
 	return h, err
 }
 
@@ -588,8 +592,12 @@ func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMa
 	if mark.Error != "" {
 		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?, last_error = ? WHERE id = ? AND removed_at = 0", ms(mark.At), mark.Error, machineID)
 	} else {
-		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7 WHERE id = ?3 AND removed_at = 0",
-			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions}, scan)
+		var old any = ""
+		if len(mark.OldPrograms) > 0 {
+			old = asJSON{mark.OldPrograms}
+		}
+		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7, old_programs_json = ?8 WHERE id = ?3 AND removed_at = 0",
+			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions}, scan, old)
 	}
 	if err != nil {
 		return err
@@ -706,6 +714,15 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 	for i, m := range out {
 		place[m.Machine.ID] = i
 	}
+	numbered := map[int64]int{} // the same by seq
+	if _, err := all(ctx, t, func(row scanner) (seq int64, err error) {
+		var id string
+		err = row.Scan(&seq, &id)
+		numbered[seq] = place[id]
+		return seq, err
+	}, "SELECT seq, id FROM machines WHERE enabled = 1 AND removed_at = 0"); err != nil {
+		return nil, err
+	}
 	type count struct {
 		machine string
 		n       int
@@ -725,38 +742,67 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 		}
 	}
 	// The worst finding of each package. An update is for the source package,
-	// so that one names the finding when it is known.
+	// so that one names the finding when it is known. The tables of numbers have
+	// no package, so the findings are read for the few updates without one.
 	type worst struct {
-		machine, fix, name string
-		facet              facet
+		machine, fix int64
+		name         string
+		verdict      int // its number in a facet, which says nothing about how urgent it is
 	}
-	from, args, err := t.findingRows(ctx, open, "f.machine, f.fix, f.package, f.facet", " AND NOT "+versionFacet, "findings_open")
+	names, unnamed := map[int64]string{}, []int64{}
+	fixes, err := all(ctx, t, func(row scanner) (w worst, err error) { return w, row.Scan(&w.fix, &w.name) }, "SELECT seq, fix FROM fixes")
 	if err != nil {
 		return nil, err
 	}
-	rows, err := all(ctx, t, func(row scanner) (w worst, err error) { return w, row.Scan(&w.machine, &w.fix, &w.name, &w.facet) },
-		`SELECT m.id, x.fix, coalesce(p.name, ''), n.facet FROM (SELECT f.machine, f.fix, f.package, max(f.facet) AS facet FROM `+from+` GROUP BY f.machine, f.fix, f.package) n
-			JOIN machines m ON m.seq = n.machine JOIN fixes x ON x.seq = n.fix LEFT JOIN packages p ON p.seq = n.package`, args...)
+	for _, x := range fixes {
+		if fix, ok := core.FixFromStored(x.name); ok && fix.Package != "" {
+			names[x.fix] = fix.Package
+		} else {
+			unnamed = append(unnamed, x.fix)
+		}
+	}
+	scan := func(row scanner) (w worst, err error) { return w, row.Scan(&w.machine, &w.fix, &w.name, &w.verdict) }
+	byUpdate, _, err := t.openNumbers(ctx, open, byMachine, byFix)
 	if err != nil {
 		return nil, err
 	}
+	rows, err := all(ctx, t, scan, "SELECT DISTINCT f.machine, f.fix, '', f.facet / 72 FROM "+byUpdate.from+" WHERE NOT "+versionFacet, byUpdate.args...)
+	if err != nil {
+		return nil, err
+	}
+	rows = slices.DeleteFunc(rows, func(w worst) bool { return names[w.fix] == "" })
+	if len(unnamed) > 0 {
+		from, args, err := t.findingRows(ctx, open, "f.machine, f.fix, f.package, f.facet", " AND NOT "+versionFacet+" AND f.fix IN "+numberList(unnamed), "")
+		if err != nil {
+			return nil, err
+		}
+		others, err := all(ctx, t, scan, "SELECT DISTINCT f.machine, f.fix, coalesce(p.name, ''), f.facet / 72 FROM "+from+" LEFT JOIN packages p ON p.seq = f.package", args...)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, others...)
+	}
+	best := make([]map[string]int, len(out)) // the place in the order of urgency
 	for _, w := range rows {
-		i, ok := place[w.machine]
+		i, ok := numbered[w.machine]
 		if !ok {
 			continue
 		}
-		if fix, ok := core.FixFromStored(w.fix); ok && fix.Package != "" {
-			w.name = fix.Package
+		if names[w.fix] != "" {
+			w.name = names[w.fix]
 		}
-		packages := &out[i].Packages
-		mark := core.PackageMark{Package: w.name, Verdict: w.facet.shown()}
-		if j := slices.IndexFunc(*packages, func(p core.PackageMark) bool { return p.Package == w.name }); j < 0 {
-			*packages = append(*packages, mark)
-		} else if urgency(mark.Verdict) < urgency((*packages)[j].Verdict) {
-			(*packages)[j] = mark
+		if best[i] == nil {
+			best[i] = map[string]int{}
+		}
+		place := urgency(facetVerdicts[w.verdict])
+		if was, ok := best[i][w.name]; !ok || place < was {
+			best[i][w.name] = place
 		}
 	}
 	for i := range out {
+		for name, x := range best[i] {
+			out[i].Packages = append(out[i].Packages, core.PackageMark{Package: name, Verdict: shownVerdicts[x]})
+		}
 		slices.SortFunc(out[i].Packages, func(a, b core.PackageMark) int {
 			return cmp.Or(urgency(a.Verdict)-urgency(b.Verdict), strings.Compare(a.Package, b.Package))
 		})
@@ -765,4 +811,8 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 }
 
 // urgency is the place of a shown verdict, 0 for the most urgent one.
-func urgency(v model.Verdict) int { return slices.Index(core.ShownVerdicts(), v) }
+func urgency(v model.Verdict) int { return slices.Index(shownVerdicts, v) }
+
+// shownVerdicts has what is not exposed at the end: when one word stands for a
+// package, it must not hide that something about it is unknown.
+var shownVerdicts = append(slices.DeleteFunc(core.ShownVerdicts(), func(v model.Verdict) bool { return v == model.VerdictAffectedNotExposed }), model.VerdictAffectedNotExposed)

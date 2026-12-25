@@ -38,6 +38,7 @@ type fakeTransport struct {
 	overlay map[string]string
 	fail    map[string]error // path -> error for ReadFile, Stat and ReadDir
 	calls   []string
+	ctimes  map[string]int64 // path -> time of the last change, if not that of the content
 }
 
 func (f *fakeTransport) Kind() string { return f.kind }
@@ -99,6 +100,20 @@ func (f *fakeTransport) ReadDir(ctx context.Context, p string) ([]DirEntry, erro
 		return nil, err
 	}
 	return f.rootfsTransport.ReadDir(ctx, p)
+}
+
+// identify gives every file the time of its last change that a test has set for
+// its content. The time of the kernel cannot be set. ctimes holds the others.
+func (f *fakeTransport) identify(ctx context.Context, paths []string) map[string]fileID {
+	out := f.rootfsTransport.identify(ctx, paths)
+	for p, id := range out {
+		id.ctime = id.mtime
+		if at, ok := f.ctimes[p]; ok {
+			id.ctime = at
+		}
+		out[p] = id
+	}
+	return out
 }
 
 func (f *fakeTransport) resolvePath(ctx context.Context, p string) (string, error) {
@@ -208,7 +223,11 @@ func writeTree(t *testing.T, files map[string]string) string {
 			}
 			continue
 		}
-		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		mode := os.FileMode(0o644)
+		if strings.HasPrefix(content, "#!") && !strings.HasPrefix(content, "#!/bin/sh\n# not executable\n") {
+			mode = 0o755
+		}
+		if err := os.WriteFile(full, []byte(content), mode); err != nil {
 			t.Fatal(err)
 		}
 	}

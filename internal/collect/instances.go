@@ -256,6 +256,7 @@ func (d *discovery) programFiles(s *server) *programFiles {
 			out.ids, out.of = append(out.ids, id), append(out.of, file)
 		}
 	}
+	d.otherBuilds(s, out)
 	// Other names in the directories of commands: links to one of the files,
 	// hard links and copies.
 	for _, dir := range d.commandNames() {
@@ -439,7 +440,7 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 		return &startPoint{place: *p, argsWhy: why}
 	}
 	if len(p.argv) == 0 {
-		if p.why != "" && s.mentions(p.text, files) {
+		if p.why != "" && (s.mentions(p.text, files) || p.loose && s.named(p.text, files)) {
 			return unclear("")
 		}
 		return nil
@@ -457,11 +458,7 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 	if !is {
 		// The file goes before the name: /usr/sbin/apachectl of Debian is a link
 		// to apache2ctl, which is another script than the one of the project.
-		for _, n := range uniqueStrings(path.Base(file), name) {
-			start := s.starters[n]
-			if start == nil {
-				continue
-			}
+		if start := d.starter(s, p.argv[0]); start != nil {
 			if p.why != "" {
 				return unclear("")
 			}
@@ -491,7 +488,7 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 			return d.parsed(s, &q)
 		}
 		// Its interpreter runs it.
-		if rest, ok := s.interpreted(p.argv); ok || s.isScript(file) {
+		if rest, ok := s.interpreted(p.argv); ok || d.isScriptOf(s, file) {
 			q := *p
 			if !ok {
 				rest = args
@@ -500,8 +497,12 @@ func (d *discovery) belongs(s *server, p *place, files *programFiles) *startPoin
 			return d.parsed(s, &q)
 		}
 		// Another program that gets this one as an argument.
-		if !harmless[name] && slices.ContainsFunc(args, func(a string) bool { return d.namesProgram(s, a, files) }) {
+		if !d.harmlessCommand(p.argv) && slices.ContainsFunc(args, func(a string) bool { return d.namesProgram(s, a, files) }) {
 			return unclear("it is started by " + printable(name, 60) + ", which this engine does not follow")
+		}
+		// The text of a script that cannot be followed names it.
+		if p.loose && s.named(p.text, files) {
+			return unclear("")
 		}
 		return nil
 	}
@@ -586,8 +587,9 @@ func (d *discovery) processesOf(s *server, files *programFiles) (mine []*procEnt
 		if len(p.argv) < 2 || harmless[path.Base(p.argv[0])] {
 			continue
 		}
-		if slices.ContainsFunc(p.argv[1:], func(a string) bool { return d.namesProgram(s, a, files) }) && !d.hasChild(is, pid) && !d.elsewhere(p) {
-			// A server for others, such as "nc -lk -e /usr/sbin/sshd -i".
+		if (slices.ContainsFunc(p.argv[1:], func(a string) bool { return d.namesProgram(s, a, files) }) || d.scriptNames(s, p, files)) && !d.hasChild(is, pid) && !d.elsewhere(p) {
+			// A server for others, such as "nc -lk -e /usr/sbin/sshd -i", or a
+			// script that waits for connections.
 			wrappers = append(wrappers, &startPoint{
 				place: place{kind: model.StartProcess, name: p.comm, enabledWhy: "how the process " + printable(p.comm, 40) + " was started is not known",
 					running: yes(), waits: true, envWhy: "it is started by another program"},
@@ -631,7 +633,7 @@ func (d *discovery) isProgram(s *server, p *procEntry, files *programFiles) (boo
 			return s.not == nil || !s.not.MatchString(firstField(title)), ""
 		}
 		// A build of its own under another name shows in its title only.
-		return s.title != nil && s.title.MatchString(title) && !s.titleConfig && s.Name != "sshd" && len(p.argv) > 0 && p.titled() && !d.knownProgram(p.exe), ""
+		return s.title != nil && s.title.MatchString(title) && !s.titleConfig && len(p.argv) > 0 && p.titled() && !d.knownProgram(p.exe), ""
 	}
 	// This account is not told which file the process runs. Its name and its
 	// command line are there for everybody to read.
@@ -743,6 +745,36 @@ func (d *discovery) procFile(pid, name string) []byte {
 
 var pidSpacesRE = regexp.MustCompile(`(?m)^NSpid:((?:\s+[0-9]+)+)\s*$`)
 
+// engineRE matches the names that container engines give to their groups.
+var engineRE = regexp.MustCompile(`lxc|machine|nspawn|libpod|docker|kubepods|containerd|crio`)
+
+// belowOwn returns the groups of a process without the part that this engine is
+// in as well. A target that is a container has the name of an engine in the group
+// of every process.
+func (d *discovery) belowOwn(groups string) string {
+	var own []string
+	for _, line := range strings.Split(string(d.procFile("self", "cgroup")), "\n") {
+		if f := strings.SplitN(line, ":", 3); len(f) == 3 && f[2] != "/" {
+			own = append(own, f[2])
+		}
+	}
+	var out []string
+	for _, line := range strings.Split(groups, "\n") {
+		f := strings.SplitN(line, ":", 3)
+		if len(f) != 3 {
+			continue
+		}
+		for _, o := range own {
+			if rest, ok := strings.CutPrefix(f[2], o); ok && (rest == "" || rest[0] == '/') {
+				f[2] = rest
+				break
+			}
+		}
+		out = append(out, f[2])
+	}
+	return strings.Join(out, "\n")
+}
+
 // elsewhere reports whether a process belongs to a container on the target.
 // The files that it names are inside of it.
 func (d *discovery) elsewhere(p *procEntry) bool {
@@ -766,7 +798,7 @@ func (d *discovery) elsewhere(p *procEntry) bool {
 			return 0
 		}
 		if n := spaces(pid); n > 1 && n > spaces("self") {
-			out = regexp.MustCompile(`lxc|machine|nspawn|libpod|docker|kubepods|containerd|crio`).Match(d.procFile(pid, "cgroup"))
+			out = engineRE.MatchString(d.belowOwn(string(d.procFile(pid, "cgroup"))))
 		}
 	}
 	d.inside[p.pid] = out
@@ -1123,9 +1155,7 @@ func (d *discovery) processEnvironment(s *server, sp *startPoint, p *procEntry) 
 }
 
 // stale returns why files say something else than a running process has read,
-// "" when none of them was changed since it started. A process that has read
-// its files again has started new children then, or systemd knows when it told
-// it to.
+// "" when none of them was changed since it started.
 func (d *discovery) stale(sp *startPoint, files []string, what string) string {
 	since := int64(0)
 	for _, p := range sp.procs {
@@ -1146,7 +1176,7 @@ func (d *discovery) stale(sp *startPoint, files []string, what string) string {
 		}
 	}
 	for _, id := range d.c.identify(d.ctx, paths) {
-		if id.mtime > since+changedSlack {
+		if id.changed() > since+changedSlack {
 			return what + " after the program was started"
 		}
 	}
@@ -1165,7 +1195,7 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 	enabled, enabledWhy := sp.enabled, sp.enabledWhy
 	if (enabled == nil || !*enabled) && d.isAsked(sp) {
 		if enabled != nil {
-			enabledWhy = "a script that starts on its own starts the service"
+			enabledWhy = d.whoAsks(sp)
 		}
 		enabled = nil
 	}
@@ -1183,6 +1213,8 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 	switch {
 	case len(sp.procs) > 0 && sp.procs[0].exe != "":
 		out.Replaced = model.Bool(slices.ContainsFunc(sp.procs, d.replaced))
+	case len(sp.procs) > 0 && sp.exe != "" && slices.ContainsFunc(sp.procs, func(p *procEntry) bool { return d.newer(sp.exe, p) }):
+		out.Replaced = yes()
 	case sp.running != nil && !*sp.running:
 		out.Replaced = no()
 	case len(sp.procs) == 0 && sp.running != nil:
@@ -1247,6 +1279,18 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 // utf8Path reports whether a path can stand in a document as it is.
 func utf8Path(p string) bool { return len(p) <= 4096 && printable(p, 4096) == p }
 
+// whoAsks says what starts a service that does not start on its own.
+func (d *discovery) whoAsks(sp *startPoint) string {
+	if u := d.sd; u != nil && u.units[sp.unit] != nil {
+		for _, n := range u.units[sp.unit].names {
+			if why := d.asker[strings.TrimSuffix(n, ".service")]; why != "" {
+				return why
+			}
+		}
+	}
+	return "a script that starts on its own starts the service"
+}
+
 // isAsked reports whether a script starts the service of a start point.
 func (d *discovery) isAsked(sp *startPoint) bool {
 	if sp.process {
@@ -1263,6 +1307,13 @@ func (d *discovery) isAsked(sp *startPoint) bool {
 		return u != nil && slices.ContainsFunc(u.names, func(n string) bool { return d.asked[strings.TrimSuffix(n, ".service")] })
 	}
 	return d.asked[strings.TrimSuffix(path.Base(sp.name), ".conf")]
+}
+
+// newer reports whether a program file was put there after a process of it has
+// started. An account that is not told which file a process runs can see that.
+func (d *discovery) newer(file string, p *procEntry) bool {
+	id, ok := d.c.identify(d.ctx, []string{file})[file]
+	return ok && p.start != 0 && id.changed() > p.start+changedSlack
 }
 
 // replaced reports whether the program file of a process is gone or another

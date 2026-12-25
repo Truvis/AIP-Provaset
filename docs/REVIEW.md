@@ -181,3 +181,75 @@ These tests expected something else before. A reader should look at them first, 
 - **RHEL 6** has no `/etc/os-release`, so its line in the platform table helps only where somebody added the file.
 - **Tests with a time limit.** TestMatchesRunTimeCost, which is older than this work, and TestHostileConfigurationsStaySmall measure time on the clock. With the race detector they can fail on a machine that is busy with other work.
 - **No real host was scanned.** Everything ran in containers and on facts made by hand.
+
+# Review of the engine: the attack on engine 0.3.0
+
+A model agent attacked commit `99841df` on 25 December 2026 with feeds of the same day (69 files, 2.59 million rows), official images, 50,000 builds of packages from the archives of Debian, Ubuntu and Red Hat, and containers with a real systemd. It looked for a firm "not affected" or "not exposed" on a machine that is affected or exposed. 17 findings: 1 critical, 7 high, 7 medium, 2 low.
+
+All 17 were reproduced again before the fix, those of the rows with the same feeds, those of the start places in a container of Debian 12 where the program answered on its port. None was refuted. All are fixed, one of them in part (15). A model agent made the fixes and wrote the tests. No person has reviewed them.
+
+"Fails before" says how it was checked that a test fails without the fix: the new tests were run against the older files. `1` to `5` and `12`: 28 failures. `6`, `9` to `11`, `15`: 56 failures. The others were not run that way, and their old behaviour was seen in the reproduction only.
+
+| # | Severity | Finding | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- |
+| 1 | critical | `2.14.2-1+ubuntu22.04`, a package of Icinga, counted as Ubuntu's own (`internal/origin/origin.go`) | Fixed. The form of the mark, or the version of the software together with Ubuntu's convention, has to be one that Ubuntu published. The version alone would not do: Ubuntu 24.04 has Icinga 2.14.2 too. Of 3,721 versions with a mark, 26 would be refused if the feed did not have them yet. | `37b721f` | TestCounterexamples |
+| 2 | high | A third-party `~bpo13+1` and a fix of another upstream series were believed (`origin.go`) | Fixed in `internal/origin/lineage.go`. The versions that the feeds name have to show that a build came after the fix. The mark `~bpo` itself is still taken at its word, which changes nothing any more: the version behind it goes through the same test. | `37b721f` | TestCounterexamples, TestBuildsOfTheRelease, TestAnswer |
+| 3 | high | A stable update was taken to bring its fix from upstream when other rows said otherwise (`origin.go`) | Fixed as proposed, and also when a release has this version without a fix, or has patched it before. | `37b721f` | TestCounterexamples |
+| 4 | high | "Never affected" of RHEL 9 cleared a package kept from 9.6 (`origin.go`) | Fixed for packages whose tag names the minor release, and the same for Debian and Alpine. 27 pairs before, 0 now. A package with a plain `el9` tells nothing (`docs/LIMITS.md` 7.1). | `37b721f`, `0307ed0`, `8ce07aa` | TestCounterexamples |
+| 5 | medium | A build of Alpine 3.23 counted as one of 3.22 (`origin.go`) | Fixed as proposed. | `37b721f` | TestCounterexamples |
+| 6 | high | Scripts named `start`, `service` or `startup.sh` were dropped (`internal/collect/places.go`) | Fixed. The file decides whether a name is the command of the system. | `d654d5d` | TestStartPlacesThatWereMissed |
+| 7 | high | An old file time or a new worker hid a changed configuration (`internal/collect/instconf.go`) | Fixed. The time of the last change in the kernel counts too, and only systemd tells about a reload. So the settings are unknown after `nginx -s reload` until the next start. A second way to see a reload was looked for and not found. | `2903019` | TestInstancesThatChanged |
+| 8 | high | A listening sshd under another name was missed as root (`internal/collect/instances.go`) | Fixed. | `2903019` | TestInstancesOfSystemd |
+| 9 | high | Scripts that cannot be followed left no doubt (`places.go`) | Fixed. Most of them are followed now (`2020798`), and the rest is an instance that is not understood when its text names the program. Of 41 scripts that did start nginx, one is still missed: the command comes out of `base64 -d` and nothing names the program. | `2020798`, `d654d5d` | TestShellOfScripts, TestStartPlacesThatWereMissed |
+| 10 | medium | Cron directories, cron scripts without a first line, waiting timers (`places.go`, `systemd.go`) | Fixed. | `d654d5d` | TestStartPlacesThatWereMissed |
+| 11 | medium | Supervisors with a file of their own, and an inetd that was not told (`places.go`) | Fixed. The files are searched for names and still not followed. | `d654d5d` | TestStartPlacesThatWereMissed, TestInetdThatWasNotTold |
+| 12 | medium | "Affected" for vendor packages without a word about the vendor (`origin.go`, `internal/rows`) | Fixed. The six CVEs of the official nginx image are `version_unknown` with the version of the fix in Debian. "Affected" that stands has a note. | `37b721f` | TestCounterexamples, TestRowsAboutOtherPackages |
+| 13 | medium | A fixed package hid an old process or another build (`internal/eval/applicability.go`) | Fixed for detections that are about a server. Seen on a real nginx whose file was replaced while it ran. Version rows still know packages only (`docs/LIMITS.md` 2). | `13a72fe`, `fcdeca6` | TestFixedPackageAndWhatRuns |
+| 14 | medium | An older row of a detection overruled the feed (`internal/scan/rows.go`) | Fixed with `version_unknown` and both versions. The release step refuses such a pair. The 26 detections of today have none. | `13a72fe` | TestDetectionAndRows, test_a_detection_whose_row_is_older_than_the_feed_is_not_released |
+| 15 | medium | Documented blind spots still gave "not exposed" (`places.go`, `instances.go`) | Fixed for jobs of `at`, units with linger, D-Bus, `if-up.d`, udev rules in `/etc`, scripts in other languages, the loader `ld-linux`, and builds under another name. **Not done as proposed:** a listening process whose file belongs to no package does not make every answer unknown. On an application server that would be all of them. The engine looks into the file in its place, for nginx, sshd and Apache. | `d654d5d`, `fcdeca6` | TestStartPlacesThatWereMissed |
+| 16 | low | A process with numbers of its own was left out on a target that is a container (`instances.go`) | Fixed as proposed. | `2903019` | TestProcessesInsideOfATarget |
+| 17 | low | A missing empty line lost a package (`internal/collect/pkg.go`) | Fixed, for the database of apk as well. | `2903019` | TestMalformedPackageDatabases |
+
+## Engine: two items of the research on batch 2
+
+| Item | What was wrong | Now | Commit | Test |
+| --- | --- | --- | --- | --- |
+| 1, several ranges for one package | The first row decided. MongoDB 8.0.16 was called not affected | Rows for one package and release that do not overlap are ranges. Lint names one that overlaps | `e5d3b2a` | TestSeveralRangesForOnePackage, TestLintRows |
+| 2, kernels of another origin | Raspberry Pi OS, plain kernels of Ubuntu, a kernel of Debian 13 on 12, the groups Hyperscale and Kmods were called not affected or affected by rows about another kernel. Proxmox was not mentioned. The 6.12 kernel of Debian 12 had no rows | A table of the series per release. A foreign kernel is one entry in `not_checked`. `linux-signed-6.12-amd64` is `linux-6.12` | `e195e22` | TestKernelsOfAnotherOrigin, TestKernelsOfAnotherOriginInDetections, TestSeries |
+
+The names and versions of these kernels come from the research and from knowledge of the projects. No Raspberry Pi and no Proxmox was looked at. The text of `uname -v` on Proxmox is from memory.
+
+## Engine: what the fixes cost
+
+Measured with the feeds of the attack:
+
+- Official images of Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, Alpine 3.22 and 3.25, UBI 8, 9 and 10, `node`, `postgres` and `redis`: no answer changed. `nginx:latest`: six CVEs from affected to unknown.
+- The newest 20 builds of 148 packages of Debian on a host of Debian 13: 4,159 pairs of build and CVE went from not affected to unknown, in 403 of 2,945 builds. The tracker calls them fixed, if the build was on Debian's line. Most are from experimental, and 20 pairs concern backports.
+- Ubuntu's own builds on 22.04 and 24.04: no wrong "not affected" before and after, five answers more unknown per release, all for one entry of the feed whose version is a date.
+- A detection about nginx, sshd, Apache or Tomcat now asks what runs on hosts with a fixed package too. That takes about half a second on the machine itself. Through `docker exec` it is 250 commands, 37 seconds on a machine that was busy with other work.
+
+## Engine: found while the fixes were checked
+
+- The lab run showed that nginx 1.24.0 of Alpine 3.19 became unknown without version rows, for a flaw that every release has fixed in 1.22.1. `2213c73` believes a fixed version that two releases share, for a build that nothing speaks against.
+- The first version of the rule for packages that an older release left behind (finding 4) took a version of testing that Debian 12 had built for itself (`2.4.68-1~deb12u1`) for one of Debian 12. The sweep over real builds showed it (`8ce07aa`).
+- The word "named" in a Python script is no name server (`75fce7e`).
+- 145 single changes to `internal/origin/lineage.go` and 32 to `internal/eval/running.go` were tried. The tests did not notice 31 and 7 of them. Tests were added for the ones that change an answer (`3b314f9`, `2213c73`, `4a854ea`), and the rest was not tried again.
+- After the fixes: all Go tests, the race detector for the changed packages, all pipeline tests, the lint of the content, and the lab with 466 checks of detections and 677 of rows and settings. One fixture of the lab failed because the disk was full and passed alone. With the race detector TestMatchesRunTimeCost took 16 of its 10 seconds on a busy machine and passed without it.
+
+## Engine: expectations that changed
+
+- `internal/rows/host_test.go`, TestVersionsDecide: a build of OpenSSL 3.1 on Debian 12 is unknown for fixes of 3.0.14 (finding 2).
+- `internal/rows/answer_test.go`: a backport of a series that nobody has seen leaves a finding open (finding 2).
+- `internal/collect/instances_test.go`, TestInstancesThatChanged: a new worker of nginx no longer proves a reload (finding 7).
+- `internal/scan/rows_test.go`: a detection that says "fixed" where the feed says "no fix" gives `version_unknown`. Before, the detection won (finding 14).
+- `internal/eval/origin_test.go`, TestBackportsInSingleDetections: a second row for the same source, which was never reached, is a second range (item 1).
+- `internal/collect/shell_test.go`: the recordings do not tell a command without arguments from one with an empty argument. The comparison takes both for the same.
+
+## Engine: what is left
+
+- **A program whose name only a command knows.** `$(echo ... | base64 -d)` in a start script leaves no trace, unless the program runs.
+- **`ExecStop=`, `ExecStopPost=` and `ExecReload=`** are not looked at. A unit that starts a server when it is stopped is not found.
+- **An update without a restart for version rows** (finding 13).
+- **Packages of RHEL with a plain `el9`** that were kept from an older minor release (finding 4).
+- **Kernels of the realtime stream of Ubuntu Pro** count as affected by everything (item 6 of the research, not part of this work).
+- **No real machine was scanned.** Everything ran in containers and on facts made by hand.

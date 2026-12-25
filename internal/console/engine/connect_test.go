@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os/exec"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -455,9 +456,19 @@ func TestWeb(t *testing.T) {
 	if f := r.findings(m)["CVE-2021-23017"]; f.Verdict != model.VerdictPotential || f.Status != core.FindingOpen {
 		t.Errorf("%+v", f)
 	}
+	// The page of the machine says what was read, after a scan too.
+	read := func(what string, want core.AccessSource) {
+		t.Helper()
+		x := ask(r.bench, func(rd core.Reader) (core.AccessResult, error) { return rd.AccessResult(bg, m.ID) })
+		if len(x.Sources) != 1 || !reflect.DeepEqual(x.Sources[0], want) || !x.CheckedAt.Equal(r.time()) || x.ContentVersion != 1 {
+			t.Errorf("%s: %+v", what, x)
+		}
+	}
+	read("a version in the banner", core.AccessSource{Fact: "http", Read: true, N: 1, Value: "nginx/1.20.0", Detections: []string{"CVE-2021-23017"}})
 	version = "nginx"
 	r.wait(time.Hour)
 	r.one(m)
+	read("a server that hides its version", core.AccessSource{Fact: "http", Reason: "the server shows no version"})
 	if f := r.findings(m)["CVE-2021-23017"]; f.Status != core.FindingOpen || !f.NotChecked {
 		t.Errorf("a server that hides its version closes the finding: %+v", f)
 	}
@@ -468,7 +479,7 @@ func TestWeb(t *testing.T) {
 		t.Errorf("a new version: %+v", f)
 	}
 	res, err := r.engine.CheckAccess(bg, m)
-	if err != nil || res.Error != "" {
+	if err != nil || res.Error != "" || len(res.Sources) != 1 || res.Sources[0].Value != "nginx/1.27.0" {
 		t.Errorf("an access check: %+v, %v", res, err)
 	}
 	srv.Close()

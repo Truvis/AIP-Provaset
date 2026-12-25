@@ -1,6 +1,7 @@
 package report
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -246,6 +247,29 @@ func (s *Service) planOf(ctx context.Context, r core.Reader, x core.Report) core
 
 func quote(s string) string { return "\u201c" + core.Visible(s, 100) + "\u201d" }
 
+// at stores how far a report is, for the page that somebody waits at. That it
+// cannot be stored holds no report up.
+func (s *Service) at(ctx context.Context, r core.Report, step int) {
+	if err := s.store.Update(ctx, func(tx core.Tx) error { return tx.SetReportStep(ctx, r.ID, step) }); err != nil && ctx.Err() == nil {
+		s.log.Warn("the step of a report cannot be stored", "report", r.ID, "error", err)
+	}
+}
+
+// The places in core.ReportSteps. A report starts at the first one.
+const (
+	stepRead  = 2
+	stepPages = 3
+	stepLists = 4
+)
+
+// writtenIn is the step in which a format is written.
+func writtenIn(f core.ReportFormat) int {
+	if f == core.FormatHTML || f == core.FormatPDF {
+		return stepPages
+	}
+	return stepLists
+}
+
 // produce collects the data once and makes every file from it.
 func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportData, notice *core.Notice, err error) {
 	ctx, cancel := context.WithTimeout(ctx, makeLimit)
@@ -268,6 +292,7 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 		return out, nil, err
 	}
 	doc, files, plan, quiet := data.doc, data.files, data.plan, data.quiet
+	s.at(ctx, r, stepPages)
 
 	if files != nil {
 		packed, err := pack(ctx, doc, files, func(w io.Writer) error {
@@ -284,13 +309,25 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 		n := doc.Evidence.Findings
 		out.Files = []core.RenderedFile{{ReportFile: core.ReportFile{Format: core.FormatZIP, Name: fileName(doc, core.FormatZIP), Rows: n, TotalRows: n, Renderer: doc.Program, MadeAt: now}, Contents: packed}}
 	}
+	// The pages come before the lists, whatever the order in the definition. The
+	// ZIP file has both, and its digest is all that is left to do.
+	formats := slices.Clone(r.Definition.Formats)
+	slices.SortStableFunc(formats, func(a, b core.ReportFormat) int { return cmp.Compare(writtenIn(a), writtenIn(b)) })
+	writesLists := files != nil
+	if writesLists {
+		s.at(ctx, r, stepLists)
+	}
 	if out.Document, err = marshal(doc); err != nil {
 		return out, nil, err
 	}
 	pages := 0
-	for _, f := range r.Definition.Formats {
+	for _, f := range formats {
 		if f == core.FormatZIP {
 			continue
+		}
+		if writtenIn(f) == stepLists && !writesLists {
+			writesLists = true
+			s.at(ctx, r, stepLists)
 		}
 		file, err := s.render(ctx, doc, out.Document, f)
 		if err != nil {
@@ -329,6 +366,9 @@ func (s *Service) freeze(ctx context.Context, r core.Report, now time.Time) (out
 	in := input{report: r, compare: s.compare, maxFindings: s.maxFindings}
 	if in.content, err = s.readContent(ctx); err != nil {
 		return out, err
+	}
+	if r.State == core.ReportRunning {
+		s.at(ctx, r, stepRead)
 	}
 	err = s.store.View(ctx, func(rd core.Reader) error {
 		out.plan = s.planOf(ctx, rd, r)

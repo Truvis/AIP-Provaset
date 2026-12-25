@@ -649,10 +649,15 @@ func (c *Content) Detection(ctx context.Context, p core.Principal, id string) (c
 	e := &l.entries[i]
 	var open map[string]int
 	var systems []core.SystemMachines
+	var first, changed *core.ContentMark
 	if err := c.opts.Store.View(ctx, func(r core.Reader) (err error) {
-		if open, err = r.OpenBySystem(ctx, id); err == nil {
-			systems, err = r.Systems(ctx)
+		if open, err = r.OpenBySystem(ctx, id); err != nil {
+			return err
 		}
+		if systems, err = r.Systems(ctx); err != nil || e.det == nil {
+			return err
+		}
+		first, changed, err = r.DetectionVersions(ctx, id)
 		return err
 	}); err != nil {
 		return core.DetectionDetail{}, err
@@ -661,7 +666,7 @@ func (c *Content) Detection(ctx context.Context, p core.Principal, id string) (c
 	for _, n := range open {
 		all += n
 	}
-	d := core.DetectionDetail{Row: l.row(e, all), Detection: e.det, Tests: []model.TestResult{}, Severity: model.Severity{Label: e.severity}, References: []model.Reference{}, Platforms: []core.DetectionPlatform{}}
+	d := core.DetectionDetail{Row: l.row(e, all), Detection: e.det, Tests: []model.TestResult{}, Severity: model.Severity{Label: e.severity}, References: []model.Reference{}, Platforms: []core.DetectionPlatform{}, First: first, Changed: changed}
 	add := func(row model.Row, x core.DetectionPlatform) {
 		x.Row = row
 		if row.Distro != "" {

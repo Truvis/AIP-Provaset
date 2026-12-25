@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/model"
 )
@@ -68,7 +69,7 @@ func withNginx(cmds map[string]fakeCmd) map[string]fakeCmd {
 	return cmds
 }
 
-const systemctlShow = "systemctl --no-pager show --property=Id,ActiveState,UnitFileState,FragmentPath,DropInPaths,ExecStart,ExecStartPre,ExecStartPost,ExecReload,MainPID -- *.service *.socket"
+const systemctlShow = "systemctl --no-pager show --property=Id,ActiveState,UnitFileState,FragmentPath,DropInPaths,ExecStart,ExecCondition,ExecStartPre,ExecStartPost,ExecReload,MainPID -- *.service *.socket *.timer *.path"
 
 // booted are the answers of a running systemd 252: units are the blocks of the
 // units it has loaded, env the lines of its environment.
@@ -274,6 +275,9 @@ func TestInstancesOfSystemd(t *testing.T) {
 			want:  "process nc enabled? running  | ?exe | ?args | ?config | ?settings"},
 		{name: "a child for a connection", files: unit(nil),
 			procs: []fakeProc{packaged, {pid: 101, ppid: 100, comm: "sshd", exe: "/usr/sbin/sshd", unit: "ssh.service", argv: []string{"sshd: root@pts/0"}}}, want: usual},
+		{name: "another build under another name", files: map[string]string{"/usr/sbin/sshd-legacy": programBytes("sshd of older days")},
+			procs: []fakeProc{{pid: 200, ppid: 1, comm: "sshd-legacy", exe: "/usr/sbin/sshd-legacy", argv: []string{"sshd-legacy: /usr/sbin/sshd-legacy -f /etc/ssh/mgmt [listener] 0 of 10-100 startups"}}},
+			want:  "process sshd-legacy enabled? running /usr/sbin/sshd-legacy -f /etc/ssh/mgmt | /etc/ssh/mgmt | passwordauthentication=yes | port=2222"},
 		{name: "in a container", files: unit(nil), procs: []fakeProc{packaged,
 			{pid: 400, ppid: 1, comm: "sshd", exe: "/usr/sbin/sshd", argv: []string{"/usr/sbin/sshd", "-D"}, cgroup: "0::/system.slice/docker-" + strings.Repeat("ab", 32) + ".scope\n"}},
 			want: usual},
@@ -306,8 +310,23 @@ func TestInstancesThatChanged(t *testing.T) {
 		t.Errorf("a unit that was changed after the start: %s", got)
 	}
 
-	// nginx starts new workers when it reads its files again.
-	for worker, want := range map[int64]string{0: "?settings", 550: "?settings", 700: "listen=80"} {
+	// cp -p, mv, tar and rsync -a leave the time of the content as it was.
+	files, p = host()
+	p.start = 500
+	tr := fakeHost(t, withProcs(files, p), booted(""))
+	tr.ctimes = map[string]int64{"/etc/ssh/sshd_config": fakeBoot + 600}
+	if got := instText(collectOK(t, tr, instReq("sshd", "port")), "sshd"); !strings.HasSuffix(got, "| ?settings") {
+		t.Errorf("a file that was put there with an old time: %s", got)
+	}
+	tr = fakeHost(t, withProcs(files, p), booted(""))
+	tr.ctimes = map[string]int64{"/usr/lib/systemd/system/ssh.service": fakeBoot + 600, "/lib/systemd/system/ssh.service": fakeBoot + 600}
+	if got := instText(collectOK(t, tr, instReq("sshd", "port")), "sshd"); !strings.Contains(got, "?config") {
+		t.Errorf("a unit that was put there with an old time: %s", got)
+	}
+
+	// A new worker is no sign that nginx has read its files again. It starts one
+	// for each that has died. A reload by systemd is.
+	for worker, want := range map[int64]string{0: "?settings", 550: "?settings", 700: "?settings"} {
 		procs := []fakeProc{{pid: 10, ppid: 1, start: 100, comm: "nginx", exe: "/usr/sbin/nginx", argv: []string{"nginx: master process /usr/sbin/nginx"}}}
 		if worker != 0 {
 			procs = append(procs, fakeProc{pid: 11, ppid: 10, start: worker, comm: "nginx", exe: "/usr/sbin/nginx", argv: []string{"nginx: worker process"}})
@@ -316,6 +335,18 @@ func TestInstancesThatChanged(t *testing.T) {
 		touch(t, tr.dir+"/etc/nginx/nginx.conf", fakeBoot+600)
 		if got := instText(collectOK(t, tr, instReq("nginx", "listen")), "nginx"); !strings.Contains(got, want) {
 			t.Errorf("a worker of second %d: %s, want %s", worker, got, want)
+		}
+	}
+	for second, want := range map[int64]string{590: "?settings", 610: "listen=80"} {
+		when := time.Unix(fakeBoot+second, 0).UTC().Format("Mon 2006-01-02 15:04:05 MST")
+		loaded := "Id=nginx.service\nActiveState=active\nUnitFileState=enabled\nFragmentPath=/usr/lib/systemd/system/nginx.service\n" +
+			"ExecStart={ path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\n" +
+			"ExecReload={ path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -s reload ; ignore_errors=no ; start_time=[" + when + "] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\n"
+		tr := fakeHost(t, withProcs(debianHost(map[string]string{"/usr/lib/systemd/system/nginx.service": "[Service]\nExecStart=/usr/sbin/nginx\nExecReload=/usr/sbin/nginx -s reload\n"}),
+			fakeProc{pid: 10, ppid: 1, start: 100, comm: "nginx", exe: "/usr/sbin/nginx", unit: "nginx.service", argv: []string{"nginx: master process /usr/sbin/nginx"}}), withNginx(booted("", loaded)))
+		touch(t, tr.dir+"/etc/nginx/nginx.conf", fakeBoot+600)
+		if got := instText(collectOK(t, tr, instReq("nginx", "listen")), "nginx"); !strings.Contains(got, want) {
+			t.Errorf("a reload in second %d: %s, want %s", second, got, want)
 		}
 	}
 
@@ -675,7 +706,7 @@ func TestInstancesOfOpenRC(t *testing.T) {
 		{name: "inittab", files: map[string]string{"/etc/inittab": "::sysinit:/sbin/openrc sysinit\n::respawn:/usr/sbin/sshd -D -p 2222\n"}, procs: runs("-D", "-p", "2222"),
 			want: "openrc /etc/init.d/sshd /usr/sbin/sshd.pam" + rest + "22\nopenrc /etc/init.d/sshd /usr/sbin/sshd" + rest + "22\n" +
 				"script /etc/inittab enabled running /usr/sbin/sshd -D -p 2222" + rest + "2222"},
-		{name: "local.d, a file that is not executable", files: map[string]string{"/etc/local.d/x.start": "#!/bin/sh\n/usr/sbin/sshd -p 2222\n", "/etc/init.d/local": "#!/sbin/openrc-run\n", "/etc/runlevels/default/local": "-> /etc/init.d/local"},
+		{name: "local.d, a file that is not executable", files: map[string]string{"/etc/local.d/x.start": "#!/bin/sh\n# not executable\n/usr/sbin/sshd -p 2222\n", "/etc/init.d/local": "#!/sbin/openrc-run\n", "/etc/runlevels/default/local": "-> /etc/init.d/local"},
 			procs: []fakeProc{init}, want: "openrc /etc/init.d/sshd /usr/sbin/sshd.pam" + rest + "22\nopenrc /etc/init.d/sshd /usr/sbin/sshd" + rest + "22\n" +
 				"script /etc/local.d/x.start /usr/sbin/sshd -p 2222" + rest + "2222"},
 	})
@@ -773,5 +804,29 @@ func TestNoSecretInInstances(t *testing.T) {
 	}
 	if n := len(facts.Instances["sshd"]); n < 12 {
 		t.Errorf("only %d instances of sshd", n)
+	}
+}
+
+// A target that is a container has the name of an engine in every group. A
+// process with numbers of its own still belongs to the target.
+func TestProcessesInsideOfATarget(t *testing.T) {
+	for _, c := range []struct {
+		name, self, group, spaces string
+		counts                    bool
+	}{
+		{"numbers of its own", "0::/docker/ab12\n", "0::/docker/ab12\n", "200 1", true},
+		{"a group below the one of the target", "0::/docker/ab12\n", "0::/docker/ab12/system.slice/x.service\n", "200 1", true},
+		{"a container in the container", "0::/docker/ab12\n", "0::/docker/ab12/docker/cd34\n", "200 1", false},
+		{"a container next to it with a longer name", "0::/docker/ab12\n", "0::/docker/ab12x\n", "200 1", false},
+		{"older kernels", "3:cpu:/docker/ab12\n0::/\n", "3:cpu:/docker/ab12\n0::/\n", "200 1", true},
+		{"a container on a machine", "0::/init.scope\n", "0::/machine.slice/libpod-cd34.scope\n", "200 1", false},
+		{"a service with numbers of its own on a machine", "0::/init.scope\n", "0::/system.slice/web.service\n", "200 1", true},
+	} {
+		files := withProcs(debianHost(nil), fakeProc{pid: 200, ppid: 1, comm: "sshd", exe: "/usr/sbin/sshd", argv: []string{"/usr/sbin/sshd", "-D"}, cgroup: c.group, spaces: c.spaces})
+		files["/proc/self/cgroup"] = c.self
+		got := instText(collectOK(t, fakeHost(t, files, booted("")), instReq("sshd")), "sshd")
+		if strings.HasPrefix(got, "process ") != c.counts {
+			t.Errorf("%s: %q", c.name, got)
+		}
 	}
 }

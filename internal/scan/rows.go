@@ -121,6 +121,7 @@ func (r *results) detection(det *model.Detection, f *model.Finding) Result {
 		r.data.Mark(f, id)
 	}
 	r.done[det.ID] = true
+	r.outdated(det, f)
 	except := r.decided[det.ID]
 	state := r.rows.State(det.ID, except)
 	open := r.rows.WithoutRow(det.ID)
@@ -246,6 +247,37 @@ func (r *results) became(e Earlier) Result {
 
 // feedAnswers reports whether the feed decided one CVE for every one of the
 // packages. False for none.
+// outdated doubts "not affected" by a fixed version of a detection when the feed
+// has a row for the same package and release that calls the installed version
+// affected. Feeds are new every day and detections are not: a distribution that
+// has to fix a flaw a second time raises the version, and only the feed knows.
+// Who is right cannot be told here, so the answer is that nobody knows.
+func (r *results) outdated(det *model.Detection, f *model.Finding) {
+	row := f.MatchedRow
+	if f.Verdict != model.VerdictNotAffected || row == nil || row.Status != model.StatusFixed || row.Ecosystem == model.EcosystemProduct || row.Distro != r.facts.OS.ID {
+		return
+	}
+	source := row.Package
+	if fact, ok := r.facts.Pkg[f.Package]; ok {
+		source, _ = kernels.Alias(fact.EffectiveSource(f.Package), "")
+	}
+	for _, id := range det.CVEs() {
+		said := r.rows.Affected(id, source, row.Release)
+		if said == nil {
+			continue
+		}
+		theirs := "names no fixed version"
+		if said.Fixed != "" {
+			theirs = "says that it is fixed in " + said.Fixed
+		}
+		f.Verdict, f.Basis = model.VerdictVersionUnknown, model.BasisNoRow
+		f.Notes = append(f.Notes, fmt.Sprintf("the detection says that %s is fixed in %s %s, and the feed %s %s. One of the two is outdated: %s %s is installed",
+			id, source, row.Fixed, said.Source.Name, theirs, f.Package, f.InstalledVersion))
+		f.MatchedRow, f.FixedVersion = nil, ""
+		return
+	}
+}
+
 func (r *results) feedAnswers(id string, sources []string) bool {
 	for _, s := range sources {
 		if !r.rows.Answers(id, s) {

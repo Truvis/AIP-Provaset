@@ -316,6 +316,10 @@ func TestFindingList(t *testing.T) {
 	v.get("/findings").has(t, 200, "51 findings in 7 detections", "End of the list.")
 	v.get("/findings?group=machine").has(t, 200, "51 findings on")
 	v.get("/findings?tag=payments&owner=Web").has(t, 200, "0 findings match", "The tag payments has 3 machines")
+	// An update closes several flaws, so each row names its flaw and its machine.
+	if a := v.get("/findings?group=update").has(t, 200, "51 findings in"); !regexp.MustCompile(`(?s)<td class="name"><a class="main" href="[^"]+"><span class="clip"[^>]*><span class="mono">CVE-2024-6387</span>.{0,300}?<td data-l="Machine">`).MatchString(a.Body) {
+		t.Error("a row in the list by update does not name its flaw")
+	}
 	v.get("/findings?verdict=nonsense").has(t, 400)
 	v.get("/findings?cursor=nonsense&group=none").has(t, 400)
 

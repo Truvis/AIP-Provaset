@@ -357,6 +357,8 @@ type FindingEvent struct {
 	ScanID         string `json:"scan_id,omitempty"`
 	ContentVersion int64  `json:"content_version,omitempty"`
 	By             Actor  `json:"by,omitzero"`
+	// ScanOf says who or what started the scan. Only Findings.History has it.
+	ScanOf *ScanOrigin `json:"scan_of,omitempty"`
 	// Before is nil for the first event of a finding.
 	Before *FindingSnapshot `json:"before,omitempty"`
 	After  FindingSnapshot  `json:"after"`
@@ -366,6 +368,25 @@ type FindingEvent struct {
 	// Reason is a Resolution, an EndReason, ReasonFirstScan or the reason of
 	// an exception.
 	Reason string `json:"reason,omitempty"`
+}
+
+// Exposed reports whether the finding counted as exposed: open, under no
+// exception, and not exposed by version alone.
+func (s FindingSnapshot) Exposed() bool {
+	return s.State == FindingOpen && !s.Accepted && s.Origin != OriginFeed && s.Verdict == model.VerdictExposed
+}
+
+// ExposedMove says what an event did to the number of exposed findings: 1, -1,
+// or 0 for nothing.
+func (e FindingEvent) ExposedMove() int {
+	was := e.Before != nil && e.Before.Exposed()
+	switch is := e.After.Exposed(); {
+	case is && !was:
+		return 1
+	case was && !is:
+		return -1
+	}
+	return 0
 }
 
 // FindingChangeRow is an event with the finding it belongs to, for the
@@ -589,6 +610,9 @@ type FindingDetail struct {
 	// package of the version row, for the command that updates them. Empty
 	// when it is not known.
 	Installed []string `json:"installed,omitempty"`
+	// LastScan says who or what started the scan Finding.LastScanID, nil when
+	// it is not known.
+	LastScan *ScanOrigin `json:"last_scan,omitempty"`
 	// Running is set while a scan of the machine waits or runs.
 	Running *RunningCheck `json:"running,omitempty"`
 }
@@ -679,6 +703,10 @@ type Findings interface {
 	// Owners lists the owners of findings and machines, for the filter and for
 	// one report per owner.
 	Owners(ctx context.Context, p Principal) ([]string, error)
+	// UpdateSystems lists the systems for which an update ends an open finding,
+	// for the filter. Only the ecosystem, the distribution and the release of
+	// each Fix are set.
+	UpdateSystems(ctx context.Context, p Principal) ([]Fix, error)
 	// Preview says what a selection covers, before something is done to it.
 	// Selected lists its findings, the most urgent first.
 	Preview(ctx context.Context, p Principal, sel FindingSelection) (SelectionPreview, error)
@@ -708,9 +736,8 @@ type FindingReader interface {
 	FindingsByDetection(ctx context.Context, f FindingFilter, page Page) (List[DetectionGroup], error)
 	FindingsByMachine(ctx context.Context, f FindingFilter, page Page) (List[MachineGroup], error)
 	FindingsByFix(ctx context.Context, f FindingFilter, page Page) (List[FixGroup], error)
-	// CountFixes returns how many groups FindingsByFix has in all, and in how
-	// many of them something is exposed by version.
-	CountFixes(ctx context.Context, f FindingFilter) (groups, byVersion int, err error)
+	// CountFixes counts the groups that FindingsByFix has in all.
+	CountFixes(ctx context.Context, f FindingFilter) (FixCounts, error)
 	// FindingsWithoutUpdate returns the groups of WithoutUpdate and the number
 	// of all their findings. It has at most limit groups.
 	FindingsWithoutUpdate(ctx context.Context, f FindingFilter, limit int) ([]UnfixedPart, int, error)
@@ -735,6 +762,7 @@ type FindingReader interface {
 	// exception included. A detection without one is not in the map.
 	OpenByDetection(ctx context.Context, detectionIDs []string) (map[string]int, error)
 	Owners(ctx context.Context) ([]string, error)
+	UpdateSystems(ctx context.Context) ([]Fix, error)
 	// FindingsOfMachine returns every finding of a machine in any state, by
 	// detection id. It is the input of ApplyScan.
 	FindingsOfMachine(ctx context.Context, machineID string) (map[string]Finding, error)

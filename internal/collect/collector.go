@@ -412,6 +412,9 @@ func (c *collector) readFile(ctx context.Context, p string, maxBytes int64) ([]b
 		}
 		return data, nil
 	}
+	if known, ok := c.memo.stats[p]; ok && isNotExist(known.err) {
+		return nil, known.err // stat has said so
+	}
 	resolved, err := resolveVia(ctx, c.t, p)
 	if err != nil {
 		return nil, err

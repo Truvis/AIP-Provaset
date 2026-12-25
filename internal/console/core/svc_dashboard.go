@@ -102,9 +102,11 @@ func (s *DashboardService) Overview(ctx context.Context, p Principal) (Overview,
 			return o, err
 		}
 		o.Fixes = fixes.Items
-		if o.Updates, o.UpdatesByVersion, err = r.CountFixes(ctx, updates); err != nil {
+		n, err := r.CountFixes(ctx, updates)
+		if err != nil {
 			return o, err
 		}
+		o.Updates, o.UpdatesByVersion, o.VersionsWithUpdate = n.Groups, n.ByVersion, n.Versions
 		overdue, err := r.TotalFindings(ctx, FindingFilter{Overdue: true}, MaxTotal)
 		if err != nil {
 			return o, err
@@ -251,13 +253,13 @@ func countFilter(ctx context.Context, r Reader, f SavedFilter) (FindingTotal, er
 // clean decides whether a page may show the green state. Everything that is
 // not known counts against it: a machine that was never scanned, whose last
 // scan failed or is old, that is read less well than before or waits for a
-// host key, whose packages were not all compared with version data or whose
-// release gets no fixes any more, and content that is stale, missing or not
-// complete.
+// host key, whose packages were not all compared with version data, whose
+// release gets no fixes any more or on which something runs since before its
+// update, and content that is stale, missing or not complete.
 func clean(ctx context.Context, r Reader, o Overview, now time.Time) (bool, error) {
 	m := o.Machines
 	if m.Enabled == 0 || m.NeverScanned > 0 || m.LastFailed > 0 || m.HostKeyPending > 0 || m.HostKeyChanged > 0 || m.ReadLess > 0 ||
-		m.NoVersionData > 0 || m.PartVersionData > 0 || m.Unsupported > 0 {
+		m.NoVersionData > 0 || m.PartVersionData > 0 || m.Unsupported > 0 || m.WaitForRestart > 0 {
 		return false, nil
 	}
 	if !o.Content.Active || o.Content.Info.Stale || o.Content.Refused || len(o.Content.Info.DetectionsSkipped) > 0 {

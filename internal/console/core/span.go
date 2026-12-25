@@ -211,7 +211,7 @@ type TrendPoint struct {
 	Machines int `json:"machines"`
 	Checked  int `json:"checked"`
 	// ContentVersion is the content that opened findings on that day. 0 when
-	// no new detection found anything, or when it is not known.
+	// no new detection found anything, and when more than one version did.
 	ContentVersion int64 `json:"content_version,omitempty"`
 }
 
@@ -266,7 +266,7 @@ type SpanReader interface {
 	// changed the number of exposed findings, the oldest first.
 	ExposedMoves(ctx context.Context, after, until time.Time) ([]ExposedMove, error)
 	// GoneFindings lists findings that ended since then without a fix, the
-	// newest first.
+	// newest first. A machine that was removed is one entry.
 	GoneFindings(ctx context.Context, since time.Time, limit int) ([]GoneFinding, error)
 	Episodes(ctx context.Context, f EpisodeFilter, page Page) (List[Episode], error)
 }

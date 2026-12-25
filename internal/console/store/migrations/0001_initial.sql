@@ -111,6 +111,7 @@ CREATE TABLE machines (
     version_state     TEXT NOT NULL DEFAULT '' CHECK (version_state IN ('', 'full', 'partial', 'none')),
     end_of_support    TEXT NOT NULL DEFAULT '',        -- the last day of support, once it is over
     version_json      TEXT NOT NULL DEFAULT '',
+    old_programs_json TEXT NOT NULL DEFAULT '',        -- core.OldProgram: what runs since before an update. '': nothing
     created_by        TEXT NOT NULL,
     created_at        INTEGER NOT NULL,
     removed_at        INTEGER NOT NULL DEFAULT 0       -- not 0: hidden, and purged later
@@ -600,10 +601,12 @@ CREATE TABLE finding_events (
     before          INTEGER REFERENCES snapshots(seq),   -- NULL for the first event of a finding
     after           INTEGER NOT NULL REFERENCES snapshots(seq),
     work_json       TEXT NOT NULL DEFAULT '',          -- {"before", "after"} for work and not_fixed
-    reason          TEXT NOT NULL DEFAULT ''
+    reason          TEXT NOT NULL DEFAULT '',
+    exposed_move    INTEGER NOT NULL DEFAULT 0         -- 1: the finding counts as exposed from here on, -1: not any more
 ) STRICT;
 CREATE INDEX finding_events_finding ON finding_events(finding, seq);
 CREATE INDEX finding_events_at ON finding_events(at, seq);
+CREATE INDEX finding_events_exposed ON finding_events(at, seq) WHERE exposed_move != 0;
 CREATE INDEX finding_events_scan ON finding_events(scan, seq, kind) WHERE scan IS NOT NULL;
 
 -- Periods in which a finding was open and nothing about it changed. They
@@ -792,6 +795,15 @@ CREATE TABLE content_versions (
     retired      INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 
+-- The versions with which a detection came into use here and changed last. 0:
+-- not known, or it never changed. A flaw that only version data has is not in
+-- it.
+CREATE TABLE detection_versions (
+    detection_id TEXT PRIMARY KEY,
+    first        INTEGER NOT NULL,
+    changed      INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE report_templates (
     id              TEXT PRIMARY KEY,
     name            TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -839,6 +851,7 @@ CREATE TABLE reports (
     requested_by    TEXT NOT NULL,
     trigger         TEXT NOT NULL CHECK (trigger IN ('manual', 'schedule', 'api')),
     state           TEXT NOT NULL CHECK (state IN ('queued', 'running', 'ready', 'failed')),
+    step            INTEGER NOT NULL DEFAULT 0,        -- of core.ReportSteps, while it is being made or where it failed
     error           TEXT NOT NULL DEFAULT '',
     from_at         INTEGER NOT NULL DEFAULT 0,
     to_at           INTEGER NOT NULL DEFAULT 0,

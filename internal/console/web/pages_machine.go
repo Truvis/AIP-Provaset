@@ -27,7 +27,7 @@ const (
 type machinePage struct {
 	core.Machine
 	Host     Host
-	Heading  Host // the name in the title. That of a web address is the address
+	Heading  Host // the name in the title. That of a web address is the address, when it has no name of its own
 	Bar      Bar
 	Facts    []Pair
 	Shown    string // the mark of the answer, "" for a machine that was not checked
@@ -206,7 +206,7 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 	}
 	page := &machinePage{Machine: m, Host: newHost(m.Name, machineHref(id)), Trouble: core.TroubleOf(m), Operator: p.Roles.Has(core.RoleOperator), Query: q.url.Encode()}
 	page.Heading = page.Host
-	if m.Kind == core.AccessWeb {
+	if m.Kind == core.AccessWeb && page.named() == "" {
 		page.Heading = newHost(m.Address(), "")
 	}
 	n, err := services.Machines.Neighbours(ctx, p, id, q.filter, q.sort, q.order)
@@ -270,11 +270,23 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 	return page, nil
 }
 
+// named is the address of a web server that somebody gave a name of its own.
+// It is "" when the address says the name already.
+func (p *machinePage) named() string {
+	if p.Machine.Kind != core.AccessWeb || strings.Contains(p.Machine.Address(), p.Machine.Name) {
+		return ""
+	}
+	return p.Machine.Address()
+}
+
 // head fills the line below the name.
 func (p *machinePage) head(now time.Time) {
 	m := p.Machine
 	switch {
 	case m.Kind == core.AccessWeb:
+		if at := p.named(); at != "" {
+			p.Facts = append(p.Facts, Pair{Text: core.Visible(at, 200), Mono: true})
+		}
 		p.Facts = append(p.Facts, Pair{Text: "Web address, header only"})
 	case m.OS != "":
 		p.Facts = append(p.Facts, Pair{Text: core.Visible(m.OS, 80)})
@@ -370,6 +382,9 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 	defer func() {
 		if gap != "" {
 			page.Answer = strings.TrimSpace(page.Answer + " " + gap)
+		}
+		if old := core.OldProgramsText(m.OldPrograms); old != "" {
+			page.Answer = strings.TrimSpace(page.Answer + " " + old)
 		}
 	}()
 	page.Shown = string(worst)
@@ -468,7 +483,13 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 		if !x.Closes || x.Name == "" {
 			x.Href, x.Version, x.Name = "", "", core.FixKindLabel(g.Kind)
 			x.Note = core.Visible(g.Fix.Package, 80)
-			if g.Kind == core.FixUnknown || g.Kind == "" {
+			if g.Kind == core.FixBuild {
+				x.Name, x.Note = "No fixed version known", "another build than the vendor data is for"
+			} else if g.Kind == core.FixRestart || g.Kind == core.FixDisputed {
+				x.Note = ""
+			} else if g.Kind == core.FixUnknown && x.Note != "" {
+				x.Name = "The vendor has not decided yet"
+			} else if g.Kind == core.FixUnknown || g.Kind == "" {
 				x.Name, x.Note = "No fixed version known", "no vendor data for this release"
 				if m.Kind == core.AccessWeb {
 					x.Note = "only the banner was read"
@@ -881,6 +902,9 @@ func newMachineScanRow(now time.Time, x core.MachineScan) machineScanRow {
 	if len(x.Changes) > 0 {
 		c := x.Changes[0]
 		row.Code, row.Change, row.Changed = core.Visible(c.Finding.DetectionID, 60), changeWords(c.Event), core.CauseLabel(c.Event.Cause)
+		if c.Event.Reason == core.ReasonFirstScan {
+			row.Changed = "The first scan of this machine"
+		}
 	}
 	return row
 }

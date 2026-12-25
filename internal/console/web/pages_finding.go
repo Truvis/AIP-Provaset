@@ -36,15 +36,17 @@ type findingPage struct {
 	CompareAt  [2]time.Time // before and after
 	Chain      []ChainLink
 	// The side column.
-	Work    []Pair
-	Form    *Form
-	Edit    []Field
-	CVSS    string
-	Vector  []string
-	Content string
-	Source  []Pair
-	Closed  string // what else the same update closed here
-	History []historyRow
+	Work []Pair
+	Form *Form
+	Edit []Field
+	CVSS string
+	// CVSSVersion is the version of the standard that the score is of.
+	CVSSVersion string
+	Vector      []string
+	Content     string
+	Source      []Pair
+	Closed      string // what else the same update closed here
+	History     []historyRow
 	// More is the address of older entries.
 	More    string
 	Others  *otherFindings
@@ -296,11 +298,16 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 		return nil
 	}
 	if f.FixedVersion == "" || f.Fix.Kind != core.FixUpdate {
-		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: "The fixed version needs a subscription of the vendor."}[f.Fix.Kind]
-		page.FixLead = cmp.Or(page.FixLead, "No fixed version is known for this release.")
-		page.FixText = []FixSentence{{Before: "Ask the vendor, or accept the risk with a reason and an end date."}}
-		if f.Fix.Kind == core.FixSetting {
+		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: "The fixed version needs a subscription of the vendor.",
+			core.FixRelease: "This release gets no security fixes any more."}[f.Fix.Kind]
+		unknown := core.WordsOfUnknown(f.Fix)
+		page.FixLead = cmp.Or(page.FixLead, unknown.Lead)
+		page.FixText = []FixSentence{{Before: unknown.Do}}
+		switch f.Fix.Kind {
+		case core.FixSetting:
 			page.FixText = []FixSentence{{Before: "It is named below under Mitigation. The finding stays open as not exposed until the update is there."}}
+		case core.FixRelease:
+			page.FixText = []FixSentence{{Before: "Move to a release that still gets them, or accept the risk with a reason and an end date."}}
 		}
 		return nil
 	}
@@ -486,15 +493,7 @@ func workingOn(c *core.RunningCheck) *Working {
 func (s *Server) aside(ctx context.Context, r *Request, page *findingPage) error {
 	d, f := page.FindingDetail, page.Finding
 	if d.Result != nil && d.Result.Severity.CVSSv3 != nil {
-		page.CVSS = fmt.Sprintf("%.1f", *d.Result.Severity.CVSSv3)
-		v := strings.TrimPrefix(core.Visible(d.Result.Severity.Vector, 200), "CVSS:3.1/")
-		for v != "" {
-			i := strings.IndexByte(v, '/') + 1
-			if i == 0 {
-				i = len(v)
-			}
-			page.Vector, v = append(page.Vector, v[:i]), v[i:]
-		}
+		page.CVSS, page.CVSSVersion, page.Vector = cvssOf(d.Result.Severity)
 	}
 	status, err := s.opts.Services.Content.Status(ctx, r.Principal)
 	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
@@ -525,9 +524,6 @@ func (s *Server) aside(ctx context.Context, r *Request, page *findingPage) error
 	if x := status.Rows; x != nil {
 		if !x.ReadAt.IsZero() {
 			source.Sub = "read " + longDay(x.ReadAt) + ", " + x.ReadAt.UTC().Format("15:04") + " UTC"
-		}
-		if !x.ApprovedAt.IsZero() && f.ApprovedBy != "" {
-			review.Sub = longDay(x.ApprovedAt) + ". " + review.Sub
 		}
 	}
 	page.Source = []Pair{source, review, {Name: "Lab test", Text: "No"}, {Name: "Content", Text: page.Content}}
@@ -580,8 +576,17 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 		}
 		return nil
 	}
-	page.Answer = map[bool]string{true: "A scan read the fixed version " + moment(now, f.ClosedAt) + " UTC. Nothing else on this machine keeps the flaw alive.",
+	// The package has the fix. What runs has it only after a restart, and the
+	// scanner looks at few programs.
+	rest := "A program that runs since before the update has the old code until it is restarted."
+	if old := core.OldProgramsText(page.Machine.OldPrograms); old != "" {
+		rest = old + " What runs has the old code until then."
+	} else if f.Fix.Kernel() { // the scanner decides by the kernel that runs
+		rest = ""
+	}
+	page.Answer = map[bool]string{true: "A scan read the fixed version " + moment(now, f.ClosedAt) + " UTC. " + rest,
 		false: core.ResolutionLabel(f.Resolution) + ". A scan read it " + moment(now, f.ClosedAt) + " UTC."}[f.Resolution == core.ResolvedFixedVersion]
+	page.Answer = strings.TrimSpace(page.Answer)
 	page.Chain = closedChain(page.FindingDetail, page.Machine.OS, installed)
 	v := newVersions(f.InstalledVersion, installed)
 	if installed != "" {
@@ -589,7 +594,11 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	}
 	page.Compare = append(page.Compare, CompareRow{Name: "Verdict", Before: string(f.Shown()), After: string(core.FindingResolved), Verdicts: true})
 	if last != nil && last.ContentVersion > 0 {
-		page.Compare = append(page.Compare, CompareRow{Name: "Content", Before: "", After: num(last.ContentVersion)})
+		before, err := s.contentBefore(ctx, r, f)
+		if err != nil {
+			return err
+		}
+		page.Compare = append(page.Compare, CompareRow{Name: "Content", Before: before, After: num(last.ContentVersion)})
 	}
 	page.CompareAt = [2]time.Time{f.LastSeenAt, f.ClosedAt}
 	services := s.opts.Services
@@ -620,14 +629,44 @@ func (s *Server) closedFinding(ctx context.Context, r *Request, page *findingPag
 	return nil
 }
 
+// scanOfText names a scan in a history: by its schedule, or by who asked.
+func scanOfText(of *core.ScanOrigin) string {
+	switch {
+	case of == nil:
+		return "Scan"
+	case of.Schedule != "":
+		return core.Visible(of.Schedule, 80)
+	case of.Trigger == core.TriggerSchedule:
+		return "Scan of a schedule"
+	case of.By.Name != "":
+		return "Scan by " + core.Visible(of.By.Name, 60)
+	}
+	return "Scan"
+}
+
+// contentBefore is the content of the last scan that saw a closed finding, ""
+// when that scan is too long ago to look for.
+func (s *Server) contentBefore(ctx context.Context, r *Request, f core.Finding) (string, error) {
+	scans, err := s.opts.Services.Scans.OfMachine(ctx, r.Principal, f.Machine.ID, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		return "", err
+	}
+	for _, x := range scans.Items {
+		if x.Target.State == core.TargetCompleted && x.Scan.Kind == core.KindScan && x.Scan.ID != f.LastScanID && x.Target.FinishedAt.Before(f.ClosedAt) && x.Scan.ContentVersion > 0 {
+			return num(x.Scan.ContentVersion), nil
+		}
+	}
+	return "", nil
+}
+
 // historyOf writes the history of a finding for people. The last check that
 // changed nothing is no event, so it is added from the machine.
 func historyOf(now time.Time, page *findingPage, events []core.FindingEvent, first bool) []historyRow {
 	f := page.Finding
 	var out []historyRow
-	scan := func(row *historyRow, id string) {
+	scan := func(row *historyRow, id string, of *core.ScanOrigin) {
 		if row.By = "The console"; id != "" {
-			row.By, row.Href = "Scan", "/scans/"+id
+			row.By, row.Href = scanOfText(of), "/scans/"+id
 		}
 	}
 	checked := page.Machine.LastGoodScanAt
@@ -640,14 +679,14 @@ func historyOf(now time.Time, page *findingPage, events []core.FindingEvent, fir
 		}
 		if checked.After(newest) {
 			row := historyRow{At: checked, What: "Checked, no change"}
-			scan(&row, f.LastScanID)
+			scan(&row, f.LastScanID, page.LastScan)
 			out = append(out, row)
 		}
 	}
 	for _, e := range events {
 		row := historyRow{At: e.At, Cause: map[core.Cause]string{core.CauseMachine: "Machine", core.CauseContent: "Content", core.CauseAccess: "Access", core.CausePerson: "Person", core.CauseMode: "Scan mode"}[e.Cause]}
 		if e.By.IsZero() || e.By.Kind == core.KindSystem {
-			scan(&row, e.ScanID)
+			scan(&row, e.ScanID, e.ScanOf)
 			if e.ScanID == "" && e.Cause != core.CausePerson {
 				row.By = "A scan" // it is no longer stored
 			}

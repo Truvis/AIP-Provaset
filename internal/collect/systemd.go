@@ -173,8 +173,8 @@ func (s *systemd) askManager() {
 			}
 		}
 	}
-	out, ok := s.systemctl("show", "--property=Id,ActiveState,UnitFileState,FragmentPath,DropInPaths,ExecStart,ExecStartPre,ExecStartPost,ExecReload,MainPID",
-		"--", "*.service", "*.socket")
+	out, ok := s.systemctl("show", "--property=Id,ActiveState,UnitFileState,FragmentPath,DropInPaths,ExecStart,ExecCondition,ExecStartPre,ExecStartPost,ExecReload,MainPID",
+		"--", "*.service", "*.socket", "*.timer", "*.path")
 	if !ok {
 		s.gaps = append(s.gaps, "systemctl does not tell which units are loaded")
 		return
@@ -217,7 +217,7 @@ func parseLoadedUnits(out string) map[string]*sdLoaded {
 				u.dropins = value
 			case "MainPID":
 				u.mainPID, _ = strconv.Atoi(value)
-			case "ExecStart", "ExecStartPre", "ExecStartPost":
+			case "ExecStart", "ExecCondition", "ExecStartPre", "ExecStartPost":
 				if m := loadedCommandRE.FindStringSubmatch(value); m != nil {
 					u.commands = append(u.commands, m[1]+"|"+m[2])
 				}
@@ -733,6 +733,10 @@ func (s *systemd) closure() {
 		if u.enabled == "enabled" || u.enabled == "enabled-runtime" {
 			visit(name)
 		}
+		// One that waits now starts its service, whether it is enabled or not.
+		if suffix := unitSuffix(name); u.active == "active" && (suffix == ".timer" || suffix == ".path") {
+			visit(name)
+		}
 	}
 	for len(todo) > 0 {
 		name := todo[0]
@@ -964,7 +968,10 @@ type sdCommand struct {
 func (s *systemd) commands(u *sdUnit) []sdCommand {
 	env, files, envWhy := s.environment(u)
 	var out []sdCommand
-	for _, key := range []string{"ExecStartPre", "ExecStart", "ExecStartPost"} {
+	for _, key := range []string{"ExecCondition", "ExecStartPre", "ExecStart", "ExecStartPost"} {
+		if key == "ExecCondition" && s.version > 0 && s.version < 243 {
+			continue // older ones do not know it
+		}
 		for _, line := range u.values("Service", key) {
 			out = append(out, s.command(line, u, env, files, envWhy)...)
 		}

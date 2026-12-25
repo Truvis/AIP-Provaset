@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -465,9 +466,15 @@ func (c *Content) record(ctx context.Context, before, after *activeSet, _ core.P
 		}
 		v.FilesRemoved = someNames(v.FilesRemoved)
 	}
+	changed := slices.Concat(v.Added, v.Changed)
 	v.AddedN, v.ChangedN, v.RemovedN = len(v.Added), len(v.Changed), len(v.Removed)
 	v.Added, v.Changed, v.Removed = someNames(v.Added), someNames(v.Changed), someNames(v.Removed)
-	return c.opts.Store.Update(ctx, func(tx core.Tx) error { return tx.AddContentVersion(ctx, v) })
+	return c.opts.Store.Update(ctx, func(tx core.Tx) error {
+		if err := tx.AddContentVersion(ctx, v); err != nil {
+			return err
+		}
+		return tx.MarkDetections(ctx, v.Version, slices.Collect(maps.Keys(after.entries)), changed)
+	})
 }
 
 func someNames(ids []string) []string {

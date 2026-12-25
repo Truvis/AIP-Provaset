@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 
 	"provaset/internal/console/core"
 )
@@ -25,6 +26,63 @@ func (t *tx) AddContentVersion(ctx context.Context, v core.ContentVersion) error
 		v.Version, ms(v.ActivatedAt), ms(v.GeneratedAt), ms(v.ExpiresAt), v.KeyID, v.Detections, v.Skipped, v.Compared,
 		asJSON{notNil(v.Added)}, asJSON{notNil(v.Changed)}, asJSON{notNil(v.Removed)}, v.AddedN, v.ChangedN, v.RemovedN, v.Files, v.FilesChanged, asJSON{notNil(v.FilesRemoved)}, v.Opened, v.Retired)
 	return err
+}
+
+func (t *tx) MarkDetections(ctx context.Context, version int64, all, changed []string) error {
+	if _, err := t.exec(ctx, "INSERT INTO detection_versions (detection_id, first, changed) SELECT value, ?, 0 FROM json_each(?) WHERE true ON CONFLICT DO NOTHING", version, asJSON{notNil(all)}); err != nil {
+		return err
+	}
+	_, err := t.exec(ctx, "UPDATE detection_versions SET changed = ? WHERE detection_id IN (SELECT value FROM json_each(?)) AND first < ? AND changed < ?", version, asJSON{notNil(changed)}, version, version)
+	return err
+}
+
+func (t *tx) DetectionVersions(ctx context.Context, detectionID string) (first, changed *core.ContentMark, err error) {
+	marks, err := all(ctx, t, func(row scanner) (x struct {
+		core.ContentMark
+		first bool
+	}, err error) {
+		return x, row.Scan(&x.Version, at{&x.At}, &x.first)
+	}, "SELECT v.version, v.activated_at, v.version = d.first FROM detection_versions d JOIN content_versions v ON v.version IN (d.first, d.changed) WHERE d.detection_id = ?", detectionID)
+	for _, m := range marks {
+		if m.first {
+			first = &m.ContentMark
+		} else {
+			changed = &m.ContentMark
+		}
+	}
+	return first, changed, err
+}
+
+// contentOfDays returns the content that opened findings on each of the days,
+// by the scans of that day. A day on which more than one version did it has
+// none, because nobody can say which one found how much.
+func (t *tx) contentOfDays(ctx context.Context, days []int64) (map[int64]int64, error) {
+	out := map[int64]int64{}
+	if len(days) == 0 {
+		return out, nil
+	}
+	const dayMS = 86_400_000
+	type period struct{ version, from, to int64 }
+	scans, err := all(ctx, t, func(row scanner) (p period, err error) { return p, row.Scan(&p.version, &p.from, &p.to) },
+		`SELECT s.content_version, s.started_at / 86400000, max(CASE s.finished_at WHEN 0 THEN s.started_at + 86400000 ELSE s.finished_at END) / 86400000
+		FROM scans s JOIN content_versions v ON v.version = s.content_version
+		WHERE v.opened > 0 AND s.kind = 'scan' AND s.started_at > 0 AND s.started_at < ? AND (s.finished_at = 0 OR s.finished_at >= ?) GROUP BY 1, 2`, (slices.Max(days)+1)*dayMS, slices.Min(days)*dayMS)
+	if err != nil {
+		return nil, err
+	}
+	for _, day := range days {
+		for _, s := range scans {
+			switch {
+			case day < s.from || day > s.to:
+			case out[day] == 0:
+				out[day] = s.version
+			case out[day] != s.version:
+				out[day] = -1
+			}
+		}
+		out[day] = max(out[day], 0)
+	}
+	return out, nil
 }
 
 func (t *tx) CountContentEffect(ctx context.Context, version int64, opened, retired int) error {

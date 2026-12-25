@@ -123,6 +123,12 @@ func FixKindLabel(k FixKind) string {
 		return "Move to a supported release"
 	case FixNone:
 		return "No fix available"
+	case FixBuild:
+		return "The installed build cannot be compared"
+	case FixRestart:
+		return "Restart what runs since before the update"
+	case FixDisputed:
+		return "Two sources disagree about the fixed version"
 	case FixUnknown:
 		return "Package or version not known"
 	}
@@ -194,6 +200,16 @@ func WhyUnfixedLabel(w WhyUnfixed) string {
 	switch w {
 	case UnfixedNoData:
 		return "No vendor data for this release"
+	case UnfixedBuild:
+		return "Another build than the vendor data is for"
+	case UnfixedRestart:
+		return "The update is installed, and the old program still runs"
+	case UnfixedDisputed:
+		return "The detection and the feed name different fixed versions"
+	case UnfixedUndecided:
+		return "The vendor has not decided yet"
+	case UnfixedRelease:
+		return "This release gets no fixes any more"
 	case UnfixedBanner:
 		return "Only the banner of the web server was read"
 	case UnfixedNoFix:

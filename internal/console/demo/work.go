@@ -3,6 +3,7 @@ package demo
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"time"
 
@@ -28,14 +29,6 @@ func (w *World) installed(f *finding) []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// settings are the short texts about the settings of the design. The
-// detection format has no place for them yet.
-var settings = []core.SettingFix{
-	{DetectionID: "CVE-2024-6387", Setting: "LoginGraceTime 0", File: "/etc/ssh/sshd_config", SideEffect: "sshd can then run out of free connections. That is an outage and not a break-in."},
-	{DetectionID: "CVE-2024-47176", Setting: "BrowseRemoteProtocols none", File: "/etc/cups/cups-browsed.conf", SideEffect: "Printers in the network are no longer found by themselves."},
-	{DetectionID: "CVE-2025-26465", Setting: "VerifyHostKeyDNS no", File: "/etc/ssh/ssh_config", SideEffect: "New host keys are then confirmed by hand."},
 }
 
 func (s findings) WithoutUpdate(ctx context.Context, p core.Principal, f core.FindingFilter) (core.WithoutUpdate, error) {
@@ -87,20 +80,20 @@ func (s findings) WithoutUpdate(ctx context.Context, p core.Principal, f core.Fi
 	slices.SortStableFunc(out.Groups, func(a, b core.UnfixedPart) int {
 		return cmp.Or(btoi(a.Why == core.UnfixedBanner)-btoi(b.Why == core.UnfixedBanner), b.Findings-a.Findings, cmp.Compare(b.Package, a.Package), cmp.Compare(b.System, a.System))
 	})
-	for _, x := range settings {
-		if x.Exposed = exposed[x.DetectionID]; x.Exposed == 0 {
+	for _, id := range slices.Sorted(maps.Keys(exposed)) {
+		d := load().detections[id]
+		if d == nil || exposed[id] == 0 {
 			continue
 		}
-		d := load().detections[x.DetectionID]
-		x.Title = d.Title
-		if len(d.Mitigations) > 0 {
-			x.Description = d.Mitigations[0].Description
+		for _, m := range d.Mitigations {
+			x := core.SettingOf(d, m)
+			if x.Exposed = exposed[id]; w.opts.Hostile {
+				x.Setting, x.File, x.SideEffect = x.Setting+Hostile, "", x.SideEffect+Hostile
+			}
+			out.Settings = append(out.Settings, x)
 		}
-		if w.opts.Hostile {
-			x.Setting, x.File, x.SideEffect = x.Setting+Hostile, "", x.SideEffect+Hostile
-		}
-		out.Settings = append(out.Settings, x)
 	}
+	slices.SortStableFunc(out.Settings, func(a, b core.SettingFix) int { return b.Exposed - a.Exposed })
 	return out, nil
 }
 
@@ -113,7 +106,7 @@ func (s findings) Gone(ctx context.Context, p core.Principal, since time.Time) (
 	out := core.Gone{Items: []core.GoneFinding{}}
 	if w.opts.Size == Usual {
 		for _, g := range load().closed.Gone {
-			x := core.GoneFinding{Why: map[string]core.SpanEnd{"Machine removed": core.SpanMachineRemoved, "Package removed": core.SpanEnd(core.ResolvedPackageGone)}[g.What], At: g.At.Add(5*time.Hour + 12*time.Minute)}
+			x := core.GoneFinding{N: 1, Why: map[string]core.SpanEnd{"Machine removed": core.SpanMachineRemoved, "Package removed": core.SpanEnd(core.ResolvedPackageGone)}[g.What], At: g.At.Add(5*time.Hour + 12*time.Minute)}
 			x.Finding = core.Finding{ID: ID("finding", g.ID+"/"+g.Machine), DetectionID: g.ID, Title: load().detections[g.ID].Title, Machine: core.MachineRef{ID: ID("machine", g.Machine), Name: g.Machine}, State: core.FindingRemoved, Status: core.FindingRemoved}
 			if w.opts.Hostile {
 				x.Finding.Machine.Name += Hostile

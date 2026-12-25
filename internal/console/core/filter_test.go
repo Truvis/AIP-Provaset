@@ -25,7 +25,7 @@ func TestFilterRoundTrip(t *testing.T) {
 		OpenedIn: []string{strings.Repeat("a", 26)}, ClosedIn: []string{strings.Repeat("b", 26)}, TaskID: strings.Repeat("c", 26),
 	}
 	m := MachineFilter{Query: "web", Kind: AccessSSH, Tag: "prod", CredentialID: "c", HostKey: HostKeyChanged, Enabled: new(bool), Problem: ProblemLastFailed,
-		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true,
+		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true, WaitsForRestart: true,
 		Trouble: TroubleLogin, Checked: &yes, OS: "Debian 12", AddedWithin: 7, Findings: FindingsByVersion, Versions: VersionNone, Unsupported: &yes, Unit: "Shops"}
 	// The name of an owner and "nobody" are one parameter, so they are two
 	// filters.

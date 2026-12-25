@@ -103,15 +103,26 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 			}
 		}
 		t.OS = cmp.Or(osOf(out.report), t.OS)
-		state, change = core.NextAccess(m.Access, core.ReadOf(&out.report, t.ErrorKind), now)
+		read := core.ReadOf(&out.report, t.ErrorKind)
+		if out.read != nil {
+			read = read.Asked(out.read.Sources)
+		}
+		state, change = core.NextAccess(m.Access, read, now)
 		state = state.After(m, change)
 		mark := core.ScanMark{At: now, ScanID: s.ID, Error: t.Error, OS: osOf(out.report), Access: state}
 		if t.State == core.TargetCompleted {
 			mark.Versions = core.VersionCheckOf(&out.report, r.content.bundles)
+			mark.OldPrograms = out.old
 			t.VersionState = mark.Versions.State
 		}
 		if err := tx.MarkScanned(ctx, m.ID, mark); err != nil {
 			return false, err
+		}
+		if t.State == core.TargetCompleted && out.read != nil {
+			out.read.CheckedAt = now
+			if err := tx.SetAccessResult(ctx, m.ID, *out.read); err != nil {
+				return false, err
+			}
 		}
 		if t.State == core.TargetCompleted {
 			if err := core.AfterMachine(ctx, tx, e.opts.Notifier, core.MachineScanned{Machine: m, ScanID: s.ID, ScanAt: s.CreatedAt, StartedAt: t.StartedAt, Now: now, Changes: found}); err != nil {

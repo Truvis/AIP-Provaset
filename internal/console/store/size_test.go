@@ -186,6 +186,9 @@ func fill(t testing.TB, s *Store, z size) []core.Machine {
 			if err := tx.InsertScan(ctx, scan, targets); err != nil {
 				return err
 			}
+			if err := tx.CloseScan(ctx, scan.ID); err != nil {
+				return err
+			}
 		}
 		for i := range 20_000 {
 			if err := tx.AddAudit(ctx, core.AuditEntry{At: now.Add(time.Duration(i) * time.Second), By: anna, Action: "finding.export", Outcome: core.OutcomeOK}); err != nil {

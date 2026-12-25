@@ -655,6 +655,9 @@ func TestReviewApproves(t *testing.T) {
 	if !item.Ready || item.Changed || item.TestsTotal == 0 || item.TestsPassed != item.TestsTotal || item.Title == "" || model.HasErrors(item.Issues) {
 		t.Errorf("the file: %+v", item)
 	}
+	if item.Conditions != 2 || item.ModelConditions != 1 || item.Last != nil {
+		t.Errorf("%d of %d conditions by a model, last %+v", item.ModelConditions, item.Conditions, item.Last)
+	}
 	d, err := s.Get(bg, reviewer, item.DetectionID)
 	if err != nil || d.Detection == nil || len(d.Tests) != item.TestsTotal || len(d.Earlier) != 0 || len(d.Checklist) == 0 {
 		t.Errorf("detail: %+v, %v", d.Item, err)
@@ -696,6 +699,9 @@ func TestReviewApproves(t *testing.T) {
 	list, err = s.List(bg, reviewer)
 	if err != nil || len(list) != 1 || !list[0].Changed || !slices.Equal(list[0].ReviewedBy, []string{"Rita Example"}) {
 		t.Fatalf("a file that changed after its review: %+v, %v", list, err)
+	}
+	if l := list[0].Last; l == nil || l.Decision != core.ReviewApproved || l.SHA256 != item.SHA256 || l.Reviewer.DisplayName != "Rita Example" || list[0].Rejected() {
+		t.Errorf("its last decision: %+v", l)
 	}
 	other := benchUser("olga", core.RoleReviewer)
 	in.SHA256 = list[0].SHA256
@@ -763,6 +769,11 @@ func TestReviewRefuses(t *testing.T) {
 	b.audited(reviewer, core.ActionReviewReject)
 	if d, err := s.Get(bg, reviewer, "CVE-2024-6387"); err != nil || len(d.Earlier) != 1 || d.Earlier[0].Comment != reject.Comment {
 		t.Errorf("after the rejection: %+v, %v", d.Earlier, err)
+	} else if !d.Item.Rejected() || d.Item.Last.Comment != reject.Comment {
+		t.Errorf("the page of the file does not know that it was rejected: %+v", d.Item.Last)
+	}
+	if list, err := s.List(bg, reviewer); err != nil || len(list) != 1 || !list[0].Rejected() {
+		t.Errorf("the list does not know that the file was rejected: %+v, %v", list, err)
 	}
 	if now, _ := os.ReadFile(file); !bytes.Equal(now, raw) {
 		t.Fatal("the file was changed")
@@ -785,6 +796,9 @@ func TestReviewRefuses(t *testing.T) {
 		no(t, err)
 		if len(list) != 1 {
 			t.Fatalf("%s: a broken file must be listed: %+v", name, list)
+		}
+		if list[0].Last == nil || list[0].Rejected() {
+			t.Errorf("%s: another file was rejected and not this one: %+v", name, list[0].Last)
 		}
 		if name != "a second provenance" && (list[0].Ready || !model.HasErrors(list[0].Issues) && list[0].TestsPassed == list[0].TestsTotal) {
 			t.Errorf("%s: %+v", name, list[0])
