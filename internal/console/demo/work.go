@@ -106,7 +106,7 @@ func (s findings) Gone(ctx context.Context, p core.Principal, since time.Time) (
 	out := core.Gone{Items: []core.GoneFinding{}}
 	if w.opts.Size == Usual {
 		for _, g := range load().closed.Gone {
-			x := core.GoneFinding{Why: map[string]core.SpanEnd{"Machine removed": core.SpanMachineRemoved, "Package removed": core.SpanEnd(core.ResolvedPackageGone)}[g.What], At: g.At.Add(5*time.Hour + 12*time.Minute)}
+			x := core.GoneFinding{N: 1, Why: map[string]core.SpanEnd{"Machine removed": core.SpanMachineRemoved, "Package removed": core.SpanEnd(core.ResolvedPackageGone)}[g.What], At: g.At.Add(5*time.Hour + 12*time.Minute)}
 			x.Finding = core.Finding{ID: ID("finding", g.ID+"/"+g.Machine), DetectionID: g.ID, Title: load().detections[g.ID].Title, Machine: core.MachineRef{ID: ID("machine", g.Machine), Name: g.Machine}, State: core.FindingRemoved, Status: core.FindingRemoved}
 			if w.opts.Hostile {
 				x.Finding.Machine.Name += Hostile

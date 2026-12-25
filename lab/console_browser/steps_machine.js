@@ -14,7 +14,7 @@ async function typeAll(p, lab, m, again = false) {
   for (const task of await p.tab.locator("main .todo").first().locator("li").all()) {
     if (!m.redHat && (await task.innerText()).includes("Only on Red Hat")) continue;
     const command = await p.copied(task.locator(".cmd"));
-    out.push({ command, said: lab.type(m, command, again) });
+    out.push({ command, said: await lab.type(m, command, again) });
   }
   return out;
 }
@@ -23,7 +23,7 @@ async function typeAll(p, lab, m, again = false) {
    approve. */
 async function compareKey(p, lab, m, ok) {
   const print = await p.copied(p.tab.locator("main .cmd").first());
-  const line = lab.type(m, print);
+  const line = await lab.type(m, print);
   await p.fill({ line });
   await p.press("Compare");
   ok((await p.text()).includes("Both are the same."), `the host key of ${m.name} is the same`, [print, line, (await p.text()).slice(0, 400)]);
@@ -56,7 +56,7 @@ const steps = {
     state.web = last(p.tab.url());
     await p.view("machine-no-key");
     // No key is stored yet, so an admin makes one here.
-    await p.fill({ kname: "fleet" });
+    ok(await p.tab.inputValue("#kname") === "fleet", "the first key has a name for all machines", await p.tab.inputValue("#kname"));
     await p.click("main form[action$='/key'] button[type=submit]");
     await p.shot("add-a-machine-commands", { full: true });
     const typed = await typeAll(p, lab, m);
@@ -76,7 +76,7 @@ const steps = {
     const { print } = await compareKey(p, lab, m, ok);
     state.print = print;
     await p.shot("host-key-compared");
-    ok(!lab.type(m, "sudo journalctl -u ssh --no-pager").includes("Accepted publickey"), "nobody has logged in before the approval");
+    ok(!(await lab.type(m, "sudo journalctl -u ssh --no-pager")).includes("Accepted publickey"), "nobody has logged in before the approval");
     await p.press("Approve this host key");
 
     // The access check. It starts by itself or with a button.
@@ -108,7 +108,7 @@ const steps = {
   async exposed({ person, state, ok }) {
     const p = await signedIn(person, state, "m.okafor");
     await p.go("/"); await p.shot("overview-first-machine");
-    ok((await p.text()).includes(CVE), "the overview names the exposed flaw", (await p.text()).slice(0, 700));
+    ok(/has 1 exposed finding/.test(await p.text()) && /openssh to/.test(await p.text()), "the overview names the exposed finding and its update", (await p.text()).slice(0, 700));
     await p.go(`/machines/${state.web}`); await p.view("machine");
     await p.go("/findings"); await p.view("findings-first");
     await p.go("/fixes"); await p.view("fixes-first");
@@ -137,16 +137,15 @@ const steps = {
     const p = await signedIn(person, state, "m.okafor");
     const m = await lab.machine("web-01", 11);
     await p.go("/findings/" + state.finding);
-    // The page of the update, from the finding.
-    const way = p.tab.locator("main a[href^='/fixes/']").first();
-    ok(await way.count() === 1, "the finding leads to its update");
-    await p.go(await way.getAttribute("href"));
+    const shown = await p.copied(p.tab.locator("main .cmd").first());
+    await p.go("/fixes");
+    await p.click("main tbody a.main:has-text('openssh')");
     await p.shot("fix", { full: true });
     const command = await p.copied(p.tab.locator("main .cmd").first());
     ok(/^sudo apt-get update && sudo apt-get install --only-upgrade .*openssh-server/.test(command), "the page shows the update", command);
-    state.fixCommand = command;
-    const said = lab.type(m, command.replace("apt-get install", "apt-get install -y"));
-    state.installed = lab.type(m, "dpkg-query -W -f '${Version}' openssh-server");
+    ok(shown === command, "the finding shows the same", [shown, command]);
+    const said = await lab.type(m, command.replace("apt-get install", "apt-get install -y"));
+    state.installed = await lab.type(m, "dpkg-query -W -f '${Version}' openssh-server");
     ok(state.installed !== "1:9.2p1-2+deb12u2", "the machine has the update", [state.installed, said.slice(-600)]);
     await lab.up(m);
     // Check again.

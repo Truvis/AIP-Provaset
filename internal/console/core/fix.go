@@ -403,9 +403,11 @@ type Gone struct {
 // MaxGone is the most findings of Gone.
 const MaxGone = 200
 
-// GoneFinding is one of them.
+// GoneFinding is one of them. The findings that left with one machine are one
+// entry: N says how many there were, and Finding is the most urgent one.
 type GoneFinding struct {
 	Finding Finding   `json:"finding"`
+	N       int       `json:"n"`
 	At      time.Time `json:"at"`
 	// Why is SpanMachineRemoved, SpanRetired or a Resolution such as
 	// "package_gone".

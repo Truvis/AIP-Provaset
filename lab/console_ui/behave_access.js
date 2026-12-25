@@ -137,6 +137,16 @@ const tests = {
     await tab.reload();
     ok(/machines can be read/.test(await text(tab)), "the result is there", (await text(tab)).slice(0, 200));
   },
+  async "machine: its page works after a check too"({ tab, go, ok, base }) {
+    await go({ open: "size=41&as=j.hale&pace=900ms", path: "/machines" });
+    await machine("payments-ledger-reconciliation-worker-03")(tab, base);
+    await submit(tab, main("Check again"));
+    await tab.evaluate(() => { window.stays = true; });
+    await tab.waitForFunction(() => !document.querySelector("[data-poll]"), null, { timeout: 25000 });
+    ok(await tab.evaluate(() => window.stays === true) && !(await tab.locator(".bulk").isVisible()), "the bar stays hidden while nothing is selected");
+    await tab.locator("#part input[data-item]").first().check();
+    ok(/^1 finding/.test(await count(tab)), "and counts what is selected", await count(tab));
+  },
   async "discovery: the page moves on its own"({ tab, go, ok }) {
     await go({ path: "/discovery" });
     await submit(tab, main("Search the network"));

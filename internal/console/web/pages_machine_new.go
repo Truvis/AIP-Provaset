@@ -255,7 +255,13 @@ func (s *Server) machineCreate(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	SeeOther(w, r, wizardHref(m.ID, ""))
+	// The commands have to run on this machine too, also when its key is known
+	// from one like it.
+	step := ""
+	if m.Kind == core.AccessSSH {
+		step = stepKey
+	}
+	SeeOther(w, r, wizardHref(m.ID, step))
 	return nil
 }
 

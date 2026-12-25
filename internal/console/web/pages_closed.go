@@ -127,7 +127,11 @@ func (s *Server) closedList(w http.ResponseWriter, r *Request) error {
 	page.Gone, page.GoneMore = gone.Items, gone.More
 	if page.OnlyGone {
 		page.Gone = slices.DeleteFunc(slices.Clone(page.Gone), func(g core.GoneFinding) bool { return g.Why != core.SpanMachineRemoved })
-		page.Findings, page.What = count(len(page.Gone), "finding", "findings"), "left with their machines in the last "+itoa(goneDays)+" days"
+		n := 0
+		for _, g := range page.Gone {
+			n += g.N
+		}
+		page.Findings, page.What = count(n, "finding", "findings"), "left with their machines in the last "+itoa(goneDays)+" days"
 		if len(page.Gone) == 0 {
 			page.Empty = &Empty{Head: "No finding left with its machine.", Text: "Nobody deleted a machine with open findings in the last " + itoa(goneDays) + " days.", Actions: []Button{{Href: "/findings/closed", Text: "Closed findings"}}}
 		}

@@ -266,7 +266,7 @@ type SpanReader interface {
 	// changed the number of exposed findings, the oldest first.
 	ExposedMoves(ctx context.Context, after, until time.Time) ([]ExposedMove, error)
 	// GoneFindings lists findings that ended since then without a fix, the
-	// newest first.
+	// newest first. A machine that was removed is one entry.
 	GoneFindings(ctx context.Context, since time.Time, limit int) ([]GoneFinding, error)
 	Episodes(ctx context.Context, f EpisodeFilter, page Page) (List[Episode], error)
 }

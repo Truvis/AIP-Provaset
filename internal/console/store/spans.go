@@ -352,9 +352,11 @@ func (t *tx) ExposedMoves(ctx context.Context, after, until time.Time) ([]core.E
 // GoneFindings reads the last period of findings that ended without a fix.
 func (t *tx) GoneFindings(ctx context.Context, since time.Time, limit int) ([]core.GoneFinding, error) {
 	return all(ctx, t, func(row scanner) (g core.GoneFinding, err error) {
-		g.Finding, err = t.scanFinding(prefixed{row, []any{at{&g.At}, &g.Why}})
+		var urgency int // max takes the other columns from the most urgent one
+		g.Finding, err = t.scanFinding(prefixed{row, []any{at{&g.At}, &g.Why, &g.N, &urgency}})
 		return g, err
-	}, "SELECT sp.end_at, sp.end_reason, "+findingColumns+" FROM finding_spans sp INDEXED BY finding_spans_closed JOIN "+strings.Replace(findingFrom, "findings f JOIN", "findings f ON f.seq = sp.finding JOIN", 1)+`
+	}, "SELECT sp.end_at, sp.end_reason, count(*), max(f.urgency), "+findingColumns+" FROM finding_spans sp INDEXED BY finding_spans_closed JOIN "+strings.Replace(findingFrom, "findings f JOIN", "findings f ON f.seq = sp.finding JOIN", 1)+`
 		WHERE sp.closing > 0 AND sp.end_at >= ? AND sp.end_reason IN (?, ?, ?) AND f.state != 'open' AND sp.episode = (SELECT max(episode) FROM finding_spans WHERE finding = sp.finding)
-		ORDER BY sp.end_at DESC, sp.seq DESC LIMIT ?`, ms(since), string(core.ResolvedPackageGone), string(core.SpanRetired), string(core.SpanMachineRemoved), limit)
+		GROUP BY f.machine, CASE sp.end_reason WHEN ? THEN 0 ELSE sp.seq END
+		ORDER BY sp.end_at DESC, sp.seq DESC LIMIT ?`, ms(since), string(core.ResolvedPackageGone), string(core.SpanRetired), string(core.SpanMachineRemoved), string(core.SpanMachineRemoved), limit)
 }
