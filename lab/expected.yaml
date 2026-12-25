@@ -51,12 +51,14 @@
 #   CVE-2021-23017  Debian rows on nginx-common, a binary package that only
 #                   Debian's own nginx packaging has (Debian 11 fixed
 #                   1.18.0-6.1). apk rows for Alpine 3.18 to 3.23. Last a
-#                   product row for nginx, 0.6.18 up to 1.20.1. Exposure:
-#                   nginx_has("resolver"). One probe on the Server header with
-#                   the range of the product row.
+#                   product row for nginx, 0.6.18 up to 1.20.1. Exposure: a
+#                   resolver directive in the default configuration or in that
+#                   of any nginx that runs or starts on its own. One probe on
+#                   the Server header with the range of the product row.
 #   CVE-2022-41741  The same Debian and Alpine packages (Debian 11 fixed
 #                   1.18.0-6.1+deb11u3, Alpine 3.19 fixed 1.22.1-r0) and no
-#                   product row. Exposure: nginx_has("mp4").
+#                   product row. Exposure: an mp4 directive, looked for in
+#                   the same places.
 #   CVE-2023-4911   Source package glibc, no exposure logic. Debian 10 is
 #                   marked not affected, Debian 11 fixed 2.31-13+deb11u7,
 #                   Debian 12 fixed 2.36-9+deb12u3. rpm rows for "rhel" only.
@@ -611,6 +613,83 @@ fixtures:
         nginx: {version: "1.20.0-1~buster", manager: dpkg}
         libc6: {version: "2.28-10", source: glibc}
 
+  nginx-vuln-second-conf:
+    other: {PLATFORM-EOL: exposed}
+    verdicts:
+      CVE-2024-6387:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
+      CVE-2024-47176:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from cups-filters is installed
+      CVE-2021-23017:
+        live: exposed
+        rootfs: version_unknown
+        why: nginx 1.20.0; the default file has no resolver directive, and a second nginx runs with -c /etc/nginx/edge.conf, which has one; offline /usr/sbin/nginx is there and cannot be run, so its version is unknown
+      CVE-2022-41741:
+        live: version_unknown
+        rootfs: version_unknown
+        why: a package built from nginx is installed, but the Debian 10 row is about nginx-common, which is not, and the other rows that name nginx are for Alpine; there is no product row, so no row covers this build
+      CVE-2023-4911:
+        live: not_affected
+        rootfs: not_affected
+        why: the image is Debian 10, whose glibc 2.28 is marked not affected
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
+    facts:
+      os: {id: debian, version_id: "10"}
+      pkg:
+        nginx: {version: "1.20.0-1~buster", manager: dpkg}
+        libc6: {version: "2.28-10", source: glibc}
+
+  nginx-own-unit:
+    other: {PLATFORM-EOL: exposed}
+    verdicts:
+      CVE-2024-6387:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
+      CVE-2024-47176:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from cups-filters is installed
+      CVE-2021-23017:
+        live: exposed
+        rootfs: affected_exposure_unknown
+        missing_facts: [instances.nginx.complete]
+        why: nginx-common 1.18.0-6 is below the Debian 11 fix 1.18.0-6.1; the default file has no resolver directive, and the second nginx runs with a file that has one; offline edge.service does not count, because no systemd is installed that would read it, and nobody knows what else runs
+      CVE-2022-41741:
+        live: exposed
+        rootfs: affected_exposure_unknown
+        missing_facts: [instances.nginx.complete]
+        why: nginx-common 1.18.0-6 is below the Debian 11 fix 1.18.0-6.1+deb11u3; the default file has no mp4 directive, and the second nginx runs with a file that has one; offline as for CVE-2021-23017
+      CVE-2023-4911:
+        live: exposed
+        rootfs: exposed
+        why: glibc 2.31-13+deb11u2 is below the Debian 11 fix 2.31-13+deb11u7 and the detection has no exposure condition
+      CVE-2021-3156:
+        live: not_applicable
+        rootfs: not_applicable
+        why: sudo is not installed
+      CVE-2025-26465:
+        live: not_applicable
+        rootfs: not_applicable
+        why: no package built from openssh is installed
+    facts:
+      os: {id: debian, version_id: "11"}
+      pkg:
+        nginx-extras: {version: "1.18.0-6+b1", source: nginx, manager: dpkg}
+        nginx-common: {version: "1.18.0-6", source: nginx, manager: dpkg}
+        libc6: {version: "2.31-13+deb11u2", source: glibc}
+
   nginx-fixed-on:
     other: {PLATFORM-EOL: exposed}
     verdicts:
@@ -667,8 +746,9 @@ fixtures:
         why: Debian 11 nginx-common 1.18.0-6.1 carries the backported fix and its deb row decides before the product row, live and offline; exposed there would be the banner false positive; over http the banner 1.18.0 is all there is, and that is why a probe finding is potential and never more
       CVE-2022-41741:
         live: affected_not_exposed
-        rootfs: affected_not_exposed
-        why: nginx-common 1.18.0-6.1 is below the Debian 11 fix 1.18.0-6.1+deb11u3, and no file has an mp4 directive (the mp4 in mime.types is an argument of video/mp4); the configuration is on disk
+        rootfs: affected_exposure_unknown
+        missing_facts: [instances.nginx.complete]
+        why: nginx-common 1.18.0-6.1 is below the Debian 11 fix 1.18.0-6.1+deb11u3, and no file has an mp4 directive (the mp4 in mime.types is an argument of video/mp4); live the only nginx that runs has no other file, offline nobody knows which servers run
       CVE-2023-4911:
         live: exposed
         rootfs: exposed
