@@ -5869,8 +5869,9 @@ fixtures:
       CVE-2020-1472: *no-row-rhel-9
       CVE-2025-10230:
         live: [exposed, version_unknown]
+        user: [exposed, version_unknown, affected_exposure_unknown]
         rootfs: [exposed, version_unknown]
-        why: 'state rhel9-third-party-dc: Red Hat''s row speaks about Red Hat''s packages, and this build of Tranquil IT has the flaw; not affected is the wrong answer that the feed row alone gives'
+        why: 'state rhel9-third-party-dc: Red Hat''s row speaks about Red Hat''s packages, and this build of Tranquil IT has the flaw; not affected is the wrong answer that the feed row alone gives. An account without root cannot read smb.conf here'
     facts:
       os: {id: rhel, version_id: "9.6"}
       pkg:
