@@ -132,7 +132,7 @@ Measured on 25 December 2026 on 4 CPUs, base images present and builds cached, w
 
 The `docker:` scans take most of the time of a full run: each file and command is one `docker exec`.
 
-A run of all 94 fixtures has not been measured. The dry run of the 80 new ones, with all builds, took 20 minutes in five parts with `--jobs 2` on a machine that was busy with other work. Expect a full run to take several times as long as before, and use `--fixtures` while you work on one part. The new fixtures need about 3 GB for images and build cache. Of the exported file systems only the ones in use lie on disk, one per job.
+A run of all 94 fixtures has not been measured. The dry run of the 80 new ones, with all builds, took 20 minutes in five parts with `--jobs 2` on a machine that was busy with other work. Expect a full run to take several times as long as before, and use `--fixtures` while you work on one part. The new fixtures need an estimated 2 to 3 GB for images and build cache, judged by the free disk space during the builds and not measured on its own. Of the exported file systems only the ones in use lie on disk, one per job.
 
 ## Expected verdicts
 
