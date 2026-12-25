@@ -52,9 +52,9 @@ So one command costs about 5 ms of processor time, login and encryption included
 | 1 | **Many processes** | `instances` reads `cgroup`, `status` and `mountinfo` with one command for each process: 304 of 370 commands [M]. `mountinfo` holds every mount and is needed for the one process of the server only [R `instconf.go`] | Read the first two for 25 processes at once (50 files are the limit of a batch), the third only when it is asked for. 1,070 commands become about 110 [X] |
 | 2 | **Slow line** | Package list of 3.2 MB over 1 Mbit/s: the limit of 15 s for a command ends it, the list is unknown, 14 of 14 answers are `version_unknown`, **and the scan ends well with code 0** [M] | Limit by progress: no byte for 15 s, not 15 s in total. `dpkg-query -W -f` sends 0.27 MB in the place of 3.2 MB for 31 ms of processor time in the place of 4 ms [M]. Use it below 4 Mbit/s |
 | 3 | **Hung mount** | Default of NFS is to ask "indefinitely" [C 2]. `/usr/local/bin` and `/usr/local/sbin` are on our list and often on NFS in computing centres [A]. Each command waits 15 s, the next one tries again. The process on the device can not be ended | After one time limit the path is not touched again in this scan. After two the scan ends (2.4) |
-| 4 | Large directories | Only listed ones, output up to 8 MB [R] | Enough. Budget of 2.2 on top |
+| 4 | Large directories | Only listed ones, output up to 8 MB [R] | Enough. Budget of 2.1 on top |
 | 5 | Many containers | Processes inside are read and then left out, so they cost like others. On such hosts `mountinfo` is long | No. 1 |
-| 6 | Slow disk, memory card, array in repair | All reads came from memory in the lab, so nothing was measured | Rest time follows the time that a command took (2.2), so a slow device gets more rest by itself |
+| 6 | Slow disk, memory card, array in repair | All reads came from memory in the lab, so nothing was measured | Rest time follows the time that a command took (2.1), so a slow device gets more rest by itself |
 | 7 | **Login programs** | One login for each scan. Behind it can stand a directory server, a second factor, an automatic mount of the home directory. Bash reads `~/.bashrc` when `sshd` starts it [C 3], `sh` does not | The recipe uses `/bin/sh` and a home directory of root. At most 10 logins a minute for all devices of one directory (2.5) |
 | 8 | **Audit log** | `disk_full_action` can be `halt`: "shutdown the computer system" [C 4]. A rule for program starts and many commands bring that day nearer | Setting `care.audited` for a tag: packages only, 8 commands |
 | 9 | **SSH server that keeps score** | OpenSSH 9.9: after 21 fetched host keys from one address within a short time the server refused us for at least 16 s, **also with the right key** [M]. The rule is on by default, 1 s of penalty for each connection without a login, from 15 s on it counts [C 5]. Connections that a search opens and closes count as well [M]. 60 good logins in a row were no problem [M] | At most 5 connections without a login to one address in 10 minutes, whatever the port and whoever asks. Three resets right after the connection: rest of 10 minutes |
@@ -76,7 +76,7 @@ All with OpenSSH 9.2 [M].
 | Stop by a person during a command | Ends after 22 ms | The process is ended at once |
 | **The scanner dies** (power, memory, `kill -9`) | | The login ends. **The command goes on until it ends by itself.** One for each machine that was being read |
 | The connection ends in the middle | Ends after 2 s. All facts that are left are unknown, **no error, the machine counts as checked** | nothing |
-| The device goes silent in the middle | @@PAUSE@@ | nothing |
+| The device goes silent in the middle | Each command waits its 15 s, one after the other. **The place is held for 12.5 minutes (751 s), then code 0, no error, the machine counts as checked** | nothing |
 
 `timeout 20` in front of each command would end what a dead scanner leaves behind, for 1.3 ms of processor time for each command. `nice -n 19` costs 0.8 ms [M]. Both together make a scan of 55 commands 0.1 s longer. `timeout` is part of coreutils and BusyBox and can be missing elsewhere, `nice` is in POSIX [A].
 
@@ -276,7 +276,7 @@ One list for all functions. Rules that hold everywhere, so that the rows can be 
 | N5 | SSH server keeps us out for a time | Reset right after the connection, was well before | Rest 10 min. No host key fetch | "The SSH server keeps us out for some minutes" | `PerSourcePenaltyExemptList` | C, OpenSSH 9.9, 30 fetches | no. `HostKeyWorker` does not know addresses |
 | N6 | Address blocked (fail2ban, IPS) | Worked today, now silent, other machines there answer | Next plan, no more today | "This machine perhaps blocks the address of the console" | Lift the ban, put the console on its list | C, fail2ban | part: one login for a scan keeps us below the limit |
 | N7 | Connection breaks in the middle | End of the connection while a command runs | One new connection after 1 min, reads what is missing. Then failed | "The connection ended in the middle. The package list was read, settings were not" | Look at the line | C, end the `sshd` process | **no**: counts as checked [M] |
-| N8 | Device goes silent in the middle | No answer to a small command in 15 s, twice | Ends, gives the place free, later | "It stopped answering during the check" | Look at the machine | C, `docker pause` | **no** [M], 1.4 |
+| N8 | Device goes silent in the middle | No answer to a small command in 15 s, twice | Ends, gives the place free, later | "It stopped answering during the check" | Look at the machine | C, `docker pause` | **no**: 12.5 minutes, then "checked" [M] |
 | N9 | Slow line | Bytes in a second | Limit by progress, smaller question (section 4.2) | "Slow line, 0.9 Mbit/s. The check took 4 minutes" | Engine at the site | C, throttle | **no**: package list lost [M] |
 | N10 | Long delay | Time of the first answers | Bigger batches, longer limit | nothing, only in the log | Engine at the site | C, delay | part: batches of 50 |
 | N11 | Large packets are lost (VPN) | Greeting comes, key exchange hangs | Once | "Hangs at the start of the encryption. Often the packet size of a VPN" | MTU | V | part: time limit, no hint |
@@ -685,7 +685,7 @@ After version 1, in this order: first look with waiting and second tries (2.2, 2
 
 | Subject | State |
 | --- | --- |
-| Real machines | All measurements ran in containers of Debian 12 and Alpine 3.21 on one overloaded computer, two runs or fewer for most rows. No disk was read, everything came from memory. A real disk, a real server with 1,000 different processes and a machine with systemd are missing |
+| Real machines | All measurements ran in containers of Debian 12 and Alpine 3.21 on one overloaded computer, one or two runs for most rows. No disk was read, everything came from memory. A real disk, a real server with 1,000 different processes and a machine with systemd are missing |
 | Numbers of 2.1, 2.3, 2.4, 2.5 | First values. The first large test has to run each level with `/proc/pressure` recorded on the device |
 | Session of systemd and its user manager for each login | Cost not measured. `loginctl enable-linger` is not a way, it changes the machine |
 | Bans by OpenSSH for refused logins | The manual says 5 s each. In our run 20 refused logins in a row were not blocked. Reason not looked for |
