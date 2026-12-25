@@ -10,20 +10,20 @@ Marks: [M] measured on the build machine, [R] read in our code, [V address] stat
 
 1. **The account that we have today already sees the containers.** `cgroup`, `status` and `mountinfo` below `/proc/<pid>/` are open to everybody. They give the number of containers, which ones share an image, the user, the rights, a mounted Docker socket and shared namespaces. No socket, no sudo, no command inside a container [M].
 2. **It costs almost nothing.** 9 commands, 0.43 MB and 0.05 s for a machine with 51 containers [M].
-3. **The files inside need one right:** `CAP_SYS_PTRACE`, held by a small program of our own that is not root. It opened the package lists of all images we tried. `environ`, `/etc/shadow` and process memory stayed closed [M].
+3. **The files inside need one right:** `CAP_SYS_PTRACE`, held by a small program of our own that is not root. It opened the package lists of the three images we tried. `environ`, `/etc/shadow` and process memory stayed closed [M].
 4. **Never the socket and never the group `docker`.** Both are root.
 5. **An image is read once per machine and compared once per fleet.** 30 containers of 3 images: 3 reads, 0.05 s [M].
 6. **A plain tool must not read through `/proc/<pid>/root`.** An absolute link inside a container led `head` to a file of the host [M]. Our `rootfs:` reader does not have this fault.
 7. **Kernel, runtime and daemon belong to the host. Packages, programs and settings belong to the image. How it was started belongs to the container.**
 8. **LXC, LXD, Incus, nspawn and Proxmox containers are machines of their own.** Docker, Podman and Kubernetes containers are places where an image runs.
-9. **Four faults of today's code came up** (section 11). None of them hides a flaw of the host. They put a container's program on the host's account.
+9. **Four faults of today's code came up** (section 11). They put a container's program on the host's account. Mostly that gives a finding too many. One of them can turn "not known" into "not exposed" in a check that takes "it runs" as good news.
 
 ## 2. Decisions for the product owner
 
 | # | Question | Recommendation | Why |
 | --- | --- | --- | --- |
 | 1 | Show containers without any new right? | Yes, for every Linux machine, at once | Everything of section 3 is readable today. The page then says "31 containers from 3 images, 1 with full rights over this machine. Packages inside: not read" |
-| 2 | Which right for the files inside? | Our reader as a timer of the system with `CAP_SYS_PTRACE` only, chosen per machine by its owner. No sudo | It is the "reader" half of the agent (PLATFORMS 3.5) and keeps the rule "never sudo" (SCAN_CONTROL 6.4) |
+| 2 | Which right for the files inside? | Our reader as a timer of the system with `CAP_SYS_PTRACE` only, chosen per machine by its owner. No sudo | It is the "reader" half of the agent (PLATFORMS 3.5) and keeps the rule "never sudo" (SCAN_CONTROL 6.3) |
 | 3 | LXC and the like: own machine or part of the host? | Own machine, linked to its host | It has its own init, own updates and often its own owner. One rule in section 7 |
 | 4 | Read stopped containers? | No. Count them when the reader can | Nothing in them runs. Their image is judged when it is used |
 
@@ -38,7 +38,8 @@ Kernel 6.18.44, Docker 29.10.2 with the containerd store, cgroup v1, account 655
 | No right | **yes** | no | no | no | no |
 | `CAP_SYS_PTRACE` only | yes | **yes**, what everybody may read | no | no | no |
 | `CAP_DAC_READ_SEARCH` only | yes | no | **yes** | no | yes [A, "bypass file read permission checks", V https://man7.org/linux/man-pages/man7/capabilities.7.html] |
-| Socket or group `docker` | everything, **and may do everything** | | | | |
+
+The socket or the group `docker` opens all of it, **and allows to change all of it**. It is not a way for us.
 
 A machine can hide this: `/proc` mounted with `hidepid=1` or `2` closes the files of other accounts [V https://man7.org/linux/man-pages/man5/proc.5.html]. Process 1 is then not visible, and the answer is "not known", never "no containers".
 
@@ -59,10 +60,10 @@ A machine can hide this: `/proc` mounted with `hidepid=1` or `2` closes the file
 | Not seen | Say |
 | --- | --- |
 | Stopped containers: no process, no mount [M] | "Stopped containers are not counted" |
-| Name of the image, name of the container | The reader gives them (4.4). Before: "Image A (Debian 12, 88 packages)" is not known either, only "image with 3 layers, 10 containers" |
+| Name of the image and of the container | See 4.4. Until then "an image with 10 containers". With the reader "Debian 12, 88 packages, 10 containers" |
 | Containers in a small virtual machine (Kata, Hyper-V isolation) | The host sees one process of the virtual machine [V for Hyper-V, section 9.8; A for Kata] |
 | gVisor | Processes show as `runsc` [A] |
-| Published ports | With Docker's own proxy switched off no program listens on the host [A]. `net/tcp` of the container shows what listens inside: port 80 of a test nginx was there [M] |
+| Published ports | Docker's own proxy listens on the host by default [V https://docs.docker.com/reference/cli/dockerd/, `--userland-proxy`]. Where it is switched off, no program does [A]. `net/tcp` of the container shows what listens inside: port 80 of a test nginx was there [M] |
 
 ## 4. The files inside
 
@@ -125,6 +126,8 @@ provaset ALL=(provaset-reader) NOPASSWD: sha256:<digest of the file> /usr/libexe
 
 The form of C was accepted by `visudo -c` [M]. It switches the account only, so the file still needs the capability of B. Without the quotation marks "the user may run the command with any arguments they choose" [V https://man7.org/linux/man-pages/man5/sudoers.5.html]. A line for `cat`, `find`, `docker ps` or `docker inspect` is root in disguise: `docker` with free arguments starts containers, and `inspect` prints environment variables.
 
+**Other user namespaces** (Podman without root, unprivileged LXC): the right of the host opened a process in a user namespace made with `unshare`, which the account without it could not open [M]. An engine that does this was not tried.
+
 **Correction for PLATFORMS 3.5:** the reader there holds only `CAP_DAC_READ_SEARCH`. That does not open `/proc/<pid>/root` [M]. For containers it needs `CAP_SYS_PTRACE` in its place.
 
 **What the narrow right costs us.** Files that only their owner may read stay closed (`redis.conf` with 0640), and so do variables. Many images take their settings from variables. The setting is then "not known", with the reason, and the finding stays "exposure unknown".
@@ -133,7 +136,7 @@ The form of C was accepted by `visudo -c` [M]. It switches the account only, so 
 
 | Trap | Seen | Rule |
 | --- | --- | --- |
-| **Absolute links lead to the host** | `head /proc/<pid>/root/etc/x`, where the link pointed to a path of the host, printed the host's file. Inside the container the file did not exist [M]. The Debian image has 34 absolute links in `/etc` and `/usr/bin` [M] | Only through our own walk (`rootfs:`, `os.Root`) or `openat2` with `RESOLVE_IN_ROOT`, where "absolute symbolic links are interpreted relative to dirfd" [V https://man7.org/linux/man-pages/man2/openat2.2.html]. **Never `head`, `stat -L`, `readlink -f` over SSH on such a path** |
+| **Absolute links lead to the host** | `head /proc/<pid>/root/etc/x`, where the link pointed to a path of the host, printed the host's file. Inside the container the file did not exist [M]. The plain Debian image has 33 absolute links in `/etc` and `/usr/bin` [M] | Only through our own walk (`rootfs:`, `os.Root`) or `openat2` with `RESOLVE_IN_ROOT`, where "absolute symbolic links are interpreted relative to dirfd" [V https://man7.org/linux/man-pages/man2/openat2.2.html]. **Never `head`, `stat -L`, `readlink -f` over SSH on such a path** |
 | Volumes and network disks | `mountinfo` names every mount with its type [M]. `os.Root` does not stop at a mount [R, `go doc os.Root`]. A dead NFS server makes a read wait "indefinitely" [V https://man7.org/linux/man-pages/man5/nfs.5.html] | Decide from the text of `mountinfo`, before the first `stat`. Types that may be opened: overlay, fuse-overlayfs, ext4, xfs, btrfs, zfs. Everything else is "not known: on another file system" |
 | The container ends while we read | An open handle did not hinder `docker rm -f` (0.55 s with and without). **Afterwards the directory was empty** [M] | No `os-release` and no package list after a good start means "it ended", never "no packages". At the end look at the start time of the process again |
 | The container is not its image any more | One line added to the package list: same inode, other size and change time [M] | Compare inode, size and change time of each file with that of the first container of the image. Different: read it there, and say "changed since its start" |
@@ -228,12 +231,12 @@ Small containers of `alpine:3.21`, `debian:12` and `nginx:1.20.0`, one third eac
 
 | # | Setting | How it is seen | What the maker says |
 | --- | --- | --- | --- |
-| E1 | **Full rights** (`--privileged`) | `CapEff` equal to `CapBnd` of the host's process 1, `Seccomp: 0`, `/sys` writable. Compare with the host and not with a constant: here bit 24 was missing on the host, and so in the container too [M] | "All capabilities", "access to all devices", "nearly all the same access to the host as processes running outside" [V https://docs.docker.com/engine/containers/run/] |
+| E1 | **Full rights** (`--privileged`) | `CapEff` equal to `CapBnd` of the host's process 1, `Seccomp: 0`, `/sys` writable. Compare with the host and not with a constant: here bit 24 was missing on the host, and so in the container too [M] | "Gives all capabilities to the container", "access to all devices", "nearly all the same access to the host as processes running outside" [V https://docs.docker.com/engine/containers/run/] |
 | E2 | **Docker socket mounted** | `mountinfo`: a mount whose source ends in `docker.sock`, `podman.sock`, `containerd.sock`, `crio.sock`. Also when a whole `/run` or `/` is mounted. **`ro` does not help**: it shows as `ro` and connections still work [A] | "Only trusted users should be allowed to control your Docker daemon" [V https://docs.docker.com/engine/security/] |
 | E3 | **Directory of the host mounted and writable** (`/`, `/etc`, `/root`, `/var/lib/docker`, `/var/run`) | `mountinfo`: device of the host's disk, source path, `rw` | "The container can alter your host filesystem without any restriction" [V same]. Proxmox: never `/`, `/var` or `/etc`, "a great security risk" [V pct.1] |
 | E4 | Host network | Device number of `/sys` is that of the host | Host namespaces "must be disallowed" [V https://kubernetes.io/docs/concepts/security/pod-security-standards/]. Decides about CVE-2020-15257 |
 | E5 | Host processes | `NSpid` has one number in the place of two | same |
-| E6 | Host IPC | Device number of `/dev/mqueue` is that of the host | same |
+| E6 | Host IPC | Device number of `/dev/shm` is that of the host. `/dev/mqueue` shows it too where the host has it mounted | same |
 | E7 | Strong capabilities (`SYS_ADMIN`, `SYS_PTRACE`, `SYS_MODULE`, `DAC_READ_SEARCH`, `SYS_RAWIO`, `NET_ADMIN`, `BPF`) | Bits of `CapEff`. Docker's own set is `a80425fb` [M] | List with what each allows [V https://man7.org/linux/man-pages/man7/capabilities.7.html] |
 | E8 | No filter of system calls | `Seccomp: 0` in the place of `2` | [V https://docs.docker.com/engine/security/seccomp/] |
 | E9 | Root inside is root outside | `Uid` 0 **and** `uid_map` `0 0 4294967295` | Can be mapped "to a less-privileged user on the Docker host" [V https://docs.docker.com/engine/security/userns-remap/]. LXC: such containers "aren't and cannot be root-safe" [V https://linuxcontainers.org/lxc/security/] |
@@ -314,10 +317,10 @@ None of runc, containerd, Docker Engine, CRI-O or Podman is on the list of attac
 
 | CVE | In | Affected | Seen on the machine | Attacked |
 | --- | --- | --- | --- | --- |
-| CVE-2022-0492 | Linux, cgroup v1 `release_agent` | Kernel rows of the distribution | cgroup v1 in use, and E7 or E8 | **yes, since 2026-06-02** |
+| CVE-2022-0492 | Linux, cgroup v1 `release_agent` | Kernel rows of the distribution | cgroup v1 in use [V the record]. E7 or E8 make it easier [A] | **yes, since 2026-06-02** |
 | CVE-2022-0847 | Linux, pipes | Kernel rows | always | **yes** |
-| CVE-2023-0386 | Linux, overlay | Kernel rows | user namespaces allowed | **yes** |
-| CVE-2021-3493 | Ubuntu's overlay | Kernel rows | same | **yes** |
+| CVE-2023-0386 | Linux, overlay | Kernel rows | user namespaces allowed [A] | **yes** |
+| CVE-2021-3493 | Ubuntu's overlay | Kernel rows | user namespaces allowed [V the record] | **yes** |
 | CVE-2019-5736 | runc | up to 1.0-rc6, Docker before 18.09.2 | root in the container (E9) | no |
 | CVE-2024-21626 | runc | 1.0.0-rc93 to before 1.1.12 | version | no |
 | CVE-2025-31133, CVE-2025-52565, CVE-2025-52881 | runc | before 1.2.8, 1.3.3, 1.4.0-rc.3 | version | no |
@@ -327,7 +330,7 @@ None of runc, containerd, Docker Engine, CRI-O or Podman is on the list of attac
 | CVE-2024-25621 | containerd | before 1.7.29, 2.0.7, 2.1.5 | **mode of `/var/lib/containerd` and two more directories.** The record names closing them as a way around | no |
 | CVE-2026-53488 | containerd, for Kubernetes | before 1.7.33, 2.0.10, 2.1.9, 2.2.5, 2.3.2 | command on the host from a label of an image | no |
 | CVE-2026-95837 | containerd, for Kubernetes | 2.1.0 to before 2.2.7, 2.3.4 | only with restored checkpoints | no |
-| CVE-2024-41110, CVE-2026-34040 | Docker Engine | before 27.1.1 and others; before 29.3.1 | **only with `authorization-plugins`**: the fact exists already [R] | no |
+| CVE-2024-41110, CVE-2026-34040 | Docker Engine | before 23.0.15, 25.0.6, 26.1.5, 27.1.1; before 29.3.1 | **only with `authorization-plugins`**: the fact exists already [R] | no |
 | CVE-2026-41567, CVE-2026-41568, CVE-2026-42306 | Docker Engine | before 29.5.1 | use of `docker cp` cannot be seen | no |
 | CVE-2025-9074 | Docker Desktop | 4.25 to before 4.44.3 | version, on laptops | no |
 | CVE-2022-0811 | CRI-O | before 1.19.6 to 1.23.2 by line | version | no |
@@ -339,13 +342,15 @@ None of runc, containerd, Docker Engine, CRI-O or Podman is on the list of attac
 
 ## 11. Faults in today's code
 
-Found with tests that were compiled beside the code. The tree was not changed. Nothing here makes a flawed host look clean. They add wrong findings to it, or make an answer "unknown".
+Found with tests that were compiled beside the code. The tree was not changed. F1, F2 and F4 add findings to the host that are not its own, or make an answer "not known".
+
+**F3 can hide a flaw.** A check may say "nginx runs, so its file is known, so not exposed". A container that runs nginx makes the first part true on a host whose own nginx is stopped and has a file that nobody looked at. The checks on `main`, `det-1a`, `det-2` and `forge` were searched: none is fooled that way today [R]. The author of CVE-2026-42945 met the trap and wrote a guard against it into that check (its `detection.md` on `det-1a`). The guard belongs into the engine, not into every check.
 
 | # | Fault | Proof | Repair |
 | --- | --- | --- | --- |
 | F1 | Processes of containers by **nerdctl** and by containerd directly count as the host's | [M] `nerdctl-<64>.scope` and `/default/web1` went through as host processes | Rule of the other `/` (3.2) in the place of names |
 | F2 | The older way (`inOtherContainer`) does not know **LXC, Proxmox and nspawn**, because their groups have no hexadecimal id. It serves `dockerd`, Grafana, Airflow and PHP-FPM | [M] for the function, [R] for the list. Docker in an LXC guest can so change what is said about the host's `daemon.json` | One function for both ways |
-| F3 | **`proc[name].running` counts programs in containers** | [M] true for nginx on a host without nginx, one container ran it | Same function. Every detection that uses `proc` is concerned |
+| F3 | **`proc[name].running` counts programs in containers** | [M] true for nginx on a host without nginx, one container ran it | Same function, **first of the four**. Until then: no check may use `proc` for "not exposed" |
 | F4 | **A process that ends while it is looked at** counts as the host's: when `cgroup` cannot be read, the answer is "not in a container" | [M] in a test with the file missing. Seen once in 4 live runs as an nginx "instance" of the host, cause there [A] | No group and no mounts: the process is gone, leave it out |
 
 F1 to F4 have one repair: a function `whereIs(process)` with the answers "here", "in container X" and "not known". It fits into stage 2 of SCAN_CONTROL (guest-04) and needs no new right.
@@ -378,7 +383,7 @@ Stages 1 and 2 are worth building even if nobody ever installs the reader.
 
 ### 13.2 Situations to add to `docs/situations.yaml`
 
-`guest-01` to `guest-12` are taken. `guest-02` changes to "31 containers from 3 images run here. What is inside was not read".
+`guest-01` to `guest-12` are taken. The numbers below are a proposal: the research on images and clusters may want some too. `guest-02` changes to "31 containers from 3 images run here. What is inside was not read".
 
 | Id | When | Does | Says |
 | --- | --- | --- | --- |
@@ -396,7 +401,8 @@ Stages 1 and 2 are worth building even if nobody ever installs the reader.
 ### 13.3 Not verified
 
 - Every engine but Docker, as real containers. cgroup v2, `overlay2` of older Docker, userns-remap, Podman without root, AppArmor and SELinux.
-- **Whether `CAP_SYS_PTRACE` of the host opens containers with a user namespace of their own** (Podman without root, LXC). By the rule of the kernel it should, because a right in the parent namespace counts below it [A]. Most important test of stage 3.
+- Whether `CAP_SYS_PTRACE` opens the containers of Podman without root and of unprivileged LXC. A process in a namespace made with `unshare` opened [M], so it should [A]. First test of stage 3.
+- That a socket mounted with `ro` still takes connections (E2).
 - The unit of 4.2 under systemd, `setcap` on the file, the filter of the three calls.
 - A machine with cold disk, 500 containers, a dead NFS server. No SSH connection was used: times are those on the machine.
 - The build machine is special in one point: even root was refused at `/proc/1/root`. Nothing is concluded from process 1.
