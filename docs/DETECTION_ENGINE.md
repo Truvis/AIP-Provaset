@@ -204,20 +204,18 @@ Designed after the documentation of 2026-12, checked against the SDK's own schem
 
 Two agents can build them at the same time. They share the files of section 3 and change none of them: whoever needs a change says so, and it is made in the contract first.
 
-**Changed in version 1.2:** the front half goes up to the detection with its embedded tests, and it writes the page for a person. All of that is computed from the form without a machine. The back half begins where a machine or an attack is needed. Before, the table of states and the detection were in the back half, so nothing of the front half could be tried with the scanner.
-
 | | Front half | Back half |
 | --- | --- | --- |
 | Directory | `forge/front/` with its tests in `forge/front/tests/` | `forge/back/` with its tests in `forge/back/tests/` |
-| Turns | evidence and rows into claims, a form, states, a detection with tests, and work orders | a form, states and a detection into proof, attacks and a score |
-| Reads | `evidence/`, `rows.json` of `provaforge research` and `rows` | `form.json`, `states.json`, `detection/`, `rows.json`, `claims.json` in `forge/` |
-| Writes in `<work>/<CVE>/forge/` | `packets/`, `readings/`, `inputs.json`, `rows.json`, `claims.json`, `form.json`, `workorders.json`, `states.json`, `detection/`, `review.md` | `proof.json`, `attacks.json`, `score.json`, and `review.md` again through `front.review.write` |
+| Turns | evidence and rows into claims, a form and work orders | a form and rows into states, a detection, proof, attacks and a score |
+| Reads | `evidence/`, `rows.json` of `provaforge research` and `rows` | `rows.json`, `claims.json`, `form.json` in `forge/` |
+| Writes in `<work>/<CVE>/forge/` | `packets/`, `readings/`, `inputs.json`, `rows.json`, `claims.json`, `form.json`, `workorders.json`, `review.md` | `states.json`, `detection/`, `proof.json`, `attacks.json`, `score.json` |
 | Entry | `front.run(work, cve, reader)` | `back.run(work, cve, scanner, lab) -> Path` of the score |
-| Uses | `packets`, `templates.render`, `library.state_templates`, the checks in `contracts` | `library.attacks_for`, `contracts.states_problems` |
-| Begins with | `examples/reading.json`, `answer.json`, `claims.json` | `examples/`, and `contracts.example_form(shape)` with `front.states.make` and `front.detection.make` for every other shape |
-| Is done when | the example readings give the example claims and form, every example form gives states and a detection that passes the lint, planted errors are caught, replay works without a network | every example form gives a score. Every class that needs no container runs |
+| Uses | `packets`, `contracts.claim_problem`, `contracts.form_problems` | `templates.render`, `library.state_templates`, `library.attacks_for`, `contracts.states_problems` |
+| Begins with | `examples/reading.json`, `answer.json`, `claims.json` | `examples/form.json`, and `contracts.example_form(shape)` for every other shape |
+| Is done when | the example readings give the example claims and form, planted errors are caught, replay works without a network | every example form gives states, a detection that passes the lint, and a score. Every class that needs no container runs |
 
-`detection/` holds two files. `<CVE>.json` is the check from the form. `<CVE>.version-only.json` has the same rows without a condition: it is what the gate falls back to, and what a form with an open slot gives from the start.
+**Changed in version 1.2.** `forge/rows.json` is a copy of `rows.json` with the second ranges for builds of other releases. Both halves read this one. The page for a person (`review.md`) is written by `front/review.py`, because most of it is quotes and differences. It takes whatever documents exist and says of each missing one that it is missing, so either half can have it written again.
 
 **Modules of the front half**
 
@@ -232,8 +230,6 @@ compare.settle(claims, answers) -> dict                 # claims.json
 fill.fill(claims, rows) -> dict                         # form.json, or a form of package-only with the open slots named
 orders.orders(forms) -> dict                            # workorders.json, counted over all forms
 other_builds.second_ranges(rows, published) -> list     # rows for builds of other releases
-states.make(form, rows, claims) -> dict                 # states.json. Written and hashed before the next line runs
-detection.make(form, states, claims, rows) -> dict
 review.page(documents) -> str                           # review.md, one page for a person
 queue.build(works) -> dict                              # queue.json, with a reason for every flaw without a check
 reopen.look(work, cve) -> list                          # what changed behind a check
@@ -242,6 +238,8 @@ reopen.look(work, cve) -> list                          # what changed behind a 
 **Modules of the back half**
 
 ```python
+make_states(form, rows) -> dict              # states.json. Written and hashed before the next line runs
+make_detection(form, states, rows, claims) -> dict
 prove(detection, states, lab) -> dict        # proof.json
 attack(detection, form, states, lab) -> dict # attacks.json, one module for each group of classes
 decide(documents) -> dict                    # score.json
@@ -249,7 +247,7 @@ decide(documents) -> dict                    # score.json
 
 **Rules between them**
 
-1. The files are the interface. The back half imports from the front half only what makes states, detections and the page. The front half imports nothing from the back half. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
+1. The files are the interface. Neither half imports from the other, with one exception: `front.build` calls `make_states` and `make_detection`, so that one command leads from the pages to a check that the scanner has read. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
 2. The back half never changes a form. A form that cannot be rendered, or a state that contradicts a claim, comes back as a decision with a reason, and the front half opens the flaw again.
 3. The back half never sees the texts of web pages, only quotes in claims. The front half never sees proof, attacks or scores of the same flaw before its form is final.
 4. Versions, epochs and package names in a form come from rows and `programs.yaml` and have `by: code`.
