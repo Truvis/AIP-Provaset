@@ -84,6 +84,12 @@ class Start(ConsoleTest):
         self.assertEqual(self.box.run("start-console.sh").returncode, 0)
         self.assertEqual((self.dir / "master.key").read_bytes(), key)
 
+    def test_options_count_at_the_first_start(self) -> None:
+        self.made("--port", "9443", "--networks", "10.0.0.0/8", "--find-in", "10.0.4.0/22")
+        for text in ("  public_url: https://localhost:9443\n", '  allowed_networks:\n    - "10.0.0.0/8"\n\n', '  discovery_networks:\n    - "10.0.4.0/22"\n'):
+            self.assertIn(text, self.config())
+        self.assertIn("PROVASET_CONSOLE_PORT=9443\n", (self.dir / "compose.env").read_text())
+
     def test_a_dry_run_changes_nothing(self) -> None:
         before = self.tree()
         result = self.box.run("start-console.sh", "--dry-run")

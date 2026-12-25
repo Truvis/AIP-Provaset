@@ -173,6 +173,8 @@ make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT=<the sha256>
 
 The name goes into the index and into the reports of every scanner. The digest makes sure that exactly the files you read about are signed. After any change to them the release stage refuses, and the report has to be made and read again. A report compares with one release: after another release was signed in between, make a new one.
 
+On a test machine without a developer, `scripts/get-version-data.sh` does all of this with the helper image and the development key of that machine. It shows the numbers of the report in plain words, stops at a closed gate until a person has looked, and signs without the name of an approver, so that reports say "no one approved the batch".
+
 **A release key does not sign bundles.** `provaforge release` and `provaforge.signing` refuse it, until the product owner has decided whether the review of a batch is enough (`docs/COVERAGE.md` section 1). So bundles are for your own lab.
 
 | Situation | What happens | What to do |

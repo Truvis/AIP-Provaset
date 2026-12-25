@@ -57,6 +57,8 @@ internal/console/notify/      mail and webhook delivery
 internal/console/web/        router, pages, JSON API, templates/, static/
 cmd/provaset/console.go         the subcommands of section 11
 lab/console_e2e/             the real binary against lab containers, over HTTPS. Tests with a browser follow with the pages
+lab/console_kit/             the scripts for the console on a fresh Ubuntu and a fresh Debian system
+examples/console/            the container of the console. scripts/start-console.sh makes what it needs
 ```
 
 ## 4. Data
@@ -103,7 +105,7 @@ Each has a test that fails when the control is removed.
 
 **Browser.** `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`. No inline script or style. `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`, `Cache-Control: no-store` on everything but static files, HSTS when served over TLS with a configured certificate. Never `template.HTML` or its relatives with data. Text from a target (banners, configuration values, package names, error text) and from content (titles, quotes, URLs) is hostile: escaped, length-limited, control and bidirectional characters made visible. A link from content is a link only when its scheme is https.
 
-**Transport.** HTTPS by default: a certificate from files, or a self-signed one made at first start whose fingerprint is printed. Plain HTTP only on a loopback address, or with `behind_proxy: true` and a list of trusted proxy networks. Forwarded headers are read only from those. The Host header must match `public_url` or a configured alias. The compose file publishes the port on 127.0.0.1 only.
+**Transport.** HTTPS by default: a certificate from files, or a self-signed one made at first start whose fingerprint is printed. Plain HTTP only on a loopback address, or with `behind_proxy: true` and a list of trusted proxy networks. Forwarded headers are read only from those. The Host header must match `public_url` or a configured alias. The compose file publishes the port on 127.0.0.1 only. A second file adds an address that an operator names, and `scripts/start-console.sh --open` warns before it uses it: Docker opens a port past a firewall such as ufw.
 
 **Stored keys.** A 256-bit master key is read from a file outside the data directory. The console refuses to start when the file is missing, is inside the data directory, or can be read by group or others. Each secret has its own random data key. Data keys are wrapped by the master key, both with AES-256-GCM and with the table, row and field as additional data, so that a ciphertext cannot be moved to another row. `console rotate-master-key` wraps the data keys again. The private key is decrypted for the time of a connection. The preferred way is **Generate**: the console makes an Ed25519 key pair and shows only the public half. Importing a key is possible, and the text field is never filled again.
 
@@ -164,6 +166,8 @@ The unit is one machine and one detection id. Version-only findings from row bun
 | Evaluated, result `not_affected` or `not_applicable` | `resolved`, with the reason (fixed version installed, package gone, below the introduced version) |
 | Detection was in the content but not evaluated here (failed, skipped, or no probe for a web target) | Nothing changes. The finding is marked "not checked in the last scan" |
 | Detection is no longer in the content (removed or revoked) | `retired`, not resolved, and shown as such |
+| Finding of version data: the package has the fix or is gone | `resolved` |
+| Finding of version data: the package could not be compared, the data for the release is missing or damaged, or the feed stopped mentioning the CVE | Nothing changes. The finding is marked "not checked in the last scan" |
 
 When a finding is resolved or retired, the work state goes back to `none`. A finding that was reported as fixed and is found again by a scan that began later goes back to `in_progress`, with an entry in the history.
 

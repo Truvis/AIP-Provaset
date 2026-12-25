@@ -127,7 +127,7 @@ if ! console_made; then
         give_to_scanner "$new"
         [ ! -d "$CONSOLE_DIR" ] || rmdir -- "$CONSOLE_DIR"
         mv -- "$new" "$CONSOLE_DIR"
-        save_settings "${port:-8443}" ''
+        save_settings 8443 '' # another port is a change, below
         say "Made $CONSOLE_DIR. The console may scan: $networks"
         say ""
         say "KEEP A COPY OF THE MASTER KEY in a safe place, for example in your password manager:"
@@ -176,7 +176,7 @@ if [ "$change" = yes ]; then
     cat "$work" >"$CONSOLE_DIR/console.yaml"
     save_settings "$port" "$open"
 else
-    check_config "$SCANNER_IMAGE" "$CONSOLE_DIR/console.yaml" || fail "The console cannot start with its configuration, for the reason above." "The file is $CONSOLE_DIR/console.yaml. docs/CONSOLE_GUIDE.md explains it."
+    check_config "$SCANNER_IMAGE" "$CONSOLE_DIR/console.yaml" || fail "The console cannot start with its configuration, for the reason above." "Networks are changed with --networks \"192.168.1.0/24\". Everything else is in $CONSOLE_DIR/console.yaml, and docs/CONSOLE_GUIDE.md explains it."
     save_settings "$port" "$open"
 fi
 
