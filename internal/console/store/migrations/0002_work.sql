@@ -1,6 +1,25 @@
 -- Work, activity and appearance: docs/CONSOLE_NEXT.md N2, N6, N7, N9, N12 and
 -- N15. The conventions are those of 0001_initial.sql.
 
+-- A saved filter can belong to the new pages too. SQLite cannot change a CHECK,
+-- so the table is made again with what is in it.
+CREATE TABLE saved_filters_next (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL COLLATE NOCASE,
+    page       TEXT NOT NULL CHECK (page IN ('findings', 'fixes', 'machines', 'activity', 'scans', 'logs', 'tasks')),
+    query      TEXT NOT NULL,
+    user_id    TEXT REFERENCES users(id) ON DELETE CASCADE,   -- a shared one goes to nobody when the user is deleted
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    shared     INTEGER NOT NULL,
+    dashboard  INTEGER NOT NULL,
+    UNIQUE (user_id, page, name)
+) STRICT;
+INSERT INTO saved_filters_next (id, name, page, query, user_id, created_by, created_at, shared, dashboard)
+    SELECT id, name, page, query, user_id, created_by, created_at, shared, dashboard FROM saved_filters;
+DROP TABLE saved_filters;
+ALTER TABLE saved_filters_next RENAME TO saved_filters;
+
 -- What one user has chosen for the pages, and when the user was here.
 CREATE TABLE user_settings (
     user_id         TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

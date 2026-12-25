@@ -186,3 +186,7 @@ What the drawings promise and the services do not give yet:
 7. The disk and the last backup on the page about the console.
 
 Leave a block out rather than showing it empty.
+
+What version 1 has and the drawings do not show yet:
+
+1. The stop of everything (`/stop`, `docs/SCAN_CONTROL.md` 5.6): the button "Stop" in the head of every page for operators at every width, the bar above every page while everything is stopped, and the page with the reason. `design/icons/stop.svg` is there. The templates of version 1 have the words and the behaviour.

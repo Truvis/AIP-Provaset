@@ -209,3 +209,30 @@ func TestActivity(t *testing.T) {
 	o.audited(viewer, core.ActionActivityExport)
 	_ = scan
 }
+
+// TestActivityTellsOfAStop: who opens the time line after an emergency sees that
+// everything was stopped, by whom and why, and when it went on.
+func TestActivityTellsOfAStop(t *testing.T) {
+	o := newOffice(t)
+	gate := new(core.Gate)
+	scans := core.NewScanService(o.store, o.engine, o.now)
+	scans.SetStop(core.StopOptions{Gate: gate})
+	_, err := scans.StopAll(bg, operator, "The line of plant 2 stands still \u202e<b>")
+	no(t, err)
+	o.wait(time.Hour)
+	_, err = scans.GoOn(bg, operator)
+	no(t, err)
+	o.wait(time.Hour)
+	page, err := core.NewActivityService(o.store, o.now).List(bg, viewer, core.ActivityFilter{Kinds: []core.ActivityKind{core.ActivityPerson}}, core.Page{})
+	no(t, err)
+	if len(page.Items) != 3 { // and the teams of the office
+		t.Fatalf("%d entries: %+v", len(page.Items), page.Items)
+	}
+	on, stop := page.Items[0], page.Items[1]
+	if !strings.HasSuffix(on.Title, "lifted the stop of everything") || on.Problem {
+		t.Errorf("the end of the stop: %+v", on)
+	}
+	if !strings.HasSuffix(stop.Title, "stopped everything") || !stop.Problem || !strings.Contains(stop.Detail, "The line of plant 2 stands still") || strings.Contains(stop.Detail, "\u202e") {
+		t.Errorf("the stop: %+v", stop)
+	}
+}

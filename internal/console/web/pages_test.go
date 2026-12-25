@@ -246,23 +246,23 @@ func samplePages() []string {
 		"/exceptions/new", "/exceptions/new?finding=" + findingID("CVE-2024-6387", long),
 		"/findings/" + findingID("CVE-2024-6387", long), "/findings/" + findingID("CVE-2024-6387", "bastion-02"), "/findings/" + findingID("CVE-2024-47176", "print-gw-01"),
 		"/findings/" + findingID("CVE-2021-3156", "legacy-erp-01"), "/findings/" + findingID("CVE-2021-3156", "legacy-billing-02"), "/findings/" + findingID("CVE-2021-23017", "shop.example.com"),
-		"/findings/" + findingID("CVE-2024-6387", "web-03"),
+		"/findings/" + findingID("CVE-2024-6387", "web-03"), "/stop",
 	}
 }
 
 func TestPagesOfTheSample(t *testing.T) {
-	for _, opts := range []demo.Options{{Size: demo.Empty}, {Size: demo.Small}, {Size: demo.Usual}, {Size: demo.Usual, Stale: true, AllRead: true}, {Size: demo.Large}, {Size: demo.Usual, Hostile: true}, {Size: demo.Large, Hostile: true}} {
-		t.Run(fmt.Sprintf("%s hostile=%v stale=%v", opts.Size, opts.Hostile, opts.Stale), func(t *testing.T) {
+	for _, opts := range []demo.Options{{Size: demo.Empty}, {Size: demo.Small}, {Size: demo.Usual}, {Size: demo.Usual, Stale: true, AllRead: true}, {Size: demo.Large}, {Size: demo.Usual, Hostile: true}, {Size: demo.Large, Hostile: true}, {Size: demo.Usual, Stopped: true}} {
+		t.Run(fmt.Sprintf("%s hostile=%v stale=%v stopped=%v", opts.Size, opts.Hostile, opts.Stale, opts.Stopped), func(t *testing.T) {
 			v := visit(t, opts, "j.hale")
 			names := []string{"j.hale"}
-			if opts == (demo.Options{Size: demo.Usual}) {
+			if opts == (demo.Options{Size: demo.Usual, Stopped: opts.Stopped}) {
 				names = append(names, "l.costa", "m.okafor")
 			}
 			for _, name := range names {
 				v.as(name)
 				for _, path := range samplePages() {
 					a := v.get(path)
-					operator := strings.HasPrefix(path, "/findings/selection") || strings.HasPrefix(path, "/exceptions/new")
+					operator := strings.HasPrefix(path, "/findings/selection") || strings.HasPrefix(path, "/exceptions/new") || path == "/stop"
 					switch {
 					case a.Status == 200, a.Status == 403 && operator && name == "l.costa":
 					case a.Status == 404 && opts.Size != demo.Usual && opts.Size != demo.Large, a.Status == 404 && strings.Contains(path, findingID("CVE-2024-6387", "web-03")):
@@ -271,6 +271,9 @@ func TestPagesOfTheSample(t *testing.T) {
 						t.Errorf("%s as %s: status %d\n%.300s", path, name, a.Status, a.text())
 					}
 					v.checkPage(a)
+					if bar := strings.Contains(a.text(), "Everything is stopped since 07:02 UTC by j.hale: storage alarm."); bar != opts.Stopped {
+						t.Errorf("%s as %s: the bar of the stop is there: %v", path, name, bar)
+					}
 					if opts.Hostile && strings.Contains(a.Body, "alert(1)") && !strings.Contains(a.Body, "alert(1)&lt;/script&gt;") && !strings.Contains(a.Body, "%3Cscript%3Ealert") {
 						t.Errorf("%s shows a hostile text in another way than as text", path)
 					}

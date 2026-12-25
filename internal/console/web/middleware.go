@@ -314,7 +314,7 @@ func (s *Server) authenticate(r *Request) (core.Principal, error) {
 	if err != nil || cookie.Value == "" {
 		return core.Principal{}, signIn
 	}
-	p, err := auth.Session(r.Context(), cookie.Value, r.Client, !r.route.Live && !live(r))
+	p, err := auth.Session(r.Context(), cookie.Value, r.Client, !r.route.Live && !r.route.Urgent && !live(r))
 	return check(p, core.KindUser, err)
 }
 

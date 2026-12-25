@@ -657,6 +657,9 @@ func (s findings) CheckAgain(ctx context.Context, p core.Principal, sel core.Fin
 	if err := p.Require(core.RoleOperator); err != nil {
 		return core.Scan{}, err
 	}
+	if err := w.halted(); err != nil {
+		return core.Scan{}, err
+	}
 	list, err := w.selected(sel)
 	if err != nil {
 		return core.Scan{}, err

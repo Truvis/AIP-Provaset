@@ -59,6 +59,7 @@
 <symbol id="i-filter" viewBox="0 0 16 16"><path d="M2 3.5h12L9.5 8.7v4.5l-3-1.5v-3z"/></symbol>
 <symbol id="i-restart" viewBox="0 0 16 16"><path d="M8 1.9v4.6M4.7 3.6a5.4 5.4 0 1 0 6.6 0"/></symbol>
 <symbol id="i-wait" viewBox="0 0 16 16"><path d="M4 2.3h8M4 13.7h8M4.8 2.3c0 3 6.4 4.3 6.4 8v3.4M11.2 2.3c0 3-6.4 4.3-6.4 8v3.4"/></symbol>
+<symbol id="i-stop" viewBox="0 0 16 16"><path d="M5.5 2h5L14 5.5v5L10.5 14h-5L2 10.5v-5z"/><path fill="currentColor" stroke="none" d="M6 6h4v4H6z"/></symbol>
 <symbol id="i-bright" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path fill="currentColor" stroke="none" d="M8 2.2a5.8 5.8 0 0 1 0 11.6z"/></symbol>
 <symbol id="i-box" viewBox="0 0 16 16"><path d="M2.5 5L8 2.2 13.5 5v6L8 13.8 2.5 11zM2.5 5L8 7.8 13.5 5M8 7.8v6"/></symbol>
 <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M2.2 8h11.6M8 2.2c3.4 3.6 3.4 8 0 11.6M8 2.2c-3.4 3.6-3.4 8 0 11.6"/></symbol>

@@ -32,6 +32,10 @@ type Route struct {
 	// Live marks an answer that a page polls. Such a request does not count
 	// as activity of the user, so an open page does not keep a session alive.
 	Live bool
+	// Urgent marks a page that has to come when the database cannot be written: the
+	// stop of everything. Activity is not noted for it, because that waits for the
+	// database and refuses the request when it stays busy.
+	Urgent bool
 	// MaxBody is the most bytes of the request body. 0 means DefaultMaxBody.
 	MaxBody int64
 	// Handler is nil while the page is not built. The route then answers with

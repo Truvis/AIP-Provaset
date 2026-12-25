@@ -742,7 +742,7 @@ var told = map[Action]ActivityKind{
 	ActionMachineCreate: ActivityPerson, ActionMachineImport: ActivityPerson, ActionMachineUpdate: ActivityPerson, ActionMachineDelete: ActivityPerson,
 	ActionHostKeyApprove: ActivityAccess, ActionHostKeyApproveChange: ActivityAccess, ActionHostKeyReject: ActivityAccess, ActionHostKeyChanged: ActivityAccess, ActionMachineAcknowledge: ActivityAccess,
 	ActionScheduleCreate: ActivityPerson, ActionScheduleUpdate: ActivityPerson, ActionScheduleDelete: ActivityPerson, ActionTargetPolicy: ActivityPerson, ActionTeamSave: ActivityPerson, ActionTeamDelete: ActivityPerson,
-	ActionAppearance: ActivityPerson,
+	ActionAppearance: ActivityPerson, ActionScanStopAll: ActivityPerson, ActionScanGoOn: ActivityPerson,
 }
 
 // ActivityActions are the actions that everybody can see in the time line.
@@ -792,6 +792,9 @@ func auditEntries(rows []AuditEntry) []ActivityEntry {
 			e.Title, e.Detail, e.Problem, e.Path = machineNames(machines)+": the host key changed", "The login was refused. Findings stay open", true, "/host-keys"
 		case len(list) > 1:
 			e.Title += ", " + strconv.Itoa(len(list)) + " times"
+		case first.Action == ActionScanStopAll && !e.Problem:
+			// The bar on every page has the reason, so everybody can read it here.
+			e.Detail, e.Problem = strings.Trim("No machine was contacted from then on. "+Visible(first.Details["reason"], MaxStopReason), " "), true
 		case first.Object.Name != "":
 			e.Title += ": " + Visible(first.Object.Name, 200)
 		}

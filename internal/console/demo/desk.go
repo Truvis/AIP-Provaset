@@ -667,10 +667,16 @@ func (t *deskTx) SelectMachines(ctx context.Context, ids, _ []string) ([]core.Ma
 	return t.SelectedMachines(ctx, core.MachineSelection{IDs: ids})
 }
 
+// CutOff has nothing: every scan of the sample comes to its end.
+func (t *deskTx) CutOff(context.Context) (map[string]time.Time, error) { return nil, nil }
+
 // InsertScan starts a scan, which goes on by itself.
 func (t *deskTx) InsertScan(ctx context.Context, c core.Scan, targets []core.ScanTarget) error {
 	w, done := t.open(ctx)
 	defer done()
+	if err := w.halted(); err != nil { // the store would have the stop as a setting
+		return err
+	}
 	var ms []*machine
 	for _, x := range targets {
 		if m := w.machineAt[x.Machine.ID]; m != nil {

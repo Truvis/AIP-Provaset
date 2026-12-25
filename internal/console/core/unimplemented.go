@@ -1233,6 +1233,21 @@ func (UnimplementedScans) Cancel(context.Context, Principal, string) (err error)
 	return
 }
 
+func (UnimplementedScans) Stopped(context.Context, Principal) (_ *Stop, err error) {
+	err = NotImplemented("Scans.Stopped")
+	return
+}
+
+func (UnimplementedScans) StopAll(context.Context, Principal, string) (_ Stop, err error) {
+	err = NotImplemented("Scans.StopAll")
+	return
+}
+
+func (UnimplementedScans) GoOn(context.Context, Principal) (_ Stop, err error) {
+	err = NotImplemented("Scans.GoOn")
+	return
+}
+
 // UnimplementedSchedules answers every method of Schedules with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedSchedules struct{}

@@ -62,6 +62,7 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 		s.log.Debug("the client has gone", "request", r.ID)
 	case e.Code == core.CodeInternal:
 		s.log.Error("a request failed", "request", r.ID, "route", r.route.name(), "error", e.Err)
+	case errors.Is(e, core.ErrStopped): // a person wanted that
 	case e.Err != nil:
 		s.log.Warn("a request failed", "request", r.ID, "route", r.route.name(), "error", e)
 	}
@@ -93,7 +94,7 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 		SeeOther(w, r, to)
 		return
 	}
-	page := ErrorPage{Status: status, Code: e.Code, Message: e.Message}
+	page := ErrorPage{Status: status, Code: e.Code, Message: e.Message, Stopped: errors.Is(e, core.ErrStopped)}
 	if r.Method == http.MethodGet && (e.Code == core.CodeInternal || e.Code == core.CodeUnavailable || e.Code == core.CodeTooMany) {
 		page.Again = r.URL.RequestURI()
 	}
@@ -252,6 +253,8 @@ func errorTitle(p ErrorPage) string {
 		return "There is no page at this address."
 	case p.Limit != "":
 		return "This takes too long."
+	case p.Stopped:
+		return "Everything is stopped."
 	case p.Need != "" && p.Place != "":
 		return "Your role cannot open " + p.Place + "."
 	}
@@ -261,7 +264,7 @@ func errorTitle(p ErrorPage) string {
 // places are the parts of the console as a sentence names them.
 var places = map[string]string{
 	"/fixes": "the fixes", "/findings": "the findings", "/exceptions": "the exceptions", "/exceptions/new": "the form for a new exception", "/machines": "the machines", "/machines/new": "the form for a new machine", "/machines/import": "the import of a list", "/access": "the list of access", "/host-keys": "the host keys",
-	"/discovery": "the search for machines", "/scans": "the scans", "/scans/new": "the form for a new scan", "/schedules": "the schedules", "/reports": "the reports", "/reports/new": "the form for a new report", "/reports/plans": "the planned reports", "/reports/templates": "the templates", "/reports/brands": "the brands",
+	"/discovery": "the search for machines", "/scans": "the scans", "/scans/new": "the form for a new scan", "/stop": "the stop of everything", "/schedules": "the schedules", "/reports": "the reports", "/reports/new": "the form for a new report", "/reports/plans": "the planned reports", "/reports/templates": "the templates", "/reports/brands": "the brands",
 	"/detections": "the detections", "/review": "the reviews", "/settings/users": "the users", "/settings/tokens": "the API tokens", "/credentials": "the SSH keys", "/settings/content": "the detection content",
 	"/settings/due-dates": "the due dates", "/settings/notifications": "the notifications", "/settings/reports": "the settings for reports", "/settings/audit": "the audit log",
 }

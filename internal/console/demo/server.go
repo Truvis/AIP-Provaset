@@ -27,6 +27,7 @@ const (
 //	/demo                              a page to choose an estate and a person
 //	/demo/open?size=41&as=j.hale       a new estate, signed in as somebody. as= nobody
 //	    &stale=1 &allread=1            old detection content, every machine checked
+//	    &stopped=1                     somebody has stopped everything
 //	    &pace=200ms &next=/findings    time of a check, page to go to
 //	    &broken=slow, &broken=fail     the list of findings gives an error page
 //	/demo/as?user=m.okafor&next=/      another person in the same estate
@@ -85,7 +86,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := ""
 	switch path {
 	case "/open":
-		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != "", Broken: q.Get("broken"), Many: q.Get("many") != ""}
+		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != "", Broken: q.Get("broken"), Many: q.Get("many") != "", Stopped: q.Get("stopped") != ""}
 		if !slices.Contains(Sizes(), opts.Size) {
 			http.Error(w, "There is no estate of this size.", http.StatusBadRequest)
 			return
@@ -163,6 +164,7 @@ var chooser = template.Must(template.New("").Parse(`<!doctype html>
 {{range $s := .Sizes}}<tr><td class="name"><b>{{.Text}}</b></td><td data-l="As"><div class="links">{{range $.People}}<a href="/demo/open?size={{$s.Size}}&amp;as={{.Size}}">{{.Text}}</a>{{end}}</div></td></tr>{{end}}
 <tr><td class="name"><b>41 machines, old detection content</b></td><td data-l="As"><a href="/demo/open?size=41&amp;stale=1&amp;as=j.hale">operator</a></td></tr>
 <tr><td class="name"><b>41 machines, all of them checked</b></td><td data-l="As"><a href="/demo/open?size=41&amp;allread=1&amp;as=j.hale">operator</a></td></tr>
+<tr><td class="name"><b>41 machines, everything is stopped</b></td><td data-l="As"><a href="/demo/open?size=41&amp;stopped=1&amp;as=j.hale">operator</a></td></tr>
 <tr><td class="name"><b>The first start</b></td><td data-l="As"><a href="/demo/open?size=setup&amp;next=/setup">nobody</a></td></tr>
 <tr><td class="name"><b>41 machines, signed out</b></td><td data-l="As"><a href="/demo/open?size=41&amp;next=/login">nobody</a></td></tr>
 </tbody></table>

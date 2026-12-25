@@ -200,7 +200,7 @@ func TestOnlyNamedNetworks(t *testing.T) {
 		}
 	}
 	d, err := b.Start(ctx, operator, core.NewDiscovery{Network: "127.77.1.77/24"})
-	if err != nil || d.Network != "127.77.1.0/24" || !slices.Equal(d.Ports, []int{22, 2222}) || d.State != core.DiscoveryQueued {
+	if err != nil || d.Network != "127.77.1.0/24" || !slices.Equal(d.Ports, []int{22}) || d.State != core.DiscoveryQueued {
 		t.Errorf("%+v, %v", d, err)
 	}
 }
@@ -402,5 +402,104 @@ func TestNamesAreCleaned(t *testing.T) {
 	hosts, err := b.Hosts(ctx, operator, d.ID, core.Page{})
 	if err != nil || len(hosts.Items) != 1 || hosts.Items[0].Name != "a[U+202E]b <script>" {
 		t.Errorf("%+v %v", hosts, err)
+	}
+}
+
+// TestPortOfMachineControls: port 2222 belongs to EtherNet/IP as much as to
+// SSH, and a controller can fail when somebody knocks there. A search that
+// names no port leaves it alone (web-09).
+func TestPortOfMachineControls(t *testing.T) {
+	b := newBench(t)
+	var tried []int
+	var mu sync.Mutex
+	b.dialer = noted{b.dialer, func(address string) {
+		mu.Lock()
+		defer mu.Unlock()
+		tried = append(tried, int(netip.MustParseAddrPort(address).Port()))
+	}}
+	b.work(t)
+	d := b.wait(t, b.start(t, "127.77.8.0/29").ID, ended)
+	if d.State != core.DiscoveryCompleted || d.Done != 6 {
+		t.Fatalf("the search: %+v", d)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(tried) != 6 || slices.ContainsFunc(tried, func(p int) bool { return p != 22 }) {
+		t.Errorf("a search without ports tried %v", tried)
+	}
+	if !slices.Equal(d.Ports, []int{22}) {
+		t.Errorf("the search says that it tries %v", d.Ports)
+	}
+	for _, p := range core.DiscoveryPorts() {
+		if p.Port == 2222 && (p.Default || !strings.Contains(p.Name, "EtherNet/IP")) {
+			t.Errorf("port 2222 is offered as %+v", p)
+		}
+	}
+}
+
+// noted tells of every address that is dialled.
+type noted struct {
+	core.Dialer
+	dialled func(address string)
+}
+
+func (n noted) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	n.dialled(address)
+	return n.Dialer.DialContext(ctx, network, address)
+}
+
+// TestStopOfEverything: the search that runs ends without counting what was
+// refused as silent, those that wait never start, and no new one is taken.
+func TestStopOfEverything(t *testing.T) {
+	b := newBench(t)
+	dialer := b.dialer.(*core.CheckedDialer)
+	b.gate, b.rate = dialer.Gate(), 100
+	port, _ := listen(t, "127.77.9.1:0")
+	b.work(t)
+	run, waiting := b.start(t, "127.77.9.0/24", port), b.start(t, "127.77.10.0/24", port)
+	b.wait(t, run.ID, func(d core.Discovery) bool { return d.State == core.DiscoveryRunning && d.Done > 0 })
+	b.gate.Close(core.Stop{Since: time.Now(), By: operator.Actor(), Reason: "storage alarm"})
+	if err := b.End(ctx, operator); err != nil {
+		t.Fatal(err)
+	}
+	d := b.wait(t, run.ID, ended)
+	if d.State != core.DiscoveryCancelled || d.Done == 0 || d.Done >= 254 || d.Found != 1 || d.FinishedAt.IsZero() {
+		t.Errorf("the search that ran: %+v", d)
+	}
+	if d, _ := b.Get(ctx, operator, waiting.ID); d.State != core.DiscoveryCancelled || d.Done != 0 || d.FinishedAt.IsZero() {
+		t.Errorf("the search that waited: %+v", d)
+	}
+	if _, err := b.Start(ctx, operator, core.NewDiscovery{Network: "127.77.9.0/30"}); !errors.Is(err, core.ErrStopped) {
+		t.Errorf("a new search: %v", err)
+	}
+	if err := b.End(ctx, operator); err != nil {
+		t.Errorf("nothing runs, and it cannot be ended: %v", err)
+	}
+	b.gate.Lift()
+	time.Sleep(50 * time.Millisecond)
+	if d, _ := b.Get(ctx, operator, waiting.ID); d.State != core.DiscoveryCancelled {
+		t.Errorf("a search starts when the stop is lifted: %+v", d)
+	}
+	if d := b.wait(t, b.start(t, "127.77.9.0/30", port).ID, ended); d.State != core.DiscoveryCompleted || d.Found != 1 {
+		t.Errorf("after the end: %+v", d)
+	}
+}
+
+// TestStopBeforeTheSearchIsTold: the gate closes some seconds before End when
+// the database is busy. An address that was refused meanwhile was not tried,
+// and nothing says that it did not answer.
+func TestStopBeforeTheSearchIsTold(t *testing.T) {
+	b := newBench(t)
+	b.gate, b.rate = b.dialer.(*core.CheckedDialer).Gate(), 100
+	port, _ := listen(t, "127.77.11.1:0")
+	b.work(t)
+	run, waiting := b.start(t, "127.77.11.0/24", port), b.start(t, "127.77.12.0/24", port)
+	b.wait(t, run.ID, func(d core.Discovery) bool { return d.State == core.DiscoveryRunning && d.Done > 0 })
+	b.gate.Close(core.Stop{Since: time.Now(), By: operator.Actor(), Reason: "storage alarm"})
+	if d := b.wait(t, run.ID, ended); d.State != core.DiscoveryCancelled || d.Done >= 254 {
+		t.Errorf("the search that ran: %+v", d)
+	}
+	if d := b.wait(t, waiting.ID, ended); d.State != core.DiscoveryCancelled || d.Done != 0 {
+		t.Errorf("the search that waited: %+v", d)
 	}
 }

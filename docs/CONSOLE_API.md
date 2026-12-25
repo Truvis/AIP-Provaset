@@ -127,6 +127,7 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `HostKey.Address`, `Changed` | store | Filled. `HostKeys.Waiting` lists changed keys first |
 | `HostKeys.ApproveFirst`, `ApproveChanged`, `Compare`, `Get` | `core` | As on the branch of the services. A key that a comparison has found to be another one must never be approved as a first key |
 | `Scan.Scope`, `Opened`, `Closed`, `EndedBy`, `ByVersion`; `ScanTarget.OS`, `Opened`, `Closed`, `Before` | `engine` | `Scope` is what somebody asked for (`core.ScopeOf`) and gives a scan its name. `Before` is `Machine.Before()` when a check of the access of many machines is asked for. |
+| `Scans.Stopped`, `StopAll`, `GoOn` | `core` | The bar on every page (`Frame.Stop`) and `/stop`. `Stopped` asks no database |
 | `Scans.Count`, `OfMachine`, `Changes`, `ScanFilter.States`, `Since`, `Query` | `core` | `OfMachine` has the first `core.MaxMachineChanges` changes of each scan |
 | `Scans.Report` | `core` | Writes into an `io.Writer`, because the report of a large scan has more than 100 MB. The page of a scan of one machine reads it too, for the versions before and now |
 | `NewScan.All`, `NotCheckedBy` | `engine` | "Scan the 6 again": the machines that a scan left without an answer |
@@ -891,6 +892,9 @@ type Scans interface {
 	Report(ctx context.Context, p Principal, id string, w io.Writer) error
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	Stopped(ctx context.Context, p Principal) (*Stop, error)
+	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
+	GoOn(ctx context.Context, p Principal) (Stop, error)
 }
 
 type ScanReader interface {
@@ -906,6 +910,7 @@ type ScanReader interface {
 	ScanMarks(ctx context.Context, scanID string) (string, error)
 	ScanChanges(ctx context.Context, scanID string, kinds []EventKind, page Page) (ScanChanges, error)
 	ScansToClose(ctx context.Context, limit int) ([]Scan, error)
+	CutOff(ctx context.Context) (map[string]time.Time, error)
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
 	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
@@ -1398,7 +1403,7 @@ go run ./internal/tools/consoledemo            then open http://localhost:8041/d
 /demo/open?size=41&as=j.hale&next=/findings    a new estate, signed in, and a page of it
            size  setup, none, 3, 41, 500
            as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), t.nakamura (contributor, team Payments), audit-2026 (auditor), d.park (has to change the password)
-           stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page),
+           stopped=1 (somebody has stopped everything), stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page),
            many=1 (with size=500: about 50,000 findings, for the speed of the pages)
 /demo/as?user=l.costa&next=/                   another person, the same estate
 /demo/edit-file?id=CVE-2024-6387&next=/review  somebody saves another version of a file in the review workspace
@@ -1813,6 +1818,11 @@ How a scan runs:
 - **The store decides, not the memory.** A machine is taken from the queue in one transaction, and its result is stored in one transaction. That second one reads the scan and the machine again: when somebody has cancelled the scan or deleted the machine meanwhile, the result is dropped. `CancelScan` only makes it quick.
 - **The end of a scan is work of its own** (`closeScans`): state, report and notices, all in one transaction. The last machine can end in many ways, and each of them leads there: `ScansToClose` finds every scan that has no waiting or running machine and is not closed. A crash in between loses nothing.
 - **A scan with a machine that failed or was left over by a window is never `completed`**, but `completed_with_errors`. When no machine was checked it is `failed`. When all of its machines were deleted meanwhile it is `cancelled`, with a text that says so.
+- **The queue inside of a scan** follows `ScanTarget.Turn`, which `QueueScan` gives (`setTurns`): the day of `Machine.LastScanAt` in UTC, or of a later try that was cut off (`Reader.CutOff`), never tried first, then SHA-256 of the ids of scan and machine. `Position` is the place on the page and in the report. The last try counts and not the last good scan, or machines that never answer would come first for ever.
+- **`core.Gate`** is part of `CheckedDialer` and the one place that a stop closes. Work that contacts machines runs inside of `Gate.Hold`: its context ends with the stop, stays ended when the stop is lifted, and `core.StoppedBy` has the error of the stop. Whoever stores a result asks that first. So a machine never looks as if it did not answer because somebody pressed Stop. A nil `Gate` is never closed, for tests. The dialer for notices has a gate of its own that nobody closes.
+- **`Scans.StopAll`** closes the gate, stores the setting `scan.stop` with every scan cancelled and the entry in the audit log in one transaction, tells the engine, ends the searches (`StopOptions.EndSearch`) and closes what is still open. It goes on when the person closes the page. When the transaction fails, the gate stays closed and `Stop.Unstored` is set. A second `StopAll` then tries to store the same stop again.
+- **`QueueScan` reads the stop in its own transaction,** so nothing gets into the queue, whoever asks. For a plan that is the reason why its run was left out. `wire()` reads it before any worker runs.
+- **`Scans.GoOn`** starts nothing. What waits in the queue all the same, because the stop could not be stored, is cancelled with it.
 - **A scan that cannot start** (no content, or content older than `content.max_content_age`) is `failed` with the reason. Its machines are `cancelled` and nothing about them changes, because none was contacted. An access check runs without content and then reads only the system and its packages.
 - **A result that cannot be stored** is tried again with growing pauses, eight times. After that only the failure is stored, so that one broken result does not keep the machine out of every later scan.
 - **A machine that does not come back** within `scan.machine_timeout` and 15 seconds is left behind and has failed. After a cancel the engine waits two seconds. The place is then free again, so a scanner that hangs can for a short time run next to the allowed number.
@@ -1913,7 +1923,7 @@ A webhook is a POST with a JSON body. `events` is a list also for one event:
 
 Discovery:
 
-- **`core.DiscoveryRate`** is 20 tries in a second, and `core.DiscoveryTime` computes the duration for the page. `core.DiscoveryPorts` has the ports that the page offers. Without a choice they are 22 and 2222. At most 10 ports.
+- **`core.DiscoveryRate`** is 20 tries in a second, and `core.DiscoveryTime` computes the duration for the page. `core.DiscoveryPorts` has the ports that the page offers. Without a choice only 22 is tried. 2222 is offered as "EtherNet/IP or SSH" and is never chosen by itself: machine controls use it. At most 10 ports.
 - **Addresses that `denied_networks` excludes** are left out and not counted. A network of which nothing is left is refused.
 - **"Found" is an address that accepted a connection.** One that only refuses is not listed.
 - **A machine is known** by the address in its target, by the address that its name has now, or by the name that the address has.
@@ -2084,7 +2094,7 @@ A task is one update (or one setting for one flaw) on chosen machines. `Task` ha
 - **An exception that ran out** counts in the numbers of a task after the console has recorded its end, at most 10 minutes later. Groups, board and start pages count it at once.
 - **A person who is deleted** leaves tasks and comments with the name. A team that is deleted leaves its tasks to nobody.
 - **Limits**: 2,000 open tasks, 50 new ones at once, 8 pins, 1,000 links in one call, 200 members of a team in the form.
-- **Migration 2** (`0002_work.sql`) has the tables of all of this. Another team that adds a migration takes the next free number when the branches meet. Migration 1 changed too (the pages of a saved filter), so a database of an earlier build is refused. No version was released.
+- **Migration 2** (`0002_work.sql`) has the tables of all of this, and makes `saved_filters` again with the new pages. `0001_initial.sql` is that of version 1, byte for byte, because a database of version 1 has to open here (`TestUpgradeFromVersionOne`). `docs/CONSOLE_NEXT.md`, "Where branches met", has the numbers that are taken.
 
 ### 12.11 Times with 500 machines and 50,000 open findings
 

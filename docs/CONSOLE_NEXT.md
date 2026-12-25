@@ -30,3 +30,13 @@ This file wins over `docs/CONSOLE.md` and `docs/CONSOLE_UI.md` where they disagr
 1. The complete design in one system (`design/` is replaced).
 2. Behind the pages: work, activity and appearance; log and "why not"; attacks and own reports.
 3. The pages, then a run in a real browser with real machines, then a review, as for the first version.
+
+## Where branches met
+
+What two branches had both decided, and what counts now. A branch that comes later follows this table.
+
+| # | Subject | What counts | Why |
+| --- | --- | --- | --- |
+| M1 | `0001_initial.sql` | The file of version 1, byte for byte. Nothing of version 2 changes it. A merge of version 1 takes its file as it is | Version 1 is installed before version 2. The store refuses a database whose first migration has other bytes, so one changed character would lock every customer out of the upgrade. `TestUpgradeFromVersionOne` makes a database with 0001 alone and opens it |
+| M2 | Numbers of migrations | 0002 work, activity and appearance. The next free number for each branch that comes later | The branches of version 2 had each taken a number of their own |
+| M3 | Stop of everything (`docs/SCAN_CONTROL.md` 5.6) | As in version 1: operators stop and lift, everybody sees the bar. Contributors and auditors do neither. The time line has both events, the stop as something to look at, with its reason | N7 lists what people did, and a stop explains every scan that is missing |

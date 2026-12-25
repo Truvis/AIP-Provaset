@@ -103,6 +103,7 @@ CREATE TABLE machines (
     access_since      INTEGER NOT NULL DEFAULT 0,
     read_until        INTEGER NOT NULL DEFAULT 0,        -- the last good scan that could read what is lost now
     last_scan_at      INTEGER NOT NULL DEFAULT 0,
+    last_try_at       INTEGER NOT NULL DEFAULT 0,      -- when the last scan of it began, also one that never came to its end
     last_good_scan_at INTEGER NOT NULL DEFAULT 0,
     last_good_scan    INTEGER,                         -- scans.seq. Open findings refer to it, see findings.last_seen_at
     last_error        TEXT NOT NULL DEFAULT '',
@@ -228,7 +229,8 @@ CREATE TABLE detection_sets (
 
 CREATE TABLE scan_targets (
     scan_id       TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
-    position      INTEGER NOT NULL,
+    position      INTEGER NOT NULL,                    -- the place on the page and in the report
+    turn          INTEGER NOT NULL DEFAULT 0,          -- the place in the queue: core.QueueScan
     machine_id    TEXT REFERENCES machines(id) ON DELETE SET NULL,
     machine_name  TEXT NOT NULL,
     target        TEXT NOT NULL,
@@ -264,7 +266,7 @@ CREATE INDEX scan_targets_machine ON scan_targets(machine_id, scan_id);
 -- were checked on a day of the past.
 CREATE INDEX scan_targets_good ON scan_targets(machine_id, finished_at) WHERE state = 'completed' AND kind = 'scan';
 CREATE INDEX scan_targets_set ON scan_targets(evaluated_set) WHERE evaluated_set IS NOT NULL;
-CREATE INDEX scan_targets_queue ON scan_targets(scan_id, position) WHERE state = 'queued';
+CREATE INDEX scan_targets_queue ON scan_targets(scan_id, turn, position) WHERE state = 'queued';
 -- A machine is in at most one running scan. The database holds the rule.
 CREATE UNIQUE INDEX scan_targets_one_running ON scan_targets(machine_id) WHERE state = 'running';
 
@@ -748,7 +750,7 @@ CREATE TABLE target_policies (
 CREATE TABLE saved_filters (
     id         TEXT PRIMARY KEY,
     name       TEXT NOT NULL COLLATE NOCASE,
-    page       TEXT NOT NULL CHECK (page IN ('findings', 'fixes', 'machines', 'activity', 'scans', 'logs', 'tasks')),
+    page       TEXT NOT NULL CHECK (page IN ('findings', 'fixes', 'machines')),
     query      TEXT NOT NULL,
     user_id    TEXT REFERENCES users(id) ON DELETE CASCADE,   -- a shared one goes to nobody when the user is deleted
     created_by TEXT NOT NULL,

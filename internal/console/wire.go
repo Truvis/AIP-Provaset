@@ -2,6 +2,7 @@ package console
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
 	"reflect"
@@ -61,8 +62,20 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.vault = secrets
 
 	// 2. core: both Dialers. They have the same rules and different networks.
+	// A stop of the time before the start holds: it closes the dialer for
+	// machines before anything can use it.
 	dialer := core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Allowed, Denied: c.cfg.Network.Denied})
 	p.dialer = dialer
+	if err := c.store.View(ctx, func(r core.Reader) error {
+		stop, err := core.StoredStop(ctx, r)
+		if stop != nil {
+			dialer.Gate().Close(*stop)
+			c.log.Warn("everything is stopped, and nothing is scanned until a person lifts that", "since", stop.Since, "by", stop.By.Name)
+		}
+		return err
+	}); err != nil {
+		return p, fmt.Errorf("the stop of everything could not be read: %w", err)
+	}
 	p.noticeDialer = core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Notification, Denied: c.cfg.Network.Denied, Setting: "network.notification_networks"})
 
 	// 3. notify: Notifier, Destinations and the worker that sends, from the
@@ -90,6 +103,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.services.Audit = core.NewAuditService(c.store, c.opts.Now)
 	p.services.Credentials = core.NewCredentialService(c.store, p.vault, c.opts.Now)
 	hostKeys := core.NewHostKeyService(c.store, p.notifier, c.opts.Now)
+	hostKeys.SetGate(dialer.Gate())
 	p.services.HostKeys = hostKeys
 
 	// 6. engine: Engine, Content, Schedules and their workers, from the
@@ -104,7 +118,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 		paths = append(paths, m.Path)
 	}
 	scanner := engine.New(engine.Options{
-		Store: c.store, Content: set, Dialer: p.dialer, Credentials: p.services.Credentials, HostKeys: hostKeys, Notifier: p.notifier, Log: c.log, Now: c.opts.Now,
+		Store: c.store, Content: set, Dialer: p.dialer, Gate: dialer.Gate(), Credentials: p.services.Credentials, HostKeys: hostKeys, Notifier: p.notifier, Log: c.log, Now: c.opts.Now,
 		MachinesAtOnce: c.cfg.Scan.MachinesAtOnce, MachineTimeout: c.cfg.Scan.MachineTimeout, Strict: c.cfg.Scan.Strict, Mounts: paths,
 	})
 	schedules := engine.NewSchedules(engine.ScheduleOptions{Store: c.store, Engine: scanner, Notifier: p.notifier, Log: c.log, Now: c.opts.Now})
@@ -125,12 +139,13 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 		Store: c.store, Engine: p.engine, Network: dialer, Mounts: mounts, Imported: fetcher.Wake, Content: set, Now: c.opts.Now,
 		Limits: core.MachineLimits{Networks: prefixes(c.cfg.Network.Allowed), Sources: ownAddresses(), AtOnce: c.cfg.Scan.MachinesAtOnce},
 	})
-	p.services.Scans = core.NewScanService(c.store, p.engine, c.opts.Now)
+	scans := core.NewScanService(c.store, p.engine, c.opts.Now)
+	p.services.Scans = scans
 	p.services.Findings = core.NewFindingService(c.store, p.engine, set, c.opts.Now)
 	p.services.Targets = core.NewTargetService(c.store, c.opts.Now)
 	p.services.SavedFilters = core.NewFilterService(c.store, c.opts.Now)
 	p.services.Exceptions = core.NewExceptionService(c.store, p.notifier, c.opts.Now)
-	reviews := core.NewReviewService(c.store, p.engine, core.ReviewOptions{Dir: c.cfg.ReviewDir, Lint: scan.Validate, Test: eval.RunTests, Now: c.opts.Now,
+	reviews := core.NewReviewService(c.store, p.engine, core.ReviewOptions{Dir: c.cfg.ReviewDir, Lint: scan.Validate, Test: eval.RunTests, Gate: dialer.Gate(), Now: c.opts.Now,
 		Evaluate: func(ctx context.Context, det *model.Detection, facts *model.Facts) (*model.Finding, error) {
 			return eval.EvaluateContext(ctx, det, facts, eval.Options{Strict: c.cfg.Scan.Strict})
 		}})
@@ -159,10 +174,11 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.workers = append(p.workers, reports.Worker())
 
 	// 9. discover: Discoveries and its worker, from the store, the dialer and
-	// cfg.Network.Discovery.
-	search := discover.New(discover.Options{Store: c.store, Dialer: p.dialer, Networks: c.cfg.Network.Discovery, Now: c.opts.Now, Log: c.log})
+	// cfg.Network.Discovery. Then the scans know everything that a stop ends.
+	search := discover.New(discover.Options{Store: c.store, Dialer: p.dialer, Gate: dialer.Gate(), Networks: c.cfg.Network.Discovery, Now: c.opts.Now, Log: c.log})
 	p.services.Discoveries = search
 	p.workers = append(p.workers, search.Worker())
+	scans.SetStop(core.StopOptions{Gate: dialer.Gate(), EndSearch: search.End, Log: c.log})
 
 	return p, nil
 }

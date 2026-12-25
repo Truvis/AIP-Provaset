@@ -729,18 +729,52 @@ func (d *discovery) made(s *server, p, parent *procEntry) bool {
 	return p.raw == parent.raw || p.title() == parent.title() && p.titled() && parent.titled()
 }
 
+const (
+	// shortProcFile is what is read of cgroup and status. A batch of them stays
+	// below DefaultMaxOutputBytes, and so below the time of a usual question.
+	shortProcFile = 64 << 10
+	// longProcFile is what is read of mountinfo, and of a status that is longer:
+	// it names every group of the user.
+	longProcFile = 2 << 20
+)
+
 // procFile returns a file of a process that everybody may read, nil when it
-// cannot be read. It is read once, together with others that are needed next.
+// cannot be read. The first question about cgroup or status reads both of all
+// processes, because an account that is not told what they run has to ask about
+// each of them, and a command for each is a load.
 func (d *discovery) procFile(pid, name string) []byte {
-	if text, ok := d.procFiles[pid+"/"+name]; ok {
-		return text
+	key, short := pid+"/"+name, name == "cgroup" || name == "status"
+	if _, known := d.procFiles[key]; short && !known {
+		d.readShortFiles(pid)
 	}
-	files := []string{"/proc/" + pid + "/cgroup", "/proc/" + pid + "/status", "/proc/" + pid + "/mountinfo"}
-	got := d.c.readProcs(d.ctx, files, 2<<20)
+	text, known := d.procFiles[key]
+	if !known || short && len(text) == shortProcFile { // its end may be missing
+		text = d.c.readProcs(d.ctx, []string{"/proc/" + key}, longProcFile)["/proc/"+key]
+		d.procFiles[key] = text
+	}
+	return text
+}
+
+// readShortFiles reads cgroup and status of a process, and of every program in
+// the table that nobody has asked about yet.
+func (d *discovery) readShortFiles(pid string) {
+	pids := []string{pid}
+	if d.table != nil && pid != "self" { // "self" is asked for once, by itself
+		for _, n := range d.table.pids {
+			p, other := d.table.byPID[n], strconv.Itoa(n)
+			if _, known := d.procFiles[other+"/cgroup"]; !known && other != pid && !p.thread && !p.zombie {
+				pids = append(pids, other)
+			}
+		}
+	}
+	var files []string
+	for _, p := range pids {
+		files = append(files, "/proc/"+p+"/cgroup", "/proc/"+p+"/status")
+	}
+	got := d.c.readProcs(d.ctx, files, shortProcFile)
 	for _, f := range files {
-		d.procFiles[pid+"/"+path.Base(f)] = got[f]
+		d.procFiles[strings.TrimPrefix(f, "/proc/")] = got[f]
 	}
-	return d.procFiles[pid+"/"+name]
 }
 
 var pidSpacesRE = regexp.MustCompile(`(?m)^NSpid:((?:\s+[0-9]+)+)\s*$`)

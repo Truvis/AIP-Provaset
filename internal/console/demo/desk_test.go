@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -139,6 +140,11 @@ func TestTasksOfTheSample(t *testing.T) {
 	if f := must[core.List[core.Finding]](t)(s.Findings.List(ctx, p, core.FindingFilter{TaskID: id}, "", core.Descending, core.Page{})); len(f.Items) == 0 || f.Items[0].Work.State != core.WorkReportedFixed {
 		t.Fatalf("the findings of the task: %+v", f.Items)
 	}
+	must[core.Stop](t)(s.Scans.StopAll(ctx, p, "Maintenance"))
+	if _, err := s.Tasks.CheckAgain(ctx, p, id); !errors.Is(err, core.ErrStopped) {
+		t.Errorf("a check while everything is stopped: %v", err)
+	}
+	must[core.Stop](t)(s.Scans.GoOn(ctx, p))
 	scan := must[core.Scan](t)(s.Tasks.CheckAgain(ctx, p, id))
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		if d = must[core.TaskDetail](t)(s.Tasks.Get(ctx, p, id)); d.Task.State == core.TaskDone {

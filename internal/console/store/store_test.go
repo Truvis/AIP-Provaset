@@ -612,3 +612,58 @@ func TestCursors(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestUpgradeFromVersionOne: a database that version 1 made, with a filter that
+// somebody saved, opens here with everything in it. A change of 0001 would make
+// the console refuse it, so everything newer than version 1 has a number of its
+// own.
+func TestUpgradeFromVersionOne(t *testing.T) {
+	known, err := migrations(migrationFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "one.db")
+	db, err := sql.Open("sqlite", dsn(path, "immediate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	if err := (&Store{path: path, now: time.Now, write: db}).migrate(ctx, known[:1]); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		"PRAGMA journal_mode = WAL",
+		"INSERT INTO saved_filters (id, name, page, query, user_id, created_by, created_at, shared, dashboard) VALUES ('f1', 'Exposed', 'findings', 'verdict=exposed', NULL, '{}', 5, 1, 1)",
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if _, err := db.Exec("INSERT INTO saved_filters (id, name, page, query, created_by, created_at, shared, dashboard) VALUES ('f2', 'Tasks', 'tasks', '', '{}', 5, 1, 0)"); err == nil {
+		t.Error("0001 is not that of version 1: it knows the pages of version 2")
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(ctx, path, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var name, query string
+	if err := s.write.QueryRow("SELECT name, query FROM saved_filters WHERE id = 'f1'").Scan(&name, &query); err != nil || name != "Exposed" || query != "verdict=exposed" {
+		t.Errorf("the saved filter is %q %q (%v)", name, query, err)
+	}
+	if _, err := s.write.Exec("INSERT INTO saved_filters (id, name, page, query, created_by, created_at, shared, dashboard) VALUES ('f2', 'Tasks', 'tasks', '', '{}', 5, 1, 0)"); err != nil {
+		t.Error(err)
+	}
+	rows, err := s.write.Query("PRAGMA foreign_key_check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		t.Error("a foreign key leads nowhere after the upgrade")
+	}
+}

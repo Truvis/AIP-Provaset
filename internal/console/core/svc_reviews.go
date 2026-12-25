@@ -45,6 +45,8 @@ type ReviewOptions struct {
 	Test func(det *model.Detection) []model.TestResult
 	// Evaluate runs a detection against facts.
 	Evaluate func(ctx context.Context, det *model.Detection, facts *model.Facts) (*model.Finding, error)
+	// Gate is that of the dialer. Without one nothing is ever stopped.
+	Gate *Gate
 	// Now may be nil.
 	Now func() time.Time
 }
@@ -466,13 +468,16 @@ func (s *ReviewService) Evaluate(ctx context.Context, p Principal, detectionID, 
 	if m.Removed() {
 		return nil, NotFoundf("This machine does not exist, or no longer.")
 	}
+	if err := s.opts.Gate.Err(); err != nil {
+		return nil, err
+	}
 	now := s.now()
 	entry := p.Entry(now, ActionReviewEvaluate, Object{Kind: "detection", ID: f.id})
 	entry.Details = map[string]string{"machine": m.Name, "sha256": f.sha256}
 	if err := s.store.Update(ctx, func(tx Tx) error { return tx.AddAudit(ctx, entry) }); err != nil {
 		return nil, err
 	}
-	facts, err := s.engine.CollectFacts(ctx, m, c.det)
+	facts, err := s.collect(ctx, m, c.det)
 	if err != nil {
 		return nil, err
 	}
@@ -481,6 +486,18 @@ func (s *ReviewService) Evaluate(ctx context.Context, p Principal, detectionID, 
 		return nil, &Error{Code: CodeConflict, Message: "The detection could not be evaluated on this machine: " + Visible(err.Error(), 500), Err: err}
 	}
 	return finding, nil
+}
+
+// collect reads what a detection needs from a machine, until somebody stops
+// everything.
+func (s *ReviewService) collect(ctx context.Context, m Machine, det *model.Detection) (*model.Facts, error) {
+	ctx, done := s.opts.Gate.Hold(ctx)
+	defer done()
+	facts, err := s.engine.CollectFacts(ctx, m, det)
+	if stopped := StoppedBy(ctx); stopped != nil {
+		return nil, stopped // what was read may be a part
+	}
+	return facts, err
 }
 
 func (s *ReviewService) Decide(ctx context.Context, p Principal, in ReviewInput) (Review, error) {

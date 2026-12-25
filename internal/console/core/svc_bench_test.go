@@ -95,8 +95,15 @@ func ask[T any](b *bench, f func(r core.Reader) (T, error)) T {
 
 func (b *bench) machine(name string, tags ...string) core.Machine {
 	b.t.Helper()
+	return b.machineTried(name, time.Time{}, tags...)
+}
+
+// machineTried is a machine whose last scan was at a time. The queue takes the
+// one first whose last try is longest ago.
+func (b *bench) machineTried(name string, at time.Time, tags ...string) core.Machine {
+	b.t.Helper()
 	m := core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessSSH, Target: "ssh://provaset@" + name + ":22", Tags: append([]string{}, tags...), Enabled: true,
-		HostKey: core.HostKeyNone, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: operator.Actor(), CreatedAt: b.now()}
+		HostKey: core.HostKeyNone, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: operator.Actor(), CreatedAt: b.now(), LastScanAt: at}
 	b.update(func(tx core.Tx) error { return tx.InsertMachine(bg, m) })
 	return m
 }

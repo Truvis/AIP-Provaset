@@ -1,0 +1,8 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     systemd         /sbin/init
+     70       1 root     systemd-journal /lib/systemd/systemd-journald
+     93       1 message+ dbus-daemon     /usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+     96       1 root     systemd-logind  /lib/systemd/systemd-logind
+     99       1 root     sshd            sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups
+    373       1 root     agetty          /sbin/agetty -o -p -- \u --noclear - linux
+    407       0 root     ps              ps -e -o pid,ppid,user,comm,args

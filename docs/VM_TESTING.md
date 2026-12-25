@@ -272,8 +272,23 @@ For these the containers could not even give a hint. The first three cannot give
 
 ### 5.4 The end
 
+Do part 5.5 before this one: it needs both targets.
+
 - [ ] **5.4.1** `sudo sh prepare-target.sh --undo` on A and B removes the account. The next scan is refused.
 - [ ] **5.4.2** `scripts/stop-test-targets.sh --images` removes the vulnerable containers and their images.
+
+### 5.5 Care and control
+
+Scan both targets with the web console for these lines, not with `scan-ssh.sh`: `docs/CONSOLE_GUIDE.md` section 4 adds them. In each line, `DEVICE` is the network adapter that the scan comes through. `ip -brief address` names it. Type the commands in the window of the virtual machine itself and not over SSH.
+
+A usual scan takes a few seconds, which is short for 5.5.2 to 5.5.4. Do line 5.5.6 first and leave its slow line on for these: then a scan takes longer.
+
+- [ ] **5.5.1 What a scan costs.** On A, before and after a scan: `sudo cat /sys/fs/cgroup/system.slice/ssh.service/cpu.stat /sys/fs/cgroup/user.slice/cpu.stat`. Both numbers `usage_usec` together grow by well under 1,000,000, which is one second. Write them down.
+- [ ] **5.5.2 The connection breaks.** While the page of the scan says `Reading packages and settings`, on A: `sudo ip link set DEVICE down`. The scan ends after about half a minute with `The connection was lost while the machine was being read`. A counts as not checked, and all of its findings are still open. Take it back: `sudo ip link set DEVICE up`.
+- [ ] **5.5.3 The machine falls silent.** Scan A and B. Meanwhile let your program for virtual machines pause A for two minutes. The same as in 5.5.2, and the scan of B is not held up.
+- [ ] **5.5.4 Stop.** Scan A and B, press **Stop**, type a reason, press **Stop everything**. Right after it, on the scanner machine: `sudo nsenter --net --target "$(sudo docker inspect -f '{{.State.Pid}}' provaset-console)" ss -tn`. No line has port 22. A plain `ss -tn` does not help, because the console has a network of its own. Then `sudo reboot`. The console still says that everything is stopped, by whom and why. Press **Go on**: nothing starts, and the page of the scan offers to scan the rest.
+- [ ] **5.5.5 A window that is too short.** Write `machines_at_once: 1` into the configuration (`docs/CONSOLE_GUIDE.md` section 15), and leave the slow line of 5.5.6 on, on A and on B, with `100kbit` in the place of `1mbit`. Add three of the test targets of part one. Make a plan for all five that may start machines for one minute only. After the first evening the page of the scan names those that were not started in time, and a message, when a mail server is set up, says `The next run begins with them.` After the second evening each of the five was tried. Both evenings have to be different days in UTC, because the queue counts days. Write `4` again afterwards.
+- [ ] **5.5.6 A slow line.** On A: `sudo tc qdisc add dev DEVICE root tbf rate 1mbit burst 32kbit latency 400ms`. A scan takes longer and has the same findings as before. Take it back: `sudo tc qdisc del dev DEVICE root`.
 
 ## 6. When something is wrong
 
