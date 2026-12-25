@@ -321,15 +321,35 @@ func lintRows(rows []model.Row) []Issue {
 			continue // several product rows are several ranges
 		}
 		for j := range rows[:i] {
+			if separate(&rows[j], row) {
+				continue
+			}
 			if hides(&rows[j], row) {
 				add(model.SeverityWarning, model.IssueRowUnreachable, i, "release",
-					"row %q is never used: row %q comes first and covers %s %s for the same package. Put the more specific release first",
+					"row %q is never used: row %q comes first and covers %s %s for the same package. Put the more specific release first. Several ranges for one release must not overlap",
 					row.ID, rows[j].ID, row.Distro, row.Release)
 				break
 			}
 		}
 	}
 	return issues
+}
+
+// separate reports whether two rows are two ranges of versions of one package in
+// one release: the later one begins where the earlier one has ended, or the other
+// way round.
+func separate(a, b *model.Row) bool {
+	if a.Release != b.Release || !samePackage(a, b) || !slices.Equal(a.Binaries, b.Binaries) || a.Status == model.StatusNotAffected || b.Status == model.StatusNotAffected {
+		return false
+	}
+	behind := func(x, y *model.Row) bool {
+		if x.Fixed == "" || y.Introduced == "" {
+			return false
+		}
+		c, err := vercmp.Compare(x.Ecosystem.Scheme(), x.Fixed, y.Introduced)
+		return err == nil && c <= 0
+	}
+	return behind(a, b) || behind(b, a)
 }
 
 // hides reports whether an earlier row decides every target that a later one

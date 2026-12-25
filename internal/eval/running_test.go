@@ -60,7 +60,9 @@ func TestFixedPackageAndWhatRuns(t *testing.T) {
 	}
 	// A detection that reads the settings or the version of a server is about it too.
 	for name, r := range map[string]model.FactRequest{"nginx": {Fact: model.FactNginx}, "sshd": {Fact: model.FactProduct, Name: model.ProductOpenSSH}, "httpd": {Fact: model.FactHTTPD, Keys: model.Keys("listen")}} {
-		det := newDetection(func(d *model.Detection) { d.Requires = []model.FactRequest{r, {Fact: model.FactUnit, Name: "x.service"}} })
+		det := newDetection(func(d *model.Detection) {
+			d.Requires = []model.FactRequest{r, {Fact: model.FactUnit, Name: "x.service"}}
+		})
 		if got := requestIDsOf(Asks(det)); !slices.Equal(got, []string{r.ID(), "unit:x.service", "instances:" + name}) {
 			t.Errorf("%s: asks for %v", name, got)
 		}

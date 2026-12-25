@@ -81,8 +81,7 @@ func (a *applicability) versionFor(row *model.Row, m installedMatch) string {
 // hasBackportRow reports whether another row of the detection for this platform
 // has its bound in the backports archive that a build comes from. The row for the
 // release then says nothing about the build. A row about the same package as the
-// one for the release is never reached (rules for rows, first match) and does not
-// count.
+// one for the release is another range of it (ranges) and does not count here.
 func (a *applicability) hasBackportRow(row *model.Row, m installedMatch) bool {
 	if row.Ecosystem != model.EcosystemDeb || !origin.Backport(m.version(row)) || origin.Backport(row.Fixed) {
 		return false
@@ -142,15 +141,18 @@ func (a *applicability) doubt(row *model.Row, m installedMatch) (origin.Answer, 
 	var others []origin.Claim
 	p := m.build(row)
 	for i := range a.rows {
-		if r := &a.rows[i]; r != row && samePackage(r, row) && r.Release != row.Release {
-			one, err := a.claimOf(r, m)
-			if err != nil {
-				return origin.Answer{}, here, err
-			}
-			if !slices.ContainsFunc(others, func(c origin.Claim) bool { return c.Release.Name == r.Release }) {
-				others = append(others, one)
-			}
+		r := &a.rows[i]
+		if r == row || !samePackage(r, row) || r.Release == row.Release || slices.ContainsFunc(others, func(c origin.Claim) bool { return c.Release.Name == r.Release }) {
+			continue
 		}
+		if r, err = a.inRange(a.ranges(r), m); err != nil {
+			return origin.Answer{}, here, err
+		}
+		one, err := a.claimOf(r, m)
+		if err != nil {
+			return origin.Answer{}, here, err
+		}
+		others = append(others, one)
 	}
 	if a.feeds != nil {
 		for _, id := range a.ids {

@@ -63,7 +63,8 @@ type rowDecision struct {
 //
 // Rows for the same package are read in order and the first one that matches
 // decides that package. A row for "9.2" placed before one for "9" therefore
-// wins on a 9.2 host. Rows for different packages never hide each other: a
+// wins on a 9.2 host. Several rows for the same package and the same release are
+// several ranges: the package is affected when it is in any of them. Rows for different packages never hide each other: a
 // flaw can sit in several packages, and one that is fixed says nothing about
 // the next.
 //
@@ -258,7 +259,86 @@ func (a *applicability) packageRow(row *model.Row) error {
 		usable = rest
 		if key := packageKey(row) + " " + version; !a.decided[key] {
 			a.decided[key] = true
-			if err := a.decideBuilds(row, same); err != nil {
+			if err := a.decideRanges(row, same); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// ranges returns the rows that are about the same package in the same release as
+// a row, this one included. Several of them are several ranges of versions, as
+// when a vendor fixes six branches on one day. A row whose range overlaps with
+// this one is not used, and lint says so.
+func (a *applicability) ranges(row *model.Row) []*model.Row {
+	var out []*model.Row
+	for i := range a.rows {
+		if r := &a.rows[i]; r == row || separate(r, row) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// inRange returns the row of several that says something about a build: the one
+// whose range it is in, or else the one with the highest fixed version that is
+// not above it. The first one stands for a build that is older than all ranges,
+// and for one that cannot be compared.
+func (a *applicability) inRange(rows []*model.Row, m installedMatch) (*model.Row, error) {
+	if len(rows) < 2 {
+		return rows[0], nil
+	}
+	if _, partial := splitByEpoch(rows[0], []installedMatch{m}); len(partial) > 0 {
+		return rows[0], nil
+	}
+	best := rows[0]
+	var bound string
+	for _, r := range rows {
+		version := m.version(r)
+		d, err := decideRow(r, m.name, version, a.compare)
+		if err != nil {
+			return nil, err
+		}
+		if d.state == model.ApplicabilityAffected || r.Status == model.StatusNotAffected {
+			return r, nil
+		}
+		if r.Fixed == "" {
+			continue
+		}
+		if c, err := a.compare(r.Ecosystem.Scheme(), version, r.Fixed); err != nil {
+			return nil, err
+		} else if c < 0 {
+			continue
+		}
+		if c := 1; bound != "" {
+			if c, err = a.compare(r.Ecosystem.Scheme(), r.Fixed, bound); err != nil {
+				return nil, err
+			}
+			if c <= 0 {
+				continue
+			}
+		}
+		best, bound = r, r.Fixed
+	}
+	return best, nil
+}
+
+// decideRanges decides the builds that the rows of one release are for, each by
+// the row whose range it is in.
+func (a *applicability) decideRanges(row *model.Row, all []installedMatch) error {
+	rows := a.ranges(row)
+	builds := map[*model.Row][]installedMatch{}
+	for _, m := range all {
+		r, err := a.inRange(rows, m)
+		if err != nil {
+			return err
+		}
+		builds[r] = append(builds[r], m)
+	}
+	for _, r := range rows {
+		if len(builds[r]) > 0 {
+			if err := a.decideBuilds(r, builds[r]); err != nil {
 				return err
 			}
 		}
