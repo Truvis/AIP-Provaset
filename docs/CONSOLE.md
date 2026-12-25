@@ -97,7 +97,7 @@ Each has a test that fails when the control is removed.
 
 **Throttling.** Failed logins and failed codes slow down per account and per address with growing delays. No permanent lockout, so an attacker cannot lock an admin out: the delay that attempts from other addresses have caused does not hold for an address from which the user has signed in before.
 
-**Sessions.** 256 random bits, only the hash is stored. Cookie `__Host-session`: Secure, HttpOnly, SameSite=Strict, Path=/. Idle limit 30 minutes, absolute limit 8 hours, both configurable and both enforced on the server. A new id after login and after a role or password change. A password change, a disabled user and "sign out everywhere" end every session at once. Live progress requests do not extend the idle time.
+**Sessions.** 256 random bits, only the hash is stored. Cookie `__Host-session`: Secure, HttpOnly, SameSite=Strict, Path=/. Idle limit 30 minutes, absolute limit 8 hours, both configurable and both enforced on the server. A new id after login and after a role or password change. A password change, a disabled user and "sign out everywhere" end every session at once. Live progress requests do not extend the idle time, and neither does the page of the stop: noting it would wait for the database.
 
 **Fresh proof of identity.** Adding or deleting a credential, approving a changed host key, managing users, creating an API token and switching one-time codes off ask for the password again when the last proof is older than 10 minutes.
 
