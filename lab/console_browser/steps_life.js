@@ -29,7 +29,8 @@ async function add(p, lab, ok, m, like, fields) {
 /* "Check again" on a page, and the page when the scan is over. */
 async function checkAgain(p, at) {
   await p.go(at);
-  await p.press("Check again");
+  // After the approval of a key the scan has begun already.
+  if (await p.tab.locator("main button:has-text('Check again')").count()) await p.press("Check again");
   await until("the end of the check", 240, async () => { await p.tab.reload(); return !(await p.tab.locator("main [data-poll], main [data-while]:visible").count()); });
   await p.go(at);
   return p.text();
@@ -62,7 +63,7 @@ const steps = {
     await p.go(`/machines/${state.long}/access`); await p.view("machine-off-access");
     await p.go("/scans"); await p.view("scans-with-failure");
     await p.click("main tbody a.main >> nth=0"); await p.view("scan-failed");
-    ok(/Every finding stays as it was|stay as they were/.test(await p.text()), "the scan closed nothing", (await p.text()).slice(0, 500));
+    ok(/every finding stayed as it was/i.test(await p.text()), "the scan closed nothing", (await p.text()).slice(0, 500));
     await p.go("/"); await p.view("overview-machine-off");
     const said = await p.text();
     ok(/1 machine was not checked|1 of 2 machines/.test(said) && !/All .* were checked/.test(said), "the overview does not call it checked", said.slice(0, 700));
@@ -91,9 +92,7 @@ const steps = {
 
     await admin.go(`/machines/${state.long}/host-key`);
     await admin.shot("host-key-changed", { full: true });
-    await admin.press("Trust the new key");
-    ok(admin.answer.status() === 400, "a decision needs a reason", admin.answer.status());
-    await admin.fill({ why: "Installed again after a broken disk." });
+    ok((await admin.text()).includes("j.hale compared the keys"), "the admin sees who compared them");
     await admin.press("Trust the new key");
     await password(admin, state);
     ok(/new host key|is trusted|approved/i.test(await admin.text()), "the new key is trusted", (await admin.text()).slice(0, 400));
@@ -105,6 +104,9 @@ const steps = {
     await newKeys(lab, m);
     await checkAgain(admin, `/machines/${state.long}`);
     await admin.go(`/machines/${state.long}/host-key`);
+    await admin.press("Trust the new key");
+    ok(admin.answer.status() === 400, "nobody compared this one, so the decision needs a reason", admin.answer.status());
+    await admin.view("host-key-refused");
     await admin.tab.check("main input[name=what][value=new]");
     await admin.fill({ why: "It is another machine now." });
     await admin.press("Trust the new key");

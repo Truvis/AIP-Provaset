@@ -27,7 +27,7 @@ const (
 type machinePage struct {
 	core.Machine
 	Host     Host
-	Heading  Host // the name in the title. That of a web address is the address
+	Heading  Host // the name in the title. That of a web address is the address, when it has no name of its own
 	Bar      Bar
 	Facts    []Pair
 	Shown    string // the mark of the answer, "" for a machine that was not checked
@@ -206,7 +206,7 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 	}
 	page := &machinePage{Machine: m, Host: newHost(m.Name, machineHref(id)), Trouble: core.TroubleOf(m), Operator: p.Roles.Has(core.RoleOperator), Query: q.url.Encode()}
 	page.Heading = page.Host
-	if m.Kind == core.AccessWeb {
+	if m.Kind == core.AccessWeb && page.named() == "" {
 		page.Heading = newHost(m.Address(), "")
 	}
 	n, err := services.Machines.Neighbours(ctx, p, id, q.filter, q.sort, q.order)
@@ -270,11 +270,23 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 	return page, nil
 }
 
+// named is the address of a web server that somebody gave a name of its own.
+// It is "" when the address says the name already.
+func (p *machinePage) named() string {
+	if p.Machine.Kind != core.AccessWeb || strings.Contains(p.Machine.Address(), p.Machine.Name) {
+		return ""
+	}
+	return p.Machine.Address()
+}
+
 // head fills the line below the name.
 func (p *machinePage) head(now time.Time) {
 	m := p.Machine
 	switch {
 	case m.Kind == core.AccessWeb:
+		if at := p.named(); at != "" {
+			p.Facts = append(p.Facts, Pair{Text: core.Visible(at, 200), Mono: true})
+		}
 		p.Facts = append(p.Facts, Pair{Text: "Web address, header only"})
 	case m.OS != "":
 		p.Facts = append(p.Facts, Pair{Text: core.Visible(m.OS, 80)})

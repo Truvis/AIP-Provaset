@@ -270,7 +270,11 @@ const MaxWithoutUpdate = 200
 
 // UnfixedPart are findings of one package on one system that no update ends.
 type UnfixedPart struct {
+	// Package is the source package, as in the list of the updates, and Key the
+	// group of findings that it is. Key is "" where only the installed package
+	// is known.
 	Package string     `json:"package"`
+	Key     string     `json:"key,omitempty"`
 	System  string     `json:"system"`
 	Why     WhyUnfixed `json:"why"`
 	// Machine is set when all of them are on one machine.

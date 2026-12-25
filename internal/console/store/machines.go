@@ -271,7 +271,7 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 const troubleOf = `CASE
 	WHEN m.host_key = 'changed' THEN 'host_key_changed'
 	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.credential_id IS NULL THEN 'not_set_up'
-	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.host_key != 'approved' THEN 'host_key_waits'
+	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.host_key != 'approved' AND NOT (m.host_key = 'none' AND m.access_level = 'none' AND m.error_kind IN ('unreachable', 'timeout')) THEN 'host_key_waits'
 	WHEN m.last_good_scan_at = 0 AND m.access_checked_at = 0 AND m.last_error = '' AND m.access_level != 'none' THEN 'not_set_up'
 	WHEN m.last_good_scan_at = 0 AND m.access_level != 'none' AND (m.last_error = '' OR m.access_level != '') THEN 'never_scanned'
 	WHEN m.last_error = '' AND m.access_level != 'none' THEN ''
