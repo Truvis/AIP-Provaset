@@ -350,14 +350,18 @@ func foundIn(m core.MachineMark) string {
 		names[p.Verdict] = append(names[p.Verdict], core.Visible(p.Package, 60))
 	}
 	var say []string
+	versions := m.Kind() == core.MachineByVersion
+	if versions {
+		say = append(say, sentence(count(m.ByVersion, "finding", "findings"))+" by version.")
+	}
 	for i, v := range order {
-		if i == 0 {
+		if i == 0 && !versions {
 			say = append(say, "Found in "+enumerate(names[v])+".")
 		} else { // the verdict beside it is not theirs
 			say = append(say, core.VerdictLabel(v)+": "+enumerate(names[v])+".")
 		}
 	}
-	if m.ByVersion > 0 {
+	if m.ByVersion > 0 && !versions {
 		say = append(say, sentence(count(m.ByVersion, "finding", "findings"))+" by version.")
 	}
 	if len(say) > 0 {
