@@ -85,6 +85,8 @@ func ReportTypeLabel(t ReportType) string {
 		return "Coverage"
 	case ReportEvidence:
 		return "Evidence pack"
+	case ReportCustom:
+		return "Custom report"
 	}
 	return "Unknown type"
 }
@@ -135,7 +137,7 @@ func ReportColumns(t ReportType) []string { return slices.Clone(reportColumns[t]
 // about the state now have none.
 func DefaultPeriod(t ReportType) ReportPeriod {
 	switch t {
-	case ReportExecutive:
+	case ReportExecutive, ReportCustom:
 		return ReportPeriod{Kind: PeriodDays, Days: 30}
 	case ReportChanges:
 		return ReportPeriod{Kind: PeriodDays, Days: 7}
@@ -159,10 +161,10 @@ const (
 // in the future.
 func (d ReportDefinition) Check(now time.Time) error {
 	var p Problems
-	if !slices.Contains(ReportTypes(), d.Type) {
-		return Invalidf("type", "Choose one of the nine kinds of report.")
+	if !slices.Contains(AllReportTypes(), d.Type) {
+		return Invalidf("type", "Choose one of the nine kinds of report, or a custom one.")
 	}
-	allowed := ReportFormats(d.Type)
+	allowed := ReportFormatsOf(d)
 	if len(d.Formats) == 0 {
 		p.Addf("formats", "Choose at least one file format.")
 	}
@@ -176,14 +178,31 @@ func (d ReportDefinition) Check(now time.Time) error {
 	if utf8.RuneCountInString(d.Intro) > MaxReportIntro {
 		p.Addf("intro", "The introduction has at most %d characters.", MaxReportIntro)
 	}
+	if utf8.RuneCountInString(d.CoverNote) > MaxReportCover {
+		p.Addf("cover_note", "The note below the title has at most %d characters.", MaxReportCover)
+	}
+	if d.LogoID != "" && !ValidID(d.LogoID) {
+		p.Addf("logo_id", "There is no such logo.")
+	}
+	if d.Type == ReportCustom {
+		d.checkCustom(&p)
+	} else if len(d.Items) > 0 || d.Picks.Any() {
+		p.Addf("items", "Only a custom report has parts and picks. This kind has sections.")
+	}
 	seen := map[string]bool{}
 	for _, name := range d.Sections {
+		if d.Type == ReportCustom {
+			break // said above
+		}
 		if seen[name] || !slices.ContainsFunc(reportSections[d.Type], func(s ReportSection) bool { return s.Name == name }) {
 			p.Addf("sections", "%q is no section of this kind of report, or it is there twice.", Visible(name, 40))
 		}
 		seen[name] = true
 	}
 	for i, name := range d.Columns {
+		if d.Type == ReportCustom {
+			break
+		}
 		if !slices.Contains(reportColumns[d.Type], name) || slices.Contains(d.Columns[:i], name) {
 			p.Addf("columns", "%q is no column of this kind of report, or it is there twice.", Visible(name, 40))
 		}
@@ -233,8 +252,8 @@ func (r ReportPeriod) check(t ReportType, now time.Time) error {
 			return Invalidf("from", "The period begins in the future.")
 		}
 	case PeriodScans:
-		if t != ReportChanges {
-			return Invalidf("period", "Two scans can be compared in the report Changes only.")
+		if t != ReportChanges && t != ReportCustom {
+			return Invalidf("period", "Two scans can be compared in the report Changes and in a custom one.")
 		}
 		if !ValidID(r.FromScan) || !ValidID(r.ToScan) || r.FromScan == r.ToScan {
 			return Invalidf("from_scan", "Choose two different scans.")

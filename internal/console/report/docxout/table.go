@@ -33,7 +33,11 @@ func (w *writer) table(t *page.Table) error {
 		w.raw(`<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>`)
 		for i, c := range t.Cols {
 			w.raw(fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/>%s</w:tcPr>`, widths[i], margin(t, i)))
-			for _, s := range strings.Split(c.Head, "\n") {
+			head := c.Head
+			if c.Silent {
+				head = "" // the drawing below needs no name for the eye
+			}
+			for _, s := range strings.Split(head, "\n") {
 				w.cellPara("TableHead", align(t, i), text(s))
 			}
 			if len(c.Axis) > 0 {

@@ -15,7 +15,7 @@
 
 {{define "body"}}<main class="doc">
 <div class="mast"><p class="who">{{with logo .Brand}}<img src="{{.}}" alt="">{{end}}<bdi>{{.Brand.Name}}</bdi></p><p class="by">{{range $i, $l := .Brand.By}}{{if $i}}<br>{{end}}<bdi>{{$l}}</bdi>{{end}}</p></div>
-<div class="ttl"><h1><bdi>{{.Title}}</bdi></h1><p>{{.Subtitle}}</p></div>
+<div class="ttl"><h1><bdi>{{.Title}}</bdi></h1><p>{{.Subtitle}}</p>{{range .Cover}}<p class="cover">{{.}}</p>{{end}}</div>
 {{range .Sections}}<section class="s{{if .Wide}} wide{{end}}"><header><h2>{{.Name}}</h2>{{with .Note}}<p>{{.}}</p>{{end}}</header><div class="sb{{if eq .Key "limits"}} limits{{end}}{{if eq .Key "intro"}} intro{{end}}">{{$name := .Name}}{{range $i, $b := .Blocks}}{{template "block" $b}}{{end}}</div></section>
 {{end}}<p class="small quiet hand">{{.Handling}}. Report {{.Number}}{{with .Footer}}. <bdi>{{.}}</bdi>{{end}}</p>
 </main>
@@ -86,7 +86,7 @@
 {{- end}}
 <svg class="x{{if two .X}} x2{{end}}" aria-hidden="true">{{range ticks .X}}{{$x := .X}}<text x="{{.X}}" y="0" text-anchor="{{.Anchor}}">{{range $i, $l := .Lines}}<tspan x="{{$x}}" dy="{{if $i}}1.2em{{else}}.95em{{end}}">{{$l}}</tspan>{{end}}</text>{{end}}</svg></figure>{{end}}
 
-{{define "finding"}}<article class="fd"><h4><bdi>{{.Title}}</bdi></h4><p class="top">{{range .Meta}}<span>{{template "spans" .}}</span>{{end}}</p><ol class="chain">
+{{define "finding"}}<article class="fd"><h4><bdi>{{.Title}}</bdi></h4><p class="top">{{range .Meta}}<span>{{template "spans" .}}</span>{{end}}</p>{{if .Links}}<ol class="chain">
 {{- range .Links}}<li class="link {{wire .}}"><div class="c1"><p><b>{{.Name}}</b></p>{{with .Check}}<p>{{template "spans" .}}</p>{{end}}</div><div class="wire"><svg viewBox="0 0 24 24" aria-hidden="true">{{range shapes (nodes .Node .VerdictMark)}}{{if .Path}}<path d="{{.Path}}"{{if .Filled}} class="f"{{else}} stroke-width="{{.Width}}"{{end}}/>{{else}}<circle cx="{{.X}}" cy="{{.Y}}" r="{{.R}}"{{if .Filled}} class="f"{{else}} stroke-width="{{.Width}}"{{end}}{{if index .Dash 0}} stroke-dasharray="{{index .Dash 0}} {{index .Dash 1}}"{{end}}/>{{end}}{{end}}</svg></div>
 {{- if .Verdict}}<div class="c2"><p class="big-v">{{.Verdict}}</p>{{range .Then}}<p>{{template "spans" .Spans}}</p>{{end}}</div>
-{{- else}}<div class="c2"><span class="vh">Read on this machine</span>{{range .Reads}}<p{{if .Small}} class="also"{{end}}>{{template "spans" .Spans}}</p>{{end}}</div><div class="c3"><span class="vh">What it rests on</span>{{range .Rests}}<p{{if .Small}} class="src"{{end}}>{{template "spans" .Spans}}</p>{{end}}</div>{{end}}</li>{{end}}</ol></article>{{end}}
+{{- else}}<div class="c2"><span class="vh">Read on this machine</span>{{range .Reads}}<p{{if .Small}} class="also"{{end}}>{{template "spans" .Spans}}</p>{{end}}</div><div class="c3"><span class="vh">What it rests on</span>{{range .Rests}}<p{{if .Small}} class="src"{{end}}>{{template "spans" .Spans}}</p>{{end}}</div>{{end}}</li>{{end}}</ol>{{end}}</article>{{end}}

@@ -754,6 +754,41 @@ func (UnimplementedReports) DeleteTemplate(context.Context, Principal, string) (
 	return
 }
 
+func (UnimplementedReports) CopyTemplate(context.Context, Principal, string, string) (_ ReportTemplate, err error) {
+	err = NotImplemented("Reports.CopyTemplate")
+	return
+}
+
+func (UnimplementedReports) Preview(context.Context, Principal, ReportDefinition) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.Preview")
+	return
+}
+
+func (UnimplementedReports) Basket(context.Context, Principal) (_ ReportBasket, err error) {
+	err = NotImplemented("Reports.Basket")
+	return
+}
+
+func (UnimplementedReports) AddToBasket(context.Context, Principal, BasketInput) (_ int, err error) {
+	err = NotImplemented("Reports.AddToBasket")
+	return
+}
+
+func (UnimplementedReports) RemoveFromBasket(context.Context, Principal, BasketKind, []string) (_ int, err error) {
+	err = NotImplemented("Reports.RemoveFromBasket")
+	return
+}
+
+func (UnimplementedReports) SaveLogo(context.Context, Principal, []byte) (_ ReportLogo, err error) {
+	err = NotImplemented("Reports.SaveLogo")
+	return
+}
+
+func (UnimplementedReports) Logo(context.Context, Principal, string) (_ []byte, _ string, err error) {
+	err = NotImplemented("Reports.Logo")
+	return
+}
+
 func (UnimplementedReports) Brands(context.Context, Principal, Page) (_ List[Brand], err error) {
 	err = NotImplemented("Reports.Brands")
 	return

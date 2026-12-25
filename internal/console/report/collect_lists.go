@@ -103,7 +103,7 @@ func (c *collector) updates() {
 		return cmp.Or(cmp.Compare(slices.Index(kinds, a.Fix.Kind), slices.Index(kinds, b.Fix.Kind)), cmp.Compare(urgency[b.Fix], urgency[a.Fix]), cmp.Compare(b.Exposed, a.Exposed),
 			cmp.Compare(b.All, a.All), strings.Compare(a.Fix.Key(), b.Fix.Key()))
 	})
-	if c.def.Type == core.ReportRemediation {
+	if c.def.Type == core.ReportRemediation || c.def.Type == core.ReportCustom && c.has("config_changes") {
 		c.settings()
 	}
 	if c.def.Type == core.ReportExecutive {
@@ -163,9 +163,13 @@ func (c *collector) chains() error {
 	if !c.has("findings") {
 		return nil
 	}
+	return c.readChains(MaxChains)
+}
+
+func (c *collector) readChains(most int) error {
 	c.doc.Chains = map[string]frozen.Chain{}
 	for _, f := range c.doc.FindingList {
-		if len(c.doc.Chains) == MaxChains {
+		if len(c.doc.Chains) == most {
 			break
 		}
 		if f.Origin == core.OriginFeed {
@@ -307,7 +311,7 @@ func (c *collector) accepted() error {
 // concerns reports whether an exception has to do with a machine of the
 // report. One for all machines always does when the report is about all.
 func (c *collector) concerns(x core.Exception, covers bool) (bool, error) {
-	if covers || c.def.Scope.All() && c.report.Owner == "" {
+	if covers || c.def.Scope.All() && c.report.Owner == "" && c.picks == nil {
 		return true, nil
 	}
 	if x.Machine != nil {

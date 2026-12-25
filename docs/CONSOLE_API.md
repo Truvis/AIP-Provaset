@@ -537,6 +537,13 @@ type Reports interface {
 	Template(ctx context.Context, p Principal, id string) (ReportTemplate, error)
 	SaveTemplate(ctx context.Context, p Principal, in ReportTemplate) (ReportTemplate, error)
 	DeleteTemplate(ctx context.Context, p Principal, id string) error
+	CopyTemplate(ctx context.Context, p Principal, id, name string) (ReportTemplate, error)
+	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportPreview, error)
+	Basket(ctx context.Context, p Principal) (ReportBasket, error)
+	AddToBasket(ctx context.Context, p Principal, in BasketInput) (int, error)
+	RemoveFromBasket(ctx context.Context, p Principal, kind BasketKind, refs []string) (int, error)
+	SaveLogo(ctx context.Context, p Principal, data []byte) (ReportLogo, error)
+	Logo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
 	Brands(ctx context.Context, p Principal, page Page) (List[Brand], error)
 	Brand(ctx context.Context, p Principal, id string) (Brand, error)
 	BrandLogo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
@@ -566,6 +573,8 @@ type ReportReader interface {
 	ReportPlans(ctx context.Context, page Page) (List[ReportPlan], error)
 	DueReportPlans(ctx context.Context, now time.Time) ([]ReportPlan, error)
 	PlansAfterSchedule(ctx context.Context, scheduleID string) ([]ReportPlan, error)
+	BasketItems(ctx context.Context, userID string) ([]BasketItem, error)
+	ReportLogo(ctx context.Context, id string) (data []byte, l ReportLogo, err error)
 }
 
 type ReportWriter interface {
@@ -585,6 +594,10 @@ type ReportWriter interface {
 	SaveReportPlan(ctx context.Context, p ReportPlan) error
 	SetReportPlanRun(ctx context.Context, id string, ranAt, next time.Time) error
 	DeleteReportPlan(ctx context.Context, id string) error
+	AddBasketItems(ctx context.Context, userID string, kind BasketKind, refs []string, at time.Time) (int, error)
+	DeleteBasketItems(ctx context.Context, userID string, kind BasketKind, refs []string) (int, error)
+	InsertReportLogo(ctx context.Context, l ReportLogo, data []byte) error
+	PurgeReportExtras(ctx context.Context, baskets, logos time.Time) (int, error)
 }
 ```
 

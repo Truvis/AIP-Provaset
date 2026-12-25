@@ -9,6 +9,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/report/frozen"
+	"provaset/internal/console/report/lists"
 	"provaset/internal/console/report/metrics"
 	"provaset/internal/model"
 )
@@ -153,27 +154,19 @@ func (b *builder) ledger() Section {
 		t.Rows = append(t.Rows, Row{Cells: []Cell{words(stepName(s.Kind)), {Bar: bar}, change(s.All), change(s.Exposed)}})
 	}
 	sum(b.lastDay(), f.End)
-	return Section{Note: "Every step has its own list below. The two sums and the steps between them add up.", Blocks: []Block{Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other verdicts"}}}, t}}
+	note := "Every step has its own list below. The two sums and the steps between them add up."
+	if b.doc.Type == core.ReportCustom {
+		note = "The two sums and the steps between them add up."
+	}
+	return Section{Note: note, Blocks: []Block{Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other verdicts"}}}, t}}
 }
 
 func abs(n int) int { return max(n, -n) }
 
-// changeKinds are the kinds of change that a section lists.
-var changeKinds = map[string][]string{
-	"new_on_machine":   {frozen.StepNew, frozen.StepFirstScan, frozen.StepReadable},
-	"new_by_content":   {frozen.StepContent},
-	"reopened":         {frozen.StepReopened},
-	"resolved":         {frozen.StepClosed, frozen.StepGone},
-	"worse_better":     {frozen.StepVerdict},
-	"accepted_changes": {frozen.StepAccepted, frozen.StepFalseAlarm, frozen.StepAcceptEnded},
-	"retired":          {frozen.StepRetired, frozen.StepRemoved},
-	"not_comparable":   {frozen.ChangeNotComparable},
-}
-
 func (b *builder) changeList(name string) Section {
 	var list []frozen.Change
 	for _, c := range b.doc.Changes {
-		if slices.Contains(changeKinds[name], c.Kind) {
+		if slices.Contains(lists.ChangeKinds[name], c.Kind) {
 			list = append(list, c)
 		}
 	}
@@ -471,7 +464,7 @@ func (b *builder) closedList() Section {
 	if len(rows) == 0 {
 		return Section{Blocks: []Block{say("No finding was closed with a fix in the period.")}}
 	}
-	s := Section{Wide: true, Note: "The newest first. The scan that closed each one is in " + ListFile(b.doc.Type) + "."}
+	s := Section{Wide: true, Note: "The newest first. The scan that closed each one is in " + b.file() + "."}
 	n := b.take(len(rows))
 	t := &Table{Cols: []Col{{Head: "Machine", Share: .8}, {Head: "Finding", Share: 1}, {Head: "Before, now", Fit: true}, {Head: "First seen", Fit: true}, {Head: "Closed", Fit: true}, {Head: "Days", Right: true, Fit: true}, {Head: "Due", Fit: true}}}
 	for _, r := range rows[:n] {
@@ -499,7 +492,7 @@ func (b *builder) closedNotFixed() Section {
 		return Section{Empty: true, Blocks: []Block{say("None. Every finding that left the list did so because a scan read a fixed version.")}}
 	}
 	n := b.take(len(rows))
-	s := Section{Wide: true, Note: "They left the list, and no scan read a fixed version. They count nowhere above."}
+	s := Section{Wide: true, Note: "They left the list, and no scan read a fixed version. They do not count as fixed."}
 	t := &Table{Cols: []Col{{Head: "Machine", Share: .7}, {Head: "Finding", Share: .8}, {Head: "Reason", Share: 1}, {Head: "On", Fit: true}}}
 	for _, r := range rows[:n] {
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machine(r.Machine)...), cell(flaw(r.Source, r.Detection)...), words(core.SpanEndLabel(r.End)), cell(Span{Text: b.day(r.ClosedAt), Style: Whole})}})
@@ -528,7 +521,7 @@ func (b *builder) reopenedLater() Section {
 	}
 	s.Blocks = []Block{t}
 	if n := len(rows) - len(t.Rows); n > 0 {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(n) + " more, in " + ListFile(b.doc.Type) + "."))})
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(n) + " more, in " + b.file() + "."))})
 	}
 	return s
 }

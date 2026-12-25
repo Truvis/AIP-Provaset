@@ -275,19 +275,8 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 	err = s.store.View(ctx, func(rd core.Reader) error {
 		plan = s.planOf(ctx, rd, r)
 		in.plan = plan.Name
-		if id := r.Definition.BrandID; id != "" {
-			b, err := rd.Brand(ctx, id)
-			if err != nil && core.AsError(err).Code != core.CodeNotFound {
-				return err
-			}
-			if err == nil {
-				in.brand = b
-				if b.LogoType != "" {
-					if in.logo, _, err = rd.BrandLogo(ctx, id); err != nil {
-						return err
-					}
-				}
-			}
+		if err := in.readLook(ctx, rd); err != nil {
+			return err
 		}
 		before, err := s.lastOfPlan(ctx, rd, r)
 		if err != nil {
@@ -360,6 +349,37 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 		return out, nil, nil
 	}
 	return out, readyNotice(r, doc, plan), nil
+}
+
+// readLook reads the brand of the report and its logo. One that was deleted
+// meanwhile holds no report up.
+func (in *input) readLook(ctx context.Context, rd core.Reader) error {
+	def := in.report.Definition
+	gone := func(err error) bool { return core.AsError(err) != nil && core.AsError(err).Code == core.CodeNotFound }
+	if def.BrandID != "" {
+		b, err := rd.Brand(ctx, def.BrandID)
+		if err != nil && !gone(err) {
+			return err
+		}
+		if err == nil {
+			in.brand = b
+			if b.LogoType != "" {
+				if in.logo, _, err = rd.BrandLogo(ctx, def.BrandID); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if def.LogoID != "" {
+		data, l, err := rd.ReportLogo(ctx, def.LogoID)
+		if err != nil && !gone(err) {
+			return err
+		}
+		if err == nil {
+			in.logo, in.brand.LogoType = data, l.Type
+		}
+	}
+	return nil
 }
 
 // lastOfPlan is the end of the period of the last finished report of the same
@@ -458,6 +478,9 @@ func (s *Service) readContent(ctx context.Context) (c contentState, err error) {
 func (s *Service) expire(ctx context.Context) error {
 	now := s.time()
 	return s.store.Update(ctx, func(tx core.Tx) error {
+		if _, err := tx.PurgeReportExtras(ctx, now.Add(-core.BasketKeep), now.Add(-core.LogoKeep)); err != nil {
+			return err
+		}
 		n, err := tx.DeleteExpiredReports(ctx, now)
 		if err != nil || n == 0 {
 			return err

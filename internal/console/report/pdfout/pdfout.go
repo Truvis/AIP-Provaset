@@ -71,12 +71,29 @@ func Write(ctx context.Context, out io.Writer, p *page.Page, opts Options) (page
 	return write(ctx, out, p, opts)
 }
 
-func write(ctx context.Context, out io.Writer, p *page.Page, opts Options) (int, error) {
-	set, err := newTypesetter()
+// Pages lays a report out and says how many pages it has, without writing it.
+// It is for a small part of a report: nothing holds it back while another file
+// is being made.
+func Pages(ctx context.Context, p *page.Page, opts Options) (pages int, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("the PDF writer failed: %v\n%s", r, debug.Stack())
+		}
+	}()
+	c, _, _, err := set(ctx, p, opts)
 	if err != nil {
 		return 0, err
 	}
+	return len(c.sheets), nil
+}
+
+// set lays the report out on pages.
+func set(ctx context.Context, p *page.Page, opts Options) (*composer, *writer, document.PageSize, error) {
 	size := document.PageSizeA4
+	set, err := newTypesetter()
+	if err != nil {
+		return nil, nil, size, err
+	}
 	if opts.Letter {
 		size = document.PageSizeLetter
 	}
@@ -89,17 +106,24 @@ func write(ctx context.Context, out io.Writer, p *page.Page, opts Options) (int,
 	c := &composer{ctx: ctx, paper: w.paper, accent: accent}
 	c.newSheet()
 	if err := w.masthead(c, p, accent); err != nil {
-		return 0, err
+		return nil, nil, size, err
 	}
 	for _, s := range p.Sections {
 		if err := ctx.Err(); err != nil {
-			return 0, err
+			return nil, nil, size, err
 		}
 		if err := c.place(w.section(s, accent)); err != nil {
-			return 0, err
+			return nil, nil, size, err
 		}
 	}
+	return c, w, size, nil
+}
 
+func write(ctx context.Context, out io.Writer, p *page.Page, opts Options) (int, error) {
+	c, w, size, err := set(ctx, p, opts)
+	if err != nil {
+		return 0, err
+	}
 	doc := document.NewDocument(size)
 	doc.SetMargins(layout.Margins{})
 	doc.SetTagged(false)
@@ -238,7 +262,13 @@ func (w *writer) masthead(c *composer, p *page.Page, accent string) error {
 	c.y += title.height + .3*rem
 	sub := w.set.para(plainText(p.Subtitle), look{size: 1, leading: 1.45, colour: page.ColourInk2}, width)
 	c.add(w.paper.left, c.y, piece{draw: sub.draw})
-	c.y += sub.height + 1.2*rem
+	c.y += sub.height
+	for _, s := range p.Cover {
+		note := w.set.para(plainText(s), look{size: 1.05, leading: 1.45, colour: page.ColourInk}, min(width, 52*rem))
+		c.add(w.paper.left, c.y+.6*rem, piece{draw: note.draw})
+		c.y += note.height + .6*rem
+	}
+	c.y += 1.2 * rem
 	c.cur.used = true
 	return nil
 }

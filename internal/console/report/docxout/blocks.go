@@ -248,15 +248,36 @@ func (w *writer) endTable() {
 	w.para("TableEnd", nil)
 }
 
+// facts writes names and values. Many short ones stand in two columns.
 func (w *writer) facts(f page.Facts) {
+	cols := 1
+	if !f.One && len(f.Items) > 9 {
+		cols = 2
+	}
 	first := min(2100, w.width/4)
-	w.startTable("PlainTable", w.what, []int{first, w.width - first}, false)
-	for _, x := range f.Items {
-		w.raw(fmt.Sprintf(`<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, first))
-		w.para("Facts", []page.Span{{Text: x.Name, Style: page.Quiet}})
-		w.raw(fmt.Sprintf(`</w:tc><w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, w.width-first))
-		w.para("Facts", x.Text)
-		w.raw(`</w:tc></w:tr>`)
+	if cols == 2 {
+		first = 1750
+	}
+	rest := w.width/cols - first
+	var widths []int
+	for range cols {
+		widths = append(widths, first, rest)
+	}
+	w.startTable("PlainTable", w.what, widths, false)
+	for i := 0; i < len(f.Items); i += cols {
+		w.raw(`<w:tr><w:trPr><w:cantSplit/></w:trPr>`)
+		for k := range cols {
+			var x page.Fact
+			if i+k < len(f.Items) {
+				x = f.Items[i+k]
+			}
+			w.raw(fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, first))
+			w.para("Facts", []page.Span{{Text: x.Name, Style: page.Quiet}})
+			w.raw(fmt.Sprintf(`</w:tc><w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, rest))
+			w.para("Facts", x.Text)
+			w.raw(`</w:tc>`)
+		}
+		w.raw(`</w:tr>`)
 	}
 	w.endTable()
 }
@@ -322,6 +343,9 @@ func (w *writer) finding(f page.Finding) error {
 		meta = append(meta, m...)
 	}
 	w.para("Meta", meta)
+	if len(f.Links) == 0 {
+		return nil // what is known follows as facts
+	}
 	sign := 330
 	rest := w.width - sign
 	widths := []int{sign, rest * 30 / 100, rest * 34 / 100, 0}

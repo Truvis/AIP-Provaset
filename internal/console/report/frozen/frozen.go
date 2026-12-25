@@ -28,6 +28,8 @@ type Document struct {
 	Type    core.ReportType `json:"type"`
 	Title   string          `json:"title"`
 	Intro   string          `json:"intro,omitempty"`
+	// CoverNote is the text below the title.
+	CoverNote string `json:"cover_note,omitempty"`
 	// Handling says how the report may be passed on.
 	Handling string `json:"handling,omitempty"`
 	// Owner is set for a report about the findings of one owner.
@@ -35,12 +37,14 @@ type Document struct {
 	// Sections are the sections in their order, without the first and the
 	// last one, which are always there. Columns are the chosen columns of the
 	// list, none for all.
-	Sections []string      `json:"sections"`
-	Columns  []string      `json:"columns,omitempty"`
-	Zone     string        `json:"zone"`
-	PageSize core.PageSize `json:"page_size"`
-	Brand    Brand         `json:"brand"`
-	Made     Made          `json:"made"`
+	Sections []string `json:"sections"`
+	Columns  []string `json:"columns,omitempty"`
+	// Items are the parts of a custom report. Sections is then empty.
+	Items    []core.ReportItem `json:"items,omitempty"`
+	Zone     string            `json:"zone"`
+	PageSize core.PageSize     `json:"page_size"`
+	Brand    Brand             `json:"brand"`
+	Made     Made              `json:"made"`
 	// AsOf is the moment the data was read.
 	AsOf   time.Time `json:"as_of"`
 	Period *Period   `json:"period,omitempty"`
@@ -79,6 +83,9 @@ type Document struct {
 	FindingList []Finding `json:"finding_list,omitempty"`
 	// Chains are the checks behind the most urgent findings, by finding id.
 	Chains map[string]Chain `json:"chains,omitempty"`
+	// Scans are the scans that the rows of a custom report name, when it puts
+	// rows together by them.
+	Scans map[string]ScanRef `json:"scans,omitempty"`
 }
 
 // Brand is the sender of the report as it was when the report was made.
@@ -119,6 +126,28 @@ type Scope struct {
 	Verdicts   []model.Verdict `json:"verdicts,omitempty"`
 	Priorities []model.Level   `json:"priorities,omitempty"`
 	KEVOnly    bool            `json:"kev_only,omitempty"`
+	// Picked is set when somebody chose the content one by one.
+	Picked *Picked `json:"picked,omitempty"`
+}
+
+// Picked says what somebody chose one by one: numbers, and names where there
+// are few.
+type Picked struct {
+	Findings   int      `json:"findings,omitempty"`
+	Machines   int      `json:"machines,omitempty"`
+	Detections []string `json:"detections,omitempty"`
+	Updates    []string `json:"updates,omitempty"` // package and system
+	// Gone counts findings and machines that were picked and do not exist any
+	// more, or are outside of the scope.
+	Gone int `json:"gone,omitempty"`
+	// Closed counts findings that were picked and are not open any more.
+	Closed int `json:"closed,omitempty"`
+}
+
+// ScanRef is a scan that rows are put together by.
+type ScanRef struct {
+	At      time.Time `json:"at"`
+	Content int64     `json:"content_version"`
 }
 
 // Content is the detection content that the console used then.
@@ -170,6 +199,9 @@ type MachineNumbers struct {
 	VersionGaps   int `json:"with_version_gaps"`
 	NoVersionData int `json:"without_version_data"`
 	Unsupported   int `json:"unsupported"`
+	// NotPicked are machines of the scope that nobody picked. They are in no
+	// other number.
+	NotPicked int `json:"not_picked,omitempty"`
 }
 
 // Enabled is the number of machines that should be checked.
@@ -187,8 +219,13 @@ type FindingNumbers struct {
 	Accepted    int `json:"accepted"`
 	FalseAlarms int `json:"false_alarms"`
 	// LeftOut are open findings of the scope that a filter of the report
-	// leaves out.
-	LeftOut int `json:"left_out"`
+	// leaves out, LeftOutExposed those of them that are exposed.
+	LeftOut        int `json:"left_out"`
+	LeftOutExposed int `json:"left_out_exposed"`
+	// NotPicked are open findings of the scope that are not among those that
+	// somebody chose one by one. They are not in LeftOut.
+	NotPicked        int `json:"not_picked,omitempty"`
+	NotPickedExposed int `json:"not_picked_exposed,omitempty"`
 	// The numbers below are about Open.
 	ByVerdict   []VerdictNumbers `json:"by_verdict"`
 	Exposed     int              `json:"exposed"`

@@ -17,7 +17,12 @@ import (
 // builder makes one page.
 type builder struct {
 	doc *frozen.Document
-	loc *time.Location
+	// kind is the type whose sections are being built. In a custom report it
+	// changes with the part.
+	kind core.ReportType
+	// chainless is set for a list that does not show how a verdict was reached.
+	chainless bool
+	loc       *time.Location
 	// left is how many rows may still be shown.
 	left        int
 	rows, total int
@@ -32,8 +37,8 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &builder{doc: doc, loc: loc, left: most}
-	p := &Page{Title: vis(doc.Title, core.MaxReportTitle), Handling: vis(doc.Handling, 200), Number: Number(doc.ID), Footer: vis(doc.Brand.Footer, 200)}
+	b := &builder{doc: doc, kind: doc.Type, loc: loc, left: most}
+	p := &Page{Cover: paragraphs(doc.CoverNote), Title: vis(doc.Title, core.MaxReportTitle), Handling: vis(doc.Handling, 200), Number: Number(doc.ID), Footer: vis(doc.Brand.Footer, 200)}
 	p.Brand = b.brand()
 	p.State = "State of " + doc.AsOf.UTC().Format("2 January 2006, 15:04") + " UTC"
 	if p.Brand.Name != "" {
@@ -53,6 +58,9 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	p.Sections = append(p.Sections, b.about())
 	if intro := strings.TrimSpace(doc.Intro); intro != "" {
 		p.Sections = append(p.Sections, b.intro(intro))
+	}
+	for i := range doc.Items {
+		p.Sections = append(p.Sections, b.item(doc.Items[i])...)
 	}
 	for i := 0; i < len(doc.Sections); i++ {
 		name := doc.Sections[i]
@@ -135,7 +143,7 @@ func (b *builder) section(name string) []Section {
 	one := func(s Section) []Section {
 		s.Key = name
 		if s.Name == "" {
-			for _, x := range core.ReportSections(b.doc.Type) {
+			for _, x := range core.ReportSections(b.kind) {
 				if x.Name == name {
 					s.Name = x.Title
 				}
@@ -249,9 +257,14 @@ func ListFile(t core.ReportType) string {
 		return "updates.csv"
 	case core.ReportExecutive:
 		return ""
+	case core.ReportCustom:
+		return "the workbook of this report (XLSX)"
 	}
 	return string(t) + ".csv"
 }
+
+// file names where the whole list is.
+func (b *builder) file() string { return ListFile(b.doc.Type) }
 
 // take asks for rows of a list and returns how many can be shown.
 func (b *builder) take(n int) int {
@@ -271,10 +284,10 @@ func (b *builder) count(shown, all int) {
 
 // cut says that a list is not complete. It is nil for a whole one.
 func (b *builder) cut(shown, all int) []Block {
-	if shown >= all {
+	if shown >= all || b.doc.Type == core.ReportCustom { // a custom report says it with every other choice
 		return nil
 	}
-	return []Block{Para{Look: Small, Spans: text(attend("Showing "+num(shown)+" of "+num(all)+". "), plain("The full list is in "+ListFile(b.doc.Type)+"."))}}
+	return []Block{Para{Look: Small, Spans: text(attend("Showing "+num(shown)+" of "+num(all)+". "), plain("The full list is in "+b.file()+"."))}}
 }
 
 func say(s string) Block { return Para{Spans: text(plain(s))} }
@@ -315,12 +328,20 @@ func (b *builder) about() Section {
 
 func (b *builder) intro(s string) Section {
 	sec := Section{Key: "intro", Name: "Introduction"}
-	for _, p := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
-		if p = strings.TrimSpace(p); p != "" {
-			sec.Blocks = append(sec.Blocks, say(vis(p, 0)))
-		}
+	for _, p := range paragraphs(s) {
+		sec.Blocks = append(sec.Blocks, say(p))
 	}
 	return sec
+}
+
+// paragraphs cuts a text that somebody typed at its line breaks.
+func paragraphs(s string) (out []string) {
+	for _, p := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, vis(p, 0))
+		}
+	}
+	return out
 }
 
 // scope says what was selected in the words of the form.
@@ -375,14 +396,14 @@ func (b *builder) scope() string {
 	if s.KEVOnly {
 		out += ". Known exploited only"
 	}
-	return out
+	return out + b.picked()
 }
 
 func list2(names []string) string { return list(names) }
 
 func (b *builder) filtered() bool {
 	s := b.doc.Scope
-	return len(s.Verdicts)+len(s.Priorities) > 0 || s.KEVOnly
+	return len(s.Verdicts)+len(s.Priorities) > 0 || s.KEVOnly || s.Picked != nil
 }
 
 func (b *builder) machineSentence() string {
@@ -401,6 +422,9 @@ func (b *builder) machineSentence() string {
 		parts = append(parts, num(n.Off)+" switched off")
 	}
 	out := num(n.InScope) + " selected. " + strings.Join(parts, ", ")
+	if n.NotPicked > 0 {
+		out += ". " + num(n.NotPicked) + " more " + is(n.NotPicked, "is", "are") + " in the scope and " + is(n.NotPicked, "was", "were") + " not picked"
+	}
 	if n.NotChecked() == 0 {
 		return out
 	}
@@ -437,11 +461,14 @@ func (b *builder) findingSentence() string {
 	out := strings.Join(parts, ", ")
 	switch {
 	case n.LeftOut > 0:
-		out += ". " + num(n.LeftOut) + " open " + is(n.LeftOut, "one is", "ones are") + " left out by the filters"
+		out += ". " + num(n.LeftOut) + " open " + is(n.LeftOut, "one is", "ones are") + " left out by the filters" + ofThem(n.LeftOutExposed)
 	case b.filtered():
 		out += ". The filters leave none out"
 	default:
 		out += ". None left out by a filter"
+	}
+	if n.NotPicked > 0 {
+		out += ". " + num(n.NotPicked) + " more " + is(n.NotPicked, "is", "are") + " open in the scope and " + is(n.NotPicked, "was", "were") + " not picked" + ofThem(n.NotPickedExposed)
 	}
 	if n.Summed > 0 {
 		out += ". " + num(n.Summed) + " of them are exposed by version alone: they are counted and not listed one by one"
@@ -545,7 +572,7 @@ func (b *builder) limits() Section {
 
 func (b *builder) answer() Section {
 	var s Section
-	switch b.doc.Type {
+	switch b.kind {
 	case core.ReportExecutive:
 		s.Blocks = b.executiveAnswer()
 	case core.ReportChanges:

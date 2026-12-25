@@ -144,6 +144,10 @@ var actionLabels = map[Action]string{
 	"report.plan_run":        "Ran a report plan",
 	"report.plan_delete":     "Deleted a report plan",
 	"report.settings_save":   "Changed the settings of reports",
+	"report.template_copy":   "Copied a report template",
+	"report.basket_add":      "Picked something for a report",
+	"report.basket_remove":   "Took something out of the report basket",
+	"report.logo_save":       "Saved a logo for a report",
 
 	// Written by internal/console/notify and internal/console/discover.
 	"destination.save":   "Saved a destination for messages",

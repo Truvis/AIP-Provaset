@@ -75,7 +75,11 @@ func (b *builder) planSummary() Section {
 	}
 	s.Blocks = append(s.Blocks, Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other open findings"}}}, t)
 	if n := len(list) - 10; n > 0 {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("The first ten of " + num(len(list)) + " updates. All of them follow below."))})
+		where := " All of them follow below."
+		if b.doc.Type == core.ReportCustom {
+			where = ""
+		}
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("The first ten of " + num(len(list)) + " updates." + where))})
 	}
 	return s
 }
@@ -168,12 +172,12 @@ func (b *builder) updateList() Section {
 			t.Rows = append(t.Rows, Row{Cells: []Cell{who, cell(installed...), number(m.All), exposed, cell(owner(m.Owner)), cell(b.due(m.DueAt, true)...)}})
 		}
 		if more := sizes[i] - n; more > 0 {
-			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(quiet("and " + count(more, "more machine") + ", in " + ListFile(b.doc.Type))), {}, {}, {}, {}, {}}})
+			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(quiet("and " + count(more, "more machine") + ", in " + b.file())), {}, {}, {}, {}, {}}})
 		}
 	}
 	b.count(0, all)
 	if seen < len(list) {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(attend("Showing "+num(seen)+" of "+count(len(list), "update")+". "), plain("The full list is in "+ListFile(b.doc.Type)+"."))})
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(attend("Showing "+num(seen)+" of "+count(len(list), "update")+". "), plain("The full list is in "+b.file()+"."))})
 	} else if shown < all {
 		s.Blocks = append(s.Blocks, b.cut(shown, all)...)
 	}

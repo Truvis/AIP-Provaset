@@ -143,3 +143,4 @@ a { color: inherit; text-decoration: underline; text-decoration-color: var(--con
 .fig2 { display: block; width: 100%; } .fd + .fd, .fd + .tw, .tw + .mh { margin-top: 1rem; } .hand { margin-top: 1.4rem; } .t.narrow { width: 100%; } .cols .t.narrow { max-width: none; }
 .t td .bar { overflow: visible; } .t.over tbody td { position: relative; }
 @media print { .s { break-inside: auto; } .mh + .fd, .mh + .note { break-before: avoid; } .key { break-after: avoid; } h3 { break-after: avoid; } }
+.ttl .cover { margin-top: .7rem; max-width: 46rem; color: var(--ink); font-size: 1.05rem; }
