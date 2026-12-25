@@ -16,7 +16,9 @@ Also built and tested: `internal/console/report`, `internal/console/notify` and 
 
 Also built and tested: every page of `web` with its templates, styles, script and forms, and the JSON API with `docs/openapi.yaml`. The tests of the pages run with sample data (section 6.6). `TestEveryRoute` in `internal/console` calls every route with real services, and `lab/console_e2e` does the same with the real binary and machines in containers.
 
-**Not filled: methods that the pages need and the services do not have yet.** Section 3.2 has the list. A page that needs one of them says "not built yet" with status 501. `TestNoMethodIsLeftUnimplemented` in `internal/console` holds the list: it fails when a method is missing that is not on it, and when one on it is there. The configuration can switch three parts off, which then answer `not_implemented` too: discovery, notifications and the review workspace.
+**Every method is there.** Section 3.2 says what each one does for the pages. `TestNoMethodIsLeftUnimplemented` in `internal/console` fails when a service answers "not implemented" for a method that it embeds. The configuration can switch three parts off, which then answer `not_implemented`: discovery, notifications and the review workspace.
+
+`TestWalk` in `internal/console` opens every page that a link leads to, with the real services and the real scanner, on an estate of 0 and of 3 machines. It fails for an error, an empty field, a sentence with a hole and a word that nobody has turned into one. `PROVASET_WALK=500` adds an estate of 500 machines, and `PROVASET_WALK_DIR` keeps the pages.
 
 ## 2. Packages
 
@@ -90,9 +92,9 @@ type Service struct {
 
 To change an interface: edit the area file, run `go generate ./internal/console/core`, and commit the code, `unimplemented.go` and this file together. `TestStubsAreUpToDate` fails otherwise.
 
-### 3.2 Added for the pages, to be filled by the services
+### 3.2 Added for the pages
 
-The design needs facts that the first interfaces did not have. They are in `core` with their comments. The store fills what it reads. What a service has to do itself:
+The design needs facts that the first interfaces did not have. They are in `core` with their comments. The store fills what it reads. What a service does itself:
 
 | Method or field | Service | What the page does with it |
 | --- | --- | --- |
@@ -121,11 +123,11 @@ The design needs facts that the first interfaces did not have. They are in `core
 | `AccessGroup.Detections`, `Systems` | `core` | What it costs that a source cannot be read, and on which systems |
 | `HostKey.Address`, `Changed` | store | Filled. `HostKeys.Waiting` lists changed keys first |
 | `HostKeys.ApproveFirst`, `ApproveChanged`, `Compare`, `Get` | `core` | As on the branch of the services. A key that a comparison has found to be another one must never be approved as a first key |
-| `Scan.Scope`, `Opened`, `Closed`, `EndedBy`, `ByVersion`; `ScanTarget.OS`, `Opened`, `Closed`, `Before` | `engine` | `Scope` is what somebody asked for (`core.ScopeOf`) and gives a scan its name. `Before` is `Machine.Before()` when a check of the access of many machines is asked for. The columns are not in the store yet |
+| `Scan.Scope`, `Opened`, `Closed`, `EndedBy`, `ByVersion`; `ScanTarget.OS`, `Opened`, `Closed`, `Before` | `engine` | `Scope` is what somebody asked for (`core.ScopeOf`) and gives a scan its name. `Before` is `Machine.Before()` when a check of the access of many machines is asked for. |
 | `Scans.Count`, `OfMachine`, `Changes`, `ScanFilter.States`, `Since`, `Query` | `core` | `OfMachine` has the first `core.MaxMachineChanges` changes of each scan |
 | `Scans.Report` | `core` | Writes into an `io.Writer`, because the report of a large scan has more than 100 MB. The page of a scan of one machine reads it too, for the versions before and now |
 | `NewScan.All`, `NotCheckedBy` | `engine` | "Scan the 6 again": the machines that a scan left without an answer |
-| `Discovery.New` | `discover` | How many of the addresses were not in the inventory on that day. The column is not in the store yet |
+| `Discovery.New` | `discover` | How many of the addresses were not in the inventory on that day. |
 | `Schedule.ChangedBy`, `ChangedAt` | `core` | The last change by a person. The store keeps them |
 | `ContentStatus.Reviewed`, `Rows` | `engine` | How many detections a person has reviewed. Version data with the person who approved the batch, nil without version data |
 | `TrendPoint.ContentVersion` | store | The content whose new detections opened findings on that day, for the line "Content 41: a new detection found 2". Not set when two versions did it on one day |
@@ -1644,7 +1646,6 @@ Discovery:
 - Host keys cannot be approved or compared through the API: "nothing is trusted on first use without a person" (CONSOLE.md section 5). A machine that a program adds waits for somebody in the console. The API has no users, tokens, destinations and audit log either.
 - `restorecon` in the commands for Red Hat systems was run in a container without SELinux. On a system with SELinux it was not tried.
 - A reverse proxy that is not named in `trusted_proxies`, or an office behind one address, gives many people one address. They then share the delay of an address after 20 failed logins.
-- `examples/console/docker-compose.yml` and `docs/CONSOLE_GUIDE.md` do not exist yet. The compose file needs `healthcheck: test: ["CMD", "/usr/local/bin/provaset", "console", "health", "--config", "/config/console.yaml"]`: the check in the image looks at the content state of `provaset run`.
 - The session cookie has the prefix `__Host-` and is `Secure`. Chromium accepts it over `http://localhost`, and the browser tests rest on that. Firefox and Safari were not tested. HTTPS is the default.
 - `core.FixOf` groups by the release that a row names. When one row says RHEL "9" and another one "9.4", the same update stands in the list twice.
 - A closed finding keeps the versions and the verdict and not the facts that the last scan read. The comparison "before and after" therefore has no line for a setting or a service, which the design shows.
