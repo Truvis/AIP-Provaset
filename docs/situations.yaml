@@ -1483,7 +1483,7 @@ situations:
   - id: guest-02
     name: "Containers run on the target"
     seen_by: "Group of the process"
-    does: goes_on
+    does: less
     how: "Left out, and counted"
     says: "12 containers run here. They are not checked"
     you_can: "Images, agent"
@@ -1741,7 +1741,7 @@ situations:
     seen_by: "Always"
     does: goes_on
     how: "Made visible, escaped"
-    says: "the text with marks"
+    silent: "the page shows the text with marks"
     today: "yes"
     fault: odd-characters
     test: {at: U, name: [internal/console/core.TestVisible]}
@@ -1751,7 +1751,7 @@ situations:
     seen_by: "Can not be noticed"
     does: cannot
     how: "Goes on. The other view, from outside, is compared where it exists"
-    says: "Manual: \"A machine that was taken over can lie\""
+    silent: "nobody can notice it. The manual says: a machine that was taken over can lie"
     you_can: "Compare with ring 3"
     today: "never"
     note: "possible"
@@ -2171,7 +2171,7 @@ situations:
     seen_by: "Version of the content at the start and at the end"
     does: goes_on
     how: "The scan keeps its content to the end"
-    says: "the version stands on the scan"
+    silent: "the page of the scan names its version"
     today: "yes"
     test: {at: U, name: [internal/console/engine.TestContentChangesInTheMiddle]}
     from: "care D12"
@@ -2780,7 +2780,7 @@ situations:
     seen_by: "Name of the account, `SSH-2.0-provaset`"
     does: goes_on
     how: "We always say who we are: name of the account, SSH-2.0-provaset"
-    says: "\"What you see in your logs\", a page with every line that we cause"
+    says: "A page \"What you see in your logs\" with every line that we cause"
     you_can: "Send the link"
     today: "part"
     note: "name and version are sent, no page"
