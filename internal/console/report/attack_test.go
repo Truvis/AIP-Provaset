@@ -335,7 +335,11 @@ func TestPDFStopsInTime(t *testing.T) {
 	if err == nil {
 		t.Error("the time limit had no effect")
 	}
-	if d := time.Since(started); d > 10*time.Second {
+	limit := 10 * time.Second
+	if raceEnabled {
+		limit = 2 * time.Minute // everything takes many times as long then
+	}
+	if d := time.Since(started); d > limit {
 		t.Errorf("it took %v to stop", d)
 	}
 }
