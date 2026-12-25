@@ -14,6 +14,20 @@ import (
 // a logo of 1 MiB.
 const BuilderMaxBody = 3 << 20
 
+// customReportRoutes are the pages of a custom report.
+func (s *Server) customReportRoutes() []Route {
+	return []Route{
+		// A custom report: put together, looked at, made or saved. The basket
+		// is what a user has picked for one in the lists.
+		{Method: get, Pattern: "/reports/builder", Access: operator, Handler: s.reportBuilder, Page: "report-builder"},
+		{Method: post, Pattern: "/reports/builder", Access: operator, MaxBody: BuilderMaxBody, Handler: s.buildReport, Page: "report-builder", Form: ReportBuilderForm{}},
+		{Method: get, Pattern: "/reports/basket", Access: operator, Handler: s.reportBasket, Page: "report-basket"},
+		{Method: post, Pattern: "/reports/basket", Access: operator, Handler: s.changeBasket, Form: ReportBasketForm{}},
+		{Method: get, Pattern: "/reports/logos/{id}", Access: operator, Handler: s.reportLogo},
+		{Method: post, Pattern: "/reports/templates/{id}/copy", Access: operator, Handler: s.copyTemplate, Form: CopyForm{}},
+	}
+}
+
 // ReportBuilderForm is a custom report. Everything but its parts is in
 // ReportDefinitionForm, whose Type is always "custom". The type, sections and
 // columns there are not used.
@@ -111,13 +125,6 @@ type ReportPartView struct {
 	// Problems are those of this part, by the short names heading, text,
 	// columns, sort, group, rows, detail and section.
 	Problems map[string]string `json:"problems"`
-}
-
-// ColumnChoice is a column that a part can show.
-type ColumnChoice struct {
-	Name  string `json:"name"`
-	Label string `json:"label"`
-	On    bool   `json:"on"`
 }
 
 // ReportBuilderPage puts a custom report together. ?starter= begins with one of

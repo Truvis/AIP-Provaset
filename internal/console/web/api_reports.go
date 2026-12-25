@@ -4,6 +4,28 @@ import (
 	"provaset/internal/console/core"
 )
 
+// customReportAPI are the routes of the API that came with the custom reports.
+func (s *Server) customReportAPI() []Route {
+	return []Route{
+		{Method: get, Pattern: "/api/v1/report-catalogue", Access: viewer, Handler: s.answer(s.apiReportCatalogue), Doc: Doc{Summary: "What a report can have: types, sections of a custom report, columns, starting points and limits", Answer: ReportCatalogue{}}},
+		{Method: post, Pattern: "/api/v1/reports/preview", Access: operator, Handler: s.answer(s.apiPreviewReport), Doc: Doc{Summary: "How many pages and rows a report will have. Nothing is stored", Body: core.ReportDefinition{}, Answer: core.ReportSize{}}},
+		{Method: get, Pattern: "/api/v1/report-basket", Access: operator, Handler: s.answer(s.apiBasket), Doc: Doc{Summary: "What the signed-in user has picked for a report. A token has no basket", Answer: core.ReportBasket{}}},
+		{Method: post, Pattern: "/api/v1/report-basket", Access: operator, Handler: s.answer(s.apiAddToBasket), Doc: Doc{Summary: "Pick findings, machines, CVEs or updates for a report", Body: BasketBody{}, Answer: Changed{}}},
+		{Method: remove, Pattern: "/api/v1/report-basket", Access: operator, Handler: s.answer(s.apiRemoveFromBasket),
+			Doc: Doc{Summary: "Take entries out of the basket, or all of them without a parameter", Query: []string{"kind: finding, machine, detection or update", "id: an entry of that kind. Repeat it for several"}, Answer: Changed{}}},
+		{Method: post, Pattern: "/api/v1/report-logos", Access: operator, MaxBody: LogoMaxBody * 3 / 2, Handler: s.answer(s.apiSaveLogo), Doc: Doc{Summary: "Store a logo for one report. Its id goes into logo_id", Body: LogoBody{}, Answer: core.ReportLogo{}, Status: 201}},
+		{Method: post, Pattern: "/api/v1/report-templates", Access: operator, Handler: s.answer(s.apiCreateTemplate), Doc: Doc{Summary: "Save a definition as a template", Body: TemplateBody{}, Answer: core.ReportTemplate{}, Status: 201}},
+		{Method: get, Pattern: "/api/v1/report-templates/{id}", Access: operator, Handler: s.answer(s.apiReportTemplate), Doc: Doc{Summary: "One report template", Answer: core.ReportTemplate{}}},
+		{Method: patch, Pattern: "/api/v1/report-templates/{id}", Access: operator, Handler: s.answer(s.apiChangeTemplate), Doc: Doc{Summary: "Change the name or the definition of a template", Body: TemplateBody{}, Answer: core.ReportTemplate{}}},
+		{Method: remove, Pattern: "/api/v1/report-templates/{id}", Access: operator, Handler: s.answer(s.apiDeleteTemplate), Doc: Doc{Summary: "Delete a template that no plan uses", Status: 204}},
+		{Method: post, Pattern: "/api/v1/report-templates/{id}/copy", Access: operator, Handler: s.answer(s.apiCopyTemplate), Doc: Doc{Summary: "Copy a template", Body: CopyBody{}, Answer: core.ReportTemplate{}, Status: 201}},
+		{Method: post, Pattern: "/api/v1/report-plans", Access: operator, Handler: s.answer(s.apiCreatePlan), Doc: Doc{Summary: "Plan a report: at a time, after a scan schedule, or by hand", Body: PlanBody{}, Answer: core.ReportPlan{}, Status: 201}},
+		{Method: get, Pattern: "/api/v1/report-plans/{id}", Access: operator, Handler: s.answer(s.apiReportPlan), Doc: Doc{Summary: "One planned report", Answer: core.ReportPlan{}}},
+		{Method: patch, Pattern: "/api/v1/report-plans/{id}", Access: operator, Handler: s.answer(s.apiChangePlan), Doc: Doc{Summary: "Change a planned report", Body: PlanBody{}, Answer: core.ReportPlan{}}},
+		{Method: remove, Pattern: "/api/v1/report-plans/{id}", Access: operator, Handler: s.answer(s.apiDeletePlan), Doc: Doc{Summary: "Delete a planned report. The reports that it made stay", Status: 204}},
+	}
+}
+
 // ReportCatalogue is what a program can choose from.
 type ReportCatalogue struct {
 	// Types are the nine types, Parts the sections of a custom report.
@@ -27,6 +49,23 @@ type ReportLimits struct {
 	Days          int `json:"days"`
 }
 
+// ReportTypeChoice is one of the nine types with its parts.
+type ReportTypeChoice struct {
+	Type     core.ReportType      `json:"type"`
+	Label    string               `json:"label"`
+	Sections []core.ReportSection `json:"sections"`
+	Columns  []string             `json:"columns"`
+	Formats  []core.ReportFormat  `json:"formats"`
+	Period   core.ReportPeriod    `json:"period"`
+}
+
+// ColumnChoice is a column that a part can show.
+type ColumnChoice struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	On    bool   `json:"on"`
+}
+
 func reportTypeChoices() []ReportTypeChoice {
 	out := []ReportTypeChoice{}
 	for _, t := range core.ReportTypes() {
@@ -36,7 +75,7 @@ func reportTypeChoices() []ReportTypeChoice {
 }
 
 func (s *Server) apiReportCatalogue(r *Request) (any, error) {
-	if err := only(Query(r.URL.Query())); err != nil {
+	if _, err := apiQuery(r); err != nil {
 		return nil, err
 	}
 	out := ReportCatalogue{Types: reportTypeChoices(), Parts: core.CustomParts(), Columns: []ColumnChoice{}, Starters: core.ReportStarters(),
@@ -244,7 +283,7 @@ func (s *Server) apiDeletePlan(r *Request) (any, error) {
 }
 
 func (s *Server) apiBasket(r *Request) (any, error) {
-	if err := only(Query(r.URL.Query())); err != nil {
+	if _, err := apiQuery(r); err != nil {
 		return nil, err
 	}
 	return s.opts.Services.Reports.Basket(r.Context(), r.Principal)
@@ -262,20 +301,32 @@ func (s *Server) apiAddToBasket(r *Request) (any, error) {
 	if err := ReadJSON(r, &b); err != nil {
 		return nil, err
 	}
-	if len(b.IDs) > 0 && b.Filter != nil {
-		return nil, core.Invalidf("ids", "Send ids or a filter, not both.")
-	}
-	in, err := basketInput(b.Kind, b.selection())
-	if err != nil {
-		return nil, err
+	in := core.BasketInput{Kind: b.Kind, Refs: b.IDs}
+	if b.Filter != nil {
+		switch b.Kind {
+		case core.BasketFinding:
+			sel, err := b.findings()
+			if err != nil {
+				return nil, err
+			}
+			in.Findings = sel.Filter
+		case core.BasketMachine:
+			sel, err := b.machines()
+			if err != nil {
+				return nil, err
+			}
+			in.Machines = sel.Filter
+		default:
+			return nil, core.Invalidf("filter", "A filter picks findings or machines.")
+		}
 	}
 	n, err := s.opts.Services.Reports.AddToBasket(r.Context(), r.Principal, in)
 	return Changed{n}, err
 }
 
 func (s *Server) apiRemoveFromBasket(r *Request) (any, error) {
-	q := Query(r.URL.Query())
-	if err := only(q, "kind", "id"); err != nil {
+	q, err := apiQuery(r, "kind", "id")
+	if err != nil {
 		return nil, err
 	}
 	n, err := s.opts.Services.Reports.RemoveFromBasket(r.Context(), r.Principal, core.BasketKind(q.Get("kind")), r.URL.Query()["id"])

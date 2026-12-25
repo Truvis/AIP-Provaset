@@ -177,16 +177,6 @@ type ReportChoices struct {
 	Machines  []core.Machine        `json:"machines"`
 }
 
-// ReportTypeChoice is one of the nine types with its parts.
-type ReportTypeChoice struct {
-	Type     core.ReportType      `json:"type"`
-	Label    string               `json:"label"`
-	Sections []core.ReportSection `json:"sections"`
-	Columns  []string             `json:"columns"`
-	Formats  []core.ReportFormat  `json:"formats"`
-	Period   core.ReportPeriod    `json:"period"`
-}
-
 func (s *Server) reportChoices(r *Request) (c ReportChoices, err error) {
 	c.Types = reportTypeChoices()
 	all := core.Page{Limit: core.MaxPageSize}

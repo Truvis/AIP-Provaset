@@ -248,6 +248,8 @@ func (s *Server) Routes() []Route {
 		s.reviewRoutes(),
 		s.settingRoutes(),
 		s.apiRoutes(),
+		s.customReportRoutes(),
+		s.customReportAPI(),
 	)
 }
 

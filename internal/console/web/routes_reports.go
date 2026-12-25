@@ -19,15 +19,6 @@ func (s *Server) reportRoutes() []Route {
 		// would be ambiguous with /reports/plans/{id}.
 		{Method: post, Pattern: "/reports/{id}", Access: operator, Handler: s.changeReport, Form: ReportForm{}},
 
-		// A custom report: put together, looked at, made or saved. The basket
-		// is what a user has picked for one in the lists.
-		{Method: get, Pattern: "/reports/builder", Access: operator, Handler: s.reportBuilder, Page: "report-builder"},
-		{Method: post, Pattern: "/reports/builder", Access: operator, MaxBody: BuilderMaxBody, Handler: s.buildReport, Page: "report-builder", Form: ReportBuilderForm{}},
-		{Method: get, Pattern: "/reports/basket", Access: operator, Handler: s.reportBasket, Page: "report-basket"},
-		{Method: post, Pattern: "/reports/basket", Access: operator, Handler: s.changeBasket, Form: ReportBasketForm{}},
-		{Method: get, Pattern: "/reports/logos/{id}", Access: operator, Handler: s.reportLogo},
-		{Method: post, Pattern: "/reports/templates/{id}/copy", Access: operator, Handler: s.copyTemplate, Form: CopyForm{}},
-
 		// Saved definitions.
 		{Method: get, Pattern: "/reports/templates", Access: operator, Handler: s.reportTemplates, Page: "report-templates"},
 		{Method: post, Pattern: "/reports/templates", Access: operator, Handler: s.saveTemplate, Page: "report-template", Form: TemplateForm{}},

@@ -99,12 +99,6 @@ POST   /reports                                      operator
 GET    /reports/{id}                                 viewer
 GET    /reports/{id}/files/{format}                  viewer
 POST   /reports/{id}                                 operator
-GET    /reports/builder                              operator
-POST   /reports/builder                              operator body=3145728
-GET    /reports/basket                               operator
-POST   /reports/basket                               operator
-GET    /reports/logos/{id}                           operator
-POST   /reports/templates/{id}/copy                  operator
 GET    /reports/templates                            operator
 POST   /reports/templates                            operator
 GET    /reports/templates/new                        operator
@@ -205,23 +199,8 @@ GET    /api/v1/reports/{id}                          viewer live
 PATCH  /api/v1/reports/{id}                          operator
 DELETE /api/v1/reports/{id}                          operator
 GET    /api/v1/reports/{id}/files/{format}           viewer
-GET    /api/v1/report-catalogue                      viewer
-POST   /api/v1/reports/preview                       operator
-GET    /api/v1/report-basket                         operator
-POST   /api/v1/report-basket                         operator
-DELETE /api/v1/report-basket                         operator
-POST   /api/v1/report-logos                          operator body=1671168
 GET    /api/v1/report-templates                      operator
-POST   /api/v1/report-templates                      operator
-GET    /api/v1/report-templates/{id}                 operator
-PATCH  /api/v1/report-templates/{id}                 operator
-DELETE /api/v1/report-templates/{id}                 operator
-POST   /api/v1/report-templates/{id}/copy            operator
 GET    /api/v1/report-plans                          operator
-POST   /api/v1/report-plans                          operator
-GET    /api/v1/report-plans/{id}                     operator
-PATCH  /api/v1/report-plans/{id}                     operator
-DELETE /api/v1/report-plans/{id}                     operator
 POST   /api/v1/report-plans/{id}/run                 operator
 GET    /api/v1/schedules                             operator
 POST   /api/v1/schedules                             operator
@@ -238,3 +217,24 @@ GET    /api/v1/content                               viewer
 GET    /api/v1/content/versions                      viewer
 POST   /api/v1/content/pull                          operator
 GET    /api/v1/discoveries/{id}                      operator live
+GET    /reports/builder                              operator
+POST   /reports/builder                              operator body=3145728
+GET    /reports/basket                               operator
+POST   /reports/basket                               operator
+GET    /reports/logos/{id}                           operator
+POST   /reports/templates/{id}/copy                  operator
+GET    /api/v1/report-catalogue                      viewer
+POST   /api/v1/reports/preview                       operator
+GET    /api/v1/report-basket                         operator
+POST   /api/v1/report-basket                         operator
+DELETE /api/v1/report-basket                         operator
+POST   /api/v1/report-logos                          operator body=1671168
+POST   /api/v1/report-templates                      operator
+GET    /api/v1/report-templates/{id}                 operator
+PATCH  /api/v1/report-templates/{id}                 operator
+DELETE /api/v1/report-templates/{id}                 operator
+POST   /api/v1/report-templates/{id}/copy            operator
+POST   /api/v1/report-plans                          operator
+GET    /api/v1/report-plans/{id}                     operator
+PATCH  /api/v1/report-plans/{id}                     operator
+DELETE /api/v1/report-plans/{id}                     operator

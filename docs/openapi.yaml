@@ -2257,188 +2257,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
-  /api/v1/report-catalogue:
-    get:
-      operationId: getReportCatalogue
-      summary: 'What a report can have: types, sections of a custom report, columns, starting points and limits'
-      tags:
-        - report-catalogue
-      x-role: viewer
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportCatalogue'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "429":
-          $ref: '#/components/responses/TooMany'
-  /api/v1/reports/preview:
-    post:
-      operationId: postReportsPreview
-      summary: How many pages and rows a report will have. Nothing is stored
-      tags:
-        - reports
-      x-role: operator
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReportDefinition'
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportSize'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
-  /api/v1/report-basket:
-    get:
-      operationId: getReportBasket
-      summary: What the signed-in user has picked for a report. A token has no basket
-      tags:
-        - report-basket
-      x-role: operator
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportBasket'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "429":
-          $ref: '#/components/responses/TooMany'
-    post:
-      operationId: postReportBasket
-      summary: Pick findings, machines, CVEs or updates for a report
-      tags:
-        - report-basket
-      x-role: operator
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BasketBody'
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Changed'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
-    delete:
-      operationId: deleteReportBasket
-      summary: Take entries out of the basket, or all of them without a parameter
-      tags:
-        - report-basket
-      x-role: operator
-      parameters:
-        - name: kind
-          in: query
-          description: finding, machine, detection or update
-          schema:
-            type: string
-        - name: id
-          in: query
-          description: an entry of that kind. Repeat it for several
-          schema:
-            type: array
-            items:
-              type: string
-          explode: true
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Changed'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
-  /api/v1/report-logos:
-    post:
-      operationId: postReportLogos
-      summary: Store a logo for one report. Its id goes into logo_id
-      tags:
-        - report-logos
-      x-role: operator
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LogoBody'
-      responses:
-        "201":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportLogo'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
   /api/v1/report-templates:
     get:
       operationId: getReportTemplates
@@ -2489,138 +2307,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TemplateBody'
-      responses:
-        "201":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportTemplate'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
-  /api/v1/report-templates/{id}:
-    get:
-      operationId: getReportTemplatesId
-      summary: One report template
-      tags:
-        - report-templates
-      x-role: operator
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportTemplate'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "429":
-          $ref: '#/components/responses/TooMany'
-    patch:
-      operationId: patchReportTemplatesId
-      summary: Change the name or the definition of a template
-      tags:
-        - report-templates
-      x-role: operator
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TemplateBody'
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportTemplate'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
-    delete:
-      operationId: deleteReportTemplatesId
-      summary: Delete a template that no plan uses
-      tags:
-        - report-templates
-      x-role: operator
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "204":
-          description: Done
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
-  /api/v1/report-templates/{id}/copy:
-    post:
-      operationId: postReportTemplatesIdCopy
-      summary: Copy a template
-      tags:
-        - report-templates
-      x-role: operator
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CopyBody'
       responses:
         "201":
           description: Done
@@ -2697,100 +2383,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReportPlan'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
-  /api/v1/report-plans/{id}:
-    get:
-      operationId: getReportPlansId
-      summary: One planned report
-      tags:
-        - report-plans
-      x-role: operator
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportPlan'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "429":
-          $ref: '#/components/responses/TooMany'
-    patch:
-      operationId: patchReportPlansId
-      summary: Change a planned report
-      tags:
-        - report-plans
-      x-role: operator
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PlanBody'
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportPlan'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
-    delete:
-      operationId: deleteReportPlansId
-      summary: Delete a planned report. The reports that it made stay
-      tags:
-        - report-plans
-      x-role: operator
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "204":
-          description: Done
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -3427,6 +3019,414 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-catalogue:
+    get:
+      operationId: getReportCatalogue
+      summary: 'What a report can have: types, sections of a custom report, columns, starting points and limits'
+      tags:
+        - report-catalogue
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportCatalogue'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/reports/preview:
+    post:
+      operationId: postReportsPreview
+      summary: How many pages and rows a report will have. Nothing is stored
+      tags:
+        - reports
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportDefinition'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportSize'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-basket:
+    get:
+      operationId: getReportBasket
+      summary: What the signed-in user has picked for a report. A token has no basket
+      tags:
+        - report-basket
+      x-role: operator
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportBasket'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postReportBasket
+      summary: Pick findings, machines, CVEs or updates for a report
+      tags:
+        - report-basket
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BasketBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteReportBasket
+      summary: Take entries out of the basket, or all of them without a parameter
+      tags:
+        - report-basket
+      x-role: operator
+      parameters:
+        - name: kind
+          in: query
+          description: finding, machine, detection or update
+          schema:
+            type: string
+        - name: id
+          in: query
+          description: an entry of that kind. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changed'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-logos:
+    post:
+      operationId: postReportLogos
+      summary: Store a logo for one report. Its id goes into logo_id
+      tags:
+        - report-logos
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportLogo'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-templates/{id}:
+    get:
+      operationId: getReportTemplatesId
+      summary: One report template
+      tags:
+        - report-templates
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchReportTemplatesId
+      summary: Change the name or the definition of a template
+      tags:
+        - report-templates
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemplateBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteReportTemplatesId
+      summary: Delete a template that no plan uses
+      tags:
+        - report-templates
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-templates/{id}/copy:
+    post:
+      operationId: postReportTemplatesIdCopy
+      summary: Copy a template
+      tags:
+        - report-templates
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyBody'
+      responses:
+        "201":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/report-plans/{id}:
+    get:
+      operationId: getReportPlansId
+      summary: One planned report
+      tags:
+        - report-plans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPlan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    patch:
+      operationId: patchReportPlansId
+      summary: Change a planned report
+      tags:
+        - report-plans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPlan'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    delete:
+      operationId: deleteReportPlansId
+      summary: Delete a planned report. The reports that it made stay
+      tags:
+        - report-plans
+      x-role: operator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Done
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
         "429":
           $ref: '#/components/responses/TooMany'
 components:
